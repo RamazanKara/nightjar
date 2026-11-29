@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "Буфер приёма: система �
     ("No Dolby Vision", "Без Dolby Vision"),
     ("HDR10 only", "Только HDR10"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "«Автоматически» берёт лучший формат HDR, поддерживаемый обеими сторонами; остальные варианты убирают Dolby Vision или всё сверх HDR10. Меняйте, если какой-то формат выглядит неправильно; при «Только HDR10» некоторые ПК всё равно могут присылать HDR10+."),
+    ("Own Space", "Отдельный Space"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "«Отдельный Space» даёт трансляции собственный рабочий стол: к нему ведут смахивание тремя пальцами и Mission Control, и демонстрация экрана его показывает; на Mac с вырезом изображение заканчивается под вырезом."),
+    ("Restart Nightjar", "Перезапустить Nightjar"),
+    ("Own Space is switched on or off when Nightjar restarts.", "«Отдельный Space» включается или выключается при перезапуске Nightjar."),
+    ("Restart now", "Перезапустить сейчас"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar не смог перезапуститься. Закройте Nightjar и откройте его снова."),
 ];

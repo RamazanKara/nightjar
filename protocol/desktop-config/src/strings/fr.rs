@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "Tampon de réception : le système a acco
     ("No Dolby Vision", "Sans Dolby Vision"),
     ("HDR10 only", "HDR10 uniquement"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "Automatique utilise le meilleur format HDR pris en charge des deux côtés ; les autres choix écartent Dolby Vision, ou tout ce qui dépasse HDR10. Changez-le si un format s’affiche mal ; avec HDR10 uniquement, certains PC peuvent encore envoyer du HDR10+."),
+    ("Own Space", "Space dédié"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "« Space dédié » donne au stream son propre bureau, accessible par un balayage à trois doigts ou Mission Control et proposé par le partage d’écran ; sur un Mac à encoche, l’image s’arrête sous l’encoche."),
+    ("Restart Nightjar", "Redémarrer Nightjar"),
+    ("Own Space is switched on or off when Nightjar restarts.", "« Space dédié » s’active ou se désactive au redémarrage de Nightjar."),
+    ("Restart now", "Redémarrer maintenant"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar n’a pas pu redémarrer. Quittez Nightjar et rouvrez-le."),
 ];

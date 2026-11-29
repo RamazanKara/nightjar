@@ -298,6 +298,7 @@ pub(crate) fn register_hooks() {
         offers_714: stream::offers_714,
         self_update_checks: || self_update::current().checks(),
         kms_active: kms::active,
+        fullscreen_spaces: sdl::fullscreen_spaces_on,
         gpu_pair: || {
             #[cfg(windows)]
             {
@@ -375,6 +376,26 @@ pub(crate) fn amd_decode_note(
     }
 }
 
+/// Settings' Restart now (macOS): opens Nightjar again once this process has ended, from its app
+/// bundle when it runs from one, so the new run starts SDL with the changed Own Space.
+#[cfg(target_os = "macos")]
+pub(crate) fn relaunch_when_closed() -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(std::path::Path::to_path_buf);
+    // The new run waits for this one's end: one Nightjar at a time.
+    let wait = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; "#;
+    let script = if bundle.is_some() { format!(r#"{wait}exec /usr/bin/open -n "$2""#) } else { format!(r#"{wait}exec "$2""#) };
+    Command::new("/bin/sh")
+        .arg("-c").arg(script).arg("nightjar-restart").arg(std::process::id().to_string()).arg(bundle.unwrap_or(exe))
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
 /// Sets SDL hints, resolves Linux KMS/desktop backend selection, and initializes SDL subsystems.
 pub(crate) fn init_sdl() -> Result<(), String> {
     sdl::set_hint(SDL_HINT_APP_NAME, c"Nightjar");
@@ -431,7 +452,14 @@ pub(crate) fn init_sdl() -> Result<(), String> {
     #[cfg(not(target_os = "macos"))]
     let subsystems = subsystems | SDL_INIT_AUDIO;
     sdl::screen_sleeps_outside_streams();
-    sdl::fullscreen_over_the_notch();
+    // macOS, for the whole app: SDL reads it only in SDL_Init, so a change of the main Window
+    // setting to or from Own Space applies when Nightjar restarts (Settings offers Restart now).
+    #[cfg(target_os = "macos")]
+    let own_space = !second_screen::this_process()
+        && Store::open().is_ok_and(|store| store.read_only().settings().window_mode == WindowMode::Space);
+    #[cfg(not(target_os = "macos"))]
+    let own_space = false;
+    sdl::fullscreen_spaces(own_space);
     // SAFETY: SDL initialisation on the main thread.
     unsafe {
         if !SDL_Init(subsystems) {

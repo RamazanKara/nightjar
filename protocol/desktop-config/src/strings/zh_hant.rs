@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "接收緩衝區：系統只分配了所�
     ("No Dolby Vision", "不使用 Dolby Vision"),
     ("HDR10 only", "僅 HDR10"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "「自動」使用兩端都支援的最佳 HDR 格式；其他選項會去掉 Dolby Vision，或 HDR10 以外的一切。某種格式顯示異常時請更改；選擇「僅 HDR10」後，部分電腦仍可能傳送 HDR10+。"),
+    ("Own Space", "獨立空間"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "「獨立空間」為串流提供自己的桌面：三指滑動或「指揮中心」都能切換到它，螢幕分享也會列出它；在有瀏海的 Mac 上，畫面止於瀏海下方。"),
+    ("Restart Nightjar", "重新啟動 Nightjar"),
+    ("Own Space is switched on or off when Nightjar restarts.", "「獨立空間」會在 Nightjar 重新啟動時開啟或關閉。"),
+    ("Restart now", "立即重新啟動"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar 無法自行重新啟動。請結束 Nightjar 後再開啟。"),
 ];

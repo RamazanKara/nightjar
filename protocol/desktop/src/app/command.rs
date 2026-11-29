@@ -381,6 +381,14 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 }
             }
             // Android's UpdateFlow.checkNow: a toast says it asks; the answer is a toast or the notice.
+            // A Mac's Own Space is SDL's to decide at start (`sdl::fullscreen_spaces`).
+            Command::RestartNightjar => {
+                #[cfg(target_os = "macos")]
+                match crate::startup::relaunch_when_closed() {
+                    Ok(()) => self.running = false,
+                    Err(e) => self.launcher.message(tr("Nightjar could not restart itself. Quit Nightjar and open it again."), e),
+                }
+            }
             Command::CheckUpdatesNow => {
                 if self.updates.check_now() {
                     self.launcher.toast(tr("Checking for updates…"));

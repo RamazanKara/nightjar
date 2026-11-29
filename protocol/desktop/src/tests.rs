@@ -664,8 +664,11 @@ fn controllers_off_with_one_connected_says_where_it_was_turned_off() {
 
 #[test]
 fn macos_fullscreen_leaves_spaces_for_the_notch() {
-    assert_eq!(crate::sdl::fullscreen_spaces_hint(true), Some(c"0"), "SDL's own fullscreen covers the notch area");
-    assert_eq!(crate::sdl::fullscreen_spaces_hint(false), None, "Windows and Linux keep SDL's defaults");
+    assert_eq!(crate::sdl::fullscreen_spaces_hint(true, false), Some(c"0"), "SDL's own fullscreen covers the notch area");
+    assert_eq!(crate::sdl::fullscreen_spaces_hint(true, true), None, "Own Space keeps SDL's Spaces");
+    assert_eq!(crate::sdl::fullscreen_spaces_hint(false, false), None, "Windows and Linux keep SDL's defaults");
+    assert_eq!(crate::sdl::fullscreen_spaces_hint(false, true), None, "the setting is the Mac's alone");
+    assert_eq!(crate::config::Settings::default().window_mode, crate::config::WindowMode::Borderless, "covering the notch stays the default");
 }
 
 /// A device still in use is not a renderer failure: only the stream that asked is refused, and the

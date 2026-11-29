@@ -399,16 +399,36 @@ pub(super) fn draw_video_sections(
     rows.always();
 
     rows.section(ui, en("Display & image"));
-    setting_row(ui, s, rows, &["window_mode"], "Window", "Fullscreen switches the display to the stream’s resolution and refresh rate where it can; Borderless covers the display without changing it; Windowed is an ordinary window.", |ui, s| {
+    // A Mac's Own Space is the whole app's, decided at start (`sdl::fullscreen_spaces`), so only
+    // the main settings offer it.
+    let own_space = cfg!(target_os = "macos") && !ctx.layered;
+    let window_help = if own_space { format!("{} {}", tr("Fullscreen switches the display to the stream’s resolution and refresh rate where it can; Borderless covers the display without changing it; Windowed is an ordinary window."), tr("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.")) } else { tr("Fullscreen switches the display to the stream’s resolution and refresh rate where it can; Borderless covers the display without changing it; Windowed is an ordinary window.").to_owned() };
+    setting_row(ui, s, rows, &["window_mode"], "Window", &window_help, |ui, s| {
+        let modes: &[WindowMode] = if own_space {
+            &[WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Space, WindowMode::Windowed]
+        } else {
+            &[WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Windowed]
+        };
         Combo::from_id_salt("window")
             .selected_text(window_name(s.window_mode))
             .show_ui(ui, |ui| {
-                for mode in [WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Windowed] {
+                for &mode in modes {
                     ui.selectable_value(&mut s.window_mode, mode, window_name(mode));
                 }
             })
             .response
     });
+    // SDL takes Spaces on or off only at start: a change to or from Own Space waits for a restart.
+    if own_space && (s.window_mode == WindowMode::Space) != (crate::platform_hooks::hooks().fullscreen_spaces)() {
+        rows.action("restart_nightjar");
+        let mut restart = false;
+        setting_row(ui, s, rows, &[], "Restart Nightjar", "Own Space is switched on or off when Nightjar restarts.", |ui, _| {
+            let button = quiet_button(ui, "Restart now");
+            restart = button.clicked();
+            button
+        });
+        ctx.restart |= restart;
+    }
     rows.preview(Preview::VideoSize);
     setting_row(ui, s, rows, &["video_scaling"], "Video size", "How the picture fits a screen of another shape: Fit shows all of it with bars, Fill crops the edges, Stretch distorts it, 1:1 pixels shows it at its own size.", |ui, s| {
         use crate::config::VideoScaling;

@@ -197,20 +197,37 @@ pub fn set_hint(name: *const c_char, value: &CStr) {
 }
 
 /// macOS only: SDL's value for `SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES`, or None where it does not
-/// apply. Fullscreen through a Space (SDL's default) stops below the camera housing of a notched
-/// MacBook, so the stream is shrunk (nightjar issue 136); SDL's own fullscreen (a borderless
-/// window over the whole display, above the menu bar) draws into the notch area. The cost: a
-/// fullscreen window gets no Space of its own and no Mission Control entry, and the window's
-/// green button zooms instead of entering fullscreen. SDL reads it once, in `SDL_Init`.
-pub fn fullscreen_spaces_hint(macos: bool) -> Option<&'static CStr> {
-    macos.then_some(c"0")
+/// apply or SDL's default (Spaces) is wanted. Fullscreen through a Space stops below the camera
+/// housing of a notched MacBook, so the stream is shrunk (nightjar issue 136); SDL's own
+/// fullscreen (a borderless window over the whole display, above the menu bar) draws into the
+/// notch area. The cost: a fullscreen window gets no Space of its own, no Mission Control entry,
+/// no three-finger swipe to and from it, and sits above the normal window layer (25, not 0),
+/// where screen sharing apps don't list it as an app; the window's green button zooms instead of
+/// entering fullscreen. Window's Own Space (`own_space`) keeps SDL's default for those; then
+/// every fullscreen without a display mode of its own (Own Space, Borderless, the launcher, the
+/// green button) goes to a Space, and only Fullscreen's exclusive mode stays out of Spaces (SDL
+/// never puts one in a Space). SDL reads it once, in `SDL_Init`, and the choice is the whole
+/// app's: asking for SDL's own fullscreen per window while Spaces are on would mean an exclusive
+/// mode, whose switch fades the display to black even at the desktop's own mode.
+pub fn fullscreen_spaces_hint(macos: bool, own_space: bool) -> Option<&'static CStr> {
+    (macos && !own_space).then_some(c"0")
 }
 
-/// Before `SDL_Init` (see `fullscreen_spaces_hint`).
-pub fn fullscreen_over_the_notch() {
-    if let Some(value) = fullscreen_spaces_hint(cfg!(target_os = "macos")) {
+static FULLSCREEN_SPACES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Before `SDL_Init` (see `fullscreen_spaces_hint`): `own_space` is the main Window setting's
+/// Own Space at start.
+pub fn fullscreen_spaces(own_space: bool) {
+    let macos = cfg!(target_os = "macos");
+    FULLSCREEN_SPACES.store(macos && own_space, std::sync::atomic::Ordering::Relaxed);
+    if let Some(value) = fullscreen_spaces_hint(macos, own_space) {
         set_hint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, value);
     }
+}
+
+/// Whether this run's fullscreen windows go to a Space of their own (macOS, started with Own Space).
+pub fn fullscreen_spaces_on() -> bool {
+    FULLSCREEN_SPACES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// While streaming, Alt+F4 goes to the PC's game instead of closing Nightjar, as in Moonlight

@@ -45,6 +45,8 @@ pub struct PlatformHooks {
     pub offers_714: fn() -> bool,
     pub self_update_checks: fn() -> bool,
     pub kms_active: fn() -> bool,
+    /// macOS: whether this run's fullscreen windows go to a Space (started with Window's Own Space).
+    pub fullscreen_spaces: fn() -> bool,
     /// `(power_saving_name, high_performance_name)` on Windows multi-GPU systems.
     pub gpu_pair: fn() -> Option<(String, String)>,
     pub video_driver: fn() -> String,
@@ -61,6 +63,7 @@ impl Default for PlatformHooks {
             offers_714: || cfg!(windows),
             self_update_checks: || cfg!(windows),
             kms_active: || false,
+        fullscreen_spaces: || false,
             gpu_pair: || None,
             video_driver: String::new,
             local_day: |secs| (secs / 86_400) as i64,
@@ -90,6 +93,7 @@ pub fn hooks() -> &'static PlatformHooks {
         offers_714: || cfg!(windows),
         self_update_checks: || cfg!(windows),
         kms_active: || false,
+        fullscreen_spaces: || false,
         gpu_pair: || None,
         video_driver: String::new,
         local_day: |secs| (secs / 86_400) as i64,

@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "Bộ đệm nhận: hệ thống chỉ c�
     ("No Dolby Vision", "Không dùng Dolby Vision"),
     ("HDR10 only", "Chỉ HDR10"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "Tự động dùng định dạng HDR tốt nhất mà cả hai bên hỗ trợ; các lựa chọn khác bỏ Dolby Vision, hoặc mọi thứ ngoài HDR10. Hãy đổi nếu một định dạng hiển thị sai; với Chỉ HDR10, một số PC vẫn có thể gửi HDR10+."),
+    ("Own Space", "Space riêng"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "Space riêng cho stream một màn hình nền riêng, tới được bằng vuốt ba ngón hoặc Mission Control và được chia sẻ màn hình liệt kê; trên máy Mac có tai thỏ, hình ảnh dừng bên dưới tai thỏ."),
+    ("Restart Nightjar", "Khởi động lại Nightjar"),
+    ("Own Space is switched on or off when Nightjar restarts.", "Space riêng được bật hoặc tắt khi Nightjar khởi động lại."),
+    ("Restart now", "Khởi động lại ngay"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar không tự khởi động lại được. Hãy thoát Nightjar rồi mở lại."),
 ];

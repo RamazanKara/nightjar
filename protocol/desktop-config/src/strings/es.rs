@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "Búfer de recepción: el sistema concedi�
     ("No Dolby Vision", "Sin Dolby Vision"),
     ("HDR10 only", "Solo HDR10"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "Automático usa el mejor formato HDR que admiten ambos lados; las otras opciones omiten Dolby Vision o todo lo que va más allá de HDR10. Cámbialo si un formato se ve mal; con Solo HDR10, algunos PC pueden seguir enviando HDR10+."),
+    ("Own Space", "Space propio"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "Space propio da a la transmisión un escritorio propio, al que se llega con un deslizamiento de tres dedos o Mission Control y que el uso compartido de pantalla muestra; en un Mac con muesca la imagen termina bajo la muesca."),
+    ("Restart Nightjar", "Reiniciar Nightjar"),
+    ("Own Space is switched on or off when Nightjar restarts.", "Space propio se activa o desactiva cuando Nightjar se reinicia."),
+    ("Restart now", "Reiniciar ahora"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar no pudo reiniciarse. Cierra Nightjar y ábrelo de nuevo."),
 ];

@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "Bufor odbioru: system przydzielił {0} Ki
     ("No Dolby Vision", "Bez Dolby Vision"),
     ("HDR10 only", "Tylko HDR10"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "Automatycznie używa najlepszego formatu HDR obsługiwanego przez obie strony; pozostałe opcje pomijają Dolby Vision albo wszystko poza HDR10. Zmień to, gdy któryś format wygląda źle; przy „Tylko HDR10” niektóre PC mogą nadal wysyłać HDR10+."),
+    ("Own Space", "Własny Space"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "„Własny Space” daje strumieniowi własne biurko, do którego prowadzi przesunięcie trzema palcami lub Mission Control i które pokazuje udostępnianie ekranu; na Macu z wcięciem obraz kończy się pod wcięciem."),
+    ("Restart Nightjar", "Uruchom ponownie Nightjar"),
+    ("Own Space is switched on or off when Nightjar restarts.", "„Własny Space” włącza się lub wyłącza po ponownym uruchomieniu Nightjar."),
+    ("Restart now", "Uruchom ponownie teraz"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar nie mógł uruchomić się ponownie. Zamknij Nightjar i otwórz go jeszcze raz."),
 ];

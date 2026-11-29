@@ -241,6 +241,7 @@ pub(super) fn window_name(mode: WindowMode) -> &'static str {
         WindowMode::Fullscreen => tr("Fullscreen"),
         WindowMode::Borderless => tr("Borderless"),
         WindowMode::Windowed => tr("Windowed"),
+        WindowMode::Space => tr("Own Space"),
     }
 }
 

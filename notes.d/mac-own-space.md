@@ -1,0 +1,2 @@
+## desktop
+- On macOS, Window has a new choice, Own Space: the stream gets a desktop of its own again, so a three-finger swipe and Mission Control reach it, Cmd+Tab works as with other apps, and screen sharing apps such as Discord list Nightjar. On a MacBook with a notch the picture stops below the notch, so Borderless, which covers it, stays the default. A change to or from Own Space takes effect when Nightjar restarts; the Window row offers Restart now.

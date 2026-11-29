@@ -107,6 +107,9 @@ pub enum Command {
     OpenLogs,
     /// Settings → App → Check for updates now: GitHub's latest release, asked once, now.
     CheckUpdatesNow,
+    /// Settings → Display & image → Restart now (macOS): Nightjar quits and opens again, so a
+    /// change to or from Own Space takes effect.
+    RestartNightjar,
     /// Settings → App → Report a problem: the redacted logs saved as one report in the logs folder,
     /// which then opens (Android's `ProblemReport`, which shares it instead).
     ReportProblem,

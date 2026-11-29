@@ -37,6 +37,10 @@ pub enum WindowMode {
     /// A borderless window covering the display.
     Borderless,
     Windowed,
+    /// macOS: a borderless fullscreen on a Space of its own (`sdl::fullscreen_spaces`), with
+    /// swiping, Mission Control and screen sharing; elsewhere, and until Nightjar restarts with
+    /// it, Borderless.
+    Space,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

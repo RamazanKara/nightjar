@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "Alma arabelleği: sistem istenen {1} KiB'
     ("No Dolby Vision", "Dolby Vision olmadan"),
     ("HDR10 only", "Yalnızca HDR10"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "Otomatik, iki tarafın da desteklediği en iyi HDR biçimini kullanır; diğer seçenekler Dolby Vision’ı veya HDR10 ötesindeki her şeyi çıkarır. Bir biçim yanlış görünürse değiştirin; Yalnızca HDR10 seçiliyken bazı bilgisayarlar yine de HDR10+ gönderebilir."),
+    ("Own Space", "Ayrı Space"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "“Ayrı Space” yayına kendi masaüstünü verir; oraya üç parmakla kaydırarak veya Mission Control ile ulaşılır ve ekran paylaşımı onu listeler; çentikli bir Mac’te görüntü çentiğin altında biter."),
+    ("Restart Nightjar", "Nightjar’ı yeniden başlat"),
+    ("Own Space is switched on or off when Nightjar restarts.", "“Ayrı Space”, Nightjar yeniden başladığında açılır veya kapanır."),
+    ("Restart now", "Şimdi yeniden başlat"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar kendini yeniden başlatamadı. Nightjar’dan çıkıp yeniden açın."),
 ];

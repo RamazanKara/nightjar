@@ -278,13 +278,14 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("export_latency_csv", "export_latency_csv"),
 ];
 
-/// Main rows Android has no match for: the desktop's window, and the graphics card and renderer
-/// beside Android's own Advanced main rows.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 3] = ["window_mode", "graphics_card", "renderer"];
+/// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
+/// after a change to or from Own Space), and the graphics card and renderer beside Android's own
+/// Advanced main rows.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 4] = ["window_mode", "restart_nightjar", "graphics_card", "renderer"];
 
 /// The action rows: they open a page or run a test and store nothing, so no setting key names them.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(in crate::ui) const ACTION_ROWS: [&str; 24] = ["mobile_bitrate", "controller_editor", "controller_buttons", "controller_test", "keyboard_shortcuts", "stream_hotkeys",
+pub(in crate::ui) const ACTION_ROWS: [&str; 25] = ["mobile_bitrate", "restart_nightjar", "controller_editor", "controller_buttons", "controller_test", "keyboard_shortcuts", "stream_hotkeys",
     "connection_test", "pin_lock", "help", "report_problem", "check_updates_now", "sign_in", "about_app", "logs", "reset_all", "pyrowave_pace",
     "latency_benchmark", "export_latency_csv", "steamgriddb_key", "igdb_client_id", "igdb_client_secret",
     "simple_console", "simple_screen", "simple_back"];

@@ -1761,4 +1761,10 @@ sudo sysctl -w net.core.rmem_max={}", "수신 버퍼: 시스템이 요청한 {1}
     ("No Dolby Vision", "Dolby Vision 제외"),
     ("HDR10 only", "HDR10만"),
     ("Automatic uses the best HDR format both sides take; the others leave out Dolby Vision, or everything beyond HDR10. Change it if a format looks wrong; with HDR10 only some PCs may still send HDR10+.", "자동은 양쪽이 지원하는 가장 좋은 HDR 형식을 사용하고, 다른 항목은 Dolby Vision 또는 HDR10을 넘는 모든 것을 뺍니다. 어떤 형식이 이상하게 보이면 바꾸세요. HDR10만을 골라도 일부 PC는 HDR10+를 보낼 수 있습니다."),
+    ("Own Space", "별도 Space"),
+    ("Own Space gives the stream a desktop of its own, reached with a three-finger swipe or Mission Control and listed by screen sharing; on a Mac with a notch the picture stops below the notch.", "‘별도 Space’는 스트림에 자체 데스크탑을 제공합니다. 세 손가락 쓸기나 Mission Control로 이동할 수 있고 화면 공유에도 표시됩니다. 노치가 있는 Mac에서는 화면이 노치 아래까지만 표시됩니다."),
+    ("Restart Nightjar", "Nightjar 다시 시작"),
+    ("Own Space is switched on or off when Nightjar restarts.", "‘별도 Space’는 Nightjar를 다시 시작할 때 켜지거나 꺼집니다."),
+    ("Restart now", "지금 다시 시작"),
+    ("Nightjar could not restart itself. Quit Nightjar and open it again.", "Nightjar를 다시 시작하지 못했습니다. Nightjar를 종료한 뒤 다시 여세요."),
 ];

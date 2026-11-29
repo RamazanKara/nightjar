@@ -63,7 +63,9 @@ impl App {
                     }
                     SDL_SetWindowFullscreen(self.window, true);
                 }
-                WindowMode::Borderless => {
+                // Own Space is SDL's fullscreen on the desktop's mode, as Borderless: whether that
+                // goes to a Space was decided at start (`sdl::fullscreen_spaces`).
+                WindowMode::Borderless | WindowMode::Space => {
                     SDL_SetWindowFullscreenMode(self.window, std::ptr::null());
                     SDL_SetWindowFullscreen(self.window, true);
                 }

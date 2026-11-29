@@ -198,6 +198,8 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) reset_all: bool,
     pub(super) open_controllers: Option<bool>,
     pub(super) open_help: bool,
+    /// Settings' Restart now, after a change to or from a Mac's Own Space.
+    pub(super) restart: bool,
     pub(super) open_page: Option<Screen>,
     /// A section a row opens on this page: Controls' Controller row opens the controller editor.
     pub(super) open_section: Option<&'static str>,
@@ -607,6 +609,7 @@ impl Launcher {
         // A page the rows open: Controller buttons (with the test on or off), Help, About, the
         // latency benchmark.
         let (mut open_controllers, mut open_help) = (None, false);
+        let mut restart = false;
         let mut open_page: Option<Screen> = None;
         let mut open_section: Option<&'static str> = None;
         {
@@ -657,6 +660,7 @@ impl Launcher {
                 reset_all,
                 open_controllers,
                 open_help,
+                restart,
                 open_page,
                 open_section,
                 probe_device,
@@ -681,6 +685,7 @@ impl Launcher {
             reset_all = ctx.reset_all;
             open_controllers = ctx.open_controllers;
             open_help = ctx.open_help;
+            restart = ctx.restart;
             open_page = ctx.open_page;
             open_section = ctx.open_section;
             self.hdr_display = ctx.hdr_display;
@@ -741,6 +746,10 @@ impl Launcher {
         if open_help {
             commands.push(Command::SaveSettings);
             self.open(Screen::Help);
+        }
+        if restart {
+            commands.push(Command::SaveSettings);
+            commands.push(Command::RestartNightjar);
         }
         if let Some(page) = open_page {
             commands.push(Command::SaveSettings);
