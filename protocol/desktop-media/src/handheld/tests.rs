@@ -41,14 +41,14 @@ fn under_gamescope_the_window_is_borderless_fullscreen_and_stays_so() {
 
 #[test]
 fn on_a_desktop_fullscreen_and_borderless_open_the_launcher_fullscreen_without_a_title_bar() {
-    for mode in [WindowMode::Fullscreen, WindowMode::Borderless] {
+    for mode in [WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Space] {
         let start = start_window(mode, false);
         assert!(start.fullscreen, "{mode:?}");
         assert!(!start.borderless, "the fullscreen window has no border of its own");
         assert!(start.restore_place, "the saved place is what a window returns to");
     }
     // The handheld and straight-to-the-display window keeps the display's mode whatever the setting.
-    for mode in [WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Windowed] {
+    for mode in [WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Space, WindowMode::Windowed] {
         assert_eq!(launcher_window_mode(mode, true), WindowMode::Borderless, "{mode:?}");
     }
 }

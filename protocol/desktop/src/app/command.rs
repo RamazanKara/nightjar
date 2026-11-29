@@ -380,15 +380,19 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.message(tr("No browser could open the page. Its address is below, to open on another device."), format!("{}\n\n{e}", ui::ABOUT_SOURCE));
                 }
             }
-            // Android's UpdateFlow.checkNow: a toast says it asks; the answer is a toast or the notice.
-            // A Mac's Own Space is SDL's to decide at start (`sdl::fullscreen_spaces`).
+            // A Mac's Own Space is SDL's to decide at start (`sdl::fullscreen_spaces`). Settings
+            // saves first (SaveSettings, which says when it fails); a run that could not save
+            // stays, as the next one would start with the old Window setting.
             Command::RestartNightjar => {
                 #[cfg(target_os = "macos")]
-                match crate::startup::relaunch_when_closed() {
-                    Ok(()) => self.running = false,
-                    Err(e) => self.launcher.message(tr("Nightjar could not restart itself. Quit Nightjar and open it again."), e),
+                if self.store.save_settings(&self.launcher.settings).is_ok() {
+                    match crate::startup::relaunch_when_closed() {
+                        Ok(()) => self.running = false,
+                        Err(e) => self.launcher.message(tr("Nightjar could not restart itself. Quit Nightjar and open it again."), e),
+                    }
                 }
             }
+            // Android's UpdateFlow.checkNow: a toast says it asks; the answer is a toast or the notice.
             Command::CheckUpdatesNow => {
                 if self.updates.check_now() {
                     self.launcher.toast(tr("Checking for updates…"));

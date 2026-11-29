@@ -309,7 +309,7 @@ fn under_gamescope_the_launcher_window_opens_borderless_fullscreen() {
     let windowed = start_flags(handheld::start_window(WindowMode::Windowed, false));
     assert_eq!(windowed.0, (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN).0);
     // The Window setting opens the launcher as it opens its streams' window, on a desktop.
-    for mode in [WindowMode::Fullscreen, WindowMode::Borderless] {
+    for mode in [WindowMode::Fullscreen, WindowMode::Borderless, WindowMode::Space] {
         let desktop = start_flags(handheld::start_window(mode, false));
         assert!(desktop.0 & SDL_WINDOW_FULLSCREEN.0 != 0, "{mode:?}");
         assert_eq!(desktop.0 & SDL_WINDOW_BORDERLESS.0, 0, "SDL's fullscreen has no border");
@@ -318,9 +318,10 @@ fn under_gamescope_the_launcher_window_opens_borderless_fullscreen() {
     assert_eq!(stream_window_mode(WindowMode::Fullscreen, false, false), WindowMode::Fullscreen);
     assert_eq!(stream_window_mode(WindowMode::Windowed, true, false), WindowMode::Windowed);
     // Straight to the display the window keeps the display's mode whatever the setting.
-    for mode in [WindowMode::Fullscreen, WindowMode::Windowed, WindowMode::Borderless] {
+    for mode in [WindowMode::Fullscreen, WindowMode::Windowed, WindowMode::Borderless, WindowMode::Space] {
         assert_eq!(stream_window_mode(mode, false, true), WindowMode::Borderless);
     }
+    assert_eq!(stream_window_mode(WindowMode::Space, true, false), WindowMode::Space, "Own Space is SDL's fullscreen on the desktop's mode already");
 }
 
 #[test]
@@ -669,6 +670,24 @@ fn macos_fullscreen_leaves_spaces_for_the_notch() {
     assert_eq!(crate::sdl::fullscreen_spaces_hint(false, false), None, "Windows and Linux keep SDL's defaults");
     assert_eq!(crate::sdl::fullscreen_spaces_hint(false, true), None, "the setting is the Mac's alone");
     assert_eq!(crate::config::Settings::default().window_mode, crate::config::WindowMode::Borderless, "covering the notch stays the default");
+}
+
+#[test]
+fn restart_now_opens_the_bundle_again_with_this_runs_arguments_and_config() {
+    use std::ffi::OsString;
+    use std::path::Path;
+    let os = |s: &str| OsString::from(s);
+    let args = [os("--host"), os("pc")];
+    let env = [(os("NIGHTJAR_CONFIG_DIR"), os("/tmp/nj")), (os("HOME"), os("/Users/x"))];
+    let bundled = crate::startup::relaunch_command(Path::new("/Applications/Nightjar.app/Contents/MacOS/nightjar"), &args, &env);
+    assert_eq!(bundled, ["/usr/bin/open", "-n", "--env", "NIGHTJAR_CONFIG_DIR=/tmp/nj", "/Applications/Nightjar.app", "--args", "--host", "pc"].map(os),
+        "open starts the app without the caller's environment: only Nightjar's own variables go along");
+    assert_eq!(crate::startup::relaunch_command(Path::new("/Applications/Nightjar.app/Contents/MacOS/nightjar"), &[], &[]),
+        ["/usr/bin/open", "-n", "/Applications/Nightjar.app"].map(os));
+    // A binary that is not a bundle's executable runs itself again, even under a folder named .app.
+    for exe in ["/src/nightjar/target/release/nightjar", "/src/odd.app/target/release/nightjar"] {
+        assert_eq!(crate::startup::relaunch_command(Path::new(exe), &args, &env), [exe, "--host", "pc"].map(os), "{exe}");
+    }
 }
 
 /// A device still in use is not a renderer failure: only the stream that asked is refused, and the

@@ -376,19 +376,49 @@ pub(crate) fn amd_decode_note(
     }
 }
 
-/// Settings' Restart now (macOS): opens Nightjar again once this process has ended, from its app
-/// bundle when it runs from one, so the new run starts SDL with the changed Own Space.
+/// What Restart now runs once this process has ended: the app bundle through `open -n` when `exe`
+/// is a bundle's `Contents/MacOS` executable, else `exe` itself, with this run's arguments. `open`
+/// starts the app without the caller's environment, so this run's `NIGHTJAR_*` variables (its own
+/// config folder, say) go along with `--env`; the binary itself inherits them.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn relaunch_command(exe: &std::path::Path, args: &[std::ffi::OsString], env: &[(std::ffi::OsString, std::ffi::OsString)]) -> Vec<std::ffi::OsString> {
+    use std::ffi::OsString;
+    let macos = exe.parent().filter(|dir| dir.file_name().is_some_and(|n| n == "MacOS"));
+    let contents = macos.and_then(std::path::Path::parent).filter(|dir| dir.file_name().is_some_and(|n| n == "Contents"));
+    let bundle = contents.and_then(std::path::Path::parent).filter(|dir| dir.extension().is_some_and(|e| e == "app"));
+    let Some(bundle) = bundle else {
+        return std::iter::once(exe.as_os_str().to_owned()).chain(args.iter().cloned()).collect();
+    };
+    let mut command: Vec<OsString> = vec!["/usr/bin/open".into(), "-n".into()];
+    for (name, value) in env.iter().filter(|(name, _)| name.to_string_lossy().starts_with("NIGHTJAR_")) {
+        let mut pair = name.clone();
+        pair.push("=");
+        pair.push(value);
+        command.extend(["--env".into(), pair]);
+    }
+    command.push(bundle.as_os_str().to_owned());
+    if !args.is_empty() {
+        command.push("--args".into());
+        command.extend(args.iter().cloned());
+    }
+    command
+}
+
+/// The new run waits for this one's end (one Nightjar at a time), and gives up after 30 s.
+const RELAUNCH_SCRIPT: &str = r#"pid=$1; shift; i=0; while kill -0 "$pid" 2>/dev/null; do i=$((i+1)); [ "$i" -gt 300 ] && exit 1; sleep 0.1; done; exec "$@""#;
+
+/// Settings' Restart now (macOS): opens Nightjar again once this process has ended
+/// ([`relaunch_command`]), so the new run starts SDL with the changed Own Space.
 #[cfg(target_os = "macos")]
 pub(crate) fn relaunch_when_closed() -> Result<(), String> {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(std::path::Path::to_path_buf);
-    // The new run waits for this one's end: one Nightjar at a time.
-    let wait = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; "#;
-    let script = if bundle.is_some() { format!(r#"{wait}exec /usr/bin/open -n "$2""#) } else { format!(r#"{wait}exec "$2""#) };
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let env: Vec<_> = std::env::vars_os().collect();
     Command::new("/bin/sh")
-        .arg("-c").arg(script).arg("nightjar-restart").arg(std::process::id().to_string()).arg(bundle.unwrap_or(exe))
+        .arg("-c").arg(RELAUNCH_SCRIPT).arg("nightjar-restart").arg(std::process::id().to_string())
+        .args(relaunch_command(&exe, &args, &env))
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .process_group(0)
         .spawn()

@@ -160,7 +160,7 @@ use choices::{
     back_button_name, controllers_name, decoder_name, enhancement_choice, lower_bitrate_name,
     mouse_name, no_results, picked_keys, preset_key, roaming_name, scrolling_name,
     sharp_color_name, short_edge_name, system_keys_name, unused_with, video_position_name,
-    vrr_choice_name, window_name,
+    restart_for_own_space, vrr_choice_name, window_name,
 };
 use rows::{
     audio_name, decode_queue_name, drawable_language_name, guide_hold_name,

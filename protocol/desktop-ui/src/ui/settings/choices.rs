@@ -245,6 +245,12 @@ pub(super) fn window_name(mode: WindowMode) -> &'static str {
     }
 }
 
+/// Whether the main settings of a Mac (`offered`) show Restart now under Window: the Window
+/// setting asks for Own Space and this run started without Spaces, or the other way round.
+pub(super) fn restart_for_own_space(offered: bool, mode: WindowMode, spaces_on: bool) -> bool {
+    offered && (mode == WindowMode::Space) != spaces_on
+}
+
 /// A row that does nothing with another setting's value says so under its label, naming the value
 /// (client/AGENTS.md), as Android's "Not used with" tags do.
 pub(super) fn unused_with(rows: &mut Rows, value: &str) {
@@ -631,4 +637,15 @@ impl Preview {
         }
         words
     }
+}
+
+#[cfg(test)]
+#[test]
+fn restart_now_shows_only_while_window_and_this_runs_spaces_differ() {
+    use WindowMode::*;
+    assert!(restart_for_own_space(true, Space, false), "Own Space chosen, started without Spaces");
+    assert!(restart_for_own_space(true, Borderless, true), "back from Own Space, started with Spaces");
+    assert!(!restart_for_own_space(true, Space, true) && !restart_for_own_space(true, Borderless, false), "nothing to restart for");
+    assert!(!restart_for_own_space(true, Fullscreen, false) && !restart_for_own_space(true, Windowed, false));
+    assert!(!restart_for_own_space(false, Space, false), "not on a PC's or profile's page, nor off a Mac");
 }

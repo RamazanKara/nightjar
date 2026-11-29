@@ -419,7 +419,7 @@ pub(super) fn draw_video_sections(
             .response
     });
     // SDL takes Spaces on or off only at start: a change to or from Own Space waits for a restart.
-    if own_space && (s.window_mode == WindowMode::Space) != (crate::platform_hooks::hooks().fullscreen_spaces)() {
+    if restart_for_own_space(own_space, s.window_mode, (crate::platform_hooks::hooks().fullscreen_spaces)()) {
         rows.action("restart_nightjar");
         let mut restart = false;
         setting_row(ui, s, rows, &[], "Restart Nightjar", "Own Space is switched on or off when Nightjar restarts.", |ui, _| {

@@ -63,7 +63,7 @@ impl Default for PlatformHooks {
             offers_714: || cfg!(windows),
             self_update_checks: || cfg!(windows),
             kms_active: || false,
-        fullscreen_spaces: || false,
+            fullscreen_spaces: || false,
             gpu_pair: || None,
             video_driver: String::new,
             local_day: |secs| (secs / 86_400) as i64,
