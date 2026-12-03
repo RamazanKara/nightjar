@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Position der Leistungsanzeige</string>
+    <string name="title_overlay_opacity">Deckkraft der Leistungsanzeige</string>
+    <string name="hint_overlay_opacity" formatted="false">Verringern, um mehr vom Spiel durch die Anzeige zu sehen und sie auf OLED-Bildschirmen dezenter zu machen; über hellen Szenen wird der Text schwerer lesbar. 100 % behält das gewohnte Aussehen.</string>
     <string name="overlay_position_section">Position</string>
     <string name="overlay_position_top_left">Oben links</string>
     <string name="overlay_position_top_right">Oben rechts</string>

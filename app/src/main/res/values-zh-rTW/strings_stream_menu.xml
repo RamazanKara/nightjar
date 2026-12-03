@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">%1$s Hz 螢幕</string>
     <string name="overlay_compact_rtt">RTT %1$s ms</string>
     <string name="overlay_compact_loss">遺失 %1$s%%</string>
+    <string name="overlay_micro">微型</string>
+    <string name="overlay_micro_rtt">%1$sms</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">不透明度</string>
     <string name="overlay_compact_waiting">正在等待影像</string>
     <string name="link_notice_lowered">電腦已將位元率降至 %1$s Mbps：網路</string>
     <string name="link_notice_keep">電腦已將位元速率降至 %1$s Mbps。若要保持你的位元速率，請開啟控制中心並開啟「保持我的位元速率」。</string>

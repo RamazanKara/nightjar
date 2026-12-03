@@ -574,16 +574,18 @@ public class SettingsBatchTest {
         SharedPreferences p = prefs();
         assertEquals(0, OverlayChoice.read(p));
         p.edit().putBoolean("checkbox_enable_perf_overlay", true).commit();
-        assertEquals("Switch on, no mode stored: the default Compact", 1, OverlayChoice.read(p));
-        p.edit().putString("performance_overlay_mode", "statistics").commit();
-        assertEquals(2, OverlayChoice.read(p));
-        p.edit().putString("performance_overlay_mode", "debug").commit();
-        assertEquals(3, OverlayChoice.read(p));
-        p.edit().putString("performance_overlay_mode", "bogus").commit();
+        assertEquals("Switch on, no mode stored: the default Compact", 2, OverlayChoice.read(p));
+        p.edit().putString("performance_overlay_mode", "micro").commit();
         assertEquals(1, OverlayChoice.read(p));
+        p.edit().putString("performance_overlay_mode", "statistics").commit();
+        assertEquals(3, OverlayChoice.read(p));
+        p.edit().putString("performance_overlay_mode", "debug").commit();
+        assertEquals(4, OverlayChoice.read(p));
+        p.edit().putString("performance_overlay_mode", "bogus").commit();
+        assertEquals(2, OverlayChoice.read(p));
         p.edit().putBoolean("checkbox_enable_perf_overlay", false).putString("performance_overlay_mode", "debug").commit();
         assertEquals("A mode kept while the switch is off still reads as Off", 0, OverlayChoice.read(p));
-        for (int choice = 0; choice < 4; choice++) {
+        for (int choice = 0; choice < 5; choice++) {
             SharedPreferences.Editor editor = p.edit();
             OverlayChoice.save(editor, choice);
             editor.commit();
@@ -632,7 +634,7 @@ public class SettingsBatchTest {
             assertNull(streaming.findPreference("performance_overlay_mode"));
             assertEquals("Performance overlay", overlay.getTitle().toString());
             assertEquals("Off", overlay.getSummary().toString());
-            choose(overlay, 2);
+            choose(overlay, 3);
             assertTrue(prefs().getBoolean("checkbox_enable_perf_overlay", false));
             assertEquals("statistics", prefs().getString("performance_overlay_mode", ""));
             assertEquals("Statistics", overlay.getSummary().toString());

@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">schermo a %1$s Hz</string>
     <string name="overlay_compact_rtt">%1$s ms RTT</string>
     <string name="overlay_compact_loss">%1$s%% perdita</string>
+    <string name="overlay_micro">Micro</string>
+    <string name="overlay_micro_rtt">%1$sms</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">Opacità</string>
     <string name="overlay_compact_waiting">In attesa del video</string>
     <string name="link_notice_lowered">Il PC ha ridotto il bitrate a %1$s Mbps: rete</string>
     <string name="link_notice_keep">Il PC ha ridotto il bitrate a %1$s Mbps. Per mantenere il tuo bitrate, apri il Centro di controllo e attiva «Mantieni il mio bitrate».</string>

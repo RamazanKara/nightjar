@@ -280,7 +280,7 @@ public class AdvancedOptionsTest {
 
     @Test
     public void debugIsAlwaysAnOverlayChoiceOfTheOverlayPicker() {
-        assertEquals(Arrays.asList("compact", "statistics", "debug"), Arrays.asList(OverlayChoice.MODES));
+        assertEquals(Arrays.asList("micro", "compact", "statistics", "debug"), Arrays.asList(OverlayChoice.MODES));
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             StreamSettings screen = controller.get();
             Preference overlay = open(screen, "streaming").getPreferenceScreen().findPreference("checkbox_enable_perf_overlay");

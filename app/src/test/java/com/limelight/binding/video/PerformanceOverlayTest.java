@@ -303,6 +303,28 @@ public class PerformanceOverlayTest {
         assertEquals("statistics", PerformanceOverlay.normalizeMode("expanded"));
         assertEquals("debug", PerformanceOverlay.normalizeMode("advanced"));
         assertEquals("debug", PerformanceOverlay.normalizeMode("debug"));
+        assertEquals("micro", PerformanceOverlay.normalizeMode("micro"));
+    }
+
+    @Test
+    public void microIsCompactsNumbersWithoutTheirLabels() {
+        Context context = context(Locale.US);
+        CharSequence text = PerformanceOverlay.microText(context, 119.94f, 119.94f, 120, -1, 8, 0, 4.6f);
+        assertEquals("● 120 · 8ms · 0%", text.toString());
+        assertEquals(0xff5fd38d, dotColor(text));
+        assertEquals("Stream good: 120 · 8ms · 0%", PerformanceOverlay.describeCompact(context, text));
+        // A little loss keeps a decimal so it never reads as none; from 1% it is whole and the mark turns amber.
+        assertEquals("● 60 · 12ms · 0.4%", PerformanceOverlay.microText(context, 60, 60, 60, -1, 12, 0.4f, 4).toString());
+        CharSequence lossy = PerformanceOverlay.microText(context, 60, 60, 60, -1, 12, 2.4f, 4);
+        assertEquals("▲ 60 · 12ms · 2%", lossy.toString());
+        assertEquals("", PerformanceOverlay.microText(context, -1, -1, -1, -1, -1, -1, -1).toString());
+    }
+
+    @Test
+    public void theOverlayTextFadesLessThanItsPanel() {
+        assertEquals(1f, PerformanceOverlay.textAlpha(100), 1e-6);
+        assertEquals(0.68f, PerformanceOverlay.textAlpha(20), 1e-6);
+        assertEquals("Below the lowest setting counts as the lowest", 0.68f, PerformanceOverlay.textAlpha(0), 1e-6);
     }
 
     @Test

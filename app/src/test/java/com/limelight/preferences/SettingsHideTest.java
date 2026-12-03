@@ -252,6 +252,8 @@ public class SettingsHideTest {
             new Row("checkbox_back_as_meta", "input", true, NOTHING, (e, d) -> d.keyboard = true, on("checkbox_back_as_meta")),
             new Row("performance_overlay_position", "streaming", NOTHING, (e, d) -> OverlayChoice.save(e, 1),
                     set("performance_overlay_position", "bottom_right")),
+            new Row("performance_overlay_opacity", "streaming", NOTHING, (e, d) -> OverlayChoice.save(e, 1),
+                    number("performance_overlay_opacity", 60)),
             new Row("list_resolution_screen2", "streaming", NOTHING, on("checkbox_dual_screen"), set("list_resolution_screen2", "1280x720")),
             new Row("checkbox_covering_decoder_size", "streaming", NOTHING, set(com.limelight.ui.StreamOrientation.PREF, "rotate"),
                     on("checkbox_covering_decoder_size")),

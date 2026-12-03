@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Vị trí lớp phủ</string>
+    <string name="title_overlay_opacity">Độ mờ đục lớp phủ</string>
+    <string name="hint_overlay_opacity" formatted="false">Giảm để nhìn rõ trò chơi qua lớp phủ hơn và đỡ nổi bật trên màn hình OLED; trên cảnh sáng, chữ sẽ khó đọc hơn. 100% giữ giao diện như thường.</string>
     <string name="overlay_position_section">Vị trí</string>
     <string name="overlay_position_top_left">Trên cùng bên trái</string>
     <string name="overlay_position_top_right">Trên cùng bên phải</string>

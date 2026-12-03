@@ -51,6 +51,7 @@
     <string-array name="settings_tier_streaming" translatable="false">
         <item>checkbox_enable_perf_overlay</item>
         <item>performance_overlay_position</item>
+        <item>performance_overlay_opacity</item>
         <item>network_tests</item>
     </string-array>
     <string-array name="settings_tier_app" translatable="false">

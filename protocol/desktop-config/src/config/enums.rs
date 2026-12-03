@@ -421,6 +421,8 @@ impl Upscaling {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlayMode {
+    /// Compact's three numbers without their labels, in smaller text: for an overlay that stays on.
+    Micro,
     /// Six lines of stream measurements, with the host's CPU and GPU when it offers them.
     #[serde(alias = "expanded")]
     Statistics,
@@ -436,10 +438,16 @@ pub enum OverlayMode {
 }
 
 impl OverlayMode {
-    pub const ALL: [Self; 3] = [Self::Compact, Self::Statistics, Self::Debug];
+    /// Micro or Compact: one line behind the health mark, without the host's hardware readings.
+    pub fn one_line(self) -> bool {
+        matches!(self, Self::Micro | Self::Compact)
+    }
+
+    pub const ALL: [Self; 4] = [Self::Micro, Self::Compact, Self::Statistics, Self::Debug];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Micro => labels::MICRO,
             Self::Compact => labels::COMPACT,
             Self::Statistics => labels::STATISTICS,
             Self::Debug => labels::DEBUG,

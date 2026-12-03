@@ -362,6 +362,8 @@ impl Streaming {
             _gpu_hold: settings.high_performance_gpu_power.then(gpu_hold::acquire),
             overlay_mode: settings.overlay_mode,
             overlay_corner: settings.overlay_position,
+            overlay_opacity: settings.overlay_opacity,
+            overlay_opacity_kept: settings.overlay_opacity,
             overlay_kept: (settings.overlay, settings.overlay_mode, settings.overlay_position),
             overlay: Overlay::default(),
             hardware_poll: HardwarePoll::default(),

@@ -367,7 +367,7 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "Share / Misc", "PIN", "Co-op", "Enter", "Del", "{} s", "{} min", "Stereo", "Codec", "Back / Select", "Software", "Video", "Audio",
     "Jitter", "Offline", "PCs", "Streaming", "App", "Relay (DERP)", "Store", "Bitrate", "Debug", "Headset", "Overlay",
     "Frame pacing", "Input-only", "Mouse", "Display ({} Hz)", "X / West", "Paddle 1", "Paddle 2", "Paddle 3", "Paddle 4", "Type",
-    "Options", "Axes", "Compact", "Direct", "{} minutes", "Passphrase", "Home", "Upscaling", "Folder", "Layout", "Logs", "Link",
+    "Options", "Axes", "Compact", "Micro", "Direct", "{} minutes", "Passphrase", "Home", "Upscaling", "Folder", "Layout", "Logs", "Link",
     "5.1 surround", "7.1 surround", "7.1.4 surround", "Game Bar", "Collection", "Online", "Desktop", "Renderer", "PC",
     "Low Latency Mode", "Smooth Motion", "PyroWave", "USB", "Decoder", "Image", "System", "Frame Warp", "RTX HDR", "RTX Video",
     "Online · {}", "Internet (IPv6)", "Controller", "Details", "Standard", "Genre", "Genres", "{} h", "Vibration", "Installation",

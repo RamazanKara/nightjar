@@ -22,6 +22,21 @@ import java.util.Map;
 public final class PerformanceOverlay {
     /** One line: rendered FPS, network round trip and frame loss behind a health dot. The default. */
     public static final String MODE_COMPACT = "compact";
+    /** Compact's three numbers without their labels, in smaller text: for an overlay that stays on. */
+    public static final String MODE_MICRO = "micro";
+    /** Micro's text size: the smallest the fitted overlay ever goes ({@code OverlayFit.SMALLEST_SP}). */
+    public static final float MICRO_TEXT_SP = 9;
+    /** The overlay opacity's range and default, in percent; 100 is the overlay as it always looked. */
+    public static final int OPACITY_MIN = 20, OPACITY_DEFAULT = 100;
+
+    /**
+     * How opaque the overlay's text is at an overlay opacity (in percent): it fades less than the panel, 68% at the
+     * lowest setting, so the numbers stay readable while the panel lets the game through.
+     */
+    public static float textAlpha(int opacityPercent) {
+        float panel = Math.max(OPACITY_MIN, Math.min(100, opacityPercent)) / 100f;
+        return 0.6f + 0.4f * panel;
+    }
     /** Six lines of stream measurements. */
     public static final String MODE_STATISTICS = "statistics";
     /** Every measurement and decoder diagnostic, scrollable. */
@@ -34,6 +49,7 @@ public final class PerformanceOverlay {
         if ("debug".equals(value) || "advanced".equals(value)) return MODE_DEBUG;
         // "expanded" was the full view before Statistics and Debug existed.
         if ("statistics".equals(value) || "expanded".equals(value)) return MODE_STATISTICS;
+        if (MODE_MICRO.equals(value)) return MODE_MICRO;
         return MODE_COMPACT;
     }
 
@@ -347,6 +363,31 @@ public final class PerformanceOverlay {
         if (values.isEmpty()) return "";
         Health health = health(healthFps, receivedFps, refreshHz, networkMs, frameLossPercent, decodeMs);
         SpannableString text = new SpannableString(healthGlyph(health) + " " + android.text.TextUtils.join(" · ", values));
+        text.setSpan(new HealthSpan(context, health), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    /**
+     * "● 120 · 8ms · 0%": Compact's values without their labels, behind the same mark, as desktop's
+     * {@code overlay::micro}. Whole FPS and milliseconds; loss in whole percent, but with one decimal
+     * below 1%, so a little loss never reads as none.
+     */
+    @SuppressWarnings("deprecation")
+    public static CharSequence microText(Context context, float shownFps, float healthFps, float receivedFps,
+                                         float refreshHz, float networkMs, float frameLossPercent, float decodeMs) {
+        Locale locale = context.getResources().getConfiguration().locale;
+        ArrayList<String> values = new ArrayList<>();
+        if (available(shownFps)) values.add(measurement(locale, shownFps, "%.0f"));
+        if (available(networkMs)) {
+            values.add(context.getString(R.string.overlay_micro_rtt, measurement(locale, networkMs, "%.0f")));
+        }
+        if (available(frameLossPercent)) {
+            String format = frameLossPercent > 0 && frameLossPercent < 1 ? "%.1f" : "%.0f";
+            values.add(context.getString(R.string.overlay_micro_loss, measurement(locale, frameLossPercent, format)));
+        }
+        if (values.isEmpty()) return "";
+        Health health = health(healthFps, receivedFps, refreshHz, networkMs, frameLossPercent, decodeMs);
+        SpannableString text = new SpannableString(healthGlyph(health) + " " + TextUtils.join(" · ", values));
         text.setSpan(new HealthSpan(context, health), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return text;
     }

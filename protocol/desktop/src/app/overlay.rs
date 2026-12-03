@@ -357,13 +357,17 @@ pub(crate) fn draw_overlay(gui: &mut Gui, window: *mut SDL_Window, renderer: *mu
         }
         // The HUD: shapes on `SURFACE_HUD_*`, no blur and no shadow, under the Control Center.
         if visible {
-            let stats = if mode == config::OverlayMode::Compact {
+            let stats = if mode == config::OverlayMode::Micro {
+                let line = &s.overlay.micro;
+                ui::stream_hud::Stats::Micro { mark: line.health.glyph(), health: stream::overlay::health_rgb(line.health), text: &line.text, notice: s.overlay.notice.as_deref() }
+            } else if mode == config::OverlayMode::Compact {
                 let line = compact_device_line.as_ref().unwrap_or(&s.overlay.compact);
                 ui::stream_hud::Stats::Compact { mark: line.health.glyph(), health: stream::overlay::health_rgb(line.health), text: &line.text, notice: s.overlay.notice.as_deref() }
             } else {
                 ui::stream_hud::Stats::Lines { title: &title, lines: s.overlay.lines(mode) }
             };
-            ui::stream_hud::stats(&ctx, anchor, offset, stats);
+            let (panel, text) = (nightjar_policy::overlay::panel_alpha(s.overlay_opacity), nightjar_policy::overlay::text_alpha(s.overlay_opacity));
+            ui::stream_hud::stats_at(&ctx, anchor, offset, stats, panel, text);
         }
         if let Some(text) = &toast {
             ui::stream_hud::toast(&ctx, text);
@@ -409,6 +413,9 @@ fn overlay_digest(s: &Streaming, mode: config::OverlayMode, live: bool, title: &
     let compact = compact_line.unwrap_or(&s.overlay.compact);
     compact.text.hash(&mut hasher);
     std::mem::discriminant(&compact.health).hash(&mut hasher);
+    s.overlay.micro.text.hash(&mut hasher);
+    std::mem::discriminant(&s.overlay.micro.health).hash(&mut hasher);
+    s.overlay_opacity.hash(&mut hasher);
     s.overlay.notice.hash(&mut hasher);
     hasher.finish()
 }

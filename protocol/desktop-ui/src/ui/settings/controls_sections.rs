@@ -205,6 +205,10 @@ pub(super) fn draw_controls_sections(
             }
         }).response
     });
+    rows.unused(s.overlay, || trf("Not used without {}", &[&tr("Performance overlay")]));
+    setting_row(ui, s, rows, &["overlay_opacity"], "Overlay opacity", "Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.", |ui, s| {
+        slider(ui, &mut s.overlay_opacity, nightjar_policy::overlay::OPACITY, 5.0, percent, |rail| rail.step_by(5.0), |field| field.suffix("%"))
+    });
     rows.always();
     // A PC's own page tests that PC; the main settings test the paired one chosen. Every
     // paired PC has ping, jitter and loss; the speed where it has a test (`network_test`).

@@ -139,6 +139,9 @@ pub struct Settings {
     pub overlay: bool,
     pub overlay_mode: OverlayMode,
     pub overlay_position: OverlayCorner,
+    /// How opaque the performance overlay is, in percent (`OVERLAY_OPACITY`, Android's
+    /// `performance_overlay_opacity`); 100 is how it always looked.
+    pub overlay_opacity: u32,
     /// Append this device's battery percentage and local clock time to the compact performance overlay.
     pub compact_overlay_device_info: bool,
     pub mouse_mode: MouseMode,
@@ -554,6 +557,7 @@ pub(super) mod labels {
     pub const PREFER_DETAIL: &str = en("Prefer detail");
     pub const SAVE_POWER: &str = en("Save power");
     pub const AI_ENHANCEMENT: &str = en("AI enhancement");
+    pub const MICRO: &str = en("Micro");
     pub const COMPACT: &str = en("Compact");
     pub const STATISTICS: &str = en("Statistics");
     pub const DEBUG: &str = en("Debug");

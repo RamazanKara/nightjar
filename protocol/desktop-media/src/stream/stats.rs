@@ -422,7 +422,7 @@ impl Streaming {
         let mut statistics = overlay::statistics(&lines[0].1, &measures);
         statistics.extend(frame_warp_line.map(|line| ("Frame Warp".to_owned(), line)));
         let now_ms = self.started.elapsed().as_millis() as u64;
-        let wanted = self.overlay_visible && self.overlay_mode != OverlayMode::Compact && self.facts.role != AppRole::InputOnly;
+        let wanted = self.overlay_visible && !self.overlay_mode.one_line() && self.facts.role != AppRole::InputOnly;
         if let Some(generation) = self.hardware_poll.due(now_ms, wanted) {
             self.request_hardware(generation);
         }
@@ -437,6 +437,7 @@ impl Streaming {
             lines,
             statistics,
             compact: overlay::compact(&measures),
+            micro: overlay::micro(&measures),
             notice: self.link_notice.as_ref().map(link_notice_line),
         };
         let timing = std::mem::take(&mut *lock(&self.shared.decode_window));

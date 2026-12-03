@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Position de la superposition</string>
+    <string name="title_overlay_opacity">Opacité de la superposition</string>
+    <string name="hint_overlay_opacity" formatted="false">Baissez-la pour voir davantage le jeu à travers la superposition et l’atténuer sur les écrans OLED ; sur les scènes claires, le texte est moins lisible. 100 % garde l’aspect habituel.</string>
     <string name="overlay_position_section">Position</string>
     <string name="overlay_position_top_left">En haut à gauche</string>
     <string name="overlay_position_top_right">En haut à droite</string>

@@ -258,6 +258,7 @@ public class SettingsCatalogGen {
     static final String CODEC_LOW_LATENCY_CORRUPTION_OFF_PREF_STRING = "codec_low_latency_corruption_off";
     static final String OVERLAY_MODE_PREF_STRING = "performance_overlay_mode";
     static final String OVERLAY_POSITION_PREF_STRING = "performance_overlay_position";
+    static final String OVERLAY_OPACITY_PREF_STRING = "performance_overlay_opacity";
     static final String COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING = "checkbox_compact_overlay_device_info";
     static final String OVERLAY_COMPACT_DEFAULT_PREF_STRING = "performance_overlay_compact_default";
 

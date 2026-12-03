@@ -256,7 +256,7 @@ fn the_overlay_keeps_androids_values_and_defaults() {
     let old: Settings = serde_json::from_str(r#"{"overlay":true}"#).unwrap();
     assert_eq!((old.overlay, old.overlay_mode, old.overlay_position), (true, OverlayMode::Compact, OverlayCorner::TopLeft));
     let mode = |value: &str| serde_json::from_value::<OverlayMode>(serde_json::json!(value)).unwrap();
-    assert_eq!(["compact", "statistics", "debug"].map(mode), OverlayMode::ALL);
+    assert_eq!(["micro", "compact", "statistics", "debug"].map(mode), OverlayMode::ALL);
     // Android's normalizeMode: the old names, and anything else reads as Compact.
     assert_eq!(["advanced", "expanded", "newer"].map(mode), [OverlayMode::Debug, OverlayMode::Statistics, OverlayMode::Compact]);
     let corner = |value: &str| serde_json::from_value::<OverlayCorner>(serde_json::json!(value)).unwrap();

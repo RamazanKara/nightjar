@@ -2005,3 +2005,6 @@
 ["Choose which speaker or headset plays stream audio. System default follows your OS audio output.", "Chọn loa hoặc tai nghe phát âm thanh truyền phát. Mặc định hệ thống dùng thiết bị đầu ra của hệ điều hành."]
 ["Microphone device", "Thiết bị micrô"]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device on Windows bypasses system echo cancellation.", "Chọn micrô gửi tới PC. Mặc định hệ thống dùng đầu vào của hệ điều hành; chọn thiết bị cụ thể trên Windows sẽ bỏ qua khử tiếng vọng hệ thống."]
+["Micro", "Siêu gọn"]
+["Overlay opacity", "Độ mờ đục lớp phủ"]
+["Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.", "Giảm để nhìn rõ trò chơi qua lớp phủ hơn và đỡ nổi bật trên màn hình OLED; trên cảnh sáng, chữ sẽ khó đọc hơn. 100% giữ giao diện như thường."]

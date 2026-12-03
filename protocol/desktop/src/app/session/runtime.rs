@@ -321,6 +321,15 @@ pub(super) fn save_stream_settings(
                 }
             }
         }
+        if let Some(opacity) = streaming.take_overlay_opacity_change() {
+            settings.overlay_opacity = opacity;
+            if let Err(e) = store.save_settings(settings) {
+                eprintln!("nightjar: saving settings failed: {e}");
+                if first_save_failure(save_failed_told) {
+                    streaming.show_toast(save_failed_text(store.dir()));
+                }
+            }
+        }
         // Keep my bitrate turned on or off in the stream menu: Lower bitrate's choice in the main
         // settings, stored as Settings stores Never or The PC decides.
         if let Some(keep) = streaming.take_keep_change() {

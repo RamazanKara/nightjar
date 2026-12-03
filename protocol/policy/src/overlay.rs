@@ -194,9 +194,34 @@ impl HardwarePoll {
     }
 }
 
+/// The overlay opacity's range, in percent: 100 is the overlay as it always looked, and below 20
+/// the panel would leave the numbers on their own over the game. Android's
+/// `PerformanceOverlay.OPACITY_MIN`.
+pub const OPACITY: std::ops::RangeInclusive<u32> = 20..=100;
+
+/// How opaque the overlay's panel is at an overlay opacity in percent, clamped to [`OPACITY`].
+pub fn panel_alpha(opacity_percent: u32) -> f32 {
+    opacity_percent.clamp(*OPACITY.start(), *OPACITY.end()) as f32 / 100.0
+}
+
+/// How opaque the overlay's text is at an overlay opacity in percent: it fades less than the
+/// panel, to 68 % at the lowest setting, so the numbers stay readable while the panel lets the
+/// game through. Android's `PerformanceOverlay.textAlpha`.
+pub fn text_alpha(opacity_percent: u32) -> f32 {
+    0.6 + 0.4 * panel_alpha(opacity_percent)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_text_fades_less_than_the_panel_and_both_stay_in_range() {
+        assert_eq!((panel_alpha(100), text_alpha(100)), (1.0, 1.0));
+        assert!((panel_alpha(20) - 0.2).abs() < 1e-6 && (text_alpha(20) - 0.68).abs() < 1e-6);
+        assert_eq!(panel_alpha(0), panel_alpha(20), "below the range counts as its lowest");
+        assert_eq!(panel_alpha(250), 1.0);
+    }
 
     #[test]
     fn the_mark_follows_android_thresholds() {

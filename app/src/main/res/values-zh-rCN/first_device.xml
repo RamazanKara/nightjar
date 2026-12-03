@@ -14,7 +14,7 @@
     <string name="stream_presets_help">原生：屏幕分辨率与刷新率，启用低延迟默认设置。\n流畅电视：屏幕分辨率与刷新率，以最流畅的画面节奏输出。\nWi-Fi / 外出：2/3 分辨率、60 FPS，适合较弱网络。\n省电：2/3 分辨率、30 FPS。\n单台电脑覆盖设置仍优先。</string>
     <string name="summary_frame_pacing">最低延迟会立即显示画面。平衡和最流畅会等待屏幕刷新以获得更稳定的动态效果，延迟略高。</string>
     <string name="summary_language">Nightjar 菜单的显示语言。</string>
-    <string name="overlay_mode_help">“关闭”会隐藏叠加层。“精简”显示一行信息：渲染 FPS、网络往返时间（RTT）和丢帧率，前面有一个圆点，串流不稳定时会变为琥珀色或红色。“统计信息”显示实时串流测量数据。“调试”会增加计时百分位数和解码器诊断信息；滚动可查看所有详细信息。也可以在控制中心中更改。</string>
+    <string name="overlay_mode_help">“关闭”会隐藏叠加层。“精简”显示一行信息：渲染 FPS、网络往返时间（RTT）和丢帧率，前面有一个圆点，串流不稳定时会变为琥珀色或红色。“微型”以更小的文字显示同样的三个数值，不带标签，适合一直开着叠加层。“统计信息”显示实时串流测量数据。“调试”会增加计时百分位数和解码器诊断信息；滚动可查看所有详细信息。也可以在控制中心中更改。</string>
     <string name="overlay_statistics">统计信息</string>
     <string name="overlay_debug">调试</string>
     <string name="overlay_copy">复制统计信息</string>

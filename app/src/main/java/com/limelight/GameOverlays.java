@@ -31,6 +31,10 @@ final class GameOverlays {
     private CharSequence debugPerformanceText = "";
     private CharSequence statisticsPerformanceText = "";
     private CharSequence compactPerformanceText = "";
+    private CharSequence microPerformanceText = "";
+    // The look last given to the overlay's views (Micro's size, the opacity), so a second's update leaves them alone.
+    private Boolean styledMicro;
+    private int styledOpacity = -1;
 
     private final Runnable expireStreamMenuHint = () -> dismissStreamMenuHint(true);
     private HardwareMetrics hardwareMetrics;
@@ -186,6 +190,46 @@ final class GameOverlays {
         updateHardwareMetricsPolling();
     }
 
+    /** The overlay's opacity in percent, from the Control Center: shown at once and saved like its corner. */
+    void setPerformanceOverlayOpacity(int percent) {
+        int opacity = Math.max(PerformanceOverlay.OPACITY_MIN, Math.min(100, percent));
+        game.prefConfig.overlayOpacity = opacity;
+        DualScreen.saveSettings(game, editor -> editor.putInt("performance_overlay_opacity", opacity));
+        styleOverlay(PerformanceOverlay.MODE_MICRO.equals(game.overlayMode));
+    }
+
+    /**
+     * Micro's smaller box (tighter padding, tabular figures) and the opacity: the panel's alpha scaled by it, the text by
+     * less (PerformanceOverlay.textAlpha). The corner, its margin and the cutout insets stay as they are.
+     */
+    private void styleOverlay(boolean micro) {
+        int opacity = game.prefConfig != null ? game.prefConfig.overlayOpacity : PerformanceOverlay.OPACITY_DEFAULT;
+        if (Boolean.valueOf(micro).equals(styledMicro) && opacity == styledOpacity) return;
+        float density = game.getResources().getDisplayMetrics().density;
+        if (!Boolean.valueOf(micro).equals(styledMicro)) {
+            int horizontal = Math.round((micro ? 5 : 8) * density);
+            int vertical = Math.round((micro ? 2 : 4) * density);
+            for (TextView column : new TextView[] {game.performanceOverlayView, secondOverlayColumn()}) {
+                column.setPadding(horizontal, column.getPaddingTop(), horizontal, column.getPaddingBottom());
+                column.setFontFeatureSettings(micro ? "tnum" : null);
+            }
+            View scroll = game.performanceOverlayScroll;
+            scroll.setPadding(scroll.getPaddingLeft(), vertical, scroll.getPaddingRight(), vertical);
+        }
+        if (opacity != styledOpacity) {
+            if (game.performanceOverlayScroll.getBackground() instanceof com.limelight.ui.GlassPanelDrawable panel) {
+                panel.setOpacityScale(opacity / 100f);
+            } else if (game.performanceOverlayScroll.getBackground() != null) {
+                game.performanceOverlayScroll.getBackground().mutate().setAlpha(Math.round(255 * opacity / 100f));
+            }
+            float text = PerformanceOverlay.textAlpha(opacity);
+            game.performanceOverlayView.setAlpha(text);
+            secondOverlayColumn().setAlpha(text);
+        }
+        styledMicro = micro;
+        styledOpacity = opacity;
+    }
+
     void setPerformanceOverlayPosition(com.limelight.ui.OverlayPlacement.Corner corner) {
         game.overlayCorner = corner;
         game.prefConfig.overlayPosition = corner.key;
@@ -220,8 +264,12 @@ final class GameOverlays {
     }
 
     void updatePerformanceOverlay() {
-        boolean compact = PerformanceOverlay.MODE_COMPACT.equals(game.overlayMode);
-        CharSequence compactLine = compact && game.prefConfig != null && game.prefConfig.compactOverlayDeviceInfo
+        // Micro is Compact's line without its labels: it shows, waits and is described as Compact does.
+        boolean micro = PerformanceOverlay.MODE_MICRO.equals(game.overlayMode);
+        boolean compact = micro || PerformanceOverlay.MODE_COMPACT.equals(game.overlayMode);
+        styleOverlay(micro);
+        CharSequence compactLine = micro ? microPerformanceText
+                : compact && game.prefConfig != null && game.prefConfig.compactOverlayDeviceInfo
                 ? PerformanceOverlay.withCompactDeviceInfo(compactPerformanceText, compactBatteryText(), compactClockText())
                 : compactPerformanceText;
         CharSequence text = compact ? compactLine : hardwarePerformanceText(isDebugOverlay());
@@ -232,7 +280,7 @@ final class GameOverlays {
             text = compact ? "● " + game.getString(R.string.overlay_compact_waiting) : game.getString(R.string.stats_waiting);
         }
         text = PerformanceOverlay.withLinkNotice(game, text, game.linkNotice);
-        showOverlayText(text, compact ? 13 : isDebugOverlay() ? 11 : 12, !compact);
+        showOverlayText(text, micro ? PerformanceOverlay.MICRO_TEXT_SP : compact ? 13 : isDebugOverlay() ? 11 : 12, !compact);
         CharSequence description = compact
                 ? PerformanceOverlay.describeCompact(game, compactLine, game.linkNotice) : null;
         if (!TextUtils.equals(game.performanceOverlayView.getContentDescription(), description)) {
@@ -343,7 +391,7 @@ final class GameOverlays {
     void updateHardwareMetricsPolling() {
         if (!game.foreground || !game.connected || game.conn == null || game.isFinishing() || game.isDestroyed() || game.isHidingOverlays ||
                 game.performanceOverlayScroll == null || game.performanceOverlayScroll.getVisibility() != View.VISIBLE ||
-                PerformanceOverlay.MODE_COMPACT.equals(game.overlayMode)) {
+                PerformanceOverlay.MODE_COMPACT.equals(game.overlayMode) || PerformanceOverlay.MODE_MICRO.equals(game.overlayMode)) {
             stopHardwareMetricsPolling();
             return;
         }
@@ -444,7 +492,7 @@ final class GameOverlays {
     }
 
     void onPerfUpdate(final String video, final String network, final String decode, final CharSequence statisticsText,
-                      final CharSequence compactText) {
+                      final CharSequence compactText, final CharSequence microText) {
         game.runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -478,6 +526,7 @@ final class GameOverlays {
                 statisticsPerformanceText = warpLine != null ? TextUtils.concat(statisticsText, "\n", warpLine) :
                         statisticsText;
                 compactPerformanceText = compactText;
+                microPerformanceText = microText;
                 updatePerformanceOverlay();
             }
         });

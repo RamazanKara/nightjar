@@ -247,6 +247,8 @@ final class GameMenuActions {
         options.overlayShown = game.prefConfig.enablePerfOverlay;
         options.overlayMode = game.overlayMode;
         options.overlayPosition = game.overlayCorner.key;
+        options.overlayOpacity = game.prefConfig.overlayOpacity;
+        options.overlayOpacityChange = game.overlays::setPerformanceOverlayOpacity;
         options.localOutput = game.externalPresentation == null;
         options.mouseConnected = game.touchInput.hasExternalMouse();
         options.controllerMouseAvailable = game.controllerHandler != null && game.controllerHandler.hasControllers();
@@ -369,6 +371,7 @@ final class GameMenuActions {
             case OVERLAY_TOP_RIGHT: action = () -> game.overlays.setPerformanceOverlayPosition(com.limelight.ui.OverlayPlacement.Corner.TOP_RIGHT); break;
             case OVERLAY_BOTTOM_LEFT: action = () -> game.overlays.setPerformanceOverlayPosition(com.limelight.ui.OverlayPlacement.Corner.BOTTOM_LEFT); break;
             case OVERLAY_BOTTOM_RIGHT: action = () -> game.overlays.setPerformanceOverlayPosition(com.limelight.ui.OverlayPlacement.Corner.BOTTOM_RIGHT); break;
+            case OVERLAY_MICRO: action = () -> game.overlays.showPerformanceOverlay(PerformanceOverlay.MODE_MICRO); break;
             case OVERLAY_COMPACT: action = () -> game.overlays.showPerformanceOverlay(PerformanceOverlay.MODE_COMPACT); break;
             case OVERLAY_STATISTICS: action = () -> game.overlays.showPerformanceOverlay(PerformanceOverlay.MODE_STATISTICS); break;
             case OVERLAY_DEBUG: action = () -> game.overlays.showPerformanceOverlay(PerformanceOverlay.MODE_DEBUG); break;

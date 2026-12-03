@@ -392,6 +392,7 @@ final class SettingRules {
     static final String TV_DISPLAY_COMPATIBILITY = PreferenceConfiguration.TV_DISPLAY_COMPATIBILITY_PREF_STRING;
     static final String IGDB_SECRET = "game_info_igdb_client_secret";
     static final String OVERLAY_POSITION = "performance_overlay_position";
+    static final String OVERLAY_OPACITY = PreferenceConfiguration.OVERLAY_OPACITY_PREF_STRING;
     static final String VIBRATE_STRENGTH = "seekbar_vibrate_fallback_strength";
     static final String SCREEN2_RESOLUTION = "list_resolution_screen2";
 
@@ -408,7 +409,7 @@ final class SettingRules {
             VIBRATE_STRENGTH, MOUSE_SPEED, MOUSE_NAV_BUTTONS, LOCAL_MOUSE_CURSOR,
             TRACKPAD_SPEED, LOCAL_CURSOR_SPEED, ACCELERATION_CURVE,
             MOMENTUM_GLIDE, TRACKPAD_AREA, FINGER_TAPS, FINGER_TAP_ON_CANCEL, PINCH_TO_ZOOM, TRACKPAD_SENSITIVITY_X, TRACKPAD_SENSITIVITY_Y, TRACKPAD_SWAP_AXIS, NATIVE_TOUCHPAD,
-            BACK_AS_META, OVERLAY_POSITION, SCREEN2_RESOLUTION, COVERING_DECODER_SIZE, TV_DISPLAY_COMPATIBILITY, IGDB_SECRET);
+            BACK_AS_META, OVERLAY_POSITION, OVERLAY_OPACITY, SCREEN2_RESOLUTION, COVERING_DECODER_SIZE, TV_DISPLAY_COMPATIBILITY, IGDB_SECRET);
 
     /**
      * Rows always shown, because the stream menu or a PC's, game's or profile's settings can make them act: Automatic
@@ -465,6 +466,7 @@ final class SettingRules {
             case BACK_AS_META:
                 return devices.keyboard();
             case OVERLAY_POSITION:
+            case OVERLAY_OPACITY:
             case PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING:
                 // The second screen's stream menu shows its overlay without saving it (DualScreen.saveSettings).
                 return overlayOn(prefs) || prefs.getBoolean("checkbox_dual_screen", false);
@@ -524,6 +526,7 @@ final class SettingRules {
             case BACK_AS_META:
                 return context.getString(R.string.tag_unused_no_keyboard);
             case OVERLAY_POSITION:
+            case OVERLAY_OPACITY:
             case PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING:
                 return context.getString(R.string.tag_unused_without, context.getString(R.string.title_performance_overlay));
             case SCREEN2_RESOLUTION:

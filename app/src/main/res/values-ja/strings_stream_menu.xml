@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">%1$s Hz 画面</string>
     <string name="overlay_compact_rtt">RTT %1$s ms</string>
     <string name="overlay_compact_loss">損失 %1$s%%</string>
+    <string name="overlay_micro">マイクロ</string>
+    <string name="overlay_micro_rtt">%1$sms</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">不透明度</string>
     <string name="overlay_compact_waiting">映像を待機中</string>
     <string name="link_notice_lowered">PC がビットレートを %1$s Mbps に下げました: ネットワーク</string>
     <string name="link_notice_keep">PC がビットレートを %1$s Mbps に下げました。ビットレートを維持するには、コントロールセンターを開いて「ビットレートを維持」をオンにしてください。</string>

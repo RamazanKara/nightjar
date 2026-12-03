@@ -424,6 +424,10 @@ impl Host<'_> {
                     });
                 });
                 if s.overlay_visible {
+                    cards::stacked(ui, Icon::Overlay, tr("Overlay opacity"), |ui, _| {
+                        theme::slider(ui, &mut s.overlay_opacity, nightjar_policy::overlay::OPACITY, 5.0,
+                            theme::percent, |rail| rail.step_by(5.0), |field| field.suffix("%"));
+                    });
                     cards::stacked(ui, Icon::Corner, tr("Overlay position"), |ui, width| {
                         Combo::from_id_salt("stream-overlay-corner").width(width).selected_text(tr(s.overlay_corner.label())).show_ui(ui, |ui| {
                             for corner in config::OverlayCorner::ALL {

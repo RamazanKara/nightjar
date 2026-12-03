@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Posição da sobreposição</string>
+    <string name="title_overlay_opacity">Opacidade da sobreposição</string>
+    <string name="hint_overlay_opacity" formatted="false">Diminua para ver mais do jogo através da sobreposição e suavizá-la em telas OLED; sobre cenas claras o texto fica mais difícil de ler. 100% mantém a aparência de sempre.</string>
     <string name="overlay_position_section">Posição</string>
     <string name="overlay_position_top_left">Superior esquerdo</string>
     <string name="overlay_position_top_right">Superior direito</string>

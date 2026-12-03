@@ -502,15 +502,16 @@ public class StreamMenuTest {
         options.overlayShown = true;
         options.overlayMode = "statistics";
         List<StreamMenu.Entry> page = StreamMenu.overlayPage(options);
-        assertEquals(Arrays.asList(OVERLAY_OFF, OVERLAY_COMPACT, OVERLAY_STATISTICS, OVERLAY_DEBUG,
+        assertEquals(Arrays.asList(OVERLAY_OFF, OVERLAY_MICRO, OVERLAY_COMPACT, OVERLAY_STATISTICS, OVERLAY_DEBUG,
                         OVERLAY_TOP_LEFT, OVERLAY_TOP_RIGHT, OVERLAY_BOTTOM_LEFT, OVERLAY_BOTTOM_RIGHT,
                         OVERLAY_COPY, STREAM_HEALTH, LATENCY_TEST),
                 items(page));
         assertEquals("Off comes first", StreamMenu.Section.OVERLAY_STYLE, page.get(0).section);
         assertEquals(Boolean.FALSE, page.get(0).checked);
         assertEquals(Boolean.FALSE, page.get(1).checked);
-        assertEquals(Boolean.TRUE, page.get(2).checked);
-        assertEquals(Boolean.FALSE, page.get(3).checked);
+        assertEquals(Boolean.FALSE, page.get(2).checked);
+        assertEquals(Boolean.TRUE, page.get(3).checked);
+        assertEquals(Boolean.FALSE, page.get(4).checked);
     }
 
     @Test
@@ -520,7 +521,7 @@ public class StreamMenuTest {
         options.overlayMode = "debug";
         List<StreamMenu.Entry> page = StreamMenu.overlayPage(options);
         assertEquals(Boolean.TRUE, page.get(0).checked);
-        for (int i = 1; i <= 3; i++) assertEquals(page.get(i).toString(), Boolean.FALSE, page.get(i).checked);
+        for (int i = 1; i <= 4; i++) assertEquals(page.get(i).toString(), Boolean.FALSE, page.get(i).checked);
     }
 
     @Test
@@ -540,7 +541,7 @@ public class StreamMenuTest {
             assertEquals(4, found);
         }
         options.overlayPosition = "nonsense";
-        assertEquals("An unknown position reads as top left", Boolean.TRUE, StreamMenu.overlayPage(options).get(4).checked);
+        assertEquals("An unknown position reads as top left", Boolean.TRUE, StreamMenu.overlayPage(options).get(5).checked);
     }
 
     @Test

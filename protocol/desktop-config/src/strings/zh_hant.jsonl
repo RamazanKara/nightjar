@@ -2005,3 +2005,6 @@
 ["Choose which speaker or headset plays stream audio. System default follows your OS audio output.", "選擇播放串流音訊的喇叭或耳機。系統預設會跟隨作業系統的音訊輸出。"]
 ["Microphone device", "麥克風裝置"]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device on Windows bypasses system echo cancellation.", "選擇傳送至電腦的麥克風。系統預設會跟隨作業系統的輸入；在 Windows 上指定特定裝置會略過系統回音消除。"]
+["Micro", "微型"]
+["Overlay opacity", "覆蓋層不透明度"]
+["Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.", "調低可透過覆蓋層看到更多遊戲畫面，在 OLED 螢幕上也較不顯眼；但在明亮場景中文字較難辨識。100% 為原本的樣式。"]

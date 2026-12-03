@@ -14,7 +14,7 @@
     <string name="stream_presets_help">Nativ: Bildschirmauflösung und Bildwiederholrate mit Voreinstellungen für niedrige Latenz.\nFlüssig am TV: Bildschirmauflösung und Bildwiederholrate, getaktet für flüssigste Bewegung.\nWi-Fi / Unterwegs: 2/3-Auflösung bei 60 FPS für schwächere Netzwerke.\nAkku sparen: 2/3-Auflösung bei 30 FPS.\nPC-spezifische Überschreibungen haben weiterhin Vorrang.</string>
     <string name="summary_frame_pacing">Niedrigste Latenz zeigt Bilder sofort. Ausgewogen und Am gleichmäßigsten warten auf Bildschirm-Refreshes für ruhigere Bewegung bei etwas höherer Latenz.</string>
     <string name="summary_language">Anzeigesprache für Nightjar-Menüs.</string>
-    <string name="overlay_mode_help">Aus blendet die Anzeige aus. Kompakt zeigt eine Zeile: gerenderte FPS, Netzwerk-Umlaufzeit (RTT) und Bildverlust, mit einem Punkt, der gelb oder rot wird, wenn der Stream hakt. Statistik zeigt aktuelle Stream-Messwerte. Debug ergänzt Zeitperzentile und Decoder-Diagnosen; für alle Details scrollen. Du kannst sie auch im Kontrollzentrum ändern.</string>
+    <string name="overlay_mode_help">Aus blendet die Anzeige aus. Kompakt zeigt eine Zeile: gerenderte FPS, Netzwerk-Umlaufzeit (RTT) und Bildverlust, mit einem Punkt, der gelb oder rot wird, wenn der Stream hakt. Mikro zeigt dieselben drei Werte ohne Beschriftung in kleinerer Schrift, für eine Anzeige, die immer eingeblendet bleibt. Statistik zeigt aktuelle Stream-Messwerte. Debug ergänzt Zeitperzentile und Decoder-Diagnosen; für alle Details scrollen. Du kannst sie auch im Kontrollzentrum ändern.</string>
     <string name="overlay_statistics">Statistik</string>
     <string name="overlay_debug">Debug</string>
     <string name="overlay_copy">Werte kopieren</string>

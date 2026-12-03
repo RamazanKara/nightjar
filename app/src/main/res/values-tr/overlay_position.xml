@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Katman konumu</string>
+    <string name="title_overlay_opacity">Katman opaklığı</string>
+    <string name="hint_overlay_opacity" formatted="false">Katmanın arkasındaki oyunu daha iyi görmek ve OLED ekranlarda daha az göze batmasını sağlamak için düşürün; parlak sahnelerde yazı daha zor okunur. %100 her zamanki görünümdür.</string>
     <string name="overlay_position_section">Konum</string>
     <string name="overlay_position_top_left">Sol üst</string>
     <string name="overlay_position_top_right">Sağ üst</string>

@@ -39,6 +39,8 @@ public final class GlassPanelDrawable extends Drawable {
     private int baseFill;
     /** The user's opacity for the fill, or below 0 for the recipe's own. */
     private float fillOpacity = -1f;
+    /** What the whole panel's alpha is scaled by: fill, sheen, rim and hairline (1 leaves the recipe as it is). */
+    private float opacityScale = 1f;
 
     private GlassPanelDrawable(Context context, float[] radii) {
         this.radii = radii;
@@ -106,7 +108,27 @@ public final class GlassPanelDrawable extends Drawable {
 
     private void setFill(int color) {
         baseFill = color;
-        fill.setColor(fillOpacity < 0f ? color : ColorUtils.setAlphaComponent(color, Math.round(255 * fillOpacity)));
+        int shown = fillOpacity < 0f ? color : ColorUtils.setAlphaComponent(color, Math.round(255 * fillOpacity));
+        fill.setColor(scaled(shown));
+    }
+
+    /**
+     * Scales the whole panel's alpha, its fill, sheen, rim and hairline, by {@code scale} (0 to 1), so a HUD the player keeps
+     * on can let more of the game through. 1 draws the recipe as it is.
+     */
+    public void setOpacityScale(float scale) {
+        opacityScale = Math.max(0f, Math.min(1f, scale));
+        setFill(baseFill);
+        int alpha = Math.round(255 * opacityScale);
+        sheen.setAlpha(alpha);
+        rim.setAlpha(alpha);
+        if (spec != null) hairline.setColor(scaled(spec.hairline));
+        invalidateSelf();
+    }
+
+    private int scaled(int color) {
+        return opacityScale >= 1f ? color
+                : ColorUtils.setAlphaComponent(color, Math.round(android.graphics.Color.alpha(color) * opacityScale));
     }
 
     /**

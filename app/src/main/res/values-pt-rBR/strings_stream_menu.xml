@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">tela de %1$s Hz</string>
     <string name="overlay_compact_rtt">RTT de %1$s ms</string>
     <string name="overlay_compact_loss">%1$s%% de perda</string>
+    <string name="overlay_micro">Micro</string>
+    <string name="overlay_micro_rtt">%1$sms</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">Opacidade</string>
     <string name="overlay_compact_waiting">Aguardando vídeo</string>
     <string name="link_notice_lowered">O PC reduziu o bitrate para %1$s Mbps: rede</string>
     <string name="link_notice_keep">O PC reduziu a taxa de bits para %1$s Mbps. Para manter sua taxa de bits, abra a Central de controle e ative “Manter minha taxa de bits”.</string>

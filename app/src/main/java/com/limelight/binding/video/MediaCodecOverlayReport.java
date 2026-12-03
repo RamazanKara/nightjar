@@ -245,6 +245,8 @@ final class MediaCodecOverlayReport {
         decode.append('\n').append(t.thermalStats());
         decode.append('\n').append(t.latencyOverlay);
         double[][] timings = t.latencySummary;
+        float panelHz = PerformanceOverlay.panelHz(vsyncNs, r.outputDisplay == null ? -1 :
+                r.outputDisplay.getMode().getRefreshRate());
         r.perfListener.onPerfUpdate(video.toString(), network, decode.toString(),
                 PerformanceOverlay.withDecoderDrops(r.context,
                         PerformanceOverlay.statisticsText(r.context, stream, PerformanceOverlay.renderedFps(frameRates),
@@ -254,10 +256,10 @@ final class MediaCodecOverlayReport {
                                 PerformanceOverlay.average(timings, 2), !mediaCodec),
                         fps.decoderDrops),
                 PerformanceOverlay.compactText(r.context, PerformanceOverlay.renderedFps(frameRates),
-                        PerformanceOverlay.healthFps(frameRates), frameRates[0],
-                        PerformanceOverlay.panelHz(vsyncNs, r.outputDisplay == null ? -1 :
-                                r.outputDisplay.getMode().getRefreshRate()),
-                        networkMs,
+                        PerformanceOverlay.healthFps(frameRates), frameRates[0], panelHz, networkMs,
+                        fps.lossPercent, t.getDecodeTimeMs()),
+                PerformanceOverlay.microText(r.context, PerformanceOverlay.renderedFps(frameRates),
+                        PerformanceOverlay.healthFps(frameRates), frameRates[0], panelHz, networkMs,
                         fps.lossPercent, t.getDecodeTimeMs()));
     }
 

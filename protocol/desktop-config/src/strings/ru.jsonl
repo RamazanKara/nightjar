@@ -2005,3 +2005,6 @@
 ["Choose which speaker or headset plays stream audio. System default follows your OS audio output.", "Выберите динамики или гарнитуру для воспроизведения звука потока. По умолчанию используется устройство вывода системы."]
 ["Microphone device", "Устройство микрофона"]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device on Windows bypasses system echo cancellation.", "Выберите микрофон, передаваемый на ПК. По умолчанию используется системный вход; выбор конкретного устройства в Windows отключает системное эхоподавление."]
+["Micro", "Микро"]
+["Overlay opacity", "Непрозрачность оверлея"]
+["Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.", "Уменьшите, чтобы игра лучше просматривалась сквозь оверлей и он меньше выделялся на OLED-экранах; на светлых сценах текст читается хуже. 100% — обычный вид."]

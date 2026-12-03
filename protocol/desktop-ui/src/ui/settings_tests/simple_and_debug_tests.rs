@@ -495,11 +495,11 @@ fn row_counts_at_defaults() {
 /// "Batch incoming video packets" and none of Linux' renderer, display output, video planes and
 /// GPU power rows; Windows has rows of its own in their place.
 const ROWS_AT_DEFAULTS: usize = if cfg!(windows) {
-    105
+    106
 } else if cfg!(target_os = "macos") {
-    102
+    103
 } else {
-    107
+    108
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it

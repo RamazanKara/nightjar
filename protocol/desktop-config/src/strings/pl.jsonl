@@ -2005,3 +2005,6 @@
 ["Choose which speaker or headset plays stream audio. System default follows your OS audio output.", "Wybierz głośnik lub słuchawki odtwarzające dźwięk strumienia. Domyślne systemowe używa wyjścia audio systemu operacyjnego."]
 ["Microphone device", "Urządzenie mikrofonowe"]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device on Windows bypasses system echo cancellation.", "Wybierz mikrofon przesyłany do PC. Domyślne systemowe używa wejścia systemu; wybranie konkretnego urządzenia w Windows pomija systemową redukcję echa."]
+["Micro", "Mikro"]
+["Overlay opacity", "Krycie nakładki"]
+["Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.", "Zmniejsz, aby lepiej widzieć grę przez nakładkę i złagodzić ją na ekranach OLED; na jasnych scenach tekst jest mniej czytelny. 100% zachowuje zwykły wygląd."]

@@ -125,6 +125,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public volatile String overlayPosition = "top_left";
     /** Append this device's battery percentage and local clock time to the compact performance overlay. */
     public volatile boolean compactOverlayDeviceInfo;
+    /** How opaque the performance overlay is, in percent (20 to 100); 100 is how it always looked. */
+    public volatile int overlayOpacity = com.limelight.binding.video.PerformanceOverlay.OPACITY_DEFAULT;
     public boolean enableLatencyToast;
     public boolean experimentalPacked444;
     /** Shifts each picture by the camera turn the host has not drawn yet (docs/frame-warp.md). */

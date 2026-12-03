@@ -790,6 +790,14 @@ impl Streaming {
         Some(change)
     }
 
+    /// The overlay opacity the user chose in the Control Center since the settings last kept it.
+    pub fn take_overlay_opacity_change(&mut self) -> Option<u32> {
+        (self.overlay_opacity != self.overlay_opacity_kept).then(|| {
+            self.overlay_opacity_kept = self.overlay_opacity;
+            self.overlay_opacity
+        })
+    }
+
     /// Whether the stream has shown its first picture.
     pub fn has_picture(&self) -> bool {
         self.first_frame

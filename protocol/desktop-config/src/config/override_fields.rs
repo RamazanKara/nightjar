@@ -105,6 +105,7 @@ settings_fields!(
     plain frame_pacing,
     plain overlay_mode,
     plain overlay_position,
+    plain overlay_opacity,
     plain mouse_mode,
     plain mouse_speed,
     plain guide_hold_ms,

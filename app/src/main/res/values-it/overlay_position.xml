@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Posizione overlay</string>
+    <string name="title_overlay_opacity">Opacità overlay</string>
+    <string name="hint_overlay_opacity" formatted="false">Abbassala per vedere più gioco attraverso l’overlay e attenuarlo sugli schermi OLED; sulle scene chiare il testo è meno leggibile. 100% mantiene l’aspetto abituale.</string>
     <string name="overlay_position_section">Posizione</string>
     <string name="overlay_position_top_left">In alto a sinistra</string>
     <string name="overlay_position_top_right">In alto a destra</string>

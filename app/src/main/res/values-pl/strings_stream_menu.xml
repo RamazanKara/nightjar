@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">ekran %1$s Hz</string>
     <string name="overlay_compact_rtt">RTT %1$s ms</string>
     <string name="overlay_compact_loss">Utrata %1$s%%</string>
+    <string name="overlay_micro">Mikro</string>
+    <string name="overlay_micro_rtt">%1$sms</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">Krycie</string>
     <string name="overlay_compact_waiting">Oczekiwanie na wideo</string>
     <string name="link_notice_lowered">Komputer obniżył przepływność do %1$s Mb/s: sieć</string>
     <string name="link_notice_keep">Komputer obniżył szybkość transmisji do %1$s Mb/s. Aby ją zachować, otwórz Centrum sterowania i włącz „Zachowaj moją szybkość transmisji”.</string>

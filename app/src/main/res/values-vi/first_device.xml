@@ -14,7 +14,7 @@
     <string name="stream_presets_help">Gốc: độ phân giải và tần số quét màn hình với mặc định độ trễ thấp.\nTV mượt: độ phân giải và tần số quét màn hình tối ưu cho chuyển động mượt nhất.\nWi-Fi / Đi xa: 2/3 độ phân giải ở 60 FPS cho mạng yếu hơn.\nTiết kiệm pin: 2/3 độ phân giải ở 30 FPS.\nCài đặt ghi đè theo từng PC vẫn được ưu tiên.</string>
     <string name="summary_frame_pacing">Độ trễ thấp nhất hiển thị khung hình ngay lập tức. Cân bằng và Mượt nhất chờ nhịp làm tươi màn hình để chuyển động đều hơn với độ trễ nhỉnh hơn chút.</string>
     <string name="summary_language">Ngôn ngữ hiển thị cho menu Nightjar.</string>
-    <string name="overlay_mode_help">Tắt sẽ ẩn lớp phủ. Thu gọn hiển thị một dòng: FPS đã kết xuất, thời gian khứ hồi mạng (RTT) và tỷ lệ mất khung hình, cạnh một chấm chuyển sang màu hổ phách hoặc đỏ khi stream gặp khó khăn. Thống kê hiển thị số đo stream trực tiếp. Gỡ lỗi bổ sung phân vị thời gian và chẩn đoán trình giải mã; cuộn để xem toàn bộ chi tiết. Bạn cũng có thể đổi từ Trung tâm điều khiển.</string>
+    <string name="overlay_mode_help">Tắt sẽ ẩn lớp phủ. Thu gọn hiển thị một dòng: FPS đã kết xuất, thời gian khứ hồi mạng (RTT) và tỷ lệ mất khung hình, cạnh một chấm chuyển sang màu hổ phách hoặc đỏ khi stream gặp khó khăn. Siêu gọn hiển thị cùng ba số đó không kèm nhãn, chữ nhỏ hơn, phù hợp khi luôn bật lớp phủ. Thống kê hiển thị số đo stream trực tiếp. Gỡ lỗi bổ sung phân vị thời gian và chẩn đoán trình giải mã; cuộn để xem toàn bộ chi tiết. Bạn cũng có thể đổi từ Trung tâm điều khiển.</string>
     <string name="overlay_statistics">Thống kê</string>
     <string name="overlay_debug">Gỡ lỗi</string>
     <string name="overlay_copy">Sao chép thống kê</string>

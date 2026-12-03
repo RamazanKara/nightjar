@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">覆蓋層位置</string>
+    <string name="title_overlay_opacity">覆蓋層不透明度</string>
+    <string name="hint_overlay_opacity" formatted="false">調低可透過覆蓋層看到更多遊戲畫面，在 OLED 螢幕上也較不顯眼；但在明亮場景中文字較難辨識。100% 為原本的樣式。</string>
     <string name="overlay_position_section">位置</string>
     <string name="overlay_position_top_left">左上角</string>
     <string name="overlay_position_top_right">右上角</string>

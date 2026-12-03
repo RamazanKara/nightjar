@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">экран %1$s Гц</string>
     <string name="overlay_compact_rtt">RTT %1$s мс</string>
     <string name="overlay_compact_loss">Потери %1$s%%</string>
+    <string name="overlay_micro">Микро</string>
+    <string name="overlay_micro_rtt">%1$sмс</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">Непрозрачность</string>
     <string name="overlay_compact_waiting">Ожидание видео</string>
     <string name="link_notice_lowered">ПК снизил битрейт до %1$s Мбит/с: сеть</string>
     <string name="link_notice_keep">ПК снизил битрейт до %1$s Мбит/с. Чтобы сохранить свой битрейт, откройте Центр управления и включите «Сохранять мой битрейт».</string>

@@ -5,6 +5,10 @@
     <string name="overlay_compact_screen_hz">екран %1$s Гц</string>
     <string name="overlay_compact_rtt">RTT %1$s мс</string>
     <string name="overlay_compact_loss">Втрати %1$s%%</string>
+    <string name="overlay_micro">Мікро</string>
+    <string name="overlay_micro_rtt">%1$sмс</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">Непрозорість</string>
     <string name="overlay_compact_waiting">Очікування відео</string>
     <string name="link_notice_lowered">ПК знизив бітрейт до %1$s Мбіт/с: мережа</string>
     <string name="link_notice_keep">ПК знизив бітрейт до %1$s Мбіт/с. Щоб зберегти свій бітрейт, відкрийте Центр керування й увімкніть «Зберігати мій бітрейт».</string>

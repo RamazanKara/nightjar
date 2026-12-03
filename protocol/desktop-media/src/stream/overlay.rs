@@ -154,6 +154,26 @@ pub fn compact(m: &Measures) -> Compact {
     }
 }
 
+/// "120 · 8ms · 0%": Compact's values without their labels, behind the same mark, as Android's
+/// `PerformanceOverlay.microText`. Whole FPS and milliseconds; loss in whole percent, but with one
+/// decimal below 1 %, so a little loss never reads as none.
+pub fn micro(m: &Measures) -> Compact {
+    let mut values = Vec::new();
+    if let Some(fps) = m.rendered_fps {
+        values.push(format!("{fps:.0}"));
+    }
+    if let Some(ms) = m.network_ms {
+        values.push(format!("{ms:.0}ms"));
+    }
+    if let Some(loss) = m.loss_percent {
+        values.push(if loss > 0.0 && loss < 1.0 { format!("{loss:.1}%") } else { format!("{loss:.0}%") });
+    }
+    Compact {
+        health: health(m.rendered_fps, m.received_fps, m.refresh_hz, m.network_ms, m.loss_percent, m.decode_ms),
+        text: values.join(" · "),
+    }
+}
+
 /// The mark's colour, as Android's `healthColor`.
 pub fn health_rgb(health: Health) -> [u8; 3] {
     match health {
@@ -311,6 +331,17 @@ mod tests {
         assert!(lines.iter().any(|(_, v)| v.ends_with("0.12% loss")));
         assert_eq!(decoder_drops_line(1), "1 frame, the decoder fell behind");
         assert!(!statistics("s", &measured()).iter().any(|(k, _)| k == "Decoder drops"));
+    }
+
+    #[test]
+    fn micro_is_compacts_numbers_without_their_labels() {
+        let m = Measures { rendered_fps: Some(119.94), received_fps: Some(120.0), network_ms: Some(8.0), loss_percent: Some(0.0), decode_ms: Some(4.6), ..Measures::default() };
+        assert_eq!(micro(&m), Compact { health: Health::Good, text: "120 · 8ms · 0%".into() });
+        let little = Measures { loss_percent: Some(0.4), ..m };
+        assert_eq!(micro(&little).text, "120 · 8ms · 0.4%", "a little loss never reads as none");
+        let lossy = Measures { loss_percent: Some(2.4), ..m };
+        assert_eq!((micro(&lossy).text.as_str(), micro(&lossy).health), ("120 · 8ms · 2%", Health::Fair));
+        assert_eq!(micro(&Measures::default()), Compact::default());
     }
 
     #[test]

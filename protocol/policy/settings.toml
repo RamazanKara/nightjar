@@ -1723,6 +1723,12 @@ type = "String"
 value = "performance_overlay_position"
 
 [[android_const]]
+name = "OVERLAY_OPACITY_PREF_STRING"
+vis = "package"
+type = "String"
+value = "performance_overlay_opacity"
+
+[[android_const]]
 name = "COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING"
 vis = "package"
 type = "String"
@@ -3008,7 +3014,7 @@ tier = "main"
 kind = "action"
 scope = "global"
 desktop_key = "overlay"
-advice = "Choose Compact, Statistics or Debug while diagnosing frame rate, network loss or delay; Off hides the overlay. Compact is one line: rendered FPS, network round trip (RTT) and frame loss behind a green, amber or red dot. Statistics summarizes the stream with a status line of lasting facts. Debug shows detailed measured stages and is always available. Stored as `checkbox_enable_perf_overlay` (On for any choice but Off) and `performance_overlay_mode` (compact, statistics or debug; Off keeps the last mode). Can also be changed in the Control Center → Display → Overlay and diagnostics; Copy stats includes Debug details."
+advice = "Choose Micro, Compact, Statistics or Debug while diagnosing frame rate, network loss or delay; Off hides the overlay. Compact is one line: rendered FPS, network round trip (RTT) and frame loss behind a green, amber or red dot. Micro shows the same three numbers without their labels (\"● 120 · 8ms · 0%\"), in smaller text, for an overlay kept on. Statistics summarizes the stream with a status line of lasting facts. Debug shows detailed measured stages and is always available. Stored as `checkbox_enable_perf_overlay` (On for any choice but Off) and `performance_overlay_mode` (micro, compact, statistics or debug; Off keeps the last mode). Can also be changed in the Control Center → Display → Overlay and diagnostics; Copy stats includes Debug details."
 
 [[android_setting]]
 key = "performance_overlay_position"
@@ -3020,6 +3026,17 @@ scope = "global"
 desktop_key = "overlay_position"
 shown_only = "while the performance overlay is on, or with Dual screen mode (the second screen's Control Center shows its overlay without saving it)"
 advice = "Choose the corner the performance overlay starts in. It moves to a free corner when on-screen controls would cover it, and always stays inside the camera cutout. Right-hand corners align the text to the right. Can also be changed in the Control Center → Display → Overlay and diagnostics → Position, which takes effect at once."
+
+[[android_setting]]
+key = "performance_overlay_opacity"
+category = "category_streaming_main"
+tier = "main"
+kind = "int"
+xml_default = "100"
+scope = "global"
+desktop_key = "overlay_opacity"
+shown_only = "while the performance overlay is on, or with Dual screen mode (the second screen's Control Center shows its overlay without saving it)"
+advice = "Lower it to see more of the game through the performance overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% (the default) keeps the usual look; the lowest is 20%, where the panel fades to a fifth and the text to about two thirds. Can also be changed in the Control Center → Display → Overlay and diagnostics → Opacity, which takes effect at once."
 
 [[android_setting]]
 key = "checkbox_auto_reconnect"
@@ -3930,6 +3947,14 @@ default_expr = "OverlayCorner::TopLeft"
 scope = "layer"
 override_allowed = true
 android_key = "performance_overlay_position"
+
+[[desktop_setting]]
+key = "overlay_opacity"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+android_key = "performance_overlay_opacity"
 
 [[desktop_setting]]
 key = "compact_overlay_device_info"

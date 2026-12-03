@@ -6,6 +6,11 @@
     <string name="overlay_compact_screen_hz">%1$s Hz screen</string>
     <string name="overlay_compact_rtt">%1$s ms RTT</string>
     <string name="overlay_compact_loss">%1$s%% loss</string>
+    <!-- Micro performance overlay: "● 120 · 8ms · 0%" -->
+    <string name="overlay_micro">Micro</string>
+    <string name="overlay_micro_rtt">%1$sms</string>
+    <string name="overlay_micro_loss">%1$s%%</string>
+    <string name="overlay_opacity_section">Opacity</string>
     <string name="overlay_compact_waiting">Waiting for video</string>
     <string name="link_notice_lowered">PC lowered the bitrate to %1$s Mbps: network</string>
     <string name="link_notice_keep">The PC lowered the bitrate to %1$s Mbps. To keep your bitrate, open the Control Center and turn on Keep my bitrate.</string>

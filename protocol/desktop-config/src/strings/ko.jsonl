@@ -2005,3 +2005,6 @@
 ["Choose which speaker or headset plays stream audio. System default follows your OS audio output.", "스트림 오디오를 재생할 스피커나 헤드셋을 선택합니다. 시스템 기본값은 OS 오디오 출력을 따릅니다."]
 ["Microphone device", "마이크 장치"]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device on Windows bypasses system echo cancellation.", "PC로 전송할 마이크를 선택합니다. 시스템 기본값은 OS 입력을 따르며, Windows에서 특정 장치를 선택하면 시스템 에코 제거를 우회합니다."]
+["Micro", "마이크로"]
+["Overlay opacity", "오버레이 불투명도"]
+["Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.", "낮추면 오버레이 너머로 게임이 더 잘 보이고 OLED 화면에서 덜 눈에 띄지만, 밝은 장면에서는 글자를 읽기 어려워집니다. 100%는 기본 모습입니다."]

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">오버레이 위치</string>
+    <string name="title_overlay_opacity">오버레이 불투명도</string>
+    <string name="hint_overlay_opacity" formatted="false">낮추면 오버레이 너머로 게임이 더 잘 보이고 OLED 화면에서 덜 눈에 띄지만, 밝은 장면에서는 글자를 읽기 어려워집니다. 100%는 기본 모습입니다.</string>
     <string name="overlay_position_section">위치</string>
     <string name="overlay_position_top_left">왼쪽 위</string>
     <string name="overlay_position_top_right">오른쪽 위</string>

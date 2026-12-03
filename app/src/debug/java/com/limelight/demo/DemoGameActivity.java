@@ -269,8 +269,10 @@ public final class DemoGameActivity extends Activity implements SurfaceHolder.Ca
     }
 
     @Override public void onPerfUpdate(String video, String network, String decode, CharSequence statisticsText,
-                                       CharSequence compactText) {
-        boolean compact = PerformanceOverlay.MODE_COMPACT.equals(mode);
+                                       CharSequence compactText, CharSequence microText) {
+        boolean micro = PerformanceOverlay.MODE_MICRO.equals(mode);
+        if (micro) compactText = microText;
+        boolean compact = micro || PerformanceOverlay.MODE_COMPACT.equals(mode);
         CharSequence text = PerformanceOverlay.MODE_DEBUG.equals(mode) ? PerformanceOverlay.withHardwareMetrics(this,
                 PerformanceOverlay.debugText(this, video, network, decode), DemoMetrics.hardware(tick), true) :
                 PerformanceOverlay.MODE_STATISTICS.equals(mode) ? statisticsText : compactText;
@@ -278,8 +280,8 @@ public final class DemoGameActivity extends Activity implements SurfaceHolder.Ca
         boolean canScroll = getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
                 && !getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
         com.limelight.ui.OverlayFit.show(overlay, findViewById(R.id.performanceOverlayColumn2), findViewById(R.id.performanceOverlayScroll),
-                text, compact ? 13 : PerformanceOverlay.MODE_DEBUG.equals(mode) ? 11 : 12, !compact, canScroll);
-        overlay.setContentDescription(PerformanceOverlay.MODE_COMPACT.equals(mode) ?
+                text, micro ? PerformanceOverlay.MICRO_TEXT_SP : compact ? 13 : PerformanceOverlay.MODE_DEBUG.equals(mode) ? 11 : 12, !compact, canScroll);
+        overlay.setContentDescription(compact ?
                 PerformanceOverlay.describeCompact(this, compactText) : null);
     }
 
@@ -377,6 +379,7 @@ public final class DemoGameActivity extends Activity implements SurfaceHolder.Ca
             case OVERLAY_TOP_RIGHT: setCorner(com.limelight.ui.OverlayPlacement.Corner.TOP_RIGHT); break;
             case OVERLAY_BOTTOM_LEFT: setCorner(com.limelight.ui.OverlayPlacement.Corner.BOTTOM_LEFT); break;
             case OVERLAY_BOTTOM_RIGHT: setCorner(com.limelight.ui.OverlayPlacement.Corner.BOTTOM_RIGHT); break;
+            case OVERLAY_MICRO: setMode(PerformanceOverlay.MODE_MICRO); overlayScroll.setVisibility(View.VISIBLE); break;
             case OVERLAY_COMPACT: setMode(PerformanceOverlay.MODE_COMPACT); overlayScroll.setVisibility(View.VISIBLE); break;
             case OVERLAY_STATISTICS: setMode(PerformanceOverlay.MODE_STATISTICS); overlayScroll.setVisibility(View.VISIBLE); break;
             case OVERLAY_DEBUG: setMode(PerformanceOverlay.MODE_DEBUG); overlayScroll.setVisibility(View.VISIBLE); break;

@@ -244,6 +244,8 @@ pub struct Overlay {
     pub lines: Vec<(String, String)>,
     pub statistics: Vec<(String, String)>,
     pub compact: overlay::Compact,
+    /// Micro: the Compact line's numbers without their labels.
+    pub micro: overlay::Compact,
     /// The host's lowered-bitrate notice, under the Compact line.
     pub notice: Option<String>,
 }
@@ -254,7 +256,7 @@ impl Overlay {
         match mode {
             OverlayMode::Debug => &self.lines,
             OverlayMode::Statistics => &self.statistics,
-            OverlayMode::Compact => &[],
+            OverlayMode::Compact | OverlayMode::Micro => &[],
         }
     }
 }

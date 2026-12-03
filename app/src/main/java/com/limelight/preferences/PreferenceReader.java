@@ -305,6 +305,8 @@ final class PreferenceReader {
         config.overlayPosition = com.limelight.ui.OverlayPlacement.Corner.parse(
                 prefs.getString(OVERLAY_POSITION_PREF_STRING, null)).key;
         config.compactOverlayDeviceInfo = prefs.getBoolean(COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING, false);
+        config.overlayOpacity = Math.max(com.limelight.binding.video.PerformanceOverlay.OPACITY_MIN, Math.min(100,
+                prefs.getInt(OVERLAY_OPACITY_PREF_STRING, com.limelight.binding.video.PerformanceOverlay.OPACITY_DEFAULT)));
         config.bindAllUsb = prefs.getBoolean(BIND_ALL_USB_STRING, DEFAULT_BIND_ALL_USB);
         config.mouseEmulation = prefs.getBoolean(MOUSE_EMULATION_STRING, DEFAULT_MOUSE_EMULATION);
         config.mouseEmulationFixedStep = prefs.getBoolean(MOUSE_EMULATION_FIXED_STEP_STRING, false);

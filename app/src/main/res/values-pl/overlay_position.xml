@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Położenie nakładki</string>
+    <string name="title_overlay_opacity">Krycie nakładki</string>
+    <string name="hint_overlay_opacity" formatted="false">Zmniejsz, aby lepiej widzieć grę przez nakładkę i złagodzić ją na ekranach OLED; na jasnych scenach tekst jest mniej czytelny. 100% zachowuje zwykły wygląd.</string>
     <string name="overlay_position_section">Położenie</string>
     <string name="overlay_position_top_left">Lewy górny róg</string>
     <string name="overlay_position_top_right">Prawy górny róg</string>

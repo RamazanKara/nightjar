@@ -40,7 +40,8 @@ final class DemoMetrics {
                 fps, 120, 38.6f, 0.1f, 8, 1, 3.1f, -1, decode, 1.2f, false);
         listener.onPerfUpdate(video, network, decoder,
                 PerformanceOverlay.withHardwareMetrics(context, statistics, hardware(tick), false),
-                PerformanceOverlay.compactText(context, fps, 120, 8, 0.1f, decode));
+                PerformanceOverlay.compactText(context, fps, 120, 8, 0.1f, decode),
+                PerformanceOverlay.microText(context, fps, fps, 120, -1, 8, 0.1f, decode));
     }
 
     /** Scripted readings of the host's CPU and GPU, in the form a Rubylight host reports them. */

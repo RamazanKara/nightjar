@@ -14,7 +14,7 @@
     <string name="stream_presets_help">原生：螢幕解析度與更新率，搭配低延遲預設值。\n流暢電視：螢幕解析度與更新率，以最流暢的節奏顯示畫面。\nWi-Fi / 外出：2/3 解析度、60 FPS，適合較弱網路。\n省電模式：2/3 解析度、30 FPS。\n個別電腦覆寫設定仍優先。</string>
     <string name="summary_frame_pacing">最低延遲會立即顯示影格。平衡與最流暢會等待螢幕更新以獲得更穩定的動態表現，延遲略高。</string>
     <string name="summary_language">Nightjar 選單的顯示語言。</string>
-    <string name="overlay_mode_help">「關閉」會隱藏覆蓋層。「精簡」會顯示一行資訊：渲染的 FPS、網路來回時間 (RTT) 和影格遺失，前方的圓點會在串流不穩時變成琥珀色或紅色。「統計資料」會顯示即時的串流測量結果。「偵錯」會加入時間百分位數和解碼器診斷資訊；捲動即可查看所有詳細資料。也可以在控制中心中變更。</string>
+    <string name="overlay_mode_help">「關閉」會隱藏覆蓋層。「精簡」會顯示一行資訊：渲染的 FPS、網路來回時間 (RTT) 和影格遺失，前方的圓點會在串流不穩時變成琥珀色或紅色。「微型」以較小的文字顯示同樣三個數值，不含標籤，適合一直開著覆蓋層。「統計資料」會顯示即時的串流測量結果。「偵錯」會加入時間百分位數和解碼器診斷資訊；捲動即可查看所有詳細資料。也可以在控制中心中變更。</string>
     <string name="overlay_statistics">統計資料</string>
     <string name="overlay_debug">偵錯</string>
     <string name="overlay_copy">複製統計資料</string>

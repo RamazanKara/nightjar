@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_overlay_position">Overlay position</string>
+    <string name="title_overlay_opacity">Overlay opacity</string>
+    <string name="hint_overlay_opacity" formatted="false">Lower it to see more of the game through the overlay and soften it on OLED screens; text gets harder to read over bright scenes. 100% keeps the usual look.</string>
     <string name="overlay_position_section">Position</string>
     <string name="overlay_position_top_left">Top left</string>
     <string name="overlay_position_top_right">Top right</string>

@@ -866,6 +866,15 @@
             android:entries="@array/overlay_position_names"
             android:entryValues="@array/overlay_position_values"
             android:defaultValue="top_left" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="performance_overlay_opacity"
+            android:defaultValue="100"
+            android:max="100"
+            seekbar:min="20"
+            seekbar:step="5"
+            android:dialogMessage="@string/hint_overlay_opacity"
+            android:text="@string/suffix_seekbar_deadzone"
+            android:title="@string/title_overlay_opacity"/>
         <Preference
             android:key="network_tests"
             android:title="@string/network_tests_title"
