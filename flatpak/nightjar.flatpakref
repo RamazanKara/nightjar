@@ -1,0 +1,8 @@
+[Flatpak Ref]
+Title=Nightjar
+Name=io.github.ramazankara.nightjar
+Branch=stable
+Url=https://ramazankara.github.io/nightjar/flatpak/repo/
+SuggestRemoteName=nightjar
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+IsRuntime=false
