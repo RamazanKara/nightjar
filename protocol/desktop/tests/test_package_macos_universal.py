@@ -25,6 +25,7 @@ def _load_module(name: str, path: Path):
     return module
 
 
+_load_module("macos_dmg", DESKTOP_DIR / "macos_dmg.py")
 pkg_univ = _load_module("package_macos_universal", DESKTOP_DIR / "package-macos-universal.py")
 verify_mod = _load_module("verify_macos_bundle", TESTS_DIR / "verify_macos_bundle.py")
 
