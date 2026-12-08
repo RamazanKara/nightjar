@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 
+from macos_dmg import create_dmg
+
 DESKTOP = Path(__file__).resolve().parent
 WORKSPACE = DESKTOP.parent
 DESKTOP_MEDIA = WORKSPACE / "desktop-media"
@@ -99,6 +101,7 @@ def main():
     parser.add_argument("--debug", action="store_true", help="bundle a debug build")
     parser.add_argument("--arch", choices=RUST_TARGETS, help="build for this Mac architecture (default: native)")
     parser.add_argument("--zip", action="store_true", help="also write a ZIP you can copy to another Mac")
+    parser.add_argument("--dmg", type=Path, help="also write a macOS disk image to this path")
     parser.add_argument("--vulkan", type=Path, metavar="PREFIX",
                         help="Apple silicon: bundle the Vulkan loader and KosmicKrisp from macos-vulkan.sh's prefix")
     parser.add_argument("--pyrowave-sdk", type=Path, metavar="FOLDER",
@@ -106,6 +109,8 @@ def main():
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("build the app on macOS with the Xcode Command Line Tools")
+    if args.dmg is not None and args.dmg.suffix != ".dmg":
+        parser.error("--dmg path must end in .dmg")
     if args.vulkan and (args.arch or platform.machine()) != "arm64":
         parser.error("KosmicKrisp runs on Apple silicon only: --vulkan needs an arm64 build")
     profile = "debug" if args.debug else "release"
@@ -259,6 +264,8 @@ def main():
         if args.zip:
             archive.replace(target / archive.name)
             print(target / archive.name)
+        if args.dmg is not None:
+            print(create_dmg(final, args.dmg))
 
 
 if __name__ == "__main__":

@@ -25,6 +25,8 @@ import subprocess
 import sys
 import tempfile
 
+from macos_dmg import create_dmg
+
 REQUIRED_ARCHS = frozenset({"arm64", "x86_64"})
 MACH_MAGIC = frozenset(
     bytes.fromhex(magic)
@@ -307,60 +309,6 @@ def merge_bundles(
         "universal_macho": universal_macho,
         "arm64_only_macho": arm64_only_macho,
     }
-
-
-def create_dmg(
-    app: Path,
-    dmg_path: Path,
-    *,
-    volume_name: str = "Nightjar",
-    run_cmd=_default_run,
-    symlink_fn=os.symlink,
-    setfile_bin: Path | None = Path("/usr/bin/SetFile"),
-) -> Path:
-    """Packages `app` and an `/Applications` symlink into a compressed UDZO `.dmg` via `hdiutil`."""
-    if not app.is_dir() or not (app / "Contents/Info.plist").is_file():
-        raise ValueError(f"{app}: expected a valid macOS .app bundle")
-    dmg_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=dmg_path.parent, prefix=".nightjar-dmg-") as temp:
-        stage = Path(temp) / "stage"
-        stage.mkdir()
-        staged_app = stage / app.name
-        # Use ditto on macOS to preserve resource forks/symlinks/code signatures cleanly.
-        run_cmd(["ditto", str(app), str(staged_app)])
-        symlink_fn("/Applications", stage / "Applications")
-
-        icns = app / "Contents/Resources/Nightjar.icns"
-        if icns.is_file():
-            shutil.copy2(icns, stage / ".VolumeIcon.icns")
-            if setfile_bin is not None and setfile_bin.is_file():
-                try:
-                    run_cmd([str(setfile_bin), "-a", "C", str(stage)])
-                except subprocess.CalledProcessError:
-                    pass
-
-        staged_dmg = Path(temp) / dmg_path.name
-        run_cmd(
-            [
-                "hdiutil",
-                "create",
-                "-volname",
-                volume_name,
-                "-srcfolder",
-                str(stage),
-                "-ov",
-                "-format",
-                "UDZO",
-                "-imagekey",
-                "zlib-level=9",
-                str(staged_dmg),
-            ]
-        )
-        run_cmd(["hdiutil", "verify", str(staged_dmg)])
-        if dmg_path.exists():
-            dmg_path.unlink()
-        staged_dmg.replace(dmg_path)
-    return dmg_path
 
 
 def main(argv: list[str] | None = None) -> None:

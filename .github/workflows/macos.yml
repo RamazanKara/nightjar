@@ -79,6 +79,20 @@ jobs:
           # macOS runners' scheduling misses its 3 ms (p90 5.9 ms, 2026-11-10); run it on a Mac by hand.
           cargo nextest run --locked --no-fail-fast -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-core -p nightjar-policy -p rubylight-protocol -E 'not test(unbatched_mouse_motion_reaches_the_host_at_the_mouse_pace)'
           cargo test --doc --locked -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-core -p nightjar-policy -p rubylight-protocol
+      - name: Build and verify the Apple Silicon DMG
+        if: runner.arch == 'ARM64'
+        run: |
+          python3 desktop/package-macos.py --arch arm64 --dmg "$RUNNER_TEMP/Nightjar-macos-arm64.dmg"
+          python3 desktop/tests/verify_macos_bundle.py --arch arm64 "$RUNNER_TEMP/Nightjar-macos-arm64.dmg"
+      - name: Upload the Apple Silicon DMG
+        if: runner.arch == 'ARM64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Nightjar-macos-arm64.dmg
+          path: ${{ runner.temp }}/Nightjar-macos-arm64.dmg
+          if-no-files-found: error
+          archive: false
+          overwrite: true
       - name: Cross-package Intel and build/verify the Universal .dmg on Apple Silicon
         if: runner.arch == 'ARM64'
         run: |
