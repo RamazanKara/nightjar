@@ -150,8 +150,10 @@ impl App {
     }
 
     pub(crate) fn shutdown(&mut self) {
-        // Remove the tray icon immediately before shutdown/SDL_Quit so no orphan icon stays behind.
+        // Remove the tray icon and release the UI feedback audio stream immediately before
+        // shutdown/SDL_Quit so no orphan icon or dangling SDL audio stream stays behind.
         self.tray.destroy();
+        self.ui_feedback.suspend_for_stream();
         self.hosts.cancel_wake();
         self.wake_relay_worker.stop_and_join();
         self.save_edits();

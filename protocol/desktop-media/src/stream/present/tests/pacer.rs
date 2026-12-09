@@ -581,6 +581,41 @@ fn smoothness_on_fractional_panel_does_not_falsely_drop_one_refresh_old_frames()
     ntsc.accept(decoded(17_666));
     let (picture, dropped) = ntsc.take_due(18_200);
     assert_eq!((picture.unwrap().decoded.ready_us, dropped), (1_000, 0));
+    // 119.88 Hz panel (8_342 us) @ 60 fps holding 2 refreshes (16_684 us turn): same +2 ms protection.
+    let mut doubled =
+        Pacer::new(PacingMode::Vsync, 8_342).with_frame_pacing(FramePacing::Smoothness, 60);
+    doubled.set_held_refreshes(2);
+    doubled.accept(decoded(1_000));
+    doubled.accept(decoded(17_666));
+    let (picture, dropped) = doubled.take_due(18_200);
+    assert_eq!((picture.unwrap().decoded.ready_us, dropped), (1_000, 0));
+}
+
+#[test]
+fn balanced_paces_newest_frame_to_stream_cadence_on_faster_displays() {
+    // 60 fps stream (16_666 us) on 144 Hz display (6_944 us refresh, held_refreshes == 1):
+    // Balanced spaces turns by frame_us - refresh_us / 2 (13_194 us) and always shows the newest
+    // waiting frame when the turn opens, unlike Latency which shows immediately at the next V-Sync.
+    let mut balanced =
+        Pacer::new(PacingMode::Vsync, 6_944).with_frame_pacing(FramePacing::Balanced, 60);
+    let mut latency =
+        Pacer::new(PacingMode::Vsync, 6_944).with_frame_pacing(FramePacing::Latency, 60);
+    balanced.accept(decoded(10_000));
+    latency.accept(decoded(10_000));
+    assert_eq!(balanced.take_due(10_000).0.unwrap().decoded.ready_us, 10_000);
+    assert_eq!(latency.take_due(10_000).0.unwrap().decoded.ready_us, 10_000);
+
+    // An early frame arriving 5 ms later is shown at once by Latency, held by Balanced.
+    balanced.accept(decoded(15_000));
+    latency.accept(decoded(15_000));
+    assert_eq!(latency.take_due(15_000).0.unwrap().decoded.ready_us, 15_000);
+    assert!(balanced.take_due(15_000).0.is_none());
+    assert_eq!(balanced.next_due(), Some(23_194));
+
+    // A newer frame arriving before the Balanced turn replaces the waiting one.
+    balanced.accept(decoded(22_000));
+    let (picture, dropped) = balanced.take_due(23_194);
+    assert_eq!((picture.unwrap().decoded.ready_us, dropped), (22_000, 1));
 }
 
 #[test]

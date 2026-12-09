@@ -932,6 +932,13 @@ impl<T> ZeroReorderQueue<T> {
     }
 }
 
+/// Returns true for VideoToolbox `OSStatus` codes indicating that iOS/macOS invalidated the
+/// active decompression session (`kVTInvalidSessionErr = -12903`,
+/// `kVTVideoDecoderMalfunctionErr = -12911`).
+pub const fn is_vt_session_invalidated(status: i32) -> bool {
+    matches!(status, -12903 | -12911)
+}
+
 /// Apple `VTDecompressionSession` FFI wrapper (`src/stream/macos_vt.m`).
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub mod native {
@@ -942,8 +949,35 @@ pub mod native {
     use super::{
         VtCodec, VtColorInfo, VtPixelFormat, ZeroReorderQueue, annex_b_to_length_prefixed_au_into,
         extract_av1c_config, extract_h264_parameter_sets, extract_hevc_parameter_sets,
-        strip_av1_temporal_delimiters_into,
+        is_vt_session_invalidated, strip_av1_temporal_delimiters_into,
     };
+
+    /// Failure submitting an access unit to `VTDecompressionSessionDecodeFrame`.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum VtDecodeError {
+        /// Annex-B bitstream framing/conversion error before calling VideoToolbox.
+        Bitstream(&'static str),
+        /// Synchronous `OSStatus` returned by `VTDecompressionSessionDecodeFrame`.
+        Status(i32),
+    }
+
+    impl VtDecodeError {
+        /// True when VideoToolbox reported an invalidated or malfunctioning session.
+        pub const fn is_session_invalidated(&self) -> bool {
+            matches!(self, Self::Status(status) if is_vt_session_invalidated(*status))
+        }
+    }
+
+    impl std::fmt::Display for VtDecodeError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Self::Bitstream(msg) => f.write_str(msg),
+                Self::Status(status) => {
+                    write!(f, "VTDecompressionSessionDecodeFrame status {status}")
+                }
+            }
+        }
+    }
 
     /// `kVTDecodeInfo_FrameDropped` (`1 << 1`) from `<VideoToolbox/VTErrors.h>`.
     const VT_DECODE_INFO_FRAME_DROPPED: u32 = 1 << 1;
@@ -1288,7 +1322,7 @@ pub mod native {
         /// Submits one Annex-B (H.264/HEVC) or OBU (AV1) access unit for real-time hardware decode.
         /// Returns `Ok(false)` when the access unit carried only stripped parameter sets /
         /// temporal delimiters and did not submit a picture.
-        pub fn decode(&mut self, bitstream: &[u8], pts_us: u64) -> Result<bool, String> {
+        pub fn decode(&mut self, bitstream: &[u8], pts_us: u64) -> Result<bool, VtDecodeError> {
             match self.codec {
                 VtCodec::Av1 => {
                     strip_av1_temporal_delimiters_into(bitstream, &mut self.scratch);
@@ -1303,7 +1337,7 @@ pub mod native {
                         true,
                         &mut self.scratch,
                     )
-                    .map_err(str::to_owned)?;
+                    .map_err(VtDecodeError::Bitstream)?;
                     if !has_vcl {
                         return Ok(false);
                     }
@@ -1314,7 +1348,7 @@ pub mod native {
                 nj_vt_decode(self.raw, self.scratch.as_ptr(), self.scratch.len(), pts_us)
             };
             if status != 0 {
-                return Err(format!("VTDecompressionSessionDecodeFrame status {status}"));
+                return Err(VtDecodeError::Status(status));
             }
             Ok(true)
         }

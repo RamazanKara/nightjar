@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">Todas as plataformas</string>
+    <string name="detail_more_details">Mais detalhes</string>
+    <string name="game_info_synopsis">Sinopse</string>
+    <string name="game_info_ratings">Avaliações</string>
+    <string name="game_info_members">Membros</string>
+    <string name="game_info_critics">Crítica</string>
+    <string name="game_info_released">Lançamento</string>
+    <string name="game_info_publisher">Publicadora</string>
+    <string name="game_info_ratings_count">%1$s avaliações</string>
+    <string name="search_title">Pesquisar</string>
+</resources>

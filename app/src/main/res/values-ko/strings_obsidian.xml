@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">모든 플랫폼</string>
+    <string name="detail_more_details">상세 정보</string>
+    <string name="game_info_synopsis">개요</string>
+    <string name="game_info_ratings">평점</string>
+    <string name="game_info_members">사용자</string>
+    <string name="game_info_critics">평론가</string>
+    <string name="game_info_released">출시</string>
+    <string name="game_info_publisher">퍼블리셔</string>
+    <string name="game_info_ratings_count">평가 %1$s개</string>
+    <string name="search_title">검색</string>
+</resources>

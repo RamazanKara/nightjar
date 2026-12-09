@@ -1,0 +1,4 @@
+- Aligned frame-pacing presets (Balanced, Lowest delay, Smoothest) and improved Vulkan, PyroWave, and MediaCodec pacing.
+- Fixed Frame Warp 2 standstill 120 Hz reprojection, gyro status, and multi-slot controller tracking.
+- Fixed NVIDIA Shield frame-debt stalls, external HDMI refresh detection, built-in gyro controller type, 8 kHz Xbox USB dongles, and Samsung keyboard capture.
+- Reduced AudioHaptics overhead and fixed GF(2^16) timestamps and native EGL/mmap teardown safety.

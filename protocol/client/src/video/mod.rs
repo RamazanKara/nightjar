@@ -520,6 +520,10 @@ struct Gf16Receive {
     first_receive_us: u64,
     rtp_timestamp: u32,
     extra_flags: u8,
+    blocks_seen: u64,
+    data_shards: u32,
+    parity_shards: u32,
+    arrived_shards: u32,
 }
 
 /// The video receive path of one stream.
@@ -720,6 +724,10 @@ impl VideoReceiver {
         };
         let prev_frame = gf16.current_frame;
         let prev_dropped = gf16.assembler.frames_dropped;
+        let prev_data = gf16.data_shards;
+        let prev_parity = gf16.parity_shards;
+        let prev_arrived = gf16.arrived_shards;
+        let parsed_header = rubylight_protocol::fec_gf16::parse_packet(pkt).map(|(h, _)| h);
         // Validate and ingest the shard BEFORE mutating `Gf16Receive` metadata so a malformed
         // or bogus-frame packet cannot poison `current_frame`, timestamps, or `extra_flags`.
         let pushed = gf16.assembler.push_into(pkt, &mut gf16.frame_buf);
@@ -736,19 +744,64 @@ impl VideoReceiver {
                 gf16.first_receive_us = now_us;
                 gf16.rtp_timestamp = u32::from_be_bytes([pkt[4], pkt[5], pkt[6], pkt[7]]);
                 gf16.extra_flags = 0;
+                gf16.blocks_seen = 0;
+                gf16.data_shards = 0;
+                gf16.parity_shards = 0;
+                gf16.arrived_shards = 0;
                 io.sink.signal(VideoSignal::FrameSeen { frame: frame_index });
             }
             if gf16.current_frame == Some(frame_index) {
                 gf16.extra_flags |= pkt[25];
+                gf16.arrived_shards = gf16.arrived_shards.saturating_add(1);
+                if let Some(header) = parsed_header {
+                    let bit = 1u64.checked_shl(u32::from(header.block_index)).unwrap_or(0);
+                    if bit != 0 && gf16.blocks_seen & bit == 0 {
+                        gf16.blocks_seen |= bit;
+                        gf16.data_shards =
+                            gf16.data_shards.saturating_add(u32::from(header.data_shards));
+                        gf16.parity_shards = gf16
+                            .parity_shards
+                            .saturating_add(u32::from(header.parity_shards));
+                        io.stats.packet_count_video = io
+                            .stats
+                            .packet_count_video
+                            .wrapping_add(u32::from(header.data_shards));
+                        io.stats.packet_count_fec = io
+                            .stats
+                            .packet_count_fec
+                            .wrapping_add(u32::from(header.parity_shards));
+                    }
+                }
             }
             if gf16.assembler.frames_dropped > prev_dropped
                 && let Some(dropped_frame) = prev_frame
             {
+                let total = prev_data.saturating_add(prev_parity);
+                io.sink.signal(VideoSignal::FecBlock(FecBlock {
+                    frame: dropped_frame,
+                    block_index: 0,
+                    block_count: 1,
+                    data_shards: prev_data,
+                    parity_shards: prev_parity,
+                    arrived_shards: prev_arrived,
+                    missing_shards: total.saturating_sub(prev_arrived),
+                    unrecovered: true,
+                }));
                 self.depacketizer
                     .notify_frame_lost(dropped_frame, false, &mut io);
             }
             if let Some(mut gf_frame) = completed {
                 io.stats.packets_recovered += gf_frame.recovered as u64;
+                io.sink.signal(VideoSignal::FecBlock(FecBlock {
+                    frame: gf_frame.frame_index,
+                    block_index: 0,
+                    block_count: 1,
+                    data_shards: gf16.data_shards,
+                    parity_shards: gf16.parity_shards,
+                    arrived_shards: gf16.arrived_shards,
+                    missing_shards: gf_frame.recovered as u32,
+                    unrecovered: false,
+                }));
                 self.depacketizer.process_gf16_frame(
                     &mut gf_frame,
                     gf16.extra_flags,

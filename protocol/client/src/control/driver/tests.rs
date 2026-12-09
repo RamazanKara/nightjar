@@ -38,11 +38,13 @@ fn control_socket(
     marking: Option<Marking>,
 ) -> (ControlSocket, Arc<Mutex<Vec<String>>>) {
     let warnings = Arc::new(Mutex::new(Vec::new()));
+    let waiter = ReadinessWaiter::new(&socket);
     let control = ControlSocket {
         host_ip: Some(match socket.local_addr() {
             Ok(SocketAddr::V6(_)) => IpAddr::V6(Ipv6Addr::LOCALHOST),
             _ => IpAddr::V4(Ipv4Addr::LOCALHOST),
         }),
+        waiter,
         socket,
         roam_inbox: VecDeque::new(),
         roaming: false,
@@ -272,6 +274,76 @@ fn an_idle_wait_lasts_its_timeout_and_leaves_the_socket_nonblocking() {
     let elapsed = start.elapsed();
     assert!(elapsed >= Duration::from_millis(90), "{elapsed:?}");
     assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    assert_nonblocking(&control);
+}
+
+#[test]
+fn waker_interrupts_sub_ms_and_rebound_waits_immediately() {
+    let mut control = nonblocking_control();
+    let waker = Arc::new(Waker::new(control.socket.local_addr().unwrap()).unwrap());
+
+    // 1. Sub-ms wait with a wake datagram already queued returns immediately.
+    waker.wake();
+    std::thread::sleep(Duration::from_millis(10));
+    let start = Instant::now();
+    control.wait(Duration::from_micros(800));
+    assert!(
+        start.elapsed() < Duration::from_millis(50),
+        "queued sub-ms wake stalled"
+    );
+    control.socket.recv(&mut [0; 1]).unwrap();
+    assert_nonblocking(&control);
+
+    // 2. Idle sub-ms wait returns cleanly and leaves the socket non-blocking.
+    let start = Instant::now();
+    control.wait(Duration::from_micros(500));
+    assert!(
+        start.elapsed() < Duration::from_millis(50),
+        "idle sub-ms wait took {:?}",
+        start.elapsed()
+    );
+    assert_nonblocking(&control);
+
+    // 3. Waker interrupts an in-progress wait from another thread without waiting out timeout.
+    let wake_thread = {
+        let waker = Arc::clone(&waker);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(2));
+            waker.wake();
+        })
+    };
+    let start = Instant::now();
+    control.wait(Duration::from_secs(2));
+    assert!(
+        start.elapsed() < Duration::from_millis(500),
+        "waker did not interrupt wait: {:?}",
+        start.elapsed()
+    );
+    wake_thread.join().unwrap();
+    control.socket.recv(&mut [0; 1]).unwrap();
+
+    // 4. Replacing the socket (roaming) rebinds the readiness waiter to the new socket.
+    let moved = UdpSocket::bind("127.0.0.1:0").unwrap();
+    moved.set_nonblocking(true).unwrap();
+    let moved_addr = moved.local_addr().unwrap();
+    control.replace(moved);
+    waker.retarget(moved_addr);
+    let wake_thread = {
+        let waker = Arc::clone(&waker);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(2));
+            waker.wake();
+        })
+    };
+    let start = Instant::now();
+    control.wait(Duration::from_secs(2));
+    assert!(
+        start.elapsed() < Duration::from_millis(500),
+        "waker did not interrupt wait after socket replace: {:?}",
+        start.elapsed()
+    );
+    wake_thread.join().unwrap();
+    control.socket.recv(&mut [0; 1]).unwrap();
     assert_nonblocking(&control);
 }
 

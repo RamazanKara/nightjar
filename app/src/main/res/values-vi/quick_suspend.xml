@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">Trò chơi đang khởi động hoặc đang dừng. Hãy thử lại sau giây lát.</string>
     <string name="quick_suspend_refused_nothing">Hiện không có trò chơi nào mà PC có thể tạm dừng.</string>
     <string name="quick_suspend_refused_failed">PC không thể tạm dừng hoặc tiếp tục trò chơi. PC sẽ tiếp tục những gì đã tạm dừng ngay khi có thể.</string>
+    <string name="title_auto_quick_suspend">Tự động tạm dừng trò chơi khi ngủ</string>
+    <string name="summary_auto_quick_suspend">Tự động tạm dừng trò chơi trên PC khi bạn nhấn nút Nguồn để đưa thiết bị vào chế độ ngủ, rồi tự kết nối lại và tiếp tục khi mở khóa. Cần Quick Suspend trên PC (đặt thời gian chờ màn hình khi tạm dừng thành “Cho đến khi đóng ứng dụng” nếu ngủ qua đêm); hãy tắt nếu bạn muốn trò chơi tiếp tục chạy.</string>
 </resources>

@@ -609,7 +609,12 @@ impl Depacketizer {
         if self.synthetic_pts_base_us == 0 {
             self.synthetic_pts_base_us = receive_time_us;
         }
-        self.first_packet_presentation_time = receive_time_us.wrapping_sub(self.synthetic_pts_base_us);
+        let presentation_time_us = u64::from(rtp_timestamp) * 1000 / 90;
+        self.first_packet_presentation_time = if presentation_time_us == 0 && frame_index > 0 {
+            receive_time_us.wrapping_sub(self.synthetic_pts_base_us)
+        } else {
+            presentation_time_us
+        };
         self.first_packet_rtp_timestamp = rtp_timestamp;
         if self.sunshine {
             self.frame_host_processing_latency = gf.host_latency;

@@ -7,7 +7,7 @@
 //! `NDL_DirectMediaInit`'s single argument). The library is opened at run time.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
-use std::sync::{OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use libloading::Library;
 
@@ -18,7 +18,33 @@ pub const VIDEO_H265: i32 = 2;
 pub const VIDEO_AV1: i32 = 4;
 
 const AUDIO_PCM: i32 = 1;
+const AUDIO_OPUS: i32 = 3;
 const PCM_RATE_48KHZ: i32 = 1;
+
+/// Silent 6-channel Opus packet (4 streams, 2 coupled — standard 5.1 layout) used to prime NDL's
+/// hardware Opus pipeline on load and conceal lost packets (matches ss4s `opus_empty_frame_642`).
+pub const OPUS_EMPTY_642: [u8; 15] = [
+    0xec, 0x02, 0xff, 0xfe, 0xec, 0x02, 0xff, 0xfe, 0xe8, 0x02, 0xff, 0xfe, 0xe8, 0xff, 0xfe,
+];
+
+/// Audio transport active in the current `NDL_DirectMediaLoad`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioMode {
+    /// Decoded s16le 48 kHz PCM (default for stereo; fallback if Opus load is refused).
+    Pcm { channels: u8 },
+    /// Hardware Opus passthrough to NDL (required for true 5.1 surround over eARC/Pass Through
+    /// on modern LG OLED TVs where 6-channel PCM is folded to stereo, nightjar#335).
+    Opus { channels: u8 },
+}
+
+#[cfg(test)]
+impl AudioMode {
+    pub fn channels(self) -> u8 {
+        match self {
+            Self::Pcm { channels } | Self::Opus { channels } => channels,
+        }
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -122,8 +148,11 @@ struct State {
     /// a newer stream.
     load_gen: u64,
     video: VideoInfo,
-    channels: u8,
-    hdr: Option<HdrInfo>,
+    requested_channels: u8,
+    audio_mode: AudioMode,
+    /// Active HDR10 metadata behind its own mutex so metadata updates run under the shared read
+    /// lock without stalling concurrent `play_video`/`play_audio` calls.
+    hdr: Mutex<Option<HdrInfo>>,
 }
 
 pub struct Ndl {
@@ -212,8 +241,9 @@ impl Ndl {
                 loaded: false,
                 load_gen: 0,
                 video: VideoInfo::default(),
-                channels: 2,
-                hdr: None,
+                requested_channels: 2,
+                audio_mode: AudioMode::Pcm { channels: 2 },
+                hdr: Mutex::new(None),
             }),
         }
     }
@@ -270,37 +300,116 @@ impl Ndl {
         true
     }
 
-    /// Whether the TV plays 6-channel PCM (webOS 7 and later, with a multichannel output).
-    pub fn multichannel(&self) -> bool {
-        if !self.api.has_register_callback {
-            return false;
+    /// Preferred NDL audio mode for `channels`: 6-channel surround uses NDL's hardware Opus plane
+    /// (matching `ss4s/ndl-webos5`, which delivers true 5.1 LPCM over eARC/Pass Through on LG TVs
+    /// where 6-channel PCM is silently folded to 2.0 stereo); stereo and mono use s16le PCM.
+    pub fn preferred_audio_mode(channels: u8) -> AudioMode {
+        if channels == 6 {
+            AudioMode::Opus { channels: 6 }
+        } else {
+            AudioMode::Pcm { channels }
         }
-        let Some(query) = self.api.audio_support_multichannel else {
-            return false;
-        };
-        let mut supported: c_int = 0;
-        // SAFETY: a writable int.
-        let ok = unsafe { query(&mut supported) } == 0;
-        ok && supported == 3
+    }
+
+    /// Whether the TV's NDL library supports 6-channel PCM (webOS 7+ `NDL_DirectAudioRegisterCallback`).
+    pub fn supports_pcm_6ch(&self) -> bool {
+        self.api.has_register_callback
+    }
+
+    /// Whether the TV can negotiate 5.1 surround sound (webOS 5+ NDL v2).
+    ///
+    /// Matches `ss4s/ndl-webos5`: do NOT gate 5.1 on `NDL_DirectAudioSupportMultiChannel == 3`
+    /// at startup, because on webOS 24 TVs (e.g. LG B4 with Digital Sound Output = Pass Through)
+    /// that query describes NDL's PCM path and frequently reports non-3 before load, causing 5.1
+    /// to collapse silently to 2.0 stereo (nightjar#335). Log the probe result for diagnostics.
+    pub fn multichannel(&self) -> bool {
+        if let Some(query) = self.api.audio_support_multichannel {
+            let mut supported: c_int = -1;
+            // SAFETY: a writable int.
+            let rc = unsafe { query(&mut supported) };
+            logf!(
+                "ndl: multichannel probe rc={rc} status={supported} pcm6ch={}",
+                self.api.has_register_callback
+            );
+        }
+        true
+    }
+
+    /// Currently active audio transport loaded into NDL.
+    pub fn audio_mode(&self) -> AudioMode {
+        self.read().audio_mode
     }
 
     /// Loads (or reloads) the media for a picture of this size and codec and `channels` of 48 kHz
-    /// s16 PCM. Returns the monotonic load generation for [`Self::unload_generation`].
+    /// audio. Returns the monotonic load generation for [`Self::unload_generation`].
     pub fn load(&self, width: i32, height: i32, codec: i32, channels: u8) -> Result<u64, String> {
         let mut state = self.write();
         // Clear any HDR10 metadata left over from a previous stream before reloading.
-        state.hdr = None;
+        *state.hdr.get_mut().unwrap_or_else(|p| p.into_inner()) = None;
         state.video = VideoInfo {
             width,
             height,
             kind: codec,
             unknown1: 0,
         };
-        state.channels = channels;
+        state.requested_channels = channels;
+        state.audio_mode = Self::preferred_audio_mode(channels);
         state.load_gen = state.load_gen.wrapping_add(1).max(1);
         let generation = state.load_gen;
         self.reload(&mut state)?;
         Ok(generation)
+    }
+
+    fn build_data_info(video: VideoInfo, audio_mode: AudioMode) -> DataInfo {
+        let mut info = DataInfo {
+            video,
+            audio: AudioInfo { padding: [0; 32] },
+        };
+        match audio_mode {
+            AudioMode::Pcm { channels } => {
+                let mode = match channels {
+                    1 => MODE_MONO,
+                    6 => MODE_6CH,
+                    _ => MODE_STEREO,
+                };
+                info.audio.pcm = PcmInfo {
+                    kind: AUDIO_PCM,
+                    unknown1: 0,
+                    format: FORMAT_S16LE.as_ptr(),
+                    layout: std::ptr::null(),
+                    channel_mode: mode.as_ptr(),
+                    sample_rate: PCM_RATE_48KHZ,
+                };
+            }
+            AudioMode::Opus { channels } => {
+                info.audio.opus = OpusInfo {
+                    kind: AUDIO_OPUS,
+                    unknown1: 0,
+                    channels: c_int::from(channels),
+                    unknown2: 0,
+                    sample_rate: 48.0,
+                    stream_header: std::ptr::null(),
+                };
+            }
+        }
+        info
+    }
+
+    fn try_load(&self, state: &mut State, info: &mut DataInfo) -> Result<(), String> {
+        // SAFETY: `info` is a complete DataInfo; all pointers are 'static or null.
+        let mut rc = unsafe { (self.api.load)(info, Some(load_callback)) };
+        if rc != 0 {
+            // NDL can refuse a load ("player is not loaded", as at the first stream); a
+            // restarted NDL takes it.
+            if self.restart(state) {
+                // SAFETY: as above.
+                rc = unsafe { (self.api.load)(info, Some(load_callback)) };
+            }
+            if rc != 0 {
+                return Err(format!("The TV's decoder refused the stream: {}", self.error()));
+            }
+        }
+        Ok(())
     }
 
     fn reload(&self, state: &mut State) -> Result<(), String> {
@@ -309,42 +418,63 @@ impl Ndl {
             unsafe { (self.api.unload)() };
             state.loaded = false;
         }
-        let mode = match state.channels {
-            1 => MODE_MONO,
-            6 => MODE_6CH,
-            _ => MODE_STEREO,
-        };
-        let mut info = DataInfo {
-            video: state.video,
-            audio: AudioInfo { padding: [0; 32] },
-        };
-        info.audio.pcm = PcmInfo {
-            kind: AUDIO_PCM,
-            unknown1: 0,
-            format: FORMAT_S16LE.as_ptr(),
-            layout: std::ptr::null(),
-            channel_mode: mode.as_ptr(),
-            sample_rate: PCM_RATE_48KHZ,
-        };
-        // SAFETY: `info` is a complete DataInfo; the strings are 'static.
-        let mut rc = unsafe { (self.api.load)(&mut info, Some(load_callback)) };
-        if rc != 0 {
-            // NDL can refuse a load ("player is not loaded", as at the first stream); a
-            // restarted NDL takes it.
-            if self.restart(state) {
-                // SAFETY: as above.
-                rc = unsafe { (self.api.load)(&mut info, Some(load_callback)) };
+        let mut info = Self::build_data_info(state.video, state.audio_mode);
+        if let Err(err) = self.try_load(state, &mut info) {
+            let mut fallbacks: [Option<AudioMode>; 2] = [None, None];
+            match state.audio_mode {
+                AudioMode::Opus { channels } => {
+                    if self.api.has_register_callback && channels == 6 {
+                        fallbacks[0] = Some(AudioMode::Pcm { channels: 6 });
+                        fallbacks[1] = Some(AudioMode::Pcm { channels: 2 });
+                    } else {
+                        fallbacks[0] = Some(AudioMode::Pcm { channels: 2 });
+                    }
+                }
+                AudioMode::Pcm { channels } if channels > 2 => {
+                    fallbacks[0] = Some(AudioMode::Pcm { channels: 2 });
+                }
+                AudioMode::Pcm { .. } => return Err(err),
             }
-            if rc != 0 {
-                return Err(format!("The TV's decoder refused the stream: {}", self.error()));
+            let mut last_err = err;
+            let mut loaded = false;
+            for fallback in fallbacks.into_iter().flatten() {
+                logf!(
+                    "ndl: audio load {:?} failed ({last_err}); falling back to {fallback:?}",
+                    state.audio_mode
+                );
+                state.audio_mode = fallback;
+                let mut fallback_info = Self::build_data_info(state.video, state.audio_mode);
+                match self.try_load(state, &mut fallback_info) {
+                    Ok(()) => {
+                        loaded = true;
+                        break;
+                    }
+                    Err(next_err) => last_err = next_err,
+                }
+            }
+            if !loaded {
+                return Err(last_err);
             }
         }
         state.loaded = true;
-        // Prime the audio pipeline with one silent sample frame, as ss4s does.
-        let mut silence = vec![0u8; usize::from(state.channels) * 2];
-        // SAFETY: a buffer of the stated size.
-        unsafe { (self.api.audio_play)(silence.as_mut_ptr().cast(), silence.len() as u32, 0) };
-        if let (Some(hdr), Some(set)) = (state.hdr, self.api.set_hdr_info) {
+        // Prime the audio pipeline with one silent frame, as ss4s does.
+        match state.audio_mode {
+            AudioMode::Pcm { channels } => {
+                let mut silence = vec![0u8; usize::from(channels) * 2];
+                // SAFETY: a buffer of the stated size.
+                unsafe { (self.api.audio_play)(silence.as_mut_ptr().cast(), silence.len() as u32, 0) };
+            }
+            AudioMode::Opus { channels: 6 } => {
+                let mut silence = OPUS_EMPTY_642;
+                // SAFETY: a valid 15-byte silent 6-channel Opus packet.
+                unsafe { (self.api.audio_play)(silence.as_mut_ptr().cast(), silence.len() as u32, 0) };
+            }
+            AudioMode::Opus { .. } => {}
+        }
+        if let (Some(hdr), Some(set)) = (
+            *state.hdr.get_mut().unwrap_or_else(|p| p.into_inner()),
+            self.api.set_hdr_info,
+        ) {
             // SAFETY: after a load, as the header asks.
             unsafe { set(hdr) };
         }
@@ -352,20 +482,76 @@ impl Ndl {
     }
 
     /// Reloads with another audio channel count when the stream's differs from the load's.
+    #[cfg(test)]
     pub fn ensure_channels(&self, generation: u64, channels: u8) -> Result<bool, String> {
-        let mut state = self.write();
-        if !state.loaded || generation == 0 || state.load_gen != generation || state.channels == channels {
-            return Ok(false);
-        }
-        state.channels = channels;
-        self.reload(&mut state).map(|()| true)
+        self.ensure_channels_then(generation, channels, || {})
     }
 
+    /// Reloads with the preferred audio mode for `channels` and runs `on_reloaded` while still
+    /// holding the exclusive write lock so the video decoder sees `need_idr` before feeding a P-frame.
+    pub fn ensure_channels_then(
+        &self,
+        generation: u64,
+        channels: u8,
+        on_reloaded: impl FnOnce(),
+    ) -> Result<bool, String> {
+        let mut state = self.write();
+        if !state.loaded
+            || generation == 0
+            || state.load_gen != generation
+            || state.requested_channels == channels
+        {
+            return Ok(false);
+        }
+        state.requested_channels = channels;
+        state.audio_mode = Self::preferred_audio_mode(channels);
+        self.reload(&mut state)?;
+        on_reloaded();
+        Ok(true)
+    }
+
+    /// Reloads into an explicit [`AudioMode`] (for example when falling back from Opus to PCM)
+    /// while holding the exclusive write lock.
+    pub fn ensure_audio_mode_then(
+        &self,
+        generation: u64,
+        mode: AudioMode,
+        on_reloaded: impl FnOnce(),
+    ) -> Result<bool, String> {
+        let mut state = self.write();
+        if !state.loaded
+            || generation == 0
+            || state.load_gen != generation
+            || state.audio_mode == mode
+        {
+            return Ok(false);
+        }
+        state.audio_mode = mode;
+        self.reload(&mut state)?;
+        on_reloaded();
+        Ok(true)
+    }
+
+    #[cfg(test)]
     pub fn play_video(&self, data: &[u8]) -> Result<(), String> {
+        self.play_video_checked(data, || true).map(|_| ())
+    }
+
+    /// Submits a video frame while holding the shared read lock, checking `allow` under the lock
+    /// so a concurrent reload's `need_idr` flag cannot be bypassed by an in-flight P-frame.
+    /// Returns `Ok(false)` when `allow` declines submission without touching NDL.
+    pub fn play_video_checked(
+        &self,
+        data: &[u8],
+        allow: impl FnOnce() -> bool,
+    ) -> Result<bool, String> {
         // Hold the read lock across NDL_DirectVideoPlay so unload/reload cannot tear down NDL mid-call.
         let state = self.read();
         if !state.loaded {
             return Err("not loaded".into());
+        }
+        if !allow() {
+            return Ok(false);
         }
         // Pass pts = 0 (free-run immediate playback, as ss4s/ndl-webos5 does) so webOS uMediaServer
         // does not engage A/V sync buffering (40–120 ms of hidden queue lag at 4K120).
@@ -374,7 +560,7 @@ impl Ndl {
         if rc != 0 {
             return Err(self.error());
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The pictures waiting in NDL's render buffer, where this NDL tells.
@@ -405,31 +591,69 @@ impl Ndl {
         Ok(())
     }
 
+    /// Submits an encoded Opus audio packet to NDL's hardware Opus plane.
+    pub fn play_audio_bytes(&self, data: &[u8]) -> Result<(), String> {
+        let state = self.read();
+        if !state.loaded {
+            return Err("not loaded".into());
+        }
+        // SAFETY: NDL reads `data.len()` bytes before returning.
+        let rc = unsafe { (self.api.audio_play)(data.as_ptr().cast_mut().cast(), data.len() as u32, 0) };
+        if rc != 0 {
+            return Err(self.error());
+        }
+        Ok(())
+    }
+
     /// HDR10 metadata for the picture, or `None` when the stream leaves HDR (which reloads).
     /// Ignored if `generation` does not match the currently loaded stream generation.
     pub fn set_hdr_generation(&self, generation: u64, hdr: Option<HdrInfo>) {
-        let mut state = self.write();
-        if !state.loaded || generation == 0 || state.load_gen != generation {
-            return;
-        }
-        if state.hdr == hdr {
-            return;
-        }
-        let had = state.hdr.is_some();
-        state.hdr = hdr;
-        match (hdr, self.api.set_hdr_info) {
-            (Some(info), Some(set)) => {
-                // SAFETY: after a load.
+        self.set_hdr_generation_then(generation, hdr, || {});
+    }
+
+    /// Applies HDR10 metadata (`Some`) under the shared read lock so `play_video`/`play_audio`
+    /// never stall behind metadata updates. Leaving HDR (`None`) reloads NDL under the write lock
+    /// and invokes `on_reloaded` before unlocking so `need_idr` is published atomically.
+    pub fn set_hdr_generation_then(
+        &self,
+        generation: u64,
+        hdr: Option<HdrInfo>,
+        on_reloaded: impl FnOnce(),
+    ) {
+        if let Some(info) = hdr {
+            let state = self.read();
+            if !state.loaded || generation == 0 || state.load_gen != generation {
+                return;
+            }
+            let mut current = state.hdr.lock().unwrap_or_else(|p| p.into_inner());
+            if *current == Some(info) {
+                return;
+            }
+            *current = Some(info);
+            if let Some(set) = self.api.set_hdr_info {
+                // SAFETY: after a load, pinned by the shared read lock.
                 if unsafe { set(info) } != 0 {
                     logf!("ndl: the TV refused the HDR metadata: {}", self.error());
                 }
             }
-            (None, _) if had => {
-                if let Err(e) = self.reload(&mut state) {
-                    logf!("ndl: reload after HDR: {e}");
-                }
+            return;
+        }
+        let mut state = self.write();
+        if !state.loaded || generation == 0 || state.load_gen != generation {
+            return;
+        }
+        let had = state
+            .hdr
+            .get_mut()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+            .is_some();
+        if had {
+            if let Err(e) = self.reload(&mut state) {
+                logf!("ndl: reload after HDR: {e}");
+            } else {
+                on_reloaded();
             }
-            _ => {}
         }
     }
 
@@ -440,7 +664,7 @@ impl Ndl {
         if generation == 0 || state.load_gen != generation {
             return false;
         }
-        state.hdr = None;
+        *state.hdr.get_mut().unwrap_or_else(|p| p.into_inner()) = None;
         if state.loaded {
             // SAFETY: plain call.
             unsafe { (self.api.unload)() };
@@ -453,7 +677,7 @@ impl Ndl {
     /// Unloads any active media load and calls `NDL_DirectMediaQuit` if NDL was initialised.
     pub fn quit(&self) {
         let mut state = self.write();
-        state.hdr = None;
+        *state.hdr.get_mut().unwrap_or_else(|p| p.into_inner()) = None;
         if state.loaded {
             // SAFETY: plain call; unload before quitting NDL.
             unsafe { (self.api.unload)() };
@@ -475,6 +699,9 @@ pub(crate) mod test_support {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     pub static LOAD_CALLS: AtomicUsize = AtomicUsize::new(0);
+    pub static LAST_AUDIO_TYPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+    pub static REJECT_OPUS_LOAD: AtomicBool = AtomicBool::new(false);
+    pub static REJECT_PCM_6CH_LOAD: AtomicBool = AtomicBool::new(false);
     pub static UNLOAD_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static QUIT_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static HDR_CALLS: AtomicUsize = AtomicUsize::new(0);
@@ -497,8 +724,24 @@ pub(crate) mod test_support {
     unsafe extern "C" fn fake_get_error() -> *const c_char {
         c"fake error".as_ptr()
     }
-    unsafe extern "C" fn fake_load(_info: *mut DataInfo, _cb: Option<LoadCallback>) -> c_int {
+    unsafe extern "C" fn fake_load(info: *mut DataInfo, _cb: Option<LoadCallback>) -> c_int {
         LOAD_CALLS.fetch_add(1, Ordering::SeqCst);
+        // SAFETY: `info` is a live `DataInfo` passed by `Ndl::try_load`.
+        let audio_kind = unsafe { (*info).audio.kind };
+        LAST_AUDIO_TYPE.store(audio_kind, Ordering::SeqCst);
+        if REJECT_OPUS_LOAD.load(Ordering::SeqCst) && audio_kind == AUDIO_OPUS {
+            return -1;
+        }
+        if REJECT_PCM_6CH_LOAD.load(Ordering::SeqCst) && audio_kind == AUDIO_PCM {
+            // SAFETY: `audio_kind == AUDIO_PCM` selects the `pcm` union variant.
+            let mode_ptr = unsafe { (*info).audio.pcm.channel_mode };
+            if !mode_ptr.is_null() {
+                // SAFETY: `channel_mode` is a static C string from `build_data_info`.
+                if unsafe { CStr::from_ptr(mode_ptr) } == MODE_6CH {
+                    return -1;
+                }
+            }
+        }
         0
     }
     unsafe extern "C" fn fake_unload() -> c_int {
@@ -532,6 +775,9 @@ pub(crate) mod test_support {
 
     pub fn fake_ndl() -> Ndl {
         LOAD_CALLS.store(0, Ordering::SeqCst);
+        LAST_AUDIO_TYPE.store(0, Ordering::SeqCst);
+        REJECT_OPUS_LOAD.store(false, Ordering::SeqCst);
+        REJECT_PCM_6CH_LOAD.store(false, Ordering::SeqCst);
         UNLOAD_CALLS.store(0, Ordering::SeqCst);
         QUIT_CALLS.store(0, Ordering::SeqCst);
         HDR_CALLS.store(0, Ordering::SeqCst);
@@ -624,11 +870,11 @@ mod tests {
         let gen2 = ndl.load(1920, 1080, VIDEO_H264, 2).expect("load SDR stream");
         assert!(gen2 > gen1);
         assert_eq!(HDR_CALLS.load(Ordering::SeqCst), 1, "stale HDR must not be re-applied on new load");
-        assert!(ndl.read().hdr.is_none());
+        assert!(ndl.read().hdr.lock().unwrap().is_none());
     }
 
     #[test]
-    fn play_video_read_lock_blocks_concurrent_unload_while_allowing_audio_and_render_buffer() {
+    fn play_video_read_lock_blocks_concurrent_unload_while_allowing_audio_hdr_and_render_buffer() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let ndl = Arc::new(fake_ndl());
         let generation = ndl.load(1920, 1080, VIDEO_H265, 2).expect("load");
@@ -647,9 +893,18 @@ mod tests {
             std::thread::yield_now();
         }
 
-        // Concurrent read-lock callers (play_audio and render_buffer) proceed without blocking on play_video.
+        // Concurrent read-lock callers (play_audio, HDR metadata update, and render_buffer)
+        // proceed without blocking on an in-flight play_video call.
         assert!(ndl.play_audio(&[0i16; 8]).is_ok());
         assert_eq!(ndl.render_buffer(), Some(2));
+        ndl.set_hdr_generation(
+            generation,
+            Some(HdrInfo {
+                transfer_characteristics: 16,
+                ..Default::default()
+            }),
+        );
+        assert_eq!(HDR_CALLS.load(Ordering::SeqCst), 1);
 
         // Unload (write lock) must wait until play_video finishes.
         let ndl_unload = Arc::clone(&ndl);
@@ -684,24 +939,67 @@ mod tests {
         // generation == 0 must NOT act as a wildcard for HDR or channel reload.
         ndl.set_hdr_generation(0, Some(hdr));
         assert_eq!(HDR_CALLS.load(Ordering::SeqCst), 0);
-        assert!(ndl.read().hdr.is_none());
+        assert!(ndl.read().hdr.lock().unwrap().is_none());
 
         assert_eq!(ndl.ensure_channels(0, 6), Ok(false));
         assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), loads_after_open);
-        assert_eq!(ndl.read().channels, 2);
+        assert_eq!(ndl.read().audio_mode.channels(), 2);
 
         // Valid generation applies HDR; generation == 0 must not clear it or reload.
         ndl.set_hdr_generation(gen1, Some(hdr));
         assert_eq!(HDR_CALLS.load(Ordering::SeqCst), 1);
-        assert!(ndl.read().hdr.is_some());
+        assert!(ndl.read().hdr.lock().unwrap().is_some());
 
         ndl.set_hdr_generation(0, None);
-        assert!(ndl.read().hdr.is_some());
+        assert!(ndl.read().hdr.lock().unwrap().is_some());
         assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), loads_after_open);
 
-        // Valid generation reloads audio channels as expected.
+        // Valid generation reloads audio channels as expected (6ch picks hardware Opus).
         assert_eq!(ndl.ensure_channels(gen1, 6), Ok(true));
-        assert_eq!(ndl.read().channels, 6);
+        assert_eq!(ndl.audio_mode(), AudioMode::Opus { channels: 6 });
+        assert_eq!(LAST_AUDIO_TYPE.load(Ordering::SeqCst), AUDIO_OPUS);
         assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), loads_after_open + 1);
+    }
+
+    #[test]
+    fn multichannel_is_available_even_when_pcm_probe_returns_non_3_and_opus_falls_back_to_pcm() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        unsafe extern "C" fn probe_returns_two(out: *mut c_int) -> c_int {
+            // SAFETY: valid writable int from `multichannel`.
+            unsafe { *out = 2 };
+            0
+        }
+        let mut ndl = fake_ndl();
+        ndl.api.audio_support_multichannel = Some(probe_returns_two);
+        ndl.api.has_register_callback = true;
+
+        // Even when the PCM probe reports 2 (OutputNotPassthrough / pre-load), 5.1 stays enabled.
+        assert!(ndl.multichannel());
+
+        // 6-channel load chooses NDL Opus (`AUDIO_OPUS = 3`).
+        let gen1 = ndl.load(3840, 2160, VIDEO_H265, 6).expect("load 5.1 opus");
+        assert!(gen1 > 0);
+        assert_eq!(ndl.audio_mode(), AudioMode::Opus { channels: 6 });
+        assert_eq!(LAST_AUDIO_TYPE.load(Ordering::SeqCst), AUDIO_OPUS);
+        assert!(ndl.play_audio_bytes(&OPUS_EMPTY_642).is_ok());
+
+        // If a firmware refuses Opus load, NDL falls back cleanly to PCM without failing the stream.
+        REJECT_OPUS_LOAD.store(true, Ordering::SeqCst);
+        let gen2 = ndl.load(3840, 2160, VIDEO_H265, 6).expect("fallback to pcm");
+        assert!(gen2 > gen1);
+        assert_eq!(ndl.audio_mode(), AudioMode::Pcm { channels: 6 });
+        assert_eq!(LAST_AUDIO_TYPE.load(Ordering::SeqCst), AUDIO_PCM);
+
+        // Calling ensure_channels(gen2, 6) after load already fell back must NOT restart NDL again.
+        let loads_before = LOAD_CALLS.load(Ordering::SeqCst);
+        assert_eq!(ndl.ensure_channels(gen2, 6), Ok(false));
+        assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), loads_before);
+
+        // If webOS 7+ firmware refuses BOTH 5.1 Opus and 6ch PCM, NDL falls all the way back to 2ch PCM.
+        REJECT_PCM_6CH_LOAD.store(true, Ordering::SeqCst);
+        let gen3 = ndl.load(3840, 2160, VIDEO_H265, 6).expect("fallback to stereo pcm");
+        assert!(gen3 > gen2);
+        assert_eq!(ndl.audio_mode(), AudioMode::Pcm { channels: 2 });
+        assert_eq!(LAST_AUDIO_TYPE.load(Ordering::SeqCst), AUDIO_PCM);
     }
 }

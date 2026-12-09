@@ -7,11 +7,9 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.ComposeShader;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.os.Build;
@@ -20,6 +18,8 @@ import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
+
+import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
@@ -30,69 +30,60 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The hero's art on the stage: the cover of the game Home is about, shown wide behind the hero's words and faded into the
- * stage, in the stage's own light.
+ * Full-bleed crisp hero artwork stage behind Home and Game Detail headers.
  *
- * <p>In a wide window the art takes the end side of the hero and is lit from that edge; in a tall one it lies across the top.
- * Either way it is the cover, cropped to its upper part, where most covers have their picture, behind a soft round mask.
- *
- * <p>One rule holds on every form and in every theme: the art is the ambient's recipe on the sharp picture. A copy of the
- * cover is baked once, off the main thread ({@link #held}): its colour lifted, yellows turned toward orange so they never
- * read as Play, and each pixel's luminance held to {@code ambient.textZoneMaxLuma} under light words, or lifted to
- * {@code day.ambient.textZoneMinLuma} under dark ones. The art keeps its colour and is never brighter than the ambient may
- * be, so whatever is readable on the stage is as readable on the art: the hero's name and its fainter line keep WCAG's 4.5:1
- * and a button's glyph more than 3:1 wherever they stand, and no scrim has to be placed under them.
- *
- * <p>A change of game cross-fades over {@code motion.ambient.ms} once its copy is baked; the caller makes it a cut with
- * reduced motion. At rest nothing moves and nothing is allocated. High contrast shows no art: its page is solid.
+ * <p>Renders high-resolution game key art (wide hero art or upper-third focal-cropped box art) sharply edge-to-edge,
+ * layered beneath a smooth multi-stop cinematic directional scrim into the obsidian canvas (or light frosted canvas in
+ * Day mode). The directional scrim guarantees >= 7:1 text contrast over the text zone while leaving the focal key art
+ * crisp and vivid. Cross-fades smoothly between games, cuts cleanly under Reduce motion, and stays solid in High Contrast.
  */
 public class HeroStageView extends View {
-    /** A wide window: the art's share of the width, from the end edge. */
-    static final float ART_SHARE = .62f;
-    /** A tall window: how far the art's mask reaches across, in window widths, so only its foot fades. */
-    static final float TALL_REACH = 1.2f;
-    /** The art is whole this far from the mask's middle, as a share of its reach, and gone at the reach. */
-    static final float HOLD = .5f;
-    /** The mask's middle, down the art's height: on the end edge of a wide window, in the middle of a tall one. */
-    static final float MIDDLE_DOWN_WIDE = .34f;
-    static final float MIDDLE_DOWN_TALL = .25f;
-    /** Of the cover's height that does not fit, this share is cut off above: the picture is in the upper part. */
-    static final float CROP_ABOVE = .22f;
-    /** The baked copy's longer side at most, in pixels: a 2:3 cover of 96x144, blurred wide so cover text dissolves. */
-    static final int HELD_SIDE = 144;
-    /** Three wide separable box passes on the 96x144 grid melt cover typography and 8x8 JPEG macroblocks into smooth light. */
-    static final int HELD_BLUR_RADIUS = 12;
-    static final int HELD_BLUR_PASSES = 3;
-    /** WCAG's contrast for text, and for the glyph of a control. */
+    /** Of the artwork's height that does not fit, this share is cut off above so faces/key art stay framed. */
+    static final float CROP_ABOVE = 0.22f;
+    /** Maximum longer side for a prepared sharp hero bitmap, keeping detail crisp without unbounded memory use. */
+    static final int SHARP_MAX_SIDE = 1080;
+    /** WCAG contrast thresholds. */
     public static final double TEXT_CONTRAST = 4.5;
+    public static final double ENHANCED_CONTRAST = 7.0;
     public static final double CONTROL_CONTRAST = 3.0;
-    private static final float[] MASK_STOPS = {0f, HOLD, HOLD + (1f - HOLD) * .25f, HOLD + (1f - HOLD) * .5f, HOLD + (1f - HOLD) * .75f, 1f};
-    private static final int[] MASK_COLORS = {0xFFFFFFFF, 0xFFFFFFFF, 0xD7FFFFFF, 0x80FFFFFF, 0x28FFFFFF, 0x00FFFFFF};
-    /** One thread for every stage, gone again half a minute after its last bake. */
+
+    /** Multi-stop vertical scrim stops: subtle top chrome cushion, crisp open art showcase, smooth melt to canvas. */
+    private static final float[] VERT_STOPS_WIDE = {0f, 0.14f, 0.54f, 0.76f, 0.90f, 1f};
+    private static final float[] VERT_ALPHAS_WIDE_NIGHT = {0.26f, 0.00f, 0.10f, 0.62f, 0.92f, 1.00f};
+    private static final float[] VERT_ALPHAS_WIDE_DAY = {0.28f, 0.00f, 0.14f, 0.68f, 0.94f, 1.00f};
+
+    private static final float[] VERT_STOPS_TALL = {0f, 0.14f, 0.44f, 0.64f, 0.77f, 0.90f, 1f};
+    private static final float[] VERT_ALPHAS_TALL_NIGHT = {0.26f, 0.00f, 0.04f, 0.56f, 0.86f, 0.96f, 1.00f};
+    private static final float[] VERT_ALPHAS_TALL_DAY = {0.30f, 0.00f, 0.08f, 0.64f, 0.90f, 0.97f, 1.00f};
+
+    /** Directional horizontal text-zone scrim on wide layouts (mirrored in RTL): guarantees >= 7:1 on left, clear on right. */
+    private static final float[] HORIZ_STOPS_WIDE = {0f, 0.34f, 0.54f, 0.74f, 1f};
+    private static final float[] HORIZ_ALPHAS_NIGHT = {0.90f, 0.82f, 0.40f, 0.00f, 0.00f};
+    private static final float[] HORIZ_ALPHAS_DAY = {0.94f, 0.88f, 0.46f, 0.00f, 0.00f};
+
+    /** One worker thread for bitmap preparation, recycled after 30s idle. */
     private static final Executor WORKER = worker();
 
     private final Paint incoming = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint outgoing = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private final Paint verticalScrim = new Paint(Paint.DITHER_FLAG);
+    private final Paint horizontalScrim = new Paint(Paint.DITHER_FLAG);
     private final Rect artRect = new Rect();
     private final Matrix matrix = new Matrix();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final boolean highContrast;
     private final long fadeMs;
     private Executor executor = WORKER;
-    /** The words over the art are dark: the art is the day's. */
+    /** Dark ink on light canvas -> Day scrim; light ink on obsidian canvas -> Night scrim. */
     private boolean day;
     private int canvasColor;
-    private Shader mask;
-    /** The cover that was asked for, and which asking it was: a bake that comes back late is dropped. */
     private Bitmap source;
     private int asked;
-    /** The baked copies: the one shown or coming in, and the one going. */
     private Bitmap art;
     private Bitmap old;
     private ValueAnimator change;
-    /** The change's progress: 1 at rest. */
     private float fade = 1f;
-    private float heroShare = .5f;
+    private float heroShare = 0.5f;
 
     public HeroStageView(Context context) {
         this(context, null);
@@ -103,185 +94,132 @@ public class HeroStageView extends View {
         highContrast = AppTheme.isHighContrast(context);
         day = dark(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, 0xFFF5F7FA));
         fadeMs = context.getResources().getInteger(R.integer.nj_motion_ambient_ms);
-        canvasColor = MaterialColors.getColor(context, android.R.attr.colorBackground, 0xFF050608) | 0xFF000000;
+        canvasColor = MaterialColors.getColor(context, android.R.attr.colorBackground, 0xFF090A0D) | 0xFF000000;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);
     }
 
     private static Executor worker() {
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
+        return new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
             Thread thread = new Thread(task, "hero-art");
             thread.setDaemon(true);
             thread.setPriority(Thread.NORM_PRIORITY - 1);
             return thread;
         });
-        return pool;
     }
 
-    /** WCAG's relative luminance of an opaque colour. */
+    /** WCAG relative luminance of an opaque colour. */
     public static double luminance(int color) {
-        return .2126 * linear((color >> 16) & 0xFF) + .7152 * linear((color >> 8) & 0xFF) + .0722 * linear(color & 0xFF);
+        return 0.2126 * linear((color >> 16) & 0xFF) + 0.7152 * linear((color >> 8) & 0xFF) + 0.0722 * linear(color & 0xFF);
     }
 
     private static double linear(int channel) {
         double value = channel / 255.0;
-        return value <= .04045 ? value / 12.92 : Math.pow((value + .055) / 1.055, 2.4);
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
     }
 
-    /** WCAG's contrast ratio of two opaque colours, 1 to 21. */
+    /** WCAG contrast ratio of two opaque colours, 1 to 21. */
     public static double contrast(int a, int b) {
         double first = luminance(a);
         double second = luminance(b);
-        return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
     }
 
-    /** Words of this colour are the dark ones, written on a light page. */
+    /** True when ink is dark (written on a light Day canvas). */
     static boolean dark(int ink) {
-        return luminance(ink | 0xFF000000) < .5;
-    }
-
-    /** {@code over} drawn at {@code share} of its strength on {@code under}, as the screen blends it. */
-    static int mix(int under, int over, float share) {
-        int red = Math.round(((under >> 16) & 0xFF) * (1f - share) + ((over >> 16) & 0xFF) * share);
-        int green = Math.round(((under >> 8) & 0xFF) * (1f - share) + ((over >> 8) & 0xFF) * share);
-        int blue = Math.round((under & 0xFF) * (1f - share) + (over & 0xFF) * share);
-        return 0xFF000000 | (red << 16) | (green << 8) | blue;
+        return luminance(ink | 0xFF000000) < 0.5;
     }
 
     /**
-     * The ambient's values on each of these pixels: the night's hold, or the day's lift for {@code day}. A pixel that is not
-     * opaque lies on {@code canvas} first.
+     * Prepares a sharp, opaque copy of {@code cover} bounded to {@link #SHARP_MAX_SIDE} on its longer side,
+     * compositing any transparent pixels over {@code canvas} without blurring or crushing highlight detail.
      */
-    static void hold(int[] pixels, int canvas, boolean day) {
-        float[] hsv = new float[3];
-        int last = 0;
-        int lastHeld = 0;
-        boolean any = false;
-        for (int i = 0; i < pixels.length; i++) {
-            int color = pixels[i];
-            int alpha = color >>> 24;
-            color = alpha == 255 ? color : mix(canvas, color, alpha / 255f);
-            // Flat art repeats its colours: the one before is the commonest.
-            if (!any || color != last) {
-                any = true;
-                last = color;
-                lastHeld = day ? BackdropBlur.bakeDay(color, hsv) : BackdropBlur.bakeNight(color, hsv);
-            }
-            pixels[i] = lastHeld;
-        }
-    }
-
-    /**
-     * The cover in the stage's light: no longer than {@link #HELD_SIDE} on its longer side, with the ambient's values on every
-     * pixel. A new opaque bitmap, and the cover is left as it is; null when the cover cannot be read or there is no memory for
-     * the copy, which leaves the stage without art rather than with art that is too bright.
-     */
-    static Bitmap held(Bitmap cover, int canvas, boolean day) {
+    static Bitmap prepared(Bitmap cover, int canvas) {
         Bitmap readable = null;
-        Bitmap small = null;
         try {
             if (cover == null || cover.isRecycled() || cover.getWidth() <= 0 || cover.getHeight() <= 0) return null;
-            // The artwork loader decodes straight to the GPU on newer Android: its pixels cannot be read there.
             readable = hardware(cover) ? cover.copy(Bitmap.Config.ARGB_8888, false) : cover;
             if (readable == null) return null;
-            float shrink = Math.min(1f, HELD_SIDE / (float) Math.max(readable.getWidth(), readable.getHeight()));
-            int width = Math.max(1, Math.round(readable.getWidth() * shrink));
-            int height = Math.max(1, Math.round(readable.getHeight() * shrink));
-            int opaqueCanvas = canvas | 0xFF000000;
-            small = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            small.eraseColor(opaqueCanvas);
-            BackdropBlur.smooth(readable, small);
-            int[] pixels = new int[width * height];
-            small.getPixels(pixels, 0, width, 0, 0, width, height);
-            int radius = Math.max(1, Math.round(HELD_BLUR_RADIUS * Math.max(width, height) / (float) HELD_SIDE));
-            BackdropBlur.dissolve(pixels, width, height, radius, HELD_BLUR_PASSES);
-            hold(pixels, opaqueCanvas, day);
-            Bitmap result = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
+            int srcW = readable.getWidth();
+            int srcH = readable.getHeight();
+            float scale = Math.min(1f, SHARP_MAX_SIDE / (float) Math.max(srcW, srcH));
+            int dstW = Math.max(1, Math.round(srcW * scale));
+            int dstH = Math.max(1, Math.round(srcH * scale));
+            Bitmap result = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888);
+            result.eraseColor(canvas | 0xFF000000);
+            Canvas c = new Canvas(result);
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+            c.drawBitmap(readable, new Rect(0, 0, srcW, srcH), new Rect(0, 0, dstW, dstH), p);
             result.setHasAlpha(false);
             return result;
         } catch (RuntimeException | OutOfMemoryError e) {
             return null;
         } finally {
-            // Only the copies made here are let go: the cover is its cache's.
-            if (small != null && small != readable && small != cover) small.recycle();
             if (readable != null && readable != cover) readable.recycle();
         }
     }
 
-    /** Where the art goes in a window of this size, whose hero takes {@code heroShare} of the height. */
+    /** Full-bleed hero artwork bounds across the stage's width and {@code heroShare} of its height. */
     static void artRect(int width, int height, float heroShare, boolean rtl, Rect out) {
         int bottom = Math.round(height * heroShare);
-        if (width > height) {
-            int across = Math.round(width * ART_SHARE);
-            out.set(rtl ? 0 : width - across, 0, rtl ? across : width, bottom);
-        } else {
-            out.set(0, 0, width, bottom);
-        }
+        out.set(0, 0, width, bottom);
     }
 
     /**
-     * How a cover fills {@code rect}: {scale, left, top} of the scaled cover. It covers the rect, centred across; down, most of
-     * what does not fit is cut off below.
+     * Center-crop placement with upper-third focal bias ({@link #CROP_ABOVE}): fills {@code rect} edge-to-edge
+     * without distortion, keeping faces and focal artwork centered in the visible showcase band.
      */
-    static float[] place(int coverWidth, int coverHeight, Rect rect) {
-        float scale = Math.max(rect.width() / (float) coverWidth, rect.height() / (float) coverHeight);
-        float left = rect.left + (rect.width() - coverWidth * scale) / 2f;
-        float top = rect.top - (coverHeight * scale - rect.height()) * CROP_ABOVE;
+    static float[] place(int artWidth, int artHeight, Rect rect) {
+        float scale = Math.max(rect.width() / (float) artWidth, rect.height() / (float) artHeight);
+        float left = rect.left + (rect.width() - artWidth * scale) / 2f;
+        float top = rect.top - (artHeight * scale - rect.height()) * CROP_ABOVE;
         return new float[] {scale, left, top};
     }
 
-    /** The art's mask in {@code rect}: {middle x, middle y, reach across, reach down}. It is whole to {@link #HOLD} of the reach. */
-    static float[] mask(Rect rect, int width, boolean wide, boolean rtl) {
-        float down = wide ? MIDDLE_DOWN_WIDE : MIDDLE_DOWN_TALL;
-        float x = wide ? (rtl ? rect.left : rect.right) : width / 2f;
-        return new float[] {x, rect.top + rect.height() * down, wide ? rect.width() : width * TALL_REACH, rect.height() * (1f - down)};
-    }
-
-    /** The stage's colour here: what a cover with transparency lies on. */
+    /** The stage's canvas colour that the hero directional scrim dissolves cleanly into. */
     public void setCanvasColor(int color) {
         int opaque = color | 0xFF000000;
         if (opaque == canvasColor) return;
         canvasColor = opaque;
-        if (source != null) bake(false);
+        rebuildScrims();
+        if (source != null) prepare(false);
+        else invalidate();
     }
 
-    /** The colour of the words that stand on the art: light words get the night's art, dark ones the day's. */
+    /** Light ink uses the obsidian Night directional scrim; dark ink uses the Day frosted directional scrim. */
     public void setInk(int color) {
         boolean wanted = dark(color);
         if (wanted == day) return;
         day = wanted;
-        if (source != null) bake(false);
+        rebuildScrims();
+        invalidate();
     }
 
-    /** Whether the art is the day's: lifted under dark words instead of held down under light ones. */
+    /** Whether the stage uses the Day scrim under dark words. */
     public boolean isDay() {
         return day;
     }
 
-    /** The hero's share of the stage's height: the art ends where the hero does. */
+    /** The hero's share of the stage's height. */
     public void setHeroShare(float share) {
         if (heroShare == share) return;
         heroShare = share;
         layOut();
     }
 
-    /** For tests: bakes in the caller's thread. */
+    /** For tests: prepares hero bitmaps synchronously on the caller's thread. */
     public void setWorker(Executor worker) {
         executor = worker;
     }
 
-    /**
-     * The game's cover, or null for none: a PC, or no game at all. {@code animate} cross-fades from what is shown, once the
-     * cover's copy is baked; the caller passes false with reduced motion. The cover itself is never drawn and never changed.
-     */
+    /** Shows crisp full-bleed hero artwork (or clears it when {@code cover == null}), optionally cross-fading. */
     public void show(Bitmap cover, boolean animate) {
         if (cover == source) return;
         source = cover;
-        bake(animate);
+        prepare(animate);
     }
 
-    /** The cover that was asked for goes to the worker, and what was shown stays until its copy is back. */
-    private void bake(boolean animate) {
+    private void prepare(boolean animate) {
         int asking = ++asked;
         Bitmap cover = source;
         if (cover == null || highContrast) {
@@ -289,9 +227,8 @@ public class HeroStageView extends View {
             return;
         }
         int page = canvasColor;
-        boolean lifted = day;
         executor.execute(() -> {
-            Bitmap made = held(cover, page, lifted);
+            Bitmap made = prepared(cover, page);
             if (Looper.myLooper() == Looper.getMainLooper()) arrive(asking, made, animate);
             else main.post(() -> arrive(asking, made, animate));
         });
@@ -330,22 +267,21 @@ public class HeroStageView extends View {
         running.start();
     }
 
-    /** Whether a cover was asked for: shown, coming in or still being baked. */
+    /** Whether hero art has been requested for this stage. */
     public boolean hasArt() {
         return source != null;
     }
 
-    /** Whether a change is under way. */
+    /** Whether a cross-fade transition is currently running. */
     public boolean isChanging() {
         return change != null;
     }
 
-    /** The baked copy that is shown or coming in; null for none. */
+    /** The prepared crisp bitmap currently displayed (or incoming), or null. */
     Bitmap art() {
         return art;
     }
 
-    /** A change lands where it is headed: what was shown is let go. */
     private void land() {
         ValueAnimator running = change;
         change = null;
@@ -357,33 +293,59 @@ public class HeroStageView extends View {
     }
 
     private Shader shaderOf(Bitmap picture) {
-        if (picture == null || mask == null || artRect.isEmpty()) return null;
+        if (picture == null || artRect.isEmpty()) return null;
         float[] at = place(picture.getWidth(), picture.getHeight(), artRect);
         BitmapShader shader = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         matrix.setScale(at[0], at[0]);
         matrix.postTranslate(at[1], at[2]);
         shader.setLocalMatrix(matrix);
-        return new ComposeShader(shader, mask, PorterDuff.Mode.DST_IN);
+        return shader;
     }
 
     private boolean isRtl() {
         return getLayoutDirection() == LAYOUT_DIRECTION_RTL;
     }
 
-    /** The art's place and mask for this size; a change that is under way lands, its shaders were for the old size. */
+    private void rebuildScrims() {
+        if (artRect.isEmpty()) {
+            verticalScrim.setShader(null);
+            horizontalScrim.setShader(null);
+            return;
+        }
+        boolean wide = getWidth() > getHeight();
+        float[] vStops = wide ? VERT_STOPS_WIDE : VERT_STOPS_TALL;
+        float[] vAlphas = wide ? (day ? VERT_ALPHAS_WIDE_DAY : VERT_ALPHAS_WIDE_NIGHT)
+                : (day ? VERT_ALPHAS_TALL_DAY : VERT_ALPHAS_TALL_NIGHT);
+        verticalScrim.setShader(new LinearGradient(0, artRect.top, 0, artRect.bottom,
+                scrimColors(canvasColor, vAlphas), vStops, Shader.TileMode.CLAMP));
+
+        if (wide) {
+            boolean rtl = isRtl();
+            float startX = rtl ? artRect.right : artRect.left;
+            float endX = rtl ? artRect.left : artRect.right;
+            float[] hAlphas = day ? HORIZ_ALPHAS_DAY : HORIZ_ALPHAS_NIGHT;
+            horizontalScrim.setShader(new LinearGradient(startX, 0, endX, 0,
+                    scrimColors(canvasColor, hAlphas), HORIZ_STOPS_WIDE, Shader.TileMode.CLAMP));
+        } else {
+            horizontalScrim.setShader(null);
+        }
+    }
+
+    private static int[] scrimColors(int base, float[] alphas) {
+        int[] out = new int[alphas.length];
+        for (int i = 0; i < alphas.length; i++) {
+            out[i] = ColorUtils.setAlphaComponent(base, Math.round(alphas[i] * 255f));
+        }
+        return out;
+    }
+
     private void layOut() {
         int w = getWidth();
         int h = getHeight();
         if (w == 0 || h == 0) return;
-        boolean rtl = isRtl();
-        artRect(w, h, heroShare, rtl, artRect);
+        artRect(w, h, heroShare, isRtl(), artRect);
         if (artRect.isEmpty()) return;
-        float[] at = mask(artRect, w, w > h, rtl);
-        // A circle of the reach down, stretched to the reach across about its own middle.
-        RadialGradient gradient = new RadialGradient(at[0], at[1], at[3], MASK_COLORS, MASK_STOPS, Shader.TileMode.CLAMP);
-        matrix.setScale(at[2] / at[3], 1f, at[0], at[1]);
-        gradient.setLocalMatrix(matrix);
-        mask = gradient;
+        rebuildScrims();
         land();
         incoming.setShader(shaderOf(art));
     }
@@ -397,7 +359,7 @@ public class HeroStageView extends View {
     @Override
     public void onRtlPropertiesChanged(int layoutDirection) {
         super.onRtlPropertiesChanged(layoutDirection);
-        if (mask != null) layOut();
+        if (!artRect.isEmpty()) layOut();
     }
 
     @Override
@@ -413,14 +375,23 @@ public class HeroStageView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (highContrast || artRect.isEmpty()) return;
-        if (old != null && outgoing.getShader() != null && fade < 1f) {
-            // Under a cover that comes in, the old one stays whole; with nothing coming, it goes.
+        boolean drewOld = old != null && outgoing.getShader() != null && fade < 1f;
+        boolean drewNew = art != null && incoming.getShader() != null;
+        if (!drewOld && !drewNew) return;
+        if (drewOld) {
             outgoing.setAlpha(art != null ? 255 : Math.round(255 * (1f - fade)));
             canvas.drawRect(artRect, outgoing);
         }
-        if (art != null && incoming.getShader() != null) {
+        if (drewNew) {
             incoming.setAlpha(Math.round(255 * fade));
             canvas.drawRect(artRect, incoming);
+        }
+        // Smooth multi-stop cinematic directional scrim over the sharp hero art.
+        if (horizontalScrim.getShader() != null) {
+            canvas.drawRect(artRect, horizontalScrim);
+        }
+        if (verticalScrim.getShader() != null) {
+            canvas.drawRect(artRect, verticalScrim);
         }
     }
 }

@@ -35,6 +35,9 @@ public final class PadLayoutKeys {
     /** The prefix of where the layout editor's panel was left, one for each orientation. Not a layout. */
     public static final String PANEL = "editor-panel";
 
+    /** Boolean toggle in {@code osc_modern}: auto-hide touch controls during Desktop / non-game streams (#294). */
+    public static final String AUTO_HIDE_DESKTOP = "osc_auto_hide_desktop";
+
     /** The key of where the editor's panel was left in one orientation: "editor-panel:portrait" or ":landscape". */
     public static String panelKey(boolean landscape) {
         return PANEL + ':' + (landscape ? LANDSCAPE : PORTRAIT);

@@ -57,6 +57,7 @@ fn warps_encode_their_mask_and_inactive_draws_as_is() {
         uv: [0.1, 0.2],
         lens: [0.05, -0.02, 1.001, 1.004],
         active: false,
+        armed: false,
         mask_generation: Some(3),
         v2: [0.35, 2.0, 0.75, 33.0],
     };
@@ -66,6 +67,12 @@ fn warps_encode_their_mask_and_inactive_draws_as_is() {
         "no shift, a flat picture, no row"
     );
     assert_eq!(encode_warp(&inactive), (WARP_INACTIVE, WARP_STILL));
+    let armed_still = Warp { armed: true, ..inactive };
+    assert_eq!(
+        encode_warp(&armed_still),
+        (WARP_NO_MASK, WARP_STILL),
+        "locked at rest keeps Android inter-frame reprojection armed with an identity draw"
+    );
     let active = Warp {
         active: true,
         mask_generation: None,

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">インターフェース音</string>
+    <string name="summary_ui_sounds">フォーカス移動、メニュー開閉、ゲーム起動時に控えめな効果音を再生します。ストリーミング中は自動的にミュートされます。</string>
+</resources>

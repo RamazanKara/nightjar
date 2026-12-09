@@ -17,15 +17,21 @@ pub(super) const ARRIVES: [f32; FRAMES] = [0.6, 2.7, 5.35, 5.8, 8.7, 10.6, 12.8,
 
 /// When each frame is shown, in refreshes, then whether it is shown at all (1) or a newer one
 /// took its turn (0).
-pub(super) fn pose(choice: FramePacing) -> Pose {
+pub(super) fn pose(choice: FramePacing, vsync: bool) -> Pose {
     let mut shown = [0.0; FRAMES];
     let mut kept = [1.0; FRAMES];
     let refresh = |frame: usize| ARRIVES[frame].ceil();
     for frame in 0..FRAMES {
         let before = frame.checked_sub(1).map(|earlier| shown[earlier]);
         shown[frame] = match choice {
-            // At once, wherever the screen is in its refresh.
-            FramePacing::Latency => ARRIVES[frame] + 0.1,
+            // At once when V-Sync is off; at the next refresh (newest frame) while V-Sync is on.
+            FramePacing::Latency if !vsync => ARRIVES[frame] + 0.1,
+            FramePacing::Latency => {
+                if frame + 1 < FRAMES && refresh(frame + 1) == refresh(frame) {
+                    kept[frame] = 0.0;
+                }
+                refresh(frame)
+            }
             // At the next refresh, and only the newest: a frame with a newer one behind it by then is passed over.
             FramePacing::Balanced => {
                 if frame + 1 < FRAMES && refresh(frame + 1) == refresh(frame) {

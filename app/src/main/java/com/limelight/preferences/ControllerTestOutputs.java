@@ -88,6 +88,8 @@ final class ControllerTestOutputs {
     private GameSirHidRumbleSink companionRumbleSink;
     private String companionDeviceKey;
     private String companionOpeningKey;
+    private int companionVendorId;
+    private int companionProductId;
     private final Set<String> companionPermissionRequested = new HashSet<>();
     private final Set<String> companionFailedKeys = new HashSet<>();
     private boolean companionReceiverRegistered;
@@ -97,6 +99,7 @@ final class ControllerTestOutputs {
     private LightsManager.LightsSession lightsSession;
     private final List<Light> rgbLights = new ArrayList<>();
     private SensorManager sensorManager;
+    private SensorManager gyroSensorManager;
     private Sensor gyroSensor, accelSensor;
     private boolean hasTouchpad, hasMotion, usbLightActive;
 
@@ -257,8 +260,9 @@ final class ControllerTestOutputs {
      */
     void releaseForNext(InputDevice next) {
         boolean keepCompanion = next != null
-                && next.getVendorId() == GameSirHidRumbleSink.VENDOR_ID
-                && next.getProductId() == GameSirHidRumbleSink.PRODUCT_ID
+                && GameSirHidRumbleSink.matchesIds(next.getVendorId(), next.getProductId())
+                && next.getVendorId() == companionVendorId
+                && next.getProductId() == companionProductId
                 && ((companionRumbleSink != null && companionRumbleSink.isOperational())
                     || companionOpeningKey != null);
         releaseInternal(!keepCompanion);
@@ -275,6 +279,9 @@ final class ControllerTestOutputs {
         }
         if (sensorManager != null) {
             sensorManager.unregisterListener(sensorListener);
+        }
+        if (gyroSensorManager != null && gyroSensorManager != sensorManager) {
+            gyroSensorManager.unregisterListener(sensorListener);
         }
         AbstractController usbController = usbSupplier.get();
         if (usbController != null) {
@@ -303,7 +310,11 @@ final class ControllerTestOutputs {
         vibrator = null;
         rgbLights.clear();
         if (sensorManager != null) sensorManager.unregisterListener(sensorListener);
+        if (gyroSensorManager != null && gyroSensorManager != sensorManager) {
+            gyroSensorManager.unregisterListener(sensorListener);
+        }
         sensorManager = null;
+        gyroSensorManager = null;
         gyroSensor = accelSensor = null;
         hasTouchpad = hasMotion = false;
     }
@@ -329,8 +340,7 @@ final class ControllerTestOutputs {
                 || vibratorManager != null || vibrator != null) {
             return;
         }
-        if (dev.getVendorId() != GameSirHidRumbleSink.VENDOR_ID
-                || dev.getProductId() != GameSirHidRumbleSink.PRODUCT_ID) {
+        if (!GameSirHidRumbleSink.matchesIds(dev.getVendorId(), dev.getProductId())) {
             return;
         }
         if (companionRumbleSink != null) {
@@ -373,6 +383,8 @@ final class ControllerTestOutputs {
         final long gen = companionGeneration.incrementAndGet();
         final UsbDevice targetDevice = matched;
         companionOpeningKey = key;
+        companionVendorId = targetDevice.getVendorId();
+        companionProductId = targetDevice.getProductId();
         try {
             companionIoExecutor.execute(() -> {
                 if (companionGeneration.get() != gen) {
@@ -386,6 +398,10 @@ final class ControllerTestOutputs {
                         }
                         if (key.equals(companionOpeningKey)) {
                             companionOpeningKey = null;
+                            if (companionRumbleSink == null) {
+                                companionVendorId = 0;
+                                companionProductId = 0;
+                            }
                         }
                         companionFailedKeys.add(key);
                     });
@@ -406,6 +422,10 @@ final class ControllerTestOutputs {
                             || usbSupplier.get() != null || vibratorManager != null || vibrator != null) {
                         if (key.equals(companionOpeningKey)) {
                             companionOpeningKey = null;
+                            if (companionRumbleSink == null) {
+                                companionVendorId = 0;
+                                companionProductId = 0;
+                            }
                         }
                         stopSinkOffMainThread(sink);
                         return;
@@ -415,10 +435,16 @@ final class ControllerTestOutputs {
                     }
                     companionRumbleSink = sink;
                     companionDeviceKey = key;
+                    companionVendorId = targetDevice.getVendorId();
+                    companionProductId = targetDevice.getProductId();
                     sink.setOnFailure(() -> handler.post(() -> {
                         if (companionRumbleSink == sink) {
                             companionRumbleSink = null;
                             companionDeviceKey = null;
+                            if (companionOpeningKey == null) {
+                                companionVendorId = 0;
+                                companionProductId = 0;
+                            }
                             companionFailedKeys.add(key);
                             buildActions();
                         }
@@ -429,6 +455,10 @@ final class ControllerTestOutputs {
         } catch (RejectedExecutionException ignored) {
             if (key.equals(companionOpeningKey)) {
                 companionOpeningKey = null;
+                if (companionRumbleSink == null) {
+                    companionVendorId = 0;
+                    companionProductId = 0;
+                }
             }
         }
     }
@@ -436,6 +466,8 @@ final class ControllerTestOutputs {
     private void closeCompanionRumble() {
         companionGeneration.incrementAndGet();
         companionOpeningKey = null;
+        companionVendorId = 0;
+        companionProductId = 0;
         for (GameSirHidRumbleSink pending : new ArrayList<>(pendingOpenedSinks)) {
             if (pendingOpenedSinks.remove(pending)) {
                 stopSinkOffMainThread(pending);
@@ -503,7 +535,7 @@ final class ControllerTestOutputs {
     private void selectDeviceMotion(int vendorId, int productId, String name) {
         SensorManager system = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
         if (system == null) return;
-        Sensor deviceGyro = system.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        Sensor deviceGyro = com.limelight.binding.input.ControllerMotionBridge.findGyroscopeSensor(system);
         Sensor deviceAccel = system.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         boolean pinnedXbox = ControllerButtonMap.load(context,
                 ControllerButtonMap.deviceKey(vendorId, productId, name))
@@ -511,8 +543,14 @@ final class ControllerTestOutputs {
         if (ControllerTestModel.usesDeviceMotion(hasMotion, motionFallbackToDevice, pinnedXbox,
                 deviceGyro != null || deviceAccel != null)) {
             sensorManager = system;
+            gyroSensorManager = system;
             gyroSensor = deviceGyro;
             accelSensor = deviceAccel;
+            hasMotion = true;
+        } else if (gyroSensor == null && motionFallbackToDevice && !pinnedXbox && deviceGyro != null) {
+            // Partial-sensor controller (e.g. accelerometer only): fall back to device gyro (nightjar#329).
+            gyroSensorManager = system;
+            gyroSensor = deviceGyro;
             hasMotion = true;
         }
     }
@@ -534,10 +572,13 @@ final class ControllerTestOutputs {
         if (ControllerTestModel.canProbeSensors(Build.VERSION.SDK_INT, dev.getVendorId())) {
             try {
                 SensorManager manager2 = dev.getSensorManager();
-                gyroSensor = manager2.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+                gyroSensor = com.limelight.binding.input.ControllerMotionBridge.findGyroscopeSensor(manager2);
                 accelSensor = manager2.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
                 if (gyroSensor != null || accelSensor != null) {
                     sensorManager = manager2;
+                    if (gyroSensor != null) {
+                        gyroSensorManager = manager2;
+                    }
                     hasMotion = true;
                 }
             } catch (RuntimeException e) {
@@ -563,9 +604,19 @@ final class ControllerTestOutputs {
     }
 
     void registerSensors() {
-        if (sensorManager == null) return;
-        if (gyroSensor != null) sensorManager.registerListener(sensorListener, gyroSensor, SensorManager.SENSOR_DELAY_UI, handler);
-        if (accelSensor != null) sensorManager.registerListener(sensorListener, accelSensor, SensorManager.SENSOR_DELAY_UI, handler);
+        SensorManager effectiveGyroSm = gyroSensorManager != null ? gyroSensorManager : sensorManager;
+        if (gyroSensor != null && effectiveGyroSm != null) {
+            if (!effectiveGyroSm.registerListener(sensorListener, gyroSensor, SensorManager.SENSOR_DELAY_UI, handler)) {
+                LimeLog.warning("Controller test gyro registerListener failed at SENSOR_DELAY_UI; retrying with SENSOR_DELAY_GAME");
+                effectiveGyroSm.registerListener(sensorListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME, handler);
+            }
+        }
+        if (accelSensor != null && sensorManager != null) {
+            if (!sensorManager.registerListener(sensorListener, accelSensor, SensorManager.SENSOR_DELAY_UI, handler)) {
+                LimeLog.warning("Controller test accel registerListener failed at SENSOR_DELAY_UI; retrying with SENSOR_DELAY_GAME");
+                sensorManager.registerListener(sensorListener, accelSensor, SensorManager.SENSOR_DELAY_GAME, handler);
+            }
+        }
     }
 
     void buildActions() {

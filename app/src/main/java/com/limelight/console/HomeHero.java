@@ -45,7 +45,7 @@ final class HomeHero {
     private static final float PITCH_OF_COVER = 258f / 290f;
     private static final float PIVOT_OF_HEIGHT = 150f / 435f;
 
-    enum Source { CONTINUE, FAVOURITES, LIBRARY }
+    enum Source { CONTINUE, FAVOURITES, RECENT, LIBRARY }
 
     final List<HomeModel.GameCard> games;
     final Source source;
@@ -64,7 +64,9 @@ final class HomeHero {
             for (HomeModel.GameCard card : row.cards) {
                 if (!card.notAdded() && games.size() < FROM_LIBRARY) games.add(card);
             }
-            if (!games.isEmpty()) return new HomeHero(games, Source.LIBRARY);
+            if (!games.isEmpty()) {
+                return new HomeHero(games, row.kind == HomeModel.RowKind.RECENT ? Source.RECENT : Source.LIBRARY);
+            }
         }
         return null;
     }

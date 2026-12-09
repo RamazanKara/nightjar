@@ -42,7 +42,7 @@ pub(super) fn draw_video_sections(
         let smoothness_text = if smoothness_custom { tr("Custom") } else { tr(simple_smoothness_name(smoothness)) };
         rows.defer_reset();
         setting_row(ui, s, rows, &["simple_smoothness"], "Stream smoothness",
-            "Auto balances smoothness and latency and uses VRR when available. Smoothest prioritizes even motion with slight extra delay; Lowest delay shows frames immediately.",
+            "Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Lowest delay turns V-Sync and VRR off to show frames immediately.",
             |ui, s| {
                 let mut picked = None;
                 let response = Combo::from_id_salt("simple-smoothness").selected_text(smoothness_text).show_ui(ui, |ui| {
@@ -542,43 +542,48 @@ pub(super) fn draw_video_sections(
     rows.always();
     let vrr = s.vrr && vrr_offered;
     let vrr_active = vrr && s.window_mode != crate::config::WindowMode::Windowed;
-    rows.when(!vrr);
+    rows.when(!vrr_active);
+    if !vrr_active && !s.vsync && s.frame_pacing.forces_vsync() {
+        rows.note(trf("Not used without {}", &[&tr("V-Sync")]), *ON_SURFACE_VARIANT);
+    }
     // A main row beside Variable refresh rate, as on Android.
     rows.preview(Preview::FramePacing);
-    setting_row(ui, s, rows, &["frame_pacing"], "Frame pacing", "Lowest latency displays frames immediately. Balanced and Smoothest wait for screen refreshes for steadier motion with slightly higher latency.", |ui, s| {
-        Combo::from_id_salt("frame-pacing").selected_text(tr(s.frame_pacing.label())).show_ui(ui, |ui| {
+    setting_row(ui, s, rows, &["frame_pacing"], "Frame pacing", "Lowest latency shows frames immediately with V-Sync off, or at the next refresh with V-Sync on. Balanced paces to the stream’s frame rate using the newest frame. Smoothest queues frames in order for steadier motion with extra delay.", |ui, s| {
+        let before = s.frame_pacing;
+        let response = Combo::from_id_salt("frame-pacing").selected_text(tr(s.frame_pacing.label())).show_ui(ui, |ui| {
             for each in FramePacing::ALL {
                 ui.selectable_value(&mut s.frame_pacing, each, tr(each.label()));
             }
-        }).response
-    });
-    rows.group(en("Refresh rate"));
-    // One row for V-Sync and Fractional V-Sync: Off, On, or On with an even cadence. The even cadence
-    // holds nothing with VRR or where the display says not when the last picture was shown
-    // (`Streaming::held_times`), and says so there (client/AGENTS.md); the row is left out then
-    // unless changed, and while V-Sync is off the even cadence is not in play.
-    let cadence_in_play = s.vsync || s.frame_pacing.forces_vsync() || vrr_active;
-    if cadence_in_play {
-        if vrr_active {
-            unused_with(rows, tr("Variable refresh rate"));
-        } else if !fractional_vsync_applies(&video_driver()) {
-            rows.note(tr("Not used: this desktop doesn’t report when pictures are shown").to_owned(), *ON_SURFACE_VARIANT);
-        } else if let Some(reason) = fractional_vsync_display_reason(s, &display, ctx.fullscreen_modes, cfg!(windows), (crate::platform_hooks::hooks().kms_active)()) {
-            rows.note(reason, *ON_SURFACE_VARIANT);
-        }
-    }
-    setting_row(ui, s, rows, &["vsync", "fractional_vsync"], "V-Sync", &format!("{} {}", tr("Prevents screen tearing by syncing frames to display refreshes, adding slight latency. Turn off for lowest delay if tearing is acceptable."), tr("Holds each frame evenly on fixed-refresh displays running at 2x-4x stream FPS (such as 60 FPS on 120 Hz) to reduce stutter for slight extra delay. Has no effect or delay on 1:1, non-multiple, or VRR displays.")), |ui, s| {
-        let current = vsync_choice(s);
-        let mut choice = current;
-        let response = Combo::from_id_salt("vsync").selected_text(vsync_name(current)).show_ui(ui, |ui| {
-            for each in VSYNC_CHOICES {
-                ui.selectable_value(&mut choice, each, vsync_name(each));
-            }
         }).response;
-        if choice != current {
-            set_vsync_choice(s, choice);
+        // Picking a refresh-paced mode turns V-Sync on as its default; the user can still flip
+        // V-Sync off below to override to immediate presentation.
+        if s.frame_pacing != before && s.frame_pacing.forces_vsync() {
+            s.vsync = true;
         }
         response
+    });
+    rows.always();
+    rows.group(en("Refresh rate"));
+    // Separate switches for V-Sync and Fractional V-Sync so the user can override either one
+    // independently, with notes explaining when VRR, V-Sync off, or the display's refresh rate
+    // leaves a setting unused.
+    if vrr_active {
+        unused_with(rows, tr("Variable refresh rate"));
+    }
+    setting_row(ui, s, rows, &["vsync"], "V-Sync", "Prevents screen tearing by syncing frames to display refreshes, adding slight latency. Turn off for lowest delay if tearing is acceptable.", |ui, s| {
+        toggle(ui, &mut s.vsync)
+    });
+    if vrr_active {
+        unused_with(rows, tr("Variable refresh rate"));
+    } else if !s.vsync {
+        rows.note(trf("Not used without {}", &[&tr("V-Sync")]), *ON_SURFACE_VARIANT);
+    } else if !fractional_vsync_applies(&video_driver()) {
+        rows.note(tr("Not used: this desktop doesn’t report when pictures are shown").to_owned(), *ON_SURFACE_VARIANT);
+    } else if let Some(reason) = fractional_vsync_display_reason(s, &display, ctx.fullscreen_modes, cfg!(windows), (crate::platform_hooks::hooks().kms_active)()) {
+        rows.note(reason, *ON_SURFACE_VARIANT);
+    }
+    setting_row(ui, s, rows, &["fractional_vsync"], "Fractional V-Sync", "Holds each frame evenly on fixed-refresh displays running at 2x-4x stream FPS (such as 60 FPS on 120 Hz) to reduce stutter for slight extra delay. Has no effect or delay on 1:1, non-multiple, or VRR displays.", |ui, s| {
+        toggle(ui, &mut s.fractional_vsync)
     });
     rows.always();
     rows.group(en("Image"));

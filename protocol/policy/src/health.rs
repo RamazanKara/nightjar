@@ -209,10 +209,24 @@ impl StreamHealth {
             if let Some(value) = measured(s.display_p95_ms) {
                 display = display.max(value);
             }
-            if network_evidence(s) {
+            let has_network_evidence = network_evidence(s);
+            if has_network_evidence {
                 votes[Finding::Network as usize] += 1;
             }
-            if measured(s.decode_ms).is_some_and(|decode| decode >= budget) {
+            let decoder_slow = match measured(s.decode_ms) {
+                Some(decode) => decode >= budget,
+                None => {
+                    let throughput_behind = matches!(
+                        (measured(s.received_fps), measured(s.released_fps)),
+                        (Some(rx), Some(rel)) if rx >= 15.0 && rel < rx * 0.85
+                    );
+                    let queue_backed_up = !has_network_evidence
+                        && measured(s.queue_ms)
+                            .is_some_and(|queue| queue >= (budget * 4.0).max(50.0));
+                    throughput_behind || queue_backed_up
+                }
+            };
+            if decoder_slow {
                 votes[Finding::Decoder as usize] += 1;
             }
             if measured(s.host_p95_ms).is_some_and(|host| host >= budget * 1.25) {

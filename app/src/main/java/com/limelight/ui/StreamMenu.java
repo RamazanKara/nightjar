@@ -125,6 +125,10 @@ public final class StreamMenu {
         /** A controller is connected, and whether it drives the mouse now. */
         public boolean controllerMouseAvailable, controllerMouseOn;
         public boolean onscreenControls, gameControls, keyboardKeysShown;
+        /** Name of the active saved touch layout preset, or null when using a custom/default layout (#302). */
+        public String activePadPresetName;
+        /** Opens the quick saved-preset switcher when on-screen controls are active and >= 1 preset exists (#302). */
+        public Runnable padPresetSwitch;
         /** Stretching can change live: local MediaCodec video without an upscaler. */
         public boolean scalingAvailable;
         /** The picture can be moved by hand, and a landscape window flipped over: video on this phone's own screen. */

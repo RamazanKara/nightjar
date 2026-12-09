@@ -37,6 +37,7 @@ fn demo_without_art(size: Vec2) -> Frames {
     let mut f = demo_frames(size);
     let pc = &mut f.hosts.list[0];
     Arc::make_mut(&mut pc.art).insert(HERO_APP, Art::Missing);
+    Arc::make_mut(&mut pc.hero_art).remove(&HERO_APP);
     Arc::make_mut(&mut pc.ambient).remove(&HERO_APP);
     Arc::make_mut(&mut pc.ambient_glow).remove(&HERO_APP);
     f.settle();
@@ -54,18 +55,16 @@ fn on_an_ultrawide_the_stage_keeps_its_width_and_stands_in_the_middle() {
     let at = stage(&f);
     assert_eq!(at.stage.width(), design_tokens::LAYOUT_STAGE_MAX_WIDTH, "{at:?}");
     assert!((at.stage.center().x - 1280.0).abs() < 1.0, "centred: {at:?}");
-    let cover = rect_of(&f, Id::unique("hero-cover"));
-    assert!((cover.left() - at.stage.left()).abs() < 1.0, "the cover stands at the stage's start: {cover:?}");
-    let rail = at.rail.expect("Continue");
-    assert!(at.beside && (rail.right() - at.stage.right()).abs() < 1.0, "the rail ends with the stage: {rail:?}");
+    let header = rect_of(&f, Id::unique("hero-cover"));
+    assert!((header.left() - at.stage.left()).abs() < 1.0, "the hero header stands at the stage's start: {header:?}");
     // A usual window: the stage is the page.
     let window = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
     let page = Rect::from_min_max(pos2(48.0, 88.0), pos2(1232.0, 88.0));
-    assert_eq!(hero_stage::place(page, window, 3).stage.width(), 1184.0);
-    // The cover keeps its 2:3 shape in every window.
-    for (w, h) in [(960.0, 600.0), (1280.0, 800.0), (1920.0, 1080.0), (2560.0, 1080.0), (720.0, 480.0)] {
-        let size = hero_stage::cover_size(h, w - 96.0);
-        assert!((size.y / size.x - 1.5).abs() < 1e-3, "{w}x{h}: {size:?}");
+    assert_eq!(hero_stage::place(page, window).stage.width(), 1184.0);
+    // Stage height stays compact and bounded across every viewport.
+    for h in [600.0, 720.0, 800.0, 1080.0, 480.0] {
+        let sh = hero_stage::stage_height(h);
+        assert!((206.0..=276.0).contains(&sh), "{h}: {sh}");
     }
 }
 
@@ -102,7 +101,7 @@ fn the_second_action_is_try_again_then_quit_game_then_the_star() {
 }
 
 #[test]
-fn play_has_the_focus_first_then_tab_walks_the_second_action_the_cover_and_continue() {
+fn play_has_the_focus_first_then_tab_walks_the_second_action_the_header_and_recent_shelf() {
     let mut f = demo_frames(vec2(1280.0, 800.0));
     f.l.input_source = crate::input_source::InputSource::Keyboard;
     f.settle();
@@ -110,29 +109,20 @@ fn play_has_the_focus_first_then_tab_walks_the_second_action_the_cover_and_conti
     f.press(Key::Tab);
     assert_eq!(focused(&f), Some(Id::unique("hero-end")), "then the one quiet action");
     f.press(Key::Tab);
-    assert_eq!(focused(&f), Some(Id::unique("hero-cover")), "then the cover");
+    assert_eq!(focused(&f), Some(Id::unique("hero-cover")), "then the hero header");
     f.press(Key::Tab);
-    let rail = stage(&f).rail.expect("Continue");
     let at = focused(&f).and_then(|id| f.ctx.read_response(id)).expect("focus").rect;
-    assert!(rail.contains(at.center()), "then Continue: {at:?} in {rail:?}");
+    assert!(at.top() > stage(&f).stage.bottom(), "then the leading Recently played shelf under the hero: {at:?}");
 }
 
 #[test]
-fn a_narrow_window_puts_continue_under_the_hero() {
-    let wide = demo_frames(vec2(1280.0, 800.0));
-    let at = stage(&wide);
-    let rail = at.rail.expect("Continue");
-    assert!(at.beside && rail.left() >= at.words.max && rail.bottom() <= at.cover.bottom() + 1.0, "beside: {at:?}");
-    let narrow = demo_frames(vec2(960.0, 600.0));
-    let at = stage(&narrow);
-    let rail = at.rail.expect("Continue");
-    assert!(!at.beside && rail.top() >= at.cover.bottom(), "under: {at:?}");
-    assert!(at.columns > 1, "its lines side by side: {at:?}");
-    for (text, rect, _) in &narrow.placed {
-        if ["Open World", "Ocean Explorer", "Space Sim"].contains(&text.as_str()) && rect.top() < 600.0 && rail.contains(rect.center()) {
-            assert!(rect.right() <= 960.0, "{text}: {rect:?}");
-        }
-    }
+fn recently_played_flows_directly_beneath_the_hero_without_side_box() {
+    let f = demo_frames(vec2(1280.0, 800.0));
+    let at = stage(&f);
+    assert!(shows(&f, "Recently played"), "{:?}", f.drawn);
+    let head = f.placed.iter().find(|(t, ..)| t == "Recently played").expect("Recently played heading").1;
+    assert!(head.top() >= at.stage.bottom(), "Recently played sits cleanly below the hero stage: {head:?} vs {at:?}");
+    assert!(head.bottom() < 800.0, "Recently played heading is well above the fold");
 }
 
 #[test]
@@ -145,8 +135,7 @@ fn nothing_on_the_stage_is_cut_off_at_960x600() {
         let what = format!("Home at 960x600 in {language:?}");
         let window = Rect::from_min_size(Pos2::ZERO, f.size);
         let at = stage(&f);
-        let foot = at.rail.map_or(at.stage.bottom(), |rail| rail.bottom().max(at.stage.bottom()));
-        let hero = Rect::from_min_max(pos2(0.0, at.stage.top()), pos2(window.right(), foot));
+        let hero = Rect::from_min_max(pos2(0.0, at.stage.top()), pos2(window.right(), at.stage.bottom()));
         let mut seen = 0;
         for (text, rect, clip) in f.placed.iter().filter(|(t, r, _)| !t.trim().is_empty() && hero.contains(r.center())) {
             seen += 1;
@@ -154,7 +143,7 @@ fn nothing_on_the_stage_is_cut_off_at_960x600() {
             assert!(rect.left() >= at.stage.left() - 1.0 && rect.right() <= at.stage.right() + 1.0, "{what}: {text:?} leaves the stage: {rect:?} {at:?}");
             assert!(rect.bottom() <= window.bottom(), "{what}: {text:?} under the window's foot: {rect:?}");
         }
-        assert!(seen >= 6, "{what}: the title, the facts, the buttons and Continue: {:?}", f.placed);
+        assert!(seen >= 5, "{what}: pills, title, facts, and buttons: {:?}", f.placed);
         for id in ["hero-play", "hero-end", "hero-cover"] {
             let rect = rect_of(&f, Id::unique(id));
             assert!(window.contains_rect(rect), "{what}: {id} {rect:?}");
@@ -162,7 +151,7 @@ fn nothing_on_the_stage_is_cut_off_at_960x600() {
         let play = rect_of(&f, Id::unique("hero-play"));
         let end = rect_of(&f, Id::unique("hero-end"));
         assert!(play.right() < end.left() && end.right() <= at.words.max + 1.0, "{what}: {play:?} {end:?} {at:?}");
-        assert!(at.cover.top() >= chrome::PAGE_TOP - 1.0, "{what}: under the chrome");
+        assert!(at.stage.top() >= chrome::PAGE_TOP - 1.0, "{what}: under the chrome");
     }
 }
 
@@ -199,8 +188,8 @@ fn with_no_games_home_is_the_dark_stage_and_one_line() {
 fn compact_hero_puts_continue_and_first_shelf_above_the_fold_at_720p() {
     let f = demo_frames(vec2(1280.0, 720.0));
     let at = stage(&f);
-    let foot = at.rail.map_or(at.stage.bottom(), |r| r.bottom().max(at.stage.bottom()));
-    assert!(foot <= 310.0, "compact hero + Continue finishes well above half of 720p: foot={foot} ({at:?})");
+    let foot = at.stage.bottom();
+    assert!(foot <= 310.0, "compact hero finishes well above half of 720p: foot={foot} ({at:?})");
     // At least one library shelf heading sits visibly above the 720p fold.
     let shelf = f
         .placed

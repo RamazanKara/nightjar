@@ -8,6 +8,15 @@ use super::dialogs::{approve_dialog, short_device_name};
 use super::pcs::{action_button, action_width, PcAction};
 use super::*;
 
+/// Which inverted dropdown popover is currently open on the All games library screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LibraryPopover {
+    Platform,
+    Sort,
+    Genre,
+    Length,
+}
+
 /// How wide a List line grows: past it, the store and the date sit too far from the title.
 pub(super) const LIST_MAX_W: f32 = 760.0;
 /// The places a PC's list holds open while it loads.
@@ -415,17 +424,198 @@ impl Launcher {
         running + kept + if running > 0.0 { ACTIONS_GAP } else { 0.0 }
     }
 
-    /// The right of the All games page: the round View button that changes sort and order in place.
-    pub(super) fn all_games_head(&mut self, ui: &mut Ui) -> f32 {
+    /// The right of the All games page: crisp single-row dropdown triggers (`All platforms ▾`,
+    /// optional `Genre ▾` / `Length ▾` when IGDB facts are present, `Sort ▾`) + compact `View`.
+    pub(super) fn all_games_head(&mut self, ui: &mut Ui, view: &View<'_>) -> f32 {
         let slot = ui.available_rect_before_wrap();
-        let top = ui.min_rect().center().y - ACTION_H / 2.0;
-        let rect = Rect::from_min_size(pos2(slot.right() - ACTION_H, top), Vec2::splat(ACTION_H));
-        let r = round_button(ui, rect, Icon::Sliders, tr("View"));
+        let center_y = ui.min_rect().center().y;
+        let view_sz = 38.0;
+        let top = center_y - view_sz / 2.0;
+        let mut right = slot.right();
+
+        let view_rect = Rect::from_min_size(pos2(right - view_sz, top), Vec2::splat(view_sz));
+        let r = round_button(ui, view_rect, Icon::Sliders, tr("View"));
         self.focus_item(&r, "all-games-view", false);
         if r.clicked() {
-            self.open_menu(Dialog::ListView { host: None }, Anchor::Below(r.rect), "all-games-view".into());
+            self.library_popover = None;
+            self.open_menu(
+                Dialog::ListView { host: None },
+                Anchor::Below(r.rect),
+                "all-games-view".into(),
+            );
         }
-        ACTION_H
+        right = view_rect.left() - 10.0;
+
+        if self.search_open {
+            ui.ctx().data_mut(|d| {
+                d.remove::<Rect>(Id::unique("all-games-platform-anchor"));
+                d.remove::<Rect>(Id::unique("all-games-sort-anchor"));
+                d.remove::<Rect>(Id::unique("all-games-genre-anchor"));
+                d.remove::<Rect>(Id::unique("all-games-length-anchor"));
+            });
+            return view_sz;
+        }
+
+        let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+        let library = self.library.get(&sources, &self.hidden_games);
+        let entries = library.shown();
+        let base_chips = cached_base_chips(ui.ctx(), &library);
+        let counted = cached_counted_chips(
+            ui.ctx(),
+            &library,
+            &base_chips.chips,
+            &self.library_query,
+            &self.library_filter,
+        );
+        let facts_chips = cached_facts_chips(ui.ctx(), &library, view.hosts);
+        let active_chip = counted.chips.iter().find(|c| c.filter == self.library_filter);
+        let chip_name = |chip: &console::FilterChip| -> String {
+            match &chip.filter {
+                console::LibraryFilter::All => tr("All platforms").to_owned(),
+                console::LibraryFilter::Installed => tr("Installed").to_owned(),
+                console::LibraryFilter::NotInstalled => tr("Not installed").to_owned(),
+                console::LibraryFilter::Store(key) => chip
+                    .store_name
+                    .clone()
+                    .unwrap_or_else(|| console::store_name(key, "")),
+                console::LibraryFilter::Games => tr("Games").to_owned(),
+                console::LibraryFilter::Other => tr("Other apps").to_owned(),
+                console::LibraryFilter::Collection(name) => {
+                    chip.store_name.clone().unwrap_or_else(|| name.clone())
+                }
+                console::LibraryFilter::NoCollection => tr("No collection").to_owned(),
+                console::LibraryFilter::Unadded => tr("Not added").to_owned(),
+                console::LibraryFilter::Hidden => tr("Hidden").to_owned(),
+            }
+        };
+        let platform_label = active_chip
+            .map(chip_name)
+            .unwrap_or_else(|| tr("All platforms").to_owned());
+        let platform_leading = filter_leading(&self.library_filter);
+        let effective_sort = console::Sort::shown(&self.settings, entries);
+        let sort_label = trf("Sort: {}", &[&tr(effective_sort.by.label())]);
+
+        let trigger_y = center_y - 19.0;
+        let sort_id = Id::unique("all-games-sort-popover");
+        let length_id = Id::unique(("all-games", "length"));
+        let genre_id = Id::unique(("all-games", "genre"));
+        let platform_id = Id::unique("all-games-platform-popover");
+        let sort_open = self.library_popover == Some(LibraryPopover::Sort);
+        let length_open = self.library_popover == Some(LibraryPopover::Length);
+        let genre_open = self.library_popover == Some(LibraryPopover::Genre);
+        let plat_open = self.library_popover == Some(LibraryPopover::Platform);
+        let plat_active = self.library_filter != console::LibraryFilter::All;
+
+        // Place right-to-left: Sort, optional Length, optional Genre, Platform.
+        let sort_w = super::popover::trigger_width(ui, super::popover::PopoverLeading::None, &sort_label);
+        let sort_slot = Rect::from_min_size(pos2(right - sort_w, trigger_y), vec2(sort_w, 38.0));
+        let sort_resp = ui
+            .scope_builder(UiBuilder::new().max_rect(sort_slot), |ui| {
+                super::popover::trigger(
+                    ui,
+                    sort_id,
+                    super::popover::PopoverLeading::None,
+                    &sort_label,
+                    sort_open,
+                    false,
+                )
+            })
+            .inner;
+        self.focus_item(&sort_resp, "sort-popover", false);
+        if sort_resp.clicked() {
+            self.library_popover = (!sort_open).then_some(LibraryPopover::Sort);
+            super::popover::reset_focus_state(ui.ctx(), sort_id);
+        }
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(Id::unique("all-games-sort-anchor"), sort_resp.rect));
+        right = sort_slot.left() - 10.0;
+
+        if !facts_chips.lengths.is_empty() {
+            let label = self
+                .length_filter
+                .map_or_else(|| tr("Length").to_owned(), |l| tr(length_name(l)).to_owned());
+            let w = super::popover::trigger_width(ui, super::popover::PopoverLeading::None, &label);
+            let slot_r = Rect::from_min_size(pos2(right - w, trigger_y), vec2(w, 38.0));
+            let resp = ui
+                .scope_builder(UiBuilder::new().max_rect(slot_r), |ui| {
+                    super::popover::trigger(
+                        ui,
+                        length_id,
+                        super::popover::PopoverLeading::None,
+                        &label,
+                        length_open,
+                        self.length_filter.is_some(),
+                    )
+                })
+                .inner;
+            self.focus_item(&resp, "length", false);
+            if resp.clicked() {
+                self.library_popover = (!length_open).then_some(LibraryPopover::Length);
+                super::popover::reset_focus_state(ui.ctx(), length_id);
+            }
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(Id::unique("all-games-length-anchor"), resp.rect));
+            right = slot_r.left() - 10.0;
+        } else {
+            ui.ctx()
+                .data_mut(|d| d.remove::<Rect>(Id::unique("all-games-length-anchor")));
+        }
+
+        if !facts_chips.genres.is_empty() {
+            let label = self
+                .genre_filter
+                .clone()
+                .unwrap_or_else(|| tr("Genre").to_owned());
+            let w = super::popover::trigger_width(ui, super::popover::PopoverLeading::None, &label);
+            let slot_r = Rect::from_min_size(pos2(right - w, trigger_y), vec2(w, 38.0));
+            let resp = ui
+                .scope_builder(UiBuilder::new().max_rect(slot_r), |ui| {
+                    super::popover::trigger(
+                        ui,
+                        genre_id,
+                        super::popover::PopoverLeading::None,
+                        &label,
+                        genre_open,
+                        self.genre_filter.is_some(),
+                    )
+                })
+                .inner;
+            self.focus_item(&resp, "genre", false);
+            if resp.clicked() {
+                self.library_popover = (!genre_open).then_some(LibraryPopover::Genre);
+                super::popover::reset_focus_state(ui.ctx(), genre_id);
+            }
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(Id::unique("all-games-genre-anchor"), resp.rect));
+            right = slot_r.left() - 10.0;
+        } else {
+            ui.ctx()
+                .data_mut(|d| d.remove::<Rect>(Id::unique("all-games-genre-anchor")));
+        }
+
+        let plat_w = super::popover::trigger_width(ui, platform_leading, &platform_label);
+        let plat_slot = Rect::from_min_size(pos2(right - plat_w, trigger_y), vec2(plat_w, 38.0));
+        let plat_resp = ui
+            .scope_builder(UiBuilder::new().max_rect(plat_slot), |ui| {
+                super::popover::trigger(
+                    ui,
+                    platform_id,
+                    platform_leading,
+                    &platform_label,
+                    plat_open,
+                    plat_active,
+                )
+            })
+            .inner;
+        self.focus_item(&plat_resp, "platform-popover", false);
+        if plat_resp.clicked() {
+            self.library_popover = (!plat_open).then_some(LibraryPopover::Platform);
+            super::popover::reset_focus_state(ui.ctx(), platform_id);
+        }
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(Id::unique("all-games-platform-anchor"), plat_resp.rect));
+
+        slot.right() - plat_slot.left()
     }
 
     /// What a running game offers at the right of its PC's page, `kept` from its edge: its name, Resume
@@ -499,13 +689,6 @@ impl Launcher {
 
     /// Every game of every PC under its filter chips: All, Installed, each store, Other apps.
     pub(super) fn all_games(&mut self, ui: &mut Ui, view: &View<'_>, commands: &mut Vec<Command>) {
-        // The search's keys for a controller where the system shows none: Down from the field
-        // lands on them first.
-        if self.search_open && self.wants_text_pad() {
-            let first = text_pad(ui, &mut self.library_query, None);
-            self.focus_item(&first, "search-pad", true);
-            ui.add_space(space::M);
-        }
         let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
         let library = self.library.get(&sources, &self.hidden_games);
         let (entries, hidden) = (library.shown(), library.hidden());
@@ -583,78 +766,6 @@ impl Launcher {
         if self.length_filter.is_some_and(|l| !lengths.iter().any(|c| c.value == l)) {
             self.length_filter = None;
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(space::S, space::S);
-            for chip in chips {
-                let name = match &chip.filter {
-                    console::LibraryFilter::All => tr("All").to_owned(),
-                    console::LibraryFilter::Installed => tr("Installed").to_owned(),
-                    console::LibraryFilter::NotInstalled => tr("Not installed").to_owned(),
-                    console::LibraryFilter::Store(key) => chip.store_name.clone().unwrap_or_else(|| console::store_name(key, "")),
-                    console::LibraryFilter::Games => tr("Games").to_owned(),
-                    console::LibraryFilter::Other => tr("Other apps").to_owned(),
-                    console::LibraryFilter::Collection(name) => chip.store_name.clone().unwrap_or_else(|| name.clone()),
-                    console::LibraryFilter::NoCollection => tr("No collection").to_owned(),
-                    console::LibraryFilter::Unadded => tr("Not added").to_owned(),
-                    console::LibraryFilter::Hidden => tr("Hidden").to_owned(),
-                };
-                let selected = chip.filter == self.library_filter;
-                // Known by the filter, not its place: the Installed chip coming or going moves the
-                // others, and the focus stays on the one it was on.
-                let key = chip.filter.key();
-                let tone = if selected { Tone::Selected } else { Tone::Chip };
-                let r = button_with(ui, Some(Id::unique(("all-games", &key))), None, &name, Some(chip.count), tone, Size::CHIP);
-                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{name}, {}", chip.count)));
-                self.focus_item(&r, &key, false);
-                if r.clicked() {
-                    self.library_filter = chip.filter.clone();
-                }
-            }
-            if !genres.is_empty() {
-                let name = self.genre_filter.clone().unwrap_or_else(|| tr("Genre").to_owned());
-                let tone = if self.genre_filter.is_some() { Tone::Selected } else { Tone::Chip };
-                let r = button_with(ui, Some(Id::unique(("all-games", "genre"))), None, &name, None, tone, Size::CHIP);
-                self.focus_item(&r, "genre", false);
-                let mut picked = None;
-                let _ = egui::Popup::menu(&r).show(|ui| {
-                    if ui.selectable_label(self.genre_filter.is_none(), tr("Any genre")).clicked() {
-                        picked = Some(None);
-                    }
-                    for choice in genres {
-                        let on = self.genre_filter.as_ref().is_some_and(|g| g.eq_ignore_ascii_case(&choice.value));
-                        if ui.selectable_label(on, format!("{} ({})", choice.value, choice.count)).clicked() {
-                            picked = Some(Some(choice.value.clone()));
-                        }
-                    }
-                });
-                if let Some(genre) = picked {
-                    self.genre_filter = genre;
-                }
-            }
-            if !lengths.is_empty() {
-                let name = self.length_filter.map_or_else(|| tr("Length").to_owned(), |l| tr(length_name(l)).to_owned());
-                let tone = if self.length_filter.is_some() { Tone::Selected } else { Tone::Chip };
-                let r = button_with(ui, Some(Id::unique(("all-games", "length"))), None, &name, None, tone, Size::CHIP);
-                self.focus_item(&r, "length", false);
-                let mut picked = None;
-                let _ = egui::Popup::menu(&r).show(|ui| {
-                    if ui.selectable_label(self.length_filter.is_none(), tr("Any length")).clicked() {
-                        picked = Some(None);
-                    }
-                    for choice in lengths {
-                        if ui.selectable_label(self.length_filter == Some(choice.value), format!("{} ({})", tr(length_name(choice.value)), choice.count)).clicked() {
-                            picked = Some(Some(choice.value));
-                        }
-                    }
-                });
-                if let Some(length) = picked {
-                    self.length_filter = length;
-                }
-            }
-        });
-        // The room a raised cover's ring needs at the top of the scroll comes out of the gap.
-        ui.add_space(space::L - LIFT);
-        let pool = if self.library_filter == console::LibraryFilter::Hidden { hidden } else { entries };
         let shown_cache = cached_all_games_shown(
             ui.ctx(),
             &library,
@@ -668,7 +779,317 @@ impl Launcher {
             self.genre_filter.as_deref(),
             self.length_filter,
         );
+        let pool = if self.library_filter == console::LibraryFilter::Hidden { hidden } else { entries };
         let shown = &shown_cache.indices;
+        if self.search_open {
+            let blocked = !ui.is_enabled();
+            let count = if shown.len() == 1 {
+                tr("1 game").to_owned()
+            } else {
+                trf("{} games", &[&shown.len()])
+            };
+            let labels = super::search::StageLabels {
+                title: tr("Search"),
+                count,
+                hint: tr("Search your library…"),
+            };
+            let outcome = super::search::stage_bar(
+                ui,
+                &mut self.library_query,
+                &mut self.search_focus,
+                &labels,
+                self.input_source,
+                self.settings.swap_face_buttons,
+                blocked,
+            );
+            if outcome.close_clicked {
+                self.escape_library_search();
+                return;
+            }
+            if outcome.close_empty_enter {
+                self.close_search();
+                return;
+            }
+            if outcome.step_to_results {
+                self.focus_screen = true;
+            }
+            // The search's on-screen keys for a controller when no OS keyboard exists sit cleanly
+            // beneath the magnified search capsule.
+            if self.wants_text_pad() {
+                let first = text_pad(ui, &mut self.library_query, None);
+                self.focus_item(&first, "search-pad", true);
+                ui.add_space(space::M);
+            }
+        }
+        let chip_label = |chip: &console::FilterChip| -> String {
+            match &chip.filter {
+                console::LibraryFilter::All => tr("All").to_owned(),
+                console::LibraryFilter::Installed => tr("Installed").to_owned(),
+                console::LibraryFilter::NotInstalled => tr("Not installed").to_owned(),
+                console::LibraryFilter::Store(key) => chip
+                    .store_name
+                    .clone()
+                    .unwrap_or_else(|| console::store_name(key, "")),
+                console::LibraryFilter::Games => tr("Games").to_owned(),
+                console::LibraryFilter::Other => tr("Other apps").to_owned(),
+                console::LibraryFilter::Collection(name) => {
+                    chip.store_name.clone().unwrap_or_else(|| name.clone())
+                }
+                console::LibraryFilter::NoCollection => tr("No collection").to_owned(),
+                console::LibraryFilter::Unadded => tr("Not added").to_owned(),
+                console::LibraryFilter::Hidden => tr("Hidden").to_owned(),
+            }
+        };
+
+        // Track popover menu anchors to paint crisp inverted popovers cleanly over the cover grid.
+        let platform_anchor: Option<Rect> = ui.ctx().data(|d| d.get_temp(Id::unique("all-games-platform-anchor")));
+        let sort_anchor: Option<Rect> = ui.ctx().data(|d| d.get_temp(Id::unique("all-games-sort-anchor")));
+        let mut genre_anchor: Option<Rect> = ui.ctx().data(|d| d.get_temp(Id::unique("all-games-genre-anchor")));
+        let mut length_anchor: Option<Rect> = ui.ctx().data(|d| d.get_temp(Id::unique("all-games-length-anchor")));
+        let platform_id = Id::unique("all-games-platform-popover");
+        let sort_id = Id::unique("all-games-sort-popover");
+        let genre_id = Id::unique(("all-games", "genre"));
+        let length_id = Id::unique(("all-games", "length"));
+
+        let effective_sort = console::Sort::shown(&self.settings, entries);
+
+        // On Search stage, show one crisp horizontal row of frosted quick-filter pills directly
+        // beneath the magnified search capsule (omitting redundant Not installed / Games clutter
+        // unless selected so Genre and Length sit cleanly on the same line without orphan wrapping).
+        // On All games (not searching), the header dropdown triggers replace the redundant chip strip.
+        if self.search_open {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+
+                for chip in chips {
+                    if chip.filter != self.library_filter
+                        && matches!(
+                            chip.filter,
+                            console::LibraryFilter::NotInstalled | console::LibraryFilter::Games
+                        )
+                    {
+                        continue;
+                    }
+                    let name = chip_label(chip);
+                    let selected = chip.filter == self.library_filter;
+                    let key = chip.filter.key();
+                    let tone = if selected { Tone::Selected } else { Tone::Chip };
+                    let icon = if chip.filter == console::LibraryFilter::All {
+                        None
+                    } else if selected {
+                        Some(Icon::Check)
+                    } else {
+                        Some(Icon::Plus)
+                    };
+                    let r = button_with(
+                        ui,
+                        Some(Id::unique(("all-games", &key))),
+                        icon,
+                        &name,
+                        Some(chip.count),
+                        tone,
+                        Size::CHIP,
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::Button,
+                            true,
+                            selected,
+                            format!("{name}, {}", chip.count),
+                        )
+                    });
+                    self.focus_item(&r, &key, false);
+                    if r.clicked() {
+                        self.library_filter = if selected && chip.filter != console::LibraryFilter::All {
+                            console::LibraryFilter::All
+                        } else {
+                            chip.filter.clone()
+                        };
+                        self.library_popover = None;
+                    }
+                }
+                if !genres.is_empty() {
+                    let name = self.genre_filter.clone().unwrap_or_else(|| tr("Genre").to_owned());
+                    let genre_open = self.library_popover == Some(LibraryPopover::Genre);
+                    let r = super::popover::trigger(
+                        ui,
+                        genre_id,
+                        super::popover::PopoverLeading::None,
+                        &name,
+                        genre_open,
+                        self.genre_filter.is_some(),
+                    );
+                    self.focus_item(&r, "genre", false);
+                    if r.clicked() {
+                        self.library_popover = (!genre_open).then_some(LibraryPopover::Genre);
+                        super::popover::reset_focus_state(ui.ctx(), genre_id);
+                    }
+                    genre_anchor = Some(r.rect);
+                }
+                if !lengths.is_empty() {
+                    let name = self.length_filter.map_or_else(|| tr("Length").to_owned(), |l| tr(length_name(l)).to_owned());
+                    let length_open = self.library_popover == Some(LibraryPopover::Length);
+                    let r = super::popover::trigger(
+                        ui,
+                        length_id,
+                        super::popover::PopoverLeading::None,
+                        &name,
+                        length_open,
+                        self.length_filter.is_some(),
+                    );
+                    self.focus_item(&r, "length", false);
+                    if r.clicked() {
+                        self.library_popover = (!length_open).then_some(LibraryPopover::Length);
+                        super::popover::reset_focus_state(ui.ctx(), length_id);
+                    }
+                    length_anchor = Some(r.rect);
+                }
+            });
+            ui.add_space(space::M);
+        }
+
+        // Render active inverted crisp-white popover above the grid.
+        if let Some(open_kind) = self.library_popover {
+            let mut is_open = true;
+            match open_kind {
+                LibraryPopover::Platform => {
+                    if let Some(anchor) = platform_anchor {
+                        let items: Vec<super::popover::PopoverItem> = chips
+                            .iter()
+                            .map(|chip| {
+                                let label = if chip.filter == console::LibraryFilter::All {
+                                    tr("All platforms").to_owned()
+                                } else {
+                                    chip_label(chip)
+                                };
+                                super::popover::PopoverItem {
+                                    id: chip.filter.key(),
+                                    label,
+                                    count: Some(chip.count),
+                                    selected: chip.filter == self.library_filter,
+                                    leading: filter_leading(&chip.filter),
+                                }
+                            })
+                            .collect();
+                        if let Some(idx) = super::popover::menu(ui.ctx(), platform_id, anchor, &items, &mut is_open)
+                            && let Some(picked) = chips.get(idx)
+                        {
+                            self.library_filter = picked.filter.clone();
+                        }
+                    } else {
+                        is_open = false;
+                    }
+                }
+                LibraryPopover::Sort => {
+                    if let Some(anchor) = sort_anchor {
+                        let sorts = console::offered_sorts(entries);
+                        let mut items: Vec<super::popover::PopoverItem> = sorts
+                            .iter()
+                            .map(|&sort| super::popover::PopoverItem {
+                                id: format!("sort-{}", sort.label()),
+                                label: tr(sort.label()).to_owned(),
+                                count: None,
+                                selected: effective_sort.by == sort,
+                                leading: super::popover::PopoverLeading::Icon(Icon::Sliders),
+                            })
+                            .collect();
+                        let next_order = if effective_sort.order == HomeOrder::Ascending {
+                            HomeOrder::Descending
+                        } else {
+                            HomeOrder::Ascending
+                        };
+                        items.push(super::popover::PopoverItem {
+                            id: "sort-order".into(),
+                            label: trf("Order: {}", &[&tr(effective_sort.order.label())]),
+                            count: None,
+                            selected: false,
+                            leading: super::popover::PopoverLeading::Icon(if effective_sort.order == HomeOrder::Ascending {
+                                Icon::Up
+                            } else {
+                                Icon::Down
+                            }),
+                        });
+                        if let Some(idx) = super::popover::menu(ui.ctx(), sort_id, anchor, &items, &mut is_open) {
+                            if let Some(&picked_sort) = sorts.get(idx) {
+                                self.settings.home_sort = picked_sort;
+                            } else {
+                                self.settings.home_sort = effective_sort.by;
+                                self.settings.home_order = next_order;
+                            }
+                            commands.push(Command::SaveSettings);
+                        }
+                    } else {
+                        is_open = false;
+                    }
+                }
+                LibraryPopover::Genre => {
+                    if let Some(anchor) = genre_anchor {
+                        let mut items = vec![super::popover::PopoverItem {
+                            id: "any-genre".into(),
+                            label: tr("Any genre").to_owned(),
+                            count: None,
+                            selected: self.genre_filter.is_none(),
+                            leading: super::popover::PopoverLeading::None,
+                        }];
+                        for choice in genres {
+                            items.push(super::popover::PopoverItem {
+                                id: choice.value.clone(),
+                                label: choice.value.clone(),
+                                count: Some(choice.count),
+                                selected: self
+                                    .genre_filter
+                                    .as_ref()
+                                    .is_some_and(|g| g.eq_ignore_ascii_case(&choice.value)),
+                                leading: super::popover::PopoverLeading::None,
+                            });
+                        }
+                        if let Some(idx) = super::popover::menu(ui.ctx(), genre_id, anchor, &items, &mut is_open) {
+                            self.genre_filter = if idx == 0 {
+                                None
+                            } else {
+                                genres.get(idx - 1).map(|c| c.value.clone())
+                            };
+                        }
+                    } else {
+                        is_open = false;
+                    }
+                }
+                LibraryPopover::Length => {
+                    if let Some(anchor) = length_anchor {
+                        let mut items = vec![super::popover::PopoverItem {
+                            id: "any-length".into(),
+                            label: tr("Any length").to_owned(),
+                            count: None,
+                            selected: self.length_filter.is_none(),
+                            leading: super::popover::PopoverLeading::None,
+                        }];
+                        for choice in lengths {
+                            items.push(super::popover::PopoverItem {
+                                id: length_name(choice.value).to_owned(),
+                                label: tr(length_name(choice.value)).to_owned(),
+                                count: Some(choice.count),
+                                selected: self.length_filter == Some(choice.value),
+                                leading: super::popover::PopoverLeading::None,
+                            });
+                        }
+                        if let Some(idx) = super::popover::menu(ui.ctx(), length_id, anchor, &items, &mut is_open) {
+                            self.length_filter = if idx == 0 {
+                                None
+                            } else {
+                                lengths.get(idx - 1).map(|c| c.value)
+                            };
+                        }
+                    } else {
+                        is_open = false;
+                    }
+                }
+            }
+            if !is_open {
+                self.library_popover = None;
+            }
+        }
+        // The room a raised cover's ring needs at the top of the scroll comes out of the gap.
+        ui.add_space(space::L - LIFT);
         // Installed is offered while anything is not, so with nothing installed it holds no game.
         if shown.is_empty() {
             ui.add_space(LIFT);
@@ -693,7 +1114,7 @@ impl Launcher {
             }
         }
         let mut first = true;
-        draw_culled_rows(ui, total_rows, cover_height(width) + POSTER_CAPTION, &pinned, |ui, row_idx| {
+        draw_culled_rows(ui, total_rows, cover_height(width), &pinned, |ui, row_idx| {
             let start = row_idx * columns;
             let line = &shown[start..(start + columns).min(shown.len())];
             ui.horizontal(|ui| {
@@ -750,7 +1171,7 @@ impl Launcher {
         };
         // Named under the cover, on Home's shelves and in the grid of all games alike.
         let cover_id = cover.map_or_else(|| Id::unique(("cover-in", &entry.key)), |c| Id::unique(("cover-in", c.host, c.app_id)));
-        let response = poster(ui, cover_id, &entry.title, art, badge, width);
+        let response = poster_with_store(ui, cover_id, &entry.title, art, badge, entry.best().store.as_deref(), width);
         if let Some(c) = cover {
             request_cover(ui, view, c.host, c.app_id, &response, commands);
         }
@@ -923,6 +1344,25 @@ impl Launcher {
     /// small box art sets (Android's `checkbox_small_icon_mode`).
     pub(super) fn cover_widest(&self) -> f32 {
         POSTER_MAX_W * self.settings.home_card_size.scale()
+    }
+}
+
+/// Maps a [`console::LibraryFilter`] to its leading popover/trigger icon or store mark.
+fn filter_leading(filter: &console::LibraryFilter) -> super::popover::PopoverLeading {
+    use super::popover::PopoverLeading;
+    use super::store_badges::StoreKind;
+    match filter {
+        console::LibraryFilter::All => PopoverLeading::Icon(Icon::Grid),
+        console::LibraryFilter::Installed => PopoverLeading::Icon(Icon::Check),
+        console::LibraryFilter::NotInstalled => PopoverLeading::Icon(Icon::Download),
+        console::LibraryFilter::Store(key) => PopoverLeading::Store(StoreKind::from_key(Some(key))),
+        console::LibraryFilter::Games => PopoverLeading::Icon(Icon::Gamepad),
+        console::LibraryFilter::Other => PopoverLeading::Icon(Icon::App),
+        console::LibraryFilter::Collection(_) | console::LibraryFilter::NoCollection => {
+            PopoverLeading::Icon(Icon::Folder)
+        }
+        console::LibraryFilter::Unadded => PopoverLeading::Icon(Icon::Plus),
+        console::LibraryFilter::Hidden => PopoverLeading::Icon(Icon::EyeOff),
     }
 }
 

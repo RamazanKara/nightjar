@@ -247,9 +247,14 @@ bool adrenotools_mem_cpu_map(void *handle, void *hostPtr, uint64_t size) {
     if (kgslFd < 0)
         return false;
 
-    mapping->host_ptr = mmap(hostPtr, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, kgslFd, mapping->gpu_addr);
+    void *mapped{mmap(hostPtr, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, kgslFd, mapping->gpu_addr)};
     close(kgslFd);
-    return mapping->host_ptr != nullptr;
+    if (mapped == MAP_FAILED) {
+        mapping->host_ptr = nullptr;
+        return false;
+    }
+    mapping->host_ptr = mapped;
+    return true;
 }
 
 bool adrenotools_validate_gpu_mapping(void *handle) {

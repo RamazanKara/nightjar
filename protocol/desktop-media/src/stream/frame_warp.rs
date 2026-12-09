@@ -510,7 +510,7 @@ impl Presenter {
     pub fn repeat_due_us(&self, refresh_us: u64) -> Option<u64> {
         self.held.as_ref()?;
         let moved = self.repeat.last_pixels() != [0.0, 0.0];
-        let input = self.locked
+        let input = (self.locked || self.warp.gyro_locked())
             && (self.warp.input_seq() != self.presented_seq || self.warp.stick_deflected());
         if !moved && !input {
             return None;
@@ -599,7 +599,11 @@ pub fn status_line(status: Option<&Status>) -> String {
     let Some(status) = status else {
         return "not offered by the PC".to_owned();
     };
-    let Some(model) = status.model.filter(Model::locked) else {
+    let gyro_locked = status
+        .v2
+        .meta
+        .is_some_and(|meta| meta.has(nightjar_core::frame_warp_v2::meta_flags::GYRO_LOCKED));
+    let Some(model) = status.model.filter(|m| m.locked() || gyro_locked) else {
         return match status.model {
             Some(model) if model.confidence > 0.0 => {
                 format!("learning ({:.0}% fit)", model.confidence * 100.0)
@@ -608,10 +612,15 @@ pub fn status_line(status: Option<&Status>) -> String {
         };
     };
     let shift = status.pixels[0].hypot(status.pixels[1]);
+    let base = locked_text(&model);
+    let clauses = super::frame_warp_v2::locked_clauses(status);
+    let summary = if base.is_empty() {
+        clauses.trim_start_matches(", ").to_owned()
+    } else {
+        format!("{base}{clauses}")
+    };
     let mut line = format!(
-        "locked {}{}, lag {:.0} ms, shift {shift:.0} px (peak {:.0})",
-        locked_text(&model),
-        super::frame_warp_v2::locked_clauses(status),
+        "locked {summary}, lag {:.0} ms, shift {shift:.0} px (peak {:.0})",
         f64::from(model.lag_us) / 1000.0,
         status.peak
     );

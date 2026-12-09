@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">Âm thanh giao diện</string>
+    <string name="summary_ui_sounds">Phát âm thanh nhẹ khi di chuyển tiêu điểm, mở menu hoặc khởi chạy trò chơi. Tự động tắt tiếng khi đang phát trực tuyến.</string>
+</resources>

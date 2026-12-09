@@ -194,7 +194,7 @@ fn the_home_card_of_a_pc_to_pair_fits_its_state() {
         store: None,
         installed: Some(true),
         running: false,
-        artwork: Artwork { cover: None, version: String::new() },
+        artwork: Artwork { cover: None, hero: None, version: String::new() },
         last_played: None,
         playtime_minutes: None,
         collections: Vec::new(),

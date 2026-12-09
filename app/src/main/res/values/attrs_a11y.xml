@@ -28,9 +28,10 @@
     <attr name="nightjarPosterFocusAnimator" format="reference" />
     <attr name="nightjarPosterRing" format="reference" />
     <attr name="nightjarPosterGlow" format="reference" />
-    <!-- The interface's two weights: a font resource where Figtree covers the language, else the system face. -->
+    <!-- The interface's three weights: a font resource where Figtree covers the language, else the system face. -->
     <attr name="nightjarFace" format="string|reference" />
     <attr name="nightjarFaceStrong" format="string|reference" />
+    <attr name="nightjarFaceBold" format="string|reference" />
     <declare-styleable name="GlassSurface">
         <!-- A recipe of the design tokens: chrome, panel, menu or chip. -->
         <attr name="glassMaterial" format="string" />
@@ -60,4 +61,10 @@
     <attr name="glassGap" format="color" />
     <attr name="glassHalo" format="color" />
     <attr name="glassOk" format="color" />
+    <attr name="glassDetailCardFill" format="color" />
+    <attr name="glassDetailCardRim" format="color" />
+    <attr name="glassSearchSkyTop" format="color" />
+    <attr name="glassSearchSkyBottom" format="color" />
+    <attr name="glassSettingsSearchFill" format="color" />
+    <attr name="glassSettingsSearchRim" format="color" />
 </resources>

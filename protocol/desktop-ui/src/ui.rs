@@ -19,6 +19,7 @@ pub mod viewport_scale;
 pub mod feedback_hook;
 mod first_run;
 mod game;
+mod game_detail_cards;
 mod hdr_calibration;
 mod help;
 mod hero_stage;
@@ -37,11 +38,14 @@ mod pages;
 pub mod party_audio;
 pub mod pc_keyboard;
 pub(crate) mod pcs;
+mod popover;
 pub mod safe_area;
+mod search;
 mod settings;
 pub use settings::ios::touch_mode_name;
 mod settings_previews;
 mod spring;
+mod store_badges;
 pub mod stream_hud;
 mod types;
 mod widgets;
@@ -55,7 +59,7 @@ use crate::config::{
     step_zoom, AudioChannels, CardSize, CodecPreference, DecoderPreference, ErrorCorrection, HomeEnumLabel, HomeGroup, HomeLayout, HomeOrder, HostDisplay, Language,
     MouseMode, Overrides, Profiles, ReduceMotion, Settings, WindowMode, CONTROL_CENTER_SCALE_STEPS, UI_ZOOM_STEPS,
 };
-use crate::console::{self, EndAction, GameState, Playing, Source};
+use crate::console::{self, EndAction, GameState, Source};
 use crate::hosts::{Apps, Art, Handed, Host, Hosts, PcPowerStep, Reach, SleepStep, UpdateStep};
 use nightjar_policy::http::PcPower;
 use crate::strings::{en, tr, trf};
@@ -75,7 +79,9 @@ pub use launch_scene::settings_line;
 pub use settings::{pick_display_choice, DISPLAY_CHOICES};
 /// The TV's warning for a stream above what its decoder is known to keep up with.
 pub mod tv_stream {
-    pub use super::settings::{fall_behind_warning, stream_may_fall_behind};
+    pub use super::settings::{
+        decoder_falling_behind_warning, fall_behind_warning, stream_may_fall_behind,
+    };
 }
 pub(crate) use icons::Icon;
 use navigation::{destination_icon, page_area};
@@ -155,6 +161,8 @@ pub struct Launcher {
     /// All games' genre and length filters, from IGDB's facts; None shows every game.
     genre_filter: Option<String>,
     length_filter: Option<nightjar_policy::game_info::library::Length>,
+    /// Currently open inverted filter/sort popover on All games, if any.
+    pub(crate) library_popover: Option<LibraryPopover>,
     /// The SteamGridDB and IGDB keys as Settings → Advanced edits them; taken in when a field is left.
     pub game_info_keys: nightjar_policy::game_info::job::Keys,
     /// The item to focus when the screen is drawn again after Back.
@@ -294,6 +302,17 @@ fn auto_zoom_now(ctx: &egui::Context) -> u32 {
 }
 
 impl Launcher {
+    /// Whether this platform and display offer VRR in the settings UI: matches `startup.rs`,
+    /// where Linux always enables tearing/VRR probing, Windows queries the DXGI swap chain, macOS
+    /// requires a variable display + `NIGHTJAR_MAC_VRR=1`, and iOS leaves `tearing_supported` off.
+    pub(in crate::ui) fn vrr_offered_for(tearing_supported: bool) -> bool {
+        tearing_supported || cfg!(target_os = "linux")
+    }
+
+    pub(in crate::ui) fn vrr_offered(&self) -> bool {
+        Self::vrr_offered_for(self.tearing_supported)
+    }
+
     pub fn new(settings: Settings, profiles: Profiles, shortcuts: crate::shortcuts::Shortcuts, display: Display) -> Self {
         let more_settings = settings.settings_more_open;
         Self {
@@ -341,6 +360,7 @@ impl Launcher {
             library_filter: console::LibraryFilter::All,
             genre_filter: None,
             length_filter: None,
+            library_popover: None,
             game_info_keys: Default::default(),
             restore_key: None,
             cards: Vec::new(),
@@ -405,6 +425,7 @@ impl Launcher {
     pub fn ui(&mut self, ui: &mut Ui, view: View<'_>) -> Vec<Command> {
         let mut commands = Vec::new();
         let ctx = ui.ctx().clone();
+        feedback_hook::set_sounds_enabled(&ctx, self.settings.ui_sounds);
         numpad::set_pad_active(
             &ctx,
             matches!(self.input_source, crate::input_source::InputSource::Pad(_)),
@@ -473,10 +494,14 @@ impl Launcher {
         self.home_ready = console::has_library(&sources);
         self.no_pcs = view.hosts.list.is_empty();
         self.home_root = console::has_native_library(&sources);
-        // With a menu or controller numpad open, Escape (B) only closes it.
+        // With a menu, inverted popover, or controller numpad open, Escape (B) only closes it.
+        if self.screen != Screen::AllGames {
+            self.library_popover = None;
+        }
         let menu_open = egui::Popup::is_any_open(&ctx);
+        let popover_open = self.library_popover.is_some();
         let numpad_open = numpad::is_open(&ctx);
-        let escape = ctx.input(|i| i.key_pressed(Key::Escape)) && !menu_open && !numpad_open;
+        let escape = ctx.input(|i| i.key_pressed(Key::Escape)) && !menu_open && !popover_open && !numpad_open;
         let pad = std::mem::take(&mut self.pad_back);
         // From Play until the stream takes the window, or a failed start's card: the launch scene
         // covers the launcher whole.
@@ -488,6 +513,7 @@ impl Launcher {
         }
         // On a settings page and on All games, Escape leaves the search before the page.
         if escape && view.connecting.is_none() && view.waking.is_none() && !(matches!(self.dialog, Dialog::None) && (self.escape_search() || self.escape_library_search())) {
+            feedback_hook::report(&ctx, nightjar_policy::ui_feedback_contract::Event::Back);
             self.back(&mut commands, pad);
         } else if view.connecting.is_none() && view.waking.is_none() {
             self.help_keys(&ctx, &mut commands);
@@ -574,12 +600,19 @@ impl Launcher {
             }
             // Back, once the page it leaves is drawn: the next one starts in its own scroll area.
             if std::mem::take(&mut self.back_pressed) {
+                feedback_hook::report(&ctx, nightjar_policy::ui_feedback_contract::Event::Back);
                 self.back(&mut commands, false);
             }
             self.paint_brand(&ctx, brand, logo);
             // What rose over its neighbours, under the chrome and whatever covers the page.
             glass::flush_deferred(ui);
-            under.set(backdrop_slot, egui::Shape::Vec(self.ambient.finish(&ctx)));
+            let bg_shapes = if self.screen == Screen::AllGames && self.search_open {
+                let _ = self.ambient.finish(&ctx);
+                search::backdrop_shapes(full)
+            } else {
+                self.ambient.finish(&ctx)
+            };
+            under.set(backdrop_slot, egui::Shape::Vec(bg_shapes));
             let veil = self.ambient.veil(&ctx, full, chrome::brand_rect(full), self.page_scrolled);
             ui.painter().with_clip_rect(full).extend(veil);
         });
@@ -588,6 +621,34 @@ impl Launcher {
         } else if self.restore_key.take().is_some() {
             // The remembered item is gone (or not loaded yet): the first one takes focus.
             ctx.request_repaint();
+        }
+        // Issue #330: LT / RT also switch main menu tabs after focused sliders and open numpads
+        // have had first dibs to consume the trigger keys.
+        if !blocked
+            && !menu_open
+            && !popover_open
+            && !numpad_open
+            && !ctx.text_edit_focused()
+            && self.screen != Screen::HdrCalibration
+        {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, numpad::KEY_TRIGGER_LEFT)) {
+                self.step_destination(&ctx, false, &mut commands);
+            } else if ctx
+                .input_mut(|i| i.consume_key(egui::Modifiers::NONE, numpad::KEY_TRIGGER_RIGHT))
+            {
+                self.step_destination(&ctx, true, &mut commands);
+            }
+        }
+        if commands.iter().any(|c| {
+            matches!(
+                c,
+                Command::Launch { .. } | Command::LaunchInputOnly { .. }
+            )
+        }) {
+            feedback_hook::report(
+                &ctx,
+                nightjar_policy::ui_feedback_contract::Event::LaunchStart,
+            );
         }
         // A or a screen reader's click in an open menu closes it as a mouse click does (egui only
         // closes on the pointer), so the next B leaves the page rather than closing a used menu.
@@ -664,6 +725,8 @@ impl Launcher {
     fn header(&mut self, ui: &mut Ui, view: &View<'_>, commands: &mut Vec<Command>) {
         let title = match self.screen {
             Screen::Home | Screen::Hosts | Screen::Settings | Screen::Help => return,
+            // Search stage renders its own circular close pill, bold heading, and magnified glass capsule.
+            Screen::AllGames if self.search_open => return,
             // The page itself is headed by the game's title, beside its cover.
             Screen::Game { .. } => String::new(),
             Screen::AllGames => tr("All games").to_owned(),
@@ -695,7 +758,7 @@ impl Launcher {
                 // A long name ends in an ellipsis before the page's actions.
                 let room = ui.available_width() - self.header_width - 2.0 * space::M;
                 ui.allocate_ui(vec2(room.max(0.0), chrome::BACK_SIZE), |ui| {
-                    ui.add(egui::Label::new(RichText::new(title).font(semibold(chrome::PAGE_TITLE)).color(PAPER)).truncate());
+                    ui.add(egui::Label::new(RichText::new(title).font(bold(chrome::PAGE_TITLE)).color(PAPER)).truncate());
                 });
             }
             self.actions(ui, view, commands);

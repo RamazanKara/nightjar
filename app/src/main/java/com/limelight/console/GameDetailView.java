@@ -1,10 +1,12 @@
 package com.limelight.console;
 
+import android.graphics.Bitmap;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -18,6 +20,9 @@ import com.limelight.preferences.StreamProfilePicker;
 import com.limelight.ui.ActionSheet;
 import com.limelight.ui.AppTheme;
 import com.limelight.ui.BackdropView;
+import com.limelight.ui.GlassButton;
+import com.limelight.ui.HeroStageView;
+import com.limelight.ui.Motion;
 import com.limelight.ui.TopAppBar;
 
 /**
@@ -39,7 +44,14 @@ final class GameDetailView {
     private TextView note;
     private MaterialButton play;
     private MaterialButton end;
+    private MaterialButton streamOptions;
     private MaterialButton favourite;
+    private MaterialButton topFavPill;
+    private GlassButton backButton;
+    private View heroSpacer;
+    private HeroStageView heroStage;
+    private GameDetailFactsBinder factsBinder;
+    private GameInfoModel.Details lastDetails;
     private View profileRow;
     private TextView profileValues;
     private TextView profileLayers;
@@ -68,10 +80,31 @@ final class GameDetailView {
                 View.NO_ID, v -> activity.getOnBackPressedDispatcher().onBackPressed());
         View back = activity.findViewById(R.id.detail_back);
         if (back != null) {
+            if (back instanceof GlassButton) {
+                backButton = (GlassButton) back;
+                backButton.setOverArt();
+                boolean padActive = com.limelight.ui.InputSource.last() == com.limelight.ui.InputSource.PAD
+                        || com.limelight.ui.StreamMenuHint.hasGamepad();
+                updateBackBadge(padActive, 0);
+            }
             back.setOnClickListener(v -> {
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                com.limelight.ui.UiSoundscape.play(v.getContext(), com.limelight.ui.Haptics.Event.BACK);
                 activity.getOnBackPressedDispatcher().onBackPressed();
             });
+        }
+        topFavPill = activity.findViewById(R.id.detail_top_fav_pill);
+        if (topFavPill != null) {
+            if (topFavPill instanceof GlassButton) ((GlassButton) topFavPill).setOverArt();
+            topFavPill.setOnClickListener(v -> onFavourite.run());
+        }
+        heroSpacer = activity.findViewById(R.id.detail_hero_spacer);
+        heroStage = activity.findViewById(R.id.detail_hero_stage);
+        factsBinder = new GameDetailFactsBinder(activity);
+        if (activity.findViewById(R.id.detail_sheet) != null) {
+            ScrollView scroller = activity.findViewById(R.id.detail_scroll);
+            View root = activity.findViewById(R.id.detail_root);
+            DetailSwipeDismissHelper.attach(activity, scroller, root);
         }
         loading = activity.findViewById(R.id.detail_loading);
         cover = activity.findViewById(R.id.detail_cover);
@@ -90,6 +123,10 @@ final class GameDetailView {
         play = activity.findViewById(R.id.detail_play);
         end = activity.findViewById(R.id.detail_end);
         if (end instanceof com.limelight.ui.GlassButton) ((com.limelight.ui.GlassButton) end).setDanger();
+        streamOptions = activity.findViewById(R.id.detail_stream_options);
+        if (streamOptions != null) {
+            streamOptions.setOnClickListener(v -> openStreamOptions());
+        }
         favourite = activity.findViewById(R.id.detail_favourite);
         profileRow = activity.findViewById(R.id.detail_profile);
         profileValues = activity.findViewById(R.id.detail_profile_values);
@@ -166,21 +203,174 @@ final class GameDetailView {
         backdrop.setDim(AppTheme.isHighContrast(activity) ? 0.85f : 1f);
         backdrop.setOnCovered(() -> activity.getWindow().setBackgroundDrawable(null));
         backdrop.adopt(HomeAmbience.gameKey(hostUuid, appId, titleExtra));
+        if (heroStage != null) {
+            heroStage.setCanvasColor(canvas);
+            heroStage.setHeroShare(tv || sideways ? 0.56f : 0.48f);
+            if (tv) heroStage.setInk(ContextCompat.getColor(activity, R.color.nj_color_label));
+            if (heroSpacer != null && !tv && !sideways) {
+                View root = activity.findViewById(R.id.detail_root);
+                if (root != null) {
+                    root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                        if (b - t != ob - ot) fitPortraitHeroSpacer(b - t, true);
+                    });
+                }
+                fitPortraitHeroSpacer(activity.getResources().getDisplayMetrics().heightPixels, false);
+            }
+        }
     }
 
-    /** Asks the backdrop for this game's cover; a cover still loading asks again when it arrives (see the art listener). */
+    /** Asks the backdrop and full-bleed sharp hero stage for this game's artwork. */
     void askBackdrop() {
         GameDetailModel m = activity.model;
         if (backdrop == null || activity.covers == null || m == null) return;
         NvApp app = CoverLoaders.appOf(m.title, m.appId, m.source);
         ComputerDetails from = CoverLoaders.coverHost(shownComputer, m.source);
+        Bitmap coverArt = activity.covers.peek(from, app);
         backdrop.focus(HomeAmbience.gameKey(activity.hostUuid, activity.appId, activity.titleExtra),
-                activity.covers.peek(from, app), activity.covers.lacksArt(from, app), m.title, false);
+                coverArt, activity.covers.lacksArt(from, app), m.title, false);
+        if (heroStage != null) {
+            Bitmap heroArt = activity.covers.heroArt().peek(shownComputer, app, m.source);
+            if (heroArt != null) {
+                heroStage.show(heroArt, false);
+            } else {
+                if (coverArt != null) heroStage.show(coverArt, false);
+                final int expectedAppId = m.appId;
+                activity.covers.heroArt().load(shownComputer, app, m.source, ready -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()
+                            && activity.model != null && activity.model.appId == expectedAppId && ready != null) {
+                        heroStage.show(ready, !Motion.reduced(activity));
+                    }
+                });
+            }
+        }
+    }
+
+    /**
+     * Sizes the portrait unobstructed sharp hero window: ~38-42% of tall viewports (letting the top ~44-46% hero art
+     * dissolve seamlessly right behind the mini-cover and title), scaling down cleanly on short 640dp phones or large
+     * accessibility font scales so Play stays above the fold without scrolling.
+     */
+    private void fitPortraitHeroSpacer(int viewportHeightPx, boolean deferLayout) {
+        if (heroSpacer == null || viewportHeightPx <= 0) return;
+        float density = activity.getResources().getDisplayMetrics().density;
+        float fontScale = activity.getResources().getConfiguration().fontScale;
+        float heightDp = viewportHeightPx / density;
+        // Reserve room for header (~96dp * fontScale) + Play (68dp) + padding (~36dp) so Play stays visible on first screen.
+        float neededBelowDp = 128f * Math.max(1f, fontScale) + 124f;
+        float targetDp = Math.min(heightDp * 0.40f, Math.max(116f, heightDp - neededBelowDp));
+        int px = Math.round(Math.max(96f, targetDp) * density);
+        ViewGroup.LayoutParams lp = heroSpacer.getLayoutParams();
+        if (lp != null && Math.abs(lp.height - px) > 2) {
+            if (deferLayout) {
+                heroSpacer.post(() -> {
+                    ViewGroup.LayoutParams p = heroSpacer.getLayoutParams();
+                    if (p != null && Math.abs(p.height - px) > 2) {
+                        p.height = px;
+                        heroSpacer.setLayoutParams(p);
+                    }
+                });
+            } else {
+                lp.height = px;
+                heroSpacer.setLayoutParams(lp);
+            }
+        }
+        if (heroStage != null) {
+            float share = Math.max(0.32f, Math.min(0.50f, (px + Math.round(76f * density)) / (float) viewportHeightPx));
+            heroStage.setHeroShare(share);
+        }
+    }
+
+    /** Shows "Back · B" (or vendor back glyph) only when a gamepad is active; clean circular < on touch-only phones. */
+    void updateBackBadge(boolean padActive, int padVendor) {
+        if (backButton == null) return;
+        float density = activity.getResources().getDisplayMetrics().density;
+        if (padActive) {
+            String glyph = com.limelight.ui.InputSource.PAD.backKey(activity, padVendor);
+            if (glyph == null || glyph.isEmpty()) glyph = "B";
+            backButton.setText(activity.getString(R.string.sheet_back) + " · " + glyph);
+            int padH = Math.round(14f * density);
+            backButton.setPaddingRelative(padH, 0, padH, 0);
+            backButton.setIconPadding(Math.round(6f * density));
+        } else {
+            backButton.setText("");
+            backButton.setPaddingRelative(0, 0, 0, 0);
+            backButton.setIconPadding(0);
+        }
+        backButton.setContentDescription(activity.getString(R.string.sheet_back));
+    }
+
+    /** Updates the back pill when input switches between touch and gamepad. */
+    void onInput(com.limelight.ui.InputSource source, int vendor) {
+        if (source == null) return;
+        com.limelight.ui.InputSource.remember(source);
+        updateBackBadge(source == com.limelight.ui.InputSource.PAD, vendor);
+    }
+
+    private void openStreamOptions() {
+        if (StreamProfilePicker.inUse(activity) != null) {
+            chooseProfile();
+            return;
+        }
+        ScrollView scroller = activity.findViewById(R.id.detail_scroll);
+        View studio = activity.findViewById(R.id.detail_studio_card);
+        if (scroller != null && studio != null) {
+            scroller.smoothScrollTo(0, studio.getTop());
+        }
+    }
+
+    HeroStageView heroStage() {
+        return heroStage;
+    }
+
+    /** Directly binds an IGDB facts JSON object into the modular detail cards (used by async lookup & tests). */
+    void applyFacts(org.json.JSONObject facts) {
+        lastDetails = GameInfoModel.details(facts);
+        if (factsBinder != null) factsBinder.bind(facts);
+        updateEditorialMetaLine(activity.model);
+        if (factsView != null) {
+            if (factsBinder != null) {
+                // Modular cards replace the legacy inline facts text block.
+                factsView.setVisibility(View.GONE);
+            } else {
+                java.util.List<String> lines = GameInfo.describe(activity, facts);
+                if (!lines.isEmpty()) {
+                    factsView.setText(android.text.TextUtils.join("\n", lines));
+                    factsView.setVisibility(View.VISIBLE);
+                }
+            }
+        }
+    }
+
+    /** Enriches the compact single-line metadata beside the portrait mini-cover (e.g. 2020 · CD PROJEKT RED · Gaming Rig). */
+    private void updateEditorialMetaLine(GameDetailModel m) {
+        if (host == null || m == null) return;
+        if (activity.findViewById(R.id.detail_header_row) == null) {
+            host.setText(m.hostName);
+            return;
+        }
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (lastDetails != null) {
+            if (lastDetails.releaseYear != null && lastDetails.releaseYear > 0) {
+                parts.add(String.valueOf(lastDetails.releaseYear));
+            }
+            if (lastDetails.publisher != null && !lastDetails.publisher.isEmpty()) {
+                parts.add(lastDetails.publisher);
+            }
+        }
+        // Only include store name here if no store chip sits directly below, avoiding duplicate "Steam".
+        if (parts.isEmpty() && (store == null || store.getVisibility() != View.VISIBLE)) {
+            String storeName = m.source == null ? null : Stores.name(m.source.storeSource, m.source.storeName);
+            if (storeName != null && !storeName.isEmpty()) parts.add(storeName);
+        }
+        if (m.hostName != null && !m.hostName.isEmpty()) {
+            parts.add(m.hostName);
+        }
+        host.setText(android.text.TextUtils.join(" · ", parts));
     }
 
     void render(GameDetailModel m, ComputerDetails computer) {
         title.setText(m.title);
-        host.setText(m.hostName);
+        updateEditorialMetaLine(m);
         activity.setTitle(m.title);
         activity.covers.bind(CoverLoaders.coverHost(computer, m.source), CoverLoaders.appOf(m.title, m.appId, m.source), cover, coverText);
         renderFacts(m);
@@ -225,9 +415,11 @@ final class GameDetailView {
             case QUIT:
                 end.setText(R.string.applist_menu_quit);
                 end.setVisibility(View.VISIBLE);
+                if (streamOptions != null) streamOptions.setVisibility(View.GONE);
                 break;
             default:
                 end.setVisibility(View.GONE);
+                if (streamOptions != null) streamOptions.setVisibility(View.VISIBLE);
                 break;
         }
 
@@ -299,13 +491,12 @@ final class GameDetailView {
         String id = game.name + "\n" + game.gameId + "\n" + game.storeSource + "\n" + game.storeId;
         if (id.equals(factsShownFor)) return;
         factsShownFor = id;
+        lastDetails = null;
         factsView.setVisibility(View.GONE);
+        if (factsBinder != null) factsBinder.clear();
         java.util.function.Consumer<org.json.JSONObject> show = facts -> {
             if (activity.isFinishing() || activity.isDestroyed() || !id.equals(factsShownFor)) return;
-            java.util.List<String> lines = GameInfo.describe(activity, facts);
-            if (lines.isEmpty()) return;
-            factsView.setText(android.text.TextUtils.join("\n", lines));
-            factsView.setVisibility(View.VISIBLE);
+            applyFacts(facts);
         };
         GameInfo info = GameInfo.get(activity);
         Thread thread = new Thread(() -> {
@@ -386,7 +577,20 @@ final class GameDetailView {
     }
 
     void renderFavourite(boolean favouriteCache) {
-        favourite.setText(favouriteCache ? R.string.console_favourite_remove : R.string.console_favourite_add);
+        boolean portraitEditorial = activity.findViewById(R.id.detail_header_row) != null;
+        if (portraitEditorial) {
+            favourite.setText(R.string.console_favourite_description);
+            favourite.setSelected(favouriteCache);
+            favourite.setContentDescription(activity.getString(
+                    favouriteCache ? R.string.console_favourite_remove : R.string.console_favourite_add));
+        } else {
+            favourite.setText(favouriteCache ? R.string.console_favourite_remove : R.string.console_favourite_add);
+        }
         favourite.setIconResource(favouriteCache ? R.drawable.ic_star_filled : R.drawable.ic_star);
+        if (topFavPill != null) {
+            topFavPill.setIconResource(favouriteCache ? R.drawable.ic_star_filled : R.drawable.ic_star);
+            topFavPill.setContentDescription(activity.getString(
+                    favouriteCache ? R.string.console_favourite_remove : R.string.console_favourite_add));
+        }
     }
 }

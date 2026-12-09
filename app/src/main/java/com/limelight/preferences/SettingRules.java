@@ -100,9 +100,9 @@ final class SettingRules {
                 if (DisplayFrameRatePolicy.adaptiveInUse(DisplayFrameRatePolicy.arrScreen(context), false, false)) {
                     return context.getString(R.string.tag_unused_adaptive_screen);
                 }
-                // The Vulkan renderer presents each frame as it comes (MediaCodecDecoderRenderer.handOutputToVulkan),
+                // The Vulkan renderer uses its own FramePacer (without checkbox_fractional_vsync),
                 // and Frame Warp shows a held frame at the next refresh once the PC's model is locked
-                // (GlesUpscaler.drawFrame): neither keeps the turn.
+                // (GlesUpscaler.drawFrame): neither reads Fractional V-Sync.
                 int vulkan = vulkanPathTitle(prefs);
                 if (vulkan != 0) return unusedWith(context, vulkan);
                 if (!fractionalVsyncApplies(context, prefs)) {
@@ -141,7 +141,7 @@ final class SettingRules {
      */
     static String fractionalVsyncRefreshReason(Context context, SharedPreferences prefs) {
         if (prefs.getBoolean(PreferenceConfiguration.REDUCE_REFRESH_RATE_PREF_STRING, false)) return null;
-        android.view.Display display = PreferenceConfiguration.defaultDisplay(context);
+        android.view.Display display = PreferenceConfiguration.activeDisplay(context);
         if (display == null) return null;
         int fps, width, height;
         try {

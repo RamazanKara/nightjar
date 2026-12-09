@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Only requested when the user turns on "Send microphone to the PC" or picks Microphone only -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Needed by AudioManager for Bluetooth SCO headset microphone routing and audio mode switching. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Microphone only: the microphone keeps going with the screen off, in a service with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />

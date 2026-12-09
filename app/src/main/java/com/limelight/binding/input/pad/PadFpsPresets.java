@@ -77,14 +77,21 @@ public final class PadFpsPresets {
         PadCustomButton fire = PadCustomButton.mouse("fire", MouseButtonPacket.BUTTON_LEFT, "FIRE", 0.86f, 0.56f);
         fire.setScale(1.15f);
         fire.dragAim = true;
+        fire.setIcon(PadCustomButton.Icon.FIRE);
 
         PadCustomButton scope = PadCustomButton.mouse("scope", MouseButtonPacket.BUTTON_RIGHT, "ADS", 0.88f, 0.30f);
+        scope.setIcon(PadCustomButton.Icon.SCOPE);
 
         PadCustomButton jump = PadCustomButton.key("jump", 0x20, "JUMP", 0.88f, 0.82f);
+        jump.setIcon(PadCustomButton.Icon.JUMP);
         PadCustomButton reload = PadCustomButton.key("reload", 0x52, "R", 0.66f, 0.42f);
+        reload.setIcon(PadCustomButton.Icon.RELOAD);
         PadCustomButton crouch = PadCustomButton.key("crouch", 0x43, "C", 0.66f, 0.72f);
+        crouch.setIcon(PadCustomButton.Icon.CROUCH);
         PadCustomButton peekL = PadCustomButton.key("peek_l", 0x51, "Q", 0.11f, 0.28f);
+        peekL.setIcon(PadCustomButton.Icon.PEEK_L);
         PadCustomButton peekR = PadCustomButton.key("peek_r", 0x45, "E", 0.29f, 0.28f);
+        peekR.setIcon(PadCustomButton.Icon.PEEK_R);
 
         layout.addCustomButton(fire);
         layout.addCustomButton(scope);

@@ -113,12 +113,19 @@ impl Hosts {
         }
         for host in &mut self.list {
             Arc::make_mut(&mut host.art).retain(|_, art| !matches!(art, Art::Missing));
+            Arc::make_mut(&mut host.hero_art).retain(|_, art| !matches!(art, Art::Missing));
+            Arc::make_mut(&mut host.hero_art_retry).clear();
         }
     }
 
     /// Whether facts can be looked up: IGDB has its keys.
     pub fn facts_offered(&self) -> bool {
         self.game_info.as_ref().is_some_and(|i| i.keys().info())
+    }
+
+    /// Whether SteamGridDB artwork (covers & cached hero banners) is enabled.
+    pub fn art_offered(&self) -> bool {
+        self.game_info.as_ref().is_some_and(|i| i.keys().art())
     }
 
     /// Asks for the facts of `games` that were not asked for yet: from disk when kept, else from

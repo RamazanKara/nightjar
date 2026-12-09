@@ -188,7 +188,7 @@ Each sharing feature appears only when the host reports it and allows it for thi
 | Clipboard images | Yes | Yes | Yes | |
 | Files | Yes | Yes | Yes | |
 | Shared folders | Yes | Yes | Yes | |
-| USB forwarding | Yes | Yes | Yes | On Windows, devices already shared in `usbipd-win` show an **Automatic** toggle and forward at stream start or plug-in with no administrator prompt (suspending local SDL/DirectInput handles for claimed controllers); on Linux, automatic forwarding queries polkit non-interactively so allowed devices forward without a password prompt. |
+| USB forwarding | Yes | Yes | Yes | On Windows, devices already shared in `usbipd-win` show an **Automatic** toggle and forward at stream start or plug-in with no administrator prompt (suspending local SDL/DirectInput handles for claimed controllers); on Linux, automatic forwarding queries polkit non-interactively so allowed devices forward without a password prompt; on macOS, a device one of macOS's own drivers keeps is taken as root after an administrator password prompt, which **Automatic** brings up by itself once per plug-in or stream start. |
 
 ## Diagnostics
 

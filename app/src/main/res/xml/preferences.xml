@@ -1013,6 +1013,11 @@
             android:title="@string/title_auto_reconnect"
             android:dialogMessage="@string/summary_auto_reconnect"
             android:defaultValue="true" />
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_auto_quick_suspend"
+            android:title="@string/title_auto_quick_suspend"
+            android:dialogMessage="@string/summary_auto_quick_suspend"
+            android:defaultValue="false" />
         <!-- Off, Except mobile data or Any network: writes
              checkbox_client_roaming and checkbox_roaming_metered (SwitchPairChoice). -->
         <Preference android:key="checkbox_client_roaming" android:title="@string/title_client_roaming"
@@ -1114,6 +1119,11 @@
             android:title="@string/title_quick_resume"
             android:dialogMessage="@string/summary_quick_resume"
             android:defaultValue="false" />
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_ui_sounds"
+            android:title="@string/title_ui_sounds"
+            android:dialogMessage="@string/summary_ui_sounds"
+            android:defaultValue="true" />
         <Preference android:key="pin_lock" android:title="@string/pin_lock_title"
             android:summary="@string/pin_lock_summary" android:persistent="false" />
         <Preference android:key="backup_and_sync" android:title="@string/backup_sync_title"

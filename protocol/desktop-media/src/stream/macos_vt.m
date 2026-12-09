@@ -404,8 +404,12 @@ void nj_vt_pixel_buffer_color(
             *color_trc = 16;
         } else if (CFEqual(transfer, kCVImageBufferTransferFunction_ITU_R_2100_HLG)) {
             *color_trc = 18;
+        } else if (CFEqual(transfer, kCVImageBufferTransferFunction_ITU_R_2020)) {
+            *color_trc = 14;
         } else if (CFEqual(transfer, kCVImageBufferTransferFunction_sRGB)) {
             *color_trc = 13;
+        } else if (CFEqual(transfer, kCVImageBufferTransferFunction_Linear)) {
+            *color_trc = 8;
         } else if (CFEqual(transfer, kCVImageBufferTransferFunction_ITU_R_709_2)) {
             *color_trc = 1;
         }

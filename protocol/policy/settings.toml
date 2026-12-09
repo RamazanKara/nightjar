@@ -1047,6 +1047,12 @@ type = "String"
 value = "checkbox_auto_reconnect"
 
 [[android_const]]
+name = "AUTO_QUICK_SUSPEND_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_auto_quick_suspend"
+
+[[android_const]]
 name = "NETWORK_GRACE_PREF_STRING"
 vis = "package"
 type = "String"
@@ -1069,6 +1075,12 @@ name = "QUICK_RESUME_PREF_STRING"
 vis = "package"
 type = "String"
 value = "checkbox_quick_resume"
+
+[[android_const]]
+name = "UI_SOUNDS_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_ui_sounds"
 
 [[android_const]]
 name = "ENABLE_PERF_OVERLAY_STRING"
@@ -1767,6 +1779,12 @@ type = "boolean"
 value = true
 
 [[android_const]]
+name = "DEFAULT_AUTO_QUICK_SUSPEND"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
 name = "DEFAULT_ENABLE_PERF_OVERLAY"
 vis = "package"
 type = "boolean"
@@ -2051,7 +2069,7 @@ tier = "main"
 kind = "list"
 scope = "global"
 desktop_key = "simple_smoothness"
-advice = "Auto follows the screen and decoder: the newest picture at each refresh, with Variable refresh rate only if it was turned on in Display & image; Smoothest holds every frame for a steady cadence with a little more delay; Lowest delay never waits; Balanced sits between them with VRR. Changing it writes the frame pacing, V-Sync flags and latency switches together (SimpleProfile, nightjar-policy's simple_profile), so the sections below show the same values. Stored as `simple_smoothness` (auto, smoothest, balanced or lowest-delay)."
+advice = "Auto follows the screen and decoder: uses Variable refresh rate where available (or tear-free V-Sync with even cadence on higher-refresh screens); Balanced paces to the stream's frame rate with the newest frame (VRR off); Smoothest holds every frame in order for a steady cadence with extra delay (VRR off); Lowest delay turns VRR, V-Sync, and fractional V-Sync off so frames present immediately. Changing it writes frame pacing, VRR, V-Sync/fractional V-Sync, and latency switches together (SimpleProfile, nightjar-policy's simple_profile), so the sections below show the same values. Stored as `simple_smoothness` (auto, smoothest, balanced or lowest-delay)."
 
 [[android_setting]]
 key = "simple_picture"
@@ -3542,6 +3560,15 @@ desktop_key = "auto_reconnect"
 advice = "On by default. Resume the same running game after transport failures or returning from screen lock, up to five attempts within one minute. Back or leaving during a retry cancels it. Graceful termination, pairing, permissions and decoder failures stay manual; recovery never launches or replaces a game. Installs that stored the old default (off) were switched on once; turning it off again is kept."
 
 [[android_setting]]
+key = "checkbox_auto_quick_suspend"
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Automatically suspends the game on the PC when you press Power to sleep this device (never when pressing Home, switching apps, or in picture-in-picture), and reconnects and resumes once unlocked even if Auto-reconnect is off. Requires Quick Suspend on the PC; set its paused display timeout to \"Until the app closes\" for overnight sleep."
+
+[[android_setting]]
 key = "network_tests"
 category = "category_streaming_main"
 tier = "main"
@@ -3714,6 +3741,16 @@ xml_default = "false"
 scope = "global"
 desktop_key = "quick_resume"
 advice = "Enable to go straight back into the running game when you tap its PC, skipping the library. Use the PC's menu for the library while a game runs. Off keeps the tap opening the library."
+
+[[android_setting]]
+key = "checkbox_ui_sounds"
+category = "category_ui_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "ui_sounds"
+advice = "Play subtle interface sounds when moving focus, opening menus, or launching games. Automatically silenced while a stream is running."
 
 [[android_setting]]
 key = "pin_lock"
@@ -4956,6 +4993,14 @@ default_expr = "ReduceMotion::System"
 scope = "global"
 override_allowed = false
 android_key = "list_reduce_motion"
+
+[[desktop_setting]]
+key = "ui_sounds"
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
+android_key = "checkbox_ui_sounds"
 
 [[desktop_setting]]
 key = "language"

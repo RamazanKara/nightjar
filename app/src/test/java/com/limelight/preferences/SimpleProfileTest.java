@@ -493,13 +493,28 @@ public class SimpleProfileTest {
     }
 
     @Test
-    public void balancedRestoresTheVrrSmoothestTurnedOff() {
+    public void autoRestoresTheVrrBalancedSmoothestAndLowestDelayTurnedOff() {
         prefs.edit().putBoolean(PreferenceConfiguration.VRR_PREF_STRING, true).commit();
         assertTrue(SimpleProfile.apply(context, SimpleProfile.SMOOTHNESS, "smoothest"));
         assertFalse(prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, true));
+        assertTrue(prefs.getBoolean(PreferenceConfiguration.FRACTIONAL_VSYNC_PREF_STRING, false));
         assertTrue("the player's opt-in is kept", prefs.getBoolean(SimpleProfile.VRR_OPT_IN, false));
+
+        // Balanced turns VRR off so Balanced pacing actually runs instead of being overridden by VRR.
         assertTrue(SimpleProfile.apply(context, SimpleProfile.SMOOTHNESS, "balanced"));
-        assertTrue("Balanced restores it", prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, false));
+        assertFalse("Balanced keeps VRR off", prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, true));
+        assertTrue(prefs.getBoolean(PreferenceConfiguration.FRACTIONAL_VSYNC_PREF_STRING, false));
+
+        // Lowest delay turns both VRR and fractional V-Sync off so frames present immediately.
+        assertTrue(SimpleProfile.apply(context, SimpleProfile.SMOOTHNESS, "lowest-delay"));
+        assertFalse(prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, true));
+        assertFalse("Lowest delay disables fractional V-Sync holds",
+                prefs.getBoolean(PreferenceConfiguration.FRACTIONAL_VSYNC_PREF_STRING, true));
+
+        // Auto restores the player's opted-in VRR and fractional V-Sync.
+        assertTrue(SimpleProfile.apply(context, SimpleProfile.SMOOTHNESS, "auto"));
+        assertTrue("Auto restores VRR", prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, false));
+        assertTrue(prefs.getBoolean(PreferenceConfiguration.FRACTIONAL_VSYNC_PREF_STRING, false));
     }
 
     @Test

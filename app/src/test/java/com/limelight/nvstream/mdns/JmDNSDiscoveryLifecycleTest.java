@@ -271,4 +271,16 @@ public class JmDNSDiscoveryLifecycleTest {
             JmmDNS.Factory.setClassDelegate(originalFactory);
         }
     }
+
+    @Test
+    public void topologyDiscoveryRejectsPointToPointAndNonMulticastInterfaces() {
+        assertTrue(JmDNSDiscoveryAgent.MyNetworkTopologyDiscovery.shouldUseInterface(true, true, false, false));
+        assertFalse("tun0/WireGuard point-to-point interface must be skipped",
+                JmDNSDiscoveryAgent.MyNetworkTopologyDiscovery.shouldUseInterface(true, true, true, false));
+        assertFalse("non-multicast interface must be skipped",
+                JmDNSDiscoveryAgent.MyNetworkTopologyDiscovery.shouldUseInterface(true, false, false, false));
+        assertFalse(JmDNSDiscoveryAgent.MyNetworkTopologyDiscovery.shouldUseInterface(false, true, false, false));
+        assertFalse(JmDNSDiscoveryAgent.MyNetworkTopologyDiscovery.shouldUseInterface(true, true, false, true));
+        assertFalse(new JmDNSDiscoveryAgent.MyNetworkTopologyDiscovery().useInetAddress(null, null));
+    }
 }

@@ -15,7 +15,7 @@
                     android:paddingStart="@dimen/settings_title_inset" android:paddingEnd="@dimen/settings_title_inset" android:paddingBottom="@dimen/space_m"
                     android:text="@string/settings" android:maxLines="1" android:ellipsize="end" android:importantForAccessibility="no"
                     android:textAppearance="@style/TextAppearance.Nightjar.Glass.PcsTitle" android:lineHeight="42sp"
-                    android:fontFamily="?attr/nightjarFaceStrong" android:letterSpacing="-0.02" android:textColor="?attr/colorOnSurface" />
+                    android:fontFamily="?attr/nightjarFaceBold" android:letterSpacing="-0.02" android:textColor="?attr/colorOnSurface" />
                 <HorizontalScrollView android:id="@+id/settings_chips_scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:scrollbars="none" android:overScrollMode="never" android:clipToPadding="false" android:visibility="gone"
                     android:paddingStart="@dimen/screen_gutter" android:paddingEnd="@dimen/screen_gutter" android:paddingBottom="@dimen/space_xs">
@@ -25,10 +25,12 @@
                 <androidx.appcompat.widget.SearchView android:id="@+id/settings_search"
                     android:nextFocusDown="@android:id/list" android:visibility="gone"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:minHeight="@dimen/touch_target"
+                    android:minHeight="52dp"
                     android:layout_marginStart="@dimen/screen_gutter" android:layout_marginEnd="@dimen/screen_gutter"
                     android:layout_marginBottom="@dimen/space_s"
+                    android:paddingStart="6dp" android:paddingEnd="6dp"
                     android:background="@drawable/settings_search_background"
+                    app:searchIcon="@drawable/ic_glass_search" app:closeIcon="@drawable/ic_close"
                     app:queryBackground="@android:color/transparent" app:submitBackground="@android:color/transparent"
                     app:iconifiedByDefault="false" />
                 <TextView android:id="@+id/settings_context"

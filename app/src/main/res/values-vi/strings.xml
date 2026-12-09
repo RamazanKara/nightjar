@@ -487,7 +487,7 @@
     <string name="game_info_length_very_long">Trên 40 giờ</string>
     <string name="game_info_credits">Ảnh bìa từ SteamGridDB. Thông tin game từ IGDB.com.</string>
     <string name="title_simple_smoothness">Độ mượt của luồng</string>
-    <string name="summary_simple_smoothness">Tự động cân bằng giữa độ mượt và độ trễ. Mượt nhất ưu tiên chuyển động đều với thêm chút độ trễ; Độ trễ thấp nhất hiển thị khung hình ngay lập tức.</string>
+    <string name="summary_simple_smoothness">Tự động dùng VRR khi có sẵn và giữ nhịp đều trên màn hình tần số quét cao hơn. Cân bằng giữ nhịp theo tốc độ luồng bằng khung hình mới nhất. Mượt nhất ưu tiên chuyển động đều với thêm độ trễ; Độ trễ thấp nhất tắt VRR và giữ khung hình để hiển thị ngay lập tức.</string>
     <string name="simple_smoothest">Mượt nhất</string>
     <string name="simple_balanced">Cân bằng</string>
     <string name="simple_lowest_delay">Độ trễ thấp nhất</string>

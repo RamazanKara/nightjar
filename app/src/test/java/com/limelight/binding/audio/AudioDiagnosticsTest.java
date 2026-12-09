@@ -57,4 +57,40 @@ public class AudioDiagnosticsTest {
         assertEquals(2, trims.count(2000));
         assertEquals(0, drops.count(2000));
     }
+
+    @Test public void inputDeviceTypesAndMicrophoneSummaryAreFormattedForReports() {
+        assertEquals("builtin-mic", AudioDiagnostics.typeName(AudioDeviceInfo.TYPE_BUILTIN_MIC));
+        assertEquals("aux-line", AudioDiagnostics.typeName(AudioDeviceInfo.TYPE_AUX_LINE));
+        assertEquals("fm-tuner", AudioDiagnostics.typeName(AudioDeviceInfo.TYPE_FM_TUNER));
+        assertEquals("tv-tuner", AudioDiagnostics.typeName(AudioDeviceInfo.TYPE_TV_TUNER));
+        assertEquals("telephony", AudioDiagnostics.typeName(AudioDeviceInfo.TYPE_TELEPHONY));
+        assertEquals("remote-submix", AudioDiagnostics.typeName(AudioDeviceInfo.TYPE_REMOTE_SUBMIX));
+        assertEquals("hearing-aid", AudioDiagnostics.typeName(23));
+        assertEquals("echo-reference", AudioDiagnostics.typeName(28));
+
+        int[] attached = {AudioDeviceInfo.TYPE_BUILTIN_MIC, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 28};
+        assertEquals("bluetooth-sco (inputs: builtin-mic+bluetooth-sco+echo-reference)",
+                AudioDiagnostics.inputRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, attached));
+        assertEquals("unknown (inputs: builtin-mic+bluetooth-sco+echo-reference)",
+                AudioDiagnostics.inputRoute(-1, attached));
+        assertEquals("unknown (inputs: none)",
+                AudioDiagnostics.inputRoute(-1, null));
+
+        assertEquals(
+                "source=VOICE_COMMUNICATION, category=bluetooth, sco=true, routed=bluetooth-sco (inputs: builtin-mic+bluetooth-sco)",
+                AudioDiagnostics.microphoneSummary(
+                        "VOICE_COMMUNICATION",
+                        "bluetooth",
+                        true,
+                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        new int[] {AudioDeviceInfo.TYPE_BUILTIN_MIC, AudioDeviceInfo.TYPE_BLUETOOTH_SCO}));
+        assertEquals(
+                "source=MIC, category=builtin, sco=false, routed=unknown (inputs: builtin-mic)",
+                AudioDiagnostics.microphoneSummary(
+                        "MIC",
+                        "builtin",
+                        false,
+                        -1,
+                        new int[] {AudioDeviceInfo.TYPE_BUILTIN_MIC}));
+    }
 }

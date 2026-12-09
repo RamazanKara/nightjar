@@ -47,7 +47,7 @@ pub(in crate::ui) fn preset_current(s: &Settings, vrr_offered: bool) -> presets:
         fps_follows_screen: s.fps == 0,
         fps: s.fps,
         default_bitrate: s.bitrate_kbps == 0,
-        default_vrr: !vrr_offered || s.vrr == defaults.vrr,
+        vrr: vrr_offered.then_some(s.vrr),
         default_upscaling: s.upscaling == defaults.upscaling,
         pacing: match s.frame_pacing {
             FramePacing::Latency => Some(presets::Pacing::Latency),
@@ -77,8 +77,9 @@ pub(in crate::ui) fn apply_preset(s: &mut Settings, preset: Preset) {
     (s.width, s.height, s.native_scale) = (0, 0, preset.resolution_scale());
     s.fps = preset.fps(None).unwrap_or(0);
     s.bitrate_kbps = 0;
-    s.vrr = defaults.vrr;
-    s.vsync = if preset.ultra_low_latency() { false } else { defaults.vsync };
+    s.vrr = preset.vrr();
+    s.vsync = !preset.ultra_low_latency();
+    s.fractional_vsync = !preset.ultra_low_latency();
     s.upscaling = defaults.upscaling;
     s.frame_pacing = match preset.pacing() {
         presets::Pacing::Latency => FramePacing::Latency,
@@ -540,7 +541,7 @@ impl Preview {
     /// The picture of the value `s` holds.
     pub(in crate::ui) fn picture(self, s: &Settings) -> Picture {
         match self {
-            Preview::FramePacing => Picture::Pacing(s.frame_pacing),
+            Preview::FramePacing => Picture::Pacing(s.frame_pacing, s.vsync),
             Preview::Hdr => Picture::Tone { hdr: s.hdr },
             Preview::Upscaling => Picture::Edge { upscaling: s.upscaling, sharpness: s.upscale_sharpness as f32 / 100.0 },
             Preview::VideoSize => Picture::Screen { scaling: s.video_scaling, top: s.align_video_top },

@@ -104,6 +104,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean enableSdr10Bit;
     public boolean enablePip;
     public boolean autoReconnect;
+    /** Automatically Quick Suspend the game on the PC when pressing Power to sleep, and resume on unlock. */
+    public boolean autoQuickSuspend;
     /** Seconds a stream waits for a silent network; 0 is off (see NetworkGrace). */
     public int networkGraceSeconds;
     /** The video FEC asked for at launch from a PC that lets the client choose it; the PC's own by default. */
@@ -113,6 +115,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** Whether the bitrate is automatic for the stream's size and rate. */
     public boolean automaticBitrate;
     public boolean quickResume;
+    /** Subtle menu/focus interface sounds outside an active stream (default on). */
+    public boolean uiSounds = true;
     public com.limelight.nvstream.AdaptiveQualityController.Mode adaptiveQualityMode =
             com.limelight.nvstream.AdaptiveQualityController.Mode.OFF;
     public int qualityMinShortEdge = 720, qualityMinFps = 30;

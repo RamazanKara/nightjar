@@ -420,6 +420,14 @@ impl ControlSession {
         if !self.started || self.is_stopped() {
             return None;
         }
+        if self.frame_warp_on
+            && let Some(request) = self
+                .frame_warp
+                .as_ref()
+                .and_then(|warp| warp.take_rebind_request())
+        {
+            let _ = self.send(ClientMessage::FrameWarpRequest(request));
+        }
         if self.idr_requested {
             self.idr_requested = false;
             self.reference_frames.clear();

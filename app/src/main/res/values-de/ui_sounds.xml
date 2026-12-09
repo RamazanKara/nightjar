@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">Oberflächenklänge</string>
+    <string name="summary_ui_sounds">Spielt dezente Klänge beim Fokuswechsel, Öffnen von Menüs oder Starten von Spielen. Während eines Streams automatisch stumm.</string>
+</resources>

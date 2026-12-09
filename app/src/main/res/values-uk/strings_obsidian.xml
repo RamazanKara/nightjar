@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">Усі платформи</string>
+    <string name="detail_more_details">Докладніше</string>
+    <string name="game_info_synopsis">Опис</string>
+    <string name="game_info_ratings">Оцінки</string>
+    <string name="game_info_members">Гравці</string>
+    <string name="game_info_critics">Критики</string>
+    <string name="game_info_released">Вихід</string>
+    <string name="game_info_publisher">Видавець</string>
+    <string name="game_info_ratings_count">%1$s оцінок</string>
+    <string name="search_title">Пошук</string>
+</resources>

@@ -1,0 +1,4 @@
+• Redesigned Obsidian Ruby UI: sharp widescreen hero art, store micro-badges, white filter popovers, IGDB rating rings & synopsis cards, and subtle menu sounds.
+• Consistent LT/RT + LB/RB tab switching across main menus and Control Center.
+• Auto Quick Suspend on sleep & named reusable touch presets with layout polish.
+• Fixes: high-refresh queue crash, VPN wakeups, Android 16 mouse side buttons, tablet gyro fallback, Bluetooth mics, and Amlogic audio.

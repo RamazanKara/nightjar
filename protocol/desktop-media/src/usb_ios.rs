@@ -130,6 +130,10 @@ impl Panel {
         None
     }
 
+    pub fn take_notice(&mut self) -> Option<String> {
+        None
+    }
+
     pub fn attach_busid(&mut self, _busid: &str) {}
     pub fn set_auto_busid(&mut self, _busid: &str, _on: bool) {}
     pub fn attach_usbipd_busid(&mut self, _busid: &str) {}

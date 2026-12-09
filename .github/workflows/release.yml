@@ -1239,6 +1239,11 @@ jobs:
             gpg --homedir "$gpg_home" --export "$FLATPAK_GPG_KEY_ID" > "$RUNNER_TEMP/flatpak-pub.gpg"
             rm -rf "$gpg_home"
             meta_gpg_args+=(--gpg-key-file "$RUNNER_TEMP/flatpak-pub.gpg")
+          else
+            echo "::warning::FLATPAK_GPG_KEY_B64 and/or FLATPAK_GPG_KEY_ID are not set; nightjar.flatpakref is unsigned and SteamOS Discover will reject the remote until both secrets are configured (see packaging/flathub/README.md)"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '### Warning: Unsigned Flatpak `.flatpakref`\n\n`FLATPAK_GPG_KEY_B64` and/or `FLATPAK_GPG_KEY_ID` are not configured, so `nightjar.flatpakref` was generated without a GPG key. SteamOS Discover rejects unsigned `.flatpakref` remotes until both secrets are set (see `packaging/flathub/README.md`).\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           python3 scripts/gen_flatpak_repo_meta.py \
             --repo-url "${PAGES_BASE_URL}/flatpak/repo/" \
@@ -1415,6 +1420,11 @@ jobs:
             gpg --homedir "$gpg_home" --export "$FLATPAK_GPG_KEY_ID" > "$RUNNER_TEMP/flatpak-pub.gpg"
             gpg_args+=(--gpg-homedir="$gpg_home" --gpg-sign="$FLATPAK_GPG_KEY_ID")
             meta_gpg_args+=(--gpg-key-file "$RUNNER_TEMP/flatpak-pub.gpg")
+          else
+            echo "::warning::FLATPAK_GPG_KEY_B64 and/or FLATPAK_GPG_KEY_ID are not set; Flatpak OSTree repository and .flatpakref/.flatpakrepo are unsigned and SteamOS Discover will reject the remote until both secrets are configured (see packaging/flathub/README.md)"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '### Warning: Unsigned Flatpak OSTree repository\n\n`FLATPAK_GPG_KEY_B64` and/or `FLATPAK_GPG_KEY_ID` are not configured, so the GitHub Pages Flatpak OSTree repo and `.flatpakref`/`.flatpakrepo` files are unsigned. SteamOS Discover rejects unsigned `.flatpakref` remotes until both secrets are set (see `packaging/flathub/README.md`).\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           flatpak build-update-repo --title="Nightjar" --default-branch=stable "${gpg_args[@]}" pages-out/flatpak/repo
           ostree --repo=pages-out/flatpak/repo refs | grep -qx "app/io.github.ramazankara.nightjar/x86_64/stable"

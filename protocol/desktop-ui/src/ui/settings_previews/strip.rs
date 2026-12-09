@@ -46,10 +46,11 @@ pub(in crate::ui) fn recommended_strip(
     } else {
         tr(simple_smoothness_name(choices.smoothness)).to_owned()
     };
-    let pacing_pic = if s.vrr && vrr_offered {
+    let vrr_active = s.vrr && vrr_offered && s.window_mode != crate::config::WindowMode::Windowed;
+    let pacing_pic = if vrr_active {
         Picture::PacingVrr
     } else {
-        Picture::Pacing(s.frame_pacing)
+        Picture::Pacing(s.frame_pacing, s.vsync)
     };
 
     let hdr_mode = if hdr_custom {

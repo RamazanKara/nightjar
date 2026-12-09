@@ -33,7 +33,9 @@ fn services(request: &Request) -> Answer {
     match request.service {
         Service::SteamGridDb if what.contains("/games/steam/1145360") => ok(r#"{"success":true,"data":{"id":42}}"#),
         Service::SteamGridDb if what.contains("/grids/game/42") => ok(r#"{"success":true,"data":[{"score":1,"url":"https://cdn2.steamgriddb.com/grid/hades.png"}]}"#),
+        Service::SteamGridDb if what.contains("/heroes/game/42") => ok(r#"{"success":true,"data":[{"score":1,"url":"https://cdn2.steamgriddb.com/hero/hades.png"}]}"#),
         Service::Image if request.url == "https://cdn2.steamgriddb.com/grid/hades.png" => ok_bytes(&tiny_png()),
+        Service::Image if request.url == "https://cdn2.steamgriddb.com/hero/hades.png" => ok_bytes(&tiny_png()),
         Service::Twitch => ok(r#"{"access_token":"tok-1","expires_in":5000000}"#),
         Service::Igdb if what.contains("external_games") => ok(r#"[{"game":7,"external_game_source":1}]"#),
         Service::Igdb if what.contains("game_time_to_beats") => ok(r#"[{"game_id":7,"hastily":72000,"normally":86400,"completely":324000}]"#),
@@ -78,15 +80,20 @@ fn a_cover_and_facts_are_looked_up_once_and_then_read_from_disk() {
     assert_eq!(fetched.to_rgba8(), expected_rgba);
     let record = info.kept("steam:1145360").unwrap();
     assert_eq!(record.facts.as_ref().unwrap().genres, ["Roguelike"]);
+    assert_eq!(record.hero.as_deref(), Some("https://cdn2.steamgriddb.com/hero/hades.png"));
     let asked = http.asked.lock().unwrap().len();
-    assert_eq!(asked, 7, "game, cover, token, external, game, time to beat, image: {:?}", http.asked.lock().unwrap());
+    assert_eq!(asked, 8, "game, cover, hero, token, external, game, time to beat, image: {:?}", http.asked.lock().unwrap());
+    let fetched_hero = info.hero(&HADES()).expect("decoded hero");
+    assert_eq!(fetched_hero.to_rgba8(), expected_rgba);
 
-    // A new run reads the record and the image from disk: no request at all.
+    // A new run reads the record and the images from disk: no request at all.
     let again = fixture(|_| panic!("asked again"));
     let info = GameInfo::new(&root, keys(), Box::new(again.clone()));
     let cached = info.cover(&HADES()).expect("cached decoded cover");
     assert_eq!(cached.to_rgba8(), expected_rgba);
     assert_eq!(info.kept_cover(&HADES()).as_deref(), Some(expected.as_slice()));
+    assert_eq!(info.kept_hero(&HADES()).as_deref(), Some(expected.as_slice()));
+    assert_eq!(info.hero(&HADES()).expect("cached decoded hero").to_rgba8(), expected_rgba);
     assert_eq!(info.record(&HADES(), false).unwrap().facts.unwrap().normally, Some(86400));
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -2,6 +2,8 @@
 
 use std::time::Instant;
 
+use rubylight_protocol::direct_input::FLAG_ADDITIVE;
+
 use super::{Entry, InputBatch, InputPacket, InputQueue, InputSink, Pending, TEXT_SETTLE};
 use crate::control::wire::Delivery;
 use crate::input::packets::{motion_type, touch_event, InputEvent};
@@ -47,6 +49,7 @@ impl InputQueue {
         force: bool,
         out: &mut S,
     ) -> Option<Instant> {
+        self.mouse_timer_armed = false;
         if self.holding && !contact_lost {
             self.release_held(out);
         }
@@ -104,6 +107,9 @@ impl InputQueue {
                 if let Some(at) = wait_until
                     && now < at
                 {
+                    if matches!(entry, Entry::RelativeMouse | Entry::AbsoluteMouse) {
+                        self.mouse_timer_armed = true;
+                    }
                     wake = Some(wake.map_or(at, |w| w.min(at)));
                     break;
                 }
@@ -140,14 +146,14 @@ impl InputQueue {
                         *remaining -= part;
                         part as i16
                     };
+                    let use_direct = !contact_lost && !self.holding && self.direct_input.is_some();
                     while self.relative != (0, 0) {
                         let dx = split(&mut self.relative.0);
                         let dy = split(&mut self.relative.1);
-                        self.emit(
-                            Pending::new(InputEvent::MouseMove { dx, dy }),
-                            contact_lost,
-                            out,
-                        );
+                        let event = InputEvent::MouseMove { dx, dy };
+                        if !use_direct || !self.try_send_direct(&event, FLAG_ADDITIVE) {
+                            self.emit(Pending::new(event), contact_lost, out);
+                        }
                     }
                     self.relative_dirty = false;
                     self.last_mouse = Some(now);
@@ -163,7 +169,22 @@ impl InputQueue {
                     };
                     self.absolute_dirty = false;
                     self.last_mouse = Some(now);
-                    self.emit(Pending::new(event), contact_lost, out);
+                    let use_direct = !contact_lost && !self.holding && self.direct_input.is_some();
+                    if use_direct && self.entries.is_empty() {
+                        // Keep continuous coalesced absolute motion on Direct UDP so it stays on
+                        // one ordered channel instead of interleaving ENet and Direct UDP.
+                        if !self.try_send_direct(&event, 0) {
+                            self.emit(Pending::new(event), contact_lost, out);
+                        }
+                    } else {
+                        // Ordered before another queued event (e.g. a click): send reliably on
+                        // ENet and also advance the Direct-UDP MousePos watermark so any delayed
+                        // earlier direct move cannot snap the cursor back.
+                        if use_direct {
+                            let _ = self.try_send_direct(&event, 0);
+                        }
+                        self.emit(Pending::new(event), contact_lost, out);
+                    }
                 }
                 Entry::Motion { number, kind } => {
                     let sensor = &mut self.sensors[usize::from(number)][usize::from(kind - 1)];

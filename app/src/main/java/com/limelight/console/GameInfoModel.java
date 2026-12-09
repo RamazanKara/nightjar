@@ -169,7 +169,7 @@ public final class GameInfoModel {
                            JSONObject game, Keys keys, boolean cover, boolean facts, JSONObject session) {
         try {
             JSONObject step = ask(new JSONObject().put("op", "start").put("game", game).put("keys", keys.json(true, true))
-                    .put("wants", new JSONObject().put("cover", cover).put("hero", false).put("logo", false).put("facts", facts))
+                    .put("wants", new JSONObject().put("cover", cover).put("hero", cover).put("logo", false).put("facts", facts))
                     .put("session", session == null ? JSONObject.NULL : session)
                     .put("wall_secs", wallSecs.getAsLong()).put("now_ms", nowMs.getAsLong()));
             for (int i = 0; i < MAX_STEPS; i++) {
@@ -217,12 +217,120 @@ public final class GameInfoModel {
         }
     }
 
+    /** Expanded IGDB facts parsed from {@code Call::Facts} JSON for Game Detail modular cards. */
+    public static final class Details {
+        public final String summary;
+        public final Double rating;
+        public final Integer ratingCount;
+        public final Double aggregatedRating;
+        public final Integer aggregatedRatingCount;
+        public final Integer releaseYear;
+        public final String publisher;
+        public final List<String> genres;
+        public final List<String> themes;
+        public final TimeToBeat timeToBeat;
+
+        Details(String summary, Double rating, Integer ratingCount, Double aggregatedRating,
+                Integer aggregatedRatingCount, Integer releaseYear, String publisher,
+                List<String> genres, List<String> themes, TimeToBeat timeToBeat) {
+            this.summary = summary;
+            this.rating = rating;
+            this.ratingCount = ratingCount;
+            this.aggregatedRating = aggregatedRating;
+            this.aggregatedRatingCount = aggregatedRatingCount;
+            this.releaseYear = releaseYear;
+            this.publisher = publisher;
+            this.genres = genres;
+            this.themes = themes;
+            this.timeToBeat = timeToBeat;
+        }
+
+        public boolean hasRatings() {
+            return (rating != null && rating > 0) || (aggregatedRating != null && aggregatedRating > 0);
+        }
+
+        public boolean hasMetadata() {
+            return releaseYear != null || (publisher != null && !publisher.isEmpty())
+                    || !genres.isEmpty() || !themes.isEmpty()
+                    || (timeToBeat != null && (timeToBeat.hastily != null || timeToBeat.normally != null || timeToBeat.completely != null));
+        }
+
+        public boolean isEmpty() {
+            return (summary == null || summary.isEmpty()) && !hasRatings() && !hasMetadata();
+        }
+    }
+
     static TimeToBeat timeToBeat(JSONObject facts) throws JSONException {
         JSONObject ok = ask(new JSONObject().put("op", "facts").put("facts", facts));
-        return new TimeToBeat(ok.isNull("length") ? null : ok.getString("length"),
-                ok.isNull("hastily") ? null : ok.getString("hastily"),
-                ok.isNull("normally") ? null : ok.getString("normally"),
-                ok.isNull("completely") ? null : ok.getString("completely"));
+        return readTimeToBeat(ok);
+    }
+
+    private static TimeToBeat readTimeToBeat(JSONObject ok) {
+        return new TimeToBeat(
+                optStringOrNull(ok, "length"),
+                optStringOrNull(ok, "hastily"),
+                optStringOrNull(ok, "normally"),
+                optStringOrNull(ok, "completely"));
+    }
+
+    /**
+     * Extracts expanded IGDB metadata (synopsis, member & critic ratings, release year, publisher,
+     * genres, themes, and formatted time-to-beat) via {@code Call::Facts} with safe JSON fallback.
+     */
+    public static Details details(JSONObject facts) {
+        if (facts == null) return null;
+        JSONObject ok = null;
+        try {
+            ok = ask(new JSONObject().put("op", "facts").put("facts", facts));
+        } catch (JSONException | LinkageError | RuntimeException ignored) {
+            // Fall back to reading raw facts fields directly when JNI policy is unavailable.
+        }
+        JSONObject src = ok != null ? ok : facts;
+        String summary = optStringOrNull(src, "summary");
+        if (summary == null) summary = optStringOrNull(facts, "summary");
+        Double rating = optDoubleOrNull(src, "rating");
+        if (rating == null) rating = optDoubleOrNull(facts, "rating");
+        Integer ratingCount = optIntOrNull(src, "rating_count");
+        if (ratingCount == null) ratingCount = optIntOrNull(facts, "rating_count");
+        Double aggRating = optDoubleOrNull(src, "aggregated_rating");
+        if (aggRating == null) aggRating = optDoubleOrNull(facts, "aggregated_rating");
+        Integer aggCount = optIntOrNull(src, "aggregated_rating_count");
+        if (aggCount == null) aggCount = optIntOrNull(facts, "aggregated_rating_count");
+        Integer year = optIntOrNull(src, "release_year");
+        if (year == null) year = optIntOrNull(facts, "release_year");
+        String publisher = optStringOrNull(src, "publisher");
+        if (publisher == null) publisher = optStringOrNull(facts, "publisher");
+        TimeToBeat ttb = ok != null ? readTimeToBeat(ok) : new TimeToBeat(null, null, null, null);
+        return new Details(summary, rating, ratingCount, aggRating, aggCount, year, publisher,
+                stringList(facts, "genres"), stringList(facts, "themes"), ttb);
+    }
+
+    private static String optStringOrNull(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return null;
+        String value = obj.optString(key, "").trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private static Double optDoubleOrNull(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return null;
+        double v = obj.optDouble(key, Double.NaN);
+        return Double.isNaN(v) || Double.isInfinite(v) ? null : v;
+    }
+
+    private static Integer optIntOrNull(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return null;
+        return obj.optInt(key);
+    }
+
+    private static List<String> stringList(JSONObject obj, String key) {
+        List<String> out = new ArrayList<>();
+        if (obj == null) return out;
+        JSONArray arr = obj.optJSONArray(key);
+        for (int i = 0; arr != null && i < arr.length(); i++) {
+            String v = arr.optString(i, "").trim();
+            if (!v.isEmpty()) out.add(v);
+        }
+        return out;
     }
 
     /** One value of a filter chip's list and how many games have it. */

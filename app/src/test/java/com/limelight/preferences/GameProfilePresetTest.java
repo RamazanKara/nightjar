@@ -110,4 +110,15 @@ public class GameProfilePresetTest {
         assertEquals("Quality's bitrate stays: Competitive does not name it", Integer.valueOf(QUALITY), own.bitrate);
         assertEquals("Values no preset names stay", Integer.valueOf(12000), own.refreshRateX100);
     }
+
+    @Test
+    public void switchingFromSmoothnessToCompetitiveClearsDisabledVrrOverride() {
+        HostStreamProfile own = new HostStreamProfile();
+        GameProfilePreset.SMOOTHNESS.apply(own, QUALITY);
+        assertEquals(Boolean.FALSE, own.vrr);
+        GameProfilePreset.COMPETITIVE.apply(own, QUALITY);
+        assertEquals("latency", own.pacing);
+        assertNull("Competitive must not stay stuck with Smoothness's vrr=false override", own.vrr);
+        assertEquals(GameProfilePreset.COMPETITIVE, GameProfilePreset.of(own, QUALITY));
+    }
 }

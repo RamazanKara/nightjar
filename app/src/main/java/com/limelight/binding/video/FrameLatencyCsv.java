@@ -67,6 +67,9 @@ final class FrameLatencyCsv {
         if (frame.inFlight >= 0) row.append(frame.inFlight);
         row.append(',');
         if (frame.dropReason != null) row.append(frame.dropReason);
+        row.append(',');
+        timestamp(row, frame.releaseTimestampNs).append(',');
+        timestamp(row, frame.handoffNs);
     }
 
     private static void hostTimingColumns(StringBuilder row, HostTimingReport.Record record) {

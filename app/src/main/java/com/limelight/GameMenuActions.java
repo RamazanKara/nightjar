@@ -213,6 +213,22 @@ final class GameMenuActions {
         hostActions.quickSuspend.reset();
     }
 
+    boolean isQuickSuspendOfferedForAutoSuspend() {
+        return hostActions.quickSuspend.offeredForAutoSuspend();
+    }
+
+    boolean isQuickSuspendPaused() {
+        return hostActions.quickSuspend.pausedForAutoSuspend();
+    }
+
+    boolean suspendForSleep(Runnable onComplete, Runnable onRefused) {
+        return hostActions.quickSuspend.suspendForSleep(onComplete, onRefused);
+    }
+
+    boolean resumeFromSleep() {
+        return hostActions.quickSuspend.resumeFromSleep();
+    }
+
     void onPartyAudioWire(byte[] payload) {
         if (game.isFinishing() || game.isDestroyed()) return;
         hostActions.onPartyAudioWire(payload);
@@ -273,6 +289,18 @@ final class GameMenuActions {
         options.controllerMouseOn = game.controllerHandler != null && game.controllerHandler.isMouseEmulationActive();
         options.cursorVisible = game.cursorVisible;
         options.onscreenControls = game.prefConfig.onscreenController;
+        boolean isTv = (game.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+        if (!isTv && options.onscreenControls && game.onscreenControlsShown()
+                && com.limelight.binding.input.pad.PadNamedPresets.hasAny(game)) {
+            options.activePadPresetName = game.modernController != null
+                    ? game.modernController.activePresetName() : null;
+            options.padPresetSwitch = () -> {
+                game.streamMenuAction = game.touchInput::showTouchPresetSwitcherDialog;
+                if (streamMenuSheet != null) streamMenuSheet.sheet().dismiss();
+            };
+        }
         options.gameControls = game.gameTouchControls != null;
         options.keyboardKeysShown = game.keyboardInput.isKeyboardOverlayVisible();
         options.scalingAvailable = game.videoOutput.canScaleLive();

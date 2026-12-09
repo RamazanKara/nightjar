@@ -466,7 +466,7 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
             "host_present_to_sent_ms,host_queue_ms,host_encode_ms,host_send_ms," +
             "callback_received_ns,callback_delay_ms";
     private static final int HOST_RECORD_FIRST_COLUMN = 32;
-    private static final int SCHEDULER_COLUMNS = 7;
+    private static final int SCHEDULER_COLUMNS = 9;
 
     // An extended report: {frame, host, queue, encode, send, presentedAt, capture, convert}.
     private static HostTimingReport extendedReport(long[] r) {
@@ -562,7 +562,7 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
     public void theSchedulerColumnsAreTheLastOnesAndNamedInOrder() {
         String header = FrameLatencyStats.CSV_HEADER.trim();
         assertTrue(header.endsWith(",clock_offset_us,clock_rtt_us,sched_vsync_ns,sched_hold_ms,sched_late," +
-                "queue_depth,residency_excess_ms,in_flight,drop_reason"));
+                "queue_depth,residency_excess_ms,in_flight,drop_reason,release_timestamp_ns,handoff_ns"));
         assertEquals(HOST_RECORD_FIRST_COLUMN + 9 + SCHEDULER_COLUMNS, header.split(",").length);
     }
 
@@ -578,7 +578,7 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
         stats.writeCsv(csv);
         String[] fields = csv.toString().trim().split(",", -1);
         assertEquals(FrameLatencyStats.CSV_HEADER.trim().split(",").length, fields.length);
-        assertArrayEquals(new String[] {"", "", "", "", "", "", ""},
+        assertArrayEquals(new String[] {"", "", "", "", "", "", "", "", ""},
                 java.util.Arrays.copyOfRange(fields, fields.length - SCHEDULER_COLUMNS, fields.length));
     }
 
@@ -615,8 +615,40 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
             byPts.put(Long.parseLong(fields[1]), java.util.Arrays.copyOfRange(fields,
                     fields.length - SCHEDULER_COLUMNS, fields.length));
         }
-        assertArrayEquals(new String[] {"", "", "", "3", "6.500000", "", "late"}, byPts.get(1L));
-        assertArrayEquals(new String[] {"123456789", "2.500000", "1", "0", "0.000000", "2", ""}, byPts.get(2L));
+        assertArrayEquals(new String[] {"", "", "", "3", "6.500000", "", "late", "", ""}, byPts.get(1L));
+        assertArrayEquals(new String[] {"123456789", "2.500000", "1", "0", "0.000000", "2", "", "", ""}, byPts.get(2L));
+    }
+
+    @Test
+    public void releaseTimestampAndHandoffColumnsReflectDirectAndBooleanOverloads() throws Exception {
+        FrameLatencyStats stats = new FrameLatencyStats();
+        // Boolean overload: releaseTimestampNs = 0, handoffNs = releaseNs.
+        stats.onDecoderInput(1, 10, 1_000_000L, 1_000_000L, 2_000_000L, (char) 0, 10);
+        stats.onDecoderQueued(10, 2_000_000L);
+        stats.onDecoderOutput(0, 10, 5_000_000L);
+        stats.onOutputHandedOff(0, 6_000_000L, 0L, 0L, true);
+        stats.onFrameRendered(10, 7_000_000L);
+
+        // Timestamp overload with distinct handoffAtNs vs releaseTimestampNs (e.g. Balanced slot).
+        stats.onDecoderInput(2, 20, 1_000_000L, 1_000_000L, 2_000_000L, (char) 0, 20);
+        stats.onDecoderQueued(20, 2_000_000L);
+        stats.onDecoderOutput(1, 20, 5_000_000L);
+        stats.onOutputHandedOff(1, 6_000_000L, 14_000_000L, 20_000_000L, true);
+        stats.onFrameRendered(20, 22_000_000L);
+
+        StringWriter csv = new StringWriter();
+        stats.writeCsv(csv);
+        String[] rows = csv.toString().trim().split("\n");
+        assertEquals(2, rows.length);
+        java.util.Map<Long, String[]> byPts = new java.util.HashMap<>();
+        for (String row : rows) {
+            String[] fields = row.split(",", -1);
+            assertEquals(FrameLatencyStats.CSV_HEADER.trim().split(",").length, fields.length);
+            byPts.put(Long.parseLong(fields[1]), java.util.Arrays.copyOfRange(fields,
+                    fields.length - 2, fields.length));
+        }
+        assertArrayEquals(new String[] {"", "6000000"}, byPts.get(10L));
+        assertArrayEquals(new String[] {"20000000", "14000000"}, byPts.get(20L));
     }
 
     @Test

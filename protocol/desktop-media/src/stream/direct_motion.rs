@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 
 use nightjar_core::input::queue::FAST_MOUSE_FLOOR;
 use nightjar_core::session::InputHandle;
@@ -38,9 +38,12 @@ use crate::gamepad::{Action, Gamepads};
 
 /// Marks a click or wheel event that motion waits behind until the main loop has sent it.
 const ORDERED: u32 = 0x4E4A_4D4F;
-/// Marks a key, click or controller event the main loop handles itself: keys, clicks and
-/// controller events after it wait for it too (motion does not).
+/// Marks a key event the main loop handles itself: keys, clicks and controller events after it
+/// wait for it too (motion does not).
 const QUEUED: u32 = 0x4E4A_5155;
+/// Marks a controller/joystick event queued for the main loop; tracked separately from [`QUEUED`]
+/// so flushing SDL gamepad events during Windows USB forwarding clears only discarded pad events.
+const QUEUED_PAD: u32 = 0x4E4A_5150;
 /// Marks a window focus/visibility barrier (focus lost, minimized, hidden): holds both motion
 /// (`ordered`) and keys/clicks/controllers (`queued`) until the main loop processes it.
 const BARRIER: u32 = 0x4E4A_4252;
@@ -207,8 +210,10 @@ struct Shared {
     remainder: Mutex<(f32, f32)>,
     /// Clicks and wheel turns the main loop has not sent yet.
     ordered: AtomicU32,
-    /// Keys and controller events the main loop has not handled yet.
+    /// Keys and focus barriers the main loop has not handled yet.
     queued: AtomicU32,
+    /// Gamepad/joystick events the main loop has not handled yet (cleared on SDL gamepad flush).
+    queued_pads: Arc<AtomicU32>,
     frozen: Arc<Mutex<Frozen>>,
     sent_down: Mutex<SentDown>,
     sent_direct: AtomicU64,
@@ -320,7 +325,13 @@ unsafe fn route(shared: &Shared, event: &mut SDL_Event) -> bool {
     // SAFETY: union members read by event type.
     unsafe {
         let kind = SDL_EventType(event.r#type);
-        let held = (shared.ordered.load(Ordering::Acquire), shared.queued.load(Ordering::Acquire));
+        let held = (
+            shared.ordered.load(Ordering::Acquire),
+            shared
+                .queued
+                .load(Ordering::Acquire)
+                .saturating_add(shared.queued_pads.load(Ordering::Acquire)),
+        );
         let touchpad = shared.touchpad.load(Ordering::Acquire);
         let which = match kind {
             SDL_EVENT_MOUSE_MOTION => event.motion.which,
@@ -387,15 +398,15 @@ unsafe fn route(shared: &Shared, event: &mut SDL_Event) -> bool {
                         shared.sent_input.fetch_add(1, Ordering::Relaxed);
                         return false;
                     }
-                    Some(Some(action)) => mark(event, acted_mark(action), Some(&shared.queued)),
-                    None => mark(event, QUEUED, Some(&shared.queued)),
+                    Some(Some(action)) => mark(event, acted_mark(action), Some(&shared.queued_pads)),
+                    None => mark(event, QUEUED_PAD, Some(&shared.queued_pads)),
                 }
             }
             // A controller's later events wait until the main loop has opened or closed it.
-            SDL_EVENT_GAMEPAD_ADDED => mark(event, QUEUED, Some(&shared.queued)),
+            SDL_EVENT_GAMEPAD_ADDED => mark(event, QUEUED_PAD, Some(&shared.queued_pads)),
             SDL_EVENT_GAMEPAD_REMOVED => {
                 lock(&shared.pad_activity).remove_pad(event.gdevice.which.0);
-                mark(event, QUEUED, Some(&shared.queued));
+                mark(event, QUEUED_PAD, Some(&shared.queued_pads));
             }
             kind if is_barrier(kind) => mark_barrier(event, &shared.ordered, &shared.queued),
             _ => mark(event, 0, None),
@@ -439,16 +450,17 @@ fn release_one(count: &AtomicU32) {
 }
 
 /// The main loop is done with `event`: a marked one no longer holds others back.
-fn release(ordered: &AtomicU32, queued: &AtomicU32, event: &SDL_Event) {
+fn release(ordered: &AtomicU32, queued: &AtomicU32, queued_pads: &AtomicU32, event: &SDL_Event) {
     // SAFETY: every event starts with the common header.
     match unsafe { event.common.reserved } {
         ORDERED => release_one(ordered),
         QUEUED => release_one(queued),
+        QUEUED_PAD => release_one(queued_pads),
         BARRIER => {
             release_one(ordered);
             release_one(queued);
         }
-        mark if action_of(mark).is_some() => release_one(queued),
+        mark if action_of(mark).is_some() => release_one(queued_pads),
         _ => {}
     }
 }
@@ -612,6 +624,27 @@ impl Drop for UpdateGuard<'_> {
 fn global_poll_barrier() -> &'static Arc<PollBarrier> {
     static BARRIER: OnceLock<Arc<PollBarrier>> = OnceLock::new();
     BARRIER.get_or_init(|| Arc::new(PollBarrier::new()))
+}
+
+fn active_queued_pads() -> &'static Mutex<Option<Weak<AtomicU32>>> {
+    static ACTIVE: OnceLock<Mutex<Option<Weak<AtomicU32>>>> = OnceLock::new();
+    ACTIVE.get_or_init(|| Mutex::new(None))
+}
+
+/// Flushes queued SDL joystick/gamepad events and resets the active [`DirectMotion`]'s
+/// `queued_pads` counter so discarded gamepad events never leak `queued` and block direct input.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn flush_gamepad_events() {
+    // SAFETY: called on the main thread while `PollBarrier` has suspended gamepad polling.
+    unsafe {
+        SDL_FlushEvents(
+            SDL_EVENT_JOYSTICK_AXIS_MOTION.0,
+            SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED.0,
+        );
+    }
+    if let Some(counter) = lock(active_queued_pads()).as_ref().and_then(Weak::upgrade) {
+        counter.store(0, Ordering::Release);
+    }
 }
 
 /// Enters an SDL gamepad/HID operation section if the gamepad subsystem is not currently
@@ -793,6 +826,7 @@ impl DirectMotion {
             remainder: Mutex::new((0.0, 0.0)),
             ordered: AtomicU32::new(0),
             queued: AtomicU32::new(0),
+            queued_pads: Arc::new(AtomicU32::new(0)),
             frozen: Arc::new(Mutex::new(Frozen::default())),
             sent_down: Mutex::new(SentDown::default()),
             sent_direct: AtomicU64::new(0),
@@ -805,6 +839,7 @@ impl DirectMotion {
         let direct_input = installed && std::env::var("NIGHTJAR_DIRECT_INPUT").map_or(true, |v| v.trim() != "0");
         let mut poller = None;
         if installed {
+            *lock(active_queued_pads()) = Some(Arc::downgrade(&shared.queued_pads));
             // The main loop's once-per-refresh pace used to merge a 4 or 8 kHz mouse's reports;
             // now the queue does, at most one packet per 0.5 ms.
             shared.input.input(|q| q.set_relative_motion_floor(FAST_MOUSE_FLOOR));
@@ -891,7 +926,7 @@ impl DirectMotion {
     /// Call once the main loop is done with `event` (every event it takes while streaming): a
     /// click, key or controller event it has sent, or the menu took, no longer holds others back.
     pub fn dispatched(&self, event: &SDL_Event) {
-        release(&self.shared.ordered, &self.shared.queued, event);
+        release(&self.shared.ordered, &self.shared.queued, &self.shared.queued_pads, event);
     }
 
     /// Lends the controllers until [`Loan::take_back`], around the main loop's present.

@@ -487,7 +487,7 @@
     <string name="game_info_length_very_long">40小时以上</string>
     <string name="game_info_credits">封面来自 SteamGridDB。游戏资料来自 IGDB.com。</string>
     <string name="title_simple_smoothness">串流流畅度</string>
-    <string name="summary_simple_smoothness">自动在流畅度与延迟之间取得平衡。最流畅优先保证画面均匀流畅，延迟略增；最低延迟会立即显示画面。</string>
+    <string name="summary_simple_smoothness">自动会在可用时使用 VRR，并在高刷新率屏幕上保持均匀节奏。平衡会以最新画面按串流帧率同步。最流畅以额外延迟优先保证画面均匀流畅；最低延迟会关闭 VRR 和画面保持以立即显示。</string>
     <string name="simple_smoothest">最流畅</string>
     <string name="simple_balanced">平衡</string>
     <string name="simple_lowest_delay">最低延迟</string>

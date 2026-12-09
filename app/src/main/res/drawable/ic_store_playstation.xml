@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Clean monochrome geometric gamepad emblem representing PlayStation. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.5,4.2v13.8l2.6,0.9V7.5c0,-0.6 0.4,-0.9 0.9,-0.7 0.6,0.2 0.9,0.7 0.9,1.4v4.4c1.9,0.9 3.4,0.1 3.4,-2.2 0,-2.3 -1,-3.5 -3.1,-4.2L9.5,4.2zM2.8,15.6c-1.1,0.5 -1.3,1.5 -0.3,2.2 1.1,0.7 2.8,0.8 4.4,0.3l1.6,-0.5v-2.1l-1.9,0.7c-0.7,0.2 -1.3,0.2 -1.5,0 -0.2,-0.2 0.1,-0.5 0.7,-0.7l2.7,-1v-2.1l-5.7,2.2zM18.9,14.5c-1.4,-0.4 -3,-0.3 -4.5,0.2l-1.3,0.4v2.1l2.7,-1c0.7,-0.2 1.3,-0.2 1.5,0 0.2,0.2 -0.1,0.5 -0.7,0.7l-3.5,1.3v2.1l5.7,-2.1c1.3,-0.5 1.8,-1.6 1.2,-2.5 -0.3,-0.6 -0.7,-0.9 -1.1,-1.2z" />
+</vector>

@@ -42,9 +42,8 @@ fn the_section_key_table_is_what_the_page_draws() {
         // Only where a saved PC offers more than stock packets; the fixture PC has no serverinfo.
         "jumbo_frames" => false,
         "frame_pacing" => !vrr,
-        // One row with Fractional V-Sync, saying why the even cadence holds nothing (VRR, macOS, X11).
+        // Separate V-Sync and Fractional V-Sync switches, always shown with status notes where unused.
         "vsync" => true,
-        // Everywhere, saying why where it holds nothing (VRR, macOS, X11).
         "fractional_vsync" => true,
         "renderer" | "display_output" | "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
         "swap_macos_modifiers" => cfg!(any(target_os = "macos", target_os = "ios")),

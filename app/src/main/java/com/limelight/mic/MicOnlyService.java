@@ -26,6 +26,7 @@ import com.limelight.LimeLog;
 import com.limelight.PcView;
 import com.limelight.R;
 import com.limelight.binding.PlatformBinding;
+import com.limelight.binding.audio.MicRoute;
 import com.limelight.binding.audio.SilentAudioRenderer;
 import com.limelight.binding.video.DiscardingDecoderRenderer;
 import com.limelight.nativeapi.HostEndpoint;
@@ -38,6 +39,7 @@ import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.preferences.PreferenceConfiguration;
 
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateException;
@@ -123,6 +125,19 @@ public class MicOnlyService extends Service {
         return intent;
     }
 
+    /**
+     * Effective classic Bluetooth SCO mic opt-in for MIC_ONLY sessions: since no game audio plays,
+     * classic Bluetooth HFP/SCO does not degrade stream audio quality, so AUTO and BLUETOOTH input
+     * modes default to allowing Bluetooth headsets (nightjar#297).
+     */
+    public static boolean effectiveAllowBluetoothMic(MicRoute.InputMode mode, boolean prefAllowBluetooth) {
+        if (prefAllowBluetooth) {
+            return true;
+        }
+        MicRoute.InputMode resolved = mode != null ? mode : MicRoute.InputMode.AUTO;
+        return resolved == MicRoute.InputMode.AUTO || resolved == MicRoute.InputMode.BLUETOOTH;
+    }
+
     /** Ends a running session, if there is one: a stream is about to start. */
     public static void stop(Context context) {
         if (!running) return;
@@ -186,6 +201,9 @@ public class MicOnlyService extends Service {
                 new ComputerDetails.AddressTuple(intent.getStringExtra(EXTRA_HOST), intent.getIntExtra(EXTRA_PORT, 0)),
                 intent.getIntExtra(EXTRA_HTTPS_PORT, 0), intent.getStringExtra(EXTRA_UNIQUE_ID), config,
                 PlatformBinding.getCryptoProvider(this), cert);
+        PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(this);
+        MicRoute.InputMode micMode = MicRoute.InputMode.fromKey(prefs.micInputDevice);
+        connection.setMicrophoneInputSelection(micMode.key, effectiveAllowBluetoothMic(micMode, prefs.micAllowBluetooth));
         acquireLocks();
         watchCalls();
         LimeLog.info("Microphone only: connecting to " + pcName);

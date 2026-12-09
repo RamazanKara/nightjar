@@ -461,6 +461,38 @@ fn vt_frame_meta_maps_sdr_and_hdr_setup_into_frame_info() {
         100,
     );
     assert_eq!(sdr10.color_trc, 1, "10-bit BT.2020 SDR keeps BT.709 transfer");
+    let sdr10_bt2020_trc = VtFrameMeta::from_buffer_or_setup(
+        2560,
+        1440,
+        VtColorInfo {
+            color_space: 9,
+            color_range: 1,
+            color_trc: 14,
+            ten_bit: Some(1),
+        },
+        &hdr_setup,
+        101,
+    );
+    assert_eq!(
+        sdr10_bt2020_trc.color_trc, 14,
+        "10-bit BT.2020 SDR preserves ITU-R BT.2020 transfer (14) instead of falling back to PQ (16)"
+    );
+    let linear_trc = VtFrameMeta::from_buffer_or_setup(
+        2560,
+        1440,
+        VtColorInfo {
+            color_space: 9,
+            color_range: 1,
+            color_trc: 8,
+            ten_bit: Some(1),
+        },
+        &hdr_setup,
+        102,
+    );
+    assert_eq!(
+        linear_trc.color_trc, 8,
+        "Linear transfer (8) is preserved instead of falling back to PQ (16)"
+    );
 
     // Trailing 0x00 padding trimmed in Annex-B, and param-set-only AU yields Ok(None).
     let param_only = [

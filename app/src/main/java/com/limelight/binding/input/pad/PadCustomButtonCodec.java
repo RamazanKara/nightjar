@@ -39,6 +39,9 @@ public final class PadCustomButtonCodec {
                     .append(z.invertY ? '1' : '0').append(',')
                     .append(PadTouchZone.normalizeCurve(z.accelerationCurve)).append(',')
                     .append(z.tapAction.name().toLowerCase(Locale.ROOT));
+            if (z.indicatorOpacity != PadTouchZone.INDICATOR_OPACITY_INHERIT) {
+                out.append(',').append(z.indicatorOpacity);
+            }
         }
         List<PadCustomButton> buttons = layout.customButtons();
         int buttonLimit = Math.min(PadCustomButton.MAX_CUSTOM_BUTTONS, buttons.size());
@@ -56,6 +59,18 @@ public final class PadCustomButtonCodec {
                     .append(b.toggle ? '1' : '0').append(',')
                     .append(b.dragAim ? '1' : '0').append(',')
                     .append(escape(b.label));
+            boolean hasIcon = b.icon != null && b.icon != PadCustomButton.Icon.NONE;
+            boolean hasHaptic = b.haptic != null && !b.haptic.isDefault();
+            boolean hasSecondary = b.secondary != null;
+            if (hasIcon || hasHaptic || hasSecondary) {
+                out.append(',').append(hasIcon ? b.icon.token() : "");
+            }
+            if (hasHaptic || hasSecondary) {
+                out.append(',').append(hasHaptic ? b.haptic.format() : "");
+            }
+            if (hasSecondary) {
+                out.append(',').append(b.secondary.formatWire());
+            }
         }
     }
 
@@ -98,6 +113,9 @@ public final class PadCustomButtonCodec {
             if (fields.length >= 14 && !fields[13].isEmpty()) {
                 z.tapAction = PadTouchZone.TapAction.valueOf(fields[13].trim().toUpperCase(Locale.ROOT));
             }
+            if (fields.length >= 15 && !fields[14].isEmpty()) {
+                z.setIndicatorOpacity(Integer.parseInt(fields[14].trim()));
+            }
             return z;
         } catch (IllegalArgumentException e) {
             return null;
@@ -121,6 +139,15 @@ public final class PadCustomButtonCodec {
             b.toggle = "1".equals(fields[9]);
             b.dragAim = "1".equals(fields[10]);
             if (fields.length >= 12) b.setLabel(unescape(fields[11]));
+            if (fields.length >= 13 && !fields[12].isEmpty()) {
+                b.setIcon(PadCustomButton.Icon.fromToken(fields[12]));
+            }
+            if (fields.length >= 14 && !fields[13].isEmpty()) {
+                b.setHaptic(PadHapticStyle.parse(fields[13]));
+            }
+            if (fields.length >= 15 && !fields[14].isEmpty()) {
+                b.secondary = PadButtonAction.parseWire(fields[14]);
+            }
             return b;
         } catch (IllegalArgumentException e) {
             return null;
@@ -135,6 +162,8 @@ public final class PadCustomButtonCodec {
                 return b.scrollDirection >= 0 ? "up" : "down";
             case GAMEPAD_BUTTON:
                 return b.gamepadInput != null ? b.gamepadInput.token : PadCustomButton.GamepadInput.LB.token;
+            case SWITCH_LAYOUT:
+                return escape(b.switchPresetId == null ? "" : b.switchPresetId) + ':' + (b.switchToggleBack ? '1' : '0');
             case KEY_CHORD: {
                 int[] vks = b.keys();
                 StringBuilder sb = new StringBuilder();
@@ -167,6 +196,15 @@ public final class PadCustomButtonCodec {
                 PadCustomButton.GamepadInput gi = PadCustomButton.GamepadInput.fromToken(spec);
                 if (gi == null) return false;
                 b.setGamepadInput(gi);
+                return true;
+            }
+            case SWITCH_LAYOUT: {
+                int colon = spec.lastIndexOf(':');
+                String rawId = colon >= 0 ? spec.substring(0, colon) : spec;
+                boolean toggleBack = colon < 0 || !"0".equals(spec.substring(colon + 1));
+                String presetId = PadNamedPresets.sanitizeId(unescape(rawId));
+                if (presetId.isEmpty()) return false;
+                b.setSwitchLayout(presetId, toggleBack);
                 return true;
             }
             case KEY_CHORD: {
@@ -255,7 +293,8 @@ public final class PadCustomButtonCodec {
             jsonInt(sb, "sensitivity", z.sensitivityPercent).append(',');
             jsonBool(sb, "invert_y", z.invertY).append(',');
             jsonField(sb, "acceleration_curve", PadTouchZone.normalizeCurve(z.accelerationCurve)).append(',');
-            jsonField(sb, "tap_action", z.tapAction.name().toLowerCase(Locale.ROOT)).append('}');
+            jsonField(sb, "tap_action", z.tapAction.name().toLowerCase(Locale.ROOT)).append(',');
+            jsonInt(sb, "indicator_opacity", z.indicatorOpacity).append('}');
         }
         sb.append("],\"custom_buttons\":[");
         List<PadCustomButton> buttons = layout.customButtons();
@@ -283,7 +322,16 @@ public final class PadCustomButtonCodec {
             jsonFloat(sb, "height_scale", b.heightScale).append(',');
             jsonInt(sb, "opacity", b.opacity).append(',');
             jsonBool(sb, "toggle", b.toggle).append(',');
-            jsonBool(sb, "drag_aim", b.dragAim).append('}');
+            jsonBool(sb, "drag_aim", b.dragAim).append(',');
+            jsonField(sb, "icon", (b.icon != null ? b.icon : PadCustomButton.Icon.NONE).token()).append(',');
+            jsonField(sb, "haptic", b.haptic != null ? b.haptic.format() : "").append(',');
+            jsonField(sb, "switch_preset_id", b.switchPresetId != null ? b.switchPresetId : "").append(',');
+            jsonBool(sb, "switch_toggle_back", b.switchToggleBack);
+            if (b.secondary != null) {
+                sb.append(',');
+                jsonField(sb, "secondary", b.secondary.formatWire());
+            }
+            sb.append('}');
         }
         sb.append("]}");
         return sb.toString();
@@ -349,6 +397,7 @@ public final class PadCustomButtonCodec {
             z.setAccelerationCurve(map.str("acceleration_curve", "linear").toLowerCase(Locale.ROOT));
             z.tapAction = PadTouchZone.TapAction.valueOf(
                     map.str("tap_action", "none").toUpperCase(Locale.ROOT));
+            z.setIndicatorOpacity(map.num("indicator_opacity", PadTouchZone.INDICATOR_OPACITY_INHERIT));
             return z;
         } catch (IllegalArgumentException e) {
             return null;
@@ -373,6 +422,10 @@ public final class PadCustomButtonCodec {
             } else if (kind == PadCustomButton.BindingKind.GAMEPAD_BUTTON) {
                 PadCustomButton.GamepadInput gi = PadCustomButton.GamepadInput.fromToken(map.str("gamepad_button", "lb"));
                 b.setGamepadInput(gi != null ? gi : PadCustomButton.GamepadInput.LB);
+            } else if (kind == PadCustomButton.BindingKind.SWITCH_LAYOUT) {
+                String presetId = PadNamedPresets.sanitizeId(map.str("switch_preset_id", ""));
+                if (presetId.isEmpty()) return null;
+                b.setSwitchLayout(presetId, map.bool("switch_toggle_back", true));
             } else if (kind == PadCustomButton.BindingKind.KEY_CHORD) {
                 b.setChord(vks);
             } else {
@@ -383,6 +436,12 @@ public final class PadCustomButtonCodec {
             b.setOpacity(map.num("opacity", PadCustomButton.DEFAULT_OPACITY));
             b.toggle = map.bool("toggle", false);
             b.dragAim = map.bool("drag_aim", false);
+            b.setIcon(PadCustomButton.Icon.fromToken(map.str("icon", "none")));
+            b.setHaptic(PadHapticStyle.parse(map.str("haptic", "")));
+            String secondaryWire = map.str("secondary", "");
+            if (!secondaryWire.isEmpty()) {
+                b.secondary = PadButtonAction.parseWire(secondaryWire);
+            }
             return b;
         } catch (IllegalArgumentException e) {
             return null;

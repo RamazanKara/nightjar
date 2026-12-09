@@ -27,51 +27,6 @@ impl Launcher {
         let mut out = Vec::new();
         glass::surface(&mut out, &ctx, rect, r, glass::Material::Chrome);
         extend(ui, out);
-        if self.search_open && self.screen == Screen::AllGames {
-            let icon = Rect::from_min_size(
-                pos2(rect.left() + 16.0, rect.center().y - ICON / 2.0),
-                Vec2::splat(ICON),
-            );
-            icons::paint(ui.painter(), Icon::Search, icon, *ON_SURFACE);
-            // The whole height, centred: its words on the line the icon and the closed field's sit on.
-            let field = Rect::from_min_max(
-                pos2(icon.right() + 9.0, rect.top()),
-                pos2(rect.right() - 16.0, rect.bottom()),
-            );
-            // Down leaves the field for the results: a D-pad has no other way out.
-            let field_id = Id::unique(SEARCH_ID);
-            if ctx.memory(|m| m.has_focus(field_id))
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
-            {
-                self.focus_screen = true;
-            }
-            let edit = egui::TextEdit::singleline(&mut self.library_query)
-                .id(field_id)
-                .frame(Frame::NONE)
-                .hint_text(hint(tr("Search"), regular(TAB_FONT)))
-                .font(regular(TAB_FONT))
-                .text_color(*ON_SURFACE)
-                .margin(egui::Margin::ZERO)
-                .align(egui::Align2::LEFT_CENTER)
-                .min_size(field.size())
-                .desired_width(field.width());
-            let response = ui.put(field, edit);
-            if std::mem::take(&mut self.search_focus) {
-                response.request_focus();
-            }
-            if response.has_focus() {
-                paint_focus_ring(ui.painter(), rect, r as u8);
-            }
-            // Enter leaves the words in place and walks on to the results.
-            if response.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter)) {
-                if self.library_query.is_empty() {
-                    self.close_search();
-                } else {
-                    self.focus_screen = true;
-                }
-            }
-            return;
-        }
         let response = ui.interact(rect, Id::unique("top-search-button"), sense);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Search")));
         self.focus_chrome(&response, "top-search");
@@ -379,17 +334,21 @@ pub(in crate::ui) fn control_capsule(
     extend(ui, out);
     hover_lift(ui, shown, r, feel);
     let ink = if enabled { *ON_SURFACE } else { *OUTLINE };
+    let font = semibold(t::TYPE_BODY_SIZE);
+    let max_text = (shown.width() - 32.0 - 19.0 - 8.0).max(24.0);
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_text);
+    let galley = ui.painter().layout_job(job);
+    let content_w = 19.0 + 8.0 + galley.size().x;
+    let start_x = shown.center().x - content_w / 2.0;
     let glyph = Rect::from_min_size(
-        pos2(shown.left() + 20.0, shown.center().y - 9.5),
+        pos2(start_x, shown.center().y - 9.5),
         Vec2::splat(19.0),
     );
     icons::paint(ui.painter(), icon, glyph, ink);
-    paint_text(
-        ui,
-        glyph.right() + 8.0,
-        shown.center().y,
-        label,
-        semibold(t::TYPE_BODY_SIZE),
+    ui.painter().galley(
+        pos2(glyph.right() + 8.0, shown.center().y - galley.size().y / 2.0),
+        galley,
         ink,
     );
     if feel.focused {
@@ -435,17 +394,21 @@ pub(in crate::ui) fn danger_capsule(
         hover_lift(ui, shown, r, feel);
     }
     let ink = if enabled { *ERROR } else { *OUTLINE };
+    let font = semibold(t::TYPE_BODY_SIZE);
+    let max_text = (shown.width() - 32.0 - 19.0 - 8.0).max(24.0);
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_text);
+    let galley = ui.painter().layout_job(job);
+    let content_w = 19.0 + 8.0 + galley.size().x;
+    let start_x = shown.center().x - content_w / 2.0;
     let glyph = Rect::from_min_size(
-        pos2(shown.left() + 20.0, shown.center().y - 9.5),
+        pos2(start_x, shown.center().y - 9.5),
         Vec2::splat(19.0),
     );
     icons::paint(ui.painter(), icon, glyph, ink);
-    paint_text(
-        ui,
-        glyph.right() + 8.0,
-        shown.center().y,
-        label,
-        semibold(t::TYPE_BODY_SIZE),
+    ui.painter().galley(
+        pos2(glyph.right() + 8.0, shown.center().y - galley.size().y / 2.0),
+        galley,
         ink,
     );
     if feel.focused {

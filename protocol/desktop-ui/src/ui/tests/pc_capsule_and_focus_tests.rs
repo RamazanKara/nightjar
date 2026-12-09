@@ -82,9 +82,11 @@ fn a_game_hides_from_home_and_shows_again_from_all_games() {
     assert!(!shows(&f, "Beta") && shows(&f, "Alpha"), "{:?}", f.drawn);
 
     f.l.go(Screen::AllGames);
+    f.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
     f.settle();
-    assert!(shows(&f, "Hidden 1") || shows(&f, "Hidden"), "{:?}", f.drawn);
+    assert!(shows(&f, "Hidden"), "{:?}", f.drawn);
     assert!(!shows(&f, "Beta"), "only under Hidden: {:?}", f.drawn);
+    f.l.library_popover = None;
     f.l.library_filter = crate::console::LibraryFilter::Hidden;
     f.settle();
     assert!(shows(&f, "Beta") && !shows(&f, "Alpha"), "{:?}", f.drawn);
@@ -199,18 +201,30 @@ fn screen_readers_hear_the_all_tiles_store_the_current_destination_and_where_bac
     assert_eq!(node(&f, "PCs").and_then(|n| n.toggled()), Some(Toggled::True), "the PCs pill, marked");
 }
 
-/// All games: chips for everything, what is installed, each store and the apps of no store; a chip
-/// shows only its games, and a not-installed game says so on its cover.
+/// All games: clean floating `All platforms` inverted popover offers everything, Installed, each
+/// store, and Other apps; choosing an option filters the grid and marks uninstalled covers.
 #[test]
 fn all_games_filters_by_store_and_by_what_is_installed() {
     let mut f = store_mix();
     f.l.open(Screen::AllGames);
     f.settle();
-    let chip = |f: &Frames, name: &str| f.placed.iter().find(|(t, r, _)| t == name && r.center().y < 200.0).map(|p| p.1);
-    for name in ["All", "Installed", "Steam", "Epic Games", "Battle.net", "Xbox", "Other apps"] {
-        assert!(chip(&f, name).is_some(), "a {name} chip: {:?}", f.drawn);
-    }
     assert!(shows(&f, "Alan Wake 2") && shows(&f, "Not installed"), "All shows what is not installed, marked: {:?}", f.drawn);
+    let open_popover = |f: &mut Frames| {
+        let trigger = f
+            .ctx
+            .read_response(Id::unique("all-games-platform-popover"))
+            .expect("All platforms trigger")
+            .rect;
+        f.click_at(trigger.center(), egui::PointerButton::Primary);
+        f.settle();
+    };
+    open_popover(&mut f);
+    for name in ["All platforms", "Installed", "Steam", "Epic Games", "Battle.net", "Xbox", "Other apps"] {
+        assert!(shows(&f, name), "popover lists {name}: {:?}", f.drawn);
+    }
+    // Dismiss before cycling choices via click.
+    f.press(Key::Escape);
+    f.settle();
     for (name, shown, hidden) in [
         ("Xbox", "Halo Infinite", "Fortnite"),
         ("Battle.net", "Diablo IV", "Steam 00"),
@@ -218,14 +232,20 @@ fn all_games_filters_by_store_and_by_what_is_installed() {
         ("Other apps", "Desktop", "Diablo IV"),
         ("Installed", "Fortnite", "Alan Wake 2"),
     ] {
-        let at = chip(&f, name).unwrap();
+        open_popover(&mut f);
+        let at = f
+            .placed
+            .iter()
+            .rev()
+            .find(|(t, ..)| t == name)
+            .map(|p| p.1)
+            .unwrap_or_else(|| panic!("{name} option in popover: {:?}", f.drawn));
         f.click_at(at.center(), egui::PointerButton::Primary);
+        f.settle();
         assert!(shows(&f, shown) && !shows(&f, hidden), "{name}: shows {shown}, not {hidden}: {:?}", f.drawn);
     }
-    // The chosen chip is the filled one.
-    let installed = chip(&f, "Installed").unwrap();
-    assert!(meshes_holding(&f.shapes, shade::TINT_SELECTED_FILL.get()).iter().any(|r| r.contains_rect(installed)), "the chosen chip is marked");
     assert_eq!(f.l.library_filter, console::LibraryFilter::Installed);
+    assert!(shows(&f, "Installed"), "active trigger reflects selected filter: {:?}", f.drawn);
 }
 
 /// Screenshot review: the focused first cover rises into the top of the scroll, and its ring was
@@ -259,15 +279,17 @@ fn a_risen_covers_ring_is_not_cut_at_the_top_of_the_grid() {
     }
 }
 
-/// With nothing installed the Installed chip is omitted and Not installed is offered, an active
-/// filter with zero matches says so, and an empty library has no chips at all.
+/// With nothing installed the Installed option is omitted and Not installed is offered in the
+/// platform popover, an active filter with zero matches says so, and an empty library has no chips.
 #[test]
 fn an_empty_filter_and_an_empty_library_say_so() {
     let mut f = home_with_stores(&[("Halo Infinite", "microsoft", false), ("Diablo IV", "battlenet", false)]);
     f.l.open(Screen::AllGames);
+    f.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
     f.settle();
-    assert!(!f.placed.iter().any(|(t, r, _)| t == "Installed" && r.center().y < 200.0), "{:?}", f.drawn);
-    assert!(f.placed.iter().any(|(t, r, _)| t == "Not installed" && r.center().y < 200.0), "{:?}", f.drawn);
+    assert!(!shows(&f, "Installed"), "{:?}", f.drawn);
+    assert!(shows(&f, "Not installed"), "{:?}", f.drawn);
+    f.l.library_popover = None;
     f.l.library_filter = console::LibraryFilter::NotInstalled;
     f.l.library_query = "nomatch".into();
     f.settle();
@@ -492,8 +514,8 @@ fn all_games_shows_the_library_loading_as_home_does() {
     assert!(!shows(&f, "No games to show yet. They appear here once a PC that shares its game library is online."), "{:?}", f.drawn);
 }
 
-/// The chips come before the games for Tab and the arrow keys, and the first game has focus on
-/// arrival, so A starts browsing straight away.
+/// The first game takes focus on arrival on All games, and ArrowUp moves cleanly to the header bar
+/// controls above the grid.
 #[test]
 fn all_games_focuses_the_first_game_and_reaches_the_chips_above_it() {
     let mut f = store_mix();
@@ -501,40 +523,68 @@ fn all_games_focuses_the_first_game_and_reaches_the_chips_above_it() {
     f.settle();
     let focused = |f: &Frames| f.ctx.memory(|m| m.focused()).and_then(|id| f.ctx.read_response(id)).map(|r| r.rect).expect("focus");
     let first = focused(&f);
-    assert!(first.top() > 120.0, "a game has focus, not a chip: {first:?}");
+    assert!(first.top() > 120.0, "a game has focus, not a header control: {first:?}");
     f.press(Key::ArrowUp);
-    let chip = focused(&f);
-    assert!(chip.bottom() < first.top() && chip.height() < 40.0, "Up reaches the chips: {chip:?}");
+    let above = focused(&f);
+    assert!(above.bottom() < first.top(), "Up reaches the header controls above the grid: {above:?} vs {first:?}");
 }
 
-/// A chip keeps the focus when the Installed chip before it comes or goes, and a store Nightjar
-/// does not know is named with a capital, not by its bare key.
+/// An unknown store key is capitalized cleanly in the platform popover, and Installed appears or
+/// disappears dynamically as game installation state changes.
 #[test]
 fn a_filter_chip_keeps_the_focus_when_the_installed_chip_comes_or_goes() {
     let mut f = home_with_stores(&[("Portal", "steam", true), ("Celeste", "steam", false), ("Fortnite", "epic", true), ("Lone", "itchio", true)]);
     f.l.open(Screen::AllGames);
+    f.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
     f.settle();
     assert!(shows(&f, "Itchio") && !shows(&f, "itchio"), "{:?}", f.drawn);
-    let chip = |f: &Frames, name: &str| f.placed.iter().find(|(t, r, _)| t == name && r.center().y < 200.0).map(|p| p.1).expect(name);
-    let focused = |f: &Frames| f.ctx.memory(|m| m.focused()).and_then(|id| f.ctx.read_response(id)).map(|r| r.rect).expect("focus");
-    // Up from the first game reaches the chips; Right walks them to Epic Games.
-    f.press(Key::ArrowUp);
-    for _ in 0..8 {
-        if focused(&f).contains_rect(chip(&f, "Epic Games")) {
-            break;
-        }
-        f.press(Key::ArrowRight);
-    }
-    assert!(focused(&f).contains_rect(chip(&f, "Epic Games")), "the Epic Games chip has focus");
-    // Celeste gets installed: the Installed chip goes, the chips after it move left.
+    assert!(shows(&f, "Installed"), "{:?}", f.drawn);
+    // Celeste gets installed: the Installed option leaves the popover.
     Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap()).games[1].installed = Some(true);
     f.settle();
-    assert!(!f.placed.iter().any(|(t, r, _)| t == "Installed" && r.center().y < 200.0), "{:?}", f.drawn);
-    assert!(focused(&f).contains_rect(chip(&f, "Epic Games")), "the focus stayed on Epic Games");
-    // And it comes back.
+    assert!(!shows(&f, "Installed"), "{:?}", f.drawn);
+    // And it comes back when uninstalled again.
     Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap()).games[1].installed = Some(false);
     f.settle();
-    assert!(focused(&f).contains_rect(chip(&f, "Epic Games")), "the focus stayed on Epic Games");
+    assert!(shows(&f, "Installed"), "{:?}", f.drawn);
+}
+
+/// Regression for Review Bug #4: an open popover traps Left/Right/Tab focus inside itself and
+/// absorbs outside pointer clicks so clicking over a game card underneath ONLY dismisses the
+/// popover and never opens the game.
+#[test]
+fn popover_traps_focus_and_absorbs_outside_click_over_game_card() {
+    let mut f = store_mix();
+    f.l.open(Screen::AllGames);
+    f.settle();
+    // Locate a cover well clear of the top-right popover (bottom-left of the grid).
+    let card_rect = f
+        .placed
+        .iter()
+        .find(|(t, r, _)| t == "Desktop" && r.top() > 140.0)
+        .map(|p| p.1)
+        .expect("Desktop cover on All games");
+    // Open the platform popover.
+    let trigger = f
+        .ctx
+        .read_response(Id::unique("all-games-platform-popover"))
+        .expect("All platforms trigger")
+        .rect;
+    f.click_at(trigger.center(), egui::PointerButton::Primary);
+    f.settle();
+    assert_eq!(f.l.library_popover, Some(crate::ui::LibraryPopover::Platform));
+    // Left, Right, and Tab must NOT dismiss or escape focus to background covers.
+    for key in [Key::ArrowLeft, Key::ArrowRight, Key::Tab] {
+        f.press(key);
+        f.settle();
+        assert_eq!(f.l.library_popover, Some(crate::ui::LibraryPopover::Platform), "{key:?} kept popover open");
+        assert_eq!(f.l.screen, Screen::AllGames, "{key:?} stayed on All games");
+    }
+    // Clicking directly on a game card underneath absorbs the click and only dismisses the popover.
+    f.click_at(card_rect.center(), egui::PointerButton::Primary);
+    f.settle();
+    assert_eq!(f.l.library_popover, None, "outside click dismissed the popover");
+    assert_eq!(f.l.screen, Screen::AllGames, "outside click must NOT click through to open the game card underneath");
 }
 
 /// A cover's menu opens with F2 (X) beside it, with a right-click at the pointer, and from its ⋮

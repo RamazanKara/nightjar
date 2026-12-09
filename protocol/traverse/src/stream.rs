@@ -367,6 +367,10 @@ impl Reliable {
             }
             ACK if segment.len() >= 15 => {
                 let cum = u32::from_be_bytes(segment[1..5].try_into().unwrap());
+                // Drop reordered stale ACKs before mutating `peer_window` or `last_cum`.
+                if seq_before(cum, self.last_cum) {
+                    return;
+                }
                 let sack = u64::from_be_bytes(segment[5..13].try_into().unwrap());
                 let was_closed = self.peer_window == 0;
                 self.peer_window = u16::from_be_bytes([segment[13], segment[14]]) as u32;

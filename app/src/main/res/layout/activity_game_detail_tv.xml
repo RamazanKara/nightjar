@@ -1,23 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A game's page on TV: Home's backdrop of the game carries over behind it (BackdropView.adopt), the 2:3 poster on the
-     left, and on the right its chips, title and host, the moon Play (focused on entry) with Favourite and Quit game as glass capsules, Home's buttons, and the
-     stream settings it will use on a panel. The ids are the phone layout's, so GameDetailActivity fills both. -->
+<!-- TV Game Detail: 48dp overscan-safe, sharp full-bleed wide hero art, bold Figtree-700 Display title,
+     Ruby Play CTA + glass secondary pills, modular More details cards, and obsidian Studio panel. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/detail_root"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:clipChildren="false" android:clipToPadding="false">
+
     <com.limelight.ui.BackdropView android:id="@+id/detail_backdrop"
         android:layout_width="match_parent" android:layout_height="match_parent"
         android:importantForAccessibility="no" />
+
+    <com.limelight.ui.HeroStageView android:id="@+id/detail_hero_stage"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
         android:clipChildren="false" android:clipToPadding="false"
         android:paddingStart="@dimen/shell_overscan_horizontal" android:paddingEnd="@dimen/shell_overscan_horizontal"
         android:paddingTop="@dimen/shell_overscan_vertical" android:paddingBottom="@dimen/shell_overscan_vertical">
-        <!-- Full page on TV with no nav bar (design/README.md); Back/B returns to Home. -->
         <include android:id="@+id/detail_toolbar" layout="@layout/view_top_app_bar" android:visibility="gone" />
         <ProgressBar android:id="@+id/detail_loading" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" />
-        <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        <ScrollView android:id="@+id/detail_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:clipToPadding="false" android:clipChildren="false" android:fillViewport="true"
             android:scrollbars="none">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -26,6 +31,7 @@
                 android:paddingTop="@dimen/space_xl" android:paddingBottom="@dimen/space_l">
                 <com.google.android.material.card.MaterialCardView android:id="@+id/detail_poster" style="@style/LibraryPoster"
                     android:layout_width="@dimen/detail_cover_width" android:layout_height="@dimen/detail_cover_height"
+                    app:cardCornerRadius="14dp" app:strokeWidth="1dp" app:strokeColor="@color/nj_cover_rim_top"
                     app:cardPreventCornerOverlap="false" app:cardBackgroundColor="@android:color/transparent"
                     android:clipToOutline="true">
                     <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent"
@@ -33,14 +39,13 @@
                         <com.limelight.ui.PosterImageView android:id="@+id/detail_cover" android:layout_width="match_parent"
                             android:layout_height="match_parent" android:scaleType="centerCrop"
                             android:importantForAccessibility="no" />
-                        <com.limelight.ui.NoArtTile android:id="@+id/detail_cover_text" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+                        <com.limelight.ui.NoArtTile android:id="@+id/detail_cover_text" android:layout_width="match_parent"
+                            android:layout_height="match_parent" android:importantForAccessibility="no" />
                     </FrameLayout>
                 </com.google.android.material.card.MaterialCardView>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                     android:layout_marginStart="40dp" android:orientation="vertical"
                     android:clipChildren="false" android:clipToPadding="false">
-                    <!-- Running or suspended (with its dot), the store (its glyph and name), installed or not, HDR. A screen reader hears the line as one stop,
-                         from the content description GameDetailActivity joins from the shown chips. -->
                     <LinearLayout android:id="@+id/detail_chips" android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:orientation="horizontal" android:visibility="gone" android:importantForAccessibility="yes">
                         <TextView android:id="@+id/detail_status" style="@style/Widget.Nightjar.TvChip"
@@ -55,6 +60,7 @@
                     <TextView android:id="@+id/detail_title" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_m"
                         android:textAppearance="@style/TextAppearance.Nightjar.Display" android:textColor="?attr/colorOnSurface"
+                        android:shadowColor="#80000000" android:shadowRadius="12" android:shadowDy="2"
                         android:maxLines="2" android:ellipsize="end" android:accessibilityHeading="true" />
                     <TextView android:id="@+id/detail_host" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_xs"
@@ -66,7 +72,6 @@
                         android:layout_marginTop="@dimen/space_m"
                         android:textAppearance="@style/TextAppearance.Nightjar.Supporting" android:textColor="?attr/colorOnSurfaceVariant"
                         android:accessibilityLiveRegion="polite" android:visibility="gone" />
-                    <!-- Close game drops to its own line when the row is full, as a pill like the others. -->
                     <com.limelight.ui.WrapRow android:id="@+id/detail_actions"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_xl"
@@ -76,7 +81,6 @@
                             android:minWidth="160dp" android:minHeight="56dp"
                             android:text="@string/library_play"
                             android:nextFocusRight="@+id/detail_favourite" />
-                        <!-- No nextFocusRight to detail_end: it is gone unless the game runs, and Android 7.1 and older stop on a gone target. -->
                         <com.limelight.ui.GlassButton android:id="@+id/detail_favourite" style="@style/Widget.Nightjar.Glass.Control"
                             android:layout_width="wrap_content" android:layout_height="wrap_content"
                             android:layout_marginStart="@dimen/space_m" android:minHeight="56dp"
@@ -88,9 +92,12 @@
                             android:text="@string/applist_menu_quit" app:icon="@drawable/ic_glass_power" android:visibility="gone"
                             android:nextFocusLeft="@id/detail_favourite" />
                     </com.limelight.ui.WrapRow>
+
+                    <include layout="@layout/view_detail_more_cards" />
+
                     <LinearLayout android:id="@+id/detail_studio_card" android:layout_width="match_parent"
-                        android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xl"
-                        android:orientation="vertical" android:background="@drawable/tv_panel"
+                        android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs"
+                        android:orientation="vertical" android:background="@drawable/bg_detail_card"
                         android:clipToOutline="true">
                         <LinearLayout android:id="@+id/detail_profile" android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:clickable="true" android:focusable="true" android:foreground="@drawable/focus_ring_row"

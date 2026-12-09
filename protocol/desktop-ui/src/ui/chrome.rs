@@ -29,7 +29,6 @@ const SEARCH_FOLDS_BELOW: f32 = 1120.0;
 const WORDMARK_GOES_BELOW: f32 = 900.0;
 const PC_NAME_MAX: f32 = 170.0;
 const TAB_FONT: f32 = 15.0;
-pub(super) const SEARCH_ID: &str = "top-search";
 
 const NAV_PAD: f32 = 4.0;
 const NAV_ICON: f32 = 22.0;
@@ -222,7 +221,7 @@ impl Launcher {
                 let brand = ui.painter().add(Shape::Noop);
                 x += 30.0 + 10.0;
                 if screen.width() >= WORDMARK_GOES_BELOW {
-                    x += measure(ui, "Nightjar", semibold(19.0)) + 6.0;
+                    x += measure(ui, "Nightjar", bold(19.0)) + 6.0;
                 }
                 x += CAPSULE_GAP;
                 if !blocked
@@ -251,26 +250,30 @@ impl Launcher {
                     self.add_pc_capsule(ui, add, sense);
                     return brand;
                 }
-                // The right end: the PC capsule, then the search field left of it.
+                // The right end: the PC capsule, then the search pill left of it (hidden while
+                // the full-screen Search stage is open so there is never a duplicate search box).
+                let hide_top_search = self.search_open && self.screen == Screen::AllGames;
                 let pc_w = self.pc_capsule_width(ui, view);
-                let nav_ends_by = bar.right() - pc_w - BAR_H - 2.0 * CAPSULE_GAP;
+                let nav_ends_by = if hide_top_search {
+                    bar.right() - pc_w - CAPSULE_GAP
+                } else {
+                    bar.right() - pc_w - BAR_H - 2.0 * CAPSULE_GAP
+                };
                 if !use_bottom_tabs {
                     x = self.nav_capsule(ui, x, nav_ends_by, bar, sense, commands);
                 }
                 let pc =
                     Rect::from_min_max(pos2(bar.right() - pc_w, bar.top()), bar.right_bottom());
-                let folds = screen.width() < SEARCH_FOLDS_BELOW;
-                let room = (pc.left() - CAPSULE_GAP - x - CAPSULE_GAP).max(BAR_H);
-                let search_w = if folds && !self.search_open {
-                    BAR_H
-                } else {
-                    SEARCH_W.min(room)
-                };
-                let search = Rect::from_min_size(
-                    pos2(pc.left() - CAPSULE_GAP - search_w, bar.top()),
-                    vec2(search_w, BAR_H),
-                );
-                self.search_capsule(ui, search, folds, sense);
+                if !hide_top_search {
+                    let folds = screen.width() < SEARCH_FOLDS_BELOW;
+                    let room = (pc.left() - CAPSULE_GAP - x - CAPSULE_GAP).max(BAR_H);
+                    let search_w = if folds { BAR_H } else { SEARCH_W.min(room) };
+                    let search = Rect::from_min_size(
+                        pos2(pc.left() - CAPSULE_GAP - search_w, bar.top()),
+                        vec2(search_w, BAR_H),
+                    );
+                    self.search_capsule(ui, search, folds, sense);
+                }
                 self.pc_capsule(ui, pc, view, sense);
                 brand
             })
@@ -298,7 +301,7 @@ impl Launcher {
         if screen.width() >= WORDMARK_GOES_BELOW {
             let ink = PAPER.gamma_multiply(alpha);
             let word =
-                ctx.fonts_mut(|f| f.layout_no_wrap("Nightjar".to_owned(), semibold(19.0), ink));
+                ctx.fonts_mut(|f| f.layout_no_wrap("Nightjar".to_owned(), bold(19.0), ink));
             let at = pos2(mark.right() + 10.0, mark.center().y - word.size().y / 2.0);
             shapes.push(Shape::galley(at, word, ink));
         }
@@ -313,9 +316,12 @@ impl Launcher {
         let ctx = page.ctx().clone();
         let safe = safe_area::safe_area(&ctx);
         self.back_slot = Some(slot.top());
+        let pad_pill = matches!(self.screen, Screen::Game { .. })
+            && matches!(self.input_source, crate::input_source::InputSource::Pad(_));
+        let pill_w = if pad_pill { BACK_SIZE + 30.0 } else { BACK_SIZE };
         let rect = Rect::from_min_size(
             pos2(slot.left(), back_top_with_safe(ctx.content_rect(), safe, slot.top())),
-            Vec2::splat(BACK_SIZE),
+            vec2(pill_w, BACK_SIZE),
         );
         let mut ui = Ui::new(
             ctx.clone(),
@@ -338,12 +344,28 @@ impl Launcher {
         glass::surface(&mut out, &ctx, rect, r, glass::Material::Chrome);
         extend(&ui, out);
         hover_lift(&ui, rect, r, feel);
-        icons::paint(
-            ui.painter(),
-            Icon::Back,
-            Rect::from_center_size(rect.center(), Vec2::splat(21.0)),
-            *ON_SURFACE,
-        );
+        if pad_pill {
+            let icon_c = pos2(rect.left() + 20.0, rect.center().y);
+            icons::paint(
+                ui.painter(),
+                Icon::Back,
+                Rect::from_center_size(icon_c, Vec2::splat(19.0)),
+                *ON_SURFACE,
+            );
+            let badge_r = Rect::from_center_size(pos2(rect.right() - 21.0, rect.center().y), vec2(26.0, 24.0));
+            ui.scope_builder(UiBuilder::new().max_rect(badge_r), |ui| {
+                ui.centered_and_justified(|ui| {
+                    crate::glyphs::show(ui, &self.input_source.back(self.settings.swap_face_buttons));
+                });
+            });
+        } else {
+            icons::paint(
+                ui.painter(),
+                Icon::Back,
+                Rect::from_center_size(rect.center(), Vec2::splat(21.0)),
+                *ON_SURFACE,
+            );
+        }
         focus_ring(&ui, rect, &response, r as u8);
         response.on_hover_text(said)
     }
@@ -422,8 +444,25 @@ impl Launcher {
                 glass::rim(&mut out, &ctx, pill, r, 1.5, &|_| crate::theme::obsidian_ruby::HC_RIM);
             } else {
                 glass::solid(&mut out, &ctx, pill, r, shade::TINT_SELECTED_FILL.get());
-                let hairline = shade::TINT_SELECTED_RIM_TOP.get();
-                glass::rim(&mut out, &ctx, pill, r, 1.0, &|_| hairline);
+                let sheen = glass::gradient(
+                    pill,
+                    180.0,
+                    &[
+                        (0.0, Color32::from_rgba_premultiplied(20, 20, 20, 20)),
+                        (0.55, Color32::TRANSPARENT),
+                        (1.0, Color32::TRANSPARENT),
+                    ],
+                );
+                glass::shaded(&mut out, &ctx, pill, r, &[0.55], &sheen);
+                let rim_grad = glass::gradient(
+                    pill,
+                    180.0,
+                    &[
+                        (0.0, Color32::from_rgba_unmultiplied(255, 117, 150, 96)),
+                        (1.0, shade::TINT_SELECTED_RIM_TOP.get()),
+                    ],
+                );
+                glass::rim(&mut out, &ctx, pill, r, 1.0, &rim_grad);
             }
             extend(ui, out);
         }
@@ -594,7 +633,7 @@ impl Launcher {
     }
 
     /// Enter on an empty field: as Escape, without leaving the page's filter or focus behind.
-    fn close_search(&mut self) {
+    pub(super) fn close_search(&mut self) {
         // The page stays, so it is no longer one a later Escape leaves.
         self.search_pushed = false;
         self.search_open = false;

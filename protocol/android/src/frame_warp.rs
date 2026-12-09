@@ -249,7 +249,13 @@ pub fn pack_input_state(seq: u32, stick_deflected: bool) -> i64 {
 
 pub fn encode_warp(warp: &Warp) -> (i32, [f32; WARP_FLOATS]) {
     if !warp.active {
-        return (WARP_INACTIVE, WARP_STILL);
+        // When the model is locked (or fading) but the instantaneous shift is 0 px (camera at rest),
+        // return WARP_NO_MASK + identity WARP_STILL so Android renderers keep FrameWarpDrawn armed
+        // for inter-frame 120 Hz reprojection on the start of the next turn without extra shader work.
+        return (
+            if warp.armed { WARP_NO_MASK } else { WARP_INACTIVE },
+            WARP_STILL,
+        );
     }
     let code = warp.mask_generation.map_or(WARP_NO_MASK, i32::from);
     let [kx, ky, nx, ny] = warp.lens;

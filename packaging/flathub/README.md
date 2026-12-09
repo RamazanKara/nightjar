@@ -2,6 +2,36 @@
 
 Nightjar already publishes a self-hosted Flatpak OSTree repository on GitHub Pages (`https://ramazankara.github.io/nightjar/flatpak/repo/`) for automatic updates in Steam Deck Discover and `flatpak update`. Submitting to [Flathub](https://flathub.org) is a separate step because Flathub requires open-source (GPL-3.0) apps to be built **offline from source** on Flathub's own build servers rather than repackaging prebuilt GitHub release tarballs.
 
+## Signing the self-hosted Flatpak OSTree repository (GitHub Actions secrets)
+
+SteamOS Discover rejects unsigned `.flatpakref` remotes. To let `.github/workflows/release.yml` sign both the GitHub Pages OSTree repository and `nightjar.flatpakref`/`.flatpakrepo`, configure two repository secrets on `RamazanKara/nightjar`:
+
+- `FLATPAK_GPG_KEY_ID`: full key fingerprint (40 hex characters) of the dedicated signing key.
+- `FLATPAK_GPG_KEY_B64`: single-line Base64 encoding of the exported private key (`gpg --export-secret-keys`).
+
+Generate and upload a dedicated passwordless signing key in an isolated temporary keyring (leaving your personal GPG keyring untouched):
+
+```sh
+export GNUPGHOME="$(mktemp -d)"
+chmod 700 "$GNUPGHOME"
+
+gpg --batch --passphrase '' --quick-generate-key \
+  "Nightjar Flatpak Release Signing <flatpak@nightjar.invalid>" rsa4096 sign never
+
+KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
+echo "FLATPAK_GPG_KEY_ID=$KEY_ID"
+
+# Upload both secrets directly with GitHub CLI (or copy-paste into Settings -> Secrets -> Actions):
+gh secret set FLATPAK_GPG_KEY_ID -R RamazanKara/nightjar --body "$KEY_ID"
+gpg --export-secret-keys "$KEY_ID" | base64 | tr -d '\n' \
+  | gh secret set FLATPAK_GPG_KEY_B64 -R RamazanKara/nightjar
+
+# Optional: back up the exported key offline before removing the temporary keyring.
+rm -rf "$GNUPGHOME"
+```
+
+When either secret is unset, `.github/workflows/release.yml` emits a `::warning::` annotation and a step-summary notice so unsigned releases never slip through silently.
+
 ## What is already ready
 
 - **App ID & reverse-DNS ownership:** `io.github.ramazankara.nightjar` (matches `https://github.com/RamazanKara/nightjar`; verify domain ownership in Flathub's submission flow via the GitHub repo).

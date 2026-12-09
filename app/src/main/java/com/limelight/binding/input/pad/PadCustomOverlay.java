@@ -45,6 +45,7 @@ final class PadCustomOverlay {
     private final float[] box = new float[4];
 
     private ModernController.PointerSink pointerSink;
+    private PadCustomButtonView.LayoutSwitchListener layoutSwitchListener;
     private boolean hapticsEnabled = true;
     private boolean explicitSafeInsets;
     private int safeLeft, safeTop, safeRight, safeBottom;
@@ -92,6 +93,11 @@ final class PadCustomOverlay {
     void setHaptics(boolean haptics) {
         this.hapticsEnabled = haptics;
         for (PadCustomButtonView bv : buttonViews) bv.setHaptics(haptics);
+    }
+
+    void setLayoutSwitchListener(PadCustomButtonView.LayoutSwitchListener listener) {
+        this.layoutSwitchListener = listener;
+        for (PadCustomButtonView bv : buttonViews) bv.setLayoutSwitchListener(listener);
     }
 
     boolean setSafeInsets(int left, int top, int right, int bottom) {
@@ -164,7 +170,8 @@ final class PadCustomOverlay {
             PadCustomButtonView bv = new PadCustomButtonView(context, b, skin, heldInputs,
                     aimForwarder, BUTTON_TOKEN_BASE + i);
             bv.setPointerSink(pointerSink);
-            bv.setGamepad(gamepad, customSlotBase + i, gamepadChanged);
+            bv.setGamepad(gamepad, customSlotBase + i * 2, customSlotBase + i * 2 + 1, gamepadChanged);
+            bv.setLayoutSwitchListener(layoutSwitchListener);
             bv.setHaptics(hapticsEnabled);
             buttonViews.add(bv);
             frame.addView(bv.haloLayer(), buttonInsertAt++,

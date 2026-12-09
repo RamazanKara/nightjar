@@ -86,17 +86,18 @@ impl TextureCache {
     }
 
     /// Inserts a newly created texture for `id` as active, moving the previous active entry to
-    /// `idle` and destroying the oldest idle entry if the pool exceeds `MAX_TEXTURES`.
+    /// `idle` and destroying the oldest idle entry so total cached textures never exceed
+    /// `MAX_TEXTURES` (1 active + up to `MAX_TEXTURES - 1` idle).
     pub(super) unsafe fn insert(&mut self, id: u32, texture: *mut SDL_Texture) {
         if let Some(previous) = self.active.replace((id, texture)) {
-            self.idle.push(previous);
-        }
-        while self.idle.len() >= MAX_TEXTURES {
-            let (_, evicted) = self.idle.remove(0);
-            if !evicted.is_null() {
-                // SAFETY: Idle texture created on the matching renderer and no longer displayed.
-                unsafe { SDL_DestroyTexture(evicted) };
+            while self.idle.len() >= MAX_TEXTURES.saturating_sub(1) {
+                let (_, evicted) = self.idle.remove(0);
+                if !evicted.is_null() {
+                    // SAFETY: Idle texture created on the matching renderer and no longer displayed.
+                    unsafe { SDL_DestroyTexture(evicted) };
+                }
             }
+            self.idle.push(previous);
         }
     }
 }

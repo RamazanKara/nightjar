@@ -13,10 +13,12 @@
                 <androidx.appcompat.widget.SearchView android:id="@+id/settings_search"
                     android:nextFocusDown="@android:id/list" android:visibility="gone"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:minHeight="@dimen/touch_target"
+                    android:minHeight="52dp"
                     android:layout_marginStart="@dimen/screen_gutter" android:layout_marginEnd="@dimen/screen_gutter"
                     android:layout_marginBottom="@dimen/space_s"
+                    android:paddingStart="6dp" android:paddingEnd="6dp"
                     android:background="@drawable/settings_search_background"
+                    app:searchIcon="@drawable/ic_glass_search" app:closeIcon="@drawable/ic_close"
                     app:queryBackground="@android:color/transparent" app:submitBackground="@android:color/transparent"
                     app:iconifiedByDefault="false" />
                 <!-- Two panes: the sections on the left (RootFragment), the chosen section or the search results on the right. -->
@@ -31,7 +33,7 @@
                             android:paddingStart="@dimen/settings_title_inset" android:paddingEnd="@dimen/settings_title_inset" android:paddingBottom="@dimen/space_s"
                             android:maxLines="1" android:ellipsize="end" android:importantForAccessibility="no"
                             android:textAppearance="@style/TextAppearance.Nightjar.Glass.PaneTitle"
-                            android:fontFamily="?attr/nightjarFaceStrong" android:letterSpacing="-0.01" android:textColor="?attr/colorOnSurface" />
+                            android:fontFamily="?attr/nightjarFaceBold" android:letterSpacing="-0.015" android:textColor="?attr/colorOnSurface" />
                         <TextView android:id="@+id/settings_context"
                             android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:paddingStart="@dimen/settings_title_inset" android:paddingEnd="@dimen/settings_title_inset" android:paddingBottom="@dimen/space_s"

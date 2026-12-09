@@ -220,6 +220,9 @@ impl Streaming {
             Some(Action::Menu) => self.guide_menu = true,
             _ => {}
         }
+        if let Some(notice) = pads.take_sc26_permission_notice() {
+            self.add_toast(notice);
+        }
         self.route_microphones(pads);
         *lock(&self.shared.controller_audio) = pads.pads.iter().filter_map(|p| p.audio.as_ref().map(|audio| Arc::downgrade(&audio.playback))).collect();
         self.controller_mouse_active = false;

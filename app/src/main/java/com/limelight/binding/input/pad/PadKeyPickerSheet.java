@@ -3,6 +3,7 @@ package com.limelight.binding.input.pad;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -44,6 +45,10 @@ import java.util.Locale;
 final class PadKeyPickerSheet {
     interface OnPickedListener {
         void onPicked(PadCustomButton updated);
+    }
+
+    interface OnActionPickedListener {
+        void onPicked(PadButtonAction action);
     }
 
     static final class Entry {
@@ -102,8 +107,82 @@ final class PadKeyPickerSheet {
     }
 
     static AlertDialog create(Context context, PadCustomButton source, OnPickedListener listener) {
+        return create(context, null, source, listener);
+    }
+
+    static AlertDialog create(Context context, SharedPreferences store, PadCustomButton source,
+                              OnPickedListener listener) {
         if (context == null || source == null || listener == null) return null;
-        PadCustomButton working = source.copy();
+        return buildDialog(context, store, source.copy(), false, listener, null);
+    }
+
+    /** Creates a picker dialog for configuring or clearing a button's optional secondary action (#294). */
+    static AlertDialog createForAction(Context context, SharedPreferences store, PadButtonAction current,
+                                       OnActionPickedListener listener) {
+        if (context == null || listener == null) return null;
+        PadCustomButton working = new PadCustomButton("secondary");
+        if (current != null) {
+            applyActionToButton(working, current);
+        }
+        return buildDialog(context, store, working, true, null, listener);
+    }
+
+    private static void applyActionToButton(PadCustomButton target, PadButtonAction action) {
+        switch (action.bindingKind) {
+            case KEY_CHORD:
+                target.setChord(action.keys());
+                break;
+            case MOUSE_BUTTON:
+                target.setMouseButton(action.mouseButton);
+                break;
+            case MOUSE_SCROLL:
+                target.setScrollDirection(action.scrollDirection);
+                break;
+            case GAMEPAD_BUTTON:
+                target.setGamepadInput(action.gamepadInput);
+                break;
+            case SWITCH_LAYOUT:
+                target.setSwitchLayout(action.targetPresetId, action.toggleBack);
+                break;
+            case KEY:
+            default:
+                target.setKey(action.keyAt(0));
+                break;
+        }
+    }
+
+    private static PadButtonAction extractActionFromButton(PadCustomButton source) {
+        switch (source.bindingKind) {
+            case KEY_CHORD:
+                return PadButtonAction.chord(source.keys());
+            case MOUSE_BUTTON:
+                return PadButtonAction.mouse(source.mouseButton);
+            case MOUSE_SCROLL:
+                return PadButtonAction.scroll(source.scrollDirection);
+            case GAMEPAD_BUTTON:
+                return PadButtonAction.gamepad(source.gamepadInput);
+            case SWITCH_LAYOUT:
+                return PadButtonAction.switchLayout(source.switchPresetId, source.switchToggleBack);
+            case KEY:
+            default:
+                return PadButtonAction.key(source.keyAt(0));
+        }
+    }
+
+    private static String bindingSummary(Context context, SharedPreferences store, PadCustomButton working) {
+        if (working.bindingKind == PadCustomButton.BindingKind.SWITCH_LAYOUT) {
+            PadNamedPresets.Entry preset = store != null
+                    ? PadNamedPresets.meta(store, working.switchPresetId) : null;
+            String presetName = preset != null ? preset.name
+                    : (working.switchPresetId.isEmpty() ? "?" : working.switchPresetId);
+            return context.getString(R.string.pad_picker_switch_summary, presetName);
+        }
+        return working.defaultBindingLabel();
+    }
+
+    private static AlertDialog buildDialog(Context context, SharedPreferences store, PadCustomButton working,
+                                           boolean secondaryMode, OnPickedListener buttonListener,
+                                           OnActionPickedListener actionListener) {
         float density = context.getResources().getDisplayMetrics().density;
         int pad = dp(density, 14);
         int gap = dp(density, 8);
@@ -117,7 +196,7 @@ final class PadKeyPickerSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView currentSummary = makeSectionTitle(context, density,
-                context.getString(R.string.pad_picker_current, working.defaultBindingLabel()));
+                context.getString(R.string.pad_picker_current, bindingSummary(context, store, working)));
         currentSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         currentSummary.setPadding(dp(density, 12), dp(density, 8), dp(density, 12), dp(density, 8));
         currentSummary.setBackground(PadCustomInspector.chipBackground(context, density, true));
@@ -125,18 +204,48 @@ final class PadKeyPickerSheet {
                 ? R.color.nj_hc_color_moon : R.color.nj_color_moon_ink));
         root.addView(currentSummary, marginParams(0, 0, 0, gap));
 
-        EditText labelInput = new EditText(context);
-        labelInput.setHint(R.string.pad_picker_label_hint);
-        labelInput.setContentDescription(context.getString(R.string.pad_picker_label_hint));
-        labelInput.setSingleLine(true);
-        labelInput.setMinHeight(minTouch);
-        labelInput.setFilters(new InputFilter[] {
-                new InputFilter.LengthFilter(PadCustomButton.MAX_LABEL_LENGTH)
-        });
-        labelInput.setText(working.label);
-        root.addView(labelInput, marginParams(0, 0, 0, gap));
+        EditText labelInput = null;
+        if (!secondaryMode) {
+            labelInput = new EditText(context);
+            labelInput.setHint(R.string.pad_picker_label_hint);
+            labelInput.setContentDescription(context.getString(R.string.pad_picker_label_hint));
+            labelInput.setSingleLine(true);
+            labelInput.setMinHeight(minTouch);
+            labelInput.setFilters(new InputFilter[] {
+                    new InputFilter.LengthFilter(PadCustomButton.MAX_LABEL_LENGTH)
+            });
+            labelInput.setText(working.label);
+            root.addView(labelInput, marginParams(0, 0, 0, gap));
+        }
 
         final Runnable[] refreshUi = new Runnable[1];
+
+        // Switch preset section (Nightjar #294 / #302).
+        List<PadNamedPresets.Entry> savedPresets = store != null
+                ? PadNamedPresets.list(store) : Collections.emptyList();
+        LinearLayout presetWrap = null;
+        CheckBox toggleBackCheck = null;
+        if (store != null) {
+            root.addView(makeSectionTitle(context, density, context.getString(R.string.pad_picker_switch_preset)));
+            if (savedPresets.isEmpty()) {
+                TextView hint = new TextView(context);
+                hint.setText(R.string.pad_picker_switch_preset_empty);
+                hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                hint.setTextColor(ContextCompat.getColor(context, R.color.nj_surface_control_center_label_secondary));
+                hint.setPadding(dp(density, 4), dp(density, 4), dp(density, 4), dp(density, 8));
+                root.addView(hint);
+            } else {
+                presetWrap = new LinearLayout(context);
+                presetWrap.setOrientation(LinearLayout.VERTICAL);
+                root.addView(presetWrap, marginParams(0, dp(density, 4), 0, dp(density, 4)));
+                toggleBackCheck = new CheckBox(context);
+                toggleBackCheck.setText(R.string.pad_picker_switch_toggle_back);
+                toggleBackCheck.setMinHeight(minTouch);
+                toggleBackCheck.setChecked(working.switchToggleBack);
+                toggleBackCheck.setOnCheckedChangeListener((btn, checked) -> working.switchToggleBack = checked);
+                root.addView(toggleBackCheck, marginParams(0, 0, 0, gap));
+            }
+        }
 
         root.addView(makeSectionTitle(context, density, context.getString(R.string.pad_picker_quick_fps)));
         LinearLayout quickWrap = new LinearLayout(context);
@@ -194,10 +303,24 @@ final class PadKeyPickerSheet {
                     refreshUi[0].run();
                 });
 
+        final EditText finalLabelInput = labelInput;
+        final LinearLayout finalPresetWrap = presetWrap;
+        final CheckBox finalToggleBack = toggleBackCheck;
         refreshUi[0] = () -> {
             currentSummary.setText(context.getString(
-                    R.string.pad_picker_current, working.defaultBindingLabel()));
-            labelInput.setHint(working.defaultBindingLabel());
+                    R.string.pad_picker_current, bindingSummary(context, store, working)));
+            if (finalLabelInput != null) finalLabelInput.setHint(working.defaultBindingLabel());
+            if (finalPresetWrap != null) {
+                populatePresetChips(context, finalPresetWrap, density, savedPresets, working, preset -> {
+                    boolean tb = finalToggleBack == null || finalToggleBack.isChecked();
+                    working.setSwitchLayout(preset.id, tb);
+                    refreshUi[0].run();
+                });
+            }
+            if (finalToggleBack != null) {
+                finalToggleBack.setVisibility(working.bindingKind == PadCustomButton.BindingKind.SWITCH_LAYOUT
+                        ? View.VISIBLE : View.GONE);
+            }
             populateChips(context, quickWrap, density, quickList, working, entry -> {
                 applyEntry(working, entry, false);
                 refreshUi[0].run();
@@ -235,15 +358,58 @@ final class PadKeyPickerSheet {
         rebuildKeys.run();
         refreshUi[0].run();
 
-        return new NavigationDialogBuilder(context)
-                .setTitle(R.string.pad_picker_title)
+        NavigationDialogBuilder builder = new NavigationDialogBuilder(context);
+        builder.setTitle(secondaryMode ? R.string.pad_kbm_secondary_action : R.string.pad_picker_title)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.pad_picker_apply, (dialog, which) -> {
-                    working.setLabel(labelInput.getText().toString());
-                    listener.onPicked(working);
-                })
-                .create();
+                    if (secondaryMode) {
+                        if (actionListener != null) actionListener.onPicked(extractActionFromButton(working));
+                    } else {
+                        if (finalLabelInput != null) working.setLabel(finalLabelInput.getText().toString());
+                        if (buttonListener != null) buttonListener.onPicked(working);
+                    }
+                });
+        if (secondaryMode && actionListener != null) {
+            builder.setNeutralButton(R.string.pad_kbm_secondary_clear, (dialog, which) ->
+                    actionListener.onPicked(null));
+        }
+        return builder.create();
+    }
+
+    private interface PresetClick {
+        void onClick(PadNamedPresets.Entry preset);
+    }
+
+    private static void populatePresetChips(Context context, LinearLayout container, float density,
+                                            List<PadNamedPresets.Entry> presets, PadCustomButton working,
+                                            PresetClick click) {
+        container.removeAllViews();
+        int perRow = 2;
+        int gap = dp(density, 6);
+        LinearLayout row = null;
+        for (int i = 0; i < presets.size(); i++) {
+            if (i % perRow == 0) {
+                row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                container.addView(row, marginParams(0, 0, 0, gap));
+            }
+            PadNamedPresets.Entry preset = presets.get(i);
+            boolean selected = working.bindingKind == PadCustomButton.BindingKind.SWITCH_LAYOUT
+                    && preset.id.equals(working.switchPresetId);
+            TextView chip = makeChip(context, density, preset.name, selected);
+            chip.setOnClickListener(v -> click.onClick(preset));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % perRow < perRow - 1) lp.setMargins(0, 0, gap, 0);
+            row.addView(chip, lp);
+        }
+        int rem = presets.size() % perRow;
+        if (row != null && rem != 0) {
+            for (int i = rem; i < perRow; i++) {
+                row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1f));
+            }
+        }
     }
 
     private static Activity findActivity(Context context) {

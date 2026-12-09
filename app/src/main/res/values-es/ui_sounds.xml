@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">Sonidos de interfaz</string>
+    <string name="summary_ui_sounds">Reproduce sonidos sutiles al mover el foco, abrir menús o iniciar juegos. Se silencia automáticamente durante una transmisión.</string>
+</resources>

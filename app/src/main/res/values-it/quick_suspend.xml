@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">Il gioco si sta avviando o chiudendo. Riprova tra un momento.</string>
     <string name="quick_suspend_refused_nothing">Al momento non c’è nessun gioco che il PC possa mettere in pausa.</string>
     <string name="quick_suspend_refused_failed">Il PC non è riuscito a mettere in pausa o a riprendere il gioco. Riprenderà ciò che ha messo in pausa appena possibile.</string>
+    <string name="title_auto_quick_suspend">Sospendi il gioco allo spegnimento schermo</string>
+    <string name="summary_auto_quick_suspend">Sospende automaticamente il gioco sul PC quando premi Accensione per mettere il dispositivo in sospensione, poi riconnette e riprende allo sblocco. Richiede Quick Suspend sul PC (imposta il timeout dello schermo in pausa su «Finché l’app non si chiude» per la notte); lascialo disattivo per mantenere i giochi in esecuzione.</string>
 </resources>

@@ -205,6 +205,8 @@ pub struct V2 {
     request: RequestV2,
     metas: [Option<FrameWarpV2Meta>; META_SLOTS],
     newest: Option<FrameWarpV2Meta>,
+    /// Last locked gyro meta, retained while fading out after gyro unlocks.
+    fading_meta: Option<FrameWarpV2Meta>,
     envelope: Envelope,
     pitch_envelope: Envelope,
     gyro_seq: u32,
@@ -226,6 +228,7 @@ impl V2 {
             request,
             metas: [None; META_SLOTS],
             newest: None,
+            fading_meta: None,
             envelope: Envelope::default(),
             pitch_envelope: Envelope::default(),
             gyro_seq: 0,
@@ -282,6 +285,9 @@ impl V2 {
             return;
         }
         self.newest = Some(meta);
+        if self.gyro_locked() {
+            self.fading_meta = Some(meta);
+        }
         let idle = self
             .last_sent_us
             .is_none_or(|at| now_us.saturating_sub(at) >= REBASE_IDLE.as_micros() as u64);
@@ -337,23 +343,47 @@ impl V2 {
             && self.newest.is_some_and(|m| m.has(meta_flags::GYRO_LOCKED))
     }
 
+    /// Forget the retained gyro fade-out meta once a fade has reached zero.
+    pub(crate) fn clear_fading(&mut self) {
+        self.fading_meta = None;
+    }
+
     /// The gyro's part of picture `frame`'s shift at the picture's centre, picture pixels.
     pub fn gyro_shift(&self, frame: u32, now_us: u64) -> [f32; 2] {
-        if !self.gyro_locked() {
-            return [0.0; 2];
-        }
-        let Some(meta) = self.meta(frame).or(self.newest) else {
+        self.gyro_shift_fading(frame, now_us, false)
+    }
+
+    /// Like [`Self::gyro_shift`], optionally using the last locked gyro meta while the
+    /// overall predictor is fading out after unlock so gyro shifts ramp smoothly to zero.
+    pub(crate) fn gyro_shift_fading(
+        &self,
+        frame: u32,
+        now_us: u64,
+        allow_fading: bool,
+    ) -> [f32; 2] {
+        let (timing_meta, gain_meta) = if self.gyro_locked() {
+            let Some(meta) = self.meta(frame).or(self.newest) else {
+                return [0.0; 2];
+            };
+            (meta, meta)
+        } else if allow_fading && self.request.gyro_pad().is_some() {
+            let Some(fading) = self.fading_meta else {
+                return [0.0; 2];
+            };
+            let timing = self.meta(frame).or(self.newest).unwrap_or(fading);
+            (timing, fading)
+        } else {
             return [0.0; 2];
         };
         let Some(newest) = self.samples.back() else {
             return [0.0; 2];
         };
-        let host_seq = meta.gyro_seq.wrapping_add(self.seq_offset);
+        let host_seq = timing_meta.gyro_seq.wrapping_add(self.seq_offset);
         if host_seq != newest.seq && after(host_seq, newest.seq) {
             return [0.0; 2];
         }
         let earliest = now_us.saturating_sub(MAX_GYRO_WINDOW_US);
-        let start = if meta.gyro_held_us == HELD_NONE || meta.gyro_seq == 0 {
+        let start = if timing_meta.gyro_held_us == HELD_NONE || timing_meta.gyro_seq == 0 {
             earliest
         } else {
             let back = newest.seq.wrapping_sub(host_seq) as usize;
@@ -364,13 +394,13 @@ impl V2 {
                 .and_then(|i| self.samples.get(i))
             {
                 Some(sample) if sample.seq == host_seq => {
-                    sample.at_us + u64::from(meta.gyro_held_us)
+                    sample.at_us + u64::from(timing_meta.gyro_held_us)
                 }
                 _ => earliest,
             }
         }
         .clamp(earliest, now_us);
-        let axis = usize::from(meta.has(meta_flags::GYRO_YAW_Z));
+        let axis = usize::from(gain_meta.has(meta_flags::GYRO_YAW_Z));
         let first = self
             .samples
             .iter()
@@ -390,7 +420,10 @@ impl V2 {
                 angle[1] += sample.rate[axis][1] * held;
             }
         }
-        [meta.gyro_gain[0] * angle[0], meta.gyro_gain[1] * angle[1]]
+        [
+            gain_meta.gyro_gain[0] * angle[0],
+            gain_meta.gyro_gain[1] * angle[1],
+        ]
     }
 
     /// Host-measured camera angular velocity in picture pixels per second for `frame`

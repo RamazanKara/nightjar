@@ -10,4 +10,6 @@
     <string name="quick_suspend_refused_busy">The game is starting or stopping. Try again in a moment.</string>
     <string name="quick_suspend_refused_nothing">There is no game the PC can pause right now.</string>
     <string name="quick_suspend_refused_failed">The PC couldn’t pause or resume the game. It resumes what it paused as soon as it can.</string>
+    <string name="title_auto_quick_suspend">Auto Quick Suspend on sleep</string>
+    <string name="summary_auto_quick_suspend">Automatically suspends the game on the PC when you press Power to sleep this device, and reconnects and resumes when you unlock. Requires Quick Suspend on the PC (set its paused display timeout to “Until the app closes” for overnight sleep); leave it off to keep games running.</string>
 </resources>

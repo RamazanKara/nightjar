@@ -21,7 +21,14 @@ impl Streaming {
             self.pacer.mode,
             false,
         );
-        let refreshes = nightjar_policy::vsync::refreshes_per_frame(f64::from(refresh_hz), fps, vrr, self.settings.fractional_vsync);
+        // Respect the user's Fractional V-Sync setting directly (Recommended and Presets enable it
+        // by default for Auto/Balanced/Smoothest, and the user can override it in Display & image).
+        let refreshes = nightjar_policy::vsync::refreshes_per_frame(
+            f64::from(refresh_hz),
+            fps,
+            vrr,
+            self.settings.fractional_vsync,
+        );
         if refreshes <= 1 { return refreshes; }
         match self.held_times() {
             phase::HeldTimes::Told => refreshes,

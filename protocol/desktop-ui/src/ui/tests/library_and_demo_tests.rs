@@ -420,7 +420,8 @@ fn the_search_field_takes_nothing_under_a_dialog() {
     f.settle();
     f.l.open_search();
     f.settle();
-    let field = f.placed.iter().find(|(t, ..)| t == "Search").map(|p| p.1).expect("the field");
+    let stage_id = egui::Id::unique(crate::ui::search::STAGE_SEARCH_ID);
+    let field = f.ctx.read_response(stage_id).expect("the stage search field").rect;
     f.frame(vec![egui::Event::Text("a".into())]);
     assert_eq!(f.l.library_query, "a", "the field has the keys while nothing covers it");
     f.l.add_host_dialog();
@@ -429,7 +430,7 @@ fn the_search_field_takes_nothing_under_a_dialog() {
     assert!(f.l.library_query == "a", "typing under a dialog: {}", f.l.library_query);
     f.click_at(field.center(), egui::PointerButton::Primary);
     f.settle();
-    f.ctx.memory_mut(|m| m.request_focus(egui::Id::unique(chrome::SEARCH_ID)));
+    f.ctx.memory_mut(|m| m.request_focus(stage_id));
     f.frame(Vec::new());
     f.frame(vec![egui::Event::Text("c".into())]);
     assert!(f.l.library_query == "a", "a click, then typing, under a dialog: {}", f.l.library_query);

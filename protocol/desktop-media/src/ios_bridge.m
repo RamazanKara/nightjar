@@ -15,11 +15,13 @@
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <arpa/inet.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <os/lock.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -235,11 +237,7 @@ static void nj_ios_install_audio_observers(void) {
                 atomic_store(&g_audio_interrupted, true);
             } else if (type == AVAudioSessionInterruptionTypeEnded) {
                 atomic_store(&g_audio_interrupted, false);
-                NSNumber *optNum = note.userInfo[AVAudioSessionInterruptionOptionKey];
-                AVAudioSessionInterruptionOptions opts =
-                    optNum ? (AVAudioSessionInterruptionOptions)optNum.unsignedIntegerValue : 0;
-                if (atomic_load(&g_audio_session_wanted) &&
-                    (opts & AVAudioSessionInterruptionOptionShouldResume) != 0) {
+                if (atomic_load(&g_audio_session_wanted)) {
                     NSError *err = nil;
                     [[AVAudioSession sharedInstance] setActive:YES error:&err];
                     atomic_fetch_add(&g_audio_route_gen, 1);
@@ -288,6 +286,7 @@ bool nj_ios_audio_configure(bool with_mic, bool allow_bluetooth) {
             NSLog(@"Nightjar AVAudioSession setActive failed: %@", err);
             return false;
         }
+        atomic_store(&g_audio_interrupted, false);
         atomic_store(&g_audio_session_wanted, true);
         return true;
     }
@@ -1163,6 +1162,29 @@ static bool nj_ios_format_sockaddr(
         if (!inet_ntop(AF_INET6, &sin6->sin6_addr, ip_buf, (socklen_t)ip_cap)) {
             return false;
         }
+        if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr) && sin6->sin6_scope_id != 0) {
+            size_t base_len = strlen(ip_buf);
+            char ifname[IF_NAMESIZE] = {0};
+            int written = 0;
+            if (if_indextoname(sin6->sin6_scope_id, ifname) != NULL) {
+                written = snprintf(
+                    ip_buf + base_len,
+                    ip_cap - base_len,
+                    "%%%s",
+                    ifname
+                );
+            } else {
+                written = snprintf(
+                    ip_buf + base_len,
+                    ip_cap - base_len,
+                    "%%%u",
+                    (unsigned)sin6->sin6_scope_id
+                );
+            }
+            if (written < 0 || (size_t)written >= ip_cap - base_len) {
+                return false;
+            }
+        }
         *out_port = ntohs(sin6->sin6_port);
         return *out_port != 0;
     }
@@ -1212,7 +1234,7 @@ static void nj_ios_bonjour_resolve_on_queue(nw_endpoint_t endpoint, uint64_t gen
             nw_path_t path = nw_connection_copy_current_path(conn);
             nw_endpoint_t remote = path ? nw_path_copy_effective_remote_endpoint(path) : nil;
             if (remote && nw_endpoint_get_type(remote) == nw_endpoint_type_address) {
-                char ip_buf[INET6_ADDRSTRLEN] = {0};
+                char ip_buf[INET6_ADDRSTRLEN + IF_NAMESIZE + 2] = {0};
                 uint16_t port = 0;
                 const struct sockaddr *sa = nw_endpoint_get_address(remote);
                 if (gen == g_bonjour_generation &&

@@ -319,6 +319,49 @@ void testPeriodFitFollowsTheVsyncsWithGatedRefits() {
     assert(std::llabs(pacer.vsyncPeriodNs() - trueNs) < 2'000);
 }
 
+// Balanced shows the newest waiting frame at each stream-rate turn, dropping older frames rather
+// than playing a stale FIFO backlog under bursts or when the stream outpaces the display.
+void testBalancedShowsNewestFrameOnBurstAndHighFps() {
+    const int64_t period120Ns = 8'333'333;
+    const std::vector<int64_t> burst = {kStartNs - 3 * kMs, kStartNs - kMs};
+    const Run on120 = run(PacingMode::Balanced, 60, period120Ns, burst, 4);
+    assert(on120.shown == "#...");
+    assert(on120.skipped == 1);
+    assert(on120.waitedNs.size() == 1 && on120.waitedNs[0] == kMs);
+
+    // 120 fps stream on 60 Hz display: Balanced drops the extra frame every refresh and shows the
+    // newest arrival instead of falling a frame behind.
+    std::vector<int64_t> stream120;
+    for (int i = 0; i < 60; i++) {
+        stream120.push_back(kStartNs - kMs + i * period120Ns);
+    }
+    const Run highFps = run(PacingMode::Balanced, 120, k60FpsNs, stream120, 30);
+    assert(highFps.skipped >= 25);
+    assert(highFps.mostWaiting == 0);
+    assert(highFps.mostWaitedNs() <= 2 * kMs);
+}
+
+// Smoothness on 1:1 (60 fps @ 60 Hz) and non-multiple (60 fps @ 90 Hz) displays catches up after
+// a transient stall instead of locking 3-4 stale frames of backlog forever.
+void testSmoothnessRecoversFromBurstOnOneToOneAndNonMultiple() {
+    for (int64_t periodNs : {k60FpsNs, static_cast<int64_t>(11'111'111)}) {
+        std::vector<int64_t> arrivals;
+        for (int i = 0; i < 120; i++) {
+            arrivals.push_back(kStartNs + i * k60FpsNs - 4 * kMs);
+        }
+        // Stall frames 10, 11, and 12 so they arrive together with frame 13.
+        arrivals[10] = arrivals[11] = arrivals[12] = arrivals[13];
+        const Run out = run(PacingMode::Smoothness, 60, periodNs, arrivals, 240);
+        assert(out.skipped >= 1);
+        assert(out.overflowed == 0);
+        assert(out.mostWaiting <= 1);
+        // Steady-state latency recovers back to the pre-stall wait.
+        for (size_t i = out.waitedNs.size() - 30; i < out.waitedNs.size(); i++) {
+            assert(out.waitedNs[i] <= periodNs + 4 * kMs);
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -332,5 +375,7 @@ int main() {
     testJitterSkipsNothing();
     testScratchStopsGrowingAfterWarmUp();
     testPeriodFitFollowsTheVsyncsWithGatedRefits();
+    testBalancedShowsNewestFrameOnBurstAndHighFps();
+    testSmoothnessRecoversFromBurstOnOneToOneAndNonMultiple();
     return 0;
 }

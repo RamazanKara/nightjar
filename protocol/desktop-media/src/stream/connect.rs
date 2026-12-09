@@ -391,7 +391,7 @@ pub(super) fn session_config(
         network_priority: true,
         receive_decode_priority: true,
         receive_coalescing: true,
-        decode_queue_bound: if settings.frame_pacing == crate::config::FramePacing::Latency && !settings.vsync {
+        decode_queue_bound: if !settings.vsync {
             2
         } else {
             nightjar_policy::settings_catalog_gen::DECODE_QUEUE_FRAMES_DEFAULT as usize

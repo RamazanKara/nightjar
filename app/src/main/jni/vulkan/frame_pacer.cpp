@@ -170,10 +170,10 @@ int FramePacer::onVsync(int64_t vsyncNs, const FrameTiming* frames, size_t count
             break;
 
         case PacingMode::Balanced:
-            // Show frames in order, but no more often than the stream frame rate. This keeps
-            // a stream below the refresh rate from alternating short and long frames.
+            // Show the newest waiting frame at each stream-rate turn, skipping stale older frames
+            // while keeping a stream below the refresh rate from alternating short and long frames.
             if (count > 0 && vsyncNs - lastPresentVsyncNs_ >= streamIntervalNs_ * 8 / 10) {
-                choice = 0;
+                choice = static_cast<int>(count) - 1;
             }
             break;
 
@@ -190,7 +190,16 @@ int FramePacer::onVsync(int64_t vsyncNs, const FrameTiming* frames, size_t count
             const int held = heldVsyncs();
             if (held <= 1) {
                 earlySinceNs_ = 0;
+                // Drop genuinely stale frames when a newer frame is already waiting (matching
+                // desktop Pacer::take_due's stale_frame_us: max(streamInterval, period) + 2 ms)
+                // so a transient burst or stall on 1:1 or non-multiple displays never locks
+                // multiple frames of permanent backlog.
+                const int64_t staleNs = std::max(streamIntervalNs_, periodNs_) + 2'000'000;
                 choice = 0;
+                while (static_cast<size_t>(choice) + 1 < count && frames[choice].arrivalNs > 0 &&
+                       vsyncNs - frames[choice].arrivalNs > staleNs) {
+                    choice++;
+                }
                 break;
             }
             const int64_t turnNs = streamIntervalNs_ * 8 / 10;

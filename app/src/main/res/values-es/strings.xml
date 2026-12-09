@@ -487,7 +487,7 @@
     <string name="game_info_length_very_long">Más de 40 horas</string>
     <string name="game_info_credits">Carátulas de SteamGridDB. Datos de los juegos de IGDB.com.</string>
     <string name="title_simple_smoothness">Fluidez de la transmisión</string>
-    <string name="summary_simple_smoothness">Automático equilibra fluidez y latencia. Lo más suave prioriza el movimiento uniforme con algo más de retraso; Mínimo retraso muestra los fotogramas al instante.</string>
+    <string name="summary_simple_smoothness">Automático usa VRR cuando está disponible y mantiene una cadencia uniforme en pantallas de mayor frecuencia. Equilibrado acompasa la tasa del stream con el fotograma más reciente. Lo más suave prioriza el movimiento uniforme con mayor retraso; Mínimo retraso desactiva VRR y las esperas de fotograma para mostrarlos al instante.</string>
     <string name="simple_smoothest">Lo más suave</string>
     <string name="simple_balanced">Equilibrado</string>
     <string name="simple_lowest_delay">Mínimo retraso</string>

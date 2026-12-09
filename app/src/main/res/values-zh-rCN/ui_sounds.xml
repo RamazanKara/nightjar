@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">界面音效</string>
+    <string name="summary_ui_sounds">在移动焦点、打开菜单或启动游戏时播放柔和音效。串流期间自动静音。</string>
+</resources>

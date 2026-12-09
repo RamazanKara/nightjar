@@ -377,11 +377,14 @@ impl Hosts {
             info: None,
             apps: Apps::NotLoaded,
             art: Arc::new(HashMap::new()),
+            hero_art: Arc::new(HashMap::new()),
             ambient: Arc::new(HashMap::new()),
             ambient_glow: Arc::new(HashMap::new()),
             art_versions: Arc::new(HashMap::new()),
+            hero_art_versions: Arc::new(HashMap::new()),
             art_sized: Arc::new(HashMap::new()),
             art_retry: Arc::new(HashMap::new()),
+            hero_art_retry: Arc::new(HashMap::new()),
             native: Native::default(),
             hub_engine: nightjar_policy::hub_sync::SyncEngine::default(),
             hub_cover_etags: std::collections::BTreeMap::new(),
@@ -744,11 +747,17 @@ impl Hosts {
     }
 }
 
-struct HostFactsSource(bool);
+struct HostFactsSource {
+    facts: bool,
+    art: bool,
+}
 
 impl nightjar_desktop_ui::hosts_model::FactsSource for HostFactsSource {
     fn offers_facts(&self) -> bool {
-        self.0
+        self.facts
+    }
+    fn offers_art(&self) -> bool {
+        self.art
     }
     fn cached(&self, _key: &str) -> Option<nightjar_policy::game_info::cache::Facts> {
         None
@@ -767,11 +776,14 @@ impl Hosts {
                 host.info = model.info;
                 host.apps = model.apps;
                 host.art = model.art;
+                host.hero_art = model.hero_art;
                 host.ambient = model.ambient;
                 host.ambient_glow = model.ambient_glow;
                 host.art_versions = model.art_versions;
+                host.hero_art_versions = model.hero_art_versions;
                 host.art_sized = model.art_sized;
                 host.art_retry = model.art_retry;
+                host.hero_art_retry = model.hero_art_retry;
                 host.native = model.native;
                 host.classic_apps = model.classic_apps;
                 host.classic = model.classic;
@@ -792,7 +804,10 @@ impl Hosts {
         out.has_identity = self.identity.is_some();
         out.facts = Arc::clone(&self.facts);
         out.facts_asked = Arc::clone(&self.facts_asked);
-        out.set_facts_source(Some(Arc::new(HostFactsSource(self.facts_offered()))));
+        out.set_facts_source(Some(Arc::new(HostFactsSource {
+            facts: self.facts_offered(),
+            art: self.art_offered(),
+        })));
         out.list = self.list.iter().map(Host::ui_view).collect();
         out
     }

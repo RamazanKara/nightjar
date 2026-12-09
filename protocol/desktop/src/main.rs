@@ -38,6 +38,7 @@ mod power;
 mod self_update;
 mod startup;
 mod tray;
+mod ui_feedback;
 mod update_check;
 mod update_net;
 mod window_place;
@@ -155,6 +156,8 @@ struct App {
     cli_disable_ui_gamepad: bool,
     /// Optional OS system tray icon when Minimize to system tray is enabled.
     tray: tray::SystemTray,
+    /// Launcher tactile UI soundscape & gamepad menu micro-rumble (strictly suspended during streams).
+    ui_feedback: ui_feedback::UiFeedbackPlayer,
     /// True once an explicit quit (`SDL_EVENT_QUIT` or tray Quit) was requested, bypassing hide-to-tray.
     quit_requested: bool,
     /// Under gamescope, hidden while a controller is in use outside streams.
@@ -354,6 +357,7 @@ mod ios_main {
                     if let Ok(mut app) = state.app.try_borrow_mut() {
                         let app = &mut *app;
                         let window = app.window;
+                        app.ui_feedback.suspend_for_stream();
                         if let Some((streaming, _)) = app.streaming.as_mut() {
                             streaming.suspend_for_background(window, &mut app.pads);
                         }
@@ -371,6 +375,7 @@ mod ios_main {
             SDL_EVENT_WILL_ENTER_FOREGROUND => SDL_APP_CONTINUE,
             SDL_EVENT_DID_ENTER_FOREGROUND => {
                 state.backgrounded.store(false, Ordering::SeqCst);
+                state.need_suspend.store(false, Ordering::SeqCst);
                 state.need_resume.store(true, Ordering::SeqCst);
                 SDL_APP_CONTINUE
             }
@@ -413,6 +418,7 @@ mod ios_main {
             {
                 let app = &mut *app;
                 let window = app.window;
+                app.ui_feedback.suspend_for_stream();
                 if let Some((streaming, _)) = app.streaming.as_mut() {
                     streaming.suspend_for_background(window, &mut app.pads);
                 }
@@ -429,6 +435,8 @@ mod ios_main {
             let window = app.window;
             if let Some((streaming, _)) = app.streaming.as_mut() {
                 streaming.resume_from_foreground(window);
+            } else {
+                app.ui_feedback.resume_after_stream();
             }
         }
         if state.need_low_mem.swap(false, Ordering::SeqCst) {
@@ -440,7 +448,23 @@ mod ios_main {
             app.pending_ios_events.append(&mut q);
         }
         app.step();
-        if app.running {
+        let keep_running = app.running;
+        drop(app);
+        // Drain any background suspend deferred while `app.step()` held the `RefCell` borrow,
+        // since UIKit pauses `app_iterate` immediately upon entering the background.
+        if state.backgrounded.load(Ordering::SeqCst)
+            && state.need_suspend.swap(false, Ordering::SeqCst)
+            && let Ok(mut app) = state.app.try_borrow_mut()
+        {
+            let app = &mut *app;
+            let window = app.window;
+            app.ui_feedback.suspend_for_stream();
+            if let Some((streaming, _)) = app.streaming.as_mut() {
+                streaming.suspend_for_background(window, &mut app.pads);
+            }
+            app.save_for_next_run();
+        }
+        if keep_running {
             SDL_APP_CONTINUE
         } else {
             SDL_APP_SUCCESS
@@ -466,6 +490,14 @@ fn main() {
 
 #[cfg(not(target_os = "ios"))]
 fn main() {
+    // Nightjar as root, holding one USB device for the Nightjar that asked for the password:
+    // nothing else of the app starts, and nothing of the user's is read or written.
+    #[cfg(target_os = "macos")]
+    if let Some(code) =
+        nightjar_desktop_media::usb_macos_root::helper(std::env::args_os().skip(1))
+    {
+        std::process::exit(code);
+    }
     // Before any thread starts and anything loads Vulkan: the loader sees the bundled driver only.
     #[cfg(target_os = "macos")]
     stream::pyrowave_sdk::own_vulkan::prepare_environment();
@@ -1025,6 +1057,7 @@ fn init_app_inner(
         nav_repeat: nav_repeat::NavRepeat::default(),
         cli_disable_ui_gamepad,
         tray: tray::SystemTray::new(waker),
+        ui_feedback: ui_feedback::UiFeedbackPlayer::new(),
         quit_requested: false,
         pointer: handheld::Pointer::new(handheld::gamescope()),
         hdr_note: false,

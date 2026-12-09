@@ -22,7 +22,9 @@ bool Renderer::create(ANativeWindow *nativeWindow, int streamWidth, int streamHe
     displayRefreshRateHz = displayRefreshRate;
     framePacingMode = pacingMode >= 0 && pacingMode <= HOST_TIMES_MODE ? pacingMode : 0;
     if (framePacingMode == HOST_TIMES_MODE && !createPresentClock(topRefreshRate)) framePacingMode = 0;
-    schedule.setFifoReady(framePacingMode != 0);
+    // Lowest latency and Balanced keep single-slot replace-with-latest semantics so stale frames
+    // never queue up; FPS-capped, Smoothest, and HostTimes preserve intermediate frames in a FIFO.
+    schedule.setFifoReady(framePacingMode != 0 && framePacingMode != BALANCED_MODE);
     const int64_t periodNs = displayRefreshRate > 1.0f && displayRefreshRate <= 1000.0f ?
             int64_t(1'000'000'000.0 / displayRefreshRate) : 16'666'667;
     presentTiming.configure(static_cast<PyroWavePresentTiming::Mode>(framePacingMode), periodNs);

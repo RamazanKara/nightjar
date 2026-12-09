@@ -8,6 +8,27 @@ unsafe extern "C" {
     fn nj_end_latency_activity(token: *mut c_void);
 }
 
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn nj_macos_input_monitoring_access() -> i32;
+    fn nj_macos_request_input_monitoring_access() -> bool;
+}
+
+/// Returns `true` when macOS reports Input Monitoring (`kIOHIDRequestTypeListenEvent`) is
+/// not granted (`kIOHIDAccessTypeGranted == 0`, `Denied == 1`, `Unknown == 2`).
+#[cfg(target_os = "macos")]
+pub(crate) fn input_monitoring_missing() -> bool {
+    // SAFETY: plain IOKit query (`IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)`).
+    unsafe { nj_macos_input_monitoring_access() != 0 }
+}
+
+/// Prompts macOS to add Nightjar to System Settings › Privacy & Security › Input Monitoring.
+#[cfg(target_os = "macos")]
+pub(crate) fn request_input_monitoring_access() -> bool {
+    // SAFETY: plain IOKit request (`IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`).
+    unsafe { nj_macos_request_input_monitoring_access() }
+}
+
 /// Holds an `NSProcessInfo` `NSActivityUserInitiated | NSActivityLatencyCritical` token
 /// for the lifetime of an active stream so macOS does not throttle timers or App Nap the
 /// client while audio and video packets are arriving.

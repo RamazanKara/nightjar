@@ -42,6 +42,7 @@ final class CoverLoaders {
     private final Context context;
     private final String uniqueId;
     private final int coverWidthDp;
+    private final HeroArtLoader heroArtLoader;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Map<String, CachedAppAssetLoader> loaders = new HashMap<>();
     private final Map<String, String> addresses = new HashMap<>();
@@ -51,6 +52,12 @@ final class CoverLoaders {
         this.context = context;
         this.uniqueId = uniqueId;
         this.coverWidthDp = coverWidthDp;
+        this.heroArtLoader = new HeroArtLoader(context, uniqueId);
+    }
+
+    /** Wide hero artwork loader paired with this cover loader set. */
+    HeroArtLoader heroArt() {
+        return heroArtLoader;
     }
 
     /** The art of the game; {@code source} is null for a game the host's library does not list. */

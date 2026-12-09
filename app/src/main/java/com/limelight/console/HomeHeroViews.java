@@ -3,11 +3,9 @@ package com.limelight.console;
 import android.content.Context;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import androidx.recyclerview.widget.PagerSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
@@ -22,9 +20,11 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * A hero's views for its game. On a phone its name and when it was played, then a carousel of covers with the one Play
- * under the middle cover; on a handheld the cover, its chips, title and buttons, with the other games to continue in a panel
- * beside them. The game hangs on the item as a tag, where {@link HomeHeroStage} finds whose art to show.
+ * A hero's views for its game. On a portrait phone the upper viewport showcases unobstructed sharp full-bleed hero art
+ * melting directly into the 3-across Recently Played row where the active card reveals its bold title and circular
+ * Rubylight Ruby quick-play button; on a landscape handheld the hero art fills the viewport behind the left-anchored
+ * title, Play/Favourite actions, and bottom horizontal cover strip. The active game hangs on the item as a tag, where
+ * {@link HomeHeroStage} finds whose art to show.
  */
 abstract class HomeHeroViews {
     final MaterialButton play;
@@ -42,30 +42,39 @@ abstract class HomeHeroViews {
         this.play = root.findViewById(R.id.hero_play);
         this.listener = listener;
         this.context = root.getContext();
-        play.setOnClickListener(v -> {
-            if (game != null) listener.onHeroPlay(game);
-        });
-        play.setOnLongClickListener(v -> {
-            if (game != null) listener.onGameMenu(game);
-            return game != null;
-        });
-        // The first key after a finger lands on Play, not on whatever comes first in the tree.
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) play.setFocusedByDefault(true);
-        play.setOnFocusChangeListener((v, focused) -> {
-            if (focused && game != null) listener.onHeroShown(game);
-            listener.onHeroFocus(focused ? "" : null);
-        });
+        if (play != null) {
+            play.setOnClickListener(v -> {
+                if (game != null) listener.onHeroPlay(game);
+            });
+            play.setOnLongClickListener(v -> {
+                if (game != null) listener.onGameMenu(game);
+                return game != null;
+            });
+            // The first key after a finger lands on Play, not on whatever comes first in the tree.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) play.setFocusedByDefault(true);
+            play.setOnFocusChangeListener((v, focused) -> {
+                if (focused && game != null) listener.onHeroShown(game);
+                listener.onHeroFocus(focused ? "" : null);
+            });
+        }
+    }
+
+    /** Primary focus target inside this hero (Play button on wide layouts, active cover card on portrait phone). */
+    View focusTarget() {
+        return play;
     }
 
     /**
-     * The hero is about this game now: its name, one line of what is known about it, and whose art the stage shows.
-     * {@code keepLine} keeps the line's place when there is nothing to say, where games change under a finger.
+     * Updates the active hero game tag (and optional headline/metadata views on wide layouts).
+     * {@code keepLine} keeps the line's place when there is nothing to say.
      */
     void name(HomeModel.GameCard card, boolean keepLine) {
-        name.setText(card.title);
-        CharSequence said = lineOf(context, card, System.currentTimeMillis());
-        line.setText(said);
-        line.setVisibility(said != null && said.length() > 0 ? View.VISIBLE : keepLine ? View.INVISIBLE : View.GONE);
+        if (name != null) name.setText(card.title);
+        if (line != null) {
+            CharSequence said = wideLineOf(context, card, System.currentTimeMillis());
+            line.setText(said);
+            line.setVisibility(said != null && said.length() > 0 ? View.VISIBLE : keepLine ? View.INVISIBLE : View.GONE);
+        }
         item.setTag(HomeHeroStage.GAME, card);
     }
 
@@ -81,9 +90,21 @@ abstract class HomeHeroViews {
         return ShelfAdapter.CardHolder.whereOf(context, card);
     }
 
+    /** Concise single-line metadata for wide hero: store · last played (or host), avoiding floating chip clutter. */
+    private static CharSequence wideLineOf(Context context, HomeModel.GameCard card, long now) {
+        CharSequence when = lineOf(context, card, now);
+        String store = card.storeName();
+        if (store != null && !store.isEmpty() && when != null && when.length() > 0) {
+            return store + " · " + when;
+        }
+        if (store != null && !store.isEmpty()) return store;
+        return when;
+    }
+
     static HomeHeroViews phone(View root, RecyclerView cards, ShelfLayoutManager layout, ShelfAdapter adapter,
-                               ConsoleHomeAdapter.Listener listener, Consumer<HomeModel.GameCard> onMiddle) {
-        return new Phone(root, cards, layout, adapter, listener, onMiddle);
+                               ShelfAdapter.Env heroEnv, ConsoleHomeAdapter.Listener listener,
+                               Consumer<HomeModel.GameCard> onActive) {
+        return new Phone(root, cards, layout, adapter, heroEnv, listener, onActive);
     }
 
     static HomeHeroViews wide(View root, Context context, ConsoleHomeAdapter.Listener listener, Supplier<CoverLoaders> covers,
@@ -95,111 +116,83 @@ abstract class HomeHeroViews {
         private final RecyclerView cards;
         private final ShelfLayoutManager layout;
         private final ShelfAdapter adapter;
-        private final HomeHero.Carousel carousel;
-        private final Consumer<HomeModel.GameCard> onMiddle;
+        private final ShelfAdapter.Env heroEnv;
+        private final Consumer<HomeModel.GameCard> onActive;
         private HomeHero hero;
 
         Phone(View root, RecyclerView cards, ShelfLayoutManager layout, ShelfAdapter adapter,
-              ConsoleHomeAdapter.Listener listener, Consumer<HomeModel.GameCard> onMiddle) {
+              ShelfAdapter.Env heroEnv, ConsoleHomeAdapter.Listener listener, Consumer<HomeModel.GameCard> onActive) {
             super(root, listener);
             this.cards = cards;
             this.layout = layout;
             this.adapter = adapter;
-            this.onMiddle = onMiddle;
-            int cover = HomeHero.coverWidth(cards.getContext());
-            carousel = new HomeHero.Carousel(cover, this::middleAt);
-            cards.addItemDecoration(carousel);
-            layout.setCentred(true);
-            cards.setOnFlingListener(null);
-            new PagerSnapHelper().attachToRecyclerView(cards);
-            // Centred from the first frame: the window's width now, corrected if the list turns out narrower.
-            android.content.res.Resources res = cards.getResources();
-            int window = Math.round(res.getConfiguration().screenWidthDp * res.getDisplayMetrics().density);
-            int start = carousel.padding(window);
-            cards.setPaddingRelative(start, cards.getPaddingTop(), start, cards.getPaddingBottom());
-            cards.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-                int side = carousel.padding(r - l);
-                if (cards.getPaddingStart() == side) return;
-                cards.setPaddingRelative(side, cards.getPaddingTop(), side, cards.getPaddingBottom());
-            });
-            cards.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                @Override public void onScrollStateChanged(RecyclerView view, int state) {
-                    // The ambient follows only once the carousel rests.
-                    if (state == RecyclerView.SCROLL_STATE_IDLE && game != null) listener.onHeroShown(game);
-                }
-            });
-            // Play stands for the middle cover: sideways moves the carousel under it.
-            play.setOnKeyListener((v, keyCode, event) -> {
-                if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    return more(keyCode, event);
-                }
-                if (event.getAction() == KeyEvent.ACTION_DOWN) step(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
-                return true;
-            });
+            this.heroEnv = heroEnv;
+            this.onActive = onActive;
         }
 
-        private boolean more(int keyCode, KeyEvent event) {
-            if (!InputSource.isMoreKey(event) && keyCode != KeyEvent.KEYCODE_BUTTON_X && keyCode != KeyEvent.KEYCODE_MENU) return false;
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && game != null) listener.onGameMenu(game);
-            return true;
-        }
-
-        /** Moves to the game {@code by} away, past the ends nowhere. */
-        private void step(int by) {
-            if (hero == null || game == null) return;
-            int rtl = cards.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1 : 1;
-            scrollTo(hero.indexOf(game.key) + by * rtl);
-        }
-
-        private void scrollTo(int position) {
-            if (hero == null || position < 0 || position >= hero.games.size()) return;
-            View at = layout.findViewByPosition(position);
-            if (at == null) {
-                layout.scrollToPositionWithOffset(position, 0);
-                return;
-            }
-            int shift = (at.getLeft() + at.getRight()) / 2 - cards.getWidth() / 2;
-            if (Motion.reduced(context)) cards.scrollBy(shift, 0);
-            else cards.smoothScrollBy(shift, 0, null, ShelfLayoutManager.CARD_MS);
-        }
-
-        /** The next frame after a finger or key brought another cover to the middle, Play says what it does for that game. */
-        private void middleAt(int position) {
-            if (hero == null || position < 0 || position >= hero.games.size()) return;
-            // Off-centre for a frame while the padding settles: no cover has come to the middle yet.
-            if (cards.getPaddingStart() != carousel.padding(cards.getWidth())) return;
-            HomeModel.GameCard card = hero.games.get(position);
-            write(card);
-            onMiddle.accept(card);
-        }
-
-        private void write(HomeModel.GameCard card) {
-            game = card;
-            name(card, true);
-            play.setText(HomeHero.playLabel(card));
-            if (play.isFocused()) listener.onHeroFocus("");
+        @Override
+        View focusTarget() {
+            if (hero == null || game == null) return cards.getChildAt(0);
+            int pos = hero.indexOf(game.key);
+            RecyclerView.ViewHolder vh = cards.findViewHolderForAdapterPosition(pos);
+            return vh != null ? vh.itemView : cards.getChildAt(0);
         }
 
         @Override
         void show(HomeHero next, String key, boolean animate) {
-            boolean first = hero == null;
             HomeModel.GameCard before = game;
             hero = next;
             int position = next.indexOf(key);
-            write(next.games.get(position));
-            // A game that came to the hero under a refresh brings its ambient with it.
-            if (!animate && before != null && !before.key.equals(game.key)) listener.onHeroShown(game);
-            carousel.forget();
+            HomeModel.GameCard active = next.games.get(position);
+            game = active;
+            String prevKey = heroEnv.activeHeroKey;
+            heroEnv.activeHeroKey = active.key;
+            name(active, false);
+            onActive.accept(active);
+            if (!active.key.equals(prevKey)) {
+                updateActiveOverlay(prevKey, active.key);
+            }
+            if (!animate && before != null && !before.key.equals(active.key)) {
+                listener.onHeroShown(active);
+            }
             if (animate) {
-                scrollTo(position);
-                return;
+                View target = layout.findViewByPosition(position);
+                if (target == null) {
+                    layout.scrollToPositionWithOffset(position, 0);
+                }
             }
-            // A refresh keeps the place; only a list that moved the game under it follows the game.
-            View there = layout.findViewByPosition(position);
-            if (first || there == null || Math.abs((there.getLeft() + there.getRight()) / 2 - cards.getWidth() / 2) > carousel.pitch() / 2) {
-                cards.stopScroll();
-                layout.scrollToPositionWithOffset(position, 0);
+        }
+
+        /**
+         * Updates only the previous and newly active hero cards without calling synchronous
+         * {@code notifyDataSetChanged()} inside focus/layout callbacks. Attached ViewHolders update
+         * in place (preserving focus and springs); detached cached positions receive a deferred payload rebind.
+         */
+        private void updateActiveOverlay(String prevKey, String nextKey) {
+            int oldPos = prevKey == null ? -1 : adapter.positionOfKey(prevKey);
+            int newPos = adapter.positionOfKey(nextKey);
+            boolean oldUpdated = bindVisibleHeroActive(oldPos);
+            boolean newUpdated = newPos != oldPos && bindVisibleHeroActive(newPos);
+            if ((oldPos >= 0 && !oldUpdated) || (newPos >= 0 && newPos != oldPos && !newUpdated)) {
+                cards.post(() -> {
+                    if (oldPos >= 0 && oldPos < adapter.getItemCount()) {
+                        adapter.notifyItemChanged(oldPos, ShelfAdapter.PAYLOAD_ACTIVE_HERO);
+                    }
+                    if (newPos >= 0 && newPos != oldPos && newPos < adapter.getItemCount()) {
+                        adapter.notifyItemChanged(newPos, ShelfAdapter.PAYLOAD_ACTIVE_HERO);
+                    }
+                });
             }
+        }
+
+        private boolean bindVisibleHeroActive(int pos) {
+            if (pos < 0 || pos >= adapter.getItemCount()) return false;
+            RecyclerView.ViewHolder vh = cards.findViewHolderForAdapterPosition(pos);
+            if (!(vh instanceof ShelfAdapter.CardHolder)) return false;
+            ShelfAdapter.Item item = adapter.item(pos);
+            if (item == null || item.game == null) return false;
+            ((ShelfAdapter.CardHolder) vh).bindHeroActive(item.game);
+            return true;
         }
     }
 
@@ -229,10 +222,6 @@ abstract class HomeHeroViews {
     }
 
     private static final class Wide extends HomeHeroViews {
-        private static final int PANEL_LINES = 3;
-        /** The row's 42 dp cover and 4 dp above and below it. */
-        private static final int PANEL_LINE_DP = 50;
-        private final View root;
         private final CoverCard cover;
         private final ImageView image;
         private final TextView imageText;
@@ -249,7 +238,6 @@ abstract class HomeHeroViews {
 
         Wide(View root, ConsoleHomeAdapter.Listener listener, Supplier<CoverLoaders> covers, Function<String, ComputerDetails> hosts) {
             super(root, listener);
-            this.root = root;
             this.covers = covers;
             this.hosts = hosts;
             cover = root.findViewById(R.id.hero_cover);
@@ -263,7 +251,7 @@ abstract class HomeHeroViews {
             panel = root.findViewById(R.id.hero_panel);
             rows = root.findViewById(R.id.shelf_cards);
             float density = context.getResources().getDisplayMetrics().density;
-            cover.setShadow(44 * 0.75f * density, 18 * 0.75f * density);
+            cover.setShadow(32 * density, 12 * density);
             cover.setOnClickListener(v -> {
                 if (game != null) listener.onGame(game);
             });
@@ -299,7 +287,6 @@ abstract class HomeHeroViews {
             boolean changed = shownKey != null && !shownKey.equals(card.key);
             game = card;
             shownKey = card.key;
-            // A game that came to the hero under a refresh brings its ambient with it.
             if (changed && !animate) listener.onHeroShown(card);
             ComputerDetails host = hosts.apply(card.hostUuid);
             CoverLoaders loaders = covers.get();
@@ -315,39 +302,27 @@ abstract class HomeHeroViews {
             stateChip.setText(state);
             stateChip.setVisibility(state == null ? View.GONE : View.VISIBLE);
             stateChip.setCompoundDrawablesRelativeWithIntrinsicBounds(!away && card.badge == HomeModel.Badge.RUNNING ? R.drawable.ic_live_dot : 0, 0, 0, 0);
-            CharSequence store = card.storeName();
-            storeChip.setText(store);
-            storeChip.setVisibility(store == null ? View.GONE : View.VISIBLE);
+            // Store name lives cleanly inside hero_line ("Steam · Today") so no boxed pill floats above the title.
+            storeChip.setVisibility(View.GONE);
             play.setText(HomeHero.playLabel(card));
             if (play.isFocused()) listener.onHeroFocus("");
             favourite.setVisibility(card.notAdded() ? View.GONE : View.VISIBLE);
             favourite.setIconResource(card.favourite ? R.drawable.ic_star_filled : R.drawable.ic_glass_star);
             favourite.setSelected(card.favourite);
             favourite.setContentDescription(context.getString(card.favourite ? R.string.console_favourite_remove : R.string.console_favourite_add));
-            // Keep hero actions capped to Play/Resume + 1 secondary pill (Favourite); Quit game lives in Options / Game Detail.
             if (quit.isFocused()) play.requestFocus();
             quit.setVisibility(View.GONE);
             int lines = rows.getAdapter() == null ? 0 : rows.getAdapter().getItemCount();
             panel.setVisibility(lines > 0 ? View.VISIBLE : View.GONE);
-            // Three lines stand beside the hero, more scroll inside the panel.
-            android.view.ViewGroup.LayoutParams height = rows.getLayoutParams();
-            int wanted = lines > PANEL_LINES ? Math.round(PANEL_LINES * PANEL_LINE_DP * context.getResources().getDisplayMetrics().density)
-                    : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
-            if (height.height != wanted) {
-                height.height = wanted;
-                rows.setLayoutParams(height);
-            }
             if (animate && changed) {
-                // A panel line came to the hero: focus goes with it to Play, and the new game comes in.
                 if (rows.hasFocus()) play.requestFocus();
                 enter();
             }
         }
 
-        /** The hero's parts come in together over the same short step as the TV's hero; nothing moves in the layout. */
         private void enter() {
             if (Motion.reduced(context)) return;
-            for (View part : new View[] {cover, title, stateChip, storeChip}) {
+            for (View part : new View[] {cover, title, stateChip}) {
                 part.animate().cancel();
                 part.setAlpha(0f);
                 part.animate().alpha(1f).setDuration(140).start();

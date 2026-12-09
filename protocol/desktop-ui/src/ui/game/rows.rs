@@ -463,6 +463,19 @@ impl Launcher {
             }
             self.focus_item(&response, &row.key, false);
             if response.clicked() {
+                use nightjar_policy::ui_feedback_contract::Event as FeedbackEvent;
+                match &row.act {
+                    RowAct::QuitOnLeave { .. } | RowAct::Hide { .. } | RowAct::Neural { .. } => {
+                        super::feedback_hook::report(&ctx, FeedbackEvent::Toggle);
+                    }
+                    RowAct::InputOnly { .. } => {
+                        super::feedback_hook::report(&ctx, FeedbackEvent::LaunchStart);
+                    }
+                    RowAct::Nothing => {}
+                    _ => {
+                        super::feedback_hook::report(&ctx, FeedbackEvent::Confirm);
+                    }
+                }
                 match &row.act {
                     RowAct::Settings(app) => commands.push(Command::AppSettings {
                         host: host.id,

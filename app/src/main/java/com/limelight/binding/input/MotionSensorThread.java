@@ -7,6 +7,8 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Process;
 
+import com.limelight.LimeLog;
+
 /**
  * The thread a stream's motion sensor events arrive on. A listener registered without a handler is
  * called on the main thread, and a gyroscope and an accelerometer at the rate a host asks for make
@@ -22,8 +24,10 @@ final class MotionSensorThread {
     private boolean quit;
 
     /**
-     * Registers the listener at the sampling period, to be called on this thread. False when the
-     * sensor took no listener, or when the stream has ended and nothing may be registered anymore.
+     * Registers the listener at the sampling period, to be called on this thread. Logs a warning
+     * and retries at {@link SensorManager#SENSOR_DELAY_GAME} if the requested sampling period is
+     * rejected by the HAL (nightjar#329). False when both registrations fail, or when the stream
+     * has ended and nothing may be registered anymore.
      */
     synchronized boolean register(SensorManager sensors, Sensor sensor, SensorEventListener listener,
                                   int samplingPeriodUs) {
@@ -36,7 +40,18 @@ final class MotionSensorThread {
             thread.start();
             handler = new Handler(thread.getLooper());
         }
-        return sensors.registerListener(listener, sensor, samplingPeriodUs, handler);
+        if (sensors.registerListener(listener, sensor, samplingPeriodUs, handler)) {
+            return true;
+        }
+        String sensorLabel = sensor != null ? sensor.getName() + " (type=" + sensor.getType() + ")" : "null";
+        LimeLog.warning("Sensor registerListener failed for " + sensorLabel
+                + " at samplingPeriodUs=" + samplingPeriodUs + "; retrying with SENSOR_DELAY_GAME");
+        if (samplingPeriodUs != SensorManager.SENSOR_DELAY_GAME
+                && sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME, handler)) {
+            return true;
+        }
+        LimeLog.warning("Sensor registerListener retry with SENSOR_DELAY_GAME also failed for " + sensorLabel);
+        return false;
     }
 
     /** Ends the thread; events it had not delivered yet are dropped. */

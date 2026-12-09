@@ -487,7 +487,7 @@
     <string name="game_info_length_very_long">Понад 40 годин</string>
     <string name="game_info_credits">Обкладинки — SteamGridDB. Відомості про ігри — IGDB.com.</string>
     <string name="title_simple_smoothness">Плавність трансляції</string>
-    <string name="summary_simple_smoothness">Авто балансує плавність і затримку. Максимально плавно надає пріоритет рівному руху з невеликою затримкою; Мінімальна затримка показує кадри одразу.</string>
+    <string name="summary_simple_smoothness">Авто використовує VRR, коли доступно, і зберігає рівний ритм на екранах із вищою частотою. Збалансовано дотримується частоти потоку з найсвіжішим кадром. Максимально плавно надає пріоритет рівному руху з додатковою затримкою; Мінімальна затримка вимикає VRR і утримання кадрів, щоб показувати їх одразу.</string>
     <string name="simple_smoothest">Максимально плавно</string>
     <string name="simple_balanced">Збалансовано</string>
     <string name="simple_lowest_delay">Мінімальна затримка</string>

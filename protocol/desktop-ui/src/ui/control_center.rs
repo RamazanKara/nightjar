@@ -20,7 +20,7 @@ use super::{feedback_hook, glass};
 use crate::glyphs::{self, Piece};
 use crate::input_source::InputSource;
 use crate::strings::{en, tr};
-use crate::theme::{obsidian_ruby as ob, regular, semibold, text};
+use crate::theme::{bold, obsidian_ruby as ob, regular, semibold, text};
 
 /// The round of the dock's corners that face the video.
 pub const RADIUS: f32 = 24.0;
@@ -231,13 +231,20 @@ fn paint_panel(ui: &Ui, g: &Geometry, _surface: Surface) {
     };
     let fill = if high { ob::GLASS_SOLID_FILL } else { ob::DRAWER_PANEL_FILL };
     ui.painter().rect_filled(g.panel, corners, fill);
-    let (width, rim_color) = if high {
-        (2.0, ob::GLASS_SOLID_RIM)
-    } else {
-        (1.0, ob::DRAWER_PANEL_RIM)
-    };
     let mut shapes = Vec::new();
-    glass::rim(&mut shapes, ctx, outer, RADIUS, width, &|_| rim_color);
+    if high {
+        glass::rim(&mut shapes, ctx, outer, RADIUS, 2.0, &|_| ob::GLASS_SOLID_RIM);
+    } else {
+        // Luminous 1 px top-to-bottom specular rim over Smoked Obsidian (zero stream-time blur).
+        let top_y = outer.top();
+        let h = outer.height().max(1.0);
+        let rim_top = ob::DRAWER_PANEL_RIM_TOP;
+        let rim_bot = ob::DRAWER_PANEL_RIM;
+        glass::rim(&mut shapes, ctx, outer, RADIUS, 1.0, &|p| {
+            let t = ((p.y - top_y) / h).clamp(0.0, 1.0);
+            rim_top.lerp_to_gamma(rim_bot, t)
+        });
+    }
     ui.painter().extend(shapes);
 }
 
@@ -266,7 +273,7 @@ fn header(ui: &mut Ui, rect: Rect, frame: &Frame<'_>) -> f32 {
             InputSource::None => 0.0,
         }
     };
-    let title = line(ui, frame.title, semibold(text::CARD_TITLE), ink, (rect.width() - hint_w).max(80.0));
+    let title = line(ui, frame.title, bold(text::CARD_TITLE), ink, (rect.width() - hint_w).max(80.0));
     let top = rect.top() + 1.0;
     let mode_top = top + title.size().y + 3.0;
     ui.painter().galley(pos2(rect.left(), top), title, ink);

@@ -296,6 +296,8 @@ pub struct Settings {
     /// A click on a PC that runs a game goes straight back into it instead of opening its
     /// library (Android's `checkbox_quick_resume`). Not a per-PC or per-game override.
     pub quick_resume: bool,
+    /// Subtle interface sounds on menu focus, confirm, back, and launch (muted while streaming).
+    pub ui_sounds: bool,
     /// Offer Input-only in a game's menu on PCs whose host has no Input-only mode of its own: a
     /// small ordinary stream whose video and audio are not shown or played (Android's
     /// `checkbox_input_only_any_host`). Not a per-PC or per-game override.

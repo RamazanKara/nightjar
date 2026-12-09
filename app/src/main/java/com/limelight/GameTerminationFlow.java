@@ -159,6 +159,7 @@ final class GameTerminationFlow {
             if (game.isFinishing() || game.isDestroyed()) return;
             if (errorCode == MoonBridge.ML_ERROR_GRACEFUL_TERMINATION && game.stoppedStreamResumeIntent != null) {
                 game.stoppedStreamResumeIntent = null;
+                game.autoSuspendedForSleep = false;
                 if (movedTo != null) {
                     game.displayedFailureDialog = true;
                     GameMoveFlow.showMovedPrompt(game, movedTo, moveClient);

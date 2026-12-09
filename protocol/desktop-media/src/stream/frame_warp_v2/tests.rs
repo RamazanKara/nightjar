@@ -246,12 +246,24 @@ fn the_overlay_line_says_how_sure_the_host_is_and_whether_the_gyro_turns_it() {
         "locked 0.50 px/count, 0% sure, lag 38 ms, shift 5 px (peak 9)",
         "a menu fades the shift out"
     );
-    let learning = Status {
+    let gyro_only = Status {
         model: Some(Model {
             confidence: 0.42,
             ..Model::default()
         }),
         v2: gyro,
+        ..Status::default()
+    };
+    assert_eq!(
+        status_line(Some(&gyro_only)),
+        "locked gyro 812 px/rad, 96% sure, lag 0 ms, shift 0 px (peak 0)",
+        "gyro-only play reports locked gyro instead of staying stuck on learning"
+    );
+    let learning = Status {
+        model: Some(Model {
+            confidence: 0.42,
+            ..Model::default()
+        }),
         ..Status::default()
     };
     assert_eq!(status_line(Some(&learning)), "learning (42% fit)");

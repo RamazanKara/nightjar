@@ -66,6 +66,10 @@ final class PreferenceReader {
             HostStreamProfile profile = layers.values;
             boolean followedScreen = config.resolutionFollowsScreen;
             profile.applyTo(config);
+            if (MoonBridge.AUDIO_CONFIGURATION_714_SURROUND.equals(config.audioConfiguration)
+                    && !Surround714.playable(context)) {
+                config.audioConfiguration = MoonBridge.AUDIO_CONFIGURATION_71_SURROUND;
+            }
             config.vrr &= com.limelight.binding.video.DisplayFrameRatePolicy.vrrOffered(context);
             StreamLayers.Source resolution = layers.source(HostStreamProfile.Field.RESOLUTION);
             config.fromPcProfile = resolution == StreamLayers.Source.PC || resolution == StreamLayers.Source.GAME;
@@ -137,10 +141,6 @@ final class PreferenceReader {
         SharedPreferences.Editor missingDefaults = null;
         if (!prefs.contains(SMALL_ICONS_PREF_STRING)) {
             missingDefaults = prefs.edit().putBoolean(SMALL_ICONS_PREF_STRING, PreferenceResolution.getDefaultSmallMode(context));
-        }
-        if (!prefs.contains(GAMEPAD_MOTION_SENSORS_PREF_STRING) && Build.VERSION.SDK_INT == Build.VERSION_CODES.S) {
-            if (missingDefaults == null) missingDefaults = prefs.edit();
-            missingDefaults.putBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, false);
         }
         if (missingDefaults != null) {
             missingDefaults.apply();
@@ -291,10 +291,12 @@ final class PreferenceReader {
         config.enableSdr10Bit = prefs.getBoolean(ENABLE_SDR10_PREF_STRING, DEFAULT_ENABLE_SDR10);
         config.enablePip = prefs.getBoolean(ENABLE_PIP_PREF_STRING, DEFAULT_ENABLE_PIP);
         config.autoReconnect = prefs.getBoolean(AUTO_RECONNECT_PREF_STRING, DEFAULT_AUTO_RECONNECT);
+        config.autoQuickSuspend = prefs.getBoolean(AUTO_QUICK_SUSPEND_PREF_STRING, DEFAULT_AUTO_QUICK_SUSPEND);
         config.networkGraceSeconds = com.limelight.utils.NetworkGrace.parseSeconds(
                 prefs.getString(NETWORK_GRACE_PREF_STRING, "0"));
         config.fecChoice = FecChoice.fromPreference(prefs.getString(FEC_CHOICE_PREF_STRING, FecChoice.HOST.wireValue));
         config.quickResume = prefs.getBoolean(QUICK_RESUME_PREF_STRING, false);
+        config.uiSounds = prefs.getBoolean(UI_SOUNDS_PREF_STRING, true);
         config.adaptiveQualityMode = com.limelight.nvstream.AdaptiveQualityController.Mode.parse(
                 prefs.getString("adaptive_quality_mode", "off"));
         config.qualityMinShortEdge = PreferenceResolution.listChoice(
@@ -394,7 +396,10 @@ final class PreferenceReader {
         config.reduceRefreshRate = prefs.getBoolean(REDUCE_REFRESH_RATE_PREF_STRING, DEFAULT_REDUCE_REFRESH_RATE);
         config.fullRange = prefs.getBoolean(FULL_RANGE_PREF_STRING, DEFAULT_FULL_RANGE);
         config.gamepadTouchpadAsMouse = prefs.getBoolean(GAMEPAD_TOUCHPAD_AS_MOUSE_PREF_STRING, DEFAULT_GAMEPAD_TOUCHPAD_AS_MOUSE);
-        config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, DEFAULT_GAMEPAD_MOTION_SENSORS);
+        // Android 12 (API 31) had buggy native gamepad SensorManager handles; default off in-memory
+        // without permanently persisting false across OS upgrades or explicit user opt-in (nightjar#329).
+        boolean defaultMotionSensors = DEFAULT_GAMEPAD_MOTION_SENSORS && Build.VERSION.SDK_INT != Build.VERSION_CODES.S;
+        config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, defaultMotionSensors);
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
         config.reportDeviceBattery = prefs.getBoolean(REPORT_DEVICE_BATTERY_PREF_STRING, DEFAULT_REPORT_DEVICE_BATTERY);
         config.hevcLowLatencyMode = PreferenceConfiguration.readHevcLowLatencyMode(prefs);

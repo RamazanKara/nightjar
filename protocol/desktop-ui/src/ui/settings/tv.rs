@@ -136,6 +136,11 @@ pub fn fall_behind_warning() -> &'static str {
     tr("This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.")
 }
 
+/// Live warning shown once per stream when the TV's decoder falls behind during playback.
+pub fn decoder_falling_behind_warning() -> &'static str {
+    tr("The TV’s decoder is falling behind. Lower the frame rate or resolution for smoother streaming.")
+}
+
 /// Note shown under Send system keys on a TV, explaining Esc/Windows forwarding and how to open
 /// the Control Center when short BACK goes to the PC as Esc.
 pub fn system_keys_note() -> &'static str {

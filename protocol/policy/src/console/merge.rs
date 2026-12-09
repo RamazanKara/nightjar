@@ -80,6 +80,7 @@ pub fn classic_library(apps: &ClassicApps, running: Option<(i32, Option<&str>)>)
                 running: is_running,
                 artwork: Artwork {
                     cover: (app_id > 0).then(|| app.id.to_string()),
+                    hero: None,
                     version: app.art_version.clone(),
                 },
                 last_played: None,
@@ -447,7 +448,7 @@ pub fn merge_rich_library(sources: &[RichSource<'_>]) -> Vec<Entry> {
                 } else {
                     String::new()
                 },
-                hero_path: extra.hero,
+                hero_path: extra.hero.or_else(|| game.artwork.hero.clone()),
                 logo_path: extra.logo,
                 landscape_path: extra.landscape,
                 last_played,

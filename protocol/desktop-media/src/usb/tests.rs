@@ -17,6 +17,42 @@ fn busids_follow_linux() {
     assert!(wire::valid_busid(&busid(255, &[15, 15, 15, 15, 15, 15, 15])));
 }
 
+#[test]
+fn a_device_is_named_by_its_vendor_and_product_strings() {
+    let name = |maker: Option<&str>, product: Option<&str>| full_name(maker.map(str::to_owned), product.map(str::to_owned));
+    assert_eq!(name(Some("Thrustmaster"), Some("T.16000M")).as_deref(), Some("Thrustmaster T.16000M"));
+    // A product that names its vendor already is not given it twice.
+    assert_eq!(name(Some("Wacom"), Some("Wacom Intuos Pro")).as_deref(), Some("Wacom Intuos Pro"));
+    assert_eq!(name(None, Some("T.16000M")).as_deref(), Some("T.16000M"));
+    assert_eq!(name(Some("Thrustmaster"), None).as_deref(), Some("Thrustmaster"));
+    assert_eq!(name(None, None), None);
+}
+
+/// The PC takes at most 64 bytes of a device's name and refuses an attach with more. A device's
+/// own vendor and product strings can be longer together, so the name is cut at a character
+/// for the PC instead of failing the attach.
+#[test]
+fn a_name_too_long_for_the_pc_is_cut_at_a_character() {
+    use nightjar_core::control::ClientMessage;
+    use nightjar_core::usb::UsbMessage;
+    use rubylight_protocol::usb::MAX_NAME_BYTES;
+
+    let fits = |name: &str| ClientMessage::Usb(UsbMessage::AttachRequest { request_id: 1, vid: 0x044f, pid: 0xb10a, class: 0, speed: 2, busid: "1-1.3.2".to_owned(), name: name.to_owned() }).is_valid();
+    assert_eq!(sent_name("Thrustmaster T.16000M"), "Thrustmaster T.16000M");
+    let exact = "x".repeat(MAX_NAME_BYTES);
+    assert_eq!(sent_name(&exact), exact);
+    let long = full_name(Some("A Vendor With A Long Registered Company Name Ltd.".to_owned()), Some("Its Product With A Longer Descriptive Name Still".to_owned())).unwrap();
+    assert!(long.len() > MAX_NAME_BYTES && !fits(&long), "as the device reported it, the PC refuses it");
+    let sent = sent_name(&long);
+    assert!(sent.len() <= MAX_NAME_BYTES && long.starts_with(sent) && !sent.ends_with(' '), "{sent:?}");
+    assert!(fits(sent));
+    // A character that lies across the limit is left out whole.
+    let wide = format!("{}é and more", "x".repeat(MAX_NAME_BYTES - 1));
+    assert_eq!(sent_name(&wide), "x".repeat(MAX_NAME_BYTES - 1));
+    assert!(fits(sent_name(&wide)));
+    assert_eq!(sent_name(""), "");
+}
+
 fn plugged(busid: &str, vid: u16, pid: u16, blocked: Option<Blocked>) -> Local {
     Local { busid: busid.into(), vid, pid, name: format!("{vid:04x}:{pid:04x}"), blocked, kernel: false, usbipd: UsbipdOffer::None }
 }
@@ -739,6 +775,87 @@ fn the_automatic_attach_uses_kernel_server_when_polkit_allows_without_password()
     });
     assert!(err.is_err());
     assert_eq!(*quiet.lock().unwrap(), vec![auto_key(0x054c, 0x0ce6)]);
+}
+
+/// macOS's helper behind the administrator password ([`usb_macos_root`](crate::usb_macos_root))
+/// takes a device libusb is refused, for the automatic attach too: nothing lets it run without
+/// the prompt. The prompt counts, so an attach that fails after it, at the prompt or later,
+/// leaves the device to the user instead of asking again on every retry.
+#[test]
+fn macos_takes_a_refused_device_as_root_and_asks_by_itself_once() {
+    use super::auto::{auto_due, hushed_on_password_failure, note_password_asked};
+    use std::time::{Duration, Instant};
+
+    let stick = plugged("1-1.3.2", 0x044f, 0xb10a, None);
+    let key = auto_key(0x044f, 0xb10a);
+    // As `open` puts them together on macOS: by hand or not, the helper opens it, and asks.
+    let open = |root: fn() -> Result<&'static str, String>| open_or_kernel(Err(rusb::Error::Access), false, || Some(root()));
+    let given = || {
+        note_password_asked();
+        Ok("root")
+    };
+    let refusal = open_error(rusb::Error::Access);
+    // The password was given and the PC asked: nothing is hushed.
+    let quiet = Mutex::new(Vec::new());
+    assert_eq!(hushed_on_password_failure(&quiet, &stick, || open(given)), Ok("root"));
+    assert!(quiet.lock().unwrap().is_empty());
+    // Cancelled: the user hears why the password was needed, and the prompt stays away.
+    let cancelled = hushed_on_password_failure(&quiet, &stick, || {
+        open(|| {
+            note_password_asked();
+            Err("The prompt was cancelled.".to_owned())
+        })
+    });
+    assert_eq!(cancelled, Err(format!("The prompt was cancelled. {refusal}")));
+    assert_eq!(*quiet.lock().unwrap(), vec![key.clone()]);
+    // The password given and the attach failing after it, as when the request does not reach
+    // the PC: the same, or every retry would ask again.
+    let calm = Mutex::new(Vec::new());
+    let unsent = hushed_on_password_failure(&calm, &stick, || open(given).and_then(|_| Err::<&str, _>(tr("The stream ended.").to_owned())));
+    assert_eq!(unsent, Err(tr("The stream ended.").to_owned()));
+    assert_eq!(*calm.lock().unwrap(), vec![key.clone()]);
+    // Past the retry cooldown and after another plug-in: not asked again by itself.
+    let later = Instant::now() + Duration::from_secs(60);
+    let mut tried = HashMap::from([("1-1.3.2".to_owned(), Some(Instant::now()))]);
+    assert!(auto_due(std::slice::from_ref(&stick), std::slice::from_ref(&key), &calm.lock().unwrap(), |_| false, &mut tried, later).is_empty());
+    assert!(auto_due(std::slice::from_ref(&stick), std::slice::from_ref(&key), &calm.lock().unwrap(), |_| false, &mut HashMap::new(), later).is_empty());
+    // A failure that asked for nothing (libusb's own) stays with the retry cooldown.
+    let free = Mutex::new(Vec::new());
+    let busy = hushed_on_password_failure(&free, &stick, || open_or_kernel::<&str>(Err(rusb::Error::Busy), false, || panic!("nothing to ask for")));
+    assert_eq!(busy, Err(open_error(rusb::Error::Busy)));
+    assert!(free.lock().unwrap().is_empty());
+}
+
+/// macOS asks for the password by itself once each time a device is plugged in. One that is
+/// attached has had its attach for this plug-in, whoever started it: detaching it brings no
+/// prompt up, also after the automatic attach's own prompt was cancelled and the user attached
+/// the device by hand, or ticked Automatic for one that was attached already.
+#[test]
+fn macos_counts_an_attached_device_as_tried_for_this_plug_in() {
+    use super::auto::{attached_have_been_tried, auto_due};
+    use std::time::{Duration, Instant};
+
+    let auto = vec![auto_key(0x044f, 0xb10a), auto_key(0x28de, 0x1304)];
+    let stick = plugged("1-1.3.2", 0x044f, 0xb10a, None);
+    let puck = plugged("1-2", 0x28de, 0x1304, None);
+    let local = [stick.clone(), puck.clone()];
+    let (t0, attached) = (Instant::now(), |busid: &str| busid == "1-1.3.2");
+    // The automatic attach's prompt was cancelled (a retry time), then the user pressed Attach,
+    // which takes the device off the hushed ones. Left at that, detaching it would ask again.
+    let cancelled = HashMap::from([("1-1.3.2".to_owned(), Some(t0)), ("1-2".to_owned(), None)]);
+    let later = t0 + Duration::from_secs(20);
+    assert_eq!(auto_due(&local, &auto, &[], |_| false, &mut cancelled.clone(), later), vec![(stick.clone(), Route::Direct)]);
+    let mut tried = cancelled;
+    attached_have_been_tried(&local, attached, &mut tried);
+    assert!(auto_due(&local, &auto, &[], attached, &mut tried, later).is_empty(), "attached");
+    assert!(auto_due(&local, &auto, &[], |_| false, &mut tried, later).is_empty(), "and detached");
+    // Automatic ticked for a device the thread first sees attached.
+    let mut fresh = HashMap::new();
+    attached_have_been_tried(&local, attached, &mut fresh);
+    assert_eq!(auto_due(&local, &auto, &[], |_| false, &mut fresh, t0), vec![(puck.clone(), Route::Direct)], "only the one that is not attached");
+    // Unplugged and plugged in again: asked for again.
+    assert!(auto_due(std::slice::from_ref(&puck), &auto, &[], |_| false, &mut tried, later).is_empty());
+    assert_eq!(auto_due(&local, &auto, &[], |_| false, &mut tried, later), vec![(stick, Route::Direct)]);
 }
 
 /// Windows devices already shared in `usbipd-win` (`usbipd bind`) show the Automatic toggle,

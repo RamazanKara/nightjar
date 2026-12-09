@@ -268,7 +268,10 @@ final class PadPainter {
         canvas.drawCircle(cx, cy, wellRadius, skin.line(
                 PadSkin70.blend(PadSkin70.alpha(skin.rim, .42f), skin.pressedRim, click * .6f), 1.2f * density));
         if (wasd) {
-            float reach = base * .66f, key = base * .21f;
+            // Subtle inner travel track + 8-way directional glow arcs & crisp sculpted WASD key caps (#294).
+            canvas.drawCircle(cx, cy, base * .44f, skin.line(PadSkin70.alpha(skin.rim, .20f), density));
+            drawWasdDirectionalArcs(canvas, cx, cy, ring, wellRadius, rim, state);
+            float reach = base * .64f, key = base * .22f;
             wasdKey(canvas, "W", cx, cy - reach, key, state.press[0]);
             wasdKey(canvas, "S", cx, cy + reach, key, state.press[1]);
             wasdKey(canvas, "A", cx - reach, cy, key, state.press[2]);
@@ -295,14 +298,52 @@ final class PadPainter {
         }
     }
 
-    /** One key of the WASD stick: a small cap that lights amber while its key is held, under its letter. */
+    /** 8-way directional glow arcs along the WASD socket rim and well for held cardinal & diagonal keys. */
+    private void drawWasdDirectionalArcs(Canvas canvas, float cx, float cy, float ring, float wellRadius,
+                                         float rim, State state) {
+        float w = state.press[0], s = state.press[1], a = state.press[2], d = state.press[3];
+        // Cardinal octant glow arcs.
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, -90f, w);
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, 90f, s);
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, 180f, a);
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, 0f, d);
+        // Diagonal octant bridge arcs when two adjacent directions are held together.
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, -135f, Math.min(w, a));
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, -45f, Math.min(w, d));
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, 135f, Math.min(s, a));
+        drawWasdOctantArc(canvas, cx, cy, ring, wellRadius, rim, 45f, Math.min(s, d));
+    }
+
+    private void drawWasdOctantArc(Canvas canvas, float cx, float cy, float ring, float wellRadius,
+                                   float rim, float centerDeg, float level) {
+        if (level <= 0f) return;
+        float sweep = 36f;
+        rect.set(cx - ring, cy - ring, cx + ring, cy + ring);
+        canvas.drawArc(rect, centerDeg - sweep / 2f, sweep, false,
+                skin.line(PadSkin70.alpha(skin.pressedRim, level * .92f), rim + 1.5f * density));
+        rect.set(cx - wellRadius, cy - wellRadius, cx + wellRadius, cy + wellRadius);
+        canvas.drawArc(rect, centerDeg - sweep * .42f, sweep * .84f, false,
+                skin.line(PadSkin70.alpha(skin.pressedRim, level * .45f), 1.25f * density));
+    }
+
+    /** One key of the WASD stick: a crisp recessed key cap that lights ruby while its key is held. */
     private void wasdKey(Canvas canvas, String key, float cx, float cy, float half, float level) {
         rect.set(cx - half, cy - half, cx + half, cy + half);
-        float corner = half * .45f;
-        if (level > 0) canvas.drawRoundRect(rect, corner, corner, skin.fill(PadSkin70.alpha(skin.pressedFill, level)));
+        float corner = half * .42f;
+        int capFill = level > 0f
+                ? PadSkin70.blend(PadSkin70.SOCKET_WELL, skin.pressedFill, level)
+                : PadSkin70.SOCKET_WELL;
+        canvas.drawRoundRect(rect, corner, corner, skin.fill(capFill));
+        float capTop = rect.top + 1.2f * density;
+        float capInset = corner * .6f;
+        if (rect.width() > capInset * 2f) {
+            canvas.drawLine(rect.left + capInset, capTop, rect.right - capInset, capTop,
+                    skin.line(PadSkin70.alpha(skin.label, level > 0f ? .42f : .18f), density));
+        }
         canvas.drawRoundRect(rect, corner, corner,
-                skin.line(PadSkin70.blend(PadSkin70.alpha(skin.rim, .4f), skin.pressedRim, level), density));
-        skin.text(canvas, key, cx, cy, half * 1.25f);
+                skin.line(PadSkin70.blend(PadSkin70.alpha(skin.rim, .52f), skin.pressedRim, level),
+                        (1f + .5f * level) * density));
+        skin.text(canvas, key, cx, cy, half * 1.22f);
     }
 
     /**

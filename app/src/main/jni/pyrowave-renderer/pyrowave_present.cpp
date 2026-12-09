@@ -365,10 +365,10 @@ bool Renderer::presentSlot(int index) {
     }
     const uint64_t afterAcquire = nowUs();
 
-    // Immediate mode keeps the freshest output. Paced modes, the PC's frame times among
-    // them, retain the selected frame while the next completed frame waits, preserving
-    // host cadence.
-    if (framePacingMode == 0 || slots[index].hostPresentationTimeUs <= 0) {
+    // Immediate and Balanced modes keep the freshest output (Balanced then paces it on the vsync
+    // grid with zero cushion). In-order paced modes (CapFps, Smoothness, HostTimes) retain the
+    // selected frame while the next completed frame waits, preserving host cadence.
+    if (framePacingMode == 0 || framePacingMode == BALANCED_MODE || slots[index].hostPresentationTimeUs <= 0) {
         std::lock_guard<std::mutex> lock(slotMutex);
         int replaced;
         while ((replaced = schedule.replaceDrawingWithReady()) >= 0) {

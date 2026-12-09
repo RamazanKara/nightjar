@@ -107,6 +107,30 @@ public class GameInfoModelTest {
         assertEquals("1.5", time.hastily);
         assertNull(time.completely);
 
+        JSONObject rich = new JSONObject()
+                .put("summary", "A handcrafted obsidian action RPG.")
+                .put("rating", 91.4)
+                .put("rating_count", 18420)
+                .put("aggregated_rating", 88.0)
+                .put("aggregated_rating_count", 94)
+                .put("release_year", 2024)
+                .put("publisher", "Studio Ruby")
+                .put("genres", new JSONArray().put("Action").put("RPG"));
+        GameInfoModel.Details details = GameInfoModel.details(rich);
+        assertNotNull(details);
+        assertEquals("A handcrafted obsidian action RPG.", details.summary);
+        assertEquals(91.4, details.rating, 0.01);
+        assertEquals(Integer.valueOf(18420), details.ratingCount);
+        assertEquals(88.0, details.aggregatedRating, 0.01);
+        assertEquals(Integer.valueOf(94), details.aggregatedRatingCount);
+        assertEquals(Integer.valueOf(2024), details.releaseYear);
+        assertEquals("Studio Ruby", details.publisher);
+        assertTrue(details.hasRatings());
+        assertTrue(details.hasMetadata());
+        assertEquals("18k", com.limelight.ui.IgdbRatingRingView.formatCount(18420));
+        assertEquals("394k", com.limelight.ui.IgdbRatingRingView.formatCount(394120));
+        assertEquals("94", com.limelight.ui.IgdbRatingRingView.formatCount(94));
+
         JSONObject files = caseOf("files", 0);
         JSONObject expectedFiles = files.getJSONObject("response").getJSONObject("ok");
         String[] names = GameInfoModel.files("steam:1", "https://cdn2.steamgriddb.com/grid/a.png");

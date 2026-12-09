@@ -13,7 +13,7 @@ impl VideoTexture {
         setup: nightjar_core::session::VideoSetup,
     ) -> Option<[u32; 8]> {
         let ten = setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_10BIT != 0;
-        let hdr = self.hdr_mode.unwrap_or(ten);
+        let hdr = self.hdr_mode.unwrap_or(self.hdr_stream);
         // SAFETY: The live renderer belongs to the presenting thread.
         let white_level = if hdr {
             unsafe { hdr_white_level(renderer) }
@@ -140,7 +140,7 @@ impl VideoTexture {
         fence_value: u64,
     ) -> bool {
         let ten = setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_10BIT != 0;
-        let hdr = self.hdr_mode.unwrap_or(ten);
+        let hdr = self.hdr_mode.unwrap_or(self.hdr_stream);
         // SAFETY: The live renderer belongs to the presenting thread.
         let white_level = if hdr {
             unsafe { hdr_white_level(renderer) }

@@ -164,4 +164,170 @@ public class PadCustomButtonCodecTest {
         assertEquals(PadCustomButton.GamepadInput.RT, fromJson.customButton("g2").gamepadInput);
         assertEquals(PadCustomButton.GamepadInput.LB, fromJson.customButton("g3").gamepadInput);
     }
+
+    @Test public void oldV1WireStringsWithoutTrailingFieldsParseWithDefaults() {
+        // Legacy v1 layout with 6-field control, 14-field zone, and 12-field kbm token.
+        String legacyWire = "v1"
+                + "|WASD,0.200,0.650,1.100,0,0"
+                + "|zone=z_old,MOVE_WASD,0.000,0.200,0.450,0.950,25,1,0.85,0.10,100,0,linear,NONE"
+                + "|kbm=b_old,ROUND,KEY,46,0.750,0.500,1.000,1.000,80,0,0,F";
+        PadLayout parsed = PadLayout.parse(legacyWire);
+
+        PadLayout.Spec wasd = parsed.spec(PadLayout.Control.WASD);
+        assertEquals(PadHapticStyle.INHERIT, wasd.haptic);
+
+        PadTouchZone zone = parsed.touchZone("z_old");
+        assertEquals(25, zone.opacity);
+        assertEquals(PadTouchZone.INDICATOR_OPACITY_INHERIT, zone.indicatorOpacity);
+        assertEquals(25, zone.effectiveIndicatorOpacity());
+
+        PadCustomButton btn = parsed.customButton("b_old");
+        assertEquals(PadCustomButton.BindingKind.KEY, btn.bindingKind);
+        assertEquals(0x46, btn.keys()[0]);
+        assertEquals("F", btn.label);
+        assertEquals(PadCustomButton.Icon.NONE, btn.icon);
+        assertEquals(PadHapticStyle.INHERIT, btn.haptic);
+        assertEquals(null, btn.secondary);
+
+        // Default new fields must NOT add extra trailing tokens to standard controls or legacy-compatible items.
+        PadLayout clean = new PadLayout();
+        clean.spec(PadLayout.Control.A).cx = 0.80f;
+        clean.spec(PadLayout.Control.A).cy = 0.70f;
+        String cleanWire = clean.serialize();
+        assertFalse("Default haptic should not serialize a 10th field", cleanWire.contains("INHERIT"));
+    }
+
+    @Test public void polishFieldsRoundTripThroughWireAndJson() {
+        PadLayout layout = new PadLayout();
+
+        // Per-control haptic style on WASD stick & A button (with explicit strength and OFF mode).
+        layout.spec(PadLayout.Control.WASD).haptic = PadHapticStyle.of(PadHapticStyle.Mode.HEAVY, 85);
+        layout.spec(PadLayout.Control.A).haptic = PadHapticStyle.of(PadHapticStyle.Mode.DOUBLE_CLICK, 0);
+        layout.spec(PadLayout.Control.B).haptic = PadHapticStyle.of(PadHapticStyle.Mode.OFF, 0);
+
+        // Zone with 0% box opacity and independent 70% stick opacity.
+        PadTouchZone wasdZone = new PadTouchZone("z_wasd", PadTouchZone.Kind.MOVE_WASD, 0f, 0.25f, 0.45f, 0.95f);
+        wasdZone.setOpacity(0);
+        wasdZone.setIndicatorOpacity(70);
+        wasdZone.autoSprint = true;
+        layout.addTouchZone(wasdZone);
+
+        PadTouchZone lookZone = new PadTouchZone("z_look", PadTouchZone.Kind.LOOK_MOUSE, 0.45f, 0f, 1f, 1f);
+        lookZone.setOpacity(20);
+        lookZone.setIndicatorOpacity(PadTouchZone.INDICATOR_OPACITY_INHERIT);
+        layout.addTouchZone(lookZone);
+
+        // Dual-action button: Primary KEY(F) + Secondary SWITCH_LAYOUT("driving_1", toggleBack=true) + Icon + Haptic.
+        PadCustomButton enterCar = PadCustomButton.key("b_car", 0x46, "Car", 0.72f, 0.44f);
+        enterCar.setIcon(PadCustomButton.Icon.VEHICLE);
+        enterCar.setHaptic(PadHapticStyle.of(PadHapticStyle.Mode.MEDIUM, 65));
+        enterCar.setSecondary(PadButtonAction.switchLayout("driving_1", true));
+        layout.addCustomButton(enterCar);
+
+        // Standalone primary SWITCH_LAYOUT button with SWAP_LAYOUT icon.
+        PadCustomButton swapBtn = PadCustomButton.switchLayout("b_swap", "fps_preset", false, "FPS", 0.55f, 0.20f);
+        swapBtn.setIcon(PadCustomButton.Icon.SWAP_LAYOUT);
+        swapBtn.setHaptic(PadHapticStyle.of(PadHapticStyle.Mode.LIGHT, 40));
+        layout.addCustomButton(swapBtn);
+
+        // Dual-action button with secondary KEY_CHORD.
+        PadCustomButton combo = PadCustomButton.mouse("b_combo", MouseButtonPacket.BUTTON_LEFT, "Fire", 0.85f, 0.65f);
+        combo.setIcon(PadCustomButton.Icon.FIRE);
+        combo.setSecondary(PadButtonAction.chord(new int[] {0xA0, 0x45}));
+        layout.addCustomButton(combo);
+
+        // Dual-action button with secondary GAMEPAD_BUTTON.
+        PadCustomButton padCombo = PadCustomButton.gamepad("b_pad", PadCustomButton.GamepadInput.LT, "", 0.20f, 0.30f);
+        padCombo.setIcon(PadCustomButton.Icon.SCOPE);
+        padCombo.setSecondary(PadButtonAction.gamepad(PadCustomButton.GamepadInput.RT));
+        layout.addCustomButton(padCombo);
+
+        // Dual-action button with secondary MOUSE_SCROLL.
+        PadCustomButton scrollCombo = PadCustomButton.key("b_scr", 0x52, "R", 0.62f, 0.78f);
+        scrollCombo.setIcon(PadCustomButton.Icon.RELOAD);
+        scrollCombo.setSecondary(PadButtonAction.scroll(-1));
+        layout.addCustomButton(scrollCombo);
+
+        String wire = layout.serialize();
+        PadLayout fromWire = PadLayout.parse(wire);
+
+        assertEquals(PadHapticStyle.of(PadHapticStyle.Mode.HEAVY, 85), fromWire.spec(PadLayout.Control.WASD).haptic);
+        assertEquals(PadHapticStyle.of(PadHapticStyle.Mode.DOUBLE_CLICK, 0), fromWire.spec(PadLayout.Control.A).haptic);
+        assertEquals(PadHapticStyle.of(PadHapticStyle.Mode.OFF, 0), fromWire.spec(PadLayout.Control.B).haptic);
+
+        PadTouchZone pw = fromWire.touchZone("z_wasd");
+        assertEquals(0, pw.opacity);
+        assertEquals(70, pw.indicatorOpacity);
+        assertEquals(70, pw.effectiveIndicatorOpacity());
+
+        PadTouchZone pl = fromWire.touchZone("z_look");
+        assertEquals(20, pl.opacity);
+        assertEquals(PadTouchZone.INDICATOR_OPACITY_INHERIT, pl.indicatorOpacity);
+        assertEquals(20, pl.effectiveIndicatorOpacity());
+
+        PadCustomButton pCar = fromWire.customButton("b_car");
+        assertEquals(PadCustomButton.Icon.VEHICLE, pCar.icon);
+        assertEquals(PadHapticStyle.of(PadHapticStyle.Mode.MEDIUM, 65), pCar.haptic);
+        assertTrue(pCar.hasSwitchLayout());
+        assertEquals("driving_1", pCar.switchTargetPresetId());
+        assertTrue(pCar.isSwitchToggleBack());
+        assertEquals(PadCustomButton.BindingKind.SWITCH_LAYOUT, pCar.secondary.bindingKind);
+
+        PadCustomButton pSwap = fromWire.customButton("b_swap");
+        assertEquals(PadCustomButton.BindingKind.SWITCH_LAYOUT, pSwap.bindingKind);
+        assertEquals("fps_preset", pSwap.switchPresetId);
+        assertFalse(pSwap.switchToggleBack);
+        assertEquals(PadCustomButton.Icon.SWAP_LAYOUT, pSwap.icon);
+        assertEquals(PadHapticStyle.of(PadHapticStyle.Mode.LIGHT, 40), pSwap.haptic);
+
+        PadCustomButton pCombo = fromWire.customButton("b_combo");
+        assertEquals(PadCustomButton.BindingKind.KEY_CHORD, pCombo.secondary.bindingKind);
+        assertArrayEquals(new int[] {0xA0, 0x45}, pCombo.secondary.keys());
+
+        PadCustomButton pPad = fromWire.customButton("b_pad");
+        assertEquals(PadCustomButton.BindingKind.GAMEPAD_BUTTON, pPad.secondary.bindingKind);
+        assertEquals(PadCustomButton.GamepadInput.RT, pPad.secondary.gamepadInput);
+
+        PadCustomButton pScr = fromWire.customButton("b_scr");
+        assertEquals(PadCustomButton.BindingKind.MOUSE_SCROLL, pScr.secondary.bindingKind);
+        assertEquals(-1, pScr.secondary.scrollDirection);
+
+        // JSON Hub Sync round-trip preserves all new zone and button fields too.
+        String json = PadCustomButtonCodec.toJson(layout);
+        PadLayout fromJson = new PadLayout();
+        assertTrue(PadCustomButtonCodec.applyJson(fromJson, json));
+        assertEquals(70, fromJson.touchZone("z_wasd").indicatorOpacity);
+        assertEquals(PadTouchZone.INDICATOR_OPACITY_INHERIT, fromJson.touchZone("z_look").indicatorOpacity);
+        assertEquals(PadCustomButton.Icon.VEHICLE, fromJson.customButton("b_car").icon);
+        assertEquals(PadHapticStyle.of(PadHapticStyle.Mode.MEDIUM, 65), fromJson.customButton("b_car").haptic);
+        assertEquals("driving_1", fromJson.customButton("b_car").switchTargetPresetId());
+        assertTrue(fromJson.customButton("b_car").isSwitchToggleBack());
+        assertEquals(PadCustomButton.BindingKind.SWITCH_LAYOUT, fromJson.customButton("b_swap").bindingKind);
+        assertEquals("fps_preset", fromJson.customButton("b_swap").switchPresetId);
+        assertArrayEquals(new int[] {0xA0, 0x45}, fromJson.customButton("b_combo").secondary.keys());
+        assertEquals(PadCustomButton.GamepadInput.RT, fromJson.customButton("b_pad").secondary.gamepadInput);
+        assertEquals(-1, fromJson.customButton("b_scr").secondary.scrollDirection);
+    }
+
+    @Test public void allCustomButtonIconsRoundTripAndFpsPresetsHaveIcons() {
+        PadLayout layout = new PadLayout();
+        PadCustomButton.Icon[] icons = PadCustomButton.Icon.values();
+        for (int i = 0; i < icons.length; i++) {
+            PadCustomButton b = PadCustomButton.key("ic_" + i, 0x41 + i, "", 0.5f, 0.5f);
+            b.setIcon(icons[i]);
+            layout.addCustomButton(b);
+        }
+        PadLayout parsed = PadLayout.parse(layout.serialize());
+        for (int i = 0; i < icons.length; i++) {
+            assertEquals(icons[i], parsed.customButton("ic_" + i).icon);
+        }
+
+        PadLayout fpsKbm = new PadLayout();
+        PadFpsPresets.apply(fpsKbm, PadFpsPresets.Preset.FPS_KBM);
+        assertEquals(PadCustomButton.Icon.FIRE, fpsKbm.customButton("fire").icon);
+        assertEquals(PadCustomButton.Icon.SCOPE, fpsKbm.customButton("scope").icon);
+        assertEquals(PadCustomButton.Icon.RELOAD, fpsKbm.customButton("reload").icon);
+        assertEquals(PadCustomButton.Icon.JUMP, fpsKbm.customButton("jump").icon);
+        assertEquals(PadCustomButton.Icon.CROUCH, fpsKbm.customButton("crouch").icon);
+    }
 }

@@ -27,13 +27,35 @@ final class AudioDiagnostics {
         return "unknown (attached: " + routes(attachedTypes) + ")";
     }
 
+    /**
+     * Formats the routed microphone input kind and all attached input device kinds (privacy-safe:
+     * hardware kinds only, never device names or Bluetooth addresses; nightjar#297).
+     */
+    static String inputRoute(int routedType, int[] attachedInputTypes) {
+        if (routedType >= 0) {
+            return typeName(routedType) + " (inputs: " + routes(attachedInputTypes) + ")";
+        }
+        return "unknown (inputs: " + routes(attachedInputTypes) + ")";
+    }
+
+    /** Formats a privacy-safe microphone diagnostics line for logs and {@code ProblemReport}. */
+    static String microphoneSummary(String source, String category, boolean scoActive,
+                                    int routedType, int[] attachedInputTypes) {
+        return "source=" + source
+                + ", category=" + category
+                + ", sco=" + scoActive
+                + ", routed=" + inputRoute(routedType, attachedInputTypes);
+    }
+
     static String typeName(int type) {
         switch (type) {
             case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER: return "speaker";
             case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: return "earpiece";
+            case AudioDeviceInfo.TYPE_BUILTIN_MIC: return "builtin-mic";
             case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "wired-headset";
             case AudioDeviceInfo.TYPE_WIRED_HEADPHONES: return "wired-headphones";
             case AudioDeviceInfo.TYPE_LINE_ANALOG: return "line";
+            case AudioDeviceInfo.TYPE_AUX_LINE: return "aux-line";
             case AudioDeviceInfo.TYPE_BLUETOOTH_SCO: return "bluetooth-sco";
             case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP: return "bluetooth-a2dp";
             case AudioDeviceInfo.TYPE_HDMI: return "hdmi";
@@ -41,8 +63,14 @@ final class AudioDiagnostics {
             case AudioDeviceInfo.TYPE_USB_HEADSET: return "usb-headset";
             case AudioDeviceInfo.TYPE_USB_ACCESSORY: return "usb-accessory";
             case AudioDeviceInfo.TYPE_DOCK: return "dock";
+            case AudioDeviceInfo.TYPE_FM_TUNER: return "fm-tuner";
+            case AudioDeviceInfo.TYPE_TV_TUNER: return "tv-tuner";
+            case AudioDeviceInfo.TYPE_TELEPHONY: return "telephony";
+            case AudioDeviceInfo.TYPE_REMOTE_SUBMIX: return "remote-submix";
+            case 23: return "hearing-aid";
             case 26: return "ble-headset";
             case 27: return "ble-speaker";
+            case 28: return "echo-reference";
             case 30: return "ble-broadcast";
             default: return "type-" + type;
         }

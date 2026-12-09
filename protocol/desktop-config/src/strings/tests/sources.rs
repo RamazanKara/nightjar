@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 106] = [
+pub(super) const SOURCES: [(&str, &str); 107] = [
     ("strings.rs", include_str!("../../strings.rs")),
     ("app_types.rs", include_str!("../../app_types.rs")),
     ("gamepad_types.rs", include_str!("../../gamepad_types.rs")),
@@ -83,6 +83,7 @@ pub(super) const SOURCES: [(&str, &str); 106] = [
     ("usb.rs", include_str!("../../../../desktop-media/src/usb.rs")),
     ("usb/auto.rs", include_str!("../../../../desktop-media/src/usb/auto.rs")),
     ("usb_linux.rs", include_str!("../../../../desktop-media/src/usb_linux.rs")),
+    ("usb_macos_root.rs", include_str!("../../../../desktop-media/src/usb_macos_root.rs")),
     ("usb_windows.rs", include_str!("../../../../desktop-media/src/usb_windows.rs")),
     ("usb_windows/cli.rs", include_str!("../../../../desktop-media/src/usb_windows/cli.rs")),
     ("stream/doctor.rs", include_str!("../../../../desktop-media/src/stream/doctor.rs")),
@@ -111,7 +112,7 @@ pub(super) const SOURCES: [(&str, &str); 106] = [
 ];
 
 /// Read for its marked texts and its toasts only: the stream code keeps its own overlay lines.
-pub(super) const MARKED_ONLY: [(&str, &str); 38] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 39] = [
     ("app/launch_probe.rs", include_str!("../../../../desktop/src/app/launch_probe.rs")),
     ("stream/steamos_vrr/overlay_warning.rs", include_str!("../../../../desktop-media/src/stream/steamos_vrr/overlay_warning.rs")),
     ("stream/steamos_vrr/gr10_recovery.rs", include_str!("../../../../desktop-media/src/stream/steamos_vrr/gr10_recovery.rs")),
@@ -150,4 +151,5 @@ pub(super) const MARKED_ONLY: [(&str, &str); 38] = [
     ("stream/pipeline/audio.rs", include_str!("../../../../desktop-media/src/stream/pipeline/audio.rs")),
     ("stream/pipeline/ffmpeg.rs", include_str!("../../../../desktop-media/src/stream/pipeline/ffmpeg.rs")),
     ("stream/pipeline/shared.rs", include_str!("../../../../desktop-media/src/stream/pipeline/shared.rs")),
+    ("steam_controller_2026.rs", include_str!("../../../../desktop-media/src/steam_controller_2026.rs")),
 ];

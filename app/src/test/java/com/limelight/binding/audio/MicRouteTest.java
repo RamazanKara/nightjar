@@ -130,4 +130,97 @@ public class MicRouteTest {
         org.junit.Assert.assertTrue(missingUsb.fallbackUsed);
         assertEquals(1, missingUsb.deviceId);
     }
+
+    @Test public void awaitScoActivationWaitsForSignalAndCleansUpOnRefusalErrorOrTimeout() {
+        // 1. Asynchronous connection signal succeeds without abort and always unregisters.
+        int[] asyncCounts = new int[2]; // [aborts, unregisters]
+        MicRoute.ScoSession asyncOk = new MicRoute.ScoSession() {
+            @Override public boolean start(MicRoute.ScoSignal signal) {
+                Thread t = new Thread(() -> {
+                    try {
+                        Thread.sleep(15);
+                    } catch (InterruptedException ignored) {
+                    }
+                    signal.onConnected();
+                }, "test-sco-connect");
+                t.setDaemon(true);
+                t.start();
+                return true;
+            }
+            @Override public boolean isAlreadyActive() { return false; }
+            @Override public void abort() { asyncCounts[0]++; }
+            @Override public void unregister() { asyncCounts[1]++; }
+        };
+        org.junit.Assert.assertTrue(MicRoute.awaitScoActivation(asyncOk, 1000L, "test async SCO"));
+        assertEquals(0, asyncCounts[0]);
+        assertEquals(1, asyncCounts[1]);
+
+        // 2. Already active synchronously succeeds immediately.
+        int[] activeCounts = new int[2];
+        MicRoute.ScoSession alreadyActive = new MicRoute.ScoSession() {
+            @Override public boolean start(MicRoute.ScoSignal signal) { return true; }
+            @Override public boolean isAlreadyActive() { return true; }
+            @Override public void abort() { activeCounts[0]++; }
+            @Override public void unregister() { activeCounts[1]++; }
+        };
+        org.junit.Assert.assertTrue(MicRoute.awaitScoActivation(alreadyActive, 1000L, "test already-active SCO"));
+        assertEquals(0, activeCounts[0]);
+        assertEquals(1, activeCounts[1]);
+
+        // 3. Refused start returns false cleanly and unregisters without extra abort.
+        int[] refusedCounts = new int[2];
+        MicRoute.ScoSession refused = new MicRoute.ScoSession() {
+            @Override public boolean start(MicRoute.ScoSignal signal) { return false; }
+            @Override public boolean isAlreadyActive() { return false; }
+            @Override public void abort() { refusedCounts[0]++; }
+            @Override public void unregister() { refusedCounts[1]++; }
+        };
+        org.junit.Assert.assertFalse(MicRoute.awaitScoActivation(refused, 1000L, "test refused SCO"));
+        assertEquals(0, refusedCounts[0]);
+        assertEquals(1, refusedCounts[1]);
+
+        // 4. Error callback aborts and unregisters without waiting for timeout.
+        int[] errorCounts = new int[2];
+        MicRoute.ScoSession errored = new MicRoute.ScoSession() {
+            @Override public boolean start(MicRoute.ScoSignal signal) {
+                signal.onFailed();
+                return true;
+            }
+            @Override public boolean isAlreadyActive() { return false; }
+            @Override public void abort() { errorCounts[0]++; }
+            @Override public void unregister() { errorCounts[1]++; }
+        };
+        org.junit.Assert.assertFalse(MicRoute.awaitScoActivation(errored, 1000L, "test errored SCO"));
+        assertEquals(1, errorCounts[0]);
+        assertEquals(1, errorCounts[1]);
+
+        // 5. Timeout aborts SCO activation and unregisters cleanly so capture can fall back.
+        int[] timeoutCounts = new int[2];
+        MicRoute.ScoSession timedOut = new MicRoute.ScoSession() {
+            @Override public boolean start(MicRoute.ScoSignal signal) { return true; }
+            @Override public boolean isAlreadyActive() { return false; }
+            @Override public void abort() { timeoutCounts[0]++; }
+            @Override public void unregister() { timeoutCounts[1]++; }
+        };
+        org.junit.Assert.assertFalse(MicRoute.awaitScoActivation(timedOut, 25L, "test timed-out SCO"));
+        assertEquals(1, timeoutCounts[0]);
+        assertEquals(1, timeoutCounts[1]);
+    }
+
+    @Test public void micOnlyDefaultsBluetoothMicOnForAutoAndBluetoothModes() {
+        org.junit.Assert.assertTrue(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(MicRoute.InputMode.AUTO, false));
+        org.junit.Assert.assertTrue(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(MicRoute.InputMode.BLUETOOTH, false));
+        org.junit.Assert.assertTrue(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(null, false));
+        org.junit.Assert.assertFalse(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(MicRoute.InputMode.BUILTIN, false));
+        org.junit.Assert.assertFalse(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(MicRoute.InputMode.WIRED, false));
+        org.junit.Assert.assertFalse(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(MicRoute.InputMode.USB, false));
+        org.junit.Assert.assertTrue(
+                com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(MicRoute.InputMode.BUILTIN, true));
+    }
 }

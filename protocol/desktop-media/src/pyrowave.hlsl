@@ -225,7 +225,7 @@ float4 planesDirect(float2 position) {
         rgb = mul(bt2020to709, v);
     }
     rgb *= outputScale;
-    if ((flags & 8192) != 0) return float4(gamma22FromScrgb(rgb, position) * fade, 1);
+    if ((flags & 8192) != 0) return float4(gamma22FromScrgb(rgb * fade, position), 1);
     if ((flags & 4096) != 0) return float4(pqFromScrgb(rgb * fade), 1);
     if ((flags & 1024) != 0) rgb = saturate(srgbFromLinear(rgb));
     return float4(rgb * fade, 1);

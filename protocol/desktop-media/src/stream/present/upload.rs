@@ -427,8 +427,9 @@ impl VideoTexture {
             return false;
         }
         let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
-        self.hdr_frame = info.color_trc == TRC_PQ;
-        self.hlg_frame = info.color_trc == TRC_HLG;
+        self.hdr_frame =
+            hdr && (info.color_trc == TRC_PQ || (info.ten_bit != 0 && info.color_trc != TRC_HLG));
+        self.hlg_frame = hdr && info.color_trc == TRC_HLG;
         self.centred_chroma = info.centred_chroma;
         let white_level = if hdr {
             // SAFETY: The live renderer belongs to the presenting thread.
@@ -436,7 +437,7 @@ impl VideoTexture {
         } else {
             1.0
         };
-        let space = colorspace(&info);
+        let space = colorspace_for(&info, hdr);
         let format = if info.ten_bit == 0 {
             SDL_PIXELFORMAT_NV12
         } else {
@@ -481,7 +482,8 @@ impl VideoTexture {
             self.converted_current = false;
         }
         // SDL's HDR headroom and tone mapping are relative to the display's SDR white.
-        let white_level = if shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc) {
+        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let white_level = if hdr {
             // SAFETY: The live renderer belongs to the presenting thread.
             unsafe { hdr_white_level(renderer) }
         } else {
@@ -489,7 +491,7 @@ impl VideoTexture {
         };
         if info.kind == media::FRAME_WAVELET {
             let ten = setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_10BIT != 0;
-            let hdr = self.hdr_mode.unwrap_or(ten);
+            let hdr = self.hdr_mode.unwrap_or(self.hdr_stream);
             let flags = u32::from(setup.color_range != 0)
                 | (u32::from(hdr) << 1)
                 | ((setup.color_space as u32) << 2)
@@ -560,9 +562,7 @@ impl VideoTexture {
                 self.destroy();
                 return false;
             }
-            let hdr = self
-                .hdr_mode
-                .unwrap_or(setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_10BIT != 0);
+            let hdr = self.hdr_mode.unwrap_or(self.hdr_stream);
             let parameters = [
                 layout.width,
                 layout.height,
@@ -678,8 +678,9 @@ impl VideoTexture {
             }
             return success;
         }
-        self.hdr_frame = info.color_trc == TRC_PQ;
-        self.hlg_frame = info.color_trc == TRC_HLG;
+        self.hdr_frame =
+            hdr && (info.color_trc == TRC_PQ || (info.ten_bit != 0 && info.color_trc != TRC_HLG));
+        self.hlg_frame = hdr && info.color_trc == TRC_HLG;
         self.centred_chroma = source.frame().centred_chroma();
         if let Some(layout) = media::PlanarLayout::of(&info) {
             return self.upload_planar(renderer, &info, layout, white_level);
@@ -692,7 +693,7 @@ impl VideoTexture {
         if hlg_through_planes(&info, crate::sdl::renderer_is(renderer, "gpu")) {
             return self.upload_hlg(renderer, source.frame(), &info, white_level);
         }
-        let space = colorspace(&info);
+        let space = colorspace_for(&info, hdr);
         let (w, h) = (info.width, info.height);
         // SAFETY: plane pointers and pitches come from the live AVFrame.
         unsafe {

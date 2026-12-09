@@ -43,6 +43,11 @@ final class MediaCodecAsyncMode {
 
     private final MediaCodecDecoderRenderer r;
     private final Object lifecycleLock = new Object();
+    // Serializes callback active/flush/generation checks + queue insertion with flushAndStart(),
+    // registerCallback(), clearBuffersForRecovery(), and stopAndJoin() so a pre-flush callback
+    // already inside onInputBufferAvailable/onOutputBufferAvailable cannot enqueue a stale buffer
+    // index after clear() + MediaCodec.flush(). Lock order: lifecycleLock -> callbackFenceLock -> pendingOutputs.
+    private final Object callbackFenceLock = new Object();
 
     private volatile boolean active;
     private volatile boolean modeCommitted;
@@ -160,23 +165,32 @@ final class MediaCodecAsyncMode {
                 active = false;
                 return;
             }
-            generation = codecGeneration.incrementAndGet();
-            pendingFlushCount.set(0);
-            ArrayBlockingQueue<Integer> inputQueue = availableInputBuffers;
-            if (inputQueue != null) {
-                inputQueue.clear();
+            synchronized (callbackFenceLock) {
+                generation = codecGeneration.incrementAndGet();
+                pendingFlushCount.set(0);
+                ArrayBlockingQueue<Integer> inputQueue = availableInputBuffers;
+                if (inputQueue != null) {
+                    inputQueue.clear();
+                }
+                clearPendingOutputsLocked();
             }
         }
         try {
             codec.setCallback(new MediaCodec.Callback() {
                 @Override
                 public void onInputBufferAvailable(MediaCodec mc, int index) {
-                    if (!active || r.stopping || pendingFlushCount.get() > 0 ||
-                            generation != codecGeneration.get() || mc != r.videoDecoder) {
-                        return;
+                    boolean overflow = false;
+                    synchronized (callbackFenceLock) {
+                        if (!active || r.stopping || pendingFlushCount.get() > 0 ||
+                                generation != codecGeneration.get() || mc != r.videoDecoder) {
+                            return;
+                        }
+                        ArrayBlockingQueue<Integer> queue = availableInputBuffers;
+                        if (queue != null && !queue.offer(index)) {
+                            overflow = true;
+                        }
                     }
-                    ArrayBlockingQueue<Integer> queue = availableInputBuffers;
-                    if (queue != null && !queue.offer(index)) {
+                    if (overflow) {
                         LimeLog.warning("Async input buffer queue overflow; flushing decoder");
                         if (r.codecRecoveryType.compareAndSet(
                                 MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE,
@@ -189,31 +203,37 @@ final class MediaCodecAsyncMode {
 
                 @Override
                 public void onOutputBufferAvailable(MediaCodec mc, int index, BufferInfo info) {
-                    if (!active || r.stopping || pendingFlushCount.get() > 0 ||
-                            generation != codecGeneration.get() || mc != r.videoDecoder) {
-                        return;
-                    }
                     // Stamp availability at callback entry (like Punktfunk) before handing to drainThread.
                     long outputNs = r.nowNs();
-                    enqueuePendingOutput(index, info.presentationTimeUs, outputNs, null);
+                    synchronized (callbackFenceLock) {
+                        if (!active || r.stopping || pendingFlushCount.get() > 0 ||
+                                generation != codecGeneration.get() || mc != r.videoDecoder) {
+                            return;
+                        }
+                        enqueuePendingOutput(index, info.presentationTimeUs, outputNs, null);
+                    }
                 }
 
                 @Override
                 public void onError(MediaCodec mc, CodecException e) {
-                    if (!active || r.stopping || pendingFlushCount.get() > 0 ||
-                            generation != codecGeneration.get() || mc != r.videoDecoder) {
-                        return;
+                    synchronized (callbackFenceLock) {
+                        if (!active || r.stopping || pendingFlushCount.get() > 0 ||
+                                generation != codecGeneration.get() || mc != r.videoDecoder) {
+                            return;
+                        }
                     }
                     r.recovery.handleDecoderException(e);
                 }
 
                 @Override
                 public void onOutputFormatChanged(MediaCodec mc, MediaFormat format) {
-                    if (!active || r.stopping || pendingFlushCount.get() > 0 ||
-                            generation != codecGeneration.get() || mc != r.videoDecoder) {
-                        return;
+                    synchronized (callbackFenceLock) {
+                        if (!active || r.stopping || pendingFlushCount.get() > 0 ||
+                                generation != codecGeneration.get() || mc != r.videoDecoder) {
+                            return;
+                        }
+                        enqueuePendingOutput(-1, 0L, 0L, format);
                     }
-                    enqueuePendingOutput(-1, 0L, 0L, format);
                 }
             }, handler);
         } catch (RuntimeException e) {
@@ -266,17 +286,44 @@ final class MediaCodecAsyncMode {
     int pollInputIndexImmediate() {
         ArrayBlockingQueue<Integer> queue = availableInputBuffers;
         if (!active || queue == null) return -1;
-        Integer idx = queue.poll();
-        return idx != null && idx >= 0 ? idx : -1;
+        while (active && !r.stopping &&
+                r.codecRecoveryType.get() == MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE) {
+            Integer idx = queue.poll();
+            if (idx == null) {
+                return -1;
+            }
+            if (idx >= 0) {
+                return idx;
+            }
+            // Skip stale WAKE_SENTINEL (-1) and keep draining any valid indices behind it.
+        }
+        return -1;
     }
 
     /** Waits up to {@code timeoutUs} for an available input buffer index; -1 if timed out or woken for stop. */
     int pollInputIndex(long timeoutUs) {
+        if (timeoutUs <= 0) {
+            return pollInputIndexImmediate();
+        }
         ArrayBlockingQueue<Integer> queue = availableInputBuffers;
         if (!active || queue == null) return -1;
+        long deadlineNs = System.nanoTime() + TimeUnit.MICROSECONDS.toNanos(timeoutUs);
         try {
-            Integer idx = timeoutUs <= 0 ? queue.poll() : queue.poll(timeoutUs, TimeUnit.MICROSECONDS);
-            return idx != null && idx >= 0 ? idx : -1;
+            while (active && !r.stopping &&
+                    r.codecRecoveryType.get() == MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE) {
+                long remainingNs = deadlineNs - System.nanoTime();
+                Integer idx = remainingNs > 0
+                        ? queue.poll(remainingNs, TimeUnit.NANOSECONDS)
+                        : queue.poll();
+                if (idx == null) {
+                    return -1;
+                }
+                if (idx >= 0) {
+                    return idx;
+                }
+                // WAKE_SENTINEL (-1): exits immediately if stopping/recovering, else skips stale sentinel.
+            }
+            return -1;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return -1;
@@ -318,11 +365,13 @@ final class MediaCodecAsyncMode {
     /** Clears invalidated async buffers during codec recovery (called with threads quiesced). */
     void clearBuffersForRecovery() {
         if (!active) return;
-        ArrayBlockingQueue<Integer> queue = availableInputBuffers;
-        if (queue != null) {
-            queue.clear();
+        synchronized (callbackFenceLock) {
+            ArrayBlockingQueue<Integer> queue = availableInputBuffers;
+            if (queue != null) {
+                queue.clear();
+            }
+            clearPendingOutputsLocked();
         }
-        clearPendingOutputsLocked();
     }
 
     /**
@@ -338,29 +387,39 @@ final class MediaCodecAsyncMode {
         }
         Handler handler = callbackHandler;
         boolean fenced = false;
-        if (handler != null) {
-            pendingFlushCount.incrementAndGet();
-            fenced = true;
-        }
-        try {
+        synchronized (callbackFenceLock) {
+            if (handler != null) {
+                pendingFlushCount.incrementAndGet();
+                fenced = true;
+            }
             ArrayBlockingQueue<Integer> queue = availableInputBuffers;
             if (queue != null) {
                 queue.clear();
             }
             clearPendingOutputsLocked();
+        }
+        try {
             codec.flush();
             if (fenced) {
                 // Posted after synchronous flush() and before start(): executes after all pre-flush
                 // messages already in callbackHandler's queue and before any post-start callbacks.
-                if (!handler.post(() -> pendingFlushCount.updateAndGet(c -> Math.max(0, c - 1)))) {
-                    pendingFlushCount.updateAndGet(c -> Math.max(0, c - 1));
+                if (!handler.post(() -> {
+                    synchronized (callbackFenceLock) {
+                        pendingFlushCount.updateAndGet(c -> Math.max(0, c - 1));
+                    }
+                })) {
+                    synchronized (callbackFenceLock) {
+                        pendingFlushCount.updateAndGet(c -> Math.max(0, c - 1));
+                    }
                 }
                 fenced = false;
             }
             codec.start();
         } finally {
             if (fenced) {
-                pendingFlushCount.updateAndGet(c -> Math.max(0, c - 1));
+                synchronized (callbackFenceLock) {
+                    pendingFlushCount.updateAndGet(c -> Math.max(0, c - 1));
+                }
             }
         }
     }
@@ -410,15 +469,17 @@ final class MediaCodecAsyncMode {
             cbThread = callbackThread;
             cbHandler = callbackHandler;
             dThread = drainThread;
-            active = false;
-            modeCommitted = false;
-            codecGeneration.incrementAndGet();
-            pendingFlushCount.set(0);
+            synchronized (callbackFenceLock) {
+                active = false;
+                modeCommitted = false;
+                codecGeneration.incrementAndGet();
+                pendingFlushCount.set(0);
+                wakeInputWaiters();
+                availableInputBuffers = null;
+            }
             callbackHandler = null;
             callbackThread = null;
             drainThread = null;
-            wakeInputWaiters();
-            availableInputBuffers = null;
         }
         synchronized (pendingOutputs) {
             quiesceRequested = false;

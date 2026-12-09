@@ -309,6 +309,7 @@ final class GameConnection {
         game.pyroWaveBitrate = null;
         game.displayCapsReporter = null;
         game.touchInput.stopHostCursorShapes();
+        final java.util.concurrent.CountDownLatch pendingSleepSuspend = game.takePendingSleepSuspend();
         game.menuActions.resetQuickSuspend();
         if (game.clipboardSync != null) { game.clipboardSync.stop(); game.clipboardSync = null; }
         if (game.streamGuests != null) { game.streamGuests.stop(); game.streamGuests = null; }
@@ -328,6 +329,17 @@ final class GameConnection {
             UiHelper.notifyStreamEnded(game);
             com.limelight.nvstream.NvConnection stoppingConn = game.conn;
             Thread stopping = new Thread(() -> {
+                if (pendingSleepSuspend != null) {
+                    try {
+                        if (!pendingSleepSuspend.await(AutoQuickSuspendPolicy.STOP_WAIT_MS,
+                                java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                            LimeLog.warning("Auto Quick Suspend: suspend request still running after "
+                                    + AutoQuickSuspendPolicy.STOP_WAIT_MS + " ms; stopping stream");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 if (detaching != null && !detaching.awaitDetaches(USB_DETACH_WAIT_MS)) {
                     LimeLog.warning("USB: detaches still running when the stream stopped");
                 }
@@ -691,6 +703,7 @@ final class GameConnection {
             return;
         }
         if (game.attemptedConnection) {
+            game.lifecycle.maybeAutoSuspendForSleep(game.isScreenInteractive());
             game.streamRecovery.rememberStreamForResume(true);
             game.displayedFailureDialog = true;
             stopConnection();

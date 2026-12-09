@@ -377,14 +377,30 @@ pub(super) enum Badge {
 /// A game's cover, `width` wide at 2:3, its title on one line under it. Pointed at it rises a
 /// little and its rim brightens; focus springs it bigger, over its neighbours, with the ring. Its
 /// slot never changes size.
+#[cfg(test)]
 pub(super) fn poster(ui: &mut Ui, cover_id: Id, name: &str, art: Option<&Art>, badge: Badge, width: f32) -> Response {
-    cover_slot(ui, cover_id, name, art, badge, width, true)
+    cover_slot(ui, cover_id, name, art, badge, None, width, true)
+}
+
+/// Like [`poster`], painting a clean edge-to-edge 2:3 cover with a vivid circular store badge
+/// (`ui/store_badges.rs`), zero unfocused gray caption text below art posters, and a focus/hover
+/// bottom gradient scrim revealing bold white title + Ruby play cue.
+pub(super) fn poster_with_store(
+    ui: &mut Ui,
+    cover_id: Id,
+    name: &str,
+    art: Option<&Art>,
+    badge: Badge,
+    store_key: Option<&str>,
+    width: f32,
+) -> Response {
+    cover_slot(ui, cover_id, name, art, badge, Some(store_key), width, false)
 }
 
 /// A cover of an app grid: no label, as its art carries its title and so does a tile. Until the art
 /// comes the placeholder holds the name; a screen reader always hears it.
 pub(super) fn bare_poster(ui: &mut Ui, cover_id: Id, name: &str, art: Option<&Art>, badge: Badge, width: f32) -> Response {
-    cover_slot(ui, cover_id, name, art, badge, width, false)
+    cover_slot(ui, cover_id, name, art, badge, None, width, false)
 }
 
 /// A place in a grid while the list is on its way: where a cover will land, so nothing moves. Its
@@ -451,7 +467,17 @@ fn placeholder_title(ui: &Ui, out: &mut Vec<Shape>, rect: Rect, name: &str) {
     out.push(Shape::galley(rect.left_top() + Vec2::splat(inset), galley, *ON_SURFACE_VARIANT));
 }
 
-fn cover_slot(ui: &mut Ui, cover_id: Id, name: &str, art: Option<&Art>, badge: Badge, width: f32, captioned: bool) -> Response {
+#[allow(clippy::too_many_arguments)]
+fn cover_slot(
+    ui: &mut Ui,
+    cover_id: Id,
+    name: &str,
+    art: Option<&Art>,
+    badge: Badge,
+    store_badge: Option<Option<&str>>,
+    width: f32,
+    captioned: bool,
+) -> Response {
     let height = cover_height(width);
     let caption = if captioned { POSTER_CAPTION } else { 0.0 };
     let (rect, _) = ui.allocate_exact_size(vec2(width, height + caption), Sense::hover());
@@ -477,15 +503,95 @@ fn cover_slot(ui: &mut Ui, cover_id: Id, name: &str, art: Option<&Art>, badge: B
     if !captioned && matches!(art, Some(Art::Loading | Art::Dropped)) {
         placeholder_title(ui, &mut shapes, shown, name);
     }
+    let active = feel.hovered || feel.focused;
+    let has_art = matches!(art, Some(Art::Ready(_)));
+    if active && !high_contrast() {
+        // Crisp bottom gradient scrim on focused/hovered covers revealing bold white title + Ruby play cue.
+        let scrim_grad = glass::gradient(
+            shown,
+            180.0,
+            &[
+                (0.0, Color32::TRANSPARENT),
+                (0.42, Color32::TRANSPARENT),
+                (0.72, Color32::from_black_alpha(132)),
+                (1.0, Color32::from_black_alpha(228)),
+            ],
+        );
+        glass::shaded(&mut shapes, &ctx, shown, t::RADIUS_COVER, &[0.42, 0.72], &scrim_grad);
+        if badge == Badge::None {
+            let play_pill = Rect::from_min_size(
+                pos2(shown.left() + 9.0, shown.bottom() - 9.0 - 26.0),
+                Vec2::splat(26.0),
+            );
+            shapes.push(Shape::circle_filled(
+                play_pill.center() + vec2(0.0, 1.5),
+                13.5,
+                Color32::from_black_alpha(110),
+            ));
+            shapes.push(Shape::circle_filled(
+                play_pill.center(),
+                13.0,
+                crate::theme::obsidian_ruby::RUBY_FILL,
+            ));
+            shapes.push(Shape::circle_stroke(
+                play_pill.center(),
+                12.5,
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 110)),
+            ));
+            shapes.extend(icons::shapes(
+                Icon::Play,
+                Rect::from_center_size(play_pill.center() + vec2(0.9, 0.0), Vec2::splat(12.0)),
+                Color32::WHITE,
+            ));
+        }
+        // Reveal bold white game title cleanly inside the bottom scrim on focused/hovered artwork covers.
+        if !captioned && has_art {
+            let inset_x = 10.0;
+            let room = (shown.width() - 2.0 * inset_x).max(40.0);
+            let mut job = egui::text::LayoutJob::simple(
+                name.to_owned(),
+                semibold(13.5),
+                Color32::WHITE,
+                room,
+            );
+            job.wrap.max_rows = 2;
+            job.wrap.overflow_character = Some('\u{2026}');
+            let galley = ui.painter().layout_job(job);
+            let bottom_clearance = 42.0;
+            let title_y = (shown.bottom() - bottom_clearance - galley.size().y).max(shown.center().y);
+            shapes.push(Shape::galley(pos2(shown.left() + inset_x, title_y), galley, Color32::WHITE));
+        }
+    }
     match badge {
         Badge::None => {}
         Badge::Running => running_dot(&mut shapes, shown),
         Badge::NotInstalled => {
-            glass::solid(&mut shapes, &ctx, shown, t::RADIUS_COVER, Color32::from_black_alpha(120));
-            let words = ui.painter().layout_no_wrap(tr("Not installed").to_owned(), semibold(text::CAPTION), Color32::WHITE);
-            let pill = Rect::from_min_size(shown.left_bottom() + vec2(space::S, -space::S - space::XL), vec2(words.size().x + 2.0 * space::M, space::XL));
-            glass::solid(&mut shapes, &ctx, pill, space::XL / 2.0, SCRIM);
+            glass::solid(&mut shapes, &ctx, shown, t::RADIUS_COVER, Color32::from_black_alpha(92));
+            let words = ui.painter().layout_no_wrap(tr("Not installed").to_owned(), semibold(10.5), Color32::WHITE);
+            let pill_h = 22.0;
+            let pill_w = (words.size().x + 14.0).min(shown.width() - 44.0);
+            // Bottom-left corner stays clear of cover logotypes across the upper poster area and
+            // balances horizontally with the circular store badge at bottom-right.
+            let pill_y = shown.bottom() - 8.0 - pill_h;
+            let pill = Rect::from_min_size(pos2(shown.left() + 8.0, pill_y), vec2(pill_w, pill_h));
+            glass::solid(&mut shapes, &ctx, pill, pill_h / 2.0, Color32::from_rgba_premultiplied(12, 14, 20, 214));
+            glass::rim(&mut shapes, &ctx, pill, pill_h / 2.0, 1.0, &|_| Color32::from_rgba_unmultiplied(255, 255, 255, 62));
             shapes.push(Shape::galley(pill.center() - words.size() / 2.0, words, Color32::WHITE));
+        }
+    }
+    if let Some(store_key) = store_badge {
+        let badge_sz = super::store_badges::CORNER_BADGE_SIZE;
+        let dots_here = (active || super::safe_area::is_touch_device(&ctx)) && badge != Badge::Running;
+        if !dots_here {
+            let badge_pos = match badge {
+                // Keep clear of the bottom-right running status disc.
+                Badge::Running => pos2(shown.right() - 8.0 - badge_sz, shown.top() + 8.0),
+                Badge::None | Badge::NotInstalled => {
+                    pos2(shown.right() - 8.0 - badge_sz, shown.bottom() - 8.0 - badge_sz)
+                }
+            };
+            let badge_rect = Rect::from_min_size(badge_pos, Vec2::splat(badge_sz));
+            shapes.extend(super::store_badges::corner_badge_shapes(badge_rect, store_key));
         }
     }
     if feel.focused {
@@ -566,7 +672,7 @@ pub(super) fn caption_offset(text_w: f32, room: f32, focused: bool, motion: bool
 /// them all.
 pub(super) fn all_tile(ui: &mut Ui, count: usize, said: &str, width: f32) -> Response {
     let height = cover_height(width);
-    let (rect, _) = ui.allocate_exact_size(vec2(width, height + POSTER_CAPTION), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let response = ui.interact(rect, ui.scope_id().with("all-tile"), Sense::click());
     let label = trf("All {}", &[&count]);
     // "All 12" on the tile; a screen reader hears whose games: "All Steam games, 12".

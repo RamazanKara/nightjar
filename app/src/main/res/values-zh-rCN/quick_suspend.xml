@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">游戏正在启动或退出。请稍后再试。</string>
     <string name="quick_suspend_refused_nothing">现在没有电脑可以暂停的游戏。</string>
     <string name="quick_suspend_refused_failed">电脑未能暂停或恢复游戏。它会尽快恢复已暂停的内容。</string>
+    <string name="title_auto_quick_suspend">休眠时自动暂停游戏</string>
+    <string name="summary_auto_quick_suspend">按下电源键使设备休眠时自动暂停电脑上的游戏，解锁后自动重连并继续。需要电脑端支持 Quick Suspend（如需过夜休眠，请将暂停时的显示超时设为“直到应用关闭”）；若想保持游戏继续运行请保持关闭。</string>
 </resources>

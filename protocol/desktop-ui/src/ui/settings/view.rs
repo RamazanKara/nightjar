@@ -184,6 +184,8 @@ pub(crate) fn simple_current(s: &Settings, display: &Display, _caps: &simple::Ca
         fps,
         pacing,
         vrr: s.vrr && vrr_offered,
+        vsync: Some(s.vsync),
+        fractional_vsync: Some(s.fractional_vsync),
         latency_switches: true,
         drop_late_frames: true,
         host_frame_times: false,
@@ -232,6 +234,8 @@ pub(crate) fn simple_apply_row(
                 simple::Pacing::Smoothest => FramePacing::Smoothness,
             };
             s.vrr = values.vrr;
+            s.vsync = values.vsync;
+            s.fractional_vsync = values.fractional_vsync;
         }
         SimpleRow::Picture => {
             s.simple_picture = choices.picture;
@@ -280,6 +284,8 @@ pub(crate) fn simple_apply(s: &mut Settings, display: &Display, caps: &simple::C
         simple::Pacing::Smoothest => FramePacing::Smoothness,
     };
     s.vrr = values.vrr;
+    s.vsync = values.vsync;
+    s.fractional_vsync = values.fractional_vsync;
     // Set the codec first: PyroWave's own bitrate is not the conventional codec's, and "Best" would
     // otherwise store hundreds of Mbps before switching to Auto.
     s.codec = match values.codec {
@@ -352,6 +358,8 @@ pub(crate) fn simple_row_custom(
         SimpleRow::Smoothness => {
             current.pacing != Some(wanted.pacing)
                 || current.vrr != wanted.vrr
+                || current.vsync != Some(wanted.vsync)
+                || current.fractional_vsync != Some(wanted.fractional_vsync)
                 || current.latency_switches != wanted.latency_switches
                 || current.drop_late_frames != wanted.drop_late_frames
                 || current.host_frame_times != wanted.host_frame_times

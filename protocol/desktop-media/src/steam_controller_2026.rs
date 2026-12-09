@@ -13,7 +13,7 @@
 //! Bluetooth LE HID-over-GATT enumeration, `0x45`/`0x47` state handling, keep-alive, and reserved
 //! settings filtering follow `jlobue10/moonlight-qt` (`steamcontrollerlink.cpp`, GPL-3.0).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -292,10 +292,120 @@ pub trait HidDevice: Send + 'static {
     fn get_feature_report(&mut self, buf: &mut [u8]) -> Result<usize, String>;
 }
 
+/// Returns whether a macOS HID open error string indicates TCC Input Monitoring denial
+/// (`kIOReturnNotPermitted` / `0xe00002e2`, `nightjar#336`).
+pub(crate) fn is_macos_hid_permission_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("0xe00002e2") || lower.contains("not permitted")
+}
+
+fn macos_input_monitoring_notice() -> String {
+    crate::strings::tr(
+        "Allow Nightjar in System Settings › Privacy & Security › Input Monitoring, then reopen Nightjar to use your Steam Controller.",
+    )
+    .to_owned()
+}
+
 /// Abstract HID enumeration and open backend.
 pub trait HidBackend: Send + Sync + 'static {
     fn enumerate_sc26(&self) -> Vec<HidDeviceInfo>;
     fn open(&self, path: &str) -> Result<Box<dyn HidDevice>, String>;
+
+    /// Whether this backend runs on a platform (macOS) where raw HID opens can fail due to
+    /// missing Input Monitoring permission (`kIOReturnNotPermitted`).
+    fn checks_input_monitoring(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    /// Returns `true` when OS Input Monitoring permission is currently not granted.
+    fn input_monitoring_missing(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            crate::stream::macos_activity::input_monitoring_missing()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
+    /// Prompts the OS to add Nightjar to Input Monitoring (at most once per process).
+    fn request_input_monitoring(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            static REQUESTED: AtomicBool = AtomicBool::new(false);
+            if !REQUESTED.swap(true, Ordering::AcqRel) {
+                let _ = crate::stream::macos_activity::request_input_monitoring_access();
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct OpenFailureOutcome {
+    logged: bool,
+    emit_permission_notice: bool,
+}
+
+#[derive(Default)]
+struct OpenFailureTracker {
+    failed_paths: HashMap<String, String>,
+    permission_requested: bool,
+    permission_notified: bool,
+}
+
+impl OpenFailureTracker {
+    fn retain_present(&mut self, present_paths: &[&str]) {
+        self.failed_paths
+            .retain(|path, _| present_paths.contains(&path.as_str()));
+        if self.failed_paths.is_empty() {
+            self.permission_requested = false;
+            self.permission_notified = false;
+        }
+    }
+
+    fn note_opened(&mut self, path: &str) {
+        self.failed_paths.remove(path);
+        if self.failed_paths.is_empty() {
+            self.permission_requested = false;
+            self.permission_notified = false;
+        }
+    }
+
+    fn note_failed(
+        &mut self,
+        path: &str,
+        error: &str,
+        backend: &dyn HidBackend,
+    ) -> OpenFailureOutcome {
+        let logged = self.failed_paths.get(path).map(String::as_str) != Some(error);
+        if logged {
+            self.failed_paths.insert(path.to_owned(), error.to_owned());
+        }
+        let mut emit_permission_notice = false;
+        if backend.checks_input_monitoring()
+            && (is_macos_hid_permission_error(error) || backend.input_monitoring_missing())
+        {
+            if !self.permission_requested {
+                self.permission_requested = true;
+                backend.request_input_monitoring();
+            }
+            if !self.permission_notified {
+                self.permission_notified = true;
+                emit_permission_notice = true;
+            }
+        }
+        OpenFailureOutcome {
+            logged,
+            emit_permission_notice,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.failed_paths.clear();
+        self.permission_requested = false;
+        self.permission_notified = false;
+    }
 }
 
 #[cfg_attr(target_os = "linux", allow(dead_code))]
@@ -1075,6 +1185,9 @@ enum WorkerEvent {
         epoch: u64,
         path: String,
     },
+    PermissionRequired {
+        epoch: u64,
+    },
 }
 
 impl WorkerEvent {
@@ -1089,7 +1202,8 @@ impl WorkerEvent {
             | Self::Unpaused { epoch, .. }
             | Self::Input { epoch, .. }
             | Self::Battery { epoch, .. }
-            | Self::Disconnected { epoch, .. } => *epoch,
+            | Self::Disconnected { epoch, .. }
+            | Self::PermissionRequired { epoch } => *epoch,
         }
     }
 }
@@ -1381,6 +1495,7 @@ fn run_sc26_worker(
 ) {
     let mut devices: Vec<WorkerDevice> = Vec::new();
     let mut paused: Vec<(String, PadIdentity)> = Vec::new();
+    let mut open_failures = OpenFailureTracker::default();
     let mut scanning = true;
     let mut force_scan = true;
     let mut last_scan: Option<Instant> = None;
@@ -1401,6 +1516,7 @@ fn run_sc26_worker(
                     epoch = new_epoch;
                     devices.clear();
                     paused.clear();
+                    open_failures.clear();
                     scanning = false;
                     force_scan = false;
                     last_scan = None;
@@ -1567,6 +1683,7 @@ fn run_sc26_worker(
             last_scan = Some(now);
             let enumerated = select_sc26_interfaces(backend.enumerate_sc26());
             let present_paths: Vec<&str> = enumerated.iter().map(|d| d.path.as_str()).collect();
+            open_failures.retain_present(&present_paths);
             let mut pi = 0;
             while pi < paused.len() {
                 if !present_paths.contains(&paused[pi].0.as_str()) {
@@ -1632,8 +1749,25 @@ fn run_sc26_worker(
                         continue;
                     }
                 }
-                let Ok(mut device) = backend.open(&info.path) else {
-                    continue;
+                let mut device = match backend.open(&info.path) {
+                    Ok(device) => {
+                        open_failures.note_opened(&info.path);
+                        device
+                    }
+                    Err(error) => {
+                        let outcome =
+                            open_failures.note_failed(&info.path, &error, backend.as_ref());
+                        if outcome.logged {
+                            eprintln!(
+                                "nightjar: SC26 HID open failed for {}: {error}",
+                                info.path
+                            );
+                        }
+                        if outcome.emit_permission_notice {
+                            push_worker_event(&shared, WorkerEvent::PermissionRequired { epoch });
+                        }
+                        continue;
+                    }
                 };
                 let is_puck = sc26_hid::is_sc26_puck(info.vid, info.pid);
                 let (attributes, initial) = if is_puck {
@@ -1859,6 +1993,8 @@ pub struct Sc26Manager {
     driver: Sc26Driver,
     controllers: Vec<Sc26Controller>,
     paused: Vec<(String, PadIdentity)>,
+    open_failures: OpenFailureTracker,
+    permission_notice: Option<String>,
     last_scan: Option<Instant>,
     sdl_taken: [bool; MAX_PADS],
     one_player: bool,
@@ -1889,6 +2025,8 @@ impl Sc26Manager {
             driver: Sc26Driver::Sync(backend),
             controllers: Vec::new(),
             paused: Vec::new(),
+            open_failures: OpenFailureTracker::default(),
+            permission_notice: None,
             last_scan: None,
             sdl_taken: [false; MAX_PADS],
             one_player: false,
@@ -1921,12 +2059,20 @@ impl Sc26Manager {
             },
             controllers: Vec::new(),
             paused: Vec::new(),
+            open_failures: OpenFailureTracker::default(),
+            permission_notice: None,
             last_scan: None,
             sdl_taken: [false; MAX_PADS],
             one_player: false,
             limit: MAX_PADS as u8,
             forced_ctype: CTYPE_UNKNOWN,
         }
+    }
+
+    /// Takes a one-time notice when macOS denied raw HID access to a physical SC26 controller
+    /// due to missing Input Monitoring permission (`nightjar#336`).
+    pub fn take_permission_notice(&mut self) -> Option<String> {
+        self.permission_notice.take()
     }
 
     /// Sets the active stream's forced controller type override (`LI_CTYPE_*` or `0` for default
@@ -2259,6 +2405,7 @@ impl Sc26Manager {
 
         let enumerated = select_sc26_interfaces(backend.enumerate_sc26());
         let present_paths: Vec<&str> = enumerated.iter().map(|d| d.path.as_str()).collect();
+        self.open_failures.retain_present(&present_paths);
         self.paused
             .retain(|(path, _)| present_paths.contains(&path.as_str()));
 
@@ -2338,8 +2485,25 @@ impl Sc26Manager {
                     !one_player && index >= limit,
                 )
             };
-            let Ok(mut device) = backend.open(&info.path) else {
-                continue;
+            let mut device = match backend.open(&info.path) {
+                Ok(device) => {
+                    self.open_failures.note_opened(&info.path);
+                    self.permission_notice = None;
+                    device
+                }
+                Err(error) => {
+                    let outcome = self.open_failures.note_failed(&info.path, &error, backend);
+                    if outcome.logged {
+                        eprintln!(
+                            "nightjar: SC26 HID open failed for {}: {error}",
+                            info.path
+                        );
+                    }
+                    if outcome.emit_permission_notice {
+                        self.permission_notice = Some(macos_input_monitoring_notice());
+                    }
+                    continue;
+                }
             };
             let attributes = if is_puck {
                 AttributesBuilder::for_pid(0, info.pid).unwrap_or_default()
@@ -2567,6 +2731,7 @@ impl Sc26Manager {
                         );
                         controller.chord.prev_live_buttons = controller.prev_local_buttons;
                     }
+                    self.permission_notice = None;
                     self.controllers.push(controller);
                 }
                 WorkerEvent::Linked {
@@ -2639,6 +2804,9 @@ impl Sc26Manager {
                 }
                 WorkerEvent::Disconnected { path, .. } => {
                     newly_pending_reports.push_back(WorkerReport::Disconnected { path });
+                }
+                WorkerEvent::PermissionRequired { .. } => {
+                    self.permission_notice = Some(macos_input_monitoring_notice());
                 }
             }
         }
@@ -3552,6 +3720,8 @@ impl Sc26Manager {
     pub fn close_all(&mut self) {
         self.controllers.clear();
         self.paused.clear();
+        self.open_failures.clear();
+        self.permission_notice = None;
         if let Sc26Driver::Async {
             worker,
             scanning,
@@ -3576,6 +3746,8 @@ impl Sc26Manager {
     pub fn shutdown(&mut self) {
         self.controllers.clear();
         self.paused.clear();
+        self.open_failures.clear();
+        self.permission_notice = None;
         if let Sc26Driver::Async {
             worker,
             scanning,
@@ -5169,5 +5341,213 @@ mod tests {
         assert!(!is_sc26_hid_ids_for_os(VALVE_VENDOR_ID, 0x1303, 0x0001, 1, true));
         assert!(!is_sc26_hid_ids_for_os(VALVE_VENDOR_ID, 0x1303, 0x0001, -1, false));
         assert!(!is_sc26_hid_ids_for_os(VALVE_VENDOR_ID, 0x1302, 0x0001, -1, true));
+    }
+
+    #[test]
+    fn sc26_macos_hid_permission_error_detection() {
+        assert!(is_macos_hid_permission_error(
+            "IOHIDDeviceOpen failed: (0xE00002E2) not permitted"
+        ));
+        assert!(is_macos_hid_permission_error(
+            "HID open failed: 0xe00002e2"
+        ));
+        assert!(is_macos_hid_permission_error(
+            "Operation Not Permitted"
+        ));
+        assert!(!is_macos_hid_permission_error(
+            "HID device disconnected (0xe00002c0)"
+        ));
+        assert!(!is_macos_hid_permission_error(""));
+    }
+
+    #[test]
+    fn sc26_open_failure_logs_requests_and_notifies_once_and_clears_on_open_or_vanish() {
+        use std::sync::atomic::AtomicUsize;
+
+        struct PermissionBackendState {
+            present: bool,
+            fail_error: Option<String>,
+            missing_access: bool,
+        }
+
+        struct PermissionBackend {
+            state: Mutex<PermissionBackendState>,
+            request_calls: AtomicUsize,
+        }
+
+        impl HidBackend for PermissionBackend {
+            fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
+                let st = self.state.lock().unwrap();
+                if !st.present {
+                    return Vec::new();
+                }
+                vec![HidDeviceInfo {
+                    path: "/macos/ble/sc26".into(),
+                    vid: VALVE_VENDOR_ID,
+                    pid: 0x1303,
+                    usage_page: HID_VENDOR_USAGE_PAGE,
+                    interface_number: -1,
+                    busid: None,
+                }]
+            }
+
+            fn open(&self, _path: &str) -> Result<Box<dyn HidDevice>, String> {
+                let st = self.state.lock().unwrap();
+                if let Some(err) = &st.fail_error {
+                    return Err(err.clone());
+                }
+                Ok(Box::new(MockHidDevice {
+                    state: Arc::new(Mutex::new(MockState::default())),
+                }))
+            }
+
+            fn checks_input_monitoring(&self) -> bool {
+                true
+            }
+
+            fn input_monitoring_missing(&self) -> bool {
+                self.state.lock().unwrap().missing_access
+            }
+
+            fn request_input_monitoring(&self) {
+                self.request_calls.fetch_add(1, Ordering::AcqRel);
+            }
+        }
+
+        let backend = Arc::new(PermissionBackend {
+            state: Mutex::new(PermissionBackendState {
+                present: true,
+                fail_error: Some("IOHIDDeviceOpen failed: (0xe00002e2)".into()),
+                missing_access: true,
+            }),
+            request_calls: AtomicUsize::new(0),
+        });
+
+        // 1. Direct tracker check: repeated same-error failures log, prompt, and notify once.
+        let mut tracker = OpenFailureTracker::default();
+        let first = tracker.note_failed(
+            "/macos/ble/sc26",
+            "IOHIDDeviceOpen failed: (0xe00002e2)",
+            backend.as_ref(),
+        );
+        assert_eq!(
+            first,
+            OpenFailureOutcome {
+                logged: true,
+                emit_permission_notice: true,
+            }
+        );
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+
+        let repeat = tracker.note_failed(
+            "/macos/ble/sc26",
+            "IOHIDDeviceOpen failed: (0xe00002e2)",
+            backend.as_ref(),
+        );
+        assert_eq!(
+            repeat,
+            OpenFailureOutcome {
+                logged: false,
+                emit_permission_notice: false,
+            }
+        );
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+
+        // Clearing on device vanish re-arms single-fire logging/notification if it reappears.
+        tracker.retain_present(&[]);
+        let after_vanish = tracker.note_failed(
+            "/macos/ble/sc26",
+            "IOHIDDeviceOpen failed: (0xe00002e2)",
+            backend.as_ref(),
+        );
+        assert!(after_vanish.logged && after_vanish.emit_permission_notice);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 2);
+
+        // Clearing on successful open also re-arms.
+        tracker.note_opened("/macos/ble/sc26");
+        let after_open = tracker.note_failed(
+            "/macos/ble/sc26",
+            "IOHIDDeviceOpen failed: (0xe00002e2)",
+            backend.as_ref(),
+        );
+        assert!(after_open.logged && after_open.emit_permission_notice);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 3);
+
+        // 2. End-to-end sync Sc26Manager check.
+        backend.request_calls.store(0, Ordering::Release);
+        let reg = Registry::default();
+        let mut mgr = Sc26Manager::with_backend(Arc::clone(&backend) as Arc<dyn HidBackend>);
+        mgr.scan(&reg, &[], false, 4, true);
+        let notice = mgr
+            .take_permission_notice()
+            .expect("first denied open emits permission notice");
+        assert!(notice.contains("Input Monitoring"), "{notice}");
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+
+        // Repeated forced rescans do not spam request_input_monitoring or re-emit notice.
+        mgr.scan(&reg, &[], false, 4, true);
+        mgr.scan(&reg, &[], false, 4, true);
+        assert_eq!(mgr.take_permission_notice(), None);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+
+        // Once open succeeds, controller links cleanly and no stale notice remains.
+        {
+            let mut st = backend.state.lock().unwrap();
+            st.fail_error = None;
+            st.missing_access = false;
+        }
+        mgr.scan(&reg, &[], false, 4, true);
+        assert_eq!(mgr.count(), 1);
+        assert_eq!(mgr.take_permission_notice(), None);
+
+        // 3. End-to-end async worker Sc26Manager check.
+        backend.request_calls.store(0, Ordering::Release);
+        {
+            let mut st = backend.state.lock().unwrap();
+            st.present = true;
+            st.fail_error = Some("IOHIDDeviceOpen failed: not permitted".into());
+            st.missing_access = true;
+        }
+        let mut async_mgr = Sc26Manager::with_worker_backend_intervals(
+            Arc::clone(&backend) as Arc<dyn HidBackend>,
+            Duration::from_millis(10),
+            Duration::from_secs(1),
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut worker_notice = None;
+        while Instant::now() < deadline {
+            async_mgr.scan(&reg, &[], false, 4, false);
+            if let Some(n) = async_mgr.take_permission_notice() {
+                worker_notice = Some(n);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            worker_notice
+                .as_deref()
+                .is_some_and(|n| n.contains("Input Monitoring")),
+            "worker must emit permission notice once: {worker_notice:?}"
+        );
+        // Wait through several 10 ms rescans: request stays at 1 and no duplicate notice arrives.
+        std::thread::sleep(Duration::from_millis(50));
+        async_mgr.scan(&reg, &[], false, 4, true);
+        assert_eq!(async_mgr.take_permission_notice(), None);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+
+        // Allow open to succeed and verify the controller opens cleanly on the worker.
+        {
+            let mut st = backend.state.lock().unwrap();
+            st.fail_error = None;
+            st.missing_access = false;
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && async_mgr.count() == 0 {
+            async_mgr.scan(&reg, &[], false, 4, true);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(async_mgr.count(), 1);
+        assert_eq!(async_mgr.take_permission_notice(), None);
+        async_mgr.shutdown();
     }
 }

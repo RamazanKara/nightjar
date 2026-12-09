@@ -315,4 +315,100 @@ mod tests {
         assert_eq!(hdr.seq, 5);
         assert_eq!(plain, b"reconnect");
     }
+
+    #[test]
+    fn coalesced_mouse_stays_on_direct_udp_without_spurious_wakes_and_motion_respects_barrier() {
+        let key: Key = [0x24; 16];
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        receiver
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        let remote = receiver.local_addr().unwrap();
+        let sender_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let sender = Arc::new(DirectInputSender::new(
+            key,
+            sender_sock,
+            remote,
+            Arc::new(AtomicBool::new(false)),
+        ));
+        let caps = HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: feature::CONTROLLER_TOUCH_EVENTS,
+            encryption_enabled: encryption::CONTROL_V2,
+            control_messages: Vec::new(),
+            client_roaming: false,
+            direct_input: true,
+            cursor_shape_large: false,
+            cursor_state: false,
+        };
+        let mut q = InputQueue::new(&caps);
+        q.set_unbatched(true);
+        q.set_relative_motion_floor(Duration::from_millis(50));
+        let mut enet = Vec::new();
+        q.drain(std::time::Instant::now(), false, &mut enet);
+        enet.clear();
+        q.set_direct_input(Some(sender));
+
+        // 1. First relative move sends immediately over Direct UDP; no control wake needed.
+        q.send_mouse_move(10, -5).unwrap();
+        assert!(!q.needs_wake());
+        let mut buf = [0u8; MAX_DATAGRAM_BYTES];
+        let (n, _) = receiver.recv_from(&mut buf).unwrap();
+        let (hdr, _) = open_wire(&key, &buf[..n]);
+        assert_eq!(hdr.flags, FLAG_ADDITIVE);
+
+        // 2. Subsequent high-rate report within floor coalesces and needs ONE wake so the control
+        //    thread arms its sub-ms timer.
+        q.send_mouse_move(3, 4).unwrap();
+        assert!(q.needs_wake());
+        let wake_at = q
+            .poll(std::time::Instant::now(), false, &mut enet)
+            .expect("mouse flush timer armed");
+        assert!(enet.is_empty());
+        assert!(!q.needs_wake(), "timer already armed");
+
+        // 3. Another report within the same window merges without asking for a redundant wake.
+        q.send_mouse_move(7, -1).unwrap();
+        assert!(
+            !q.needs_wake(),
+            "coalesced mouse report must not wake control thread spuriously"
+        );
+
+        // 4. When the timer fires, the combined delta (10, 3) flushes over Direct UDP, NOT ENet!
+        assert!(q.poll(wake_at, false, &mut enet).is_none());
+        assert!(enet.is_empty(), "coalesced relative mouse must not trap on ENet");
+        let (n, _) = receiver.recv_from(&mut buf).unwrap();
+        let (hdr, plain) = open_wire(&key, &buf[..n]);
+        assert_eq!(hdr.flags, FLAG_ADDITIVE);
+        assert_eq!(i16::from_be_bytes([plain[8], plain[9]]), 10);
+        assert_eq!(i16::from_be_bytes([plain[10], plain[11]]), 3);
+
+        // 5. Absolute mouse coalescing stays on Direct UDP when continuous.
+        q.set_unbatched(false);
+        q.set_motion_batching_interval(Duration::from_millis(50));
+        q.send_mouse_position(100, 200, 1920, 1080).unwrap();
+        // Within interval of the previous mouse flush -> coalesced, then flushed via Direct UDP.
+        let wake_at = q
+            .poll(std::time::Instant::now(), false, &mut enet)
+            .expect("abs mouse timer armed");
+        assert!(enet.is_empty());
+        q.send_mouse_position(150, 250, 1920, 1080).unwrap();
+        assert!(!q.needs_wake());
+        assert!(q.poll(wake_at, false, &mut enet).is_none());
+        assert!(enet.is_empty(), "coalesced absolute mouse must stay on Direct UDP");
+        let (n, _) = receiver.recv_from(&mut buf).unwrap();
+        let (hdr, plain) = open_wire(&key, &buf[..n]);
+        assert_eq!(hdr.flags, 0);
+        assert_eq!(i16::from_be_bytes([plain[8], plain[9]]), 150);
+        assert_eq!(i16::from_be_bytes([plain[10], plain[11]]), 250);
+
+        // 6. Controller motion must not bypass a queued ControllerArrival barrier in `entries`.
+        q.send_controller_arrival(0, 1, 1, 0, 0).unwrap();
+        assert!(!q.is_empty());
+        q.send_controller_motion(0, motion_type::GYRO, 2.0, 1.0, 0.5)
+            .unwrap();
+        // Must have been queued behind arrival on ENet rather than sent directly over UDP.
+        q.drain(std::time::Instant::now(), false, &mut enet);
+        assert_eq!(enet.len(), 3, "arrival + neutral controller + motion all ordered in ENet");
+    }
 }

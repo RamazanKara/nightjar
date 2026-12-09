@@ -117,11 +117,23 @@ impl QueuedData {
         queued.fetch_add(data.len(), Ordering::AcqRel);
         Self { data, queued }
     }
+
+    /// Atomically accounts for freeing this chunk and returns `(previous_queued, new_queued)`
+    /// so backpressure wake decisions never race between `load` and `Drop::drop`.
+    fn release(mut self) -> (usize, usize) {
+        let len = self.data.len();
+        self.data.clear();
+        let prev = self.queued.fetch_sub(len, Ordering::AcqRel);
+        (prev, prev.saturating_sub(len))
+    }
 }
 
 impl Drop for QueuedData {
     fn drop(&mut self) {
-        self.queued.fetch_sub(self.data.len(), Ordering::Release);
+        let len = self.data.len();
+        if len != 0 {
+            self.queued.fetch_sub(len, Ordering::Release);
+        }
     }
 }
 

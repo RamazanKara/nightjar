@@ -4,6 +4,6 @@
 # shader or to frame_warp.hlsl, which it includes, and put the three SHA-256s here (the shaders'
 # with LF line endings): a unit test
 # (`pyrowave_gpu::tests::the_planes_module_was_built_from_the_shader_as_it_is`) compares them.
-pyrowave.hlsl a61a5ed24760691aec16d0aa332948d7f7ba31f1b88a72a758fb38fd18cb2a74
+pyrowave.hlsl 55b75125ef35b6846d8a150288941c3730e19d626f226290fd76f322ad80a8be
 frame_warp.hlsl bee12b862902153e79354306d424e2796343d37f66059ebbc14258230fad7162
-pyrowave-planes.spv 5c83e22ebfa1e44e27e17ef32adb835b780dbf8742203ef45e59c7275151d549
+pyrowave-planes.spv e5ed3c8bc55740512b340739c604829402d5fbf7af71c299976cd566733a34b7

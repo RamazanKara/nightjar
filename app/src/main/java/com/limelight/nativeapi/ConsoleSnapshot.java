@@ -52,11 +52,11 @@ public final class ConsoleSnapshot {
                     json.optString("title", ""),
                     json.isNull("game_id") ? null : json.optString("game_id", null),
                     json.optBoolean("added", true),
-                    art == null || art.isNull("cover") ? null : art.optString("cover", null),
+                    optNonEmpty(art, "cover"),
                     art == null ? "" : art.optString("version", ""),
-                    art == null || art.isNull("hero") ? null : art.optString("hero", null),
-                    art == null || art.isNull("logo") ? null : art.optString("logo", null),
-                    art == null || art.isNull("landscape") ? null : art.optString("landscape", null));
+                    optNonEmpty(art, "hero"),
+                    optNonEmpty(art, "logo"),
+                    optNonEmpty(art, "landscape"));
         }
     }
     /** Where a host's titles came from. */
@@ -529,9 +529,9 @@ public final class ConsoleSnapshot {
                         launchable,
                         Collections.unmodifiableList(cols),
                         hidden,
-                        c.isNull("hero_path") ? null : c.optString("hero_path", null),
-                        c.isNull("logo_path") ? null : c.optString("logo_path", null),
-                        c.isNull("landscape_path") ? null : c.optString("landscape_path", null),
+                        optNonEmpty(c, "hero_path"),
+                        optNonEmpty(c, "logo_path"),
+                        optNonEmpty(c, "landscape_path"),
                         copyIndex);
                 srcs.add(s);
                 sourceOrder.put(s, copyIndex);
@@ -567,6 +567,12 @@ public final class ConsoleSnapshot {
                 }
             }
         }
+    }
+
+    private static String optNonEmpty(Json.Obj obj, String key) {
+        if (obj == null || obj.isNull(key)) return null;
+        String value = obj.optString(key, null);
+        return value == null || value.isEmpty() ? null : value;
     }
 
     private static boolean isClassicHdrSupported(List<NvApp> apps, String appUuid, int appId) {

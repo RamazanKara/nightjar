@@ -296,7 +296,7 @@ public class ExtraButtonMappingTest {
     @Test
     public void automaticKeepsTheMotionOverrideAndTheTouchpadRule() {
         ControllerButtonMap automatic = new ControllerButtonMap();
-        assertEquals(MoonBridge.LI_CTYPE_UNKNOWN,
+        assertEquals(MoonBridge.LI_CTYPE_PS,
                 ControllerHandler.inputDeviceArrivalType(MoonBridge.LI_CTYPE_XBOX, true, automatic));
         assertTrue(ControllerHandler.motionOverridesType(MoonBridge.LI_CTYPE_XBOX, true, automatic));
         assertEquals(MoonBridge.LI_CTYPE_XBOX,
@@ -448,8 +448,8 @@ public class ExtraButtonMappingTest {
             try {
                 handler.deviceAdded(pad);
                 handler.reportControllerState(42, ControllerPacket.A_FLAG, 0, 0, 0, 0, 0, 0);
-                // Arrives with motion and as unknown, so the host gives it a pad that has a gyro.
-                assertEquals(MoonBridge.LI_CTYPE_UNKNOWN, connection.arrivalType);
+                // Arrives with motion and promoted to PlayStation, so the host gives it a pad that has a gyro.
+                assertEquals(MoonBridge.LI_CTYPE_PS, connection.arrivalType);
                 assertEquals(MoonBridge.LI_CCAP_RUMBLE | MoonBridge.LI_CCAP_ACCEL | MoonBridge.LI_CCAP_GYRO,
                         connection.arrivalCaps);
 

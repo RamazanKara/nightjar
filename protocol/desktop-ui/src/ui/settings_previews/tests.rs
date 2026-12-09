@@ -18,9 +18,9 @@ fn room() -> Rect {
     Rect::from_min_size(pos2(20.0, 20.0), vec2(288.0, 100.0))
 }
 
-/// When each frame is shown, and whether it is.
+/// When each frame is shown, and whether it is (canonical pose: Latency with V-Sync off).
 fn paced(choice: FramePacing) -> ([f32; pacing::FRAMES], [bool; pacing::FRAMES]) {
-    let pose = pacing::pose(choice);
+    let pose = pacing::pose(choice, choice.forces_vsync());
     (std::array::from_fn(|frame| pose[frame]), std::array::from_fn(|frame| pose[pacing::FRAMES + frame] > 0.5))
 }
 
@@ -76,7 +76,7 @@ fn no_two_values_of_a_setting_draw_the_same_picture() {
             assert!(!poses[..at].contains(pose), "{what}: value {at} draws what an earlier one does");
         }
     };
-    differ(FramePacing::ALL.map(|choice| Picture::Pacing(choice).pose()).to_vec(), "Frame pacing");
+    differ(FramePacing::ALL.map(|choice| Picture::Pacing(choice, choice.forces_vsync()).pose()).to_vec(), "Frame pacing");
     differ([false, true].map(|hdr| Picture::Tone { hdr }.pose()).to_vec(), "HDR");
     differ([VideoScaling::Fit, VideoScaling::Fill, VideoScaling::Stretch, VideoScaling::Native].map(|scaling| Picture::Screen { scaling, top: false }.pose()).to_vec(), "Video size");
     differ(
@@ -89,7 +89,7 @@ fn no_two_values_of_a_setting_draw_the_same_picture() {
 #[test]
 fn every_number_a_picture_reads_has_a_spring() {
     let pictures = [
-        Picture::Pacing(FramePacing::Balanced),
+        Picture::Pacing(FramePacing::Balanced, true),
         Picture::Tone { hdr: true },
         Picture::Edge { upscaling: Upscaling::Fsr1, sharpness: 1.0 },
         Picture::Screen { scaling: VideoScaling::Fit, top: true },
@@ -156,7 +156,7 @@ fn each(shapes: &[Shape], visit: &mut dyn FnMut(&Shape)) {
 }
 
 fn pictures() -> Vec<Picture> {
-    let mut all: Vec<Picture> = FramePacing::ALL.map(Picture::Pacing).to_vec();
+    let mut all: Vec<Picture> = FramePacing::ALL.map(|choice| Picture::Pacing(choice, choice.forces_vsync())).to_vec();
     all.extend([false, true].map(|hdr| Picture::Tone { hdr }));
     all.extend([(Upscaling::Bilinear, 0.5), (Upscaling::Fsr1, 0.2), (Upscaling::Sgsr1, 1.0)].map(|(upscaling, sharpness)| Picture::Edge { upscaling, sharpness }));
     all.extend([VideoScaling::Fit, VideoScaling::Fill, VideoScaling::Stretch, VideoScaling::Native].map(|scaling| Picture::Screen { scaling, top: false }));

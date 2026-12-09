@@ -343,9 +343,9 @@ impl Page {
         let spawned = std::thread::Builder::new().name("session-page".into()).spawn(move || match make() {
             Ok(api) => worker.run(api, inbox),
             Err(error) => {
-                // Drop `inbox` before publishing `setup_error` so a caller woken by the failure
-                // immediately observes a disconnected channel in `exit()` rather than racing.
-                drop(inbox);
+                // Publish `setup_error` before dropping `inbox` so a concurrent `exit()`
+                // either observes `setup_error` directly under the lock or has its
+                // `ExitState::Running` converted to `Failed` here with the real reason.
                 worker.update(|s| {
                     // An exit asked for before the worker gave up would show as running for ever.
                     if let ExitState::Running(exit) = s.exit {
@@ -353,6 +353,7 @@ impl Page {
                     }
                     s.setup_error = Some(error);
                 });
+                drop(inbox);
             }
         });
         if spawned.is_err() {
@@ -393,6 +394,10 @@ impl Page {
     pub fn exit(&self, exit: HostExit) -> bool {
         let mut guard = lock(&self.shared);
         if matches!(guard.exit, ExitState::Running(_)) {
+            return false;
+        }
+        if let Some(why) = guard.setup_error.clone() {
+            Arc::make_mut(&mut guard).exit = ExitState::Failed(exit, Failure::of(&Error::InvalidArgument(why), None));
             return false;
         }
         Arc::make_mut(&mut guard).exit = ExitState::Running(exit);

@@ -60,6 +60,7 @@ public final class NightjarHttpJni {
     public static native String getAppListRaw(long handle);
     public static native String parseAppListXml(String xml, String capsJson);
     public static native byte[] getBoxArt(long handle, int appId) throws IOException;
+    public static native byte[] getHeroArt(long handle, int appId) throws IOException;
 
     // Launch, Quit, Role Disconnect, Bitrate
     public static native String buildLaunchQuery(String requestJson, String capsJson, boolean launchByUuid);

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modular More details obsidian glass cards: compact horizontal IGDB Ratings card, Editorial Synopsis, and Metadata. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/detail_more_section"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:layout_marginTop="20dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <TextView android:id="@+id/detail_more_heading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:text="@string/detail_more_details"
+        android:textAppearance="@style/TextAppearance.Nightjar.Glass.Section"
+        android:textColor="?attr/colorOnSurface"
+        android:accessibilityHeading="true" />
+
+    <!-- Card 1: Compact horizontal IGDB Rating rows (Members & Critics) with IGDB.com attribution. -->
+    <LinearLayout android:id="@+id/detail_card_ratings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_detail_card"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/game_info_ratings"
+                android:textAppearance="@style/TextAppearance.Nightjar.Label"
+                android:fontFamily="?attr/nightjarFaceBold"
+                android:textColor="?attr/colorOnSurface" />
+            <TextView android:id="@+id/detail_ratings_source"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="IGDB.com"
+                android:textAppearance="@style/TextAppearance.Nightjar.Caption"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+        <com.limelight.ui.IgdbRatingRingView android:id="@+id/detail_rating_members"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+        <com.limelight.ui.IgdbRatingRingView android:id="@+id/detail_rating_critics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Card 2: Editorial Synopsis -->
+    <LinearLayout android:id="@+id/detail_card_synopsis"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:orientation="vertical"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="@drawable/bg_detail_card_interactive"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+        <TextView android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/game_info_synopsis"
+            android:textAppearance="@style/TextAppearance.Nightjar.Label"
+            android:fontFamily="?attr/nightjarFaceBold"
+            android:textColor="?attr/colorOnSurface" />
+        <TextView android:id="@+id/detail_synopsis_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:maxLines="5"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:textAppearance="@style/TextAppearance.Nightjar.Supporting"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
+
+    <!-- Card 3: Compact Release / Publisher / Genres / Themes / Time to beat -->
+    <LinearLayout android:id="@+id/detail_card_metadata"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_detail_card"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+        <TextView android:id="@+id/detail_meta_release_publisher"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.Nightjar.Label"
+            android:fontFamily="?attr/nightjarFaceStrong"
+            android:textColor="?attr/colorOnSurface"
+            android:visibility="gone" />
+        <TextView android:id="@+id/detail_meta_facts_lines"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:lineSpacingExtra="2dp"
+            android:textAppearance="@style/TextAppearance.Nightjar.Supporting"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

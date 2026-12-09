@@ -289,7 +289,7 @@ fn the_shoulders_step_through_the_destinations() {
         store: None,
         installed: Some(true),
         running: false,
-        artwork: Artwork { cover: None, version: String::new() },
+        artwork: Artwork { cover: None, hero: None, version: String::new() },
         last_played: None,
         playtime_minutes: None,
         collections: Vec::new(),
@@ -679,4 +679,30 @@ fn the_usbipd_notice_gives_devices_back_only_when_asked() {
     let give = f.placed.iter().find(|(t, ..)| t == "Give back").map(|p| p.1).expect("Give back");
     let commands = f.click_at(give.center(), egui::PointerButton::Primary);
     assert!(commands.iter().any(|c| matches!(c, Command::GiveUsbDevicesBack)) && f.no_dialog());
+}
+
+#[test]
+fn triggers_step_main_menu_tabs_when_no_slider_or_dialog_owns_them() {
+    use crate::ui::numpad::{KEY_TRIGGER_LEFT, KEY_TRIGGER_RIGHT};
+    let mut f = Frames::new(record("Desk", true, false), Reach::Online);
+    f.l.go(Screen::Home);
+    f.settle();
+    assert_eq!(f.l.screen, Screen::Home);
+
+    f.press(KEY_TRIGGER_RIGHT);
+    assert_eq!(f.l.screen, Screen::Hosts, "RT steps Home -> PCs");
+    f.press(KEY_TRIGGER_RIGHT);
+    assert_eq!(f.l.screen, Screen::Settings, "RT steps PCs -> Settings");
+    f.press(KEY_TRIGGER_RIGHT);
+    assert_eq!(f.l.screen, Screen::Help, "RT steps Settings -> Help");
+    f.press(KEY_TRIGGER_LEFT);
+    assert_eq!(f.l.screen, Screen::Settings, "LT steps Help -> Settings");
+    f.press(KEY_TRIGGER_LEFT);
+    assert_eq!(f.l.screen, Screen::Hosts, "LT steps Settings -> PCs");
+
+    // Open dialogs block trigger tab switching.
+    f.l.ask(Dialog::ConfirmExit);
+    f.settle();
+    f.press(KEY_TRIGGER_RIGHT);
+    assert_eq!(f.l.screen, Screen::Hosts, "open dialog blocks trigger tab switch");
 }

@@ -679,8 +679,11 @@ final class ControllerDeviceClassifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || context.vendorId == 0x054c || context.vendorId == 0x057e) && // Sony or Nintendo
                     handler.prefConfig.gamepadMotionSensors && !handler.dropsMotionAndTouchpadFor(context.buttonMap)) {
-                if (dev.getSensorManager().getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null || dev.getSensorManager().getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) {
-                    context.sensorManager = dev.getSensorManager();
+                android.hardware.SensorManager devSm = dev.getSensorManager();
+                if (devSm != null
+                        && (devSm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+                            || ControllerMotionBridge.findGyroscopeSensor(devSm) != null)) {
+                    context.sensorManager = devSm;
                 }
             }
         }

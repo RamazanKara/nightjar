@@ -55,7 +55,7 @@ final class PadEditorPanel {
     private final PadStudioInspector inspector;
     private PadCustomInspector customInspector;
     private final View panel, tray, sizeRow, opacityRow, controlSection, pointerMode, mouseCard, cameraCard, thisGame;
-    private final MaterialSwitch thisController;
+    private final MaterialSwitch thisController, autoHideDesktop;
     /** The Touch area row (#172): its slider in percent of the box, and the value at its end. */
     private final View reachRow;
     private final Slider reach;
@@ -63,7 +63,7 @@ final class PadEditorPanel {
     private boolean settingReach;
     private final LinearLayout layoutSection, options, addSection;
     private final TextView selection, sizeText, opacityText, hint;
-    private final MaterialButton hide, split, join;
+    private final MaterialButton hide, split, join, hapticsButton;
     private final Chip glyphs;
     private final Slider opacity;
     private boolean oneRow = true, shortSurface, settingOpacity, steppedBack;
@@ -130,6 +130,13 @@ final class PadEditorPanel {
         split.setOnClickListener(v -> editor.split());
         join = panel.findViewById(R.id.pad_editor_join);
         join.setOnClickListener(v -> editor.join());
+        hapticsButton = panel.findViewById(R.id.pad_editor_haptics);
+        hapticsButton.setOnClickListener(v -> {
+            PadLayout.Control sel = editor.selected();
+            if (sel == null) return;
+            editor.showSubDialog(PadStylePickers.createHapticDialog(
+                    context, editor.draft().spec(sel).haptic, editor::setSelectedControlHaptic));
+        });
         hint = panel.findViewById(R.id.pad_editor_hint);
         opacity = panel.findViewById(R.id.pad_editor_opacity);
         panel.findViewById(R.id.pad_editor_smaller).setOnClickListener(v -> editor.scaleBy(-PadEditor.SCALE_STEP));
@@ -140,6 +147,9 @@ final class PadEditorPanel {
         gameSwitch.setVisibility(gameAvailable ? View.VISIBLE : View.GONE);
         gameSwitch.setChecked(perGame);
         gameSwitch.setOnCheckedChangeListener((button, checked) -> editor.setPerGame(checked));
+        autoHideDesktop = panel.findViewById(R.id.pad_editor_auto_hide_desktop);
+        autoHideDesktop.setChecked(editor.autoHideDesktop());
+        autoHideDesktop.setOnCheckedChangeListener((button, checked) -> editor.setAutoHideDesktop(checked));
         thisController = panel.findViewById(R.id.pad_editor_this_controller);
         opacityText = panel.findViewById(R.id.pad_studio_opacity_value);
         reachRow = panel.findViewById(R.id.pad_studio_reach_row);
@@ -433,9 +443,16 @@ final class PadEditorPanel {
         layoutSection.setVisibility(adding || more ? View.VISIBLE : View.GONE);
         addSection.setVisibility(adding ? View.VISIBLE : View.GONE);
         options.setVisibility(more ? View.VISIBLE : View.GONE);
+        autoHideDesktop.setVisibility(more ? View.VISIBLE : View.GONE);
         boolean showing = selected != null && spec.hidden;
         hide.setIconResource(showing ? R.drawable.ic_visibility : R.drawable.ic_visibility_off);
         hide.setText(showing ? R.string.pad_edit_show : R.string.pad_edit_hide);
+        if (selected != null) {
+            PadHapticStyle hs = spec.haptic;
+            hapticsButton.setText(hs == null || hs.isDefault()
+                    ? context.getString(R.string.pad_haptic_title)
+                    : context.getString(R.string.pad_haptic_title) + ": " + PadStylePickers.hapticSummary(context, hs));
+        }
         boolean pointerPad = selected == PadLayout.Control.POINTER_PAD;
         pointerMode.setVisibility(pointerPad ? View.VISIBLE : View.GONE);
         boolean camera = draft.pointerMode() == PadLayout.PointerMode.CAMERA;

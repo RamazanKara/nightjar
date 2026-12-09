@@ -328,7 +328,7 @@ mod tests {
     use super::*;
     use nightjar_desktop_ui::theme::{
         apply, definitions, fonts_for, fonts_key, regular, semibold, text, FIGTREE,
-        FIGTREE_SEMIBOLD, LOADED, LOADING,
+        FIGTREE_BOLD, FIGTREE_SEMIBOLD, LOADED, LOADING,
     };
 
     /// Whether the face at `index` in `bytes` maps `c` to a glyph.
@@ -338,7 +338,7 @@ mod tests {
     }
 
     fn figtree_covers(c: char) -> bool {
-        covers(FIGTREE, 0, c) && covers(FIGTREE_SEMIBOLD, 0, c)
+        covers(FIGTREE, 0, c) && covers(FIGTREE_SEMIBOLD, 0, c) && covers(FIGTREE_BOLD, 0, c)
     }
 
     /// Scripts written with spaces between words, where one word may not mix two faces.

@@ -459,6 +459,15 @@ final class GameTouchInput {
         if (game.modernController != null) game.modernController.startEditing();
     }
 
+    /** Opens the quick named touch preset switcher from Control Center (Nightjar #302). */
+    void showTouchPresetSwitcherDialog() {
+        game.ensureOnscreenControllers();
+        if (game.modernController == null) return;
+        androidx.appcompat.app.AlertDialog dialog =
+                com.limelight.binding.input.pad.PadPresetDialog.createQuickSwitchDialog(game, game.modernController);
+        if (dialog != null) game.menuActions.showStreamDialog(dialog);
+    }
+
     void setInputGrabState(boolean grab) {
         if (game.inputCaptureProvider == null) {
             return;

@@ -60,9 +60,15 @@ final class PadCustomInspector {
     private final TextView[] tapChips = new TextView[3];
     private SeekBar zoneOpacityBar;
     private TextView zoneOpacityValue;
+    private SeekBar indicatorOpacityBar;
+    private TextView indicatorOpacityValue;
+    private TextView indicatorMatchChip;
 
     // Custom button inspector widgets
     private TextView keySummaryButton;
+    private TextView secondarySummaryButton;
+    private TextView iconSummaryButton;
+    private TextView hapticSummaryButton;
     private final TextView[] shapeChips = new TextView[3];
     private SwitchCompat toggleSwitch;
     private SwitchCompat dragAimSwitch;
@@ -237,13 +243,37 @@ final class PadCustomInspector {
         zoneSection.addView(lookCol);
 
         zoneOpacityValue = new TextView(context);
-        zoneOpacityBar = makeSeekRow(zoneSection, context.getString(R.string.title_osc_opacity), zoneOpacityValue, 100,
+        zoneOpacityBar = makeSeekRow(zoneSection, context.getString(R.string.pad_zone_box_opacity), zoneOpacityValue, 100,
                 progress -> {
                     PadTouchZone z = editor.selectedZone();
                     if (z == null) return;
                     z.setOpacity(progress);
                     zoneOpacityValue.setText(progress + "%");
+                    if (z.indicatorOpacity == PadTouchZone.INDICATOR_OPACITY_INHERIT && indicatorOpacityBar != null) {
+                        indicatorOpacityBar.setProgress(progress);
+                        indicatorOpacityValue.setText(context.getString(R.string.pad_zone_indicator_match_value, progress));
+                    }
                 });
+
+        indicatorOpacityValue = new TextView(context);
+        indicatorOpacityBar = makeSeekRow(zoneSection, context.getString(R.string.pad_zone_indicator_opacity),
+                indicatorOpacityValue, 100,
+                progress -> {
+                    PadTouchZone z = editor.selectedZone();
+                    if (z == null) return;
+                    z.setIndicatorOpacity(progress);
+                    indicatorOpacityValue.setText(progress + "%");
+                    if (indicatorMatchChip != null) indicatorMatchChip.setVisibility(View.VISIBLE);
+                });
+        indicatorMatchChip = makeChip(context.getString(R.string.pad_zone_indicator_match));
+        indicatorMatchChip.setOnClickListener(v -> {
+            PadTouchZone z = editor.selectedZone();
+            if (z == null) return;
+            editor.recordCheckpoint();
+            z.setIndicatorOpacity(PadTouchZone.INDICATOR_OPACITY_INHERIT);
+            editor.notifyEdited();
+        });
+        zoneSection.addView(indicatorMatchChip, marginLp(0, 0, 0, gap));
 
         TextView deleteZone = makeDestructiveChip(context.getString(R.string.pad_kbm_delete));
         deleteZone.setOnClickListener(v -> editor.deleteSelected());
@@ -259,16 +289,62 @@ final class PadCustomInspector {
         keySummaryButton.setOnClickListener(v -> {
             PadCustomButton current = editor.selectedButton();
             if (current == null) return;
-            androidx.appcompat.app.AlertDialog dialog = PadKeyPickerSheet.create(context, current, updated -> {
-                PadCustomButton target = editor.selectedButton();
-                if (target == null) return;
-                editor.recordCheckpoint();
-                target.copyFrom(updated);
-                editor.notifyEdited();
-            });
+            androidx.appcompat.app.AlertDialog dialog = PadKeyPickerSheet.create(
+                    context, editor.store(), current, updated -> {
+                        PadCustomButton target = editor.selectedButton();
+                        if (target == null) return;
+                        editor.recordCheckpoint();
+                        target.copyFrom(updated);
+                        editor.notifyEdited();
+                    });
             if (dialog != null) editor.showSubDialog(dialog);
         });
         kbmSection.addView(keySummaryButton, marginLp(0, gap, 0, gap));
+
+        secondarySummaryButton = makeChip(context.getString(R.string.pad_kbm_secondary_action));
+        secondarySummaryButton.setOnClickListener(v -> {
+            PadCustomButton current = editor.selectedButton();
+            if (current == null) return;
+            androidx.appcompat.app.AlertDialog dialog = PadKeyPickerSheet.createForAction(
+                    context, editor.store(), current.secondary, action -> {
+                        PadCustomButton target = editor.selectedButton();
+                        if (target == null) return;
+                        editor.recordCheckpoint();
+                        target.setSecondary(action);
+                        editor.notifyEdited();
+                    });
+            if (dialog != null) editor.showSubDialog(dialog);
+        });
+        kbmSection.addView(secondarySummaryButton, marginLp(0, 0, 0, gap));
+
+        LinearLayout styleRow = makeRow(gap);
+        iconSummaryButton = makeChip(context.getString(R.string.pad_icon_title));
+        iconSummaryButton.setOnClickListener(v -> {
+            PadCustomButton current = editor.selectedButton();
+            if (current == null) return;
+            editor.showSubDialog(PadStylePickers.createIconDialog(context, current.icon, editor.skin(), picked -> {
+                PadCustomButton target = editor.selectedButton();
+                if (target == null) return;
+                editor.recordCheckpoint();
+                target.setIcon(picked);
+                editor.notifyEdited();
+            }));
+        });
+        hapticSummaryButton = makeChip(context.getString(R.string.pad_haptic_title));
+        hapticSummaryButton.setOnClickListener(v -> {
+            PadCustomButton current = editor.selectedButton();
+            if (current == null) return;
+            editor.showSubDialog(PadStylePickers.createHapticDialog(context, current.haptic, picked -> {
+                PadCustomButton target = editor.selectedButton();
+                if (target == null) return;
+                editor.recordCheckpoint();
+                target.setHaptic(picked);
+                editor.notifyEdited();
+            }));
+        });
+        styleRow.addView(iconSummaryButton, weightLp(gap));
+        styleRow.addView(hapticSummaryButton, weightLp(0));
+        kbmSection.addView(styleRow, marginLp(0, 0, 0, gap));
 
         PadCustomButton.Shape[] shapes = PadCustomButton.Shape.values();
         int[] shapeLabels = {
@@ -366,11 +442,33 @@ final class PadCustomInspector {
         }
         zoneOpacityBar.setProgress(zone.opacity);
         zoneOpacityValue.setText(zone.opacity + "%");
+        int indOp = zone.effectiveIndicatorOpacity();
+        indicatorOpacityBar.setProgress(indOp);
+        boolean inherited = zone.indicatorOpacity == PadTouchZone.INDICATOR_OPACITY_INHERIT;
+        indicatorOpacityValue.setText(inherited
+                ? context.getString(R.string.pad_zone_indicator_match_value, indOp)
+                : indOp + "%");
+        indicatorMatchChip.setVisibility(inherited ? View.GONE : View.VISIBLE);
     }
 
     private void bindButton(PadCustomButton button) {
         String title = context.getString(R.string.pad_kbm_change_key) + ": " + button.effectiveLabel();
         keySummaryButton.setText(title);
+        String secText;
+        if (button.secondary == null) {
+            secText = context.getString(R.string.pad_kbm_secondary_none);
+        } else if (button.secondary.bindingKind == PadCustomButton.BindingKind.SWITCH_LAYOUT) {
+            PadNamedPresets.Entry preset = PadNamedPresets.meta(editor.store(), button.secondary.targetPresetId);
+            String pName = preset != null ? preset.name : button.secondary.targetPresetId;
+            secText = context.getString(R.string.pad_picker_switch_summary, pName);
+        } else {
+            secText = button.secondary.defaultLabel();
+        }
+        secondarySummaryButton.setText(context.getString(R.string.pad_kbm_secondary_action) + ": " + secText);
+        iconSummaryButton.setText(context.getString(R.string.pad_icon_title) + ": "
+                + PadStylePickers.iconLabel(context, button.icon));
+        hapticSummaryButton.setText(context.getString(R.string.pad_haptic_title) + ": "
+                + PadStylePickers.hapticSummary(context, button.haptic));
         PadCustomButton.Shape[] shapes = PadCustomButton.Shape.values();
         for (int i = 0; i < shapes.length; i++) {
             setChipSelected(shapeChips[i], shapes[i] == button.shape);

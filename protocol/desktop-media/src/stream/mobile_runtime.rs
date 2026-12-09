@@ -202,6 +202,9 @@ pub struct MobileRuntime {
     pub last_tick_ms: u64,
     pub last_motion_ms: u64,
     pub last_audio_route_gen: u64,
+    /// Most recent active physical controller bitmask observed on this stream, preserved when
+    /// `raise_all_keys` flushes the virtual pad without a direct `&Gamepads` handle.
+    pub last_active_pads_mask: u16,
 }
 
 impl Default for MobileRuntime {
@@ -238,6 +241,7 @@ impl MobileRuntime {
             last_tick_ms: 0,
             last_motion_ms: 0,
             last_audio_route_gen: crate::ios_bridge::audio_route_generation(),
+            last_active_pads_mask: 0,
         }
     }
 
@@ -492,24 +496,15 @@ impl MobileRuntime {
     }
 
     /// Returns true if host-authored device rumble is active or within its holdover cooldown.
-    fn device_host_rumble_or_cooldown(&mut self, now_ms: u64) -> bool {
-        self.rumble_mixer.set_device_audio_amplitude(0);
-        if self.rumble_mixer.effective_device_amplitude(now_ms) != 0 {
-            return true;
-        }
-        self.rumble_mixer.set_device_audio_amplitude(1);
-        self.rumble_mixer.effective_device_amplitude(now_ms) == 0
+    fn device_host_rumble_or_cooldown(&self, now_ms: u64) -> bool {
+        self.rumble_mixer.is_device_authored_active(now_ms)
     }
 
     fn clear_controller_audio_haptics(
         &self,
         now_ms: u64,
-        host_busy: bool,
         pads: &crate::gamepad::Gamepads,
     ) {
-        if host_busy {
-            return;
-        }
         let mut seen = 0u16;
         for pad in &pads.pads {
             let Some(slot) = pad.slot() else {
@@ -546,6 +541,7 @@ impl MobileRuntime {
             now_ms.saturating_sub(self.last_tick_ms).min(100)
         };
         self.last_tick_ms = now_ms;
+        self.last_active_pads_mask = pads.active_mask();
 
         // 1. Touch momentum and pending tap release pulses (reusing scratch buffer).
         let cfg = Self::touch_config(settings, host_supports_multi_touch);
@@ -572,7 +568,7 @@ impl MobileRuntime {
                     crate::ios_bridge::set_haptics_rumble(0.0, 0.0);
                 }
                 if self.audio_haptics_prev_target.routes_to_controller() {
-                    self.clear_controller_audio_haptics(now_ms, host_busy && rumble_allowed, pads);
+                    self.clear_controller_audio_haptics(now_ms, pads);
                 }
             }
         } else {
@@ -591,7 +587,7 @@ impl MobileRuntime {
                     && !settings.audio_haptics_target.routes_to_controller()
                 {
                     self.rumble_mixer.set_all_audio_haptics(0, 0);
-                    self.clear_controller_audio_haptics(now_ms, host_busy, pads);
+                    self.clear_controller_audio_haptics(now_ms, pads);
                 }
             }
             self.audio_haptics_was_enabled = true;
@@ -623,7 +619,7 @@ impl MobileRuntime {
                         crate::ios_bridge::set_haptics_rumble(lo, hi);
                     }
                 }
-                if settings.audio_haptics_target.routes_to_controller() && !host_busy {
+                if settings.audio_haptics_target.routes_to_controller() {
                     let mut seen = 0u16;
                     for pad in &pads.pads {
                         let Some(slot) = pad.slot() else {
@@ -777,5 +773,20 @@ mod tests {
         assert_eq!(mobile.pcm_ring.buffered_len(), 0);
         assert_eq!(mobile.rumble_mixer.effective_device_amplitude(120), 0);
         assert_eq!(mobile.rumble_mixer.effective_motors(0, 120), (0, 0));
+    }
+
+    #[test]
+    fn device_cooldown_query_does_not_mutate_audio_amplitude() {
+        let mut mobile = MobileRuntime::new();
+        assert!(!mobile.device_host_rumble_or_cooldown(100));
+        // Must stay 0 instead of leaking a probe amplitude of 1.
+        assert_eq!(mobile.rumble_mixer.effective_device_amplitude(100), 0);
+
+        mobile.rumble_mixer.set_device_host_amplitude(180, 100);
+        assert!(mobile.device_host_rumble_or_cooldown(100));
+        mobile.rumble_mixer.set_device_host_amplitude(0, 120);
+        assert!(mobile.device_host_rumble_or_cooldown(150), "within 150 ms cooldown");
+        assert!(!mobile.device_host_rumble_or_cooldown(300), "after cooldown expires");
+        assert_eq!(mobile.rumble_mixer.effective_device_amplitude(300), 0);
     }
 }

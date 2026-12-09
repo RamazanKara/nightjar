@@ -98,6 +98,10 @@ final class GameKeyboardInput {
         pcKeyboard.setMetaKeyCaptureState(enabled);
     }
 
+    void rearmMetaKeyCaptureIfEnabled() {
+        pcKeyboard.rearmMetaKeyCaptureIfEnabled();
+    }
+
     void syncExternalDisplayKeyboardCapture(android.view.Window externalWindow, boolean attached) {
         pcKeyboard.syncExternalDisplayKeyboardCapture(externalWindow, attached);
     }
@@ -372,10 +376,87 @@ final class GameKeyboardInput {
         return true;
     }
 
+    static final long MOUSE_NAV_DEDUP_WINDOW_MS = 100L;
+    private static final int LINUX_SCAN_CODE_ESC = 1;
+    private long lastMotionBackDownMs = Long.MIN_VALUE;
+    private long lastMotionBackUpMs = Long.MIN_VALUE;
+    private long lastMotionForwardDownMs = Long.MIN_VALUE;
+    private long lastMotionForwardUpMs = Long.MIN_VALUE;
+    private boolean dedupedBackKeyDown = false;
+    private boolean dedupedForwardKeyDown = false;
+
+    void noteMotionNavButtonHandled(int keyCode, boolean down, long nowMs) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (down) {
+                lastMotionBackDownMs = nowMs;
+            } else {
+                lastMotionBackUpMs = nowMs;
+            }
+        } else if (keyCode == KeyEvent.KEYCODE_FORWARD) {
+            if (down) {
+                lastMotionForwardDownMs = nowMs;
+            } else {
+                lastMotionForwardUpMs = nowMs;
+            }
+        }
+    }
+
+    private boolean isWithinMotionNavDedupWindow(int keyCode, boolean down, long nowMs) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            return down
+                    ? isWithinDedupWindow(nowMs, lastMotionBackDownMs)
+                    : isWithinDedupWindow(nowMs, lastMotionBackUpMs)
+                        || isWithinDedupWindow(nowMs, lastMotionBackDownMs);
+        }
+        if (keyCode == KeyEvent.KEYCODE_FORWARD) {
+            return down
+                    ? isWithinDedupWindow(nowMs, lastMotionForwardDownMs)
+                    : isWithinDedupWindow(nowMs, lastMotionForwardUpMs)
+                        || isWithinDedupWindow(nowMs, lastMotionForwardDownMs);
+        }
+        return false;
+    }
+
+    private static boolean isWithinDedupWindow(long nowMs, long recordedMs) {
+        return recordedMs != Long.MIN_VALUE
+                && nowMs >= recordedMs
+                && (nowMs - recordedMs) <= MOUSE_NAV_DEDUP_WINDOW_MS;
+    }
+
+    /**
+     * Returns whether {@code event} is a synthetic/paired Back/Forward key event that Android
+     * may emit alongside a mouse {@link MotionEvent} ({@code FLAG_FALLBACK}, null/virtual device,
+     * OEM {@code uinput_nav}, or mouse/consumer nav key; nightjar#317).
+     */
+    static boolean isDedupableSyntheticNavKey(KeyEvent event) {
+        if (event == null || (event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
+            return false;
+        }
+        int keyCode = event.getKeyCode();
+        if (keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_FORWARD) {
+            return false;
+        }
+        if (event.getScanCode() == LINUX_SCAN_CODE_ESC) {
+            return false;
+        }
+        if ((event.getFlags() & KeyEvent.FLAG_FALLBACK) != 0) {
+            return true;
+        }
+        InputDevice device = event.getDevice();
+        if (device == null || device.isVirtual()) {
+            return true;
+        }
+        String name = device.getName();
+        if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains("uinput")) {
+            return true;
+        }
+        return isMouseNavigationKeyEvent(event) || isMouseConsumerNavigationKeyEvent(event);
+    }
+
     /**
      * Returns whether {@code event} is a mouse-synthesized Back/Forward navigation key event
-     * (from a plain mouse or a composite non-alphabetic mouse/keyboard dongle) rather than an
-     * alphabetic keyboard+touchpad folio or virtual navigation key (nightjar#317).
+     * (from a plain mouse or composite gaming mouse, including {@code KEYBOARD_TYPE_ALPHABETIC}
+     * macro-capable mice) rather than a trackpad/folio or virtual navigation key (nightjar#317).
      */
     static boolean isMouseNavigationKeyEvent(KeyEvent event) {
         if (event == null || (event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
@@ -385,24 +466,41 @@ final class GameKeyboardInput {
         if (keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_FORWARD) {
             return false;
         }
+        if (event.getScanCode() == LINUX_SCAN_CODE_ESC) {
+            return false;
+        }
         if (!event.isFromSource(InputDevice.SOURCE_MOUSE) &&
                 !event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
             return false;
         }
-        if (!event.isFromSource(InputDevice.SOURCE_KEYBOARD)) {
-            return true;
-        }
         InputDevice device = event.getDevice();
-        return device != null
-                && !device.isVirtual()
-                && device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+        if (!event.isFromSource(InputDevice.SOURCE_KEYBOARD)) {
+            if (device == null) {
+                return true;
+            }
+            int sources = device.getSources();
+            return (sources & InputDevice.SOURCE_TOUCHPAD) != InputDevice.SOURCE_TOUCHPAD
+                    && !GameMouseInput.isTrackpadDeviceName(device.getName());
+        }
+        if (device == null || device.isVirtual()) {
+            return false;
+        }
+        int sources = device.getSources();
+        if (GameMouseInput.isExcludedMouseDevice(false, sources, false, device.getName())
+                || (sources & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD
+                || GameMouseInput.isTrackpadDeviceName(device.getName())) {
+            return false;
+        }
+        return true;
     }
 
     /**
      * Returns whether {@code event} is a Back/Forward key event from a mouse's secondary
-     * non-alphabetic HID consumer interface (carrying {@code SOURCE_KEYBOARD} rather than
-     * {@code SOURCE_MOUSE}, so {@link GameMouseInput} will not receive a matching
-     * {@link MotionEvent}; nightjar#317).
+     * HID consumer/keyboard interface (carrying {@code SOURCE_KEYBOARD} rather than
+     * {@code SOURCE_MOUSE}, so {@link GameMouseInput} may not receive a matching
+     * {@link MotionEvent}; nightjar#317). Allows {@code KEYBOARD_TYPE_ALPHABETIC} composite
+     * mice when an attached mouse shares the same VID:PID, excluding trackpads/folios and
+     * keyboard {@code KEY_ESC} scan codes.
      */
     static boolean isMouseConsumerNavigationKeyEvent(KeyEvent event) {
         if (event == null || (event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
@@ -410,6 +508,9 @@ final class GameKeyboardInput {
         }
         int keyCode = event.getKeyCode();
         if (keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_FORWARD) {
+            return false;
+        }
+        if (event.getScanCode() == LINUX_SCAN_CODE_ESC) {
             return false;
         }
         if (event.isFromSource(InputDevice.SOURCE_MOUSE) ||
@@ -421,7 +522,7 @@ final class GameKeyboardInput {
             return false;
         }
         boolean external = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || device.isExternal();
-        if (!external || device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+        if (!external) {
             return false;
         }
         if (ControllerHandler.isRemoteControlDevice(device)) {
@@ -431,6 +532,9 @@ final class GameKeyboardInput {
         if (GameMouseInput.isExcludedMouseDevice(false, sources, false, device.getName())
                 || (sources & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD
                 || GameMouseInput.isTrackpadDeviceName(device.getName())) {
+            return false;
+        }
+        if (device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
             return false;
         }
         if (GameMouseInput.isExternalMouseOrRelativeCandidate(false, true, sources, false, device.getName())) {
@@ -466,14 +570,45 @@ final class GameKeyboardInput {
     }
 
     private boolean handleMouseNavigationKey(KeyEvent event, boolean down) {
+        int keyCode = event.getKeyCode();
+        if (keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_FORWARD) {
+            return false;
+        }
+        if (event.getScanCode() == LINUX_SCAN_CODE_ESC) {
+            return false;
+        }
+
+        if (isDedupableSyntheticNavKey(event)) {
+            boolean pairedUp = !down
+                    && (keyCode == KeyEvent.KEYCODE_BACK ? dedupedBackKeyDown : dedupedForwardKeyDown);
+            if (pairedUp || isWithinMotionNavDedupWindow(keyCode, down, SystemClock.uptimeMillis())) {
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    dedupedBackKeyDown = down;
+                } else {
+                    dedupedForwardKeyDown = down;
+                }
+                return true;
+            }
+        }
+
         if (isMouseNavigationKeyEvent(event)) {
-            // Like other mouse input, synthetic Back must respect capture. If mouse
-            // navigation buttons are enabled, handleMotionEvent() handles the click.
-            // KEYCODE_FORWARD never maps to right-click, but must still be consumed so it
-            // does not leak to Android or ControllerHandler.
-            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK
+            // Mouse Back/Forward arriving without a preceding MotionEvent: when mouseNavButtons
+            // is enabled, forward X1/X2 directly instead of dropping KEYCODE_FORWARD (nightjar#317).
+            if (game.prefConfig.mouseNavButtons) {
+                if (game.grabbedInput && game.conn != null && game.conn.canSendInput()) {
+                    byte button = keyCode == KeyEvent.KEYCODE_BACK
+                            ? MouseButtonPacket.BUTTON_X1
+                            : MouseButtonPacket.BUTTON_X2;
+                    if (down) {
+                        if (event.getRepeatCount() == 0) {
+                            game.conn.sendMouseButtonDown(button);
+                        }
+                    } else {
+                        game.conn.sendMouseButtonUp(button);
+                    }
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_BACK
                     && game.grabbedInput
-                    && !game.prefConfig.mouseNavButtons
                     && game.conn != null
                     && game.conn.canSendInput()) {
                 if (down) {
@@ -493,7 +628,7 @@ final class GameKeyboardInput {
             // Secondary HID consumer interfaces on composite 2.4GHz mice do not emit a
             // MotionEvent, so translate Back/Forward directly to X1/X2 while captured.
             if (game.grabbedInput && game.conn != null && game.conn.canSendInput()) {
-                byte button = event.getKeyCode() == KeyEvent.KEYCODE_BACK
+                byte button = keyCode == KeyEvent.KEYCODE_BACK
                         ? MouseButtonPacket.BUTTON_X1
                         : MouseButtonPacket.BUTTON_X2;
                 if (down) {

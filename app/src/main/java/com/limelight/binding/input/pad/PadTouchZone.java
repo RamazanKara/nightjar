@@ -14,6 +14,8 @@ public final class PadTouchZone {
     public static final int MAX_ZONES = 4;
     public static final float MIN_SIZE = 0.10f;
     public static final int MIN_OPACITY = 0, MAX_OPACITY = 100, DEFAULT_OPACITY = 0;
+    /** Sentinel for {@link #indicatorOpacity}: inherit the zone's box {@link #opacity} for backward compatibility. */
+    public static final int INDICATOR_OPACITY_INHERIT = -1;
     public static final int MIN_SENSITIVITY = 25, MAX_SENSITIVITY = 400, DEFAULT_SENSITIVITY = 100;
     public static final float MIN_DEADZONE = 0f, MAX_DEADZONE = 0.90f, DEFAULT_DEADZONE = 0.08f;
     public static final float MIN_SPRINT_THRESHOLD = 0.50f, MAX_SPRINT_THRESHOLD = 1.00f;
@@ -42,6 +44,11 @@ public final class PadTouchZone {
     public float right = 1.00f;
     public float bottom = 1.00f;
     public int opacity = DEFAULT_OPACITY;
+    /**
+     * Independent opacity (0..100) for the floating joystick/indicator artwork drawn while active, or
+     * {@link #INDICATOR_OPACITY_INHERIT} (-1) to follow {@link #opacity} (#294).
+     */
+    public int indicatorOpacity = INDICATOR_OPACITY_INHERIT;
     public boolean autoSprint;
     public float sprintThreshold = DEFAULT_SPRINT_THRESHOLD;
     public float deadzone = DEFAULT_DEADZONE;
@@ -110,6 +117,20 @@ public final class PadTouchZone {
         this.opacity = Math.max(MIN_OPACITY, Math.min(MAX_OPACITY, opacity));
     }
 
+    /** Sets independent floating-indicator opacity (0..100), or {@link #INDICATOR_OPACITY_INHERIT} (-1) to inherit. */
+    public void setIndicatorOpacity(int opacity) {
+        if (opacity < 0) {
+            this.indicatorOpacity = INDICATOR_OPACITY_INHERIT;
+        } else {
+            this.indicatorOpacity = Math.max(MIN_OPACITY, Math.min(MAX_OPACITY, opacity));
+        }
+    }
+
+    /** Effective floating-indicator opacity (0..100): {@link #indicatorOpacity} when explicit, else {@link #opacity}. */
+    public int effectiveIndicatorOpacity() {
+        return indicatorOpacity < 0 ? opacity : indicatorOpacity;
+    }
+
     public void setSensitivityPercent(int percent) {
         this.sensitivityPercent = Math.max(MIN_SENSITIVITY, Math.min(MAX_SENSITIVITY, percent));
     }
@@ -139,6 +160,7 @@ public final class PadTouchZone {
         kind = other.kind == null ? Kind.LOOK_MOUSE : other.kind;
         setBounds(other.left, other.top, other.right, other.bottom);
         setOpacity(other.opacity);
+        setIndicatorOpacity(other.indicatorOpacity);
         autoSprint = other.autoSprint;
         setSprintThreshold(other.sprintThreshold);
         setDeadzone(other.deadzone);

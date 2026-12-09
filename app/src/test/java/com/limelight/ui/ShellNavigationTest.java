@@ -46,6 +46,7 @@ public class ShellNavigationTest {
 
     @Before
     public void setUp() {
+        NightjarActivity.clearTriggerLatchForTest();
         context = RuntimeEnvironment.getApplication();
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit();
         GlPreferences gl = GlPreferences.readPreferences(context);
@@ -741,6 +742,117 @@ public class ShellNavigationTest {
             assertNull("TV game detail is a full page with no nav bar", detailTv.findViewById(R.id.shell_bar));
             View poster = detailTv.findViewById(R.id.detail_poster);
             assertEquals("activity_game_detail_tv", keyline, contentLeft(detailHost, poster) - poster.getPaddingStart());
+        }
+    }
+
+    private static android.view.MotionEvent triggerMotion(int axis, float value) {
+        android.view.MotionEvent.PointerProperties props = new android.view.MotionEvent.PointerProperties();
+        props.id = 0;
+        android.view.MotionEvent.PointerCoords coords = new android.view.MotionEvent.PointerCoords();
+        coords.setAxisValue(axis, value);
+        return android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_MOVE, 1,
+                new android.view.MotionEvent.PointerProperties[] {props},
+                new android.view.MotionEvent.PointerCoords[] {coords},
+                0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_JOYSTICK, 0);
+    }
+
+    /** Nightjar #330: digital LT/RT and analog triggers switch main menu tabs while LB/RB still work identically. */
+    @Test
+    public void triggersAndBumpersBothSwitchMainMenuTabs() throws Exception {
+        cacheALibrary();
+        // Digital R2 steps forward (PCs -> Settings).
+        ActivityController<PcViewLifecycleTest.Library> controller = pcs();
+        try {
+            PcViewLifecycleTest.Library screen = controller.get();
+            assertTrue(screen.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_BUTTON_R2)));
+            Intent opened = nextStarted(screen);
+            assertNotNull("R2 opens Settings from PCs", opened);
+            assertEquals(StreamSettings.class.getName(), opened.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+
+        // Digital L2 steps backward (PCs -> Home).
+        controller = pcs();
+        try {
+            PcViewLifecycleTest.Library screen = controller.get();
+            assertTrue(screen.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_BUTTON_L2)));
+            Intent opened = nextStarted(screen);
+            assertNotNull("L2 opens Home from PCs", opened);
+            assertEquals(com.limelight.console.ConsoleHomeActivity.class.getName(), opened.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+
+        // Analog AXIS_RTRIGGER: first pull on a fresh screen steps immediately (Bug #4), while holding across a tab
+        // transition latches so the next activity does not double-step until released (<= 0.25f) and pulled again.
+        NightjarActivity.clearTriggerLatchForTest();
+        controller = pcs();
+        try {
+            PcViewLifecycleTest.Library screen = controller.get();
+            android.view.MotionEvent firstPull = triggerMotion(android.view.MotionEvent.AXIS_RTRIGGER, 0.8f);
+            screen.dispatchGenericMotionEvent(firstPull);
+            firstPull.recycle();
+            Intent opened = nextStarted(screen);
+            assertNotNull("first analog RT pull immediately opens Settings without prior zero sample", opened);
+            assertEquals(StreamSettings.class.getName(), opened.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+
+        // Next screen opened while RT is still held: continued 0.9f does not double-step until released and re-pulled.
+        controller = pcs();
+        try {
+            PcViewLifecycleTest.Library screen = controller.get();
+            android.view.MotionEvent stillHeld = triggerMotion(android.view.MotionEvent.AXIS_RTRIGGER, 0.9f);
+            screen.dispatchGenericMotionEvent(stillHeld);
+            stillHeld.recycle();
+            assertNull("trigger held across tab transition must not double-step", nextStarted(screen));
+
+            android.view.MotionEvent release = triggerMotion(android.view.MotionEvent.AXIS_RTRIGGER, 0.1f);
+            screen.dispatchGenericMotionEvent(release);
+            release.recycle();
+            assertNull("releasing does not step", nextStarted(screen));
+
+            android.view.MotionEvent pullAgain = triggerMotion(android.view.MotionEvent.AXIS_RTRIGGER, 0.8f);
+            screen.dispatchGenericMotionEvent(pullAgain);
+            pullAgain.recycle();
+            Intent opened = nextStarted(screen);
+            assertNotNull("re-pulling after release opens Settings", opened);
+            assertEquals(StreamSettings.class.getName(), opened.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+
+        // Analog AXIS_LTRIGGER / AXIS_BRAKE steps backward immediately on first pull without needing a prior rest sample.
+        NightjarActivity.clearTriggerLatchForTest();
+        controller = pcs();
+        try {
+            PcViewLifecycleTest.Library screen = controller.get();
+            android.view.MotionEvent pull = triggerMotion(android.view.MotionEvent.AXIS_BRAKE, 0.7f);
+            screen.dispatchGenericMotionEvent(pull);
+            pull.recycle();
+            Intent opened = nextStarted(screen);
+            assertNotNull("first analog LT/BRAKE pull opens Home immediately", opened);
+            assertEquals(com.limelight.console.ConsoleHomeActivity.class.getName(), opened.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+
+        // LB/RB still work identically.
+        NightjarActivity.clearTriggerLatchForTest();
+        controller = pcs();
+        try {
+            PcViewLifecycleTest.Library screen = controller.get();
+            assertTrue(screen.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_BUTTON_R1)));
+            Intent opened = nextStarted(screen);
+            assertNotNull("R1 still opens Settings from PCs", opened);
+            assertEquals(StreamSettings.class.getName(), opened.getComponent().getClassName());
+        } finally {
+            controller.pause().stop().destroy();
         }
     }
 }

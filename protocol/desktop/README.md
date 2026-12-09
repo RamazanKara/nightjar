@@ -284,7 +284,7 @@ Everything below works on Windows and Linux unless a platform is named; the [mac
 
 **Sharing**
 
-- Clipboard sync, file transfer, shared folders and USB forwarding on hosts that offer them (see [sharing](../../docs/sharing.md)). On Windows, **Forward with usbipd-win** forwards a device another driver holds while Windows keeps its driver; on Linux, a device your user may not open goes through Linux's own USB/IP server after a password prompt. A controller forwarded to the PC is not also read as a gamepad here.
+- Clipboard sync, file transfer, shared folders and USB forwarding on hosts that offer them (see [sharing](../../docs/sharing.md)). On Windows, **Forward with usbipd-win** forwards a device another driver holds while Windows keeps its driver; on Linux, a device your user may not open goes through Linux's own USB/IP server after a password prompt; on macOS, a device that macOS keeps for its own driver (a joystick, a gamepad) is taken from it after an administrator password prompt, which comes up by itself for a device with **Automatic** ticked, and given back when it is detached. A controller forwarded to the PC is not also read as a gamepad here.
 
 **Network and quality**
 
@@ -489,7 +489,7 @@ All are off unless set, but for the A/B switches that say otherwise.
 | `src/timing_csv.rs` | The client timing CSV |
 | `src/gamepad.rs` | Controllers |
 | `src/keymap.rs` | SDL scancodes to Windows virtual keys |
-| `src/usb.rs`, `src/usb_linux.rs`, `src/usb_winusb.rs` | USB forwarding |
+| `src/usb.rs`, `src/usb_linux.rs`, `src/usb_macos.rs`, `src/usb_macos_root.rs`, `src/usb_winusb.rs` | USB forwarding |
 | `src/media.rs`, `src/media_shim.c` | FFmpeg and Opus |
 | `src/linux_video.rs`, `src/vulkan_video.rs`, `src/amd_decode.rs` | Linux: the VA driver and the decoder order; Vulkan video, the VA-API mapping and the CUDA copy into Vulkan; Mesa's low-latency decode flags |
 | `src/second_screen.rs` | Dual screen mode: the second stream's process |

@@ -650,3 +650,69 @@ fn corrupt_cached_cover_is_removed_instead_of_staying_stuck() {
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn hero_art_textures_are_bounded_by_lru_cap() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("hero-lru");
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));
+    let id = hosts.list[0].id;
+    let total = (HERO_ART_CAP + 4) as i32;
+    for app in 1..=total {
+        Arc::make_mut(&mut hosts.list[0].hero_art_versions).insert(app, "v1".into());
+        let img = decode_image(&png_of([64, 36], [30, 80, 140])).expect("hero");
+        hosts
+            .sender
+            .send(Event::HeroArt {
+                id,
+                app,
+                version: "v1".into(),
+                image: Some(img),
+            })
+            .expect("hero channel");
+        hosts.drain(&ctx);
+        // Mark the newest hero as used on each frame so earlier frames age out first.
+        if let Some(Art::Ready(tex)) = hosts.list[0].hero_art.get(&app) {
+            cover_used(&ctx, tex);
+        }
+        hosts.covers_shown(&ctx, &store);
+    }
+    let ready: Vec<i32> = (1..=total)
+        .filter(|app| matches!(hosts.list[0].hero_art.get(app), Some(Art::Ready(_))))
+        .collect();
+    assert_eq!(ready.len(), HERO_ART_CAP, "hero VRAM must cap at {HERO_ART_CAP}: {ready:?}");
+    for evicted in 1..=(total - HERO_ART_CAP as i32) {
+        assert!(
+            matches!(hosts.list[0].hero_art.get(&evicted), Some(Art::Dropped)),
+            "oldest hero {evicted} should be LRU-evicted"
+        );
+    }
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn offline_host_loads_cached_hero_art_from_disk() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("hero-offline");
+    let (waker, woken) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], waker);
+    hosts.set_identity(Arc::new(ClientIdentity::generate().expect("identity")));
+    let id = hosts.list[0].id;
+    hosts.list[0].reach = Reach::Offline;
+    let hero_path = store.art_path("uid", 9, "hero-v1");
+    std::fs::create_dir_all(hero_path.parent().unwrap()).unwrap();
+    std::fs::write(&hero_path, png_of([128, 72], [80, 120, 200])).unwrap();
+
+    hosts.request_hero_art(id, 9, "v1", &store);
+    woken
+        .recv_timeout(Duration::from_secs(10))
+        .expect("offline hero art reads from cache");
+    hosts.drain(&ctx);
+    assert!(
+        matches!(hosts.list[0].hero_art.get(&9), Some(Art::Ready(_))),
+        "cached hero art must load even when host is offline"
+    );
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}

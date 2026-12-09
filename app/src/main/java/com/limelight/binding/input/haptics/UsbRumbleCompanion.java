@@ -408,7 +408,7 @@ public final class UsbRumbleCompanion {
 
             boolean forwarded = forwardedByKey || isForwarded.test(dev);
             short slot = controllerHandler.findUniqueInputSlotForUsb(
-                    GameSirHidRumbleSink.VENDOR_ID, GameSirHidRumbleSink.PRODUCT_ID);
+                    dev.getVendorId(), dev.getProductId());
             if (forwarded || slot < 0 || failed) {
                 teardownCompanion(key);
                 continue;

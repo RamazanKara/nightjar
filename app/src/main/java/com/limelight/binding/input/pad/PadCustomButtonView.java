@@ -22,6 +22,13 @@ import com.limelight.ui.Haptics;
 @SuppressLint("ViewConstructor")
 final class PadCustomButtonView extends View {
     private static final int DECAY_TICK_MS = 16;
+    /** Minimum press hold duration before a deferred {@code SWITCH_LAYOUT} fires so paired keystrokes never drop. */
+    static final long MIN_SWITCH_PRESS_MS = 50L;
+
+    /** Callback invoked on {@code ACTION_UP} when a {@code SWITCH_LAYOUT} button completes its press. */
+    interface LayoutSwitchListener {
+        void onSwitchLayout(String targetPresetId, boolean toggleBack);
+    }
 
     final PadCustomButton button;
     private final PadSkin70 skin;
@@ -35,16 +42,23 @@ final class PadCustomButtonView extends View {
     private ModernController.PointerSink pointerSink;
     private LayoutGamepad gamepad;
     private int gamepadSlot = -1;
+    private int secondaryGamepadSlot = -1;
     private Runnable gamepadChanged;
+    private LayoutSwitchListener layoutSwitchListener;
     private boolean hapticsEnabled = true;
     private float restingAlpha = 1f;
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private boolean pressed;
     private boolean latched;
     private boolean aimingActive;
+    private boolean pendingSwitch;
+    private boolean pendingSwitchScheduled;
+    private long downEventTimeMs;
     private float pressLevel;
     private long releasedAtMs;
     private long decayTickNs;
+
+    private final Runnable pendingSwitchCommit = this::commitPendingSwitch;
 
     private final Runnable decayTick = new Runnable() {
         @Override
@@ -130,9 +144,18 @@ final class PadCustomButtonView extends View {
     }
 
     void setGamepad(LayoutGamepad gamepad, int slot, Runnable gamepadChanged) {
+        setGamepad(gamepad, slot, -1, gamepadChanged);
+    }
+
+    void setGamepad(LayoutGamepad gamepad, int slot, int secondarySlot, Runnable gamepadChanged) {
         this.gamepad = gamepad;
         this.gamepadSlot = slot;
+        this.secondaryGamepadSlot = secondarySlot;
         this.gamepadChanged = gamepadChanged;
+    }
+
+    void setLayoutSwitchListener(LayoutSwitchListener listener) {
+        this.layoutSwitchListener = listener;
     }
 
     void setHaptics(boolean enabled) {
@@ -201,14 +224,14 @@ final class PadCustomButtonView extends View {
             case MotionEvent.ACTION_POINTER_UP: {
                 int id = event.getPointerId(event.getActionIndex());
                 if (id == activePointerId) {
-                    handleUp();
+                    handleUp(event.getEventTime());
                 }
                 return true;
             }
             case MotionEvent.ACTION_UP: {
                 int id = event.getPointerId(event.getActionIndex());
                 if (id == activePointerId) {
-                    handleUp();
+                    handleUp(event.getEventTime());
                 } else if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
                     releaseInput();
                 }
@@ -223,31 +246,53 @@ final class PadCustomButtonView extends View {
     }
 
     private void handleDown(MotionEvent event, int index) {
+        if (pendingSwitchScheduled) {
+            removeCallbacks(pendingSwitchCommit);
+            pendingSwitchScheduled = false;
+            pendingSwitch = false;
+            if (pressed) {
+                pressed = false;
+                applyAllNonSwitch(false);
+            }
+        }
         activePointerId = event.getPointerId(index);
+        downEventTimeMs = event.getEventTime();
         removeCallbacks(easeTick);
         removeCallbacks(decayTick);
-        if (button.bindingKind == PadCustomButton.BindingKind.MOUSE_SCROLL) {
+        if (button.hasSwitchLayout()) {
+            // Defer layout switch until ACTION_UP while holding paired non-switch actions cleanly (#294).
+            pendingSwitch = true;
             pressed = true;
             pressLevel = 1f;
-            applyBinding(true);
+            applyAllNonSwitch(true);
+        } else if (!hasHoldableNonSwitchAction()) {
+            pressed = true;
+            pressLevel = 1f;
+            applyAllNonSwitch(true);
         } else if (button.toggle) {
             latched = !latched;
             pressLevel = latched ? 1f : 0f;
-            applyBinding(latched);
+            applyAllNonSwitch(latched);
         } else {
             pressed = true;
             pressLevel = 1f;
-            applyBinding(true);
+            applyAllNonSwitch(true);
         }
         if (button.dragAim && aimForwarder != null) {
             aimingActive = aimForwarder.begin(aimToken, getLeft() + event.getX(index),
                     getTop() + event.getY(index));
         }
-        if (hapticsEnabled) Haptics.perform(this, Haptics.Kind.CLICK);
+        if (hapticsEnabled) {
+            if (button.haptic == null || button.haptic.isDefault()) {
+                Haptics.perform(this, Haptics.Kind.CLICK);
+            } else {
+                Haptics.performStyle(this, button.haptic, Haptics.Kind.CLICK);
+            }
+        }
         applyAlphaAndRedraw();
     }
 
-    private void handleUp() {
+    private void handleUp(long eventTimeMs) {
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         if (aimingActive && aimForwarder != null) {
             boolean decaying = aimForwarder.end(aimToken);
@@ -258,17 +303,52 @@ final class PadCustomButtonView extends View {
                 postDelayed(decayTick, DECAY_TICK_MS);
             }
         }
-        if (button.bindingKind == PadCustomButton.BindingKind.MOUSE_SCROLL) {
+        if (pendingSwitch) {
+            long heldMs = Math.max(0L, eventTimeMs - downEventTimeMs);
+            long delayMs = hasHoldableNonSwitchAction() ? Math.max(0L, MIN_SWITCH_PRESS_MS - heldMs) : 0L;
+            pendingSwitchScheduled = true;
+            removeCallbacks(pendingSwitchCommit);
+            if (delayMs == 0L) {
+                // Release paired inputs immediately, but post the layout switch so ViewGroup.dispatchTouchEvent
+                // finishes iterating active touch targets before overlay.sync() removes sibling views.
+                if (pressed) {
+                    pressed = false;
+                    applyAllNonSwitch(false);
+                }
+                startEase();
+                post(pendingSwitchCommit);
+            } else {
+                postDelayed(pendingSwitchCommit, delayMs);
+            }
+            return;
+        }
+        if (!hasHoldableNonSwitchAction()) {
             pressed = false;
             startEase();
             return;
         }
         if (!button.toggle && pressed) {
             pressed = false;
-            applyBinding(false);
+            applyAllNonSwitch(false);
             startEase();
         } else {
             applyAlphaAndRedraw();
+        }
+    }
+
+    private void commitPendingSwitch() {
+        pendingSwitchScheduled = false;
+        if (!pendingSwitch) return;
+        pendingSwitch = false;
+        if (pressed) {
+            pressed = false;
+            applyAllNonSwitch(false);
+        }
+        startEase();
+        LayoutSwitchListener listener = layoutSwitchListener;
+        String targetPresetId = button.switchTargetPresetId();
+        if (listener != null && !targetPresetId.isEmpty()) {
+            listener.onSwitchLayout(targetPresetId, button.isSwitchToggleBack());
         }
     }
 
@@ -284,7 +364,27 @@ final class PadCustomButtonView extends View {
         applyAlphaAndRedraw();
     }
 
-    private void applyBinding(boolean down) {
+    private boolean hasHoldableNonSwitchAction() {
+        return isHoldableKind(button.bindingKind)
+                || (button.secondary != null && isHoldableKind(button.secondary.bindingKind));
+    }
+
+    private static boolean isHoldableKind(PadCustomButton.BindingKind kind) {
+        return kind == PadCustomButton.BindingKind.KEY
+                || kind == PadCustomButton.BindingKind.KEY_CHORD
+                || kind == PadCustomButton.BindingKind.MOUSE_BUTTON
+                || kind == PadCustomButton.BindingKind.GAMEPAD_BUTTON;
+    }
+
+    private void applyAllNonSwitch(boolean down) {
+        applyPrimaryNonSwitch(down);
+        PadButtonAction sec = button.secondary;
+        if (sec != null) {
+            applySecondaryNonSwitch(sec, down);
+        }
+    }
+
+    private void applyPrimaryNonSwitch(boolean down) {
         switch (button.bindingKind) {
             case KEY:
                 if (heldInputs != null) heldInputs.key(button.keyAt(0), down);
@@ -307,33 +407,77 @@ final class PadCustomButtonView extends View {
                 }
                 break;
             case GAMEPAD_BUTTON:
-                if (gamepad != null && gamepadSlot >= 0 && button.gamepadInput != null) {
-                    if (button.gamepadInput.triggerSide >= 0) {
-                        gamepad.setTrigger(gamepadSlot, button.gamepadInput.triggerSide, down ? 1f : 0f);
-                    } else {
-                        gamepad.setButtons(gamepadSlot, down ? button.gamepadInput.buttonFlag : 0);
-                    }
-                    if (gamepadChanged != null) gamepadChanged.run();
-                }
+                applyGamepadInput(gamepadSlot, button.gamepadInput, down, false);
                 break;
+            case SWITCH_LAYOUT:
             default:
                 break;
         }
+    }
+
+    private void applySecondaryNonSwitch(PadButtonAction sec, boolean down) {
+        switch (sec.bindingKind) {
+            case KEY:
+                if (heldInputs != null) heldInputs.key(sec.keyAt(0), down);
+                break;
+            case KEY_CHORD:
+                if (heldInputs != null) {
+                    if (down) {
+                        for (int i = 0; i < sec.keyCount(); i++) heldInputs.key(sec.keyAt(i), true);
+                    } else {
+                        for (int i = sec.keyCount() - 1; i >= 0; i--) heldInputs.key(sec.keyAt(i), false);
+                    }
+                }
+                break;
+            case MOUSE_BUTTON:
+                if (heldInputs != null) heldInputs.mouse(sec.mouseButton, down);
+                break;
+            case MOUSE_SCROLL:
+                if (down && pointerSink != null) {
+                    pointerSink.scroll(sec.scrollDirection * 120, 0);
+                }
+                break;
+            case GAMEPAD_BUTTON: {
+                int slot = secondaryGamepadSlot >= 0 ? secondaryGamepadSlot : gamepadSlot;
+                boolean combine = secondaryGamepadSlot < 0
+                        && button.bindingKind == PadCustomButton.BindingKind.GAMEPAD_BUTTON;
+                applyGamepadInput(slot, sec.gamepadInput, down, combine);
+                break;
+            }
+            case SWITCH_LAYOUT:
+            default:
+                break;
+        }
+    }
+
+    private void applyGamepadInput(int slot, PadCustomButton.GamepadInput input, boolean down, boolean combinePrimary) {
+        if (gamepad == null || slot < 0 || input == null) return;
+        if (input.triggerSide >= 0) {
+            gamepad.setTrigger(slot, input.triggerSide, down ? 1f : 0f);
+        } else if (combinePrimary && button.gamepadInput != null && button.gamepadInput.triggerSide < 0) {
+            int combined = button.gamepadInput.buttonFlag | input.buttonFlag;
+            gamepad.setButtons(slot, down ? combined : 0);
+        } else {
+            gamepad.setButtons(slot, down ? input.buttonFlag : 0);
+        }
+        if (gamepadChanged != null) gamepadChanged.run();
     }
 
     void releaseInput() {
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         removeCallbacks(easeTick);
         removeCallbacks(decayTick);
+        removeCallbacks(pendingSwitchCommit);
+        pendingSwitch = false;
+        pendingSwitchScheduled = false;
         if (aimForwarder != null && (aimingActive || aimForwarder.isDecaying())) {
             aimForwarder.cancel(aimToken);
             aimingActive = false;
         }
         if (pressed || latched) {
-            boolean wasScroll = button.bindingKind == PadCustomButton.BindingKind.MOUSE_SCROLL;
             pressed = false;
             latched = false;
-            if (!wasScroll) applyBinding(false);
+            if (hasHoldableNonSwitchAction()) applyAllNonSwitch(false);
         }
         pressLevel = 0f;
         applyAlphaAndRedraw();
@@ -410,15 +554,33 @@ final class PadCustomButtonView extends View {
                     : Math.min(skin.inner.width(), skin.inner.height()) * 0.22f;
             skin.slab(canvas, skin.inner, radius, pressLevel);
         }
-        String text = button.effectiveLabel();
         float sunk = skin.sink(pressLevel);
         float innerMin = Math.max(8f * skin.density, minSide - 2f * edge - 2f * sunk);
         float innerWidth = Math.max(8f * skin.density, width - 2f * edge - 2f * sunk);
-        float baseTextSize = innerMin * (text.length() <= 2 ? 0.40f : 0.32f);
-        float measured = Math.max(1f, skin.textWidth(text, baseTextSize));
-        float fit = Math.min(1f, (innerWidth * 0.78f) / measured);
-        float textCy = button.toggle ? cy - innerMin * 0.08f : cy;
-        skin.text(canvas, text, cx, textCy, Math.max(9f * skin.density, baseTextSize * fit));
+        boolean hasIcon = button.icon != null && button.icon != PadCustomButton.Icon.NONE;
+        if (hasIcon) {
+            boolean hasCaption = button.label != null && !button.label.isEmpty();
+            if (hasCaption) {
+                String text = button.effectiveLabel();
+                float iconCy = button.toggle ? cy - innerMin * 0.16f : cy - innerMin * 0.12f;
+                PadCustomIcons.draw(canvas, skin, button.icon, cx, iconCy, innerMin * 0.23f);
+                float captionSize = innerMin * 0.20f;
+                float measured = Math.max(1f, skin.textWidth(text, captionSize));
+                float fit = Math.min(1f, (innerWidth * 0.78f) / measured);
+                float captionY = button.toggle ? cy + innerMin * 0.18f : cy + innerMin * 0.26f;
+                skin.text(canvas, text, cx, captionY, Math.max(8f * skin.density, captionSize * fit));
+            } else {
+                float iconCy = button.toggle ? cy - innerMin * 0.08f : cy;
+                PadCustomIcons.draw(canvas, skin, button.icon, cx, iconCy, innerMin * 0.30f);
+            }
+        } else {
+            String text = button.effectiveLabel();
+            float baseTextSize = innerMin * (text.length() <= 2 ? 0.40f : 0.32f);
+            float measured = Math.max(1f, skin.textWidth(text, baseTextSize));
+            float fit = Math.min(1f, (innerWidth * 0.78f) / measured);
+            float textCy = button.toggle ? cy - innerMin * 0.08f : cy;
+            skin.text(canvas, text, cx, textCy, Math.max(9f * skin.density, baseTextSize * fit));
+        }
         if (button.toggle) {
             float dotR = Math.max(2.5f * skin.density, innerMin * 0.065f);
             float dotY = top + height - edge - sunk - Math.max(6f * skin.density, innerMin * 0.16f);

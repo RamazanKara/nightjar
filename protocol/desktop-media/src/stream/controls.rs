@@ -545,6 +545,11 @@ impl Streaming {
     }
 
     pub fn raise_all_keys(&mut self) {
+        let active_pads_mask = self.mobile.last_active_pads_mask;
+        self.raise_all_keys_with_pad_mask(active_pads_mask);
+    }
+
+    pub(super) fn raise_all_keys_with_pad_mask(&mut self, active_pads_mask: u16) {
         self.release_shortcut();
         let (direct_keys, direct_buttons) = self.direct_motion.take_sent_down();
         let ref_size = (
@@ -577,7 +582,7 @@ impl Streaming {
                 mobile.apply_touch_actions(&mobile_actions, ref_size, q);
             }
             if flush_pad {
-                mobile.flush_virtual_pad(0, None, q);
+                mobile.flush_virtual_pad(active_pads_mask, None, q);
             }
         });
         mobile_actions.clear();
@@ -800,7 +805,7 @@ impl Streaming {
             }
         }
         self.text_field.apply(window, self.menu_visible);
-        self.raise_all_keys();
+        self.raise_all_keys_with_pad_mask(pads.active_mask());
         self.session.input(|q| pads.release(q));
         // The launch curtain's buttons keep the pointer until it lifts (`follow_curtain`).
         self.set_capture(window, !self.menu_visible && !self.curtain_down());

@@ -21,6 +21,10 @@
                     android:visibility="gone" android:importantForAccessibility="no" />
                 <com.limelight.ui.StatusDisc android:id="@+id/console_badge" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:visibility="gone" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/console_store_badge" android:layout_width="22dp" android:layout_height="22dp"
+                    android:layout_marginStart="4dp" android:padding="4dp"
+                    android:background="@drawable/bg_store_micro_badge" app:tint="@color/nj_badge_ink"
+                    android:scaleType="fitCenter" android:visibility="gone" android:importantForAccessibility="no" />
             </LinearLayout>
             <!-- Not installed, or what adding takes. -->
             <TextView android:id="@+id/console_store" style="@style/Widget.Nightjar.CardChip"

@@ -252,4 +252,21 @@ public class DisplayQueueWatchTest {
         assertTrue(display.events.toString(), display.said("held a buffer too many"));
         assertEquals("must not run a blind probe after recovering to known floor", 2, display.drops);
     }
+
+    @Test
+    public void relativeOnlyModeSkipsStartupProbeAndRecoversExtraBuffer() {
+        Display display = new Display();
+        display.watch.configure(true, REFRESH_NS, true);
+        // Steady 60 ms wait (> 2.5 refreshes) produces zero drops when healthy in Smoothest mode.
+        display.show(90, 60 * MS);
+        assertEquals(0, display.drops);
+        assertTrue(display.events.isEmpty());
+        // +1 FIFO buffer buildup (+16 ms >= 0.75 * refresh) sheds 1 frame and confirms recovery.
+        assertTrue(display.showUntilDrop(12, 76 * MS));
+        assertTrue(display.events.toString(), display.said("over its lowest level"));
+        display.show(5, 60 * MS);
+        assertTrue(display.events.toString(), display.said("held a buffer too many"));
+        display.show(60, 60 * MS);
+        assertEquals(1, display.drops);
+    }
 }

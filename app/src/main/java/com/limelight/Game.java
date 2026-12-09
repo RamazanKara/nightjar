@@ -41,6 +41,7 @@ import com.limelight.utils.UiHelper;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -56,6 +57,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -123,7 +125,7 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
     final GameRadialWheel radialWheel = new GameRadialWheel(this);
     private final GameOnscreenControls onscreenControls = new GameOnscreenControls(this);
     private final GameStreamLoops streamLoops = new GameStreamLoops(this);
-    private final GameLifecycle lifecycle = new GameLifecycle(this);
+    final GameLifecycle lifecycle = new GameLifecycle(this);
     private final RumbleLogFilter rumbleLogFilter = new RumbleLogFilter();
 
     static final class RumbleLogFilter {
@@ -223,6 +225,15 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
     boolean recoveryBudgetExhausted;
     boolean recoveryCancelledOnPause;
     Intent stoppedStreamResumeIntent;
+    // Set while an automatic Quick Suspend for device sleep is active so the stream survives sleep
+    // even when Auto-reconnect is off and waits for unlock before reconnecting/unfreezing.
+    boolean autoSuspendedForSleep;
+    // Deduplicates ACTION_SCREEN_OFF, onPause() and onStop() within one sleep cycle.
+    boolean sleepSuspendAttempted;
+    // In-flight sleep-suspend request awaited on the background stop thread before ENet closes.
+    java.util.concurrent.CountDownLatch pendingSleepSuspend;
+    boolean screenStateReceiverRegistered;
+    final BroadcastReceiver screenStateReceiver = streamLoops.screenStateReceiver();
     final Runnable recoveryTimeout = streamLoops::runRecoveryTimeout;
     int suppressPipRefCount = 0;
     android.app.Dialog streamMenu;
@@ -459,6 +470,9 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
         // One connection to a PC at a time: a stream ends Microphone only, whose close it then waits for.
         com.limelight.mic.MicOnlyService.stop(this);
         streamConnection.onCreate(savedInstanceState);
+        if (!streamConnection.streamFailed) {
+            lifecycle.registerScreenStateReceiver();
+        }
         // Settings › Show motion readings; does nothing while it is off.
         com.limelight.binding.input.GyroDiagnosticOverlay.attach(this);
     }
@@ -479,6 +493,27 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
 
     /** Split screen, a freeform window or picture-in-picture: the stream does not fill the screen. */
     boolean inWindow() { return isInMultiWindowMode() || isInPictureInPictureMode(); }
+
+    /** Whether the device screen is interactive; defaults to true if PowerManager is unavailable. */
+    boolean isScreenInteractive() {
+        if (getBaseContext() == null) return true;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isInteractive();
+    }
+
+    /** Whether the lock screen is currently active; defaults to false if KeyguardManager is unavailable. */
+    boolean isKeyguardLocked() {
+        if (getBaseContext() == null) return false;
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        return km != null && km.isKeyguardLocked();
+    }
+
+    /** Returns and clears any in-flight sleep-suspend completion latch. */
+    java.util.concurrent.CountDownLatch takePendingSleepSuspend() {
+        java.util.concurrent.CountDownLatch latch = pendingSleepSuspend;
+        pendingSleepSuspend = null;
+        return latch;
+    }
 
     void reapplySystemKeys() { lifecycle.reapplySystemKeys(); }
 
@@ -532,6 +567,7 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
 
     @Override
     protected void onDestroy() {
+        com.limelight.ui.UiSoundscape.resumeAfterStream(this);
         com.limelight.binding.input.GyroDiagnosticOverlay.detach(this);
         lifecycle.onDestroy();
         super.onDestroy();
@@ -546,6 +582,7 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
     @Override
     protected void onStart() {
         super.onStart();
+        com.limelight.ui.UiSoundscape.suspendForStream(this);
         // Stopping this screen stops the stream, so a pairing link waits as long as it is up.
         com.limelight.preferences.LinkGate.hold(this);
         if (adaptiveLayout != null) adaptiveLayout.start();
@@ -554,6 +591,7 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
     @Override
     protected void onResume() {
         super.onResume();
+        com.limelight.ui.UiSoundscape.suspendForStream(this);
         lifecycle.onResume();
     }
 
@@ -568,6 +606,7 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
         super.onStop();
         // Home, or the screen going off; a finishing screen has been through finish or is handing off.
         if (!isFinishing() && !isChangingConfigurations()) streamConnection.playerLeft();
+        if (!isChangingConfigurations()) com.limelight.ui.UiSoundscape.resumeAfterStream(this);
         com.limelight.preferences.LinkGate.release(this, this);
         lifecycle.onStopAfterLinkGate();
     }

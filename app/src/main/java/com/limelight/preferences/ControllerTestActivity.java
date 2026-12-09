@@ -434,7 +434,8 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (event.sensor.getType() == Sensor.TYPE_GYROSCOPE && event.values.length >= 3) {
+        int type = event.sensor.getType();
+        if ((type == Sensor.TYPE_GYROSCOPE || type == Sensor.TYPE_GYROSCOPE_UNCALIBRATED) && event.values.length >= 3) {
             gyroValues[0] = event.values[0];
             gyroValues[1] = event.values[1];
             gyroValues[2] = event.values[2];

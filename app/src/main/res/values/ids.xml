@@ -15,7 +15,10 @@
     <item name="gpu_driver_back" type="id" />
     <item name="spring_scale_x" type="id" />
     <item name="spring_scale_y" type="id" />
+    <item name="spring_translation_y" type="id" />
     <item name="stream_menu_cover" type="id" />
     <item name="stream_menu_close" type="id" />
     <item name="cover_bound_tuple" type="id" />
+    <item name="glass_filter_popover_overlay" type="id" />
+    <item name="glass_filter_popover_card" type="id" />
 </resources>

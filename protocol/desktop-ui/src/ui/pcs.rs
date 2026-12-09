@@ -563,7 +563,7 @@ impl Launcher {
             ui.set_min_height(44.0);
             ui.label(
                 RichText::new(tr("PCs"))
-                    .font(semibold(text::LARGE_TITLE))
+                    .font(bold(text::LARGE_TITLE))
                     .color(ON_SURFACE),
             );
         });
@@ -678,7 +678,7 @@ impl Launcher {
             monitor(ui, &mut out, host, game, face, id.with("art-in"));
             // The name takes two lines before it is cut: the card has room above its action, and
             // two similar names stay apart. The status line moves down by what the second adds.
-            let font = semibold(t::TYPE_SECTION_SIZE);
+            let font = bold(t::TYPE_SECTION_SIZE);
             let mut job = egui::text::LayoutJob::simple(
                 name.to_owned(),
                 font.clone(),

@@ -411,8 +411,24 @@ fn late_presentation_judges_the_upscaler() {
         UpscalerVerdict::Fine
     );
     let hdr = StreamFacts { hdr: true, ..small };
+    // Desktop shader upscalers (FSR 1 / SGSR 1) support HDR; Android GLES and macOS MetalFX do not.
     assert_eq!(
         judge_upscaler(&hdr, &d, RootCause::Healthy),
+        UpscalerVerdict::Fine
+    );
+    let mut android = device(Platform::Android);
+    android.upscaler = ActiveUpscaler::Sgsr1;
+    assert_eq!(
+        judge_upscaler(&hdr, &android, RootCause::Healthy),
+        UpscalerVerdict::Blocked {
+            blocker: UpscaleBlocker::Hdr
+        }
+    );
+    let mut mac_mfx = device(Platform::MacOs);
+    mac_mfx.metalfx = true;
+    mac_mfx.upscaler = ActiveUpscaler::MetalFx;
+    assert_eq!(
+        judge_upscaler(&hdr, &mac_mfx, RootCause::Healthy),
         UpscalerVerdict::Blocked {
             blocker: UpscaleBlocker::Hdr
         }
@@ -453,10 +469,12 @@ fn upscaler_choices_are_spatial_and_metalfx_only_on_macos() {
                 };
                 let pick = recommend_upscaler(&s, &d, s.width, s.height);
                 if let Ok(RecommendedUpscaler::MetalFx) = pick {
-                    assert!(platform == Platform::MacOs && metalfx);
+                    assert!(platform == Platform::MacOs && metalfx && !hdr && !pyrowave);
                 }
-                if hdr || ten_bit || pyrowave {
+                if platform == Platform::Android && (hdr || ten_bit || pyrowave) {
                     assert!(pick.is_err());
+                } else {
+                    assert!(pick.is_ok(), "{platform:?} {hdr} {ten_bit} {pyrowave}: {pick:?}");
                 }
                 every.push(format!("{pick:?}"));
             }

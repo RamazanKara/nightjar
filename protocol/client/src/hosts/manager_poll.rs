@@ -6,8 +6,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use nightjar_policy::hosts::{
     HostReachState, filter_probe_plan_for_vpn, has_non_wan_candidate, is_internet_play_read_due,
-    probe_plan_with_extras,
-    punches_now,
+    probe_plan_with_extras, punches_now,
 };
 
 use crate::http::{Error, HostApiError};
@@ -154,7 +153,12 @@ impl HostManager {
         let slots = snap_before.entry.slots();
         let active_port = snap_before.active_endpoint.as_ref().map(|e| e.port);
         let active_online_address = (initial_state == HostReachState::Online)
-            .then(|| snap_before.active_endpoint.as_ref().map(|e| e.address.as_str()))
+            .then(|| {
+                snap_before
+                    .active_endpoint
+                    .as_ref()
+                    .map(|e| e.address.as_str())
+            })
             .flatten();
         let vpn_active = self.inner.vpn_active.load(Ordering::Acquire);
         let candidates = filter_probe_plan_for_vpn(

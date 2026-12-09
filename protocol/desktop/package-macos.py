@@ -238,6 +238,8 @@ def main():
             "NSBonjourServices": ["_nvstream._tcp"],
             "CFBundleURLTypes": [{"CFBundleURLName": "Rubylight pairing", "CFBundleURLSchemes": ["rubylight"]}],
             "NSMicrophoneUsageDescription": "Send microphone audio to your paired PC when you enable microphone forwarding.",
+            "NSBluetoothAlwaysUsageDescription": "Connect to Bluetooth game controllers such as the Steam Controller.",
+            "NSInputMonitoringUsageDescription": "Read raw Bluetooth game controller input such as the Steam Controller.",
         }
         with (contents / "Info.plist").open("wb") as plist:
             plistlib.dump(info, plist)

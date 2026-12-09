@@ -109,26 +109,24 @@ public class JmDNSDiscoveryAgent extends MdnsDiscoveryAgent {
     };
 
     public static class MyNetworkTopologyDiscovery extends NetworkTopologyDiscoveryImpl {
+        static boolean shouldUseInterface(boolean up, boolean supportsMulticast,
+                                          boolean pointToPoint, boolean loopback) {
+            return up && supportsMulticast && !pointToPoint && !loopback;
+        }
+
         @Override
         public boolean useInetAddress(NetworkInterface networkInterface, InetAddress interfaceAddress) {
-            // This is an copy of jmDNS's implementation, except we omit the multicast check, since
-            // it seems at least some devices lie about interfaces not supporting multicast when they really do.
+            // Skip down, loopback, non-multicast, and point-to-point (e.g. tun0/WireGuard)
+            // interfaces so mDNS never binds or sends traffic over VPN tunnels (Nightjar #299).
             try {
-                if (!networkInterface.isUp()) {
+                if (networkInterface == null) {
                     return false;
                 }
-
-                /*
-                if (!networkInterface.supportsMulticast()) {
-                    return false;
-                }
-                */
-
-                if (networkInterface.isLoopback()) {
-                    return false;
-                }
-
-                return true;
+                return shouldUseInterface(
+                        networkInterface.isUp(),
+                        networkInterface.supportsMulticast(),
+                        networkInterface.isPointToPoint(),
+                        networkInterface.isLoopback());
             } catch (Exception exception) {
                 return false;
             }

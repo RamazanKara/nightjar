@@ -102,8 +102,8 @@ public class PyroWaveRealVrrTest {
         assertTrue(cpp.contains("rp_present_clock_free(presentClock);"));
         // The frame's ready time is its decode completion, on the clock the presenter waits on.
         assertTrue(cpp.contains("presentTiming.plan(slot.hostPresentationTimeUs, slot.completedNs);"));
-        // Frames stay in order: only frames shown as they arrive give way to a newer one.
-        assertTrue(cpp.contains("if (framePacingMode == 0 || slots[index].hostPresentationTimeUs <= 0) {"));
+        // In-order paced modes keep frames in order; immediate and Balanced modes replace with the newest frame.
+        assertTrue(cpp.contains("if (framePacingMode == 0 || framePacingMode == BALANCED_MODE || slots[index].hostPresentationTimeUs <= 0) {"));
     }
 
     // The overlay names the mode in the decoder line and says how long frames were held.

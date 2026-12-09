@@ -71,6 +71,7 @@ fn main() {
             "CoreMedia",
             "CoreVideo",
             "Foundation",
+            "IOKit",
             "IOSurface",
             "Metal",
             "MetalFX",

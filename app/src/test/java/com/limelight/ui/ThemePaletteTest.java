@@ -233,6 +233,45 @@ public class ThemePaletteTest {
         }
     }
 
+    /** Regression (Bug #1): dark, OLED, and High-Contrast themes never inherit white -notnight drawables on light OS. */
+    @Test
+    @Config(qualifiers = "notnight")
+    public void darkOledAndHighContrastDrawablesStayDarkUnderLightSystemTheme() {
+        int[] drawables = {R.drawable.bg_detail_card, R.drawable.bg_search_sky, R.drawable.settings_search_background};
+        Context dark = themed(R.style.DarkTheme);
+        Context oled = themed(R.style.OledBlackTheme);
+        Context hc = new ContextThemeWrapper(themed(R.style.DarkTheme), R.style.ThemeOverlay_Nightjar_HighContrast);
+        for (Context theme : new Context[] {dark, oled, hc}) {
+            int onSurface = color(theme, com.google.android.material.R.attr.colorOnSurface);
+            for (int attr : new int[] {R.attr.glassDetailCardFill, R.attr.glassSearchSkyTop,
+                    R.attr.glassSearchSkyBottom, R.attr.glassSettingsSearchFill}) {
+                int c = color(theme, attr);
+                int composited = ColorUtils.compositeColors(c, 0xFF090A0D);
+                assertTrue("dark theme attr stays dark under -notnight: " + Integer.toHexString(c),
+                        ColorUtils.calculateLuminance(composited) < 0.12);
+                assertTrue("white ink readable on dark theme attr",
+                        ColorUtils.calculateContrast(onSurface, composited) >= TEXT);
+            }
+            for (int resId : drawables) {
+                android.graphics.drawable.Drawable d = androidx.appcompat.content.res.AppCompatResources.getDrawable(theme, resId);
+                assertNotNull(d);
+                android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+                canvas.drawColor(0xFF090A0D);
+                d.setBounds(0, 0, 64, 64);
+                d.draw(canvas);
+                int center = bmp.getPixel(32, 32);
+                assertTrue("drawable " + theme.getResources().getResourceEntryName(resId)
+                        + " stays dark under -notnight, got #" + Integer.toHexString(center),
+                        ColorUtils.calculateLuminance(center) < 0.12);
+            }
+        }
+        // Day AppTheme under -notnight still resolves crisp light day fills.
+        Context day = themed(R.style.AppTheme);
+        assertTrue("day detail card fill stays bright in day theme",
+                ColorUtils.calculateLuminance(ColorUtils.compositeColors(color(day, R.attr.glassDetailCardFill), 0xFFF5F6F8)) > 0.70);
+    }
+
     private static Map<String, String> items(String theme) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         Document styles = factory.newDocumentBuilder().parse(new File("src/main/res/values/styles.xml"));

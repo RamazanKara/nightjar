@@ -45,7 +45,7 @@ fn event(kind: SDL_EventType) -> SDL_Event {
 /// mark is cleared, so the queued button up still holds motion back after the down went out.
 #[test]
 fn a_stale_mark_does_not_let_motion_pass_a_queued_release() {
-    let (ordered, queued) = (AtomicU32::new(0), AtomicU32::new(0));
+    let (ordered, queued, queued_pads) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
     let mut down = event(SDL_EVENT_MOUSE_BUTTON_DOWN);
     mark(&mut down, ORDERED, Some(&ordered));
     let mut motion = down;
@@ -55,11 +55,11 @@ fn a_stale_mark_does_not_let_motion_pass_a_queued_release() {
     up.r#type = SDL_EVENT_MOUSE_BUTTON_UP.0;
     mark(&mut up, ORDERED, Some(&ordered));
     assert_eq!(ordered.load(Ordering::Acquire), 2);
-    release(&ordered, &queued, &down);
-    release(&ordered, &queued, &motion);
+    release(&ordered, &queued, &queued_pads, &down);
+    release(&ordered, &queued, &queued_pads, &motion);
     assert_eq!(ordered.load(Ordering::Acquire), 1, "the release still waits");
-    release(&ordered, &queued, &up);
-    release(&ordered, &queued, &up);
+    release(&ordered, &queued, &queued_pads, &up);
+    release(&ordered, &queued, &queued_pads, &up);
     assert_eq!(ordered.load(Ordering::Acquire), 0, "and never below zero");
 }
 
@@ -135,26 +135,30 @@ fn touch_pen_and_touchpad_clicks_stay_on_the_main_loop() {
 /// nothing back; queued keys, controller events and applied actions hold until handled.
 #[test]
 fn marks_tell_the_main_loop_what_was_sent_and_what_still_holds() {
-    let (ordered, queued) = (AtomicU32::new(0), AtomicU32::new(0));
+    let (ordered, queued, queued_pads) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
     let mut key = event(SDL_EVENT_KEY_DOWN);
     mark(&mut key, SENT, None);
     assert!(sent(&key));
     assert_eq!(acted(&key), None);
-    release(&ordered, &queued, &key);
-    assert_eq!((ordered.load(Ordering::Acquire), queued.load(Ordering::Acquire)), (0, 0));
+    release(&ordered, &queued, &queued_pads, &key);
+    assert_eq!((ordered.load(Ordering::Acquire), queued.load(Ordering::Acquire), queued_pads.load(Ordering::Acquire)), (0, 0, 0));
     mark(&mut key, QUEUED, Some(&queued));
     assert!(!sent(&key));
     let mut pad = event(SDL_EVENT_GAMEPAD_BUTTON_DOWN);
     for action in ACTIONS {
-        mark(&mut pad, acted_mark(action), Some(&queued));
+        mark(&mut pad, acted_mark(action), Some(&queued_pads));
         assert_eq!(acted(&pad), Some(action));
         assert!(!sent(&pad));
-        release(&ordered, &queued, &pad);
+        release(&ordered, &queued, &queued_pads, &pad);
     }
+    mark(&mut pad, QUEUED_PAD, Some(&queued_pads));
+    assert_eq!(queued_pads.load(Ordering::Acquire), 1);
+    // Simulates SDL_FlushEvents discarding gamepad events without losing the queued key count.
+    queued_pads.store(0, Ordering::Release);
     assert_eq!(queued.load(Ordering::Acquire), 1, "the queued key still holds");
-    release(&ordered, &queued, &key);
+    release(&ordered, &queued, &queued_pads, &key);
     assert_eq!(queued.load(Ordering::Acquire), 0);
-    for other in [0, ORDERED, QUEUED, SENT] {
+    for other in [0, ORDERED, QUEUED, QUEUED_PAD, SENT] {
         assert_eq!(action_of(other), None, "{other:#x}");
     }
 }
@@ -226,7 +230,7 @@ fn focus_lost_barrier_blocks_direct_input_until_dispatched() {
         assert!(is_barrier(kind), "{:#x}", kind.0);
     }
     assert!(!is_barrier(SDL_EVENT_WINDOW_FOCUS_GAINED));
-    let (ordered, queued) = (AtomicU32::new(0), AtomicU32::new(0));
+    let (ordered, queued, queued_pads) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
     let mut focus_lost = event(SDL_EVENT_WINDOW_FOCUS_LOST);
     mark_barrier(&mut focus_lost, &ordered, &queued);
     let held = (ordered.load(Ordering::Acquire), queued.load(Ordering::Acquire));
@@ -235,7 +239,7 @@ fn focus_lost_barrier_blocks_direct_input_until_dispatched() {
     assert_eq!(direct_key(Some(PRESENTING), held, SDL_SCANCODE_A, SDL_KMOD_NONE, true), None);
     assert_eq!(direct_click(Some(PRESENTING), held, true), None);
     assert!(!direct_pad(Some(PRESENTING), held));
-    release(&ordered, &queued, &focus_lost);
+    release(&ordered, &queued, &queued_pads, &focus_lost);
     let held = (ordered.load(Ordering::Acquire), queued.load(Ordering::Acquire));
     assert_eq!(held, (0, 0));
     assert_eq!(verdict(SDL_EVENT_MOUSE_MOTION, SDL_MouseID(7), true, held.0, false, false), Verdict::Sent);

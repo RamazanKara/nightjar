@@ -1,6 +1,9 @@
 package com.limelight.binding.audio;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -8,12 +11,18 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import androidx.annotation.RequiresApi;
+import androidx.core.content.ContextCompat;
+
 import com.limelight.LimeLog;
 import com.limelight.mic.MicOnlySession;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Resolves private-listening output routes (for automatic echo cancellation) and active Android
@@ -390,6 +399,79 @@ public class MicRoute {
         return false;
     }
 
+    static final long SCO_CONNECT_TIMEOUT_MS = 2500L;
+
+    interface ScoSignal {
+        void onConnected();
+        void onFailed();
+    }
+
+    interface ScoSession {
+        boolean start(ScoSignal signal);
+        boolean isAlreadyActive();
+        void abort();
+        void unregister();
+    }
+
+    /**
+     * Bounded wait (up to {@code timeoutMs}) for Bluetooth SCO/HFP link establishment before
+     * opening {@link android.media.AudioRecord}, cleaning up and returning {@code false} cleanly
+     * on refusal, error, interruption, or timeout (nightjar#297).
+     */
+    static boolean awaitScoActivation(ScoSession session, long timeoutMs, String routeLabel) {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicBoolean connected = new AtomicBoolean(false);
+        AtomicBoolean failed = new AtomicBoolean(false);
+        ScoSignal signal = new ScoSignal() {
+            @Override public void onConnected() {
+                connected.set(true);
+                done.countDown();
+            }
+            @Override public void onFailed() {
+                failed.set(true);
+                done.countDown();
+            }
+        };
+        try {
+            if (!session.start(signal)) {
+                LimeLog.warning("Microphone: " + routeLabel + " refused; falling back");
+                return false;
+            }
+            if (session.isAlreadyActive() || connected.get()) {
+                LimeLog.info("Microphone: " + routeLabel + " active");
+                return true;
+            }
+            if (!failed.get() && timeoutMs > 0) {
+                done.await(timeoutMs, TimeUnit.MILLISECONDS);
+            }
+            if (connected.get() || (!failed.get() && session.isAlreadyActive())) {
+                LimeLog.info("Microphone: " + routeLabel + " active");
+                return true;
+            }
+            if (failed.get()) {
+                LimeLog.warning("Microphone: " + routeLabel + " reported error; falling back");
+            } else {
+                LimeLog.warning("Microphone: " + routeLabel + " timed out after " + timeoutMs + " ms; falling back");
+            }
+            session.abort();
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            session.abort();
+            return false;
+        } catch (RuntimeException e) {
+            LimeLog.warning("Microphone: " + routeLabel + " failed: " + e.getMessage());
+            session.abort();
+            return false;
+        } finally {
+            try {
+                session.unregister();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    private final Context appContext;
     private final AudioManager audio;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private AudioDeviceCallback callback;
@@ -401,7 +483,8 @@ public class MicRoute {
     }
 
     public MicRoute(Context context, InputMode inputMode, boolean allowBluetoothMic) {
-        this.audio = (AudioManager) context.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+        this.appContext = context.getApplicationContext();
+        this.audio = (AudioManager) this.appContext.getSystemService(Context.AUDIO_SERVICE);
         this.inputMode = inputMode != null ? inputMode : InputMode.AUTO;
         this.allowBluetoothMic = allowBluetoothMic;
     }
@@ -523,33 +606,133 @@ public class MicRoute {
         }
     }
 
+    /** Attached input device types from {@link AudioManager#GET_DEVICES_INPUTS}, for diagnostics. */
+    public int[] attachedInputTypes() {
+        if (audio == null) return new int[0];
+        return types(audio.getDevices(AudioManager.GET_DEVICES_INPUTS));
+    }
+
     /**
-     * Activates classic Bluetooth SCO/HFP communication routing when explicitly opted in.
-     * Returns true if SCO routing was successfully requested.
+     * Activates classic Bluetooth SCO/HFP communication routing when explicitly opted in, waiting
+     * up to {@link #SCO_CONNECT_TIMEOUT_MS} for the link to become active before returning.
+     * Returns true only when SCO routing is confirmed active; cleans up and returns false on
+     * refusal or timeout so capture can fall back cleanly (nightjar#297).
      */
-    @SuppressWarnings("deprecation")
     public boolean activateBluetoothSco(AudioDeviceInfo preferredScoDevice) {
+        return activateBluetoothSco(preferredScoDevice, SCO_CONNECT_TIMEOUT_MS);
+    }
+
+    @SuppressWarnings("deprecation")
+    boolean activateBluetoothSco(AudioDeviceInfo preferredScoDevice, long timeoutMs) {
         if (audio == null || !allowBluetoothMic) {
             return false;
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 AudioDeviceInfo commTarget = findBluetoothCommunicationDevice(preferredScoDevice);
-                if (commTarget != null && audio.setCommunicationDevice(commTarget)) {
-                    LimeLog.info("Microphone: enabled Bluetooth SCO communication device (" + commTarget.getProductName() + ")");
-                    return true;
+                if (commTarget != null) {
+                    return Api31ScoSession.activate(audio, commTarget, timeoutMs);
                 }
             }
-            if (audio.isBluetoothScoAvailableOffCall()) {
-                audio.startBluetoothSco();
-                audio.setBluetoothScoOn(true);
-                LimeLog.info("Microphone: started legacy Bluetooth SCO route");
+            if (!audio.isBluetoothScoAvailableOffCall()) {
+                LimeLog.warning("Microphone: Bluetooth SCO unavailable off-call; falling back");
+                return false;
+            }
+            if (audio.isBluetoothScoOn()) {
                 return true;
             }
+            final AtomicBoolean scoStarted = new AtomicBoolean(false);
+            final BroadcastReceiver[] holder = new BroadcastReceiver[1];
+            ScoSession legacy = new ScoSession() {
+                @Override public boolean start(ScoSignal signal) {
+                    BroadcastReceiver receiver = new BroadcastReceiver() {
+                        @Override public void onReceive(Context ctx, Intent intent) {
+                            if (intent == null) return;
+                            int state = intent.getIntExtra(
+                                    AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR);
+                            if (state == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+                                signal.onConnected();
+                            } else if (!isInitialStickyBroadcast()
+                                    && scoStarted.get()
+                                    && state == AudioManager.SCO_AUDIO_STATE_ERROR) {
+                                signal.onFailed();
+                            }
+                        }
+                    };
+                    holder[0] = receiver;
+                    ContextCompat.registerReceiver(appContext, receiver,
+                            new IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED),
+                            ContextCompat.RECEIVER_EXPORTED);
+                    scoStarted.set(true);
+                    audio.startBluetoothSco();
+                    audio.setBluetoothScoOn(true);
+                    return true;
+                }
+
+                @Override public boolean isAlreadyActive() {
+                    // Legacy setBluetoothScoOn(true) flips isBluetoothScoOn() before SCO connects;
+                    // wait for ACTION_SCO_AUDIO_STATE_UPDATED (SCO_AUDIO_STATE_CONNECTED).
+                    return false;
+                }
+
+                @Override public void abort() {
+                    audio.setBluetoothScoOn(false);
+                    audio.stopBluetoothSco();
+                }
+
+                @Override public void unregister() {
+                    if (holder[0] != null) {
+                        appContext.unregisterReceiver(holder[0]);
+                        holder[0] = null;
+                    }
+                }
+            };
+            return awaitScoActivation(legacy, timeoutMs, "legacy Bluetooth SCO");
         } catch (RuntimeException e) {
             LimeLog.warning("Microphone: Bluetooth SCO activation failed: " + e.getMessage());
         }
         return false;
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private static final class Api31ScoSession {
+        static boolean activate(AudioManager audio, AudioDeviceInfo commTarget, long timeoutMs) {
+            AudioDeviceInfo current = audio.getCommunicationDevice();
+            if (current != null && current.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                return true;
+            }
+            final AudioManager.OnCommunicationDeviceChangedListener[] holder =
+                    new AudioManager.OnCommunicationDeviceChangedListener[1];
+            ScoSession session = new ScoSession() {
+                @Override public boolean start(ScoSignal signal) {
+                    AudioManager.OnCommunicationDeviceChangedListener listener = device -> {
+                        if (device != null && device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                            signal.onConnected();
+                        }
+                    };
+                    holder[0] = listener;
+                    audio.addOnCommunicationDeviceChangedListener(Runnable::run, listener);
+                    return audio.setCommunicationDevice(commTarget);
+                }
+
+                @Override public boolean isAlreadyActive() {
+                    AudioDeviceInfo active = audio.getCommunicationDevice();
+                    return active != null && active.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO;
+                }
+
+                @Override public void abort() {
+                    audio.clearCommunicationDevice();
+                }
+
+                @Override public void unregister() {
+                    if (holder[0] != null) {
+                        audio.removeOnCommunicationDeviceChangedListener(holder[0]);
+                        holder[0] = null;
+                    }
+                }
+            };
+            return awaitScoActivation(session, timeoutMs, "Bluetooth SCO communication device");
+        }
     }
 
     /** Releases classic Bluetooth SCO routing so stereo A2DP game audio restores immediately. */

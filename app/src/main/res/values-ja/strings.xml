@@ -487,7 +487,7 @@
     <string name="game_info_length_very_long">40時間以上</string>
     <string name="game_info_credits">カバー画像は SteamGridDB より。ゲーム情報は IGDB.com より。</string>
     <string name="title_simple_smoothness">ストリームの滑らかさ</string>
-    <string name="summary_simple_smoothness">自動は滑らかさと遅延のバランスを取ります。最も滑らかはわずかな遅延で動きの均一性を優先し、最小遅延はフレームを即座に表示します。</string>
+    <string name="summary_simple_smoothness">自動は対応時に VRR を使用し、高リフレッシュ画面で均等な間隔を保ちます。バランスは最新フレームでストリームレートに合わせます。最も滑らかは追加の遅延で均一な動きを優先し、最小遅延は VRR とフレーム保持をオフにして即座に表示します。</string>
     <string name="simple_smoothest">最も滑らか</string>
     <string name="simple_balanced">バランス</string>
     <string name="simple_lowest_delay">最小遅延</string>

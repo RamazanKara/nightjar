@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">ゲームの起動中または終了中です。しばらくしてからもう一度お試しください。</string>
     <string name="quick_suspend_refused_nothing">いま PC が一時停止できるゲームはありません。</string>
     <string name="quick_suspend_refused_failed">PC はゲームを一時停止または再開できませんでした。一時停止したものはできるだけ早く再開します。</string>
+    <string name="title_auto_quick_suspend">スリープ時にゲームを自動一時停止</string>
+    <string name="summary_auto_quick_suspend">電源ボタンでこのデバイスをスリープにすると PC 上のゲームを自動で一時停止し、ロック解除時に再接続して再開します。PC 側で Quick Suspend が必要です（長時間のスリープには一時停止中の画面タイムアウトを「アプリを閉じるまで」に設定）。ゲームを動かし続けたい場合はオフにしてください。</string>
 </resources>

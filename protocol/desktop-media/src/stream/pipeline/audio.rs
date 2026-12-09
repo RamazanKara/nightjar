@@ -608,11 +608,23 @@ impl AudioRenderer for Audio {
         if self.shared.audio_haptics_enabled.load(Ordering::Relaxed) && channels > 0 {
             let active = &pcm[lead * channels..];
             let frames = active.len() / channels;
-            let mut buf = [0i16; 1920];
-            let max_frames = (buf.len() / channels).min(frames);
-            let sample_count = max_frames * channels;
-            for (dst, &src) in buf[..sample_count].iter_mut().zip(&active[..sample_count]) {
-                *dst = (src.clamp(-1.0, 1.0) * 32767.0) as i16;
+            let mut mono = [0i16; 1920];
+            let max_frames = mono.len().min(frames);
+            for (dst, frame) in mono[..max_frames]
+                .iter_mut()
+                .zip(active.chunks_exact(channels))
+            {
+                let sample = match channels {
+                    1 => frame[0],
+                    2 => (frame[0] + frame[1]) * 0.5,
+                    3 => (frame[0] + frame[1] + frame[2]) / 3.0,
+                    4 => (frame[0] + frame[1] + frame[2] + frame[3]) * 0.25,
+                    _ => {
+                        // Standard Moonlight surround order (5.1/7.1/7.1.4): FL(0), FR(1), C(2), LFE(3)...
+                        (frame[0] + frame[1]) * 0.5 + frame[2] / 3.0 + frame[3] * 1.5
+                    }
+                };
+                *dst = (sample.clamp(-1.0, 1.0) * 32767.0) as i16;
             }
             if max_frames > 0 {
                 let sample_rate = self
@@ -622,8 +634,8 @@ impl AudioRenderer for Audio {
                     .load(Ordering::Relaxed)
                     .max(48_000);
                 self.shared.audio_haptics_ring.try_push_interleaved(
-                    &buf[..sample_count],
-                    channels,
+                    &mono[..max_frames],
+                    1,
                     sample_rate,
                 );
             }

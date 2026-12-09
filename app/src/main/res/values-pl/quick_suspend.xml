@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">Gra się uruchamia lub zamyka. Spróbuj ponownie za chwilę.</string>
     <string name="quick_suspend_refused_nothing">Teraz nie ma gry, którą komputer mógłby wstrzymać.</string>
     <string name="quick_suspend_refused_failed">Komputer nie mógł wstrzymać ani wznowić gry. Wznowi to, co wstrzymał, gdy tylko będzie mógł.</string>
+    <string name="title_auto_quick_suspend">Automatyczne wstrzymanie gry przy uśpieniu</string>
+    <string name="summary_auto_quick_suspend">Automatycznie wstrzymuje grę na komputerze po naciśnięciu przycisku zasilania w celu uśpienia urządzenia, a po odblokowaniu ponownie łączy i wznawia grę. Wymaga funkcji Quick Suspend na komputerze (dla długiego uśpienia ustaw limit czasu ekranu na „Do zamknięcia aplikacji”); zostaw wyłączone, jeśli gry mają działać dalej.</string>
 </resources>

@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">Le jeu est en train de démarrer ou de s’arrêter. Réessayez dans un instant.</string>
     <string name="quick_suspend_refused_nothing">Aucun jeu ne peut être mis en pause par le PC pour le moment.</string>
     <string name="quick_suspend_refused_failed">Le PC n’a pas pu mettre en pause ni reprendre le jeu. Il reprendra ce qu’il a mis en pause dès que possible.</string>
+    <string name="title_auto_quick_suspend">Suspendre le jeu à la mise en veille</string>
+    <string name="summary_auto_quick_suspend">Met automatiquement le jeu en pause sur le PC lorsque vous appuyez sur Alimentation pour mettre cet appareil en veille, puis reconnecte et reprend au déverrouillage. Nécessite Quick Suspend sur le PC (réglez le délai d’affichage en pause sur « Jusqu’à la fermeture de l’application » pour une veille prolongée) ; laissez désactivé pour laisser les jeux tourner.</string>
 </resources>

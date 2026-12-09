@@ -508,7 +508,8 @@ public class NvConnection {
         micProcessing = NvConnectionAudio.microphoneProcessing(
                 prefs.micProcessing(), context.streamConfig.getApp());
         micInputMode = MicRoute.InputMode.fromKey(prefs.micInputDevice);
-        micAllowBluetooth = prefs.micAllowBluetooth;
+        micAllowBluetooth = NvConnectionAudio.effectiveAllowBluetoothMic(
+                micInputMode, prefs.micAllowBluetooth, context.streamConfig.getApp());
     }
 
     /** Switches the active Android microphone input mode and classic BT SCO opt-in live mid-stream. */

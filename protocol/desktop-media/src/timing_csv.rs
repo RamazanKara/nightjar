@@ -80,8 +80,9 @@ pub const OWN_COLUMNS: [&str; 32] = [
 
 /// The Android present scheduler's columns after the host's, in `FrameLatencyStats.CSV_HEADER`
 /// order: the desktop has no such scheduler, so they are always empty.
-pub const SCHEDULER_COLUMNS: [&str; 7] = [
+pub const SCHEDULER_COLUMNS: [&str; 9] = [
     "sched_vsync_ns", "sched_hold_ms", "sched_late", "queue_depth", "residency_excess_ms", "in_flight", "drop_reason",
+    "release_timestamp_ns", "handoff_ns",
 ];
 
 /// The desktop's own columns after those.

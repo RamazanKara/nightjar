@@ -46,21 +46,26 @@ fn smoother_choices_pace_and_use_vrr_where_the_screen_has_it() {
     let auto = values(Choices::default(), &hdr_device());
     assert_eq!(auto.pacing, Pacing::Latency);
     assert!(auto.vrr, "Auto uses VRR where the screen offers it");
+    assert!(auto.vsync && auto.fractional_vsync);
     let fixed = values(Choices::default(), &plain_device());
     assert!(!fixed.vrr, "Auto does not invent VRR on a fixed screen");
     assert_eq!(fixed.pacing, Pacing::Latency);
+    assert!(fixed.vsync && fixed.fractional_vsync);
 
     let balanced = values(Choices { smoothness: Smoothness::Balanced, ..Choices::default() }, &hdr_device());
     assert_eq!(balanced.pacing, Pacing::Balanced);
-    assert!(balanced.vrr);
+    assert!(!balanced.vrr, "VRR overrides Balanced pacing, so Balanced turns VRR off");
+    assert!(balanced.vsync && balanced.fractional_vsync);
 
     let smoothest = values(Choices { smoothness: Smoothness::Smoothest, ..Choices::default() }, &hdr_device());
     assert_eq!(smoothest.pacing, Pacing::Smoothest);
     assert!(!smoothest.vrr, "VRR replaces the pacing, so Smoothest turns it off");
+    assert!(smoothest.vsync && smoothest.fractional_vsync);
 
     let latency = values(Choices { smoothness: Smoothness::LowestDelay, ..Choices::default() }, &hdr_device());
     assert_eq!(latency.pacing, Pacing::Latency);
     assert!(!latency.vrr, "Lowest delay does not wait for the screen's refresh");
+    assert!(!latency.vsync && !latency.fractional_vsync, "Lowest delay turns V-Sync and fractional V-Sync off");
     for values in [auto, balanced, smoothest, latency] {
         assert!(values.latency_switches, "the low-latency switches stay on");
         assert!(values.drop_late_frames && !values.host_frame_times);
@@ -140,6 +145,8 @@ fn current_of(choices: Choices, capabilities: &Capabilities) -> Current {
         fps: values.fps,
         pacing: Some(values.pacing),
         vrr: values.vrr,
+        vsync: Some(values.vsync),
+        fractional_vsync: Some(values.fractional_vsync),
         latency_switches: values.latency_switches,
         drop_late_frames: values.drop_late_frames,
         host_frame_times: values.host_frame_times,
@@ -177,15 +184,19 @@ fn every_choice_matches_itself_and_reads_back_as_itself() {
 }
 
 #[test]
-fn auto_and_lowest_delay_are_told_apart_by_the_stored_choice() {
-    // On a fixed screen Auto and Lowest delay write the same values; the stored choice decides
-    // which one the row shows, and a fresh install with no stored choice shows Auto.
+fn auto_and_lowest_delay_differ_even_on_a_fixed_screen() {
+    // On a fixed screen Auto keeps V-Sync and fractional V-Sync on while Lowest delay turns both
+    // off, so they produce genuinely distinct settings and do not silently match each other.
     let capabilities = plain_device();
+    let auto = Choices::default();
     let lowest = Choices { smoothness: Smoothness::LowestDelay, ..Choices::default() };
-    let mut current = current_of(lowest, &capabilities);
-    assert_eq!(chosen(&current, &capabilities), Some(lowest));
-    (current.stored_smoothness, current.stored_picture, current.stored_hdr) = (None, None, None);
-    assert_eq!(chosen(&current, &capabilities), Some(Choices::default()));
+    let lowest_current = current_of(lowest, &capabilities);
+    assert_eq!(chosen(&lowest_current, &capabilities), Some(lowest));
+    assert!(!matches(auto, &capabilities, &lowest_current));
+
+    let mut fresh = current_of(auto, &capabilities);
+    (fresh.stored_smoothness, fresh.stored_picture, fresh.stored_hdr) = (None, None, None);
+    assert_eq!(chosen(&fresh, &capabilities), Some(auto));
 }
 
 #[test]
@@ -219,15 +230,27 @@ fn one_changed_advanced_setting_reads_as_custom() {
     let mut adaptive = base;
     adaptive.adaptive_bitrate = true;
     assert_eq!(chosen(&adaptive, &capabilities), None);
+    let mut vsync_off = base;
+    vsync_off.vsync = Some(false);
+    assert_eq!(chosen(&vsync_off, &capabilities), None, "V-Sync off under Auto is Custom");
+    let mut frac_off = base;
+    frac_off.fractional_vsync = Some(false);
+    assert_eq!(chosen(&frac_off, &capabilities), None, "Fractional V-Sync off under Auto is Custom");
     // A hand change that lands on another profile's values is still Custom: the stored choice
-    // alone decides. Changing Auto's pacing to Balanced equals the Balanced profile exactly.
+    // alone decides. Changing Auto's pacing to Balanced and turning VRR off equals Balanced.
     let mut other_profile = base;
     other_profile.pacing = Some(Pacing::Balanced);
+    other_profile.vrr = false;
     assert_eq!(chosen(&other_profile, &capabilities), None, "another profile's values are Custom");
-    // And the reverse: Balanced with Auto's pacing would once have read as Auto.
+    // Balanced with VRR on is Custom because VRR overrides Balanced pacing.
     let balanced = Choices { smoothness: Smoothness::Balanced, ..Choices::default() };
+    let mut balanced_vrr = current_of(balanced, &capabilities);
+    balanced_vrr.vrr = true;
+    assert_eq!(chosen(&balanced_vrr, &capabilities), None, "Balanced with VRR on is Custom");
+    // And the reverse: Balanced with Auto's pacing and VRR would once have read as Auto.
     let mut from_balanced = current_of(balanced, &capabilities);
     from_balanced.pacing = Some(Pacing::Latency);
+    from_balanced.vrr = true;
     assert_eq!(chosen(&from_balanced, &capabilities), None, "Balanced with Auto's pacing is Custom");
 }
 
@@ -277,10 +300,21 @@ fn json_answers_the_apps_requests() {
     let answer = ask(&request.to_string());
     assert_eq!(answer["ok"]["pacing"], "smoothest");
     assert_eq!(answer["ok"]["vrr"], false);
+    assert_eq!(answer["ok"]["vsync"], true);
+    assert_eq!(answer["ok"]["fractional_vsync"], true);
     assert_eq!(answer["ok"]["bitrate"], json!({"mode": "factor", "milli": 1500}));
     assert_eq!(answer["ok"]["codec"], "auto");
     assert_eq!(answer["ok"]["hdr"], true);
     assert_eq!(answer["ok"]["native_resolution"], true);
+
+    let lowest = ask(&json!({
+        "op": "values", "smoothness": "lowest-delay", "picture": "auto", "hdr": "off",
+        "display": caps["display"], "decoder": caps["decoder"], "host": caps["host"]
+    }).to_string());
+    assert_eq!(lowest["ok"]["pacing"], "latency");
+    assert_eq!(lowest["ok"]["vrr"], false);
+    assert_eq!(lowest["ok"]["vsync"], false);
+    assert_eq!(lowest["ok"]["fractional_vsync"], false);
 
     let recommended = ask(&json!({"op": "recommended", "display": caps["display"], "decoder": caps["decoder"], "host": caps["host"]}).to_string());
     assert_eq!(recommended["ok"], json!({"smoothness": "auto", "picture": "auto", "hdr": "auto"}));
@@ -290,7 +324,8 @@ fn json_answers_the_apps_requests() {
     assert_eq!(omitted["ok"]["pacing"], "latency");
 
     let current = json!({
-        "native_resolution": true, "fps": null, "pacing": "balanced", "vrr": true,
+        "native_resolution": true, "fps": null, "pacing": "balanced", "vrr": false,
+        "vsync": true, "fractional_vsync": true,
         "latency_switches": true, "drop_late_frames": true, "host_frame_times": false,
         "real_vrr": true, "reduce_refresh": false, "content_rate": false,
         "bitrate_milli": null, "codec": "auto", "hdr": true,

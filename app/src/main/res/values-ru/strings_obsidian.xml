@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">Все платформы</string>
+    <string name="detail_more_details">Подробнее</string>
+    <string name="game_info_synopsis">Описание</string>
+    <string name="game_info_ratings">Оценки</string>
+    <string name="game_info_members">Игроки</string>
+    <string name="game_info_critics">Критики</string>
+    <string name="game_info_released">Выход</string>
+    <string name="game_info_publisher">Издатель</string>
+    <string name="game_info_ratings_count">%1$s оценок</string>
+    <string name="search_title">Поиск</string>
+</resources>

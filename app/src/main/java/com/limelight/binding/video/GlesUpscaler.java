@@ -798,10 +798,11 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             if (display != EGL14.EGL_NO_DISPLAY) {
                 if (fence != 0) GLES30.glDeleteSync(fence);
                 // The context owns the programs, textures and framebuffer.
+                // Never call eglTerminate(EGL_DEFAULT_DISPLAY): Android HWUI shares the
+                // process-wide default EGLDisplay and terminating it invalidates UI contexts.
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
                 if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window);
                 if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, eglContext);
-                EGL14.eglTerminate(display);
                 EGL14.eglReleaseThread();
             }
             thread.quit();

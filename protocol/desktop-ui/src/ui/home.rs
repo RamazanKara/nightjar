@@ -1,16 +1,13 @@
-//! Home: the hero stage with the running or last game and Continue beside it (`hero_stage.rs`),
-//! then the shelves of favourites, recents, the library's rows and the PCs. All of it scrolls
-//! beneath the chrome.
+//! Home: the cinematic full-bleed hero stage (`hero_stage.rs`), followed directly by clean
+//! edge-to-edge cover shelves (Recently played / Continue, Favourites, library rows, and PCs).
 
 use super::backdrop::Want;
 use super::design_tokens as t;
 use super::hero_stage::{RailLine, Under};
 use super::*;
 
-/// At most this many lines in the Continue rail; the rest of the recents go to their own shelf.
-const RAIL_LINES: usize = 3;
 /// Above a shelf's heading, and under the hero before the first one.
-const SHELF_GAP: f32 = 10.0;
+const SHELF_GAP: f32 = 16.0;
 
 /// The game Home is about: running, else the last played, else the library's first.
 #[derive(Clone, Debug, PartialEq)]
@@ -189,28 +186,6 @@ fn cached_home_rows(
     fresh
 }
 
-/// When a recent game was last played, for its line: the store and the day if known.
-fn recent_line(
-    entry: Option<&console::Entry>,
-    sources: &[Source<'_>],
-    recents: &[crate::config::Recent],
-    item: &console::Recently,
-) -> String {
-    if !item.online {
-        return trf("{} is away", &[&item.host_name]);
-    }
-    let played = entry.and_then(|e| console::last_played(e, sources, recents));
-    match entry.zip(played) {
-        Some((entry, at)) => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-            console::list_line(entry, Some(at), now)
-        }
-        None => trf("On {}", &[&item.host_name]),
-    }
-}
-
 impl Launcher {
     pub(super) fn home(
         &mut self,
@@ -232,45 +207,40 @@ impl Launcher {
         let group = home_rows.shown_group;
         let rows = &home_rows.rows;
         let loading = library_loading(view);
-        // The rest of the running games and recents: the rail first, a shelf for what it cannot hold.
+        // All non-hero running and recent games flow cleanly into the leading cover shelf directly
+        // beneath the cinematic hero stage (no opaque boxed side rail competing with the hero art).
         let entry_for = |host: u64, app: u32| library.shown_entry_for(host, app);
         let has_cover = |host: u64, app: u32| entry_for(host, app).is_some_and(|e| e.cover().is_some());
         let is_hero = |host: u64, app: u32| {
             hero.as_ref()
                 .is_some_and(|h| h.host == host && h.app == app)
         };
-        let mut lines: Vec<RailLine> = Vec::new();
+        let mut recent_shelf: Vec<RailLine> = Vec::new();
         for item in playing.iter().filter(|p| !is_hero(p.host, p.app_id)) {
-            let line = match item.playing {
-                Playing::Running => trf("Running on {}", &[&item.host_name]),
-                Playing::Suspended => trf("Suspended on {}", &[&item.host_name]),
-            };
-            lines.push(RailLine {
+            recent_shelf.push(RailLine {
                 key: format!("continue:{}:{}", item.host, item.app_id),
                 game: None,
                 host: item.host,
                 app: item.app_id,
                 title: item.title.clone(),
-                line,
+                running: true,
                 has_cover: has_cover(item.host, item.app_id),
             });
         }
         for item in recent.iter().filter(|r| !is_hero(r.host, r.app_id)) {
             let entry = entry_for(item.host, item.app_id);
-            let line = recent_line(entry, sources, &self.recents, item);
             let key = format!("recent:{}:{}", item.host, item.app_id);
             let game = entry.map(|e| e.key.clone());
-            lines.push(RailLine {
+            recent_shelf.push(RailLine {
                 key,
                 game,
                 host: item.host,
                 app: item.app_id,
                 title: item.title.clone(),
-                line,
+                running: false,
                 has_cover: entry.is_some_and(|e| e.cover().is_some()),
             });
         }
-        let spill = lines.split_off(lines.len().min(RAIL_LINES));
 
         let to_top = self.chrome_to_top();
         let this = &mut *self;
@@ -295,7 +265,7 @@ impl Launcher {
                     match &hero {
                         Some(hero) => {
                             let entry = entry_for(hero.host, hero.app);
-                            this.hero_stage(ui, view, sources, hero, entry, &lines, under, &mut first, commands);
+                            this.hero_stage(ui, view, sources, hero, entry, under, &mut first, commands);
                         }
                         // No games at all: the dark stage and its one line, once the library has been read.
                         None if entries.is_empty() && !loading => this.empty_stage(ui, view, commands),
@@ -304,19 +274,55 @@ impl Launcher {
                     let (columns, cover_w) = grid_up_to(width, POSTER_MAX_W * this.settings.home_card_size.scale());
                     let (_, card_w) = card_grid(width, CARD_GAP);
                     let mut actions_shown = false;
+                    if !recent_shelf.is_empty() {
+                        this.shelf_head(ui, tr("Recently played"), None, &mut actions_shown);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(POSTER_GAP, GRID_ROW_GAP);
+                            for item in &recent_shelf {
+                                let art = shown_cover_art(view, item.host, item.app, item.has_cover);
+                                let store_key = entry_for(item.host, item.app).and_then(|e| e.best().store.as_deref());
+                                let badge = if item.running { Badge::Running } else { Badge::None };
+                                let response = poster_with_store(
+                                    ui,
+                                    Id::unique(("cover-in", item.host, item.app)),
+                                    &item.title,
+                                    art,
+                                    badge,
+                                    store_key,
+                                    cover_w,
+                                );
+                                if item.has_cover {
+                                    request_cover(ui, view, item.host, item.app, &response, commands);
+                                }
+                                match &item.game {
+                                    Some(game) => this.focus_card(&response, &item.key, game, std::mem::take(&mut first)),
+                                    None => this.focus_item(&response, &item.key, std::mem::take(&mut first)),
+                                }
+                                if response.clicked() {
+                                    this.open(Screen::Game { host: item.host, app: item.app });
+                                }
+                                let dots = cover_dots(ui, &response, shelf_image(&response), badge);
+                                if let Some(anchor) = menu_request(ui, &response, dots.as_ref()) {
+                                    this.open_menu(Dialog::GameMenu { host: item.host, game: GameTarget::Library { app: item.app, favourite: false } }, anchor, item.key.clone());
+                                }
+                            }
+                        });
+                    }
                     if !starred.is_empty() {
                         this.shelf_head(ui, tr("Favourites"), None, &mut actions_shown);
                         ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(POSTER_GAP, POSTER_GAP);
+                            ui.spacing_mut().item_spacing = vec2(POSTER_GAP, GRID_ROW_GAP);
                             for (index, item) in starred.iter().enumerate() {
                                 let covered = has_cover(item.host, item.app_id);
                                 let art = shown_cover_art(view, item.host, item.app_id, covered);
-                                let response = poster(
+                                let store_key = entry_for(item.host, item.app_id).and_then(|e| e.best().store.as_deref());
+                                let response = poster_with_store(
                                     ui,
                                     Id::unique(("cover-in", item.host, item.app_id)),
                                     &item.title,
                                     art,
                                     Badge::None,
+                                    store_key,
                                     cover_w,
                                 );
                                 if covered {
@@ -339,37 +345,6 @@ impl Launcher {
                                 let dots = cover_dots(ui, &response, shelf_image(&response), Badge::None);
                                 if let Some(anchor) = menu_request(ui, &response, dots.as_ref()) {
                                     this.open_menu(Dialog::GameMenu { host: item.host, game: GameTarget::Library { app: item.app_id, favourite: true } }, anchor, key);
-                                }
-                            }
-                        });
-                    }
-                    if !spill.is_empty() {
-                        this.shelf_head(ui, tr("Recently played"), None, &mut actions_shown);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(POSTER_GAP, POSTER_GAP);
-                            for item in &spill {
-                                let art = shown_cover_art(view, item.host, item.app, item.has_cover);
-                                let response = poster(
-                                    ui,
-                                    Id::unique(("cover-in", item.host, item.app)),
-                                    &item.title,
-                                    art,
-                                    Badge::None,
-                                    cover_w,
-                                );
-                                if item.has_cover {
-                                    request_cover(ui, view, item.host, item.app, &response, commands);
-                                }
-                                match &item.game {
-                                    Some(game) => this.focus_card(&response, &item.key, game, std::mem::take(&mut first)),
-                                    None => this.focus_item(&response, &item.key, std::mem::take(&mut first)),
-                                }
-                                if response.clicked() {
-                                    this.open(Screen::Game { host: item.host, app: item.app });
-                                }
-                                let dots = cover_dots(ui, &response, shelf_image(&response), Badge::None);
-                                if let Some(anchor) = menu_request(ui, &response, dots.as_ref()) {
-                                    this.open_menu(Dialog::GameMenu { host: item.host, game: GameTarget::Library { app: item.app, favourite: false } }, anchor, item.key.clone());
                                 }
                             }
                         });
@@ -471,7 +446,7 @@ impl Launcher {
                             }
                         }
                         ui.push_id(row_key, |ui| {
-                            draw_culled_rows(ui, lines.len(), cover_height(cover_w) + POSTER_CAPTION, &pinned, |ui, line_idx| {
+                            draw_culled_rows(ui, lines.len(), cover_height(cover_w) + GRID_ROW_GAP, &pinned, |ui, line_idx| {
                                 let line = lines[line_idx];
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = POSTER_GAP;
@@ -487,6 +462,7 @@ impl Launcher {
                                         }
                                     }
                                 });
+                                ui.add_space(GRID_ROW_GAP);
                             });
                         });
                     }
@@ -526,7 +502,7 @@ impl Launcher {
             ui.spacing_mut().item_spacing.x = space::S;
             ui.label(
                 RichText::new(name)
-                    .font(semibold(t::TYPE_SECTION_SIZE))
+                    .font(bold(t::TYPE_SECTION_SIZE))
                     .color(ON_SURFACE),
             );
             if let Some(count) = count {

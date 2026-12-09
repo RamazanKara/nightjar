@@ -154,55 +154,39 @@ fn home_scrolls_to_the_game_the_arrow_keys_focus() {
     assert!(play.top() >= chrome::PAGE_TOP, "back at the top: {play:?}, focus on {:?}", focused(&f));
 }
 
-/// Every shelf poster (`captioned == true`) names its game once below the cover regardless of
-/// whether cover art is loaded, keeping row caption baselines aligned across mixed rows.
+/// Clean edge-to-edge covers: no-art covers name their game inside the stylized gradient tile;
+/// artwork covers stay clean edge-to-edge at rest (no gray caption row underneath) and reveal a
+/// crisp title overlay inside a bottom scrim when focused or hovered.
 #[test]
 fn covers_name_the_game_inside_without_art_and_under_art_always() {
     let mut f = home_with_games(4);
     let count = |f: &Frames, title: &str| f.drawn.iter().filter(|t| *t == title).count();
-    let under = |f: &Frames, title: &str| f.placed.iter().rev().find(|(t, ..)| t == title).map(|p| p.1).expect(title);
-    // Game 00 is the hero: its name stands beside its cover, and its shelf leaves it out.
+    // Game 00 is the hero; no-art shelf covers draw their title once inside the gradient tile.
     assert_eq!((count(&f, "Game 01"), count(&f, "Game 02"), count(&f, "Game 03")), (1, 1, 1), "without art each title shows once: {:?}", f.drawn);
-    let no_art_y1 = under(&f, "Game 01").top();
-    let no_art_y2 = under(&f, "Game 02").top();
-    assert!((no_art_y1 - no_art_y2).abs() < 0.5, "no-art shelf captions share one baseline: {no_art_y1} vs {no_art_y2}");
 
-    // Mixed row: Game 01 has cover art, Game 02 stays no-art. Both must align on the exact same
-    // caption baseline below their covers and draw each title once.
+    // Mixed row: Game 01 gains cover art, Game 02 stays no-art. Unfocused artwork cover stays clean
+    // edge-to-edge (no plain caption slab below it); no-art cover still shows its stylized title.
     let texture = f.ctx.load_texture("art", egui::ColorImage::new([3, 4], vec![Color32::GRAY; 12]), egui::TextureOptions::LINEAR);
     let pc = &mut f.hosts.list[0];
     let game01_id = {
         let g = &mut Arc::make_mut(pc.native.library.as_mut().expect("a library")).games[1];
-        g.artwork = rubylight_native_api::library::Artwork { cover: Some(format!("/cover/{}", g.app_id)), version: "1".into() };
+        g.artwork = rubylight_native_api::library::Artwork { cover: Some(format!("/cover/{}", g.app_id)), hero: None, version: "1".into() };
         g.app_id as i32
     };
     Arc::make_mut(&mut pc.art).insert(game01_id, Art::Ready(texture.clone()));
     f.settle();
-    assert_eq!((count(&f, "Game 01"), count(&f, "Game 02")), (1, 1), "mixed row names each game once: {:?}", f.drawn);
-    let mixed_y1 = under(&f, "Game 01").top();
-    let mixed_y2 = under(&f, "Game 02").top();
-    assert!((mixed_y1 - mixed_y2).abs() < 0.5, "mixed with-art and no-art shelf captions share one baseline: {mixed_y1} vs {mixed_y2}");
+    assert_eq!((count(&f, "Game 01"), count(&f, "Game 02")), (0, 1), "unfocused artwork cover hides caption text; no-art keeps title: {:?}", f.drawn);
 
-    // All-art row: titles stay below covers and stay put on focus lift.
-    let app_ids: Vec<i32> = Arc::make_mut(f.hosts.list[0].native.library.as_mut().expect("a library"))
-        .games
-        .iter_mut()
-        .map(|g| {
-            g.artwork = rubylight_native_api::library::Artwork { cover: Some(format!("/cover/{}", g.app_id)), version: "1".into() };
-            g.app_id as i32
-        })
-        .collect();
-    for app_id in app_ids {
-        Arc::make_mut(&mut f.hosts.list[0].art).insert(app_id, Art::Ready(texture.clone()));
-    }
+    // Focus the artwork cover on All games: title reveals cleanly inside the focused bottom scrim.
+    f.l.go(Screen::AllGames);
     f.settle();
-    assert_eq!((count(&f, "Game 01"), count(&f, "Game 02")), (1, 1), "every cover is named under its art: {:?}", f.drawn);
-    let before = under(&f, "Game 01");
-    f.press(Key::ArrowDown);
+    let focused_id = f.ctx.memory(|m| m.focused()).expect("first cover focused");
+    let rect = f.ctx.read_response(focused_id).expect("cover rect").rect;
+    assert_eq!(rect.height(), super::cards::cover_height(rect.width()), "exact 2:3 cover slot");
+    assert_eq!(count(&f, "Game 01"), 0, "unfocused Game 01 stays clean");
     f.press(Key::ArrowRight);
     f.settle();
-    assert_eq!((count(&f, "Game 01"), count(&f, "Game 02")), (1, 1), "focus moving names nothing twice: {:?}", f.drawn);
-    assert_eq!(under(&f, "Game 01").top(), before.top(), "the title stays put when its cover is focused and lifts");
+    assert_eq!(count(&f, "Game 01"), 1, "focused Game 01 reveals crisp title scrim: {:?}", f.drawn);
 }
 
 /// D-5 regression: an online PC game with `artwork.cover == None` renders its Obsidian Ruby
@@ -249,14 +233,13 @@ fn cover_art_fills_its_box_cropped_never_squashed() {
     assert!(close(cover_uv(vec2(300.0, 400.0), poster), (0.0, 1.0), (0.0, 1.0)), "3:4 art shows whole");
     assert!(close(cover_uv(vec2(600.0, 400.0), poster), (0.25, 0.75), (0.0, 1.0)), "wide art loses its sides");
     assert!(close(cover_uv(vec2(300.0, 800.0), poster), (0.0, 1.0), (0.25, 0.75)), "tall art loses top and bottom");
-    // And Home draws it that way: the art's texture is sampled from its middle half only, on the hero's
-    // cover and the shelf's. The stage's art behind the hero covers its own wide box (`hero_stage::art`).
-    let mut f = home_with_games(1);
+    // And Home draws it that way on its shelf covers: wide art is cropped to its middle half.
+    let mut f = home_with_games(2);
     let texture = f.ctx.load_texture("wide", egui::ColorImage::new([6, 4], vec![Color32::GRAY; 24]), egui::TextureOptions::LINEAR);
     let pc = &mut f.hosts.list[0];
     let app_id = {
-        let g = &mut Arc::make_mut(pc.native.library.as_mut().expect("a library")).games[0];
-        g.artwork = rubylight_native_api::library::Artwork { cover: Some("/cover/0".into()), version: "1".into() };
+        let g = &mut Arc::make_mut(pc.native.library.as_mut().expect("a library")).games[1];
+        g.artwork = rubylight_native_api::library::Artwork { cover: Some("/cover/1".into()), hero: None, version: "1".into() };
         g.app_id as i32
     };
     Arc::make_mut(&mut pc.art).insert(app_id, Art::Ready(texture.clone()));

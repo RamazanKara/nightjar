@@ -14,7 +14,7 @@ pub(super) fn home_with_games(count: u32) -> Frames {
             store: None,
             installed: Some(true),
             running: false,
-            artwork: Artwork { cover: None, version: String::new() },
+            artwork: Artwork { cover: None, hero: None, version: String::new() },
             last_played: None,
             playtime_minutes: None,
             collections: Vec::new(),
@@ -308,7 +308,7 @@ pub(super) fn home_with_stores(games: &[(&str, &str, bool)]) -> Frames {
             store: (!key.is_empty()).then(|| Store { source: (*key).into(), id: n.to_string(), name: String::new() }),
             installed: Some(*installed),
             running: false,
-            artwork: Artwork { cover: None, version: String::new() },
+            artwork: Artwork { cover: None, hero: None, version: String::new() },
             last_played: None,
             playtime_minutes: None,
             collections: Vec::new(),
@@ -559,6 +559,7 @@ pub(super) fn game_facts(genres: &[&str], themes: &[&str], normally_hours: u64) 
         hastily: Some(normally_hours * 3600 * 3 / 4),
         normally: Some(normally_hours * 3600),
         completely: Some(normally_hours * 3600 * 2),
+        ..Default::default()
     }
 }
 

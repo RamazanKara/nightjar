@@ -47,10 +47,10 @@ pub fn pacing_for(
     (mode, vrr)
 }
 
-/// The pacing without VRR: V-Sync, or immediate when the settings turn V-Sync off and the frame
-/// pacing is the lowest latency (every other frame pacing waits for the refresh).
+/// The pacing without VRR: follows the user's explicit V-Sync switch (V-Sync on, or immediate
+/// when V-Sync is turned off).
 pub fn without_vrr(settings: &crate::config::Settings) -> PacingMode {
-    if settings.vsync || settings.frame_pacing.forces_vsync() {
+    if settings.vsync {
         PacingMode::Vsync
     } else {
         PacingMode::Immediate
@@ -197,12 +197,16 @@ impl DrawTime {
 
     /// The 90th percentile of the last `DRAW_TIMES` draws, None before the first.
     pub fn p90_us(&self) -> Option<u64> {
-        if self.times.is_empty() {
+        let len = self.times.len().min(DRAW_TIMES);
+        if len == 0 {
             return None;
         }
-        let mut sorted: Vec<u64> = self.times.iter().copied().collect();
-        sorted.sort_unstable();
-        Some(sorted[(sorted.len() * 9).div_ceil(10) - 1])
+        let mut sorted = [0u64; DRAW_TIMES];
+        for (dst, &src) in sorted[..len].iter_mut().zip(self.times.iter()) {
+            *dst = src;
+        }
+        sorted[..len].sort_unstable();
+        Some(sorted[(len * 9).div_ceil(10) - 1])
     }
 
     pub fn reset(&mut self) {
@@ -461,6 +465,11 @@ pub struct Pacer {
     frame_us: u64,
     /// The FPS limit's last present slot.
     last_slot_us: Option<u64>,
+    /// Last time Balanced took a newest frame for presentation (paces faster displays when
+    /// fractional V-Sync hold is not already spacing turns).
+    last_balanced_take_us: Option<u64>,
+    /// Refreshes each V-Sync picture is held on the display (fractional V-Sync, 1 when off).
+    held_refreshes: u32,
     /// Frames waiting in the decode queue as the next picture is accepted.
     decode_queue: usize,
 }
@@ -491,6 +500,8 @@ impl Pacer {
             clock_on_grid: false,
             frame_us: frame_us(60),
             last_slot_us: None,
+            last_balanced_take_us: None,
+            held_refreshes: 1,
             decode_queue: 0,
         }
     }
@@ -587,17 +598,47 @@ impl Pacer {
         self.clock.set_min_interval_us(min_interval_us);
     }
 
+    /// Updates how many display refreshes fractional V-Sync holds each picture for (1 when off).
+    pub fn set_held_refreshes(&mut self, refreshes: u32) {
+        let clamped = refreshes.max(1);
+        if clamped > 1 {
+            self.last_balanced_take_us = None;
+        }
+        self.held_refreshes = clamped;
+    }
+
     /// Maximum age of a queued in-order picture before a newer due one replaces it (`take_due`).
-    /// When the display refresh period is near or slower than one stream frame (e.g. 89.89 Hz
-    /// Steam Deck OLED streaming 90 fps, or 59.94 Hz streaming 60 fps), allow one full refresh
-    /// plus 2 ms of scheduling jitter so steady V-Sync pacing never falsely drops frames (#175).
+    /// When the display turn period (one refresh, or `held_refreshes` refreshes under fractional
+    /// V-Sync) is near or slower than one stream frame (e.g. 89.89 Hz @ 90 fps, 59.94 Hz @ 60 fps,
+    /// or 119.88 Hz / 120 Hz @ 60 fps holding 2 refreshes), allow one full turn plus 2 ms of
+    /// scheduling jitter so steady V-Sync pacing never falsely drops frames (#175).
     pub(super) fn stale_frame_us(&self) -> u64 {
         let refresh_us = self.min_interval_us.max(0) as u64;
-        if refresh_us > 0 && refresh_us.saturating_mul(100) >= self.frame_us.saturating_mul(98) {
-            refresh_us.max(self.frame_us).saturating_add(2_000)
+        let turn_us = refresh_us.saturating_mul(u64::from(self.held_refreshes.max(1)));
+        if turn_us > 0 && turn_us.saturating_mul(100) >= self.frame_us.saturating_mul(98) {
+            turn_us.max(self.frame_us).saturating_add(2_000)
         } else {
             self.frame_us
         }
+    }
+
+    /// Next cadence gate for Balanced pacing when the display refreshes faster than the stream and
+    /// fractional V-Sync (`held_refreshes > 1`) is not already spacing turns (e.g. 60 fps on 90/144
+    /// Hz, or when display flip timestamps are unavailable): holds early frames up to one stream
+    /// turn minus half a refresh while letting newer frames replace waiting ones.
+    fn balanced_due_at(&self) -> Option<u64> {
+        if !self.paced(FramePacing::Balanced)
+            || self.keeps_every_picture()
+            || self.held_refreshes > 1
+        {
+            return None;
+        }
+        let refresh_us = self.min_interval_us.max(0) as u64;
+        if refresh_us == 0 || self.frame_us.saturating_mul(100) <= refresh_us.saturating_mul(102) {
+            return None;
+        }
+        let step_us = self.frame_us.saturating_sub(refresh_us / 2);
+        self.last_balanced_take_us.map(|last| last.saturating_add(step_us))
     }
 
     /// One frame of the stream.
@@ -688,9 +729,13 @@ impl Pacer {
 
     /// When the next picture is due, if one is waiting.
     pub fn next_due(&self) -> Option<u64> {
-        super::super::pipeline::lock(&self.pending)
+        let front = super::super::pipeline::lock(&self.pending)
             .front()
-            .map(|p| p.present_us)
+            .map(|p| p.present_us)?;
+        Some(match self.balanced_due_at() {
+            Some(gate) => front.max(gate),
+            None => front,
+        })
     }
 
     /// The newest picture due at `now_us`; older due ones are dropped (counted in the
@@ -701,6 +746,9 @@ impl Pacer {
         let mut chosen = None;
         let mut dropped = 0;
         let keeps_every_picture = self.keeps_every_picture();
+        if !keeps_every_picture && self.balanced_due_at().is_some_and(|gate| now_us < gate) {
+            return (None, 0);
+        }
         let mut pending = super::super::pipeline::lock(&self.pending);
         if keeps_every_picture {
             let stale_us = self.stale_frame_us();
@@ -722,6 +770,10 @@ impl Pacer {
                 dropped += 1;
             }
             chosen = pending.pop_front();
+        }
+        drop(pending);
+        if chosen.is_some() && self.paced(FramePacing::Balanced) {
+            self.last_balanced_take_us = Some(now_us);
         }
         (chosen, dropped)
     }

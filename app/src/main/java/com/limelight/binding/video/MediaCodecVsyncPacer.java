@@ -197,7 +197,8 @@ final class MediaCodecVsyncPacer {
 
     boolean hasOutputDrainTimeRemaining(long elapsedNs, int fpsMilliHz) {
         if (elapsedNs < 0) return false;
-        return elapsedNs < cachedFrameIntervalNs(fpsMilliHz);
+        long budgetNs = Math.max(cachedFrameIntervalNs(fpsMilliHz), FramePacingPolicy.MIN_OUTPUT_DRAIN_BUDGET_NS);
+        return elapsedNs < budgetNs;
     }
 
     private boolean cachedSchedulesFrames() {
@@ -474,7 +475,7 @@ final class MediaCodecVsyncPacer {
                         long displayAtNs = planRefreshSlot(releaseNs, vsyncRefreshSlot, false);
                         long handoffAtNs = vsyncRefreshSlot.vsyncNs != 0 ?
                                 releaseNs + vsyncRefreshSlot.holdNs : displayAtNs;
-                        r.framePresenter.countRenderRelease(nextOutputBuffer, releaseNs, handoffAtNs);
+                        r.framePresenter.countRenderRelease(nextOutputBuffer, releaseNs, handoffAtNs, displayAtNs);
                         r.framePresenter.releaseOutputFrame(nextOutputBuffer, displayAtNs);
                         r.noteFrameRendered();
                     }

@@ -409,10 +409,23 @@ mod windows_impl {
     pub fn colors(space: SDL_Colorspace, transfer: Transfer, hdr_output: bool) -> (DXGI_COLOR_SPACE_TYPE, DXGI_COLOR_SPACE_TYPE) {
         let input = match space {
             _ if transfer == Transfer::Pq => DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020,
-            SDL_COLORSPACE_BT2020_FULL | SDL_COLORSPACE_BT709_FULL | SDL_COLORSPACE_BT601_FULL if transfer == Transfer::Hlg => DXGI_COLOR_SPACE_YCBCR_FULL_GHLG_TOPLEFT_P2020,
+            SDL_COLORSPACE_BT2020_FULL
+            | crate::stream::present::SDL_COLORSPACE_BT2020_SDR_FULL
+            | SDL_COLORSPACE_BT709_FULL
+            | SDL_COLORSPACE_BT601_FULL
+                if transfer == Transfer::Hlg =>
+            {
+                DXGI_COLOR_SPACE_YCBCR_FULL_GHLG_TOPLEFT_P2020
+            }
             _ if transfer == Transfer::Hlg => DXGI_COLOR_SPACE_YCBCR_STUDIO_GHLG_TOPLEFT_P2020,
-            SDL_COLORSPACE_BT2020_LIMITED => DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P2020,
-            SDL_COLORSPACE_BT2020_FULL => DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P2020,
+            SDL_COLORSPACE_BT2020_LIMITED
+            | crate::stream::present::SDL_COLORSPACE_BT2020_SDR_LIMITED => {
+                DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P2020
+            }
+            SDL_COLORSPACE_BT2020_FULL
+            | crate::stream::present::SDL_COLORSPACE_BT2020_SDR_FULL => {
+                DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P2020
+            }
             SDL_COLORSPACE_BT601_LIMITED => DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601,
             SDL_COLORSPACE_BT601_FULL => DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P601,
             SDL_COLORSPACE_BT709_FULL => DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709,

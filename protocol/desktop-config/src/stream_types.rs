@@ -48,10 +48,10 @@ impl PacingMode {
     }
 }
 
-/// The pacing without VRR: V-Sync, or immediate when the settings turn V-Sync off and the frame
-/// pacing is the lowest latency (every other frame pacing waits for the refresh).
+/// The pacing without VRR: follows the user's explicit V-Sync switch (V-Sync on, or immediate
+/// when V-Sync is turned off).
 pub fn without_vrr(settings: &Settings) -> PacingMode {
-    if settings.vsync || settings.frame_pacing.forces_vsync() {
+    if settings.vsync {
         PacingMode::Vsync
     } else {
         PacingMode::Immediate

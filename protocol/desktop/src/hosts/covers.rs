@@ -23,6 +23,11 @@ const COVER_SHRINK_BELOW: f32 = 0.9;
 /// without reloading, and a library of thousands no longer keeps every cover it ever showed.
 const COVER_BUDGET: usize = 256 << 20;
 
+/// Maximum number of wide hero key-art textures kept live in GPU VRAM across all hosts.
+/// At 1920x1080 RGBA8 (~8 MB each), 8 textures caps hero VRAM well under 64 MB while keeping
+/// rapid back-and-forth game detail browsing instant; evicted entries reload from disk cache.
+pub(super) const HERO_ART_CAP: usize = 8;
+
 #[cfg(test)]
 pub use nightjar_desktop_ui::hosts_model::cover_used;
 pub use nightjar_desktop_ui::hosts_model::covers_noted;
@@ -126,6 +131,121 @@ impl Hosts {
         });
     }
 
+    /// Fetches wide hero key art once per app when the library advertises `artwork.hero` or
+    /// SteamGridDB art is configured. Prefers local host hero cache/endpoint first, falling back
+    /// to SteamGridDB hero art (cached or fetched) when the host has none.
+    pub fn request_hero_art(&mut self, id: u64, app: i32, version: &str, store: &Store) {
+        let Some(identity) = self.identity.clone() else {
+            return;
+        };
+        let (has_host_hero, library_known, sgd_hero) = match self.get(id) {
+            Some(host) => {
+                let library = host.library();
+                let game = library.and_then(|l| l.games.iter().find(|g| g.app_id as i32 == app));
+                let has_host_hero = game.is_some_and(|g| g.artwork.hero.is_some());
+                let sgd = self.game_info.clone().filter(|i| i.keys().art()).and_then(|info| {
+                    let game = game?;
+                    let store_ref = game.store.as_ref().map(|s| (s.source.as_str(), s.id.as_str()));
+                    let lookup = crate::game_info::game_of(&game.title, game.game_id.as_deref(), store_ref);
+                    Some((info, lookup))
+                });
+                (has_host_hero, library.is_some(), sgd)
+            }
+            None => return,
+        };
+        if library_known && !has_host_hero && sgd_hero.is_none() {
+            return;
+        }
+        let Some(host) = self.get_mut(id) else {
+            return;
+        };
+        let Some(version) = host.begin_hero_art(app, version) else {
+            return;
+        };
+        let away = host.reach != Reach::Online;
+        let record = host.connect_record();
+        let hero_ver = if version.is_empty() {
+            "hero".to_owned()
+        } else {
+            format!("hero-{version}")
+        };
+        let cache = store.art_path(&record.unique_id, app, &hero_ver);
+        self.load_art(move || {
+            if let Ok(bytes) = std::fs::read(&cache) {
+                if let Some(img) = decode_image(&bytes) {
+                    return Some(Event::HeroArt {
+                        id,
+                        app,
+                        version,
+                        image: Some(hero_sized(img)),
+                    });
+                }
+                let _ = std::fs::remove_file(&cache);
+            }
+            if let Some((info, lookup)) = sgd_hero.as_ref()
+                && let Some(bytes) = info.kept_hero(lookup)
+                && let Some(img) = decode_image(&bytes)
+            {
+                return Some(Event::HeroArt {
+                    id,
+                    app,
+                    version,
+                    image: Some(hero_sized(img)),
+                });
+            }
+            if has_host_hero {
+                if away {
+                    return Some(Event::HeroArtAway { id, app, version });
+                }
+                match client_for(&identity, &record, &record.address)
+                    .and_then(|c| c.hero_art(app).map_err(|e| e.to_string()))
+                {
+                    Ok(bytes) => {
+                        let Some(img) = decode_image(&bytes) else {
+                            return Some(Event::HeroArtFailed { id, app, version });
+                        };
+                        if let Some(dir) = cache.parent() {
+                            let _ = std::fs::create_dir_all(dir);
+                        }
+                        let part = cache.with_extension("part");
+                        if std::fs::write(&part, &bytes).is_ok()
+                            && std::fs::rename(&part, &cache).is_err()
+                        {
+                            let _ = std::fs::remove_file(&part);
+                        }
+                        return Some(Event::HeroArt {
+                            id,
+                            app,
+                            version,
+                            image: Some(hero_sized(img)),
+                        });
+                    }
+                    Err(e) if e.starts_with("not found") => {}
+                    Err(e) => {
+                        eprintln!("nightjar: hero art for app {app}: {e}");
+                        return Some(Event::HeroArtFailed { id, app, version });
+                    }
+                }
+            }
+            if let Some((info, lookup)) = sgd_hero
+                && let Some(img) = info.hero(&lookup)
+            {
+                return Some(Event::HeroArt {
+                    id,
+                    app,
+                    version,
+                    image: Some(hero_sized(color_image(img))),
+                });
+            }
+            Some(Event::HeroArt {
+                id,
+                app,
+                version,
+                image: None,
+            })
+        });
+    }
+
     /// What the frame just drawn means for the covers. Call it after each launcher frame.
     ///
     /// The window's pixels per point are what covers are sized for from here on, and when they
@@ -152,6 +272,11 @@ impl Hosts {
                     live.insert(handle.id());
                 }
                 for art in host.art.values() {
+                    if let Art::Ready(texture) = art {
+                        live.insert(texture.id());
+                    }
+                }
+                for art in host.hero_art.values() {
                     if let Art::Ready(texture) = art {
                         live.insert(texture.id());
                     }
@@ -214,6 +339,7 @@ impl Hosts {
             return;
         }
         let mut covers = Vec::new();
+        let mut heroes = Vec::new();
         let mut held = 0;
         for (at, host) in self.list.iter().enumerate() {
             for (&app, art) in host.art.iter() {
@@ -222,23 +348,44 @@ impl Hosts {
                     covers.push((self.art_used.get(&texture.id()).copied().unwrap_or(0), at, app, texture.id(), texture.byte_size()));
                 }
             }
+            for (&app, art) in host.hero_art.iter() {
+                if let Art::Ready(texture) = art {
+                    heroes.push((self.art_used.get(&texture.id()).copied().unwrap_or(0), at, app, texture.id()));
+                }
+            }
         }
         // The textures that are gone (dropped here, replaced, their PC removed) need no stamp.
-        let live: std::collections::HashSet<egui::TextureId> = covers.iter().map(|cover| cover.3).collect();
+        let live: std::collections::HashSet<egui::TextureId> = covers
+            .iter()
+            .map(|cover| cover.3)
+            .chain(heroes.iter().map(|hero| hero.3))
+            .collect();
         self.art_used.retain(|texture, _| live.contains(texture));
-        if held <= budget {
-            return;
-        }
-        covers.sort_unstable_by_key(|&(used, at, app, ..)| (used, at, app));
-        for (used, at, app, texture, bytes) in covers {
-            if held <= budget || used >= self.art_frame {
-                break;
+        if held > budget {
+            covers.sort_unstable_by_key(|&(used, at, app, ..)| (used, at, app));
+            for (used, at, app, texture, bytes) in covers {
+                if held <= budget || used >= self.art_frame {
+                    break;
+                }
+                let host = &mut self.list[at];
+                Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
+                Arc::make_mut(&mut host.art_sized).remove(&app);
+                self.art_used.remove(&texture);
+                held -= bytes;
             }
-            let host = &mut self.list[at];
-            Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
-            Arc::make_mut(&mut host.art_sized).remove(&app);
-            self.art_used.remove(&texture);
-            held -= bytes;
+        }
+        if heroes.len() > HERO_ART_CAP {
+            let mut live_heroes = heroes.len();
+            heroes.sort_unstable_by_key(|&(used, at, app, _)| (used, at, app));
+            for (used, at, app, texture) in heroes {
+                if live_heroes <= HERO_ART_CAP || used >= self.art_frame {
+                    break;
+                }
+                let host = &mut self.list[at];
+                Arc::make_mut(&mut host.hero_art).insert(app, Art::Dropped);
+                self.art_used.remove(&texture);
+                live_heroes -= 1;
+            }
         }
     }
 }
@@ -369,4 +516,22 @@ pub(super) fn cover_sized(image: egui::ColorImage, scale: f32) -> (egui::ColorIm
 
 pub(super) fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
     image::load_from_memory(bytes).ok().map(color_image)
+}
+
+/// Caps a wide hero banner to 1920 px wide so 4K banners stay sharp without wasting VRAM.
+fn hero_sized(image: egui::ColorImage) -> egui::ColorImage {
+    const MAX_W: usize = 1920;
+    let [w, h] = image.size;
+    if w <= MAX_W || w == 0 || h == 0 {
+        return image;
+    }
+    let scale = MAX_W as f32 / w as f32;
+    let nw = MAX_W;
+    let nh = ((h as f32 * scale).round() as usize).max(1);
+    let bytes: Vec<u8> = image.pixels.iter().flat_map(|p| p.to_array()).collect();
+    let Some(full) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) else {
+        return image;
+    };
+    let small = image::imageops::resize(&full, nw as u32, nh as u32, image::imageops::FilterType::Lanczos3);
+    egui::ColorImage::from_rgba_premultiplied([nw, nh], small.as_raw())
 }

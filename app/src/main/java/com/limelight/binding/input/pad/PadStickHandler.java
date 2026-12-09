@@ -96,7 +96,14 @@ final class PadStickHandler {
         if (wasd != null) {
             WasdKeys.Feedback entered = wasd.update(stick.x, stick.y);
             if (view.hapticsEnabled() && entered != WasdKeys.Feedback.NONE) {
-                Haptics.perform(view, entered == WasdKeys.Feedback.DIAGONAL ? Haptics.Kind.DIAGONAL : Haptics.Kind.DIRECTION);
+                Haptics.Kind fallback = entered == WasdKeys.Feedback.DIAGONAL
+                        ? Haptics.Kind.DIAGONAL : Haptics.Kind.DIRECTION;
+                PadHapticStyle style = view.hapticStyle();
+                if (style == null || style.isDefault()) {
+                    Haptics.perform(view, fallback);
+                } else {
+                    Haptics.performStyle(view, style, fallback);
+                }
             }
             state.flags = wasd.directions();
             view.applyAlpha();

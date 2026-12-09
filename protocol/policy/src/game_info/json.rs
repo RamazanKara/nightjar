@@ -116,12 +116,35 @@ fn answer(call: Call) -> Value {
             let shown: Vec<usize> = facts.iter().enumerate().filter(|(_, f)| library::shows(**f, genre.as_deref(), length)).map(|(at, _)| at).collect();
             json!({"genres": library::genres(&facts), "lengths": library::lengths(&facts), "shown": shown})
         }
-        Call::Facts { facts } => json!({
-            "length": Length::of(&facts),
-            "hastily": library::hours(facts.hastily),
-            "normally": library::hours(facts.normally),
-            "completely": library::hours(facts.completely),
-        }),
+        Call::Facts { facts } => {
+            let mut obj = serde_json::Map::new();
+            obj.insert("length".into(), json!(Length::of(&facts)));
+            obj.insert("hastily".into(), json!(library::hours(facts.hastily)));
+            obj.insert("normally".into(), json!(library::hours(facts.normally)));
+            obj.insert("completely".into(), json!(library::hours(facts.completely)));
+            if let Some(summary) = facts.summary {
+                obj.insert("summary".into(), json!(summary));
+            }
+            if let Some(rating) = facts.rating {
+                obj.insert("rating".into(), json!(rating));
+            }
+            if let Some(rating_count) = facts.rating_count {
+                obj.insert("rating_count".into(), json!(rating_count));
+            }
+            if let Some(aggregated_rating) = facts.aggregated_rating {
+                obj.insert("aggregated_rating".into(), json!(aggregated_rating));
+            }
+            if let Some(aggregated_rating_count) = facts.aggregated_rating_count {
+                obj.insert("aggregated_rating_count".into(), json!(aggregated_rating_count));
+            }
+            if let Some(release_year) = facts.release_year {
+                obj.insert("release_year".into(), json!(release_year));
+            }
+            if let Some(publisher) = facts.publisher {
+                obj.insert("publisher".into(), json!(publisher));
+            }
+            Value::Object(obj)
+        }
         Call::Files { key, url } => json!({"record": record_file(&key), "image": url.as_deref().map(image_file)}),
         Call::Redact { text, secrets } => {
             let secrets: Vec<&str> = secrets.iter().map(String::as_str).collect();

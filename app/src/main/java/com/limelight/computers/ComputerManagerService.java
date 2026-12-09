@@ -60,6 +60,8 @@ import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -86,6 +88,8 @@ public class ComputerManagerService extends Service {
     private ExecutorService networkChanges;
     private ExecutorService vpnStunCalls;
     private volatile boolean vpnActive;
+    // Guarded by hostManagerLock.
+    private final Set<Network> activeVpnNetworks = new HashSet<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener internetPlaySetting =
             (preferences, key) -> {
                 if (PreferenceConfiguration.INTERNET_PLAY_PREF_STRING.equals(key)) {
@@ -508,7 +512,29 @@ public class ComputerManagerService extends Service {
 
         ConnectivityManager connMgr = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         if (connMgr != null) {
-            vpnActive = hasActiveVpn(connMgr, null);
+            synchronized (hostManagerLock) {
+                seedActiveVpnNetworksLocked(connMgr);
+            }
+            vpnCallback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    onVpnNetworkAvailable(network);
+                }
+                @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    onVpnCapabilitiesChanged(connMgr, network, caps);
+                }
+                @Override public void onLost(Network network) {
+                    onVpnNetworkLost(connMgr, network);
+                }
+            };
+            try {
+                NetworkRequest vpnRequest = new NetworkRequest.Builder()
+                        .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                        .build();
+                connMgr.registerNetworkCallback(vpnRequest, vpnCallback);
+            } catch (RuntimeException ignored) {
+                vpnCallback = null;
+            }
         }
 
         hostManagerInitStarted = true;
@@ -521,42 +547,22 @@ public class ComputerManagerService extends Service {
         if (connMgr != null) {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
-                    refreshVpnState(connMgr, null);
+                    onDefaultNetworkChanged(connMgr, network, null, true);
                     long handle = hostManagerHandle;
                     long atMs = handle == 0 ? 0L : NightjarHostsJni.hostManagerNowMs(handle);
                     applyNetworkChange(true, atMs);
                 }
                 @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    refreshVpnState(connMgr, null);
+                    onDefaultNetworkChanged(connMgr, network, caps, true);
                 }
                 @Override public void onLost(Network network) {
-                    refreshVpnState(connMgr, network);
+                    onDefaultNetworkChanged(connMgr, network, null, false);
                     long handle = hostManagerHandle;
                     long atMs = handle == 0 ? 0L : NightjarHostsJni.hostManagerNowMs(handle);
                     applyNetworkChange(false, atMs);
                 }
             };
             connMgr.registerDefaultNetworkCallback(networkCallback);
-            vpnCallback = new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network network) {
-                    setVpnState(true);
-                }
-                @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    refreshVpnState(connMgr, null);
-                }
-                @Override public void onLost(Network network) {
-                    refreshVpnState(connMgr, network);
-                }
-            };
-            try {
-                NetworkRequest vpnRequest = new NetworkRequest.Builder()
-                        .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-                        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                        .build();
-                connMgr.registerNetworkCallback(vpnRequest, vpnCallback);
-            } catch (RuntimeException ignored) {
-                vpnCallback = null;
-            }
         }
     }
 
@@ -620,36 +626,126 @@ public class ComputerManagerService extends Service {
         }
     }
 
+    private static boolean isVpnNetwork(ConnectivityManager connMgr, Network net) {
+        if (connMgr == null || net == null) return false;
+        NetworkCapabilities caps = connMgr.getNetworkCapabilities(net);
+        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+    }
+
+    private void seedActiveVpnNetworksLocked(ConnectivityManager connMgr) {
+        activeVpnNetworks.clear();
+        if (connMgr != null) {
+            Network active = connMgr.getActiveNetwork();
+            if (isVpnNetwork(connMgr, active)) {
+                activeVpnNetworks.add(active);
+            }
+            Network[] all = connMgr.getAllNetworks();
+            if (all != null) {
+                for (Network net : all) {
+                    if (isVpnNetwork(connMgr, net)) {
+                        activeVpnNetworks.add(net);
+                    }
+                }
+            }
+        }
+        vpnActive = !activeVpnNetworks.isEmpty();
+    }
+
     @VisibleForTesting
     static boolean hasActiveVpn(ConnectivityManager connMgr, Network excluding) {
         if (connMgr == null) return false;
         Network active = connMgr.getActiveNetwork();
-        if (active != null && !active.equals(excluding)) {
-            NetworkCapabilities caps = connMgr.getNetworkCapabilities(active);
-            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                return true;
-            }
+        if (active != null && !active.equals(excluding) && isVpnNetwork(connMgr, active)) {
+            return true;
         }
-        for (Network net : connMgr.getAllNetworks()) {
-            if (net == null || net.equals(excluding)) continue;
-            NetworkCapabilities caps = connMgr.getNetworkCapabilities(net);
-            if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                return true;
+        Network[] all = connMgr.getAllNetworks();
+        if (all != null) {
+            for (Network net : all) {
+                if (net == null || net.equals(excluding)) continue;
+                if (isVpnNetwork(connMgr, net)) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    private void refreshVpnState(ConnectivityManager connMgr, Network excluding) {
-        setVpnState(hasActiveVpn(connMgr, excluding));
+    @VisibleForTesting
+    void seedActiveVpnNetworks(ConnectivityManager connMgr) {
+        synchronized (hostManagerLock) {
+            seedActiveVpnNetworksLocked(connMgr);
+        }
     }
 
-    private void setVpnState(boolean isVpn) {
+    @VisibleForTesting
+    boolean isVpnActive() {
+        return vpnActive;
+    }
+
+    @VisibleForTesting
+    void onVpnNetworkAvailable(Network network) {
         synchronized (hostManagerLock) {
-            vpnActive = isVpn;
-            if (hostManagerHandle != 0) {
-                NightjarHostsJni.hostManagerSetVpnActive(hostManagerHandle, isVpn);
+            if (network != null) {
+                activeVpnNetworks.add(network);
             }
+            applyVpnStateLocked(true);
+        }
+    }
+
+    private void onVpnCapabilitiesChanged(ConnectivityManager connMgr, Network network, NetworkCapabilities caps) {
+        synchronized (hostManagerLock) {
+            if (network != null && caps != null) {
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    activeVpnNetworks.add(network);
+                } else {
+                    activeVpnNetworks.remove(network);
+                }
+                applyVpnStateLocked(!activeVpnNetworks.isEmpty());
+            } else {
+                seedActiveVpnNetworksLocked(connMgr);
+                applyVpnStateLocked(vpnActive);
+            }
+        }
+    }
+
+    @VisibleForTesting
+    void onVpnNetworkLost(ConnectivityManager connMgr, Network network) {
+        synchronized (hostManagerLock) {
+            if (network != null) {
+                activeVpnNetworks.remove(network);
+            }
+            applyVpnStateLocked(!activeVpnNetworks.isEmpty() || hasActiveVpn(connMgr, network));
+        }
+    }
+
+    private void onDefaultNetworkChanged(ConnectivityManager connMgr, Network network,
+                                         NetworkCapabilities caps, boolean available) {
+        synchronized (hostManagerLock) {
+            if (vpnCallback == null) {
+                applyVpnStateLocked(hasActiveVpn(connMgr, available ? null : network));
+                return;
+            }
+            if (network != null) {
+                if (!available) {
+                    activeVpnNetworks.remove(network);
+                } else if (caps != null) {
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                        activeVpnNetworks.add(network);
+                    } else {
+                        activeVpnNetworks.remove(network);
+                    }
+                } else if (isVpnNetwork(connMgr, network)) {
+                    activeVpnNetworks.add(network);
+                }
+            }
+            applyVpnStateLocked(!activeVpnNetworks.isEmpty() || hasActiveVpn(connMgr, available ? null : network));
+        }
+    }
+
+    private void applyVpnStateLocked(boolean isVpn) {
+        vpnActive = isVpn;
+        if (hostManagerHandle != 0) {
+            NightjarHostsJni.hostManagerSetVpnActive(hostManagerHandle, isVpn);
         }
     }
 
@@ -765,6 +861,7 @@ public class ComputerManagerService extends Service {
         synchronized (hostManagerLock) {
             handle = hostManagerHandle;
             hostManagerHandle = 0;
+            activeVpnNetworks.clear();
             hostManagerLock.notifyAll();
         }
         if (handle != 0) NightjarHostsJni.hostManagerDestroy(handle);

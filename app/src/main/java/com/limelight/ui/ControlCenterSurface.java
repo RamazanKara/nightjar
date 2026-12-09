@@ -260,6 +260,7 @@ final class ControlCenterSurface {
         private final int blurredFill, bakedFill, solidFill, rimTop, rimBottom, solidRim;
         private final float rimWidth, solidRimWidth;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint topSheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final RectF rect = new RectF();
@@ -323,6 +324,8 @@ final class ControlCenterSurface {
             boolean solid = ControlCenterModel.SOLID.equals(kind);
             rim.setStrokeWidth(rimWidth());
             rim.setShader(solid ? null : new LinearGradient(0, bounds.top, 0, bounds.bottom, rimTop, rimBottom, Shader.TileMode.CLAMP));
+            topSheen.setShader(solid ? null : new LinearGradient(0, bounds.top, 0, bounds.top + Math.max(1f, bounds.height() * 0.14f),
+                    new int[] {0x12FFFFFF, 0x00FFFFFF}, new float[] {0f, 1f}, Shader.TileMode.CLAMP));
             if (solid) rim.setColor(solidRim);
         }
 
@@ -333,6 +336,9 @@ final class ControlCenterSurface {
             path.addRoundRect(rect, radii, Path.Direction.CW);
             fill.setColor(fillColor());
             canvas.drawPath(path, fill);
+            if (!ControlCenterModel.SOLID.equals(kind) && topSheen.getShader() != null) {
+                canvas.drawPath(path, topSheen);
+            }
             float inset = rimWidth() / 2f;
             rect.inset(inset, inset);
             float[] inner = new float[8];

@@ -70,11 +70,14 @@ public final class GameSirHidRumbleSink implements UsbRumbleSink {
         this.worker.start();
     }
 
+    /** Returns true if {@code vendorId}:{@code productId} is a supported GameSir HID rumble controller. */
+    public static boolean matchesIds(int vendorId, int productId) {
+        return vendorId == VENDOR_ID && productId == PRODUCT_ID;
+    }
+
     /** Returns true if {@code device} is a GameSir G8+ MFi in Android mode ({@code 3537:0112}). */
     public static boolean matches(UsbDevice device) {
-        return device != null
-                && device.getVendorId() == VENDOR_ID
-                && device.getProductId() == PRODUCT_ID;
+        return device != null && matchesIds(device.getVendorId(), device.getProductId());
     }
 
     /**
@@ -201,6 +204,7 @@ public final class GameSirHidRumbleSink implements UsbRumbleSink {
         byte[] descBuf = new byte[DESCRIPTOR_BUFFER_BYTES];
         List<UsbInterface> pass2Candidates = null;
         StringBuilder probeDiagnostics = null;
+        boolean multiInterface = device.getInterfaceCount() > 1;
 
         // Pass 1: Non-destructive probe via unclaimed GET_DESCRIPTOR, preserving existing behavior
         // when the kernel allows unclaimed reads (including vendor interfaces without Interrupt OUT).
@@ -226,10 +230,11 @@ public final class GameSirHidRumbleSink implements UsbRumbleSink {
             }
             probeDiagnostics = appendDiagnostic(probeDiagnostics,
                     "iface " + iface.getId() + " unclaimed GET_DESCRIPTOR=" + len);
-            // Only HID interfaces carrying an Interrupt OUT endpoint may be claimed in Pass 2.
-            // Never claim an IN-only HID interface (such as interface 0, the gamepad input
-            // interface), because Android's releaseInterface() does not reattach kernel usbhid.
-            if (findInterruptOutEndpoint(iface) != null) {
+            // Only non-primary HID interfaces carrying an Interrupt OUT endpoint may be claimed in
+            // Pass 2. Never claim interface 0 on multi-interface devices (even if it carries an
+            // Interrupt OUT endpoint) or any IN-only HID interface, because Android's
+            // releaseInterface() does not reattach kernel usbhid to the gamepad input interface.
+            if (findInterruptOutEndpoint(iface) != null && !(multiInterface && iface.getId() == 0)) {
                 if (pass2Candidates == null) {
                     pass2Candidates = new ArrayList<>();
                 }
@@ -242,6 +247,9 @@ public final class GameSirHidRumbleSink implements UsbRumbleSink {
         // whose Pass 1 read failed, verify the 0xFF7A descriptor, and release any non-match.
         if (pass2Candidates != null) {
             for (UsbInterface iface : pass2Candidates) {
+                if (multiInterface && iface.getId() == 0) {
+                    continue;
+                }
                 boolean claimed;
                 try {
                     claimed = conn.claimInterface(iface, true);

@@ -129,6 +129,7 @@ pub fn fill(hosts: &mut Hosts, launcher: &mut Launcher, ctx: &egui::Context) {
             running: n == RUNNING,
             artwork: Artwork {
                 cover: Some(format!("/cover/{n}")),
+                hero: Some(format!("/hero/{n}")),
                 version: "1".into(),
             },
             last_played: None,
@@ -184,8 +185,20 @@ pub fn fill(hosts: &mut Hosts, launcher: &mut Launcher, ctx: &egui::Context) {
         revision: "demo".into(),
         games,
     }));
+    let playtimes: std::collections::BTreeMap<String, u64> = [
+        ("install-1", 1450_u64),
+        ("install-2", 2520_u64),
+        ("install-3", 510_u64),
+        ("install-4", 185_u64),
+        ("install-8", 740_u64),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect();
+    pc.native.playtime_minutes = Arc::new(playtimes);
     pc.apps = Apps::Loaded(Arc::new(apps));
     covers(hosts, ctx);
+    fill_demo_facts(hosts);
     let idle = &mut hosts.list[1];
     idle.reach = Reach::Online;
     idle.info = Some(answer(true, 0));
@@ -231,9 +244,187 @@ pub fn covers(hosts: &mut Hosts, ctx: &egui::Context) {
             image.clone(),
             egui::TextureOptions::LINEAR,
         );
+        let hero_img = hero_art::flagship_hero(n)
+            .cloned()
+            .unwrap_or_else(|| synthesize_hero_banner(&image));
+        let hero_tex = ctx.load_texture(
+            format!("demo-hero-{n}"),
+            hero_img,
+            egui::TextureOptions::LINEAR,
+        );
         crate::ambient::register_cover(ctx, Some(art_tex.id()), Some(ambient_tex.id()), &image);
         Arc::make_mut(&mut pc.ambient).insert(app, ambient_tex);
         Arc::make_mut(&mut pc.art).insert(app, Art::Ready(art_tex));
+        Arc::make_mut(&mut pc.hero_art).insert(app, Art::Ready(hero_tex));
+    }
+}
+
+/// Builds a crisp 16:9 widescreen hero banner (`640x360`) from a demo cover's upper-middle
+/// key artwork band using high-quality Lanczos3 resampling (zero muddy blur).
+fn synthesize_hero_banner(cover: &egui::ColorImage) -> egui::ColorImage {
+    let [w, h] = cover.size;
+    if w == 0 || h == 0 {
+        return egui::ColorImage::filled([16, 9], egui::Color32::from_rgb(16, 19, 28));
+    }
+    let bytes: Vec<u8> = cover.pixels.iter().flat_map(|p| p.to_array()).collect();
+    let Some(rgba) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) else {
+        return cover.clone();
+    };
+    // Crop a clean 16:9 focal band from the lower-middle illustrated artwork (below cover title text),
+    // preserving crisp full-bleed horizon detail with zero clipped cover typography.
+    let crop_w = w as u32;
+    let crop_h = ((crop_w as f32 * 9.0 / 16.0).round() as u32).clamp(1, h as u32);
+    let max_y = (h as u32).saturating_sub(crop_h);
+    let crop_y = ((max_y as f32 * 0.66).round() as u32).min(max_y);
+    let cropped = image::imageops::crop_imm(&rgba, 0, crop_y, crop_w, crop_h).to_image();
+    let banner = image::imageops::resize(&cropped, 640, 360, image::imageops::FilterType::Lanczos3);
+    egui::ColorImage::from_rgba_unmultiplied([640, 360], banner.as_raw())
+}
+
+/// Populates realistic editorial summaries, IGDB ratings, publishers, release years, genres, and
+/// time-to-beat data for the demo library so detail screens and filters showcase real metadata.
+fn fill_demo_facts(hosts: &mut Hosts) {
+    use nightjar_policy::game_info::cache::Facts;
+    use nightjar_policy::game_info::names;
+
+    struct DemoFact {
+        index: usize,
+        summary: &'static str,
+        rating: u8,
+        rating_count: u32,
+        critic: u8,
+        critic_count: u32,
+        year: u16,
+        publisher: &'static str,
+        genres: &'static [&'static str],
+        themes: &'static [&'static str],
+        hours: [u64; 3],
+    }
+
+    const ITEMS: &[DemoFact] = &[
+        DemoFact {
+            index: 1,
+            summary: "Tear across sunlit alpine circuits, coastal highways, and rain-slicked neon city grids in a high-precision motorsport festival built for 120 fps couch play.",
+            rating: 87,
+            rating_count: 142_800,
+            critic: 91,
+            critic_count: 58,
+            year: 2025,
+            publisher: "Apex Horizon Interactive",
+            genres: &["Racing", "Arcade"],
+            themes: &["Action", "Open world"],
+            hours: [12, 28, 64],
+        },
+        DemoFact {
+            index: 2,
+            summary: "Explore a sprawling archipelago of sunken citadels and storm-swept highlands. Forge alliances, master fluid blade-and-glider traversal, and uncover the ruins beneath the tide.",
+            rating: 93,
+            rating_count: 394_200,
+            critic: 94,
+            critic_count: 84,
+            year: 2024,
+            publisher: "Meridian Works",
+            genres: &["Action RPG", "Adventure"],
+            themes: &["Fantasy", "Open world"],
+            hours: [26, 52, 110],
+        },
+        DemoFact {
+            index: 3,
+            summary: "Chart uncharted nebulae, refit modular freighters, and negotiate frontier trade routes across a persistent star cluster simulated in real time.",
+            rating: 81,
+            rating_count: 48_900,
+            critic: 85,
+            critic_count: 42,
+            year: 2024,
+            publisher: "Helios Foundry",
+            genres: &["Simulator", "Strategy"],
+            themes: &["Science fiction", "Sandbox"],
+            hours: [18, 45, 95],
+        },
+        DemoFact {
+            index: 4,
+            summary: "Unwind with handcrafted architectural dioramas and tactile light-refraction puzzles designed for relaxed late-night sessions.",
+            rating: 89,
+            rating_count: 19_400,
+            critic: 86,
+            critic_count: 31,
+            year: 2023,
+            publisher: "Lantern Press",
+            genres: &["Puzzle", "Indie"],
+            themes: &["Mystery"],
+            hours: [5, 9, 16],
+        },
+        DemoFact {
+            index: 5,
+            summary: "Chain razor-sharp parries and bullet-time dashes through a hand-pixelated synthwave tower with instant-restart boss gauntlets.",
+            rating: 85,
+            rating_count: 61_300,
+            critic: 82,
+            critic_count: 39,
+            year: 2023,
+            publisher: "CRT Collective",
+            genres: &["Arcade", "Action"],
+            themes: &["Action"],
+            hours: [6, 14, 30],
+        },
+        DemoFact {
+            index: 6,
+            summary: "Command grand tactical formations across shifting seasonal fronts with deep supply logistics and paused-time planning.",
+            rating: 79,
+            rating_count: 33_100,
+            critic: 85,
+            critic_count: 46,
+            year: 2022,
+            publisher: "Ironclad Games",
+            genres: &["Strategy", "Tactical"],
+            themes: &["Historical"],
+            hours: [22, 48, 120],
+        },
+        DemoFact {
+            index: 8,
+            summary: "Dive into bioluminescent trenches aboard a nimble research submersible, cataloguing abyssal ecosystems and ancient wrecks.",
+            rating: 86,
+            rating_count: 27_500,
+            critic: 88,
+            critic_count: 37,
+            year: 2025,
+            publisher: "Pelagic Studio",
+            genres: &["Adventure", "Indie"],
+            themes: &["Survival", "Mystery"],
+            hours: [10, 19, 34],
+        },
+    ];
+
+    let facts_map = Arc::make_mut(&mut hosts.facts);
+    let asked_map = Arc::make_mut(&mut hosts.facts_asked);
+    for item in ITEMS {
+        let (title, store, _) = GAMES[item.index];
+        let game_id = store.map(|s| format!("{s}:{}", item.index));
+        let store_ref = store.map(|s| (s, item.index.to_string()));
+        let store_pair = store_ref.as_ref().map(|(s, id)| (*s, id.as_str()));
+        let facts = Facts {
+            name: title.to_owned(),
+            genres: item.genres.iter().map(|s| (*s).to_owned()).collect(),
+            themes: item.themes.iter().map(|s| (*s).to_owned()).collect(),
+            hastily: Some(item.hours[0] * 3600),
+            normally: Some(item.hours[1] * 3600),
+            completely: Some(item.hours[2] * 3600),
+            summary: Some(item.summary.to_owned()),
+            rating: Some(item.rating),
+            rating_count: Some(item.rating_count),
+            aggregated_rating: Some(item.critic),
+            aggregated_rating_count: Some(item.critic_count),
+            release_year: Some(item.year),
+            publisher: Some(item.publisher.to_owned()),
+        };
+        let steam = names::steam_of(game_id.as_deref(), store_pair);
+        let key_with_steam = names::key(title, steam);
+        facts_map.insert(key_with_steam.clone(), facts.clone());
+        asked_map.insert(key_with_steam);
+        // Also key by normalized title alone so lookups without store id always match.
+        let key_by_title = names::key(title, None);
+        facts_map.entry(key_by_title.clone()).or_insert(facts);
+        asked_map.insert(key_by_title);
     }
 }
 
@@ -295,6 +486,7 @@ impl FileHost for DemoFiles {
 }
 
 mod driver;
+mod hero_art;
 pub use driver::{parse, DemoDialog, DemoMenu, Page, Step};
 
 #[cfg(test)]

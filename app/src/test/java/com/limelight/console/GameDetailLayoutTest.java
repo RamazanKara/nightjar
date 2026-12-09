@@ -170,7 +170,7 @@ public class GameDetailLayoutTest {
         }
     }
 
-    /** Held upright the page is the sheet on the game's ambient: the cover above it, and Play across the sheet on the first screen. */
+    /** Held upright the page reveals unobstructed hero art above the sheet with compact horizontal poster + title and Play on the first screen. */
     @Test
     @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
     public void uprightThePageIsTheSheetUnderTheCoverWithPlayOnTheFirstScreen() throws Exception {
@@ -178,11 +178,17 @@ public class GameDetailLayoutTest {
         try {
             GameDetailShellTest.Detail page = page(controller, 1.3f);
             assertNotNull("the page sits on the game's ambient", page.findViewById(R.id.detail_backdrop));
+            View spacer = page.findViewById(R.id.detail_hero_spacer);
             View sheet = page.findViewById(R.id.detail_sheet);
             View cover = page.findViewById(R.id.detail_poster);
+            View title = page.findViewById(R.id.detail_title);
             View play = page.findViewById(R.id.detail_play);
+            assertNotNull(spacer);
             assertNotNull(sheet);
-            assertTrue("the cover is above the sheet", bottomOnScreen(cover) <= bottomOnScreen(sheet) - sheet.getHeight());
+            assertTrue("unobstructed sharp hero art sits above the sheet", spacer.getHeight() > 0);
+            assertTrue("hero spacer is above the sheet", bottomOnScreen(spacer) <= bottomOnScreen(sheet) - sheet.getHeight() + 2);
+            assertTrue("compact horizontal cover stands beside the title inside the sheet",
+                    cover.getRight() <= title.getLeft() + cover.getWidth());
             assertTrue(play instanceof com.limelight.ui.GlassButton);
             assertEquals("Play spans the sheet", sheet.getWidth() - sheet.getPaddingLeft() - sheet.getPaddingRight(), play.getWidth());
             assertEquals(View.VISIBLE, page.findViewById(R.id.detail_chips).getVisibility());

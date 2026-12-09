@@ -240,8 +240,11 @@ pub fn input_device_arrival_type(
     connect_as: u8,
     target_button_flags: u32,
 ) -> u8 {
+    // When device-sensor gyro overrides an Xbox pad under Automatic mode, promote directly
+    // to PlayStation (`PS`) rather than `UNKNOWN` (which the host maps back to Xbox 360
+    // without gyro support, nightjar#329).
     let base = if motion_overrides_type(detected, has_motion, connect_as) {
-        controller_type::UNKNOWN
+        controller_type::PS
     } else {
         detected
     };

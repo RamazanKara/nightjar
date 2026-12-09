@@ -149,11 +149,18 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         form = com.limelight.ui.GlassForm.of(context);
         Listener onHero = new HeroCards();
         heroEnv = new ShelfAdapter.Env(context, covers, hosts, onHero);
+        heroEnv.onQuickPlay = listener::onHeroPlay;
         panelEnv = new ShelfAdapter.Env(context, covers, hosts, onHero);
         panelEnv.line = card -> HomeHeroViews.lineOf(context, card, System.currentTimeMillis());
-        int cover = HomeHero.coverWidth(context);
-        heroEnv.cardWidthPx = cover;
-        heroEnv.coverHeightPx = cover * 3 / 2;
+        float density = context.getResources().getDisplayMetrics().density;
+        int screenWidthPx = Math.round(context.getResources().getConfiguration().screenWidthDp * density);
+        int sidePadPx = Math.round(12f * density);
+        int threeAcrossSlot = Math.max(Math.round(96f * density), (screenWidthPx - sidePadPx * 2) / 3);
+        int innerCoverW = Math.max(1, threeAcrossSlot - Math.round(8f * density));
+        heroEnv.cardWidthPx = threeAcrossSlot;
+        heroEnv.coverHeightPx = Math.round(innerCoverW * 1.38f);
+        panelEnv.cardWidthPx = Math.round(98f * density);
+        panelEnv.coverHeightPx = Math.round(134f * density);
         env.focus = (shelf, item, card) -> {
             remembered.put(shelf, item.key);
             if (focusListener != null) focusListener.onCardFocus(shelf, item, card);
@@ -169,13 +176,16 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     /** Who hears of every card that takes focus (Home's hero and backdrop). */
     void setFocusListener(ShelfAdapter.FocusListener listener) {
         this.focusListener = listener;
-        // The hero's own cards tell the hints, not the ambient: the hero's game keeps it.
-        ShelfAdapter.FocusListener hero = (shelf, item, card) -> {
+        // Focusing a card inside the phone hero's Recently Played row also promotes it to active hero art.
+        ShelfAdapter.FocusListener heroFocus = (shelf, item, card) -> {
             remembered.put(shelf, item.key);
+            if (form == com.limelight.ui.GlassForm.PHONE && item.game != null && !item.game.key.equals(heroKey)) {
+                showHero(item.game);
+            }
             if (focusListener != null) focusListener.onCardFocus(HomeHero.SHELF, item, card);
         };
-        heroEnv.focus = hero;
-        panelEnv.focus = hero;
+        heroEnv.focus = heroFocus;
+        panelEnv.focus = heroFocus;
     }
 
     /** Whether Home opens on a hero. */
@@ -190,10 +200,14 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         return new ShelfAdapter.Item(card.key, card, null);
     }
 
-    /** The hero's Play, when the hero is laid out. */
+    /** The hero's primary focus target (Play on wide hero, active card on portrait phone), when laid out. */
     View heroPlay(RecyclerView list) {
         if (hero == null) return null;
         RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(0);
+        if (holder instanceof ShelfHolder && ((ShelfHolder) holder).hero != null) {
+            View target = ((ShelfHolder) holder).hero.focusTarget();
+            if (target != null) return target;
+        }
         return holder == null ? null : holder.itemView.findViewById(R.id.hero_play);
     }
 
@@ -304,7 +318,10 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         if (hero == null || hero.source != HomeHero.Source.FAVOURITES) addGames("favourites", R.string.console_section_favourites, model.favourites);
         // The library's rows: Recently played, one per store (largest first), Other apps, the games not added; by
         // type, Games and Other apps; or, ungrouped, the library in one row.
+        boolean phoneHeroShowsRecent = form == com.limelight.ui.GlassForm.PHONE
+                && hero != null && (hero.source == HomeHero.Source.CONTINUE || hero.source == HomeHero.Source.RECENT);
         for (HomeModel.Row row : model.rows(group)) {
+            if (phoneHeroShowsRecent && row.kind == HomeModel.RowKind.RECENT) continue;
             List<ShelfAdapter.Item> items = items(row.cards);
             if (row.hasMore()) items.add(ShelfAdapter.Item.allOf(row));
             Shelf shelf = new Shelf(row.key, ShelfAdapter.CardHolder.rowTitle(env.context, row), items);
@@ -333,13 +350,21 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         HomeModel.GameCard shown = hero.games.get(hero.indexOf(hero.shownAfterRefresh(heroKey, heroLead)));
         heroKey = shown.key;
         heroLead = hero.games.get(0).key;
+        heroEnv.activeHeroKey = shown.key;
         boolean phone = form == com.limelight.ui.GlassForm.PHONE;
-        // The handheld shows its game large and the others beside it.
+        // Portrait phone displays the 3-across Recently Played row right beneath the sharp top hero art;
+        // landscape handheld shows the hero title/actions above its horizontal cover strip.
         List<HomeModel.GameCard> cards = phone ? new ArrayList<>(hero.games) : panelCards(hero, shown);
-        Shelf shelf = new Shelf(HomeHero.SHELF, env.context.getString(hero.source == HomeHero.Source.FAVOURITES
-                ? R.string.console_section_favourites : R.string.console_section_continue), items(cards));
+        int headingRes = hero.source == HomeHero.Source.FAVOURITES
+                ? R.string.console_section_favourites
+                : hero.source == HomeHero.Source.LIBRARY
+                        ? R.string.console_section_library
+                        : R.string.console_row_recent;
+        Shelf shelf = new Shelf(HomeHero.SHELF, env.context.getString(headingRes), items(cards));
         shelf.type = phone ? HERO_PHONE : HERO_WIDE;
         shelf.hero = shown;
+        shelf.count = phone ? cards.size() : 0;
+        if (phone) shelf.filter = HomeModel.FILTER_ALL;
         shelves.add(shelf);
     }
 
@@ -483,8 +508,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         RecyclerView.ViewHolder holder = rows.getChildViewHolder(row);
         if (!(holder instanceof ShelfHolder)) return null;
         ShelfHolder shelf = (ShelfHolder) holder;
-        // Into the hero, focus lands on its Play.
-        if (shelf.hero != null) return shelf.hero.play;
+        // Into the hero, focus lands on Play (wide) or the active cover card (phone).
+        if (shelf.hero != null) return shelf.hero.focusTarget();
         String key = remembered.get(shelf.key);
         if (key != null) {
             int at = shelf.adapter.positionOfKey(key);
@@ -572,6 +597,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         holder.adapter.setItems(shelf.key, shelf.items);
         if (holder.hero != null) {
             heroHolder = holder;
+            holder.bindHead(shelf);
             holder.hero.show(hero, heroKey, false);
             return;
         }
@@ -629,16 +655,15 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             // Moving down into a shelf announces it by its name.
             title.setLabelFor(R.id.shelf_cards);
             adapter = type == HERO_PHONE ? new ShelfAdapter(heroEnv, ShelfAdapter.HERO_COVER)
-                    : type == HERO_WIDE ? new ShelfAdapter(panelEnv, ShelfAdapter.ROW_GAME) : new ShelfAdapter(env);
-            layout = new ShelfLayoutManager(view.getContext(), type == HERO_WIDE ? LinearLayoutManager.VERTICAL : LinearLayoutManager.HORIZONTAL,
+                    : type == HERO_WIDE ? new ShelfAdapter(panelEnv, ShelfAdapter.COVER_GAME) : new ShelfAdapter(env);
+            layout = new ShelfLayoutManager(view.getContext(), LinearLayoutManager.HORIZONTAL,
                     () -> isFastTravel() || Motion.reduced(view.getContext()));
             layout.setRecycleChildrenOnDetach(true);
             layout.setItemPrefetchEnabled(true);
             cards.setLayoutManager(layout);
             // As Home's list: a finger leaves the keys' focus nowhere, never on a strip whose shelf would scroll under the tap.
             cards.setFocusableInTouchMode(false);
-            if (type == HERO_WIDE) cards.addItemDecoration(new HomeHeroViews.PanelLines(view.getContext()));
-            hero = type == HERO_PHONE ? HomeHeroViews.phone(view, cards, layout, adapter, listener, ConsoleHomeAdapter.this::onCarouselMiddle)
+            hero = type == HERO_PHONE ? HomeHeroViews.phone(view, cards, layout, adapter, heroEnv, listener, ConsoleHomeAdapter.this::onCarouselMiddle)
                     : type == HERO_WIDE ? HomeHeroViews.wide(view, env.context, listener, () -> heroEnv.covers, env.hosts) : null;
             if (type == ROW && form == com.limelight.ui.GlassForm.HANDHELD) {
                 android.content.res.Resources res = view.getResources();

@@ -11,7 +11,9 @@ use nightjar_core::session::{self, DecodeStatus, VideoSetup};
 use nightjar_core::video::{Frame, FrameType};
 
 use super::super::macos_vt::native::{RetainedPixelBuffer, VtSession};
-use super::super::macos_vt::{VtCodec, VtFrameMeta, parameter_set_key, select_pixel_format};
+use super::super::macos_vt::{
+    VtCodec, VtFrameMeta, is_vt_session_invalidated, parameter_set_key, select_pixel_format,
+};
 use super::ffmpeg::IN_FLIGHT_LIMIT;
 use super::{Decoded, Shared, lock};
 use crate::media::Picture;
@@ -113,8 +115,7 @@ impl VtDirect {
             // iOS invalidates active VTDecompressionSession instances on backgrounding
             // (`kVTInvalidSessionErr = -12903`, `kVTVideoDecoderMalfunctionErr = -12911`).
             // Drop the dead session immediately so the next key frame rebuilds it cleanly.
-            let invalidated = err == -12903 || err == -12911;
-            if invalidated {
+            if is_vt_session_invalidated(err) {
                 eprintln!(
                     "nightjar: direct VideoToolbox session invalidated ({err}); resetting for key frame"
                 );
@@ -220,17 +221,26 @@ impl VtDirect {
                 Ok(DecodeStatus::Ok)
             }
             Err(err) => {
-                let mut flight = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
-                if flight.back().is_some_and(|&(s, _)| s == seq) {
-                    flight.pop_back();
+                {
+                    let mut flight = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+                    if flight.back().is_some_and(|&(s, _)| s == seq) {
+                        flight.pop_back();
+                    }
                 }
-                eprintln!(
-                    "nightjar: direct VideoToolbox submit failed ({err}); asking for a key frame"
-                );
                 self.shared
                     .counters
                     .decode_errors
                     .fetch_add(1, Ordering::Relaxed);
+                if err.is_session_invalidated() {
+                    eprintln!(
+                        "nightjar: direct VideoToolbox submit invalidated ({err}); resetting for key frame"
+                    );
+                    self.reset_session();
+                } else {
+                    eprintln!(
+                        "nightjar: direct VideoToolbox submit failed ({err}); asking for a key frame"
+                    );
+                }
                 Ok(DecodeStatus::NeedIdr)
             }
         }

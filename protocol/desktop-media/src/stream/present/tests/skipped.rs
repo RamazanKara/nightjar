@@ -3,7 +3,7 @@
 use super::super::*;
 
 #[test]
-fn frame_pacing_other_than_lowest_latency_waits_for_the_refresh_without_vrr_only() {
+fn without_vrr_honors_explicit_vsync_override_across_frame_pacing_modes() {
     let mut settings = crate::config::Settings {
         vrr: false,
         vsync: false,
@@ -14,18 +14,26 @@ fn frame_pacing_other_than_lowest_latency_waits_for_the_refresh_without_vrr_only
         FramePacing::Latency,
         "the default keeps today's pacing"
     );
-    assert_eq!(
-        pacing(&settings, true).0,
-        PacingMode::Immediate,
-        "lowest latency follows the V-Sync setting"
-    );
+    // Turning V-Sync off explicitly overrides to Immediate even if a pacing mode is selected.
     for mode in [
+        FramePacing::Latency,
         FramePacing::Balanced,
         FramePacing::CapFps,
         FramePacing::Smoothness,
     ] {
         settings.frame_pacing = mode;
-        assert_eq!(pacing(&settings, true).0, PacingMode::Vsync, "{mode:?}");
+        assert_eq!(pacing(&settings, true).0, PacingMode::Immediate, "{mode:?} with vsync=false");
+    }
+    // Turning V-Sync on uses V-Sync pacing for every mode when VRR is off.
+    settings.vsync = true;
+    for mode in [
+        FramePacing::Latency,
+        FramePacing::Balanced,
+        FramePacing::CapFps,
+        FramePacing::Smoothness,
+    ] {
+        settings.frame_pacing = mode;
+        assert_eq!(pacing(&settings, true).0, PacingMode::Vsync, "{mode:?} with vsync=true");
     }
     let vrr = crate::config::Settings {
         frame_pacing: FramePacing::Smoothness,

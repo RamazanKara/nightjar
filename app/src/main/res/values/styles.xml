@@ -23,8 +23,15 @@
         <item name="glassGap">@color/glass_gap</item>
         <item name="glassHalo">@color/glass_halo</item>
         <item name="glassOk">@color/glass_ok</item>
+        <item name="glassDetailCardFill">@color/glass_detail_card_fill</item>
+        <item name="glassDetailCardRim">@color/glass_detail_card_rim</item>
+        <item name="glassSearchSkyTop">@color/glass_search_sky_top</item>
+        <item name="glassSearchSkyBottom">@color/glass_search_sky_bottom</item>
+        <item name="glassSettingsSearchFill">@color/glass_settings_search_fill</item>
+        <item name="glassSettingsSearchRim">@color/glass_settings_search_rim</item>
         <item name="nightjarFace">sans-serif</item>
         <item name="nightjarFaceStrong">sans-serif-medium</item>
+        <item name="nightjarFaceBold">sans-serif-medium</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
 
@@ -169,8 +176,15 @@
         <item name="glassGap">@color/night_glass_gap</item>
         <item name="glassHalo">@color/night_glass_halo</item>
         <item name="glassOk">@color/night_glass_ok</item>
+        <item name="glassDetailCardFill">@color/night_glass_detail_card_fill</item>
+        <item name="glassDetailCardRim">@color/night_glass_detail_card_rim</item>
+        <item name="glassSearchSkyTop">@color/night_glass_search_sky_top</item>
+        <item name="glassSearchSkyBottom">@color/night_glass_search_sky_bottom</item>
+        <item name="glassSettingsSearchFill">@color/night_glass_settings_search_fill</item>
+        <item name="glassSettingsSearchRim">@color/night_glass_settings_search_rim</item>
         <item name="nightjarFace">sans-serif</item>
         <item name="nightjarFaceStrong">sans-serif-medium</item>
+        <item name="nightjarFaceBold">sans-serif-medium</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
 
@@ -319,6 +333,10 @@
     <style name="OledBlackTheme" parent="Theme.Nightjar.Stream">
         <item name="glassCanvas">@color/nj_oled_tint_fade</item>
         <item name="glassPlaceholder">@color/nj_oled_cover_placeholder</item>
+        <item name="glassDetailCardFill">#F20B0D12</item>
+        <item name="glassSearchSkyTop">#FF090D1F</item>
+        <item name="glassSearchSkyBottom">@android:color/black</item>
+        <item name="glassSettingsSearchFill">#F20E1118</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="colorSurface">@android:color/black</item>
@@ -345,6 +363,7 @@
     <style name="ThemeOverlay.Nightjar.Figtree" parent="">
         <item name="nightjarFace">@font/figtree</item>
         <item name="nightjarFaceStrong">@font/figtree_600</item>
+        <item name="nightjarFaceBold">@font/figtree_700</item>
         <!-- Not android:fontFamily on the theme: a TextView reads that after its text appearance, and every strong
              heading would come out regular. Text with no appearance of its own gets the face through this one. -->
         <item name="android:textViewStyle">@style/Widget.Nightjar.FigtreeText</item>
@@ -370,6 +389,12 @@
         <item name="glassRing">@color/nj_hc_focus_ring_color</item>
         <item name="glassHalo">@color/nj_hc_focus_halo_color</item>
         <item name="glassOk">@color/nj_hc_color_ok</item>
+        <item name="glassDetailCardFill">@color/nj_hc_color_night</item>
+        <item name="glassDetailCardRim">@color/nj_hc_color_rim</item>
+        <item name="glassSearchSkyTop">@color/nj_hc_color_night</item>
+        <item name="glassSearchSkyBottom">@color/nj_hc_color_night</item>
+        <item name="glassSettingsSearchFill">@color/nj_hc_color_night</item>
+        <item name="glassSettingsSearchRim">@color/nj_hc_color_rim</item>
         <item name="colorPrimary">@color/nj_hc_color_moon</item>
         <item name="colorOnPrimary">@color/nj_hc_color_on_moon</item>
         <item name="colorOnSurface">@color/nj_hc_color_label</item>

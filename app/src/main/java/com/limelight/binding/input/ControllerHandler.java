@@ -853,6 +853,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public boolean quadVibrators, hasRgbLed, triggersIdleNegative, leftTriggerAxisUsed, rightTriggerAxisUsed, hatXAxisUsed, hatYAxisUsed;
         public short lowFreqMotor, highFreqMotor, leftTriggerMotor, rightTriggerMotor, gyroReportRateHz, accelReportRateHz;
         public SensorManager sensorManager;
+        public SensorManager gyroSensorManager;
+        SensorManager gyroListenerManager;
         public ControllerMotionBridge.MotionListener gyroListener, accelListener;
         public InputDevice inputDevice;
         public LightsManager.LightsSession lightsSession;

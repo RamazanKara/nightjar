@@ -179,6 +179,39 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         openPlay.stopAutoLimit();
     }
 
+    @VisibleForTesting
+    void bindFactsForTest(org.json.JSONObject facts) {
+        views.applyFacts(facts);
+    }
+
+    @VisibleForTesting
+    com.limelight.ui.HeroStageView heroStageForTest() {
+        return views.heroStage();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            views.onInput(com.limelight.ui.InputSource.of(event), 0);
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            views.onInput(com.limelight.ui.InputSource.of(event), com.limelight.ui.InputSource.vendorOf(event));
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        views.onInput(com.limelight.ui.InputSource.of(event),
+                event.getDevice() == null ? 0 : event.getDevice().getVendorId());
+        return super.dispatchGenericMotionEvent(event);
+    }
+
     /** Why Play cannot start the game on this page. */
     String whyNot(GameDetailModel m) {
         if (m.blockedNote() != 0) return getString(m.blockedNote(), m.hostName);
@@ -412,6 +445,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
 
     @VisibleForTesting
     void render(GameDetailModel m, ComputerDetails computer) {
+        this.model = m;
         // A wake or a start that ended is drawn here: a turn it kept waiting is followed now.
         if (heldNow != laidOutFor) followTurnSoon();
         views.render(m, computer);

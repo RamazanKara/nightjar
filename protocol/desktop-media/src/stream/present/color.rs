@@ -136,29 +136,57 @@ pub(in crate::stream) fn hlg_through_planes(info: &FrameInfo, gpu_renderer: bool
         )
 }
 
-/// FFmpeg's colour description as an SDL colorspace.
-pub(super) fn colorspace(info: &FrameInfo) -> SDL_Colorspace {
+/// YCbCr BT.2020 SDR colorspaces (`SDL_TRANSFER_CHARACTERISTICS_BT2020_10BIT` instead of `PQ`,
+/// matching SDL3's `SDL_DEFINE_COLORSPACE` layout: `type=YCBCR(2)`, `range=LIMITED(1)/FULL(2)`,
+/// `chroma=LEFT(1)`, `primaries=BT2020(9)`, `transfer=BT2020_10BIT(14)`, `matrix=BT2020_NCL(9)`).
+/// Using these when `hdr == false` prevents SDL3's Metal shader from running `PQtoLinear` on
+/// 10-bit SDR BT.2020 pictures (`nightjar#337`).
+pub(in crate::stream) const SDL_COLORSPACE_BT2020_SDR_LIMITED: SDL_Colorspace =
+    SDL_Colorspace(0x2110_25C9);
+pub(in crate::stream) const SDL_COLORSPACE_BT2020_SDR_FULL: SDL_Colorspace =
+    SDL_Colorspace(0x2210_25C9);
+
+/// FFmpeg's colour description as an SDL colorspace, using the presenter's `hdr` decision so
+/// 10-bit SDR BT.2020 frames never receive SDL's PQ-carrying `SDL_COLORSPACE_BT2020_*` spaces.
+pub(super) fn colorspace_for(info: &FrameInfo, hdr: bool) -> SDL_Colorspace {
     // AVCOL_RANGE_JPEG = 2; AVCOL_SPC_BT709 = 1, BT470BG = 5, SMPTE170M = 6, BT2020_NCL = 9;
     // AVCOL_TRC_SMPTE2084 = 16.
     let full = info.color_range == 2;
     // A PQ picture is YCbCr BT.2020 (SDL's BT2020_* spaces carry the PQ transfer). SDL_COLORSPACE_HDR10
     // is an RGB space with the identity matrix: SDL's D3D11 renderer cannot make a P010 texture in it
     // ("Unsupported YUV colorspace"), which showed as "Cannot show d3d11 pictures".
-    if info.color_trc == 16 {
-        return if full {
-            SDL_COLORSPACE_BT2020_FULL
-        } else {
-            SDL_COLORSPACE_BT2020_LIMITED
+    if hdr {
+        if info.color_trc == TRC_PQ || matches!(info.color_space, 9 | 10) {
+            return if full {
+                SDL_COLORSPACE_BT2020_FULL
+            } else {
+                SDL_COLORSPACE_BT2020_LIMITED
+            };
+        }
+        return match (info.color_space, full) {
+            (5 | 6, false) => SDL_COLORSPACE_BT601_LIMITED,
+            (5 | 6, true) => SDL_COLORSPACE_BT601_FULL,
+            (_, true) => SDL_COLORSPACE_BT709_FULL,
+            _ => SDL_COLORSPACE_BT709_LIMITED,
         };
     }
     match (info.color_space, full) {
-        (9 | 10, false) => SDL_COLORSPACE_BT2020_LIMITED,
-        (9 | 10, true) => SDL_COLORSPACE_BT2020_FULL,
+        (9 | 10, false) => SDL_COLORSPACE_BT2020_SDR_LIMITED,
+        (9 | 10, true) => SDL_COLORSPACE_BT2020_SDR_FULL,
         (5 | 6, false) => SDL_COLORSPACE_BT601_LIMITED,
         (5 | 6, true) => SDL_COLORSPACE_BT601_FULL,
         (_, true) => SDL_COLORSPACE_BT709_FULL,
         _ => SDL_COLORSPACE_BT709_LIMITED,
     }
+}
+
+/// FFmpeg's colour description as an SDL colorspace, inferring HDR from the frame's VUI transfer.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn colorspace(info: &FrameInfo) -> SDL_Colorspace {
+    let hdr = info.color_trc == TRC_PQ
+        || info.color_trc == TRC_HLG
+        || (info.color_trc == 0 && matches!(info.color_space, 9 | 10));
+    colorspace_for(info, hdr)
 }
 
 /// The YCbCr matrix (0 BT.601, 1 BT.709, 2 BT.2020) and full range of an SDL colorspace from
@@ -168,8 +196,8 @@ pub(super) fn direct_matrix(space: SDL_Colorspace) -> (u32, bool) {
     match space {
         SDL_COLORSPACE_BT601_LIMITED => (0, false),
         SDL_COLORSPACE_BT601_FULL => (0, true),
-        SDL_COLORSPACE_BT2020_LIMITED => (2, false),
-        SDL_COLORSPACE_BT2020_FULL => (2, true),
+        SDL_COLORSPACE_BT2020_LIMITED | SDL_COLORSPACE_BT2020_SDR_LIMITED => (2, false),
+        SDL_COLORSPACE_BT2020_FULL | SDL_COLORSPACE_BT2020_SDR_FULL => (2, true),
         SDL_COLORSPACE_BT709_FULL => (1, true),
         _ => (1, false),
     }

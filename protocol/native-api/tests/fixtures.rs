@@ -412,8 +412,13 @@ fn responses_ignore_unknown_fields() {
     let mut value: Json = serde_json::from_str(&fixture("library")).unwrap();
     value["next_page"] = json!("later");
     value["games"][0]["artwork"]["hero"] = json!("/appasset?appid=1&AssetType=3");
+    value["games"][0]["artwork"]["future_slot"] = json!("/appasset?appid=1&AssetType=99");
     let library: Library = serde_json::from_value(value).unwrap();
     assert_eq!(library.games.len(), 2);
+    assert_eq!(
+        library.games[0].artwork.hero.as_deref(),
+        Some("/appasset?appid=1&AssetType=3")
+    );
 
     let mut value: Json = serde_json::from_str(&fixture("radeon")).unwrap();
     value["gpus"][0]["settings"][0]["tooltip"] = json!("new");

@@ -18,7 +18,7 @@ import com.limelight.nvstream.jni.NightjarInputJni;
  * Manages controller and fallback-device motion sensors, display orientation tracking, gyro
  * liveness checks, and host motion state updates for {@link ControllerHandler}.
  */
-final class ControllerMotionBridge {
+public final class ControllerMotionBridge {
     private final ControllerHandler handler;
     // The activity display's rotation for device-orientation motion, read per sample without a Display lookup.
     private final DeviceRotation displayRotation = new DeviceRotation();
@@ -30,6 +30,73 @@ final class ControllerMotionBridge {
 
     ControllerMotionBridge(ControllerHandler handler) {
         this.handler = handler;
+    }
+
+    /**
+     * Returns the default calibrated {@link Sensor#TYPE_GYROSCOPE}, falling back to
+     * {@link Sensor#TYPE_GYROSCOPE_UNCALIBRATED} on devices/tablets that omit calibrated gyro
+     * fusion. Both report angular velocity in rad/s in {@code event.values[0..2]} (uncalibrated
+     * additionally puts drift estimates in {@code values[3..5]}; nightjar#329).
+     */
+    public static Sensor findGyroscopeSensor(SensorManager sm) {
+        if (sm == null) {
+            return null;
+        }
+        Sensor gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        if (gyro == null) {
+            gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED);
+        }
+        return gyro;
+    }
+
+    /** Returns the {@link SensorManager} supplying gyro readings for {@code context} (per-sensor fallback aware). */
+    static SensorManager gyroSensorManagerFor(ControllerHandler.InputDeviceContext context) {
+        if (context == null) {
+            return null;
+        }
+        return context.gyroSensorManager != null ? context.gyroSensorManager : context.sensorManager;
+    }
+
+    /** Formats privacy-safe controller and device gyroscope availability and fallback route for ProblemReport. */
+    static String formatMotionDiagnostics(int vendorId, int productId, boolean external,
+                                          boolean motionEnabled, boolean fallbackEnabled,
+                                          SensorManager controllerSensors, SensorManager gyroFallbackSensors,
+                                          SensorManager deviceSensors) {
+        boolean devCalGyro = deviceSensors != null && deviceSensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
+        boolean devUncalGyro = deviceSensors != null && deviceSensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED) != null;
+        boolean devAccel = deviceSensors != null && deviceSensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
+        SensorManager effectiveGyro = gyroFallbackSensors != null ? gyroFallbackSensors : controllerSensors;
+        String route;
+        if (controllerSensors == null && gyroFallbackSensors == null) {
+            route = "none";
+        } else if (controllerSensors == deviceSensors) {
+            route = "device-fallback";
+        } else if (gyroFallbackSensors == deviceSensors) {
+            route = "controller-accel+device-gyro";
+        } else {
+            route = "controller-own";
+        }
+        Sensor chosenGyro = findGyroscopeSensor(effectiveGyro);
+        String gyroKind = chosenGyro == null ? "none"
+                : chosenGyro.getType() == Sensor.TYPE_GYROSCOPE_UNCALIBRATED ? "uncalibrated" : "calibrated";
+        return String.format(java.util.Locale.ROOT,
+                "vid=0x%04x pid=0x%04x external=%s motion=%s fallback=%s route=%s gyro=%s deviceGyro=(cal=%s,uncal=%s,accel=%s)",
+                vendorId & 0xFFFF, productId & 0xFFFF, external, motionEnabled, fallbackEnabled,
+                route, gyroKind, devCalGyro, devUncalGyro, devAccel);
+    }
+
+    void recordMotionDiagnostics(ControllerHandler.InputDeviceContext context) {
+        if (context == null) return;
+        String summary = formatMotionDiagnostics(
+                context.vendorId, context.productId, context.external,
+                handler.prefConfig.gamepadMotionSensors,
+                handler.prefConfig.gamepadMotionSensorsFallbackToDevice,
+                context.sensorManager, context.gyroSensorManager, handler.deviceSensorManager);
+        LimeLog.info("Controller motion: " + summary);
+        com.limelight.utils.ProblemReport.recordControllerMotion(
+                String.format(java.util.Locale.ROOT, "%04x:%04x:%s",
+                        context.vendorId & 0xFFFF, context.productId & 0xFFFF, context.external ? "ext" : "int"),
+                summary);
     }
 
     /** Stops a pad's rotation on the host, ordered after any sensor sample being sent. */
@@ -139,7 +206,7 @@ final class ControllerMotionBridge {
                     closeMotionListener(sm, onscreenGyroListener);
                     onscreenGyroListener = null;
                 }
-                Sensor gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+                Sensor gyro = findGyroscopeSensor(sm);
                 if (handler.sensorsEnabled && reportRateHz != 0 && gyro != null) {
                     MotionListener listener = createSensorListener((short) 0, motionType, true, null);
                     if (registerMotionListener(sm, gyro, listener, NightjarInputJni.motionSamplingPeriodUs(reportRateHz))) {
@@ -154,7 +221,8 @@ final class ControllerMotionBridge {
     boolean deviceSensorsInUse() {
         if (handler.deviceSensorManager == null) return false;
         for (ControllerHandler.InputDeviceContext context : handler.inputDeviceContexts.values()) {
-            if (context.sensorManager == handler.deviceSensorManager) return true;
+            if (context.sensorManager == handler.deviceSensorManager
+                    || context.gyroSensorManager == handler.deviceSensorManager) return true;
         }
         for (ControllerHandler.UsbDeviceContext context : handler.usbDeviceContexts.values()) {
             if (context.deviceSensors != null) return true;
@@ -168,18 +236,20 @@ final class ControllerMotionBridge {
         return NightjarInputJni.checksGyroLiveness(
                 controllerNumber, handler.deviceFallbackSlot, controllerSensors == handler.deviceSensorManager,
                 handler.prefConfig.gamepadMotionSensorsFallbackToDevice,
-                handler.deviceSensorManager != null && handler.deviceSensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null);
+                findGyroscopeSensor(handler.deviceSensorManager) != null);
     }
 
     // A controller gyroscope that reports only zeros hands both motion sensors to the device's own.
     // The new context keeps the device sensors through a reconfiguration, like the plain fallback.
     void fallBackToDeviceSensors(ControllerHandler.InputDeviceContext context) {
-        if (handler.stopped || context.destroyed || context.sensorManager == handler.deviceSensorManager) {
+        if (handler.stopped || context.destroyed || gyroSensorManagerFor(context) == handler.deviceSensorManager) {
             return;
         }
         LimeLog.warning("Gyroscope of " + context.name + " reports only zeros; using the device's motion sensors");
         context.disableSensors();
         context.sensorManager = handler.deviceSensorManager;
+        context.gyroSensorManager = null;
+        recordMotionDiagnostics(context);
         context.enableSensorRunnable.run();
     }
 
@@ -248,12 +318,16 @@ final class ControllerMotionBridge {
                 handler.mainThreadHandler.removeCallbacks(deviceContext.enableSensorRunnable);
 
                 SensorManager sm = deviceContext.sensorManager;
-                if (sm == null) {
+                SensorManager gyroSm = gyroSensorManagerFor(deviceContext);
+                if (sm == null && gyroSm == null) {
                     continue;
                 }
 
                 switch (motionType) {
                     case MoonBridge.LI_MOTION_TYPE_ACCEL:
+                        if (sm == null) {
+                            break;
+                        }
                         if (deviceContext.accelListener != null) {
                             closeMotionListener(sm, deviceContext.accelListener);
                             deviceContext.accelListener = null;
@@ -275,23 +349,33 @@ final class ControllerMotionBridge {
                         break;
                     case MoonBridge.LI_MOTION_TYPE_GYRO:
                         if (deviceContext.gyroListener != null) {
-                            closeMotionListener(sm, deviceContext.gyroListener);
+                            SensorManager prevGyroSm = deviceContext.gyroListenerManager != null
+                                    ? deviceContext.gyroListenerManager : gyroSm;
+                            if (prevGyroSm != null) {
+                                closeMotionListener(prevGyroSm, deviceContext.gyroListener);
+                            }
                             deviceContext.gyroListener = null;
+                            deviceContext.gyroListenerManager = null;
+                        }
+                        if (gyroSm == null) {
+                            break;
                         }
 
                         if (deferredToJoyConMotionPeer(deviceContext, Sensor.TYPE_GYROSCOPE)) {
                             break;
                         }
 
-                        // Enable the gyroscope if requested
-                        Sensor gyroSensor = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+                        // Enable the gyroscope if requested (calibrated first, uncalibrated fallback on tablets; nightjar#329)
+                        Sensor gyroSensor = findGyroscopeSensor(gyroSm);
                         if (handler.sensorsEnabled && reportRateHz != 0 && gyroSensor != null) {
-                            MotionListener listener = createSensorListener(controllerNumber, motionType, sm == handler.deviceSensorManager,
-                                    checksGyroLiveness(controllerNumber, sm) ? deviceContext : null,
-                                    sm == handler.deviceSensorManager ? null
+                            boolean isDeviceSensor = gyroSm == handler.deviceSensorManager;
+                            MotionListener listener = createSensorListener(controllerNumber, motionType, isDeviceSensor,
+                                    checksGyroLiveness(controllerNumber, gyroSm) ? deviceContext : null,
+                                    isDeviceSensor ? null
                                             : GyroMappingPreferences.transformer(handler.activityContext, deviceContext.inputDevice));
-                            if (registerMotionListener(sm, gyroSensor, listener, NightjarInputJni.motionSamplingPeriodUs(reportRateHz))) {
+                            if (registerMotionListener(gyroSm, gyroSensor, listener, NightjarInputJni.motionSamplingPeriodUs(reportRateHz))) {
                                 deviceContext.gyroListener = listener;
+                                deviceContext.gyroListenerManager = gyroSm;
                             }
                         }
                         break;
@@ -309,8 +393,13 @@ final class ControllerMotionBridge {
 
         // Unregister all sensor listeners
         if (context.gyroListener != null) {
-            closeMotionListener(context.sensorManager, context.gyroListener);
+            SensorManager gsm = context.gyroListenerManager != null
+                    ? context.gyroListenerManager : gyroSensorManagerFor(context);
+            if (gsm != null) {
+                closeMotionListener(gsm, context.gyroListener);
+            }
             context.gyroListener = null;
+            context.gyroListenerManager = null;
 
             // Send a gyro event to ensure the virtual controller is stationary
             if (atRest) {
@@ -318,7 +407,9 @@ final class ControllerMotionBridge {
             }
         }
         if (context.accelListener != null) {
-            closeMotionListener(context.sensorManager, context.accelListener);
+            if (context.sensorManager != null) {
+                closeMotionListener(context.sensorManager, context.accelListener);
+            }
             context.accelListener = null;
 
             // We leave the acceleration as-is to preserve the attitude of the controller
@@ -340,7 +431,8 @@ final class ControllerMotionBridge {
         if (old != null) closeMotionListener(context.deviceSensors, old);
         MotionListener listener = null;
         short rate = gyro ? context.gyroReportRateHz : context.accelReportRateHz;
-        Sensor sensor = context.deviceSensors.getDefaultSensor(gyro ? Sensor.TYPE_GYROSCOPE : Sensor.TYPE_ACCELEROMETER);
+        Sensor sensor = gyro ? findGyroscopeSensor(context.deviceSensors)
+                : context.deviceSensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (!handler.stopped && handler.sensorsEnabled && rate != 0 && sensor != null) {
             listener = createSensorListener(context.controllerNumber, motionType, true, null);
             if (!registerMotionListener(context.deviceSensors, sensor, listener, NightjarInputJni.motionSamplingPeriodUs(rate))) {

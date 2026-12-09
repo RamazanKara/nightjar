@@ -122,9 +122,9 @@ final class AllGamesTvFrame {
      */
     private void alignToGutter() {
         int gutter = activity.getResources().getDimensionPixelSize(R.dimen.screen_gutter);
-        for (int id : new int[] {R.id.all_games_title, R.id.all_games_filters_scroll}) {
+        for (int id : new int[] {R.id.all_games_title, R.id.all_games_filters_scroll, R.id.all_games_dropdown_row}) {
             View view = activity.findViewById(id);
-            view.setPaddingRelative(gutter, view.getPaddingTop(), gutter, view.getPaddingBottom());
+            if (view != null) view.setPaddingRelative(gutter, view.getPaddingTop(), gutter, view.getPaddingBottom());
         }
         activity.findViewById(R.id.all_games_focus).setVisibility(View.GONE);
         // The grid's frame reaches 24 dp past the content on both sides; each phone card keeps its cover inset as margin.

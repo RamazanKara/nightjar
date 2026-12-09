@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">Das Spiel startet oder wird beendet. Versuche es gleich noch einmal.</string>
     <string name="quick_suspend_refused_nothing">Gerade läuft kein Spiel, das der PC pausieren kann.</string>
     <string name="quick_suspend_refused_failed">Der PC konnte das Spiel nicht pausieren oder fortsetzen. Was er pausiert hat, setzt er fort, sobald er kann.</string>
+    <string name="title_auto_quick_suspend">Spiel im Ruhezustand automatisch pausieren</string>
+    <string name="summary_auto_quick_suspend">Pausiert das Spiel auf dem PC automatisch, wenn du die Ein-/Aus-Taste für den Ruhezustand drückst, und verbindet beim Entsperren wieder. Erfordert Quick Suspend auf dem PC (stelle dort für den Ruhezustand über Nacht das Anzeige-Zeitlimit auf „Bis zum Schließen der App“); lasse es aus, wenn Spiele weiterlaufen sollen.</string>
 </resources>

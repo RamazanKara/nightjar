@@ -95,9 +95,10 @@ fn the_game_page_shows_the_facts_of_its_game() {
     let key = facts_key(&f, "Fortnite");
     f.hosts.put_facts(&key, game_facts(&["Shooter", "Battle royale"], &["Action"], 12));
     f.settle();
-    assert!(shows(&f, "Genres: Shooter · Battle royale"), "{:?}", f.drawn);
-    assert!(shows(&f, "Themes: Action"), "{:?}", f.drawn);
-    assert!(shows(&f, "Time to beat: Story 9 h · Story + extras 12 h · Everything 24 h"), "{:?}", f.drawn);
+    assert!(shows(&f, "More details"), "{:?}", f.drawn);
+    assert!(shows(&f, "Genres") && shows(&f, "Shooter · Battle royale"), "{:?}", f.drawn);
+    assert!(shows(&f, "Themes") && shows(&f, "Action"), "{:?}", f.drawn);
+    assert!(shows(&f, "Time to beat") && shows(&f, "Story 9 h · Story + extras 12 h · Everything 24 h"), "{:?}", f.drawn);
 }
 
 /// No keys: no lookups are asked for. With IGDB's keys, opening All games asks for each game's
@@ -126,6 +127,45 @@ fn facts_are_asked_for_only_with_igdb_keys_and_once() {
     let commands = f.frame(Vec::new());
     assert!(!commands.iter().any(|c| matches!(c, Command::WantFacts(_))), "not again");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Regression for Review Bug #5: wide hero art is still requested while a PC is offline (so disk
+/// or SteamGridDB cached hero art renders) and whenever SteamGridDB art lookup is configured even
+/// if the host library omits `artwork.hero`.
+#[test]
+fn hero_art_requested_offline_and_when_steamgriddb_art_is_offered() {
+    struct OfferedArt;
+    impl crate::hosts::FactsSource for OfferedArt {
+        fn offers_facts(&self) -> bool { false }
+        fn offers_art(&self) -> bool { true }
+        fn cached(&self, _: &str) -> Option<nightjar_policy::game_info::cache::Facts> { None }
+    }
+    let mut f = home_with_games(1);
+    let host_id = f.hosts.list[0].id;
+    let app_id = 1000u32;
+    {
+        let lib = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+        lib.games[0].artwork.hero = Some("/hero/0".into());
+    }
+    f.hosts.list[0].reach = Reach::Offline;
+    f.l.go(Screen::Game { host: host_id, app: app_id });
+    let cmds = f.frame(Vec::new());
+    assert!(
+        cmds.iter().any(|c| matches!(c, Command::RequestHeroArt { host, app, .. } if *host == host_id && *app == app_id as i32)),
+        "offline host must still request cached hero art (got {} commands)",
+        cmds.len()
+    );
+
+    let mut f2 = home_with_games(1);
+    let host_id2 = f2.hosts.list[0].id;
+    f2.hosts.set_facts_source(Some(Arc::new(OfferedArt)));
+    f2.l.go(Screen::Game { host: host_id2, app: app_id });
+    let cmds2 = f2.frame(Vec::new());
+    assert!(
+        cmds2.iter().any(|c| matches!(c, Command::RequestHeroArt { host, app, .. } if *host == host_id2 && *app == app_id as i32)),
+        "SteamGridDB art source must trigger hero art lookup even without host artwork.hero (got {} commands)",
+        cmds2.len()
+    );
 }
 
 /// The pages that show SteamGridDB's and IGDB's part: All games with the Genre and Length chips,

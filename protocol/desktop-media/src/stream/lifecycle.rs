@@ -527,7 +527,7 @@ impl Streaming {
         if let Some(client) = &*lock(&self.shared.host_client) {
             client.cancel_pending_requests();
         }
-        self.raise_all_keys();
+        self.raise_all_keys_with_pad_mask(pads.active_mask());
         self.session.input(|q| pads.release(q));
         self.text_field.stop(window);
         self.set_capture(window, false);
@@ -740,7 +740,7 @@ impl Streaming {
         self.microphone = None;
         self.mobile.ios_audio_mic_state = None;
         pads.stop_rumble();
-        self.raise_all_keys();
+        self.raise_all_keys_with_pad_mask(pads.active_mask());
         self.session.input(|q| pads.release(q));
         self.text_field.stop(window);
         self.shared.background_muted.store(true, Ordering::Relaxed);

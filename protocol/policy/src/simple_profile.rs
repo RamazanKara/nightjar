@@ -25,9 +25,10 @@ pub enum Smoothness {
     /// Every picture in turn, held for up to four refreshes: the steadiest cadence, a little more
     /// delay. Variable refresh rate is off, since it replaces the pacing.
     Smoothest,
-    /// The newest picture at each refresh, with variable refresh rate where the display offers it.
+    /// One picture per stream turn, always the newest: smooth fixed-refresh pacing with lower delay
+    /// than Smoothest. Variable refresh rate is off so it does not override Balanced pacing.
     Balanced,
-    /// The newest picture at each refresh, without waiting for it: the lowest delay.
+    /// Immediate presentation without waiting for V-Sync, VRR, or fractional holds: lowest delay.
     LowestDelay,
 }
 
@@ -266,8 +267,15 @@ pub struct Values {
     /// set by hand, which reads as Custom.
     pub fps: Option<u32>,
     pub pacing: Pacing,
-    /// Variable refresh rate where the screen offers it.
+    /// Variable refresh rate where the screen offers it (Auto only; Balanced, Smoothest, and
+    /// Lowest delay keep VRR off so their own pacing or immediate presentation takes effect).
     pub vrr: bool,
+    /// V-Sync (desktop): on for Auto, Balanced, and Smoothest; off for Lowest delay so frames show
+    /// immediately. Platforms without a V-Sync switch ignore this field.
+    pub vsync: bool,
+    /// Fractional V-Sync (2x–4x even cadence hold): on for Auto, Balanced, and Smoothest; off for
+    /// Lowest delay so frames on higher-refresh displays never wait for a held turn.
+    pub fractional_vsync: bool,
     /// The decoding and input switches that cut latency stay on.
     pub latency_switches: bool,
     /// Balanced drops late pictures (the newest one at each refresh); always on for the simple layer.
@@ -300,6 +308,12 @@ pub struct Current {
     /// times): the settings read as Custom.
     pub pacing: Option<Pacing>,
     pub vrr: bool,
+    /// V-Sync on platforms that expose a V-Sync switch (desktop); `None` on platforms without one
+    /// (Android), where it does not cause a mismatch.
+    pub vsync: Option<bool>,
+    /// Fractional V-Sync (`checkbox_fractional_vsync` / `fractional_vsync`); `None` falls back to
+    /// matching the profile's default for callers that omit the field.
+    pub fractional_vsync: Option<bool>,
     pub latency_switches: bool,
     pub drop_late_frames: bool,
     pub host_frame_times: bool,
@@ -359,14 +373,16 @@ pub fn values(choices: Choices, capabilities: &Capabilities) -> Values {
             Smoothness::Balanced => Pacing::Balanced,
             Smoothness::Smoothest => Pacing::Smoothest,
         },
-        // Smoothest's pacing replaces variable refresh rate; Auto and Balanced use it where the
-        // screen offers it, and Lowest delay does not wait for it.
-        vrr: matches!(choices.smoothness, Smoothness::Auto | Smoothness::Balanced) && display.vrr,
+        // Only Auto uses VRR where the screen offers it: Balanced and Smoothest turn VRR off so
+        // their fixed-refresh pacing is not overridden by VRR, and Lowest delay turns VRR, V-Sync,
+        // and fractional V-Sync off so frames present immediately.
+        vrr: choices.smoothness == Smoothness::Auto && display.vrr,
+        vsync: choices.smoothness != Smoothness::LowestDelay,
+        fractional_vsync: choices.smoothness != Smoothness::LowestDelay,
         latency_switches: true,
         drop_late_frames: true,
         host_frame_times: false,
-        real_vrr: (matches!(choices.smoothness, Smoothness::Auto | Smoothness::Balanced) && display.vrr)
-            .then_some(true),
+        real_vrr: (choices.smoothness == Smoothness::Auto && display.vrr).then_some(true),
         reduce_refresh: false,
         content_rate: false,
         bitrate,
@@ -392,6 +408,8 @@ pub fn matches(choices: Choices, capabilities: &Capabilities, current: &Current)
         fps: current.fps,
         pacing,
         vrr: current.vrr,
+        vsync: current.vsync.unwrap_or(wanted.vsync),
+        fractional_vsync: current.fractional_vsync.unwrap_or(wanted.fractional_vsync),
         latency_switches: current.latency_switches,
         drop_late_frames: current.drop_late_frames,
         host_frame_times: current.host_frame_times,
@@ -495,6 +513,8 @@ pub mod json {
             "fps": values.fps,
             "pacing": values.pacing,
             "vrr": values.vrr,
+            "vsync": values.vsync,
+            "fractional_vsync": values.fractional_vsync,
             "latency_switches": values.latency_switches,
             "drop_late_frames": values.drop_late_frames,
             "host_frame_times": values.host_frame_times,

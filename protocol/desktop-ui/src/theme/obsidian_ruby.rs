@@ -1,8 +1,8 @@
-//! Nightjar 7.0 "Obsidian Ruby" palette and restrained Smoked Obsidian material tokens for Desktop.
+//! Nightjar 7.0 "Obsidian Ruby" palette and liquid-glass Smoked Obsidian material tokens for Desktop.
 //!
 //! Mirrors the Rubylight host console's Obsidian Ruby palette (`rust/web/src/styles/tokens.css`):
-//! - Restrained Smoked Obsidian / Alabaster Mineral surfaces with crisp 1 px hairlines, zero
-//!   heavy lens refraction, and zero heavy glossy sheen.
+//! - Smoked Obsidian / Alabaster Mineral surfaces with crisp 1 px specular rims and subtle top
+//!   catchlight sheens on launcher glass surfaces.
 //! - Rubylight Ruby (`#CE1E49` / `#AB153B` dark, `#C81942` light, `#FF7596` text-on-dark accent,
 //!   `#2F141E` ruby soft, `#5C2236` ruby hairline) reserved for Play CTAs, active toggles, sliders,
 //!   and selected tabs.
@@ -11,9 +11,11 @@
 //! - Visually isolated outlined soft-danger treatment for destructive actions (`Quit game`,
 //!   `Delete`, `Unpair`, `Remove PC`).
 //! - Stream-time surfaces (`MENU_*`, `SURFACE_HUD_*`, `DRAWER_*`) are opaque/translucent fills
-//!   only with zero blur and zero backdrop reads.
+//!   only with zero blur, zero sheen, and zero backdrop reads.
 
 use egui::Color32;
+
+use crate::ui::design_tokens as t;
 
 const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -54,14 +56,14 @@ pub const RUBY_SOFT: Color32 = rgb(0x2F141E);
 pub const RUBY_HAIRLINE: Color32 = rgb(0x5C2236);
 pub const RUBY_GLOW: Color32 = rgba(0xCE, 0x1E, 0x49, 0x56);
 
-// Outlined soft-danger roles (Night / OLED)
-pub const NIGHT_ERROR: Color32 = rgb(0xFF7070);
+// Outlined soft-danger roles (Night / OLED), reconciled onto design tokens
+pub const NIGHT_ERROR: Color32 = t::COLOR_ERROR;
 pub const NIGHT_DANGER_SOFT: Color32 = rgb(0x331416);
 pub const NIGHT_DANGER_LINE: Color32 = rgb(0x66282B);
 
-// Status roles (Night / OLED)
-pub const NIGHT_OK: Color32 = rgb(0x45E0A0);
-pub const NIGHT_WARN: Color32 = rgb(0xF5B041);
+// Status roles (Night / OLED), reconciled onto design tokens
+pub const NIGHT_OK: Color32 = t::COLOR_OK;
+pub const NIGHT_WARN: Color32 = t::COLOR_WARN;
 pub const NIGHT_OFFLINE: Color32 = rgb(0x6C7589);
 pub const NIGHT_PAPER: Color32 = rgb(0xF5F7FA);
 
@@ -161,16 +163,16 @@ pub const DAY_HOVER_LIFT: Color32 = rgba(0x11, 0x13, 0x18, 0x0F);
 pub const DAY_PRESS_LIFT: Color32 = rgba(0x11, 0x13, 0x18, 0x1A);
 pub const DAY_FOCUS_LIFT: Color32 = rgba(0x11, 0x13, 0x18, 0x0A);
 
-pub const NIGHT_TINT_GROUP_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xE6);
-pub const NIGHT_TINT_GROUP_ON_ART: Color32 = rgba(0x11, 0x13, 0x19, 0xEB);
-pub const NIGHT_TINT_GROUP_ON_SKY: Color32 = rgba(0x14, 0x17, 0x20, 0xEA);
-pub const NIGHT_TINT_CONTROL_FILL: Color32 = rgba(0x18, 0x1B, 0x24, 0xEB);
-pub const NIGHT_TINT_SEG_ON: Color32 = rgba(0x21, 0x25, 0x33, 0xF2);
-pub const NIGHT_TINT_RIM_TOP: Color32 = rgba(0x36, 0x3E, 0x52, 0xCC);
-pub const NIGHT_TINT_RIM_MID: Color32 = rgba(0x23, 0x28, 0x36, 0xEB);
-pub const NIGHT_TINT_RIM_BOTTOM: Color32 = rgba(0x23, 0x28, 0x36, 0xEB);
-pub const NIGHT_SEPARATOR: Color32 = rgba(0x23, 0x28, 0x36, 0xE0);
-pub const NIGHT_TRACK_FILL: Color32 = rgba(0x28, 0x2E, 0x3F, 0xF2);
+pub const NIGHT_TINT_GROUP_FILL: Color32 = rgba(0x15, 0x18, 0x24, 0xD8);
+pub const NIGHT_TINT_GROUP_ON_ART: Color32 = rgba(0x15, 0x18, 0x24, 0xCE);
+pub const NIGHT_TINT_GROUP_ON_SKY: Color32 = rgba(0x16, 0x1A, 0x26, 0xD4);
+pub const NIGHT_TINT_CONTROL_FILL: Color32 = rgba(0x1D, 0x22, 0x32, 0xC8);
+pub const NIGHT_TINT_SEG_ON: Color32 = rgba(0x25, 0x2B, 0x3D, 0xEC);
+pub const NIGHT_TINT_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x44);
+pub const NIGHT_TINT_RIM_MID: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x16);
+pub const NIGHT_TINT_RIM_BOTTOM: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x20);
+pub const NIGHT_SEPARATOR: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x14);
+pub const NIGHT_TRACK_FILL: Color32 = rgba(0x2B, 0x32, 0x45, 0xEC);
 
 pub const DAY_TINT_GROUP_FILL: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xF0);
 pub const DAY_TINT_GROUP_ON_ART: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xF2);
@@ -207,13 +209,13 @@ pub const OLED_FADE: Color32 = rgb(0x000000);
 pub const NIGHT_PAGE_DIM: Color32 = rgba(0x05, 0x06, 0x08, 0xAD);
 pub const DAY_PAGE_DIM: Color32 = rgba(0x11, 0x13, 0x18, 0x66);
 
-pub const PLAY_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x2E);
-pub const NIGHT_PLAY_RIM_BOTTOM: Color32 = rgba(0x00, 0x00, 0x00, 0x38);
+pub const PLAY_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x58);
+pub const NIGHT_PLAY_RIM_BOTTOM: Color32 = rgba(0x00, 0x00, 0x00, 0x44);
 pub const DAY_PLAY_RIM_BOTTOM: Color32 = rgba(0x00, 0x00, 0x00, 0x26);
-pub const PLAY_GLOW_BLUR: f32 = 22.0;
+pub const PLAY_GLOW_BLUR: f32 = 26.0;
 
-pub const NIGHT_COVER_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x22);
-pub const NIGHT_COVER_RIM_BOTTOM: Color32 = rgba(0x36, 0x3E, 0x52, 0xA0);
+pub const NIGHT_COVER_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x3A);
+pub const NIGHT_COVER_RIM_BOTTOM: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x14);
 pub const DAY_COVER_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x66);
 pub const DAY_COVER_RIM_BOTTOM: Color32 = rgba(0x11, 0x13, 0x18, 0x26);
 pub const NIGHT_COVER_SHADOW: Color32 = rgba(0x00, 0x00, 0x00, 0x8C);
@@ -223,25 +225,29 @@ pub const DAY_COVER_PLACEHOLDER: Color32 = rgb(0xE5E8F0);
 pub const OLED_COVER_PLACEHOLDER: Color32 = rgb(0x12141B);
 
 // ---------------------------------------------------------------------------
-// Restrained Smoked Obsidian / Alabaster Mineral glass material recipes
-// (Zero heavy lens refraction; zero glossy top sheen; 1 px hairline borders)
+// Smoked Obsidian / Alabaster Mineral liquid-glass material recipes
+// (Luminous 1 px specular top catchlight + subtle top sheen on launcher glass;
+// strictly zero blur and zero sheen on stream-time menus)
 // ---------------------------------------------------------------------------
-pub const GLASS_NIGHT_CHROME_LIVE_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xD6);
-pub const GLASS_NIGHT_CHROME_BAKED_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xE2);
-pub const GLASS_NIGHT_PANEL_LIVE_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xE6);
-pub const GLASS_NIGHT_PANEL_BAKED_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xEE);
-pub const GLASS_NIGHT_MENU_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xF2);
-pub const GLASS_NIGHT_CHIP_FILL: Color32 = rgba(0x18, 0x1B, 0x24, 0xE6);
-pub const GLASS_NIGHT_RIM_TOP: Color32 = rgba(0x36, 0x3E, 0x52, 0xD8);
-pub const GLASS_NIGHT_RIM_BODY: Color32 = rgba(0x23, 0x28, 0x36, 0xF0);
-pub const GLASS_NIGHT_SHADOW: Color32 = rgba(0x00, 0x00, 0x00, 0x80);
+pub const GLASS_NIGHT_CHROME_LIVE_FILL: Color32 = rgba(0x16, 0x1A, 0x26, 0xA8);
+pub const GLASS_NIGHT_CHROME_BAKED_FILL: Color32 = rgba(0x16, 0x1A, 0x26, 0xBC);
+pub const GLASS_NIGHT_PANEL_LIVE_FILL: Color32 = rgba(0x14, 0x18, 0x24, 0xCE);
+pub const GLASS_NIGHT_PANEL_BAKED_FILL: Color32 = rgba(0x15, 0x19, 0x25, 0xDC);
+pub const GLASS_NIGHT_MENU_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xF4);
+pub const GLASS_NIGHT_CHIP_FILL: Color32 = rgba(0x1A, 0x20, 0x30, 0xB8);
+pub const GLASS_NIGHT_SHEEN_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x20);
+pub const GLASS_NIGHT_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x4E);
+pub const GLASS_NIGHT_RIM_BODY: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x16);
+pub const GLASS_NIGHT_RIM_BOTTOM: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x22);
+pub const GLASS_NIGHT_SHADOW: Color32 = rgba(0x00, 0x00, 0x00, 0xA8);
 
 pub const GLASS_DAY_CHROME_LIVE_FILL: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xDE);
 pub const GLASS_DAY_CHROME_BAKED_FILL: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xEB);
 pub const GLASS_DAY_PANEL_LIVE_FILL: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xEB);
 pub const GLASS_DAY_PANEL_BAKED_FILL: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xF5);
 pub const GLASS_DAY_CHIP_FILL: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xEB);
-pub const GLASS_DAY_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xCC);
+pub const GLASS_DAY_SHEEN_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x24);
+pub const GLASS_DAY_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0xD8);
 pub const GLASS_DAY_RIM_BODY: Color32 = rgba(0xD8, 0xDC, 0xE4, 0xCC);
 pub const GLASS_DAY_HAIRLINE: Color32 = rgba(0xD8, 0xDC, 0xE4, 0xEB);
 pub const GLASS_DAY_SHADOW: Color32 = rgba(0x11, 0x13, 0x18, 0x24);
@@ -253,13 +259,14 @@ pub const GLASS_SOLID_RIM: Color32 = HC_RIM;
 // Stream-time HUD & Control Center Drawer (night-locked, zero blur)
 // ---------------------------------------------------------------------------
 pub const SURFACE_HUD_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xD8);
-pub const SURFACE_HUD_RIM: Color32 = rgba(0x23, 0x28, 0x36, 0xF2);
+pub const SURFACE_HUD_RIM: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x24);
 pub const SURFACE_HUD_LABEL: Color32 = NIGHT_ON_SURFACE;
 
-pub const DRAWER_PANEL_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xF2);
-pub const DRAWER_PANEL_RIM: Color32 = NIGHT_HAIRLINE;
+pub const DRAWER_PANEL_FILL: Color32 = rgba(0x11, 0x13, 0x19, 0xF4);
+pub const DRAWER_PANEL_RIM: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x22);
+pub const DRAWER_PANEL_RIM_TOP: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x30);
 pub const DRAWER_CARD_FILL: Color32 = NIGHT_SURFACE_HIGH;
-pub const DRAWER_CARD_RIM: Color32 = NIGHT_HAIRLINE;
+pub const DRAWER_CARD_RIM: Color32 = rgba(0xFF, 0xFF, 0xFF, 0x18);
 pub const DRAWER_CARD_ACTIVE_FILL: Color32 = RUBY_SOFT;
 pub const DRAWER_CARD_ACTIVE_RIM: Color32 = RUBY_HAIRLINE;
 pub const DRAWER_TAB_BAR_FILL: Color32 = NIGHT_SURFACE_LOW;

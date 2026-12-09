@@ -68,6 +68,11 @@ public enum GameProfilePreset {
         switch (this) {
             case COMPETITIVE:
                 FramePacingChoice.save(own, PreferenceConfiguration.DEFAULT_FRAME_PACING);
+                // Switching from Smoothness leaves own.vrr = false; clear it so Competitive inherits
+                // the global VRR choice while keeping an explicit per-game VRR = true intact.
+                if (Boolean.FALSE.equals(own.vrr)) {
+                    own.vrr = null;
+                }
                 break;
             case SMOOTHNESS:
                 FramePacingChoice.save(own, FramePacingChoice.SMOOTHNESS);

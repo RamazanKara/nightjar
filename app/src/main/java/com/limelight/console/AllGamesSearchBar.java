@@ -38,6 +38,7 @@ final class AllGamesSearchBar {
     private EditText searchField;
     private View searchClear;
     private View searchButton;
+    private View searchSky;
     private final OnBackPressedCallback closeSearchOnBack = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
             close();
@@ -60,6 +61,7 @@ final class AllGamesSearchBar {
         searchField = activity.findViewById(R.id.home_search_field);
         searchClear = activity.findViewById(R.id.home_search_clear);
         searchButton = activity.findViewById(R.id.all_games_search);
+        searchSky = activity.findViewById(R.id.all_games_search_sky);
         searchButton.setOnClickListener(v -> open());
         activity.getOnBackPressedDispatcher().addCallback(activity, closeSearchOnBack);
         searchField.setOnFocusChangeListener((v, focused) -> searchBar.setFocusShown(focused && !v.isInTouchMode()));
@@ -109,8 +111,24 @@ final class AllGamesSearchBar {
         query = "";
         searchField.setText("");
         searchClear.setVisibility(View.GONE);
-        topRow.setVisibility(View.INVISIBLE);
+        View padBadge = activity.findViewById(R.id.home_search_pad_badge);
+        if (padBadge != null) {
+            boolean pad = com.limelight.ui.InputSource.last() == com.limelight.ui.InputSource.PAD
+                    || com.limelight.ui.StreamMenuHint.hasGamepad();
+            padBadge.setVisibility(pad ? View.VISIBLE : View.GONE);
+        }
+        if (topRow.getVisibility() == View.VISIBLE) topRow.setVisibility(View.INVISIBLE);
         tools.setVisibility(View.INVISIBLE);
+        View phoneOverlay = activity.findViewById(R.id.all_games_phone_overlay);
+        if (phoneOverlay != null && phoneOverlay.getVisibility() == View.VISIBLE) {
+            View dropdown = activity.findViewById(R.id.all_games_dropdown_scroll);
+            if (dropdown != null) dropdown.setVisibility(View.GONE);
+        }
+        if (searchSky != null) {
+            if (com.limelight.ui.AppTheme.isHighContrast(activity)) searchSky.setBackgroundColor(android.graphics.Color.BLACK);
+            searchSky.setVisibility(View.VISIBLE);
+            comeIn(searchSky);
+        }
         searchBar.setVisibility(View.VISIBLE);
         closeSearchOnBack.setEnabled(true);
         comeIn(searchBar);
@@ -124,7 +142,13 @@ final class AllGamesSearchBar {
         keyboard(false);
         closeSearchOnBack.setEnabled(false);
         searchBar.setVisibility(View.GONE);
-        topRow.setVisibility(View.VISIBLE);
+        if (searchSky != null) searchSky.setVisibility(View.GONE);
+        if (com.limelight.ui.GlassForm.of(activity) != com.limelight.ui.GlassForm.PHONE) {
+            topRow.setVisibility(View.VISIBLE);
+        } else {
+            View dropdown = activity.findViewById(R.id.all_games_dropdown_scroll);
+            if (dropdown != null) dropdown.setVisibility(View.VISIBLE);
+        }
         tools.setVisibility(View.VISIBLE);
         query = "";
         bindGrid.accept(true);

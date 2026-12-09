@@ -462,6 +462,7 @@ fn os_reduces_motion() -> bool {
 
 pub const FIGTREE: &[u8] = include_bytes!("../../desktop/assets/Figtree-400.ttf");
 pub const FIGTREE_SEMIBOLD: &[u8] = include_bytes!("../../desktop/assets/Figtree-600.ttf");
+pub const FIGTREE_BOLD: &[u8] = include_bytes!("../../desktop/assets/Figtree-700.ttf");
 
 /// `still` turns egui's animations off (reduced motion): focus and hover fades, collapsing and
 /// scrolling jump instead of glide.
@@ -488,7 +489,7 @@ fn apply_style(ctx: &egui::Context, look: Look, still: bool) {
     let day = look == Look::Day;
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, semibold(text::TITLE)),
+        (TextStyle::Heading, bold(text::TITLE)),
         (TextStyle::Body, regular(text::BODY)),
         (TextStyle::Button, semibold(text::LABEL)),
         (TextStyle::Small, regular(text::CAPTION)),
@@ -571,7 +572,7 @@ pub use controls::{
     log_slider, logo_image, logo_rgba, mbps_text, percent, slider, step_value, VALUE_AFTER_KEY,
 };
 pub use fonts::{
-    apply, definitions, fallback_ahead, fonts_for, fonts_for_scripts, fonts_key,
+    apply, bold, definitions, fallback_ahead, fonts_for, fonts_for_scripts, fonts_key,
     needs_fallback, regular, scripts_for_text, semibold, FontLoaderFn,
     FontValidateFn, Loading, ScriptSet, SystemFonts, LOADED, LOADING,
 };

@@ -205,4 +205,49 @@ public class StreamMenuSuspendSectionTest {
                 com.limelight.nativeapi.NativeQuickSuspend.fromControlState(4, 99, 0, 0L).reason);
         assertEquals(null, com.limelight.nativeapi.NativeQuickSuspend.fromControlState(9, 0, 0, 0L));
     }
+
+    @Test
+    public void suspendForSleepIsQuietOnSuccessRefusalAndFailureAndAlwaysCompletes() {
+        FakeHost host = new FakeHost();
+        StreamMenuSuspendSection section = new StreamMenuSuspendSection(context, host);
+        assertTrue("falls back to host capability before live state arrives", section.offeredForAutoSuspend());
+
+        int[] completed = {0};
+        int[] refused = {0};
+
+        // Host accepts sleep suspend: stops rumble, updates state quietly with zero toasts.
+        transport.reply("pc", "quick_suspend.suspend", SUSPENDED);
+        assertTrue(section.suspendForSleep(() -> completed[0]++, () -> refused[0]++));
+        assertEquals(1, completed[0]);
+        assertEquals(0, refused[0]);
+        assertTrue(section.paused());
+        assertEquals(1, host.suspended);
+        assertTrue("sleep suspend must never show a toast while sleeping", host.said.isEmpty());
+
+        // Quick-wake resume: resumes quietly and clears paused state.
+        transport.reply("pc", "quick_suspend.resume", READY);
+        assertTrue(section.resumeFromSleep());
+        assertFalse(section.paused());
+        assertEquals(Arrays.asList(Boolean.TRUE, Boolean.FALSE), host.pausedStates);
+        assertTrue(host.said.isEmpty());
+
+        // Anti-cheat refusal: quiet (no toast), invokes onComplete and onRefused.
+        transport.reply("pc", "quick_suspend.suspend", REFUSED);
+        assertTrue(section.suspendForSleep(() -> completed[0]++, () -> refused[0]++));
+        assertEquals(2, completed[0]);
+        assertEquals(1, refused[0]);
+        assertFalse(section.paused());
+        assertTrue(host.said.isEmpty());
+
+        // Network failure: quiet (no toast), still invokes onComplete so stop wait never hangs.
+        transport.reply("pc", "quick_suspend.suspend", NativeApiFixtures.error("network", "timed out"));
+        assertTrue(section.suspendForSleep(() -> completed[0]++, () -> refused[0]++));
+        assertEquals(3, completed[0]);
+        assertEquals(1, refused[0]);
+        assertTrue(host.said.isEmpty());
+
+        // Unavailable control push disables auto-suspend offer even when capability was advertised.
+        section.onControlState(0, 0, 1, 0, 0L);
+        assertFalse(section.offeredForAutoSuspend());
+    }
 }

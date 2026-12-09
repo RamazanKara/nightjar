@@ -39,6 +39,7 @@ fn sample_game(install_id: &str, app_id: u32, title: &str, game_id: Option<&str>
         running: false,
         artwork: Artwork {
             cover: Some(format!("/c/{install_id}")),
+            hero: None,
             version: "v1".into(),
         },
         last_played: None,

@@ -117,7 +117,6 @@ pub(in crate::ui) fn value_text_for(key: &str, s: &Settings, display: &Display, 
         "capture_system_keys" | "system_keys_fullscreen_only" => tr(system_keys_name(SystemKeys::from_saved(s.capture_system_keys, s.system_keys_fullscreen_only))).to_owned(),
         "client_roaming" | "roaming_metered" => tr(roaming_name(Roaming::from_saved(s.client_roaming, s.roaming_metered))).to_owned(),
         "prefer_yuv444" => sharp_color_name(sharp_color(s)).to_owned(),
-        "vsync" | "fractional_vsync" => vsync_name(vsync_choice(s)).to_owned(),
         "align_video_top" => video_position_name(s.align_video_top).to_owned(),
         "width" | "height" | "native_scale" if s.width == 0 || s.height == 0 => {
             let scale = crate::stream_types::normalize_native_scale(s.native_scale);
@@ -207,6 +206,7 @@ pub(in crate::ui) fn value_text_for(key: &str, s: &Settings, display: &Display, 
         "audio_haptics_scene" => tr(super::ios::audio_haptics_scene_name(s.audio_haptics_scene)).to_owned(),
         "audio_haptics_target" => tr(super::ios::audio_haptics_target_name(s.audio_haptics_target)).to_owned(),
         "audio_haptics_intensity" => format!("{}%", s.audio_haptics_intensity),
+        "ui_sounds" => if s.ui_sounds { tr("On") } else { tr("Off") }.to_owned(),
         // The rest are switches.
         _ => match s.bool_field(key) {
             Some(true) => tr("On").to_owned(),
@@ -286,7 +286,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("second_screen_width", "list_resolution_screen2"), ("input_only_any_host", "checkbox_input_only_any_host"),
     // App
     ("theme", "theme"), ("language", "list_languages"), ("open_on_start", "list_open_on_start"),
-    ("quick_resume", "checkbox_quick_resume"), ("pin_lock", "pin_lock"), ("help", "help"), ("report_problem", "report_problem"), ("check_updates_now", "check_updates_now"),
+    ("quick_resume", "checkbox_quick_resume"), ("ui_sounds", "checkbox_ui_sounds"), ("pin_lock", "pin_lock"), ("help", "help"), ("report_problem", "report_problem"), ("check_updates_now", "check_updates_now"),
     ("check_updates", "checkbox_check_updates"), ("home_card_size", "checkbox_small_icon_mode"),
     ("show_debug_settings", "checkbox_show_debug_settings"), ("about_app", "about_app"),
     ("reset_all", "reset_all"),
@@ -587,14 +587,14 @@ impl Rows<'_> {
 /// A section's heading among search results.
 pub(super) fn search_heading(ui: &mut Ui, title: &str) {
     ui.add_space(space::L);
-    ui.label(RichText::new(tr(title)).font(semibold(text::SECTION)).color(ON_SURFACE));
+    ui.label(RichText::new(tr(title)).font(bold(text::SECTION)).color(ON_SURFACE));
     ui.add_space(space::XS);
 }
 
 /// A group's heading inside a section, `above` apart from what comes before it.
 pub(super) fn group_heading(ui: &mut Ui, title: &str, above: f32) {
     ui.add_space(above);
-    ui.label(RichText::new(tr(title)).font(semibold(text::SECTION)).color(ON_SURFACE));
+    ui.label(RichText::new(tr(title)).font(bold(text::SECTION)).color(ON_SURFACE));
     ui.add_space(space::XS);
 }
 
@@ -696,39 +696,5 @@ pub(in crate::ui) fn vibration_name(choice: Vibration) -> &'static str {
     match choice {
         Vibration::Off => tr("Off"),
         Vibration::Feel(feel) => tr(crate::config::rumble_feel_label(feel)),
-    }
-}
-
-/// V-Sync's choices: Off, On, or On with every frame held the same number of refreshes.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::ui) enum VsyncChoice {
-    Off,
-    On,
-    EvenCadence,
-}
-
-pub(in crate::ui) const VSYNC_CHOICES: [VsyncChoice; 3] = [VsyncChoice::Off, VsyncChoice::On, VsyncChoice::EvenCadence];
-
-/// A pacing that waits for the refresh keeps V-Sync on whatever the switch holds.
-pub(in crate::ui) fn vsync_choice(s: &Settings) -> VsyncChoice {
-    if !s.vsync && !s.frame_pacing.forces_vsync() { VsyncChoice::Off }
-    else if s.fractional_vsync { VsyncChoice::EvenCadence }
-    else { VsyncChoice::On }
-}
-
-/// Off keeps the even-cadence field, so it is not lost to a look at Off; On and the cadence set both.
-pub(in crate::ui) fn set_vsync_choice(s: &mut Settings, choice: VsyncChoice) {
-    match choice {
-        VsyncChoice::Off => s.vsync = false,
-        VsyncChoice::On => { s.vsync = true; s.fractional_vsync = false; }
-        VsyncChoice::EvenCadence => { s.vsync = true; s.fractional_vsync = true; }
-    }
-}
-
-pub(in crate::ui) fn vsync_name(choice: VsyncChoice) -> &'static str {
-    match choice {
-        VsyncChoice::Off => tr("Off"),
-        VsyncChoice::On => tr("On"),
-        VsyncChoice::EvenCadence => tr("On, even cadence"),
     }
 }

@@ -457,6 +457,44 @@ public class GameSirHidRumbleSinkTest {
         assertEquals(1, FakeUsbConnectionShadow.closes.get());
     }
 
+    @Test
+    public void openNeverClaimsInterfaceZeroInPass2OnMultiInterfaceDevicesEvenWithOutEndpoint() {
+        Application app = RuntimeEnvironment.getApplication();
+        UsbManager usbManager = (UsbManager) app.getSystemService(Context.USB_SERVICE);
+        ShadowUsbManager shadowUsb = shadowOf(usbManager);
+
+        // Multi-interface device where interface 0 ALSO carries an Interrupt OUT endpoint:
+        // Pass 2 must NEVER claim interface 0 because releasing it does not reattach kernel usbhid.
+        UsbInterface gamepadWithOut = usbInterface(0, UsbConstants.USB_CLASS_HID, endpoint(0x81, 64), endpoint(0x01, 64));
+        UsbInterface vendorIface = usbInterface(1, UsbConstants.USB_CLASS_HID, endpoint(0x82, 64), endpoint(0x03, 64));
+        UsbDevice dev = usbDevice("/dev/bus/usb/001/016", 0x3537, 0x0112, gamepadWithOut, vendorIface);
+        shadowUsb.addOrUpdateUsbDevice(dev, true);
+        FakeUsbConnectionShadow.requireClaimForDescriptor.set(true);
+        FakeUsbConnectionShadow.descriptorsByInterface.put(0, GAMEPAD_DESCRIPTOR);
+        FakeUsbConnectionShadow.descriptorsByInterface.put(1, VENDOR_FF7A_DESCRIPTOR);
+
+        GameSirHidRumbleSink sink = GameSirHidRumbleSink.open(usbManager, dev);
+        assertNotNull(sink);
+        try {
+            assertEquals("Only vendor interface 1 may be claimed; interface 0 must never be detached",
+                    Arrays.asList(1), FakeUsbConnectionShadow.claimedInterfaces);
+            assertTrue(FakeUsbConnectionShadow.releasedInterfaces.isEmpty());
+        } finally {
+            sink.stop();
+        }
+        assertEquals(Arrays.asList(1), FakeUsbConnectionShadow.releasedInterfaces);
+
+        // Even when no non-zero interface matches 0xFF7A, interface 0 must still remain untouched.
+        FakeUsbConnectionShadow.reset();
+        FakeUsbConnectionShadow.requireClaimForDescriptor.set(true);
+        FakeUsbConnectionShadow.descriptorsByInterface.put(0, GAMEPAD_DESCRIPTOR);
+        FakeUsbConnectionShadow.descriptorsByInterface.put(1, GAMEPAD_DESCRIPTOR);
+        assertNull(GameSirHidRumbleSink.open(usbManager, dev));
+        assertEquals(Arrays.asList(1), FakeUsbConnectionShadow.claimedInterfaces);
+        assertEquals(Arrays.asList(1), FakeUsbConnectionShadow.releasedInterfaces);
+        assertFalse(FakeUsbConnectionShadow.claimedInterfaces.contains(0));
+    }
+
     private static void assertReport(byte[] actual, int b0, int b1, int b2, int b3, int b4) {
         assertEquals(GameSirHidRumbleSink.REPORT_SIZE, actual.length);
         assertEquals((byte) b0, actual[0]);

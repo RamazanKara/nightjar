@@ -365,7 +365,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_display
     DISPLAY_WATCH_SLAB
         .with(handle, |w| match op {
             0 => {
-                w.configure(flag != JNI_FALSE, a);
+                w.configure_mode(flag != JNI_FALSE, a, b != 0);
                 0
             }
             1 => {

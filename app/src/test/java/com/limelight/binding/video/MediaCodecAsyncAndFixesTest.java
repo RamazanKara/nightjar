@@ -856,4 +856,84 @@ public class MediaCodecAsyncAndFixesTest {
         renderer.recovery.onOutputProgressTick(); // T+1s again, NOT T+4s flush
         assertEquals(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE, renderer.codecRecoveryType.get());
     }
+
+    @Test
+    public void pollInputIndexSkipsStaleWakeSentinelsAndWakesForRecovery() throws Exception {
+        renderer = createRenderer(PreferenceConfiguration.FRAME_PACING_MIN_LATENCY);
+        renderer.asyncMode.prepareForSetup(MoonBridge.VIDEO_FORMAT_H265);
+        MediaCodec codec = MediaCodec.createDecoderByType("video/hevc");
+        AsyncShadowCodec.instance = codec;
+        renderer.videoDecoder = codec;
+        renderer.asyncMode.registerCallback(codec);
+
+        // Stale WAKE_SENTINEL entries queued ahead of live buffer indices must be skipped, not returned as empty.
+        renderer.asyncMode.wakeInputWaiters();
+        renderer.asyncMode.wakeInputWaiters();
+        AsyncShadowCodec.callback.onInputBufferAvailable(codec, 5);
+        assertEquals(5, renderer.asyncMode.pollInputIndexImmediate());
+
+        renderer.asyncMode.wakeInputWaiters();
+        AsyncShadowCodec.callback.onInputBufferAvailable(codec, 6);
+        AsyncShadowCodec.callback.onInputBufferAvailable(codec, 7);
+        assertEquals(6, renderer.asyncMode.pollInputIndex(50_000L));
+        assertEquals(7, renderer.asyncMode.pollInputIndex(50_000L));
+        assertEquals(-1, renderer.asyncMode.pollInputIndexImmediate());
+
+        // When recovery is requested, pollInputIndex must exit immediately instead of waiting on timeout.
+        renderer.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH);
+        renderer.asyncMode.wakeInputWaiters();
+        long startNs = System.nanoTime();
+        assertEquals(-1, renderer.asyncMode.pollInputIndex(5_000_000L));
+        assertTrue("recovery wake must return immediately",
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs) < 1000L);
+    }
+
+    @Test
+    public void flushAndStartDiscardsPreFlushOutputBuffersQueuedBeforeFlush() throws Exception {
+        renderer = createRenderer(PreferenceConfiguration.FRAME_PACING_MIN_LATENCY);
+        renderer.asyncMode.prepareForSetup(MoonBridge.VIDEO_FORMAT_H265);
+        MediaCodec codec = MediaCodec.createDecoderByType("video/hevc");
+        AsyncShadowCodec.instance = codec;
+        renderer.videoDecoder = codec;
+        renderer.videoFormat = MoonBridge.VIDEO_FORMAT_H265;
+        renderer.initialWidth = 1920;
+        renderer.initialHeight = 1080;
+        renderer.refreshRate = 60;
+        renderer.streamFrameRateMilliHz = 60_000;
+        renderer.asyncMode.registerCallback(codec);
+
+        CountDownLatch inBlocker = new CountDownLatch(1);
+        CountDownLatch releaseBlocker = new CountDownLatch(1);
+        AsyncShadowCodec.callbackHandler.post(() -> {
+            inBlocker.countDown();
+            try {
+                releaseBlocker.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) { }
+        });
+        assertTrue(inBlocker.await(5, TimeUnit.SECONDS));
+
+        // Stale pre-flush output queued ahead of flushAndStart().
+        MediaCodec.BufferInfo staleInfo = new MediaCodec.BufferInfo();
+        staleInfo.set(0, 16, 1000L, 0);
+        AsyncShadowCodec.callbackHandler.post(() ->
+                AsyncShadowCodec.callback.onOutputBufferAvailable(codec, 88, staleInfo));
+
+        CountDownLatch postStartReleased = new CountDownLatch(1);
+        AsyncShadowCodec.releaseLatch = postStartReleased;
+
+        renderer.asyncMode.flushAndStart(codec);
+
+        // Fresh post-start output queued after the flush barrier.
+        MediaCodec.BufferInfo freshInfo = new MediaCodec.BufferInfo();
+        freshInfo.set(0, 16, 2000L, 0);
+        AsyncShadowCodec.callbackHandler.post(() ->
+                AsyncShadowCodec.callback.onOutputBufferAvailable(codec, 14, freshInfo));
+
+        releaseBlocker.countDown();
+        assertTrue("post-start output 14 must drain cleanly", postStartReleased.await(5, TimeUnit.SECONDS));
+        assertFalse("stale pre-flush output index 88 must never be released",
+                AsyncShadowCodec.releasedIndices.contains(88));
+        assertTrue("fresh post-start output index 14 must be released",
+                AsyncShadowCodec.releasedIndices.contains(14));
+    }
 }

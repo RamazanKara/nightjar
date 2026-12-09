@@ -190,26 +190,153 @@ pub fn write_datagram(
     Some(total)
 }
 
+/// Maximum controllers tracked independently in [`ReplayGuard`].
+const MAX_CONTROLLERS: usize = 16;
+/// Maximum motion sensor types per controller (`ACCEL = 1`, `GYRO = 2`).
+const MAX_MOTION_SLOTS: usize = 2;
+/// Fixed touchpad/pointer buckets per controller in [`ReplayGuard`].
+const MAX_TOUCH_BUCKETS: usize = 4;
+
+/// Logical superseding stream key extracted from a decrypted `NV_INPUT_*` payload.
+///
+/// Partitioning superseding watermarks by stream key prevents unrelated inputs
+/// (such as gyro vs sticks, Player 1 vs Player 2, or independent touchpad contacts)
+/// from dropping one another under minor UDP reordering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamKey {
+    MousePos,
+    Controller(u8),
+    ControllerMotion { controller: u8, motion_type: u8 },
+    ControllerTouch { controller: u8, bucket: u8 },
+    Other,
+}
+
+impl StreamKey {
+    /// Maps `(touchpad, pointer_id)` to a compact `0..4` bucket distinguishing two touchpads
+    /// and two concurrent contacts per touchpad.
+    #[inline]
+    pub const fn touch_bucket(touchpad: u8, pointer_id: u32) -> u8 {
+        ((touchpad & 1) << 1) | ((pointer_id as u8) & 1)
+    }
+
+    /// Derives the logical stream key from a plaintext `NV_INPUT_*` payload.
+    pub fn from_payload(payload: &[u8]) -> Self {
+        if payload.len() < 8 {
+            return Self::Other;
+        }
+        let magic = u32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
+        match magic {
+            // MOUSE_MOVE_ABS
+            0x0000_0005 => Self::MousePos,
+            // MULTI_CONTROLLER: header(2) at 8..10, controller number(u16 LE) at 10..12
+            0x0000_000C if payload.len() >= 12 => {
+                let id = u16::from_le_bytes([payload[10], payload[11]]);
+                if usize::from(id) < MAX_CONTROLLERS {
+                    Self::Controller(id as u8)
+                } else {
+                    Self::Other
+                }
+            }
+            // CONTROLLER_MOTION: controller(u8) at 8, motion_type(u8) at 9 (1=accel, 2=gyro)
+            0x5500_0006 if payload.len() >= 10 => {
+                let controller = payload[8];
+                let motion_type = payload[9];
+                if usize::from(controller) < MAX_CONTROLLERS && matches!(motion_type, 1 | 2) {
+                    Self::ControllerMotion {
+                        controller,
+                        motion_type,
+                    }
+                } else {
+                    Self::Other
+                }
+            }
+            // CONTROLLER_TOUCH: controller(u8) at 8, event at 9, touchpad at 11, pointer_id at 12..16
+            0x5500_0005 if payload.len() >= 16 => {
+                let controller = payload[8];
+                if usize::from(controller) < MAX_CONTROLLERS {
+                    let touchpad = payload[11];
+                    let pointer_id =
+                        u32::from_le_bytes([payload[12], payload[13], payload[14], payload[15]]);
+                    Self::ControllerTouch {
+                        controller,
+                        bucket: Self::touch_bucket(touchpad, pointer_id),
+                    }
+                } else {
+                    Self::Other
+                }
+            }
+            _ => Self::Other,
+        }
+    }
+}
+
 /// Anti-replay and reordering guard for one session's direct-UDP input stream.
 ///
-/// Uses a 64-packet sliding window for all packets (blocking duplicates and stale replays)
-/// and additionally requires strictly increasing sequence numbers for superseding state
-/// (`!additive`) so out-of-order UDP delivery never overwrites newer stick/gyro/cursor state.
+/// Uses a global 64-packet sliding window for all packets (blocking duplicates and stale replays)
+/// and per-[`StreamKey`] strictly increasing sequence watermarks for superseding state
+/// (`!additive`) so out-of-order UDP delivery never overwrites newer state on the same logical
+/// stream while unrelated streams (e.g. gyro vs sticks, Player 1 vs Player 2) never drop each other.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReplayGuard {
     highest: u32,
     window: u64,
-    last_superseding: u32,
+    last_mouse_pos: u32,
+    last_controller: [u32; MAX_CONTROLLERS],
+    last_motion: [[u32; MAX_MOTION_SLOTS]; MAX_CONTROLLERS],
+    last_touch: [[u32; MAX_TOUCH_BUCKETS]; MAX_CONTROLLERS],
+    last_other: u32,
 }
 
 impl ReplayGuard {
-    /// Checks whether `seq` is fresh without mutating state. Call [`Self::accept`] only after
-    /// AES-GCM authentication succeeds so forged datagrams cannot advance the window.
-    pub fn check(&self, seq: u32, additive: bool) -> bool {
-        if seq == 0 {
-            return false;
+    fn last_for(&self, key: StreamKey) -> u32 {
+        match key {
+            StreamKey::MousePos => self.last_mouse_pos,
+            StreamKey::Controller(c) if usize::from(c) < MAX_CONTROLLERS => {
+                self.last_controller[usize::from(c)]
+            }
+            StreamKey::ControllerMotion {
+                controller,
+                motion_type,
+            } if usize::from(controller) < MAX_CONTROLLERS && matches!(motion_type, 1 | 2) => {
+                self.last_motion[usize::from(controller)][usize::from(motion_type - 1)]
+            }
+            StreamKey::ControllerTouch { controller, bucket }
+                if usize::from(controller) < MAX_CONTROLLERS
+                    && usize::from(bucket) < MAX_TOUCH_BUCKETS =>
+            {
+                self.last_touch[usize::from(controller)][usize::from(bucket)]
+            }
+            _ => self.last_other,
         }
-        if !additive && seq <= self.last_superseding {
+    }
+
+    fn set_last_for(&mut self, key: StreamKey, seq: u32) {
+        match key {
+            StreamKey::MousePos => self.last_mouse_pos = seq,
+            StreamKey::Controller(c) if usize::from(c) < MAX_CONTROLLERS => {
+                self.last_controller[usize::from(c)] = seq;
+            }
+            StreamKey::ControllerMotion {
+                controller,
+                motion_type,
+            } if usize::from(controller) < MAX_CONTROLLERS && matches!(motion_type, 1 | 2) => {
+                self.last_motion[usize::from(controller)][usize::from(motion_type - 1)] = seq;
+            }
+            StreamKey::ControllerTouch { controller, bucket }
+                if usize::from(controller) < MAX_CONTROLLERS
+                    && usize::from(bucket) < MAX_TOUCH_BUCKETS =>
+            {
+                self.last_touch[usize::from(controller)][usize::from(bucket)] = seq;
+            }
+            _ => self.last_other = seq,
+        }
+    }
+
+    /// Checks whether `seq` is fresh in the global 64-packet anti-replay window without mutating
+    /// state. Call this before AES-GCM decryption so replays and old forged datagrams are rejected
+    /// early.
+    pub fn check_window(&self, seq: u32) -> bool {
+        if seq == 0 {
             return false;
         }
         if seq > self.highest {
@@ -222,10 +349,34 @@ impl ReplayGuard {
         (self.window & (1u64 << delta)) == 0
     }
 
-    /// Records an authenticated `seq`, returning `false` if it was a replay or stale.
-    pub fn accept(&mut self, seq: u32, additive: bool) -> bool {
-        if !self.check(seq, additive) {
+    /// Checks whether a superseding packet's `seq` is strictly newer than the last accepted
+    /// superseding packet on `key`.
+    pub fn check_superseding(&self, seq: u32, key: StreamKey) -> bool {
+        seq != 0 && seq > self.last_for(key)
+    }
+
+    /// Checks whether `seq` is fresh for `(additive, key)` without mutating state.
+    pub fn check_for(&self, seq: u32, additive: bool, key: StreamKey) -> bool {
+        if !self.check_window(seq) {
             return false;
+        }
+        if !additive && !self.check_superseding(seq, key) {
+            return false;
+        }
+        true
+    }
+
+    /// Checks whether `seq` is fresh without mutating state (uses [`StreamKey::Other`]).
+    pub fn check(&self, seq: u32, additive: bool) -> bool {
+        self.check_for(seq, additive, StreamKey::Other)
+    }
+
+    /// Marks an authenticated `seq` as seen in the global 64-packet window without advancing any
+    /// superseding stream watermark (e.g. when a packet is dropped by a cross-channel fence so it
+    /// cannot be replayed once the fence expires).
+    pub fn mark_seen(&mut self, seq: u32) {
+        if !self.check_window(seq) {
+            return;
         }
         if seq > self.highest {
             let shift = seq - self.highest;
@@ -239,10 +390,25 @@ impl ReplayGuard {
             let delta = self.highest - seq;
             self.window |= 1u64 << delta;
         }
+    }
+
+    /// Records an authenticated `seq` for `(additive, key)`, returning `false` if replayed or
+    /// superseded on `key`.
+    pub fn accept_for(&mut self, seq: u32, additive: bool, key: StreamKey) -> bool {
+        if !self.check_for(seq, additive, key) {
+            return false;
+        }
+        self.mark_seen(seq);
         if !additive {
-            self.last_superseding = seq;
+            self.set_last_for(key, seq);
         }
         true
+    }
+
+    /// Records an authenticated `seq` (uses [`StreamKey::Other`]), returning `false` if replayed
+    /// or stale.
+    pub fn accept(&mut self, seq: u32, additive: bool) -> bool {
+        self.accept_for(seq, additive, StreamKey::Other)
     }
 }
 
@@ -323,5 +489,93 @@ mod tests {
         // Superseding at 81 advances last_superseding
         assert!(g.accept(81, false));
         assert!(!g.accept(79, false));
+    }
+
+    #[test]
+    fn replay_guard_partitions_superseding_watermarks_by_stream_key() {
+        let mut g = ReplayGuard::default();
+        let p1_stick = StreamKey::Controller(0);
+        let p2_stick = StreamKey::Controller(1);
+        let p1_gyro = StreamKey::ControllerMotion {
+            controller: 0,
+            motion_type: 2,
+        };
+        let p1_accel = StreamKey::ControllerMotion {
+            controller: 0,
+            motion_type: 1,
+        };
+        let finger0 = StreamKey::ControllerTouch {
+            controller: 0,
+            bucket: StreamKey::touch_bucket(0, 0),
+        };
+        let finger1 = StreamKey::ControllerTouch {
+            controller: 0,
+            bucket: StreamKey::touch_bucket(0, 1),
+        };
+
+        // Newer gyro (seq 12) must not drop slightly delayed stick (seq 11) or P2 (seq 10).
+        assert!(g.accept_for(12, false, p1_gyro));
+        assert!(g.accept_for(11, false, p1_stick));
+        assert!(g.accept_for(10, false, p2_stick));
+        assert!(g.accept_for(9, false, p1_accel));
+        assert!(g.accept_for(8, false, finger0));
+        assert!(g.accept_for(7, false, finger1));
+
+        // Same-stream older seq is still rejected.
+        assert!(!g.accept_for(6, false, p1_stick));
+        assert!(!g.accept_for(6, false, p1_gyro));
+        assert!(!g.accept_for(6, false, finger1));
+
+        // Replaying an already-seen seq on another stream is blocked by the global window.
+        assert!(!g.accept_for(12, false, p1_stick));
+        assert!(!g.accept_for(11, true, StreamKey::Other));
+
+        // Newer seq on each stream succeeds independently.
+        assert!(g.accept_for(13, false, p1_stick));
+        assert!(g.accept_for(14, false, StreamKey::MousePos));
+    }
+
+    #[test]
+    fn stream_key_parses_nv_input_payloads() {
+        // Absolute mouse (magic 5)
+        let mut abs = [0u8; 18];
+        abs[4..8].copy_from_slice(&5u32.to_le_bytes());
+        assert_eq!(StreamKey::from_payload(&abs), StreamKey::MousePos);
+
+        // Multi-controller slot 3 (magic 12)
+        let mut ctrl = [0u8; 34];
+        ctrl[4..8].copy_from_slice(&12u32.to_le_bytes());
+        ctrl[10..12].copy_from_slice(&3u16.to_le_bytes());
+        assert_eq!(StreamKey::from_payload(&ctrl), StreamKey::Controller(3));
+
+        // Controller motion: slot 2, gyro (2)
+        let mut motion = [0u8; 24];
+        motion[4..8].copy_from_slice(&0x5500_0006u32.to_le_bytes());
+        motion[8] = 2;
+        motion[9] = 2;
+        assert_eq!(
+            StreamKey::from_payload(&motion),
+            StreamKey::ControllerMotion {
+                controller: 2,
+                motion_type: 2,
+            }
+        );
+
+        // Controller touch: slot 1, touchpad 1, pointer 3 -> bucket (1<<1)|1 = 3
+        let mut touch = [0u8; 28];
+        touch[4..8].copy_from_slice(&0x5500_0005u32.to_le_bytes());
+        touch[8] = 1;
+        touch[11] = 1;
+        touch[12..16].copy_from_slice(&3u32.to_le_bytes());
+        assert_eq!(
+            StreamKey::from_payload(&touch),
+            StreamKey::ControllerTouch {
+                controller: 1,
+                bucket: 3,
+            }
+        );
+
+        // Short / unknown falls back to Other
+        assert_eq!(StreamKey::from_payload(&[0; 4]), StreamKey::Other);
     }
 }

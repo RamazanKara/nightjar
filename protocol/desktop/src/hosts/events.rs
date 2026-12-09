@@ -196,6 +196,52 @@ impl Hosts {
                     self.art_used.insert(texture.id(), frame);
                     self.art_landed = true;
                 }
+                Event::HeroArt { id, app, version, image } => {
+                    let frame = self.art_frame;
+                    let mut landed = None;
+                    if let Some(host) = self
+                        .get_mut(id)
+                        .filter(|h| h.hero_art_versions.get(&app) == Some(&version))
+                    {
+                        let art = match image {
+                            Some(image) => {
+                                let texture = ctx.load_texture(
+                                    format!("hero-art-{id}-{app}"),
+                                    image,
+                                    egui::TextureOptions::LINEAR,
+                                );
+                                landed = Some(texture.id());
+                                Art::Ready(texture)
+                            }
+                            None => Art::Missing,
+                        };
+                        Arc::make_mut(&mut host.hero_art).insert(app, art);
+                    }
+                    if let Some(texture) = landed {
+                        self.art_used.insert(texture, frame);
+                        self.art_landed = true;
+                    }
+                }
+                Event::HeroArtAway { id, app, version } => {
+                    if let Some(host) = self
+                        .get_mut(id)
+                        .filter(|h| h.hero_art_versions.get(&app) == Some(&version))
+                        && matches!(host.hero_art.get(&app), Some(Art::Loading))
+                    {
+                        Arc::make_mut(&mut host.hero_art).remove(&app);
+                    }
+                }
+                Event::HeroArtFailed { id, app, version } => {
+                    if let Some(host) = self
+                        .get_mut(id)
+                        .filter(|h| h.hero_art_versions.get(&app) == Some(&version))
+                        && matches!(host.hero_art.get(&app), Some(Art::Loading))
+                    {
+                        Arc::make_mut(&mut host.hero_art).insert(app, Art::Missing);
+                        Arc::make_mut(&mut host.hero_art_retry)
+                            .insert(app, Instant::now() + ART_RETRY_INTERVAL);
+                    }
+                }
                 Event::GameInfo(record) => self.game_info_landed(*record),
                 Event::Art { id, app, version, image, ambient, prepared, sized } => {
                     let frame = self.art_frame;
@@ -390,19 +436,25 @@ impl Hosts {
                             host.refresh_native_hub_view();
                             if !updated_covers.is_empty() {
                                 let art = Arc::make_mut(&mut host.art);
+                                let hero_art = Arc::make_mut(&mut host.hero_art);
                                 let versions = Arc::make_mut(&mut host.art_versions);
+                                let hero_versions = Arc::make_mut(&mut host.hero_art_versions);
                                 let ambient = Arc::make_mut(&mut host.ambient);
                                 let glow = Arc::make_mut(&mut host.ambient_glow);
                                 let sized = Arc::make_mut(&mut host.art_sized);
                                 let retry = Arc::make_mut(&mut host.art_retry);
+                                let hero_retry = Arc::make_mut(&mut host.hero_art_retry);
                                 for app in &updated_covers {
                                     let app = *app as i32;
                                     art.remove(&app);
+                                    hero_art.remove(&app);
                                     versions.remove(&app);
+                                    hero_versions.remove(&app);
                                     ambient.remove(&app);
                                     glow.remove(&app);
                                     sized.remove(&app);
                                     retry.remove(&app);
+                                    hero_retry.remove(&app);
                                 }
                             }
                             if conflict_appeared {

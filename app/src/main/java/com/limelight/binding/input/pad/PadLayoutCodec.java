@@ -53,13 +53,15 @@ final class PadLayoutCodec {
                     .append(String.format(Locale.ROOT, "%.3f", spec.scale())).append(',')
                     .append(spec.opacity).append(',')
                     .append(spec.hidden ? '1' : '0');
-            // The touch area is the ninth field, so the width and height go before it even when they are equal.
+            // The touch area is the ninth field, and per-control haptics the tenth; emit preceding fields when needed.
             boolean reach = spec.reach != PadLayout.MIN_REACH;
-            if (spec.widthScale != spec.heightScale || reach) {
+            boolean hasHaptic = spec.haptic != null && !spec.haptic.isDefault();
+            if (spec.widthScale != spec.heightScale || reach || hasHaptic) {
                 out.append(',').append(String.format(Locale.ROOT, "%.3f", spec.widthScale))
                         .append(',').append(String.format(Locale.ROOT, "%.3f", spec.heightScale));
             }
-            if (reach) out.append(',').append(String.format(Locale.ROOT, "%.2f", spec.reach));
+            if (reach || hasHaptic) out.append(',').append(String.format(Locale.ROOT, "%.2f", spec.reach));
+            if (hasHaptic) out.append(',').append(spec.haptic.format());
         }
         PadCustomButtonCodec.appendTokens(layout, out);
         return out.toString();
@@ -132,6 +134,8 @@ final class PadLayoutCodec {
                 }
                 // The touch area (#172), after them; a build before it ignores the field and keeps the box.
                 if (fields.length >= 9) spec.reach = parseReach(fields[8]);
+                // Per-control haptic style (#294), tenth field; older builds ignore it and inherit global haptics.
+                if (fields.length >= 10) spec.haptic = PadHapticStyle.parse(fields[9]);
                 layout.spec(control).copyFrom(spec);
             } catch (NumberFormatException ignored) {
                 // Skip this entry and keep the rest.

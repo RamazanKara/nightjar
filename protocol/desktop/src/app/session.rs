@@ -13,6 +13,8 @@ impl App {
         session: nightjar_core::session::Session,
         facts: stream::Facts,
     ) {
+        self.ui_feedback.suspend_for_stream();
+        ui::feedback_hook::set_stream_active(&self.gui.ctx, true);
         self.overlay = StreamOverlay::default();
         // The Control Center's hints start with what started the stream.
         self.overlay.input = self.launcher.input_source;
@@ -301,6 +303,9 @@ impl App {
         // so a PC's or game's own Off is not mistaken for a controller the PC lost.
         if let Some(off) = streaming.controllers_off_notice(self.pads.connected_count()) {
             streaming.add_toast(off);
+        }
+        if let Some(notice) = self.pads.take_sc26_permission_notice() {
+            streaming.add_toast(notice);
         }
         #[cfg(target_os = "windows")]
         if settings.controllers
@@ -595,6 +600,7 @@ impl App {
         }
         self.overlay.pc_keyboard.visible = false;
         let (stop, teardown) = streaming.finish(self.window, &mut self.pads);
+        self.ui_feedback.resume_after_stream();
         #[cfg(target_os = "ios")]
         {
             let ui_win = ios_bridge::uikit_window(self.window);
@@ -934,6 +940,11 @@ impl App {
             &mut self.save_failed_told,
             streaming,
         );
+        // macOS asks for the password for a USB device, and its prompt may not say why: the
+        // stream does, again and again for as long as the prompt is up.
+        if let Some(why) = streaming.usb.as_mut().and_then(crate::usb::Panel::take_notice) {
+            streaming.add_toast(why);
+        }
         if let Some((_, at)) = &streaming.toast {
             // The lost-network notice stays until a network returns.
             if at.elapsed() > stream::TOAST_SHOWN && !streaming.network_lost {
@@ -1128,6 +1139,9 @@ impl App {
                 | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED
         ) {
             streaming.display_changed(self.renderer);
+        }
+        if kind == SDL_EVENT_WINDOW_FOCUS_LOST {
+            self.gui.clear_touch_state();
         }
         if streaming.menu_visible && self.dispatch_stream_menu(event, kind, key_action, repeat) {
             return;

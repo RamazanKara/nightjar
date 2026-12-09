@@ -60,22 +60,25 @@ public class SimpleProfileModelTest {
         assertEquals("auto", recommended[1]);
         assertEquals("auto", recommended[2]);
 
-        SimpleProfileModel.Current vrrAuto = new SimpleProfileModel.Current(true, null, "balanced", true, true,
+        SimpleProfileModel.Current balanced = new SimpleProfileModel.Current(true, null, "balanced", false,
+                null, true, true,
                 true, false, true, false, false, null, "auto", true, false, "off",
                 "balanced", "auto", "auto");
-        String[] chosen = SimpleProfileModel.chosen(hdrCapabilities(), vrrAuto);
+        String[] chosen = SimpleProfileModel.chosen(hdrCapabilities(), balanced);
         assertEquals("balanced", chosen[0]);
         assertEquals("auto", chosen[1]);
         assertEquals("auto", chosen[2]);
 
-        SimpleProfileModel.Current custom = new SimpleProfileModel.Current(true, 60, "balanced", true, true,
+        SimpleProfileModel.Current custom = new SimpleProfileModel.Current(true, 60, "balanced", false,
+                null, true, true,
                 true, false, true, false, false, null, "auto", true, false, "off",
                 "balanced", "auto", "auto");
         assertNull(SimpleProfileModel.chosen(hdrCapabilities(), custom));
     }
 
     private static SimpleProfileModel.Current current() {
-        return new SimpleProfileModel.Current(true, null, "balanced", true, true,
+        return new SimpleProfileModel.Current(true, null, "balanced", false,
+                null, true, true,
                 true, false, true, false, false, null, "auto", true, false, "off",
                 "balanced", "auto", "auto");
     }
@@ -104,6 +107,8 @@ public class SimpleProfileModelTest {
                             request.optString("hdr", "auto"), capabilitiesOf(request));
                     assertEquals(c.getString("name"), ok.getString("pacing"), values.pacing);
                     assertEquals(c.getString("name"), ok.getBoolean("vrr"), values.vrr);
+                    assertEquals(c.getString("name"), ok.getBoolean("vsync"), values.vsync);
+                    assertEquals(c.getString("name"), ok.getBoolean("fractional_vsync"), values.fractionalVsync);
                     assertEquals(c.getString("name"), ok.getBoolean("hdr"), values.hdr);
                     assertEquals(c.getString("name"), ok.getBoolean("adaptive_bitrate"), values.adaptiveBitrate);
                     assertEquals(c.getString("name"), ok.getString("adaptive_quality"), values.adaptiveQuality);
@@ -124,7 +129,10 @@ public class SimpleProfileModelTest {
                     String[] choices = SimpleProfileModel.chosen(capabilitiesOf(request),
                             new SimpleProfileModel.Current(current.getBoolean("native_resolution"),
                                     current.isNull("fps") ? null : current.getInt("fps"), current.getString("pacing"),
-                                    current.getBoolean("vrr"), current.getBoolean("latency_switches"),
+                                    current.getBoolean("vrr"),
+                                    current.isNull("vsync") ? null : current.getBoolean("vsync"),
+                                    current.isNull("fractional_vsync") ? null : current.getBoolean("fractional_vsync"),
+                                    current.getBoolean("latency_switches"),
                                     current.getBoolean("drop_late_frames"), current.getBoolean("host_frame_times"),
                                     current.getBoolean("real_vrr"), current.getBoolean("reduce_refresh"),
                                     current.getBoolean("content_rate"),

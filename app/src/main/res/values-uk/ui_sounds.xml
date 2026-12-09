@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">Звуки інтерфейсу</string>
+    <string name="summary_ui_sounds">Відтворює ненав’язливі звуки під час переміщення фокуса, відкриття меню та запуску ігор. Автоматично вимикається під час стріму.</string>
+</resources>

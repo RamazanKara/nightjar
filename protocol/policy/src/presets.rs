@@ -85,9 +85,9 @@ pub struct Current {
     pub fps: u32,
     /// The bitrate is the default for this resolution, frame rate and codec.
     pub default_bitrate: bool,
-    /// VRR is at its default, or not offered on this display (then any saved choice reads as
-    /// the default, as on Android).
-    pub default_vrr: bool,
+    /// VRR state when the display offers it (`None` when VRR is not offered, where any saved value
+    /// matches every preset).
+    pub vrr: Option<bool>,
     /// Upscaling is at its default.
     pub default_upscaling: bool,
     /// The frame pacing, where it is one a preset sets.
@@ -145,6 +145,13 @@ impl Preset {
         }
     }
 
+    /// Whether this preset enables VRR on displays that offer it: Native keeps VRR on, while
+    /// Enthusiast (V-Sync off), Smooth TV, Wi-Fi / Away, and Battery saver turn VRR off so their
+    /// immediate presentation or fixed-refresh frame pacing is not overridden by VRR.
+    pub fn vrr(self) -> bool {
+        self == Self::Native
+    }
+
     /// Whether it enables the aggressive ultra-low-latency mode (V-Sync off / tight decode queue).
     pub fn ultra_low_latency(self) -> bool {
         self == Self::Enthusiast
@@ -179,7 +186,7 @@ impl Preset {
         if current.resolution_scale != Some(self.resolution_scale())
             || !fps
             || !current.default_bitrate
-            || !current.default_vrr
+            || current.vrr.is_some_and(|on| on != self.vrr())
             || !current.default_upscaling
             || current.pacing != Some(self.pacing())
             || !ull_ok
@@ -225,7 +232,7 @@ mod tests {
             fps_follows_screen: true,
             fps: 0,
             default_bitrate: true,
-            default_vrr: true,
+            vrr: Some(true),
             default_upscaling: true,
             pacing: Some(Pacing::Latency),
             ultra_low_latency: false,
@@ -235,15 +242,15 @@ mod tests {
     }
 
     fn battery() -> Current {
-        Current { fps_follows_screen: false, fps: 30, pacing: Some(Pacing::CapFps), latency_switches_on: false, ..native() }
+        Current { fps_follows_screen: false, fps: 30, vrr: Some(false), pacing: Some(Pacing::CapFps), latency_switches_on: false, ..native() }
     }
 
     fn smooth_tv() -> Current {
-        Current { pacing: Some(Pacing::Smoothness), latency_switches_on: false, ..native() }
+        Current { vrr: Some(false), pacing: Some(Pacing::Smoothness), latency_switches_on: false, ..native() }
     }
 
     fn wifi_away() -> Current {
-        Current { resolution_scale: Some(67), fps_follows_screen: false, fps: 60, pacing: Some(Pacing::Balanced), latency_switches_on: false, ..native() }
+        Current { resolution_scale: Some(67), fps_follows_screen: false, fps: 60, vrr: Some(false), pacing: Some(Pacing::Balanced), latency_switches_on: false, ..native() }
     }
 
     /// What a platform reads after it set `preset`'s values (`latency_switches_on` as it was).
@@ -254,6 +261,7 @@ mod tests {
             screen_fps,
             fps_follows_screen: fps.is_none(),
             fps: fps.unwrap_or(0),
+            vrr: Some(preset.vrr()),
             pacing: Some(preset.pacing()),
             ultra_low_latency: preset.ultra_low_latency(),
             latency_switches_on: preset.sets_latency_switches() || latency_switches_on,
@@ -329,7 +337,7 @@ mod tests {
             |c| c.resolution_scale = Some(75),
             |c| c.fps_follows_screen = false,
             |c| c.default_bitrate = false,
-            |c| c.default_vrr = false,
+            |c| c.vrr = Some(!c.vrr.unwrap_or(true)),
             |c| c.default_upscaling = false,
             |c| c.pacing = None,
             |c| c.latency_switches_on = false,

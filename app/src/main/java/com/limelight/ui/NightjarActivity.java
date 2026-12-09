@@ -132,8 +132,9 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Back on this screen: L1 and R1 may step again.
+        // Back on this screen: L1/R1 and L2/R2 may step again.
         shoulderStepping = false;
+        resetTriggers();
         refreshAppearance();
         followForm();
         hideBarsOnForcedTelevision();
@@ -152,6 +153,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         dpadEchoes.reset();
+        resetTriggers();
         super.onPause();
     }
 
@@ -165,12 +167,47 @@ public abstract class NightjarActivity extends AppCompatActivity {
 
     /** The shell bar's destination this screen belongs to, once {@link ShellBar#install} put the bar on it. */
     private ShellBar.Destination shellDestination;
-    /** L1 or R1 has opened another destination and this screen has not come back since: a second press waits. */
+    /** L1/R1 or L2/R2 has opened another destination and this screen has not come back since: a second press waits. */
     private boolean shoulderStepping;
+    /** Coalesce window for controllers that report both digital L2/R2 and analog axis for the same pull. */
+    private static final long TRIGGER_DEDUP_MS = 220L;
+    /**
+     * Cross-activity held-analog-trigger latch: set only when an analog trigger actually steps across a
+     * {@link ShellBar#step} transition so the destination screen ignores the held trigger until released (<= 0.25f),
+     * while a fresh first pull after launch or {@link #onResume()} steps immediately without needing a prior zero event.
+     */
+    private static final boolean[] HELD_AXIS_LATCH = new boolean[2];
+    /** Set after a digital L2/R2 step so any delayed analog axis report from the same pull latches instead of double-stepping. */
+    private static final boolean[] PENDING_AXIS_LATCH = new boolean[2];
+    private static final long[] LAST_TRIGGER_STEP_MS = new long[2];
+    /** Local per-screen digital key and analog axis state: one pull steps once. */
+    private final boolean[] triggerKey = new boolean[2];
+    private final boolean[] triggerAxis = new boolean[2];
+    /** Active modal popover overlays that trap focus and suspend shoulder/trigger tab switching while open. */
+    private int blockingOverlays;
 
     void setShellDestination(ShellBar.Destination destination) {
         shellDestination = destination;
         shoulderStepping = false;
+        resetTriggers();
+    }
+
+    /** Marks a modal in-window popover (such as {@link GlassFilterPopover}) open or closed for tab-switch gating. */
+    void setBlockingOverlay(boolean open) {
+        blockingOverlays = Math.max(0, blockingOverlays + (open ? 1 : -1));
+    }
+
+    /** Clears cross-activity trigger latch state (for tests). */
+    public static void clearTriggerLatchForTest() {
+        HELD_AXIS_LATCH[0] = HELD_AXIS_LATCH[1] = false;
+        PENDING_AXIS_LATCH[0] = PENDING_AXIS_LATCH[1] = false;
+        LAST_TRIGGER_STEP_MS[0] = LAST_TRIGGER_STEP_MS[1] = 0L;
+    }
+
+    private void resetTriggers() {
+        triggerKey[0] = triggerKey[1] = false;
+        triggerAxis[0] = HELD_AXIS_LATCH[0];
+        triggerAxis[1] = HELD_AXIS_LATCH[1];
     }
 
     /** A pad that reports its D-pad as keys and as a hat must not move the focus twice. */
@@ -179,28 +216,107 @@ public abstract class NightjarActivity extends AppCompatActivity {
         return dpadEchoes.drop(event) || shoulderStep(event) || super.dispatchKeyEvent(event);
     }
 
+    /** Analog LT/RT triggers switch top-level main menu tabs with edge-trigger hysteresis (nightjar#330). */
+    @Override
+    public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        if (shellDestination != null && blockingOverlays == 0
+                && !(getCurrentFocus() instanceof android.widget.EditText)
+                && (event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+                && event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+            stepTriggerAxis(0, Math.max(
+                    event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER),
+                    event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE)));
+            stepTriggerAxis(1, Math.max(
+                    event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER),
+                    event.getAxisValue(android.view.MotionEvent.AXIS_GAS)));
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    private void stepTriggerAxis(int side, float value) {
+        if (value <= 0.25f) {
+            HELD_AXIS_LATCH[side] = false;
+            PENDING_AXIS_LATCH[side] = false;
+            LAST_TRIGGER_STEP_MS[side] = 0L;
+            if (triggerAxis[side]) {
+                pullTrigger(side, false, false);
+            }
+        } else if (value >= 0.5f && !triggerAxis[side]) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (PENDING_AXIS_LATCH[side]
+                    || (LAST_TRIGGER_STEP_MS[side] != 0L && now - LAST_TRIGGER_STEP_MS[side] < TRIGGER_DEDUP_MS)) {
+                // Same physical pull already stepped via digital L2/R2: latch analog axis without double-stepping.
+                triggerAxis[side] = true;
+                HELD_AXIS_LATCH[side] = true;
+                PENDING_AXIS_LATCH[side] = false;
+                return;
+            }
+            pullTrigger(side, false, true);
+        }
+    }
+
+    private void pullTrigger(int side, boolean fromKey, boolean pressed) {
+        boolean was = triggerKey[side] || triggerAxis[side] || HELD_AXIS_LATCH[side];
+        if (fromKey) triggerKey[side] = pressed;
+        else triggerAxis[side] = pressed;
+        if (!pressed) {
+            HELD_AXIS_LATCH[side] = false;
+            PENDING_AXIS_LATCH[side] = false;
+            LAST_TRIGGER_STEP_MS[side] = 0L;
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (fromKey && LAST_TRIGGER_STEP_MS[side] != 0L && now - LAST_TRIGGER_STEP_MS[side] < TRIGGER_DEDUP_MS) {
+            return;
+        }
+        if (!was && !shoulderStepping && shellDestination != null && blockingOverlays == 0) {
+            boolean stepped = ShellBar.step(this, shellDestination, side == 1);
+            shoulderStepping = stepped;
+            if (stepped) {
+                LAST_TRIGGER_STEP_MS[side] = now;
+                if (fromKey) PENDING_AXIS_LATCH[side] = true;
+                else HELD_AXIS_LATCH[side] = true;
+            }
+        }
+    }
+
     /**
-     * L1 and R1 switch to the shell bar's destination left or right of this one, round at the ends. A dialog has
-     * its own window, so its keys never come here; a text field keeps them for itself.
+     * L1/R1 (LB/RB) and L2/R2 (LT/RT, nightjar#330) switch to the shell bar's destination left or right of this one,
+     * wrapping at the ends. A dialog or open filter popover blocks switching; a text field keeps keys.
      */
     private boolean shoulderStep(android.view.KeyEvent event) {
-        int code = event.getKeyCode();
-        if (shellDestination == null || (code != android.view.KeyEvent.KEYCODE_BUTTON_L1 && code != android.view.KeyEvent.KEYCODE_BUTTON_R1)
-                || getCurrentFocus() instanceof android.widget.EditText) {
+        if (shellDestination == null || blockingOverlays > 0 || getCurrentFocus() instanceof android.widget.EditText) {
             return false;
         }
-        // A quick second press lands before the opened screen takes the keys; it would open the same tab again.
-        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && !shoulderStepping) {
-            shoulderStepping = ShellBar.step(this, shellDestination, code == android.view.KeyEvent.KEYCODE_BUTTON_R1);
+        int code = event.getKeyCode();
+        if (code == android.view.KeyEvent.KEYCODE_BUTTON_L1 || code == android.view.KeyEvent.KEYCODE_BUTTON_R1) {
+            // A quick second press lands before the opened screen takes the keys; it would open the same tab again.
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && !shoulderStepping) {
+                shoulderStepping = ShellBar.step(this, shellDestination, code == android.view.KeyEvent.KEYCODE_BUTTON_R1);
+            }
+            return true;
         }
-        return true;
+        if (code == android.view.KeyEvent.KEYCODE_BUTTON_L2 || code == android.view.KeyEvent.KEYCODE_BUTTON_R2) {
+            int side = code == android.view.KeyEvent.KEYCODE_BUTTON_R2 ? 1 : 0;
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                pullTrigger(side, true, true);
+            } else if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                pullTrigger(side, true, false);
+            }
+            return true;
+        }
+        return false;
     }
 
     /** Releases that arrive while another window has focus never reach this one. */
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
-        if (!hasFocus) dpadEchoes.reset();
-        else hideBarsOnForcedTelevision();
+        if (!hasFocus) {
+            dpadEchoes.reset();
+            resetTriggers();
+        } else {
+            hideBarsOnForcedTelevision();
+        }
         super.onWindowFocusChanged(hasFocus);
         // A pairing's dialogs closed: a form change it held can go ahead now.
         if (hasFocus) followForm();

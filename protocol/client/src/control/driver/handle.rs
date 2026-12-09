@@ -226,12 +226,13 @@ impl ControlHandle {
         }
     }
 
-    /// Runs `f` on the input queue and wakes the control thread if anything was queued.
+    /// Runs `f` on the input queue and wakes the control thread if new work needs immediate
+    /// transmission.
     pub fn with_input<R>(&self, f: impl FnOnce(&mut InputQueue) -> R) -> R {
         let (result, should_wake) = {
             let mut input = lock(&self.shared.input);
             let result = f(&mut input);
-            let should_wake = !input.is_empty() || !input.direct_input_active();
+            let should_wake = input.needs_wake();
             (result, should_wake)
         };
         if should_wake && !self.shared.wake_pending.swap(true, Ordering::AcqRel) {

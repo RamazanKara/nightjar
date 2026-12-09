@@ -344,11 +344,15 @@ impl VideoTexture {
             return false;
         };
         if !self.warp.is_identity() {
-            // The picture is drawn at its own size, so its shift goes in whole pixels
-            // (`packed444.hlsl` rounds it the same way): a fractional one would filter the codes
-            // this pass converts afterwards.
+            // Only snap flat pure-translation warps to whole pixels; projective lens and
+            // cross-axis homographies need sub-pixel precision to avoid 1 px staircase judder.
             let mut warp = self.warp.clone();
-            warp.shift = super::whole_pixel_shift(warp.shift, visible);
+            if warp.lens == nightjar_core::frame_warp::FLAT
+                && warp.v2[2] == 0.0
+                && warp.v2[3] == 0.0
+            {
+                warp.shift = super::whole_pixel_shift(warp.shift, visible);
+            }
             constants.warp = pass.warp_row(&warp);
             constants.warp_lens = warp.lens_row();
             constants.warp_v2 = warp.v2_row();
@@ -550,7 +554,11 @@ pub(super) fn unix_direct_warp(
     visible: (i32, i32),
 ) -> super::super::frame_warp::WarpDraw {
     let mut warp = warp.clone();
-    if !warp.is_identity() {
+    if !warp.is_identity()
+        && warp.lens == nightjar_core::frame_warp::FLAT
+        && warp.v2[2] == 0.0
+        && warp.v2[3] == 0.0
+    {
         warp.shift = super::whole_pixel_shift(warp.shift, visible);
     }
     warp

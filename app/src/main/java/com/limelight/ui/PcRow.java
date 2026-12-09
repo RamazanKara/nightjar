@@ -3,10 +3,12 @@ package com.limelight.ui;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -26,6 +28,7 @@ import com.limelight.R;
  */
 public class PcRow extends FrameLayout {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint();
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint press = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,6 +41,7 @@ public class PcRow extends FrameLayout {
     private final float rowRadius;
     private final int gap;
     private final boolean highContrast;
+    private final boolean day;
     private boolean startsGroup = true;
     private boolean endsGroup = true;
     private boolean gapBelow;
@@ -54,6 +58,7 @@ public class PcRow extends FrameLayout {
         Resources res = context.getResources();
         float density = res.getDisplayMetrics().density;
         highContrast = AppTheme.isHighContrast(context);
+        day = AppTheme.look(context) == AppTheme.Look.DAY;
         setWillNotDraw(false);
         setClipChildren(false);
         setClipToPadding(false);
@@ -64,9 +69,9 @@ public class PcRow extends FrameLayout {
         line.setColor(StageView.separator(context));
         line.setStrokeWidth(Math.max(1f, density * .5f));
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(highContrast ? res.getDimension(R.dimen.nj_glass_chrome_solid_rim_width) : Math.max(1f, density * .75f));
+        rim.setStrokeWidth(highContrast ? res.getDimension(R.dimen.nj_glass_chrome_solid_rim_width) : Math.max(1f, density));
         rim.setColor(highContrast ? ResourcesCompat.getColor(res, R.color.nj_hc_color_rim, null)
-                : MaterialColors.getColor(context, R.attr.glassGroupRim, 0x1FFFFFFF));
+                : MaterialColors.getColor(context, R.attr.glassGroupRim, 0x24FFFFFF));
         press.setColor(MaterialColors.getColor(context, R.attr.glassControlFill, 0x22FFFFFF));
         ring = new FocusRing(this, false);
     }
@@ -123,6 +128,22 @@ public class PcRow extends FrameLayout {
         rect.inset(half, half);
         edge.rewind();
         edge.addRoundRect(rect, corners, Path.Direction.CW);
+        if (!highContrast && h > 0) {
+            Resources res = getResources();
+            int topRim = ResourcesCompat.getColor(res,
+                    day ? R.color.nj_day_glass_chrome_live_rim_top : R.color.nj_glass_chrome_live_rim_top, null);
+            int midRim = ResourcesCompat.getColor(res,
+                    day ? R.color.nj_day_glass_chrome_live_rim_mid : R.color.nj_glass_chrome_live_rim_mid, null);
+            int botRim = ResourcesCompat.getColor(res,
+                    day ? R.color.nj_day_glass_chrome_live_rim_bottom : R.color.nj_glass_chrome_live_rim_bottom, null);
+            rim.setShader(new LinearGradient(0, 0, 0, h,
+                    new int[] {topRim, midRim, botRim}, new float[] {0f, 0.42f, 1f}, Shader.TileMode.CLAMP));
+            sheen.setShader(new LinearGradient(0, 0, 0, Math.max(1f, h * 0.28f),
+                    new int[] {day ? 0x24FFFFFF : 0x10FFFFFF, 0x00FFFFFF}, new float[] {0f, 1f}, Shader.TileMode.CLAMP));
+        } else {
+            rim.setShader(null);
+            sheen.setShader(null);
+        }
     }
 
     /** The grid keeps a selection while focus is elsewhere; the ring is only for what the keys would act on now. */
@@ -168,6 +189,9 @@ public class PcRow extends FrameLayout {
             canvas.restoreToCount(save);
         }
         canvas.drawPath(shape, fill);
+        if (!highContrast && startsGroup && endsGroup && sheen.getShader() != null) {
+            canvas.drawPath(shape, sheen);
+        }
         if (highContrast || (startsGroup && endsGroup)) canvas.drawPath(edge, rim);
         if (!startsGroup) {
             boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;

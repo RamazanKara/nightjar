@@ -44,6 +44,8 @@ pub struct Host {
     pub info: Option<ServerInfo>,
     pub apps: Apps,
     pub art: Arc<HashMap<i32, Art>>,
+    /// Wide hero key art fetched when `artwork.hero.is_some()` (or cached from SteamGridDB).
+    pub hero_art: Arc<HashMap<i32, Art>>,
     /// Each cover's ambient, baked with it on the art thread: what the backdrop cross-fades to
     /// (`glass::CrossFade`) and baked glass samples. None while the cover loads, or without one.
     pub ambient: Arc<HashMap<i32, egui::TextureHandle>>,
@@ -51,11 +53,15 @@ pub struct Host {
     pub ambient_glow: Arc<HashMap<i32, egui::Color32>>,
     /// The cover version each `art` entry was asked for (empty for classic box art).
     pub(super) art_versions: Arc<HashMap<i32, String>>,
+    /// The artwork version each `hero_art` entry was asked for.
+    pub(super) hero_art_versions: Arc<HashMap<i32, String>>,
     /// The pixels per point each cover that was made smaller was sized for; a cover kept at its
     /// own size is not in it.
     pub(super) art_sized: Arc<HashMap<i32, f32>>,
     /// When each cover whose download failed may be asked for again; its `art` is `Missing` till then.
     pub(super) art_retry: Arc<HashMap<i32, Instant>>,
+    /// When each hero art whose download failed may be asked for again.
+    pub(super) hero_art_retry: Arc<HashMap<i32, Instant>>,
     pub native: Native,
     pub(super) hub_engine: nightjar_policy::hub_sync::SyncEngine,
     pub(super) hub_cover_etags: BTreeMap<u32, String>,
@@ -270,6 +276,34 @@ impl Host {
         Some(version)
     }
 
+    pub(super) fn has_hero_art(&self, app: i32) -> bool {
+        match self.hero_art.get(&app) {
+            Some(Art::Missing) => self
+                .hero_art_retry
+                .get(&app)
+                .is_none_or(|&at| Instant::now() < at),
+            art => matches!(art, Some(Art::Loading | Art::Ready(_))),
+        }
+    }
+
+    pub(crate) fn begin_hero_art(&mut self, app: i32, version: &str) -> Option<String> {
+        let known = self.hero_art_versions.get(&app);
+        if known.is_some_and(|known| replaces(known, version)) {
+            Arc::make_mut(&mut self.hero_art).remove(&app);
+        }
+        if self.has_hero_art(app) {
+            return None;
+        }
+        Arc::make_mut(&mut self.hero_art_retry).remove(&app);
+        let version = match known {
+            Some(known) if version.is_empty() => known.clone(),
+            _ => version.to_owned(),
+        };
+        Arc::make_mut(&mut self.hero_art).insert(app, Art::Loading);
+        Arc::make_mut(&mut self.hero_art_versions).insert(app, version.clone());
+        Some(version)
+    }
+
     /// The version the cover of `app` is asked for with, the same on every page: the native
     /// library's where it lists the app, else the app list's `ArtVersion`, else none. Pages that
     /// asked with versions of their own had each other's covers fetched again.
@@ -348,11 +382,14 @@ impl Host {
             info: self.info.clone(),
             apps: self.apps.clone(),
             art: Arc::clone(&self.art),
+            hero_art: Arc::clone(&self.hero_art),
             ambient: Arc::clone(&self.ambient),
             ambient_glow: Arc::clone(&self.ambient_glow),
             art_versions: Arc::clone(&self.art_versions),
+            hero_art_versions: Arc::clone(&self.hero_art_versions),
             art_sized: Arc::clone(&self.art_sized),
             art_retry: Arc::clone(&self.art_retry),
+            hero_art_retry: Arc::clone(&self.hero_art_retry),
             native: self.native.clone(),
             classic_apps: self.classic_apps.clone(),
             classic: self.classic.clone(),

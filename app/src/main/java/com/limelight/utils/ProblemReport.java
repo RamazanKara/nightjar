@@ -26,9 +26,12 @@ import java.nio.charset.StandardCharsets;
 public final class ProblemReport {
     private static volatile String decoderDiagnostics = "No decoder configured in this app process.";
     private static volatile String audioDiagnostics = "No audio output configured in this app process.";
+    private static volatile String microphoneDiagnostics = "";
     private static volatile String streamDiagnostics = "";
     private static final int MAX_CONTROLLER_RUMBLE_ENTRIES = 8;
     private static final java.util.LinkedHashMap<String, String> CONTROLLER_RUMBLE =
+            new java.util.LinkedHashMap<>();
+    private static final java.util.LinkedHashMap<String, String> CONTROLLER_MOTION =
             new java.util.LinkedHashMap<>();
 
     public static void setDecoderDiagnostics(String diagnostics) {
@@ -38,6 +41,19 @@ public final class ProblemReport {
 
     public static void setAudioDiagnostics(String diagnostics) {
         audioDiagnostics = diagnostics;
+    }
+
+    /** Records privacy-safe microphone input route and attached input kinds for ProblemReport. */
+    public static void setMicrophoneDiagnostics(String diagnostics) {
+        microphoneDiagnostics = diagnostics == null ? "" : diagnostics;
+    }
+
+    static String microphoneDiagnosticsSection() {
+        String raw = microphoneDiagnostics;
+        if (raw == null || raw.trim().isEmpty()) return "";
+        String safe = RedactedLog.redact(raw.trim());
+        if (safe == null || safe.isEmpty()) return "";
+        return "Last microphone configuration:\n" + safe + "\n\n";
     }
 
     /** Records a redacted stream & device diagnostics snapshot from an active stream for ProblemReport. */
@@ -97,6 +113,45 @@ public final class ProblemReport {
             }
         }
         return out.length() > "Controller rumble diagnostics:\n".length() ? out.append('\n').toString() : "";
+    }
+
+    /** Records privacy-safe controller and device gyroscope availability and fallback state for ProblemReport. */
+    public static void recordControllerMotion(String key, String summary) {
+        if (key == null || key.isEmpty() || summary == null || summary.isEmpty()) return;
+        synchronized (CONTROLLER_MOTION) {
+            CONTROLLER_MOTION.remove(key);
+            if (CONTROLLER_MOTION.size() >= MAX_CONTROLLER_RUMBLE_ENTRIES) {
+                java.util.Iterator<String> it = CONTROLLER_MOTION.keySet().iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
+            CONTROLLER_MOTION.put(key, summary);
+        }
+    }
+
+    static void clearControllerMotionForTests() {
+        synchronized (CONTROLLER_MOTION) {
+            CONTROLLER_MOTION.clear();
+        }
+    }
+
+    /** Controller/device gyroscope sensor availability and fallback routes seen in this app process, or empty when none. */
+    static String controllerMotionSection() {
+        java.util.List<String> lines;
+        synchronized (CONTROLLER_MOTION) {
+            if (CONTROLLER_MOTION.isEmpty()) return "";
+            lines = new java.util.ArrayList<>(CONTROLLER_MOTION.values());
+        }
+        StringBuilder out = new StringBuilder("Controller motion diagnostics:\n");
+        for (String line : lines) {
+            String safe = RedactedLog.redact(line);
+            if (safe != null && !safe.isEmpty()) {
+                out.append(safe).append('\n');
+            }
+        }
+        return out.length() > "Controller motion diagnostics:\n".length() ? out.append('\n').toString() : "";
     }
 
     /** The engine of the last stream, and why it could not start the stream if it did not. */
@@ -299,7 +354,9 @@ public final class ProblemReport {
                 + streamDiagnosticsSection()
                 + "Last decoder configuration:\n" + decoderDiagnostics + "\n\n"
                 + "Last audio configuration:\n" + audioDiagnostics + "\n\n"
+                + microphoneDiagnosticsSection()
                 + controllerRumbleSection()
+                + controllerMotionSection()
                 + usbDiagnosticsSection()
                 + LimeLog.getRedactedLog() + "\n\nLast crash record:\n" + CrashCapture.lastReport(activity);
         try (FileOutputStream output = new FileOutputStream(report)) {

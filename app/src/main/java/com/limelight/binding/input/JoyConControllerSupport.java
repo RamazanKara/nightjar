@@ -128,10 +128,12 @@ final class JoyConControllerSupport {
      */
     boolean shouldDeferMotionToPeer(ControllerHandler.InputDeviceContext context, int sensorType) {
         ControllerHandler.InputDeviceContext peer = peer(context);
-        return peer != null
-                && preferMotionSource(peer)
-                && peer.sensorManager != null
-                && peer.sensorManager.getDefaultSensor(sensorType) != null;
+        if (peer == null || !preferMotionSource(peer) || peer.sensorManager == null) {
+            return false;
+        }
+        return sensorType == Sensor.TYPE_GYROSCOPE
+                ? ControllerMotionBridge.findGyroscopeSensor(peer.sensorManager) != null
+                : peer.sensorManager.getDefaultSensor(sensorType) != null;
     }
 
     /**
@@ -209,7 +211,7 @@ final class JoyConControllerSupport {
             }
             SensorManager sensors = peer.sensorManager;
             if (sensors != null) {
-                boolean hasGyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
+                boolean hasGyro = ControllerMotionBridge.findGyroscopeSensor(sensors) != null;
                 boolean hasAccel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
                 if (hasGyro) {
                     capabilities |= MoonBridge.LI_CCAP_GYRO;

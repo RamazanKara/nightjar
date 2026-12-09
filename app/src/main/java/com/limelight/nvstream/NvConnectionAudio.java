@@ -40,6 +40,13 @@ final class NvConnectionAudio {
                 prefs.enableMic, app.isMicOnly(), app.getRole() == NvApp.Role.REMOTE_MONITOR);
     }
 
+    static boolean effectiveAllowBluetoothMic(MicRoute.InputMode mode, boolean prefAllowBluetooth, NvApp app) {
+        if (app != null && app.isMicOnly()) {
+            return com.limelight.mic.MicOnlyService.effectiveAllowBluetoothMic(mode, prefAllowBluetooth);
+        }
+        return prefAllowBluetooth;
+    }
+
     static MicProcessing microphoneProcessing(MicProcessing chosen, NvApp app) {
         if (!app.isMicOnly() || chosen.echo == MicProcessing.Echo.OFF) {
             return chosen;

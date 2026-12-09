@@ -55,6 +55,9 @@ pub struct Artwork {
     /// A path on the same HTTPS origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// Optional wide hero artwork path on the same HTTPS origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
     /// Changes when the image file changes.
     pub version: String,
 }

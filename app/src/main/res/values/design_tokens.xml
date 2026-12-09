@@ -73,19 +73,19 @@
     <dimen name="nj_type_hero_size">56sp</dimen>
     <dimen name="nj_type_hero_line">60sp</dimen>
     <item name="nj_type_hero_track" type="dimen" format="float">-1.2</item>
-    <integer name="nj_type_hero_weight">600</integer>
+    <integer name="nj_type_hero_weight">700</integer>
     <dimen name="nj_type_large_title_size">36sp</dimen>
     <dimen name="nj_type_large_title_line">42sp</dimen>
     <item name="nj_type_large_title_track" type="dimen" format="float">-0.6</item>
-    <integer name="nj_type_large_title_weight">600</integer>
+    <integer name="nj_type_large_title_weight">700</integer>
     <dimen name="nj_type_title_size">26sp</dimen>
     <dimen name="nj_type_title_line">32sp</dimen>
     <item name="nj_type_title_track" type="dimen" format="float">-0.3</item>
-    <integer name="nj_type_title_weight">600</integer>
+    <integer name="nj_type_title_weight">700</integer>
     <dimen name="nj_type_section_size">20sp</dimen>
     <dimen name="nj_type_section_line">26sp</dimen>
     <item name="nj_type_section_track" type="dimen" format="float">-0.1</item>
-    <integer name="nj_type_section_weight">600</integer>
+    <integer name="nj_type_section_weight">700</integer>
     <dimen name="nj_type_headline_size">17sp</dimen>
     <dimen name="nj_type_headline_line">22sp</dimen>
     <item name="nj_type_headline_track" type="dimen" format="float">0.0</item>
@@ -170,11 +170,11 @@
     <item name="nj_glass_chrome_live_saturate" type="dimen" format="float">1.2</item>
     <item name="nj_glass_chrome_live_brightness" type="dimen" format="float">0.42</item>
     <color name="nj_glass_chrome_live_fill">#D9111319</color>
-    <color name="nj_glass_chrome_live_sheen_top">#08FFFFFF</color>
-    <item name="nj_glass_chrome_live_sheen_end" type="dimen" format="float">0.2</item>
-    <color name="nj_glass_chrome_live_rim_top">#29FFFFFF</color>
-    <color name="nj_glass_chrome_live_rim_mid">#12FFFFFF</color>
-    <color name="nj_glass_chrome_live_rim_bottom">#14FFFFFF</color>
+    <color name="nj_glass_chrome_live_sheen_top">#0DFFFFFF</color>
+    <item name="nj_glass_chrome_live_sheen_end" type="dimen" format="float">0.22</item>
+    <color name="nj_glass_chrome_live_rim_top">#38FFFFFF</color>
+    <color name="nj_glass_chrome_live_rim_mid">#16FFFFFF</color>
+    <color name="nj_glass_chrome_live_rim_bottom">#18FFFFFF</color>
     <dimen name="nj_glass_chrome_live_rim_width">1dp</dimen>
     <color name="nj_glass_chrome_live_shadow_color">#99000000</color>
     <dimen name="nj_glass_chrome_live_shadow_y">14dp</dimen>
@@ -183,11 +183,11 @@
     <item name="nj_glass_chrome_baked_saturate" type="dimen" format="float">1.0</item>
     <item name="nj_glass_chrome_baked_brightness" type="dimen" format="float">0.42</item>
     <color name="nj_glass_chrome_baked_fill">#EB111319</color>
-    <color name="nj_glass_chrome_baked_sheen_top">#08FFFFFF</color>
-    <item name="nj_glass_chrome_baked_sheen_end" type="dimen" format="float">0.2</item>
-    <color name="nj_glass_chrome_baked_rim_top">#29FFFFFF</color>
-    <color name="nj_glass_chrome_baked_rim_mid">#12FFFFFF</color>
-    <color name="nj_glass_chrome_baked_rim_bottom">#14FFFFFF</color>
+    <color name="nj_glass_chrome_baked_sheen_top">#0DFFFFFF</color>
+    <item name="nj_glass_chrome_baked_sheen_end" type="dimen" format="float">0.22</item>
+    <color name="nj_glass_chrome_baked_rim_top">#38FFFFFF</color>
+    <color name="nj_glass_chrome_baked_rim_mid">#16FFFFFF</color>
+    <color name="nj_glass_chrome_baked_rim_bottom">#18FFFFFF</color>
     <dimen name="nj_glass_chrome_baked_rim_width">1dp</dimen>
     <color name="nj_glass_chrome_baked_shadow_color">#99000000</color>
     <dimen name="nj_glass_chrome_baked_shadow_y">14dp</dimen>
@@ -209,11 +209,11 @@
     <item name="nj_glass_panel_live_saturate" type="dimen" format="float">1.15</item>
     <item name="nj_glass_panel_live_brightness" type="dimen" format="float">0.36</item>
     <color name="nj_glass_panel_live_fill">#E6111319</color>
-    <color name="nj_glass_panel_live_sheen_top">#06FFFFFF</color>
-    <item name="nj_glass_panel_live_sheen_end" type="dimen" format="float">0.12</item>
-    <color name="nj_glass_panel_live_rim_top">#26FFFFFF</color>
-    <color name="nj_glass_panel_live_rim_mid">#0FFFFFFF</color>
-    <color name="nj_glass_panel_live_rim_bottom">#14FFFFFF</color>
+    <color name="nj_glass_panel_live_sheen_top">#0AFFFFFF</color>
+    <item name="nj_glass_panel_live_sheen_end" type="dimen" format="float">0.14</item>
+    <color name="nj_glass_panel_live_rim_top">#33FFFFFF</color>
+    <color name="nj_glass_panel_live_rim_mid">#14FFFFFF</color>
+    <color name="nj_glass_panel_live_rim_bottom">#18FFFFFF</color>
     <dimen name="nj_glass_panel_live_rim_width">1dp</dimen>
     <color name="nj_glass_panel_live_shadow_color">#A6000000</color>
     <dimen name="nj_glass_panel_live_shadow_y">20dp</dimen>
@@ -286,12 +286,12 @@
     <dimen name="nj_glass_chip_live_blur">10dp</dimen>
     <item name="nj_glass_chip_live_saturate" type="dimen" format="float">1.15</item>
     <item name="nj_glass_chip_live_brightness" type="dimen" format="float">0.42</item>
-    <color name="nj_glass_chip_live_fill">#B8111319</color>
-    <color name="nj_glass_chip_live_sheen_top">#08FFFFFF</color>
+    <color name="nj_glass_chip_live_fill">#C4111319</color>
+    <color name="nj_glass_chip_live_sheen_top">#0CFFFFFF</color>
     <item name="nj_glass_chip_live_sheen_end" type="dimen" format="float">0.3</item>
-    <color name="nj_glass_chip_live_rim_top">#26FFFFFF</color>
-    <color name="nj_glass_chip_live_rim_mid">#0DFFFFFF</color>
-    <color name="nj_glass_chip_live_rim_bottom">#14FFFFFF</color>
+    <color name="nj_glass_chip_live_rim_top">#38FFFFFF</color>
+    <color name="nj_glass_chip_live_rim_mid">#14FFFFFF</color>
+    <color name="nj_glass_chip_live_rim_bottom">#18FFFFFF</color>
     <dimen name="nj_glass_chip_live_rim_width">1dp</dimen>
     <color name="nj_glass_chip_live_shadow_color">#52000000</color>
     <dimen name="nj_glass_chip_live_shadow_y">3dp</dimen>
@@ -369,9 +369,9 @@
     <color name="nj_play_rim_bottom">#807A0D29</color>
     <color name="nj_play_glow">#59CE1E49</color>
     <dimen name="nj_play_glow_blur">24dp</dimen>
-    <color name="nj_cover_rim_top">#29FFFFFF</color>
-    <color name="nj_cover_rim_bottom">#12FFFFFF</color>
-    <color name="nj_cover_sheen_top">#0AFFFFFF</color>
+    <color name="nj_cover_rim_top">#38FFFFFF</color>
+    <color name="nj_cover_rim_bottom">#18FFFFFF</color>
+    <color name="nj_cover_sheen_top">#0EFFFFFF</color>
     <color name="nj_cover_shadow">#A6000000</color>
     <dimen name="nj_cover_shadow_y">12dp</dimen>
     <dimen name="nj_cover_shadow_blur">28dp</dimen>
@@ -622,4 +622,41 @@
     <color name="nj_pad_skin_pressed_fill">#8CCE1E49</color>
     <color name="nj_pad_skin_pressed_rim">#FF7596</color>
     <color name="nj_pad_skin_shadow">#73000000</color>
+    <color name="nj_popover_fill">#FFFFFF</color>
+    <color name="nj_popover_ink">#0B0D12</color>
+    <color name="nj_popover_ink_secondary">#4B5263</color>
+    <color name="nj_popover_selected_fill">#E8ECF4</color>
+    <color name="nj_popover_selected_ink">#0B0D12</color>
+    <color name="nj_popover_separator">#1A0F172A</color>
+    <color name="nj_popover_shadow">#8C000000</color>
+    <color name="nj_day_popover_fill">#111318</color>
+    <color name="nj_day_popover_ink">#F5F7FA</color>
+    <color name="nj_day_popover_ink_secondary">#C7CDD9</color>
+    <color name="nj_day_popover_selected_fill">#222632</color>
+    <color name="nj_day_popover_selected_ink">#FFFFFF</color>
+    <color name="nj_day_popover_separator">#1FFFFFFF</color>
+    <color name="nj_hc_popover_fill">#FFFFFF</color>
+    <color name="nj_hc_popover_ink">#000000</color>
+    <color name="nj_hc_popover_ink_secondary">#000000</color>
+    <color name="nj_hc_popover_selected_fill">#D6DAE4</color>
+    <color name="nj_hc_popover_selected_ink">#000000</color>
+    <color name="nj_detail_card_fill">#E6151822</color>
+    <color name="nj_detail_card_rim">#24FFFFFF</color>
+    <color name="nj_day_detail_card_fill">#EEFFFFFF</color>
+    <color name="nj_day_detail_card_rim">#1C0F172A</color>
+    <color name="nj_rating_ring_track">#24FFFFFF</color>
+    <color name="nj_day_rating_ring_track">#1F0F172A</color>
+    <color name="nj_rating_good">#5FD38D</color>
+    <color name="nj_rating_mid">#F5D06B</color>
+    <color name="nj_rating_low">#FF7596</color>
+    <color name="nj_day_rating_good">#1D6B39</color>
+    <color name="nj_day_rating_mid">#8F5A00</color>
+    <color name="nj_day_rating_low">#C81942</color>
+    <color name="nj_search_sky_top">#10172E</color>
+    <color name="nj_search_sky_bottom">#070912</color>
+    <color name="nj_day_search_sky_top">#EEF2FA</color>
+    <color name="nj_day_search_sky_bottom">#F7F9FC</color>
+    <color name="nj_badge_fill">#D9090A0D</color>
+    <color name="nj_badge_rim">#2EFFFFFF</color>
+    <color name="nj_badge_ink">#F5F7FA</color>
 </resources>

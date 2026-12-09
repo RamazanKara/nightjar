@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">O jogo está iniciando ou fechando. Tente novamente em instantes.</string>
     <string name="quick_suspend_refused_nothing">No momento não há nenhum jogo que o PC possa pausar.</string>
     <string name="quick_suspend_refused_failed">O PC não conseguiu pausar nem retomar o jogo. Ele retoma o que pausou assim que puder.</string>
+    <string name="title_auto_quick_suspend">Suspender jogo automaticamente ao dormir</string>
+    <string name="summary_auto_quick_suspend">Suspende automaticamente o jogo no PC quando você pressiona Ligar para colocar este dispositivo em repouso, e reconecta e retoma ao desbloquear. Requer Quick Suspend no PC (defina o tempo limite da tela em pausa para “Até o app fechar” para repouso prolongado); deixe desativado para manter os jogos rodando.</string>
 </resources>

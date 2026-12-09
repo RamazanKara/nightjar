@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">Interface sounds</string>
+    <string name="summary_ui_sounds">Play subtle sounds when moving focus, opening menus, or launching games. Automatically silenced while a stream is running.</string>
+</resources>

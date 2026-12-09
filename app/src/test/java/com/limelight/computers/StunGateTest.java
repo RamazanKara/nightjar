@@ -84,4 +84,35 @@ public class StunGateTest {
         assertTrue(ComputerManagerService.hasActiveVpn(connMgr, null));
         assertFalse(ComputerManagerService.hasActiveVpn(connMgr, wg));
     }
+
+    @Test
+    public void activeVpnNetworkSetTracksMultipleVpnsAndInitialSeed() {
+        ConnectivityManager connMgr = (ConnectivityManager) RuntimeEnvironment.getApplication()
+                .getSystemService(Context.CONNECTIVITY_SERVICE);
+        ShadowConnectivityManager shadow = Shadows.shadowOf(connMgr);
+        shadow.clearAllNetworks();
+
+        NetworkInfo info = ShadowNetworkInfo.newInstance(
+                NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED);
+        Network wg1 = ShadowNetwork.newInstance(30);
+        Network wg2 = ShadowNetwork.newInstance(31);
+        shadow.addNetwork(wg1, info);
+        shadow.setNetworkCapabilities(wg1, capsWithTransport(NetworkCapabilities.TRANSPORT_VPN));
+
+        ComputerManagerService service = new ComputerManagerService();
+        service.seedActiveVpnNetworks(connMgr);
+        assertTrue("initial seed must detect pre-existing VPN", service.isVpnActive());
+
+        service.onVpnNetworkAvailable(wg2);
+        assertTrue(service.isVpnActive());
+
+        // Losing one of two active VPN networks keeps vpnActive true.
+        service.onVpnNetworkLost(connMgr, wg1);
+        assertTrue(service.isVpnActive());
+
+        // Losing the remaining VPN network clears vpnActive once ConnectivityManager agrees.
+        shadow.clearAllNetworks();
+        service.onVpnNetworkLost(connMgr, wg2);
+        assertFalse(service.isVpnActive());
+    }
 }

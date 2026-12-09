@@ -33,6 +33,9 @@ public final class FramePacingPolicy {
     // Keep a renderer turn finite even if decoder output keeps arriving while we catch up.
     static final int MAX_OUTPUT_DRAIN = 64;
 
+    /** Minimum drain budget per catch-up turn (4 ms, matching video_pacing.rs MIN_OUTPUT_DRAIN_BUDGET_NS). */
+    static final long MIN_OUTPUT_DRAIN_BUDGET_NS = 4_000_000L;
+
     /**
      * The PyroWave presenter's mode for Real VRR, beside the frame pacing values it takes as they
      * are: each frame at the time the shared present clock gives it (present_timing.h, HostTimes).

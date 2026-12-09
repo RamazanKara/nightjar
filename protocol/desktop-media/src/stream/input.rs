@@ -268,7 +268,7 @@ impl Streaming {
                 SDL_EVENT_WINDOW_FOCUS_LOST => {
                     self.focused = false;
                     self.audio_follows_focus(false);
-                    self.raise_all_keys();
+                    self.raise_all_keys_with_pad_mask(pads.active_mask());
                     if !self.settings.background_controllers {
                         pads.stop_rumble();
                         self.session.input(|q| pads.release(q));
@@ -821,13 +821,13 @@ impl Streaming {
                     return;
                 }
                 Some(Action::Disconnect) => {
-                    self.raise_all_keys();
+                    self.raise_all_keys_with_pad_mask(pads.active_mask());
                     self.exit = Some(Exit::User);
                     return;
                 }
                 Some(Action::Capture) => {
                     let on = !self.captured;
-                    self.raise_all_keys();
+                    self.raise_all_keys_with_pad_mask(pads.active_mask());
                     self.set_capture(window, on);
                     let release = crate::shortcuts::chord_for(Scope::Stream, Action::Capture).map(crate::shortcuts::Chord::text);
                     self.show_toast(match (on, release) {
@@ -931,11 +931,11 @@ impl Streaming {
                             SDL_SetWindowFullscreen(window, true);
                         }
                     }
-                    self.raise_all_keys();
+                    self.raise_all_keys_with_pad_mask(pads.active_mask());
                     return;
                 }
                 Some(Action::Minimize) => {
-                    self.raise_all_keys();
+                    self.raise_all_keys_with_pad_mask(pads.active_mask());
                     // SAFETY: a live window.
                     unsafe { SDL_MinimizeWindow(window) };
                     return;

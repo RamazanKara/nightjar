@@ -460,11 +460,8 @@ impl Gamepads {
         // handle releases SDL's Windows HIDAPI/DirectInput backends cleanly.
         unsafe {
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
-            SDL_FlushEvents(
-                SDL_EVENT_JOYSTICK_AXIS_MOTION.0,
-                SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED.0,
-            );
         }
+        crate::stream::direct_motion::flush_gamepad_events();
         self.sdl_suspended = true;
     }
 
@@ -509,7 +506,7 @@ impl Gamepads {
             .filter_map(|id| {
                 // SAFETY: read-only SDL query by live joystick instance id.
                 let (vid, pid) = unsafe { (SDL_GetGamepadVendorForID(id), SDL_GetGamepadProductForID(id)) };
-                if nightjar_policy::sc26_hid::is_sc26(vid, pid) {
+                if nightjar_policy::sc26_hid::is_sc26(vid, pid) && super::sc26_direct_hid_allowed() {
                     return None;
                 }
                 let raw = pad_identity(id, 0);
@@ -608,13 +605,9 @@ impl Gamepads {
                 sink.with(|q| self.send_removed(sp.sent_as, q));
             }
         }
-        // SAFETY: draining initial enumeration events already processed synchronously above.
-        unsafe {
-            SDL_FlushEvents(
-                SDL_EVENT_JOYSTICK_AXIS_MOTION.0,
-                SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED.0,
-            );
-        }
+        // Drain initial enumeration events already processed synchronously above and reset
+        // `DirectMotion`'s queued-pad count so discarded events never leak `queued`.
+        crate::stream::direct_motion::flush_gamepad_events();
         if audio {
             self.auto_audio();
         }

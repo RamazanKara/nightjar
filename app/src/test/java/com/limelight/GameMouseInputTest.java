@@ -23,7 +23,10 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowInputDevice;
+import org.robolectric.shadows.ShadowSystemClock;
 import org.robolectric.util.ReflectionHelpers;
+
+import java.time.Duration;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -537,8 +540,13 @@ public class GameMouseInputTest {
     }
 
     private static KeyEvent keyEvent(int action, int keyCode, int repeat, int source, int flags, InputDevice device) {
+        return keyEvent(action, keyCode, repeat, 0, source, flags, device);
+    }
+
+    private static KeyEvent keyEvent(int action, int keyCode, int repeat, int scanCode,
+                                     int source, int flags, InputDevice device) {
         int deviceId = device != null ? device.getId() : -1;
-        KeyEvent event = new KeyEvent(0, 10, action, keyCode, repeat, 0, deviceId, 0, flags, source);
+        KeyEvent event = new KeyEvent(0, 10, action, keyCode, repeat, 0, deviceId, scanCode, flags, source);
         if (device != null) {
             Shadows.shadowOf(event).setDevice(device);
         }
@@ -547,25 +555,32 @@ public class GameMouseInputTest {
 
     @Test
     public void mouseForwardAndCompositeMouseNavigationKeysAreConsumedWithoutMenuOrDuplicateClicks() {
-        // Plain mouse KEYCODE_FORWARD must always be consumed and never synthesize right-click.
+        // Plain mouse KEYCODE_FORWARD: never synthesizes right-click when mouseNavButtons=false,
+        // and forwards BUTTON_X2 when mouseNavButtons=true without a preceding MotionEvent (nightjar#317).
         for (int source : new int[] {InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_MOUSE_RELATIVE}) {
             RecordingConnection connection = new RecordingConnection();
             TrackingGame game = trackingGame(connection);
             PreferenceConfiguration prefs = ReflectionHelpers.getField(game, "prefConfig");
-            for (boolean navButtons : new boolean[] {false, true}) {
-                prefs.mouseNavButtons = navButtons;
-                KeyEvent down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_FORWARD, 0, source, 0, null);
-                KeyEvent up = keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_FORWARD, 0, source, 0, null);
-                assertTrue(GameKeyboardInput.isMouseNavigationKeyEvent(down));
-                assertTrue(game.handleKeyDown(down));
-                assertTrue(game.handleKeyUp(up));
-            }
-            assertTrue("KEYCODE_FORWARD must never emit mouse right-click or duplicate X2",
+            prefs.mouseNavButtons = false;
+            KeyEvent down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_FORWARD, 0, source, 0, null);
+            KeyEvent up = keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_FORWARD, 0, source, 0, null);
+            assertTrue(GameKeyboardInput.isMouseNavigationKeyEvent(down));
+            assertTrue(game.handleKeyDown(down));
+            assertTrue(game.handleKeyUp(up));
+            assertTrue("KEYCODE_FORWARD must never emit right-click when mouseNavButtons is off",
                     connection.mouseButtons.isEmpty());
+
+            prefs.mouseNavButtons = true;
+            assertTrue(game.handleKeyDown(down));
+            assertTrue(game.handleKeyUp(up));
+            assertEquals("Standalone mouse KEYCODE_FORWARD must send BUTTON_X2 when mouseNavButtons is on",
+                    Arrays.asList(MouseButtonPacket.BUTTON_X2 + ":down", MouseButtonPacket.BUTTON_X2 + ":up"),
+                    connection.mouseButtons);
             assertEquals(0, game.backs);
         }
 
-        // Composite non-alphabetic gaming mouse (e.g. EWEADN E11 Pro) carrying SOURCE_MOUSE | SOURCE_KEYBOARD.
+        // Composite gaming mouse (both non-alphabetic and alphabetic macro mice, e.g. EWEADN E11 Pro)
+        // carrying SOURCE_MOUSE | SOURCE_KEYBOARD.
         InputDevice compositeMouse = inputDevice(
                 10, "YJX-CHIP EWEADN E11 PRO", 0xa8a5, 0x2255, true,
                 InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD,
@@ -583,11 +598,17 @@ public class GameMouseInputTest {
                 assertTrue(game.handleKeyDown(down));
                 assertTrue(game.handleKeyUp(up));
             }
-            assertTrue("Captured composite mouse nav keys must not duplicate clicks when mouseNavButtons is enabled",
-                    connection.mouseButtons.isEmpty());
+            assertEquals("Standalone composite mouse Back/Forward send X1/X2 when mouseNavButtons is on",
+                    Arrays.asList(
+                            MouseButtonPacket.BUTTON_X1 + ":down",
+                            MouseButtonPacket.BUTTON_X1 + ":up",
+                            MouseButtonPacket.BUTTON_X2 + ":down",
+                            MouseButtonPacket.BUTTON_X2 + ":up"),
+                    connection.mouseButtons);
             assertEquals("Composite mouse Back must not open stream menu", 0, game.backs);
 
             // With mouseNavButtons off, synthetic Back keeps right-click behavior (ignoring repeats) and Forward stays consumed.
+            connection.mouseButtons.clear();
             prefs.mouseNavButtons = false;
             assertTrue(game.handleKeyDown(keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, source, 0, compositeMouse)));
             assertTrue(game.handleKeyDown(keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 1, source, 0, compositeMouse)));
@@ -677,10 +698,26 @@ public class GameMouseInputTest {
         assertTrue(connection.mouseButtons.isEmpty());
         assertEquals(0, game.backs);
 
-        // Ordinary alphabetic keyboard (even on the same combo dongle VID:PID), TV remote, gamepad,
-        // built-in non-external key device, virtual hard key, and unrelated VID:PID must NOT match.
+        // Separate KEYBOARD_TYPE_ALPHABETIC devices sharing a VID:PID with a mouse (e.g., wireless
+        // keyboard+mouse combo dongles) must NOT be hijacked as mouse side buttons, and KEY_ESC
+        // (scanCode=1) must never be misclassified even on a SOURCE_MOUSE composite device.
         InputDevice comboAlphabetic = inputDevice(
-                22, "Combo Keyboard", 0xa8a5, 0x2255, true,
+                22, "Logitech Wireless Keyboard", 0xa8a5, 0x2255, true,
+                InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+        assertFalse("Wireless combo alphabetic keyboard sharing mouse VID:PID must not be hijacked as mouse X1",
+                GameKeyboardInput.isMouseConsumerNavigationKeyEvent(
+                        keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, 158,
+                                InputDevice.SOURCE_KEYBOARD, 0, comboAlphabetic)));
+        assertFalse("Keyboard KEY_ESC (scanCode=1) on composite mouse must never be misclassified as a side button",
+                GameKeyboardInput.isMouseNavigationKeyEvent(
+                        keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, 1,
+                                InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD, 0,
+                                inputDevice(30, "YJX-CHIP EWEADN E11 PRO", 0xa8a5, 0x2255, true,
+                                        InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD,
+                                        InputDevice.KEYBOARD_TYPE_ALPHABETIC))));
+
+        InputDevice standaloneKeyboard = inputDevice(
+                29, "USB Mechanical Keyboard", 0x1234, 0x5678, true,
                 InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
         InputDevice tvRemote = inputDevice(
                 23, "TV Remote", 0xa8a5, 0x2255, true,
@@ -696,7 +733,7 @@ public class GameMouseInputTest {
                 InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
 
         for (InputDevice excluded : new InputDevice[] {
-                comboAlphabetic, tvRemote, gamepad, handheldKeys, unrelatedConsumer}) {
+                standaloneKeyboard, tvRemote, gamepad, handheldKeys, unrelatedConsumer}) {
             assertFalse("Must not classify " + excluded.getName() + " as mouse consumer interface",
                     GameKeyboardInput.isMouseConsumerNavigationKeyEvent(
                             keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
@@ -722,6 +759,89 @@ public class GameMouseInputTest {
                 GameKeyboardInput.isMouseConsumerNavigationKeyEvent(
                         keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
                                 InputDevice.SOURCE_KEYBOARD, 0, folioConsumer)));
+    }
+
+    @Test
+    public void compositeAlphabeticMouseSideButtonsAndMotionKeyDedupPreventDoubleClicksAndMenu() {
+        RecordingConnection connection = new RecordingConnection();
+        TrackingGame game = trackingGame(connection);
+        PreferenceConfiguration prefs = ReflectionHelpers.getField(game, "prefConfig");
+        prefs.mouseNavButtons = true;
+        ReflectionHelpers.setField(game, "inputCaptureProvider", new InputCaptureProvider() {
+            @Override public boolean isCapturingActive() { return true; }
+        });
+
+        // Android 16 composite gaming mouse reporting KEYBOARD_TYPE_ALPHABETIC alongside SOURCE_MOUSE.
+        InputDevice alphabeticMouse = inputDevice(
+                30, "Logitech G502 X", 0x046d, 0xc099, true,
+                InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD,
+                InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+        KeyEvent backMouseKey = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
+                InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD, 0, alphabeticMouse);
+        KeyEvent fwdMouseKey = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_FORWARD, 0,
+                InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD, 0, alphabeticMouse);
+        assertTrue("Composite KEYBOARD_TYPE_ALPHABETIC mouse must be recognized",
+                GameKeyboardInput.isMouseNavigationKeyEvent(backMouseKey));
+        assertTrue("Composite KEYBOARD_TYPE_ALPHABETIC mouse Forward must be recognized",
+                GameKeyboardInput.isMouseNavigationKeyEvent(fwdMouseKey));
+
+        // Standalone KEYCODE_FORWARD without preceding MotionEvent sends BUTTON_X2 directly.
+        assertTrue(game.handleKeyDown(fwdMouseKey));
+        assertTrue(game.handleKeyUp(keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_FORWARD, 0,
+                InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD, 0, alphabeticMouse)));
+        assertEquals(Arrays.asList(
+                MouseButtonPacket.BUTTON_X2 + ":down",
+                MouseButtonPacket.BUTTON_X2 + ":up"), connection.mouseButtons);
+        connection.mouseButtons.clear();
+
+        // MotionEvent BUTTON_BACK followed immediately by paired synthetic KEYCODE_BACK variants
+        // (FLAG_FALLBACK, null device, virtual device, uinput_nav) must send X1 once and never open menu.
+        GameMouseInput mouse = new GameMouseInput(game);
+        mouseEvent(mouse, MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_BACK);
+
+        InputDevice uinputNav = inputDevice(
+                31, "uinput_nav", 0, 0, false,
+                InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
+        InputDevice virtualDev = inputDevice(
+                -1, "Virtual", 0, 0, false,
+                InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
+        KeyEvent[] pairedDowns = new KeyEvent[] {
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_KEYBOARD, KeyEvent.FLAG_FALLBACK, null),
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_KEYBOARD, 0, null),
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_KEYBOARD, 0, virtualDev),
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_KEYBOARD, 0, uinputNav),
+                backMouseKey,
+        };
+        for (KeyEvent synthetic : pairedDowns) {
+            assertTrue("Paired synthetic KEYCODE_BACK must be deduped", game.handleKeyDown(synthetic));
+        }
+        mouseEvent(mouse, MotionEvent.ACTION_BUTTON_RELEASE, 0);
+        assertTrue(game.handleKeyUp(keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0,
+                InputDevice.SOURCE_KEYBOARD, KeyEvent.FLAG_FALLBACK, uinputNav)));
+
+        assertEquals("MotionEvent BUTTON_BACK + paired synthetic KEYCODE_BACK must emit exactly one X1 click",
+                Arrays.asList(MouseButtonPacket.BUTTON_X1 + ":down", MouseButtonPacket.BUTTON_X1 + ":up"),
+                connection.mouseButtons);
+        assertEquals("Deduped synthetic Back must never open stream menu", 0, game.backs);
+
+        // ACTION_BUTTON_PRESS/RELEASE carrying actionButton with buttonState=0 must still send X2 and dedup.
+        connection.mouseButtons.clear();
+        assertTrue(mouse.handleMouseNavButtons(MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_FORWARD, 0, 0));
+        assertTrue(game.handleKeyDown(fwdMouseKey));
+        assertTrue(mouse.handleMouseNavButtons(MotionEvent.ACTION_BUTTON_RELEASE, MotionEvent.BUTTON_FORWARD, 0, 0));
+        assertTrue(game.handleKeyUp(keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_FORWARD, 0,
+                InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_KEYBOARD, 0, alphabeticMouse)));
+        assertEquals(Arrays.asList(
+                MouseButtonPacket.BUTTON_X2 + ":down",
+                MouseButtonPacket.BUTTON_X2 + ":up"), connection.mouseButtons);
+
+        // Once the dedup window expires, normal device-null Back still opens the stream menu.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(GameKeyboardInput.MOUSE_NAV_DEDUP_WINDOW_MS + 50));
+        assertTrue(game.handleKeyDown(keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
+                InputDevice.SOURCE_KEYBOARD, 0, null)));
+        assertTrue(game.handleKeyUp(keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0,
+                InputDevice.SOURCE_KEYBOARD, 0, null)));
+        assertEquals(1, game.backs);
     }
 
     @Test

@@ -49,6 +49,7 @@ final class AllGamesFactFilter {
     private String factsLoadedFor;
     private boolean factsReloadPending;
     private boolean destroyed;
+    private Runnable onFactsBound;
 
     AllGamesFactFilter(Activity activity, LinearLayout filterRow, Supplier<HomeModel> model,
                        Supplier<String> filter, Consumer<Boolean> bindGrid) {
@@ -57,6 +58,80 @@ final class AllGamesFactFilter {
         this.model = model;
         this.filter = filter;
         this.bindGrid = bindGrid;
+    }
+
+    /** Registers a callback invoked whenever IGDB fact availability or active choices update (for Phone/Handheld dropdowns). */
+    void setOnFactsBound(Runnable listener) {
+        this.onFactsBound = listener;
+    }
+
+    /** Directly injects cached facts (for tests verifying Phone/Handheld IGDB Genre/Length dropdowns). */
+    void putFactsForTest(Map<String, JSONObject> injected) {
+        facts.clear();
+        if (injected != null) facts.putAll(injected);
+        bindGrid.accept(false);
+    }
+
+    /** True when IGDB genre facets are available for the active filter. */
+    boolean hasGenres() {
+        return factsLibrary != null && !factsLibrary.genres.isEmpty();
+    }
+
+    /** True when IGDB length facets are available for the active filter. */
+    boolean hasLengths() {
+        return factsLibrary != null && !factsLibrary.lengths.isEmpty();
+    }
+
+    /** Label shown on the Genre dropdown trigger. */
+    CharSequence genreTriggerLabel() {
+        return genreChoice == null ? activity.getString(R.string.game_info_genre) : genreChoice;
+    }
+
+    /** Label shown on the Length dropdown trigger. */
+    CharSequence lengthTriggerLabel() {
+        return lengthChoice == null ? activity.getString(R.string.game_info_length)
+                : activity.getString(GameInfoFilter.lengthLabel(lengthChoice));
+    }
+
+    /** Builds {@link com.limelight.ui.GlassFilterPopover.Option} rows for the Genre dropdown. */
+    List<com.limelight.ui.GlassFilterPopover.Option> genreOptions() {
+        List<com.limelight.ui.GlassFilterPopover.Option> out = new ArrayList<>();
+        out.add(new com.limelight.ui.GlassFilterPopover.Option("",
+                activity.getString(R.string.game_info_any_genre), "", 0, genreChoice == null));
+        if (factsLibrary != null) {
+            for (GameInfoModel.Count c : factsLibrary.genres) {
+                out.add(new com.limelight.ui.GlassFilterPopover.Option(c.value, c.value,
+                        String.valueOf(c.count), 0, c.value.equals(genreChoice)));
+            }
+        }
+        return out;
+    }
+
+    /** Builds {@link com.limelight.ui.GlassFilterPopover.Option} rows for the Length dropdown. */
+    List<com.limelight.ui.GlassFilterPopover.Option> lengthOptions() {
+        List<com.limelight.ui.GlassFilterPopover.Option> out = new ArrayList<>();
+        out.add(new com.limelight.ui.GlassFilterPopover.Option("",
+                activity.getString(R.string.game_info_any_length), "", 0, lengthChoice == null));
+        if (factsLibrary != null) {
+            for (GameInfoModel.Count c : factsLibrary.lengths) {
+                out.add(new com.limelight.ui.GlassFilterPopover.Option(c.value,
+                        activity.getString(GameInfoFilter.lengthLabel(c.value)),
+                        String.valueOf(c.count), 0, c.value.equals(lengthChoice)));
+            }
+        }
+        return out;
+    }
+
+    /** Applies a Genre choice from the dropdown popover (empty/null clears it). */
+    void selectGenre(String choice) {
+        genreChoice = choice == null || choice.isEmpty() ? null : choice;
+        bindGrid.accept(true);
+    }
+
+    /** Applies a Length choice from the dropdown popover (empty/null clears it). */
+    void selectLength(String choice) {
+        lengthChoice = choice == null || choice.isEmpty() ? null : choice;
+        bindGrid.accept(true);
     }
 
     /** Stops pending callbacks and lets queued background prefetch tasks drop their reference to this filter. */
@@ -184,6 +259,7 @@ final class AllGamesFactFilter {
         if (!show) {
             if (genre != null) filterRow.removeView(genre);
             if (length != null) filterRow.removeView(length);
+            if (onFactsBound != null) onFactsBound.run();
             return;
         }
         if (genre == null) genre = addFactChip(TAG_GENRE, this::chooseGenre);
@@ -193,6 +269,7 @@ final class AllGamesFactFilter {
         ((MaterialButton) length).setText(lengthChoice == null ? activity.getString(R.string.game_info_length)
                 : activity.getString(GameInfoFilter.lengthLabel(lengthChoice)));
         length.setSelected(lengthChoice != null);
+        if (onFactsBound != null) onFactsBound.run();
     }
 
     private View addFactChip(String tag, Runnable open) {

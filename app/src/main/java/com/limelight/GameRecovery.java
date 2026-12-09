@@ -300,9 +300,12 @@ final class GameRecovery {
 
     /** {@code userTrip}: the user left (Home, Files, a lock), so no connection failure caused this stop. */
     void rememberStreamForResume(boolean userTrip) {
+        boolean keepsStreamAlive = game.prefConfig != null
+                && AutoQuickSuspendPolicy.keepsStreamAliveAcrossSleep(
+                        game.prefConfig.autoReconnect, game.autoSuspendedForSleep);
         if (!NightjarPolicyJni.recoveryCanRememberResume(
                 game.stoppedStreamResumeIntent != null,
-                game.prefConfig != null && game.prefConfig.autoReconnect,
+                keepsStreamAlive,
                 game.connected,
                 game.displayedFailureDialog,
                 game.isFinishing() || game.isDestroyed(),
@@ -365,18 +368,32 @@ final class GameRecovery {
     }
 
     // Without stream recovery, leaving the stream (Home, closing PiP) ends it, as it always did.
-    // With recovery on, the activity may stay to resume the same game or to offer Reconnect.
+    // With recovery on, or after an automatic Quick Suspend for sleep, the activity stays to resume.
     boolean finishesWhenStopped() {
-        return game.prefConfig == null || !game.prefConfig.autoReconnect ||
-                (game.stoppedStreamResumeIntent == null && !game.recoveryCancelledOnPause);
+        return game.prefConfig == null
+                || !AutoQuickSuspendPolicy.keepsStreamAliveAcrossSleep(
+                        game.prefConfig.autoReconnect, game.autoSuspendedForSleep)
+                || (game.stoppedStreamResumeIntent == null && !game.recoveryCancelledOnPause);
     }
 
     boolean resumeStoppedStreamIfNeeded() {
+        return resumeStoppedStreamIfNeeded(false);
+    }
+
+    boolean resumeStoppedStreamIfNeeded(boolean unlocked) {
         if (game.stoppedStreamResumeIntent == null || !game.foreground || game.isFinishing() || game.isDestroyed()) return false;
+        if (!unlocked && AutoQuickSuspendPolicy.shouldDeferResumeForKeyguard(
+                game.autoSuspendedForSleep, game.isKeyguardLocked())) {
+            LimeLog.info("Auto Quick Suspend: deferring reconnect until device is unlocked");
+            return false;
+        }
         Intent retry = game.stoppedStreamResumeIntent;
         game.stoppedStreamResumeIntent = null;
+        boolean fromAutoSleep = game.autoSuspendedForSleep;
+        game.autoSuspendedForSleep = false;
+        game.sleepSuspendAttempted = false;
         // After the user's own trip the resume skips the failure budget; after a failure it spends it.
-        if (!queueAutomaticRecovery(retry, false, retry.hasExtra(EXTRA_TRIP_BUDGET))) {
+        if (!queueAutomaticRecovery(retry, fromAutoSleep, retry.hasExtra(EXTRA_TRIP_BUDGET))) {
             game.displayedFailureDialog = true;
             if (game.spinner != null) { game.spinner.dismiss(); game.spinner = null; }
             showReconnectDialog(R.string.conn_terminated_title, gaveUpText(gaveUpCause(lastFailureCause,

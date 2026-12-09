@@ -29,6 +29,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.limelight.binding.video.HdrPolicy;
 import com.limelight.R;
+import com.limelight.binding.audio.Surround714;
 import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.HostActions;
@@ -321,6 +322,10 @@ public class HostStreamSettings extends NightjarActivity {
     private void applyWithScreen(HostStreamProfile values, PreferenceConfiguration config, String pacing) {
         boolean followedScreen = config.resolutionFollowsScreen;
         values.applyTo(config);
+        if (com.limelight.nvstream.jni.MoonBridge.AUDIO_CONFIGURATION_714_SURROUND.equals(config.audioConfiguration)
+                && !Surround714.playable(this)) {
+            config.audioConfiguration = com.limelight.nvstream.jni.MoonBridge.AUDIO_CONFIGURATION_71_SURROUND;
+        }
         config.vrr &= DisplayFrameRatePolicy.vrrOffered(this);
         if (config.resolutionFollowsScreen && !followedScreen) {
             String nativeResolution = PreferenceConfiguration.nativeResolution(this);

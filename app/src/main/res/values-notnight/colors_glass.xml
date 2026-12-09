@@ -16,4 +16,10 @@
     <color name="glass_gap">@color/nj_day_focus_gap_color</color>
     <color name="glass_halo">@color/nj_day_focus_halo_color</color>
     <color name="glass_ok">@color/nj_day_color_ok</color>
+    <color name="glass_detail_card_fill">@color/nj_day_detail_card_fill</color>
+    <color name="glass_detail_card_rim">@color/nj_day_detail_card_rim</color>
+    <color name="glass_search_sky_top">@color/nj_day_search_sky_top</color>
+    <color name="glass_search_sky_bottom">@color/nj_day_search_sky_bottom</color>
+    <color name="glass_settings_search_fill">@color/nj_day_glass_chrome_baked_fill</color>
+    <color name="glass_settings_search_rim">@color/nj_day_glass_chrome_live_hairline</color>
 </resources>

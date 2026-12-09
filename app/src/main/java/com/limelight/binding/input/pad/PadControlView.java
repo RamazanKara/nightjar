@@ -50,6 +50,7 @@ final class PadControlView extends View {
     private final int[] pointerIds = new int[MAX_POINTERS], pointerFlags = new int[MAX_POINTERS];
     private final float density;
     private boolean haptics = true;
+    private PadHapticStyle hapticStyle = PadHapticStyle.INHERIT;
     /** A stick's knob, drawn in a larger view of its own; null for every other control. */
     private final KnobLayer knobLayer;
     /** This control's glow past its edge, drawn in a larger view of its own under the controls. */
@@ -309,6 +310,14 @@ final class PadControlView extends View {
         this.haptics = haptics;
     }
 
+    void setHapticStyle(PadHapticStyle style) {
+        this.hapticStyle = style == null ? PadHapticStyle.INHERIT : style;
+    }
+
+    PadHapticStyle hapticStyle() {
+        return hapticStyle;
+    }
+
     void setTouchSink(ModernController.TouchSink touchSink) {
         if (trackpadHandler != null) trackpadHandler.setTouchSink(touchSink);
     }
@@ -403,7 +412,12 @@ final class PadControlView extends View {
     }
 
     void clickHaptic() {
-        if (haptics) Haptics.perform(this, Haptics.Kind.CLICK);
+        if (!haptics) return;
+        if (hapticStyle == null || hapticStyle.isDefault()) {
+            Haptics.perform(this, Haptics.Kind.CLICK);
+        } else {
+            Haptics.performStyle(this, hapticStyle, Haptics.Kind.CLICK);
+        }
     }
 
     @Override
@@ -693,7 +707,12 @@ final class PadControlView extends View {
     }
 
     void feedback(int constant) {
-        if (haptics) performHapticFeedback(constant);
+        if (!haptics) return;
+        if (hapticStyle == null || hapticStyle.isDefault()) {
+            performHapticFeedback(constant);
+        } else {
+            Haptics.performStyle(this, hapticStyle, Haptics.Kind.CLICK);
+        }
     }
 
     /** The WASD stick's keys; null for every other control. */

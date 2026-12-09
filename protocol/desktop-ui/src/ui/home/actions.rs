@@ -56,7 +56,7 @@ impl Launcher {
         }
         let kind = self.network.kind(&self.profiles.home_wifi);
         let settings = host.record.settings(&self.profiles.settings(&self.settings, kind));
-        let vrr_offered = self.tearing_supported || cfg!(not(windows));
+        let vrr_offered = self.vrr_offered();
         let caps = settings::simple_caps(&self.display, self.hdr_display, vrr_offered);
         let (choices, custom) = settings::simple_state(&self.settings, &self.display, &caps, vrr_offered);
         if custom || choices != nightjar_policy::simple_profile::recommended(&caps) {

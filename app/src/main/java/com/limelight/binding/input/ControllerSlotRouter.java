@@ -387,12 +387,22 @@ final class ControllerSlotRouter {
                 }
             }
 
-            // If the gamepad doesn't have motion sensors, use the on-device sensors as a fallback for player 1
-            if (handler.prefConfig.gamepadMotionSensorsFallbackToDevice && context.controllerNumber == handler.deviceFallbackSlot && devContext.sensorManager == null &&
-                    !handler.dropsMotionAndTouchpadFor(devContext.buttonMap) && !handler.motion.deviceSensorsInUse()) {
-                handler.motion.stopOnscreenSensors(false);
-                devContext.sensorManager = handler.deviceSensorManager;
+            // If the gamepad lacks motion sensors (or has only an accelerometer without a gyro),
+            // fall back to the on-device sensors for player 1 (nightjar#329).
+            if (handler.prefConfig.gamepadMotionSensorsFallbackToDevice
+                    && context.controllerNumber == handler.deviceFallbackSlot
+                    && !handler.dropsMotionAndTouchpadFor(devContext.buttonMap)
+                    && !handler.motion.deviceSensorsInUse()) {
+                if (devContext.sensorManager == null) {
+                    handler.motion.stopOnscreenSensors(false);
+                    devContext.sensorManager = handler.deviceSensorManager;
+                } else if (ControllerMotionBridge.findGyroscopeSensor(devContext.sensorManager) == null
+                        && ControllerMotionBridge.findGyroscopeSensor(handler.deviceSensorManager) != null) {
+                    handler.motion.stopOnscreenSensors(false);
+                    devContext.gyroSensorManager = handler.deviceSensorManager;
+                }
             }
+            handler.motion.recordMotionDiagnostics(devContext);
         }
         else {
             int decision = NightjarInputJni.assignUsbDeviceSlot(handler.slotStateHandle, handler.prefConfig.multiController);
@@ -506,7 +516,7 @@ final class ControllerSlotRouter {
         if (handler.deviceSensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) != null) {
             caps |= MoonBridge.LI_CCAP_ACCEL;
         }
-        if (handler.deviceSensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null) {
+        if (ControllerMotionBridge.findGyroscopeSensor(handler.deviceSensorManager) != null) {
             caps |= MoonBridge.LI_CCAP_GYRO;
         }
         return caps;

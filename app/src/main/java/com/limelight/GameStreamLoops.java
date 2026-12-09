@@ -222,6 +222,20 @@ final class GameStreamLoops {
         };
     }
 
+    BroadcastReceiver screenStateReceiver() {
+        return new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                String action = intent.getAction();
+                if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                    game.lifecycle.onScreenOff();
+                } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                    game.lifecycle.onUserPresent();
+                }
+            }
+        };
+    }
+
     ServiceConnection usbDriverServiceConnection() {
         return new ServiceConnection() {
             @Override

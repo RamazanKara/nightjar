@@ -59,6 +59,8 @@ public final class SimpleProfileModel {
         public final Integer fps;
         public final String pacing;
         public final boolean vrr;
+        public final Boolean vsync;
+        public final Boolean fractionalVsync;
         public final boolean latencySwitches;
         public final boolean dropLateFrames;
         public final boolean hostFrameTimes;
@@ -74,7 +76,8 @@ public final class SimpleProfileModel {
         /** The choices the player last stored, or null when there are none. */
         public final String storedSmoothness, storedPicture, storedHdr;
 
-        public Current(boolean nativeResolution, Integer fps, String pacing, boolean vrr, boolean latencySwitches,
+        public Current(boolean nativeResolution, Integer fps, String pacing, boolean vrr,
+                       Boolean vsync, Boolean fractionalVsync, boolean latencySwitches,
                        boolean dropLateFrames, boolean hostFrameTimes, boolean realVrr, boolean reduceRefresh,
                        boolean contentRate, Integer bitrateMilli, String codec, boolean hdr, boolean adaptiveBitrate,
                        String adaptiveQuality, String storedSmoothness, String storedPicture, String storedHdr) {
@@ -82,6 +85,8 @@ public final class SimpleProfileModel {
             this.fps = fps;
             this.pacing = pacing;
             this.vrr = vrr;
+            this.vsync = vsync;
+            this.fractionalVsync = fractionalVsync;
             this.latencySwitches = latencySwitches;
             this.dropLateFrames = dropLateFrames;
             this.hostFrameTimes = hostFrameTimes;
@@ -102,7 +107,10 @@ public final class SimpleProfileModel {
             return new JSONObject().put("native_resolution", nativeResolution)
                     .put("fps", fps == null ? JSONObject.NULL : fps)
                     .put("pacing", pacing == null ? JSONObject.NULL : pacing)
-                    .put("vrr", vrr).put("latency_switches", latencySwitches)
+                    .put("vrr", vrr)
+                    .put("vsync", vsync == null ? JSONObject.NULL : vsync)
+                    .put("fractional_vsync", fractionalVsync == null ? JSONObject.NULL : fractionalVsync)
+                    .put("latency_switches", latencySwitches)
                     .put("drop_late_frames", dropLateFrames).put("host_frame_times", hostFrameTimes)
                     .put("real_vrr", realVrr).put("reduce_refresh", reduceRefresh).put("content_rate", contentRate)
                     .put("bitrate_milli", bitrateMilli == null ? JSONObject.NULL : bitrateMilli)
@@ -121,6 +129,8 @@ public final class SimpleProfileModel {
         /** latency, balanced or smoothest. */
         public final String pacing;
         public final boolean vrr;
+        public final boolean vsync;
+        public final boolean fractionalVsync;
         public final boolean latencySwitches;
         public final boolean dropLateFrames;
         public final boolean hostFrameTimes;
@@ -141,6 +151,8 @@ public final class SimpleProfileModel {
             fps = ok.isNull("fps") ? null : ok.getInt("fps");
             pacing = ok.getString("pacing");
             vrr = ok.getBoolean("vrr");
+            vsync = ok.optBoolean("vsync", true);
+            fractionalVsync = ok.optBoolean("fractional_vsync", true);
             latencySwitches = ok.getBoolean("latency_switches");
             dropLateFrames = ok.getBoolean("drop_late_frames");
             hostFrameTimes = ok.getBoolean("host_frame_times");

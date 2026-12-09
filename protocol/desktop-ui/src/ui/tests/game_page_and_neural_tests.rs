@@ -157,7 +157,7 @@ fn a_pcs_page_asks_for_the_covers_on_screen_at_the_version_every_page_asks_with(
             store: None,
             installed: Some(true),
             running: false,
-            artwork: Artwork { cover: Some(format!("/cover/{n}")), version: format!("cover-{n}") },
+            artwork: Artwork { cover: Some(format!("/cover/{n}")), hero: None, version: format!("cover-{n}") },
             last_played: None,
             playtime_minutes: None,
             collections: Vec::new(),
@@ -513,9 +513,12 @@ fn a_covers_dots_open_its_menu_on_homes_shelves() {
     for _ in 0..12 {
         f.press(Key::Tab);
         f.settle();
-        let caption = f.placed.iter().find(|(t, ..)| t == "Game 03").map(|p| p.1).unwrap_or_else(|| panic!("{:?}", f.drawn));
         let rect = f.ctx.memory(|m| m.focused()).and_then(|i| f.ctx.read_response(i)).map(|r| r.rect);
-        cover = rect.filter(|r| r.contains(caption.center()));
+        cover = rect.filter(|r| {
+            f.placed
+                .iter()
+                .any(|(t, tr, _)| t == "Game 03" && r.contains(tr.center()))
+        });
         if cover.is_some() {
             break;
         }
@@ -542,31 +545,41 @@ fn the_list_lands_where_its_places_were_held() {
     assert!(held.len() >= 14, "two rows of seven: {held:?}");
 }
 
-/// While words narrow the games each chip counts what it would show, and a chip that would show
-/// nothing goes: All stays, and so does the chip chosen.
+/// While words narrow the games each platform option in the inverted popover counts what it would
+/// show, and empty platforms drop out while All platforms and the chosen platform stay.
 #[test]
 fn chip_counts_follow_the_search_and_empty_chips_go() {
     let mut f = store_mix();
     f.l.go(Screen::AllGames);
+    f.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
     f.settle();
-    let chips = |f: &Frames| -> Vec<String> { f.drawn.iter().filter(|t| ["All", "Steam", "Epic Games"].contains(&t.as_str())).cloned().collect() };
-    assert_eq!(chips(&f), ["All", "Steam", "Epic Games"]);
+    let chips = |f: &Frames| -> Vec<String> {
+        f.drawn
+            .iter()
+            .filter(|t| ["All platforms", "Steam", "Epic Games"].contains(&t.as_str()))
+            .cloned()
+            .collect()
+    };
+    let present = chips(&f);
+    assert!(present.contains(&"All platforms".to_owned()) && present.contains(&"Steam".to_owned()) && present.contains(&"Epic Games".to_owned()), "{present:?}");
     let total = f.hosts.list[0].native.library.as_ref().unwrap().games.len();
     assert!(shows(&f, &total.to_string()), "{:?}", f.drawn);
-    f.l.search_open = true;
     f.l.library_query = "fort".into();
+    f.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
     f.settle();
-    assert_eq!(chips(&f), ["All", "Epic Games"], "Steam holds no Fortnite");
+    let narrowed = chips(&f);
+    assert!(narrowed.contains(&"Epic Games".to_owned()) && !narrowed.contains(&"Steam".to_owned()), "Steam holds no Fortnite: {narrowed:?}");
     assert!(!shows(&f, &total.to_string()) && f.drawn.iter().any(|t| t == "1"), "only Fortnite counts: {:?}", f.drawn);
-    assert!(!shows(&f, "0"), "no chip counts nothing: {:?}", f.drawn);
-    // The chosen chip stays though it holds nothing, so the focus has a place to stay.
+    assert!(!shows(&f, "0"), "no option counts nothing: {:?}", f.drawn);
+    // The chosen filter stays even when it holds nothing so focus/selection stays coherent.
     f.l.library_filter = console::LibraryFilter::Store("steam".into());
+    f.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
     f.settle();
-    assert_eq!(chips(&f), ["All", "Steam", "Epic Games"]);
+    assert!(chips(&f).contains(&"Steam".to_owned()), "{:?}", f.drawn);
 }
 
-/// The grid of all games names its covers as Home's shelves do, and a focused cover's ring stays
-/// clear of the chips above it.
+/// Edge-to-edge covers on All games keep exact 2:3 height (no unfocused caption row underneath)
+/// and a focused cover's ring stays clear of the floating header controls above it.
 #[test]
 fn all_games_names_its_covers_and_keeps_the_ring_off_the_chips() {
     let mut f = store_mix();
@@ -574,11 +587,15 @@ fn all_games_names_its_covers_and_keeps_the_ring_off_the_chips() {
     f.settle();
     let focused = f.ctx.memory(|m| m.focused()).expect("the first cover has focus");
     let slot = f.ctx.read_response(focused).expect("the cover").rect;
-    assert_eq!(slot.height(), super::cards::cover_height(slot.width()) + super::cards::POSTER_CAPTION, "its name has its room under it");
+    assert_eq!(slot.height(), super::cards::cover_height(slot.width()), "edge-to-edge 2:3 cover without unfocused caption slab");
     let shown: Rect = f.ctx.data(|d| d.get_temp(focused.with("shown"))).expect("the risen cover");
-    let all = f.ctx.read_response(Id::unique(("all-games", &console::LibraryFilter::All.key()))).expect("the All chip").rect;
+    let trigger = f
+        .ctx
+        .read_response(Id::unique("all-games-platform-popover"))
+        .expect("the All platforms dropdown trigger")
+        .rect;
     let ring = design_tokens::HC_FOCUS_RING_WIDTH + 3.0;
-    assert!(shown.top() - ring >= all.bottom() + 4.0, "ring {} vs chips {}", shown.top() - ring, all.bottom());
+    assert!(shown.top() - ring >= trigger.bottom() + 4.0, "ring {} vs header {}", shown.top() - ring, trigger.bottom());
 }
 
 /// The light on a placeholder comes in from above it and leaves below it whole.

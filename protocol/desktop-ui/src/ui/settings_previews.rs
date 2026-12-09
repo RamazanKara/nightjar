@@ -33,8 +33,9 @@ const PAD: f32 = 10.0;
 /// What a card draws, for the value chosen.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::ui) enum Picture {
-    /// Frames arriving and frames shown, against the screen's refreshes.
-    Pacing(FramePacing),
+    /// Frames arriving and frames shown, against the screen's refreshes (`vsync` decides whether
+    /// `FramePacing::Latency` presents immediately between refreshes or waits for the next refresh).
+    Pacing(FramePacing, bool),
     /// VRR: frames shown evenly as the game draws them.
     PacingVrr,
     /// A highlight ramp: cut off without HDR, whole with it.
@@ -49,7 +50,7 @@ impl Picture {
     /// Where the picture's numbers rest for this value.
     pub(in crate::ui) fn pose(self) -> Pose {
         match self {
-            Picture::Pacing(choice) => pacing::pose(choice),
+            Picture::Pacing(choice, vsync) => pacing::pose(choice, vsync),
             Picture::PacingVrr => pacing::pose_vrr(),
             Picture::Tone { hdr } => tone::pose(hdr),
             Picture::Edge { upscaling, sharpness } => edge::pose(upscaling, sharpness),
@@ -60,7 +61,7 @@ impl Picture {
     /// How many of the pose's numbers the picture reads: only those have springs.
     fn numbers(self) -> usize {
         match self {
-            Picture::Pacing(_) | Picture::PacingVrr => 2 * pacing::FRAMES,
+            Picture::Pacing(_, _) | Picture::PacingVrr => 2 * pacing::FRAMES,
             Picture::Tone { .. } => 1,
             Picture::Edge { .. } => 2,
             Picture::Screen { .. } => 5,
@@ -70,7 +71,7 @@ impl Picture {
     /// The picture at `pose`, inside `rect`.
     pub(in crate::ui) fn paint(self, pose: &Pose, rect: Rect, ink: &Ink, out: &mut Vec<Shape>) {
         match self {
-            Picture::Pacing(_) | Picture::PacingVrr => pacing::paint(pose, rect, ink, out),
+            Picture::Pacing(_, _) | Picture::PacingVrr => pacing::paint(pose, rect, ink, out),
             Picture::Tone { .. } => tone::paint(pose, rect, ink, out),
             Picture::Edge { .. } => edge::paint(pose, rect, ink, out),
             Picture::Screen { .. } => screen::paint(pose, rect, ink, out),

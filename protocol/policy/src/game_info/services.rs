@@ -128,7 +128,7 @@ pub fn igdb_external_game(body: &str) -> Option<Option<u64>> {
     Some(entries.iter().find(|e| steam(e, "external_game_source") || steam(e, "category")).and_then(|e| e.get("game")?.as_u64()))
 }
 
-const GAME_FIELDS: &str = "fields name,genres.name,themes.name;";
+const GAME_FIELDS: &str = "fields name,genres.name,themes.name,summary,rating,rating_count,aggregated_rating,aggregated_rating_count,first_release_date,involved_companies.company.name,involved_companies.publisher;";
 
 /// IGDB's main games (not editions) whose names are like `term`.
 pub fn igdb_search(client_id: &str, token: &str, term: &str) -> Request {
@@ -145,6 +145,55 @@ pub fn igdb_time_to_beat(client_id: &str, token: &str, id: u64) -> Request {
     igdb(client_id, token, "game_time_to_beats", format!("fields game_id,hastily,normally,completely; where game_id = {id};"))
 }
 
+/// Converts a Unix timestamp (seconds, UTC) to its calendar year (1970..=2200).
+fn unix_year(secs: i64) -> Option<u16> {
+    if secs < 0 {
+        return None;
+    }
+    // Howard Hinnant's civil_from_days algorithm (exact Gregorian calendar, no deps).
+    let days = secs.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    u16::try_from(year).ok().filter(|&yr| (1970..=2200).contains(&yr))
+}
+
+fn score_0_to_100(game: &Value, field: &str) -> Option<u8> {
+    let raw = game.get(field)?.as_f64()?;
+    if !raw.is_finite() || raw <= 0.0 {
+        return None;
+    }
+    Some(raw.round().clamp(1.0, 100.0) as u8)
+}
+
+fn count_u32(game: &Value, field: &str) -> Option<u32> {
+    game.get(field)?.as_u64().filter(|&c| c > 0).and_then(|c| u32::try_from(c).ok())
+}
+
+fn publisher_of(game: &Value) -> Option<String> {
+    let list = game.get("involved_companies")?.as_array()?;
+    let pub_name = list
+        .iter()
+        .find(|entry| entry.get("publisher").and_then(Value::as_bool) == Some(true))
+        .and_then(|entry| entry.get("company")?.get("name")?.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    pub_name
+        .or_else(|| {
+            list.iter()
+                .find_map(|entry| entry.get("company")?.get("name")?.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .map(str::to_owned)
+}
+
 /// The (id, facts without time to beat) of each game in a `games` answer, in its order.
 pub fn igdb_games(body: &str) -> Option<Vec<(u64, Facts)>> {
     let games: Vec<Value> = serde_json::from_str(body).ok()?;
@@ -157,7 +206,32 @@ pub fn igdb_games(body: &str) -> Option<Vec<(u64, Facts)>> {
             .filter_map(|game| {
                 let id = game.get("id")?.as_u64()?;
                 let name = game.get("name")?.as_str()?.to_owned();
-                Some((id, Facts { name, genres: names(game, "genres"), themes: names(game, "themes"), ..Facts::default() }))
+                let summary = game
+                    .get("summary")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let release_year = game
+                    .get("first_release_date")
+                    .and_then(Value::as_i64)
+                    .and_then(unix_year);
+                Some((
+                    id,
+                    Facts {
+                        name,
+                        genres: names(game, "genres"),
+                        themes: names(game, "themes"),
+                        summary,
+                        rating: score_0_to_100(game, "rating"),
+                        rating_count: count_u32(game, "rating_count"),
+                        aggregated_rating: score_0_to_100(game, "aggregated_rating"),
+                        aggregated_rating_count: count_u32(game, "aggregated_rating_count"),
+                        release_year,
+                        publisher: publisher_of(game),
+                        ..Facts::default()
+                    },
+                ))
             })
             .collect(),
     )

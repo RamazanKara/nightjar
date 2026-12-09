@@ -110,10 +110,11 @@ fn a_preset_sets_and_reads_the_desktops_settings() {
     assert_eq!(s, Settings { codec: CodecPreference::Av1, prefer_yuv444: true, ..Settings::default() }, "the rest are the defaults");
     assert_eq!(presets::chosen(&preset_current(&Settings::default(), true)), Some(Preset::Native), "the defaults are Native");
     apply_preset(&mut s, Preset::BatterySaver);
+    assert!(!s.vrr, "Battery saver turns VRR off so FPS-capped pacing takes effect");
     assert_eq!(presets::chosen(&preset_current(&s, true)), Some(Preset::BatterySaver));
-    s.vrr = false;
-    assert_eq!(presets::chosen(&preset_current(&s, true)), None, "VRR off where it is offered is Custom");
-    assert_eq!(presets::chosen(&preset_current(&s, false)), Some(Preset::BatterySaver), "VRR the screen lacks reads as its default");
+    s.vrr = true;
+    assert_eq!(presets::chosen(&preset_current(&s, true)), None, "VRR on for Battery saver where VRR is offered is Custom");
+    assert_eq!(presets::chosen(&preset_current(&s, false)), Some(Preset::BatterySaver), "VRR the screen lacks does not affect the preset");
     assert_eq!(preset_value(Preset::Native), "Native");
     assert_eq!(preset_value(Preset::BatterySaver), "Battery saver");
 }
@@ -136,12 +137,13 @@ fn the_four_presets_set_their_own_values_and_read_as_themselves() {
     let set = |preset| {
         let mut s = start.clone();
         apply_preset(&mut s, preset);
-        (s.native_scale, s.fps, s.frame_pacing)
+        (s.native_scale, s.fps, s.frame_pacing, s.vrr, s.vsync, s.fractional_vsync)
     };
-    assert_eq!(set(Preset::Native), (100, 0, FramePacing::Latency));
-    assert_eq!(set(Preset::SmoothTv), (100, 0, FramePacing::Smoothness));
-    assert_eq!(set(Preset::WifiAway), (67, 60, FramePacing::Balanced));
-    assert_eq!(set(Preset::BatterySaver), (100, 30, FramePacing::CapFps));
+    assert_eq!(set(Preset::Native), (100, 0, FramePacing::Latency, true, true, true));
+    assert_eq!(set(Preset::Enthusiast), (100, 0, FramePacing::Latency, false, false, false));
+    assert_eq!(set(Preset::SmoothTv), (100, 0, FramePacing::Smoothness, false, true, true));
+    assert_eq!(set(Preset::WifiAway), (67, 60, FramePacing::Balanced, false, true, true));
+    assert_eq!(set(Preset::BatterySaver), (100, 30, FramePacing::CapFps, false, true, true));
     // Wi-Fi / Away's 67 % is two thirds of the display (the Native picker's step).
     assert_eq!(nightjar_policy::resolution_scale::scaled(1920, 1080, 67), (1280, 720));
     let mut s = start.clone();
@@ -168,11 +170,19 @@ fn frame_pacing_is_one_row_when_vrr_is_off() {
         let what = format!("VRR {vrr} {pacing:?}: {:?}", f.drawn);
         assert_eq!(shows(&f, "Frame pacing"), frame_pacing_shown, "{what}");
         assert_eq!(shows(&f, "V-Sync"), vsync_shown, "{what}");
+        assert_eq!(shows(&f, "Fractional V-Sync"), vsync_shown, "{what}");
         assert!(!shows(&f, "Keep only the newest frame"), "{what}");
         if frame_pacing_shown {
             assert!(setting_keys(&f).contains(&"frame_pacing"), "{what}");
         }
     }
+    // In Windowed mode VRR falls back to V-Sync + frame pacing, so Frame pacing must stay visible.
+    let mut windowed = settings_with(Settings { vrr: true, window_mode: WindowMode::Windowed, ..Settings::default() });
+    windowed.l.tearing_supported = true;
+    open_folds(&mut windowed);
+    windowed.l.settings_view.section = "Display & image";
+    windowed.settle();
+    assert!(shows(&windowed, "Frame pacing"), "Windowed VRR fallback exposes Frame pacing: {:?}", windowed.drawn);
 }
 
 /// Noise suppression and Automatic gain follow the microphone, after Echo cancellation.
@@ -294,45 +304,65 @@ fn a_games_settings_offer_the_rtx_enhancements_its_host_reports() {
     }
 }
 
-/// V-Sync's even cadence says why where it holds nothing (client/AGENTS.md): VRR, the PC's
-/// frame times, and a desktop that tells no time a picture was shown.
+/// V-Sync and Fractional V-Sync sit side by side and explain when VRR, V-Sync off, or a
+/// desktop without presentation feedback leaves them unused.
 #[test]
 fn the_even_cadence_says_why_where_it_holds_nothing() {
     let mut f = settings_with(Settings { vsync: true, vrr: false, ..Settings::default() });
     f.l.tearing_supported = true;
     open_folds(&mut f);
     in_section(&mut f, "Display & image");
-    assert!(shows(&f, "V-Sync") && !shows(&f, "Fractional V-Sync"), "{:?}", f.drawn);
+    assert!(shows(&f, "V-Sync") && shows(&f, "Fractional V-Sync"), "{:?}", f.drawn);
+    let keys = setting_keys(&f);
+    let vsync_pos = keys.iter().position(|k| *k == "vsync").expect("vsync row");
+    assert_eq!(keys.get(vsync_pos + 1), Some(&"fractional_vsync"), "Fractional V-Sync sits right next to V-Sync: {keys:?}");
     let desktop_note = !fractional_vsync_applies(&video_driver());
     assert_eq!(shows(&f, "Not used: this desktop doesn’t report when pictures are shown"), desktop_note, "{:?}", f.drawn);
     f.l.settings.vrr = true;
     f.settle();
-    assert!(shows(&f, "V-Sync") && shows(&f, "Not used with Variable refresh rate"), "{:?}", f.drawn);
+    assert!(shows(&f, "V-Sync") && shows(&f, "Fractional V-Sync") && shows(&f, "Not used with Variable refresh rate"), "{:?}", f.drawn);
     f.l.settings.vrr = false;
     f.l.settings.vsync = false;
     f.settle();
-    assert!(shows(&f, "V-Sync") && !shows(&f, "Not used: this desktop doesn’t report when pictures are shown"), "V-Sync off: no cadence note: {:?}", f.drawn);
+    assert!(shows(&f, "V-Sync") && shows(&f, "Fractional V-Sync") && shows(&f, "Not used without V-Sync"), "V-Sync off marks Fractional V-Sync unused: {:?}", f.drawn);
+    assert!(!shows(&f, "Not used: this desktop doesn’t report when pictures are shown"), "V-Sync off: no desktop cadence note: {:?}", f.drawn);
 }
 
-/// One list over the two stored fields: Off, On, On with an even cadence.
+/// V-Sync and Fractional V-Sync are independent user-overridable switches next to each other.
+/// Picking a refresh-paced Frame pacing turns V-Sync on as a default, and flipping V-Sync off
+/// afterwards overrides it cleanly without reverting or disabling either toggle.
 #[test]
-fn v_sync_is_one_choice_over_the_two_stored_fields() {
-    let mut s = Settings { vsync: true, fractional_vsync: false, ..Settings::default() };
-    assert_eq!(vsync_choice(&s), VsyncChoice::On);
-    set_vsync_choice(&mut s, VsyncChoice::EvenCadence);
-    assert!(s.vsync && s.fractional_vsync);
-    assert_eq!(vsync_choice(&s), VsyncChoice::EvenCadence);
-    set_vsync_choice(&mut s, VsyncChoice::Off);
-    assert!(!s.vsync && s.fractional_vsync, "Off keeps the cadence field");
-    assert_eq!(vsync_choice(&s), VsyncChoice::Off, "V-Sync off wins over a stored cadence");
-    set_vsync_choice(&mut s, VsyncChoice::On);
-    assert!(s.vsync && !s.fractional_vsync);
-    // Stored files read as before: both fields keep their names and meaning.
-    let old: Settings = serde_json::from_str(r#"{"vsync":true,"fractional_vsync":true}"#).unwrap();
-    assert_eq!(vsync_choice(&old), VsyncChoice::EvenCadence);
-    let off: Settings = serde_json::from_str(r#"{"vsync":false,"fractional_vsync":true}"#).unwrap();
-    assert_eq!(vsync_choice(&off), VsyncChoice::Off);
-    assert_eq!(VSYNC_CHOICES.map(vsync_name), ["Off", "On", "On, even cadence"]);
+fn vsync_and_fractional_vsync_are_independent_overridable_switches() {
+    let mut f = settings_read_with(Settings { vrr: false, vsync: false, fractional_vsync: false, frame_pacing: crate::config::FramePacing::Latency, ..Settings::default() });
+    f.l.tearing_supported = true;
+    open_folds(&mut f);
+    in_section(&mut f, "Display & image");
+    assert_eq!(value_text("vsync", &f.l.settings, &f.l.display, crate::glyphs::Style::Xbox), "Off");
+    assert_eq!(value_text("fractional_vsync", &f.l.settings, &f.l.display, crate::glyphs::Style::Xbox), "Off");
+
+    // Picking Balanced turns V-Sync on automatically while keeping the user's Fractional V-Sync.
+    click_value(&mut f, "Frame pacing", "Lowest latency");
+    click_last(&mut f, "Balanced");
+    f.settle();
+    assert_eq!(f.l.settings.frame_pacing, crate::config::FramePacing::Balanced);
+    assert!(f.l.settings.vsync, "selecting Balanced turns V-Sync on as default");
+    assert!(!f.l.settings.fractional_vsync, "Fractional V-Sync stays as user set it");
+
+    // User can still toggle V-Sync off to override Balanced (and toggle Fractional V-Sync independently).
+    let click_switch = |f: &mut Frames, label: &str| {
+        let bounds = f.access.as_ref().expect("AccessKit is on").nodes.iter()
+            .find(|(_, n)| n.label() == Some(label) && n.toggled().is_some())
+            .map(|(_, n)| n.bounds().expect("laid out"))
+            .unwrap_or_else(|| panic!("switch {label} not found"));
+        let at = Pos2::new(((bounds.x0 + bounds.x1) / 2.0) as f32, ((bounds.y0 + bounds.y1) / 2.0) as f32);
+        f.click_at(at, egui::PointerButton::Primary);
+        f.settle();
+    };
+    click_switch(&mut f, "V-Sync");
+    assert!(!f.l.settings.vsync, "user can override V-Sync off even with Balanced selected");
+    assert!(shows(&f, "Not used without V-Sync"), "note explains Frame pacing / Fractional V-Sync are unused: {:?}", f.drawn);
+    click_switch(&mut f, "Fractional V-Sync");
+    assert!(f.l.settings.fractional_vsync, "user can toggle Fractional V-Sync independently");
 }
 
 /// The display's refresh has to be 2 to 4 times the frame rate, and Windows' Fullscreen without VRR

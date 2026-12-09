@@ -244,6 +244,7 @@ settings_fields!(
     bool hdr_max_brightness,
     bool gamepad_motion_fallback,
     bool mic_allow_bluetooth,
+    bool ui_sounds,
     ;
 );
 

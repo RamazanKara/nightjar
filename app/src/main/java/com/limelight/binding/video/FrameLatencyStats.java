@@ -57,7 +57,7 @@ class FrameLatencyStats {
             // game's cadence, frames behind it in the decoder, its input-to-output time above the
             // ten second minimum, frames in front of the compositor, and why it was dropped.
             "sched_vsync_ns,sched_hold_ms,sched_late,queue_depth,residency_excess_ms,in_flight," +
-            "drop_reason\n";
+            "drop_reason,release_timestamp_ns,handoff_ns\n";
 
     /** Reads the host-to-client clock offset and round trip (microseconds) into out[0..1]; false before an exchange. */
     interface ClockOffsetSource {
@@ -107,6 +107,8 @@ class FrameLatencyStats {
         long releaseNs;
         // When Nightjar handed the frame to the display (onOutputHandedOff), 0 on other paths.
         long handoffNs;
+        // Timestamp passed to releaseOutputBuffer(index, ns), 0 for the boolean overload or non-MediaCodec paths.
+        long releaseTimestampNs;
         long hostProcessingNs;
         // The frame's presentationTimeUs, the host's RTP timestamp in microseconds; -1 when unknown.
         long hostRtpUs = -1;
@@ -129,7 +131,7 @@ class FrameLatencyStats {
             number = 0;
             outputIndex = -1;
             ptsUs = receiveNs = enqueueNs = inputNs = submitNs = outputNs = renderNs = 0;
-            callbackReceivedNs = releaseNs = handoffNs = hostProcessingNs = 0;
+            callbackReceivedNs = releaseNs = handoffNs = releaseTimestampNs = hostProcessingNs = 0;
             hostRtpUs = -1;
             hostTiming = null;
             previousOutputNs = previousReleaseNs = 0;
@@ -240,7 +242,7 @@ class FrameLatencyStats {
     /** Combined drop-reason + non-render output release in one monitor acquisition. */
     synchronized void onOutputDropped(int outputIndex, String reason, long releaseNs, boolean hasRenderCallback) {
         onDropReason(outputIndex, reason);
-        onOutputReleasedLocked(outputIndex, releaseNs, 0, false, hasRenderCallback, false);
+        onOutputReleasedLocked(outputIndex, releaseNs, 0, 0, false, hasRenderCallback, false);
     }
 
     /** Combined scheduler plan + output hand-off in one monitor acquisition, notifying watchers and JNI outside the lock. */
@@ -250,7 +252,7 @@ class FrameLatencyStats {
         int releasedFrameNumber = -1;
         synchronized (this) {
             onScheduled(outputIndex, vsyncNs, holdNs, late, inFlight);
-            if (onOutputReleasedLocked(outputIndex, releaseNs, displayAtNs, true, hasRenderCallback, true)) {
+            if (onOutputReleasedLocked(outputIndex, releaseNs, displayAtNs, displayAtNs, true, hasRenderCallback, true)) {
                 cw = compositorWatch;
                 if (lastRenderRelease != null) releasedFrameNumber = lastRenderRelease.number;
             }
@@ -301,7 +303,7 @@ class FrameLatencyStats {
                     long flags = events[base + 3];
                     boolean shown = (flags & 1L) != 0;
                     boolean hasRenderCallback = (flags & 2L) != 0;
-                    if (onOutputReleasedLocked((int) ptsUs, timeNs, 0, shown, hasRenderCallback, shown)) {
+                    if (onOutputReleasedLocked((int) ptsUs, timeNs, 0, 0, shown, hasRenderCallback, shown)) {
                         int frameNumber = lastRenderRelease != null ? lastRenderRelease.number : -1;
                         if (frameNumber >= 0 || compositorWatch != null) {
                             if (submitFrames == null) {
@@ -374,7 +376,7 @@ class FrameLatencyStats {
         CompositorWatch cw = null;
         int releasedFrameNumber = -1;
         synchronized (this) {
-            if (onOutputReleasedLocked(index, releaseNs, 0, render, hasRenderCallback, false)) {
+            if (onOutputReleasedLocked(index, releaseNs, 0, 0, render, hasRenderCallback, false)) {
                 cw = compositorWatch;
                 if (lastRenderRelease != null) releasedFrameNumber = lastRenderRelease.number;
             }
@@ -392,10 +394,15 @@ class FrameLatencyStats {
      * then only adds decoded to on screen.
      */
     void onOutputHandedOff(int index, long releaseNs, long displayAtNs, boolean hasRenderCallback) {
+        onOutputHandedOff(index, releaseNs, displayAtNs, displayAtNs, hasRenderCallback);
+    }
+
+    void onOutputHandedOff(int index, long releaseNs, long displayAtNs, long releaseTimestampNs,
+                           boolean hasRenderCallback) {
         CompositorWatch cw = null;
         int releasedFrameNumber = -1;
         synchronized (this) {
-            if (onOutputReleasedLocked(index, releaseNs, displayAtNs, true, hasRenderCallback, true)) {
+            if (onOutputReleasedLocked(index, releaseNs, displayAtNs, releaseTimestampNs, true, hasRenderCallback, true)) {
                 cw = compositorWatch;
                 if (lastRenderRelease != null) releasedFrameNumber = lastRenderRelease.number;
             }
@@ -415,7 +422,7 @@ class FrameLatencyStats {
         CompositorWatch cw = null;
         int releasedFrameNumber = -1;
         synchronized (this) {
-            if (onOutputReleasedLocked(index, releaseNs, 0, shown, hasRenderCallback, shown)) {
+            if (onOutputReleasedLocked(index, releaseNs, 0, 0, shown, hasRenderCallback, shown)) {
                 cw = compositorWatch;
                 if (lastRenderRelease != null) releasedFrameNumber = lastRenderRelease.number;
             }
@@ -449,12 +456,15 @@ class FrameLatencyStats {
         return displayAtNs > releaseNs && displayAtNs - releaseNs < MAX_DISPLAY_AHEAD_NS ? displayAtNs : releaseNs;
     }
 
-    private boolean onOutputReleasedLocked(int index, long releaseNs, long displayAtNs, boolean render, boolean hasRenderCallback,
-                                           boolean handsOff) {
+    private boolean onOutputReleasedLocked(int index, long releaseNs, long displayAtNs, long releaseTimestampNs,
+                                           boolean render, boolean hasRenderCallback, boolean handsOff) {
         Frame frame = outputTable.remove(index);
         boolean notifyCompositor = false;
         if (frame != null) {
             frame.releaseNs = releaseNs;
+            if (render) {
+                frame.releaseTimestampNs = releaseTimestampNs;
+            }
             if (render && handsOff && frame.inputNs > 0 && frame.outputNs >= frame.inputNs && releaseNs >= frame.outputNs) {
                 frame.handoffNs = handoffNs(releaseNs, displayAtNs);
                 metrics.addSample(2, frame.outputNs, frame.handoffNs);
@@ -497,6 +507,7 @@ class FrameLatencyStats {
             metrics.removeLastSample(3, frame.handoffNs);
             frame.handoffNs = 0;
         }
+        frame.releaseTimestampNs = 0;
         metrics.undoLastRenderedFrameTime(releaseNs);
         frame.awaitingRender = false;
         if (pending.get(frame.ptsUs) == frame) {

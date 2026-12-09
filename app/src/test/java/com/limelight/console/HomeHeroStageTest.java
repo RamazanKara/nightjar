@@ -191,16 +191,18 @@ public class HomeHeroStageTest {
         return topOf(list) + list.getHeight() - list.getPaddingBottom();
     }
 
-    /** The hero, and under it the first shelf's heading and the upper half of its covers, all above the tab bar. */
+    /** Portrait Phone hero (unobstructed top hero art + 3-across Recently Played row) and next shelf fit above the dock. */
     private static void assertTheHeroAndHalfAShelfFit(Home home, RecyclerView list, boolean halfACover) {
         View item = list.getLayoutManager().findViewByPosition(0);
+        View spacer = item.findViewById(R.id.hero_art_spacer);
+        View head = item.findViewById(R.id.shelf_head);
         View cards = item.findViewById(R.id.shelf_cards);
-        View play = item.findViewById(R.id.hero_play);
         int dock = dockTop(home, list);
-        assertTrue("the name starts under the top row", topOf(item.findViewById(R.id.hero_title)) >= topOf(list) + list.getPaddingTop());
-        assertEquals("Play stands under the cover with the standard gap, not on it",
-                home.getResources().getDimensionPixelSize(R.dimen.space_l), topOf(play) - (topOf(cards) + cards.getHeight()));
-        assertTrue("Play is above the tab bar: " + (topOf(play) + play.getHeight()) + " of " + dock, topOf(play) + play.getHeight() <= dock);
+        assertNotNull("portrait hero shows unobstructed top hero art spacer", spacer);
+        assertTrue("hero art showcase has visible height", spacer.getHeight() > 0);
+        assertTrue("Recently Played heading sits cleanly under the hero art", topOf(head) >= topOf(spacer) + spacer.getHeight() - 2);
+        assertTrue("Recently Played covers stand above the tab bar: " + (topOf(cards) + cards.getHeight()) + " of " + dock,
+                topOf(cards) + cards.getHeight() <= dock);
         View shelf = list.getLayoutManager().findViewByPosition(1);
         assertNotNull("the first shelf is on screen", shelf);
         View heading = shelf.findViewById(R.id.shelf_title);
@@ -210,19 +212,11 @@ public class HomeHeroStageTest {
         assertTrue("its heading is above the tab bar: " + (topOf(heading) + heading.getHeight()) + " of " + dock,
                 topOf(heading) + heading.getHeight() <= dock);
         if (!halfACover) return;
-        View words = item.findViewById(R.id.hero_words);
-        String where = String.format(java.util.Locale.ROOT, "; list %d+%d..%d-%d, hero %d words %d+%d (pad %d) cards %d+%d play %d+%d,"
-                        + " shelf %d heading %d+%d covers %d+%d (pad %d/%d), density %.2f", topOf(list), list.getPaddingTop(),
-                topOf(list) + list.getHeight(), list.getPaddingBottom(), topOf(item), topOf(words), words.getHeight(),
-                words.getPaddingTop(), topOf(cards), cards.getHeight(), topOf(play), play.getHeight(), topOf(shelf), topOf(heading),
-                heading.getHeight(), topOf(covers), covers.getHeight(), covers.getPaddingTop(), covers.getPaddingBottom(),
-                home.getResources().getDisplayMetrics().density);
-        // The upper half of a cover's art: the row is taller, as it holds the names under the covers.
         View art = ((android.view.ViewGroup) covers).getChildAt(0).findViewById(R.id.console_cover_frame);
         assertNotNull("the shelf shows covers", art);
         int half = topOf(art) + art.getHeight() / 2;
-        assertTrue("and so is the upper half of its covers: " + half + " of " + dock + " (art " + topOf(art) + "+" + art.getHeight() + ")"
-                + where, half <= dock);
+        assertTrue("and so is the upper half of its covers: " + half + " of " + dock + " (art " + topOf(art) + "+" + art.getHeight() + ")",
+                half <= dock);
     }
 
     private static int topOf(View view) {
@@ -285,10 +279,11 @@ public class HomeHeroStageTest {
 
     @Test
     public void thePhonesRoomEndsTheWordsAtTheWindowsThirdWhileTheHeroStillFits() {
-        assertEquals("24% of 900 is 216: from 100, over words of 80", 36, HomeHeroStage.room(900, 100, 80, 470, 760));
-        assertEquals("no more than leaves the carousel and Play in the list", 30, HomeHeroStage.room(1000, 100, 80, 340, 450));
+        // WORDS_FOOT is 0.41f: 41% of 900 is 369; from restTop 100 over words 80 -> 189 (clamped by listRoom - words - rest = 210).
+        assertEquals("41% of 900 is 369: from 100, over words of 80", 189, HomeHeroStage.room(900, 100, 80, 470, 760));
+        assertEquals("no more than leaves the row and peek in the list", 30, HomeHeroStage.room(1000, 100, 80, 340, 450));
         assertEquals("none in a window that is already full", 0, HomeHeroStage.room(640, 100, 80, 400, 450));
-        assertEquals("none where the words already reach the foot", 0, HomeHeroStage.room(600, 150, 80, 100, 500));
+        assertEquals("none where the words already reach the foot", 0, HomeHeroStage.room(600, 300, 80, 100, 500));
     }
 
     @Test
@@ -301,18 +296,23 @@ public class HomeHeroStageTest {
             assertNotNull("the hero is the list's first item", item);
             Object game = item.getTag(HomeHeroStage.GAME);
             assertTrue("it says whose art the stage shows", game instanceof HomeModel.GameCard);
-            TextView title = item.findViewById(R.id.hero_title);
-            assertEquals(((HomeModel.GameCard) game).title, title.getText().toString());
-            View words = item.findViewById(R.id.hero_words);
+            View spacer = item.findViewById(R.id.hero_art_spacer);
+            assertNotNull("unobstructed sharp hero art showcase sits at top", spacer);
             int window = home.getWindow().getDecorView().getHeight();
-            int foot = topOf(words) + words.getHeight();
-            assertTrue("the words end by the window's third: " + foot + " of " + window, foot <= window / 3 + 2);
+            int foot = topOf(spacer) + spacer.getHeight();
+            assertTrue("hero art occupies top ~42% cleanly: " + foot + " of " + window, foot <= Math.round(window * 0.50f));
             assertTheHeroAndHalfAShelfFit(home, list, true);
-            View cards = item.findViewById(R.id.shelf_cards);
-            assertTrue("the covers follow the words", topOf(cards) >= foot);
-            View play = item.findViewById(R.id.hero_play);
-            assertTrue("Play is still above the tab bar's room",
-                    topOf(play) + play.getHeight() <= topOf(list) + list.getHeight() - list.getPaddingBottom());
+
+            // Active Recently Played card reveals inline bold title + circular Rubylight Ruby quick-play button inside the card.
+            RecyclerView cards = item.findViewById(R.id.shelf_cards);
+            View firstCard = cards.getChildAt(0);
+            assertNotNull("3-across Recently Played covers render directly under hero art", firstCard);
+            assertEquals("active card shows inline bottom title scrim", View.VISIBLE,
+                    firstCard.findViewById(R.id.hero_card_scrim).getVisibility());
+            assertEquals(((HomeModel.GameCard) game).title,
+                    ((TextView) firstCard.findViewById(R.id.hero_card_title)).getText().toString());
+            assertEquals("active card shows circular Ruby quick-play button", View.VISIBLE,
+                    firstCard.findViewById(R.id.hero_card_play).getVisibility());
 
             HeroStageView stage = stage(home);
             assertEquals(View.VISIBLE, stage.getVisibility());
@@ -366,10 +366,7 @@ public class HomeHeroStageTest {
             assertTheHeroAndHalfAShelfFit(home, list, true);
             View item = list.getLayoutManager().findViewByPosition(0);
             ViewGroup cards = item.findViewById(R.id.shelf_cards);
-            ViewGroup shelf = list.getLayoutManager().findViewByPosition(1).findViewById(R.id.shelf_cards);
-            int heroCover = cards.getChildAt(0).getWidth();
-            int shelfCover = shelf.getChildAt(0).getWidth();
-            assertTrue("the hero's cover is the larger one: " + heroCover + " over " + shelfCover, heroCover > shelfCover);
+            assertTrue("3-across cover strip shows at least 3 visible covers", cards.getChildCount() >= 3);
             assertTheStageHasTheArtOf(home, heroGame(list).title);
             capture(home, "home-phone-360x800-night");
         } finally {
@@ -385,13 +382,9 @@ public class HomeHeroStageTest {
             Home home = controller.get();
             RecyclerView list = show(home);
             View item = list.getLayoutManager().findViewByPosition(0);
-            View words = item.findViewById(R.id.hero_words);
-            View play = item.findViewById(R.id.hero_play);
+            View spacer = item.findViewById(R.id.hero_art_spacer);
             int room = list.getHeight() - list.getPaddingTop() - list.getPaddingBottom();
-            assertTrue("the room over the words never pushes Play out: " + words.getPaddingTop(),
-                    words.getPaddingTop() == 0 || item.getHeight() <= room);
-            assertTrue(play.getHeight() > 0);
-            // Too low for the shelf's covers: the hero's cover stays as high as theirs, and the heading still shows.
+            assertTrue("hero fits cleanly within the list", spacer.getHeight() >= 0 && item.getHeight() <= room);
             assertTheHeroAndHalfAShelfFit(home, list, false);
             assertTheStageHasTheArtOf(home, heroGame(list).title);
             capture(home, "home-small-phone-night");

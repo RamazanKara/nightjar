@@ -1032,6 +1032,7 @@ fn poll_host_skips_wan_remote_and_internet_play_when_vpn_active_but_keeps_remote
     let _ = mgr.poll_host("pc-vpn-remote-only", true);
     let remote_snap2 = mgr.get_snapshot("pc-vpn-remote-only").unwrap();
     assert_eq!(remote_snap2.state, HostReachState::Online);
+    assert_eq!(remote_snap2.entry.local_endpoint, None);
     assert_eq!(
         remote_snap2.active_endpoint,
         EndpointSlot::new("127.0.0.1", remote_only_port)

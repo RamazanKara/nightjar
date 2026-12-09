@@ -157,7 +157,7 @@ impl GameInfo {
     /// has keys. None without keys.
     pub fn record(&self, game: &Game, cover: bool) -> Option<Record> {
         let keys = self.keys();
-        let wants = Wants { cover: cover && keys.art(), hero: false, logo: false, facts: keys.info() };
+        let wants = Wants { cover: cover && keys.art(), hero: cover && keys.art(), logo: false, facts: keys.info() };
         if !wants.cover && !wants.facts {
             return self.kept(&names::key(&game.name, game.steam));
         }
@@ -239,6 +239,15 @@ impl GameInfo {
         self.image(record.cover.as_deref()?)
     }
 
+    /// SteamGridDB's decoded wide hero banner for `game`. None without its key, or when there is none.
+    pub fn hero(&self, game: &Game) -> Option<image::DynamicImage> {
+        if !self.keys().art() {
+            return None;
+        }
+        let record = self.record(game, true)?;
+        self.image(record.hero.as_deref()?)
+    }
+
     /// SteamGridDB's cover for `game` when its record and image are already on disk; asks nothing.
     pub fn kept_cover(&self, game: &Game) -> Option<Vec<u8>> {
         if !self.keys().art() {
@@ -246,6 +255,15 @@ impl GameInfo {
         }
         let record = self.kept(&names::key(&game.name, game.steam))?;
         std::fs::read(self.dir.join("img").join(cache::image_file(record.cover.as_deref()?))).ok()
+    }
+
+    /// SteamGridDB's cached hero banner for `game` when its record and image are already on disk; asks nothing.
+    pub fn kept_hero(&self, game: &Game) -> Option<Vec<u8>> {
+        if !self.keys().art() {
+            return None;
+        }
+        let record = self.kept(&names::key(&game.name, game.steam))?;
+        std::fs::read(self.dir.join("img").join(cache::image_file(record.hero.as_deref()?))).ok()
     }
 }
 

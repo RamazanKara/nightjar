@@ -218,18 +218,27 @@ public class MicrophoneCapture {
      * under classic Bluetooth A2DP headphones so stereo audio stays intact), or from Android's
      * choice when it picks none.
      */
-    private MicRoute.Resolution applyInputRoute(AudioRecord record, boolean[] scoActive) {
+    private MicRoute.Resolution applyInputRoute(AudioRecord record, boolean[] scoActive, boolean scoFailed) {
         if (route == null) return null;
         MicRoute.Resolution res = route.resolveCurrentInput();
         AudioDeviceInfo device = res.deviceId != 0 ? route.findInputDevice(res.deviceId) : null;
         boolean mutedNow = isMuted();
-        if (res.needsBluetoothSco && !mutedNow) {
+        if (res.needsBluetoothSco && !mutedNow && !scoFailed) {
             if (!scoActive[0]) {
                 scoActive[0] = route.activateBluetoothSco(device);
+                if (!scoActive[0]) {
+                    LimeLog.warning("Microphone: Bluetooth SCO route unavailable, falling back to default input");
+                    device = null;
+                }
             }
-        } else if (scoActive[0]) {
-            route.deactivateBluetoothSco();
-            scoActive[0] = false;
+        } else {
+            if (scoActive[0]) {
+                route.deactivateBluetoothSco();
+                scoActive[0] = false;
+            }
+            if (res.needsBluetoothSco && scoFailed) {
+                device = null;
+            }
         }
         if (record.setPreferredDevice(device) && device != null) {
             if (res.a2dpGuardActive) {
@@ -240,6 +249,20 @@ public class MicrophoneCapture {
             }
         }
         return res;
+    }
+
+    private void reportRoutedInput(AudioRecord record, int audioSource, MicRoute.Resolution applied, boolean scoActive) {
+        AudioDeviceInfo routed = record.getRoutedDevice();
+        int routedType = routed != null ? routed.getType() : -1;
+        int[] attachedInputs = route != null ? route.attachedInputTypes() : new int[0];
+        String summary = AudioDiagnostics.microphoneSummary(
+                audioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION ? "voice" : "plain",
+                applied != null ? applied.resolvedCategory.key : "auto",
+                scoActive,
+                routedType,
+                attachedInputs);
+        LimeLog.info("Microphone: " + summary);
+        com.limelight.utils.ProblemReport.setMicrophoneDiagnostics(summary);
     }
 
     /** The effects that should be on but are not: missing from the device, or failed to attach. */
@@ -325,6 +348,7 @@ public class MicrophoneCapture {
         final boolean[] scoActive = new boolean[1];
         int activePreferredDeviceId = 0;
         boolean activeNeedsSco = false;
+        int failedScoDeviceId = 0;
         try {
             int minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT);
@@ -334,12 +358,18 @@ public class MicrophoneCapture {
             }
             routeChanged = false;
             MicRoute.Resolution initialRoute = route != null ? route.resolveCurrentInput() : null;
+            boolean scoFailed = false;
             if (initialRoute != null && initialRoute.needsBluetoothSco && !isMuted()) {
                 AudioDeviceInfo scoDev = route.findInputDevice(initialRoute.deviceId);
                 scoActive[0] = route.activateBluetoothSco(scoDev);
+                if (!scoActive[0]) {
+                    scoFailed = true;
+                    failedScoDeviceId = initialRoute.deviceId;
+                    LimeLog.warning("Microphone: Bluetooth SCO did not connect before opening AudioRecord; falling back");
+                }
             }
             MicProcessing.Plan plan = processing.plan(privateOutput, effects);
-            int audioSource = (initialRoute != null && initialRoute.needsBluetoothSco)
+            int audioSource = (initialRoute != null && initialRoute.needsBluetoothSco && !scoFailed)
                     ? MediaRecorder.AudioSource.VOICE_COMMUNICATION
                     : plan.source;
             // Nightjar's own canceller hears the stream's sound itself and works on the plain MIC
@@ -352,11 +382,12 @@ public class MicrophoneCapture {
                 fail("could not open the microphone");
                 return null;
             }
-            MicRoute.Resolution applied = applyInputRoute(record, scoActive);
+            MicRoute.Resolution applied = applyInputRoute(record, scoActive, scoFailed);
             if (applied != null) {
                 activePreferredDeviceId = applied.deviceId;
-                activeNeedsSco = applied.needsBluetoothSco;
+                activeNeedsSco = applied.needsBluetoothSco && !scoFailed;
             }
+            boolean routedLogged = false;
             List<MicProcessing.Effect> failed = effects.attach(record.getAudioSessionId(), plan);
             if (plan.ownEchoCanceller) canceller = EchoCanceller.open();
             List<MicProcessing.Effect> missing = notOn(plan, failed, canceller != null);
@@ -379,23 +410,39 @@ public class MicrophoneCapture {
                     routeChanged = false;
                     MicRoute.Resolution nextRoute = route != null ? route.resolveCurrentInput() : null;
                     boolean now = privateOutput();
-                    boolean deviceSwitched = nextRoute != null
+                    boolean sameFailedSco = scoFailed
+                            && nextRoute != null
+                            && nextRoute.needsBluetoothSco
+                            && nextRoute.deviceId == failedScoDeviceId;
+                    boolean deviceSwitched = !sameFailedSco
+                            && nextRoute != null
                             && (nextRoute.deviceId != activePreferredDeviceId
                             || nextRoute.needsBluetoothSco != activeNeedsSco);
                     if (deviceSwitched
                             || processing.wantsEchoCancellation(now) != processing.wantsEchoCancellation(privateOutput)) {
                         return now;
                     }
-                    applyInputRoute(record, scoActive);
+                    applyInputRoute(record, scoActive, scoFailed);
                 }
                 if (activeNeedsSco && !scoActive[0] && route != null) {
                     scoActive[0] = route.activateBluetoothSco(route.findInputDevice(activePreferredDeviceId));
+                    if (!scoActive[0]) {
+                        scoFailed = true;
+                        failedScoDeviceId = activePreferredDeviceId;
+                        activeNeedsSco = false;
+                        record.setPreferredDevice(null);
+                        LimeLog.warning("Microphone: Bluetooth SCO unavailable after unmute; falling back to default input");
+                    }
                 }
                 if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                     record.startRecording();
                     if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                         fail("recording did not start (is another app using the microphone?)");
                         return null;
+                    }
+                    if (!routedLogged) {
+                        routedLogged = true;
+                        reportRoutedInput(record, audioSource, applied, scoActive[0]);
                     }
                     if (canceller != null) canceller.restart();
                 }

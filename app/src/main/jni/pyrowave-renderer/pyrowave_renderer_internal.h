@@ -248,6 +248,7 @@ private:
     // Real VRR: frames at the PC's frame times (PyroWavePresentTiming::Mode::HostTimes), from
     // this renderer's own shared present clock. Null in every other mode. Made before the
     // workers start, used by the present thread alone, freed after it ended.
+    static constexpr int BALANCED_MODE = int(PyroWavePresentTiming::Mode::Balanced);
     static constexpr int HOST_TIMES_MODE = int(PyroWavePresentTiming::Mode::HostTimes);
     RpPresentClock *presentClock = nullptr;
     std::mutex clockMutex;

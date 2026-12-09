@@ -112,10 +112,14 @@ public class XboxOneController extends AbstractXboxController {
         rightStickY = ~buffer.getShort() / 32767.0f;
     }
 
-    private synchronized void ackModeReport(byte seqNum) {
+    private final Object usbOutLock = new Object();
+
+    private void ackModeReport(byte seqNum) {
         byte[] payload = {0x01, 0x20, seqNum, 0x09, 0x00, 0x07, 0x20, 0x02,
                 0x00, 0x00, 0x00, 0x00, 0x00};
-        connection.bulkTransfer(outEndpt, payload, payload.length, 3000);
+        synchronized (usbOutLock) {
+            connection.bulkTransfer(outEndpt, payload, payload.length, 3000);
+        }
     }
 
     @Override
@@ -235,7 +239,10 @@ public class XboxOneController extends AbstractXboxController {
 
     private void sendRumblePacket(byte seq, short low, short high, short leftTrigger, short rightTrigger) {
         byte[] data = createRumblePacket(seq, low, high, leftTrigger, rightTrigger);
-        int res = connection.bulkTransfer(outEndpt, data, data.length, 100);
+        int res;
+        synchronized (usbOutLock) {
+            res = connection.bulkTransfer(outEndpt, data, data.length, 100);
+        }
         if (res != data.length) {
             LimeLog.warning("Rumble transfer failed: "+res);
         }

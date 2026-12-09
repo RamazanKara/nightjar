@@ -15,8 +15,9 @@
         <item name="android:textSize">22sp</item>
         <item name="android:lineHeight" tools:targetApi="p">28sp</item>
         <item name="lineHeight">28sp</item>
-        <item name="android:fontFamily">?attr/nightjarFaceStrong</item>
-        <item name="fontFamily">?attr/nightjarFaceStrong</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
         <item name="android:letterSpacing">0</item>
     </style>
 
@@ -24,8 +25,9 @@
         <item name="android:textSize">18sp</item>
         <item name="android:lineHeight" tools:targetApi="p">24sp</item>
         <item name="lineHeight">24sp</item>
-        <item name="android:fontFamily">?attr/nightjarFaceStrong</item>
-        <item name="fontFamily">?attr/nightjarFaceStrong</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
         <item name="android:letterSpacing">0</item>
     </style>
 

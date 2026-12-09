@@ -947,6 +947,15 @@ impl RumblePriorityMixer {
         self.device_audio_amp = amp;
     }
 
+    /// Returns true if host-authored device rumble is active or within its holdover cooldown.
+    pub fn is_device_authored_active(&self, now_ms: u64) -> bool {
+        if self.device_host_amp != 0 {
+            return true;
+        }
+        self.last_device_host_active_ms
+            .is_some_and(|t| now_ms.saturating_sub(t) < AUTHORED_RUMBLE_COOLDOWN_MS)
+    }
+
     /// Resolves effective device vibrator amplitude (`0..=255`), prioritizing real host rumble.
     pub fn effective_device_amplitude(&self, now_ms: u64) -> u8 {
         if self.device_host_amp != 0 {

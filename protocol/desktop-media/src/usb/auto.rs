@@ -4,6 +4,16 @@
 //! is refused (`usb::open_or_kernel`), and one whose prompt was cancelled or refused, or whose
 //! helper failed after it, is left alone until the user attaches it by hand or ticks Automatic
 //! again. The prompt never comes back by itself.
+//!
+//! macOS's helper for a device one of its drivers keeps
+//! ([`usb_macos_root`](crate::usb_macos_root)) is behind a password prompt too, and nothing lets
+//! it run without one, so there the automatic attach brings the prompt up: once each time the
+//! device is plugged in, and never again by itself after an attach that failed behind it
+//! ([`note_password_asked`]). Giving such a device back to macOS looks like unplugging it and
+//! plugging it in again, which the thread waits out ([`list_in_flux`]), and a device that is
+//! attached has had its attach for this plug-in, whoever started it
+//! ([`attached_have_been_tried`]). One that is unplugged while the helper has it is forgotten at
+//! once, should it be back before the next look.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -36,6 +46,15 @@ pub(crate) fn note_password_failed() {
     PASSWORD_FAILED.with(|failed| failed.set(failed.get() + 1));
 }
 
+/// Counts a password prompt an open on this thread brings up (macOS's helper, which asks every
+/// time and for the automatic attach too). An attach that fails after it, however far it got,
+/// leaves the device alone like one whose password did not go through
+/// ([`hushed_on_password_failure`]), so that no retry brings the prompt back.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+pub(crate) fn note_password_asked() {
+    note_password_failed();
+}
+
 /// How many opens on this thread needed the password or administrator rights and did not get
 /// through, for tests of unattended USB forwarding.
 #[cfg(test)]
@@ -45,7 +64,8 @@ pub(crate) fn password_failures() -> u64 {
 
 /// Runs `open` for `local`. When it needed the password and did not get through, `local` goes
 /// on `quiet`: the automatic attach doesn't ask for it again, so a helper that keeps failing
-/// after the password was given never brings the prompt back every retry.
+/// after the password was given, or a PC that keeps refusing the device macOS's helper took,
+/// never brings the prompt back every retry.
 pub(super) fn hushed_on_password_failure<T>(quiet: &Mutex<Vec<String>>, local: &Local, open: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let before = PASSWORD_FAILED.with(Cell::get);
     let result = open();
@@ -56,6 +76,32 @@ pub(super) fn hushed_on_password_failure<T>(quiet: &Mutex<Vec<String>>, local: &
         if !quiet.contains(&key) { quiet.push(key); }
     }
     result
+}
+
+/// Whether the list of devices is in flux: macOS is bringing a device back up that its helper
+/// gave back ([`usb_macos_root`](crate::usb_macos_root)), which unplugs it for a moment. The
+/// automatic attach waits that out, or it would take the device for one that was plugged in
+/// again and ask for its password by itself right after it was detached.
+fn list_in_flux() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        crate::usb_macos_root::coming_back()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// macOS: attaching a device may ask for the password, so one of `local` that is `attached`
+/// has had its attach for this plug-in, whoever started it. Detaching it then, also after the
+/// automatic attach failed and the user attached it by hand, does not bring the prompt up by
+/// itself: only plugging it in again does.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+pub(super) fn attached_have_been_tried(local: &[Local], attached: impl Fn(&str) -> bool, tried: &mut HashMap<String, Option<Instant>>) {
+    for device in local {
+        if attached(&device.busid) { tried.insert(device.busid.clone(), None); }
+    }
 }
 
 /// How the automatic attach opens `device`, or `None` when it cannot be forwarded automatically.
@@ -178,13 +224,13 @@ impl Panel {
                         Err(e) => eprintln!("nightjar: USB: {}", trf("USB devices could not be listed: {}", &[&e])),
                     }
                 }
-                if let Some(ctx) = context.as_ref() {
+                if let Some(ctx) = context.as_ref().filter(|_| !list_in_flux()) {
                     match list_with(ctx) {
                         #[allow(unused_mut)]
                         Ok(mut local) => {
+                            let attached = |busid: &str| forwarder.list().iter().any(|a| a.is_active() && a.busid == busid);
                             let busy = |busid: &str| {
-                                opening.lock().unwrap_or_else(PoisonError::into_inner).busids.iter().any(|b| b == busid)
-                                    || forwarder.list().iter().any(|a| a.is_active() && a.busid == busid)
+                                opening.lock().unwrap_or_else(PoisonError::into_inner).busids.iter().any(|b| b == busid) || attached(busid)
                             };
                             let stream_ended = || {
                                 !matches!(stopped.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty))
@@ -194,6 +240,15 @@ impl Panel {
                                 return;
                             }
                             let now = Instant::now();
+                            #[cfg(target_os = "macos")]
+                            {
+                                // Unplugged while macOS's helper had it: it may be plugged in
+                                // again before it was seen missing here, and is one to attach.
+                                for busid in crate::usb_macos_root::take_unplugged() {
+                                    tried.remove(&busid);
+                                }
+                                attached_have_been_tried(&local, attached, &mut tried);
+                            }
                             #[cfg(windows)]
                             if needs_usbipd_probe(&local, &wanted, &hushed, busy, &tried, now) {
                                 super::offer_usbipd(&mut local);

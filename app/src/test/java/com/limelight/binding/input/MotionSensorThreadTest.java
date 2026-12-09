@@ -57,13 +57,24 @@ public class MotionSensorThreadTest {
     public static class RecordingSensors extends ShadowSensorManager {
         final Map<SensorEventListener, Handler> handlers = new HashMap<>();
         final Map<SensorEventListener, Integer> periodsUs = new HashMap<>();
+        final java.util.Set<Integer> hiddenSensorTypes = new java.util.HashSet<>();
         boolean rejectNextRegister;
+        boolean rejectAllRegisters;
         SensorEventListener lastRejectedListener;
 
         @Implementation
         @Override
+        protected Sensor getDefaultSensor(int type) {
+            if (hiddenSensorTypes.contains(type)) {
+                return null;
+            }
+            return super.getDefaultSensor(type);
+        }
+
+        @Implementation
+        @Override
         protected boolean registerListener(SensorEventListener listener, Sensor sensor, int rate, Handler handler) {
-            if (rejectNextRegister) {
+            if (rejectAllRegisters || rejectNextRegister) {
                 rejectNextRegister = false;
                 lastRejectedListener = listener;
                 return false;
@@ -78,7 +89,7 @@ public class MotionSensorThreadTest {
         @Implementation
         @Override
         protected boolean registerListener(SensorEventListener listener, Sensor sensor, int rate) {
-            if (rejectNextRegister) {
+            if (rejectAllRegisters || rejectNextRegister) {
                 rejectNextRegister = false;
                 lastRejectedListener = listener;
                 return false;
@@ -320,7 +331,7 @@ public class MotionSensorThreadTest {
     public void failedSensorRegistrationClosesMotionListenerAndLeavesNoLeakedFilterHandle() {
         Pad pad = new Pad();
         try {
-            pad.recorded.rejectNextRegister = true;
+            pad.recorded.rejectAllRegisters = true;
             pad.handler.handleSetMotionEventState((short) 0, MoonBridge.LI_MOTION_TYPE_GYRO, (short) 100);
 
             SensorEventListener rejected = pad.recorded.lastRejectedListener;
@@ -333,12 +344,135 @@ public class MotionSensorThreadTest {
                     0L, (long) ReflectionHelpers.getField(rejected, "filterHandle"));
 
             // A successful registration registers a HandleReaper token for leak safety.
+            pad.recorded.rejectAllRegisters = false;
             pad.handler.handleSetMotionEventState((short) 0, MoonBridge.LI_MOTION_TYPE_GYRO, (short) 100);
             assertNotNull(pad.context.gyroListener);
             assertNotNull("live MotionListener registers a HandleReaper token",
                     ReflectionHelpers.getField(pad.context.gyroListener, "reaper"));
         } finally {
             pad.handler.destroy();
+        }
+    }
+
+    @Test
+    public void rejectedHighRateRegistrationRetriesWithSensorDelayGame() {
+        Pad pad = new Pad();
+        try {
+            pad.recorded.rejectNextRegister = true;
+            pad.handler.handleSetMotionEventState((short) 0, MoonBridge.LI_MOTION_TYPE_GYRO, (short) 100);
+
+            SensorEventListener gyro = pad.context.gyroListener;
+            assertNotNull("retry with SENSOR_DELAY_GAME must succeed after initial rate rejection", gyro);
+            assertTrue(pad.recorded.hasListener(gyro));
+            assertEquals(SensorManager.SENSOR_DELAY_GAME, (int) pad.recorded.periodsUs.get(gyro));
+        } finally {
+            pad.handler.destroy();
+        }
+    }
+
+    @Test
+    public void uncalibratedGyroscopeFallbackStreamsAngularRatesWhenCalibratedGyroAbsent() throws Exception {
+        ControllerInputReleaseTest.MenuGame activity =
+                Robolectric.buildActivity(ControllerInputReleaseTest.MenuGame.class).get();
+        RecordingConnection connection = new RecordingConnection();
+        SensorManager sensors = (SensorManager) activity.createConfigurationContext(
+                activity.getResources().getConfiguration()).getSystemService(Context.SENSOR_SERVICE);
+        RecordingSensors recorded = Shadow.extract(sensors);
+        Sensor uncalGyro = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE_UNCALIBRATED);
+        recorded.addSensor(uncalGyro);
+        assertSame(uncalGyro, ControllerMotionBridge.findGyroscopeSensor(sensors));
+
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.gamepadMotionSensors = true;
+        prefs.gamepadMotionSensorsFallbackToDevice = true;
+        ControllerHandler handler = new ControllerHandler(activity, connection, null, prefs);
+        try {
+            ControllerHandler.InputDeviceContext ctx = ReflectionHelpers.getField(handler, "defaultContext");
+            ctx.assignedControllerNumber = true;
+            ctx.controllerNumber = 0;
+            ctx.sensorManager = sensors;
+            Map<Integer, ControllerHandler.InputDeviceContext> contexts =
+                    ReflectionHelpers.getField(handler, "inputDeviceContexts");
+            contexts.put(11, ctx);
+
+            handler.handleSetMotionEventState((short) 0, MoonBridge.LI_MOTION_TYPE_GYRO, (short) 100);
+            SensorEventListener listener = ctx.gyroListener;
+            assertNotNull("uncalibrated gyro must register when calibrated gyro is absent", listener);
+            assertTrue(recorded.hasListener(listener));
+
+            // TYPE_GYROSCOPE_UNCALIBRATED delivers 6 floats; values[0..2] are angular velocity in rad/s.
+            SensorEvent ev = ReflectionHelpers.callConstructor(SensorEvent.class,
+                    ReflectionHelpers.ClassParameter.from(int.class, 6));
+            ev.values[0] = 0.5f;
+            ev.values[1] = -0.25f;
+            ev.values[2] = 1.0f;
+            CountDownLatch done = new CountDownLatch(1);
+            assertTrue(recorded.handlers.get(listener).post(() -> {
+                listener.onSensorChanged(ev);
+                done.countDown();
+            }));
+            assertTrue(done.await(WAIT_MS, TimeUnit.MILLISECONDS));
+            assertEquals(java.util.Collections.singletonList(gyro(0.5f, -0.25f, 1.0f)), connection.motion);
+        } finally {
+            handler.destroy();
+        }
+    }
+
+    @Test
+    public void partialSensorControllerWithAccelOnlyFallsBackToDeviceGyroscope() {
+        ControllerInputReleaseTest.MenuGame activity =
+                Robolectric.buildActivity(ControllerInputReleaseTest.MenuGame.class).get();
+        RecordingConnection connection = new RecordingConnection();
+
+        // Device sensor manager has an uncalibrated gyroscope + accelerometer.
+        SensorManager deviceSensors = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
+        RecordingSensors deviceShadow = Shadow.extract(deviceSensors);
+        deviceShadow.addSensor(ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE_UNCALIBRATED));
+        deviceShadow.addSensor(ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER));
+
+        // Controller sensor manager has ONLY an accelerometer (no gyroscope), distinct from deviceSensors.
+        // Robolectric's ShadowSensorManager shares sensors statically across instances, so mask gyro on padShadow.
+        SensorManager padSensors =
+                (SensorManager) Shadow.newInstanceOf("android.hardware.SystemSensorManager");
+        RecordingSensors padShadow = Shadow.extract(padSensors);
+        padShadow.addSensor(ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER));
+        padShadow.hiddenSensorTypes.add(Sensor.TYPE_GYROSCOPE);
+        padShadow.hiddenSensorTypes.add(Sensor.TYPE_GYROSCOPE_UNCALIBRATED);
+
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.gamepadMotionSensors = true;
+        prefs.gamepadMotionSensorsFallbackToDevice = true;
+        ControllerHandler handler = new ControllerHandler(activity, connection, null, prefs);
+        try {
+            ControllerHandler.InputDeviceContext ctx = handler.new InputDeviceContext();
+            ctx.id = 42;
+            ctx.name = "AccelOnlyPad";
+            ctx.external = true;
+            ctx.hasJoystickAxes = true;
+            ctx.sensorManager = padSensors;
+            Map<Integer, ControllerHandler.InputDeviceContext> contexts =
+                    ReflectionHelpers.getField(handler, "inputDeviceContexts");
+            contexts.put(42, ctx);
+
+            assertTrue(handler.slots.assignControllerNumber(ctx, true, null));
+            assertSame("controller keeps its own accelerometer SensorManager", padSensors, ctx.sensorManager);
+            assertSame("missing gyro falls back per-sensor to device SensorManager",
+                    deviceSensors, ctx.gyroSensorManager);
+
+            handler.handleSetMotionEventState(ctx.controllerNumber, MoonBridge.LI_MOTION_TYPE_ACCEL, (short) 50);
+            handler.handleSetMotionEventState(ctx.controllerNumber, MoonBridge.LI_MOTION_TYPE_GYRO, (short) 100);
+            assertNotNull(ctx.accelListener);
+            assertNotNull(ctx.gyroListener);
+            assertTrue("accel registered on controller SensorManager", padShadow.hasListener(ctx.accelListener));
+            assertTrue("gyro registered on device SensorManager", deviceShadow.hasListener(ctx.gyroListener));
+
+            String diag = ControllerMotionBridge.formatMotionDiagnostics(
+                    0x054c, 0x0ce6, true, true, true, ctx.sensorManager, ctx.gyroSensorManager, deviceSensors);
+            assertTrue(diag, diag.contains("route=controller-accel+device-gyro"));
+            assertTrue(diag, diag.contains("gyro=uncalibrated"));
+            assertTrue(diag, diag.contains("deviceGyro=(cal=false,uncal=true,accel=true)"));
+        } finally {
+            handler.destroy();
         }
     }
 }

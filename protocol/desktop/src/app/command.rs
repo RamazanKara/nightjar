@@ -801,6 +801,9 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
             Command::RequestArt { host, app, version } => {
                 self.hosts.request_art(host, app, &version, &self.store)
             }
+            Command::RequestHeroArt { host, app, version } => {
+                self.hosts.request_hero_art(host, app, &version, &self.store)
+            }
             Command::CloseGame(host) => self.hosts.session_action(host, ActionId::CloseGame),
             Command::LoadApps(host) => {
                 if matches!(self.hosts.get(host).map(|h| &h.apps), Some(Apps::NotLoaded)) {

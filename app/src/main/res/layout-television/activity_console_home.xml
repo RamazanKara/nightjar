@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home on TV: the ambient of the focused game, its title and key hints, the shelves, and the glass capsules on top. -->
 <com.limelight.ui.GlassHost xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/glass_host"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools" android:id="@+id/glass_host"
     android:layout_width="match_parent" android:layout_height="match_parent">
     <FrameLayout android:id="@+id/home_content" android:layout_width="match_parent" android:layout_height="match_parent"
         android:clipChildren="false" android:clipToPadding="false">
@@ -14,8 +15,8 @@
                 android:visibility="gone" />
             <TextView android:id="@+id/home_hero_title" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:maxLines="1" android:ellipsize="end" android:textSize="45sp" android:lineHeight="50sp"
-                android:fontFamily="?attr/nightjarFaceStrong" android:letterSpacing="-0.02" android:textColor="@color/nj_color_label"
-                android:shadowColor="#66000000" android:shadowRadius="12" android:shadowDy="2" />
+                android:fontFamily="?attr/nightjarFaceBold" android:fontWeight="700" tools:targetApi="p" android:letterSpacing="-0.025" android:textColor="@color/nj_color_label"
+                android:shadowColor="#80000000" android:shadowRadius="14" android:shadowDy="2" />
             <TextView android:id="@+id/home_hero_hints" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" android:maxLines="1" android:ellipsize="end" android:textSize="14sp" android:fontFamily="?attr/nightjarFaceStrong"
                 android:textColor="@color/nj_color_label" />

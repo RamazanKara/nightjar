@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">Tüm platformlar</string>
+    <string name="detail_more_details">Daha fazla ayrıntı</string>
+    <string name="game_info_synopsis">Özet</string>
+    <string name="game_info_ratings">Puanlar</string>
+    <string name="game_info_members">Üyeler</string>
+    <string name="game_info_critics">Eleştirmenler</string>
+    <string name="game_info_released">Çıkış</string>
+    <string name="game_info_publisher">Yayıncı</string>
+    <string name="game_info_ratings_count">%1$s oy</string>
+    <string name="search_title">Ara</string>
+</resources>

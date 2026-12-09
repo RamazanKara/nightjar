@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">すべてのプラットフォーム</string>
+    <string name="detail_more_details">詳細情報</string>
+    <string name="game_info_synopsis">概要</string>
+    <string name="game_info_ratings">評価</string>
+    <string name="game_info_members">ユーザー</string>
+    <string name="game_info_critics">批評家</string>
+    <string name="game_info_released">発売年</string>
+    <string name="game_info_publisher">パブリッシャー</string>
+    <string name="game_info_ratings_count">%1$s件の評価</string>
+    <string name="search_title">検索</string>
+</resources>

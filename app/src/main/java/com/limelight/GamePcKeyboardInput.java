@@ -33,6 +33,7 @@ final class GamePcKeyboardInput {
     private final Game game;
     private final GameKeyboardInput owner;
     private boolean metaKeyCaptureEnabled;
+    private boolean samsungMetaKeyCaptured;
     private boolean metaKeyCaptureUnavailableLogged;
 
     GamePcKeyboardInput(Game game, GameKeyboardInput owner) {
@@ -44,13 +45,15 @@ final class GamePcKeyboardInput {
         metaKeyCaptureEnabled = enabled;
         // Android has native physical keyboard capture starting in API 36.1 (Android 16.1),
         // applied to both the main window and any active external display presentation window.
+        boolean nativeCaptured = false;
         if (PhysicalKeyboardCapture.isNativeCaptureSupported()) {
             Window externalWindow = game.externalPresentation != null ? game.externalPresentation.getWindow() : null;
-            PhysicalKeyboardCapture.applyToWindows(game.getWindow(), externalWindow, enabled);
+            boolean applied = PhysicalKeyboardCapture.applyToWindows(game.getWindow(), externalWindow, enabled);
+            nativeCaptured = !enabled || (applied && PhysicalKeyboardCapture.hasKeyboardCapture(game.getWindow()));
         }
-        else {
-            // This uses custom APIs present on some Samsung devices to allow capture of
-            // meta key events while streaming.
+        if (!nativeCaptured || (!enabled && samsungMetaKeyCaptured)) {
+            // Fall back to Samsung's SemWindowManager both on pre-Android 16.1 devices and on
+            // Samsung Android 16.1+ builds where the platform window flag did not grant capture.
             boolean samsungCaptured = false;
             try {
                 Class<?> semWindowManager = Class.forName("com.samsung.android.view.SemWindowManager");
@@ -64,16 +67,21 @@ final class GamePcKeyboardInput {
                     Method requestMetaKeyEventMethod = semWindowManager.getDeclaredMethod("requestMetaKeyEvent", parameterTypes);
                     requestMetaKeyEventMethod.invoke(manager, game.getComponentName(), enabled);
                     samsungCaptured = true;
+                    samsungMetaKeyCaptured = enabled;
                 }
                 else {
                     LimeLog.warning("SemWindowManager.getInstance() returned null");
                 }
             } catch (ClassNotFoundException ignored) {
+                samsungMetaKeyCaptured = false;
             } catch (NoSuchMethodException e) {
+                samsungMetaKeyCaptured = false;
                 e.printStackTrace();
             } catch (InvocationTargetException e) {
+                samsungMetaKeyCaptured = false;
                 e.printStackTrace();
             } catch (IllegalAccessException e) {
+                samsungMetaKeyCaptured = false;
                 e.printStackTrace();
             }
             if (enabled && !samsungCaptured && !metaKeyCaptureUnavailableLogged) {
@@ -81,6 +89,16 @@ final class GamePcKeyboardInput {
                 LimeLog.info("System keys capture (Win/Meta): unavailable on Android API "
                         + Build.VERSION.SDK_INT + " (requires Android 16.1+ or Samsung One UI)");
             }
+        }
+    }
+
+    /**
+     * Re-applies physical keyboard capture when the stream window regains focus (Android 16.1 /
+     * Samsung One UI may drop system-key capture across dialogs, notifications, or split-screen).
+     */
+    void rearmMetaKeyCaptureIfEnabled() {
+        if (metaKeyCaptureEnabled) {
+            setMetaKeyCaptureState(true);
         }
     }
 

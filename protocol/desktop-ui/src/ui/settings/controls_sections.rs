@@ -481,6 +481,9 @@ pub(super) fn draw_controls_sections(
         setting_row(ui, s, rows, &["quick_resume"], "Quick resume", "Jump straight back into a running game when selecting a PC, skipping the game list. Open the library from the PC menu if needed.", |ui, s| {
             toggle(ui, &mut s.quick_resume)
         });
+        setting_row(ui, s, rows, &["ui_sounds"], "Interface sounds", "Play subtle sounds when moving focus, confirming, or opening menus. Automatically muted while a stream is running.", |ui, s| {
+            toggle(ui, &mut s.ui_sounds)
+        });
         rows.action("pin_lock");
         setting_row(ui, s, rows, &[], "PIN lock", "Require a PIN to open Nightjar or start a stream.", |ui, _| {
             let set = ctx.pin.as_ref().is_some_and(|p| p.store.has_pin());

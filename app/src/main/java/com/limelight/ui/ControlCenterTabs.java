@@ -71,7 +71,7 @@ final class ControlCenterTabs {
             track.setStroke(Math.round(2 * density), ContextCompat.getColor(context, R.color.nj_hc_color_rim));
         } else {
             track.setColor(ContextCompat.getColor(context, R.color.nj_surface_control_center_rail_fill));
-            track.setStroke(Math.max(1, Math.round(density)), ContextCompat.getColor(context, R.color.nj_surface_control_center_card_rim));
+            track.setStroke(Math.max(1, Math.round(density)), ContextCompat.getColor(context, R.color.nj_glass_chrome_live_rim_top));
         }
         container.setBackground(track);
         if (television) {

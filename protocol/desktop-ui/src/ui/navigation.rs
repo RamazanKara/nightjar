@@ -480,6 +480,7 @@ impl Launcher {
         let Some(at) = offered.iter().position(|s| *s == self.screen.destination()) else { return };
         let to = offered[if forward { (at + 1) % offered.len() } else { (at + offered.len() - 1) % offered.len() }];
         if to != self.screen {
+            super::feedback_hook::report(ctx, nightjar_policy::ui_feedback_contract::Event::FocusTick);
             self.go_destination(to, commands);
             self.focus_screen = true;
         }
@@ -530,7 +531,7 @@ impl Launcher {
                 }
             }
             Screen::AllGames => {
-                used = self.all_games_head(ui);
+                used = self.all_games_head(ui, view);
             }
             _ => {}
         }

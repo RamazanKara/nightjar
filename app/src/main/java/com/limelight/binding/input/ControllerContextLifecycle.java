@@ -372,10 +372,19 @@ final class ControllerContextLifecycle {
         handler.backgroundThreadHandler.removeCallbacks(context.setLedStateRunnable);
 
         if (context.gyroListener != null) {
-            handler.motion.closeMotionListener(context.sensorManager, context.gyroListener);
+            SensorManager gsm = context.gyroListenerManager != null
+                    ? context.gyroListenerManager : ControllerMotionBridge.gyroSensorManagerFor(context);
+            if (gsm != null) {
+                handler.motion.closeMotionListener(gsm, context.gyroListener);
+            }
+            context.gyroListener = null;
+            context.gyroListenerManager = null;
         }
         if (context.accelListener != null) {
-            handler.motion.closeMotionListener(context.sensorManager, context.accelListener);
+            if (context.sensorManager != null) {
+                handler.motion.closeMotionListener(context.sensorManager, context.accelListener);
+            }
+            context.accelListener = null;
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -450,7 +459,8 @@ final class ControllerContextLifecycle {
         if (context.sensorManager != null && context.sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) {
             capabilities |= MoonBridge.LI_CCAP_ACCEL;
         }
-        if (context.sensorManager != null && context.sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) {
+        SensorManager gyroSm = ControllerMotionBridge.gyroSensorManagerFor(context);
+        if (gyroSm != null && ControllerMotionBridge.findGyroscopeSensor(gyroSm) != null) {
             capabilities |= MoonBridge.LI_CCAP_GYRO;
         }
         if (context.vibrator != null) {
@@ -475,7 +485,7 @@ final class ControllerContextLifecycle {
         }
 
         int[] arrivalOut = new int[4];
-        boolean hasMotionSensors = context.sensorManager != null || joyConContrib.peerHasSensors;
+        boolean hasMotionSensors = context.sensorManager != null || context.gyroSensorManager != null || joyConContrib.peerHasSensors;
         NightjarInputJni.computeInputDeviceArrival(
                 type, baseSupportedButtons, capabilities, hasMotionSensors,
                 handler.effectiveConnectAs(context.buttonMap), context.buttonMap.targetButtonFlags(),
@@ -632,9 +642,12 @@ final class ControllerContextLifecycle {
             handler.mainThreadHandler.postDelayed(target.mouseEmulationRunnable, target.mouseEmulationReportPeriod);
         }
 
-        // We may have set this device to use the built-in sensor manager. If so, do that again.
+        // We may have set this device to use the built-in sensor manager (for all sensors or gyro-only).
         if (oldContext.sensorManager == handler.deviceSensorManager) {
             target.sensorManager = handler.deviceSensorManager;
+        }
+        if (oldContext.gyroSensorManager == handler.deviceSensorManager) {
+            target.gyroSensorManager = handler.deviceSensorManager;
         }
 
         // Copy state initialized in reportControllerArrival()
@@ -671,7 +684,7 @@ final class ControllerContextLifecycle {
         if (sensors != null && sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) {
             capabilities |= MoonBridge.LI_CCAP_ACCEL;
         }
-        if (sensors != null && sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) {
+        if (ControllerMotionBridge.findGyroscopeSensor(sensors) != null) {
             capabilities |= MoonBridge.LI_CCAP_GYRO;
         }
         if (reportBattery

@@ -1,66 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The handheld's hero: the game in focus, large, with what can be done with it, and the games to continue beside it.
-     Its art lies on the stage behind all of it (HomeHeroStage). -->
+<!-- Immersive landscape handheld hero: full-bleed sharp hero key art spanning the entire screen behind minimal
+     floating glass chrome, left-anchored bold Figtree-700 title + single-line metadata + Ruby Play & glass Favourite,
+     and sleek full-bleed horizontal Recently Played cover strip anchored cleanly across the bottom. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
     android:clipChildren="false" android:clipToPadding="false"
-    android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingBottom="6dp">
-    <com.limelight.ui.CoverCard android:id="@+id/hero_cover" android:layout_width="98dp" android:layout_height="wrap_content"
-        android:focusable="true" android:clickable="true" android:defaultFocusHighlightEnabled="false"
-        android:descendantFocusability="blocksDescendants">
-        <com.limelight.ui.CoverFrame android:id="@+id/console_cover_frame" android:layout_width="match_parent" android:layout_height="147dp">
-            <com.limelight.ui.PosterImageView android:id="@+id/hero_cover_image" android:layout_width="match_parent" android:layout_height="match_parent"
-                android:scaleType="centerCrop" android:importantForAccessibility="no" />
-            <com.limelight.ui.NoArtTile android:id="@+id/hero_cover_text" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" android:importantForAccessibility="no" />
-        </com.limelight.ui.CoverFrame>
-    </com.limelight.ui.CoverCard>
-    <LinearLayout android:layout_width="0dp" android:layout_height="147dp" android:layout_weight="1"
-        android:layout_marginStart="16dp" android:orientation="vertical" android:gravity="bottom"
+    android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingTop="6dp" android:paddingBottom="4dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="bottom"
         android:clipChildren="false" android:clipToPadding="false">
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
-            <TextView android:id="@+id/hero_chip_state" android:layout_width="wrap_content" android:layout_height="24dp"
-                android:gravity="center_vertical" android:background="@drawable/glass_chip" android:paddingStart="10dp" android:paddingEnd="10dp"
-                android:drawablePadding="5dp" android:textAppearance="@style/TextAppearance.Nightjar.Label" android:textColor="?attr/colorOnSurface"
-                android:layout_marginEnd="6dp" android:visibility="gone" />
-            <TextView android:id="@+id/hero_chip_store" android:layout_width="wrap_content" android:layout_height="24dp"
-                android:gravity="center_vertical" android:background="@drawable/glass_chip" android:paddingStart="10dp" android:paddingEnd="10dp"
-                android:textAppearance="@style/TextAppearance.Nightjar.Label" android:textColor="?attr/colorOnSurface" android:visibility="gone" />
+
+        <com.limelight.ui.CoverCard android:id="@+id/hero_cover" android:layout_width="64dp" android:layout_height="wrap_content"
+            android:focusable="true" android:clickable="true" android:defaultFocusHighlightEnabled="false"
+            android:descendantFocusability="blocksDescendants">
+            <com.limelight.ui.CoverFrame android:id="@+id/console_cover_frame" android:layout_width="match_parent" android:layout_height="96dp">
+                <com.limelight.ui.PosterImageView android:id="@+id/hero_cover_image" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:scaleType="centerCrop" android:importantForAccessibility="no" />
+                <com.limelight.ui.NoArtTile android:id="@+id/hero_cover_text" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:visibility="gone" android:importantForAccessibility="no" />
+            </com.limelight.ui.CoverFrame>
+        </com.limelight.ui.CoverCard>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="16dp" android:orientation="vertical" android:gravity="bottom"
+            android:clipChildren="false" android:clipToPadding="false">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/hero_chip_state" android:layout_width="wrap_content" android:layout_height="22dp"
+                    android:gravity="center_vertical" android:background="@drawable/glass_chip" android:paddingStart="9dp" android:paddingEnd="9dp"
+                    android:drawablePadding="5dp" android:textAppearance="@style/TextAppearance.Nightjar.Caption" android:textColor="?attr/colorOnSurface"
+                    android:layout_marginEnd="6dp" android:visibility="gone" />
+                <TextView android:id="@+id/hero_chip_store" android:layout_width="wrap_content" android:layout_height="22dp"
+                    android:gravity="center_vertical" android:background="@drawable/glass_chip" android:paddingStart="9dp" android:paddingEnd="9dp"
+                    android:textAppearance="@style/TextAppearance.Nightjar.Caption" android:textColor="?attr/colorOnSurface" android:visibility="gone" />
+            </LinearLayout>
+            <TextView android:id="@+id/hero_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end"
+                android:textAppearance="@style/TextAppearance.Nightjar.Glass.Hero"
+                android:textColor="?attr/colorOnSurface"
+                android:shadowColor="#99000000" android:shadowRadius="12" android:shadowDy="2" />
+            <TextView android:id="@+id/hero_line" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone"
+                android:textAppearance="@style/TextAppearance.Nightjar.Supporting" android:textColor="?attr/colorOnSurfaceVariant"
+                android:shadowColor="#80000000" android:shadowRadius="6" android:shadowDy="1" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
+                android:gravity="center_vertical" android:layout_marginTop="12dp" android:clipChildren="false" android:clipToPadding="false">
+                <com.limelight.ui.GlassButton android:id="@+id/hero_play" style="@style/Widget.Nightjar.Glass.Play"
+                    android:layout_width="wrap_content" android:layout_height="46dp" android:minWidth="148dp"
+                    android:minHeight="46dp" android:singleLine="true" android:maxLines="1" android:ellipsize="end"
+                    android:textAppearance="@style/TextAppearance.Nightjar.Glass.Play" android:paddingStart="22dp" android:paddingEnd="22dp"
+                    app:iconSize="20dp" app:iconPadding="8dp" android:text="@string/library_play" />
+                <com.limelight.ui.GlassButton android:id="@+id/hero_favourite" style="@style/Widget.Nightjar.Glass.Control"
+                    android:layout_width="wrap_content" android:layout_height="46dp" android:minHeight="46dp"
+                    android:singleLine="true" android:maxLines="1" android:ellipsize="end"
+                    android:layout_marginStart="10dp"
+                    android:text="@string/console_favourite_description" app:icon="@drawable/ic_glass_star" />
+                <com.limelight.ui.GlassButton android:id="@+id/hero_quit" style="@style/Widget.Nightjar.Glass.Control"
+                    android:layout_width="wrap_content" android:layout_height="46dp" android:minHeight="46dp"
+                    android:singleLine="true" android:maxLines="1" android:ellipsize="end"
+                    android:layout_marginStart="10dp"
+                    android:text="@string/applist_menu_quit" app:icon="@drawable/ic_glass_power" android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
-        <TextView android:id="@+id/hero_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end"
-            android:textAppearance="@style/TextAppearance.Nightjar.Glass.Hero" android:textColor="?attr/colorOnSurface" />
-        <TextView android:id="@+id/hero_line" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone"
-            android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurfaceVariant" />
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
-            android:gravity="center_vertical" android:layout_marginTop="8dp" android:clipChildren="false" android:clipToPadding="false">
-            <com.limelight.ui.GlassButton android:id="@+id/hero_play" style="@style/Widget.Nightjar.Glass.Play"
-                android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="147dp"
-                android:minHeight="48dp" android:singleLine="true" android:maxLines="1" android:ellipsize="end"
-                android:textAppearance="@style/TextAppearance.Nightjar.Glass.Size15" android:paddingStart="20dp" android:paddingEnd="20dp"
-                app:iconSize="20dp" app:iconPadding="8dp" android:text="@string/library_play" />
-            <com.limelight.ui.GlassButton android:id="@+id/hero_favourite" style="@style/Widget.Nightjar.Glass.Control"
-                android:layout_width="wrap_content" android:layout_height="48dp" android:minHeight="48dp"
-                android:singleLine="true" android:maxLines="1" android:ellipsize="end"
-                android:layout_marginStart="9dp"
-                android:text="@string/console_favourite_description" app:icon="@drawable/ic_glass_star" />
-            <com.limelight.ui.GlassButton android:id="@+id/hero_quit" style="@style/Widget.Nightjar.Glass.Control"
-                android:layout_width="wrap_content" android:layout_height="48dp" android:minHeight="48dp"
-                android:singleLine="true" android:maxLines="1" android:ellipsize="end"
-                android:layout_marginStart="9dp"
-                android:text="@string/applist_menu_quit" app:icon="@drawable/ic_glass_power" android:visibility="gone" />
-        </LinearLayout>
+
+        <!-- Keeps the right half wide open so full-bleed vivid hero artwork shines unobstructed. -->
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="0.58" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/hero_panel" android:layout_width="202dp" android:layout_height="wrap_content"
-        android:orientation="vertical" android:background="@drawable/glass_group" android:paddingTop="8dp" android:paddingBottom="8dp"
-        android:layout_gravity="top" android:layout_marginStart="12dp">
+
+    <!-- Bottom-anchored horizontal Recently Played cover strip over the full-bleed hero art. -->
+    <LinearLayout android:id="@+id/hero_panel" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_marginTop="10dp"
+        android:clipChildren="false" android:clipToPadding="false" android:visibility="gone">
         <TextView android:id="@+id/shelf_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingBottom="4dp" android:maxLines="1" android:ellipsize="end"
-            android:textAppearance="@style/TextAppearance.Nightjar.Title" android:textColor="?attr/colorOnSurface"
+            android:paddingBottom="8dp" android:maxLines="1" android:ellipsize="end"
+            android:textAppearance="@style/TextAppearance.Nightjar.Glass.Section" android:textColor="?attr/colorOnSurface"
+            android:shadowColor="#99000000" android:shadowRadius="6" android:shadowDy="1"
             android:accessibilityHeading="true" />
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/shelf_cards"
             android:layout_width="match_parent" android:layout_height="wrap_content" android:overScrollMode="never"
+            android:clipChildren="false" android:clipToPadding="false"
             android:focusable="false" android:descendantFocusability="afterDescendants" />
     </LinearLayout>
 </LinearLayout>

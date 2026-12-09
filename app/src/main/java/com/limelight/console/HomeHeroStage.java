@@ -39,11 +39,10 @@ import java.util.function.Supplier;
 final class HomeHeroStage {
     /** The tag a hero's views hang their game on, on the list's item. */
     static final int GAME = R.id.hero_title;
-    /** A phone held upright: compact 7.0 hero ends its words near the top quarter, preserving the living ambient wash above. */
-    static final float WORDS_FOOT = 0.24f;
+    /** Portrait phone hero: unobstructed sharp top hero art fills ~42% of viewport before the Recently Played heading. */
+    static final float WORDS_FOOT = 0.41f;
     /**
-     * What a phone keeps under its hero for the first shelf, in dp: its heading and the upper half of its covers. The list's
-     * bottom padding ends at the tab bar's top, so none of this may reach into it.
+     * What a phone keeps under its hero for the next shelf, in dp: its heading and the upper half of its covers.
      */
     static final int SHELF_PEEK_DP = HomeHero.SHELF_HEADING_DP + HomeHero.SHELF_HALF_DP;
 
@@ -75,7 +74,10 @@ final class HomeHeroStage {
         this.covers = covers;
         stage = new HeroStageView(activity);
         stage.setCanvasColor(canvas);
-        stage.setHeroShare(ViewportScaler.of(activity, false).heroHeight);
+        float share = form == GlassForm.PHONE ? 0.46f
+                : form == GlassForm.HANDHELD ? 0.96f
+                : ViewportScaler.of(activity, false).heroHeight;
+        stage.setHeroShare(share);
         backdrop.addView(stage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (form == GlassForm.TELEVISION) {
             // The TV's hero is written in the label colours whatever the theme.
@@ -137,14 +139,23 @@ final class HomeHeroStage {
         int carried = item.getTop() - list.getPaddingTop();
         place(item);
         int restTop = at[1] - carried;
-        View words = item.findViewById(R.id.hero_words);
-        if (form == GlassForm.PHONE && words != null) {
-            int own = words.getHeight() - words.getPaddingTop();
+        View spacer = item.findViewById(R.id.hero_art_spacer);
+        if (form == GlassForm.PHONE && spacer != null && stage.getHeight() > 0) {
             int peek = Math.round(SHELF_PEEK_DP * activity.getResources().getDisplayMetrics().density);
-            int room = room(stage.getHeight(), restTop, own, item.getHeight() - words.getHeight(),
-                    list.getHeight() - list.getPaddingTop() - list.getPaddingBottom() - peek);
-            if (room != words.getPaddingTop() && words.getHeight() > 0) {
-                words.post(() -> words.setPadding(words.getPaddingLeft(), room, words.getPaddingRight(), words.getPaddingBottom()));
+            int belowSpacer = Math.max(0, item.getHeight() - spacer.getHeight());
+            int listRoom = list.getHeight() - list.getPaddingTop() - list.getPaddingBottom() - peek;
+            int minSpacer = Math.round(112f * activity.getResources().getDisplayMetrics().density);
+            int desired = room(stage.getHeight(), restTop, 0, belowSpacer, listRoom);
+            int clamped = Math.max(Math.min(minSpacer, Math.max(0, listRoom - belowSpacer)), desired);
+            ViewGroup.LayoutParams lp = spacer.getLayoutParams();
+            if (lp != null && Math.abs(lp.height - clamped) > 2) {
+                spacer.post(() -> {
+                    ViewGroup.LayoutParams p = spacer.getLayoutParams();
+                    if (p != null && Math.abs(p.height - clamped) > 2) {
+                        p.height = clamped;
+                        spacer.setLayoutParams(p);
+                    }
+                });
             }
         }
         stage.setTranslationY(carried);
@@ -192,9 +203,20 @@ final class HomeHeroStage {
         if (card == null) return;
         CoverLoaders loaders = covers.get();
         ComputerDetails host = CoverLoaders.coverHost(hosts.apply(card.hostUuid), card.source);
+        ComputerDetails rawHost = hosts.apply(card.hostUuid);
         NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
-        Bitmap cover = loaders == null ? null : loaders.peek(host, app);
+        Bitmap heroArt = loaders == null ? null : loaders.heroArt().peek(rawHost, app, card.source);
+        Bitmap cover = heroArt != null ? heroArt : (loaders == null ? null : loaders.peek(host, app));
         boolean animate = stage.isShown() && !Motion.reduced(activity);
+        if (heroArt == null && loaders != null) {
+            final String targetKey = card.key;
+            loaders.heroArt().load(rawHost, app, card.source, ready -> {
+                if (wanted != null && wanted.key.equals(targetKey) && ready != null) {
+                    shownKey = targetKey;
+                    stage.show(ready, stage.isShown() && !Motion.reduced(activity));
+                }
+            });
+        }
         if (cover == null) {
             if (loaders == null || !loaders.lacksArt(host, app)) {
                 // Still loading: another game's picture does not stay behind this one's name.

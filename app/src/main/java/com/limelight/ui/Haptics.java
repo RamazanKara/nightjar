@@ -6,9 +6,14 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.os.Build;
 import android.os.SystemClock;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
+import com.limelight.binding.input.pad.PadHapticStyle;
 import com.limelight.nvstream.jni.NightjarJni;
 import com.limelight.nvstream.jni.NightjarUiPolicyJni;
 
@@ -76,12 +81,20 @@ public final class Haptics {
     private static final boolean[] MIRROR_FELT = new boolean[Event.values().length];
 
     /**
-     * Answers an interface event with its touch, unless a stream is on the screen {@code view} belongs to. The system's
-     * touch feedback setting still decides whether anything is felt.
+     * Answers an interface event with its touch and subtle UI chime, unless a stream is on the screen {@code view}
+     * belongs to. The system's touch feedback setting still decides whether anything is felt, and
+     * {@code checkbox_ui_sounds} controls the synthesized soundscape.
      */
     public static void feedback(View view, Event event) {
-        String haptic = haptic(event, streamOnScreen(view.getContext()), SystemClock.uptimeMillis());
-        if (haptic != null) view.performHapticFeedback(constant(haptic, Build.VERSION.SDK_INT));
+        if (view == null || event == null) return;
+        boolean streaming = streamOnScreen(view.getContext());
+        String haptic = haptic(event, streaming, SystemClock.uptimeMillis());
+        if (haptic != null) {
+            view.performHapticFeedback(constant(haptic, Build.VERSION.SDK_INT));
+            if (!streaming) {
+                UiSoundscape.play(view.getContext(), event);
+            }
+        }
     }
 
     /** The policy's haptic key for {@code event} at {@code nowMs}, or null for nothing. */
@@ -190,6 +203,99 @@ public final class Haptics {
 
     public static void perform(View view, Kind kind) {
         view.performHapticFeedback(constant(kind, Build.VERSION.SDK_INT));
+    }
+
+    /**
+     * Plays a per-control {@link PadHapticStyle} (#294) using {@link VibrationEffect} on API 26+/29+
+     * (respecting {@link Vibrator#hasAmplitudeControl()}) with a clean {@link View#performHapticFeedback}
+     * fallback. {@link PadHapticStyle.Mode#OFF} is completely silent; {@link PadHapticStyle.Mode#INHERIT}
+     * delegates to {@link #perform(View, Kind)} with {@link Kind#CLICK}.
+     */
+    public static void performStyle(View view, PadHapticStyle style) {
+        performStyle(view, style, Kind.CLICK);
+    }
+
+    /** Same as {@link #performStyle(View, PadHapticStyle)}, choosing {@code fallbackKind} when inheriting. */
+    @SuppressLint({"InlinedApi", "MissingPermission"}) // Manifest declares VIBRATE; wrapped defensively.
+    public static void performStyle(View view, PadHapticStyle style, Kind fallbackKind) {
+        if (view == null) return;
+        PadHapticStyle s = style == null ? PadHapticStyle.INHERIT : style;
+        if (s.mode == PadHapticStyle.Mode.OFF) return;
+        if (s.mode == PadHapticStyle.Mode.INHERIT) {
+            perform(view, fallbackKind == null ? Kind.CLICK : fallbackKind);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && tryVibrateStyle(view.getContext(), s)) {
+            return;
+        }
+        view.performHapticFeedback(styleFeedbackConstant(s.mode, Build.VERSION.SDK_INT));
+    }
+
+    @SuppressLint({"InlinedApi", "MissingPermission"})
+    private static boolean tryVibrateStyle(Context context, PadHapticStyle style) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        try {
+            Vibrator vibrator = obtainVibrator(context);
+            if (vibrator == null || !vibrator.hasVibrator()) return false;
+            boolean hasAmp = vibrator.hasAmplitudeControl();
+            VibrationEffect effect;
+            if (!style.hasExplicitStrength() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                effect = VibrationEffect.createPredefined(predefinedEffect(style.mode));
+            } else if (style.mode == PadHapticStyle.Mode.DOUBLE_CLICK) {
+                int amp = hasAmp ? style.resolvedAmplitude() : VibrationEffect.DEFAULT_AMPLITUDE;
+                effect = VibrationEffect.createWaveform(
+                        new long[] {0L, 14L, 34L, 18L},
+                        new int[] {0, amp, 0, amp},
+                        -1);
+            } else {
+                int amp = hasAmp ? style.resolvedAmplitude() : VibrationEffect.DEFAULT_AMPLITUDE;
+                effect = VibrationEffect.createOneShot(style.durationMs(), amp);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+            } else {
+                vibrator.vibrate(effect);
+            }
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    @SuppressLint("InlinedApi")
+    private static Vibrator obtainVibrator(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = (VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            return manager != null ? manager.getDefaultVibrator() : null;
+        }
+        return (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+    }
+
+    @SuppressLint("InlinedApi")
+    static int predefinedEffect(PadHapticStyle.Mode mode) {
+        switch (mode) {
+            case LIGHT: return VibrationEffect.EFFECT_TICK;
+            case HEAVY: return VibrationEffect.EFFECT_HEAVY_CLICK;
+            case DOUBLE_CLICK: return VibrationEffect.EFFECT_DOUBLE_CLICK;
+            case MEDIUM:
+            default:
+                return VibrationEffect.EFFECT_CLICK;
+        }
+    }
+
+    @SuppressLint("InlinedApi")
+    static int styleFeedbackConstant(PadHapticStyle.Mode mode, int sdk) {
+        switch (mode) {
+            case LIGHT:
+                return HapticFeedbackConstants.CLOCK_TICK;
+            case HEAVY:
+                return HapticFeedbackConstants.LONG_PRESS;
+            case DOUBLE_CLICK:
+                return sdk >= Build.VERSION_CODES.R ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS;
+            case MEDIUM:
+            default:
+                return HapticFeedbackConstants.VIRTUAL_KEY;
+        }
     }
 
     public static void toggle(View view, boolean on) {

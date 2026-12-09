@@ -153,6 +153,8 @@ public final class PadLayout {
         public boolean hidden;
         /** The touch area as a multiple of the box, {@link #MIN_REACH} to {@link #MAX_REACH}; saved as the ninth field. */
         public float reach = MIN_REACH;
+        /** Per-control haptic feedback style (#294); saved as the optional tenth field when non-default. */
+        public PadHapticStyle haptic = PadHapticStyle.INHERIT;
         /** The control's own default for {@link #hidden}; a spec that matches it is not saved. */
         final boolean defaultHidden;
 
@@ -177,11 +179,12 @@ public final class PadLayout {
         void copyFrom(Spec other) {
             cx = other.cx; cy = other.cy; widthScale = other.widthScale; heightScale = other.heightScale;
             opacity = other.opacity; hidden = other.hidden; reach = other.reach;
+            haptic = other.haptic == null ? PadHapticStyle.INHERIT : other.haptic;
         }
 
         boolean isDefault() {
             return !placed() && widthScale == 1 && heightScale == 1 && opacity == MAX_OPACITY && hidden == defaultHidden
-                    && reach == MIN_REACH;
+                    && reach == MIN_REACH && (haptic == null || haptic.isDefault());
         }
     }
 
@@ -509,6 +512,11 @@ public final class PadLayout {
 
     public void setOpacity(Control control, int opacity) {
         spec(control).opacity = Math.max(MIN_OPACITY, Math.min(MAX_OPACITY, opacity));
+    }
+
+    /** Sets a control's per-button or WASD stick haptic style (#294); null resets to {@link PadHapticStyle#INHERIT}. */
+    public void setHaptic(Control control, PadHapticStyle style) {
+        spec(control).haptic = style == null ? PadHapticStyle.INHERIT : style;
     }
 
     /** Puts the control's center at ({@code x}, {@code y}) pixels, kept so the whole control stays on the surface. */

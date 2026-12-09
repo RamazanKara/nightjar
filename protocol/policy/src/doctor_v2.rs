@@ -313,20 +313,24 @@ pub fn recommend_upscaler(
     width: u32,
     height: u32,
 ) -> Result<RecommendedUpscaler, UpscaleBlocker> {
-    if stream.hdr {
-        return Err(UpscaleBlocker::Hdr);
-    }
-    if stream.ten_bit {
-        return Err(UpscaleBlocker::TenBit);
-    }
-    if stream.pyrowave {
-        return Err(UpscaleBlocker::PyroWave);
+    if device.platform == Platform::Android {
+        if stream.hdr {
+            return Err(UpscaleBlocker::Hdr);
+        }
+        if stream.ten_bit {
+            return Err(UpscaleBlocker::TenBit);
+        }
+        if stream.pyrowave {
+            return Err(UpscaleBlocker::PyroWave);
+        }
     }
     if stream.screen_width <= width || stream.screen_height <= height {
         return Err(UpscaleBlocker::NoUpscale);
     }
     Ok(match device.platform {
-        Platform::MacOs | Platform::Ios if device.metalfx => RecommendedUpscaler::MetalFx,
+        Platform::MacOs | Platform::Ios if device.metalfx && !stream.hdr && !stream.pyrowave => {
+            RecommendedUpscaler::MetalFx
+        }
         Platform::Android | Platform::Ios => RecommendedUpscaler::Sgsr1,
         _ if device.constrained => RecommendedUpscaler::Sgsr1,
         _ => RecommendedUpscaler::Fsr1,
@@ -341,6 +345,18 @@ pub fn judge_upscaler(
 ) -> UpscalerVerdict {
     if device.upscaler == ActiveUpscaler::Off {
         return UpscalerVerdict::Fine;
+    }
+    if device.upscaler == ActiveUpscaler::MetalFx {
+        if stream.hdr {
+            return UpscalerVerdict::Blocked {
+                blocker: UpscaleBlocker::Hdr,
+            };
+        }
+        if stream.pyrowave {
+            return UpscalerVerdict::Blocked {
+                blocker: UpscaleBlocker::PyroWave,
+            };
+        }
     }
     match recommend_upscaler(stream, device, stream.width, stream.height) {
         Err(UpscaleBlocker::NoUpscale) => UpscalerVerdict::NotNeeded,

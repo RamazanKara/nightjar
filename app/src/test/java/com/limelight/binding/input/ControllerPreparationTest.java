@@ -311,8 +311,8 @@ public class ControllerPreparationTest {
         short motion = MoonBridge.LI_CCAP_ACCEL | MoonBridge.LI_CCAP_GYRO;
 
         PinnedArrival automatic = arriveWithDeviceMotion(null);
-        assertEquals(MoonBridge.LI_CTYPE_UNKNOWN, automatic.type);
-        assertTrue(automatic.launch, automatic.launch.startsWith("0:1:")); // the launch list names unknown as Xbox
+        assertEquals(MoonBridge.LI_CTYPE_PS, automatic.type);
+        assertTrue(automatic.launch, automatic.launch.startsWith("0:2:")); // device-motion override promotes to PlayStation
         assertEquals(motion, automatic.caps & motion);
         assertTrue(automatic.toast);
         assertTrue(automatic.clickpad);

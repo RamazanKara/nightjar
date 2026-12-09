@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 use handle::{lock, Shared};
 #[cfg(test)]
 use socket::{enet_disconnect, poll_millis, Marking};
-use socket::{datagram_lost, mark_for_connect, ControlSocket, SendFailures};
+use socket::{datagram_lost, mark_for_connect, ControlSocket, ReadinessWaiter, SendFailures};
 #[cfg(test)]
 use waker::wake_bind;
 use waker::Waker;
@@ -219,8 +219,10 @@ pub fn connect(
     let waker = Waker::new(bound)?;
     let roaming = config.roaming && caps.client_roaming;
     let direct_input_enabled = caps.direct_input && !config.input_disabled;
+    let waiter = ReadinessWaiter::new(&socket);
     let control_socket = ControlSocket {
         socket,
+        waiter,
         host_ip: None,
         roam_inbox: VecDeque::new(),
         roaming,
@@ -433,11 +435,11 @@ impl ControlClient {
     }
 
     fn contact_lost(&self, now: Instant) -> bool {
-        if !self.config.grace_enabled() {
-            return false;
-        }
         if self.host.peer(self.peer).state() != PeerState::Connected {
             return true;
+        }
+        if !self.config.grace_enabled() {
+            return false;
         }
         self.host
             .socket()
@@ -467,6 +469,7 @@ impl ControlClient {
                 None
             } else if window_full && !contact_lost && queue.len() < INPUT_HOLD_LIMIT {
                 // The acknowledgement that opens the window wakes the loop (see `run`).
+                queue.clear_mouse_timer_armed();
                 self.input_waits_for_window = !queue.is_empty();
                 None
             } else {

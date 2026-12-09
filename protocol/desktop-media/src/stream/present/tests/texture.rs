@@ -173,6 +173,72 @@ fn a_pq_picture_is_a_ycbcr_colorspace_so_a_p010_texture_can_be_made() {
 }
 
 #[test]
+fn bt2020_sdr_colorspaces_use_bt2020_10bit_transfer_never_pq() {
+    // Verify every SDL_DEFINE_COLORSPACE bitfield of the BT.2020 SDR constants (#337).
+    for (space, expected_range) in [
+        (SDL_COLORSPACE_BT2020_SDR_LIMITED, SDL_COLOR_RANGE_LIMITED.0),
+        (SDL_COLORSPACE_BT2020_SDR_FULL, SDL_COLOR_RANGE_FULL.0),
+    ] {
+        assert_eq!((space.0 >> 28) & 0xf, SDL_COLOR_TYPE_YCBCR.0);
+        assert_eq!((space.0 >> 24) & 0xf, expected_range);
+        assert_eq!((space.0 >> 20) & 0xf, SDL_CHROMA_LOCATION_LEFT.0);
+        assert_eq!((space.0 >> 10) & 0x1f, SDL_COLOR_PRIMARIES_BT2020.0);
+        assert_eq!(
+            (space.0 >> 5) & 0x1f,
+            SDL_TRANSFER_CHARACTERISTICS_BT2020_10BIT.0
+        );
+        assert_eq!(space.0 & 0x1f, SDL_MATRIX_COEFFICIENTS_BT2020_NCL.0);
+        assert_ne!(
+            (space.0 >> 5) & 0x1f,
+            SDL_TRANSFER_CHARACTERISTICS_PQ.0,
+            "SDR BT.2020 must never carry the PQ transfer"
+        );
+    }
+
+    // 10-bit SDR BT.2020 frames (e.g. transfer 14 or 1, or even PQ VUI while host hdr_mode is off)
+    // must use BT2020_SDR_* when `hdr == false`, and never pass a white_point to SDL.
+    for (trc, range, expected) in [
+        (14, 1, SDL_COLORSPACE_BT2020_SDR_LIMITED),
+        (14, 2, SDL_COLORSPACE_BT2020_SDR_FULL),
+        (1, 1, SDL_COLORSPACE_BT2020_SDR_LIMITED),
+        (16, 1, SDL_COLORSPACE_BT2020_SDR_LIMITED),
+    ] {
+        let bt2020_sdr = FrameInfo {
+            ten_bit: 1,
+            ..frame(trc, 9, range)
+        };
+        let space = colorspace_for(&bt2020_sdr, false);
+        assert_eq!(space.0, expected.0, "trc={trc} range={range}");
+        assert_eq!(
+            (space.0 >> 5) & 0x1f,
+            SDL_TRANSFER_CHARACTERISTICS_BT2020_10BIT.0
+        );
+        assert_eq!(space.0 & 0x1f, SDL_MATRIX_COEFFICIENTS_BT2020_NCL.0);
+    }
+    assert_eq!(hdr_properties(false, 1.0, None).white_point, None);
+
+    // True HDR PQ frames keep SDL_COLORSPACE_BT2020_LIMITED / FULL with PQ transfer.
+    for (range, expected) in [
+        (1, SDL_COLORSPACE_BT2020_LIMITED),
+        (2, SDL_COLORSPACE_BT2020_FULL),
+    ] {
+        let pq = FrameInfo {
+            ten_bit: 1,
+            ..frame(TRC_PQ, 9, range)
+        };
+        let space = colorspace_for(&pq, true);
+        assert_eq!(space.0, expected.0);
+        assert_eq!((space.0 >> 5) & 0x1f, SDL_TRANSFER_CHARACTERISTICS_PQ.0);
+    }
+
+    #[cfg(windows)]
+    {
+        assert_eq!(direct_matrix(SDL_COLORSPACE_BT2020_SDR_LIMITED), (2, false));
+        assert_eq!(direct_matrix(SDL_COLORSPACE_BT2020_SDR_FULL), (2, true));
+    }
+}
+
+#[test]
 fn the_texture_gets_the_display_white_and_the_peak_as_headroom() {
     let metadata = nightjar_core::control::HdrMetadata {
         max_display_luminance: 1000,

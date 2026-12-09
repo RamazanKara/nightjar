@@ -77,6 +77,10 @@ public final class ModernController {
     /** The controller the open editor's Only with switch saves for, or null when none is connected. */
     private String editTarget;
     private String editTargetName;
+    /** Transient runtime named preset override (set by SWITCH_LAYOUT or quick switch; never persisted). */
+    private String transientPresetId;
+    /** Previous transient preset id for {@code toggleBack} round-trips (null returns to base layout). */
+    private String previousTransientPresetId;
 
     /** Where the Steam Controller trackpads' touches go: touchpad 0 of the on-screen controls' pad. */
     public interface TouchSink {
@@ -104,11 +108,13 @@ public final class ModernController {
         this.prefs = prefs;
         this.gameKey = gameKey == null || gameKey.isEmpty() ? null : gameKey;
         this.store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        this.gamepad = new LayoutGamepad(sink, PadLayout.Control.values().length + PadCustomButton.MAX_CUSTOM_BUTTONS);
+        this.gamepad = new LayoutGamepad(sink,
+                PadLayout.Control.values().length + PadCustomButton.MAX_CUSTOM_BUTTONS * 2);
         this.heldInputs = new PadHeldInputs(sink);
         this.keys = heldInputs.asWasdKeys();
         this.painter = new PadPainter(context);
         this.overlay = new PadCustomOverlay(context, frame, painter.skin, heldInputs, gamepad, this::changed);
+        this.overlay.setLayoutSwitchListener(this::switchToPreset);
         this.landscape = landscape();
         resend = gamepad::resend;
         resize = (v, l, t, r, b, ol, ot, or, ob) -> {
@@ -127,8 +133,22 @@ public final class ModernController {
     }
 
     private void load() {
-        // Connected controller's own layout first: this controller in this game -> this controller across all games
-        // (nightjar#282), then this game's no-pad layout, then the layout shared by all games.
+        // 1. Transient runtime preset override (SWITCH_LAYOUT or quick switcher; cleared on exit).
+        if (transientPresetId != null) {
+            String presetText = PadNamedPresets.read(store, transientPresetId, landscape);
+            if (presetText != null) {
+                controllerModel = chooseController();
+                controllerPerGame = false;
+                perGame = false;
+                layout = PadLayout.parse(presetText);
+                painter.setGlyph(layout.glyph());
+                painter.setFacesSwapped(layout.facesSwapped());
+                return;
+            }
+            transientPresetId = null;
+            previousTransientPresetId = null;
+        }
+        // 2. Connected physical controller layout (per-game explicit -> per-game named preset -> controller all-games).
         controllerModel = chooseController();
         controllerPerGame = false;
         if (controllerModel != null) {
@@ -138,22 +158,42 @@ public final class ModernController {
                 perGame = true;
                 controllerPerGame = true;
             } else {
-                perGame = false;
-                text = PadControllerLayouts.read(store, landscape, controllerModel);
+                String padPresetId = gameKey != null
+                        ? PadNamedPresets.boundPresetForGameController(store, gameKey, controllerModel) : null;
+                if (padPresetId != null) {
+                    text = PadNamedPresets.read(store, padPresetId, landscape);
+                    perGame = text != null;
+                    controllerPerGame = text != null;
+                }
+                if (text == null) {
+                    perGame = false;
+                    text = PadControllerLayouts.read(store, landscape, controllerModel);
+                }
             }
             layout = PadLayout.parse(text);
             painter.setGlyph(layout.glyph());
             painter.setFacesSwapped(layout.facesSwapped());
             return;
         }
-        // This game's own layout first, in this version or the older one, then the layout shared by all games. A
-        // game's own choice always wins, so a shared layout saved later never shadows it.
-        String text = store.getString(PadLayoutKeys.key(landscape, gameKey), null);
-        perGame = text != null && gameKey != null;
-        if (text == null && gameKey != null) {
-            text = store.getString(PadLayoutKeys.legacyKey(gameKey), null);
-            perGame = text != null;
+        // 3. Per-game bound named preset or explicit per-game layout.
+        String text = null;
+        perGame = false;
+        if (gameKey != null) {
+            String boundPresetId = PadNamedPresets.boundPresetForGame(store, gameKey);
+            if (boundPresetId != null) {
+                text = PadNamedPresets.read(store, boundPresetId, landscape);
+                perGame = text != null;
+            }
+            if (text == null) {
+                text = store.getString(PadLayoutKeys.key(landscape, gameKey), null);
+                perGame = text != null;
+            }
+            if (text == null) {
+                text = store.getString(PadLayoutKeys.legacyKey(gameKey), null);
+                perGame = text != null;
+            }
         }
+        // 4. Shared all-games layout.
         if (text == null) text = store.getString(PadLayoutKeys.key(landscape, null), null);
         if (text == null) text = store.getString(PadLayoutKeys.legacyKey(null), null);
         layout = PadLayout.parse(text);
@@ -168,7 +208,8 @@ public final class ModernController {
     private static String chooseController(SharedPreferences store, List<String[]> connected, String gameKey) {
         List<String> models = new ArrayList<>(connected.size());
         for (String[] pair : connected) models.add(pair[0]);
-        return PadControllerLayouts.choose(models, model -> PadControllerLayouts.hasAny(store, model, gameKey));
+        return PadControllerLayouts.choose(models, model -> PadControllerLayouts.hasAny(store, model, gameKey)
+                || PadNamedPresets.boundPresetForGameController(store, gameKey, model) != null);
     }
 
     /**
@@ -257,6 +298,7 @@ public final class ModernController {
             PadControlView view = new PadControlView(context, control, painter, gamepad, this::changed, keys);
             view.configureStick(prefs.oscFloatingSticks, prefs.oscStickDeadzone / 100f);
             view.setHaptics(prefs.vibrateOsc);
+            view.setHapticStyle(layout.spec(control).haptic);
             view.setStickTouch(prefs.oscSteamControls);
             view.setTouchSink(this::touch);
             view.setPointerSink(pointerSink);
@@ -501,6 +543,7 @@ public final class ModernController {
         String curve = prefs.trackpadAcceleration ? prefs.trackpadAccelerationCurve : PointerAcceleration.LINEAR;
         for (Map.Entry<PadLayout.Control, PadControlView> entry : views.entrySet()) {
             PadControlView view = entry.getValue();
+            view.setHapticStyle(layout.spec(entry.getKey()).haptic);
             if (entry.getKey() == PadLayout.Control.POINTER_PAD) {
                 view.configurePointer(layout.pointerMode() == PadLayout.PointerMode.CAMERA, curve, prefs.trackpadSpeed);
             }
@@ -534,11 +577,137 @@ public final class ModernController {
         views.clear();
     }
 
-    /** Removes the controls and any open editor for good. */
+    /** Removes the controls and any open editor for good, clearing any transient runtime preset override. */
     public void destroy() {
+        transientPresetId = null;
+        previousTransientPresetId = null;
         if (editor != null) finishEditing(false);
         releaseInput();
         removeElements();
+    }
+
+    /**
+     * Switches to a named preset transiently for the remainder of this session (or toggles back to
+     * the previous layout when {@code toggleBack} is true and already on {@code targetPresetId}).
+     * Unconditionally releases all held keys, mouse buttons, sticks, and zones before swapping views.
+     */
+    public boolean switchToPreset(String targetPresetId, boolean toggleBack) {
+        String cleanId = PadNamedPresets.sanitizeId(targetPresetId);
+        if (cleanId.isEmpty()) return false;
+        if (toggleBack && cleanId.equals(transientPresetId)) {
+            String restore = previousTransientPresetId;
+            previousTransientPresetId = null;
+            transientPresetId = restore != null && PadNamedPresets.exists(store, restore) ? restore : null;
+        } else {
+            if (!PadNamedPresets.exists(store, cleanId)) return false;
+            if (!cleanId.equals(transientPresetId)) {
+                previousTransientPresetId = transientPresetId;
+                transientPresetId = cleanId;
+            }
+        }
+        releaseInput();
+        load();
+        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        applyAppearance();
+        place();
+        if (onLayoutChanged != null) onLayoutChanged.run();
+        return true;
+    }
+
+    /** Clears any transient runtime preset override and reloads the persisted game/controller/shared layout. */
+    public void clearTransientPreset() {
+        if (transientPresetId == null && previousTransientPresetId == null) return;
+        transientPresetId = null;
+        previousTransientPresetId = null;
+        releaseInput();
+        load();
+        overlay.sync(layout, shown, editor != null, prefs.oscOpacity / 100f);
+        applyAppearance();
+        place();
+        if (onLayoutChanged != null) onLayoutChanged.run();
+    }
+
+    /** Returns the currently active transient or per-game bound named preset id, or null. */
+    public String activePresetId() {
+        if (transientPresetId != null && PadNamedPresets.exists(store, transientPresetId)) {
+            return transientPresetId;
+        }
+        if (controllerModel != null && gameKey != null) {
+            String padPreset = PadNamedPresets.boundPresetForGameController(store, gameKey, controllerModel);
+            if (padPreset != null && PadControllerLayouts.readForGame(store, landscape, controllerModel, gameKey) == null) {
+                return padPreset;
+            }
+        }
+        if (controllerModel == null && gameKey != null) {
+            return PadNamedPresets.boundPresetForGame(store, gameKey);
+        }
+        return null;
+    }
+
+    /** Returns the human-readable name of the active named preset, or null when using a custom/default layout. */
+    public String activePresetName() {
+        String id = activePresetId();
+        if (id == null) return null;
+        PadNamedPresets.Entry entry = PadNamedPresets.meta(store, id);
+        return entry != null ? entry.name : null;
+    }
+
+    /** True when a transient {@code SWITCH_LAYOUT} or quick-switch preset override is currently active. */
+    public boolean hasTransientPreset() {
+        return transientPresetId != null;
+    }
+
+    /** Binds {@code presetId} as this game's persisted preset and clears conflicting per-game explicit layout keys. */
+    boolean bindPresetForThisGame(String presetId) {
+        if (gameKey == null || presetId == null || !PadNamedPresets.exists(store, presetId)) return false;
+        transientPresetId = null;
+        previousTransientPresetId = null;
+        SharedPreferences.Editor edit = store.edit();
+        edit.remove(PadLayoutKeys.key(true, gameKey))
+                .remove(PadLayoutKeys.key(false, gameKey))
+                .remove(PadLayoutKeys.legacyKey(gameKey));
+        edit.putString(PadNamedPresets.gamePresetKey(gameKey), PadNamedPresets.sanitizeId(presetId));
+        edit.apply();
+        return true;
+    }
+
+    void unbindPresetForThisGame() {
+        if (gameKey == null) return;
+        PadNamedPresets.unbindGame(store, gameKey);
+    }
+
+    String boundPresetForThisGame() {
+        return gameKey == null ? null : PadNamedPresets.boundPresetForGame(store, gameKey);
+    }
+
+    /** Whether on-screen controls should auto-hide on Desktop / non-game streams (#294). */
+    public static boolean isAutoHideDesktop(Context context) {
+        if (context == null) return false;
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PadLayoutKeys.AUTO_HIDE_DESKTOP, false);
+    }
+
+    /** Persists the Desktop auto-hide preference in {@code osc_modern} (#294). */
+    public static void setAutoHideDesktop(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(PadLayoutKeys.AUTO_HIDE_DESKTOP, enabled).apply();
+    }
+
+    boolean isAutoHideDesktop() {
+        return store.getBoolean(PadLayoutKeys.AUTO_HIDE_DESKTOP, false);
+    }
+
+    void setAutoHideDesktop(boolean enabled) {
+        store.edit().putBoolean(PadLayoutKeys.AUTO_HIDE_DESKTOP, enabled).apply();
+    }
+
+    SharedPreferences store() {
+        return store;
+    }
+
+    boolean isLandscape() {
+        return landscape;
     }
 
     /** The visible controls, in the frame's coordinates, so overlays keep clear of them. */
@@ -584,7 +753,7 @@ public final class ModernController {
     /** Leaves the layout editor on Back, prompting to confirm when unsaved edits exist. */
     public void requestCancelEditing() {
         if (editor == null) return;
-        if (editor.canUndo()) {
+        if (editor.hasUnsavedChanges()) {
             editor.confirmDiscard();
         } else {
             finishEditing(false);
@@ -618,8 +787,31 @@ public final class ModernController {
         editor = null;
         closing.dismissSubDialogs();
         frame.removeView(closing);
-        if (save) save(closing.draft(), closing.perGame(), closing.forController() ? editTarget : null);
-        else load(); // Cancel after a rotation shows the new orientation's saved layout, not the old one.
+        if (save) {
+            setAutoHideDesktop(closing.autoHideDesktop());
+            String pendingPresetId = closing.pendingGamePresetId();
+            if (pendingPresetId != null && !closing.forController()) {
+                if (controllerModel != null) {
+                    SharedPreferences.Editor edit = store.edit();
+                    if (controllerPerGame && gameKey != null) {
+                        PadControllerLayouts.removeForGame(edit, store, controllerModel, gameKey);
+                        edit.remove(PadNamedPresets.padGamePresetKey(gameKey, controllerModel));
+                    } else {
+                        PadControllerLayouts.removeAllGames(edit, store, controllerModel);
+                    }
+                    edit.apply();
+                    controllerModel = null;
+                    controllerPerGame = false;
+                }
+                bindPresetForThisGame(pendingPresetId);
+                load();
+            } else if (closing.shouldUnbindGamePresetOnSave()) {
+                unbindPresetForThisGame();
+                load();
+            } else {
+                save(closing.draft(), closing.perGame(), closing.forController() ? editTarget : null);
+            }
+        } else load(); // Cancel after a rotation shows the new orientation's saved layout, not the old one.
         // Cancel also restores the glyphs and pointer mode the editor previewed.
         overlay.sync(layout, shown, false, prefs.oscOpacity / 100f);
         applyAppearance();
@@ -638,6 +830,7 @@ public final class ModernController {
         SharedPreferences.Editor edit = store.edit();
         if (controllerPerGame && gameKey != null) {
             PadControllerLayouts.removeForGame(edit, store, controllerModel, gameKey);
+            edit.remove(PadNamedPresets.padGamePresetKey(gameKey, controllerModel));
         } else {
             PadControllerLayouts.removeAllGames(edit, store, controllerModel);
         }
@@ -663,6 +856,8 @@ public final class ModernController {
      * set, nightjar#282), else for this game or all games without a controller scope.
      */
     void save(PadLayout draft, boolean forThisGame, String forController) {
+        transientPresetId = null;
+        previousTransientPresetId = null;
         layout.copyFrom(draft);
         SharedPreferences.Editor edit = store.edit();
         String text = draft.serialize();
@@ -672,12 +867,14 @@ public final class ModernController {
             boolean scopedToGame = forThisGame && gameKey != null;
             if (scopedToGame) {
                 PadControllerLayouts.save(edit, landscape, forController, gameKey, name, text);
+                edit.remove(PadNamedPresets.padGamePresetKey(gameKey, forController));
             } else {
                 PadControllerLayouts.save(edit, landscape, forController, null, name, text);
                 // Saving the controller's layout for all games drops this game's override in this orientation so the
                 // shared controller layout shows here immediately, matching how all-games no-pad saving works.
                 if (gameKey != null) {
                     edit.remove(PadControllerLayouts.key(landscape, forController, gameKey));
+                    edit.remove(PadNamedPresets.padGamePresetKey(gameKey, forController));
                 }
             }
             edit.apply();
@@ -696,6 +893,7 @@ public final class ModernController {
         if (controllerModel != null) {
             if (controllerPerGame && gameKey != null) {
                 PadControllerLayouts.removeForGame(edit, store, controllerModel, gameKey);
+                edit.remove(PadNamedPresets.padGamePresetKey(gameKey, controllerModel));
             } else {
                 PadControllerLayouts.removeAllGames(edit, store, controllerModel);
             }
@@ -704,12 +902,14 @@ public final class ModernController {
         }
         if (forThisGame && gameKey != null) {
             edit.putString(PadLayoutKeys.key(landscape, gameKey), text);
+            edit.remove(PadNamedPresets.gamePresetKey(gameKey));
         } else {
             // Saving for all games drops this game's own layout in this orientation so the shared one shows
             // here. The other orientation keeps its own, so saving in portrait never deletes a landscape one.
             edit.putString(PadLayoutKeys.key(landscape, null), text);
             if (gameKey != null) {
                 edit.remove(PadLayoutKeys.key(landscape, gameKey));
+                edit.remove(PadNamedPresets.gamePresetKey(gameKey));
                 // The old single per-game layout is both orientations' fallback: hand it to the other orientation
                 // before removing it, so a downgrade-sized layout is not lost there.
                 String legacy = store.getString(PadLayoutKeys.legacyKey(gameKey), null);

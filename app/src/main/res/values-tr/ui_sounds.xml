@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">Arayüz sesleri</string>
+    <string name="summary_ui_sounds">Odak değiştirirken, menü açarken veya oyun başlatırken hafif sesler çalar. Yayın sırasında otomatik olarak sessize alınır.</string>
+</resources>

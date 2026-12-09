@@ -18,6 +18,12 @@
     <color name="glass_gap">@color/nj_focus_gap_color</color>
     <color name="glass_halo">@color/nj_focus_halo_color</color>
     <color name="glass_ok">@color/nj_color_ok</color>
+    <color name="glass_detail_card_fill">@color/nj_detail_card_fill</color>
+    <color name="glass_detail_card_rim">@color/nj_detail_card_rim</color>
+    <color name="glass_search_sky_top">@color/nj_search_sky_top</color>
+    <color name="glass_search_sky_bottom">@color/nj_search_sky_bottom</color>
+    <color name="glass_settings_search_fill">#CC1A1F2E</color>
+    <color name="glass_settings_search_rim">#40FFFFFF</color>
     <color name="night_glass_canvas">@color/nj_tint_fade</color>
     <color name="night_glass_placeholder">@color/nj_cover_placeholder</color>
     <color name="night_glass_selectedfill">@color/nj_tint_selected_fill</color>
@@ -34,6 +40,12 @@
     <color name="night_glass_gap">@color/nj_focus_gap_color</color>
     <color name="night_glass_halo">@color/nj_focus_halo_color</color>
     <color name="night_glass_ok">@color/nj_color_ok</color>
+    <color name="night_glass_detail_card_fill">@color/nj_detail_card_fill</color>
+    <color name="night_glass_detail_card_rim">@color/nj_detail_card_rim</color>
+    <color name="night_glass_search_sky_top">@color/nj_search_sky_top</color>
+    <color name="night_glass_search_sky_bottom">@color/nj_search_sky_bottom</color>
+    <color name="night_glass_settings_search_fill">#CC1A1F2E</color>
+    <color name="night_glass_settings_search_rim">#40FFFFFF</color>
     <!-- The moon gradient's low end (Play, a dialog's primary action). -->
     <color name="glass_moon_low">@color/nj_play_fill_bottom</color>
 </resources>

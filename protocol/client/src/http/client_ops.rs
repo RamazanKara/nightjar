@@ -393,12 +393,28 @@ impl HostClient {
         format!("appid={app_id}&AssetType=2&AssetIdx=0")
     }
 
+    fn hero_art_query(app_id: i32) -> String {
+        format!("appid={app_id}&AssetType=3&AssetIdx=0")
+    }
+
     /// The box art image (PNG or JPEG bytes as the host sends them).
     pub fn box_art(&self, app_id: i32) -> Result<Vec<u8>, Error> {
         self.request(
             Scheme::Https,
             "appasset",
             Some(&Self::box_art_query(app_id)),
+            LONG_CONNECT_TIMEOUT,
+            Some(READ_TIMEOUT),
+            MAX_BOX_ART_BYTES,
+        )
+    }
+
+    /// Wide hero artwork (PNG or JPEG bytes) when the host advertises `artwork.hero`.
+    pub fn hero_art(&self, app_id: i32) -> Result<Vec<u8>, Error> {
+        self.request(
+            Scheme::Https,
+            "appasset",
+            Some(&Self::hero_art_query(app_id)),
             LONG_CONNECT_TIMEOUT,
             Some(READ_TIMEOUT),
             MAX_BOX_ART_BYTES,

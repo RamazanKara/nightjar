@@ -159,6 +159,8 @@ pub enum Command {
     OpenApps(u64),
     /// Fetch a cover that scrolled into view (a new `version` fetches again).
     RequestArt { host: u64, app: i32, version: String },
+    /// Fetch wide hero key art when the host library advertises `artwork.hero` (or SteamGridDB has one cached).
+    RequestHeroArt { host: u64, app: i32, version: String },
     /// Close the running game through the PC's native API.
     CloseGame(u64),
     SaveSettings,

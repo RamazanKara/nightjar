@@ -121,3 +121,80 @@ fn stage_screenshots() {
         }
     }
 }
+
+/// Renders all 7 flagship desktop screens (Home, Library + inverted popover, Search stage,
+/// Game Detail + IGDB rating rings, PCs, Settings, and zero-blur Control Center) for visual QA:
+/// `NIGHTJAR_SHOTS=<dir> cargo test -p nightjar-desktop-ui --lib flagship_desktop_screenshots -- --ignored`.
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn flagship_desktop_screenshots() {
+    let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from) else { return };
+    std::fs::create_dir_all(&dir).expect("the folder for the screenshots");
+    let settle_and_shoot = |f: &mut Frames, name: &str| {
+        for _ in 0..8 {
+            f.settle();
+        }
+        f.shoot(&dir, name);
+    };
+
+    // 1. Home with full-bleed sharp hero art, liquid-glass top chrome, and cover store micro-badges.
+    let mut home = demo_frames(vec2(1280.0, 800.0));
+    home.native_ppp = 1.5;
+    home.shots = true;
+    home.l.input_source = crate::input_source::InputSource::Pad(crate::glyphs::Style::Xbox);
+    settle_and_shoot(&mut home, "home");
+
+    // 2. Library with open inverted crisp-white platform dropdown popover over cover grid.
+    let mut lib = demo_frames(vec2(1280.0, 800.0));
+    lib.native_ppp = 1.5;
+    lib.shots = true;
+    lib.l.go(Screen::AllGames);
+    for _ in 0..4 {
+        lib.settle();
+    }
+    lib.l.library_popover = Some(crate::ui::LibraryPopover::Platform);
+    settle_and_shoot(&mut lib, "library_popover");
+
+    // 3. Magnified liquid-glass Search stage over deep midnight-indigo sky gradient.
+    let mut search = demo_frames(vec2(1280.0, 800.0));
+    search.native_ppp = 1.5;
+    search.shots = true;
+    search.l.input_source = crate::input_source::InputSource::Pad(crate::glyphs::Style::Xbox);
+    search.l.screen_keyboard = true;
+    search.l.go(Screen::AllGames);
+    search.l.search_open = true;
+    search.l.library_query = "a".into();
+    settle_and_shoot(&mut search, "search");
+
+    // 4. Game Detail for "Open World" (app 1002): full-bleed hero banner, floating < (B) pill,
+    //    overlapping mini-cover, Ruby Play CTA, modular More details cards + IGDB rating rings.
+    let mut detail = demo_frames(vec2(1280.0, 960.0));
+    detail.native_ppp = 1.5;
+    detail.shots = true;
+    detail.l.input_source = crate::input_source::InputSource::Pad(crate::glyphs::Style::Xbox);
+    let host_id = detail.hosts.list[0].id;
+    detail.l.open(Screen::Game { host: host_id, app: 1002 });
+    settle_and_shoot(&mut detail, "game_detail");
+
+    // 5. PCs screen.
+    let mut pcs_view = demo_frames(vec2(1280.0, 800.0));
+    pcs_view.native_ppp = 1.5;
+    pcs_view.shots = true;
+    pcs_view.l.go(Screen::Hosts);
+    settle_and_shoot(&mut pcs_view, "pcs");
+
+    // 6. Settings screen (App section showing Interface sounds toggle and bold headings).
+    let mut settings = demo_frames(vec2(1280.0, 800.0));
+    settings.native_ppp = 1.5;
+    settings.shots = true;
+    settings.l.go(Screen::Settings);
+    settings.l.settings_view.section = crate::strings::en("App");
+    settle_and_shoot(&mut settings, "settings");
+
+    // 7. Zero-blur Obsidian Ruby Control Center over stream preview.
+    let mut cc = demo_frames(vec2(1280.0, 800.0));
+    cc.native_ppp = 1.5;
+    cc.shots = true;
+    cc.l.demo_menu = Some(crate::ui::demo::DemoMenu::Grid);
+    settle_and_shoot(&mut cc, "control_center");
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_ui_sounds">인터페이스 사운드</string>
+    <string name="summary_ui_sounds">포커스 이동, 메뉴 열기, 게임 실행 시 은은한 효과음을 재생합니다. 스트리밍 중에는 자동으로 음소거됩니다.</string>
+</resources>

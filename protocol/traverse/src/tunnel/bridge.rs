@@ -22,6 +22,11 @@ impl Tunnel {
             let (writer, writes) = mpsc::channel();
             let stream = {
                 let mut inner = self.shared.inner.lock().unwrap();
+                if inner.connections.len() >= MAX_CONNECTIONS {
+                    drop(inner);
+                    let _ = tcp.shutdown(Shutdown::Both);
+                    continue;
+                }
                 let stream = inner.reliable.open(target);
                 inner.connections.insert(
                     stream,
@@ -96,11 +101,8 @@ impl Tunnel {
             match write {
                 Outgoing::Data(chunk) => {
                     let result = tcp.write_all(&chunk.data);
-                    let prev = chunk.queued.load(Ordering::Acquire);
-                    drop(chunk);
-                    if prev >= MAX_RECEIVE_QUEUE
-                        && self.shared.queued.load(Ordering::Acquire) < MAX_RECEIVE_QUEUE
-                    {
+                    let (prev, now_queued) = chunk.release();
+                    if prev >= MAX_RECEIVE_QUEUE && now_queued < MAX_RECEIVE_QUEUE {
                         self.wake_by(0);
                     }
                     if result.is_err() {

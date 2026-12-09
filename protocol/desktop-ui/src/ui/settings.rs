@@ -62,7 +62,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["prefer_yuv444"], &["sdr_10bit"], &["frame_warp"], &["adaptive_quality"], &["quality_min_short_edge"], &["quality_min_fps"],
         &["hdr_desktop_brightness"], &["rtx_hdr"], &["rtx_video"]],
     &[&["window_mode"], &["video_scaling"], &["stream_orientation"], &["safe_area_fit"], &["flip_screen"], &["vrr"],
-        &["frame_pacing"], &["vsync", "fractional_vsync"],
+        &["frame_pacing"], &["vsync"], &["fractional_vsync"],
         &["upscaling"], &["upscale_sharpness"], &["align_video_top"], &["full_range"],
         &["host_display", "virtual_display"], &["virtual_display_scale"], &["virtual_display_dpi"]],
     // Controller, the controller editor: its main rows, then Controllers, Stream menu and USB.
@@ -85,7 +85,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     &[&["overlay", "overlay_mode"], &["overlay_position"], &["overlay_opacity"], &["auto_reconnect"],
         &["client_roaming", "roaming_metered"], &["network_grace_ms"], &["jumbo_frames"], &["internet_play"], &["wake_on_lan"], &["hide_connection_warnings"],
         &["compact_overlay_device_info"], &["floating_stream_button"], &["dual_screen"], &["second_screen_width", "second_screen_height"], &["input_only_any_host"], &["wake_relay"]],
-    &[&["theme"], &["language"], &["open_on_start", "console_home"], &["quick_resume"], &["check_updates"], &["windowed_launcher"], &["minimize_to_tray"], &["home_card_size"],
+    &[&["theme"], &["language"], &["open_on_start", "console_home"], &["quick_resume"], &["ui_sounds"], &["check_updates"], &["windowed_launcher"], &["minimize_to_tray"], &["home_card_size"],
         &["show_debug_settings"], &["ui_zoom"], &["high_contrast"], &["reduce_motion"]],
     &[&["graphics_card"], &["renderer"], &["display_output"], &["steamos_dock_vrr_recovery"]],
     &[&["error_correction"],
@@ -149,7 +149,7 @@ pub(super) fn system_keys_note_for_test() -> &'static str {
 }
 
 pub use choices::{pick_display_choice, FullscreenMode, DISPLAY_CHOICES};
-pub use tv::{fall_behind_warning, stream_may_fall_behind};
+pub use tv::{decoder_falling_behind_warning, fall_behind_warning, stream_may_fall_behind};
 #[cfg(test)]
 pub(crate) use choices::closest_fullscreen_mode;
 pub(crate) use view::{
@@ -166,12 +166,12 @@ pub(super) use choices::{
 use super::settings_previews::{self, Mark, Picture};
 pub(super) use rows::{
     network_test_pc, set_start_screen, set_vibration_choice,
-    set_vsync_choice, start_screen, test_pcs, value_text_for, vibration_choice,
-    vibration_name, vsync_choice, vsync_name, Rows, VIBRATION_CHOICES, VSYNC_CHOICES,
+    start_screen, test_pcs, value_text_for, vibration_choice,
+    vibration_name, Rows, VIBRATION_CHOICES,
 };
 #[cfg(test)]
 pub(super) use rows::{
-    main_row, value_text, Vibration, VsyncChoice, ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS,
+    main_row, value_text, Vibration, ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS,
 };
 pub(super) use view::SettingsView;
 pub(super) use widgets::setting_row;
@@ -497,7 +497,7 @@ impl Launcher {
     fn presets_row(&mut self, ui: &mut Ui) {
         /// The least the label keeps beside the chips.
         const LABEL_MIN: f32 = 120.0;
-        let vrr_offered = self.tearing_supported || cfg!(not(windows));
+        let vrr_offered = self.vrr_offered();
         let chosen = presets::chosen(&preset_current(&self.settings, vrr_offered));
         let value = chosen.map_or_else(|| tr("Custom").to_owned(), preset_value);
         let mut asked = None;
@@ -671,7 +671,7 @@ impl Launcher {
         let screen = self.screen;
         // Variable refresh rate needs tearing on Windows: where the swap chain can't, the row is not
         // drawn and the rows that apply without VRR are.
-        let vrr_offered = self.tearing_supported || cfg!(not(windows));
+        let vrr_offered = Self::vrr_offered_for(self.tearing_supported);
         // Bitrate on mobile data is the profiles' cap, for every stream: on the main settings, once
         // this device was on mobile data or a cap is set (Android's mobileBitrateShown).
         let mut mobile_limit = self.profiles.mobile_limit_kbps;

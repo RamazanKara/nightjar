@@ -20,7 +20,9 @@ public final class Springs {
     public enum Kind {
         PRESS(R.dimen.nj_motion_press_stiffness, R.dimen.nj_motion_press_ratio),
         FOCUS(R.dimen.nj_motion_focus_stiffness, R.dimen.nj_motion_focus_ratio),
-        TAB_PILL(R.dimen.nj_motion_tab_pill_stiffness, R.dimen.nj_motion_tab_pill_ratio);
+        TAB_PILL(R.dimen.nj_motion_tab_pill_stiffness, R.dimen.nj_motion_tab_pill_ratio),
+        SHEET(R.dimen.nj_motion_sheet_stiffness, R.dimen.nj_motion_sheet_ratio),
+        NAV(R.dimen.nj_motion_nav_stiffness, R.dimen.nj_motion_nav_ratio);
 
         final int stiffness;
         final int ratio;
@@ -40,8 +42,19 @@ public final class Springs {
 
     /** Springs the view's scale to {@code target}, from wherever it is now. */
     public static void scale(View view, float target, Kind kind) {
-        to(view, DynamicAnimation.SCALE_X, R.id.spring_scale_x, target, kind);
-        to(view, DynamicAnimation.SCALE_Y, R.id.spring_scale_y, target, kind);
+        to(view, DynamicAnimation.SCALE_X, R.id.spring_scale_x, target, 1f, kind);
+        to(view, DynamicAnimation.SCALE_Y, R.id.spring_scale_y, target, 1f, kind);
+    }
+
+    /** Springs the view's vertical translation to {@code target}, jumping directly under Reduce motion. */
+    public static void translationY(View view, float target, Kind kind) {
+        to(view, DynamicAnimation.TRANSLATION_Y, R.id.spring_translation_y, target, target, kind);
+    }
+
+    /** Cancels any running vertical translation spring so direct touch drag takes over cleanly. */
+    public static void cancelTranslationY(View view) {
+        SpringAnimation spring = (SpringAnimation) view.getTag(R.id.spring_translation_y);
+        if (spring != null && spring.isRunning()) spring.cancel();
     }
 
     /** Lands any running scale spring at its target now. */
@@ -58,11 +71,12 @@ public final class Springs {
         property.setValue(view, spring.getSpring().getFinalPosition());
     }
 
-    private static void to(View view, DynamicAnimation.ViewProperty property, int tag, float target, Kind kind) {
+    private static void to(View view, DynamicAnimation.ViewProperty property, int tag, float target,
+            float reducedFallback, Kind kind) {
         SpringAnimation spring = (SpringAnimation) view.getTag(tag);
         if (Motion.reduced(view.getContext())) {
             if (spring != null) spring.cancel();
-            property.setValue(view, 1f);
+            property.setValue(view, reducedFallback);
             return;
         }
         if (spring == null) {

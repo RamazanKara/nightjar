@@ -12,7 +12,7 @@ use super::{
 use crate::control::negotiation::feature;
 use crate::control::wire::Delivery;
 use crate::input::packets::{
-    motion_type, InputEvent, MAX_CONTROLLERS, TouchpadContact, button, capability, touch_event,
+    InputEvent, MAX_CONTROLLERS, TouchpadContact, button, capability, motion_type, touch_event,
     touchpad,
 };
 
@@ -22,10 +22,12 @@ impl InputQueue {
         if dx == 0 && dy == 0 {
             return Ok(());
         }
+        let sole_relative = self.relative_dirty
+            && self.entries.len() == 1
+            && matches!(self.entries.front(), Some(Entry::RelativeMouse));
         if self.direct_input.is_some()
             && !self.holding
-            && !self.relative_dirty
-            && self.entries.is_empty()
+            && (self.entries.is_empty() || sole_relative)
         {
             let now = Instant::now();
             let interval = self.relative_motion_interval();
@@ -33,7 +35,33 @@ impl InputQueue {
                 || self
                     .last_mouse
                     .is_none_or(|last| now.saturating_duration_since(last) >= interval);
-            if due && self.try_send_direct(&InputEvent::MouseMove { dx, dy }, FLAG_ADDITIVE) {
+            let total_x = if sole_relative {
+                self.relative.0 + i32::from(dx)
+            } else {
+                i32::from(dx)
+            };
+            let total_y = if sole_relative {
+                self.relative.1 + i32::from(dy)
+            } else {
+                i32::from(dy)
+            };
+            if due
+                && let (Ok(send_dx), Ok(send_dy)) = (i16::try_from(total_x), i16::try_from(total_y))
+                && (send_dx != 0 || send_dy != 0)
+                && self.try_send_direct(
+                    &InputEvent::MouseMove {
+                        dx: send_dx,
+                        dy: send_dy,
+                    },
+                    FLAG_ADDITIVE,
+                )
+            {
+                if sole_relative {
+                    self.entries.pop_front();
+                    self.relative = (0, 0);
+                    self.relative_dirty = false;
+                    self.mouse_timer_armed = false;
+                }
                 self.last_mouse = Some(now);
                 return Ok(());
             }
@@ -65,10 +93,12 @@ impl InputQueue {
             }
         };
         self.position = (fraction(x, width), fraction(y, height));
+        let sole_absolute = self.absolute_dirty
+            && self.entries.len() == 1
+            && matches!(self.entries.front(), Some(Entry::AbsoluteMouse));
         if self.direct_input.is_some()
             && !self.holding
-            && !self.absolute_dirty
-            && self.entries.is_empty()
+            && (self.entries.is_empty() || sole_absolute)
         {
             let now = Instant::now();
             let interval = self.motion_interval();
@@ -83,6 +113,11 @@ impl InputQueue {
                 height: height.wrapping_sub(1),
             };
             if due && self.try_send_direct(&event, 0) {
+                if sole_absolute {
+                    self.entries.pop_front();
+                    self.absolute_dirty = false;
+                    self.mouse_timer_armed = false;
+                }
                 self.last_mouse = Some(now);
                 return Ok(());
             }
@@ -413,6 +448,8 @@ impl InputQueue {
             pressure,
         };
         if event == touch_event::MOVE
+            && !self.holding
+            && self.direct_input.is_some()
             && self.entries.is_empty()
             && self.try_send_direct(&touch, 0)
         {
@@ -441,7 +478,12 @@ impl InputQueue {
         let number = number % MAX_CONTROLLERS;
         let is_gyro_park = kind == motion_type::GYRO && x == 0.0 && y == 0.0 && z == 0.0;
         let sensor = &mut self.sensors[usize::from(number)][usize::from(kind - 1)];
-        if !is_gyro_park && !sensor.dirty && self.direct_input.is_some() && !self.holding {
+        if !is_gyro_park
+            && !sensor.dirty
+            && self.direct_input.is_some()
+            && !self.holding
+            && self.entries.is_empty()
+        {
             let motion = InputEvent::ControllerMotion {
                 number,
                 motion_type: kind,

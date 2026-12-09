@@ -1,8 +1,10 @@
 package com.limelight;
 
+import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.hardware.input.InputManager;
@@ -19,6 +21,8 @@ import com.limelight.utils.Dialog;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
+import java.util.concurrent.CountDownLatch;
+
 /**
  * Activity lifecycle, configuration/PiP transitions, window focus, multi-window handling,
  * system-key reapplication, back navigation, and stop/destroy teardown extracted from {@link Game}.
@@ -32,6 +36,106 @@ final class GameLifecycle {
 
     GameLifecycle(Game game) {
         this.game = game;
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    void registerScreenStateReceiver() {
+        if (game.screenStateReceiverRegistered) return;
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            game.registerReceiver(game.screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            game.registerReceiver(game.screenStateReceiver, filter);
+        }
+        game.screenStateReceiverRegistered = true;
+    }
+
+    void unregisterScreenStateReceiver() {
+        if (!game.screenStateReceiverRegistered) return;
+        game.screenStateReceiverRegistered = false;
+        try {
+            game.unregisterReceiver(game.screenStateReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+
+    /** Device screen just turned off via Power/sleep: trigger Quick Suspend before Doze cuts sockets. */
+    void onScreenOff() {
+        maybeAutoSuspendForSleep(false);
+    }
+
+    /** Lock screen dismissed: reconnect a sleep-stopped stream or resume a still-connected quick-wake stream. */
+    void onUserPresent() {
+        if (game.isFinishing() || game.isDestroyed()) return;
+        game.sleepSuspendAttempted = false;
+        if (!game.foreground) return;
+        if (game.streamRecovery.resumeStoppedStreamIfNeeded(true)) {
+            game.recoveryCancelledOnPause = false;
+            restoreInputOnResume = false;
+            return;
+        }
+        if (resumeFromSleepIfNeeded()) {
+            if (restoreInputOnResume && game.connected) {
+                game.touchInput.setInputGrabState(true);
+            }
+            restoreInputOnResume = false;
+            if (game.connected) {
+                game.videoOutput.hideSystemUi(150);
+            }
+            game.overlays.updateHardwareMetricsPolling();
+        }
+    }
+
+    /**
+     * Triggers Quick Suspend when the device is sleeping (never on Home/app switch or PiP).
+     * Deduplicated within a single sleep cycle via {@link Game#sleepSuspendAttempted}.
+     */
+    void maybeAutoSuspendForSleep(boolean isInteractive) {
+        if (game.sleepSuspendAttempted) return;
+        boolean settingOn = game.prefConfig != null && game.prefConfig.autoQuickSuspend;
+        if (!settingOn || game.menuActions == null) return;
+        boolean isStreamRole = game.app != null
+                && game.app.getRole() == NvApp.Role.STREAM
+                && !DualScreen.isSecond(game.getIntent());
+        boolean inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && game.isInPictureInPictureMode();
+        if (!AutoQuickSuspendPolicy.shouldAutoSuspend(
+                settingOn,
+                game.connected,
+                game.isFinishing() || game.isDestroyed(),
+                isStreamRole,
+                game.menuActions.isQuickSuspendOfferedForAutoSuspend(),
+                game.menuActions.isQuickSuspendPaused(),
+                isInteractive,
+                inPip)) {
+            return;
+        }
+        game.sleepSuspendAttempted = true;
+        game.autoSuspendedForSleep = true;
+        final CountDownLatch latch = new CountDownLatch(1);
+        game.pendingSleepSuspend = latch;
+        LimeLog.info("Auto Quick Suspend: device sleeping, suspending game on PC");
+        boolean queued = game.menuActions.suspendForSleep(latch::countDown, () -> {
+            if (game.stoppedStreamResumeIntent == null) {
+                game.autoSuspendedForSleep = false;
+            }
+        });
+        if (!queued) {
+            game.pendingSleepSuspend = null;
+            game.autoSuspendedForSleep = false;
+            latch.countDown();
+        }
+    }
+
+    /** Quick-wake path: screen turned back on and unlocked before onStop() tore down ENet. */
+    private boolean resumeFromSleepIfNeeded() {
+        if (!game.autoSuspendedForSleep || !game.connected) return false;
+        game.autoSuspendedForSleep = false;
+        game.pendingSleepSuspend = null;
+        LimeLog.info("Auto Quick Suspend: quick wake while still connected, resuming game");
+        game.menuActions.resumeFromSleep();
+        return true;
     }
 
     void onConfigurationChanged(Configuration newConfig) {
@@ -223,6 +327,9 @@ final class GameLifecycle {
         if (hasFocus) {
             if (game.connected && game.streamMenu == null) {
                 game.videoOutput.hideSystemUi(150);
+                if (game.grabbedInput) {
+                    game.keyboardInput.rearmMetaKeyCaptureIfEnabled();
+                }
             }
             // Let Android finish restoring IME focus before running a menu action.
             game.getWindow().getDecorView().post(game.runWindowFocusActions);
@@ -311,6 +418,7 @@ final class GameLifecycle {
             game.unregisterReceiver(game.pipReceiver);
             game.pipDisconnectIntent.cancel();
         }
+        unregisterScreenStateReceiver();
         game.overlays.unregisterBatteryReceiver();
         game.bitrateHandler.removeCallbacksAndMessages(null);
         game.keyboardPanHandler.removeCallbacks(game.keyboardPan);
@@ -366,11 +474,18 @@ final class GameLifecycle {
         game.videoOutput.updateCompositorHeartbeat();
         game.videoOutput.updateHdrMaxBrightness();
         game.videoOutput.armHdrRecomposition();
+        if (AutoQuickSuspendPolicy.shouldDeferResumeForKeyguard(game.autoSuspendedForSleep, game.isKeyguardLocked())
+                && (game.stoppedStreamResumeIntent != null || game.connected)) {
+            LimeLog.info("Auto Quick Suspend: deferring resume until device is unlocked");
+            return;
+        }
+        game.sleepSuspendAttempted = false;
         if (game.streamRecovery.resumeStoppedStreamIfNeeded()) {
             game.recoveryCancelledOnPause = false;
             restoreInputOnResume = false;
             return;
         }
+        resumeFromSleepIfNeeded();
         if (game.recoveryCancelledOnPause && !game.connected && !game.isFinishing()) {
             game.displayedFailureDialog = true;
             game.streamConnection.stopConnection();
@@ -401,6 +516,7 @@ final class GameLifecycle {
         // Shown again on the next stream unless it was read.
         game.overlays.dismissStreamMenuHint(false);
         game.foreground = false;
+        maybeAutoSuspendForSleep(game.isScreenInteractive());
         if (game.audioHapticsEngine != null) {
             game.audioHapticsEngine.setPaused(true);
         }
@@ -438,6 +554,7 @@ final class GameLifecycle {
     void onStopAfterLinkGate() {
         game.overlays.unregisterBatteryReceiver();
         if (game.adaptiveLayout != null) game.adaptiveLayout.stop();
+        maybeAutoSuspendForSleep(game.isScreenInteractive());
         game.streamRecovery.rememberStreamForResume(true);
 
         if (game.streamMenu != null) {
@@ -450,6 +567,7 @@ final class GameLifecycle {
 
         if (game.modernController != null) {
             game.modernController.finishEditing(false);
+            game.modernController.clearTransientPreset();
             game.modernController.hide();
         }
         if (game.micButton != null) game.micButton.setSuppressed(true);

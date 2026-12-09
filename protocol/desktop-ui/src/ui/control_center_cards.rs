@@ -78,13 +78,30 @@ pub fn lines(ui: &Ui, text: &str, font: FontId, color: Color32, width: f32, rows
 }
 
 /// The card surface under a control: fill, the lift of a pointer, 1 px hairline rim and focus ring.
+/// Strictly zero stream-time blur.
 pub fn surface(ui: &Ui, rect: Rect, on: bool, response: &Response) {
     let (fill, rim, width) = card_colors(on);
     ui.painter().rect_filled(rect, RADIUS, fill);
     let mut lift = Vec::new();
     super::lift_shapes(&mut lift, ui.ctx(), rect, f32::from(RADIUS), response.hovered(), response.is_pointer_button_down_on());
     ui.painter().extend(lift);
-    ui.painter().rect_stroke(rect, RADIUS, Stroke::new(width, rim), StrokeKind::Inside);
+    if crate::theme::high_contrast() {
+        ui.painter().rect_stroke(rect, RADIUS, Stroke::new(width, rim), StrokeKind::Inside);
+    } else {
+        let top_y = rect.top();
+        let h = rect.height().max(1.0);
+        let top_rim = if on {
+            ob::RUBY_TEXT.gamma_multiply(0.45)
+        } else {
+            ob::DRAWER_PANEL_RIM_TOP
+        };
+        let mut rim_shapes = Vec::new();
+        super::glass::rim(&mut rim_shapes, ui.ctx(), rect, f32::from(RADIUS), width, &|p| {
+            let t = ((p.y - top_y) / h).clamp(0.0, 1.0);
+            top_rim.lerp_to_gamma(rim, t)
+        });
+        ui.painter().extend(rim_shapes);
+    }
     super::focus_ring(ui, rect, response, RADIUS);
 }
 

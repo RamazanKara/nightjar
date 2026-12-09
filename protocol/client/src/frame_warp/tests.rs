@@ -473,6 +473,39 @@ fn input_seq_counts_the_input_that_can_move_the_shift() {
 }
 
 #[test]
+fn locked_tagged_still_frame_stays_armed_for_inter_frame_reprojection() {
+    let mut p = Predictor::new(None);
+    p.on_model(model(true, false));
+    p.warp(0, SETTLED - FADE.as_micros() as u64 - 1);
+    p.note_mouse(10, 10, SETTLED);
+    p.on_tags(
+        &tags(&[Tag {
+            frame: 5,
+            mouse_x: 10,
+            mouse_y: 10,
+            ..Tag::default()
+        }]),
+        SETTLED,
+    );
+    let still = p.warp(5, SETTLED + 1000);
+    assert!(!still.active, "zero shift draws as identity");
+    assert!(still.armed, "locked tagged frame keeps inter-frame redraw armed");
+}
+
+#[test]
+fn active_stream_dynamically_rebinds_to_slot_1_when_slot_0_is_unused() {
+    let warp = FrameWarp::new(Some(0), 64);
+    warp.request(true);
+    assert!(warp.take_rebind_request().is_none());
+    warp.note_controller(1, (20_000, 0));
+    let req = warp
+        .take_rebind_request()
+        .expect("should queue RequestV2 for active slot 1");
+    assert_eq!(req.base.controller, Some(1));
+    assert!(warp.stick_deflected());
+}
+
+#[test]
 fn stick_deflected_follows_the_tracked_stick_and_the_models_dead_zone() {
     let warp = FrameWarp::new(Some(0), 0);
     assert!(!warp.stick_deflected(), "nothing sent");

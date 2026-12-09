@@ -53,11 +53,14 @@ public final class StreamMenuSuspendSection {
     private final Host host;
     // The host's last state other than a refusal, for the menu; null until it answers. UI thread.
     private NativeQuickSuspend state;
-    private boolean busy;
+    private int inFlight;
+    private int resumeInFlight;
     // True once the host has pushed or answered Quick Suspend over control message 0x554B. UI thread.
     private boolean controlSynced;
     // Bumped on every 0x554B state update so an older in-flight HTTP refresh cannot overwrite newer live state.
     private long controlSeq;
+    // Bumped on reset() so callbacks from an older stream cannot alter this stream's state or in-flight counter.
+    private long sessionSeq;
 
     public StreamMenuSuspendSection(Context context, Host host) {
         this.context = context;
@@ -77,9 +80,25 @@ public final class StreamMenuSuspendSection {
         return state != null && state.offersTile();
     }
 
+    /**
+     * Whether Quick Suspend can be invoked automatically on sleep: uses the host's live state once known,
+     * falling back to the host's advertised capability before the Control Center or 0x554B syncs.
+     */
+    public boolean offeredForAutoSuspend() {
+        return state != null ? state.offersTile() : host.offered();
+    }
+
     /** The game is paused on the PC: the menu offers Resume game. */
     public boolean paused() {
         return state != null && state.paused();
+    }
+
+    /**
+     * Whether the game is paused and not already resuming: when a resume is in flight on the FIFO
+     * menu executor, an immediate sleep must still queue a follow-up suspend behind it.
+     */
+    public boolean pausedForAutoSuspend() {
+        return paused() && resumeInFlight == 0;
     }
 
     /** The menu opens: without live control-stream updates it waits for the host's answer, as the audio switches do. */
@@ -93,7 +112,9 @@ public final class StreamMenuSuspendSection {
         state = null;
         controlSynced = false;
         controlSeq++;
-        busy = false;
+        sessionSeq++;
+        inFlight = 0;
+        resumeInFlight = 0;
         if (wasPaused) host.onPausedChanged(false);
     }
 
@@ -137,9 +158,11 @@ public final class StreamMenuSuspendSection {
     /** Suspend game or Resume game, chosen in the menu. */
     public void choose(Item item) {
         NativeApiClient client = host.client();
-        if (busy || client == null) return;
+        if (inFlight > 0 || client == null) return;
         boolean resume = item == Item.RESUME_GAME;
-        busy = true;
+        final long session = sessionSeq;
+        inFlight++;
+        if (resume) resumeInFlight++;
         boolean queued = host.background(() -> {
             NativeQuickSuspend answer = null;
             String failure = null;
@@ -151,7 +174,9 @@ public final class StreamMenuSuspendSection {
             NativeQuickSuspend done = answer;
             String failed = failure;
             host.ui(() -> {
-                busy = false;
+                if (session != sessionSeq) return;
+                inFlight = Math.max(0, inFlight - 1);
+                if (resume) resumeInFlight = Math.max(0, resumeInFlight - 1);
                 if (done != null) {
                     answered(done);
                 } else {
@@ -160,7 +185,103 @@ public final class StreamMenuSuspendSection {
                 }
             });
         });
-        if (!queued) busy = false;
+        if (!queued) {
+            inFlight = Math.max(0, inFlight - 1);
+            if (resume) resumeInFlight = Math.max(0, resumeInFlight - 1);
+        }
+    }
+
+    /**
+     * Suspends the game automatically as the device goes to sleep. Runs on the native menu thread, logs refusals or
+     * errors quietly without showing a toast or dialog while sleeping, and always runs {@code onComplete} on the
+     * background thread once the request finishes so stream teardown can bound its wait before closing ENet.
+     */
+    public boolean suspendForSleep(Runnable onComplete) {
+        return suspendForSleep(onComplete, null);
+    }
+
+    /**
+     * Like {@link #suspendForSleep(Runnable)}, also running {@code onRefused} on the UI thread when the host
+     * explicitly refuses to pause the game (for example anti-cheat or a protected process). Queues FIFO on the
+     * single-threaded native menu executor so a quick wake followed immediately by sleep never drops the suspend.
+     */
+    public boolean suspendForSleep(Runnable onComplete, Runnable onRefused) {
+        NativeApiClient client = host.client();
+        if (client == null) return false;
+        final long session = sessionSeq;
+        inFlight++;
+        boolean queued = host.background(() -> {
+            NativeQuickSuspend answer = null;
+            String failure = null;
+            try {
+                answer = client.suspendGame();
+            } catch (NativeApiException | RuntimeException e) {
+                failure = e.getMessage() != null ? e.getMessage() : e.toString();
+            } finally {
+                if (onComplete != null) onComplete.run();
+            }
+            NativeQuickSuspend done = answer;
+            String failed = failure;
+            host.ui(() -> {
+                if (session != sessionSeq) return;
+                inFlight = Math.max(0, inFlight - 1);
+                if (done != null) {
+                    if (done.refused()) {
+                        com.limelight.LimeLog.info("Auto Quick Suspend refused by host: " + done.reason);
+                        if (onRefused != null) onRefused.run();
+                    } else {
+                        applyState(done, false);
+                    }
+                } else {
+                    com.limelight.LimeLog.warning("Auto Quick Suspend request failed: " + failed);
+                }
+            });
+        });
+        if (!queued) inFlight = Math.max(0, inFlight - 1);
+        return queued;
+    }
+
+    /**
+     * Resumes a game suspended by {@link #suspendForSleep} on a quick wake while the stream is still connected.
+     * Queues behind any in-flight sleep-suspend on the single-threaded native menu executor so a fast wake never
+     * drops the resume. Logs refusals and failures quietly.
+     */
+    public boolean resumeFromSleep() {
+        NativeApiClient client = host.client();
+        if (client == null) return false;
+        final long session = sessionSeq;
+        inFlight++;
+        resumeInFlight++;
+        boolean queued = host.background(() -> {
+            NativeQuickSuspend answer = null;
+            String failure = null;
+            try {
+                answer = client.resumeGame();
+            } catch (NativeApiException | RuntimeException e) {
+                failure = e.getMessage() != null ? e.getMessage() : e.toString();
+            }
+            NativeQuickSuspend done = answer;
+            String failed = failure;
+            host.ui(() -> {
+                if (session != sessionSeq) return;
+                inFlight = Math.max(0, inFlight - 1);
+                resumeInFlight = Math.max(0, resumeInFlight - 1);
+                if (done != null) {
+                    if (done.refused()) {
+                        com.limelight.LimeLog.info("Auto Quick Suspend resume refused by host: " + done.reason);
+                    } else {
+                        applyState(done, false);
+                    }
+                } else {
+                    com.limelight.LimeLog.warning("Auto Quick Suspend resume failed: " + failed);
+                }
+            });
+        });
+        if (!queued) {
+            inFlight = Math.max(0, inFlight - 1);
+            resumeInFlight = Math.max(0, resumeInFlight - 1);
+        }
+        return queued;
     }
 
     /** The host's answer to this device's request: a refusal leaves the game as it was and says why. */

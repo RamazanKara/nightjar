@@ -31,6 +31,7 @@ import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.ConsoleSnapshot;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.GlassFilterPopover;
 import com.limelight.ui.GlassForm;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.NightjarActivity;
@@ -82,6 +83,12 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
     private AllGamesFactFilter factFilter;
     private RecyclerView list;
     private LinearLayout filterRow;
+    private View dropdownScroll;
+    private MaterialButton platformTrigger;
+    private MaterialButton sortTrigger;
+    private MaterialButton genreTrigger;
+    private MaterialButton lengthTrigger;
+    private GlassFilterPopover activePopover;
     private View loading;
     private View empty;
     private TextView focusMeta;
@@ -197,6 +204,12 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         loading = findViewById(R.id.all_games_loading);
         empty = findViewById(R.id.all_games_empty);
         filterRow = findViewById(R.id.all_games_filters);
+        dropdownScroll = findViewById(R.id.all_games_dropdown_scroll);
+        platformTrigger = findViewById(R.id.all_games_platform_trigger);
+        sortTrigger = findViewById(R.id.all_games_sort_trigger);
+        genreTrigger = findViewById(R.id.all_games_genre_trigger);
+        lengthTrigger = findViewById(R.id.all_games_length_trigger);
+        setUpFilterDropdowns();
         focusMeta = findViewById(R.id.all_games_focus_meta);
         focusTitle = findViewById(R.id.all_games_focus_title);
         list = findViewById(R.id.all_games_grid);
@@ -235,6 +248,7 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         tvFrame = new AllGamesTvFrame(this, isTelevision(), list, grid, adapter, env);
         tvFrame.install();
         factFilter = new AllGamesFactFilter(this, filterRow, () -> model, () -> filter, this::bindGrid);
+        factFilter.setOnFactsBound(this::updateFactDropdowns);
         capsule = new HostCapsule(this, findViewById(android.R.id.content), findViewById(R.id.all_games_pc), new HostCapsule.Screen() {
             @Override public HomeModel model() { return model; }
             @Override public ComputerDetails host(String uuid) { return feed.host(uuid); }
@@ -263,22 +277,245 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         View sortButton = findViewById(R.id.all_games_sort);
         if (sortButton != null) sortButton.setOnClickListener(v -> showSortSheet());
         if (form == GlassForm.PHONE) {
-            ViewGroup row = (ViewGroup) topRow;
+            // Keep Portrait Phone Library decluttered: move ShellBar to the floating bottom dock (never triple-stacked
+            // at the top!) and float a single crisp header + translucent dropdown triggers right over the edge-to-edge grid.
             ViewGroup glass = findViewById(R.id.all_games_tabs);
-            glass.removeView(bar);
-            row.removeView(glass);
-            row.addView(bar, 0, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            findViewById(R.id.all_games_top_spacer).setVisibility(View.GONE);
-            row.removeView(tools);
-            ((ViewGroup) findViewById(R.id.all_games_title_row)).addView(tools);
-            // The title's line is narrower than a TV's row: a long name leaves the title its room.
+            ViewGroup oldRow = (ViewGroup) glass.getParent();
+            oldRow.removeView(glass);
+            ViewGroup bottomRow = findViewById(R.id.all_games_bottom_row);
+            int tabBarH = getResources().getDimensionPixelSize(R.dimen.nj_size_tab_bar_height);
+            bottomRow.addView(glass, new LinearLayout.LayoutParams(0, tabBarH, 1f));
+            bottomRow.setVisibility(View.VISIBLE);
+            bar.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
+            if (bar instanceof android.widget.HorizontalScrollView) {
+                ((android.widget.HorizontalScrollView) bar).setFillViewport(true);
+            }
+            View itemsStrip = findViewById(R.id.shell_bar_items);
+            if (itemsStrip != null) itemsStrip.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
+            HomeChrome.styleTabs(this, GlassForm.PHONE);
+            HomeChrome.keepRingUnclipped(bar, itemsStrip);
+
+            View footFade = findViewById(R.id.all_games_foot_fade);
+            if (footFade != null) {
+                int canvas = com.google.android.material.color.MaterialColors.getColor(footFade, R.attr.glassCanvas);
+                int[] colors = HomeChrome.footColors(canvas);
+                android.graphics.drawable.ShapeDrawable grad = new android.graphics.drawable.ShapeDrawable(
+                        new android.graphics.drawable.shapes.RectShape());
+                grad.setShaderFactory(new android.graphics.drawable.ShapeDrawable.ShaderFactory() {
+                    @Override public android.graphics.Shader resize(int width, int height) {
+                        return new android.graphics.LinearGradient(0, 0, 0, height, colors,
+                                HomeChrome.FOOT_STOPS, android.graphics.Shader.TileMode.CLAMP);
+                    }
+                });
+                footFade.setBackground(grad);
+                footFade.setVisibility(View.VISIBLE);
+            }
+
+            if (sortButton != null) sortButton.setVisibility(View.GONE);
+            oldRow.removeView(tools);
+            oldRow.setVisibility(View.GONE);
+            ViewGroup titleRow = findViewById(R.id.all_games_title_row);
+            titleRow.addView(tools);
+            int gutter = getResources().getDimensionPixelSize(R.dimen.screen_gutter);
+            titleRow.setPaddingRelative(0, Math.round(6f * getResources().getDisplayMetrics().density), gutter, 0);
+
+            TextView title = findViewById(R.id.all_games_title);
+            if (title != null) {
+                androidx.core.widget.TextViewCompat.setTextAppearance(title, R.style.TextAppearance_Nightjar_Glass_PaneTitle);
+                title.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                        title, com.google.android.material.R.attr.colorOnSurface));
+                title.setMaxLines(1);
+                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            }
             ((TextView) tools.findViewById(R.id.home_pc_name)).setMaxWidth(
                     getResources().getDimensionPixelSize(R.dimen.glass_capsule) * 3);
+
+            // Float the compact header + dropdown pills over the top of the edge-to-edge 3-column grid so covers scroll beneath them.
+            View headerGroup = findViewById(R.id.all_games_header_group);
+            ViewGroup overlayHost = findViewById(R.id.all_games_phone_overlay);
+            if (headerGroup != null && overlayHost != null) {
+                ((ViewGroup) headerGroup.getParent()).removeView(headerGroup);
+                int canvas = com.google.android.material.color.MaterialColors.getColor(overlayHost, R.attr.glassCanvas);
+                int[] fadeColors = new int[] {
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(canvas, 232),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(canvas, 185),
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(canvas, 0)
+                };
+                android.graphics.drawable.GradientDrawable topFade = new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, fadeColors);
+                overlayHost.setBackground(topFade);
+                overlayHost.addView(headerGroup, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                View searchFieldBar = findViewById(R.id.home_search_bar);
+                if (searchFieldBar != null && headerGroup instanceof ViewGroup) {
+                    ((ViewGroup) searchFieldBar.getParent()).removeView(searchFieldBar);
+                    LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    searchLp.setMarginStart(gutter);
+                    searchLp.setMarginEnd(gutter);
+                    searchLp.topMargin = Math.round(6f * getResources().getDisplayMetrics().density);
+                    ((ViewGroup) headerGroup).addView(searchFieldBar, 1, searchLp);
+                }
+                overlayHost.setVisibility(View.VISIBLE);
+                View gridView = findViewById(R.id.all_games_grid);
+                int dockReserve = tabBarH + Math.round(28f * getResources().getDisplayMetrics().density);
+                int initialTopPad = Math.round(108f * getResources().getDisplayMetrics().density);
+                gridView.setPadding(gridView.getPaddingLeft(), initialTopPad, gridView.getPaddingRight(), dockReserve);
+                overlayHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    int headerH = b - t;
+                    if (headerH > 0 && gridView.getPaddingTop() != headerH) {
+                        gridView.setPadding(gridView.getPaddingLeft(), headerH, gridView.getPaddingRight(), dockReserve);
+                    }
+                });
+            }
             return;
         }
         HomeChrome.styleTabs(this, form);
         HomeChrome.keepRingUnclipped(bar, findViewById(R.id.shell_bar_items));
         ShellBar.linkTopRow(this, R.id.all_games_pc, R.id.all_games_sort, R.id.all_games_search);
+    }
+
+    private void setUpFilterDropdowns() {
+        if (dropdownScroll == null || platformTrigger == null || sortTrigger == null) return;
+        boolean useDropdowns = !isTelevision();
+        dropdownScroll.setVisibility(useDropdowns ? View.VISIBLE : View.GONE);
+        View chipScroll = findViewById(R.id.all_games_filters_scroll);
+        if (chipScroll != null && useDropdowns) chipScroll.setVisibility(View.GONE);
+        if (!useDropdowns) return;
+        GlassFilterPopover.styleTrigger(platformTrigger, false);
+        GlassFilterPopover.styleTrigger(sortTrigger, false);
+        platformTrigger.setOnClickListener(v -> openPlatformPopover());
+        sortTrigger.setOnClickListener(v -> openSortPopover());
+        if (genreTrigger != null) {
+            GlassFilterPopover.styleTrigger(genreTrigger, false);
+            genreTrigger.setOnClickListener(v -> openGenrePopover());
+        }
+        if (lengthTrigger != null) {
+            GlassFilterPopover.styleTrigger(lengthTrigger, false);
+            lengthTrigger.setOnClickListener(v -> openLengthPopover());
+        }
+    }
+
+    /** Updates IGDB Genre and Length dropdown trigger visibility and labels on Phone/Handheld. */
+    private void updateFactDropdowns() {
+        if (isTelevision() || factFilter == null) return;
+        if (genreTrigger != null) {
+            boolean showGenre = factFilter.hasGenres();
+            genreTrigger.setVisibility(showGenre ? View.VISIBLE : View.GONE);
+            if (showGenre) genreTrigger.setText(factFilter.genreTriggerLabel());
+        }
+        if (lengthTrigger != null) {
+            boolean showLength = factFilter.hasLengths();
+            lengthTrigger.setVisibility(showLength ? View.VISIBLE : View.GONE);
+            if (showLength) lengthTrigger.setText(factFilter.lengthTriggerLabel());
+        }
+    }
+
+    /** Opens the inverted-white Platform filter popover anchored to the platform trigger pill. */
+    void openPlatformPopover() {
+        if (activePopover != null) {
+            activePopover.dismiss();
+            activePopover = null;
+        }
+        if (model == null || model.filters.isEmpty()) return;
+        List<GlassFilterPopover.Option> options = new ArrayList<>(model.filters.size());
+        for (HomeModel.Filter f : model.filters) {
+            CharSequence label = HomeModel.FILTER_ALL.equals(f.key)
+                    ? getString(R.string.console_filter_all_platforms)
+                    : labelOf(this, f);
+            String store = f.key.startsWith(HomeModel.STORE_FILTER)
+                    ? f.key.substring(HomeModel.STORE_FILTER.length()) : null;
+            int icon = HomeModel.FILTER_ALL.equals(f.key) ? R.drawable.ic_glass_grid : Stores.glyph(store);
+            options.add(new GlassFilterPopover.Option(f.key, label, String.valueOf(f.count), icon, filter.equals(f.key)));
+        }
+        activePopover = GlassFilterPopover.show(this, platformTrigger, options,
+                chosen -> choose(chosen.key), () -> activePopover = null);
+    }
+
+    /** Opens the inverted-white IGDB Genre filter popover on Phone/Handheld. */
+    void openGenrePopover() {
+        if (activePopover != null) {
+            activePopover.dismiss();
+            activePopover = null;
+        }
+        if (factFilter == null || !factFilter.hasGenres() || genreTrigger == null) return;
+        activePopover = GlassFilterPopover.show(this, genreTrigger, factFilter.genreOptions(),
+                chosen -> factFilter.selectGenre(chosen.key), () -> activePopover = null);
+    }
+
+    /** Opens the inverted-white IGDB Length filter popover on Phone/Handheld. */
+    void openLengthPopover() {
+        if (activePopover != null) {
+            activePopover.dismiss();
+            activePopover = null;
+        }
+        if (factFilter == null || !factFilter.hasLengths() || lengthTrigger == null) return;
+        activePopover = GlassFilterPopover.show(this, lengthTrigger, factFilter.lengthOptions(),
+                chosen -> factFilter.selectLength(chosen.key), () -> activePopover = null);
+    }
+
+    /** Opens the inverted-white Sort popover anchored to the sort trigger pill. */
+    void openSortPopover() {
+        if (activePopover != null) {
+            activePopover.dismiss();
+            activePopover = null;
+        }
+        boolean forUnadded = HomeModel.FILTER_UNADDED.equals(filter);
+        HomeView current = forUnadded ? HomeModel.effectiveSortForFilter(filter, view, unaddedSortOverride) : view;
+        List<HomeView.Sort> sorts = new ArrayList<>();
+        sorts.add(HomeView.Sort.LAST_PLAYED);
+        sorts.add(HomeView.Sort.TITLE);
+        if (model.hasPlaytime()) sorts.add(HomeView.Sort.PLAYTIME);
+        sorts.add(HomeView.Sort.HOST_ORDER);
+
+        List<GlassFilterPopover.Option> options = new ArrayList<>();
+        for (HomeView.Sort s : sorts) {
+            boolean selected = current.sort == s;
+            String dir = selected ? (current.order == HomeView.Order.ASCENDING ? "↑" : "↓") : "";
+            options.add(new GlassFilterPopover.Option(s.name(), sortLabel(s), dir, 0, selected));
+        }
+        activePopover = GlassFilterPopover.show(this, sortTrigger, options, chosen -> {
+            HomeView.Sort picked = HomeView.Sort.valueOf(chosen.key);
+            HomeView next = picked == current.sort
+                    ? new HomeView(current.layout, current.group, current.size, picked,
+                            current.order == HomeView.Order.ASCENDING ? HomeView.Order.DESCENDING : HomeView.Order.ASCENDING)
+                    : current.with(picked);
+            if (forUnadded) {
+                unaddedSortOverride = next;
+            } else {
+                view = next;
+                view.save(PreferenceManager.getDefaultSharedPreferences(this));
+                model = unsortedModel.sorted(view);
+            }
+            updateDropdownLabels();
+            bindGrid(false);
+        }, () -> activePopover = null);
+    }
+
+    private CharSequence sortLabel(HomeView.Sort sort) {
+        switch (sort) {
+            case TITLE: return getString(R.string.home_view_sort_title);
+            case PLAYTIME: return getString(R.string.home_view_sort_playtime);
+            case HOST_ORDER: return getString(R.string.home_view_sort_host_order);
+            case LAST_PLAYED:
+            default: return getString(R.string.home_view_sort_last_played);
+        }
+    }
+
+    private void updateDropdownLabels() {
+        if (platformTrigger == null || sortTrigger == null) return;
+        HomeModel.Filter active = filterOf(model, filter);
+        if (active != null) {
+            CharSequence name = HomeModel.FILTER_ALL.equals(active.key)
+                    ? getString(R.string.console_filter_all_platforms) : labelOf(this, active);
+            platformTrigger.setText(name);
+        } else {
+            platformTrigger.setText(R.string.console_filter_all_platforms);
+        }
+        boolean forUnadded = HomeModel.FILTER_UNADDED.equals(filter);
+        HomeView current = forUnadded ? HomeModel.effectiveSortForFilter(filter, view, unaddedSortOverride) : view;
+        sortTrigger.setText(sortLabel(current.sort));
+        updateFactDropdowns();
     }
 
     private void showSortSheet() {
@@ -371,6 +608,10 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         if (sortSheet != null) {
             sortSheet.dismiss();
             sortSheet = null;
+        }
+        if (activePopover != null) {
+            activePopover.dismiss();
+            activePopover = null;
         }
         handler.removeCallbacksAndMessages(null);
         if (factFilter != null) factFilter.destroy();
@@ -553,6 +794,7 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
             chip.setSelected(filter.equals(chip.getTag()));
         }
         factFilter.bindFactChips();
+        updateDropdownLabels();
     }
 
     /** The name, then the count a shade lighter. */
@@ -717,5 +959,15 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
     /** For tests and the demo's captures: the chips' row. */
     ViewGroup filterRow() {
         return filterRow;
+    }
+
+    /** For tests: injects cached IGDB facts into the fact filter. */
+    void putFactsForTest(java.util.Map<String, org.json.JSONObject> facts) {
+        if (factFilter != null) factFilter.putFactsForTest(facts);
+    }
+
+    /** For tests: returns the active filter popover if open. */
+    GlassFilterPopover activePopoverForTest() {
+        return activePopover;
     }
 }

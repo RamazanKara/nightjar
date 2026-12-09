@@ -68,6 +68,7 @@ public class FrameLatencyCsvRowTest {
         frame.callbackReceivedNs = value(random);
         frame.releaseNs = value(random);
         frame.handoffNs = value(random);
+        frame.releaseTimestampNs = value(random);
         frame.hostProcessingNs = value(random);
         frame.hostRtpUs = random.nextBoolean() ? -1 : value(random);
         frame.hostTiming = record(random);
@@ -145,6 +146,8 @@ public class FrameLatencyCsvRowTest {
                 frame.ptsUs = frame.receiveNs = frame.outputNs = frame.releaseNs = frame.previousOutputNs = edge;
                 frame.hostProcessingNs = frame.schedHoldNs = frame.hostRtpUs = frame.schedVsyncNs = edge;
                 frame.enqueueNs = frame.inputNs = frame.renderNs = frame.callbackReceivedNs = other;
+                frame.releaseTimestampNs = edge;
+                frame.handoffNs = other;
                 frame.previousReleaseNs = frame.residencyExcessNs = other;
                 frame.queueDepth = frame.inFlight = (int) other;
                 frame.hostTiming = new HostTimingReport.Record(1, edge, other, edge, other, other, edge, other);
@@ -238,7 +241,9 @@ public class FrameLatencyCsvRowTest {
                 "," + (frame.queueDepth < 0 ? "" : Integer.toString(frame.queueDepth)) +
                 "," + (frame.residencyExcessNs < 0 ? "" : oldMilliseconds(frame.residencyExcessNs)) +
                 "," + (frame.inFlight < 0 ? "" : Integer.toString(frame.inFlight)) +
-                "," + (frame.dropReason == null ? "" : frame.dropReason);
+                "," + (frame.dropReason == null ? "" : frame.dropReason) +
+                "," + oldTimestamp(frame.releaseTimestampNs) +
+                "," + oldTimestamp(frame.handoffNs);
     }
 
     private static String oldHostTimingColumns(HostTimingReport.Record record) {

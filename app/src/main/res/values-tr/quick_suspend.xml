@@ -9,4 +9,6 @@
     <string name="quick_suspend_refused_busy">Oyun başlıyor veya kapanıyor. Birazdan tekrar deneyin.</string>
     <string name="quick_suspend_refused_nothing">Şu anda bilgisayarın duraklatabileceği bir oyun yok.</string>
     <string name="quick_suspend_refused_failed">Bilgisayar oyunu duraklatamadı veya sürdüremedi. Duraklattığını en kısa sürede sürdürür.</string>
+    <string name="title_auto_quick_suspend">Uykuda oyunu otomatik duraklat</string>
+    <string name="summary_auto_quick_suspend">Bu cihazı uyutmak için Güç tuşuna bastığınızda PC’deki oyunu otomatik olarak duraklatır ve kilidi açtığınızda yeniden bağlanıp devam ettirir. PC’de Quick Suspend gerekir (gece boyu uyku için duraklatılmış ekran zaman aşımını “Uygulama kapanana kadar” yapın); oyunların çalışmaya devam etmesi için kapalı bırakın.</string>
 </resources>

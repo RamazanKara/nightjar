@@ -553,7 +553,7 @@ public class AllGamesScreenTest {
         assertEquals(View.GONE, grid.findViewById(R.id.all_games_empty).getVisibility());
     }
 
-    /** A phone keeps its tabs across the top; the capsule and Search stand at the end of the title's line. */
+    /** A phone keeps its tabs in the floating bottom dock; the capsule and Search stand at the end of the title's line. */
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     public void onAPhoneTheCapsuleAndSearchStandOnTheTitlesLine() {
@@ -562,7 +562,9 @@ public class AllGamesScreenTest {
         View titleRow = grid.findViewById(R.id.all_games_title_row);
         assertTrue(isInside(titleRow, grid.findViewById(R.id.all_games_pc)));
         assertTrue(isInside(titleRow, grid.findViewById(R.id.all_games_search)));
-        assertTrue(isInside(grid.findViewById(R.id.all_games_top_row), grid.findViewById(R.id.shell_bar)));
+        assertEquals("phone hides top tab row so covers flow to top", View.GONE, grid.findViewById(R.id.all_games_top_row).getVisibility());
+        assertTrue("phone places tabs in floating bottom dock",
+                isInside(grid.findViewById(R.id.all_games_bottom_row), grid.findViewById(R.id.shell_bar)));
         assertEquals(View.VISIBLE, grid.findViewById(R.id.all_games_pc).getVisibility());
 
         grid.findViewById(R.id.all_games_search).performClick();

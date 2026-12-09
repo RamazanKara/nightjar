@@ -164,3 +164,72 @@ fn no_frame_rate_means_no_budget() {
     assert_eq!((report.samples, report.stalls), (0, 0));
     assert!(report.recent);
 }
+
+#[test]
+fn decoder_fallback_without_decode_ms_catches_tv_throughput_and_queue_buildup() {
+    let tv_sample = |now_ms: u64| Stats {
+        now_ms,
+        recent_video: true,
+        fps: 60,
+        loss_percent: Some(0.0),
+        jitter_ms: Some(1.0),
+        decode_ms: None,
+        received_fps: Some(60.0),
+        released_fps: Some(60.0),
+        queue_ms: Some(16.0),
+        ..Stats::default()
+    };
+
+    // 1. Sustained decoded FPS falling behind received FPS (>= 15 fps) votes Decoder.
+    let mut behind = StreamHealth::default();
+    for n in 1..=4 {
+        behind.add(&Stats {
+            released_fps: Some(45.0),
+            ..tv_sample(n * 1000)
+        });
+    }
+    assert_eq!(behind.report(4000).findings, [Finding::Decoder]);
+
+    // 2. Low static-desktop FPS (< 15 fps) does not trigger throughput fallback.
+    let mut static_desktop = StreamHealth::default();
+    for n in 1..=4 {
+        static_desktop.add(&Stats {
+            received_fps: Some(10.0),
+            released_fps: Some(7.0),
+            ..tv_sample(n * 1000)
+        });
+    }
+    assert!(static_desktop.report(4000).findings.is_empty());
+
+    // 3. Saturated decoder/TV queue (>= max(budget*4, 50 ms)) without network loss votes Decoder.
+    let mut backed_up = StreamHealth::default();
+    for n in 1..=4 {
+        backed_up.add(&Stats {
+            queue_ms: Some(80.0),
+            ..tv_sample(n * 1000)
+        });
+    }
+    assert_eq!(backed_up.report(4000).findings, [Finding::Decoder]);
+
+    // 4. Queue buildup alongside network loss votes Network, not Decoder.
+    let mut net_loss = StreamHealth::default();
+    for n in 1..=4 {
+        net_loss.add(&Stats {
+            loss_percent: Some(5.0),
+            queue_ms: Some(80.0),
+            ..tv_sample(n * 1000)
+        });
+    }
+    assert_eq!(net_loss.report(4000).findings, [Finding::Network]);
+
+    // 5. When measured decode_ms is present and healthy, queue_ms alone does not vote Decoder.
+    let mut healthy_decode = StreamHealth::default();
+    for n in 1..=4 {
+        healthy_decode.add(&Stats {
+            decode_ms: Some(2.0),
+            queue_ms: Some(80.0),
+            ..tv_sample(n * 1000)
+        });
+    }
+    assert!(healthy_decode.report(4000).findings.is_empty());
+}

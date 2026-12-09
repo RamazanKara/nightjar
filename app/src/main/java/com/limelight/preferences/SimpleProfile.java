@@ -82,7 +82,7 @@ public final class SimpleProfile {
      *  preference changes or Settings resumes, so one visit shares one decoder scan. */
     static SimpleProfileModel.Capabilities capabilities(Context context) {
         if (cachedCapabilities != null) return cachedCapabilities;
-        android.view.Display display = PreferenceConfiguration.defaultDisplay(context);
+        android.view.Display display = PreferenceConfiguration.activeDisplay(context);
         int refresh = display == null ? 60 : DisplayFrameRatePolicy.streamFrameRate(
                 DisplayFrameRatePolicy.maxRefreshRate(display));
         String nativeResolution = PreferenceConfiguration.nativeResolution(context);
@@ -92,8 +92,9 @@ public final class SimpleProfile {
             height = PreferenceConfiguration.getHeightFromResolutionString(nativeResolution);
         }
         boolean hdr = display != null && HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(display));
-        // VRR stays the player's opt-in. Smoothest turns it off in the settings; the opt-in key keeps
-        // the value Balanced and Lowest delay restore, including after the player changed it in Display.
+        // VRR stays the player's opt-in. Balanced, Smoothest, and Lowest delay turn it off in the
+        // settings; the opt-in key keeps the value Auto restores, including after the player changed
+        // VRR in Display.
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         boolean offered = DisplayFrameRatePolicy.vrrOffered(context);
         boolean currentVrr = prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, false);
@@ -113,7 +114,7 @@ public final class SimpleProfile {
 
     /** Whether this screen can show HDR10 at all; the simple HDR row shows only then. */
     static boolean hdrOffered(Context context) {
-        android.view.Display display = PreferenceConfiguration.defaultDisplay(context);
+        android.view.Display display = PreferenceConfiguration.activeDisplay(context);
         return display != null && HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(display));
     }
 
@@ -245,6 +246,7 @@ public final class SimpleProfile {
     private static boolean matchesSmoothness(SimpleProfileModel.Values wanted, SimpleProfileModel.Current cur) {
         if (cur.pacing == null || !wanted.pacing.equals(cur.pacing)) return false;
         if (wanted.vrr != cur.vrr) return false;
+        if (cur.fractionalVsync != null && wanted.fractionalVsync != cur.fractionalVsync) return false;
         return wanted.latencySwitches == cur.latencySwitches
                 && wanted.reduceRefresh == cur.reduceRefresh
                 && wanted.contentRate == cur.contentRate;
@@ -334,8 +336,8 @@ public final class SimpleProfile {
         if (writeSmoothness) {
             // Android's stored value for the Smoothest pacing is "smoothness" (FramePacingChoice).
             String pacing = "smoothest".equals(values.pacing) ? "smoothness" : values.pacing;
-            // Remember the player's VRR before Smoothest turns it off; Balanced and the next choice
-            // restore it, also after the player changed VRR in Display since the last choice.
+            // Remember the player's VRR before Balanced/Smoothest/Lowest delay turns it off; Auto
+            // restores it, also after the player changed VRR in Display since the last choice.
             boolean currentVrr = prefs.getBoolean(PreferenceConfiguration.VRR_PREF_STRING, false);
             boolean lastWritten = prefs.getBoolean(VRR_LAST, currentVrr);
             boolean optIn = prefs.contains(VRR_OPT_IN) ? prefs.getBoolean(VRR_OPT_IN, false) : lastWritten;
@@ -343,6 +345,7 @@ public final class SimpleProfile {
             boolean writeVrr = values.vrr && DisplayFrameRatePolicy.vrrOffered(context);
             editor.putString(PreferenceConfiguration.FRAME_PACING_PREF_STRING, pacing)
                     .putBoolean(PreferenceConfiguration.VRR_PREF_STRING, writeVrr)
+                    .putBoolean(PreferenceConfiguration.FRACTIONAL_VSYNC_PREF_STRING, values.fractionalVsync)
                     .putBoolean(VRR_OPT_IN, optIn)
                     .putBoolean(VRR_LAST, writeVrr)
                     .putBoolean("checkbox_reduce_refresh_rate", values.reduceRefresh)
@@ -409,7 +412,7 @@ public final class SimpleProfile {
     /** The stream's current advanced settings, as the mapping compares them. */
     static SimpleProfileModel.Current current(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        android.view.Display display = PreferenceConfiguration.defaultDisplay(context);
+        android.view.Display display = PreferenceConfiguration.activeDisplay(context);
         int panelRate = display == null ? 60 : DisplayFrameRatePolicy.streamFrameRate(
                 DisplayFrameRatePolicy.maxRefreshRate(display));
         String nativeResolution = PreferenceConfiguration.nativeResolution(context);
@@ -453,8 +456,10 @@ public final class SimpleProfile {
         boolean hdr = prefs.getBoolean(PreferenceConfiguration.ENABLE_HDR_PREF_STRING,
                 PreferenceConfiguration.DEFAULT_ENABLE_HDR)
                 && !PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr();
+        boolean fractionalVsync = prefs.getBoolean(PreferenceConfiguration.FRACTIONAL_VSYNC_PREF_STRING,
+                PreferenceConfiguration.DEFAULT_FRACTIONAL_VSYNC);
         return new SimpleProfileModel.Current(nativeSize, fps, pacing,
-                vrr, latencySwitches,
+                vrr, null, fractionalVsync, latencySwitches,
                 true, false, true,
                 prefs.getBoolean("checkbox_reduce_refresh_rate", false),
                 prefs.getBoolean(PreferenceConfiguration.CONTENT_RATE_FRAME_RATE_PREF_STRING, false),

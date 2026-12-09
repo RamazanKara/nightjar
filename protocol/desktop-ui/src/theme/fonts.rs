@@ -5,7 +5,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use egui::{FontData, FontDefinitions, FontFamily, FontId};
 
 use crate::strings::Lang;
-use super::{high_contrast, set_look, FIGTREE, FIGTREE_SEMIBOLD};
+use super::{high_contrast, set_look, FIGTREE, FIGTREE_BOLD, FIGTREE_SEMIBOLD};
+
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("bold".into()))
+}
 
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
@@ -277,6 +281,7 @@ pub fn definitions_with_extras(system: SystemFonts, extras: &[SystemFonts]) -> F
     let mut fonts = FontDefinitions::default();
     fonts.font_data.insert("figtree".into(), Arc::new(FontData::from_static(FIGTREE)));
     fonts.font_data.insert("figtree-semibold".into(), Arc::new(FontData::from_static(FIGTREE_SEMIBOLD)));
+    fonts.font_data.insert("figtree-bold".into(), Arc::new(FontData::from_static(FIGTREE_BOLD)));
     let egui_fonts = fonts
         .families
         .get(&FontFamily::Proportional)
@@ -342,8 +347,10 @@ pub fn definitions_with_extras(system: SystemFonts, extras: &[SystemFonts]) -> F
         list
     };
     let proportional = family("figtree", regular.as_ref(), &extra_regular);
-    let bold = family("figtree-semibold", semibold.as_ref(), &extra_semibold);
+    let semi = family("figtree-semibold", semibold.as_ref(), &extra_semibold);
+    let bold_family = family("figtree-bold", semibold.as_ref(), &extra_semibold);
     fonts.families.insert(FontFamily::Proportional, proportional);
-    fonts.families.insert(FontFamily::Name("semibold".into()), bold);
+    fonts.families.insert(FontFamily::Name("semibold".into()), semi);
+    fonts.families.insert(FontFamily::Name("bold".into()), bold_family);
     fonts
 }

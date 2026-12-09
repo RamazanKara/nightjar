@@ -26,7 +26,7 @@ pub enum Outcome {
     Failed,
 }
 
-/// Genres, themes and time to beat from IGDB.
+/// Genres, themes, ratings, synopsis, release info and time to beat from IGDB.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facts {
     /// IGDB's name for the game.
@@ -36,6 +36,27 @@ pub struct Facts {
     pub genres: Vec<String>,
     #[serde(default)]
     pub themes: Vec<String>,
+    /// Short game description from IGDB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// IGDB member/user score (0..=100, rounded).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
+    /// Number of IGDB member ratings backing [`Self::rating`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating_count: Option<u32>,
+    /// IGDB aggregated critic score (0..=100, rounded).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aggregated_rating: Option<u8>,
+    /// Number of critic reviews backing [`Self::aggregated_rating`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aggregated_rating_count: Option<u32>,
+    /// First release year derived from IGDB `first_release_date` (UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_year: Option<u16>,
+    /// Primary publisher name from IGDB `involved_companies`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
     /// Average seconds to the credits without extras.
     #[serde(default)]
     pub hastily: Option<u64>,
@@ -50,7 +71,16 @@ pub struct Facts {
 impl Facts {
     /// Whether there is anything to show.
     pub fn is_empty(&self) -> bool {
-        self.genres.is_empty() && self.themes.is_empty() && self.hastily.is_none() && self.normally.is_none() && self.completely.is_none()
+        self.genres.is_empty()
+            && self.themes.is_empty()
+            && self.summary.as_deref().is_none_or(|s| s.trim().is_empty())
+            && self.rating.is_none()
+            && self.aggregated_rating.is_none()
+            && self.release_year.is_none()
+            && self.publisher.as_deref().is_none_or(|s| s.trim().is_empty())
+            && self.hastily.is_none()
+            && self.normally.is_none()
+            && self.completely.is_none()
     }
 }
 

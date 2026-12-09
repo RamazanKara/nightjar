@@ -95,6 +95,25 @@ pub enum Event {
         image: egui::ColorImage,
         sized: Option<f32>,
     },
+    /// Wide hero key art fetched from SteamGridDB cache or the host's hero asset endpoint.
+    HeroArt {
+        id: u64,
+        app: i32,
+        version: String,
+        image: Option<egui::ColorImage>,
+    },
+    /// Wide hero key art was not on disk while the PC was away; clear loading without a retry penalty.
+    HeroArtAway {
+        id: u64,
+        app: i32,
+        version: String,
+    },
+    /// Hero key art fetch failed with a transient error; retried after [`ART_RETRY_INTERVAL`].
+    HeroArtFailed {
+        id: u64,
+        app: i32,
+        version: String,
+    },
     Native {
         id: u64,
         epoch: u64,
@@ -614,6 +633,7 @@ impl Hosts {
     pub fn renderer_changed(&mut self) {
         for host in &mut self.list {
             Arc::make_mut(&mut host.art).retain(|_, art| !matches!(art, Art::Ready(_)));
+            Arc::make_mut(&mut host.hero_art).retain(|_, art| !matches!(art, Art::Ready(_)));
             Arc::make_mut(&mut host.ambient).clear();
             Arc::make_mut(&mut host.art_sized).clear();
         }

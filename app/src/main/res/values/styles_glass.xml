@@ -4,15 +4,38 @@
         <item name="android:textSize">@dimen/nj_type_section_size</item>
         <item name="android:lineHeight" tools:targetApi="p">@dimen/nj_type_section_line</item>
         <item name="lineHeight">@dimen/nj_type_section_line</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+    <style name="TextAppearance.Nightjar.Glass.LargeTitle" parent="TextAppearance.Nightjar.ScreenTitle">
+        <item name="android:textSize">@dimen/nj_type_large_title_size</item>
+        <item name="android:lineHeight" tools:targetApi="p">@dimen/nj_type_large_title_line</item>
+        <item name="lineHeight">@dimen/nj_type_large_title_line</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
+        <item name="android:letterSpacing">-0.02</item>
     </style>
     <style name="TextAppearance.Nightjar.Glass.PageTitle" parent="">
         <item name="android:textSize">@dimen/pcs_hero_title</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
+        <item name="android:letterSpacing">-0.02</item>
     </style>
     <style name="TextAppearance.Nightjar.Glass.PageStatus" parent="">
         <item name="android:textSize">14sp</item>
     </style>
     <style name="TextAppearance.Nightjar.Glass.PcsTitle" parent="">
         <item name="android:textSize">36sp</item>
+        <item name="android:lineHeight" tools:targetApi="p">42sp</item>
+        <item name="lineHeight">42sp</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
+        <item name="android:letterSpacing">-0.02</item>
     </style>
     <style name="TextAppearance.Nightjar.Glass.Size15" parent="">
         <item name="android:textSize">15sp</item>
@@ -23,6 +46,12 @@
     <!-- The section's name over a two-pane page. -->
     <style name="TextAppearance.Nightjar.Glass.PaneTitle" parent="">
         <item name="android:textSize">@dimen/nj_type_title_size</item>
+        <item name="android:lineHeight" tools:targetApi="p">@dimen/nj_type_title_line</item>
+        <item name="lineHeight">@dimen/nj_type_title_line</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
+        <item name="android:letterSpacing">-0.015</item>
     </style>
     <!-- A row of a TV's rail. -->
     <style name="TextAppearance.Nightjar.Glass.TvRailRow" parent="TextAppearance.Nightjar.Title">
@@ -51,18 +80,25 @@
         <item name="android:textSize">18sp</item>
         <item name="android:lineHeight" tools:targetApi="p">24sp</item>
         <item name="lineHeight">24sp</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
     </style>
     <style name="TextAppearance.Nightjar.Glass.Hero" parent="TextAppearance.Nightjar.Label">
         <item name="android:textSize">39sp</item>
         <item name="android:lineHeight" tools:targetApi="p">46sp</item>
         <item name="lineHeight">46sp</item>
-        <item name="android:letterSpacing">-0.02</item>
+        <item name="android:fontFamily">?attr/nightjarFaceBold</item>
+        <item name="fontFamily">?attr/nightjarFaceBold</item>
+        <item name="android:fontWeight" tools:targetApi="p">700</item>
+        <item name="android:letterSpacing">-0.025</item>
     </style>
     <!-- A game's name on the sheet of a phone held upright: the hero's face at the title's size. -->
     <style name="TextAppearance.Nightjar.Glass.SheetTitle" parent="TextAppearance.Nightjar.Glass.Hero">
         <item name="android:textSize">@dimen/nj_type_title_size</item>
         <item name="android:lineHeight" tools:targetApi="p">@dimen/nj_type_title_line</item>
         <item name="lineHeight">@dimen/nj_type_title_line</item>
+        <item name="android:letterSpacing">-0.015</item>
     </style>
     <style name="Widget.Nightjar.Glass.Play" parent="Widget.Material3.Button">
         <item name="android:minHeight">@dimen/nj_size_play_height</item>

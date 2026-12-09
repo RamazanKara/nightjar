@@ -48,7 +48,9 @@ final class GlassControlDrawable extends Drawable {
     private final int checkedFill;
     private final int lift;
     private final int rimTop, rimMid, rimBottom, checkedRimTop;
+    private final boolean highContrast;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
@@ -76,7 +78,7 @@ final class GlassControlDrawable extends Drawable {
         this.kind = kind;
         this.radius = radius;
         android.content.res.Resources res = context.getResources();
-        boolean highContrast = AppTheme.isHighContrast(context);
+        this.highContrast = AppTheme.isHighContrast(context);
         // Over a stream the app's overlays are not applied: high contrast's glass colours come from its overlay here.
         Context glass = StreamGlass.themed(context);
         ringWidth = res.getDimension(highContrast ? R.dimen.nj_hc_focus_ring_width : R.dimen.dialog_button_ring);
@@ -142,6 +144,12 @@ final class GlassControlDrawable extends Drawable {
         }
         rim.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[] {top, rimMid, rimBottom},
                 new float[] {0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        if (!highContrast && (kind == Kind.CONTROL || kind == Kind.GROUP)) {
+            sheen.setShader(new LinearGradient(0, b.top, 0, b.top + Math.max(1f, b.height() * 0.34f),
+                    new int[] {0x1EFFFFFF, 0x00FFFFFF}, new float[] {0f, 1f}, Shader.TileMode.CLAMP));
+        } else {
+            sheen.setShader(null);
+        }
     }
 
     @Override
@@ -212,6 +220,9 @@ final class GlassControlDrawable extends Drawable {
             rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
             float r = corner(b.width(), b.height(), inset);
             canvas.drawRoundRect(rect, r, r, fill);
+            if (!focused && sheen.getShader() != null) {
+                canvas.drawRoundRect(rect, r, r, sheen);
+            }
         }
         if (focused) {
             float half = ringWidth / 2f;

@@ -96,6 +96,11 @@ line('no retired lens tokens', [Object.keys(t).some((k) => k.includes('.lens.') 
 line('focus ring on gap, night', [contrast(hex(t['focus.ringColor']), over(hex(t['focus.gapColor']), BLACK))], 3);
 line('focus ring on gap, day', [contrast(hex(t['day.focus.ringColor']), hex(t['day.focus.gapColor']))], 3);
 
+// Inverted crisp popovers (filter & sort menus): ink >= 4.5:1, HC >= 7:1.
+line('popover night ink', [contrast(hex(t['popover.ink']), hex(t['popover.fill'])), contrast(hex(t['popover.inkSecondary']), hex(t['popover.fill'])), contrast(hex(t['popover.selectedInk']), hex(t['popover.selectedFill']))]);
+line('popover day ink', [contrast(hex(t['day.popover.ink']), hex(t['day.popover.fill'])), contrast(hex(t['day.popover.inkSecondary']), hex(t['day.popover.fill'])), contrast(hex(t['day.popover.selectedInk']), hex(t['day.popover.selectedFill']))]);
+line('popover hc ink', [contrast(hex(t['hc.popover.ink']), hex(t['hc.popover.fill'])), contrast(hex(t['hc.popover.selectedInk']), hex(t['hc.popover.selectedFill']))], 7);
+
 // No-art tiles: white title on both stops, with the disc over the lighter one.
 const disc = [255, 255, 255, Math.round(t['tile.discAlpha'] * 255)];
 for (const key of Object.keys(t).filter((k) => /^tile\.pair\d+\.top$/.test(k))) {

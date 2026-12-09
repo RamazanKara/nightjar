@@ -19,12 +19,14 @@ final class GameOnscreenControls {
         this.game = game;
     }
 
-    // The on-screen controls' switch, Hide while a controller is connected, and whether one is here. They also step
-    // aside while the game buttons are moved: they lie above those buttons and would take the drags.
+    // The on-screen controls' switch, Hide while a controller is connected, Desktop auto-hide (#294), and whether
+    // one is here. They also step aside while the game buttons are moved: they lie above those buttons and would
+    // take the drags.
     boolean onscreenControlsShown() {
         return game.prefConfig != null && PadVisibility.shouldShow(
                 game.prefConfig.onscreenController, game.prefConfig.oscAutoHideOnController, game.physicalControllerConnected,
-                game.prefConfig.sendControllers, touchControlsWithPad() || controllerBringsLayout()) && !movingGameButtons();
+                game.prefConfig.sendControllers, touchControlsWithPad() || controllerBringsLayout(),
+                ModernController.isAutoHideDesktop(game), PadVisibility.isDesktopSession(game.app)) && !movingGameButtons();
     }
 
     /** A connected controller has an on-screen layout of its own (#154 / nightjar#282): the player keeps touch beside that pad. */

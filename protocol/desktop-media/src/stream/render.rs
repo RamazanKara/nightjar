@@ -74,6 +74,7 @@ impl Streaming {
         }
         if let Some(probe) = probe { Self::distrust_scan_line(&mut self.vrr, probe); }
         let interval = self.vrr.step(&mut self.pacer.mode, probe.map(race_probe::RaceProbe::verdict), now);
+        self.pacer.set_held_refreshes(self.vrr.held(self.pacer.mode));
         // MAILBOX for VRR on Wayland only while the display refreshes on present; a fixed refresh
         // one tears like any stream without V-Sync (`prefers_immediate`). SDL picks the mode
         // again when it is given a sync interval, the current one if it did not change.

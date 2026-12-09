@@ -625,3 +625,40 @@ fn short_lived_twitch_tokens_do_not_spin_forever() {
         assert_eq!(done.record.info, Outcome::Failed);
     }
 }
+
+#[test]
+fn igdb_games_parses_ratings_synopsis_release_year_and_publisher() {
+    let body = r#"[{
+        "id": 42,
+        "name": "Hades",
+        "genres": [{"name": "Action"}, {"name": "Roguelike"}],
+        "themes": [{"name": "Mythology"}],
+        "summary": "Defy the god of the dead as you hack and slash out of the Underworld.",
+        "rating": 91.6,
+        "rating_count": 2140,
+        "aggregated_rating": 93.2,
+        "aggregated_rating_count": 58,
+        "first_release_date": 1600300800,
+        "involved_companies": [
+            {"company": {"name": "Supergiant Games"}, "publisher": true}
+        ]
+    }]"#;
+    let parsed = super::services::igdb_games(body).expect("valid igdb games");
+    assert_eq!(parsed.len(), 1);
+    let (id, facts) = &parsed[0];
+    assert_eq!(*id, 42);
+    assert_eq!(facts.summary.as_deref(), Some("Defy the god of the dead as you hack and slash out of the Underworld."));
+    assert_eq!(facts.rating, Some(92));
+    assert_eq!(facts.rating_count, Some(2140));
+    assert_eq!(facts.aggregated_rating, Some(93));
+    assert_eq!(facts.aggregated_rating_count, Some(58));
+    assert_eq!(facts.release_year, Some(2020));
+    assert_eq!(facts.publisher.as_deref(), Some("Supergiant Games"));
+    assert!(!facts.is_empty());
+
+    // Old cached records without the new fields still deserialize cleanly.
+    let legacy: Facts = serde_json::from_str(r#"{"name":"Hades","genres":["Action"]}"#).unwrap();
+    assert_eq!(legacy.rating, None);
+    assert_eq!(legacy.summary, None);
+    assert_eq!(legacy.publisher, None);
+}

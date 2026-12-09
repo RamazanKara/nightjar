@@ -469,4 +469,26 @@ public class AudioBufferPolicyTest {
         assertFalse(AudioBufferPolicy.dropLateForTrack(39, 4800, 0, 48000));
         assertTrue(AudioBufferPolicy.dropLateForTrack(40, 4800, 0, 48000));
     }
+
+    @Test public void amlogicDetectionCoversHardwareBoardAndSocManufacturer() {
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("amlogic", null, null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("Amlogic", null, null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("meson", null, null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("meson-g12a", null, null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("sabrina", "meson-g12a", null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("sabrina", "MesonSC2", null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("sabrina", "amlogic", null));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("sabrina", "yell", "Amlogic"));
+        assertTrue(AudioBufferPolicy.isAmlogicHardware("sabrina", "yell", "Amlogic Inc."));
+
+        assertFalse(AudioBufferPolicy.isAmlogicHardware(null, null, null));
+        assertFalse(AudioBufferPolicy.isAmlogicHardware("qcom", "kalama", "Qualcomm"));
+        assertFalse(AudioBufferPolicy.isAmlogicHardware("mt6893", "mediatek", "MediaTek"));
+        assertFalse(AudioBufferPolicy.isAmlogicHardware("exynos2400", "s5e9945", "Samsung"));
+
+        assertFalse(AudioBufferPolicy.useAAudio(34, 2, false, 48000, 48000, "meson-g12a", "sabrina", null));
+        assertFalse(AudioBufferPolicy.useAAudio(34, 2, false, 48000, 48000, "sabrina", "mesong12b", null));
+        assertFalse(AudioBufferPolicy.useAAudio(34, 2, false, 48000, 48000, "sabrina", "yell", "Amlogic"));
+        assertTrue(AudioBufferPolicy.useAAudio(34, 2, false, 48000, 48000, "qcom", "kalama", "Qualcomm"));
+    }
 }

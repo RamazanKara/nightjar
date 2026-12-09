@@ -528,49 +528,71 @@ public final class AudioHapticsEngine {
             return controllerHandler != null && controllerHandler.isDeviceHostRumbleActive();
         }
 
+        private volatile int lastSustainedAmplitude = -1;
+        private volatile long lastVibrateMs = 0L;
+        private Object cachedVibrationAttrs;
+        private AudioAttributes cachedAudioAttrs;
+
         @Override
         public void vibrateDevice(int amplitude, boolean transientPulse, int transientDurationMs) {
             if (vibrator == null || amplitude <= 0) {
                 return;
             }
+            int clamped = Math.min(255, amplitude);
+            long nowMs = android.os.SystemClock.uptimeMillis();
+            if (!transientPulse
+                    && lastSustainedAmplitude > 0
+                    && Math.abs(clamped - lastSustainedAmplitude) <= 4
+                    && nowMs - lastVibrateMs < SUSTAINED_PULSE_MS / 2) {
+                return;
+            }
+            lastSustainedAmplitude = transientPulse ? -1 : clamped;
+            lastVibrateMs = nowMs;
             long durationMs = transientPulse ? Math.max(20L, transientDurationMs) : SUSTAINED_PULSE_MS;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (vibrator.hasAmplitudeControl()) {
-                    VibrationEffect effect = VibrationEffect.createOneShot(durationMs, Math.min(255, amplitude));
+                    VibrationEffect effect = VibrationEffect.createOneShot(durationMs, clamped);
                     vibrateEffect(effect);
                     return;
                 }
                 // Amplitude control absent: emulate intensity via short PWM duty cycle.
-                long onMs = Math.max(8L, Math.round(durationMs * (amplitude / 255.0)));
+                long onMs = Math.max(8L, Math.round(durationMs * (clamped / 255.0)));
                 long offMs = Math.max(4L, durationMs - onMs);
                 vibrateEffect(VibrationEffect.createWaveform(new long[]{0L, onMs, offMs}, -1));
                 return;
             }
             // Pre-Oreo fallback
-            AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .build();
-            vibrator.vibrate(durationMs, attrs);
+            if (cachedAudioAttrs == null) {
+                cachedAudioAttrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .build();
+            }
+            vibrator.vibrate(durationMs, cachedAudioAttrs);
         }
 
         @android.annotation.TargetApi(Build.VERSION_CODES.O)
         @SuppressWarnings("deprecation")
         private void vibrateEffect(VibrationEffect effect) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                VibrationAttributes attrs = new VibrationAttributes.Builder()
-                        .setUsage(VibrationAttributes.USAGE_MEDIA)
-                        .build();
-                vibrator.vibrate(effect, attrs);
+                if (cachedVibrationAttrs == null) {
+                    cachedVibrationAttrs = new VibrationAttributes.Builder()
+                            .setUsage(VibrationAttributes.USAGE_MEDIA)
+                            .build();
+                }
+                vibrator.vibrate(effect, (VibrationAttributes) cachedVibrationAttrs);
             } else {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .build();
-                vibrator.vibrate(effect, attrs);
+                if (cachedAudioAttrs == null) {
+                    cachedAudioAttrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .build();
+                }
+                vibrator.vibrate(effect, cachedAudioAttrs);
             }
         }
 
         @Override
         public void cancelDevice() {
+            lastSustainedAmplitude = -1;
             if (vibrator != null) {
                 vibrator.cancel();
             }

@@ -67,19 +67,19 @@ mod values {
     pub const TYPE_HERO_SIZE: f32 = 56.0;
     pub const TYPE_HERO_LINE: f32 = 60.0;
     pub const TYPE_HERO_TRACK: f32 = -1.2;
-    pub const TYPE_HERO_WEIGHT: u32 = 600;
+    pub const TYPE_HERO_WEIGHT: u32 = 700;
     pub const TYPE_LARGE_TITLE_SIZE: f32 = 36.0;
     pub const TYPE_LARGE_TITLE_LINE: f32 = 42.0;
     pub const TYPE_LARGE_TITLE_TRACK: f32 = -0.6;
-    pub const TYPE_LARGE_TITLE_WEIGHT: u32 = 600;
+    pub const TYPE_LARGE_TITLE_WEIGHT: u32 = 700;
     pub const TYPE_TITLE_SIZE: f32 = 26.0;
     pub const TYPE_TITLE_LINE: f32 = 32.0;
     pub const TYPE_TITLE_TRACK: f32 = -0.3;
-    pub const TYPE_TITLE_WEIGHT: u32 = 600;
+    pub const TYPE_TITLE_WEIGHT: u32 = 700;
     pub const TYPE_SECTION_SIZE: f32 = 20.0;
     pub const TYPE_SECTION_LINE: f32 = 26.0;
     pub const TYPE_SECTION_TRACK: f32 = -0.1;
-    pub const TYPE_SECTION_WEIGHT: u32 = 600;
+    pub const TYPE_SECTION_WEIGHT: u32 = 700;
     pub const TYPE_HEADLINE_SIZE: f32 = 17.0;
     pub const TYPE_HEADLINE_LINE: f32 = 22.0;
     pub const TYPE_HEADLINE_TRACK: f32 = 0.0;
@@ -177,9 +177,9 @@ mod values {
     pub const PLAY_RIM_BOTTOM: Color32 = Color32::from_rgba_premultiplied(61, 7, 21, 128);
     pub const PLAY_GLOW: Color32 = Color32::from_rgba_premultiplied(72, 10, 25, 89);
     pub const PLAY_GLOW_BLUR: f32 = 24.0;
-    pub const COVER_RIM_TOP: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
-    pub const COVER_RIM_BOTTOM: Color32 = Color32::from_rgba_premultiplied(18, 18, 18, 18);
-    pub const COVER_SHEEN_TOP: Color32 = Color32::from_rgba_premultiplied(10, 10, 10, 10);
+    pub const COVER_RIM_TOP: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
+    pub const COVER_RIM_BOTTOM: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 24);
+    pub const COVER_SHEEN_TOP: Color32 = Color32::from_rgba_premultiplied(14, 14, 14, 14);
     pub const COVER_SHADOW: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 166);
     pub const COVER_SHADOW_Y: f32 = 12.0;
     pub const COVER_SHADOW_BLUR: f32 = 28.0;
@@ -277,6 +277,24 @@ mod values {
     pub const PAD_SKIN_PRESSED_FILL: Color32 = Color32::from_rgba_premultiplied(113, 16, 40, 140);
     pub const PAD_SKIN_PRESSED_RIM: Color32 = Color32::from_rgba_premultiplied(255, 117, 150, 255);
     pub const PAD_SKIN_SHADOW: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 115);
+    pub const POPOVER_FILL: Color32 = Color32::from_rgba_premultiplied(255, 255, 255, 255);
+    pub const POPOVER_INK: Color32 = Color32::from_rgba_premultiplied(11, 13, 18, 255);
+    pub const POPOVER_INK_SECONDARY: Color32 = Color32::from_rgba_premultiplied(75, 82, 99, 255);
+    pub const POPOVER_SELECTED_FILL: Color32 = Color32::from_rgba_premultiplied(232, 236, 244, 255);
+    pub const POPOVER_SELECTED_INK: Color32 = Color32::from_rgba_premultiplied(11, 13, 18, 255);
+    pub const POPOVER_SEPARATOR: Color32 = Color32::from_rgba_premultiplied(2, 2, 4, 26);
+    pub const POPOVER_SHADOW: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 140);
+    pub const DETAIL_CARD_FILL: Color32 = Color32::from_rgba_premultiplied(19, 22, 31, 230);
+    pub const DETAIL_CARD_RIM: Color32 = Color32::from_rgba_premultiplied(36, 36, 36, 36);
+    pub const RATING_RING_TRACK: Color32 = Color32::from_rgba_premultiplied(36, 36, 36, 36);
+    pub const RATING_GOOD: Color32 = Color32::from_rgba_premultiplied(95, 211, 141, 255);
+    pub const RATING_MID: Color32 = Color32::from_rgba_premultiplied(245, 208, 107, 255);
+    pub const RATING_LOW: Color32 = Color32::from_rgba_premultiplied(255, 117, 150, 255);
+    pub const SEARCH_SKY_TOP: Color32 = Color32::from_rgba_premultiplied(16, 23, 46, 255);
+    pub const SEARCH_SKY_BOTTOM: Color32 = Color32::from_rgba_premultiplied(7, 9, 18, 255);
+    pub const BADGE_FILL: Color32 = Color32::from_rgba_premultiplied(8, 9, 11, 217);
+    pub const BADGE_RIM: Color32 = Color32::from_rgba_premultiplied(46, 46, 46, 46);
+    pub const BADGE_INK: Color32 = Color32::from_rgba_premultiplied(245, 247, 250, 255);
 }
 
 #[rustfmt::skip]

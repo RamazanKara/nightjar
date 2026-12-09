@@ -453,6 +453,12 @@ public class NvHTTP implements AutoCloseable {
         return new ByteArrayInputStream(bytes);
     }
 
+    public InputStream getHeroArt(NvApp app) throws IOException {
+        byte[] bytes = NightjarHttpJni.getHeroArt(handle, app.getAppId());
+        if (bytes == null) throw new FileNotFoundException("Hero art not found");
+        return new ByteArrayInputStream(bytes);
+    }
+
     public static HostDisplayChoice launchDisplayChoice(ConnectionContext context, NvApp.Role role) {
         return NvHttpLaunch.launchDisplayChoice(context, role);
     }

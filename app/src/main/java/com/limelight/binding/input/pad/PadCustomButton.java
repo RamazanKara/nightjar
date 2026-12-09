@@ -26,7 +26,26 @@ public final class PadCustomButton {
 
     public enum Shape { ROUND, PILL, RECT }
 
-    public enum BindingKind { KEY, KEY_CHORD, MOUSE_BUTTON, MOUSE_SCROLL, GAMEPAD_BUTTON }
+    public enum BindingKind { KEY, KEY_CHORD, MOUSE_BUTTON, MOUSE_SCROLL, GAMEPAD_BUTTON, SWITCH_LAYOUT }
+
+    /** Crisp geometric vector glyphs selectable per custom button (#294). */
+    public enum Icon {
+        NONE, FIRE, SCOPE, CROUCH, JUMP, RELOAD, SPRINT, MELEE, INTERACT,
+        VEHICLE, SCORE, MENU, MAP, GRENADE, HEAL, PEEK_L, PEEK_R, SWAP_LAYOUT;
+
+        public String token() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        public static Icon fromToken(String raw) {
+            if (raw == null || raw.isEmpty()) return NONE;
+            String norm = raw.trim().toLowerCase(Locale.ROOT);
+            for (Icon icon : values()) {
+                if (icon.token().equals(norm)) return icon;
+            }
+            return NONE;
+        }
+    }
 
     /** Duplicable controller button or trigger that can be bound to any custom studio button (#240). */
     public enum GamepadInput {
@@ -90,6 +109,8 @@ public final class PadCustomButton {
     public int mouseButton = MouseButtonPacket.BUTTON_LEFT;
     public int scrollDirection = 1;
     public GamepadInput gamepadInput = GamepadInput.LB;
+    public String switchPresetId = "";
+    public boolean switchToggleBack = true;
     public float cx = 0.50f;
     public float cy = 0.50f;
     public float widthScale = 1.0f;
@@ -97,6 +118,13 @@ public final class PadCustomButton {
     public int opacity = DEFAULT_OPACITY;
     public boolean toggle;
     public boolean dragAim;
+    /** Optional geometric vector icon drawn on the button (#294). */
+    public Icon icon = Icon.NONE;
+    /** Per-button haptic feedback style (#294). */
+    public PadHapticStyle haptic = PadHapticStyle.INHERIT;
+    /** Optional secondary action fired simultaneously (or deferred on UP when {@code SWITCH_LAYOUT}) (#294). */
+    public PadButtonAction secondary;
+    private String cachedDefaultLabel;
 
     public PadCustomButton() {
         this("kbm1");
@@ -146,16 +174,31 @@ public final class PadCustomButton {
         return button;
     }
 
+    public static PadCustomButton switchLayout(String id, String presetId, boolean toggleBack,
+                                               String label, float cx, float cy) {
+        PadCustomButton button = new PadCustomButton(id);
+        button.setSwitchLayout(presetId, toggleBack);
+        button.setLabel(label);
+        button.setCenter(cx, cy);
+        button.icon = Icon.SWAP_LAYOUT;
+        return button;
+    }
+
     public void setKey(int vk) {
         bindingKind = BindingKind.KEY;
         keys = new int[] {clampVk(vk)};
+        cachedDefaultLabel = null;
     }
 
     public void setChord(int[] vks) {
         bindingKind = BindingKind.KEY_CHORD;
+        keys = normalizeChord(vks);
+        cachedDefaultLabel = null;
+    }
+
+    static int[] normalizeChord(int[] vks) {
         if (vks == null || vks.length == 0) {
-            keys = new int[] {0x43};
-            return;
+            return new int[] {0x43};
         }
         int[] unique = new int[Math.min(MAX_CHORD_KEYS, vks.length)];
         int count = 0;
@@ -174,30 +217,75 @@ public final class PadCustomButton {
             }
         }
         if (count == 0) {
-            keys = new int[] {0x43};
-        } else {
-            // Put modifier VKs first so press presses modifiers first and release releases them last.
-            int[] ordered = new int[count];
-            int at = 0;
-            for (int i = 0; i < count; i++) if (PadHeldInputs.isModifierVk(unique[i])) ordered[at++] = unique[i];
-            for (int i = 0; i < count; i++) if (!PadHeldInputs.isModifierVk(unique[i])) ordered[at++] = unique[i];
-            keys = ordered;
+            return new int[] {0x43};
         }
+        // Put modifier VKs first so press presses modifiers first and release releases them last.
+        int[] ordered = new int[count];
+        int at = 0;
+        for (int i = 0; i < count; i++) if (PadHeldInputs.isModifierVk(unique[i])) ordered[at++] = unique[i];
+        for (int i = 0; i < count; i++) if (!PadHeldInputs.isModifierVk(unique[i])) ordered[at++] = unique[i];
+        return ordered;
     }
 
     public void setMouseButton(int button) {
         bindingKind = BindingKind.MOUSE_BUTTON;
         mouseButton = clampMouseButton(button);
+        cachedDefaultLabel = null;
     }
 
     public void setScrollDirection(int direction) {
         bindingKind = BindingKind.MOUSE_SCROLL;
         scrollDirection = direction < 0 ? -1 : 1;
+        cachedDefaultLabel = null;
     }
 
     public void setGamepadInput(GamepadInput input) {
         bindingKind = BindingKind.GAMEPAD_BUTTON;
         gamepadInput = input == null ? GamepadInput.LB : input;
+        cachedDefaultLabel = null;
+    }
+
+    public void setSwitchLayout(String presetId, boolean toggleBack) {
+        bindingKind = BindingKind.SWITCH_LAYOUT;
+        switchPresetId = PadNamedPresets.sanitizeId(presetId);
+        switchToggleBack = toggleBack;
+        cachedDefaultLabel = null;
+    }
+
+    public void setIcon(Icon icon) {
+        this.icon = icon == null ? Icon.NONE : icon;
+    }
+
+    public void setHaptic(PadHapticStyle style) {
+        this.haptic = style == null ? PadHapticStyle.INHERIT : style;
+    }
+
+    public void setSecondary(PadButtonAction action) {
+        this.secondary = action == null ? null : action.copy();
+    }
+
+    /** True if either the primary or optional secondary action switches touch presets. */
+    public boolean hasSwitchLayout() {
+        return bindingKind == BindingKind.SWITCH_LAYOUT
+                || (secondary != null && secondary.bindingKind == BindingKind.SWITCH_LAYOUT);
+    }
+
+    /** Target preset id if this button performs a layout switch, else empty string. */
+    public String switchTargetPresetId() {
+        if (bindingKind == BindingKind.SWITCH_LAYOUT) return switchPresetId == null ? "" : switchPresetId;
+        if (secondary != null && secondary.bindingKind == BindingKind.SWITCH_LAYOUT) {
+            return secondary.targetPresetId == null ? "" : secondary.targetPresetId;
+        }
+        return "";
+    }
+
+    /** Toggle-back flag for this button's layout switch action. */
+    public boolean isSwitchToggleBack() {
+        if (bindingKind == BindingKind.SWITCH_LAYOUT) return switchToggleBack;
+        if (secondary != null && secondary.bindingKind == BindingKind.SWITCH_LAYOUT) {
+            return secondary.toggleBack;
+        }
+        return true;
     }
 
     public int[] keys() {
@@ -219,7 +307,12 @@ public final class PadCustomButton {
 
     public String effectiveLabel() {
         if (label != null && !label.isEmpty()) return label;
-        return defaultBindingLabel();
+        String cached = cachedDefaultLabel;
+        if (cached == null) {
+            cached = defaultBindingLabel();
+            cachedDefaultLabel = cached;
+        }
+        return cached;
     }
 
     public String defaultBindingLabel() {
@@ -230,6 +323,8 @@ public final class PadCustomButton {
                 return scrollDirection >= 0 ? "SCR+" : "SCR-";
             case GAMEPAD_BUTTON:
                 return gamepadInput != null ? gamepadInput.shortLabel : GamepadInput.LB.shortLabel;
+            case SWITCH_LAYOUT:
+                return "SWAP";
             case KEY_CHORD: {
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < keys.length; i++) {
@@ -337,11 +432,17 @@ public final class PadCustomButton {
         mouseButton = clampMouseButton(other.mouseButton);
         scrollDirection = other.scrollDirection < 0 ? -1 : 1;
         gamepadInput = other.gamepadInput == null ? GamepadInput.LB : other.gamepadInput;
+        switchPresetId = PadNamedPresets.sanitizeId(other.switchPresetId);
+        switchToggleBack = other.switchToggleBack;
         setCenter(other.cx, other.cy);
         setSize(other.widthScale, other.heightScale);
         setOpacity(other.opacity);
         toggle = other.toggle;
         dragAim = other.dragAim;
+        icon = other.icon == null ? Icon.NONE : other.icon;
+        haptic = other.haptic == null ? PadHapticStyle.INHERIT : other.haptic;
+        secondary = other.secondary == null ? null : other.secondary.copy();
+        cachedDefaultLabel = null;
     }
 
     public static float baseWidthDp(Shape shape) {

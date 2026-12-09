@@ -487,7 +487,7 @@
     <string name="game_info_length_very_long">Ponad 40 godzin</string>
     <string name="game_info_credits">Okładki ze SteamGridDB. Dane o grach z IGDB.com.</string>
     <string name="title_simple_smoothness">Płynność transmisji</string>
-    <string name="summary_simple_smoothness">Automatycznie równoważy płynność i opóźnienie. Najpłynniej stawia na równy ruch kosztem niewielkiego opóźnienia; Najmniejsze opóźnienie wyświetla klatki natychmiast.</string>
+    <string name="summary_simple_smoothness">Automatycznie używa VRR, gdy jest dostępny, i utrzymuje równy rytm na ekranach o wyższym odświeżaniu. Zrównoważony dopasowuje tempo strumienia z najnowszą klatką. Najpłynniej stawia na równy ruch z dodatkowym opóźnieniem; Najmniejsze opóźnienie wyłącza VRR i przytrzymywanie klatek, aby wyświetlać je natychmiast.</string>
     <string name="simple_smoothest">Najpłynniej</string>
     <string name="simple_balanced">Zrównoważone</string>
     <string name="simple_lowest_delay">Najmniejsze opóźnienie</string>

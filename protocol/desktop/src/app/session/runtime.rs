@@ -299,6 +299,9 @@ impl App {
             ) {
                 return true;
             }
+            if kind == SDL_EVENT_WINDOW_FOCUS_LOST {
+                self.gui.clear_touch_state();
+            }
             if !matches!(kind, SDL_EVENT_QUIT | SDL_EVENT_WINDOW_CLOSE_REQUESTED
                 | SDL_EVENT_WINDOW_FOCUS_LOST | SDL_EVENT_WINDOW_FOCUS_GAINED
                 | SDL_EVENT_GAMEPAD_ADDED | SDL_EVENT_GAMEPAD_REMOVED

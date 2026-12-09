@@ -170,6 +170,10 @@ pub struct Warp {
     pub lens: [f32; 4],
     /// Whether to draw with the shift and mask at all. False draws the picture as it is.
     pub active: bool,
+    /// Whether the host's model is currently locked (mouse, stick, or gyro) or fading out:
+    /// true even when the current frame's shift happens to be zero at standstill so high-refresh
+    /// presenters keep inter-frame reprojection armed for the start of the next camera turn.
+    pub armed: bool,
     /// The HUD mask to keep unshifted, by generation; `None` for none.
     pub mask_generation: Option<u16>,
     /// The shader row ([`crate::frame_warp_v2::V2::row`]): the edge fill's strength, the HUD
@@ -185,6 +189,7 @@ impl Default for Warp {
             uv: [0.0; 2],
             lens: FLAT,
             active: false,
+            armed: false,
             mask_generation: None,
             v2: DEFAULT_ROW,
         }
@@ -213,12 +218,17 @@ pub struct Status {
 /// Frame Warp for one stream (see the module documentation).
 pub struct FrameWarp {
     epoch: Instant,
-    controller: Option<u8>,
+    /// Active controller slot (`u8::MAX` when controller tracking is disabled).
+    controller: std::sync::atomic::AtomicU8,
     mask_max_width: u16,
     predictor: Mutex<Predictor>,
     mask: Mutex<Option<Arc<Mask>>>,
+    /// Pending controller-slot rebind request for `ControlSession::poll` to send to the host.
+    pending_rebind: Mutex<Option<RequestV2>>,
     /// The last request sent was a start.
     started: AtomicBool,
+    /// Whether gyro is currently locked on the host (`0x5549` `GYRO_LOCKED`); read lock-free.
+    gyro_locked: AtomicBool,
     /// One more for each relative mouse move and each packet of the tracked pad that went on
     /// the wire (wrapping), read without the predictor's lock ([`FrameWarp::input_seq`]).
     input_seq: AtomicU32,
@@ -237,16 +247,36 @@ impl FrameWarp {
     pub fn new(controller: Option<u8>, mask_max_width: u16) -> Arc<Self> {
         Arc::new(Self {
             epoch: Instant::now(),
-            controller,
+            controller: std::sync::atomic::AtomicU8::new(controller.unwrap_or(u8::MAX)),
             mask_max_width,
             predictor: Mutex::new(Predictor::new(controller)),
             mask: Mutex::new(None),
+            pending_rebind: Mutex::new(None),
             started: AtomicBool::new(false),
+            gyro_locked: AtomicBool::new(false),
             input_seq: AtomicU32::new(0),
             stick: AtomicU32::new(0),
             stick_deadzone: AtomicU32::new(0.0f32.to_bits()),
             fps: AtomicU32::new(0),
         })
+    }
+
+    fn tracked_controller(&self) -> Option<u8> {
+        let slot = self.controller.load(Ordering::Acquire);
+        (slot != u8::MAX).then_some(slot)
+    }
+
+    /// Whether gyro is currently locked on the host (`0x5549` `GYRO_LOCKED`).
+    pub fn gyro_locked(&self) -> bool {
+        self.gyro_locked.load(Ordering::Acquire)
+    }
+
+    /// Returns a pending `RequestV2` when the active controller slot dynamically rebound.
+    pub fn take_rebind_request(&self) -> Option<RequestV2> {
+        self.pending_rebind
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
     }
 
     /// Configures the stream's nominal frame rate in Hz for single-tag extrapolation.
@@ -263,18 +293,31 @@ impl FrameWarp {
     /// request asks for the game's, and the tracked pad's gyro turns the camera too (the host
     /// finds its yaw axis).
     pub fn request(&self, enabled: bool) -> RequestV2 {
+        let controller = self.tracked_controller();
         if self.started.swap(enabled, Ordering::AcqRel) != enabled && enabled {
-            let mut predictor = Predictor::new(self.controller);
+            let mut predictor = Predictor::new(controller);
             let fps = f32::from_bits(self.fps.load(Ordering::Acquire));
             if fps.is_finite() && fps > 0.0 {
                 predictor.set_fps(fps);
             }
             *self.predictor() = predictor;
             *self.mask.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            *self
+                .pending_rebind
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = None;
+            self.gyro_locked.store(false, Ordering::Release);
             self.stick_deadzone
                 .store(0.0f32.to_bits(), Ordering::Release);
         }
-        let request = pad_request(self.controller, self.mask_max_width, enabled);
+        if !enabled {
+            *self
+                .pending_rebind
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = None;
+            self.gyro_locked.store(false, Ordering::Release);
+        }
+        let request = pad_request(controller, self.mask_max_width, enabled);
         self.predictor().set_request(request);
         request
     }
@@ -299,8 +342,38 @@ impl FrameWarp {
     /// A controller packet as it goes on the wire.
     pub fn note_controller(&self, number: u16, right_stick: (i16, i16)) {
         let now = self.us(Instant::now());
-        self.predictor().note_controller(number, right_stick, now);
-        if self.controller.map(u16::from) == Some(number) {
+        let mut tracked = self.tracked_controller();
+        let mut predictor = self.predictor();
+        // During an active Frame Warp stream (`started`), if the configured slot has been silent
+        // for >= 2 s while another pad slot (`0..16`) actively deflects its right stick,
+        // dynamically rebind to that slot and queue a fresh `RequestV2` for the host so stick/gyro
+        // Frame Warp works on slots 1..15.
+        if self.started.load(Ordering::Acquire)
+            && let Some(current) = tracked
+            && u16::from(current) != number
+            && let Ok(slot) = u8::try_from(number)
+            && slot < 16
+            && (right_stick
+                .0
+                .unsigned_abs()
+                .max(right_stick.1.unsigned_abs())
+                > 8192)
+            && predictor.controller_idle_for(now, 2_000_000)
+        {
+            self.controller.store(slot, Ordering::Release);
+            predictor.rebind_controller(slot);
+            self.gyro_locked.store(false, Ordering::Release);
+            tracked = Some(slot);
+            let req = pad_request(Some(slot), self.mask_max_width, true);
+            predictor.set_request(req);
+            *self
+                .pending_rebind
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(req);
+        }
+        predictor.note_controller(number, right_stick, now);
+        drop(predictor);
+        if tracked.map(u16::from) == Some(number) {
             let packed = (u32::from(right_stick.0 as u16) << 16) | u32::from(right_stick.1 as u16);
             self.stick.store(packed, Ordering::Release);
             self.input_seq.fetch_add(1, Ordering::AcqRel);
@@ -320,7 +393,7 @@ impl FrameWarp {
     /// shift grows on every refresh while it is. False without a tracked pad. Without the
     /// predictor's lock.
     pub fn stick_deflected(&self) -> bool {
-        if self.controller.is_none() {
+        if self.tracked_controller().is_none() {
             return false;
         }
         let packed = self.stick.load(Ordering::Acquire);
@@ -351,7 +424,10 @@ impl FrameWarp {
     /// A frame's meta from the host (0x5549).
     pub fn on_meta(&self, meta: FrameWarpV2Meta) {
         let now = self.us(Instant::now());
-        self.predictor().on_meta(meta, now);
+        let mut predictor = self.predictor();
+        predictor.on_meta(meta, now);
+        self.gyro_locked
+            .store(predictor.v2.gyro_locked(), Ordering::Release);
     }
 
     pub fn on_mask(&self, mask: Mask) {
@@ -415,7 +491,7 @@ impl FrameWarp {
 impl std::fmt::Debug for FrameWarp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FrameWarp")
-            .field("controller", &self.controller)
+            .field("controller", &self.tracked_controller())
             .field("mask_max_width", &self.mask_max_width)
             .finish_non_exhaustive()
     }
@@ -551,8 +627,25 @@ impl Predictor {
         }
     }
 
+    pub fn controller_idle_for(&self, now_us: u64, threshold_us: u64) -> bool {
+        self.last_controller_us
+            .is_none_or(|last| now_us.saturating_sub(last) >= threshold_us)
+    }
+
+    pub fn rebind_controller(&mut self, slot: u8) {
+        self.controller = Some(slot);
+        self.controller_seq = 0;
+        self.seq_offset = 0;
+        self.last_controller_us = None;
+        self.stick.clear();
+    }
+
+    pub fn is_locked(&self) -> bool {
+        (self.v2.gyro_locked() && self.model.is_some()) || self.model.is_some_and(|m| m.locked())
+    }
+
     pub fn on_model(&mut self, model: Model) {
-        if model.locked() {
+        if model.locked() || self.v2.gyro_locked() {
             self.fading = Some(model);
         }
         self.model = Some(model);
@@ -571,6 +664,9 @@ impl Predictor {
 
     pub fn on_meta(&mut self, meta: FrameWarpV2Meta, now_us: u64) {
         self.v2.on_meta(meta, now_us);
+        if self.v2.gyro_locked() && self.model.is_some() {
+            self.fading = self.model;
+        }
     }
 
     pub fn on_mask(&mut self, generation: Option<u16>, cells: usize) {
@@ -774,6 +870,9 @@ impl Predictor {
         self.update_weight(locked, now_us);
         let model = if locked { self.model } else { self.fading };
         let Some(model) = model.filter(|_| self.weight > 0.0) else {
+            if self.weight <= 0.0 {
+                self.v2.clear_fading();
+            }
             if drawn {
                 self.record([0.0; 2], now_us);
             }
@@ -813,7 +912,7 @@ impl Predictor {
             shift[0] += model.stick_gain[0] * seconds[0];
             shift[1] += model.stick_gain[1] * seconds[1];
         }
-        let turn = self.v2.gyro_shift(frame, now_us);
+        let turn = self.v2.gyro_shift_fading(frame, now_us, !locked);
         shift = [shift[0] + turn[0], shift[1] + turn[1]];
         let confidence = self.v2.confidence(now_us);
         let pitch_confidence = self.v2.pitch_confidence(now_us);
@@ -849,6 +948,7 @@ impl Predictor {
             ],
             lens: if active { lens } else { FLAT },
             active,
+            armed: true,
             mask_generation: self.mask_generation.filter(|_| active),
             v2: if active { row } else { DEFAULT_ROW },
         }

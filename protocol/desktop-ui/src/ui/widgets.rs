@@ -10,6 +10,7 @@ pub(crate) fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
+        super::feedback_hook::report(ui.ctx(), nightjar_policy::ui_feedback_contract::Event::Toggle);
     }
     // A switch with its state for screen readers; the row names it (name_for_readers).
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, ui.is_enabled(), *on, ""));
@@ -255,6 +256,9 @@ pub(crate) fn button_at_least(ui: &mut Ui, id: Option<egui::Id>, icon: Option<Ic
         let mut shapes = Vec::new();
         glass::focus(&mut shapes, ui.ctx(), rect, f32::from(size.radius), tone == Tone::Primary);
         ui.painter().extend(shapes);
+    }
+    if response.clicked() {
+        super::feedback_hook::report(ui.ctx(), nightjar_policy::ui_feedback_contract::Event::Confirm);
     }
     response
 }

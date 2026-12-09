@@ -63,13 +63,14 @@ final class MediaCodecFramePresenter {
 
     // Guarded by synchronized (displayQueue).
     private boolean displayQueueAppliesCached;
-    private boolean cachedDqSettingOn, cachedDqLatencyOrBalanced, cachedDqScheduled, cachedDqRenderCallbacks, cachedDqVrr;
+    private boolean cachedDqSettingOn, cachedDqModeEligible, cachedDqScheduled, cachedDqRenderCallbacks, cachedDqVrr;
     private int cachedDqFpsMilliHz;
     private long cachedDqRefreshNs;
     private boolean cachedDqApplies;
     private boolean displayQueueConfigured;
     private boolean lastDqConfiguredEnabled;
     private long lastDqConfiguredRefreshNs;
+    private boolean lastDqConfiguredRelativeOnly;
 
     MediaCodecFramePresenter(MediaCodecDecoderRenderer renderer) {
         this.r = renderer;
@@ -134,6 +135,7 @@ final class MediaCodecFramePresenter {
             displayQueueConfigured = true;
             lastDqConfiguredEnabled = false;
             lastDqConfiguredRefreshNs = 0L;
+            lastDqConfiguredRelativeOnly = false;
         }
     }
 
@@ -424,7 +426,7 @@ final class MediaCodecFramePresenter {
                 dropForDisplayQueue(lastIndex, releaseNs);
                 shown = false;
             } else {
-                countRenderRelease(lastIndex, releaseNs, handoffAtNs);
+                countRenderRelease(lastIndex, releaseNs, handoffAtNs, displayAtNs);
                 releaseOutputFrame(lastIndex, displayAtNs);
             }
         }
@@ -448,6 +450,10 @@ final class MediaCodecFramePresenter {
         boolean settingOn = true;
         boolean latencyOrBalanced = r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_MIN_LATENCY ||
                 r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED;
+        boolean smoothest = r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS ||
+                r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_CAP_FPS;
+        boolean modeEligible = latencyOrBalanced || smoothest;
+        boolean relativeOnly = smoothest;
         boolean scheduled = r.hostFrameTimes || cachedSchedulesFrames();
         boolean renderCallbacks = r.session.frameRenderedListenerSet && r.upscaler == null && r.vulkanRenderer == null;
         boolean vrr = r.prefs.vrr || arr;
@@ -459,7 +465,7 @@ final class MediaCodecFramePresenter {
             boolean watched;
             if (displayQueueAppliesCached
                     && settingOn == cachedDqSettingOn
-                    && latencyOrBalanced == cachedDqLatencyOrBalanced
+                    && modeEligible == cachedDqModeEligible
                     && scheduled == cachedDqScheduled
                     && renderCallbacks == cachedDqRenderCallbacks
                     && vrr == cachedDqVrr
@@ -467,10 +473,10 @@ final class MediaCodecFramePresenter {
                     && refreshNs == cachedDqRefreshNs) {
                 watched = cachedDqApplies;
             } else {
-                watched = DisplayQueueWatch.applies(settingOn, latencyOrBalanced, scheduled, renderCallbacks,
+                watched = DisplayQueueWatch.applies(settingOn, modeEligible, scheduled, renderCallbacks,
                         vrr, fpsMilliHz, refreshNs);
                 cachedDqSettingOn = settingOn;
-                cachedDqLatencyOrBalanced = latencyOrBalanced;
+                cachedDqModeEligible = modeEligible;
                 cachedDqScheduled = scheduled;
                 cachedDqRenderCallbacks = renderCallbacks;
                 cachedDqVrr = vrr;
@@ -481,12 +487,14 @@ final class MediaCodecFramePresenter {
             }
             boolean reconfigured = !displayQueueConfigured
                     || watched != lastDqConfiguredEnabled
-                    || refreshNs != lastDqConfiguredRefreshNs;
+                    || refreshNs != lastDqConfiguredRefreshNs
+                    || relativeOnly != lastDqConfiguredRelativeOnly;
             if (reconfigured) {
-                displayQueue.configure(watched, refreshNs);
+                displayQueue.configure(watched, refreshNs, relativeOnly);
                 displayQueueConfigured = true;
                 lastDqConfiguredEnabled = watched;
                 lastDqConfiguredRefreshNs = refreshNs;
+                lastDqConfiguredRelativeOnly = relativeOnly;
                 reconfigEvent = displayQueue.takeEvent();
             }
             drop = watched && displayQueue.takeDrop(nowNs);
@@ -548,8 +556,12 @@ final class MediaCodecFramePresenter {
     }
 
     void countRenderRelease(int index, long releaseNs, long displayAtNs) {
+        countRenderRelease(index, releaseNs, displayAtNs, displayAtNs);
+    }
+
+    void countRenderRelease(int index, long releaseNs, long handoffAtNs, long releaseTimestampNs) {
         if (r.upscaler == null) {
-            r.frameLatencyStats.onOutputHandedOff(index, releaseNs, displayAtNs, reportsRenderTimes());
+            r.frameLatencyStats.onOutputHandedOff(index, releaseNs, handoffAtNs, releaseTimestampNs, reportsRenderTimes());
         } else {
             r.frameLatencyStats.onOutputReleased(index, releaseNs, rendersOnRelease(), reportsRenderTimes());
         }

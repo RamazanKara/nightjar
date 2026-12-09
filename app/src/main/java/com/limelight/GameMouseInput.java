@@ -1,7 +1,9 @@
 package com.limelight;
 
 import android.os.Build;
+import android.os.SystemClock;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -23,6 +25,8 @@ final class GameMouseInput {
     private int lastButtonState = 0;
     private boolean mouseTertiaryHeld = false;
     private boolean stylusTertiaryHeld = false;
+    private boolean mouseBackHeld = false;
+    private boolean mouseForwardHeld = false;
     private final MouseDeltaAccumulator mouseDeltaX = new MouseDeltaAccumulator();
     private final MouseDeltaAccumulator mouseDeltaY = new MouseDeltaAccumulator();
     private final MouseDeltaAccumulator mouseScrollV = new MouseDeltaAccumulator();
@@ -379,25 +383,8 @@ final class GameMouseInput {
         // Stylus barrel buttons (default: primary = right click, secondary = middle click, tertiary = X1; configurable, nightjar#283)
         handleStylusMotionButtons(changedButtons, buttonState, false, stylusEvent);
 
-        if (game.prefConfig.mouseNavButtons) {
-            if ((changedButtons & MotionEvent.BUTTON_BACK) != 0) {
-                if ((buttonState & MotionEvent.BUTTON_BACK) != 0) {
-                    game.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_X1);
-                }
-                else {
-                    game.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_X1);
-                }
-            }
-
-            if ((changedButtons & MotionEvent.BUTTON_FORWARD) != 0) {
-                if ((buttonState & MotionEvent.BUTTON_FORWARD) != 0) {
-                    game.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_X2);
-                }
-                else {
-                    game.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_X2);
-                }
-            }
-        }
+        boolean navButtonChanged = handleMouseNavButtons(
+                event.getActionMasked(), event.getActionButton(), changedButtons, buttonState);
 
         // Automatic mouse mode returns to absolute input only once every button is up, so a camera drag never ends
         // in a jump; it hears of each change after it was sent.
@@ -405,8 +392,9 @@ final class GameMouseInput {
                 (game.prefConfig.mouseNavButtons ? MotionEvent.BUTTON_BACK | MotionEvent.BUTTON_FORWARD : 0);
         int trackedButtons = sentButtons | MotionEvent.BUTTON_TERTIARY |
                 MotionEvent.BUTTON_STYLUS_PRIMARY | MotionEvent.BUTTON_STYLUS_SECONDARY;
-        if ((changedButtons & trackedButtons) != 0) {
-            noteButtonsHeld((buttonState & sentButtons) != 0 || mouseTertiaryHeld || game.stylusButtons.hasHeldMouseButton());
+        if ((changedButtons & trackedButtons) != 0 || navButtonChanged) {
+            noteButtonsHeld((buttonState & sentButtons) != 0 || mouseTertiaryHeld
+                    || mouseBackHeld || mouseForwardHeld || game.stylusButtons.hasHeldMouseButton());
         }
 
         // Handle stylus presses
@@ -563,10 +551,67 @@ final class GameMouseInput {
         }
     }
 
+    boolean handleMouseNavButtons(int actionMasked, int actionButton, int changedButtons, int buttonState) {
+        if (!game.prefConfig.mouseNavButtons) {
+            return false;
+        }
+        boolean navButtonChanged = false;
+        boolean backDown = ((changedButtons & MotionEvent.BUTTON_BACK) != 0 && (buttonState & MotionEvent.BUTTON_BACK) != 0)
+                || (actionMasked == MotionEvent.ACTION_BUTTON_PRESS && actionButton == MotionEvent.BUTTON_BACK);
+        boolean backUp = ((changedButtons & MotionEvent.BUTTON_BACK) != 0 && (buttonState & MotionEvent.BUTTON_BACK) == 0)
+                || (actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && actionButton == MotionEvent.BUTTON_BACK);
+        if (backDown) {
+            if (game.keyboardInput != null) {
+                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_BACK, true, SystemClock.uptimeMillis());
+            }
+            if (!mouseBackHeld) {
+                mouseBackHeld = true;
+                navButtonChanged = true;
+                game.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_X1);
+            }
+        } else if (backUp) {
+            if (game.keyboardInput != null) {
+                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_BACK, false, SystemClock.uptimeMillis());
+            }
+            if (mouseBackHeld) {
+                mouseBackHeld = false;
+                navButtonChanged = true;
+                game.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_X1);
+            }
+        }
+
+        boolean forwardDown = ((changedButtons & MotionEvent.BUTTON_FORWARD) != 0 && (buttonState & MotionEvent.BUTTON_FORWARD) != 0)
+                || (actionMasked == MotionEvent.ACTION_BUTTON_PRESS && actionButton == MotionEvent.BUTTON_FORWARD);
+        boolean forwardUp = ((changedButtons & MotionEvent.BUTTON_FORWARD) != 0 && (buttonState & MotionEvent.BUTTON_FORWARD) == 0)
+                || (actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && actionButton == MotionEvent.BUTTON_FORWARD);
+        if (forwardDown) {
+            if (game.keyboardInput != null) {
+                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_FORWARD, true, SystemClock.uptimeMillis());
+            }
+            if (!mouseForwardHeld) {
+                mouseForwardHeld = true;
+                navButtonChanged = true;
+                game.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_X2);
+            }
+        } else if (forwardUp) {
+            if (game.keyboardInput != null) {
+                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_FORWARD, false, SystemClock.uptimeMillis());
+            }
+            if (mouseForwardHeld) {
+                mouseForwardHeld = false;
+                navButtonChanged = true;
+                game.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_X2);
+            }
+        }
+        return navButtonChanged;
+    }
+
     void releaseMouseButtons() {
         game.stylusButtons.releaseAll();
         mouseTertiaryHeld = false;
         stylusTertiaryHeld = false;
+        mouseBackHeld = false;
+        mouseForwardHeld = false;
         if (game.connected) {
             // Stylus and synthetic Back clicks do not share the MotionEvent button mask.
             byte[] buttons = {MouseButtonPacket.BUTTON_LEFT, MouseButtonPacket.BUTTON_RIGHT, MouseButtonPacket.BUTTON_MIDDLE,

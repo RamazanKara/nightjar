@@ -254,10 +254,35 @@ impl HostManager {
         refresh_external_ipv4_direct_cancellable(external_port, &stun_cancel)
     }
 
-    /// Sets whether an OS VPN interface is active (suppressing direct UDP STUN in favor of Android's
-    /// bound-socket fallback flagged via `needs_vpn_stun`).
+    /// Sets whether an OS VPN interface is active (suppressing WAN/Internet-Play probes and
+    /// direct UDP STUN). On `false -> true`, cancels any already in-flight poll passes so no
+    /// pre-VPN WAN/Internet-Play probes leak out (Nightjar #299).
     pub fn set_vpn_active(&self, active: bool) {
-        self.inner.vpn_active.store(active, Ordering::Release);
+        let was_active = self.inner.vpn_active.swap(active, Ordering::AcqRel);
+        if active && !was_active {
+            let arcs: Vec<_> = self
+                .inner
+                .tuples
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .values()
+                .cloned()
+                .collect();
+            let mut cancels = Vec::new();
+            for arc in arcs {
+                if let Some(c) = arc
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .active_cancel
+                    .take()
+                {
+                    cancels.push(c);
+                }
+            }
+            for c in cancels {
+                c.cancel();
+            }
+        }
     }
 
     /// Joins stopped worker threads and blocks until every in-flight `poll_host` call completes.

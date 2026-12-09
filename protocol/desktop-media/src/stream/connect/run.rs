@@ -459,26 +459,33 @@ pub(crate) fn connect(
         Arc::new(pipeline::Events::new(shared.clone())),
         interrupt,
     )
-    .map_err(|e| ConnectError {
-        retryable: recovery::transient_start(e.stage, e.code),
-        cause: start_cause(e.stage),
-        message: start_failure_text(format!("Could not start the stream: {e}"), e.stage, || {
-            plan.recovery
-                .is_none()
-                .then(|| {
-                    client
-                        .server_info(false)
-                        .ok()
-                        .and_then(|info| info.last_failure)
-                })
-                .flatten()
-        }),
-        asks_replace: false,
-        moved_to: None,
-        packed_refused: nightjar_core::full_chroma::restarts_without(
-            packed444,
-            e.code,
-        ),
+    .map_err(|e| {
+        let host_failure = ((plan.recovery.is_none() || (packed444 && e.code == 400))
+            && nightjar_policy::launch::refused_in_handshake(Some(e.stage.name())))
+        .then(|| {
+            client
+                .server_info(false)
+                .ok()
+                .and_then(|info| info.last_failure)
+        })
+        .flatten();
+        let packed_refused = nightjar_core::full_chroma::restarts_without(packed444, e.code)
+            || packed_refused_by_host_failure(
+                packed444,
+                e.stage,
+                e.code,
+                host_failure.as_deref(),
+            );
+        ConnectError {
+            retryable: recovery::transient_start(e.stage, e.code),
+            cause: start_cause(e.stage),
+            message: start_failure_text(format!("Could not start the stream: {e}"), e.stage, || {
+                plan.recovery.is_none().then_some(host_failure).flatten()
+            }),
+            asks_replace: false,
+            moved_to: None,
+            packed_refused,
+        }
     })?;
     let outcome = session.outcome();
     let (stream_width, stream_height, stream_fps) = (
@@ -708,4 +715,52 @@ pub(crate) fn recent_game(plan: &LaunchPlan) -> Option<config::Recent> {
         title: plan.app.name.clone(),
         at: now,
     })
+}
+
+/// Older Rubylight hosts answered RTSP ANNOUNCE packed 4:4:4 refusals with generic
+/// `400 Bad Request` while recording the packed-encoder reason in `/serverinfo`
+/// `last_failure`. Treat those as packed refusals too so the client retries in 4:2:0.
+pub(super) fn packed_refused_by_host_failure(
+    packed444: bool,
+    stage: Stage,
+    code: i32,
+    host_failure: Option<&str>,
+) -> bool {
+    packed444
+        && stage == Stage::RtspHandshake
+        && code == 400
+        && host_failure.is_some_and(|reason| reason.to_ascii_lowercase().contains("packed"))
+}
+
+#[cfg(test)]
+mod packed_refusal_tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_legacy_host_400_packed_failure_from_serverinfo() {
+        assert!(packed_refused_by_host_failure(
+            true,
+            Stage::RtspHandshake,
+            400,
+            Some("packed 2560x2880 at 240 fps exceeds AMD encoder throughput"),
+        ));
+        assert!(!packed_refused_by_host_failure(
+            false,
+            Stage::RtspHandshake,
+            400,
+            Some("packed 2560x2880 at 240 fps exceeds AMD encoder throughput"),
+        ));
+        assert!(!packed_refused_by_host_failure(
+            true,
+            Stage::RtspHandshake,
+            400,
+            Some("encoder failed to open"),
+        ));
+        assert!(!packed_refused_by_host_failure(
+            true,
+            Stage::ControlStreamInit,
+            400,
+            Some("packed 2560x2880 at 240 fps exceeds AMD encoder throughput"),
+        ));
+    }
 }

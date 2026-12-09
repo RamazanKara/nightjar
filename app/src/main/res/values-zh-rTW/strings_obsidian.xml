@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="console_filter_all_platforms">所有平台</string>
+    <string name="detail_more_details">更多詳情</string>
+    <string name="game_info_synopsis">簡介</string>
+    <string name="game_info_ratings">評分</string>
+    <string name="game_info_members">玩家</string>
+    <string name="game_info_critics">媒體</string>
+    <string name="game_info_released">發行年份</string>
+    <string name="game_info_publisher">發行商</string>
+    <string name="game_info_ratings_count">%1$s 則評分</string>
+    <string name="search_title">搜尋</string>
+</resources>

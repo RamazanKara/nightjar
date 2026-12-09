@@ -159,8 +159,22 @@ final class GameVideoOutput {
         return HdrBrightness.fromDisplay(maxNits, minNits, maxAverageNits, hdrSdrRatio(display));
     }
 
+    private Display getActivityDisplay() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                Display d = game.getDisplay();
+                if (d != null && d.isValid()) {
+                    return d;
+                }
+            } catch (UnsupportedOperationException ignored) {
+                // Activity context may not yet be associated with a display.
+            }
+        }
+        return game.getWindowManager().getDefaultDisplay();
+    }
+
     void updateInputPollingRate() {
-        Display display = game.getWindowManager().getDefaultDisplay();
+        Display display = getVideoDisplay();
         game.conn.setInputPollingRate(display.getMode().getRefreshRate());
     }
 
@@ -168,7 +182,7 @@ final class GameVideoOutput {
         // The intent describes the next output while a reconnect is in progress. Keep
         // reporting capabilities for the surface that this activity actually renders.
         if (game.renderView != null) {
-            return game.externalPresentation == null ? game.getWindowManager().getDefaultDisplay() :
+            return game.externalPresentation == null ? getActivityDisplay() :
                     game.externalPresentation.getDisplay();
         }
         int requested = game.getIntent().getIntExtra(EXTRA_OUTPUT_DISPLAY, Display.DEFAULT_DISPLAY);
@@ -178,7 +192,7 @@ final class GameVideoOutput {
                 if (display.getDisplayId() == requested && display.isValid()) return display;
             }
         }
-        return game.getWindowManager().getDefaultDisplay();
+        return getActivityDisplay();
     }
 
     android.view.Window getVideoWindow() {
@@ -188,7 +202,7 @@ final class GameVideoOutput {
     void initializeVideoOutput() {
         Display display = getVideoDisplay();
         game.renderView = game.streamView;
-        if (display.getDisplayId() != game.getWindowManager().getDefaultDisplay().getDisplayId()) {
+        if (display.getDisplayId() != getActivityDisplay().getDisplayId()) {
             com.limelight.ui.StreamPresentation presentation = null;
             try {
                 presentation = new com.limelight.ui.StreamPresentation(game, display, false);
@@ -454,7 +468,7 @@ final class GameVideoOutput {
         boolean largeScreen = game.getResources().getConfiguration().smallestScreenWidthDp >= 600 ||
                 game.getPackageManager().hasSystemFeature("android.hardware.type.pc");
         boolean squarish = !freeWindow && !largeScreen &&
-                PreferenceConfiguration.isSquarishScreen(game.getWindowManager().getDefaultDisplay());
+                PreferenceConfiguration.isSquarishScreen(getActivityDisplay());
         PreferenceConfiguration config = game.prefConfig != null ? game.prefConfig : new PreferenceConfiguration();
         game.setRequestedOrientation(game.safeArea.requested(StreamOrientation.requested(game.streamOrientation, freeWindow, largeScreen, squarish,
                 config.onscreenController, game.keepsRequestedShape, config.width, config.height), freeWindow));
@@ -500,7 +514,7 @@ final class GameVideoOutput {
                 !game.getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) {
             return null;
         }
-        return PreferenceConfiguration.panelSizes(foldPanels(game.getWindowManager().getDefaultDisplay()));
+        return PreferenceConfiguration.panelSizes(foldPanels(getActivityDisplay()));
     }
 
     // The panel sizes a fold or unfold may move the stream to: the video display's modes and, from
@@ -609,7 +623,7 @@ final class GameVideoOutput {
     }
 
     private boolean shouldIgnoreInsetsForResolution(int width, int height) {
-        Display display = game.getWindowManager().getDefaultDisplay();
+        Display display = getActivityDisplay();
         for (Display.Mode candidate : display.getSupportedModes()) {
             // Ignore insets if this is an exact match for the display resolution
             if ((width == candidate.getPhysicalWidth() && height == candidate.getPhysicalHeight()) ||
@@ -621,7 +635,7 @@ final class GameVideoOutput {
         // The panel as the window manager reports it right now, for devices whose mode list
         // describes a different (or scaled) size than the screen the stream fills.
         android.graphics.Point real = new android.graphics.Point();
-        game.getWindowManager().getDefaultDisplay().getRealSize(real);
+        getActivityDisplay().getRealSize(real);
         if ((width == real.x && height == real.y) || (width == real.y && height == real.x)) {
             return true;
         }
