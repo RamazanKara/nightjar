@@ -85,6 +85,8 @@ pub fn macos_major() -> u32 {
 /// Whether the effective CPU is Apple silicon: under Rosetta (`sysctl.proc_translated == 1`)
 /// the compiled arch says x86_64 while the machine is arm64 (`hw.machine`), so the translated
 /// case takes the machine arch; a native x86_64 binary keeps its arch (`translated == false`).
+/// Only called from the macOS-gated `this_mac_arm64`; kept for tests on other platforms.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn effective_arm64(translated: bool, machine_arm64: bool, compiled_arm64: bool) -> bool {
     if translated { machine_arm64 } else { compiled_arm64 }
 }

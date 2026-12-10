@@ -9,6 +9,7 @@
 //! the main queue, so delivery needs the main run loop to pump — device-verify that.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "linux")]
 use std::sync::Arc;
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
@@ -18,6 +19,7 @@ pub fn is_locked() -> bool {
     LOCKED.load(Ordering::Acquire)
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn set_locked(locked: bool) {
     if LOCKED.swap(locked, Ordering::AcqRel) != locked {
         eprintln!(

@@ -29,7 +29,6 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
     STGM_READ,
 };
-use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::System::Threading::{
     AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, GetCurrentThread,
     SetEvent, SetThreadPriority, WaitForSingleObject, THREAD_PRIORITY_TIME_CRITICAL,
@@ -539,6 +538,8 @@ pub struct Output {
 
 impl Output {
     /// Opens the default output and starts playing silence until the queue has some.
+    /// Test-only: production opens through [`Output::open_named`].
+    #[cfg(test)]
     pub fn open() -> Result<Self, String> {
         Self::open_named("")
     }
