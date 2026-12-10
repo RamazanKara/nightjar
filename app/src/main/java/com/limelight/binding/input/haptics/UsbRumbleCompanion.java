@@ -424,13 +424,25 @@ public final class UsbRumbleCompanion {
                 // and keep the interface claimed.
                 if (existing.playerSlot != slot) {
                     controllerHandler.unregisterCompanionRumbleSink(existing.playerSlot, existing.sink);
+                    boolean rebound = false;
                     synchronized (stateLock) {
                         if (!stopped && activeCompanions.get(key) == existing) {
                             activeCompanions.put(key, new CompanionBinding(slot, existing.sink));
+                            rebound = true;
                         }
                     }
-                    if (slot >= 0) {
+                    if (rebound && slot >= 0) {
                         controllerHandler.registerCompanionRumbleSink(slot, existing.sink);
+                        boolean stillActive;
+                        synchronized (stateLock) {
+                            CompanionBinding current = activeCompanions.get(key);
+                            stillActive = !stopped && current != null
+                                    && current.sink == existing.sink && current.playerSlot == slot
+                                    && existing.sink.isOperational();
+                        }
+                        if (!stillActive) {
+                            controllerHandler.unregisterCompanionRumbleSink(slot, existing.sink);
+                        }
                     }
                 }
                 continue;
@@ -476,7 +488,7 @@ public final class UsbRumbleCompanion {
                     }
                     continue;
                 }
-                sink.setOnFailure(() -> scheduleFailureHandling(key, slot, sink));
+                sink.setOnFailure(() -> scheduleFailureHandling(key, sink));
                 boolean forwardedNow = isForwarded.test(dev);
                 CompanionBinding binding = null;
                 synchronized (stateLock) {
@@ -537,18 +549,21 @@ public final class UsbRumbleCompanion {
         }
     }
 
-    private void scheduleFailureHandling(String key, short slot, GameSirHidRumbleSink failedSink) {
+    private void scheduleFailureHandling(String key, GameSirHidRumbleSink failedSink) {
         if (stopped) {
             return;
         }
         try {
-            ioExecutor.execute(() -> handleCompanionFailure(key, slot, failedSink));
+            ioExecutor.execute(() -> handleCompanionFailure(key, failedSink));
         } catch (RejectedExecutionException ignored) {
         }
     }
 
-    private void handleCompanionFailure(
-            String key, short slot, GameSirHidRumbleSink failedSink) {
+    private void handleCompanionFailure(String key, GameSirHidRumbleSink failedSink) {
+        // The slot is read from the binding now, not captured at open time: a rebind may
+        // have moved this sink's registration since, and unregistering the old slot would
+        // leave the dead sink registered at the new one forever.
+        short slot = -1;
         boolean removed = false;
         synchronized (stateLock) {
             if (stopped) {
@@ -556,12 +571,13 @@ public final class UsbRumbleCompanion {
             }
             CompanionBinding cur = activeCompanions.get(key);
             if (cur != null && cur.sink == failedSink) {
+                slot = cur.playerSlot;
                 activeCompanions.remove(key);
                 failedDeviceKeys.add(key);
                 removed = true;
             }
         }
-        if (removed && controllerHandler != null) {
+        if (removed && slot >= 0 && controllerHandler != null) {
             controllerHandler.unregisterCompanionRumbleSink(slot, failedSink);
         }
     }

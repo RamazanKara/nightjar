@@ -110,6 +110,12 @@ public class MicrophoneCaptureTest {
         Thread.sleep(400);
         assertEquals("exactly one capture thread may be reading", 1, maxActiveReads.get());
         releaseRead.countDown();
+        // The revived thread resumes capturing (running was restored by start()).
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (sends.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue("capture resumes on the revived thread", sends.get() > 0);
         capture.stop();
         assertFalse(capture.isCapturing());
     }

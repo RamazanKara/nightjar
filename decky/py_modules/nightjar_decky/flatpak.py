@@ -170,16 +170,31 @@ def build_session_env(
             env["XDG_SESSION_TYPE"] = "x11"
             env.pop("WAYLAND_DISPLAY", None)
             # SteamOS runs two Xwaylands: :0 is the Steam UI, the games display is :1
-            # (STEAM_GAME_DISPLAY_0 when Steam set it).
-            env["DISPLAY"] = (
-                env.get("STEAM_GAME_DISPLAY_0")
-                or (":1" if exists("/tmp/.X11-unix/X1") else env.get("DISPLAY") or ":0")
-            )
+            # (STEAM_GAME_DISPLAY_0 when Steam set it). Socket *files* outlive their
+            # servers across crashes and mode switches, so displays are trusted only
+            # when something accepts a connection on them.
+            def _x_display_live(display: str) -> bool:
+                number = display[1:] if display.startswith(":") else ""
+                return number.isdigit() and connectable(f"/tmp/.X11-unix/X{number}")
+
+            steam_display = (env.get("STEAM_GAME_DISPLAY_0") or "").strip()
+            if steam_display and _x_display_live(steam_display):
+                env["DISPLAY"] = steam_display
+            elif _x_display_live(":1"):
+                env["DISPLAY"] = ":1"
+            else:
+                env["DISPLAY"] = env.get("DISPLAY") or ":0"
         elif not env.get("WAYLAND_DISPLAY"):
-            for sock_name in ("gamescope-0", "wayland-0"):
-                if exists(f"{runtime_dir}/{sock_name}"):
-                    env["WAYLAND_DISPLAY"] = sock_name
-                    break
+            # Desktop fallback: a live wayland-0 wins over a stale gamescope-0 file
+            # left by a previous Game Mode (the probe above already said no live
+            # gamescope answered).
+            if connectable(f"{runtime_dir}/wayland-0"):
+                env["WAYLAND_DISPLAY"] = "wayland-0"
+            else:
+                for sock_name in ("gamescope-0", "wayland-0"):
+                    if exists(f"{runtime_dir}/{sock_name}"):
+                        env["WAYLAND_DISPLAY"] = sock_name
+                        break
 
     if gamescope_name is None and not env.get("DISPLAY") and exists("/tmp/.X11-unix/X0"):
         env["DISPLAY"] = ":0"

@@ -93,7 +93,7 @@ class FlatpakTests(unittest.TestCase):
             is_posix=True,
             path_exists=lambda p: p in {"/run/user/1000/gamescope-0", "/tmp/.X11-unix/X1", "/run/user/1000/bus"},
             path_is_dir=lambda p: p in existing_dirs,
-            socket_connectable=lambda p: p == "/run/user/1000/gamescope-0",
+            socket_connectable=lambda p: p in {"/run/user/1000/gamescope-0", "/tmp/.X11-unix/X1"},
         )
         self.assertEqual(games["DISPLAY"], ":1")
         steam_display = build_session_env(
@@ -107,9 +107,23 @@ class FlatpakTests(unittest.TestCase):
             is_posix=True,
             path_exists=lambda p: p in {"/run/user/1000/gamescope-0"},
             path_is_dir=lambda p: p in existing_dirs,
-            socket_connectable=lambda p: p == "/run/user/1000/gamescope-0",
+            socket_connectable=lambda p: p in {"/run/user/1000/gamescope-0", "/tmp/.X11-unix/X2"},
         )
         self.assertEqual(steam_display["DISPLAY"], ":2")
+
+        # Desktop Mode with a stale gamescope-0 file but a live wayland-0: the live
+        # socket wins (socket files outlive their compositor across mode switches).
+        stale = build_session_env(
+            Path("/home/deck"),
+            base_env={"HOME": "/root", "XDG_RUNTIME_DIR": "/run/user/1000"},
+            uid=1000,
+            is_posix=True,
+            path_exists=lambda p: p in {"/run/user/1000/gamescope-0", "/run/user/1000/wayland-0"},
+            path_is_dir=lambda p: p in existing_dirs,
+            socket_connectable=lambda p: p == "/run/user/1000/wayland-0",
+        )
+        self.assertEqual(stale["WAYLAND_DISPLAY"], "wayland-0")
+        self.assertNotIn("GAMESCOPE_WAYLAND_DISPLAY", stale)
 
         # A root service env's wrong-uid runtime dir is replaced by the Deck user's.
         wrong_uid = build_session_env(

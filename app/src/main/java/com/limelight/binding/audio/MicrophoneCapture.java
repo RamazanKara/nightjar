@@ -97,6 +97,13 @@ public class MicrophoneCapture {
     public synchronized void start() {
         if (thread != null) {
             if (thread.isAlive()) {
+                // Revive the still-running thread from a timed-out stop(): without
+                // running = true its loop would exit at the next check and capture
+                // would silently stay off for the stream.
+                synchronized (lock) {
+                    running = true;
+                    lock.notifyAll();
+                }
                 return;
             }
             // A previous capture thread that outlived its stop() join and has now ended
