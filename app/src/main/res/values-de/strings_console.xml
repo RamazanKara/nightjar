@@ -68,4 +68,7 @@
     <string name="pc_action_wake">Aufwecken</string>
     <string name="console_filter_only_pc">Nur Spiele dieses PCs anzeigen</string>
     <string name="console_filter_all_pcs">Spiele aller PCs anzeigen</string>
+    <string name="console_empty_wake_pc">PC aufwecken</string>
+    <string name="console_pc_off_body">Dein gekoppelter PC hat nicht geantwortet. Schalte ihn ein oder wecke ihn unten auf.</string>
+    <string name="console_pc_off_title">Dein PC ist aus</string>
 </resources>

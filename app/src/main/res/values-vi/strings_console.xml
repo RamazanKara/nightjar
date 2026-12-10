@@ -65,4 +65,7 @@
     <string name="pc_action_wake">Đánh thức</string>
     <string name="console_filter_only_pc">Chỉ hiện trò chơi của PC này</string>
     <string name="console_filter_all_pcs">Hiện trò chơi của mọi PC</string>
+    <string name="console_empty_wake_pc">Đánh thức PC</string>
+    <string name="console_pc_off_body">PC đã ghép đôi của bạn không phản hồi. Hãy bật PC lên hoặc đánh thức nó bên dưới.</string>
+    <string name="console_pc_off_title">PC của bạn đang tắt</string>
 </resources>

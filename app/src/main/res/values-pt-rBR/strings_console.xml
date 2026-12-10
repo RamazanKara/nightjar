@@ -71,4 +71,7 @@
     <string name="pc_action_wake">Despertar</string>
     <string name="console_filter_only_pc">Mostrar apenas os jogos deste PC</string>
     <string name="console_filter_all_pcs">Mostrar os jogos de todos os PCs</string>
+    <string name="console_empty_wake_pc">Despertar o PC</string>
+    <string name="console_pc_off_body">Seu PC pareado não respondeu. Ligue-o ou desperte-o abaixo.</string>
+    <string name="console_pc_off_title">Seu PC está desligado</string>
 </resources>

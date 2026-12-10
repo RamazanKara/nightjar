@@ -71,4 +71,7 @@
     <string name="pc_action_wake">Activar</string>
     <string name="console_filter_only_pc">Mostrar solo los juegos de este PC</string>
     <string name="console_filter_all_pcs">Mostrar los juegos de todos los PCs</string>
+    <string name="console_empty_wake_pc">Activar el PC</string>
+    <string name="console_pc_off_body">Tu PC vinculado no respondió. Enciéndelo o actívalo abajo.</string>
+    <string name="console_pc_off_title">Tu PC está apagado</string>
 </resources>

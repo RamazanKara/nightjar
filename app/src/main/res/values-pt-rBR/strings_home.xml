@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Configurações do PC…</string>
     <string name="pc_menu_resume_game">Retomar %1$s</string>
     <string name="pc_menu_quit_game">Encerrar %1$s</string>
+    <string name="discovery_still_looking">Ainda procurando PCs. Verifique se o PC está ligado, na mesma rede e se o app de streaming dele está em execução.</string>
 </resources>

@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Auto</string>
     <string name="hevc_low_latency_on">Activé</string>
     <string name="hevc_low_latency_off">Désactivé</string>
+    <string name="backup_export_failed_generic">La sauvegarde n’a pas pu être enregistrée. Vérifiez la destination et l’espace libre, puis réessayez.</string>
+    <string name="backup_file_open_failed">Le fichier de sauvegarde n’a pas pu être ouvert. Choisissez de nouveau le fichier ou le dossier, puis réessayez.</string>
+    <string name="backup_file_too_large">Le fichier de sauvegarde est trop volumineux pour être restauré.</string>
+    <string name="backup_folder_create_failed">Un fichier de sauvegarde n’a pas pu être créé dans le dossier sélectionné. Choisissez de nouveau le dossier, puis réessayez.</string>
+    <string name="backup_folder_file_missing">Aucun fichier de sauvegarde n’a été trouvé dans le dossier sélectionné. Exportez d’abord une sauvegarde dans ce dossier, puis réessayez.</string>
+    <string name="backup_keystore_unavailable">Android Keystore n’est pas disponible sur cet appareil, la sauvegarde du mot de passe pour la synchronisation automatique est donc impossible. Désactivez la synchronisation automatique ou exportez plutôt une sauvegarde dans un fichier.</string>
+    <string name="backup_restore_failed_generic">La sauvegarde n’a pas pu être restaurée. Vérifiez le fichier de sauvegarde et le mot de passe, puis réessayez.</string>
+    <string name="backup_sync_failed_generic">La sauvegarde n’a pas pu être enregistrée dans le dossier. Vérifiez que le dossier est toujours disponible, puis réessayez.</string>
+    <string name="mic_only_notifications_hint">Micro seul est en cours d’exécution, mais ses notifications sont désactivées, donc son statut et son bouton Arrêter ne s’afficheront pas.</string>
+    <string name="stream_battery_hint">Android peut arrêter Nightjar pour économiser la batterie, ce qui peut mettre fin à un long streaming en arrière-plan. Exempter Nightjar de l’optimisation de la batterie aide sur la plupart des appareils. Certains fabricants exigent aussi que l’application puisse démarrer automatiquement dans les réglages de batterie de cet appareil ; Android ne peut pas le définir pour vous.</string>
+    <string name="stream_battery_hint_open">Ouvrir les réglages de batterie</string>
+    <string name="stream_battery_hint_title">L’optimisation de la batterie est activée</string>
+    <string name="webui_load_failed_body">Vérifiez que le PC est allumé, que son application de streaming fonctionne et que cet appareil est sur le même réseau. Réessayez ensuite.</string>
+    <string name="webui_load_failed_title">Impossible de charger l’interface Web du PC</string>
 </resources>

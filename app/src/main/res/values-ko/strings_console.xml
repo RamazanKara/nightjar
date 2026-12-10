@@ -65,4 +65,7 @@
     <string name="pc_action_wake">절전 해제</string>
     <string name="console_filter_only_pc">이 PC의 게임만 표시</string>
     <string name="console_filter_all_pcs">모든 PC의 게임 표시</string>
+    <string name="console_empty_wake_pc">PC 절전 해제</string>
+    <string name="console_pc_off_body">페어링된 PC가 응답하지 않았습니다. PC를 켜거나 아래에서 깨우세요.</string>
+    <string name="console_pc_off_title">PC가 꺼져 있습니다</string>
 </resources>

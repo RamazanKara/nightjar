@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Bilgisayar ayarları…</string>
     <string name="pc_menu_resume_game">%1$s oyununu sürdür</string>
     <string name="pc_menu_quit_game">%1$s oyunundan çık</string>
+    <string name="discovery_still_looking">Bilgisayarlar hâlâ aranıyor. Bilgisayarın açık, aynı ağda olduğunu ve yayın uygulamasının çalıştığını kontrol edin.</string>
 </resources>

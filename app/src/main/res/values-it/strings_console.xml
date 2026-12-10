@@ -71,4 +71,7 @@
     <string name="pc_action_wake">Riattiva</string>
     <string name="console_filter_only_pc">Mostra solo i giochi di questo PC</string>
     <string name="console_filter_all_pcs">Mostra i giochi di tutti i PC</string>
+    <string name="console_empty_wake_pc">Riattiva il PC</string>
+    <string name="console_pc_off_body">Il tuo PC accoppiato non ha risposto. Accendilo o riattivalo qui sotto.</string>
+    <string name="console_pc_off_title">Il tuo PC è spento</string>
 </resources>

@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Авто</string>
     <string name="hevc_low_latency_on">Вкл.</string>
     <string name="hevc_low_latency_off">Выкл.</string>
+    <string name="backup_export_failed_generic">Резервную копию не удалось сохранить. Проверьте назначение и свободное место, затем повторите попытку.</string>
+    <string name="backup_file_open_failed">Файл резервной копии не удалось открыть. Снова выберите файл или папку, затем повторите попытку.</string>
+    <string name="backup_file_too_large">Файл резервной копии слишком велик для восстановления.</string>
+    <string name="backup_folder_create_failed">Не удалось создать файл резервной копии в выбранной папке. Снова выберите папку, затем повторите попытку.</string>
+    <string name="backup_folder_file_missing">В выбранной папке файл резервной копии не найден. Сначала экспортируйте туда резервную копию, затем повторите попытку.</string>
+    <string name="backup_keystore_unavailable">Android Keystore недоступен на этом устройстве, поэтому пароль нельзя сохранить для автоматической синхронизации. Отключите автоматическую синхронизацию или вместо этого экспортируйте резервную копию в файл.</string>
+    <string name="backup_restore_failed_generic">Резервную копию не удалось восстановить. Проверьте файл резервной копии и пароль, затем повторите попытку.</string>
+    <string name="backup_sync_failed_generic">Резервную копию не удалось сохранить в папку. Проверьте, что папка по-прежнему доступна, затем повторите попытку.</string>
+    <string name="mic_only_notifications_hint">«Только микрофон» запущен, но его уведомления отключены, поэтому его статус и кнопка «Остановить» не будут показаны.</string>
+    <string name="stream_battery_hint">Android может останавливать Nightjar для экономии заряда, что может прервать долгий поток в фоновом режиме. Исключение Nightjar из оптимизации батареи помогает на большинстве устройств. Некоторые производители также требуют, чтобы приложению был разрешён автозапуск в настройках батареи этого устройства; Android не может настроить это за вас.</string>
+    <string name="stream_battery_hint_open">Открыть настройки батареи</string>
+    <string name="stream_battery_hint_title">Оптимизация батареи включена</string>
+    <string name="webui_load_failed_body">Проверьте, что ПК включён, его стриминговое приложение запущено и это устройство находится в той же сети. Затем повторите попытку.</string>
+    <string name="webui_load_failed_title">Не удалось загрузить веб-интерфейс ПК</string>
 </resources>

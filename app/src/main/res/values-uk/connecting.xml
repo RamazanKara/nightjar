@@ -2,8 +2,8 @@
 <resources>
     <string name="conn_back">Назад</string>
     <string name="conn_test_network">Перевірити мережу</string>
-    <string name="title_conntest_auto">Test the network automatically after a failure</string>
-    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
+    <string name="title_conntest_auto">Автоматична перевірка мережі після збою</string>
+    <string name="summary_conntest_auto">Автоматично запускає тест мережі, коли трансляцію неможливо розпочати або вона зупиняється, або коли не вдається дістатися до ПК, доданого за адресою, надсилаючи вашу публічну IP-адресу на тестовий сервер. Вимкніть це, щоб зупинити автоматичний тест; ручна перевірка мережі досі працює.</string>
     <string name="nettest_text_clear">Потоковому передаванню ніщо не заважає.</string>
     <string name="nettest_text_unknown">Не вдалося завершити перевірку.</string>
 </resources>

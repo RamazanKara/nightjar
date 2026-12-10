@@ -22,4 +22,5 @@
     <string name="invite_share_text">Tham gia trò chơi của mình bằng Nightjar: mở liên kết này trong Nightjar, hoặc sao chép rồi dán vào “Thêm PC”.\n%1$s</string>
     <string name="invite_share">Chia sẻ lời mời</string>
     <string name="invite_this_pc">PC</string>
+    <string name="invite_make_failed_generic">Không thể tạo lời mời. Hãy kiểm tra PC đang bật và trực tuyến, rồi thử lại.</string>
 </resources>

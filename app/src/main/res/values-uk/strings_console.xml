@@ -74,4 +74,7 @@
     <string name="pc_action_wake">Розбудити</string>
     <string name="console_filter_only_pc">Показувати лише ігри цього ПК</string>
     <string name="console_filter_all_pcs">Показувати ігри всіх ПК</string>
+    <string name="console_empty_wake_pc">Розбудити ПК</string>
+    <string name="console_pc_off_body">Ваш сполучений ПК не відповів. Увімкніть його або розбудіть його нижче.</string>
+    <string name="console_pc_off_title">Ваш ПК вимкнено</string>
 </resources>

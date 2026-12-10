@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Ustawienia komputera…</string>
     <string name="pc_menu_resume_game">Wznów: %1$s</string>
     <string name="pc_menu_quit_game">Zamknij: %1$s</string>
+    <string name="discovery_still_looking">Nadal szukam komputerów. Sprawdź, czy komputer jest włączony, w tej samej sieci i czy jego aplikacja do strumieniowania działa.</string>
 </resources>

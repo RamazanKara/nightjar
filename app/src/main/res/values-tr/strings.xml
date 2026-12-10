@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Otomatik</string>
     <string name="hevc_low_latency_on">Açık</string>
     <string name="hevc_low_latency_off">Kapalı</string>
+    <string name="backup_export_failed_generic">Yedek kaydedilemedi. Hedefi ve boş alanı kontrol edin, sonra tekrar deneyin.</string>
+    <string name="backup_file_open_failed">Yedek dosyası açılamadı. Dosyayı veya klasörü yeniden seçin, sonra tekrar deneyin.</string>
+    <string name="backup_file_too_large">Yedek dosyası geri yüklenemeyecek kadar büyük.</string>
+    <string name="backup_folder_create_failed">Seçili klasörde bir yedek dosyası oluşturulamadı. Klasörü yeniden seçin, sonra tekrar deneyin.</string>
+    <string name="backup_folder_file_missing">Seçili klasörde yedek dosyası bulunamadı. Önce oraya bir yedek dışa aktarın, sonra tekrar deneyin.</string>
+    <string name="backup_keystore_unavailable">Bu cihazda Android Keystore kullanılamıyor, bu nedenle parola otomatik eşitleme için kaydedilemiyor. Otomatik eşitlemeyi kapatın veya bunun yerine bir yedeği dosyaya dışa aktarın.</string>
+    <string name="backup_restore_failed_generic">Yedek geri yüklenemedi. Yedek dosyasını ve parolayı kontrol edin, sonra tekrar deneyin.</string>
+    <string name="backup_sync_failed_generic">Yedek klasöre kaydedilemedi. Klasörün hâlâ kullanılabilir olduğunu kontrol edin, sonra tekrar deneyin.</string>
+    <string name="mic_only_notifications_hint">Yalnızca mikrofon çalışıyor ancak bildirimleri kapalı, bu nedenle durumu ve Durdur düğmesi gösterilmeyecek.</string>
+    <string name="stream_battery_hint">Android, pil tasarrufu için Nightjar’ı durdurabilir ve bu, arka planda uzun bir yayını sona erdirebilir. Nightjar’ı pil optimizasyonundan hariç tutmak çoğu cihazda işe yarar. Bazı üreticiler ayrıca uygulamanın bu cihazın pil ayarlarında otomatik olarak başlatılmasına izin verilmesini de ister; Android bunu sizin için ayarlayamaz.</string>
+    <string name="stream_battery_hint_open">Pil ayarlarını aç</string>
+    <string name="stream_battery_hint_title">Pil optimizasyonu açık</string>
+    <string name="webui_load_failed_body">Bilgisayarın açık olduğunu, yayın uygulamasının çalıştığını ve bu cihazın aynı ağda olduğunu kontrol edin. Sonra tekrar deneyin.</string>
+    <string name="webui_load_failed_title">Bilgisayarın web arayüzü yüklenemedi</string>
 </resources>

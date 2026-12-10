@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">PC の設定…</string>
     <string name="pc_menu_resume_game">%1$s を再開</string>
     <string name="pc_menu_quit_game">%1$s を終了</string>
+    <string name="discovery_still_looking">PC をまだ探しています。PC の電源が入っていて同じネットワーク上にあり、ストリーミングアプリが起動しているか確認してください。</string>
 </resources>

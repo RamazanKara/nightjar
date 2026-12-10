@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Настройки ПК…</string>
     <string name="pc_menu_resume_game">Продолжить %1$s</string>
     <string name="pc_menu_quit_game">Закрыть %1$s</string>
+    <string name="discovery_still_looking">Всё ещё идёт поиск ПК. Проверьте, что ПК включён, находится в той же сети и что его стриминговое приложение запущено.</string>
 </resources>

@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Авто</string>
     <string name="hevc_low_latency_on">Увімк.</string>
     <string name="hevc_low_latency_off">Вимк.</string>
+    <string name="backup_export_failed_generic">Резервну копію не вдалося зберегти. Перевірте призначення та вільний простір, а потім спробуйте ще раз.</string>
+    <string name="backup_file_open_failed">Файл резервної копії не вдалося відкрити. Виберіть файл або теку ще раз, а потім спробуйте ще раз.</string>
+    <string name="backup_file_too_large">Файл резервної копії занадто великий для відновлення.</string>
+    <string name="backup_folder_create_failed">Не вдалося створити файл резервної копії у вибраній теці. Виберіть теку ще раз, а потім спробуйте ще раз.</string>
+    <string name="backup_folder_file_missing">У вибраній теці файл резервної копії не знайдено. Спочатку експортуйте туди резервну копію, а потім спробуйте ще раз.</string>
+    <string name="backup_keystore_unavailable">Android Keystore недоступний на цьому пристрої, тому пароль не можна зберегти для автоматичної синхронізації. Вимкніть автоматичну синхронізацію або натомість експортуйте резервну копію у файл.</string>
+    <string name="backup_restore_failed_generic">Резервну копію не вдалося відновити. Перевірте файл резервної копії та пароль, а потім спробуйте ще раз.</string>
+    <string name="backup_sync_failed_generic">Резервну копію не вдалося зберегти в теку. Перевірте, чи тека досі доступна, а потім спробуйте ще раз.</string>
+    <string name="mic_only_notifications_hint">Запущено «Лише мікрофон», але його сповіщення вимкнено, тому його статус і кнопка «Зупинити» не відображатимуться.</string>
+    <string name="stream_battery_hint">Android може зупиняти Nightjar для економії заряду, що може перервати довгу трансляцію у фоновому режимі. Виняток Nightjar з оптимізації батареї допомагає на більшості пристроїв. Деякі виробники також вимагають, щоб застосунку було дозволено автоматично запускатися в налаштуваннях батареї цього пристрою; Android не може налаштувати це за вас.</string>
+    <string name="stream_battery_hint_open">Відкрити налаштування батареї</string>
+    <string name="stream_battery_hint_title">Оптимізацію батареї увімкнено</string>
+    <string name="webui_load_failed_body">Перевірте, що ПК увімкнено, його застосунок для трансляції запущено і цей пристрій перебуває в тій самій мережі. Потім спробуйте ще раз.</string>
+    <string name="webui_load_failed_title">Не вдалося завантажити вебінтерфейс ПК</string>
 </resources>

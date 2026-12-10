@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Automatycznie</string>
     <string name="hevc_low_latency_on">Wł.</string>
     <string name="hevc_low_latency_off">Wył.</string>
+    <string name="backup_export_failed_generic">Nie udało się zapisać kopii zapasowej. Sprawdź miejsce docelowe i wolne miejsce, a następnie spróbuj ponownie.</string>
+    <string name="backup_file_open_failed">Nie udało się otworzyć pliku kopii zapasowej. Wybierz plik lub folder ponownie, a następnie spróbuj ponownie.</string>
+    <string name="backup_file_too_large">Plik kopii zapasowej jest za duży, aby go przywrócić.</string>
+    <string name="backup_folder_create_failed">Nie udało się utworzyć pliku kopii zapasowej w wybranym folderze. Wybierz folder ponownie, a następnie spróbuj ponownie.</string>
+    <string name="backup_folder_file_missing">W wybranym folderze nie znaleziono pliku kopii zapasowej. Najpierw wyeksportuj tam kopię zapasową, a następnie spróbuj ponownie.</string>
+    <string name="backup_keystore_unavailable">Android Keystore jest niedostępny na tym urządzeniu, więc hasła nie można zapisać do automatycznej synchronizacji. Wyłącz automatyczną synchronizację albo wyeksportuj zamiast tego kopię zapasową do pliku.</string>
+    <string name="backup_restore_failed_generic">Nie udało się przywrócić kopii zapasowej. Sprawdź plik kopii zapasowej i hasło, a następnie spróbuj ponownie.</string>
+    <string name="backup_sync_failed_generic">Nie udało się zapisać kopii zapasowej w folderze. Sprawdź, czy folder jest nadal dostępny, a następnie spróbuj ponownie.</string>
+    <string name="mic_only_notifications_hint">Tryb „Tylko mikrofon” działa, ale jego powiadomienia są wyłączone, więc jego stan i przycisk Zatrzymaj nie będą widoczne.</string>
+    <string name="stream_battery_hint">Android może zatrzymać Nightjar, aby oszczędzać baterię, co może zakończyć długie strumieniowanie w tle. Wyłączenie Nightjara z optymalizacji baterii pomaga na większości urządzeń. Niektórzy producenci wymagają też, aby aplikacji zezwalać na automatyczne uruchamianie w ustawieniach baterii tego urządzenia; Android nie może tego ustawić za Ciebie.</string>
+    <string name="stream_battery_hint_open">Otwórz ustawienia baterii</string>
+    <string name="stream_battery_hint_title">Optymalizacja baterii jest włączona</string>
+    <string name="webui_load_failed_body">Sprawdź, czy komputer jest włączony, sprawnie działa jego aplikacja do strumieniowania i czy to urządzenie jest w tej samej sieci. Następnie spróbuj ponownie.</string>
+    <string name="webui_load_failed_title">Nie udało się załadować interfejsu WWW komputera</string>
 </resources>

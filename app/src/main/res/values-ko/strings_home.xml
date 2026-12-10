@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">PC 설정…</string>
     <string name="pc_menu_resume_game">%1$s 계속하기</string>
     <string name="pc_menu_quit_game">%1$s 종료</string>
+    <string name="discovery_still_looking">아직 PC를 찾고 있습니다. PC가 켜져 있고 같은 네트워크에 있으며 스트리밍 앱이 실행 중인지 확인하세요.</string>
 </resources>

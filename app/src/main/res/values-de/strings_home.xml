@@ -9,4 +9,5 @@
     <string name="pc_menu_settings">PC-Einstellungen…</string>
     <string name="pc_menu_resume_game">%1$s fortsetzen</string>
     <string name="pc_menu_quit_game">%1$s beenden</string>
+    <string name="discovery_still_looking">Es wird noch nach PCs gesucht. Prüfe, ob der PC eingeschaltet und im selben Netzwerk ist und ob seine Streaming-App läuft.</string>
 </resources>

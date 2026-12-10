@@ -22,4 +22,5 @@
     <string name="invite_share_text">Spiel mit mir über Nightjar: Öffne diesen Link in Nightjar, oder kopiere ihn und füge ihn unter „PC hinzufügen“ ein.\n%1$s</string>
     <string name="invite_share">Einladung teilen</string>
     <string name="invite_this_pc">dem PC</string>
+    <string name="invite_make_failed_generic">Die Einladung konnte nicht erstellt werden. Prüfe, ob der PC eingeschaltet und online ist, und versuche es dann erneut.</string>
 </resources>

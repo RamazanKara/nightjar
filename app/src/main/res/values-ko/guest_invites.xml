@@ -22,4 +22,5 @@
     <string name="invite_share_text">Nightjar로 내 게임에 참가해 줘: 이 링크를 Nightjar에서 열거나, 복사해서 \'PC 추가\'에 붙여 넣어.\n%1$s</string>
     <string name="invite_share">초대 공유</string>
     <string name="invite_this_pc">PC</string>
+    <string name="invite_make_failed_generic">초대를 만들 수 없었습니다. PC가 켜져 있고 온라인인지 확인한 뒤 다시 시도하세요.</string>
 </resources>

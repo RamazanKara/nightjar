@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Automático</string>
     <string name="hevc_low_latency_on">Ativado</string>
     <string name="hevc_low_latency_off">Desativado</string>
+    <string name="backup_export_failed_generic">O backup não pôde ser salvo. Verifique o destino e o espaço livre e tente novamente.</string>
+    <string name="backup_file_open_failed">O arquivo de backup não pôde ser aberto. Escolha o arquivo ou a pasta novamente e tente novamente.</string>
+    <string name="backup_file_too_large">O arquivo de backup é grande demais para ser restaurado.</string>
+    <string name="backup_folder_create_failed">Um arquivo de backup não pôde ser criado na pasta selecionada. Escolha a pasta novamente e tente novamente.</string>
+    <string name="backup_folder_file_missing">Nenhum arquivo de backup foi encontrado na pasta selecionada. Primeiro exporte um backup para ela e tente novamente.</string>
+    <string name="backup_keystore_unavailable">O Android Keystore está indisponível neste dispositivo, então a senha não pode ser salva para a sincronização automática. Desative a sincronização automática ou exporte um backup para um arquivo.</string>
+    <string name="backup_restore_failed_generic">O backup não pôde ser restaurado. Verifique o arquivo de backup e a senha e tente novamente.</string>
+    <string name="backup_sync_failed_generic">O backup não pôde ser salvo na pasta. Verifique se a pasta ainda está disponível e tente novamente.</string>
+    <string name="mic_only_notifications_hint">Só microfone está em execução, mas suas notificações estão desativadas, então seu status e o botão Parar não serão exibidos.</string>
+    <string name="stream_battery_hint">O Android pode interromper o Nightjar para economizar bateria, o que pode encerrar um streaming longo em segundo plano. Isentar o Nightjar da otimização de bateria ajuda na maioria dos dispositivos. Alguns fabricantes também exigem que o app possa iniciar automaticamente nas configurações de bateria deste dispositivo; o Android não pode definir isso por você.</string>
+    <string name="stream_battery_hint_open">Abrir configurações de bateria</string>
+    <string name="stream_battery_hint_title">A otimização de bateria está ativada</string>
+    <string name="webui_load_failed_body">Verifique se o PC está ligado, se o app de streaming dele está em execução e se este dispositivo está na mesma rede. Em seguida, tente novamente.</string>
+    <string name="webui_load_failed_title">Não foi possível carregar a interface web do PC</string>
 </resources>

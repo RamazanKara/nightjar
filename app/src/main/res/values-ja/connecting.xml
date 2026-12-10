@@ -2,8 +2,8 @@
 <resources>
     <string name="conn_back">戻る</string>
     <string name="conn_test_network">ネットワークをテスト</string>
-    <string name="title_conntest_auto">Test the network automatically after a failure</string>
-    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
+    <string name="title_conntest_auto">失敗後にネットワークを自動でテスト</string>
+    <string name="summary_conntest_auto">ストリームを開始できない場合や中断した場合、またはアドレスで追加した PC に接続できない場合に、ネットワークテストを自動で実行し、公開 IP アドレスをテストサーバーに送信します。自動テストを止めるにはこの設定をオフにしてください。手動テストは引き続き使えます。</string>
     <string name="nettest_text_clear">ストリーミングを妨げるものはありません。</string>
     <string name="nettest_text_unknown">テストを完了できませんでした。</string>
 </resources>

@@ -22,4 +22,5 @@
     <string name="invite_share_text">Dołącz do mojej gry w Nightjar: otwórz ten link w Nightjar albo skopiuj go i wklej w „Dodaj komputer”.\n%1$s</string>
     <string name="invite_share">Udostępnij zaproszenie</string>
     <string name="invite_this_pc">komputer</string>
+    <string name="invite_make_failed_generic">Nie udało się utworzyć zaproszenia. Sprawdź, czy komputer jest włączony i online, a następnie spróbuj ponownie.</string>
 </resources>

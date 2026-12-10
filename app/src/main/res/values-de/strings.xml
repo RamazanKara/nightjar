@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">Auto</string>
     <string name="hevc_low_latency_on">Ein</string>
     <string name="hevc_low_latency_off">Aus</string>
+    <string name="backup_export_failed_generic">Die Sicherung konnte nicht gespeichert werden. Prüfe Ziel und freien Speicherplatz und versuche es dann erneut.</string>
+    <string name="backup_file_open_failed">Die Sicherungsdatei konnte nicht geöffnet werden. Wähle die Datei oder den Ordner erneut und versuche es dann erneut.</string>
+    <string name="backup_file_too_large">Die Sicherungsdatei ist zu groß, um sie wiederherzustellen.</string>
+    <string name="backup_folder_create_failed">In dem gewählten Ordner konnte keine Sicherungsdatei erstellt werden. Wähle den Ordner erneut und versuche es dann erneut.</string>
+    <string name="backup_folder_file_missing">Im gewählten Ordner wurde keine Sicherungsdatei gefunden. Exportiere zuerst eine Sicherung dorthin und versuche es dann erneut.</string>
+    <string name="backup_keystore_unavailable">Der Android Keystore ist auf diesem Gerät nicht verfügbar, daher kann das Passwort nicht für die automatische Synchronisierung gespeichert werden. Schalte die automatische Synchronisierung aus oder exportiere stattdessen eine Sicherung in eine Datei.</string>
+    <string name="backup_restore_failed_generic">Die Sicherung konnte nicht wiederhergestellt werden. Prüfe Sicherungsdatei und Passwort und versuche es dann erneut.</string>
+    <string name="backup_sync_failed_generic">Die Sicherung konnte nicht im Ordner gespeichert werden. Prüfe, ob der Ordner noch verfügbar ist, und versuche es dann erneut.</string>
+    <string name="mic_only_notifications_hint">Nur Mikrofon läuft, aber seine Benachrichtigungen sind aus, sodass sein Status und seine „Beenden“-Schaltfläche nicht angezeigt werden.</string>
+    <string name="stream_battery_hint">Android kann Nightjar beenden, um Akku zu sparen. Dadurch kann ein langer Stream im Hintergrund enden. Nightjar von der Akkuoptimierung auszunehmen hilft auf den meisten Geräten. Manche Hersteller verlangen außerdem, dass die App in den Akkueinstellungen dieses Geräts automatisch gestartet werden darf; das kann Android nicht für dich festlegen.</string>
+    <string name="stream_battery_hint_open">Akkueinstellungen öffnen</string>
+    <string name="stream_battery_hint_title">Die Akkuoptimierung ist aktiviert</string>
+    <string name="webui_load_failed_body">Prüfe, ob der PC eingeschaltet ist, ob seine Streaming-App läuft und ob dieses Gerät im selben Netzwerk ist. Versuche es dann erneut.</string>
+    <string name="webui_load_failed_title">Die Web-UI des PCs konnte nicht geladen werden</string>
 </resources>

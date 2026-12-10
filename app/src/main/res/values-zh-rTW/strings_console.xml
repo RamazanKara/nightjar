@@ -65,4 +65,7 @@
     <string name="pc_action_wake">喚醒</string>
     <string name="console_filter_only_pc">只顯示此 PC 的遊戲</string>
     <string name="console_filter_all_pcs">顯示所有 PC 的遊戲</string>
+    <string name="console_empty_wake_pc">喚醒電腦</string>
+    <string name="console_pc_off_body">您配對的電腦沒有回應。請將其開機，或在下方喚醒它。</string>
+    <string name="console_pc_off_title">您的電腦已關機</string>
 </resources>

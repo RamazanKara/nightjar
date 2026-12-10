@@ -2,8 +2,8 @@
 <resources>
     <string name="conn_back">Zurück</string>
     <string name="conn_test_network">Netzwerk testen</string>
-    <string name="title_conntest_auto">Test the network automatically after a failure</string>
-    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
+    <string name="title_conntest_auto">Automatischer Netzwerk-Test nach Fehlern</string>
+    <string name="summary_conntest_auto">Der Netzwerk-Test wird automatisch ausgeführt, wenn ein Stream nicht gestartet werden kann oder abbricht oder ein über die Adresse hinzugefügter PC nicht erreicht werden kann; dabei wird deine öffentliche IP-Adresse an den Testserver gesendet. Schalte ihn aus, um den automatischen Test zu stoppen; das Netzwerk lässt sich weiterhin von Hand testen.</string>
     <string name="nettest_text_clear">Nichts blockiert das Streaming.</string>
     <string name="nettest_text_unknown">Der Test konnte nicht abgeschlossen werden.</string>
 </resources>

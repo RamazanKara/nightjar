@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Cài đặt PC…</string>
     <string name="pc_menu_resume_game">Tiếp tục %1$s</string>
     <string name="pc_menu_quit_game">Thoát %1$s</string>
+    <string name="discovery_still_looking">Vẫn đang tìm PC. Hãy kiểm tra PC đang bật, ở cùng mạng và ứng dụng phát trực tuyến của nó đang chạy.</string>
 </resources>

@@ -74,4 +74,7 @@
     <string name="pc_action_wake">Wybudź</string>
     <string name="console_filter_only_pc">Pokaż tylko gry tego komputera</string>
     <string name="console_filter_all_pcs">Pokaż gry wszystkich komputerów</string>
+    <string name="console_empty_wake_pc">Wybudź komputer</string>
+    <string name="console_pc_off_body">Twój sparowany komputer nie odpowiedział. Włącz go lub wybudź poniżej.</string>
+    <string name="console_pc_off_title">Twój komputer jest wyłączony</string>
 </resources>

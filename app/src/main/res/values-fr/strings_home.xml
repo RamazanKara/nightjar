@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Paramètres du PC…</string>
     <string name="pc_menu_resume_game">Reprendre %1$s</string>
     <string name="pc_menu_quit_game">Quitter %1$s</string>
+    <string name="discovery_still_looking">Toujours à la recherche de PC. Vérifiez que le PC est allumé, sur le même réseau, et que son application de streaming fonctionne.</string>
 </resources>

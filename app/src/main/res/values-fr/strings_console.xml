@@ -71,4 +71,7 @@
     <string name="pc_action_wake">Réveiller</string>
     <string name="console_filter_only_pc">Afficher uniquement les jeux de ce PC</string>
     <string name="console_filter_all_pcs">Afficher les jeux de tous les PC</string>
+    <string name="console_empty_wake_pc">Réveiller le PC</string>
+    <string name="console_pc_off_body">Votre PC associé n’a pas répondu. Allumez-le ou réveillez-le ci-dessous.</string>
+    <string name="console_pc_off_title">Votre PC est éteint</string>
 </resources>

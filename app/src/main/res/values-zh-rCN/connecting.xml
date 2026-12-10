@@ -2,8 +2,8 @@
 <resources>
     <string name="conn_back">返回</string>
     <string name="conn_test_network">测试网络</string>
-    <string name="title_conntest_auto">Test the network automatically after a failure</string>
-    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
+    <string name="title_conntest_auto">出错后自动测试网络</string>
+    <string name="summary_conntest_auto">当串流无法开始或中断，或者无法连接通过地址添加的电脑时，自动运行网络测试，并将您的公网 IP 地址发送到测试服务器。关闭此选项可停止自动测试；手动测试网络仍可使用。</string>
     <string name="nettest_text_clear">没有任何内容阻止串流。</string>
     <string name="nettest_text_unknown">无法完成测试。</string>
 </resources>

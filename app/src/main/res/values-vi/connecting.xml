@@ -2,8 +2,8 @@
 <resources>
     <string name="conn_back">Quay lại</string>
     <string name="conn_test_network">Kiểm tra mạng</string>
-    <string name="title_conntest_auto">Test the network automatically after a failure</string>
-    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
+    <string name="title_conntest_auto">Tự động kiểm tra mạng sau lỗi</string>
+    <string name="summary_conntest_auto">Tự chạy kiểm tra mạng khi một buổi phát trực tuyến không thể bắt đầu hoặc bị dừng, hoặc khi không thể liên hệ với PC được thêm bằng địa chỉ, đồng thời gửi địa chỉ IP công khai của bạn tới máy chủ kiểm tra. Hãy tắt tính năng này để dừng kiểm tra tự động; kiểm tra mạng thủ công vẫn hoạt động.</string>
     <string name="nettest_text_clear">Không có gì chặn truyền phát.</string>
     <string name="nettest_text_unknown">Không thể hoàn tất kiểm tra.</string>
 </resources>

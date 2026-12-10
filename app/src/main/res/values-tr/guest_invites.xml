@@ -22,4 +22,5 @@
     <string name="invite_share_text">Nightjar ile oyunuma katıl: bu bağlantıyı Nightjar’da aç ya da kopyalayıp “Bilgisayar ekle”ye yapıştır.\n%1$s</string>
     <string name="invite_share">Daveti paylaş</string>
     <string name="invite_this_pc">bilgisayar</string>
+    <string name="invite_make_failed_generic">Bir davet oluşturulamadı. Bilgisayarın açık ve çevrimiçi olduğunu kontrol edin, sonra tekrar deneyin.</string>
 </resources>

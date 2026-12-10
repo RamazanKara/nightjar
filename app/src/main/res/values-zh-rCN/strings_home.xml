@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">电脑设置…</string>
     <string name="pc_menu_resume_game">继续 %1$s</string>
     <string name="pc_menu_quit_game">退出 %1$s</string>
+    <string name="discovery_still_looking">仍在查找电脑。请检查电脑是否已开机、是否在同一网络上，以及它的串流应用是否正在运行。</string>
 </resources>

@@ -65,4 +65,7 @@
     <string name="pc_action_wake">ウェイク</string>
     <string name="console_filter_only_pc">この PC のゲームだけを表示</string>
     <string name="console_filter_all_pcs">すべての PC のゲームを表示</string>
+    <string name="console_empty_wake_pc">PC をウェイク</string>
+    <string name="console_pc_off_body">ペアリング済みの PC が応答しませんでした。電源を入れるか、下でウェイクしてください。</string>
+    <string name="console_pc_off_title">PC の電源がオフです</string>
 </resources>

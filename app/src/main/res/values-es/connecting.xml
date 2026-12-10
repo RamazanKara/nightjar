@@ -2,8 +2,8 @@
 <resources>
     <string name="conn_back">Atrás</string>
     <string name="conn_test_network">Probar la red</string>
-    <string name="title_conntest_auto">Test the network automatically after a failure</string>
-    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
+    <string name="title_conntest_auto">Probar la red automáticamente tras un fallo</string>
+    <string name="summary_conntest_auto">Haz la prueba de red automáticamente cuando una transmisión no puede iniciarse o se detiene, o cuando no se puede contactar con un PC añadido por dirección, enviando tu dirección IP pública al servidor de prueba. Desactívala para detener la prueba automática; probar la red a mano sigue funcionando.</string>
     <string name="nettest_text_clear">Nada bloquea la transmisión.</string>
     <string name="nettest_text_unknown">No se pudo completar la prueba.</string>
 </resources>

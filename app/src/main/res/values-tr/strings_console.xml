@@ -68,4 +68,7 @@
     <string name="pc_action_wake">Uyandır</string>
     <string name="console_filter_only_pc">Yalnızca bu bilgisayarın oyunlarını göster</string>
     <string name="console_filter_all_pcs">Tüm bilgisayarların oyunlarını göster</string>
+    <string name="console_empty_wake_pc">Bilgisayarı uyandır</string>
+    <string name="console_pc_off_body">Eşleştirilmiş bilgisayarınız yanıt vermedi. Bilgisayarı açın veya aşağıdan uyandırın.</string>
+    <string name="console_pc_off_title">Bilgisayarınız kapalı</string>
 </resources>

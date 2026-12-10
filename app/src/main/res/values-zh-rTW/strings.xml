@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">自動</string>
     <string name="hevc_low_latency_on">開啟</string>
     <string name="hevc_low_latency_off">關閉</string>
+    <string name="backup_export_failed_generic">無法儲存備份。請檢查目標位置和可用空間，然後再試一次。</string>
+    <string name="backup_file_open_failed">無法開啟備份檔案。請重新選擇檔案或資料夾，然後再試一次。</string>
+    <string name="backup_file_too_large">備份檔案過大，無法還原。</string>
+    <string name="backup_folder_create_failed">無法在所選資料夾中建立備份檔案。請重新選擇資料夾，然後再試一次。</string>
+    <string name="backup_folder_file_missing">在所選資料夾中找不到備份檔案。請先將備份匯出到該資料夾，然後再試一次。</string>
+    <string name="backup_keystore_unavailable">此裝置上 Android Keystore 無法使用，因此無法儲存用於自動同步的密碼。請關閉自動同步，或改為將備份匯出到檔案。</string>
+    <string name="backup_restore_failed_generic">無法還原備份。請檢查備份檔案和密碼，然後再試一次。</string>
+    <string name="backup_sync_failed_generic">無法將備份儲存到資料夾。請檢查該資料夾是否仍可用，然後再試一次。</string>
+    <string name="mic_only_notifications_hint">「僅麥克風」正在執行，但其通知已關閉，因此狀態和「停止」按鈕將不會顯示。</string>
+    <string name="stream_battery_hint">Android 可能會為了省電而停止 Nightjar，這可能會結束背景中的長時間串流。將 Nightjar 從電池最佳化中排除通常對大多數裝置有幫助。有些廠商還要求在本裝置的電池設定中允許應用程式自動啟動；Android 無法為您設定這一點。</string>
+    <string name="stream_battery_hint_open">開啟電池設定</string>
+    <string name="stream_battery_hint_title">電池最佳化已開啟</string>
+    <string name="webui_load_failed_body">請檢查電腦是否已開機、其串流應用是否正在執行，以及此裝置是否在同一網路上。然後再試一次。</string>
+    <string name="webui_load_failed_title">無法載入電腦的網頁介面</string>
 </resources>

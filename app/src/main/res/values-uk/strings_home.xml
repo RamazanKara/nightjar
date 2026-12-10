@@ -8,4 +8,5 @@
     <string name="pc_menu_settings">Налаштування ПК…</string>
     <string name="pc_menu_resume_game">Продовжити %1$s</string>
     <string name="pc_menu_quit_game">Закрити %1$s</string>
+    <string name="discovery_still_looking">Досі шукаємо ПК. Перевірте, що ПК увімкнено, перебуває в тій самій мережі та що його застосунок для трансляції запущено.</string>
 </resources>

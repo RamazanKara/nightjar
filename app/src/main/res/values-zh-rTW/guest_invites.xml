@@ -22,4 +22,5 @@
     <string name="invite_share_text">用 Nightjar 加入我的遊戲：在 Nightjar 中開啟此連結，或複製後貼到「新增電腦」中。\n%1$s</string>
     <string name="invite_share">分享邀請</string>
     <string name="invite_this_pc">電腦</string>
+    <string name="invite_make_failed_generic">無法建立邀請。請檢查電腦是否已開機並在線上，然後再試一次。</string>
 </resources>

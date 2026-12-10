@@ -722,4 +722,18 @@
     <string name="hevc_low_latency_auto">自動</string>
     <string name="hevc_low_latency_on">オン</string>
     <string name="hevc_low_latency_off">オフ</string>
+    <string name="backup_export_failed_generic">バックアップを保存できませんでした。保存先と空き容量を確認して、もう一度お試しください。</string>
+    <string name="backup_file_open_failed">バックアップファイルを開けませんでした。ファイルまたはフォルダを選び直して、もう一度お試しください。</string>
+    <string name="backup_file_too_large">バックアップファイルが大きすぎて復元できません。</string>
+    <string name="backup_folder_create_failed">選択したフォルダにバックアップファイルを作成できませんでした。フォルダを選び直して、もう一度お試しください。</string>
+    <string name="backup_folder_file_missing">選択したフォルダにバックアップファイルが見つかりませんでした。先にそのフォルダへバックアップを書き出してから、もう一度お試しください。</string>
+    <string name="backup_keystore_unavailable">このデバイスでは Android Keystore が利用できないため、自動同期用にパスワードを保存できません。自動同期をオフにするか、代わりにファイルへバックアップを書き出してください。</string>
+    <string name="backup_restore_failed_generic">バックアップを復元できませんでした。バックアップファイルとパスワードを確認して、もう一度お試しください。</string>
+    <string name="backup_sync_failed_generic">バックアップをフォルダに保存できませんでした。フォルダがまだ利用できるか確認して、もう一度お試しください。</string>
+    <string name="mic_only_notifications_hint">マイクのみが実行中ですが、その通知がオフになっているため、状態と「停止」ボタンが表示されません。</string>
+    <string name="stream_battery_hint">Android はバッテリーを節約するために Nightjar を停止することがあります。そのため、バックグラウンドで長いストリーミングが終了する場合があります。Nightjar をバッテリー最適化の対象から外すと、ほとんどのデバイスで改善します。一部のメーカーでは、このデバイスのバッテリー設定でアプリが自動起動できるようにしておくことも必要です。この設定は Android からは行えません。</string>
+    <string name="stream_battery_hint_open">バッテリー設定を開く</string>
+    <string name="stream_battery_hint_title">バッテリー最適化がオンです</string>
+    <string name="webui_load_failed_body">PC の電源が入っていてストリーミングアプリが起動しており、このデバイスが同じネットワーク上にあるか確認してください。その後、もう一度お試しください。</string>
+    <string name="webui_load_failed_title">ホストのウェブ UI を読み込めませんでした</string>
 </resources>
