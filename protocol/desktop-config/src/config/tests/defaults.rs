@@ -688,7 +688,11 @@ fn android_and_desktop_defaults_match_except_the_documented_divergences() {
             divergent.push((desktop_key.as_str(), android_key));
         }
     }
-    let documented: Vec<(&str, &str)> = DIVERGENT.to_vec();
+    // The catalog's order is not the point: the set of divergences is.
+    let mut divergent = divergent;
+    divergent.sort();
+    let mut documented: Vec<(&str, &str)> = DIVERGENT.to_vec();
+    documented.sort();
     assert_eq!(divergent, documented, "undocumented Android/desktop default divergence (or a documented one healed): update DIVERGENT");
 }
 

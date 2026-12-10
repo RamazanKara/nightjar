@@ -199,6 +199,31 @@ fn shell(script: &str) -> (PathBuf, Vec<String>) {
     (program.into(), vec![flag.to_owned(), script.to_owned()])
 }
 
+/// A program that keeps running for about a second, then leaves the file `marker` behind as it
+/// ends. The name has no path and no spaces: it lands in the test process's own working
+/// directory, which keeps the shell line free of any quoting.
+fn slow_shell(marker: &str) -> (PathBuf, Vec<String>) {
+    let script = if cfg!(windows) {
+        format!("ping -n 2 127.0.0.1 >nul & echo done>{marker}")
+    } else {
+        format!("sleep 1; touch {marker}")
+    };
+    shell(&script)
+}
+
+/// Waits for a program `start_watched` deliberately left running to end on its own. The test is
+/// done with it at the watch, not with its running: left alone it outlives the test process,
+/// and nextest reports the test as leaked.
+fn wait_for_marker(marker: &Path) {
+    let limit = Instant::now() + Duration::from_secs(15);
+    while !marker.exists() {
+        assert!(Instant::now() < limit, "the left-running program never finished: {}", marker.display());
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    // The marker is the shell's last act; give it a moment to exit for good.
+    std::thread::sleep(Duration::from_millis(250));
+}
+
 #[test]
 fn a_program_that_fails_at_once_is_noticed() {
     let (program, arguments) = shell("exit 3");
@@ -212,10 +237,14 @@ fn a_program_that_fails_at_once_is_noticed() {
 
 #[test]
 fn a_program_that_keeps_running_is_left_running() {
-    let (program, arguments) = shell(if cfg!(windows) { "ping -n 4 127.0.0.1 >nul" } else { "sleep 3" });
+    let marker = Path::new("nj-self-update-left-running.finished");
+    let _ = std::fs::remove_file(marker);
+    let (program, arguments) = slow_shell("nj-self-update-left-running.finished");
     let started = Instant::now();
     assert_eq!(start_watched(&program, &arguments, Duration::from_millis(200), || false), Ok(()));
     assert!(started.elapsed() < Duration::from_secs(2));
+    wait_for_marker(marker);
+    let _ = std::fs::remove_file(marker);
 }
 
 /// Slow to start is no reason to miss a failure: a setup that has not taken its mutex is watched
@@ -225,10 +254,14 @@ fn a_setup_is_watched_until_it_holds_its_mutex() {
     let (program, arguments) = shell(if cfg!(windows) { "ping -n 3 127.0.0.1 >nul & exit 3" } else { "sleep 2; exit 3" });
     let failure = start_watched(&program, &arguments, SETUP_STARTING, || false).unwrap_err();
     assert!(failure.contains('3'), "{failure}");
-    let (program, arguments) = shell(if cfg!(windows) { "ping -n 4 127.0.0.1 >nul" } else { "sleep 3" });
+    let marker = Path::new("nj-self-update-setup-settled.finished");
+    let _ = std::fs::remove_file(marker);
+    let (program, arguments) = slow_shell("nj-self-update-setup-settled.finished");
     let started = Instant::now();
     assert_eq!(start_watched(&program, &arguments, SETUP_STARTING, || true), Ok(()));
     assert!(started.elapsed() < Duration::from_secs(2), "it holds the mutex: it runs");
+    wait_for_marker(marker);
+    let _ = std::fs::remove_file(marker);
 }
 
 #[test]
