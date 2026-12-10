@@ -461,6 +461,7 @@ impl DumbBuffer {
 /// no one masters would make this descriptor master, so master is dropped at once, as in
 /// `stream::drm_vrr`. `None` when the node cannot be reopened; the caller then imports on `fd`.
 fn open_prime_fd(fd: RawFd) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
     // SAFETY: `fd` is the caller's live card descriptor; `stat` addresses a stack struct.
     let mut wanted = unsafe { std::mem::zeroed::<libc::stat>() };
     if unsafe { libc::fstat(fd, &mut wanted) } != 0 {
