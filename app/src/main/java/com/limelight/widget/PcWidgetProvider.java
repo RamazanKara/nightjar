@@ -16,6 +16,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.RemoteViews;
 import android.widget.Toast;
 
@@ -328,7 +329,17 @@ public class PcWidgetProvider extends AppWidgetProvider {
         }, "WidgetWakeOnLan").start();
     }
 
+    // The last toast the widget showed, so repeated taps do not stack the same words.
+    private static String lastToastMessage;
+    private static long lastToastAtMs;
+
     private static void showToast(Context context, String message) {
+        long now = SystemClock.uptimeMillis();
+        synchronized (PcWidgetProvider.class) {
+            if (message.equals(lastToastMessage) && now - lastToastAtMs < 5000) return;
+            lastToastMessage = message;
+            lastToastAtMs = now;
+        }
         new Handler(Looper.getMainLooper()).post(
                 () -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show());
     }

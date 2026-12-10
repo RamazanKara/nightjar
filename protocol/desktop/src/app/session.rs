@@ -229,7 +229,17 @@ impl App {
             ),
             None => (None, false),
         };
-        if notices_changed || frame_warp_changed {
+        // Color lines once per PC per kind, like PyroWave above: a reconnect from this PC
+        // does not repeat what its first stream already said.
+        let (color, color_changed) = match self.hosts.get_mut(streaming.host_id) {
+            Some(host) => stream::claimed_color_notice(
+                &mut host.record,
+                streaming.facts.color_notice.as_deref(),
+                streaming.facts.format,
+            ),
+            None => (streaming.facts.color_notice.clone(), false),
+        };
+        if notices_changed || frame_warp_changed || color_changed {
             self.save_hosts();
         }
         let hdr_note = std::mem::take(&mut self.hdr_note).then(|| tr(HDR_OFF_NOTE));
@@ -255,7 +265,7 @@ impl App {
             .chain(streaming.facts.pyrowave_link.as_deref())
             .chain(streaming.facts.pyrowave_minimum.as_deref())
             .chain(streaming.facts.codec_fallback.as_deref())
-            .chain(streaming.facts.color_notice.as_deref())
+            .chain(color.as_deref())
             .chain(streaming.facts.jumbo_fallback.as_deref())
             .chain(frame_warp.as_deref())
             .collect();

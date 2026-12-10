@@ -244,7 +244,6 @@ public class BackupSyncActivity extends NightjarActivity {
         } else if (requestCode == REQ_PICK_FOLDER) {
             manager.saveBackupFolder(uri);
             refreshFolderUi();
-            Toast.makeText(this, R.string.backup_folder_saved, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -253,7 +252,8 @@ public class BackupSyncActivity extends NightjarActivity {
                 ioExecutor.execute(() -> {
                     try {
                         manager.writeEncryptedToUri(targetUri, password, includeKeys);
-                        runOnUiThread(() -> Toast.makeText(this, R.string.backup_export_success, Toast.LENGTH_SHORT).show());
+                        // No screen change follows an export: the folder status line says it wrote.
+                        runOnUiThread(() -> folderStatusText.setText(R.string.backup_export_success));
                     } catch (Exception e) {
                         LimeLog.warning("Backup export failed: " + e);
                         runOnUiThread(() -> showError(getString(R.string.backup_export_failed_generic)));
@@ -277,10 +277,7 @@ public class BackupSyncActivity extends NightjarActivity {
                         }
                         manager.setAutoSyncEnabled(true);
                         manager.syncBackupToConfiguredFolder(password, false);
-                        runOnUiThread(() -> {
-                            refreshFolderUi();
-                            Toast.makeText(this, R.string.backup_folder_sync_success, Toast.LENGTH_SHORT).show();
-                        });
+                        runOnUiThread(() -> refreshFolderUi());
                     } catch (ClientBackupManager.FolderPermissionRevokedException e) {
                         manager.setAutoSyncEnabled(false);
                         runOnUiThread(() -> {
@@ -305,10 +302,7 @@ public class BackupSyncActivity extends NightjarActivity {
                 ioExecutor.execute(() -> {
                     try {
                         manager.syncBackupToConfiguredFolder(password, includeKeys);
-                        runOnUiThread(() -> {
-                            refreshFolderUi();
-                            Toast.makeText(this, R.string.backup_folder_sync_success, Toast.LENGTH_SHORT).show();
-                        });
+                        runOnUiThread(() -> refreshFolderUi());
                     } catch (ClientBackupManager.FolderPermissionRevokedException e) {
                         runOnUiThread(() -> {
                             refreshFolderUi();

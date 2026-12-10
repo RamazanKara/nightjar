@@ -956,7 +956,8 @@ fn init_app_inner(
                         "{} ({e})",
                         crate::strings::tr(crate::strings::PAIRING_KEY_UNREADABLE)
                     );
-                    launcher.notify(crate::strings::tr("No pairing key"), reason.clone());
+                    // The first-run screen keeps saying this (identity_error); a toast now, no modal over startup.
+                    launcher.toast(format!("{}: {}", crate::strings::tr("No pairing key"), reason));
                     launcher.identity_error = Some(reason);
                     identity_unreadable = true;
                     None
@@ -969,7 +970,7 @@ fn init_app_inner(
                     "{} ({e})",
                     crate::strings::tr(crate::strings::PAIRING_KEY_UNREADABLE)
                 );
-                launcher.notify(crate::strings::tr("No pairing key"), reason.clone());
+                launcher.toast(format!("{}: {}", crate::strings::tr("No pairing key"), reason));
                 launcher.identity_error = Some(reason);
                 identity_unreadable = true;
                 None

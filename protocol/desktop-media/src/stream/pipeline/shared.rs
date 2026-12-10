@@ -178,6 +178,10 @@ pub struct Shared {
     pub teardowns: Mutex<Vec<super::super::Teardown>>,
     /// The toast that the microphone runs without the echo cancellation asked for was shown.
     pub echo_cancel_noted: std::sync::atomic::AtomicBool,
+    /// A microphone failure was already told this stream: producers retry a dead microphone and
+    /// must not re-toast the same failure per attempt. Set where the notice is consumed
+    /// (`notices.rs`), reset by construction: a `Shared` is made per stream, like the echo flag.
+    pub mic_failed_noted: std::sync::atomic::AtomicBool,
     /// Deferred USB capability check (`usb_ask`) so slow hosts never delay the first video frame.
     pub usb_pending: std::sync::atomic::AtomicBool,
     pub usb_native: Mutex<Option<Result<nightjar_core::http::NativeCapabilities, String>>>,
@@ -232,6 +236,7 @@ impl Shared {
             roam_watch: Mutex::new(None),
             teardowns: Mutex::new(Vec::new()),
             echo_cancel_noted: std::sync::atomic::AtomicBool::new(false),
+            mic_failed_noted: std::sync::atomic::AtomicBool::new(false),
             usb_pending: std::sync::atomic::AtomicBool::new(false),
             usb_native: Mutex::new(None),
             present_refused: AtomicU64::new(0),

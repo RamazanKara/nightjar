@@ -128,7 +128,6 @@ public class PinLockSettingsActivity extends NightjarActivity {
             case REQUEST_REMOVE:
                 if (ok) {
                     store.removePin();
-                    Toast.makeText(this, R.string.pin_removed, Toast.LENGTH_SHORT).show();
                     verified = false;
                     refresh();
                 }

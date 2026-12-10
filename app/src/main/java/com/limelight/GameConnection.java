@@ -530,12 +530,20 @@ final class GameConnection {
                 com.limelight.update.UpdateFlow.notifyForStream(game, game.conn.getHostDetails(),
                         () -> game.foreground && game.connected, text -> game.messages.alert(text, Toast.LENGTH_LONG));
                 // The PC's setup fallback, once per launch: a recovery's resume does not repeat it.
+                // A code this client knows keeps its alert; an unknown code's host text goes to the
+                // status line only, so a future host warning cannot toast on every connect until
+                // this client learns it. (No severity exists in the protocol yet: that is a
+                // separate host/client decision.)
+                String warningCode = game.conn.getLaunchWarningCode();
                 String warning = com.limelight.nvstream.http.LaunchWarning.text(
-                        game.conn.getLaunchWarningCode(), game.conn.getLaunchWarningMessage(),
+                        warningCode, game.conn.getLaunchWarningMessage(),
                         game.getString(R.string.launch_warning_virtual_display_unavailable),
                         game.getString(R.string.launch_warning_virtual_display_disabled_by_client));
                 if (warning != null) {
-                    game.messages.alert(warning, Toast.LENGTH_LONG);
+                    boolean known = com.limelight.nvstream.http.LaunchWarning.VIRTUAL_DISPLAY_UNAVAILABLE.equals(warningCode)
+                            || com.limelight.nvstream.http.LaunchWarning.VIRTUAL_DISPLAY_DISABLED_BY_CLIENT.equals(warningCode);
+                    if (known) game.messages.alert(warning, Toast.LENGTH_LONG);
+                    else game.messages.note(warning);
                 }
             }
             if (game.app.getRole() != NvApp.Role.INPUT_ONLY && !game.app.isControlAction()) {

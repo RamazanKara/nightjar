@@ -97,14 +97,12 @@ export function NightjarPanel() {
     void refresh(false);
   }, [refresh]);
 
-  const handleOpenNightjar = async (hostId?: string | null, appRef?: string | null, label?: string) => {
+  const handleOpenNightjar = async (hostId?: string | null, appRef?: string | null, _label?: string) => {
     const key = `launch:${hostId ?? "home"}:${appRef ?? ""}`;
     setBusyKey(key);
     try {
       const res = await launchHost(hostId ?? null, appRef ?? null);
-      if (res.ok) {
-        notify("Nightjar", label ? `Opening ${label}` : "Launching Nightjar");
-      } else {
+      if (!res.ok) {
         notify("Nightjar Launch Failed", res.error ?? "Could not start Nightjar Flatpak");
       }
     } catch (err) {
@@ -119,14 +117,7 @@ export function NightjarPanel() {
     setBusyKey(key);
     try {
       const res = await resumeGame(host.cli_ref, host.running_app_ref);
-      if (res.ok) {
-        if (res.resumed_directly === false) {
-          notify("Nightjar", `Opening ${host.name}`);
-        } else {
-          const title = host.running_app_name ?? host.name;
-          notify("Nightjar", `Resuming ${title}`);
-        }
-      } else {
+      if (!res.ok) {
         notify("Resume Failed", res.error ?? "Could not resume stream");
       }
     } catch (err) {
@@ -141,9 +132,7 @@ export function NightjarPanel() {
     setBusyKey(key);
     try {
       const res = await wakeHost(host.cli_ref);
-      if (res.ok) {
-        notify("Wake-on-LAN", `Sent wake packet to ${host.name}`);
-      } else {
+      if (!res.ok) {
         notify("Wake-on-LAN Failed", res.error ?? "No MAC address configured");
       }
     } catch (err) {
@@ -160,12 +149,8 @@ export function NightjarPanel() {
       setUpdateInfo(res);
       if (!res.checked) {
         notify("Flatpak Update Check", res.error ?? "Update check failed");
-      } else if (res.update_available) {
-        const nextVer = res.available_version ?? "new build";
-        notify("Nightjar Update Available", `Version ${nextVer} is ready to install.`);
-      } else {
-        notify("Nightjar", "Nightjar Flatpak is up to date.");
       }
+      // An available update shows in this panel (the install button); up-to-date needs no toast.
     } catch (err) {
       notify("Flatpak Update Check", err instanceof Error ? err.message : String(err));
     } finally {
@@ -178,7 +163,6 @@ export function NightjarPanel() {
     try {
       const res = await applyFlatpakUpdate();
       if (res.ok) {
-        notify("Nightjar Updated", res.message ?? "Nightjar Flatpak updated.");
         setUpdateInfo(null);
         await refresh(true);
       } else {

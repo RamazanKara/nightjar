@@ -96,6 +96,7 @@ pub(crate) fn wake_step_at(ctx: &mut WakeContext<'_>, now: Instant) {
                 body.push_str("\n\n");
                 body.push_str(&hint);
             }
+            // Stays a dialog: the body is firmware advice the player must act on, not a transient.
             ctx.launcher.notify(tr("The PC did not wake up"), body);
         }
     }
@@ -142,7 +143,8 @@ pub(crate) fn on_wake_relay_done_at(
                     body,
                 });
             } else {
-                ctx.launcher.notify(tr("Could not wake the PC"), body);
+                // No retry is offered here, but waking can be asked again any time from the card.
+                ctx.launcher.toast(trf("Could not wake the PC: {}", &[&body]));
             }
         }
     }

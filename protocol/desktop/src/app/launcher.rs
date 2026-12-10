@@ -477,7 +477,7 @@ impl App {
                             if let Some(host) = self.hosts.get_mut(host) { host.record.pace = Some(calibration); self.save_hosts(); }
                             self.launcher.notify(tr("PyroWave calibration"), text);
                         }
-                        Err(error) => self.launcher.notify(tr("Network test failed"), error),
+                        Err(error) => self.launcher.toast(trf("Network test failed: {}", &[&error])),
                     }
                 }
             }
@@ -649,7 +649,8 @@ impl App {
                 HostEvent::Quit { id, result } => match result {
                     Err(e) if self.quitting_on_leave.as_ref().is_some_and(|(host, _)| *host == id) => {
                         let (_, name) = self.quitting_on_leave.take().expect("checked above");
-                        self.launcher.notify(tr("Could not quit the game"), crate::hosts::quit_failure(&e, &name));
+                        // The game is still running on the PC, which its card shows; a toast, not a modal.
+                        self.launcher.toast(crate::hosts::quit_failure(&e, &name));
                     }
                     Ok(()) => {
                         if self.quitting_on_leave.as_ref().is_some_and(|(host, _)| *host == id) { self.quitting_on_leave = None; }
@@ -663,7 +664,7 @@ impl App {
                             self.pending_launch = None;
                         }
                         let name = self.hosts.get(id).map_or_else(|| tr("the running app").to_owned(), |h| crate::ui::running_name(&h.ui_view()));
-                        self.launcher.notify(tr("Could not quit the game"), crate::hosts::quit_failure(&e, &name));
+                        self.launcher.toast(crate::hosts::quit_failure(&e, &name));
                     }
                 },
                 // A packet that could not be sent at all (no network, no route) ends the wait.
@@ -671,7 +672,7 @@ impl App {
                 HostEvent::Wake { id, run, result: Err(e) } => {
                     if self.waking.failed(id, run) {
                         self.away_wake.clear();
-                        self.launcher.notify(tr("Could not wake the PC"), e);
+                        self.launcher.toast(trf("Could not wake the PC: {}", &[&e]));
                     }
                 }
                 HostEvent::WakeProgress { id, run, status } => {

@@ -120,7 +120,7 @@ public final class UpdateFlow {
             synchronized (manualWaitLock) {
                 if (checking.get()) {
                     waitingManualActivity = new java.lang.ref.WeakReference<>(activity);
-                    Toast.makeText(activity, R.string.update_checking, Toast.LENGTH_SHORT).show();
+                    // Already checking: the result below is the feedback, not a per-tap toast.
                     return;
                 }
             }
@@ -128,7 +128,7 @@ public final class UpdateFlow {
                 return;
             }
         }
-        Toast.makeText(activity, R.string.update_checking, Toast.LENGTH_SHORT).show();
+        // Checking is silent; the outcome (up to date, found, or failed) is delivered below.
         UpdatePrefs prefs = new UpdatePrefs(activity);
         new Thread(() -> {
             int message = 0;

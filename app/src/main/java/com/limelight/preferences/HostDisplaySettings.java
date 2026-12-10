@@ -1,7 +1,6 @@
 package com.limelight.preferences;
 
 import android.app.Activity;
-import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 
 import com.limelight.ui.NavigationDialogBuilder;
@@ -42,7 +41,6 @@ public final class HostDisplaySettings {
                         Boolean switchValue = DisplayArrangementChoice.switchFor(selected - 1);
                         if (switchValue != null) setVirtualDisplay.accept(switchValue);
                     }
-                    Toast.makeText(activity, R.string.host_display_saved, Toast.LENGTH_SHORT).show();
                     if (onChanged != null) onChanged.run();
                 })
                 .setNeutralButton(R.string.help, null)

@@ -25,6 +25,7 @@ import com.limelight.binding.input.driver.SteamController2026Driver;
 import com.limelight.binding.input.haptics.UsbRumbleSink;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarInputJni;
+import com.limelight.ui.StreamMessages;
 
 import org.cgutman.shieldcontrollerextensions.SceChargingState;
 import org.cgutman.shieldcontrollerextensions.SceConnectionType;
@@ -496,8 +497,16 @@ final class ControllerContextLifecycle {
         context.supportedButtonFlags = arrivalOut[2];
         int arrivalFlags = arrivalOut[3];
         if ((arrivalFlags & 1) != 0) {
-            handler.mainThreadHandler.post(() -> Toast.makeText(handler.activityContext,
-                    R.string.toast_controller_type_changed, Toast.LENGTH_LONG).show());
+            handler.mainThreadHandler.post(() -> {
+                String text = handler.activityContext.getString(R.string.toast_controller_type_changed);
+                StreamMessages messages = StreamMessages.activeFor(handler.activityContext);
+                if (messages != null) {
+                    if (handler.prefConfig.disableWarnings) messages.note(text);
+                    else messages.alert(text, Toast.LENGTH_LONG);
+                } else {
+                    Toast.makeText(handler.activityContext, text, Toast.LENGTH_LONG).show();
+                }
+            });
         }
         if ((arrivalFlags & 2) != 0) {
             context.needsClickpadEmulation = (arrivalFlags & 4) != 0;

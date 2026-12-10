@@ -7,6 +7,7 @@ import android.widget.Toast;
 import com.limelight.computers.HostNotices;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,10 +23,21 @@ public final class StreamMessages {
     // How long Android keeps a toast up.
     static final long LONG_MS = 3500;
     static final long SHORT_MS = 2000;
+    // After an alert's own time, the same text stays quiet this long: a caller that retries every
+    // few seconds (a busy bitrate change, an unavailable display) must not re-toast it forever.
+    // A different text is unaffected, and the same text may show again once the window passes.
+    static final long ALERT_COOLDOWN_MS = 30_000;
+
+    // The one running stream's messages, for binding code that holds only a context (the video
+    // and input layers cannot reach Game's package-private field). Set at construction, cleared
+    // when the stream's screen goes (dropWaiting), so nothing routes into a dead stream.
+    private static volatile StreamMessages active;
 
     private final Context context;
     private final Set<String> notes = new LinkedHashSet<>();
     private final Map<String, String> statuses = new LinkedHashMap<>();
+    // When an alerted text may show again (its showing time plus ALERT_COOLDOWN_MS), keyed by text.
+    private final Map<String, Long> alertCoolingUntil = new HashMap<>();
     // The messages handed to Android, in the order it shows them; the last is the newest.
     private final List<Message> shown = new ArrayList<>();
 
@@ -49,13 +61,34 @@ public final class StreamMessages {
 
     public StreamMessages(Context context) {
         this.context = context;
+        active = this;
     }
 
-    /** Something to act on, or a failure: shown now in place of what shows, unless it already shows. */
+    /** The running stream's messages for {@code context}'s app, or null when no stream is up. */
+    public static StreamMessages activeFor(Context context) {
+        StreamMessages messages = active;
+        if (messages == null || context == null) return messages;
+        Context mine = messages.context.getApplicationContext();
+        Context theirs = context.getApplicationContext();
+        return mine != null && mine == theirs ? messages : null;
+    }
+
+    /**
+     * Something to act on, or a failure: shown now in place of what shows, unless it already shows
+     * or the same text was shown within the cooldown after its time ran out.
+     */
     public void alert(CharSequence text, int duration) {
         if (text == null || text.length() == 0) return;
         if (showing() && text.toString().contentEquals(newest().text)) return;
+        long now = SystemClock.uptimeMillis();
+        Long coolingUntil = alertCoolingUntil.get(text.toString());
+        if (coolingUntil != null) {
+            if (coolingUntil > now) return;
+            alertCoolingUntil.remove(text.toString());
+        }
         show(text, duration);
+        alertCoolingUntil.put(text.toString(),
+                now + (duration == Toast.LENGTH_LONG ? LONG_MS : SHORT_MS) + ALERT_COOLDOWN_MS);
     }
 
     public void alert(int text, int duration) {
@@ -101,6 +134,7 @@ public final class StreamMessages {
      * over the screen after it. One showing keeps its time, as a stream's last word may be in it.
      */
     public void dropWaiting() {
+        if (active == this) active = null;
         long now = SystemClock.uptimeMillis();
         for (int i = shown.size() - 1; i >= 0; i--) {
             if (shown.get(i).from > now) shown.remove(i).toast.cancel();

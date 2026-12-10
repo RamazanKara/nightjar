@@ -225,7 +225,8 @@ public class LatencyBenchmarkActivity extends NightjarActivity implements Choreo
         view.findViewById(R.id.device_results_copy).setOnClickListener(button -> {
             dialog.dismiss();
             copyResults(json);
-            Toast.makeText(this, R.string.latency_benchmark_copied, Toast.LENGTH_SHORT).show();
+            // Copying changes nothing on screen: the results line says it copied.
+            results.append("\n\n" + getString(R.string.latency_benchmark_copied));
         });
         UiHelper.showDialog(this, dialog);
     }

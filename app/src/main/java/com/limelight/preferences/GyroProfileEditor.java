@@ -133,7 +133,6 @@ public final class GyroProfileEditor {
                             : index == 1 ? GyroMappingPreferences.FLYDIGI
                             : GyroMappingPreferences.CUSTOM_PREFIX + profiles.get(index - 2).id;
                     GyroMappingPreferences.setChoice(activity, device, choice);
-                    Toast.makeText(activity, R.string.gyro_mapping_saved, Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -178,7 +177,6 @@ public final class GyroProfileEditor {
                 .setMessage(activity.getString(R.string.gyro_profile_delete_message, profile.name))
                 .setPositiveButton(R.string.gyro_profile_delete, (d, which) -> {
                     GyroMappingPreferences.deleteProfile(activity, profile.id);
-                    Toast.makeText(activity, R.string.gyro_profile_deleted, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -340,7 +338,6 @@ public final class GyroProfileEditor {
             if (assignTo != null) {
                 GyroMappingPreferences.setChoice(activity, assignTo, GyroMappingPreferences.CUSTOM_PREFIX + profile.id);
             }
-            Toast.makeText(activity, R.string.gyro_profile_saved, Toast.LENGTH_LONG).show();
             dialog.dismiss();
         }));
         dialog.show();

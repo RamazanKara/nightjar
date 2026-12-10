@@ -694,7 +694,6 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
                 .setPositiveButton(R.string.keyboard_shortcuts_replace_button, (dialog, which) -> {
                     result.layout.save(this, profile);
                     com.limelight.binding.input.TouchLayout.setEnabled(this, profile, true);
-                    Toast.makeText(this, R.string.library_import_controls_saved, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null).create());
     }

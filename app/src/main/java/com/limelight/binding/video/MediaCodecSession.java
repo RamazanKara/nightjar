@@ -24,6 +24,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarPolicyJni;
 import com.limelight.preferences.HdrFormatChoice;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.StreamMessages;
 
 /**
  * Manages MediaCodec format creation, low-latency configuration and parameter
@@ -608,9 +609,14 @@ final class MediaCodecSession {
             Context toastContext = r.context != null ? r.context : activity;
             if (activity != null && toastContext != null && !r.stopping) {
                 activity.runOnUiThread(() -> {
-                    if (!r.stopping) {
-                        Toast.makeText(toastContext, R.string.hevc_low_latency_auto_disabled_notice,
-                                Toast.LENGTH_LONG).show();
+                    if (r.stopping) return;
+                    String text = toastContext.getString(R.string.hevc_low_latency_auto_disabled_notice);
+                    StreamMessages messages = StreamMessages.activeFor(activity);
+                    if (messages != null) {
+                        if (r.prefs != null && r.prefs.disableWarnings) messages.note(text);
+                        else messages.alert(text, Toast.LENGTH_LONG);
+                    } else {
+                        Toast.makeText(toastContext, text, Toast.LENGTH_LONG).show();
                     }
                 });
             }
@@ -691,7 +697,15 @@ final class MediaCodecSession {
             if (r.packing == null && r.prefs.enableYuv444 && r.codecSelector.native444Picked &&
                     (format & MoonBridge.VIDEO_FORMAT_MASK_YUV444) == 0) {
                 int fallback = MediaCodecCodecSelector.yuv444FallbackMessage(format, r.codecSelector.sdr10);
-                r.activity.runOnUiThread(() -> Toast.makeText(r.context, fallback, Toast.LENGTH_LONG).show());
+                r.activity.runOnUiThread(() -> {
+                    StreamMessages messages = StreamMessages.activeFor(r.activity);
+                    if (messages != null) {
+                        if (r.prefs != null && r.prefs.disableWarnings) messages.note(fallback);
+                        else messages.alert(fallback, Toast.LENGTH_LONG);
+                    } else {
+                        Toast.makeText(r.context, fallback, Toast.LENGTH_LONG).show();
+                    }
+                });
             }
             r.telemetry.startLatencyThread();
             if (r.videoDecoder != null) setFrameRenderedListener();

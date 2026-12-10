@@ -333,7 +333,7 @@ public final class HostActions {
     private void startWake(final ComputerDetails computer, HostWaker.Sender sender, Executor io, LongSupplier clock,
                            Runnable askRelay, String noRelay) {
         if (computer.state == ComputerDetails.State.ONLINE) {
-            Toast.makeText(activity, R.string.wol_pc_online, Toast.LENGTH_SHORT).show();
+            // Already online: the PC's card says so; no toast needed.
             return;
         }
         if (!WakeTargets.hasMac(activity, computer)) {
@@ -357,7 +357,7 @@ public final class HostActions {
             @Override public void onOnline() {
                 LimeLog.info("Wake: " + uuid + " answers");
                 callbacks.onWakeEnded(computer);
-                if (!gone()) Toast.makeText(activity, R.string.wol_pc_online, Toast.LENGTH_SHORT).show();
+                // The PC's card goes online by itself; no toast needed.
             }
             @Override public void onTimedOut() {
                 LimeLog.warning("Wake: " + uuid + " did not answer in time");
@@ -387,7 +387,8 @@ public final class HostActions {
         });
         callbacks.onWakeSent(computer);
         waker.start();
-        if (waker.isWaiting()) Toast.makeText(activity, R.string.wol_waking_msg, Toast.LENGTH_LONG).show();
+        // Waking progress is silent: onWakeSent already shows it on the PC's card, and a retry or
+        // relay re-entering here must not toast per cycle. Only the final failure below speaks.
     }
 
     private static String withHint(String message, String hint) {
@@ -674,7 +675,7 @@ public final class HostActions {
     void unpair(final ComputerDetails computer) {
         ComputerManagerService.ComputerManagerBinder binder = binderForOnline(computer, R.string.pcview_menu_unpair_pc, true);
         if (binder == null) return;
-        Toast.makeText(activity, R.string.unpairing, Toast.LENGTH_SHORT).show();
+        // The unpair result (the PC leaving the list, or the failure dialog) is the feedback.
         new Thread(() -> HostFlowRoutes.runUnpairWorker(activity, this, callbacks, binder, computer), "Unpair").start();
     }
 

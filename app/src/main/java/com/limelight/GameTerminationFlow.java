@@ -277,13 +277,15 @@ final class GameTerminationFlow {
                 if (game.foreground && needsAction) {
                     game.streamRecovery.showReconnectDialog(R.string.conn_terminated_title, message);
                 } else if (game.foreground) {
-                    Toast.makeText(game.getApplicationContext(),
-                            errorCode == MoonBridge.CLIENT_ERROR_HOST_GONE
+                    // A stream-ending error is the stream's last word: it goes through the stream's
+                    // messages (which keep a showing message past the screen going), warnings off
+                    // or not.
+                    game.messages.alert(errorCode == MoonBridge.CLIENT_ERROR_HOST_GONE
                                     ? game.getString(R.string.lost_connection)
                                     : game.getString(R.string.conn_terminated_title) + "\n"
                                             + game.getString(R.string.error_code_prefix) + " "
                                             + Game.errorCodeText(errorCode),
-                            Toast.LENGTH_LONG).show();
+                            Toast.LENGTH_LONG);
                     game.finish();
                 } else if (game.stoppedStreamResumeIntent == null) {
                     game.finish();

@@ -125,6 +125,13 @@ final class StreamGuests {
         return game.foreground && !game.isFinishing() && !game.isDestroyed();
     }
 
+    /** A failure through the stream's messages; with warnings off it stays on the status line. */
+    private void warn(int resId, int duration) {
+        String text = game.getString(resId);
+        if (game.prefConfig != null && game.prefConfig.disableWarnings) game.messages.note(text);
+        else game.messages.alert(text, duration);
+    }
+
     private void show(NativeGuests read) {
         game.runOnUiThread(() -> {
             if (polling == null || !canShowUi()) return;
@@ -304,7 +311,7 @@ final class StreamGuests {
                     // An answer that did not reach the host asks again while the host still waits.
                     if (answers(action)) asked.remove(id);
                     if (!canShowUi()) return;
-                    Toast.makeText(game, R.string.guests_failed, Toast.LENGTH_LONG).show();
+                    warn(R.string.guests_failed, Toast.LENGTH_LONG);
                 });
             }
         }, "Guest action").start();
@@ -313,7 +320,7 @@ final class StreamGuests {
     /** Makes an invite off the UI thread and offers it to share or copy; a refusal is shown in the host's words. */
     private void invite() {
         if (!canShowUi()) return;
-        Toast.makeText(game, R.string.invite_making, Toast.LENGTH_SHORT).show();
+        // Making the invite is silent progress: the invite dialog itself is the result.
         new Thread(() -> {
             try {
                 NativeGuests.Invite made = client.createInvite();
@@ -324,7 +331,7 @@ final class StreamGuests {
                 LimeLog.warning("Invite failed: " + e.getMessage());
                 game.runOnUiThread(() -> {
                     if (!canShowUi()) return;
-                    Toast.makeText(game, R.string.invite_make_failed_generic, Toast.LENGTH_LONG).show();
+                    warn(R.string.invite_make_failed_generic, Toast.LENGTH_LONG);
                 });
             }
         }, "Guest invite").start();
@@ -349,7 +356,10 @@ final class StreamGuests {
                     ClipboardManager clipboard = (ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (clipboard == null) return;
                     clipboard.setPrimaryClip(ClipData.newPlainText(game.getString(R.string.invite_title), message));
-                    Toast.makeText(game, R.string.invite_copied, Toast.LENGTH_SHORT).show();
+                    // Copying has no visible result beyond the dialog closing: the status line says it.
+                    if (game.messages.status("invite", game.getString(R.string.invite_copied))) {
+                        game.overlays.updatePerformanceOverlay();
+                    }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .create());

@@ -682,7 +682,7 @@ final class GameMenuActions {
         Context context = game.getApplicationContext();
         final Object actionToken = GameAdaptation.beginHostAction(game);
         game.hostExitRequested = true;
-        Toast.makeText(context, game.getString(R.string.stream_quit_on_leave_progress, name), Toast.LENGTH_SHORT).show();
+        // Quitting on leave is silent progress: the stream ending (or the failure below) is the word.
         new Thread(() -> {
             Exception failure = null;
             try {

@@ -11,7 +11,6 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 
@@ -447,7 +446,6 @@ public class PinLockActivity extends NightjarActivity {
                     return;
                 }
                 PinGate.unlockApp();
-                Toast.makeText(this, R.string.pin_saved, Toast.LENGTH_SHORT).show();
                 setResult(RESULT_OK);
                 finish();
             });

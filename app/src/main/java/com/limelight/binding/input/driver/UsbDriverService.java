@@ -22,6 +22,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.usb.UsbForwarding;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.StreamMessages;
 
 import java.io.File;
 import java.util.Collections;
@@ -255,14 +256,32 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 }
                 else if (DualSenseController.canClaimDevice(device)) {
                     LimeLog.info("USB permission denied");
-                    Toast.makeText(context, R.string.usb_dualsense_denied, Toast.LENGTH_LONG).show();
+                    showDenied(R.string.usb_dualsense_denied);
                 }
                 else if (SwitchProController.canClaimDevice(device)) {
                     LimeLog.info("USB permission denied");
-                    Toast.makeText(context, R.string.usb_switch_pro_denied, Toast.LENGTH_LONG).show();
+                    showDenied(R.string.usb_switch_pro_denied);
                 }
             }
         }
+    }
+
+    private void showDenied(int resId) {
+        showDenied(getString(resId));
+    }
+
+    /** A permission refusal: the stream's messages when a stream is up (warnings off keeps it on
+     * the status line), else a plain toast, as this service also runs outside one. */
+    private void showDenied(String text) {
+        handler.post(() -> {
+            StreamMessages messages = StreamMessages.activeFor(this);
+            if (messages != null) {
+                if (prefConfig != null && prefConfig.disableWarnings) messages.note(text);
+                else messages.alert(text, Toast.LENGTH_LONG);
+            } else {
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     public class UsbDriverBinder extends Binder {
@@ -480,7 +499,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                             device.getDeviceId(), i, intentFlags));
                 } catch (SecurityException e) {
                     pendingPermissions.remove(device.getDeviceId());
-                    Toast.makeText(this, this.getText(R.string.error_usb_prohibited), Toast.LENGTH_LONG).show();
+                    showDenied(this.getText(R.string.error_usb_prohibited).toString());
                     if (stateListener != null) {
                         stateListener.onUsbPermissionPromptCompleted();
                     }

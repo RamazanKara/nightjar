@@ -12,6 +12,7 @@ import android.widget.Toast;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.ui.StreamMessages;
 
 /**
  * Manages the native Vulkan renderer, GLES upscaler/packed-chroma presenter,
@@ -73,6 +74,8 @@ final class MediaCodecVulkanHelper {
     // False with the setting off, and then none of the Frame Warp code below runs.
     volatile boolean frameWarp;
     private boolean frameWarpNoticeShown;
+    // The full-range notice, shown once a stream like the Frame Warp one.
+    private boolean fullRangeNoticeShown;
     // The decoder's presentation time per output buffer index, for the GLES presenter's Frame Warp.
     private volatile long[] frameWarpOutputPtsUs = new long[16];
     private final Hdr10PlusSei.Scratch hdr10PlusScratch = new Hdr10PlusSei.Scratch();
@@ -321,12 +324,21 @@ final class MediaCodecVulkanHelper {
     void notifyFullRange(int message) {
         String text = r.context.getString(message);
         LimeLog.warning(text);
+        if (fullRangeNoticeShown) return;
+        fullRangeNoticeShown = true;
         showNotice(text);
     }
 
     private void showNotice(String message) {
         r.activity.runOnUiThread(() -> {
-            if (!r.stopping) Toast.makeText(r.context, message, Toast.LENGTH_LONG).show();
+            if (r.stopping) return;
+            StreamMessages messages = StreamMessages.activeFor(r.activity);
+            if (messages != null) {
+                if (r.prefs != null && r.prefs.disableWarnings) messages.note(message);
+                else messages.alert(message, Toast.LENGTH_LONG);
+            } else {
+                Toast.makeText(r.context, message, Toast.LENGTH_LONG).show();
+            }
         });
     }
 
@@ -409,9 +421,7 @@ final class MediaCodecVulkanHelper {
                 reason != UpscalingPolicy.Reason.NO_UPSCALE) {
             String message = r.context.getString(R.string.upscaling_fallback, upscalingReason(reason));
             LimeLog.info(message);
-            r.activity.runOnUiThread(() -> {
-                if (!r.stopping) Toast.makeText(r.context, message, Toast.LENGTH_LONG).show();
-            });
+            showNotice(message);
         }
     }
 

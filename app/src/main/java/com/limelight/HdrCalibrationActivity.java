@@ -404,8 +404,6 @@ public class HdrCalibrationActivity extends AppCompatActivity {
         }
         HdrCalibrationStore.save(this, displayId, displayLabel, volume);
         hasSavedCalibration = true;
-        Toast.makeText(this, getString(R.string.hdr_calibration_saved_toast, volume.summary()),
-                Toast.LENGTH_SHORT).show();
         setResult(RESULT_OK);
         finish();
     }
@@ -425,7 +423,6 @@ public class HdrCalibrationActivity extends AppCompatActivity {
         hasSavedCalibration = false;
         volume = HdrCalibrationStore.Volume.DEFAULT;
         applyState(HdrCalibrationStore.pattern(currentStep, volume));
-        Toast.makeText(this, R.string.hdr_calibration_cleared_toast, Toast.LENGTH_SHORT).show();
     }
 
     /** Parses direct numeric nits entries (accepting '.' or ','); returns null on invalid numbers. */

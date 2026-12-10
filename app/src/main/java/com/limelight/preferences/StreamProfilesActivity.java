@@ -358,7 +358,6 @@ public class StreamProfilesActivity extends NightjarActivity {
                     .setMessage(R.string.profiles_delete_message)
                     .setPositiveButton(R.string.profiles_delete, (dialog, which) -> {
                         StreamProfiles.delete(activity, id);
-                        Toast.makeText(activity, R.string.profiles_deleted, Toast.LENGTH_SHORT).show();
                         refresh();
                     }).setNegativeButton(android.R.string.cancel, null).create());
         }

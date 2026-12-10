@@ -27,9 +27,11 @@ impl Streaming {
                 Notice::PassthroughOpus => self.show_toast(tr("The PC did not offer PCM audio. This stream plays Opus.")),
                 Notice::LaunchWarning(warning) => {
                     if let Some(text) = launch_warning_text(&warning) {
-                        // The toast goes; the Control Center keeps saying it while the stream runs.
-                        self.launch_notice = Some(text.clone());
-                        self.show_toast(text);
+                        // One surface per warning: the Control Center line only, no toast beside
+                        // it. The protocol carries no severity and the two known codes are
+                        // continuations, not failures, so there is no known-severe set to toast
+                        // for; a severity field would be a separate protocol decision.
+                        self.launch_notice = Some(text);
                     }
                 }
                 Notice::DecoderFailed(text) => {
@@ -43,20 +45,23 @@ impl Streaming {
                     self.microphone_muted = true;
                     // Microphone only says so where it says "Microphone on", not as muted.
                     self.microphone_unavailable = self.plan.mic_only;
-                    self.show_toast(text);
+                    // One toast per stream, like EchoCancelOff: the failure state above is
+                    // reapplied per notice, the words only once.
+                    if !self.shared.mic_failed_noted.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        self.show_toast(text);
+                    }
                 }
                 Notice::Clipboard(result) => {
                     self.clipboard_busy = false;
                     match result {
                         Ok(Some(text)) => {
                             let text = std::ffi::CString::new(text);
-                            if text.as_ref().is_ok_and(|text| unsafe { SDL_SetClipboardText(text.as_ptr()) }) {
-                                self.show_toast(tr("PC clipboard copied to this device."));
-                            } else {
+                            if !text.as_ref().is_ok_and(|text| unsafe { SDL_SetClipboardText(text.as_ptr()) }) {
                                 self.show_toast(tr("Could not copy the PC clipboard to this device."));
                             }
                         }
-                        Ok(None) => self.show_toast(tr("Clipboard sent to the PC.")),
+                        // Sent: the PC's clipboard changed; nothing here needs saying.
+                        Ok(None) => {}
                         Err(error) => self.show_toast(error),
                     }
                 }
@@ -64,10 +69,10 @@ impl Streaming {
                     self.clipboard_busy = false;
                     match result {
                         Ok(Some(image)) => match crate::clipboard::write(image) {
-                            Ok(()) => self.show_toast(tr("PC image copied to this device.")),
+                            Ok(()) => {}
                             Err(error) => self.show_toast(trf("Could not put the PC’s image on this device’s clipboard: {}", &[&error])),
                         },
-                        Ok(None) => self.show_toast(tr("Image sent to the PC.")),
+                        Ok(None) => {}
                         Err(error) => self.show_toast(error),
                     }
                 }
@@ -81,7 +86,7 @@ impl Streaming {
                     self.command_busy = false;
                     match result {
                         Ok(payload) => match self.session.send(ClientMessage::ServerCommand(payload)) {
-                            Ok(()) => self.show_toast(tr("Command sent to the PC.")),
+                            Ok(()) => {}
                             Err(error) => self.show_toast(trf("Could not send the command: {}", &[&error])),
                         },
                         Err(error) => self.show_toast(error),
@@ -170,9 +175,9 @@ impl Streaming {
                                 policy.applied(requested, kbps, self.started.elapsed().as_millis() as u64);
                             } else {
                                 // A manual change replaces the doctor's trial, and a reconnect keeps it.
+                                // The set bitrate shows in the overlay and menu; no toast.
                                 self.keep_manual_bitrate(kbps);
                                 self.doctor.trial.clear();
-                                self.show_toast(trf("Bitrate set to {} kbps.", &[&kbps]));
                             }
                         }
                         Err(error) => {

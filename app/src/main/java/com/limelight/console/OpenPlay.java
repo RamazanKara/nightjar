@@ -217,7 +217,7 @@ public final class OpenPlay {
                 .put("title", title).put(STABLE_ID, stableId).toString();
         state(context).edit().putString(GAME, game).apply();
         settings.edit().putString(SETTING, "chosen").apply();
-        Toast.makeText(context, context.getString(R.string.open_play_chosen, title), Toast.LENGTH_SHORT).show();
+        // The menu row now offers to stop this game: that label is the feedback.
     }
 
     /** Whether a game's entry on the host is the one saved under this stable id. */

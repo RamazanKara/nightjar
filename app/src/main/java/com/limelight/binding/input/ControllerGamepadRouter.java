@@ -12,6 +12,7 @@ import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarInputJni;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.StreamMessages;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -282,16 +283,8 @@ final class ControllerGamepadRouter {
                 leftBtn = originalContext.mousePacketOut[3];
                 rightBtn = originalContext.mousePacketOut[4];
             }
-            if ((flags & (1 << 1)) != 0) {
-                int step = mouseStep;
-                Runnable showStep = () -> Toast.makeText(handler.activityContext,
-                        handler.activityContext.getString(R.string.stream_mouse_step, step), Toast.LENGTH_SHORT).show();
-                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                    showStep.run();
-                } else {
-                    handler.mainThreadHandler.post(showStep);
-                }
-            }
+            // The step size itself gets no toast per step event: it changed on every stick tick and
+            // stormed the screen. The mouse-mode toggle below says it at the edges instead.
             if (leftBtn > 0) handler.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
             else if (leftBtn < 0) handler.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
             if (rightBtn > 0) handler.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_RIGHT);
@@ -714,8 +707,17 @@ final class ControllerGamepadRouter {
         context.mouseEmulationActive = active;
         context.resetMouseEmulationState();
         releaseMouseButtons(context);
-        Toast.makeText(handler.activityContext, active ? R.string.stream_mouse_mode_on :
-                R.string.stream_mouse_mode_off, Toast.LENGTH_SHORT).show();
+        {
+            String text = handler.activityContext.getString(active ? R.string.stream_mouse_mode_on :
+                    R.string.stream_mouse_mode_off);
+            StreamMessages messages = StreamMessages.activeFor(handler.activityContext);
+            if (messages != null) {
+                if (handler.prefConfig.disableWarnings) messages.note(text);
+                else messages.alert(text, Toast.LENGTH_SHORT);
+            } else {
+                Toast.makeText(handler.activityContext, text, Toast.LENGTH_SHORT).show();
+            }
+        }
 
         if (active) {
             synchronized (context.mousePacketLock) {

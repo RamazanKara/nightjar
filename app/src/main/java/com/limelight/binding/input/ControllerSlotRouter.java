@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 import com.limelight.LimeLog;
 import com.limelight.R;
+import com.limelight.ui.StreamMessages;
 import com.limelight.binding.input.driver.DualSenseController;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarInputJni;
@@ -308,8 +309,16 @@ final class ControllerSlotRouter {
             reapplyMotionRates(joyConSlot, joyConGyroHz, joyConAccelHz);
         }
         if (notifyTypeChanged) {
-            handler.mainThreadHandler.post(() -> Toast.makeText(handler.activityContext,
-                    R.string.toast_controller_type_changed, Toast.LENGTH_LONG).show());
+            handler.mainThreadHandler.post(() -> {
+                String text = handler.activityContext.getString(R.string.toast_controller_type_changed);
+                StreamMessages messages = StreamMessages.activeFor(handler.activityContext);
+                if (messages != null) {
+                    if (handler.prefConfig.disableWarnings) messages.note(text);
+                    else messages.alert(text, Toast.LENGTH_LONG);
+                } else {
+                    Toast.makeText(handler.activityContext, text, Toast.LENGTH_LONG).show();
+                }
+            });
         }
     }
 
