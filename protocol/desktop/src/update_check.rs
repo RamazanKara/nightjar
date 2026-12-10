@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::self_update::{self, Asset, Attempt, CopyKind, Failure, Progress, Steps};
 use crate::strings::{tr, trf};
@@ -164,10 +164,14 @@ impl Updates {
         self.skipped = Some(release.version);
     }
 
+    #[cfg(test)]
     fn begin(enabled: bool, copy: CopyKind, net: Arc<dyn Transport>, steps: Option<Steps>, current: &'static str, online: fn() -> bool, wake: crate::hosts::Waker) -> Self {
         Self::begin_inner(enabled, copy, net, steps, current, online, wake, None)
     }
 
+    // Eight arguments mirror the Asker fields plus enabled/steps/wake; bundling them would
+    // churn the test call sites for no gain at this single production caller.
+    #[allow(clippy::too_many_arguments)]
     fn begin_inner(enabled: bool, copy: CopyKind, net: Arc<dyn Transport>, steps: Option<Steps>, current: &'static str, online: fn() -> bool, wake: crate::hosts::Waker, last_check_file: Option<PathBuf>) -> Self {
         let (mut found, mut failure) = (None, None);
         if let Some(attempt) = steps.as_ref().filter(|_| enabled).and_then(|s| s.marker.as_deref()).and_then(|marker| failed_attempt(marker, current)) {
@@ -519,7 +523,7 @@ fn online() -> bool {
     let Some(address) = ("api.github.com", 443).to_socket_addrs().ok().and_then(|mut addresses| addresses.next()) else {
         return false;
     };
-    TcpStream::connect_timeout(&address, Duration::from_secs(2)).is_ok()
+    TcpStream::connect_timeout(&address, std::time::Duration::from_secs(2)).is_ok()
 }
 
 /// The time now in milliseconds since the Unix epoch (0 when the clock is before it).
