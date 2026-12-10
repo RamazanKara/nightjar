@@ -409,12 +409,35 @@ public final class UsbRumbleCompanion {
             boolean forwarded = forwardedByKey || isForwarded.test(dev);
             short slot = controllerHandler.findUniqueInputSlotForUsb(
                     dev.getVendorId(), dev.getProductId());
-            if (forwarded || slot < 0 || failed) {
+            if (failed || forwarded) {
+                // A failed sink is already closed by its worker; forwarding owns the
+                // device outright. Both release the interface once, here.
                 teardownCompanion(key);
                 continue;
             }
 
-            if (existing != null && existing.sink.isOperational() && existing.playerSlot == slot) {
+            if (existing != null && existing.sink.isOperational()) {
+                // Closing and reopening the vendor HID interface makes this controller's
+                // firmware re-enumerate the whole USB device (nightjar#326), so a live
+                // sink is never torn down for a slot change: rebind its registration to
+                // the new slot (or drop the registration while no slot is assigned yet)
+                // and keep the interface claimed.
+                if (existing.playerSlot != slot) {
+                    controllerHandler.unregisterCompanionRumbleSink(existing.playerSlot, existing.sink);
+                    synchronized (stateLock) {
+                        if (!stopped && activeCompanions.get(key) == existing) {
+                            activeCompanions.put(key, new CompanionBinding(slot, existing.sink));
+                        }
+                    }
+                    if (slot >= 0) {
+                        controllerHandler.registerCompanionRumbleSink(slot, existing.sink);
+                    }
+                }
+                continue;
+            }
+
+            if (slot < 0) {
+                teardownCompanion(key);
                 continue;
             }
 
