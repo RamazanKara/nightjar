@@ -826,11 +826,6 @@
             android:dialogMessage="@string/summary_usb_dualsense_haptics"
             android:defaultValue="false" />
         <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_waveform_rumble_fallback"
-            android:title="@string/title_waveform_rumble_fallback"
-            android:dialogMessage="@string/summary_waveform_rumble_fallback"
-            android:defaultValue="false" />
-        <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_usb_switch_pro"
             android:title="@string/title_usb_switch_pro"
             android:dialogMessage="@string/summary_usb_switch_pro"
@@ -976,6 +971,12 @@
             android:max="100"
             android:defaultValue="15"
             android:text="%" />
+        <!-- Plays host waveform haptics (incl. the host's audio-to-haptics) as rumble; grouped with audio-to-haptics (#339). -->
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_waveform_rumble_fallback"
+            android:title="@string/title_waveform_rumble_fallback"
+            android:dialogMessage="@string/summary_waveform_rumble_fallback"
+            android:defaultValue="false" />
     </PreferenceCategory>
 
     <!-- Streaming -->
