@@ -845,6 +845,39 @@ public class GameMouseInputTest {
     }
 
     @Test
+    public void alphabeticMouseConsumerBackNeverOpensStreamMenu() {
+        // nightjar#343: a 2.4 GHz mouse whose consumer interface reports KEYBOARD_TYPE_ALPHABETIC
+        // (EWEADN E11 PRO on Android 16) is not classified as a mouse navigation key, so its
+        // KEYCODE_BACK reached the physical-Back menu handler and opened the stream menu even
+        // though the MotionEvent path had already sent X1 to the host.
+        for (boolean navButtons : new boolean[] {true, false}) {
+            RecordingConnection connection = new RecordingConnection();
+            TrackingGame game = trackingGame(connection);
+            PreferenceConfiguration prefs = ReflectionHelpers.getField(game, "prefConfig");
+            prefs.mouseNavButtons = navButtons;
+
+            InputDevice mousePointer = inputDevice(
+                    40, "YJX-CHIP EWEADN E11 PRO", 0xa8a5, 0x2255, true,
+                    InputDevice.SOURCE_MOUSE_RELATIVE, InputDevice.KEYBOARD_TYPE_NONE);
+            Shadows.shadowOf((InputManager) RuntimeEnvironment.getApplication()
+                    .getSystemService(Context.INPUT_SERVICE)).addInputDevice(mousePointer);
+            InputDevice alphabeticConsumer = inputDevice(
+                    41, "YJX-CHIP EWEADN E11 PRO Consumer Control", 0xa8a5, 0x2255, true,
+                    InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+
+            assertFalse(GameKeyboardInput.isMouseConsumerNavigationKeyEvent(
+                    keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
+                            InputDevice.SOURCE_KEYBOARD, 0, alphabeticConsumer)));
+            assertTrue(game.handleKeyDown(keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0,
+                    InputDevice.SOURCE_KEYBOARD, 0, alphabeticConsumer)));
+            assertTrue(game.handleKeyUp(keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0,
+                    InputDevice.SOURCE_KEYBOARD, 0, alphabeticConsumer)));
+            assertEquals("Mouse consumer Back must never open the stream menu (navButtons="
+                    + navButtons + ")", 0, game.backs);
+        }
+    }
+
+    @Test
     public void metaKeyCaptureUnavailableLogsOncePerSessionIntoRedactedReport() {
         Game game = game(new RecordingConnection());
         String before = LimeLog.getRedactedLog();

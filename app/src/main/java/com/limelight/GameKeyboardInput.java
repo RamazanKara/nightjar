@@ -346,6 +346,12 @@ final class GameKeyboardInput {
         // A handheld's dedicated Back can share its gamepad device. Reserve that physical key
         // before controller remapping, while keeping Select/Start and keyboard Windows-key mode.
         if (physicalKeyCode(event) != KeyEvent.KEYCODE_BACK) return false;
+        // A mouse side button also arrives as KEYCODE_BACK (MotionEvent BUTTON_BACK plus a
+        // synthetic or consumer-interface key). It is a host mouse button, never the stream
+        // menu: when navigation handling above did not claim it (alphabetic composite mice
+        // report their consumer interface as a keyboard), consume it here instead of falling
+        // through to onBack (nightjar#343).
+        if (isFromAttachedMouseDevice(event)) return true;
         // Back as everywhere else: an open system keyboard (or the layout editor) goes first, then the menu.
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) game.onBack(true);
         return true;
@@ -539,6 +545,25 @@ final class GameKeyboardInput {
         }
         if (GameMouseInput.isExternalMouseOrRelativeCandidate(false, true, sources, false, device.getName())) {
             return true;
+        }
+        return hasAttachedMouseWithVidPid(device.getVendorId(), device.getProductId());
+    }
+
+    /**
+     * Whether {@code event} comes from a mouse: a classified mouse navigation key, or any
+     * external device sharing its VID:PID with an attached mouse (a composite mouse's
+     * keyboard/consumer interface, which may report an alphabetic keyboard type).
+     */
+    private boolean isFromAttachedMouseDevice(KeyEvent event) {
+        if (isMouseNavigationKeyEvent(event) || isMouseConsumerNavigationKeyEvent(event)) {
+            return true;
+        }
+        InputDevice device = event.getDevice();
+        if (device == null || device.isVirtual()) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !device.isExternal()) {
+            return false;
         }
         return hasAttachedMouseWithVidPid(device.getVendorId(), device.getProductId());
     }
