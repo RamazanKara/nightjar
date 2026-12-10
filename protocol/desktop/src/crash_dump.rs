@@ -312,6 +312,14 @@ mod tests {
     /// The exit code of the filter installed before ours in [`crash_child`].
     const CHAINED: u32 = 0x4E4A;
 
+    /// How long [`crash`] waits for the child before killing it. The child's own handler already
+    /// gives up waiting for its dump after [`WAIT_MS`] (30 s), so a child still running past this
+    /// is wedged, not dumping. The margin covers process startup and termination under gate load
+    /// and keeps the test ahead of nextest's default 60 s slow-timeout kill (15 s x 4 in
+    /// `.config/nextest.toml`), so a wedged child fails here with diagnostics instead of hanging
+    /// the test (and itself) past the runner's timeout.
+    const CHILD_EXIT_SECS: u64 = 45;
+
     unsafe extern "system" fn earlier_filter(_: *const EXCEPTION_POINTERS) -> i32 {
         // SAFETY: ends this child process.
         let _ = unsafe { windows::Win32::System::Threading::TerminateProcess(GetCurrentProcess(), CHAINED) };
@@ -354,7 +362,24 @@ mod tests {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         if overflow { child.env("NIGHTJAR_CRASH_CHILD_OVERFLOW", "1"); }
-        let status = child.status().unwrap();
+        // Bounded wait, not `status()`: an unbounded wait lets a wedged child hang this test
+        // past the runner's timeout and leaves the child running as an orphan. Poll instead,
+        // and on expiry kill and reap the child, then fail with what it left behind.
+        let mut child = child.spawn().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(CHILD_EXIT_SECS);
+        let status = loop {
+            match child.try_wait().unwrap() {
+                Some(status) => break status,
+                None if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(100)),
+                None => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let names: Vec<String> = std::fs::read_dir(&dir).map(|entries| entries.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+                    let log = std::fs::read_to_string(dir.join(crate::logfile::CURRENT)).unwrap_or_default();
+                    panic!("crash child did not exit within {CHILD_EXIT_SECS}s and was killed; {} holds {names:?}, log:\n{log}", dir.display());
+                }
+            }
+        };
         let dumps: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "dmp")).collect();
         for dump in &dumps { assert_eq!(&std::fs::read(dump).unwrap()[..4], b"MDMP", "a minidump"); }
         let log = std::fs::read_to_string(dir.join(crate::logfile::CURRENT)).unwrap_or_default();
