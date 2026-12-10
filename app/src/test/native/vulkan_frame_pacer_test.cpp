@@ -319,15 +319,17 @@ void testPeriodFitFollowsTheVsyncsWithGatedRefits() {
     assert(std::llabs(pacer.vsyncPeriodNs() - trueNs) < 2'000);
 }
 
-// Balanced shows the newest waiting frame at each stream-rate turn, dropping older frames rather
-// than playing a stale FIFO backlog under bursts or when the stream outpaces the display.
+// Balanced shows waiting frames in order at each stream-rate turn, jumping to the newest
+// only once three are waiting, so a burst or a stream outpacing the display sheds its
+// backlog instead of playing it stale, without discarding at matched rates (nightjar#334).
 void testBalancedShowsNewestFrameOnBurstAndHighFps() {
     const int64_t period120Ns = 8'333'333;
     const std::vector<int64_t> burst = {kStartNs - 3 * kMs, kStartNs - kMs};
     const Run on120 = run(PacingMode::Balanced, 60, period120Ns, burst, 4);
-    assert(on120.shown == "#...");
-    assert(on120.skipped == 1);
-    assert(on120.waitedNs.size() == 1 && on120.waitedNs[0] == kMs);
+    assert(on120.shown == "#.#.");
+    assert(on120.skipped == 0);
+    assert(on120.waitedNs.size() == 2 && on120.waitedNs[0] == 3 * kMs &&
+           on120.waitedNs[1] == 2 * period120Ns + kMs);
 
     // 120 fps stream on 60 Hz display: Balanced drops the extra frame every refresh and shows the
     // newest arrival instead of falling a frame behind.
@@ -339,6 +341,15 @@ void testBalancedShowsNewestFrameOnBurstAndHighFps() {
     assert(highFps.skipped >= 25);
     assert(highFps.mostWaiting == 0);
     assert(highFps.mostWaitedNs() <= 2 * kMs);
+}
+
+// At a matched stream/refresh rate the queue routinely holds two frames at a turn when
+// arrivals bunch against the latch; Balanced must show both in order, skipping none
+// (nightjar#334: newest-frame-picking dropped about a frame a second there).
+void testBalancedSkipsNothingAtMatchedRate() {
+    const Run out = run(PacingMode::Balanced, 60, k60FpsNs, bunched(1, k60FpsNs, 120), 240);
+    assert(out.skipped == 0);
+    assert(out.waitedNs.size() == 120);
 }
 
 // Smoothness on 1:1 (60 fps @ 60 Hz) and non-multiple (60 fps @ 90 Hz) displays catches up after
@@ -376,6 +387,7 @@ int main() {
     testScratchStopsGrowingAfterWarmUp();
     testPeriodFitFollowsTheVsyncsWithGatedRefits();
     testBalancedShowsNewestFrameOnBurstAndHighFps();
+    testBalancedSkipsNothingAtMatchedRate();
     testSmoothnessRecoversFromBurstOnOneToOneAndNonMultiple();
     return 0;
 }

@@ -170,10 +170,15 @@ int FramePacer::onVsync(int64_t vsyncNs, const FrameTiming* frames, size_t count
             break;
 
         case PacingMode::Balanced:
-            // Show the newest waiting frame at each stream-rate turn, skipping stale older frames
-            // while keeping a stream below the refresh rate from alternating short and long frames.
+            // Show waiting frames in order at each stream-rate turn, keeping a stream below
+            // the refresh rate from alternating short and long frames. Jump to the newest
+            // frame only when the stream outpaces the refresh (its backlog grows without
+            // bound otherwise) or three or more are waiting after a burst: at matched
+            // stream/refresh rates the queue routinely holds two frames at a turn (arrival
+            // phase against the latch), and discarding the older one there judders
+            // (nightjar#334).
             if (count > 0 && vsyncNs - lastPresentVsyncNs_ >= streamIntervalNs_ * 8 / 10) {
-                choice = static_cast<int>(count) - 1;
+                choice = (streamIntervalNs_ * 10 < periodNs_ * 9 || count >= 3) ? static_cast<int>(count) - 1 : 0;
             }
             break;
 
@@ -190,13 +195,16 @@ int FramePacer::onVsync(int64_t vsyncNs, const FrameTiming* frames, size_t count
             const int held = heldVsyncs();
             if (held <= 1) {
                 earlySinceNs_ = 0;
-                // Drop genuinely stale frames when a newer frame is already waiting (matching
-                // desktop Pacer::take_due's stale_frame_us: max(streamInterval, period) + 2 ms)
-                // so a transient burst or stall on 1:1 or non-multiple displays never locks
-                // multiple frames of permanent backlog.
+                // Drop genuinely stale frames only when at least two newer frames are
+                // already waiting (desktop Pacer::take_due's stale_frame_us is
+                // max(streamInterval, period) + 2 ms, but there a second waiting frame is
+                // a real backlog; at matched Android rates two waiting is routine phase,
+                // and dropping on one newer frame judders, nightjar#334), so a transient
+                // burst or stall on 1:1 or non-multiple displays never locks multiple
+                // frames of permanent backlog.
                 const int64_t staleNs = std::max(streamIntervalNs_, periodNs_) + 2'000'000;
                 choice = 0;
-                while (static_cast<size_t>(choice) + 1 < count && frames[choice].arrivalNs > 0 &&
+                while (static_cast<size_t>(choice) + 2 < count && frames[choice].arrivalNs > 0 &&
                        vsyncNs - frames[choice].arrivalNs > staleNs) {
                     choice++;
                 }
