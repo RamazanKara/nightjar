@@ -47,14 +47,16 @@ public class HeroStageView extends View {
     public static final double ENHANCED_CONTRAST = 7.0;
     public static final double CONTROL_CONTRAST = 3.0;
 
-    /** Multi-stop vertical scrim stops: subtle top chrome cushion, crisp open art showcase, smooth melt to canvas. */
-    private static final float[] VERT_STOPS_WIDE = {0f, 0.14f, 0.54f, 0.76f, 0.90f, 1f};
-    private static final float[] VERT_ALPHAS_WIDE_NIGHT = {0.26f, 0.00f, 0.10f, 0.62f, 0.92f, 1.00f};
-    private static final float[] VERT_ALPHAS_WIDE_DAY = {0.28f, 0.00f, 0.14f, 0.68f, 0.94f, 1.00f};
+    /** Multi-stop vertical scrim stops: subtle top chrome cushion, crisp open art showcase, smooth melt to canvas.
+     *  The melt starts higher and reaches the canvas sooner than a late fade would, so the artwork's
+     *  lower edge dissolves into the page instead of cutting off over the shelves below (nightjar#338). */
+    private static final float[] VERT_STOPS_WIDE = {0f, 0.14f, 0.48f, 0.68f, 0.84f, 1f};
+    private static final float[] VERT_ALPHAS_WIDE_NIGHT = {0.30f, 0.00f, 0.16f, 0.74f, 1.00f, 1.00f};
+    private static final float[] VERT_ALPHAS_WIDE_DAY = {0.32f, 0.00f, 0.20f, 0.80f, 1.00f, 1.00f};
 
-    private static final float[] VERT_STOPS_TALL = {0f, 0.14f, 0.44f, 0.64f, 0.77f, 0.90f, 1f};
-    private static final float[] VERT_ALPHAS_TALL_NIGHT = {0.26f, 0.00f, 0.04f, 0.56f, 0.86f, 0.96f, 1.00f};
-    private static final float[] VERT_ALPHAS_TALL_DAY = {0.30f, 0.00f, 0.08f, 0.64f, 0.90f, 0.97f, 1.00f};
+    private static final float[] VERT_STOPS_TALL = {0f, 0.14f, 0.40f, 0.58f, 0.72f, 0.88f, 1f};
+    private static final float[] VERT_ALPHAS_TALL_NIGHT = {0.30f, 0.00f, 0.10f, 0.68f, 0.96f, 1.00f, 1.00f};
+    private static final float[] VERT_ALPHAS_TALL_DAY = {0.34f, 0.00f, 0.14f, 0.74f, 1.00f, 1.00f, 1.00f};
 
     /** Directional horizontal text-zone scrim on wide layouts (mirrored in RTL): guarantees >= 7:1 on left, clear on right. */
     private static final float[] HORIZ_STOPS_WIDE = {0f, 0.34f, 0.54f, 0.74f, 1f};

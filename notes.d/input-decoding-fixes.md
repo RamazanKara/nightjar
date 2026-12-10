@@ -7,3 +7,5 @@
 - On Linux with `--kms`, ending a stream no longer aborts Nightjar on AMD systems, and an unchanged stream menu is not repainted in software every frame (#260, #261).
 - The Decky plugin loads under Decky's own Python again and launches Nightjar so it actually appears in Game Mode (#340).
 - On macOS, 10-bit SDR and HLG pictures are no longer shown with the PQ transfer, and the Steam Controller's Input Monitoring notice no longer repeats after the first prompt (#337, #336 follow-ups).
+- The home hero artwork now fades into the page higher up and sits darker, so it no longer cuts off over the shelves below or pops against the text (#338).
+- Haptics settings now say plainly which side they run on: Nightjar's audio-to-haptics vibrates from audio decoded on this device, while the host's own audio-to-haptics arrives as waveform frames and plays through the waveform-to-rumble fallback, which outranks the client's on a controller (#339).

@@ -258,7 +258,9 @@ pub(in crate::ui) fn hero_banner_shapes(
     let uv = hero_uv(size, banner);
     let art_base = if day || look == Look::Oled { 0.90 } else { 0.98 };
     let art_rows = 16usize;
-    let fade_start = if centered_fade { 0.62 } else { 0.66 };
+    // The fade starts higher than the art's foot so the melt finishes into the page instead of
+    // cutting off over the shelves below (nightjar#338).
+    let fade_start = if centered_fade { 0.60 } else { 0.56 };
     let mut art_mesh = Mesh::with_texture(texture);
     for row in 0..=art_rows {
         let ty = row as f32 / art_rows as f32;
@@ -334,9 +336,9 @@ pub(in crate::ui) fn hero_banner_shapes(
                 } else {
                     1.0
                 };
-                let bottom_a = if ty > 0.52 {
-                    let u = ((ty - 0.52) / 0.32).clamp(0.0, 1.0);
-                    u * u * (3.0 - 2.0 * u) * if day { 0.68 } else { 0.72 }
+                let bottom_a = if ty > 0.44 {
+                    let u = ((ty - 0.44) / 0.40).clamp(0.0, 1.0);
+                    u * u * (3.0 - 2.0 * u) * if day { 0.74 } else { 0.78 }
                 } else {
                     0.0
                 };
