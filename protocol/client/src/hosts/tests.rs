@@ -35,7 +35,12 @@ pub(super) fn read_http_head(sock: &mut std::net::TcpStream) -> Vec<u8> {
 pub(super) fn reply_http_xml(sock: &mut std::net::TcpStream, body: &str) {
     use std::io::{Read, Write};
     let head = read_http_head(sock);
-    assert!(head.ends_with(b"\r\n\r\n"), "incomplete HTTP request head");
+    if !head.ends_with(b"\r\n\r\n") {
+        // The polling client gave up and closed mid-request — a race the parallel-probe
+        // tests allow by design. Nothing to reply to; the caller's own assertions judge
+        // the outcome, so don't panic in this server thread.
+        return;
+    }
     let reply = format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         body.len(),
