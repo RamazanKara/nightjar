@@ -182,7 +182,11 @@ impl HostCapabilities {
             | (u32::from(self.has(Feature::ControllerIdentity)) << 1)
             | (u32::from(self.cursor_shape_large()) << 2)
             | (u32::from(self.cursor_state()) << 3)
-            | (u32::from(self.has(Feature::PenBarrelRoll)) << 4)
+            | (if self.has(Feature::PenBarrelRoll) {
+                NATIVE_PEN_BARREL_ROLL
+            } else {
+                0
+            })
     }
 
     /// The host's `CursorShapeVersion` is 2: it accepts a cursor request edge above 96 and may
