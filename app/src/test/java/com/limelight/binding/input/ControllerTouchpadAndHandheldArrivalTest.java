@@ -21,6 +21,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.android.controller.ServiceController;
 import org.robolectric.shadows.ShadowLooper;
@@ -257,6 +258,75 @@ public class ControllerTouchpadAndHandheldArrivalTest {
                 assertTrue(prepared, prepared.startsWith("0:" + connection.arrivalType + ":"));
                 assertEquals(0, connection.arrivalSlot);
                 return connection;
+            } finally { handler.destroy(); }
+        }
+    }
+
+    /** Records each forwarded touchpad event as "type:x1000:y1000". */
+    static class TouchConnection extends Connection {
+        final java.util.List<String> touches = new ArrayList<>();
+        TouchConnection(int appId) { super(appId); }
+        @Override public int sendControllerTouchEvent(byte slot, byte type, int pointer, float x, float y, float pressure) {
+            touches.add(type + ":" + Math.round(x * 1000) + ":" + Math.round(y * 1000));
+            return 0;
+        }
+    }
+
+    private static MotionEvent touchpadEvent(InputDevice device, int action, float x, float y) {
+        MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties()};
+        props[0].id = 0;
+        props[0].toolType = MotionEvent.TOOL_TYPE_FINGER;
+        MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords()};
+        coords[0].x = x;
+        coords[0].y = y;
+        coords[0].pressure = action == MotionEvent.ACTION_UP ? 0f : 1f;
+        MotionEvent event = MotionEvent.obtain(1000, 1010, action, 1, props, coords, 0, 0, 1f, 1f,
+                device.getId(), 0, InputDevice.SOURCE_TOUCHPAD, 0);
+        Shadows.shadowOf(event).setDevice(device);
+        return event;
+    }
+
+    @Test public void aTouchpadReleaseKeepsTheLastKnownPosition() {
+        // nightjar#298: release events arrive with zeroed/corner coordinates on some pads;
+        // forwarding them teleports the touch on the host and flings the cursor.
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            InputDevice device = ShadowInputDevice.makeInputDeviceNamed("Steam Controller puck");
+            ReflectionHelpers.setField(device, "mVendorId", 0x28de);
+            ReflectionHelpers.setField(device, "mProductId", 0x1302);
+            ReflectionHelpers.setField(device, "mId", 20);
+            ReflectionHelpers.setField(device, "mDescriptor", "controller-20");
+            ReflectionHelpers.setField(device, "mIsExternal", true);
+            ReflectionHelpers.setField(device, "mSources",
+                    InputDevice.SOURCE_TOUCHPAD | InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK);
+            ReflectionHelpers.setField(device, "mKeyboardType", InputDevice.KEYBOARD_TYPE_NONE);
+            ReflectionHelpers.setField(device, "mMotionRanges", new ArrayList<InputDevice.MotionRange>());
+            for (int axis : new int[] {MotionEvent.AXIS_X, MotionEvent.AXIS_Y}) {
+                ReflectionHelpers.callInstanceMethod(device, "addMotionRange",
+                        ReflectionHelpers.ClassParameter.from(int.class, axis),
+                        ReflectionHelpers.ClassParameter.from(int.class, InputDevice.SOURCE_TOUCHPAD),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 1000f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f));
+            }
+            Shadows.shadowOf((InputManager) activity.get().getSystemService(Context.INPUT_SERVICE))
+                    .addInputDevice(device);
+
+            TouchConnection connection = new TouchConnection(73);
+            ControllerHandler handler = new ControllerHandler(activity.get(), connection, null, new PreferenceConfiguration());
+            try {
+                handler.prepareControllersForLaunch();
+                if (handler.inputDeviceContexts.get(20) == null) {
+                    handler.inputDeviceContexts.put(20, handler.createInputDeviceContextForDevice(device));
+                }
+                assertTrue(handler.tryHandleTouchpadEvent(touchpadEvent(device, MotionEvent.ACTION_DOWN, 250f, 750f)));
+                assertTrue(handler.tryHandleTouchpadEvent(touchpadEvent(device, MotionEvent.ACTION_MOVE, 300f, 700f)));
+                assertTrue(handler.tryHandleTouchpadEvent(touchpadEvent(device, MotionEvent.ACTION_UP, 0f, 0f)));
+                assertEquals(Arrays.asList(
+                        MoonBridge.LI_TOUCH_EVENT_DOWN + ":250:750",
+                        MoonBridge.LI_TOUCH_EVENT_MOVE + ":300:700",
+                        MoonBridge.LI_TOUCH_EVENT_UP + ":300:700"), connection.touches);
             } finally { handler.destroy(); }
         }
     }

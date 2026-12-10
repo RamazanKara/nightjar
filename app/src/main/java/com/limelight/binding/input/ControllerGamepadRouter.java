@@ -15,7 +15,9 @@ import com.limelight.preferences.PreferenceConfiguration;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Handles slot input fusion, packet dispatch, analog axis and controller touchpad events,
@@ -23,6 +25,8 @@ import java.util.List;
  */
 final class ControllerGamepadRouter {
     private final ControllerHandler handler;
+    /** Last normalized touchpad position per (device, pointer), for release events (below). */
+    private final Map<Long, float[]> lastTouchPositions = new HashMap<>();
     private final int[] axisSetOut = new int[8];
     private int[] fuseScratch = new int[ControllerHandler.MAX_GAMEPADS * 6];
     private final int[] fuseOut = new int[7];
@@ -382,6 +386,22 @@ final class ControllerGamepadRouter {
         float normalizedPressure = context.touchpadPressureRange != null ?
                 normalizeRawValueWithRange(event.getPressure(pointerIndex), context.touchpadPressureRange)
                 : 0;
+
+        // A release event's coordinates are whatever the driver last reported, often zeroed
+        // or at a corner once the finger has left the pad. Forwarded as-is, the host reads
+        // the touch teleporting there and flings the cursor (nightjar#298). Releases carry
+        // the last known position instead; a release with no known position keeps its own.
+        long touchKey = ((long) event.getDeviceId() << 32) | (event.getPointerId(pointerIndex) & 0xffffffffL);
+        if (touchType == MoonBridge.LI_TOUCH_EVENT_UP
+                || touchType == MoonBridge.LI_TOUCH_EVENT_CANCEL) {
+            float[] last = lastTouchPositions.remove(touchKey);
+            if (last != null) {
+                normalizedX = last[0];
+                normalizedY = last[1];
+            }
+        } else {
+            lastTouchPositions.put(touchKey, new float[] {normalizedX, normalizedY});
+        }
 
         if (handler.steamControlsSession && context.controllerNumber == 0) handler.steamPadTouchX = normalizedX;
         return handler.conn.sendControllerTouchEvent((byte) context.controllerNumber, touchType,
