@@ -50,7 +50,12 @@ pub fn display_bounds() -> Vec<(SDL_DisplayID, Rect)> {
 /// restored windows land where the compositor puts them (the saved 0,0 is not a bug to chase).
 fn note_wayland_placement() {
     static NOTED: std::sync::Once = std::sync::Once::new();
-    if crate::sdl::video_driver() == "wayland" {
+    // desktop-media's video_driver() exists only on Linux (see startup.rs for the same gate).
+    #[cfg(target_os = "linux")]
+    let wayland = crate::sdl::video_driver() == "wayland";
+    #[cfg(not(target_os = "linux"))]
+    let wayland = false;
+    if wayland {
         NOTED.call_once(|| {
             eprintln!("nightjar: window: Wayland compositor chooses placement; requested positions are ignored");
         });

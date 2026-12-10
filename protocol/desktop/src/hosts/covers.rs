@@ -547,11 +547,13 @@ pub(super) fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
         cover_rejected("over the byte limit");
         return None;
     }
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
     // The header alone settles oversized dimensions, before any pixel buffer exists.
-    if let Ok((width, height)) = reader.into_dimensions()
+    // into_dimensions() consumes its reader, so the decode below opens a fresh one.
+    let dimensions = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions();
+    if let Ok((width, height)) = dimensions
         && (width > MAX_COVER_DIMENSION
             || height > MAX_COVER_DIMENSION
             || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS)
@@ -563,7 +565,10 @@ pub(super) fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
     limits.max_image_width = Some(MAX_COVER_DIMENSION);
     limits.max_image_height = Some(MAX_COVER_DIMENSION);
     limits.max_alloc = Some(MAX_COVER_PIXELS * 4);
-    reader.set_limits(limits);
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(limits);
     reader.decode().ok().map(color_image)
 }
 
