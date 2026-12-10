@@ -6,15 +6,20 @@ fn os(s: &str) -> Option<&OsStr> {
 
 #[test]
 fn gamescope_is_found_by_its_desktop_name_or_wayland_display() {
-    assert!(gamescope_in(os("gamescope"), None), "Game Mode");
-    assert!(gamescope_in(os("KDE:gamescope"), None), "a list");
-    assert!(gamescope_in(os("Gamescope"), None));
-    assert!(gamescope_in(None, os("gamescope-0")), "nested gamescope keeps the desktop's name");
-    assert!(gamescope_in(os("KDE"), os("gamescope-0")));
-    assert!(!gamescope_in(os("KDE"), None), "Desktop Mode");
-    assert!(!gamescope_in(os("GNOME"), os("")), "an empty variable is no gamescope");
-    assert!(!gamescope_in(os("notgamescope"), None));
-    assert!(!gamescope_in(None, None));
+    assert!(gamescope_in(os("gamescope"), None, None), "Game Mode");
+    assert!(gamescope_in(os("KDE:gamescope"), None, None), "a list");
+    assert!(gamescope_in(os("Gamescope"), None, None));
+    assert!(gamescope_in(None, os("gamescope-0"), None), "nested gamescope keeps the desktop's name");
+    assert!(gamescope_in(os("KDE"), os("gamescope-0"), None));
+    assert!(gamescope_in(None, None, os("gamescope-0")), "a launcher exporting only WAYLAND_DISPLAY");
+    assert!(gamescope_in(None, None, os("/run/user/1000/gamescope-1")), "as a socket path");
+    assert!(!gamescope_in(None, None, os("gamescope-0-ei")), "the libei socket is not the display");
+    assert!(!gamescope_in(None, None, os("wayland-0")));
+    assert!(!gamescope_in(None, None, os("gamescope-")));
+    assert!(!gamescope_in(os("KDE"), None, None), "Desktop Mode");
+    assert!(!gamescope_in(os("GNOME"), os(""), None), "an empty variable is no gamescope");
+    assert!(!gamescope_in(os("notgamescope"), None, None));
+    assert!(!gamescope_in(None, None, None));
 }
 
 #[test]

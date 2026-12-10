@@ -656,7 +656,7 @@ pub(crate) fn init_sdl() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let setting = Store::open().map(|store| store.read_only().settings().display_output).unwrap_or_default();
-        let session = kms::Session::read(|name| std::env::var_os(name), std::path::Path::exists);
+        let session = kms::Session::read(|name| std::env::var_os(name), kms::socket_connectable);
         let driver = std::env::var("SDL_VIDEO_DRIVER").ok();
         let decision = kms::decide(kms::flag(), setting, session, driver.as_deref());
         eprintln!("nightjar: kms: {} ({})", if decision.backend == kms::Backend::Kms { "drawing straight to the display" } else { "drawing through the desktop" }, decision.why);
@@ -695,7 +695,7 @@ pub(crate) fn init_sdl() -> Result<(), String> {
                     let index = std::env::var("SDL_KMSDRM_DEVICE_INDEX").ok().and_then(|i| i.trim().parse().ok());
                     return Err(kms::start_failure(&sdl::error(), kms::drm::connected_displays(index)));
                 }
-                let session = kms::Session::read(|name| std::env::var_os(name), std::path::Path::exists);
+                let session = kms::Session::read(|name| std::env::var_os(name), kms::socket_connectable);
                 if !session.any() {
                     return Err(kms::desktop_failure(&sdl::error()));
                 }

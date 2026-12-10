@@ -9,19 +9,33 @@ use std::sync::OnceLock;
 use crate::config::{Renderer, WindowMode};
 
 /// Gamescope runs this session: `XDG_CURRENT_DESKTOP` names it (Game Mode sets
-/// `gamescope`; a list is colon-separated) or `GAMESCOPE_WAYLAND_DISPLAY` is set, which gamescope
-/// sets for everything it starts, nested or embedded.
-pub fn gamescope_in(xdg_current_desktop: Option<&OsStr>, gamescope_wayland_display: Option<&OsStr>) -> bool {
+/// `gamescope`; a list is colon-separated), `GAMESCOPE_WAYLAND_DISPLAY` is set, which gamescope
+/// sets for everything it starts, nested or embedded, or `WAYLAND_DISPLAY` itself names a
+/// gamescope socket (`gamescope-<n>`), as a launcher exporting only that variable leaves it.
+pub fn gamescope_in(xdg_current_desktop: Option<&OsStr>, gamescope_wayland_display: Option<&OsStr>, wayland_display: Option<&OsStr>) -> bool {
     let desktop = xdg_current_desktop.and_then(OsStr::to_str).unwrap_or("");
     desktop.split(':').any(|name| name.trim().eq_ignore_ascii_case("gamescope"))
         || gamescope_wayland_display.is_some_and(|display| !display.is_empty())
+        || wayland_display.is_some_and(is_gamescope_display_name)
+}
+
+/// Whether `display` is exactly a gamescope socket name (`gamescope-<digits>`, as a path's
+/// file name too): `gamescope-0-ei` (the libei socket) and `wayland-0` are not gamescope.
+fn is_gamescope_display_name(display: &OsStr) -> bool {
+    let Some(name) = display.to_str() else { return false };
+    let base = name.rsplit('/').next().unwrap_or(name);
+    base.strip_prefix("gamescope-").is_some_and(|index| !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// [`gamescope_in`] for this process's environment, read once.
 pub fn gamescope() -> bool {
     static GAMESCOPE: OnceLock<bool> = OnceLock::new();
     *GAMESCOPE.get_or_init(|| {
-        gamescope_in(std::env::var_os("XDG_CURRENT_DESKTOP").as_deref(), std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").as_deref())
+        gamescope_in(
+            std::env::var_os("XDG_CURRENT_DESKTOP").as_deref(),
+            std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").as_deref(),
+            std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+        )
     })
 }
 
