@@ -201,10 +201,30 @@ final class GameTerminationFlow {
         });
     }
 
-    private static String terminationMessage(Game game, int errorCode) {
+    // The key terminationMessage renders for a code. Android's code space is not the shared
+    // classifier's, so the codes this app and its Rust engine actually emit are read first,
+    // as desktop's termination_text does for -1: nightjar-core reports a lost connection as
+    // -1 (termination::DISCONNECTED, also FAILED), and this app's Java emitters report their
+    // own failures under MoonBridge.CLIENT_ERROR_* (the Vulkan renderer is -105 here, where
+    // the classifier reads -105 as Disconnected and -106 as VulkanRenderer). Every other
+    // code still delegates to the classifier (ML_ERROR_* -100..-104, decoder -107,
+    // host-gone -108, and the PC's own reasons).
+    static String terminationKeyFor(int errorCode) {
+        if (errorCode == -1) return "disconnected";
+        if (errorCode == MoonBridge.CLIENT_ERROR_VULKAN_RENDERER) return "vulkan_renderer";
+        // -106 here is the packed-4:4:4 refusal (Java CLIENT_ERROR_PACKED_444_REFUSED and
+        // nightjar-core's PACKED_444_REFUSED agree), never the classifier's VulkanRenderer:
+        // no Android emitter sends the classifier's -106 (its Vulkan renderer is Java and
+        // reports -105 above), and a packed refusal normally ends at stream start
+        // (stageFailed restarts without it), so this only keeps a stray termination
+        // code from being told as a renderer failure.
+        if (errorCode == MoonBridge.CLIENT_ERROR_PACKED_444_REFUSED) return "packed_444_refused";
         String key = NightjarSessionJni.terminationTextKey(errorCode);
-        if (key == null) key = "unexpected";
-        switch (key) {
+        return key == null ? "unexpected" : key;
+    }
+
+    static String terminationMessage(Game game, int errorCode) {
+        switch (terminationKeyFor(errorCode)) {
             case "host_gone":
             case "disconnected":
                 // Desktop says the same for both: the connection to the PC was lost.
@@ -222,6 +242,7 @@ final class GameTerminationFlow {
                 String failure = renderer != null ? renderer.getVulkanFailure() : null;
                 return game.getResources().getString(R.string.vulkan_renderer_failed,
                         failure != null ? failure : game.getResources().getString(R.string.vulkan_failure_unknown));
+            case "packed_444_refused": return game.getResources().getString(R.string.sharp_color_unavailable_pc);
             case "decoder":
                 MediaCodecDecoderRenderer decoder = game.decoderRenderer;
                 String reason = decoder != null ? decoder.getDecoderFailure() : null;
