@@ -80,14 +80,33 @@ fn the_link_notice_line_says_the_lowered_bitrate() {
 #[test]
 fn terminations_read_well() {
     assert!(termination_text(0).is_none());
-    assert!(termination_text(-100).unwrap().contains("UDP"));
+    assert_eq!(
+        termination_text(-100).unwrap(),
+        "No video arrived from the PC. A firewall may be blocking UDP ports 47998-48000."
+    );
     // A stop before the first picture is usually the game closing, not protected content.
-    let early = termination_text(nightjar_core::session::error::UNEXPECTED_EARLY).unwrap();
-    assert!(early.contains("The game may have closed"), "{early}");
+    assert_eq!(
+        termination_text(nightjar_core::session::error::UNEXPECTED_EARLY).unwrap(),
+        "The PC ended the stream before the first picture. The game may have closed; start it again."
+    );
     // Large (HRESULT-style) codes read in hex through the shared formatter, small ones decimal.
-    let big = termination_text(0x8000_4005_u32 as i32).unwrap();
-    assert!(big.contains("0x80004005"), "{big}");
+    assert_eq!(
+        termination_text(0x8000_4005_u32 as i32).unwrap(),
+        "The stream ended unexpectedly (error 0x80004005)."
+    );
+    // Both lost-connection codes say so plainly: the core's DISCONNECTED (-1) and the
+    // classifier's disconnected code (-105).
     assert_eq!(termination_text(nightjar_core::session::error::DISCONNECTED).unwrap(), "The connection to the PC was lost.");
+    assert_eq!(termination_text(-105).unwrap(), "The connection to the PC was lost.");
+    // The renderer's and decoder's own failures name the device part that failed, decimal.
+    assert_eq!(
+        termination_text(-106).unwrap(),
+        "The video renderer failed on this device (error -106)."
+    );
+    assert_eq!(
+        termination_text(-107).unwrap(),
+        "The video decoder failed on this device (error -107)."
+    );
 }
 
 #[test]

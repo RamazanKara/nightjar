@@ -79,6 +79,12 @@ fn stage_text(stage: Stage) -> &'static str {
 }
 
 pub fn termination_text(code: i32) -> Option<String> {
+    // nightjar-core reports a lost connection with DISCONNECTED (-1, also passed as FAILED),
+    // while the shared classifier's Disconnected case is -105: read the core code here, or a
+    // real disconnect falls through to the generic "(error -1)" text.
+    if code == nightjar_core::session::error::DISCONNECTED {
+        return Some(en("The connection to the PC was lost.").into());
+    }
     Some(match connect_text::classify_termination(code) {
         TerminationTextKey::Graceful => return None,
         TerminationTextKey::NoVideoTraffic => {
