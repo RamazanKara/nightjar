@@ -5,6 +5,10 @@ on:
     branches: [main]
     # Docs, store listing and artwork sources don't change the APK.
     paths-ignore: ['**/*.md', 'docs/**', 'fastlane/**', 'store-assets/**', 'LICENSE.txt', '.github/ISSUE_TEMPLATE/**', '.github/scripts/**', '.github/workflows/issue-version-check.yml', '.github/*.yml']
+  # Same ignores as push, so a pull request is gated before it lands. The
+  # pre-release publish below stays workflow_dispatch-only (inputs-gated).
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**', 'fastlane/**', 'store-assets/**', 'LICENSE.txt', '.github/ISSUE_TEMPLATE/**', '.github/scripts/**', '.github/workflows/issue-version-check.yml', '.github/*.yml']
   workflow_dispatch:
     inputs:
       prerelease_tag:
@@ -20,6 +24,9 @@ permissions:
   contents: read
 
 env:
+  # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo) so
+  # a release builds with the toolchain it was tested with.
+  RUSTUP_TOOLCHAIN: '1.98.1'
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
 
@@ -31,6 +38,7 @@ jobs:
       - name: Check generated settings and documentation links
         run: |
           python3 scripts/generate-settings.py --check
+          python3 scripts/gen_design_tokens.py --check
           python3 scripts/test_generate_settings.py
           python3 scripts/test_gen_design_tokens.py
           python3 scripts/test_play_upload.py
@@ -105,6 +113,26 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      # Rebuild both SPIR-V headers with glslc and diff: a shader edit that forgot
+      # to regenerate fails here instead of shipping stale code. Runner images
+      # without glslc (PATH or the NDK's shader-tools) warn and skip: a known
+      # hole, preferred over failing every run on a missing tool.
+      - name: Check SPIR-V headers are regenerated
+        run: |
+          glslc_bin=$(command -v glslc || true)
+          if [ -z "$glslc_bin" ]; then
+            for candidate in "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/shader-tools/*/glslc; do
+              [ -x "$candidate" ] && glslc_bin="$candidate" && break
+            done
+          fi
+          if [ -z "$glslc_bin" ]; then
+            echo "::warning::glslc not found (PATH or NDK shader-tools); skipping SPIR-V header regeneration check"
+            exit 0
+          fi
+          export GLSLC="$glslc_bin"
+          bash app/src/main/jni/vulkan/shaders/compile_shaders.sh
+          bash app/src/main/jni/pyrowave-renderer/shaders/compile_shaders.sh
+          git -C "$GITHUB_WORKSPACE" diff --exit-code -- app/src/main/jni/vulkan/shaders_spv.h app/src/main/jni/pyrowave-renderer/shaders_spv.h
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: temurin

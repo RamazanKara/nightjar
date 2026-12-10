@@ -694,7 +694,8 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       NJ_ARCH: ${{ matrix.arch }}
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      RUSTUP_TOOLCHAIN: stable
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as ios.yml.
+      RUSTUP_TOOLCHAIN: '1.98.1'
       # The PyroWave patches the SDK build checks against (as desktop-linux's).
       RUBYLIGHT_SHA: 957ace5a9cdb14b5f39cffbe662f0df1dcb41caf
     defaults:
@@ -707,7 +708,7 @@ jobs:
       - name: Install build tools
         run: |
           brew install cmake meson ninja pkg-config nasm
-          rustup toolchain install stable --profile minimal --no-self-update
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
       - name: Rubylight host files for the PyroWave SDK
         if: matrix.gpu-pyrowave
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1100,7 +1101,8 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       IPHONEOS_DEPLOYMENT_TARGET: '16.0'
-      RUSTUP_TOOLCHAIN: stable
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as ios.yml.
+      RUSTUP_TOOLCHAIN: '1.98.1'
       CARGO_INCREMENTAL: '0'
     defaults:
       run:
@@ -1112,7 +1114,7 @@ jobs:
       - name: Install build tools
         run: |
           brew install cmake meson ninja pkg-config
-          rustup toolchain install stable --profile minimal --no-self-update
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
           rustup target add aarch64-apple-ios
           xcodebuild -version
       # The static media libraries ios.yml caches on main; restored only, so a release never writes it.

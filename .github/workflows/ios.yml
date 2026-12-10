@@ -30,7 +30,8 @@ jobs:
     timeout-minutes: 75
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '16.0'
-      RUSTUP_TOOLCHAIN: stable
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo).
+      RUSTUP_TOOLCHAIN: '1.98.1'
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
     defaults:
@@ -43,7 +44,7 @@ jobs:
       - name: Install build tools
         run: |
           brew install cmake meson ninja pkg-config
-          rustup toolchain install stable --profile minimal --no-self-update
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
           if [ "${{ runner.arch }}" = "ARM64" ]; then
             sim_arch=arm64
             sim_triple=aarch64-apple-ios-sim
