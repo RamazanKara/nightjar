@@ -356,17 +356,19 @@ struct OpenFailureTracker {
 
 impl OpenFailureTracker {
     fn retain_present(&mut self, present_paths: &[&str]) {
+        // Only the per-path failure record is forgotten (so a reappearing device logs
+        // again). The permission flags stay sticky: the OS prompt is process-once, so
+        // re-arming them on a transient empty enumeration would re-emit a notice that
+        // has no prompt behind it, on every device flap.
         self.failed_paths
             .retain(|path, _| present_paths.contains(&path.as_str()));
-        if self.failed_paths.is_empty() {
-            self.permission_requested = false;
-            self.permission_notified = false;
-        }
     }
 
-    fn note_opened(&mut self, path: &str) {
+    fn note_opened(&mut self, path: &str, backend: &dyn HidBackend) {
         self.failed_paths.remove(path);
-        if self.failed_paths.is_empty() {
+        // Re-arm only once an open has actually succeeded with permission granted:
+        // that is the one transition that proves the notice has been acted on.
+        if self.failed_paths.is_empty() && !backend.input_monitoring_missing() {
             self.permission_requested = false;
             self.permission_notified = false;
         }
@@ -402,9 +404,9 @@ impl OpenFailureTracker {
     }
 
     fn clear(&mut self) {
+        // Permission flags deliberately survive: they are process-sticky (see
+        // retain_present), and a manager restart must not re-emit the notice.
         self.failed_paths.clear();
-        self.permission_requested = false;
-        self.permission_notified = false;
     }
 }
 
@@ -1751,7 +1753,7 @@ fn run_sc26_worker(
                 }
                 let mut device = match backend.open(&info.path) {
                     Ok(device) => {
-                        open_failures.note_opened(&info.path);
+                        open_failures.note_opened(&info.path, backend.as_ref());
                         device
                     }
                     Err(error) => {
@@ -2487,7 +2489,7 @@ impl Sc26Manager {
             };
             let mut device = match backend.open(&info.path) {
                 Ok(device) => {
-                    self.open_failures.note_opened(&info.path);
+                    self.open_failures.note_opened(&info.path, backend);
                     self.permission_notice = None;
                     device
                 }
@@ -5361,7 +5363,7 @@ mod tests {
     }
 
     #[test]
-    fn sc26_open_failure_logs_requests_and_notifies_once_and_clears_on_open_or_vanish() {
+    fn sc26_open_failure_notifies_once_and_rearms_only_on_a_granted_open() {
         use std::sync::atomic::AtomicUsize;
 
         struct PermissionBackendState {
@@ -5453,25 +5455,40 @@ mod tests {
         );
         assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
 
-        // Clearing on device vanish re-arms single-fire logging/notification if it reappears.
+        // Device vanish re-arms only the log line: the permission notice and prompt are
+        // process-sticky (the OS prompt never re-appears), so they must not repeat.
         tracker.retain_present(&[]);
         let after_vanish = tracker.note_failed(
             "/macos/ble/sc26",
             "IOHIDDeviceOpen failed: (0xe00002e2)",
             backend.as_ref(),
         );
-        assert!(after_vanish.logged && after_vanish.emit_permission_notice);
-        assert_eq!(backend.request_calls.load(Ordering::Acquire), 2);
+        assert!(after_vanish.logged, "a reappearing device logs again");
+        assert!(!after_vanish.emit_permission_notice, "but the notice does not repeat");
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
 
-        // Clearing on successful open also re-arms.
-        tracker.note_opened("/macos/ble/sc26");
-        let after_open = tracker.note_failed(
+        // A successful open while permission is still missing does not re-arm either.
+        tracker.note_opened("/macos/ble/sc26", backend.as_ref());
+        let after_ungranted_open = tracker.note_failed(
             "/macos/ble/sc26",
             "IOHIDDeviceOpen failed: (0xe00002e2)",
             backend.as_ref(),
         );
-        assert!(after_open.logged && after_open.emit_permission_notice);
-        assert_eq!(backend.request_calls.load(Ordering::Acquire), 3);
+        assert!(after_ungranted_open.logged);
+        assert!(!after_ungranted_open.emit_permission_notice);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+
+        // Once an open succeeds with permission granted, the flags re-arm.
+        backend.state.lock().unwrap().missing_access = false;
+        tracker.note_opened("/macos/ble/sc26", backend.as_ref());
+        backend.state.lock().unwrap().missing_access = true;
+        let after_granted_open = tracker.note_failed(
+            "/macos/ble/sc26",
+            "IOHIDDeviceOpen failed: (0xe00002e2)",
+            backend.as_ref(),
+        );
+        assert!(after_granted_open.logged && after_granted_open.emit_permission_notice);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 2);
 
         // 2. End-to-end sync Sc26Manager check.
         backend.request_calls.store(0, Ordering::Release);
