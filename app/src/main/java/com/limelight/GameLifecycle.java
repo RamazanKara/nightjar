@@ -43,6 +43,10 @@ final class GameLifecycle {
     // followFocusForAudio: a call on this device, and an audio-focus loss. lastInFront is what
     // that method last heard, so the call/focus paths can re-apply the combined state.
     private boolean lastInFront = true;
+    // Last top-resumed state heard from Game.onTopResumedActivityChanged, the only source there is:
+    // Activity has that callback but no public isTopResumedActivity() getter. False until the first
+    // callback, so a window-state change before it mutes rather than plays unseen.
+    private boolean topResumedActivity;
     private boolean callMuted;
     private boolean audioFocusMuted;
     // The microphone was unmuted until the call muted it: only then does the call unmute it
@@ -432,7 +436,7 @@ final class GameLifecycle {
         if (callMuted || audioFocusMuted) {
             callMuted = false;
             audioFocusMuted = false;
-            followFocusForAudio(lastInFront);
+            applyAudioFrontState(lastInFront);
         }
     }
 
@@ -445,7 +449,7 @@ final class GameLifecycle {
         audioFocusMuted = muted;
         LimeLog.info(muted ? "Stream audio focus lost: silencing while focus is gone"
                 : "Stream audio focus back: sound restored");
-        followFocusForAudio(lastInFront);
+        applyAudioFrontState(lastInFront);
     }
 
     // On the main thread (mode listener executor, or the poll above).
@@ -464,7 +468,7 @@ final class GameLifecycle {
             mutedMicForCall = false;
             if (game.conn != null) game.conn.setMicrophoneMuted(false);
         }
-        followFocusForAudio(lastInFront);
+        applyAudioFrontState(lastInFront);
     }
 
     /**
@@ -474,6 +478,14 @@ final class GameLifecycle {
      * the resumed one before. Dialogs, the Control Center and the notification shade leave the stream in front.
      */
     void followFocusForAudio(boolean inFront) {
+        // Game's onTopResumedActivityChanged callback lands here, so this is the top-resumed state
+        // the window-state form reads. The call/focus re-applies go through applyAudioFrontState
+        // instead, so a PiP-masked lastInFront never overwrites it.
+        topResumedActivity = inFront;
+        applyAudioFrontState(inFront);
+    }
+
+    private void applyAudioFrontState(boolean inFront) {
         lastInFront = inFront;
         boolean muted = (!inFront && game.prefConfig != null && game.prefConfig.muteOnFocusLoss)
                 || callMuted || audioFocusMuted;
@@ -489,7 +501,7 @@ final class GameLifecycle {
     private void followFocusForAudioForWindowState() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         boolean inPip = game.isInPictureInPictureMode();
-        followFocusForAudio(!inPip && game.isTopResumedActivity());
+        applyAudioFrontState(!inPip && topResumedActivity);
     }
 
     void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
@@ -520,7 +532,7 @@ final class GameLifecycle {
     void onDestroy() {
         stopCallAudioWatch();
         com.limelight.binding.video.DecoderBenchmark.setStreamActive(false);
-        followFocusForAudio(true);
+        applyAudioFrontState(true);
         DualScreen.end(game);
         game.safeArea.detach();
         if (game.nativeMenuThread != null) game.nativeMenuThread.shutdownNow();
@@ -614,7 +626,7 @@ final class GameLifecycle {
         if (game.audioHapticsEngine != null) {
             game.audioHapticsEngine.setPaused(false);
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) followFocusForAudio(true);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) applyAudioFrontState(true);
         game.videoOutput.updateCompositorHeartbeat();
         game.videoOutput.updateHdrMaxBrightness();
         game.videoOutput.armHdrRecomposition();
@@ -664,7 +676,7 @@ final class GameLifecycle {
         if (game.audioHapticsEngine != null) {
             game.audioHapticsEngine.setPaused(true);
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) followFocusForAudio(false);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) applyAudioFrontState(false);
         game.videoOutput.updateCompositorHeartbeat();
         game.videoOutput.updateHdrMaxBrightness();
         game.recoveryCancelledOnPause = game.recoveryHandoffInProgress || game.pendingRecovery != null
