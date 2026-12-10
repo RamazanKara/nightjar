@@ -96,7 +96,12 @@ public class MicrophoneCapture {
 
     public synchronized void start() {
         if (thread != null) {
-            return;
+            if (thread.isAlive()) {
+                return;
+            }
+            // A previous capture thread that outlived its stop() join and has now ended
+            // (or one that ended on its own): its slot is free to reuse.
+            thread = null;
         }
         synchronized (lock) {
             running = true;
@@ -113,7 +118,6 @@ public class MicrophoneCapture {
         Thread capture;
         synchronized (this) {
             capture = thread;
-            thread = null;
         }
         if (capture == null) {
             return;
@@ -130,6 +134,16 @@ public class MicrophoneCapture {
             capture.join(1000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        // Only a thread that actually ended gives up its slot. Clearing the reference
+        // while a timed-out join left it blocked in read/send would let start() spawn a
+        // second capture thread feeding the same sink (garbled, interleaved voice).
+        if (!capture.isAlive()) {
+            synchronized (this) {
+                if (thread == capture) {
+                    thread = null;
+                }
+            }
         }
     }
 

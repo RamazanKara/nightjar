@@ -75,6 +75,45 @@ public class MicrophoneCaptureTest {
         assertEquals(0, reports.get());
     }
 
+    /** A stop whose join times out (blocked read) must not let start() spawn a twin thread. */
+    @Test public void restartWhileJoinTimedOutDoesNotSpawnATwinCaptureThread() throws Exception {
+        CountDownLatch releaseRead = new CountDownLatch(1);
+        CountDownLatch reading = new CountDownLatch(1);
+        AtomicInteger activeReads = new AtomicInteger();
+        AtomicInteger maxActiveReads = new AtomicInteger();
+        ShadowAudioRecord.setSource(new ShadowAudioRecord.AudioRecordSource() {
+            @Override public int readInShortArray(short[] data, int offset, int size, boolean blocking) {
+                int now = activeReads.incrementAndGet();
+                maxActiveReads.accumulateAndGet(now, Math::max);
+                reading.countDown();
+                try {
+                    releaseRead.await(15, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    activeReads.decrementAndGet();
+                }
+                return size;
+            }
+        });
+        AtomicInteger sends = new AtomicInteger();
+        MicrophoneCapture capture = new MicrophoneCapture((pcm, samples) -> {
+            sends.incrementAndGet();
+            return 0;
+        }, false, MicProcessing.DEFAULT, null, null, which -> {});
+        capture.start();
+        assertTrue(reading.await(5, TimeUnit.SECONDS));
+        // The read is blocked far past stop()'s 1 s join: stop() gives up waiting, and
+        // the following start() must reuse the still-running thread, not spawn another.
+        capture.stop();
+        capture.start();
+        Thread.sleep(400);
+        assertEquals("exactly one capture thread may be reading", 1, maxActiveReads.get());
+        releaseRead.countDown();
+        capture.stop();
+        assertFalse(capture.isCapturing());
+    }
+
     /** Muting stops the recorder from the capture thread and unmuting starts it again. */
     @Test public void mutingStopsTheRecorderAndUnmutingStartsItAgain() throws Exception {
         AtomicInteger frames = new AtomicInteger();
