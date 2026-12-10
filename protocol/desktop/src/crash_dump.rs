@@ -315,10 +315,10 @@ mod tests {
     /// How long [`crash`] waits for the child before killing it. The child's own handler already
     /// gives up waiting for its dump after [`WAIT_MS`] (30 s), so a child still running past this
     /// is wedged, not dumping. The margin covers process startup and termination under gate load
-    /// and keeps the test ahead of nextest's default 60 s slow-timeout kill (15 s x 4 in
+    /// and keeps the test ahead of this test's nextest slow-timeout override (30 s x 4 = 120 s in
     /// `.config/nextest.toml`), so a wedged child fails here with diagnostics instead of hanging
     /// the test (and itself) past the runner's timeout.
-    const CHILD_EXIT_SECS: u64 = 45;
+    const CHILD_EXIT_SECS: u64 = 100;
 
     unsafe extern "system" fn earlier_filter(_: *const EXCEPTION_POINTERS) -> i32 {
         // SAFETY: ends this child process.
