@@ -285,7 +285,11 @@ fn a_reconnect_joins_the_old_session_before_its_first_request() {
         flag.store(true, Ordering::Release);
     });
     let shared = pipeline::Shared::new(std::sync::Arc::new(|| {}), 2);
-    super::super::connect::wait_for_previous(vec![previous], &shared, &Interrupt::default());
+    assert!(
+        super::super::connect::wait_for_previous(vec![previous], &shared, &Interrupt::default())
+            .is_ok(),
+        "the ended session lets the launch proceed"
+    );
     assert!(ended.load(Ordering::Acquire), "the old session ended before the launch");
     assert!(lock(&shared.teardowns).is_empty(), "a teardown that ended is not handed on");
 }
@@ -306,7 +310,10 @@ fn a_launch_joins_every_stopping_session_and_hands_on_what_it_leaves() {
         })
         .collect();
     let shared = pipeline::Shared::new(std::sync::Arc::new(|| {}), 2);
-    super::super::connect::wait_for_previous(stopping, &shared, &Interrupt::default());
+    assert!(
+        super::super::connect::wait_for_previous(stopping, &shared, &Interrupt::default()).is_ok(),
+        "both sessions ended before the launch"
+    );
     assert_eq!(ended.load(Ordering::Acquire), 2, "both sessions ended before the launch");
     assert!(lock(&shared.teardowns).is_empty());
 
@@ -319,7 +326,10 @@ fn a_launch_joins_every_stopping_session_and_hands_on_what_it_leaves() {
     let left = Interrupt::default();
     left.interrupt();
     let began = Instant::now();
-    super::super::connect::wait_for_previous(vec![stuck], &shared, &left);
+    assert!(
+        super::super::connect::wait_for_previous(vec![stuck], &shared, &left).is_ok(),
+        "leaving the start ends the wait without refusing it"
+    );
     assert!(began.elapsed() < LEAVE_WAIT, "leaving the start ends the wait");
     let mut kept = std::mem::take(&mut *lock(&shared.teardowns));
     assert_eq!(kept.len(), 1, "the session still stopping is handed to the app");

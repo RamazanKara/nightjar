@@ -689,7 +689,6 @@ fn android_and_desktop_defaults_match_except_the_documented_divergences() {
         }
     }
     // The catalog's order is not the point: the set of divergences is.
-    let mut divergent = divergent;
     divergent.sort();
     let mut documented: Vec<(&str, &str)> = DIVERGENT.to_vec();
     documented.sort();

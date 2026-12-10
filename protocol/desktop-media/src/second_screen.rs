@@ -163,7 +163,7 @@ pub struct Companion {
     /// Windows: a job object holding the second screen, so it is killed when this
     /// process goes away without ending it (its handles close as the process dies).
     #[cfg(windows)]
-    job: Option<job_object::JobGuard>,
+    _job: Option<job_object::JobGuard>,
 }
 
 impl Companion {
@@ -223,7 +223,7 @@ impl Companion {
             child,
             input,
             #[cfg(windows)]
-            job,
+            _job: job,
         })
         }
     }
@@ -374,8 +374,8 @@ mod job_object {
                     std::ptr::addr_of_mut!(limits) as *const c_void,
                     std::mem::size_of::<ExtendedLimitInformation>() as u32,
                 );
-                let assigned = set != 0
-                    && AssignProcessToJobObject(job, child.as_raw_handle() as *mut c_void) != 0;
+                let assigned =
+                    set != 0 && AssignProcessToJobObject(job, child.as_raw_handle()) != 0;
                 if !assigned {
                     eprintln!(
                         "nightjar: second screen: could not hold it in a job object ({})",
