@@ -1,2 +1,2 @@
 ## en
-- Nightjar on KMS no longer repaints an untouched stream menu on every frame, so video keeps its full rate while the menu is open on slow CPUs.
+- Nightjar on KMS no longer re-rasterizes an unchanged stream menu on every frame, which took most of a slow CPU's time while the menu was open (#261).
