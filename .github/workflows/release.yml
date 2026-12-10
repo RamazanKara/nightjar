@@ -421,7 +421,7 @@ jobs:
         # the first run can stop after updating pacman itself, so it runs twice.
         run: |
           /c/msys64/usr/bin/pacman.exe -Syu --noconfirm
-          /c/msys64/usr/bin/pacman.exe -Syu --noconfirm --needed make git patch unzip \
+          /c/msys64/usr/bin/pacman.exe -Syu --noconfirm --needed make git patch unzip libarchive \
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-cmake \
             mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-pkgconf \
             mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-opus mingw-w64-ucrt-x86_64-dav1d \
@@ -442,6 +442,7 @@ jobs:
             git
             patch
             unzip
+            libarchive
             mingw-w64-clang-aarch64-clang
             mingw-w64-clang-aarch64-llvm-tools
             mingw-w64-clang-aarch64-cmake
@@ -539,18 +540,20 @@ jobs:
         run: |
           zip="dist/nightjar-desktop-$VERSION-windows-${{ matrix.arch }}.zip"
           test -f "$zip" || { echo "::error::$zip was not built"; exit 1; }
-          # tar lists zip contents too, and Git Bash always ships it; the runner images'
-          # unzip comes and goes (127 on both Windows legs, Dec 2026).
-          tar -tf "$zip"
+          # bsdtar lists zip contents; GNU tar cannot, and the runners' unzip comes and
+          # goes (127 on both Windows legs, Dec 2026). MSYS2 ships bsdtar with pacman
+          # itself (libarchive); call it by absolute path, Git Bash's PATH lacks /usr/bin.
+          bsdtar="$MSYS_ROOT/usr/bin/bsdtar.exe"
+          "$bsdtar" -tf "$zip"
           for file in nightjar.exe libpyrowave-shared-1.dll pyrowave-sdk-build-info.txt; do
-            tar -tf "$zip" | grep -qx "$file" || { echo "::error::$zip has no $file"; exit 1; }
+            "$bsdtar" -tf "$zip" | grep -qx "$file" || { echo "::error::$zip has no $file"; exit 1; }
           done
           # FFmpeg's and dav1d's licences (Compress-Archive may write the folder separator as \).
           # The ARM64 exe imports LLVM's libunwind.dll, which ships with its licence.
           licences="licenses-ffmpeg/COPYING.LGPLv2.1 licenses-ffmpeg/SOURCE.txt licenses-dav1d/COPYING"
-          if tar -tf "$zip" | grep -qix libunwind.dll; then licences="$licences licenses-llvm/LICENSE.libunwind"; fi
+          if "$bsdtar" -tf "$zip" | grep -qix libunwind.dll; then licences="$licences licenses-llvm/LICENSE.libunwind"; fi
           for file in $licences; do
-            tar -tf "$zip" | grep -Eqx "${file%%/*}[/\\]${file#*/}" || { echo "::error::$zip has no $file"; exit 1; }
+            "$bsdtar" -tf "$zip" | grep -Eqx "${file%%/*}[/\\]${file#*/}" || { echo "::error::$zip has no $file"; exit 1; }
           done
       - name: Inno Setup
         shell: pwsh
