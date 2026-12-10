@@ -68,19 +68,70 @@ class FlatpakTests(unittest.TestCase):
         session = build_session_env(
             Path("/home/deck"),
             user_name="deck",
-            base_env={"HOME": "/root", "PATH": "/usr/bin"},
+            base_env={"HOME": "/root", "PATH": "/usr/bin", "WAYLAND_DISPLAY": "wayland-0"},
             uid=1000,
             is_posix=True,
             path_exists=lambda p: p in existing_paths,
             path_is_dir=lambda p: p in existing_dirs,
+            socket_connectable=lambda p: p == "/run/user/1000/gamescope-0",
         )
         self.assertEqual(session["HOME"], str(Path("/home/deck")))
         self.assertEqual(session["XDG_RUNTIME_DIR"], "/run/user/1000")
         self.assertEqual(session["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1000/bus")
-        self.assertEqual(session["WAYLAND_DISPLAY"], "gamescope-0")
+        # Game Mode: no Wayland display for Flatpak to bind; gamescope's own variables
+        # tell Nightjar, and it runs on the games Xwayland (nightjar#340).
+        self.assertNotIn("WAYLAND_DISPLAY", session)
+        self.assertEqual(session["GAMESCOPE_WAYLAND_DISPLAY"], "gamescope-0")
+        self.assertEqual(session["XDG_CURRENT_DESKTOP"], "gamescope")
         self.assertEqual(session["DISPLAY"], ":0")
 
-        # Falls back to wayland-0 when gamescope-0 is absent and preserves explicit values.
+        # A live gamescope prefers the games display over the Steam UI's :0.
+        games = build_session_env(
+            Path("/home/deck"),
+            base_env={"HOME": "/root", "XDG_RUNTIME_DIR": "/run/user/1000", "DISPLAY": ":0"},
+            uid=1000,
+            is_posix=True,
+            path_exists=lambda p: p in {"/run/user/1000/gamescope-0", "/tmp/.X11-unix/X1", "/run/user/1000/bus"},
+            path_is_dir=lambda p: p in existing_dirs,
+            socket_connectable=lambda p: p == "/run/user/1000/gamescope-0",
+        )
+        self.assertEqual(games["DISPLAY"], ":1")
+        steam_display = build_session_env(
+            Path("/home/deck"),
+            base_env={
+                "HOME": "/root",
+                "XDG_RUNTIME_DIR": "/run/user/1000",
+                "STEAM_GAME_DISPLAY_0": ":2",
+            },
+            uid=1000,
+            is_posix=True,
+            path_exists=lambda p: p in {"/run/user/1000/gamescope-0"},
+            path_is_dir=lambda p: p in existing_dirs,
+            socket_connectable=lambda p: p == "/run/user/1000/gamescope-0",
+        )
+        self.assertEqual(steam_display["DISPLAY"], ":2")
+
+        # A root service env's wrong-uid runtime dir is replaced by the Deck user's.
+        wrong_uid = build_session_env(
+            Path("/home/deck"),
+            base_env={
+                "HOME": "/root",
+                "XDG_RUNTIME_DIR": "/run/user/0",
+                "WAYLAND_DISPLAY": "wayland-0",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+            },
+            uid=1000,
+            is_posix=True,
+            path_exists=lambda p: p in {"/run/user/1000/wayland-0", "/run/user/1000/bus"},
+            path_is_dir=lambda p: p in existing_dirs,
+            socket_connectable=lambda p: False,
+        )
+        self.assertEqual(wrong_uid["XDG_RUNTIME_DIR"], "/run/user/1000")
+        self.assertEqual(wrong_uid["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1000/bus")
+        self.assertEqual(wrong_uid["WAYLAND_DISPLAY"], "wayland-0")
+
+        # Falls back to wayland-0 when no live gamescope socket is there and preserves
+        # explicit values (a stale gamescope-0 file alone does not count).
         preserved = build_session_env(
             Path("/home/deck"),
             base_env={
@@ -92,6 +143,7 @@ class FlatpakTests(unittest.TestCase):
             is_posix=True,
             path_exists=lambda p: p in {"/run/user/1000/wayland-0", "/tmp/.X11-unix/X0"},
             path_is_dir=lambda p: p in existing_dirs,
+            socket_connectable=lambda p: False,
         )
         self.assertEqual(preserved["HOME"], str(Path("/home/deck")))
         self.assertEqual(preserved["WAYLAND_DISPLAY"], "wayland-0")

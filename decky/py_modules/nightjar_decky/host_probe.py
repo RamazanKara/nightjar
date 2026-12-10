@@ -12,11 +12,11 @@ import socket
 import ssl
 import tempfile
 import uuid
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any, Sequence
 from urllib.parse import urlencode
 
+from ._compat import ET
 from .config import CachedApp, ClientIdentity, PairedHost
 
 DEFAULT_PROBE_TIMEOUT_SECS = 1.5
