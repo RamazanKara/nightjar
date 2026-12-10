@@ -92,11 +92,42 @@ final class PreferenceResolution {
     }
 
     static int getWidthFromResolutionString(String resString) {
-        return Integer.parseInt(resString.split("x")[0]);
+        return resolutionPart(resString, 0, 1280);
     }
 
     static int getHeightFromResolutionString(String resString) {
-        return Integer.parseInt(resString.split("x")[1]);
+        return resolutionPart(resString, 1, 720);
+    }
+
+    /** One side of a "WxH" resolution, or {@code fallback} for a null, malformed or non-numeric value. */
+    private static int resolutionPart(String resString, int index, int fallback) {
+        try {
+            String[] parts = resString.split("x");
+            int value = Integer.parseInt(parts[index].trim());
+            return value > 0 ? value : fallback;
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    /** A stored frame rate, or the default for a null, empty or non-numeric value. */
+    static int parseFps(String stored) {
+        try {
+            int fps = Integer.parseInt(stored.trim());
+            return fps > 0 ? fps : Integer.parseInt(DEFAULT_FPS);
+        } catch (RuntimeException e) {
+            return Integer.parseInt(DEFAULT_FPS);
+        }
+    }
+
+    /** A stored string, or {@code def} when the stored value has another type (a corrupt or migrated pref). */
+    static String safeString(SharedPreferences prefs, String key, String def) {
+        try {
+            String value = prefs.getString(key, def);
+            return value != null ? value : def;
+        } catch (ClassCastException e) {
+            return def;
+        }
     }
 
     static String getResolutionText(int width, int height) {
@@ -124,7 +155,7 @@ final class PreferenceResolution {
     static int getDefaultBitrate(String resString, String fpsString) {
         int width = getWidthFromResolutionString(resString);
         int height = getHeightFromResolutionString(resString);
-        int fps = Integer.parseInt(fpsString);
+        int fps = parseFps(fpsString);
 
         // This logic is shamelessly stolen from Moonlight Qt:
         // https://github.com/moonlight-stream/moonlight-qt/blob/master/app/settings/streamingpreferences.cpp
@@ -192,16 +223,16 @@ final class PreferenceResolution {
             return prefs.getBoolean(BITRATE_USER_SET_PREF_STRING, false);
         }
         return prefs.contains(BITRATE_PREF_STRING) && prefs.getInt(BITRATE_PREF_STRING, 0) != getDefaultBitrate(
-                prefs.getString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION), prefs.getString(FPS_PREF_STRING, DEFAULT_FPS));
+                safeString(prefs, RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION), safeString(prefs, FPS_PREF_STRING, DEFAULT_FPS));
     }
 
     static int getShownDefaultBitrate(SharedPreferences prefs, String res, String fps, String codec) {
-        if (res == null) res = prefs.getString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION);
-        if (fps == null) fps = prefs.getString(FPS_PREF_STRING, DEFAULT_FPS);
-        if (codec == null) codec = prefs.getString(VIDEO_FORMAT_PREF_STRING, DEFAULT_VIDEO_FORMAT);
+        if (res == null) res = safeString(prefs, RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION);
+        if (fps == null) fps = safeString(prefs, FPS_PREF_STRING, DEFAULT_FPS);
+        if (codec == null) codec = safeString(prefs, VIDEO_FORMAT_PREF_STRING, DEFAULT_VIDEO_FORMAT);
         if ("forcepyrowave".equals(codec)) {
             return PyroWaveBitrateFloor.defaultKbps(getWidthFromResolutionString(res),
-                    getHeightFromResolutionString(res), Integer.parseInt(fps), 0);
+                    getHeightFromResolutionString(res), parseFps(fps), 0);
         }
         return getDefaultBitrate(res, fps);
     }

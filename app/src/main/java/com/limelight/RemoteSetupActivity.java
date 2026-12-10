@@ -48,6 +48,8 @@ public class RemoteSetupActivity extends NightjarActivity {
         }
     }
     private TextView heading, description, result;
+    /** The last check's words, kept across a rotation (the run itself is cancelled by onPause). */
+    private String resultText = "";
     private Button previous, next, test, link, address;
     private final ServiceConnection service = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -79,6 +81,9 @@ public class RemoteSetupActivity extends NightjarActivity {
         test.setOnClickListener(v -> { if (running) { cancelTest(); showResult(R.string.remote_cancelled); } else startTest(); });
         // The result starts empty: until a check writes to it, a remote must not land on it.
         showResult("");
+        if (state != null && state.containsKey("result")) {
+            showResult(state.getString("result", ""));
+        }
         bound = bindService(new Intent(this, ComputerManagerService.class), service, BIND_AUTO_CREATE);
         showStep();
         UiHelper.notifyNewRootView(this);
@@ -102,6 +107,7 @@ public class RemoteSetupActivity extends NightjarActivity {
      * it has something to read.
      */
     private void showResult(CharSequence text) {
+        resultText = text.toString();
         result.setText(text);
         boolean readable = text.length() > 0;
         result.setFocusable(readable);
@@ -240,6 +246,10 @@ public class RemoteSetupActivity extends NightjarActivity {
     }
     @Override protected void onResume() { super.onResume(); foreground = true; }
     @Override protected void onPause() { foreground = false; cancelTest(); super.onPause(); }
-    @Override protected void onSaveInstanceState(Bundle state) { state.putInt("step", step); super.onSaveInstanceState(state); }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("step", step);
+        state.putString("result", resultText);
+        super.onSaveInstanceState(state);
+    }
     @Override protected void onDestroy() { cancelTest(); if (bound) unbindService(service); super.onDestroy(); }
 }

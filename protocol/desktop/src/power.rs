@@ -153,6 +153,27 @@ fn enable_shutdown_privilege() -> Result<(), String> {
     result
 }
 
+/// A friendly logind failure line: timeouts mean the password prompt was never answered (the
+/// interactive wait is bounded, currently 120 s, with no cancel), refusals mean logind said
+/// no; raw zbus text stays in the log line for diagnosis.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn logind_error_text(error: &str, interactive: bool) -> String {
+    let lower = error.to_ascii_lowercase();
+    if lower.contains("timed out") || lower.contains("timeout") {
+        if interactive {
+            "logind did not answer in time — the authentication prompt may have been missed or timed out. Nothing was done.".into()
+        } else {
+            "logind did not answer in time. Nothing was done.".into()
+        }
+    } else if lower.contains("accessdenied") || lower.contains("not authorized") || lower.contains("authentication") {
+        "logind refused: this user is not allowed to do that right now.".into()
+    } else if lower.contains("no such") || lower.contains("serviceunknown") || lower.contains("not found") {
+        "logind is not available on this system.".into()
+    } else {
+        format!("logind failed: {error}")
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn perform(offer: Offer) -> Result<(), String> {
     use zbus::blocking::{connection::Builder, Proxy};
@@ -167,7 +188,7 @@ fn perform(offer: Offer) -> Result<(), String> {
         )?;
         manager.call::<_, _, ()>(offer.action.login1_method(), &(offer.interactive,))
     };
-    call().map_err(|e| e.to_string())
+    call().map_err(|e| logind_error_text(&e.to_string(), offer.interactive))
 }
 
 #[cfg(target_os = "macos")]
@@ -187,7 +208,17 @@ fn perform(offer: Offer) -> Result<(), String> {
     if output.status.success() {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+        let reason = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let reason = if reason.is_empty() {
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        } else {
+            reason
+        };
+        Err(if reason.is_empty() {
+            crate::strings::tr("pmset could not put this Mac to sleep.").into()
+        } else {
+            format!("pmset: {reason}")
+        })
     }
 }
 
@@ -316,6 +347,15 @@ mod tests {
         );
         assert_eq!(crate::startup::decode_saved_flatpak_preload(Some("x")), Some(Some("")));
         assert_eq!(crate::startup::decode_saved_flatpak_preload(Some("bad")), None);
+    }
+
+    #[test]
+    fn logind_errors_say_what_happened_in_plain_words() {
+        assert!(logind_error_text("TimedOut", true).contains("did not answer"));
+        assert!(logind_error_text("TimedOut", true).contains("Nothing was done"));
+        assert!(logind_error_text("org.freedesktop.DBus.Error.AccessDenied", false).contains("refused"));
+        assert!(logind_error_text("The name org.freedesktop.login1 was not provided", false).contains("not available") || logind_error_text("ServiceUnknown", false).contains("not available"));
+        assert!(logind_error_text("something odd", false).contains("something odd"), "unknown errors keep their text");
     }
 
     #[test]

@@ -20,7 +20,9 @@
     <string name="pin_pcs_empty">PC がまだ追加されていません。</string>
     <string name="pin_grace_title">再度確認するまでの時間</string>
     <string name="pin_grace_always">Nightjar を離れるたび</string>
-    <string name="pin_grace_minutes">%d 分</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="other">%d 分</item>
+    </plurals>
     <string name="pin_grace_hour">1 時間</string>
     <string name="pin_remove_title">PIN を削除しますか？</string>
     <string name="pin_remove_message">Nightjar は PIN を求めなくなります。</string>

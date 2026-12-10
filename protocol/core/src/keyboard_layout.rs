@@ -76,7 +76,11 @@ impl KeyboardLayout {
     }
 
     /// Parses a layout. Version 0, an unknown source, a tag past 64 bytes or not printable
-    /// ASCII, and a short message reject it. Bytes past the tag are ignored.
+    /// ASCII, and a short message reject it. Any non-zero version is read at
+    /// these offsets: this message evolves by trailing bytes only, bytes past
+    /// the tag are ignored, so a newer version's prefix fields stay where
+    /// this reader reads them (the `CursorState` precedent in `cursor_shape`;
+    /// `layouts_round_trip` decodes a version 2 frame).
     pub fn decode(data: &[u8]) -> Option<Self> {
         if data.len() < KEYBOARD_LAYOUT_HEADER_BYTES || data[0] == 0 {
             return None;

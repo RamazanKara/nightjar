@@ -25,7 +25,10 @@
     <string name="pin_pcs_none_off">No PCs selected; lock turned off.</string>
     <string name="pin_grace_title">Ask again after</string>
     <string name="pin_grace_always">Every time Nightjar is left</string>
-    <string name="pin_grace_minutes">%d minutes</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
     <string name="pin_grace_hour">1 hour</string>
     <string name="pin_remove_title">Remove the PIN?</string>
     <string name="pin_remove_message">Nightjar will stop asking for a PIN.</string>

@@ -18,8 +18,8 @@
 
         <ImageButton
             android:id="@+id/webui_back"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="@dimen/touch_target"
+            android:layout_height="@dimen/touch_target"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/webui_back"
             android:src="@drawable/ic_arrow_back"
@@ -55,8 +55,8 @@
 
         <ImageButton
             android:id="@+id/webui_refresh"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="@dimen/touch_target"
+            android:layout_height="@dimen/touch_target"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/webui_refresh"
             android:src="@drawable/ic_refresh"
@@ -64,8 +64,8 @@
 
         <ImageButton
             android:id="@+id/webui_open_browser"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="@dimen/touch_target"
+            android:layout_height="@dimen/touch_target"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/webui_open_in_browser"
             android:src="@drawable/ic_web"
@@ -86,4 +86,55 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/webui_error_panel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/surface"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/webui_load_failed_title"
+            android:textAppearance="@style/TextAppearance.Nightjar.Title"
+            android:textColor="@color/on_surface" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="@string/webui_load_failed_body"
+            android:textAppearance="@style/TextAppearance.Nightjar.Body"
+            android:textColor="@color/on_surface_variant" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/webui_error_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/touch_target"
+                android:text="@string/files_retry" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/webui_error_back"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:minHeight="@dimen/touch_target"
+                android:text="@string/webui_back" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

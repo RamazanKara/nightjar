@@ -235,16 +235,95 @@ pub(crate) fn leave_saved(
             }
         }
     }
-    let remove_error = match saved::remove(dir) {
-        Ok(()) => None,
-        Err(e) => {
-            had_failures = true;
-            Some(e.to_string())
+    // The local assignment goes only once every PC confirmed the leave (or already
+    // had no relay enrolled): a PC that could not be told, or is not paired here,
+    // keeps its saved assignment, so the stale state stays visible and the leave
+    // can be retried instead of silently forgetting a PC that still lists this
+    // device as its wake relay.
+    let remove_error = if had_failures {
+        None
+    } else {
+        match saved::remove(dir) {
+            Ok(()) => None,
+            Err(e) => {
+                had_failures = true;
+                Some(e.to_string())
+            }
         }
     };
     LeaveReport {
         steps,
         remove_error,
         had_failures,
+    }
+}
+
+#[cfg(test)]
+mod leave_saved_tests {
+    use super::*;
+    use nightjar_core::http::native_api::wake_relay::RelayAssignment;
+
+    fn assignment() -> RelayAssignment {
+        RelayAssignment {
+            target_id: "PC-UNIQUE".into(),
+            target_name: "Desktop".into(),
+            epoch: 2,
+            secret: "ab".repeat(32),
+            macs: vec!["10:7B:44:00:00:01".into()],
+            broadcasts: vec!["192.168.4.255".into()],
+            address: Some("192.168.4.20".into()),
+            http_port: 47989,
+            devices: vec!["cd".repeat(32)],
+            refresh_seconds: 300,
+        }
+    }
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("nightjar-leave-saved-{tag}-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_leave_that_could_not_be_told_keeps_the_saved_assignment() {
+        let dir = temp_dir("kept");
+        let saved = saved::Saved {
+            hosts: vec![saved::SavedHost {
+                host: "PC-UNIQUE".into(),
+                name: "Desktop".into(),
+                assignment: Some(assignment()),
+                refused: None,
+            }],
+        };
+        saved::save(&dir, &saved).unwrap();
+        let identity = Arc::new(ClientIdentity::generate().expect("a key"));
+        // No paired record for the PC here: it cannot be told to leave.
+        let report = leave_saved(&saved, &identity, &dir, true);
+        assert!(report.had_failures);
+        assert!(report.remove_error.is_none());
+        assert!(
+            matches!(report.steps.first(), Some(LeaveStep::NotPaired { .. })),
+            "the unpaired PC is reported, not silently dropped: {:?}",
+            report.steps.len()
+        );
+        assert!(saved::path(&dir).exists(), "the saved assignment stays for a retry");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_leave_with_nothing_to_tell_clears_the_saved_assignment() {
+        let dir = temp_dir("cleared");
+        let saved = saved::Saved::default();
+        saved::save(&dir, &saved).unwrap();
+        let identity = Arc::new(ClientIdentity::generate().expect("a key"));
+        let report = leave_saved(&saved, &identity, &dir, true);
+        assert!(!report.had_failures);
+        assert!(report.remove_error.is_none());
+        assert!(!saved::path(&dir).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

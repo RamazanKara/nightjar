@@ -2,6 +2,8 @@
 <resources>
     <string name="conn_back">Назад</string>
     <string name="conn_test_network">Проверить сеть</string>
+    <string name="title_conntest_auto">Test the network automatically after a failure</string>
+    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
     <string name="nettest_text_clear">Потоковой передаче ничего не мешает.</string>
     <string name="nettest_text_unknown">Не удалось завершить проверку.</string>
 </resources>

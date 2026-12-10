@@ -11,7 +11,9 @@
 //! The release is ad-hoc signed and not notarized, so no certificate vouches for it: the size and
 //! SHA-256 from GitHub's release answer do (self_update.rs), as for the AppImage. `codesign
 //! --verify` only says that the copied bundle is whole. Nightjar downloads the image itself, so it
-//! carries no quarantine flag and macOS asks nothing before the new version's first start.
+//! carries no quarantine flag — but whether macOS re-asks TCC grants (Microphone, Local Network,
+//! Input Monitoring, Bluetooth) for the swapped-in ad-hoc bundle is untested on a device: a
+//! changed code identity may reset them. Device test: grant each, Update now, retest each.
 //!
 //! The old bundle stays in the hidden folder, as Nightjar is still running from it. A later
 //! launch removes the folder (`remove_stale`), as it does one whose copy was never used: the

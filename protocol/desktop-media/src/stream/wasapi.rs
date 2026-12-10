@@ -1,4 +1,5 @@
-//! 7.1.4 to Windows' default output through WASAPI in shared mode. SDL opens at most 8 channels,
+//! 7.1.4 to the chosen output (the default output when none is picked) through WASAPI in shared
+//! mode. SDL opens at most 8 channels,
 //! so a 12-channel stream plays here and every other stream stays on SDL. It runs as SDL's WASAPI
 //! backend does: event driven, one device period written per wake into a buffer of the same size,
 //! at the same thread priority, so it adds no latency over SDL. What runs dry between packets is
@@ -17,15 +18,17 @@ use windows::Win32::Foundation::{
     CloseHandle, E_UNEXPECTED, HANDLE, PROPERTYKEY, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Media::Audio::{
-    eConsole, eRender, EDataFlow, ERole, IAudioClient, IAudioClient3, IAudioRenderClient,
+    eConsole, eRender, EDataFlow, ERole, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice,
     IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator,
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
-    WAVEFORMATEXTENSIBLE_0,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE, DEVICE_STATE_ACTIVE,
+    PKEY_Device_FriendlyName, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+    STGM_READ,
 };
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::System::Threading::{
     AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, GetCurrentThread,
     SetEvent, SetThreadPriority, WaitForSingleObject, THREAD_PRIORITY_TIME_CRITICAL,
@@ -131,29 +134,42 @@ struct WakeHandle(Option<HANDLE>);
 unsafe impl Send for WakeHandle {}
 unsafe impl Sync for WakeHandle {}
 
+fn poke(reopen: &AtomicBool, wake: &Mutex<WakeHandle>) {
+    reopen.store(true, Ordering::Release);
+    if let Some(handle) = lock(wake).0 {
+        // SAFETY: `Device::render` clears `wake` before dropping its `Event`.
+        let _ = unsafe { SetEvent(handle) };
+    }
+}
+
 #[implement(IMMNotificationClient)]
 struct DefaultDeviceWatch {
     reopen: Arc<AtomicBool>,
     wake: Arc<Mutex<WakeHandle>>,
+    /// A named output is in use: its removal or state change reopens too (the reopen
+    /// re-resolves the name and falls back to the default output when it is gone).
+    named: bool,
 }
 
 impl IMMNotificationClient_Impl for DefaultDeviceWatch_Impl {
     fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> windows::core::Result<()> {
+        if self.named {
+            poke(&self.reopen, &self.wake);
+        }
         Ok(())
     }
     fn OnDeviceAdded(&self, _: &PCWSTR) -> windows::core::Result<()> {
         Ok(())
     }
     fn OnDeviceRemoved(&self, _: &PCWSTR) -> windows::core::Result<()> {
+        if self.named {
+            poke(&self.reopen, &self.wake);
+        }
         Ok(())
     }
     fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _: &PCWSTR) -> windows::core::Result<()> {
         if flow == eRender && role == eConsole {
-            self.reopen.store(true, Ordering::Release);
-            if let Some(handle) = lock(&self.wake).0 {
-                // SAFETY: `Device::render` clears `wake` before dropping its `Event`.
-                let _ = unsafe { SetEvent(handle) };
-            }
+            poke(&self.reopen, &self.wake);
         }
         Ok(())
     }
@@ -168,8 +184,8 @@ struct NotificationRegistration {
 }
 
 impl NotificationRegistration {
-    fn install(reopen: Arc<AtomicBool>, wake: Arc<Mutex<WakeHandle>>) -> Option<Self> {
-        let client: IMMNotificationClient = DefaultDeviceWatch { reopen, wake }.into();
+    fn install(reopen: Arc<AtomicBool>, wake: Arc<Mutex<WakeHandle>>, named: bool) -> Option<Self> {
+        let client: IMMNotificationClient = DefaultDeviceWatch { reopen, wake, named }.into();
         // SAFETY: COM is initialized on the render thread; paired with unregister on drop.
         unsafe {
             let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
@@ -187,9 +203,34 @@ impl Drop for NotificationRegistration {
 }
 
 fn default_client() -> windows::core::Result<IAudioClient> {
+    client_for("")
+}
+
+/// The endpoint's friendly name (`PKEY_Device_FriendlyName`): the name the audio output
+/// picker shows, as SDL lists it.
+fn friendly_name(device: &IMMDevice) -> String {
+    let Ok(store) = device.OpenPropertyStore(STGM_READ) else { return String::new() };
+    let Ok(value) = store.GetValue(&PKEY_Device_FriendlyName) else { return String::new() };
+    String::try_from(&value).unwrap_or_default()
+}
+
+/// The client of the render endpoint named `wanted` (the picker's device name), or of the
+/// default output when `wanted` is empty or no active endpoint has that name (said in the log).
+fn client_for(wanted: &str) -> windows::core::Result<IAudioClient> {
     // SAFETY: COM is initialised on the calling thread.
     unsafe {
         let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let wanted = wanted.trim();
+        if !wanted.is_empty() {
+            let all = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            for index in 0..all.GetCount()? {
+                let device = all.Item(index)?;
+                if friendly_name(&device) == wanted {
+                    return device.Activate(CLSCTX_ALL, None);
+                }
+            }
+            eprintln!("nightjar: audio: output device {wanted:?} not found through WASAPI; using the default output");
+        }
         enumerator.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)
     }
 }
@@ -318,11 +359,11 @@ struct Device {
 }
 
 impl Device {
-    fn open() -> windows::core::Result<Self> {
+    fn open(wanted: &str) -> windows::core::Result<Self> {
         // Declared before `client` so any `?` after `SetEventHandle` drops `client` first.
         // SAFETY: creating a plain unnamed auto-reset event owned by `Event`.
         let event = Event(unsafe { CreateEventW(None, false, false, PCWSTR::null()) }?);
-        let mut client = default_client()?;
+        let mut client = client_for(wanted)?;
         let format = format();
         let format_ptr = (&raw const format).cast::<WAVEFORMATEX>();
         // SAFETY: COM is initialised on this thread; `format` outlives the calls and `GetMixFormat`
@@ -366,7 +407,7 @@ impl Device {
                         } else {
                             // COM IAudioClient cannot be Initialized twice after a failed Initialize*.
                             drop(client3);
-                            client = default_client()?;
+                            client = client_for(wanted)?;
                         }
                     }
                 }
@@ -476,24 +517,36 @@ pub struct Output {
 impl Output {
     /// Opens the default output and starts playing silence until the queue has some.
     pub fn open() -> Result<Self, String> {
+        Self::open_named("")
+    }
+
+    /// Opens the output named `device` (the picker's name; empty is the default output) and
+    /// starts playing silence until the queue has some.
+    pub fn open_named(device: &str) -> Result<Self, String> {
         let queue = Arc::new(Mutex::new(Queue::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let period_frames = Arc::new(AtomicUsize::new(0));
         let (opened, first) = mpsc::channel();
         let thread = {
             let (queue, stop, period_frames) = (queue.clone(), stop.clone(), period_frames.clone());
+            let device = device.trim().to_owned();
             std::thread::Builder::new()
                 .name("nightjar-wasapi".into())
-                .spawn(move || run(&queue, &stop, &period_frames, opened))
+                .spawn(move || run(&queue, &stop, &period_frames, opened, device))
                 .map_err(|e| e.to_string())?
         };
-        match first.recv() {
+        match first.recv_timeout(Duration::from_secs(10)) {
             Ok(Ok(_period)) => Ok(Self { queue, stop, thread: Some(thread), period_frames }),
             Ok(Err(e)) => {
                 let _ = thread.join();
                 Err(e)
             }
-            Err(_) => Err("the output thread ended".into()),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // Ask the thread to stop and let it go: joining could wait as long as it is stuck.
+                stop.store(true, Ordering::Relaxed);
+                Err("the WASAPI output thread (nightjar-wasapi) did not open an output within 10 s".into())
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err("the WASAPI output thread ended before opening an output".into()),
         }
     }
 
@@ -518,11 +571,12 @@ fn run(
     stop: &AtomicBool,
     period_frames: &AtomicUsize,
     opened: mpsc::Sender<Result<u32, String>>,
+    wanted: String,
 ) {
     let _com = Com::init();
     let reopen = Arc::new(AtomicBool::new(false));
     let wake = Arc::new(Mutex::new(WakeHandle(None)));
-    let _watch = NotificationRegistration::install(reopen.clone(), wake.clone());
+    let _watch = NotificationRegistration::install(reopen.clone(), wake.clone(), !wanted.trim().is_empty());
     // As SDL's audio threads: the Pro Audio task, or time-critical priority without it.
     let mut task_index = 0;
     // SAFETY: the task name is a static string; the handle is reverted below on this thread.
@@ -536,7 +590,7 @@ fn run(
     while !stop.load(Ordering::Relaxed) {
         let mut switch_now = false;
         reopen.store(false, Ordering::Release);
-        match Device::open() {
+        match Device::open(&wanted) {
             Ok(device) => {
                 period_frames.store(device.period as usize, Ordering::Release);
                 if let Some(playout) = lock(queue).playout.clone() {
@@ -556,7 +610,7 @@ fn run(
                     }
                     Ok(false) => {}
                     Err(e) => {
-                        eprintln!("nightjar: audio: the 7.1.4 output failed ({e}); opening the default output again");
+                        eprintln!("nightjar: audio: the 7.1.4 output failed ({e}); opening the output again");
                     }
                 }
             }

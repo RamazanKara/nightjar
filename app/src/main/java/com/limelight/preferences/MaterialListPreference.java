@@ -36,6 +36,34 @@ public class MaterialListPreference extends ListPreference {
     }
 
     @Override
+    protected void onBindView(View view) {
+        super.onBindView(view);
+        // The explanation opens from the picker's Help button; TalkBack reaches it from the row
+        // itself, as on a switch (MaterialSwitchPreference).
+        Runnable showExplanation = getDialogMessage() == null ? null : this::showHelp;
+        view.setTag(R.id.preference_help, showExplanation);
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(view, new androidx.core.view.AccessibilityDelegateCompat() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host,
+                    androidx.core.view.accessibility.AccessibilityNodeInfoCompat info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                if (showExplanation != null) {
+                    info.addAction(new androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.preference_help, getContext().getString(R.string.setting_help, getTitle())));
+                }
+            }
+
+            @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
+                if (action == R.id.preference_help && showExplanation != null) {
+                    showExplanation.run();
+                    return true;
+                }
+                return super.performAccessibilityAction(host, action, args);
+            }
+        });
+    }
+
+    @Override
     protected void showDialog(Bundle state) {
         if (SettingsPreviews.has(getKey()) && getEntries() != null) {
             // Its choices are cards with the picture of what each does; the value is stored as from the list.

@@ -8,7 +8,9 @@
     <string name="stream_recovery_exhausted">자동 복구가 1분 안에 다시 연결하지 못했습니다. 게임은 종료되지 않았습니다. 연결을 확인한 후 다시 연결을 선택해 재시도하세요.</string>
     <string name="stream_recovery_paused">스트림을 떠나서 자동 복구가 중지되었습니다. 계속하려면 다시 연결을 선택하세요.</string>
     <string name="stream_stop_timeout">이전 연결이 아직 종료되지 않았습니다. 잠시 후 다시 시도하세요.</string>
-    <string name="startup_launch_timeout">PC가 %1$d초 안에 시작에 응답하지 않았습니다. 다시 시도하거나 PC 상태를 확인하세요.</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="other">PC가 %1$d초 안에 시작에 응답하지 않았습니다. 다시 시도하거나 PC 상태를 확인하세요.</item>
+    </plurals>
     <string name="stream_recovery_stopped">자동 재연결을 중단했습니다. 게임은 종료되지 않았습니다. 연결을 확인한 다음 다시 시도하세요.</string>
     <string name="stream_recovery_unreachable">PC에 연결할 수 없었습니다.</string>
 </resources>

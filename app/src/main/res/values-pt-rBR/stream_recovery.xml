@@ -8,7 +8,10 @@
     <string name="stream_recovery_exhausted">A recuperação automática não conseguiu reconectar em um minuto. Seu jogo não foi encerrado. Verifique a conexão e escolha Reconectar para tentar novamente.</string>
     <string name="stream_recovery_paused">A recuperação automática foi interrompida quando você saiu da transmissão. Escolha Reconectar para continuar.</string>
     <string name="stream_stop_timeout">A conexão anterior ainda não foi encerrada. Tente novamente em instantes.</string>
-    <string name="startup_launch_timeout">O PC não respondeu ao início em %1$d segundos. Tente novamente ou verifique o que o PC está fazendo.</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="one">O PC não respondeu ao início em %1$d segundo. Tente novamente ou verifique o que o PC está fazendo.</item>
+        <item quantity="other">O PC não respondeu ao início em %1$d segundos. Tente novamente ou verifique o que o PC está fazendo.</item>
+    </plurals>
     <string name="stream_recovery_stopped">A reconexão automática parou. Seu jogo não foi encerrado; verifique a conexão e tente novamente.</string>
     <string name="stream_recovery_unreachable">Não foi possível alcançar o PC.</string>
 </resources>

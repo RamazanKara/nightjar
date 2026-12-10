@@ -31,6 +31,9 @@ import com.limelight.preferences.PreferenceConfiguration;
  * metadata updates for {@link MediaCodecDecoderRenderer}.
  */
 final class MediaCodecSession {
+    // How long stop() waits for the renderer thread before abandoning it (see stop()).
+    private static final long RENDERER_JOIN_MS = 2000L;
+
     private final MediaCodecDecoderRenderer r;
 
     // Why the last setup() failed, for the stream dialog; null when it did not. The last codec
@@ -322,7 +325,7 @@ final class MediaCodecSession {
     }
 
     private void noteConfigureError(MediaCodecInfo decoder, MediaFormat format, Exception e) {
-        e.printStackTrace();
+        LimeLog.severe("Decoder configure failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         lastConfigureError = e;
         LimeLog.warning("Decoder " + decoder.getName() + " rejected " + format + ": " + DecoderSetupFailure.describe(e));
     }
@@ -330,6 +333,12 @@ final class MediaCodecSession {
     boolean tryConfigureDecoder(MediaCodecInfo selectedDecoderInfo, MediaFormat format, boolean throwOnCodecError) {
         boolean configured = false;
         try {
+            if (r.decoderAbandoned) {
+                // The abandoned instance was dropped in cleanup and is never reused; this
+                // configure always creates a fresh one below.
+                LimeLog.warning("Configuring a fresh decoder after the previous one was abandoned unreleased");
+                r.decoderAbandoned = false;
+            }
             r.videoDecoder = MediaCodec.createByCodecName(selectedDecoderInfo.getName());
             if (!configureAndStartDecoder(format)) {
                 return false;
@@ -789,12 +798,18 @@ final class MediaCodecSession {
         // Shut down the async callback thread (if active) before codec release.
         r.asyncMode.stopAndJoin();
 
-        // Wait for the renderer thread to shut down
+        // Wait for the renderer thread to shut down, bounded: a thread hung in the decoder must
+        // not hang teardown (often the connection's stop path) forever.
         if (r.rendererThread == null) return;
         try {
-            r.rendererThread.join();
+            r.rendererThread.join(RENDERER_JOIN_MS);
+            if (r.rendererThread.isAlive()) {
+                LimeLog.severe("Renderer thread did not end within " + RENDERER_JOIN_MS +
+                        " ms on stop; abandoning it (it observes stopping and exits when the decoder returns)");
+            }
         } catch (InterruptedException e) {
-            e.printStackTrace();
+            LimeLog.severe("Interrupted waiting for the renderer thread to stop: " +
+                    e.getClass().getSimpleName() + ": " + e.getMessage());
             Thread.currentThread().interrupt();
         }
     }
@@ -816,6 +831,14 @@ final class MediaCodecSession {
         if (decoder != null && workerEnded) {
             r.videoDecoder = null;
             decoder.release();
+        } else if (decoder != null) {
+            // The input worker outlived its 30 s grace and may still be inside this decoder:
+            // never release or reuse it. Drop the reference so no later callback or configure
+            // can offer it, and mark it abandoned until a fresh instance is configured.
+            r.videoDecoder = null;
+            r.decoderAbandoned = true;
+            LimeLog.severe("Leaving decoder " + decoder.getName() +
+                    " unreleased and marked abandoned: its input worker did not end during teardown");
         }
         // The stopped codec has invalidated these outputs; never offer them to a later callback.
         synchronized (r.outputBufferQueue) {

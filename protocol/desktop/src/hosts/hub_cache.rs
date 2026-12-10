@@ -58,6 +58,13 @@ fn write_json<T: serde::Serialize + ?Sized>(path: &Path, value: &T) -> std::io::
 }
 
 pub fn load_host_cache(store_dir: &Path, unique_id: &str) -> CachedHub {
+    // Orphaned cover downloads (`<app>-<version>.img.tmp` from an interrupted
+    // save) are swept when the cache is armed; a fresh one may still be landing.
+    if let Ok(store) = Store::at(store_dir.to_path_buf())
+        && let Some(dir) = store.art_path(unique_id, 0, "").parent()
+    {
+        sweep_cover_tmps_at(dir, std::time::SystemTime::now());
+    }
     let dir = host_dir(store_dir, unique_id);
     let snapshot = std::fs::read(dir.join("snapshot.json"))
         .ok()
@@ -137,13 +144,78 @@ pub fn save_cover_to_art(
         let _ = std::fs::remove_file(&target);
         std::fs::rename(&tmp, &target)?;
     }
+    let bare = store.art_path(unique_id, app, "");
     if !cover_version.is_empty() {
-        let bare = store.art_path(unique_id, app, "");
-        if !bare.exists() {
-            let _ = std::fs::write(bare, bytes);
-        }
+        // Refresh the version-less copy on every newer version: it is what a
+        // version-less read gets, so writing it only once would serve the first
+        // cover ever fetched forever.
+        let _ = std::fs::write(&bare, bytes);
+    }
+    if let Some(dir) = target.parent() {
+        prune_superseded_covers(dir, app, &target, &bare);
     }
     Ok(true)
+}
+
+/// Age after which a `.img.tmp` beside the art cache is an orphan of an
+/// interrupted save, not one still landing.
+const STALE_COVER_TMP_AGE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Deletes stale `.img.tmp` files in `dir`; a fresh one may still be renamed into place.
+fn sweep_cover_tmps_at(dir: &Path, now: std::time::SystemTime) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        if !name.ends_with(".img.tmp") {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > STALE_COVER_TMP_AGE);
+        if stale {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// Removes the superseded box-art versions of `app_id` beside `keep` (and the bare
+/// copy), so a hub-synced cover does not leave every version it ever had on disk.
+/// Hero key art (`<app>-hero<version>.img`) is the hero cache's to prune.
+fn prune_superseded_covers(dir: &Path, app_id: i32, keep: &Path, bare: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == keep || path == bare {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        if is_hero_art_name(name) {
+            continue;
+        }
+        if art_app_of(name) == Some(app_id) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// The app a cover file is of, by its name: `<app>.img` or `<app>-<version>.img`.
+fn art_app_of(name: &str) -> Option<i32> {
+    let stem = name.strip_suffix(".img")?;
+    stem.parse()
+        .ok()
+        .or_else(|| stem.split('-').next().and_then(|head| head.parse().ok()))
+}
+
+/// Whether `name` is hero key art: `<app>-hero<version>.img` (`Store::art_path`
+/// strips the dash from the hero version the covers pass it).
+fn is_hero_art_name(name: &str) -> bool {
+    name.strip_suffix(".img")
+        .and_then(|stem| stem.split_once('-'))
+        .is_some_and(|(_, rest)| rest.starts_with("hero"))
 }
 
 /// Removes persisted Hub Sync state when a PC is removed from the client.
@@ -207,6 +279,42 @@ mod tests {
 
         clear_host_cache(&dir, "uid-1");
         assert!(load_host_cache(&dir, "uid-1").snapshot.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_newer_cover_refreshes_the_bare_copy_and_prunes_the_old_version() {
+        let dir = std::env::temp_dir().join(format!("nightjar-hub-cache-bare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
+        let second = vec![0x89, b'P', b'N', b'G', 4, 5, 6, 7];
+        assert!(save_cover_to_art(&dir, "uid-1", 1042, "v1", &first).unwrap());
+        let store = Store::at(dir.clone()).unwrap();
+        assert_eq!(std::fs::read(store.art_path("uid-1", 1042, "")).unwrap(), first);
+        assert!(save_cover_to_art(&dir, "uid-1", 1042, "v2", &second).unwrap());
+        assert_eq!(
+            std::fs::read(store.art_path("uid-1", 1042, "")).unwrap(),
+            second,
+            "the bare copy follows the newer version, not the first fetch"
+        );
+        assert!(store.art_path("uid-1", 1042, "v2").exists());
+        assert!(!store.art_path("uid-1", 1042, "v1").exists(), "the superseded version is pruned");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stale_cover_tmps_are_swept_but_fresh_ones_stay() {
+        let dir = std::env::temp_dir().join(format!("nightjar-hub-cache-tmp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = dir.join("1042-v1.img.tmp");
+        std::fs::write(&tmp, b"half a cover").unwrap();
+        let now = std::time::SystemTime::now();
+        sweep_cover_tmps_at(&dir, now);
+        assert!(tmp.exists(), "a fresh tmp may still be landing");
+        sweep_cover_tmps_at(&dir, now + std::time::Duration::from_secs(60 * 60 + 1));
+        assert!(!tmp.exists(), "a stale tmp is an orphan");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

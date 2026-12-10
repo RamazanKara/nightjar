@@ -51,6 +51,21 @@ public class DualScreenTest {
     }
 
     @Test
+    public void aPresentationDisplayNeverTakesTheSecondStream() {
+        int presentation = android.view.Display.FLAG_PRESENTATION;
+        int priv = android.view.Display.FLAG_PRIVATE;
+        // Without built-in data, the flag rules alone decide.
+        assertFalse(DualScreen.usableSecondDisplay(presentation, true, false, false));
+        assertFalse(DualScreen.usableSecondDisplay(priv, true, false, false));
+        assertFalse(DualScreen.usableSecondDisplay(0, false, false, false));
+        assertTrue(DualScreen.usableSecondDisplay(0, true, false, false));
+        // With built-in data, only built-ins qualify, presentation or not.
+        assertFalse(DualScreen.usableSecondDisplay(0, true, true, false));
+        assertTrue(DualScreen.usableSecondDisplay(0, true, true, true));
+        assertFalse(DualScreen.usableSecondDisplay(presentation, true, true, true));
+    }
+
+    @Test
     public void aStreamNotOnTheDefaultDisplayLeavesThatOneAsTheOther() {
         assertEquals(0, DualScreen.pickSecondDisplayId(new int[] {0, 1}, new boolean[] {true, true}, 1));
     }

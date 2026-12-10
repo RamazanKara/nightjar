@@ -15,7 +15,10 @@
     <string name="health_trial_replaced">Die Bitrate des PCs wurde nach dem Test geändert. Die Wiederherstellung wurde abgebrochen, damit diese Änderung erhalten bleibt.</string>
     <string name="health_bitrate_minimum">Der Encoder nutzt bereits die niedrigste Testbitrate. Es wurde nichts geändert.</string>
     <string name="health_periodic">Wiederkehrende Ruckler: %2$d Netzwerk-Aussetzer in den letzten 20 Minuten, etwa alle %1$s. Ein gleichmäßiger Rhythmus wie dieser kommt meist von WLAN-Suchläufen im Hintergrund, auf diesem Gerät oder am PC. So lassen sie sich verringern:\n• Android: Einstellungen → Standort → Standortdienste, WLAN-Suche und Bluetooth-Suche ausschalten.\n• Android: Entwickleroptionen → Drosselung der WLAN-Suche eingeschaltet lassen.\n• Apps schließen, die während des Streams nach Netzwerken oder Geräten in der Nähe suchen.\n• PC: per Kabel verbinden oder Programme beenden, die nach WLAN-Netzen suchen.\nNightjar hält während des Streams bereits Androids WLAN-Sperre für niedrige Latenz, die das System bittet, Suchläufe aufzuschieben; manche Geräte suchen trotzdem.</string>
-    <string name="health_bursts">Schübe: in %1$d der letzten %2$d Sekunden kamen Bilder gebündelt an, mehrere auf einmal. Sendet der PC Zeitberichte, zeigen sie keine Verzögerung auf seiner Seite, die das erklärt. Ein Netzwerkkabel oder ein weniger belegter 5- oder 6-GHz-WLAN-Kanal kann helfen.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Schübe: in %1$d der letzten %2$d Sekunde kamen Bilder gebündelt an, mehrere auf einmal. Sendet der PC Zeitberichte, zeigen sie keine Verzögerung auf seiner Seite, die das erklärt. Ein Netzwerkkabel oder ein weniger belegter 5- oder 6-GHz-WLAN-Kanal kann helfen.</item>
+        <item quantity="other">Schübe: in %1$d der letzten %2$d Sekunden kamen Bilder gebündelt an, mehrere auf einmal. Sendet der PC Zeitberichte, zeigen sie keine Verzögerung auf seiner Seite, die das erklärt. Ein Netzwerkkabel oder ein weniger belegter 5- oder 6-GHz-WLAN-Kanal kann helfen.</item>
+    </plurals>
     <string name="doctor_title_gathering">Stream wird geprüft</string>
     <string name="doctor_title_healthy">Dein Stream läuft flüssig</string>
     <string name="doctor_title_network">WLAN oder Netzwerk: Bilder kommen ungleichmäßig an</string>
@@ -33,7 +36,10 @@
     <string name="doctor_body_display">Die Bilder kamen rechtzeitig an und wurden rechtzeitig dekodiert, aber der Bildschirm zeigte sie zu spät. Ein anderer Frame-Pacing-Modus oder eine andere Bildwiederholrate des Bildschirms behebt das meist.</string>
     <string name="doctor_body_receive_buffer">Dieses Gerät begrenzt den Netzwerk-Empfangspuffer unter das, was Video mit hoher Bitrate braucht, daher gingen Paketschübe verloren. Eine etwas niedrigere Bitrate stoppt den Verlust.</string>
     <string name="doctor_key_loss">Bis zu %1$.1f %% der Bilder verloren</string>
-    <string name="doctor_key_late">Bilder kamen in %1$d der letzten %2$d Sekunden gebündelt an</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Bilder kamen in %1$d der letzten %2$d Sekunde gebündelt an</item>
+        <item quantity="other">Bilder kamen in %1$d der letzten %2$d Sekunden gebündelt an</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d von %2$d Bildern verließen den PC verspätet · %3$s: %4$.0f ms verloren</string>
     <string name="doctor_key_host_p95">Der PC brauchte bis zu %1$.1f ms pro Bild; ein Bild dauert %2$.1f ms</string>
     <string name="doctor_key_decode">Das Dekodieren dauerte bis zu %1$.1f ms; ein Bild dauert %2$.1f ms</string>

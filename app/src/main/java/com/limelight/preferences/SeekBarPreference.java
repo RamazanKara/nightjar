@@ -88,6 +88,36 @@ public class SeekBarPreference extends DialogPreference
         presets = presetsId == 0 ? new int[0] : context.getResources().getIntArray(presetsId);
     }
 
+    @Override
+    protected void onBindView(View view) {
+        super.onBindView(view);
+        // The explanation is the dialog's message; TalkBack reaches it from the row itself,
+        // as on a switch (MaterialSwitchPreference).
+        Runnable showExplanation = dialogMessage == null ? null : () -> UiHelper.showDialog(context,
+                new NavigationDialogBuilder(context).setTitle(getTitle()).setMessage(dialogMessage)
+                        .setPositiveButton(android.R.string.ok, null).create());
+        view.setTag(R.id.preference_help, showExplanation);
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(view, new androidx.core.view.AccessibilityDelegateCompat() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host,
+                    androidx.core.view.accessibility.AccessibilityNodeInfoCompat info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                if (showExplanation != null) {
+                    info.addAction(new androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.preference_help, context.getString(R.string.setting_help, getTitle())));
+                }
+            }
+
+            @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                if (action == R.id.preference_help && showExplanation != null) {
+                    showExplanation.run();
+                    return true;
+                }
+                return super.performAccessibilityAction(host, action, args);
+            }
+        });
+    }
+
     private int dp(int value) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
                 context.getResources().getDisplayMetrics()));

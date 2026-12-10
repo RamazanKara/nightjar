@@ -15,7 +15,10 @@
     <string name="health_trial_replaced">Bilgisayarın bit hızı denemeden bu yana değişti. Bu değişikliği korumak için geri alma iptal edildi.</string>
     <string name="health_bitrate_minimum">Kodlayıcı zaten en düşük deneme bit hızında. Değişiklik yapılmadı.</string>
     <string name="health_periodic">Tekrarlayan takılmalar: son 20 dakikada %2$d ağ takılması yaklaşık %1$s arayla başladı. Bu kadar düzenli bir ritim genellikle bu cihazdaki veya bilgisayardaki arka plan Wi-Fi taramalarından kaynaklanır. Azaltmak için:\n• Android: Ayarlar → Konum → Konum hizmetleri bölümünde Wi-Fi taramasını ve Bluetooth taramasını kapatın.\n• Android: Geliştirici seçenekleri → Wi-Fi tarama kısıtlaması açık kalsın.\n• Yayın sırasında ağları veya yakındaki cihazları arayan uygulamaları kapatın.\n• Bilgisayar: kabloyla bağlayın veya Wi-Fi ağlarını tarayan araçları durdurun.\nNightjar yayın sırasında Android’in düşük gecikmeli Wi-Fi kilidini zaten tutar; bu, sistemden taramaları ertelemesini ister, ancak bazı cihazlar yine de tarar.</string>
-    <string name="health_bursts">Toplu gelen kareler: son %2$d saniyenin %1$d saniyesinde kareler toplu hâlde, birkaçı birden geldi. Bilgisayar zamanlama raporları gönderdiğinde, raporlar bilgisayar tarafında bunu açıklayan bir gecikme göstermiyor. Kablo veya daha az yoğun bir 5 ya da 6 GHz Wi-Fi kanalı yardımcı olabilir.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Toplu gelen kareler: son %2$d saniyenin %1$d saniyesinde kareler toplu hâlde, birkaçı birden geldi. Bilgisayar zamanlama raporları gönderdiğinde, raporlar bilgisayar tarafında bunu açıklayan bir gecikme göstermiyor. Kablo veya daha az yoğun bir 5 ya da 6 GHz Wi-Fi kanalı yardımcı olabilir.</item>
+        <item quantity="other">Toplu gelen kareler: son %2$d saniyenin %1$d saniyesinde kareler toplu hâlde, birkaçı birden geldi. Bilgisayar zamanlama raporları gönderdiğinde, raporlar bilgisayar tarafında bunu açıklayan bir gecikme göstermiyor. Kablo veya daha az yoğun bir 5 ya da 6 GHz Wi-Fi kanalı yardımcı olabilir.</item>
+    </plurals>
     <string name="doctor_title_gathering">Yayın denetleniyor</string>
     <string name="doctor_title_healthy">Yayınınız sorunsuz çalışıyor</string>
     <string name="doctor_title_network">Wi-Fi veya ağ: kareler düzensiz geliyor</string>
@@ -33,7 +36,10 @@
     <string name="doctor_body_display">Kareler zamanında geldi ve çözüldü, ancak ekran onları geç gösterdi. Başka bir kare zamanlama modu veya ekranın yenileme hızı bunu genellikle düzeltir.</string>
     <string name="doctor_body_receive_buffer">Bu cihaz, ağ alma arabelleğini yüksek bit hızlı videonun ihtiyacının altında sınırladı, bu yüzden paket yığınları kayboldu. Biraz daha düşük bir bit hızı kaybı durdurur.</string>
     <string name="doctor_key_loss">Kayıp kare oranı en fazla %%%1$.1f</string>
-    <string name="doctor_key_late">Kareler son %2$d saniyenin %1$d saniyesinde toplu hâlde geldi</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Kareler son %2$d saniyenin %1$d saniyesinde toplu hâlde geldi</item>
+        <item quantity="other">Kareler son %2$d saniyenin %1$d saniyesinde toplu hâlde geldi</item>
+    </plurals>
     <string name="doctor_key_host_lost">%2$d görüntüden %1$d tanesi bilgisayardan geç çıktı · %3$s: %4$.0f ms kayıp</string>
     <string name="doctor_key_host_p95">Bilgisayar kare başına en fazla %1$.1f ms harcadı; bir kare %2$.1f ms sürer</string>
     <string name="doctor_key_decode">Kod çözme en fazla %1$.1f ms sürdü; bir kare %2$.1f ms sürer</string>

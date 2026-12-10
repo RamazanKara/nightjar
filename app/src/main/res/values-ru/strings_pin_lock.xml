@@ -23,7 +23,12 @@
     <string name="pin_pcs_empty">ПК ещё не добавлены.</string>
     <string name="pin_grace_title">Запрашивать снова через</string>
     <string name="pin_grace_always">Каждый раз при выходе из Nightjar</string>
-    <string name="pin_grace_minutes">%d мин</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="one">%d мин</item>
+        <item quantity="few">%d мин</item>
+        <item quantity="many">%d мин</item>
+        <item quantity="other">%d мин</item>
+    </plurals>
     <string name="pin_grace_hour">1 час</string>
     <string name="pin_remove_title">Удалить PIN-код?</string>
     <string name="pin_remove_message">Nightjar перестанет запрашивать PIN-код.</string>

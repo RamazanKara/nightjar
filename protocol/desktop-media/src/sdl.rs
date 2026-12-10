@@ -1,7 +1,10 @@
 //! Small helpers over sdl3-sys.
 
+use std::collections::VecDeque;
 use std::ffi::{c_char, CStr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::SystemTime;
 
 use sdl3_sys::everything::*;
 
@@ -443,8 +446,16 @@ pub fn set_icon(window: *mut SDL_Window, rgba: &[u8], size: i32) {
     }
 }
 
-/// Saves the renderer's current back buffer as a PNG (call before presenting).
-pub fn screenshot(renderer: *mut SDL_Renderer, path: &Path) -> Result<(), String> {
+/// Pixels copied out of the renderer, ready to encode on any thread.
+pub struct CapturedScreenshot {
+    pixels: Vec<u8>,
+    width: u32,
+    height: u32,
+}
+
+/// Copies the renderer's current back buffer out (call before presenting). This is the part
+/// that must stay on the render thread; the PNG encode below is the slow part and does not.
+pub fn capture_screenshot(renderer: *mut SDL_Renderer) -> Result<CapturedScreenshot, String> {
     // SAFETY: SDL surface calls on a live renderer; the surface is freed before returning.
     unsafe {
         let surface = SDL_RenderReadPixels(renderer, std::ptr::null());
@@ -464,13 +475,125 @@ pub fn screenshot(renderer: *mut SDL_Renderer, path: &Path) -> Result<(), String
             pixels.extend_from_slice(row);
         }
         SDL_DestroySurface(rgba);
-        for p in pixels.chunks_mut(4) {
-            p[3] = 255;
+        Ok(CapturedScreenshot {
+            pixels,
+            width: w as u32,
+            height: h as u32,
+        })
+    }
+}
+
+/// Encodes captured pixels as a PNG at `path`, then trims the screenshots folder.
+fn encode_screenshot(captured: CapturedScreenshot, path: &Path) -> Result<PathBuf, String> {
+    let CapturedScreenshot {
+        mut pixels,
+        width,
+        height,
+    } = captured;
+    for p in pixels.chunks_mut(4) {
+        p[3] = 255;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    image::save_buffer(path, &pixels, width, height, image::ColorType::Rgba8)
+        .map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        trim_screenshots(dir);
+    }
+    Ok(path.to_path_buf())
+}
+
+/// Saves the renderer's current back buffer as a PNG (call before presenting), encoding on
+/// the caller's thread. Prefer [`screenshot_async`] so a 4K encode never stalls presenting.
+pub fn screenshot(renderer: *mut SDL_Renderer, path: &Path) -> Result<(), String> {
+    encode_screenshot(capture_screenshot(renderer)?, path).map(|_| ())
+}
+
+/// Finished background screenshot encodes, oldest first, for the UI thread to toast.
+type ScreenshotResults = VecDeque<Result<PathBuf, String>>;
+static SCREENSHOT_RESULTS: OnceLock<Mutex<ScreenshotResults>> = OnceLock::new();
+
+fn screenshot_results() -> &'static Mutex<ScreenshotResults> {
+    SCREENSHOT_RESULTS.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn push_screenshot_result(result: Result<PathBuf, String>) {
+    screenshot_results()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push_back(result);
+}
+
+/// Drains the background encodes finished since the last call.
+pub fn take_screenshot_results() -> Vec<Result<PathBuf, String>> {
+    screenshot_results()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .drain(..)
+        .collect()
+}
+
+/// Captures the back buffer now and encodes the PNG on a `nightjar-screenshot` thread, so
+/// presenting never waits on compression. The outcome arrives through
+/// [`take_screenshot_results`] for the caller to surface; only the capture itself can fail
+/// synchronously here.
+pub fn screenshot_async(renderer: *mut SDL_Renderer, path: PathBuf) -> Result<(), String> {
+    let captured = capture_screenshot(renderer)?;
+    match std::thread::Builder::new()
+        .name("nightjar-screenshot".into())
+        .spawn(move || push_screenshot_result(encode_screenshot(captured, &path)))
+    {
+        Ok(_) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Screenshots kept in the folder: the newest this many, within this total size.
+const MAX_SCREENSHOTS: usize = 30;
+const MAX_SCREENSHOT_BYTES: u64 = 512 << 20;
+
+/// Which of `shots` (path, modified, bytes) the retention cap deletes, oldest first. The
+/// newest screenshot always stays, however large it is.
+fn screenshots_to_trim(mut shots: Vec<(PathBuf, SystemTime, u64)>) -> Vec<PathBuf> {
+    shots.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    let mut kept_bytes = 0u64;
+    let mut trim = Vec::new();
+    for (index, (path, _modified, bytes)) in shots.into_iter().enumerate() {
+        if index == 0 {
+            kept_bytes = kept_bytes.saturating_add(bytes);
+        } else if index >= MAX_SCREENSHOTS
+            || kept_bytes.saturating_add(bytes) > MAX_SCREENSHOT_BYTES
+        {
+            trim.push(path);
+        } else {
+            kept_bytes = kept_bytes.saturating_add(bytes);
         }
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        image::save_buffer(path, &pixels, w as u32, h as u32, image::ColorType::Rgba8).map_err(|e| e.to_string())
+    }
+    trim
+}
+
+/// Deletes screenshots past the retention cap in `dir`, oldest first.
+fn trim_screenshots(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let shots: Vec<(PathBuf, SystemTime, u64)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let png = path
+                .extension()
+                .is_some_and(|ext| ext.to_string_lossy().eq_ignore_ascii_case("png"));
+            let meta = entry.metadata().ok()?;
+            if !png || !meta.is_file() {
+                return None;
+            }
+            Some((path, meta.modified().ok()?, meta.len()))
+        })
+        .collect();
+    for path in screenshots_to_trim(shots) {
+        let _ = std::fs::remove_file(path);
     }
 }
 

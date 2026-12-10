@@ -92,7 +92,6 @@ fn rubylight_reply() {
         Feature::AppUuids,
         Feature::LaunchByUuid,
         Feature::FractionalRefresh,
-        Feature::HostVrr,
         Feature::RuntimeBitrate,
         Feature::PyroWave,
         Feature::PyroWaveRecords,

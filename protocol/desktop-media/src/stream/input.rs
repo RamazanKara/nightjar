@@ -512,7 +512,7 @@ impl Streaming {
                             Some((adj, area))
                         };
                         let vp = self.mobile.video_viewport(fallback, (win_w, win_h));
-                        let (fx, fy) = if self.settings.flip_screen {
+                        let (fx, fy) = if self.settings.flip_screen && cfg!(target_os = "ios") {
                             (1.0 - f.x, 1.0 - f.y)
                         } else {
                             (f.x, f.y)
@@ -553,7 +553,7 @@ impl Streaming {
                         let rect = viewport(picture, area, self.settings.video_scaling, self.settings.align_video_top);
                         (rect, area)
                     });
-                    if self.settings.flip_screen {
+                    if self.settings.flip_screen && cfg!(target_os = "ios") {
                         let mut flipped = *event;
                         flipped.tfinger.x = 1.0 - f.x;
                         flipped.tfinger.y = 1.0 - f.y;
@@ -573,7 +573,7 @@ impl Streaming {
                         let rect = viewport(picture, area, self.settings.video_scaling, self.settings.align_video_top);
                         (rect, area)
                     });
-                    if self.settings.flip_screen && kind != SDL_EVENT_PEN_PROXIMITY_OUT {
+                    if self.settings.flip_screen && cfg!(target_os = "ios") && kind != SDL_EVENT_PEN_PROXIMITY_OUT {
                         let (mut win_w, mut win_h) = (0, 0);
                         SDL_GetWindowSize(window, &mut win_w, &mut win_h);
                         let (wf, hf) = (win_w.max(1) as f32, win_h.max(1) as f32);

@@ -217,6 +217,40 @@ fn recording_devices() -> Vec<(SDL_AudioDeviceID, String)> {
     }
 }
 
+/// The System Settings pane for the microphone TCC grant, opened from the denial toast path.
+#[cfg(target_os = "macos")]
+pub(crate) const MACOS_MICROPHONE_SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+
+/// The actionable denial text shared by the pre-open gate and an SDL open failure under a
+/// denied TCC status.
+#[cfg(target_os = "macos")]
+fn macos_microphone_denied(reason: &str) -> String {
+    crate::strings::trf(
+        "Microphone blocked by macOS: allow Nightjar in System Settings › Privacy & Security › Microphone, then turn the microphone on again. ({reason})",
+        &[reason],
+    )
+}
+
+/// macOS: asks for microphone access before SDL opens anything. `Ok(())` when authorized (or
+/// the prompt just granted it); the denial text when TCC blocks recording. Best-effort opens
+/// the Microphone pane so the toast's path is one click away in the browser-less notices path
+/// (there is no action-button notice; the URL is also named in [`macos_microphone_denied`]'s
+/// path text the user can follow by hand).
+#[cfg(target_os = "macos")]
+fn macos_microphone_gate() -> Result<(), String> {
+    use super::macos_activity::{microphone_access, request_microphone_access, MicrophoneAccess};
+    let access = match microphone_access() {
+        MicrophoneAccess::NotDetermined => request_microphone_access(),
+        access => access,
+    };
+    if access.is_blocked() {
+        eprintln!("nightjar: microphone blocked by macOS TCC ({access:?})");
+        let _ = crate::sdl::open_url(MACOS_MICROPHONE_SETTINGS_URL);
+        return Err(macos_microphone_denied("macOS denied microphone access"));
+    }
+    Ok(())
+}
+
 /// Unique non-empty recording device names in SDL's order for the settings picker.
 pub fn recording_device_names() -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
@@ -237,6 +271,15 @@ pub fn resolve_recording_device(
         return None;
     }
     devices.iter().find(|(_, name)| name == wanted).map(|(id, _)| *id)
+}
+
+/// Whether recording from the chosen device `chosen` loses the echo cancellation `echo` asks
+/// for: a named device is recorded as-is (Windows' Voice Capture DSP and Linux's echo-cancel
+/// module are bypassed), unless the chosen device is itself an echo-cancel source. Never silent:
+/// the caller says so with [`without_echo_cancellation`].
+fn named_device_loses_echo(chosen: &str, echo: MicEcho) -> bool {
+    let chosen = chosen.trim();
+    !chosen.is_empty() && echo.wanted(false) && !is_echo_cancel_source(chosen)
 }
 
 /// Says, once a stream, that the microphone is sent without the echo cancellation that was asked
@@ -348,6 +391,13 @@ impl Microphone {
     /// answer. `gain` is "Microphone gain" in percent; `cleanup` is Noise suppression and
     /// Automatic gain.
     pub fn open(shared: Arc<Shared>, echo: MicEcho, gain: u32, cleanup: Choice, input_device: &str) -> Result<Self, String> {
+        // macOS TCC choke point: every microphone open (default, chosen device, settings toggle
+        // reopening through here) asks AVFoundation first, so a denial says where to allow
+        // Nightjar instead of SDL's bare "could not open".
+        #[cfg(target_os = "macos")]
+        if let Err(error) = macos_microphone_gate() {
+            return Err(error);
+        }
         let chosen = input_device.trim();
         if !chosen.is_empty() {
             let devices = recording_devices();
@@ -355,6 +405,10 @@ impl Microphone {
                 eprintln!("nightjar: the microphone records from chosen device {chosen:?}");
                 let mut microphone = Self::new(shared, gain, cleanup, echo, chosen);
                 microphone.start_sdl(id)?;
+                if named_device_loses_echo(chosen, echo) {
+                    eprintln!("nightjar: the microphone records from chosen device {chosen:?} as-is: no echo cancellation on a named device");
+                    without_echo_cancellation(&microphone.shared, tr("No echo cancellation: a chosen microphone device is recorded as-is. Choose the system default microphone to have echo cancellation where this system offers it.").to_owned());
+                }
                 return Ok(microphone);
             }
             eprintln!("nightjar: microphone {chosen:?} not found; falling back to system default");
@@ -377,6 +431,13 @@ impl Microphone {
             Source::Default if wanted => {
                 eprintln!("nightjar: the microphone is sent without echo cancellation: no echo-cancel source (PipeWire's libpipewire-module-echo-cancel or PulseAudio's module-echo-cancel)");
                 without_echo_cancellation(&microphone.shared, tr("No echo cancellation: this system has no echo-cancel source. Load PipeWire’s or PulseAudio’s echo-cancel module to have one.").to_owned());
+            }
+            Source::Default if echo.wanted(false) => {
+                // No system echo canceller on this platform (macOS): the default microphone is
+                // recorded as-is, and that is said, never silent (Android's AEC3 has no desktop
+                // equivalent here yet: it needs the playout as its reference).
+                eprintln!("nightjar: the microphone is sent without echo cancellation: this platform has no system echo canceller for the default microphone");
+                without_echo_cancellation(&microphone.shared, tr("No echo cancellation: the default microphone is recorded as-is on this system.").to_owned());
             }
             Source::Default | Source::VoiceCapture => {}
         }
@@ -547,8 +608,14 @@ impl Microphone {
                 (&mut *capture as *mut Capture).cast(),
             )
         };
-        let stream = NonNull::new(stream)
-            .ok_or_else(|| format!("Could not open the microphone: {}", crate::sdl::error()))?;
+        let stream = NonNull::new(stream).ok_or_else(|| {
+            #[cfg(target_os = "macos")]
+            if super::macos_activity::microphone_access().is_blocked() {
+                let _ = crate::sdl::open_url(MACOS_MICROPHONE_SETTINGS_URL);
+                return macos_microphone_denied(&crate::sdl::error());
+            }
+            format!("Could not open the microphone: {}", crate::sdl::error())
+        })?;
         // Kept before resuming: Drop destroys the stream whatever happens next.
         (self.stream, self._capture) = (Some(stream), Some(capture));
         if !unsafe { SDL_ResumeAudioStreamDevice(stream.as_ptr()) } {
@@ -714,6 +781,15 @@ mod tests {
         let next = Shared::new(Arc::new(|| {}), 2);
         without_echo_cancellation(&next, "next stream".into());
         assert_eq!(next.notices.lock().unwrap().len(), 1, "the next stream says it again");
+    }
+
+    #[test]
+    fn a_named_microphone_that_is_no_echo_cancel_source_loses_the_asked_echo_cancellation() {
+        assert!(named_device_loses_echo("USB Microphone", MicEcho::On));
+        assert!(named_device_loses_echo("USB Microphone", MicEcho::Auto));
+        assert!(!named_device_loses_echo("USB Microphone", MicEcho::Off), "off asks for none");
+        assert!(!named_device_loses_echo("Echo-Cancel Source", MicEcho::On), "the chosen echo-cancel source cancels");
+        assert!(!named_device_loses_echo("", MicEcho::On), "the default device takes the system path");
     }
 
     #[test]

@@ -372,6 +372,19 @@ impl App {
     }
 
     pub(super) fn take_screenshot(&mut self, label: &str) {
+        // Background encodes finishing since the last drawn frame: toast them here.
+        for result in sdl::take_screenshot_results() {
+            match result {
+                Ok(path) => {
+                    eprintln!("nightjar: screenshot {}", path.display());
+                    self.launcher.toast(trf("Saved to {}", &[&path.display()]));
+                }
+                Err(error) => {
+                    eprintln!("nightjar: screenshot failed: {error}");
+                    self.launcher.toast(trf("Screenshot failed: {}", &[&error]));
+                }
+            }
+        }
         if !std::mem::take(&mut self.screenshot_requested) {
             return;
         }
@@ -379,12 +392,13 @@ impl App {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
         let path = self.screenshot_dir.join(format!("nightjar-{label}-{stamp}.png"));
-        match sdl::screenshot(self.renderer, &path) {
-            Ok(()) => {
-                eprintln!("nightjar: screenshot {}", path.display());
-                self.launcher.toast(trf("Saved to {}", &[&path.display()]));
+        // Only the pixels are copied here; the PNG encodes on a background thread.
+        match sdl::screenshot_async(self.renderer, path) {
+            Ok(()) => {}
+            Err(e) => {
+                eprintln!("nightjar: screenshot failed: {e}");
+                self.launcher.toast(trf("Screenshot failed: {}", &[&e]));
             }
-            Err(e) => eprintln!("nightjar: screenshot failed: {e}"),
         }
     }
 }

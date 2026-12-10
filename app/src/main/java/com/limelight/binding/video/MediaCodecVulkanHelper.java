@@ -19,8 +19,30 @@ import com.limelight.nvstream.jni.MoonBridge;
  * {@link MediaCodecDecoderRenderer}.
  */
 final class MediaCodecVulkanHelper {
-    // The renderer's Lowest latency jitter buffer, which only matters to its host-timed pacing
-    private static final int VULKAN_JITTER_BUFFER = 3;
+    // Native JitterBuffer presets (jni/vulkan/frame_pacer.h): order LowLatency, Balanced,
+    // Smooth, LowestLatency, Instant.
+    private static final int JITTER_LOW_LATENCY = 0, JITTER_BALANCED = 1, JITTER_SMOOTH = 2,
+            JITTER_LOWEST_LATENCY = 3, JITTER_INSTANT = 4;
+
+    /**
+     * The Vulkan renderer's jitter preset for a frame pacing choice: Lowest latency takes no
+     * buffer beyond the next vsync, Balanced keeps its buffer, the FPS cap keeps a short one,
+     * and Smoothest the deepest. Unknown choices keep LowestLatency, the old fixed behaviour.
+     */
+    static int jitterBufferForFramePacing(int framePacing) {
+        switch (framePacing) {
+            case com.limelight.preferences.PreferenceConfiguration.FRAME_PACING_MIN_LATENCY:
+                return JITTER_INSTANT;
+            case com.limelight.preferences.PreferenceConfiguration.FRAME_PACING_BALANCED:
+                return JITTER_BALANCED;
+            case com.limelight.preferences.PreferenceConfiguration.FRAME_PACING_CAP_FPS:
+                return JITTER_LOW_LATENCY;
+            case com.limelight.preferences.PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS:
+                return JITTER_SMOOTH;
+            default:
+                return JITTER_LOWEST_LATENCY;
+        }
+    }
 
     private final MediaCodecDecoderRenderer r;
 
@@ -326,7 +348,7 @@ final class MediaCodecVulkanHelper {
         VulkanRendererBridge.setAppContext(r.context);
         VulkanRendererBridge renderer = VulkanRendererBridge.create(r.renderTarget,
                 r.initialWidth, r.initialHeight, r.refreshRate, r.prefs.framePacing,
-                VULKAN_JITTER_BUFFER, 0, r.getPreferredColorSpace(),
+                jitterBufferForFramePacing(r.prefs.framePacing), 0, r.getPreferredColorSpace(),
                 r.getPreferredColorRange() == MoonBridge.COLOR_RANGE_FULL,
                 (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0,
                 r.getStreamTransfer() == MediaFormat.COLOR_TRANSFER_HLG,

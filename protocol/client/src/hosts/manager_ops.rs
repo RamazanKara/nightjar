@@ -171,7 +171,10 @@ impl HostManager {
             candidate.shared.internet_play = None;
         }
         let mut needs_vpn_stun = false;
-        if candidate.remote_endpoint.is_none()
+        // Legacy STUN (direct here, or the VPN re-ask it flags) only while Play over the
+        // internet is on, as in the poll path.
+        if crate::internet::enabled()
+            && candidate.remote_endpoint.is_none()
             && win.info.external_ip.is_none()
             && is_site_local_host(&win.candidate.address)
         {

@@ -62,9 +62,10 @@ The tables below have no macOS or iOS column. The Mac client shares the desktop 
 | Screen reader | Yes | Yes | Yes | Android: TalkBack. Desktop: the platform accessibility API (UI Automation on Windows, AT-SPI on Linux). |
 | Languages | Yes | Yes | Yes | The same 15 languages everywhere. Desktop CJK, Cyrillic, Polish, Turkish and Vietnamese text uses a system font ([Translations](TRANSLATIONS.md#desktop)). |
 | Theme (System, Light, Dark, OLED black) | Yes | Yes | Yes | |
-| Update check | Yes | Yes | Partial | Android outside Google Play, automatically or with **Check for updates now**; Windows and the AppImage once per launch with **Check for updates automatically**, and no check on request. deb, rpm and Flatpak update through their package manager. |
+| Update check | Yes | Yes | Partial | Android outside Google Play, automatically or with **Check for updates now**; Windows, the AppImage and the Mac app likewise: automatically at most once every 12 hours with **Check for updates automatically**, and on request with **Check for updates now**. deb, rpm and Flatpak update through their package manager. |
 | One-click update | Yes | Yes | Partial | Android outside Google Play; the installed Windows copy runs the new setup with its progress window and restarts, the AppImage replaces its file and restarts. Size and SHA-256 are checked first. A portable Windows copy keeps the link to the release page; deb, rpm and Flatpak update through their package manager. |
-| Problem reports and crash records | Yes | Partial | Partial | The desktop writes redacted logs to its logs folder, and on Windows a minidump for each crash; it has no problem-report export. |
+| Problem reports and crash records | Yes | Yes | Yes | Redacted problem-report export on both; the desktop also writes redacted logs to its logs folder, and on Windows a minidump for each crash. |
+| Backup and restore settings and PCs | No | No | No | No backup export on either client yet. On the desktop, copy the settings folder by hand to back up or move settings and paired PCs: `%APPDATA%\Nightjar\config` on Windows, `~/.config/nightjar` on Linux, `~/Library/Application Support/Nightjar` on macOS. |
 
 ## Picture
 
@@ -131,7 +132,7 @@ Android needs no scan-line check: SurfaceFlinger never flips mid-scan.
 | Wi-Fi and link speed reported to the PC | Yes | Yes | Yes | |
 | Stream Doctor: the cause, one-tap fixes with undo, upscaler advice, OEM 60 Hz hints | Yes | Yes | Yes | The PC's stage report needs a PC that offers it (Rubylight); Android 15/16 OEM 60 Hz unlock steps show on Android when a phone clamps high-refresh streams. |
 | Speed test and PyroWave frame pace | Yes | Yes | Yes | **Settings → Streaming → Connection test** and **Settings → Advanced → PyroWave frame pace**, and both in each PC's settings; with several paired PCs you choose the PC. |
-| Connection test | Yes | Partial | Partial | The desktop's **Connection test** measures the download speed only, on PCs that offer the test; it has no ping, jitter, loss, network path or delay test. Its **Remote access** check verifies the paired PC over HTTPS. |
+| Connection test | Yes | Partial | Partial | The desktop's **Connection test** reports ping, jitter and loss and measures the download speed, on PCs that offer the test; it has no network path or delay test. Its **Remote access** check verifies the paired PC over HTTPS. |
 | Test the network after a failed start | Yes | Yes | Yes | Moonlight's port-test server checks whether a firewall blocks the streaming ports. Android also runs the check by itself after some failed connections; the desktop runs it only when you choose it. |
 | Play away from home | Yes | Partial | Partial | Android has the Tailscale setup guide; the desktop has the **Remote access** check only. |
 | Stream traffic priority | Yes | Yes | Yes | The engine sets socket and thread priorities on Android and Linux, and thread priorities on Windows. |
@@ -146,7 +147,7 @@ Android needs no scan-line check: SurfaceFlinger never flips mid-scan.
 | Couch Party Audio (`0x554C`) | Yes | Yes | Yes | Game/voice balance, voice ducking (Off, Subtle -6 dB, Clear -12 dB), per-guest volume/mute/stereo pan, and PC speaker mirroring for the session owner on the Control Center's **Audio** tab (Rubylight 7.0+). |
 | Per-game "Play audio on the PC too" | Yes | Yes | Yes | Per-PC, per-profile and per-game audio routing override without changing the global setting. |
 | Microphone | Yes | Yes | Yes | |
-| Echo cancellation | Yes | Yes | Yes | **Automatic**, **On** or **Off**. Automatic turns it off with headphones. Linux needs the PipeWire or PulseAudio echo-cancel module. |
+| Echo cancellation | Yes | Yes | Yes | **Automatic**, **On** or **Off**. Automatic turns it off with headphones. Windows uses its Voice Capture DSP, but a chosen microphone device bypasses it (with a notice); Linux needs the PipeWire or PulseAudio echo-cancel module; macOS records the default microphone without echo cancellation (with a notice). |
 | Microphone gain | Yes | Yes | Yes | |
 | Noise suppression, automatic gain, microphone button | Yes | No | No | |
 | The PC's night mode and headphone surround | Yes | Yes | Yes | On the Control Center's **Audio** tab, on hosts that offer them. |
@@ -166,7 +167,7 @@ Android needs no scan-line check: SurfaceFlinger never flips mid-scan.
 | DualSense speaker and haptics over Bluetooth | No | Yes | Yes | The desktop (Windows, Linux and macOS) sends Sony's Bluetooth audio reports through its own HID handle. Android without root lets no app send those reports to a Bluetooth controller, so there they need USB. [DualSense audio and haptics](dualsense-haptics.md#bluetooth-on-windows-linux-and-macos) |
 | Sculpted on-screen controller, mobile FPS touch zones & custom KBM buttons | Yes | No | No | Dark-metal on-screen controller (double-ring analog sockets, ruby press glow), Touch area, per-controller layouts, floating WASD with push-to-sprint, floating analog sticks, stealth camera look with tap clicks, custom keyboard/chord/mouse/scroll buttons (Hold/Toggle/Aim-while-holding), and FPS presets. |
 | Per-game touch controls | Yes | No | No | |
-| Touch modes (trackpad, direct, multi-touch, local cursor) | Yes | Partial | Partial | The desktop sends native touch only. |
+| Touch modes (trackpad, direct, multi-touch, local cursor) | Yes | Partial | Partial | The desktop sends native touch only. Its touch defaults intentionally differ from Android's: three-finger tap opens Control Center and four-finger tap the keyboard, and pinch-to-zoom is on (Android defaults to keyboard, none and off). |
 | Zero-latency host cursor shapes & position sync (`0x5540`/`0x5542`) | Yes | Yes | Yes | Draws the host's own cursor locally at your display's refresh rate in Android Local cursor and desktop Desktop pointer and **Captured** mouse mode (synced host cursor sprite overlay). |
 | Frame Warp 2 (3D rotational homography & crosshair lock) | Yes | Yes | Yes | 3D perspective turn, scanout-lead prediction, joint stick+gyro learning, central crosshair lock and HDR-safe edge fades. Android: Vulkan, or OpenGL ES without upscaling, and PyroWave's own renderer with its upscaling and HDR; not with Full chroma. Desktop: every presenter, macOS through Metal; with beam racing one shift per frame. |
 | Keyboard, mouse and pen | Yes | Yes | Yes | The desktop also sends pen rotation. |
@@ -195,7 +196,7 @@ Each sharing feature appears only when the host reports it and allows it for thi
 | Feature | Android | Windows | Linux | Notes |
 | --- | --- | --- | --- | --- |
 | Performance overlay: Compact, Statistics, Debug, host CPU and GPU, the PC's video encoder load | Yes | Yes | Yes | The desktop also shows the host's pipeline frame rates. |
-| Input latency test, decoder benchmark, timing CSV | Yes | Partial | Partial | The desktop exports statistics and the timing CSV; it has no latency test or benchmark. |
+| Input latency test, decoder benchmark, timing CSV | Yes | Yes | Yes | The desktop has the latency benchmark page (input latency test and decoder benchmark) and exports statistics and the timing CSV. |
 
 ## Verification on our hardware
 

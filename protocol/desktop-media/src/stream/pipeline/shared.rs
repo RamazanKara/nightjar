@@ -55,6 +55,9 @@ pub enum Notice {
     DecoderFailed(String),
     /// A D3D11 device reset/removal stopped decoding on the renderer device; Windows recovers it.
     RenderDeviceLost(String),
+    /// HDR peak measurement stopped after repeated histogram read-back failures; the
+    /// stream goes on with the static peak, and the text says so.
+    HistogramFailed(String),
     MicrophoneFailed(String),
     /// The microphone runs, without the echo cancellation its setting asked for; the text says why.
     EchoCancelOff(String),

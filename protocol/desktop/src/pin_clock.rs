@@ -47,7 +47,21 @@ fn uptime_ms() -> i64 {
     #[cfg(target_os = "linux")]
     let clock = libc::CLOCK_BOOTTIME;
     if unsafe { libc::clock_gettime(clock, &mut t) } != 0 {
-        panic!("boot clock unavailable: {}", std::io::Error::last_os_error());
+        // Never panic at startup over a clock: fall back to CLOCK_MONOTONIC, then to 0, and
+        // say so once. The PIN lock then estimates the boot time from the wall clock alone.
+        static REPORTED: std::sync::Once = std::sync::Once::new();
+        REPORTED.call_once(|| {
+            eprintln!(
+                "nightjar: the boot clock is unavailable ({}); the PIN lock falls back to CLOCK_MONOTONIC, then 0",
+                std::io::Error::last_os_error()
+            )
+        });
+        let mut mono = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut mono) } == 0 {
+            t = mono;
+        } else {
+            return 0;
+        }
     }
     t.tv_sec as i64 * 1000 + t.tv_nsec as i64 / 1_000_000
 }
@@ -123,6 +137,7 @@ mod tests {
         let clock = SystemClock;
         assert!(clock.is_this_boot(clock.boot()), "this run's own boot");
         assert_eq!(clock.boot(), clock.boot(), "measured once per run");
+        assert!(clock.elapsed() >= 0, "the boot clock reading never panics, it falls back");
         #[cfg(not(windows))]
         assert_ne!(boot_id_number("a"), boot_id_number("b"));
     }

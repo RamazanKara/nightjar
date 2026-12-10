@@ -76,13 +76,32 @@ pub fn end_before(connecting: Option<Connecting>, wait: Duration, teardown: impl
     end_all_before(connecting.into_iter().collect(), wait, teardown)
 }
 
-/// Waits for sessions still stopping before this attempt's first request.
+/// Waits for sessions still stopping before this attempt's first request. `Err` refuses
+/// the launch: the previous session was still stopping at the deadline, and a new session
+/// must never overlap it on the renderer's device (the Teardown contract). The unfinished
+/// handles go back to `shared.teardowns` for the app either way; an interrupted wait is
+/// `Ok`, leaving the cancelled attempt to the usual error path.
 pub(in crate::stream) fn wait_for_previous(
     previous: Vec<crate::stream::Teardown>,
     shared: &Shared,
     interrupt: &Interrupt,
-) {
-    let deadline = Instant::now() + crate::stream::LEAVE_WAIT;
+) -> Result<(), String> {
+    wait_for_previous_until(
+        previous,
+        shared,
+        interrupt,
+        Instant::now() + crate::stream::LEAVE_WAIT,
+    )
+}
+
+pub(in crate::stream) fn wait_for_previous_until(
+    previous: Vec<crate::stream::Teardown>,
+    shared: &Shared,
+    interrupt: &Interrupt,
+    deadline: Instant,
+) -> Result<(), String> {
+    let began = Instant::now();
+    let mut refusal: Option<String> = None;
     for mut ended in previous {
         let mut stopped = ended.join_until(Instant::now());
         while !stopped && !interrupt.is_interrupted() && Instant::now() < deadline {
@@ -91,12 +110,20 @@ pub(in crate::stream) fn wait_for_previous(
         if !stopped {
             if !interrupt.is_interrupted() {
                 eprintln!(
-                    "nightjar: the previous session was still stopping after {} ms; starting while it ends",
-                    crate::stream::LEAVE_WAIT.as_millis()
+                    "nightjar: the previous session was still stopping after {} ms; refusing to start while it ends",
+                    began.elapsed().as_millis()
                 );
+                refusal.get_or_insert_with(|| {
+                    "The previous stream is still ending. Please wait a moment and try again."
+                        .to_owned()
+                });
             }
             lock(&shared.teardowns).push(ended);
         }
+    }
+    match refusal {
+        Some(message) => Err(message),
+        None => Ok(()),
     }
 }
 
@@ -169,25 +196,34 @@ impl Connecting {
             .spawn(move || {
                 let previous = std::mem::take(&mut *lock(&worker_stopping));
                 drop(worker_stopping);
-                wait_for_previous(previous, &worker_shared, &worker_interrupt);
                 // Scope `worker_plan` (and any `DeviceRef` / `Arc<Shared>`) so they are dropped
                 // strictly before `sender.send(result)` can unblock teardown on the UI thread.
                 let result: Result<(Session, Facts, LaunchPlan), ConnectError> = {
                     let mut worker_plan = worker_plan;
-                    match connect_with_recovery(&mut worker_plan, worker_shared, &worker_interrupt)
-                    {
-                        Ok((session, _)) if worker_interrupt.is_interrupted() => {
-                            session.stop();
+                    match wait_for_previous(previous, &worker_shared, &worker_interrupt) {
+                        Err(message) => {
                             #[cfg(target_os = "ios")]
                             crate::ios_bridge::deactivate_audio_session();
-                            Err("Cancelled.".into())
+                            Err(message.into())
                         }
-                        Ok((session, facts)) => Ok((session, facts, worker_plan)),
-                        Err(e) => {
-                            #[cfg(target_os = "ios")]
-                            crate::ios_bridge::deactivate_audio_session();
-                            Err(e)
-                        }
+                        Ok(()) => match connect_with_recovery(
+                            &mut worker_plan,
+                            worker_shared,
+                            &worker_interrupt,
+                        ) {
+                            Ok((session, _)) if worker_interrupt.is_interrupted() => {
+                                session.stop();
+                                #[cfg(target_os = "ios")]
+                                crate::ios_bridge::deactivate_audio_session();
+                                Err("Cancelled.".into())
+                            }
+                            Ok((session, facts)) => Ok((session, facts, worker_plan)),
+                            Err(e) => {
+                                #[cfg(target_os = "ios")]
+                                crate::ios_bridge::deactivate_audio_session();
+                                Err(e)
+                            }
+                        },
                     }
                 };
                 if let Err(err) = sender.send(result) {
@@ -383,5 +419,47 @@ impl From<String> for ConnectError {
 impl From<&str> for ConnectError {
     fn from(message: &str) -> Self {
         message.to_owned().into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A previous session still stopping at the deadline refuses the launch instead of
+    /// overlapping it, and its teardown handle is handed back to the app.
+    #[test]
+    fn a_previous_session_still_stopping_refuses_the_launch() {
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let stuck = crate::stream::spawn_background(move || {
+            let _ = released.recv();
+        });
+        let shared = Shared::new(std::sync::Arc::new(|| {}), 2);
+        let refused = wait_for_previous_until(
+            vec![stuck],
+            &shared,
+            &Interrupt::default(),
+            Instant::now() + Duration::from_millis(50),
+        );
+        let message = refused.expect_err("the launch is refused while the previous ends");
+        assert!(message.contains("still ending"), "{message}");
+        let mut kept = std::mem::take(&mut *lock(&shared.teardowns));
+        assert_eq!(kept.len(), 1, "the session still stopping is handed to the app");
+        release.send(()).expect("release the teardown");
+        assert!(kept[0].join_until(Instant::now() + Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn a_previous_session_that_ended_lets_the_launch_proceed() {
+        let ended = crate::stream::spawn_background(|| {});
+        let shared = Shared::new(std::sync::Arc::new(|| {}), 2);
+        let proceeded = wait_for_previous_until(
+            vec![ended],
+            &shared,
+            &Interrupt::default(),
+            Instant::now() + Duration::from_secs(10),
+        );
+        assert!(proceeded.is_ok());
+        assert!(lock(&shared.teardowns).is_empty());
     }
 }

@@ -15,6 +15,7 @@
     <string name="invite_accepted_title">Invite accepted</string>
     <string name="invite_accepted">%1$s is on your list now. Join a game someone plays there; they let you in.</string>
     <string name="invite_make_failed">Could not make an invite: %1$s</string>
+    <string name="invite_make_failed_generic">Could not make an invite. Check the PC is on and online, then try again.</string>
     <string name="invite_title">Invite a friend over the internet</string>
     <string name="invite_making">Making an invite…</string>
     <string name="invite_made">Send this invite to one person. It pairs their Nightjar as a guest once, and works for a day.</string>

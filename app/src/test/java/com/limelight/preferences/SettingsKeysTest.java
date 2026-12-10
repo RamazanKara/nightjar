@@ -422,6 +422,7 @@ public class SettingsKeysTest {
         reads.put("checkbox_roaming_metered", new Read(false, true, c -> c.roamingMetered));
         reads.put("jumbo_frames", new Read(false, true, c -> c.jumboFrames));
         reads.put("checkbox_internet_play", new Read(true, false, c -> c.internetPlay));
+        reads.put("conntest_auto", new Read(true, false, c -> c.conntestAuto));
         reads.put("checkbox_wake_on_lan", new Read(true, false, c -> c.wakeOnLan));
         reads.put("checkbox_frame_warp", new Read(false, true, c -> c.frameWarp));
         return reads;

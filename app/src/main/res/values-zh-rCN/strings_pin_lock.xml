@@ -20,7 +20,9 @@
     <string name="pin_pcs_empty">尚未添加电脑。</string>
     <string name="pin_grace_title">再次询问的时间</string>
     <string name="pin_grace_always">每次离开 Nightjar 时</string>
-    <string name="pin_grace_minutes">%d 分钟</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
     <string name="pin_grace_hour">1 小时</string>
     <string name="pin_remove_title">移除 PIN？</string>
     <string name="pin_remove_message">Nightjar 将不再要求输入 PIN。</string>

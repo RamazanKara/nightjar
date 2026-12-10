@@ -21,6 +21,19 @@ public class LimeLog {
         LOGGER.severe(msg);
     }
 
+    public static void severe(String msg, Throwable throwable) {
+        if (throwable == null) {
+            severe(msg);
+            return;
+        }
+        java.io.StringWriter trace = new java.io.StringWriter();
+        throwable.printStackTrace(new java.io.PrintWriter(trace));
+        // RedactedLog redacts and truncates like every entry; the exception and its first
+        // frames survive, and the full stack goes to the platform log.
+        REPORT_LOG.add("SEVERE", msg + ": " + trace);
+        LOGGER.log(java.util.logging.Level.SEVERE, msg, throwable);
+    }
+
     public static String getRedactedLog() {
         return REPORT_LOG.snapshot();
     }

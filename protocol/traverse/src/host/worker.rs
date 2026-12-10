@@ -271,6 +271,13 @@ impl HostService {
     fn poll_device(&self, id: &str, keys: &Keys, unix: u64) {
         let window = record::window(unix);
         let get = |window: u64| {
+            let (item, _) = self.shared.node.get(
+                &keys.bucket_public(Role::Client, window),
+                &keys.salt(Role::Client, window),
+            );
+            item.and_then(|item| Record::from_item(keys, Role::Client, window, &item))
+        };
+        let get_legacy = |window: u64| {
             let (item, _) = self
                 .shared
                 .node
@@ -296,6 +303,15 @@ impl HostService {
         } else {
             get(window)
         };
+        // Legacy fallback, only when no bucketed record answered: a device not yet upgraded
+        // still publishes under its static key. Without it the bucketed look above is the poll.
+        let found = found.or_else(|| get_legacy(window)).or_else(|| {
+            if fresh_previous {
+                get_legacy(previous)
+            } else {
+                None
+            }
+        });
         let now = self.shared.node.now();
         let mut devices = self.shared.devices.lock().unwrap();
         let Some(state) = devices.iter_mut().find(|state| state.device.id == id) else {

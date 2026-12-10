@@ -475,15 +475,41 @@ impl SyncEngine {
                 };
                 None
             }
-            (OutboxOp::Delete { queued_unix_ms, .. }, Some(remote_prof)) => {
-                let next = OutboxOp::Delete {
-                    id: id.to_string(),
-                    base_revision: remote_prof.revision,
-                    base: Some(remote_prof.clone()),
+            (
+                OutboxOp::Delete {
+                    id,
+                    base_revision,
+                    base,
                     queued_unix_ms,
-                };
-                self.outbox[idx] = next.clone();
-                Some(next)
+                },
+                Some(remote_prof),
+            ) => {
+                if remote_prof.revision != base_revision {
+                    // Edited on the host since the delete was queued: surface it
+                    // like a Put conflict instead of deleting the newer profile
+                    // silently. The profile as it was when the delete was queued
+                    // stands in as "mine".
+                    let local = profile_to_write(base.as_ref().unwrap_or(remote_prof));
+                    self.conflict = Some(ProfileConflict {
+                        id: id.clone(),
+                        server_revision: remote_prof.revision,
+                        conflicting_fields: vec!["deleted_locally".into()],
+                        base,
+                        local,
+                        remote: remote_prof.clone(),
+                    });
+                    self.status = SyncStatus::ConflictPending;
+                    None
+                } else {
+                    let next = OutboxOp::Delete {
+                        id: id.to_string(),
+                        base_revision: remote_prof.revision,
+                        base: Some(remote_prof.clone()),
+                        queued_unix_ms,
+                    };
+                    self.outbox[idx] = next.clone();
+                    Some(next)
+                }
             }
         }
     }
@@ -493,19 +519,37 @@ impl SyncEngine {
             return;
         };
         let target_id = conflict.id.clone();
+        let deleted_locally = conflict
+            .conflicting_fields
+            .iter()
+            .any(|field| field == "deleted_locally");
         self.outbox.retain(|op| op.id() != target_id);
         match choice {
             ConflictChoice::KeepMine => {
-                self.outbox.insert(
-                    0,
-                    OutboxOp::Put {
-                        id: target_id,
-                        base_revision: conflict.server_revision,
-                        base: Some(conflict.remote),
-                        write: conflict.local,
-                        queued_unix_ms: now_unix_ms,
-                    },
-                );
+                if deleted_locally {
+                    // Keeping "mine" keeps the delete, now based on the host
+                    // revision it conflicted with.
+                    self.outbox.insert(
+                        0,
+                        OutboxOp::Delete {
+                            id: target_id,
+                            base_revision: conflict.server_revision,
+                            base: Some(conflict.remote),
+                            queued_unix_ms: now_unix_ms,
+                        },
+                    );
+                } else {
+                    self.outbox.insert(
+                        0,
+                        OutboxOp::Put {
+                            id: target_id,
+                            base_revision: conflict.server_revision,
+                            base: Some(conflict.remote),
+                            write: conflict.local,
+                            queued_unix_ms: now_unix_ms,
+                        },
+                    );
+                }
                 self.status = SyncStatus::ReconcilingOutbox;
             }
             ConflictChoice::UseHost => {
@@ -621,6 +665,59 @@ impl SyncEngine {
         self.snapshot
             .as_ref()
             .map_or(&[], |s| s.input_decks.as_slice())
+    }
+}
+
+#[cfg(test)]
+mod delete_conflict_tests {
+    use super::*;
+
+    fn profile(revision: u64) -> SyncProfile {
+        SyncProfile {
+            id: "couch".into(),
+            revision,
+            name: "Couch".into(),
+            ..Default::default()
+        }
+    }
+
+    fn engine_deleting(base_revision: u64) -> SyncEngine {
+        SyncEngine {
+            outbox: vec![OutboxOp::Delete {
+                id: "couch".into(),
+                base_revision,
+                base: Some(profile(base_revision)),
+                queued_unix_ms: 1,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn editing_the_host_profile_conflicts_with_a_queued_delete() {
+        let mut engine = engine_deleting(1);
+        let remote = profile(2);
+        assert!(engine.reconcile_conflict("couch", Some(&remote)).is_none());
+        let conflict = engine.conflict.expect("delete-vs-edit is surfaced");
+        assert_eq!(conflict.conflicting_fields, vec!["deleted_locally".to_string()]);
+        assert_eq!(conflict.server_revision, 2);
+        assert_eq!(engine.status, SyncStatus::ConflictPending);
+        // Keeping mine keeps the delete, rebased onto the newer revision.
+        engine.resolve_conflict(ConflictChoice::KeepMine, 9);
+        assert!(
+            matches!(&engine.outbox[..], [OutboxOp::Delete { base_revision: 2, .. }]),
+            "the delete is queued again at the host's revision: {:?}",
+            engine.outbox
+        );
+    }
+
+    #[test]
+    fn an_unedited_host_profile_still_rebases_a_queued_delete_silently() {
+        let mut engine = engine_deleting(1);
+        let remote = profile(1);
+        let next = engine.reconcile_conflict("couch", Some(&remote)).expect("rebased delete");
+        assert!(matches!(next, OutboxOp::Delete { base_revision: 1, .. }));
+        assert!(engine.conflict.is_none());
     }
 }
 

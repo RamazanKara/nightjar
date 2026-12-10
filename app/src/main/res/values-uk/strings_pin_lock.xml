@@ -23,7 +23,12 @@
     <string name="pin_pcs_empty">ПК ще не додано.</string>
     <string name="pin_grace_title">Запитувати знову через</string>
     <string name="pin_grace_always">Щоразу після виходу з Nightjar</string>
-    <string name="pin_grace_minutes">%d хв</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="one">%d хв</item>
+        <item quantity="few">%d хв</item>
+        <item quantity="many">%d хв</item>
+        <item quantity="other">%d хв</item>
+    </plurals>
     <string name="pin_grace_hour">1 година</string>
     <string name="pin_remove_title">Видалити PIN-код?</string>
     <string name="pin_remove_message">Nightjar більше не запитуватиме PIN-код.</string>

@@ -47,7 +47,7 @@ stream options, as moonlight-qt's: --resolution <W>x<H>, --720, --1080, --1440, 
   --packet-size <bytes>, --video-codec auto|H.264|HEVC|AV1, --video-decoder auto|software|hardware, --audio-config stereo|5.1-surround|7.1-surround,
   --display-mode fullscreen|windowed|borderless, --capture-system-keys never|fullscreen|always, and these with their --no- forms:
   --hdr, --vsync, --frame-pacing, --performance-overlay, --quit-after, --yuv444, --audio-on-host, --absolute-mouse,
-  --game-optimization, --multi-controller, --swap-gamepad-buttons, --background-gamepad, --mute-on-focus-loss
+  --game-optimization (ignored), --multi-controller, --swap-gamepad-buttons, --background-gamepad, --mute-on-focus-loss
   --disable-ui-gamepad: disable controller navigation of launcher menus while keeping full in-stream controller input
   --kms, --no-kms: on Linux, draw straight to the display (DRM/KMS) or through the desktop, whatever Display output says
 wake-relay: wake the paired PCs that offer Away wake relay for their devices that are away, until stopped (Ctrl-C); --name names
@@ -89,8 +89,9 @@ pub struct Launch {
 /// moonlight-qt's stream options (its `app/cli/commandlineparser.cpp`), as given: None leaves the
 /// saved setting. They change the settings of one run's streams and are never saved. Options
 /// Nightjar has no setting for (`--mouse-buttons-swap`, `--touchscreen-trackpad`,
-/// `--reverse-scroll-direction`, `--keep-awake`) are taken and change
-/// nothing, so a command line written for moonlight-qt still starts.
+/// `--reverse-scroll-direction`, `--keep-awake`, and `--game-optimization`) are taken, change
+/// nothing and are warned about on stderr, so a command line written for moonlight-qt still
+/// starts without anyone mistaking them for settings Nightjar has.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct StreamOptions {
     pub resolution: Option<(u32, u32)>,
@@ -145,6 +146,10 @@ const TOGGLES: [&str; 17] = [
     "reverse-scroll-direction",
     "keep-awake",
 ];
+
+/// The toggles in [`TOGGLES`] Nightjar has no setting for: taken, warned about on stderr, and
+/// they change nothing.
+const IGNORED_TOGGLES: [&str; 4] = ["mouse-buttons-swap", "touchscreen-trackpad", "reverse-scroll-direction", "keep-awake"];
 
 /// moonlight-qt's options with a value; the last one given wins.
 const VALUES: [&str; 9] = [
@@ -217,7 +222,9 @@ impl StreamOptions {
         if let Some(absolute) = self.absolute_mouse {
             settings.mouse_mode = if absolute { MouseMode::Absolute } else { MouseMode::Capture };
         }
-        let _ = self.game_optimization;
+        if self.game_optimization.is_some() {
+            eprintln!("nightjar: warning: --game-optimization is ignored (Nightjar has no such setting)");
+        }
         set(self.multi_controller, &mut settings.multi_controller);
         set(self.swap_face_buttons, &mut settings.swap_face_buttons);
         set(self.background_gamepad, &mut settings.background_controllers);
@@ -239,6 +246,12 @@ impl StreamOptions {
             "background-gamepad" => &mut self.background_gamepad,
             "mute-on-focus-loss" => &mut self.mute_on_focus_loss,
             "quit-after" => &mut self.quit_after,
+            _ if IGNORED_TOGGLES.contains(&name) => {
+                // Taken so a moonlight-qt command line still starts, and said on stderr: the
+                // flag changes nothing here, so nobody mistakes it for a setting Nightjar has.
+                eprintln!("nightjar: warning: --{} is ignored (Nightjar has no such setting)", if on { name.to_owned() } else { format!("no-{name}") });
+                return;
+            }
             _ => return,
         };
         *slot = Some(on);

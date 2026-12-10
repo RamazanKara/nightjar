@@ -528,7 +528,7 @@ impl Streaming {
             }
             let grab = system_keys::keyboard_grab(on, self.system_keys());
             let sdl_grab = self.direct_motion.keyboard_grab(window, grab);
-            SDL_SetWindowKeyboardGrab(window, sdl_grab);
+            system_keys::log_keyboard_grab_result(SDL_SetWindowKeyboardGrab(window, sdl_grab));
         }
         self.direct_motion.set_active(
             on && !self.absolute && self.focused,

@@ -92,6 +92,7 @@ public class HostCapabilitiesContractTest {
             case COOP: return "coop";
             case NEURAL_FRAME_GENERATION: return "neural_frame_generation";
             case MIC_ONLY: return "mic_only";
+            case CONTINUE_HERE: return "continue_here";
             case PC_RESTART: return "pc_restart";
             case PC_SHUTDOWN: return "pc_shutdown";
             case HOST_UPDATE: return "host_update";

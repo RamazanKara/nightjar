@@ -285,6 +285,24 @@ final class DecoderSelection {
             sdr10 = false;
         }
         if (!hdr && !sdr10 && !yuv444) {
+            // Base formats are gated on declared size/rate only when the decoder actually
+            // reports caps data that excludes the target. Caps are known-unreliable, so absent
+            // data (or a failed query) changes nothing; an explicit exclusion withholds the
+            // format and says so, instead of offering a decoder that declares it cannot run it.
+            if (prefs != null) {
+                try {
+                    MediaCodecInfo.VideoCapabilities caps = decoder.getCapabilitiesForType(mime)
+                            .getVideoCapabilities();
+                    if (caps != null && !caps.areSizeAndRateSupported(prefs.width, prefs.height, prefs.fps)) {
+                        LimeLog.info("Not offering base format for decoder " + decoder.getName() + " (" + mime +
+                                "): declared size/rate excludes " + prefs.width + "x" + prefs.height +
+                                "@" + prefs.fps);
+                        return 0;
+                    }
+                } catch (RuntimeException e) {
+                    LimeLog.warning("Cannot query decoder caps for " + decoder.getName() + "; offering base format: " + e);
+                }
+            }
             return baseFormat;
         }
         try {

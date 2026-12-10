@@ -15,6 +15,9 @@
     <exclude domain="file" path="host_meta.json"/>
     <exclude domain="file" path="identity.json"/>
     <exclude domain="file" path="identity.json.bad"/>
+    <!-- Synced per-PC profiles/layouts caches and WebView cookies/state are this device's own. -->
+    <exclude domain="file" path="hub_sync/"/>
+    <exclude domain="file" path="app_webview/"/>
   </cloud-backup>
   <device-transfer>
     <exclude domain="sharedpref" path="."/>
@@ -30,5 +33,7 @@
     <exclude domain="file" path="host_meta.json"/>
     <exclude domain="file" path="identity.json"/>
     <exclude domain="file" path="identity.json.bad"/>
+    <exclude domain="file" path="hub_sync/"/>
+    <exclude domain="file" path="app_webview/"/>
   </device-transfer>
 </data-extraction-rules>

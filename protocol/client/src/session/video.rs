@@ -25,6 +25,7 @@ use refresh::KeyFrameRequests;
 use sink::{Direct, Sink};
 
 use super::net::{self, NextSocket, PingHandle, Pinger, REBIND_WAIT};
+use super::shared::{join_bounded, TEARDOWN_JOIN_BUDGET};
 use super::trace::{PacketTrace, Stream};
 use super::{error, now_us, DecodeStatus, Shared, VideoDecoder};
 use crate::control::driver::ControlHandle;
@@ -214,10 +215,11 @@ pub struct VideoStart {
 /// The running video stream.
 pub struct VideoStream {
     shared: Arc<VideoShared>,
+    session: Arc<Shared>,
     stop: Arc<AtomicBool>,
     pinger: Option<Pinger>,
     receive: Option<JoinHandle<Option<Box<dyn VideoDecoder>>>>,
-    decode: Option<JoinHandle<Box<dyn VideoDecoder>>>,
+    decode: Option<JoinHandle<Option<Box<dyn VideoDecoder>>>>,
 }
 
 pub(super) type DecoderCleanupGuard = super::shared::CleanupGuard<Box<dyn VideoDecoder>>;
@@ -246,6 +248,7 @@ impl VideoStream {
         };
         let mut stream = Self {
             shared: shared.clone(),
+            session: session.clone(),
             stop: stop.clone(),
             pinger: None,
             receive: None,
@@ -290,9 +293,20 @@ impl VideoStream {
                 std::thread::Builder::new()
                     .name("VideoDec".into())
                     .spawn(move || {
-                        let decoder = queued_guard.take().expect("queued decoder armed");
+                        // Armed above before the spawn; an empty guard hands back no decoder
+                        // instead of panicking the thread (a panic aborts the release build).
+                        let decoder = match queued_guard.take() {
+                            Some(decoder) => decoder,
+                            None => {
+                                decode_session.warn(
+                                    "SEVERE: the decode thread started without a decoder; \
+                                     abandoning this stream's video",
+                                );
+                                return None;
+                            }
+                        };
                         decode_session.prioritize_decode_thread();
-                        decoder_thread(decoder, shared, control, refresh)
+                        Some(decoder_thread(decoder, shared, control, refresh))
                     })?,
             );
         }
@@ -310,28 +324,44 @@ impl VideoStream {
         self.pinger.as_ref().map(Pinger::handle)
     }
 
-    fn shutdown_inner(&mut self) -> Option<Box<dyn VideoDecoder>> {
+    fn shutdown_inner(&mut self, deadline: Instant) -> Option<Box<dyn VideoDecoder>> {
         self.stop.store(true, Ordering::Release);
         self.shared.queue.shutdown();
         if let Some(mut pinger) = self.pinger.take() {
             pinger.stop();
         }
-        let mut decoder = self.receive.take().and_then(|t| t.join().ok()).flatten();
-        if let Some(thread) = self.decode.take() {
-            decoder = thread.join().ok().or(decoder);
+        let session = self.session.clone();
+        let log = |line: &str| session.warn(line);
+        let mut decoder = None;
+        if let Some(thread) = self.receive.take()
+            && let Some(joined) = join_bounded(thread, "VideoRecv", deadline, &log)
+        {
+            decoder = joined;
         }
+        if let Some(thread) = self.decode.take()
+            && let Some(Some(joined)) = join_bounded(thread, "VideoDec", deadline, &log)
+        {
+            decoder = Some(joined);
+        }
+        // A thread abandoned at the deadline hands back nothing here, so the decoder it
+        // still holds is never stopped or cleaned up from this side.
         decoder
     }
 
     /// Stops and joins the threads and returns the decoder for `stop` and `cleanup`.
     pub fn stop(mut self) -> Option<Box<dyn VideoDecoder>> {
-        self.shutdown_inner()
+        self.shutdown_inner(Instant::now() + TEARDOWN_JOIN_BUDGET)
+    }
+
+    /// As [`Self::stop`], under the caller's teardown deadline.
+    pub(super) fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn VideoDecoder>> {
+        self.shutdown_inner(deadline)
     }
 }
 
 impl Drop for VideoStream {
     fn drop(&mut self) {
-        if let Some(mut decoder) = self.shutdown_inner() {
+        if let Some(mut decoder) = self.shutdown_inner(Instant::now() + TEARDOWN_JOIN_BUDGET) {
             decoder.stop();
             decoder.cleanup();
         }

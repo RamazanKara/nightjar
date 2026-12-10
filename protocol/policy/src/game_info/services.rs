@@ -79,14 +79,19 @@ pub fn sgdb_best_image(body: &str) -> Option<Option<String>> {
     Some(best.map(|(_, url)| url.to_owned()))
 }
 
-/// The client-credentials token request. Its URL carries the secret, so it is never logged.
+/// The client-credentials token request. The credentials ride in the form body, never in the
+/// URL, so no log line or proxy sees the secret in an address; the request is never logged whole.
 pub fn twitch_token(client_id: &str, secret: &str) -> Request {
     Request {
         service: Service::Twitch,
         method: "POST".into(),
-        url: format!("{TWITCH_TOKEN}?client_id={}&client_secret={}&grant_type=client_credentials", path_segment(client_id), path_segment(secret)),
-        headers: Vec::new(),
-        body: Some(String::new()),
+        url: TWITCH_TOKEN.into(),
+        headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into())],
+        body: Some(format!(
+            "client_id={}&client_secret={}&grant_type=client_credentials",
+            path_segment(client_id),
+            path_segment(secret)
+        )),
     }
 }
 

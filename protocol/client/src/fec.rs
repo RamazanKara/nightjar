@@ -619,7 +619,7 @@ mod tests {
     /// Microseconds per recovery of video-sized shards (1392 bytes, 20 % parity). Run in release:
     /// `cargo test --release -p nightjar-core --lib fec::tests::bench_recovery -- --ignored --nocapture`
     #[test]
-    #[ignore]
+    #[ignore = "benchmark; run in release with --ignored --nocapture"]
     fn bench_recovery() {
         const LEN: usize = 1392;
         for (data, erasures) in [(100, 5), (100, 20), (200, 5), (200, 20)] {

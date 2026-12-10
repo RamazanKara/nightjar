@@ -301,8 +301,8 @@ public class NvConnectionRecoveryTest {
         assertEquals(List.of("launch"), FakeHost.requests);
         assertEquals(List.of(0), result.failures);
         assertEquals("not a blocked port", List.of(0), result.failurePorts);
-        assertEquals(List.of(RuntimeEnvironment.getApplication().getString(R.string.startup_launch_timeout,
-                NvHTTP.LAUNCH_READ_TIMEOUT_SECONDS)), result.messages);
+        assertEquals(List.of(RuntimeEnvironment.getApplication().getResources().getQuantityString(R.plurals.startup_launch_timeout,
+                NvHTTP.LAUNCH_READ_TIMEOUT_SECONDS, NvHTTP.LAUNCH_READ_TIMEOUT_SECONDS)), result.messages);
     }
 
     // Nightjar #88: a start behind a previous connection whose stop never ends waited for it without a limit.

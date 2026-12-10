@@ -46,9 +46,21 @@ pub fn display_bounds() -> Vec<(SDL_DisplayID, Rect)> {
         .collect()
 }
 
+/// Says once that Wayland compositors ignore SDL placement requests, so second-screen and
+/// restored windows land where the compositor puts them (the saved 0,0 is not a bug to chase).
+fn note_wayland_placement() {
+    static NOTED: std::sync::Once = std::sync::Once::new();
+    if crate::sdl::video_driver() == "wayland" {
+        NOTED.call_once(|| {
+            eprintln!("nightjar: window: Wayland compositor chooses placement; requested positions are ignored");
+        });
+    }
+}
+
 /// Moves the hidden new window to the middle of the display that holds `point` (the second
 /// screen's monitor). False, with the window left where it is, when no display holds it.
 pub fn move_to_display_at(window: *mut SDL_Window, point: (i32, i32)) -> bool {
+    note_wayland_placement();
     // SAFETY: a live window on the main thread; the point is plain data.
     unsafe {
         let id = SDL_GetDisplayForPoint(&SDL_Point { x: point.0, y: point.1 });
@@ -62,6 +74,7 @@ pub fn move_to_display_at(window: *mut SDL_Window, point: (i32, i32)) -> bool {
 
 /// Moves the hidden new window to its saved place, or leaves it on the primary display (logged).
 pub fn apply(window: *mut SDL_Window, saved: Option<&Placement>) {
+    note_wayland_placement();
     let Some(saved) = saved else { return };
     let named: Vec<(String, Rect)> = displays()
         .into_iter()

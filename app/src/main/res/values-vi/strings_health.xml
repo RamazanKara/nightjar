@@ -15,7 +15,9 @@
     <string name="health_trial_replaced">Tốc độ bit của PC đã thay đổi kể từ lần thử. Đã hủy hoàn tác để giữ thay đổi đó.</string>
     <string name="health_bitrate_minimum">Bộ mã hóa đã ở tốc độ bit thử tối thiểu. Không có thay đổi nào.</string>
     <string name="health_periodic">Giật lặp lại: %2$d lần mạng bị khựng trong 20 phút qua, bắt đầu khoảng mỗi %1$s một lần. Nhịp đều như vậy thường do quét Wi-Fi chạy nền trên thiết bị này hoặc trên PC. Để giảm:\n• Android: Cài đặt → Vị trí → Dịch vụ vị trí, tắt Quét tìm Wi-Fi và Quét tìm Bluetooth.\n• Android: để bật Tùy chọn cho nhà phát triển → Hạn chế quét tìm Wi-Fi.\n• Đóng các ứng dụng tìm mạng hoặc thiết bị lân cận trong khi stream.\n• PC: nối bằng cáp mạng hoặc dừng các công cụ quét mạng Wi-Fi.\nNightjar đã giữ khóa Wi-Fi độ trễ thấp của Android trong khi stream để yêu cầu hệ thống hoãn quét; một số thiết bị vẫn quét.</string>
-    <string name="health_bursts">Dồn khung hình: trong %1$d trên %2$d giây gần nhất, khung hình đến dồn lại, nhiều khung cùng lúc. Khi PC gửi báo cáo thời gian, báo cáo không cho thấy độ trễ nào phía PC giải thích được điều này. Dùng cáp mạng hoặc kênh Wi-Fi 5 hay 6 GHz ít đông đúc hơn có thể giúp ích.</string>
+    <plurals name="health_bursts">
+        <item quantity="other">Dồn khung hình: trong %1$d trên %2$d giây gần nhất, khung hình đến dồn lại, nhiều khung cùng lúc. Khi PC gửi báo cáo thời gian, báo cáo không cho thấy độ trễ nào phía PC giải thích được điều này. Dùng cáp mạng hoặc kênh Wi-Fi 5 hay 6 GHz ít đông đúc hơn có thể giúp ích.</item>
+    </plurals>
     <string name="doctor_title_gathering">Đang kiểm tra stream</string>
     <string name="doctor_title_healthy">Stream của bạn đang chạy mượt</string>
     <string name="doctor_title_network">Wi-Fi hoặc mạng: khung hình đến không đều</string>
@@ -33,7 +35,9 @@
     <string name="doctor_body_display">Khung hình đến và được giải mã đúng lúc, nhưng màn hình hiển thị chúng trễ. Một chế độ nhịp độ khung hình khác hoặc tần số quét của màn hình thường khắc phục được.</string>
     <string name="doctor_body_receive_buffer">Thiết bị này giới hạn bộ đệm nhận mạng thấp hơn mức video tốc độ bit cao cần, nên các đợt gói tin bị mất. Tốc độ bit thấp hơn một chút sẽ ngăn mất gói.</string>
     <string name="doctor_key_loss">Mất tới %1$.1f%% khung hình</string>
-    <string name="doctor_key_late">Khung hình đến dồn cục trong %1$d trên %2$d giây gần nhất</string>
+    <plurals name="doctor_key_late">
+        <item quantity="other">Khung hình đến dồn cục trong %1$d trên %2$d giây gần nhất</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d trên %2$d hình ảnh rời PC trễ · %3$s: mất %4$.0f ms</string>
     <string name="doctor_key_host_p95">PC mất tới %1$.1f ms mỗi khung hình; một khung hình kéo dài %2$.1f ms</string>
     <string name="doctor_key_decode">Giải mã mất tới %1$.1f ms; một khung hình kéo dài %2$.1f ms</string>

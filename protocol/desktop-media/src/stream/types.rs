@@ -350,7 +350,15 @@ pub fn spawn_background(work: impl FnOnce() + Send + 'static) -> Teardown {
     match std::thread::Builder::new().name("nightjar teardown".into()).spawn(work) {
         Ok(handle) => Teardown(Some(handle)),
         Err(e) => {
-            eprintln!("nightjar: the teardown thread cannot start: {e}");
+            // Never let `work` drop here: it owns the session, and dropping it would run
+            // the whole stop on this (UI) thread. Leak it instead — the session ends with
+            // the process — and say so loudly, so the restart it needs is obvious.
+            eprintln!(
+                "nightjar: SEVERE: the teardown thread cannot start: {e}; leaking the \
+                 session it owns instead of stopping it on the UI thread — restart \
+                 Nightjar so the wedged session ends with the process"
+            );
+            std::mem::forget(work);
             Teardown::none()
         }
     }

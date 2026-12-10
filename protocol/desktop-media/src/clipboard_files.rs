@@ -174,10 +174,82 @@ pub fn configure_wayland_data_control() {
     let wl = std::env::var("WAYLAND_DISPLAY").ok();
     let explicit = std::env::var("NIGHTJAR_WAYLAND_DATA_CONTROL").ok();
     if should_enable_wayland_data_control(wl.as_deref(), explicit.as_deref()) {
-        // SDL3 Wayland backend natively binds `zwlr_data_control_manager_v1` /
-        // `ext_data_control_manager_v1` when available; log so diagnostics show it.
-        eprintln!("nightjar: clipboard sync: Wayland data-control active");
+        // SDL3's Wayland backend binds `zwlr_data_control_manager_v1` /
+        // `ext_data_control_manager_v1` when the compositor offers them; env presence alone
+        // does not prove SDL bound one, so say what SDL reports instead of claiming active.
+        eprintln!(
+            "nightjar: clipboard sync: Wayland display present, SDL video driver is {:?}",
+            crate::sdl::video_driver()
+        );
     }
+}
+
+/// Runs `cmd` to completion or kills it after `timeout`, draining both pipes on reader
+/// threads (1 MiB kept each) so a hung `osascript`/`wl-paste` never blocks the caller or a
+/// full pipe. `None` on spawn failure or timeout. Run from the clipboard paths' own callers;
+/// the wait polls, so keep `timeout` generous (5 s at the call sites).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn run_with_timeout(mut cmd: std::process::Command, timeout: std::time::Duration) -> Option<std::process::Output> {
+    use std::io::Read as _;
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().ok()?;
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        pipe.map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut kept = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    match pipe.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) if kept.len() < 1024 * 1024 => {
+                            let take = (1024 * 1024 - kept.len()).min(n);
+                            kept.extend_from_slice(&chunk[..take]);
+                        }
+                        Ok(_) => {}
+                    }
+                }
+                kept
+            })
+        })
+    };
+    let out_reader = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err_reader = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < timeout => std::thread::sleep(std::time::Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    Some(std::process::Output {
+        status,
+        stdout: out_reader.and_then(|h| h.join().ok()).unwrap_or_default(),
+        stderr: err_reader.and_then(|h| h.join().ok()).unwrap_or_default(),
+    })
+}
+
+/// Separator between macOS clipboard paths in `osascript` output: ASCII record separator,
+/// which cannot appear meaningfully in a POSIX path (unlike the linefeed it replaces, which
+/// corrupted filenames containing newlines, and the `trim` that ate edge spaces).
+#[cfg(any(target_os = "macos", test))]
+pub(crate) const MACOS_PATH_SEPARATOR: char = '\u{1e}';
+
+/// Splits `osascript` path output on [`MACOS_PATH_SEPARATOR`] with no trimming, so paths
+/// with leading/trailing spaces or embedded newlines survive intact.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn parse_macos_path_output(output: &str) -> Vec<PathBuf> {
+    output
+        .split(MACOS_PATH_SEPARATOR)
+        .filter(|part| !part.is_empty() && !part.contains('\0'))
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// Whether the OS clipboard currently holds local file references on Linux (SDL + Wayland
@@ -466,19 +538,19 @@ fn has_linux_files() -> bool {
         std::env::var("NIGHTJAR_WAYLAND_DATA_CONTROL")
             .ok()
             .as_deref(),
-    ) && let Ok(types) = std::process::Command::new("wl-paste")
-        .arg("--list-types")
-        .output()
-        && types.status.success()
+    ) && let Some(types) = run_with_timeout(
+        std::process::Command::new("wl-paste").arg("--list-types"),
+        std::time::Duration::from_secs(5),
+    ) && types.status.success()
     {
         let list = String::from_utf8_lossy(&types.stdout);
         match classify_wayland_mime_list(&list) {
             WaylandFileMime::GnomeCopiedFiles => return true,
             WaylandFileMime::UriList => {
-                if let Ok(output) = std::process::Command::new("wl-paste")
-                    .args(["--no-newline", "--type", "text/uri-list"])
-                    .output()
-                    && output.status.success()
+                if let Some(output) = run_with_timeout(
+                    std::process::Command::new("wl-paste").args(["--no-newline", "--type", "text/uri-list"]),
+                    std::time::Duration::from_secs(5),
+                ) && output.status.success()
                 {
                     let text = String::from_utf8_lossy(&output.stdout);
                     return names_local_files(&text);
@@ -522,10 +594,10 @@ fn read_linux_files() -> Result<Vec<PathBuf>, String> {
             .as_deref(),
     ) {
         for mime in ["text/uri-list", "x-special/gnome-copied-files"] {
-            if let Ok(output) = std::process::Command::new("wl-paste")
-                .args(["--no-newline", "--type", mime])
-                .output()
-                && output.status.success()
+            if let Some(output) = run_with_timeout(
+                std::process::Command::new("wl-paste").args(["--no-newline", "--type", mime]),
+                std::time::Duration::from_secs(5),
+            ) && output.status.success()
             {
                 let text = String::from_utf8_lossy(&output.stdout);
                 let paths = parse_file_uri_list(&text);
@@ -649,10 +721,10 @@ if (pb's canReadObjectForClasses:classes options:opts) as boolean then
     return "1"
 end if
 return "0""#;
-    if let Ok(output) = std::process::Command::new("osascript")
-        .args(["-e", HAS_FILES_SCRIPT])
-        .output()
-        && output.status.success()
+    if let Some(output) = run_with_timeout(
+        std::process::Command::new("osascript").args(["-e", HAS_FILES_SCRIPT]),
+        std::time::Duration::from_secs(5),
+    ) && output.status.success()
     {
         let text = String::from_utf8_lossy(&output.stdout);
         return parse_macos_has_files_output(&text);
@@ -675,20 +747,15 @@ repeat with u in urls
     set p to (u's |path|()) as text
     if p is not "" then set end of outLines to p
 end repeat
-set AppleScript's text item delimiters to linefeed
+set AppleScript's text item delimiters to (ASCII character 30)
 return outLines as text"#;
-    if let Ok(output) = std::process::Command::new("osascript")
-        .args(["-e", READ_SCRIPT])
-        .output()
-        && output.status.success()
+    if let Some(output) = run_with_timeout(
+        std::process::Command::new("osascript").args(["-e", READ_SCRIPT]),
+        std::time::Duration::from_secs(5),
+    ) && output.status.success()
     {
         let text = String::from_utf8_lossy(&output.stdout);
-        let paths: Vec<PathBuf> = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.contains('\0'))
-            .map(PathBuf::from)
-            .collect();
+        let paths = parse_macos_path_output(&text);
         if !paths.is_empty() {
             return Ok(paths);
         }
@@ -906,6 +973,46 @@ fn walk_dir(
 
 static STAGING_NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+/// Staging leaves held by a live guard in this process: a sweep never touches one,
+/// however old the clipboard files in it still are.
+static LIVE_STAGING: std::sync::Mutex<std::collections::HashSet<PathBuf>> =
+    std::sync::Mutex::new(std::collections::HashSet::new());
+
+/// How long a staging leaf may sit before a later guard creation sweeps it, when
+/// no live guard holds it (a leaf whose guard was dropped with the process).
+const STALE_STAGING_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+fn staging_is_live(dir: &Path) -> bool {
+    LIVE_STAGING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains(dir)
+}
+
+/// Sweeps stale staging leaves under `base`: unheld, real directories older than
+/// [`STALE_STAGING_AGE`] only. Links are never followed or removed.
+fn sweep_stale_staging_at(base: &Path, now: std::time::SystemTime) {
+    let Ok(entries) = fs::read_dir(base) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if staging_is_live(&path) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+        if is_symlink_or_reparse(&meta) || !meta.is_dir() {
+            continue;
+        }
+        let stale = meta
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > STALE_STAGING_AGE);
+        if stale {
+            let _ = fs::remove_dir_all(&path);
+        }
+    }
+}
+
 fn random_hex_16() -> String {
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
@@ -990,6 +1097,9 @@ impl ClientStagingGuard {
             Err(e) => return Err(e.to_string()),
         }
         verify_staging_dir(&base)?;
+        // Arm-time sweep: leaves a stopped process left behind (a live guard's
+        // leaf, however old, is never swept).
+        sweep_stale_staging_at(&base, std::time::SystemTime::now());
 
         // Unique per-staging nonce prevents dropping a replaced guard for the same `offer_id`
         // from deleting freshly downloaded files, and prevents pre-created path collisions.
@@ -998,6 +1108,10 @@ impl ClientStagingGuard {
         let dir = base.join(leaf);
         create_private_dir(&dir).map_err(|e| e.to_string())?;
         verify_staging_dir(&dir)?;
+        LIVE_STAGING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(dir.clone());
         Ok(Self { dir })
     }
 
@@ -1086,6 +1200,10 @@ impl ClientStagingGuard {
 
 impl Drop for ClientStagingGuard {
     fn drop(&mut self) {
+        LIVE_STAGING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.dir);
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
@@ -1150,6 +1268,30 @@ mod tests {
             assert!(ok.exists());
         }
         assert!(!root.exists());
+    }
+
+    #[test]
+    fn staging_sweep_removes_stale_leaves_but_never_live_ones() {
+        let base = std::env::temp_dir().join(format!(
+            "nightjar-staging-sweep-{}",
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let stale = base.join("stale-leaf");
+        let live = base.join("live-leaf");
+        fs::create_dir_all(&stale).unwrap();
+        fs::create_dir_all(&live).unwrap();
+        LIVE_STAGING.lock().unwrap().insert(live.clone());
+        let now = std::time::SystemTime::now();
+        sweep_stale_staging_at(&base, now);
+        assert!(stale.exists() && live.exists(), "fresh leaves stay");
+        sweep_stale_staging_at(&base, now + std::time::Duration::from_secs(25 * 60 * 60));
+        assert!(!stale.exists(), "an unheld stale leaf is swept");
+        assert!(live.exists(), "a live guard's leaf is never swept");
+        LIVE_STAGING.lock().unwrap().remove(&live);
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -1218,6 +1360,18 @@ mod tests {
         assert!(!parse_macos_has_files_output("0\n"));
         assert!(!parse_macos_has_files_output("false\n"));
         assert!(!parse_macos_has_files_output(""));
+
+        // macOS paths split on the record separator only: spaces and newlines inside a
+        // filename survive (the old linefeed-join + trim corrupted both).
+        let joined = format!("/tmp/a b.txt{MACOS_PATH_SEPARATOR}/tmp/line\nbreak.txt{MACOS_PATH_SEPARATOR} /tmp/padded.txt ");
+        assert_eq!(
+            parse_macos_path_output(&joined),
+            vec![
+                PathBuf::from("/tmp/a b.txt"),
+                PathBuf::from("/tmp/line\nbreak.txt"),
+                PathBuf::from(" /tmp/padded.txt "),
+            ]
+        );
 
         // `x-special/gnome-copied-files` carries a `copy`/`cut` header line before `file://` URIs.
         assert_eq!(

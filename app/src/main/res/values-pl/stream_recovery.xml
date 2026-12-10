@@ -8,7 +8,12 @@
     <string name="stream_recovery_exhausted">Automatyczne przywracanie nie zdołało połączyć się ponownie w ciągu jednej minuty. Gra nie została zamknięta. Sprawdź połączenie, a następnie wybierz Połącz ponownie, aby spróbować jeszcze raz.</string>
     <string name="stream_recovery_paused">Automatyczne przywracanie zostało zatrzymane po opuszczeniu strumienia. Wybierz Połącz ponownie, aby kontynuować.</string>
     <string name="stream_stop_timeout">Poprzednie połączenie jeszcze się nie zakończyło. Spróbuj ponownie za chwilę.</string>
-    <string name="startup_launch_timeout">Komputer nie odpowiedział na start w ciągu %1$d s. Spróbuj ponownie lub sprawdź, co robi komputer.</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="one">Komputer nie odpowiedział na start w ciągu %1$d s. Spróbuj ponownie lub sprawdź, co robi komputer.</item>
+        <item quantity="few">Komputer nie odpowiedział na start w ciągu %1$d s. Spróbuj ponownie lub sprawdź, co robi komputer.</item>
+        <item quantity="many">Komputer nie odpowiedział na start w ciągu %1$d s. Spróbuj ponownie lub sprawdź, co robi komputer.</item>
+        <item quantity="other">Komputer nie odpowiedział na start w ciągu %1$d s. Spróbuj ponownie lub sprawdź, co robi komputer.</item>
+    </plurals>
     <string name="stream_recovery_stopped">Automatyczne ponowne łączenie zatrzymane. Gra nie została zamknięta; sprawdź połączenie i spróbuj ponownie.</string>
     <string name="stream_recovery_unreachable">Nie udało się połączyć z komputerem.</string>
 </resources>

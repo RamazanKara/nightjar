@@ -58,12 +58,12 @@ final class CodecRecoverySteps {
                     return true;
                 }
             } catch (IllegalArgumentException e) {
-                e.printStackTrace();
+                LimeLog.severe("Decoder recovery step failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
                 // Our Surface is probably invalid, so just stop
                 return false;
             } catch (IllegalStateException e) {
-                e.printStackTrace();
+                LimeLog.severe("Decoder recovery step failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
                 // Something went wrong during the restart, let's use a bigger hammer
                 // and try a reset instead.
@@ -81,12 +81,12 @@ final class CodecRecoverySteps {
                 codec.configure();
                 return true;
             } catch (IllegalArgumentException e) {
-                e.printStackTrace();
+                LimeLog.severe("Decoder recovery step failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
                 // Our Surface is probably invalid, so just stop
                 return false;
             } catch (IllegalStateException e) {
-                e.printStackTrace();
+                LimeLog.severe("Decoder recovery step failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
                 // Something went wrong during the reset, we'll have to resort to
                 // releasing and recreating the decoder now.
@@ -100,7 +100,7 @@ final class CodecRecoverySteps {
         try {
             codec.rebuild(!released);
         } catch (IllegalArgumentException e) {
-            e.printStackTrace();
+            LimeLog.severe("Decoder recovery step failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
             // Our Surface is probably invalid, so just stop
             return false;
@@ -118,7 +118,7 @@ final class CodecRecoverySteps {
         try {
             codec.rebuild(true);
         } catch (IllegalArgumentException e) {
-            e.printStackTrace();
+            LimeLog.severe("Decoder recovery step failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             return false;
         }
         return true;

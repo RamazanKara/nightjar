@@ -461,6 +461,7 @@ fn pinned_add_refuses_unpinned_impostor_when_https_verification_fails() {
 
 #[test]
 fn poll_commits_before_blocking_stun_drops_locks_for_listener_and_backs_off_stun() {
+    let _internet = crate::internet::test_lock_enabled(true);
     let dir = temp_dir("poll-stun-backoff");
     let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
     mgr.set_allow_loopback_stun_for_test(true);
@@ -524,6 +525,54 @@ fn poll_commits_before_blocking_stun_drops_locks_for_listener_and_backs_off_stun
     // Second immediate poll hits STUN failure backoff and skips STUN.
     let _ = mgr.poll_host("pc-stun", true);
     assert_eq!(stun_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    srv.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn legacy_stun_is_not_sent_while_play_over_the_internet_is_off() {
+    let _internet = crate::internet::test_lock_enabled(false);
+    let dir = temp_dir("poll-stun-off");
+    let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
+    mgr.set_allow_loopback_stun_for_test(true);
+
+    let stun_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let stun_calls_cb = Arc::clone(&stun_calls);
+    mgr.set_stun_resolver(Arc::new(move |_| {
+        stun_calls_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        None
+    }));
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let (mut sock, _) = listener.accept().unwrap();
+            reply_http_xml(
+                &mut sock,
+                r#"<root status_code="200"><hostname>LanBox</hostname><uniqueid>pc-stun-off</uniqueid><state>MJ_SERVER_FREE</state><PairStatus>0</PairStatus><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort></root>"#,
+            );
+        }
+    });
+
+    let mut entry = HostEntry::default();
+    entry.shared.unique_id = "pc-stun-off".into();
+    entry.shared.name = "LanBox".into();
+    entry.shared.http_port = port;
+    entry.local_endpoint = EndpointSlot::new("127.0.0.1", port);
+    entry.sync_shared_from_slots();
+    mgr.upsert_tuple(entry);
+
+    assert!(mgr.poll_host("pc-stun-off", true));
+    let _ = mgr.poll_host("pc-stun-off", true);
+    assert_eq!(
+        stun_calls.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "legacy STUN must not be resolved while Play over the internet is off"
+    );
+    let snap = mgr.get_snapshot("pc-stun-off").unwrap();
+    assert_eq!(snap.entry.remote_endpoint, None);
 
     srv.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
@@ -719,6 +768,7 @@ fn parallel_poll_direct_cancellable_wakes_and_exits_immediately_on_cancel() {
 
 #[test]
 fn stale_pre_roam_stun_rejected_across_reset_network_state() {
+    let _internet = crate::internet::test_lock_enabled(true);
     let dir = temp_dir("stale-stun-roam");
     let mgr = HostManager::open(&dir, Some(Arc::new(fixture()))).unwrap();
     mgr.set_allow_loopback_stun_for_test(true);

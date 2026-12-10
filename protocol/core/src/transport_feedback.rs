@@ -133,10 +133,14 @@ impl TransportFeedback {
         self.encode_into(&mut out).then_some(out)
     }
 
-    /// Parses a report. Version 0, no entries, more than [`MAX_ENTRIES`], a stride outside
-    /// 1-[`MAX_STRIDE`] and a payload shorter than its entries reject it.
+    /// Parses a report. Only [`VERSION`] is read: a decoder accepts only the
+    /// version it parses, so another version drops silently instead of being
+    /// misread at these offsets (bytes past the entries are still ignored
+    /// within that version). No entries, more than [`MAX_ENTRIES`], a stride
+    /// outside 1-[`MAX_STRIDE`] and a payload shorter than its entries also
+    /// reject it.
     pub fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() < HEADER_BYTES || data[0] == 0 {
+        if data.len() < HEADER_BYTES || data[0] != VERSION {
             return None;
         }
         let u16_at = |at: usize| u16::from_le_bytes([data[at], data[at + 1]]);
@@ -403,6 +407,12 @@ mod tests {
         let mut version0 = bytes.clone();
         version0[0] = 0;
         assert!(TransportFeedback::decode(&version0).is_none());
+        let mut version2 = bytes.clone();
+        version2[0] = 2;
+        assert!(
+            TransportFeedback::decode(&version2).is_none(),
+            "only the version this decoder parses is read"
+        );
         let mut stride0 = bytes.clone();
         stride0[6] = 0;
         assert!(TransportFeedback::decode(&stride0).is_none());

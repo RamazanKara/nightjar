@@ -722,8 +722,29 @@ public class ConsoleHomeActivity extends NightjarActivity implements HostFeed.Li
                         emptyTitle.setText(R.string.console_empty_title);
                         emptyBody.setText(R.string.console_empty_body);
                     } else {
-                        emptyTitle.setText(R.string.library_no_apps);
-                        emptyBody.setText(R.string.pc_list_searching);
+                        // Settled with paired PCs but nothing answered: they are off or unreachable,
+                        // not still being looked for.
+                        emptyTitle.setText(R.string.console_pc_off_title);
+                        emptyBody.setText(R.string.console_pc_off_body);
+                    }
+                }
+                View wakePc = empty.findViewById(R.id.console_empty_wake);
+                if (wakePc != null) {
+                    ComputerDetails wakeable = null;
+                    if (!noHosts && feed != null) {
+                        for (ComputerDetails host : feed.hosts()) {
+                            if (HostWaker.canWake(ConsoleHomeActivity.this, host)) {
+                                wakeable = host;
+                                break;
+                            }
+                        }
+                    }
+                    wakePc.setVisibility(wakeable != null ? View.VISIBLE : View.GONE);
+                    if (wakeable != null) {
+                        final String wakeUuid = wakeable.uuid;
+                        wakePc.setOnClickListener(v -> {
+                            if (!wake.wake(wakeUuid)) openHosts();
+                        });
                     }
                 }
             }

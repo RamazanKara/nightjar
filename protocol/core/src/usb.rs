@@ -210,8 +210,12 @@ impl UsbMessage {
 
     /// Parses a message. Version 0, a zero request id, an unknown kind, state or reason, a
     /// busid that is empty, longer than 31 bytes or not printable ASCII, a name longer than
-    /// 64 bytes or not UTF-8, and a short message reject it. Bytes past the known fields are
-    /// ignored.
+    /// 64 bytes or not UTF-8, and a short message reject it. Any non-zero
+    /// version is read at these offsets: this message evolves by trailing
+    /// bytes only, bytes past the known fields are ignored, so a newer
+    /// version's prefix fields stay where this reader reads them (the
+    /// `CursorState` precedent in `cursor_shape`; `every_kind_round_trips`
+    /// decodes a version 2 frame with a longer tail).
     pub fn decode(data: &[u8]) -> Option<Self> {
         if data.len() < USB_HEADER_BYTES || data[0] == 0 {
             return None;

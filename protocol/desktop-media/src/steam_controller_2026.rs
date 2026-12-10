@@ -329,6 +329,24 @@ pub trait HidBackend: Send + Sync + 'static {
         }
     }
 
+    /// The TCC state as `macos_activity::InputMonitoringAccess` reads it (0 granted, 1 denied,
+    /// 2 unknown/not-yet-asked), so the tracker can tell "never asked" from "refused".
+    fn input_monitoring_access_raw(&self) -> i32 {
+        #[cfg(target_os = "macos")]
+        {
+            use crate::stream::macos_activity::InputMonitoringAccess;
+            match crate::stream::macos_activity::input_monitoring_access() {
+                InputMonitoringAccess::Granted => 0,
+                InputMonitoringAccess::Denied => 1,
+                InputMonitoringAccess::Unknown => 2,
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            0
+        }
+    }
+
     /// Prompts the OS to add Nightjar to Input Monitoring (at most once per process).
     fn request_input_monitoring(&self) {
         #[cfg(target_os = "macos")]
@@ -352,6 +370,9 @@ struct OpenFailureTracker {
     failed_paths: HashMap<String, String>,
     permission_requested: bool,
     permission_notified: bool,
+    /// Last TCC state seen (0 granted, 1 denied, 2 unknown): a change back to Unknown
+    /// (not-yet-asked, e.g. after a reset) re-arms the explain-then-request sequence.
+    last_access_raw: Option<i32>,
 }
 
 impl OpenFailureTracker {
@@ -385,16 +406,27 @@ impl OpenFailureTracker {
             self.failed_paths.insert(path.to_owned(), error.to_owned());
         }
         let mut emit_permission_notice = false;
+        if backend.checks_input_monitoring() {
+            // Re-arm when the state falls back to Unknown (not asked / reset): the next
+            // failure explains again and may prompt again instead of staying spent forever.
+            let raw = backend.input_monitoring_access_raw();
+            if raw == 2 && self.last_access_raw == Some(1) {
+                self.permission_requested = false;
+                self.permission_notified = false;
+            }
+            self.last_access_raw = Some(raw);
+        }
         if backend.checks_input_monitoring()
             && (is_macos_hid_permission_error(error) || backend.input_monitoring_missing())
         {
-            if !self.permission_requested {
-                self.permission_requested = true;
-                backend.request_input_monitoring();
-            }
+            // Explain first, prompt on the next failed attempt: the notice tells the user
+            // where the grant lives before the OS prompt appears over the stream.
             if !self.permission_notified {
                 self.permission_notified = true;
                 emit_permission_notice = true;
+            } else if !self.permission_requested {
+                self.permission_requested = true;
+                backend.request_input_monitoring();
             }
         }
         OpenFailureOutcome {
@@ -5425,7 +5457,8 @@ mod tests {
             request_calls: AtomicUsize::new(0),
         });
 
-        // 1. Direct tracker check: repeated same-error failures log, prompt, and notify once.
+        // 1. Direct tracker check: the first failure explains (notice) without prompting;
+        // the next failed attempt prompts once. Repeated same-error failures do neither again.
         let mut tracker = OpenFailureTracker::default();
         let first = tracker.note_failed(
             "/macos/ble/sc26",
@@ -5439,7 +5472,7 @@ mod tests {
                 emit_permission_notice: true,
             }
         );
-        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 0, "explained first, prompt deferred");
 
         let repeat = tracker.note_failed(
             "/macos/ble/sc26",
@@ -5453,7 +5486,7 @@ mod tests {
                 emit_permission_notice: false,
             }
         );
-        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1, "prompted on the next attempt");
 
         // Device vanish re-arms only the log line: the permission notice and prompt are
         // process-sticky (the OS prompt never re-appears), so they must not repeat.
@@ -5488,7 +5521,9 @@ mod tests {
             backend.as_ref(),
         );
         assert!(after_granted_open.logged && after_granted_open.emit_permission_notice);
-        assert_eq!(backend.request_calls.load(Ordering::Acquire), 2);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1, "re-armed sequence explains first again");
+        let _ = tracker.note_failed("/macos/ble/sc26", "IOHIDDeviceOpen failed: (0xe00002e2)", backend.as_ref());
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 2, "and prompts on the next attempt");
 
         // 2. End-to-end sync Sc26Manager check.
         backend.request_calls.store(0, Ordering::Release);
@@ -5499,9 +5534,9 @@ mod tests {
             .take_permission_notice()
             .expect("first denied open emits permission notice");
         assert!(notice.contains("Input Monitoring"), "{notice}");
-        assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);
+        assert_eq!(backend.request_calls.load(Ordering::Acquire), 0, "notice first, prompt deferred");
 
-        // Repeated forced rescans do not spam request_input_monitoring or re-emit notice.
+        // Repeated forced rescans prompt once (on the second scan) and do not re-emit the notice.
         mgr.scan(&reg, &[], false, 4, true);
         mgr.scan(&reg, &[], false, 4, true);
         assert_eq!(mgr.take_permission_notice(), None);

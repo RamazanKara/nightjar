@@ -178,6 +178,8 @@ pub struct Audio {
     wasapi: Option<super::super::wasapi::Output>,
     /// The callback's reference to `playout`, released after the stream is destroyed.
     callback: *const Mutex<Playout>,
+    /// The no-output-device toast was shown: once per stream, not per reopen attempt.
+    no_output_noted: bool,
 }
 
 // SAFETY: SDL audio streams are thread-safe; the pointers are used by the audio thread and
@@ -200,6 +202,20 @@ impl Audio {
             #[cfg(windows)]
             wasapi: None,
             callback: std::ptr::null(),
+            no_output_noted: false,
+        }
+    }
+
+    /// A failed output open: logged as before, and said once per stream as a toast (the
+    /// `EchoCancelOff` notice channel is the generic toast-only notice). Silent continuation
+    /// left users with a silent stream and no reason.
+    fn note_no_output(&mut self) {
+        eprintln!("nightjar: no audio output ({})", crate::sdl::error());
+        if !self.no_output_noted {
+            self.no_output_noted = true;
+            self.shared.notify(Notice::EchoCancelOff(
+                crate::strings::tr("No audio output device: this stream plays without sound. Connect an output device or choose one in Settings › Audio.").to_owned(),
+            ));
         }
     }
 
@@ -233,7 +249,7 @@ impl Audio {
                 std::ptr::null_mut(),
             );
             if self.stream.is_null() {
-                eprintln!("nightjar: no audio output ({})", crate::sdl::error());
+                self.note_no_output();
                 self.shared.counters.audio_channels.store(0, Ordering::Relaxed);
                 return;
             }
@@ -261,6 +277,8 @@ impl Audio {
     fn maybe_reopen_on_hotplug(&mut self) {
         #[cfg(windows)]
         if self.wasapi.is_some() {
+            // The WASAPI thread reopens on its own: a default-endpoint change, and (for a named
+            // output) a device removal or state change, each re-resolved by name there.
             return;
         }
         let current_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
@@ -326,7 +344,9 @@ impl Audio {
     /// it does on SDL.
     #[cfg(windows)]
     fn init_wasapi(&mut self, decoder: AudioDecoder, frame_samples: usize) {
-        match super::super::wasapi::Output::open() {
+        // The picked output device too: WASAPI resolves its name, falling back to the default
+        // output (said in the log) when no active endpoint has that name.
+        match super::super::wasapi::Output::open_named(&self.output_device) {
             Ok(output) => {
                 let period = output.period_frames();
                 let playout = Arc::new(Mutex::new(Playout::with_sample_rate(
@@ -524,8 +544,8 @@ impl AudioRenderer for Audio {
                 std::ptr::null_mut(),
             );
             if self.stream.is_null() {
-                // No audio device: keep streaming without sound.
-                eprintln!("nightjar: no audio output ({})", crate::sdl::error());
+                // No audio device: keep streaming without sound, said once as a toast.
+                self.note_no_output();
                 self.playout = Some(Arc::new(Mutex::new(Playout::with_sample_rate(
                     decoder,
                     sample_rate,

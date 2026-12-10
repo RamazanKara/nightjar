@@ -168,10 +168,10 @@ fn a_managed_copy_has_no_check_now() {
 }
 
 #[test]
-fn user_agent_names_macos_windows_and_linux_correctly() {
-    assert_eq!(user_agent("7.0.0", "macos"), "Nightjar/7.0.0 (macOS)");
-    assert_eq!(user_agent("7.0.0", "windows"), "Nightjar/7.0.0 (Windows)");
-    assert_eq!(user_agent("7.0.0", "linux"), "Nightjar/7.0.0 (Linux)");
+fn user_agent_is_plain_nightjar_for_every_os() {
+    assert_eq!(user_agent("7.0.0", "macos"), "Nightjar");
+    assert_eq!(user_agent("7.0.0", "windows"), "Nightjar");
+    assert_eq!(user_agent("7.0.0", "linux"), "Nightjar");
 }
 
 // A local server stands in for GitHub; the real WinHTTP or ureq talks to it.
@@ -873,15 +873,38 @@ fn a_skipped_version_is_not_offered_again_and_a_newer_one_is() {
 static ONLINE: AtomicBool = AtomicBool::new(false);
 
 #[test]
-fn a_launch_before_the_network_is_up_checks_once_it_is() {
+fn a_launch_before_the_network_is_up_makes_one_attempt_and_leaves_it_to_the_next_launch() {
     let count = Arc::new(Counting::default());
     *count.answer.lock().unwrap() = answer("v4.1.0", false, false, &setup_asset(&github_url(), &format!(r#","digest":"{DIGEST}""#)));
     let net: Arc<dyn Transport> = count.clone();
+    ONLINE.store(false, Ordering::SeqCst);
     let mut updates = Updates::begin(true, CopyKind::Portable, net, None, "4.0.0", || ONLINE.load(Ordering::SeqCst), Arc::new(|| {}));
-    std::thread::sleep(OFFLINE_RETRY * 5);
+    // No busy-wait for the network: the one attempt is skipped offline, nothing is asked.
+    std::thread::sleep(Duration::from_millis(200));
     assert!(updates.step().is_none() && updates.found.is_none());
     assert_eq!(count.gets.load(Ordering::Relaxed), 0, "nothing asked while offline");
     ONLINE.store(true, Ordering::SeqCst);
-    wait_until("no check once online", || { updates.step(); updates.found.is_some() });
+}
+
+#[test]
+fn an_automatic_check_inside_twelve_hours_asks_nothing_and_a_due_one_records_its_time() {
+    let file = folder("last-check").join("update-last-check.txt");
+    let now = now_ms();
+    std::fs::write(&file, now.to_string()).unwrap();
+    let count = Arc::new(Counting::default());
+    *count.answer.lock().unwrap() = answer("v4.1.0", false, false, &setup_asset(&github_url(), &format!(r#","digest":"{DIGEST}""#)));
+    let net: Arc<dyn Transport> = count.clone();
+    let mut updates = Updates::begin_inner(true, CopyKind::Portable, net.clone(), None, "4.0.0", || true, Arc::new(|| {}), Some(file.clone()));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(updates.step().is_none() && updates.found.is_none());
+    assert_eq!(count.gets.load(Ordering::Relaxed), 0, "checked just now: nothing asked");
+    assert_eq!(read_last_check(&file), now, "the recorded time stands");
+
+    // Older than the interval: the check runs and records its own time.
+    let old = now - nightjar_policy::update::CHECK_INTERVAL_MS - 1;
+    std::fs::write(&file, old.to_string()).unwrap();
+    let mut due = Updates::begin_inner(true, CopyKind::Portable, net, None, "4.0.0", || true, Arc::new(|| {}), Some(file.clone()));
+    wait_until("no due check", || { due.step(); due.found.is_some() });
     assert_eq!(count.gets.load(Ordering::Relaxed), 1);
+    assert!(read_last_check(&file) > old, "the due check recorded its time");
 }

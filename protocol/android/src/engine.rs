@@ -107,6 +107,13 @@ struct Engine {
     input: RwLock<Option<(u64, InputHandle)>>,
     sessions: AtomicU64,
     active_session_id: AtomicU64,
+    /// Bumped by every [`stop`]; a start captures it on entry and refuses to publish when
+    /// it moved, so a stop that landed during the handshake cannot be overwritten by the
+    /// publish that follows it.
+    stop_generation: AtomicU64,
+    /// Held across a publish (and across `stop`'s clear), so generation check, input,
+    /// session and active id move together with stop's clear — never interleaved.
+    publish: Mutex<()>,
     interrupt: Mutex<Interrupt>,
     phase_lock: Mutex<PhaseLockReports>,
     phase_lock_lead_us: AtomicI32,
@@ -145,6 +152,8 @@ static ENGINE: LazyLock<Engine> = LazyLock::new(|| Engine {
     input: RwLock::new(None),
     sessions: AtomicU64::new(0),
     active_session_id: AtomicU64::new(0),
+    stop_generation: AtomicU64::new(0),
+    publish: Mutex::new(()),
     interrupt: Mutex::new(Interrupt::default()),
     phase_lock: Mutex::new(PhaseLockReports::default()),
     phase_lock_lead_us: AtomicI32::new(i32::MIN),
@@ -228,6 +237,10 @@ pub struct StartParams {
     pub codec_direct: bool,
     /// The host takes controller identities and the C button (`ControllerIdentityVersion`).
     pub controller_identity: bool,
+    /// The host takes pen barrel roll (`PenBarrelRollVersion`, serverinfo).
+    /// The queue sends a roll only when the DESCRIBE offer agrees too
+    /// (`outcome.host_pen_barrel_roll`), as on desktop.
+    pub pen_barrel_roll: bool,
 }
 
 /// Builds the stream as `callbacks.c` fills STREAM_CONFIGURATION.
@@ -277,6 +290,9 @@ pub fn start(bridge: Arc<Bridge>, params: StartParams) -> i32 {
     // A stream still stored here was never stopped; stop it first like a new C start would
     // find a stopped core.
     stop();
+    // Captured after that stop: any stop from here on bumps the generation, and the
+    // publish below refuses (and stops the just-started session) when it moved.
+    let start_generation = ENGINE.stop_generation.load(Ordering::SeqCst);
     *lock(&ENGINE.phase_lock) = PhaseLockReports::default();
     ENGINE.phase_lock_lead_us.store(i32::MIN, Ordering::SeqCst);
     *lock(&ENGINE.microphone) = None;
@@ -305,6 +321,7 @@ pub fn start(bridge: Arc<Bridge>, params: StartParams) -> i32 {
 
     let microphone_requested = params.config.stream.microphone;
     let controller_identity = params.controller_identity;
+    let pen_barrel_roll = params.pen_barrel_roll;
     let audio_passthrough = params.config.stream.audio_passthrough;
     let id = ENGINE.sessions.fetch_add(1, Ordering::SeqCst) + 1;
     let events = Arc::new(Events::new(Arc::clone(&bridge), id));
@@ -387,12 +404,38 @@ pub fn start(bridge: Arc<Bridge>, params: StartParams) -> i32 {
         .store(microphone_state, Ordering::SeqCst);
     // Before the session is published: no controller arrives before the queue knows.
     session.input(|q| q.set_controller_identity(controller_identity));
+    // Both gates, as on desktop: serverinfo's `PenBarrelRollVersion` (passed
+    // in `StartParams`) and the DESCRIBE host capability from the handshake.
+    // Android pens carry no roll axis today (`jni_input` sends
+    // `ROLL_UNKNOWN`), so this wires the capability without sending rolls.
+    session.input(|q| q.set_pen_barrel_roll(pen_barrel_roll && outcome.host_pen_barrel_roll));
     let input_handle = session.input_handle();
     *lock(&ENGINE.video_gauges) = session.video_gauges();
     *lock(&ENGINE.audio_gauges) = Some(session.audio_gauges());
-    *ENGINE.input.write().unwrap_or_else(|p| p.into_inner()) = Some((id, input_handle));
-    *lock(&ENGINE.session) = Some((id, session));
-    ENGINE.active_session_id.store(id, Ordering::SeqCst);
+    // One publish, under the lock `stop` clears under: `stop` either lands wholly before
+    // this (the generation moved, and the just-started session is stopped here instead
+    // of being orphaned live) or wholly after it (and takes this session out itself).
+    let replaced = {
+        let publish = lock(&ENGINE.publish);
+        if ENGINE.stop_generation.load(Ordering::SeqCst) != start_generation {
+            drop(publish);
+            platform::warn(
+                "Stream start finished after stop landed; stopping the just-started \
+                 session instead of publishing it",
+            );
+            session.stop();
+            crate::frame_warp::end();
+            return -1;
+        }
+        *ENGINE.input.write().unwrap_or_else(|p| p.into_inner()) = Some((id, input_handle));
+        let replaced = lock(&ENGINE.session).replace((id, session));
+        ENGINE.active_session_id.store(id, Ordering::SeqCst);
+        replaced
+    };
+    if let Some((old_id, old_session)) = replaced {
+        crate::usb::end(old_id);
+        old_session.stop();
+    }
     crate::frame_warp::after_start();
     if events.started.load(Ordering::SeqCst) {
         bridge.post(bridge.m.connection_started, &[]);
@@ -417,9 +460,16 @@ pub(crate) fn is_current_session(session_id: u64) -> bool {
 
 /// `LiStopConnection`.
 pub fn stop() {
-    ENGINE.active_session_id.store(0, Ordering::SeqCst);
-    *ENGINE.input.write().unwrap_or_else(|p| p.into_inner()) = None;
-    let session = lock(&ENGINE.session).take();
+    // Bumped before the publish lock: a start holding it publishes first and this stop
+    // then takes that session out; a start that reaches it afterwards sees the moved
+    // generation and stops its own session instead of publishing.
+    ENGINE.stop_generation.fetch_add(1, Ordering::SeqCst);
+    let session = {
+        let _publish = lock(&ENGINE.publish);
+        ENGINE.active_session_id.store(0, Ordering::SeqCst);
+        *ENGINE.input.write().unwrap_or_else(|p| p.into_inner()) = None;
+        lock(&ENGINE.session).take()
+    };
     *lock(&ENGINE.video_gauges) = None;
     *lock(&ENGINE.audio_gauges) = None;
     *lock(&ENGINE.clipboard) = None;

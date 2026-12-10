@@ -61,6 +61,12 @@ impl App {
     }
 
     pub(crate) fn sync_wake_relay(&mut self) {
+        // A language whose letters no system font draws queued its notice at startup
+        // (`font_loader::note_missing_font`); show it once, beside its log line, like the
+        // wake-relay result this sync already toasts.
+        if let Some(notice) = crate::font_loader::take_missing_font_notice() {
+            self.launcher.toast(notice);
+        }
         if let Some(leave) = self.wake_relay_worker.take_leave_finished() {
             self.launcher.settings.wake_relay = false;
             self.launcher.edit_settings.wake_relay = false;
@@ -121,7 +127,7 @@ impl App {
             || self.autostream.is_some();
         tray::should_hide_on_close(
             self.launcher.settings.minimize_to_tray,
-            self.tray.is_active(),
+            self.tray.is_active() && tray::tray_available(),
             self.quit_requested,
             handheld::fills_screen(),
             second_screen::this_process(),
@@ -211,9 +217,11 @@ impl App {
         }
         // A session stopping on its own thread joins the decoder and audio threads that used the
         // renderer: they end before it goes, within the same leaving deadline.
-        let teardowns_joined = std::mem::take(&mut self.teardowns)
-            .into_iter()
-            .all(|mut teardown| teardown.join_until(deadline));
+        // `join_teardowns`, not `Iterator::all`: every handle is attempted (no
+        // short-circuit drop of the rest) and the unfinished ones stay in
+        // `self.teardowns`, never dropped while their sessions still stop.
+        let teardowns_joined =
+            self.join_teardowns(deadline.saturating_duration_since(Instant::now()));
         if !teardowns_joined {
             eprintln!("nightjar: a stream's teardown did not end within {} ms of leaving; the window and its GPU device stay until the process exits, as it may still be using them", wait.as_millis());
         }

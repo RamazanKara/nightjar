@@ -15,7 +15,9 @@
     <string name="health_trial_replaced">試行の後で PC のビットレートが変更されました。その変更を維持するため、元に戻す操作はキャンセルされました。</string>
     <string name="health_bitrate_minimum">エンコーダーはすでに試行時の最小ビットレートです。変更は行われませんでした。</string>
     <string name="health_periodic">周期的なカクつき: 過去 20 分間に %2$d 回のネットワークの停止が約 %1$s ごとに発生しました。このような一定の周期は、通常このデバイスまたは PC でのバックグラウンドの Wi-Fi スキャンが原因です。減らすには:\n• Android: [設定] → [位置情報] → [位置情報サービス] で、Wi-Fi のスキャンと Bluetooth のスキャンをオフにします。\n• Android: [開発者向けオプション] → [Wi-Fi スキャン スロットリング] はオンのままにします。\n• ストリーム中は、ネットワークや付近のデバイスを探すアプリを閉じます。\n• PC: 有線で接続するか、Wi-Fi ネットワークをスキャンするツールを停止します。\nNightjar はストリーム中すでに Android の低遅延 Wi-Fi ロックを保持し、スキャンを遅らせるようシステムに求めていますが、それでもスキャンするデバイスがあります。</string>
-    <string name="health_bursts">まとめて到着: 直近 %2$d 秒のうち %1$d 秒で、フレームが複数まとめて届きました。PC がタイミング報告を送る場合、これを説明する PC 側の遅れは報告に表れていません。有線接続か、混雑の少ない 5 GHz または 6 GHz の Wi-Fi チャンネルが役立つ場合があります。</string>
+    <plurals name="health_bursts">
+        <item quantity="other">まとめて到着: 直近 %2$d 秒のうち %1$d 秒で、フレームが複数まとめて届きました。PC がタイミング報告を送る場合、これを説明する PC 側の遅れは報告に表れていません。有線接続か、混雑の少ない 5 GHz または 6 GHz の Wi-Fi チャンネルが役立つ場合があります。</item>
+    </plurals>
     <string name="doctor_title_gathering">ストリームを確認中</string>
     <string name="doctor_title_healthy">ストリームはスムーズに動作しています</string>
     <string name="doctor_title_network">Wi-Fi またはネットワーク: フレームが不均一に届いています</string>
@@ -33,7 +35,9 @@
     <string name="doctor_body_display">フレームは時間内に届いてデコードされましたが、画面への表示が遅れました。別のフレームペーシングモードや画面のリフレッシュレートを試すと、たいてい解決します。</string>
     <string name="doctor_body_receive_buffer">このデバイスはネットワーク受信バッファーを高ビットレート映像に必要な量より小さく制限しているため、パケットのまとまりが失われました。ビットレートを少し下げると損失が止まります。</string>
     <string name="doctor_key_loss">最大 %1$.1f%% のフレームが失われました</string>
-    <string name="doctor_key_late">直近 %2$d 秒のうち %1$d 秒でフレームがまとまって届きました</string>
+    <plurals name="doctor_key_late">
+        <item quantity="other">直近 %2$d 秒のうち %1$d 秒でフレームがまとまって届きました</item>
+    </plurals>
     <string name="doctor_key_host_lost">%2$d 枚中 %1$d 枚の画像が PC から遅れて送出 · %3$s: %4$.0f ms のロス</string>
     <string name="doctor_key_host_p95">PC は 1 フレームあたり最大 %1$.1f ms かかりました。1 フレームは %2$.1f ms です</string>
     <string name="doctor_key_decode">デコードに最大 %1$.1f ms かかりました。1 フレームは %2$.1f ms です</string>

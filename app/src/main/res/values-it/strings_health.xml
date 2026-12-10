@@ -15,7 +15,10 @@
     <string name="health_trial_replaced">Il bitrate del PC è cambiato dopo la prova. L’annullamento è stato cancellato per mantenere quella modifica.</string>
     <string name="health_bitrate_minimum">L’encoder è già al bitrate minimo di prova. Nessuna modifica effettuata.</string>
     <string name="health_periodic">Scatti ricorrenti: %2$d blocchi di rete negli ultimi 20 minuti, iniziati circa ogni %1$s. Un ritmo così regolare di solito deriva dalle ricerche Wi-Fi in background su questo dispositivo o sul PC. Per ridurle:\n• Android: Impostazioni → Posizione → Servizi di localizzazione, disattiva Ricerca di reti Wi-Fi e Ricerca di dispositivi Bluetooth.\n• Android: lascia attivo Opzioni sviluppatore → Limitazione ricerca Wi-Fi.\n• Durante lo stream chiudi le app che cercano reti o dispositivi nelle vicinanze.\n• PC: collegalo via cavo o interrompi gli strumenti che cercano reti Wi-Fi.\nNightjar mantiene già il blocco Wi-Fi a bassa latenza di Android durante lo stream, che chiede al sistema di ritardare le ricerche; alcuni dispositivi le eseguono comunque.</string>
-    <string name="health_bursts">Raffiche: in %1$d degli ultimi %2$d secondi i fotogrammi sono arrivati raggruppati, diversi insieme. Quando il PC invia rapporti sui tempi, non mostrano alcun ritardo da parte sua che lo spieghi. Può aiutare un cavo o un canale Wi-Fi a 5 o 6 GHz meno affollato.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Raffiche: in %1$d dell’ultimo %2$d secondo i fotogrammi sono arrivati raggruppati, diversi insieme. Quando il PC invia rapporti sui tempi, non mostrano alcun ritardo da parte sua che lo spieghi. Può aiutare un cavo o un canale Wi-Fi a 5 o 6 GHz meno affollato.</item>
+        <item quantity="other">Raffiche: in %1$d degli ultimi %2$d secondi i fotogrammi sono arrivati raggruppati, diversi insieme. Quando il PC invia rapporti sui tempi, non mostrano alcun ritardo da parte sua che lo spieghi. Può aiutare un cavo o un canale Wi-Fi a 5 o 6 GHz meno affollato.</item>
+    </plurals>
     <string name="doctor_title_gathering">Controllo dello stream</string>
     <string name="doctor_title_healthy">Il tuo stream è fluido</string>
     <string name="doctor_title_network">Wi-Fi o rete: i fotogrammi arrivano in modo irregolare</string>
@@ -33,7 +36,10 @@
     <string name="doctor_body_display">I fotogrammi sono arrivati e sono stati decodificati in tempo, ma lo schermo li ha mostrati in ritardo. Un’altra modalità di frame pacing o la frequenza di aggiornamento dello schermo di solito risolve.</string>
     <string name="doctor_body_receive_buffer">Questo dispositivo ha limitato il buffer di ricezione di rete sotto quanto serve al video ad alto bitrate, quindi raffiche di pacchetti sono andate perse. Un bitrate leggermente più basso ferma la perdita.</string>
     <string name="doctor_key_loss">Fino al %1$.1f%% dei fotogrammi perso</string>
-    <string name="doctor_key_late">Fotogrammi arrivati a gruppi in %1$d degli ultimi %2$d secondi</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Fotogrammi arrivati a gruppi in %1$d dell’ultimo %2$d secondo</item>
+        <item quantity="other">Fotogrammi arrivati a gruppi in %1$d degli ultimi %2$d secondi</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d immagini su %2$d hanno lasciato il PC in ritardo · %3$s: %4$.0f ms persi</string>
     <string name="doctor_key_host_p95">Il PC ha impiegato fino a %1$.1f ms per fotogramma; un fotogramma dura %2$.1f ms</string>
     <string name="doctor_key_decode">La decodifica ha richiesto fino a %1$.1f ms; un fotogramma dura %2$.1f ms</string>

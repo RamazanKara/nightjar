@@ -453,7 +453,7 @@ final class MediaCodecCapabilities {
                 }
             } catch (Exception e) {
                 // Tolerate buggy codecs
-                e.printStackTrace();
+                LimeLog.severe("Decoder capability probe failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             }
         }
 
@@ -505,7 +505,7 @@ final class MediaCodecCapabilities {
             }
         } catch (Exception e) {
             // Tolerate buggy codecs
-            e.printStackTrace();
+            LimeLog.severe("Decoder capability probe failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
 
         return false;
@@ -527,7 +527,7 @@ final class MediaCodecCapabilities {
             }
         } catch (Exception e) {
             // Tolerate buggy codecs
-            e.printStackTrace();
+            LimeLog.severe("Decoder capability probe failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
 
         return false;

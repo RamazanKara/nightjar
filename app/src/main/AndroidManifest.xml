@@ -364,6 +364,12 @@
                 <data android:scheme="rubylight" android:host="invite" />
             </intent-filter>
         </activity>
+        <!-- excludeFromRecents on the stream activities is a deliberate, still-open decision:
+             it keeps an ended stream's task out of Recents (no stale/streaming entry to reopen,
+             no accidental task swipe during a stream), at the cost of also hiding a live stream
+             from Recents and of some OEM task managers treating the task as not recoverable.
+             Flipping it changes multitasking UX globally; it needs a product decision with
+             that tradeoff stated, not a silent change. See the media/OEM audit report. -->
         <activity
             android:name=".Game"
             android:windowSoftInputMode="stateHidden|adjustNothing"

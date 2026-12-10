@@ -8,13 +8,19 @@ import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.hardware.input.InputManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
 
+import com.limelight.mic.MicOnlySession;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.StreamOrientation;
 import com.limelight.utils.Dialog;
@@ -33,6 +39,28 @@ final class GameLifecycle {
     private boolean wasInPictureInPicture;
     // What followFocusForAudio last told the engine, for tests and the log.
     private boolean backgroundMuted;
+    // The other two reasons the stream's sound is silenced, combined with focus loss in
+    // followFocusForAudio: a call on this device, and an audio-focus loss. lastInFront is what
+    // that method last heard, so the call/focus paths can re-apply the combined state.
+    private boolean lastInFront = true;
+    private boolean callMuted;
+    private boolean audioFocusMuted;
+    // The microphone was unmuted until the call muted it: only then does the call unmute it
+    // again, so a user's own mute is never undone by a call ending.
+    private boolean mutedMicForCall;
+    private AudioManager audioManager;
+    private AudioFocusRequest audioFocusRequest;
+    private AudioManager.OnModeChangedListener modeListener;
+    private final AudioManager.OnAudioFocusChangeListener focusListener = this::onAudioFocusChange;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable callPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (audioManager == null) return;
+            onCallMode(audioManager.getMode());
+            mainHandler.postDelayed(this, 1000);
+        }
+    };
 
     GameLifecycle(Game game) {
         this.game = game;
@@ -168,6 +196,8 @@ final class GameLifecycle {
             boolean inPictureInPicture = game.isInPictureInPictureMode();
             boolean leftPictureInPicture = wasInPictureInPicture && !inPictureInPicture;
             wasInPictureInPicture = inPictureInPicture;
+            // Entering or leaving PiP changes whether the stream is in front for audio.
+            followFocusForAudioForWindowState();
             if (inPictureInPicture) {
                 game.isHidingOverlays = true;
                 if (game.gameTouchControls != null) game.gameTouchControls.hideForPip(true);
@@ -266,7 +296,8 @@ final class GameLifecycle {
                     // than crashing.
                     game.enterPictureInPictureMode(game.videoOutput.getPictureInPictureParams(false));
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    LimeLog.severe("Picture-in-picture unavailable: " + e.getClass().getSimpleName() +
+                            ": " + e.getMessage());
                 }
             }
         }
@@ -337,13 +368,115 @@ final class GameLifecycle {
     }
 
     /**
+     * Watches for a call on this device during a stream: requests transient media audio focus
+     * and, while the device is in a call (the same modes MicOnlySession.isCall names), silences
+     * the stream's sound through followFocusForAudio and mutes the microphone, restoring both
+     * when the call ends. Started from GameStreamUiSetup once the connection exists, released
+     * in onDestroy. The second screen plays no sound and takes no microphone, so it watches
+     * nothing. Low-latency output flags on the stream's tracks are untouched.
+     */
+    void startCallAudioWatch() {
+        if (audioManager != null || DualScreen.isSecond(game.getIntent())) return;
+        audioManager = (AudioManager) game.getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build())
+                        .setOnAudioFocusChangeListener(focusListener)
+                        .build();
+                audioManager.requestAudioFocus(audioFocusRequest);
+            } else {
+                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+            }
+        } catch (RuntimeException e) {
+            LimeLog.warning("Stream audio focus request failed: " + e);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            modeListener = this::onCallMode;
+            audioManager.addOnModeChangedListener(
+                    androidx.core.content.ContextCompat.getMainExecutor(game), modeListener);
+        } else {
+            mainHandler.post(callPoll);
+        }
+        onCallMode(audioManager.getMode());
+    }
+
+    /** Releases the call watch: focus abandoned, mode listener/poll stopped, call mutes undone. */
+    void stopCallAudioWatch() {
+        mainHandler.removeCallbacks(callPoll);
+        if (audioManager != null && modeListener != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.removeOnModeChangedListener(modeListener);
+        }
+        modeListener = null;
+        if (audioManager != null) {
+            try {
+                if (audioFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    audioManager.abandonAudioFocusRequest(audioFocusRequest);
+                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    audioManager.abandonAudioFocus(focusListener);
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        audioFocusRequest = null;
+        audioManager = null;
+        if (mutedMicForCall) {
+            mutedMicForCall = false;
+            if (game.conn != null) game.conn.setMicrophoneMuted(false);
+        }
+        if (callMuted || audioFocusMuted) {
+            callMuted = false;
+            audioFocusMuted = false;
+            followFocusForAudio(lastInFront);
+        }
+    }
+
+    private void onAudioFocusChange(int change) {
+        // Ducking and transient loss both silence through the one mute path the engine has.
+        boolean muted = change == AudioManager.AUDIOFOCUS_LOSS
+                || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK;
+        if (muted == audioFocusMuted) return;
+        audioFocusMuted = muted;
+        LimeLog.info(muted ? "Stream audio focus lost: silencing while focus is gone"
+                : "Stream audio focus back: sound restored");
+        followFocusForAudio(lastInFront);
+    }
+
+    // On the main thread (mode listener executor, or the poll above).
+    private void onCallMode(int mode) {
+        boolean inCall = MicOnlySession.isCall(mode);
+        if (inCall == callMuted) return;
+        callMuted = inCall;
+        LimeLog.info(inCall ? "A call started on this device: silencing stream audio and the microphone"
+                : "The call on this device ended: stream audio and microphone restored");
+        if (inCall) {
+            if (game.conn != null && !game.conn.isMicrophoneMuted()) {
+                game.conn.setMicrophoneMuted(true);
+                mutedMicForCall = true;
+            }
+        } else if (mutedMicForCall) {
+            mutedMicForCall = false;
+            if (game.conn != null) game.conn.setMicrophoneMuted(false);
+        }
+        followFocusForAudio(lastInFront);
+    }
+
+    /**
      * Mute in background: the stream's sound plays as silence while another app is in front (split screen, a
      * freeform window, picture-in-picture or another app over it) and comes back when the stream is in front
      * again. In front is the top resumed activity on Android 10+, where every visible activity is resumed, and
      * the resumed one before. Dialogs, the Control Center and the notification shade leave the stream in front.
      */
     void followFocusForAudio(boolean inFront) {
-        boolean muted = !inFront && game.prefConfig != null && game.prefConfig.muteOnFocusLoss;
+        lastInFront = inFront;
+        boolean muted = (!inFront && game.prefConfig != null && game.prefConfig.muteOnFocusLoss)
+                || callMuted || audioFocusMuted;
         // Every screen sets it whenever it gains or loses the front: a stream screen that takes over from another
         // (a recovery hand-off) never trusts an older screen to have cleared it.
         if (!com.limelight.nvstream.jni.NightjarJni.isAvailable()) return;
@@ -352,7 +485,15 @@ final class GameLifecycle {
         com.limelight.nvstream.jni.NightjarJni.setBackgroundAudioMuted(muted);
     }
 
+    /** The window-state form of {@link #followFocusForAudio}: in front, and not in PiP. */
+    private void followFocusForAudioForWindowState() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        boolean inPip = game.isInPictureInPictureMode();
+        followFocusForAudio(!inPip && game.isTopResumedActivity());
+    }
+
     void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
+        followFocusForAudioForWindowState();
         reapplySystemKeys();
         game.videoOutput.configureStreamWindow();
         if (game.decoderRenderer == null) {
@@ -377,6 +518,8 @@ final class GameLifecycle {
     }
 
     void onDestroy() {
+        stopCallAudioWatch();
+        com.limelight.binding.video.DecoderBenchmark.setStreamActive(false);
         followFocusForAudio(true);
         DualScreen.end(game);
         game.safeArea.detach();
@@ -408,6 +551,7 @@ final class GameLifecycle {
         }
         ((DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
                 .unregisterDisplayListener(game.inputDisplayListener);
+        game.videoOutput.unregisterExternalDisplayListener();
         if (game.streamMenu != null) { game.streamMenu.dismiss(); }
         if (game.spinner != null) { game.spinner.dismiss(); game.spinner = null; }
         SpinnerDialog.closeDialogs(game);

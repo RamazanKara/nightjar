@@ -57,6 +57,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     Context context;
     Activity activity;
     volatile MediaCodec videoDecoder;
+    // The previous videoDecoder was abandoned unreleased (its input worker outlived teardown):
+    // it is never reused — the reference is dropped in cleanup and the next configure creates a
+    // fresh instance — and the flag says so until the next successful configure.
+    volatile boolean decoderAbandoned;
     Thread rendererThread;
     boolean adaptivePlayback, refFrameInvalidationHevc, refFrameInvalidationHevc10, refFrameInvalidationAv110, refFrameInvalidationActive, coveringRefused, wantVulkan, vulkanHdr10Plus, vulkanHandedBack, restartRecreates, refreshSlotsEnabled, directHdr10Plus, directHdr10PlusProfileSupported, directHdr10PlusParamRefused, hdr10PlusProfileRefused;
     volatile boolean outputHasArrSupport, directHdr10PlusParamApplied, directHdr10PlusOutputConfirmed;
@@ -423,6 +427,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     LimeLog.warning("Dolby Vision decoder " + selectedDecoderInfo.getName() +
                             " refused the stream; decoding it as " + codecSelector.dolbyVisionBaseCodec() + " with its " +
                             HdrFormatPolicy.baseLayerName(announcedHdrFormat) + " base layer");
+                    if (!stopping) {
+                        MoonBridge.bridgeClDisplayMessage("Dolby Vision is unavailable on this device; " +
+                                "showing the base layer picture instead.");
+                    }
                     return initializeDecoder(throwOnCodecError);
                 }
                 if (upscaler != null && packing == null) {
@@ -449,8 +457,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             this.submitHints = prefs.phonePerformanceHints && (format & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) == 0 &&
                     MediaCodecHelper.debugSwitch(DecoderPerformanceHints.SUBMIT_SWITCH, true);
             LimeLog.info("Speed up frame hand-off: " + (submitHints ? "on" : "off"));
+        }
+        // GL upscaler creation (EGL init, bounded in GlesUpscaler) runs outside the monitor so
+        // recovery and stop are not held behind a slow or hung driver. The state it reads was
+        // published under the monitor above; configure below re-checks stopping under it.
+        setupUpscaling();
+        synchronized (codecRecoveryMonitor) {
+            if (stopping) return -1;
             if ((format & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
-                setupUpscaling();
                 result = pyroWaveRenderer.getFormat() == format ? 0 : -1;
                 if (result == 0 && vulkanHelper.frameWarp && !pyroWaveRenderer.setFrameWarp(MoonBridge.frameWarpApi())) {
                     vulkanHelper.declineFrameWarp(R.string.frame_warp_reason_renderer);
@@ -460,7 +474,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 if (result == 0) telemetry.updateDecoderDiagnostics();
             } else {
                 pyroWaveRenderer.cleanup();
-                setupUpscaling();
                 result = initializeDecoder(false);
             }
         }
@@ -506,10 +519,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     boolean cpuTime = hintsActive && prefs.phonePerformanceHints &&
                             MediaCodecHelper.debugSwitch(DecoderPerformanceHints.CPU_TIME_SWITCH, true);
                     BufferInfo info = new BufferInfo();
+                    int idlePolls = 0;
                     while (!stopping) {
                         long workStartNs = 0, workCpuStartNs = 0;
                         try {
-                            int outIndex = videoDecoder.dequeueOutputBuffer(info, 50000);
+                            // Idle streams poll slower than busy ones; stopping still lands
+                            // within one poll, and recovery checks run in the finally below.
+                            int pollUs = idlePolls > 20 ? 250000 : 50000;
+                            int outIndex = videoDecoder.dequeueOutputBuffer(info, pollUs);
+                            idlePolls = outIndex == MediaCodec.INFO_TRY_AGAIN_LATER ? idlePolls + 1 : 0;
                             if (outIndex >= 0) {
                                 workStartNs = nowNs();
                                 if (cpuTime) workCpuStartNs = Debug.threadCpuTimeNanos();

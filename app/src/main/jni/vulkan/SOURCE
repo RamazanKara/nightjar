@@ -1,5 +1,5 @@
 Adapted from MoreOrLessSoftware/moonlight-android (app/src/main/jni/vulkan and
-VulkanRendererBridge.java) at 3e6665e7d192ac5e7f639f8f8172cda04701924e.
+VulkanRendererBridge.java) at 3e6665e7d192ac5e7f639f8f8172cda04701924e (GPL-3.0).
 
 Differences from the fork, so a later sync is a diff against it rather than a copy:
 - Left out: pyrowave_decoder, pyrowave_bitstream, gpu_keep_busy, the planar and keep-busy

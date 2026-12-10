@@ -103,6 +103,13 @@ struct App {
     away_wake: app::AwayWakeUi,
     wake_relay_worker: hosts::wake_relay_worker::WakeRelayController,
     streaming: Option<(Streaming, TimerResolution)>,
+    /// Session-lock observer for the running stream (started in `begin_stream`); while
+    /// the desktop is locked the pump mutes microphone and playback.
+    session_lock: Option<stream::session_lock::SessionLock>,
+    /// The locked state the pump last acted on, so lock handling is edge-triggered.
+    session_locked: bool,
+    /// Whether the microphone was already muted when the current lock began.
+    lock_mic_was_muted: bool,
     overlay: StreamOverlay,
     pending_power_handed: std::collections::HashMap<u64, hosts::Handed>,
     /// The request that turns the PC's automatic bitrate off after the last stream, while it may
@@ -900,7 +907,7 @@ fn init_app_inner(
     hosts.load_cached_hubs(&store);
     // SteamGridDB and IGDB with the player's keys; the demo and the second screen stay offline.
     if !cfg!(feature = "demo-library") && !second_screen::this_process() {
-        let agent = format!("Nightjar/{} ({})", VERSION, std::env::consts::OS);
+        let agent = "Nightjar".to_string();
         let keys = game_info::load_keys(store.dir());
         hosts.set_game_info(std::sync::Arc::new(game_info::GameInfo::new(
             store.dir(),
@@ -1025,6 +1032,9 @@ fn init_app_inner(
             waker.clone(),
         ),
         streaming: None,
+        session_lock: None,
+        session_locked: false,
+        lock_mic_was_muted: false,
         overlay: StreamOverlay::default(),
         pending_power_handed: std::collections::HashMap::new(),
         abr_stops: Vec::new(),

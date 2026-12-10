@@ -11,10 +11,14 @@ license=('GPL-3.0-only')
 # What the binaries link (FFmpeg's decoders and dav1d are in the archive's lib/).
 # alsa-lib, libx11 and libxext: SDL3 opens them at run time and does not start without them.
 depends=('glibc' 'gcc-libs' 'opus' 'libva' 'alsa-lib' 'libx11' 'libxext' 'systemd-libs' 'hicolor-icon-theme')
-# Opened at run time by SDL3 and the PyroWave decoder.
+# Opened at run time by SDL3 and the PyroWave decoder (build-packages.sh's dlopened list:
+# libwayland-*, libxkbcommon, libdecor, libpulse, libpipewire).
 optdepends=('vulkan-icd-loader: PyroWave GPU decoding'
             'libva-mesa-driver: hardware decoding on AMD and Intel GPUs'
             'libpulse: PulseAudio and PipeWire audio'
+            'pipewire: PipeWire audio'
+            'libxkbcommon: Wayland keyboard handling'
+            'wayland: Wayland video'
             'libdecor: window decorations on Wayland')
 provides=('nightjar')
 conflicts=('nightjar')

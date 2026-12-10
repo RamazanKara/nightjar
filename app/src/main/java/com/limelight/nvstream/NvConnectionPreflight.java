@@ -648,7 +648,7 @@ final class NvConnectionPreflight {
         } catch (NvHTTP.LaunchTimeoutException e) {
             if (!conn.stopRequested) {
                 LimeLog.warning("The PC did not answer the start within " + e.seconds + " s");
-                context.connListener.displayMessage(appContext.getString(R.string.startup_launch_timeout, e.seconds));
+                context.connListener.displayMessage(appContext.getResources().getQuantityString(R.plurals.startup_launch_timeout, e.seconds, e.seconds));
                 context.connListener.stageFailed(appName, 0, 0);
             }
         } catch (HostHttpResponseException e) {

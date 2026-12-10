@@ -8,7 +8,9 @@
     <string name="stream_recovery_exhausted">1 分以内に自動で再接続できませんでした。ゲームは終了していません。接続を確認してから [再接続] を選んでもう一度お試しください。</string>
     <string name="stream_recovery_paused">ストリームを離れたため、自動復旧を停止しました。続けるには [再接続] を選んでください。</string>
     <string name="stream_stop_timeout">前の接続がまだ終了していません。しばらくしてからもう一度お試しください。</string>
-    <string name="startup_launch_timeout">PC が %1$d 秒以内に開始に応答しませんでした。もう一度試すか、PC の状態を確認してください。</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="other">PC が %1$d 秒以内に開始に応答しませんでした。もう一度試すか、PC の状態を確認してください。</item>
+    </plurals>
     <string name="stream_recovery_stopped">自動再接続を停止しました。ゲームは終了していません。接続を確認してから、もう一度お試しください。</string>
     <string name="stream_recovery_unreachable">PC に接続できませんでした。</string>
 </resources>

@@ -297,6 +297,49 @@ final class GameVideoOutput {
                 .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length > 0;
     }
 
+    // An external display appearing mid-stream. Registered next to Game's input display
+    // listener (whose onDisplayAdded is empty): if the added display is the output the user
+    // already chose (the intent extra a reconnect carries) and the video is not on an external
+    // display yet, switch to it the same way the output dialog does, by reconnecting.
+    private final android.hardware.display.DisplayManager.DisplayListener externalDisplayListener =
+            new android.hardware.display.DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int displayId) {
+                    onExternalDisplayAdded(displayId);
+                }
+                @Override public void onDisplayRemoved(int displayId) {}
+                @Override public void onDisplayChanged(int displayId) {}
+            };
+    private boolean externalDisplayListenerRegistered;
+
+    void registerExternalDisplayListener() {
+        if (externalDisplayListenerRegistered) return;
+        ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
+                .registerDisplayListener(externalDisplayListener, game.bitrateHandler);
+        externalDisplayListenerRegistered = true;
+    }
+
+    void unregisterExternalDisplayListener() {
+        if (!externalDisplayListenerRegistered) return;
+        ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
+                .unregisterDisplayListener(externalDisplayListener);
+        externalDisplayListenerRegistered = false;
+    }
+
+    private void onExternalDisplayAdded(int displayId) {
+        if (game.externalPresentation != null || game.outputSwitchPending || game.isFinishing()
+                || game.isDestroyed()) return;
+        int requested = game.getIntent().getIntExtra(EXTRA_OUTPUT_DISPLAY, Display.DEFAULT_DISPLAY);
+        if (displayId != requested) return;
+        android.hardware.display.DisplayManager manager =
+                (android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE);
+        android.view.Display display = manager.getDisplay(displayId);
+        if (display == null || !display.isValid()
+                || (display.getFlags() & Display.FLAG_PRESENTATION) == 0) return;
+        LimeLog.info("External display " + displayId + " appeared: switching the stream's output to it");
+        game.outputSwitchPending = true;
+        game.streamRecovery.reconnectStream();
+    }
+
     // The view changes its scaling at once. An upscaler or PyroWave sets its own output rectangle
     // when the stream starts, so for those the choice waits for the next stream.
     boolean canScaleLive() {

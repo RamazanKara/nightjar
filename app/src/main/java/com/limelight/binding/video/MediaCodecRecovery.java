@@ -123,7 +123,7 @@ final class MediaCodecRecovery {
                         r.asyncMode.flushAndStart(r.videoDecoder);
                         r.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE);
                     } catch (IllegalStateException e) {
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
                         // Something went wrong during the restart, let's use a bigger hammer
                         // and try a reset instead.
@@ -211,7 +211,7 @@ final class MediaCodecRecovery {
                         }
                     } catch (IllegalStateException e) {
                         // Not even a decoder set up from scratch works: end the stream.
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                         r.telemetry.failDecoder(r.telemetry.decoderName() + " could not be set up again after it failed (" + e + ")", e);
                         return true;
                     }
@@ -232,7 +232,7 @@ final class MediaCodecRecovery {
                         LimeLog.info("Waiting to quiesce decoder threads: " + r.codecRecoveryThreadQuiescedFlags);
                         r.codecRecoveryMonitor.wait(1000);
                     } catch (InterruptedException e) {
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
 
                         // InterruptedException clears the thread's interrupt status. Since we can't
                         // handle that here, we will re-interrupt the thread to set the interrupt
@@ -325,7 +325,7 @@ final class MediaCodecRecovery {
                     return true;
                 } catch (IOException | IllegalArgumentException | IllegalStateException e) {
                     // IllegalStateException: a MediaCodec.CodecException, as when no decoder is free yet.
-                    e.printStackTrace();
+                    LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     LimeLog.warning("Decoder " + name + " could not be created again after its release (" + e +
                             "); setting the decoder up from scratch");
                     return false;
@@ -406,12 +406,12 @@ final class MediaCodecRecovery {
                             MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART)) {
                         r.restartReason = "CodecException";
                         LimeLog.info("Decoder requires restart for recoverable CodecException");
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     } else if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH,
                             MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART)) {
                         r.restartReason = "CodecException";
                         LimeLog.info("Decoder flush promoted to restart for recoverable CodecException");
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     } else if (!checkExpectedRecoveryType(true)) {
                         return false;
                     }
@@ -419,15 +419,15 @@ final class MediaCodecRecovery {
                     if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE,
                             MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESET)) {
                         LimeLog.info("Decoder requires reset for non-recoverable CodecException");
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     } else if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH,
                             MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESET)) {
                         LimeLog.info("Decoder flush promoted to reset for non-recoverable CodecException");
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     } else if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART,
                             MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESET)) {
                         LimeLog.info("Decoder restart promoted to reset for non-recoverable CodecException");
-                        e.printStackTrace();
+                        LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     } else if (!checkExpectedRecoveryType(false)) {
                         return false;
                     }
@@ -450,15 +450,15 @@ final class MediaCodecRecovery {
                 if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE,
                         MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESET)) {
                     LimeLog.info("Decoder requires reset for IllegalStateException");
-                    e.printStackTrace();
+                    LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 } else if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH,
                         MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESET)) {
                     LimeLog.info("Decoder flush promoted to reset for IllegalStateException");
-                    e.printStackTrace();
+                    LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 } else if (r.codecRecoveryType.compareAndSet(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART,
                         MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESET)) {
                     LimeLog.info("Decoder restart promoted to reset for IllegalStateException");
-                    e.printStackTrace();
+                    LimeLog.severe("Decoder recovery failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 } else if (!checkExpectedRecoveryType(false)) {
                     return false;
                 }

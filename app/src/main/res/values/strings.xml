@@ -732,6 +732,14 @@
     <string name="backup_export_failed">Backup failed: %1$s</string>
     <string name="backup_wrong_password">Wrong password or corrupted backup file.</string>
     <string name="backup_restore_failed">Restore failed: %1$s</string>
+    <string name="backup_export_failed_generic">The backup could not be saved. Check the destination and free space, then try again.</string>
+    <string name="backup_sync_failed_generic">The backup could not be saved to the folder. Check the folder is still available, then try again.</string>
+    <string name="backup_restore_failed_generic">The backup could not be restored. Check the backup file and password, then try again.</string>
+    <string name="backup_keystore_unavailable">Android Keystore is unavailable on this device, so the password cannot be saved for auto-sync. Turn auto-sync off, or export a backup to a file instead.</string>
+    <string name="backup_folder_file_missing">No backup file was found in the selected folder. Export a backup there first, then try again.</string>
+    <string name="backup_folder_create_failed">A backup file could not be created in the selected folder. Choose the folder again, then try again.</string>
+    <string name="backup_file_open_failed">The backup file could not be opened. Choose the file or folder again, then try again.</string>
+    <string name="backup_file_too_large">The backup file is too large to restore.</string>
     <string name="backup_preview_title">Review backup changes</string>
     <string name="backup_preview_section_line">%1$s: %2$d items (+%3$d added, ~%4$d changed, -%5$d removed)</string>
     <string name="backup_section_preferences">Preferences</string>
@@ -769,6 +777,8 @@
     <string name="webui_ssl_blocked_title">Certificate mismatch blocked</string>
     <string name="webui_ssl_mismatch_blocked">The host presented a TLS certificate that does not match the paired fingerprint. Connection blocked for security.</string>
     <string name="webui_ssl_no_pinned_cert">No paired host certificate is available to verify this connection. Pair the PC again or open it in your browser.</string>
+    <string name="webui_load_failed_title">Could not load the host console</string>
+    <string name="webui_load_failed_body">Check that the PC is on, its streaming app is running, and this device is on the same network. Then try again.</string>
     <string name="webui_auth_title">Sign in to %1$s</string>
     <string name="webui_auth_user_hint">Username</string>
     <string name="webui_auth_pass_hint">Password</string>
@@ -777,4 +787,8 @@
     <string name="hevc_low_latency_auto">Auto</string>
     <string name="hevc_low_latency_on">On</string>
     <string name="hevc_low_latency_off">Off</string>
+    <string name="stream_battery_hint_title">Battery optimisation is on</string>
+    <string name="stream_battery_hint">Android may stop Nightjar to save battery, which can end a long stream in the background. Exempting Nightjar from battery optimisation helps on most devices. Some makers also require the app to be allowed to start automatically in this device\'s battery settings; Android cannot set that for you.</string>
+    <string name="stream_battery_hint_open">Open battery settings</string>
+    <string name="mic_only_notifications_hint">Microphone only is running, but its notifications are off, so its status and Stop button will not show.</string>
 </resources>

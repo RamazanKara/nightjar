@@ -15,7 +15,10 @@
     <string name="health_trial_replaced">La tasa de bits del PC ha cambiado desde la prueba. Se ha cancelado deshacer para conservar ese cambio.</string>
     <string name="health_bitrate_minimum">El codificador ya está en la tasa de bits mínima de prueba. No se ha hecho ningún cambio.</string>
     <string name="health_periodic">Tirones repetidos: %2$d cortes de red en los últimos 20 minutos, cada %1$s aproximadamente. Un ritmo tan regular suele deberse a búsquedas de Wi-Fi en segundo plano en este dispositivo o en el PC. Para reducirlas:\n• Android: Ajustes → Ubicación → Servicios de ubicación, desactiva Búsqueda de redes Wi-Fi y Búsqueda de dispositivos Bluetooth.\n• Android: deja activada Opciones para desarrolladores → Limitación de búsqueda de redes Wi-Fi.\n• Durante la transmisión, cierra las aplicaciones que buscan redes o dispositivos cercanos.\n• PC: conéctalo por cable o detén las herramientas que buscan redes Wi-Fi.\nNightjar ya mantiene el bloqueo Wi-Fi de baja latencia de Android durante la transmisión, que pide al sistema retrasar las búsquedas; algunos dispositivos buscan igualmente.</string>
-    <string name="health_bursts">Ráfagas: en %1$d de los últimos %2$d segundos, los fotogramas llegaron agrupados, varios a la vez. Cuando el PC envía informes de tiempos, no muestran ningún retraso por su parte que lo explique. Puede ayudar un cable o un canal Wi-Fi de 5 o 6 GHz menos ocupado.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Ráfagas: en %1$d del último %2$d segundo, los fotogramas llegaron agrupados, varios a la vez. Cuando el PC envía informes de tiempos, no muestran ningún retraso por su parte que lo explique. Puede ayudar un cable o un canal Wi-Fi de 5 o 6 GHz menos ocupado.</item>
+        <item quantity="other">Ráfagas: en %1$d de los últimos %2$d segundos, los fotogramas llegaron agrupados, varios a la vez. Cuando el PC envía informes de tiempos, no muestran ningún retraso por su parte que lo explique. Puede ayudar un cable o un canal Wi-Fi de 5 o 6 GHz menos ocupado.</item>
+    </plurals>
     <string name="doctor_title_gathering">Comprobando la transmisión</string>
     <string name="doctor_title_healthy">Tu transmisión va fluida</string>
     <string name="doctor_title_network">Wi-Fi o red: los fotogramas llegan de forma irregular</string>
@@ -33,7 +36,10 @@
     <string name="doctor_body_display">Los fotogramas llegaron y se decodificaron a tiempo, pero la pantalla los mostró tarde. Otro modo de ritmo de fotogramas o la frecuencia de actualización de la pantalla suele solucionarlo.</string>
     <string name="doctor_body_receive_buffer">Este dispositivo limitó el búfer de recepción de red por debajo de lo que necesita el vídeo con tasa de bits alta, así que se perdieron ráfagas de paquetes. Una tasa de bits algo más baja detiene la pérdida.</string>
     <string name="doctor_key_loss">Hasta un %1$.1f %% de fotogramas perdidos</string>
-    <string name="doctor_key_late">Los fotogramas llegaron agrupados en %1$d de los últimos %2$d segundos</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Los fotogramas llegaron agrupados en %1$d del último %2$d segundo</item>
+        <item quantity="other">Los fotogramas llegaron agrupados en %1$d de los últimos %2$d segundos</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d de %2$d imágenes salieron tarde del PC · %3$s: %4$.0f ms perdidos</string>
     <string name="doctor_key_host_p95">El PC tardó hasta %1$.1f ms por fotograma; un fotograma dura %2$.1f ms</string>
     <string name="doctor_key_decode">La decodificación tardó hasta %1$.1f ms; un fotograma dura %2$.1f ms</string>

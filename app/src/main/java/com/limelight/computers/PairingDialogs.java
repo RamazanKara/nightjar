@@ -131,6 +131,7 @@ final class PairingDialogs {
         ((TextView) content.findViewById(R.id.pairing_pin_from)).setText(from(waiting));
         final com.limelight.ui.PinSlots value = content.findViewById(R.id.pairing_pin_value);
         value.show("");
+        announcePinCount(value, 0);
         final GridLayout pad = content.findViewById(R.id.pairing_pin_pad);
         final StringBuilder pin = new StringBuilder();
 
@@ -243,6 +244,7 @@ final class PairingDialogs {
         }
         pin.append(digit);
         value.show(pin);
+        announcePinCount(value, pin.length());
         if (pin.length() == PIN_LENGTH) {
             View approve = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             approve.setEnabled(true);
@@ -256,7 +258,13 @@ final class PairingDialogs {
         }
         pin.setLength(pin.length() - 1);
         value.show(pin);
+        announcePinCount(value, pin.length());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+    }
+
+    /** TalkBack hears how many digits are in, as PinLockActivity's dots say it. */
+    private void announcePinCount(com.limelight.ui.PinSlots value, int count) {
+        value.setContentDescription(activity.getString(R.string.pin_dots_description, count, PIN_LENGTH));
     }
 
     /** Buttons and pad wait, and Back with them: the host is finishing the handshake. */

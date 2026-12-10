@@ -246,7 +246,7 @@ public class PinLockSettingsActivity extends NightjarActivity {
         private String graceLabel(int minutes) {
             if (minutes == 0) return getString(R.string.pin_grace_always);
             if (minutes == 60) return getString(R.string.pin_grace_hour);
-            return getString(R.string.pin_grace_minutes, minutes);
+            return getResources().getQuantityString(R.plurals.pin_grace_minutes, minutes, minutes);
         }
 
         private String pcsSummary(PinStore store) {

@@ -15,7 +15,12 @@
     <string name="health_trial_replaced">Szybkość transmisji komputera zmieniła się od czasu próby. Cofnięcie zostało anulowane, aby zachować tę zmianę.</string>
     <string name="health_bitrate_minimum">Koder ma już minimalną szybkość transmisji dla próby. Nic nie zmieniono.</string>
     <string name="health_periodic">Powtarzające się przycięcia: w ciągu ostatnich 20 minut sieć zacinała się mniej więcej co %1$s (łącznie: %2$d). Tak regularny rytm zwykle wynika ze skanowania Wi-Fi w tle na tym urządzeniu lub na komputerze. Aby je ograniczyć:\n• Android: Ustawienia → Lokalizacja → Usługi lokalizacyjne, wyłącz Skanowanie Wi-Fi i Skanowanie Bluetooth.\n• Android: pozostaw włączone Opcje programisty → Ograniczanie skanowania Wi-Fi.\n• Podczas strumienia zamknij aplikacje, które szukają sieci lub urządzeń w pobliżu.\n• Komputer: podłącz go kablem lub zatrzymaj narzędzia skanujące sieci Wi-Fi.\nNightjar podczas strumienia już utrzymuje blokadę Wi-Fi o niskim opóźnieniu Androida, która prosi system o opóźnianie skanowania; niektóre urządzenia i tak skanują.</string>
-    <string name="health_bursts">Serie: w %1$d z ostatnich %2$d sekund klatki docierały zbite w grupy, po kilka naraz. Gdy komputer wysyła raporty czasów, nie pokazują one opóźnienia po jego stronie, które by to wyjaśniało. Może pomóc kabel lub mniej zatłoczony kanał Wi-Fi 5 lub 6 GHz.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Serie: w %1$d z ostatniej %2$d sekundy klatki docierały zbite w grupy, po kilka naraz. Gdy komputer wysyła raporty czasów, nie pokazują one opóźnienia po jego stronie, które by to wyjaśniało. Może pomóc kabel lub mniej zatłoczony kanał Wi-Fi 5 lub 6 GHz.</item>
+        <item quantity="few">Serie: w %1$d z ostatnich %2$d sekund klatki docierały zbite w grupy, po kilka naraz. Gdy komputer wysyła raporty czasów, nie pokazują one opóźnienia po jego stronie, które by to wyjaśniało. Może pomóc kabel lub mniej zatłoczony kanał Wi-Fi 5 lub 6 GHz.</item>
+        <item quantity="many">Serie: w %1$d z ostatnich %2$d sekund klatki docierały zbite w grupy, po kilka naraz. Gdy komputer wysyła raporty czasów, nie pokazują one opóźnienia po jego stronie, które by to wyjaśniało. Może pomóc kabel lub mniej zatłoczony kanał Wi-Fi 5 lub 6 GHz.</item>
+        <item quantity="other">Serie: w %1$d z ostatnich %2$d sekund klatki docierały zbite w grupy, po kilka naraz. Gdy komputer wysyła raporty czasów, nie pokazują one opóźnienia po jego stronie, które by to wyjaśniało. Może pomóc kabel lub mniej zatłoczony kanał Wi-Fi 5 lub 6 GHz.</item>
+    </plurals>
     <string name="doctor_title_gathering">Sprawdzanie strumienia</string>
     <string name="doctor_title_healthy">Twój strumień działa płynnie</string>
     <string name="doctor_title_network">Wi-Fi lub sieć: klatki docierają nierówno</string>
@@ -33,7 +38,12 @@
     <string name="doctor_body_display">Klatki dotarły i zostały zdekodowane na czas, ale ekran wyświetlił je z opóźnieniem. Inny tryb tempa klatek lub częstotliwość odświeżania ekranu zwykle to naprawia.</string>
     <string name="doctor_body_receive_buffer">To urządzenie ograniczyło sieciowy bufor odbioru poniżej potrzeb wideo o wysokiej szybkości transmisji, więc serie pakietów zostały utracone. Nieco niższa szybkość transmisji zatrzymuje utratę.</string>
     <string name="doctor_key_loss">Do %1$.1f%% utraconych klatek</string>
-    <string name="doctor_key_late">Klatki docierały skupione w %1$d z ostatnich %2$d sekund</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Klatki docierały skupione w %1$d z ostatniej %2$d sekundy</item>
+        <item quantity="few">Klatki docierały skupione w %1$d z ostatnich %2$d sekund</item>
+        <item quantity="many">Klatki docierały skupione w %1$d z ostatnich %2$d sekund</item>
+        <item quantity="other">Klatki docierały skupione w %1$d z ostatnich %2$d sekund</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d z %2$d obrazów opuściło komputer z opóźnieniem · %3$s: utracono %4$.0f ms</string>
     <string name="doctor_key_host_p95">Komputer potrzebował do %1$.1f ms na klatkę; klatka trwa %2$.1f ms</string>
     <string name="doctor_key_decode">Dekodowanie trwało do %1$.1f ms; klatka trwa %2$.1f ms</string>

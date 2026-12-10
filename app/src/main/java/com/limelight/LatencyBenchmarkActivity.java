@@ -68,7 +68,21 @@ public class LatencyBenchmarkActivity extends NightjarActivity implements Choreo
         benchmark.findViewById(R.id.benchmark_share).setOnClickListener(v -> showShareDialog());
         com.limelight.ui.SubPageFocus.apply(this, benchmark);
         UiHelper.notifyNewRootView(this);
+        if (savedInstanceState != null && savedInstanceState.containsKey("stats_samples")) {
+            stats.restore(savedInstanceState.getLongArray("stats_samples"),
+                    savedInstanceState.getIntArray("stats_counts"),
+                    savedInstanceState.getLong("stats_last_frame", -1));
+            measured = savedInstanceState.getBoolean("measured", false);
+        }
         showResults();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("measured", measured);
+        outState.putLongArray("stats_samples", stats.exportSamples());
+        outState.putIntArray("stats_counts", stats.exportCounts());
+        outState.putLong("stats_last_frame", stats.exportLastFrameNs());
     }
 
     private void startTest() {

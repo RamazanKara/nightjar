@@ -15,7 +15,10 @@
     <string name="health_trial_replaced">Le débit du PC a changé depuis l’essai. L’annulation a été abandonnée pour conserver ce changement.</string>
     <string name="health_bitrate_minimum">L’encodeur est déjà au débit d’essai minimal. Aucune modification n’a été faite.</string>
     <string name="health_periodic">Saccades répétées : %2$d coupures réseau au cours des 20 dernières minutes, environ toutes les %1$s. Un rythme aussi régulier vient généralement de recherches Wi-Fi en arrière-plan sur cet appareil ou sur le PC. Pour les réduire :\n• Android : Paramètres → Position → Services de localisation, désactivez Recherche Wi-Fi et Recherche Bluetooth.\n• Android : laissez activé Options pour les développeurs → Limitation de la recherche Wi-Fi.\n• Pendant le stream, fermez les applis qui cherchent des réseaux ou des appareils à proximité.\n• PC : connectez-le par câble ou arrêtez les outils qui recherchent des réseaux Wi-Fi.\nNightjar active déjà le verrou Wi-Fi faible latence d’Android pendant le stream, ce qui demande au système de retarder les recherches ; certains appareils les font quand même.</string>
-    <string name="health_bursts">Rafales : dans %1$d des %2$d dernières secondes, les images sont arrivées groupées, plusieurs à la fois. Quand le PC envoie des rapports de temps, ils ne montrent aucun retard de son côté qui l’explique. Un câble ou un canal Wi-Fi 5 ou 6 GHz moins encombré peut aider.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Rafales : dans %1$d de la dernière %2$d seconde, les images sont arrivées groupées, plusieurs à la fois. Quand le PC envoie des rapports de temps, ils ne montrent aucun retard de son côté qui l’explique. Un câble ou un canal Wi-Fi 5 ou 6 GHz moins encombré peut aider.</item>
+        <item quantity="other">Rafales : dans %1$d des %2$d dernières secondes, les images sont arrivées groupées, plusieurs à la fois. Quand le PC envoie des rapports de temps, ils ne montrent aucun retard de son côté qui l’explique. Un câble ou un canal Wi-Fi 5 ou 6 GHz moins encombré peut aider.</item>
+    </plurals>
     <string name="doctor_title_gathering">Vérification du stream</string>
     <string name="doctor_title_healthy">Votre stream est fluide</string>
     <string name="doctor_title_network">Wi-Fi ou réseau : les images arrivent irrégulièrement</string>
@@ -33,7 +36,10 @@
     <string name="doctor_body_display">Les images sont arrivées et ont été décodées à temps, mais l’écran les a affichées en retard. Un autre mode de frame pacing ou la fréquence de rafraîchissement de l’écran règle généralement cela.</string>
     <string name="doctor_body_receive_buffer">Cet appareil a limité la mémoire tampon de réception réseau en dessous de ce qu’exige une vidéo à haut débit, et des rafales de paquets ont été perdues. Un débit légèrement plus faible arrête la perte.</string>
     <string name="doctor_key_loss">Jusqu’à %1$.1f %% d’images perdues</string>
-    <string name="doctor_key_late">Les images sont arrivées groupées pendant %1$d des %2$d dernières secondes</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Les images sont arrivées groupées pendant %1$d de la dernière %2$d seconde</item>
+        <item quantity="other">Les images sont arrivées groupées pendant %1$d des %2$d dernières secondes</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d images sur %2$d ont quitté le PC en retard · %3$s : %4$.0f ms perdues</string>
     <string name="doctor_key_host_p95">Le PC a mis jusqu’à %1$.1f ms par image ; une image dure %2$.1f ms</string>
     <string name="doctor_key_decode">Le décodage a pris jusqu’à %1$.1f ms ; une image dure %2$.1f ms</string>

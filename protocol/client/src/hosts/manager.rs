@@ -228,6 +228,11 @@ impl HostManager {
         external_port: u16,
         pass_cancel: Option<&PollCancel>,
     ) -> Option<EndpointSlot> {
+        // Every legacy-STUN resolution goes through here (poll and first-add alike): with Play
+        // over the internet off, resolve nothing and send no STUN.
+        if !crate::internet::enabled() {
+            return None;
+        }
         let custom = self
             .inner
             .stun_resolver

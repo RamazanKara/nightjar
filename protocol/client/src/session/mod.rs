@@ -509,7 +509,7 @@ impl Session {
     /// Whether the connection ended with this session's host's disconnect rather than a silence
     /// ([`ControlHandle::said_goodbye`]).
     pub fn host_said_goodbye(&self) -> bool {
-        self.control().said_goodbye()
+        self.control_opt().is_some_and(|control| control.said_goodbye())
     }
 
     /// Readies the check after the host's goodbye ([`crate::host_loss`]): `port` is the PC's HTTPS
@@ -528,14 +528,23 @@ impl Session {
         });
     }
 
+    fn control_opt(&self) -> Option<&ControlHandle> {
+        self.parts.control.as_ref()
+    }
+
+    /// The control stream. Invariant, not a reachable panic: a `Session` is constructed
+    /// only at the end of [`Session::start`], after `start` has stored the control handle,
+    /// and teardown stops it without ever clearing the field. Callers that have a
+    /// no-control answer use [`Session::control_opt`] instead.
     fn control(&self) -> &ControlHandle {
-        self.parts
-            .control
-            .as_ref()
+        self.control_opt()
             .expect("a started session has a control stream")
     }
 
     /// The negotiated stream: format, ports, encryption, host control messages and more.
+    /// Invariant, not a reachable panic: `start` stores the outcome before the session is
+    /// constructed and nothing ever clears it; the `&RtspOutcome` return has no `None`
+    /// form for the apps that read it right after a successful start.
     pub fn outcome(&self) -> &RtspOutcome {
         self.parts
             .outcome
@@ -562,11 +571,9 @@ impl Session {
         self.parts.audio_shared.pending_ms()
     }
 
-    /// The host's resolved address.
-    pub fn remote_address(&self) -> SocketAddr {
-        self.parts
-            .remote
-            .expect("a started session has resolved the host")
+    /// The host's resolved address, or `None` if none was resolved.
+    pub fn remote_address(&self) -> Option<SocketAddr> {
+        self.parts.remote
     }
 
     /// Runs `f` on the input queue (`LiSend*`): keyboard, mouse, controllers, touch, pen,
@@ -582,32 +589,43 @@ impl Session {
 
     /// `LiRequestIdrFrame`: drops pending invalidations and asks for a key frame.
     pub fn request_idr_frame(&self) {
-        self.control().with_session(|s| s.request_idr_frame());
+        if let Some(control) = self.control_opt() {
+            control.with_session(|s| s.request_idr_frame());
+        }
     }
 
     /// Sends a control message, such as Rubylight's 0x55xx messages (phase lock reports,
     /// display caps, reconfigure, host timing requests, cursor shape requests, controller
     /// audio).
     pub fn send(&self, message: ClientMessage) -> Result<(), SendError> {
-        self.control().send(message)
+        match self.control_opt() {
+            Some(control) => control.send(message),
+            None => Err(SendError::Stopped),
+        }
     }
 
     /// Sends a clock sync probe (0x5537) stamped `client_us` and returns its sequence.
     pub fn send_clock_sync_probe(&self, client_us: u64) -> Result<u32, SendError> {
-        self.control()
-            .with_session(|s| s.send_clock_sync_probe(client_us))
+        match self.control_opt() {
+            Some(control) => control.with_session(|s| s.send_clock_sync_probe(client_us)),
+            None => Err(SendError::Stopped),
+        }
     }
 
     /// Sends a Vibepollo / Rubylight capture-clock probe (0x5510) stamped `client_us`.
     pub fn send_capture_clock_probe(&self, client_us: u64) -> Result<(), SendError> {
-        self.control()
-            .with_session(|s| s.send_capture_clock_probe(client_us))
+        match self.control_opt() {
+            Some(control) => control.with_session(|s| s.send_capture_clock_probe(client_us)),
+            None => Err(SendError::Stopped),
+        }
     }
 
     /// The host display's HDR state and metadata (`LiGetHdrMetadata`).
     pub fn hdr(&self) -> (bool, Option<HdrMetadata>) {
-        self.control()
-            .with_session_quiet(|s| (s.hdr_enabled(), s.hdr_metadata()))
+        match self.control_opt() {
+            Some(control) => control.with_session_quiet(|s| (s.hdr_enabled(), s.hdr_metadata())),
+            None => (false, None),
+        }
     }
 
     /// Whether a microphone stream was negotiated with encryption.
@@ -721,7 +739,7 @@ impl Session {
 
     /// ENet's round-trip time and its variance, while connected.
     pub fn rtt(&self) -> Option<(Duration, Duration)> {
-        self.control().round_trip_time()
+        self.control_opt().and_then(|control| control.round_trip_time())
     }
 
     /// The video figures a decoder may read while it decodes, None without video. They never
@@ -736,11 +754,12 @@ impl Session {
     }
 
     pub fn stats(&self) -> SessionStats {
-        let control = self.control();
+        let control = self.control_opt();
         let mut stats = SessionStats {
-            rtt: control.round_trip_time(),
-            input_contact_lost: control.contact_lost(),
-            connection_status: Some(control.with_session_quiet(|s| s.connection_status())),
+            rtt: control.and_then(|control| control.round_trip_time()),
+            input_contact_lost: control.is_some_and(|control| control.contact_lost()),
+            connection_status: control
+                .map(|control| control.with_session_quiet(|s| s.connection_status())),
             audio: *self
                 .parts
                 .audio_shared

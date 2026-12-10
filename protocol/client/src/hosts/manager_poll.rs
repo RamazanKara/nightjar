@@ -230,12 +230,15 @@ impl HostManager {
             }
         }
 
-        let needs_vpn_stun = winner.as_ref().is_some_and(|w| {
-            snap_before.entry.remote_endpoint.is_none()
-                && w.info.external_ip.is_none()
-                && self.stun_eligible_host(&w.candidate.address)
-                && self.inner.vpn_active.load(Ordering::Acquire)
-        });
+        // The VPN re-ask is a legacy-STUN send too: like every other legacy STUN below, it
+        // happens only while Play over the internet is on.
+        let needs_vpn_stun = crate::internet::enabled()
+            && winner.as_ref().is_some_and(|w| {
+                snap_before.entry.remote_endpoint.is_none()
+                    && w.info.external_ip.is_none()
+                    && self.stun_eligible_host(&w.candidate.address)
+                    && self.inner.vpn_active.load(Ordering::Acquire)
+            });
         let committed_win = winner.clone();
         let mut changed_any = {
             let _rem_guard = self
@@ -279,7 +282,10 @@ impl HostManager {
         let Some(ref win) = winner else {
             return changed_any;
         };
-        let need_stun = snap_before.entry.remote_endpoint.is_none()
+        // Legacy STUN for the remote address only while Play over the internet is on; with it
+        // off there is no STUN send and no backoff bookkeeping for one.
+        let need_stun = crate::internet::enabled()
+            && snap_before.entry.remote_endpoint.is_none()
             && win.info.external_ip.is_none()
             && self.stun_eligible_host(&win.candidate.address)
             && !self.inner.vpn_active.load(Ordering::Acquire)

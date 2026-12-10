@@ -62,7 +62,7 @@ final class GameConnection {
     volatile Bitmap menuCover;
     HostLossWatch hostLossWatch;
     private Runnable openPlaySettled;
-    boolean streamFailed;
+    volatile boolean streamFailed;
     volatile String movedAwayTo;
     long moveWatchHandle;
     Runnable moveWatchTask;

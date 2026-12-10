@@ -64,23 +64,30 @@ fn a_file_that_takes_the_name_during_a_download_is_not_replaced() {
 }
 
 #[test]
-fn a_part_file_that_is_already_there_is_left_alone() {
+fn a_part_file_that_is_already_there_does_not_block_the_download() {
     let dest = scratch("part");
     let part = partial_path(&dest);
     std::fs::write(&part, b"a browser's download").unwrap();
     let mut called = false;
-    let result = download_into(&dest, |_| {
+    let result = download_into(&dest, |sink| {
         called = true;
-        Ok(0)
+        sink.write_all(b"whole").unwrap();
+        Ok(5)
     });
-    assert!(
-        matches!(&result, Err(FileError::Local(e)) if e.kind() == std::io::ErrorKind::AlreadyExists),
-        "{result:?}"
-    );
-    assert!(!called);
-    assert_eq!(std::fs::read(&part).unwrap(), b"a browser's download");
-    assert!(!dest.exists());
+    assert_eq!(result.unwrap(), 5);
+    assert!(called, "the download ran, into a numbered part file");
+    assert_eq!(std::fs::read(&dest).unwrap(), b"whole");
+    assert_eq!(std::fs::read(&part).unwrap(), b"a browser's download", "the other part file is left alone");
+    assert!(!numbered_part_path(&dest, 1).exists(), "the numbered part moved into place");
     std::fs::remove_dir_all(dest.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_part_file_is_stale_only_after_a_day() {
+    let now = std::time::SystemTime::now();
+    assert!(!part_is_stale(Some(now), now));
+    assert!(part_is_stale(Some(now - std::time::Duration::from_secs(25 * 60 * 60)), now));
+    assert!(!part_is_stale(None, now));
 }
 
 #[test]

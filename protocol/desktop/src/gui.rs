@@ -822,8 +822,13 @@ impl Gui {
             a11y.update(window, update);
         }
         // SDL's own state, not a copy: a stream's text field starts and stops text input too.
+        // The candidate rect is in window coordinates: egui points times the zoom, the display
+        // scale and the inverse pixel density (as the mouse path's `density /
+        // pixels_per_point` inverted); the zoom alone put it at the wrong place on HiDPI.
+        let scale = Scale::of(window);
+        let factor = self.ctx.zoom_factor() * scale.pixels_per_point / scale.density;
         // SAFETY: a live window.
-        unsafe { ime::sync_platform_text_input(window, &mut self.ime_area, output.ime, self.ctx.zoom_factor()) };
+        unsafe { ime::sync_platform_text_input(window, &mut self.ime_area, output.ime, factor) };
         for command in &output.commands {
             if let egui::OutputCommand::CopyText(text) = command
                 && let Ok(text) = CString::new(text.as_str()) {

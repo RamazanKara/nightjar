@@ -328,6 +328,39 @@ fn control_message_lists() {
     assert!(parse_control_messages("b=x-rl-control:1").is_empty());
 }
 
+/// A host at full offer today: 9 stock messages, the 19 extensions in the
+/// host's document order, then the reserved `0x5550`-`0x5557` range. That is
+/// more than the old 32-id cap, which dropped the newest ids first (DVR
+/// `0x554A`, Quick Suspend `0x554B`, Party Audio `0x554C`); all of them stay.
+#[test]
+fn a_maximal_offer_keeps_every_control_message() {
+    let extensions = [
+        0x5508, 0x5539, 0x553A, 0x553B, 0x553C, 0x553D, 0x553E, 0x5540, 0x5542, 0x5543, 0x5544,
+        0x5545, 0x5546, 0x5547, 0x5548, 0x5549, 0x554A, 0x554B, 0x554C,
+    ];
+    let expected: Vec<u16> = (0x5530..=0x5538)
+        .chain(extensions)
+        .chain(0x5550..=0x5557)
+        .collect();
+    let line = |ids: &[u16]| {
+        ids.iter()
+            .map(|id| format!("{id:#x}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let sdp = format!(
+        "a=x-rl-control:{}\r\na=x-rl-control:{}\r\na=x-rl-control:{}\r\n",
+        line(&expected[..9]),
+        line(&expected[9..28]),
+        line(&expected[28..]),
+    );
+    let info = DescribeInfo::parse(&sdp);
+    assert_eq!(info.control_messages, expected);
+    for newest in [0x554A, 0x554B, 0x554C, 0x5557] {
+        assert!(info.control_messages.contains(&newest), "{newest:#x}");
+    }
+}
+
 #[test]
 fn attributes_parse_like_strtoul() {
     assert_eq!(sdp_attribute_u32("a=x:0x10\r\n", "x"), Some(16));

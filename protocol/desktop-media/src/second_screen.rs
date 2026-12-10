@@ -160,6 +160,10 @@ pub struct Companion {
     child: Child,
     /// Closed to end the second screen.
     input: Option<ChildStdin>,
+    /// Windows: a job object holding the second screen, so it is killed when this
+    /// process goes away without ending it (its handles close as the process dies).
+    #[cfg(windows)]
+    job: Option<job_object::JobGuard>,
 }
 
 impl Companion {
@@ -176,15 +180,35 @@ impl Companion {
         }
         #[cfg(not(target_os = "ios"))]
         {
-        let mut child = crate::amd_decode::for_child(&mut Command::new(std::env::current_exe()?))
+        let mut command = Command::new(std::env::current_exe()?);
+        crate::amd_decode::for_child(&mut command)
             .args(args(host, app, point, join))
             // A start the test harness asked for is the first's; the second has its own command line.
             .env_remove("NIGHTJAR_AUTOSTREAM")
             .stdin(Stdio::piped())
             // Not our stderr, which is the log pipe: the second screen keeps a log of its own.
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        #[cfg(target_os = "linux")]
+        unsafe {
+            // Backstop for an ungraceful first-screen death: the kernel SIGKILLs the
+            // second screen with its parent, instead of leaving it streaming alone.
+            // (Its stdin closing already ends it when the first merely closes it.)
+            use std::os::unix::process::CommandExt as _;
+            command.pre_exec(|| {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() == 1 {
+                    libc::kill(libc::getpid(), libc::SIGKILL);
+                }
+                Ok(())
+            });
+        }
+        let mut child = command.spawn()?;
+        // Windows backstop for the same: the job object dies with this process.
+        #[cfg(windows)]
+        let job = job_object::JobGuard::assign(&child);
         let mut input = child.stdin.take();
         // A process that cannot take the line is ended by its input closing and reaped cleanly.
         if let Some(pipe) = input.as_mut()
@@ -195,7 +219,12 @@ impl Companion {
             let _ = child.wait();
             return Err(error);
         }
-        Ok(Self { child, input })
+        Ok(Self {
+            child,
+            input,
+            #[cfg(windows)]
+            job,
+        })
         }
     }
 
@@ -231,6 +260,144 @@ impl Companion {
         });
         if let Err(e) = spawned {
             eprintln!("nightjar: second screen: no thread to wait for its end ({e}); its input is closed");
+        }
+    }
+}
+
+/// Windows job object for the second screen: `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`,
+/// so the child dies when the last handle closes — this process dying without
+/// ending it, not only its input closing. Raw kernel32 FFI (the crate enables no
+/// `Win32_System_JobObjects` feature); failure just leaves the stdin supervision.
+#[cfg(windows)]
+mod job_object {
+    use super::Child;
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct BasicLimitInformation {
+        per_process_user_time_limit: i64,
+        per_job_user_time_limit: i64,
+        limit_flags: u32,
+        minimum_working_set_size: usize,
+        maximum_working_set_size: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct IoCounters {
+        read_operation_count: u64,
+        write_operation_count: u64,
+        other_operation_count: u64,
+        read_transfer_count: u64,
+        write_transfer_count: u64,
+        other_transfer_count: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct ExtendedLimitInformation {
+        basic: BasicLimitInformation,
+        io: IoCounters,
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    }
+
+    extern "system" {
+        fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(
+            job: *mut c_void,
+            info_class: i32,
+            info: *const c_void,
+            info_length: u32,
+        ) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    /// `JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+    const LIMIT_FLAGS: u32 = 0x0800 | 0x2000;
+    /// `JobObjectExtendedLimitInformation`.
+    const EXTENDED_LIMIT_INFORMATION: i32 = 9;
+
+    pub struct JobGuard(usize);
+
+    impl JobGuard {
+        /// Creates the job, sets the kill-on-close limit, and assigns `child` to it.
+        pub fn assign(child: &Child) -> Option<Self> {
+            // SAFETY: null attributes/name, and the structs below are the SDK layouts
+            // zero-filled except the limit flags.
+            unsafe {
+                let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if job.is_null() {
+                    eprintln!(
+                        "nightjar: second screen: no job object ({})",
+                        std::io::Error::last_os_error()
+                    );
+                    return None;
+                }
+                let limits = ExtendedLimitInformation {
+                    basic: BasicLimitInformation {
+                        per_process_user_time_limit: 0,
+                        per_job_user_time_limit: 0,
+                        limit_flags: LIMIT_FLAGS,
+                        minimum_working_set_size: 0,
+                        maximum_working_set_size: 0,
+                        active_process_limit: 0,
+                        affinity: 0,
+                        priority_class: 0,
+                        scheduling_class: 0,
+                    },
+                    io: IoCounters {
+                        read_operation_count: 0,
+                        write_operation_count: 0,
+                        other_operation_count: 0,
+                        read_transfer_count: 0,
+                        write_transfer_count: 0,
+                        other_transfer_count: 0,
+                    },
+                    process_memory_limit: 0,
+                    job_memory_limit: 0,
+                    peak_process_memory_used: 0,
+                    peak_job_memory_used: 0,
+                };
+                let set = SetInformationJobObject(
+                    job,
+                    EXTENDED_LIMIT_INFORMATION,
+                    std::ptr::addr_of_mut!(limits) as *const c_void,
+                    std::mem::size_of::<ExtendedLimitInformation>() as u32,
+                );
+                let assigned = set != 0
+                    && AssignProcessToJobObject(job, child.as_raw_handle() as *mut c_void) != 0;
+                if !assigned {
+                    eprintln!(
+                        "nightjar: second screen: could not hold it in a job object ({})",
+                        std::io::Error::last_os_error()
+                    );
+                    CloseHandle(job);
+                    return None;
+                }
+                Some(Self(job as usize))
+            }
+        }
+    }
+
+    impl Drop for JobGuard {
+        fn drop(&mut self) {
+            if self.0 != 0 {
+                // SAFETY: the handle came from CreateJobObjectW and is closed once, here.
+                unsafe {
+                    CloseHandle(self.0 as *mut c_void);
+                }
+                self.0 = 0;
+            }
         }
     }
 }

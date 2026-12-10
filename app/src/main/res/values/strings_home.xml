@@ -6,6 +6,7 @@
     <string name="pc_status_waking">Waking…</string>
     <string name="discovery_connect_help">How to connect</string>
     <string name="pc_list_searching">Looking for other PCs on this network</string>
+    <string name="discovery_still_looking">Still looking for PCs. Check that the PC is on, on the same network, and its streaming app is running.</string>
 
     <!-- The PC's menu. -->
     <string name="pc_menu_settings">PC settings…</string>

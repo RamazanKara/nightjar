@@ -53,7 +53,7 @@
     "coop": "unsupported",
     "neural_frame_generation": "unsupported",
     "mic_only": "unsupported",
-    "continue_here": {"only": "rust", "availability": "unsupported", "comment": "Android reads the native list itself: NativeCapabilities.offersContinueHere"},
+    "continue_here": "unsupported",
     "pc_restart": "unsupported",
     "pc_shutdown": "unsupported",
     "host_update": "unsupported",

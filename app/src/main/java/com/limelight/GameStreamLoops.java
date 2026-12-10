@@ -190,7 +190,11 @@ final class GameStreamLoops {
 
     DisplayManager.DisplayListener inputDisplayListener() {
         return new DisplayManager.DisplayListener() {
-            @Override public void onDisplayAdded(int displayId) {}
+            @Override public void onDisplayAdded(int displayId) {
+                // Nothing to do here: a display appearing mid-stream is handled by
+                // GameVideoOutput's external display listener (it switches the video to
+                // an already-chosen external output), registered beside this one.
+            }
             @Override public void onDisplayRemoved(int displayId) {
                 Display video = game.videoOutput.getVideoDisplay();
                 if (video.getDisplayId() == displayId) game.streamConnection.noteVideoDisplay(video, true);

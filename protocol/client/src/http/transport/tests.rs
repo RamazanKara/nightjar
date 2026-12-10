@@ -133,11 +133,10 @@ fn hosts_and_queries() {
 }
 
 #[test]
-fn the_user_agent_names_the_app_version() {
-    assert_eq!(user_agent_for("3.2.3"), "Nightjar/3.2.3");
-    assert_eq!(user_agent_for("3.0.0-rc.3"), "Nightjar/3.0.0-rc.3");
-    // A version that would end the header or split the product token is cut down to it.
-    assert_eq!(user_agent_for("3.2\r\nX-Injected: 1"), "Nightjar/3.2X-Injected:1");
+fn the_user_agent_never_names_the_app_version() {
+    assert_eq!(user_agent_for("3.2.3"), "Nightjar");
+    assert_eq!(user_agent_for("3.0.0-rc.3"), "Nightjar");
+    assert_eq!(user_agent_for("3.2\r\nX-Injected: 1"), "Nightjar");
     assert_eq!(user_agent_for(" "), "Nightjar");
     assert_eq!(user_agent_for(""), "Nightjar");
 }

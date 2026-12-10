@@ -8,7 +8,9 @@
     <string name="stream_recovery_exhausted">自动恢复未能在一分钟内重新连接。你的游戏未被退出。请检查连接，然后选择“重新连接”再试一次。</string>
     <string name="stream_recovery_paused">你离开串流后，自动恢复已停止。选择“重新连接”可继续。</string>
     <string name="stream_stop_timeout">上一个连接尚未关闭。请稍后重试。</string>
-    <string name="startup_launch_timeout">电脑在 %1$d 秒内没有响应启动。请重试，或检查电脑的状态。</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="other">电脑在 %1$d 秒内没有响应启动。请重试，或检查电脑的状态。</item>
+    </plurals>
     <string name="stream_recovery_stopped">自动重新连接已停止。你的游戏没有退出；请检查连接后重试。</string>
     <string name="stream_recovery_unreachable">无法连接到电脑。</string>
 </resources>

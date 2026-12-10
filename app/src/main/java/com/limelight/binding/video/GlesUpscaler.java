@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailableListener {
     private final HandlerThread thread = new HandlerThread("Video - Upscaling", Process.THREAD_PRIORITY_DISPLAY);
@@ -68,6 +69,12 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     private static final int ERROR_CHECK_INTERVAL = 120;
     private static final long FENCE_WAIT_NS = 4_000_000L;
     private static final long IDLE_FENCE_POLL_MS = 250L;
+    // GL init runs on this thread and the caller waits for it: bounded, so a hung driver is a
+    // failed upscaler (policy GPU_ERROR, read by the caller), never a hung stream setup.
+    private static final long INIT_TIMEOUT_MS = 5000L;
+    // close() waits this long for the GL thread's teardown, then abandons it (daemon thread) and
+    // logs severe: a hung EGL cleanup must not hang stream teardown behind codecRecoveryMonitor.
+    private static final long CLOSE_JOIN_MS = 2000L;
     private static final long SURFACE_QUERY_INTERVAL_NS = 250_000_000L;
     private static final int[] COLOR_ATTACHMENT0 = {GLES30.GL_COLOR_ATTACHMENT0};
     private int drawnFrames;
@@ -133,12 +140,15 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         this.hdr = tenBit;
         this.stretch = stretch;
         this.hdrMetadata = hdrMetadata == null ? null : hdrMetadata.clone();
+        // Daemon: if GL init or teardown hangs in the driver, the abandoned thread must not
+        // keep the process (or its exit) hostage.
+        thread.setDaemon(true);
         thread.start();
         handler = new Handler(thread.getLooper());
         CountDownLatch ready = new CountDownLatch(1);
         handler.post(() -> {
             try {
-                initialize(context, output, width, height, stretch, sharpness);
+                if (!closed) initialize(context, output, width, height, stretch, sharpness);
             } catch (IOException | RuntimeException e) {
                 LimeLog.warning("Upscaling initialization failed: " + e);
                 failGpu(e);
@@ -147,10 +157,21 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             }
         });
         boolean interrupted = false;
+        long deadlineMs = System.currentTimeMillis() + INIT_TIMEOUT_MS;
         while (true) {
-            try {
-                ready.await();
+            long leftMs = deadlineMs - System.currentTimeMillis();
+            if (leftMs <= 0) {
+                // Abandon the hung init: closed stops the queued work when the driver returns,
+                // and the failure reaches the caller through the policy like any GPU error.
+                closed = true;
+                failureDetail = "GPU initialization did not finish within " + INIT_TIMEOUT_MS + " ms";
+                policy.fail(UpscalingPolicy.Reason.GPU_ERROR);
+                LimeLog.severe("Upscaling initialization timed out after " + INIT_TIMEOUT_MS +
+                        " ms; abandoning the GL thread and failing the upscaler");
                 break;
+            }
+            try {
+                if (ready.await(leftMs, TimeUnit.MILLISECONDS)) break;
             } catch (InterruptedException e) {
                 interrupted = true;
             }
@@ -707,7 +728,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     /** How long to leave a draw's fence alone after a wait of {@code waitedNs} ended without it: none after a full wait. */
     static long repostDelayMs(long waitedNs) {
         // A driver that returns early from the wait would otherwise spin this thread.
-        return waitedNs >= FENCE_WAIT_NS / 2 ? 0 : 1;
+        return waitedNs >= FENCE_WAIT_NS / 2 ? 0 : 4;
     }
 
     private void checkFence(int status, long waitedNs) {
@@ -808,9 +829,20 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
             thread.quit();
         });
         boolean interrupted = false;
+        long deadlineMs = System.currentTimeMillis() + CLOSE_JOIN_MS;
         while (thread.isAlive()) {
+            long leftMs = deadlineMs - System.currentTimeMillis();
+            if (leftMs <= 0) {
+                // The GL thread is stuck in the driver (init or teardown). Abandon it: it is a
+                // daemon, its queued cleanup still runs if it ever returns, and teardown must
+                // not hang behind it (often under codecRecoveryMonitor).
+                LimeLog.severe("Upscaling GL thread did not end within " + CLOSE_JOIN_MS +
+                        " ms on close; abandoning it and failing any later use");
+                policy.fail(UpscalingPolicy.Reason.GPU_ERROR);
+                break;
+            }
             try {
-                thread.join();
+                thread.join(leftMs);
             } catch (InterruptedException e) {
                 interrupted = true;
             }

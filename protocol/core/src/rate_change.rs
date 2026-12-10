@@ -83,10 +83,12 @@ impl RateChangeRequest {
         out
     }
 
-    /// Parses a request; version 0 and a short payload reject it. The values are checked by
-    /// [`Self::valid`], so the host can answer an invalid one with its serial.
+    /// Parses a request; only [`VERSION`] is read (a decoder accepts only
+    /// the version it parses, so another version drops silently), and a short
+    /// payload rejects it. The values are checked by [`Self::valid`], so the
+    /// host can answer an invalid one with its serial.
     pub fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() < RATE_CHANGE_REQUEST_BYTES || data[0] == 0 {
+        if data.len() < RATE_CHANGE_REQUEST_BYTES || data[0] != VERSION {
             return None;
         }
         Some(Self {
@@ -225,7 +227,10 @@ impl RateChangeResult {
     }
 
     /// Parses a result; version 0, a short payload and an unknown status reject it. An
-    /// unknown reason is [`Reason::Other`]. Bytes past the 20 are ignored.
+    /// unknown reason is [`Reason::Other`]. Any non-zero version is read at
+    /// these offsets: this message evolves by trailing bytes only, bytes past
+    /// the 20 are ignored, so a newer version's fields stay where this reader
+    /// reads them (the `CursorState` precedent in `cursor_shape`).
     pub fn decode(data: &[u8]) -> Option<Self> {
         if data.len() < RATE_CHANGE_RESULT_BYTES || data[0] == 0 {
             return None;
@@ -270,9 +275,14 @@ mod tests {
         assert_eq!(RateChangeRequest::decode(&wire), Some(request));
         assert!(request.valid());
         let mut longer = wire.to_vec();
-        longer[0] = 2;
         longer.extend_from_slice(&[9; 4]);
         assert_eq!(RateChangeRequest::decode(&longer), Some(request));
+        longer[0] = 2;
+        assert_eq!(
+            RateChangeRequest::decode(&longer),
+            None,
+            "only the version this decoder parses is read"
+        );
         assert_eq!(RateChangeRequest::decode(&wire[..15]), None);
         let mut zero = wire;
         zero[0] = 0;

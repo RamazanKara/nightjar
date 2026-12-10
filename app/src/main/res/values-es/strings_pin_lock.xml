@@ -21,7 +21,10 @@
     <string name="pin_pcs_empty">Aún no se ha añadido ningún PC.</string>
     <string name="pin_grace_title">Volver a pedir tras</string>
     <string name="pin_grace_always">Cada vez que se sale de Nightjar</string>
-    <string name="pin_grace_minutes">%d minutos</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minutos</item>
+    </plurals>
     <string name="pin_grace_hour">1 hora</string>
     <string name="pin_remove_title">¿Quitar el PIN?</string>
     <string name="pin_remove_message">Nightjar dejará de pedir un PIN.</string>

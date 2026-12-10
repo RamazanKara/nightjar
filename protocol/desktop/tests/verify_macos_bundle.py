@@ -16,6 +16,18 @@ ARM64_ONLY_RUNTIME_DYLIBS = frozenset(
     }
 )
 
+# The TCC usage descriptions package-macos.py writes into Info.plist (its `info` dict):
+# without one, macOS silently denies the matching grant (Local Network discovery, the
+# microphone, Bluetooth controllers, Input Monitoring HID) instead of prompting.
+TCC_USAGE_KEYS = frozenset(
+    {
+        "NSLocalNetworkUsageDescription",
+        "NSMicrophoneUsageDescription",
+        "NSBluetoothAlwaysUsageDescription",
+        "NSInputMonitoringUsageDescription",
+    }
+)
+
 
 def expected_slices(item_name, arch, *, executable):
     """Returns the expected Mach-O slice set for `item_name` inside an `arch` bundle."""
@@ -52,6 +64,11 @@ def verify_app(app_source, *, arch, kosmickrisp, inspect_only):
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
         contents = app / "Contents"
         info = plistlib.loads((contents / "Info.plist").read_bytes())
+        missing_tcc = sorted(key for key in TCC_USAGE_KEYS if not str(info.get(key, "")).strip())
+        if missing_tcc:
+            raise ValueError(
+                f"Info.plist is missing TCC usage descriptions the packager sets: {', '.join(missing_tcc)}"
+            )
         icns_path = contents / "Resources" / info["CFBundleIconFile"]
         icns = icns_path.read_bytes()
         if not icns.startswith(b"icns") or b"ic10" not in icns:

@@ -15,7 +15,9 @@
     <string name="health_trial_replaced">시험 이후 PC의 비트레이트가 변경되었습니다. 해당 변경을 유지하기 위해 되돌리기를 취소했습니다.</string>
     <string name="health_bitrate_minimum">인코더가 이미 시험 최소 비트레이트입니다. 변경된 내용이 없습니다.</string>
     <string name="health_periodic">반복되는 끊김: 지난 20분 동안 네트워크 끊김 %2$d회가 약 %1$s마다 시작되었습니다. 이렇게 일정한 주기는 보통 이 기기나 PC의 백그라운드 Wi-Fi 검색 때문입니다. 줄이려면:\n• Android: 설정 → 위치 → 위치 서비스에서 Wi-Fi 검색과 블루투스 검색을 끄세요.\n• Android: 개발자 옵션 → Wi-Fi 검색 제한을 켜 둔 채로 두세요.\n• 스트리밍 중에는 네트워크나 주변 기기를 찾는 앱을 닫으세요.\n• PC: 유선으로 연결하거나 Wi-Fi 네트워크를 검색하는 도구를 중지하세요.\nNightjar는 스트리밍 중에 이미 Android의 저지연 Wi-Fi 잠금을 유지해 시스템에 검색을 미루도록 요청하지만, 일부 기기는 그래도 검색합니다.</string>
-    <string name="health_bursts">몰림 도착: 최근 %2$d초 중 %1$d초 동안 프레임이 여러 개씩 몰려서 도착했습니다. PC가 타이밍 보고를 보내는 경우, 보고에는 이를 설명할 PC 쪽 지연이 나타나지 않습니다. 유선 연결이나 덜 혼잡한 5 또는 6GHz Wi-Fi 채널이 도움이 될 수 있습니다.</string>
+    <plurals name="health_bursts">
+        <item quantity="other">몰림 도착: 최근 %2$d초 중 %1$d초 동안 프레임이 여러 개씩 몰려서 도착했습니다. PC가 타이밍 보고를 보내는 경우, 보고에는 이를 설명할 PC 쪽 지연이 나타나지 않습니다. 유선 연결이나 덜 혼잡한 5 또는 6GHz Wi-Fi 채널이 도움이 될 수 있습니다.</item>
+    </plurals>
     <string name="doctor_title_gathering">스트림 확인 중</string>
     <string name="doctor_title_healthy">스트림이 원활하게 실행되고 있습니다</string>
     <string name="doctor_title_network">Wi-Fi 또는 네트워크: 프레임이 고르지 않게 도착합니다</string>
@@ -33,7 +35,9 @@
     <string name="doctor_body_display">프레임은 제때 도착하고 디코딩되었지만 화면에 늦게 표시되었습니다. 다른 프레임 페이싱 모드나 화면 주사율을 사용하면 대개 해결됩니다.</string>
     <string name="doctor_body_receive_buffer">이 기기가 네트워크 수신 버퍼를 고비트레이트 영상에 필요한 크기보다 작게 제한해 패킷이 한꺼번에 손실되었습니다. 비트레이트를 조금 낮추면 손실이 멈춥니다.</string>
     <string name="doctor_key_loss">프레임 손실 최대 %1$.1f%%</string>
-    <string name="doctor_key_late">지난 %2$d초 중 %1$d초 동안 프레임이 몰려서 도착했습니다</string>
+    <plurals name="doctor_key_late">
+        <item quantity="other">지난 %2$d초 중 %1$d초 동안 프레임이 몰려서 도착했습니다</item>
+    </plurals>
     <string name="doctor_key_host_lost">이미지 %2$d개 중 %1$d개가 PC에서 늦게 출발 · %3$s: %4$.0f ms 손실</string>
     <string name="doctor_key_host_p95">PC가 프레임당 최대 %1$.1f ms 걸렸습니다. 한 프레임은 %2$.1f ms입니다</string>
     <string name="doctor_key_decode">디코딩에 최대 %1$.1f ms 걸렸습니다. 한 프레임은 %2$.1f ms입니다</string>

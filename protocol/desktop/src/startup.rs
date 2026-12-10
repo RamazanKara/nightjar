@@ -697,7 +697,10 @@ pub(crate) fn init_sdl() -> Result<(), String> {
                 }
                 let session = kms::Session::read(|name| std::env::var_os(name), kms::socket_connectable);
                 if !session.any() {
-                    return Err(kms::desktop_failure(&sdl::error()));
+                    return Err(format!(
+                        "{} Nightjar also needs its desktop runtime libraries, which SDL loads at run time (see LINUX-RUNTIME.txt in the package): libwayland-client, libwayland-cursor, libxkbcommon and libdecor for the window, libpulse or libpipewire for audio, and libudev.",
+                        kms::desktop_failure(&sdl::error())
+                    ));
                 }
             }
             return Err(format!("SDL could not start: {}", sdl::error()));

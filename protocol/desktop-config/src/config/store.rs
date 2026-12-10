@@ -373,7 +373,40 @@ impl Store {
     pub fn save_settings(&self, settings: &Settings) -> std::io::Result<()> {
         // Every change of the settings passes here: the tunnels follow Play over the internet.
         notify_internet_enabled(settings.internet_play);
-        self.write(&self.dir.join("settings.json"), settings)
+        let path = self.dir.join("settings.json");
+        let mut value = serde_json::to_value(settings).map_err(std::io::Error::other)?;
+        // Downgrade retention, as the stream hotkeys keep unread entries
+        // (`save_hotkeys`): keys a newer Nightjar wrote that this version's
+        // `Settings` does not know are carried through the save instead of
+        // being dropped, and a newer `settings_version` is kept. Retired
+        // keys are not carried: `migrate_raw_settings` already folds or
+        // drops them at load.
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && let Ok(raw) = serde_json::from_str::<serde_json::Value>(&text)
+            && let (Some(map), Some(raw_map)) = (value.as_object_mut(), raw.as_object())
+        {
+            let retired: std::collections::BTreeSet<&str> =
+                nightjar_policy::settings_catalog_gen::DESKTOP_RETIRED_KEYS
+                    .iter()
+                    .map(|entry| entry.key)
+                    .collect();
+            for (key, entry) in raw_map {
+                if !map.contains_key(key) && !retired.contains(key.as_str()) {
+                    map.insert(key.clone(), entry.clone());
+                }
+            }
+            let kept_version = raw_map
+                .get("settings_version")
+                .and_then(serde_json::Value::as_u64);
+            let written_version = map
+                .get("settings_version")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            if let Some(kept) = kept_version.filter(|kept| *kept > written_version) {
+                map.insert("settings_version".into(), kept.into());
+            }
+        }
+        self.write(&path, &value)
     }
 
     pub fn profiles(&self) -> Profiles {

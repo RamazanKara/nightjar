@@ -8,7 +8,9 @@
     <string name="stream_recovery_exhausted">Khôi phục tự động không thể kết nối lại trong vòng một phút. Trò chơi của bạn chưa bị thoát. Hãy kiểm tra kết nối rồi chọn Kết nối lại để thử lại.</string>
     <string name="stream_recovery_paused">Khôi phục tự động đã dừng khi bạn rời khỏi stream. Chọn Kết nối lại để tiếp tục.</string>
     <string name="stream_stop_timeout">Kết nối trước vẫn chưa đóng. Hãy thử lại sau giây lát.</string>
-    <string name="startup_launch_timeout">PC không phản hồi lệnh bắt đầu trong %1$d giây. Hãy thử lại hoặc kiểm tra PC đang làm gì.</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="other">PC không phản hồi lệnh bắt đầu trong %1$d giây. Hãy thử lại hoặc kiểm tra PC đang làm gì.</item>
+    </plurals>
     <string name="stream_recovery_stopped">Đã dừng tự động kết nối lại. Trò chơi của bạn chưa bị thoát; hãy kiểm tra kết nối rồi thử lại.</string>
     <string name="stream_recovery_unreachable">Không thể kết nối tới PC.</string>
 </resources>

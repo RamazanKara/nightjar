@@ -20,7 +20,9 @@
     <string name="pin_pcs_empty">Chưa thêm PC nào.</string>
     <string name="pin_grace_title">Hỏi lại sau</string>
     <string name="pin_grace_always">Mỗi khi rời Nightjar</string>
-    <string name="pin_grace_minutes">%d phút</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="other">%d phút</item>
+    </plurals>
     <string name="pin_grace_hour">1 giờ</string>
     <string name="pin_remove_title">Xóa mã PIN?</string>
     <string name="pin_remove_message">Nightjar sẽ không hỏi mã PIN nữa.</string>

@@ -142,17 +142,27 @@ impl WakeRelayPeer {
     /// punching toward the device.
     fn poll_device(&self, tag: [u8; 8], keys: &Keys, unix: u64) {
         let window = record::window(unix);
-        let get = |window: u64| {
-            let (item, _) = self.shared.node.get(
-                &keys.public(Role::WakeRequester),
-                &keys.salt(Role::WakeRequester, window),
-            );
+        let get = |window: u64, public: [u8; 32]| {
+            let (item, _) = self
+                .shared
+                .node
+                .get(&public, &keys.salt(Role::WakeRequester, window));
             item.and_then(|item| Record::from_item(keys, Role::WakeRequester, window, &item))
         };
-        let mut found = get(window);
+        let mut found = get(window, keys.bucket_public(Role::WakeRequester, window));
         // A record of the previous window can be fresh only in this window's first minutes.
         if found.is_none() && unix % record::WINDOW_SECONDS <= record::CLIENT_FRESH_SECONDS {
-            found = get(window.saturating_sub(1));
+            found = get(
+                window.saturating_sub(1),
+                keys.bucket_public(Role::WakeRequester, window.saturating_sub(1)),
+            );
+        }
+        // Legacy fallback only when no bucketed record answered (a requester not yet upgraded).
+        if found.is_none() {
+            found = get(window, keys.public(Role::WakeRequester));
+        }
+        if found.is_none() && unix % record::WINDOW_SECONDS <= record::CLIENT_FRESH_SECONDS {
+            found = get(window.saturating_sub(1), keys.public(Role::WakeRequester));
         }
         self.done_polling(&[(tag, keys.clone())]);
         let Some(record) = found else { return };

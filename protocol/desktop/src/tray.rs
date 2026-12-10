@@ -46,6 +46,56 @@ pub fn should_hide_on_close(
         && !closes_app
 }
 
+/// Whether a tray watcher is actually present to show the icon: `SDL_CreateTray` succeeding
+/// (Windows/macOS native, and SDL's Linux StatusNotifier backend) does not prove a Linux
+/// desktop has an `org.kde.StatusNotifierWatcher` to render it — hiding then would trap the
+/// window with no way back. The app gate must hide only when this holds:
+/// `tray::should_hide_on_close(..., self.tray.is_active() && tray::tray_available(), ...)`
+/// in `can_hide_to_tray` (app.rs). On non-Linux the native tray has no watcher to ask.
+/// A failed query answers `false` (never hide on a guess). The D-Bus round trip (≤2 s) is
+/// cached for the process: watcher presence at startup decides hide-to-tray for the session.
+pub fn tray_available() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        return *AVAILABLE.get_or_init(query_tray_watcher);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn query_tray_watcher() -> bool {
+    {
+        use zbus::blocking::{connection::Builder, Proxy};
+        let query = || -> zbus::Result<bool> {
+            let connection = Builder::session()
+                .method_timeout(std::time::Duration::from_secs(2))
+                .build()?;
+            let dbus = Proxy::new(
+                &connection,
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+            )?;
+            dbus.call::<_, _, bool>("NameHasOwner", &("org.kde.StatusNotifierWatcher",))
+        };
+        match query() {
+            Ok(present) => present,
+            Err(e) => {
+                eprintln!("nightjar: tray watcher check failed, not offering hide-to-tray: {e}");
+                false
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
 /// Formats the live Wake relay status line shown inside the tray menu when the LAN wake relay is
 /// enabled or active; returns `None` when the wake relay is completely off.
 pub fn wake_relay_tray_label(enabled: bool, status: &WakeRelayView) -> Option<String> {
@@ -283,7 +333,7 @@ mod platform {
                 .name("nightjar-tray".into())
                 .spawn(move || run_tray_thread(state_for_thread, ready_tx))
                 .map_err(|e| format!("could not spawn tray thread: {e}"))?;
-            match ready_rx.recv() {
+            match ready_rx.recv_timeout(std::time::Duration::from_secs(10)) {
                 Ok(Ok(hwnd)) => Ok(Self {
                     hwnd,
                     shared,
@@ -294,7 +344,12 @@ mod platform {
                     let _ = thread.join();
                     Err(why)
                 }
-                Err(_) => {
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    // Let the stuck thread go, as voice capture does: joining here
+                    // could wait as long as it is stuck.
+                    Err("the tray thread (nightjar-tray) did not start within 10 s".into())
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                     let _ = thread.join();
                     Err("tray thread exited before initializing".into())
                 }

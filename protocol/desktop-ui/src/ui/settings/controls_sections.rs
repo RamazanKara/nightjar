@@ -140,7 +140,7 @@ pub(super) fn draw_controls_sections(
         rows.note(super::tv::system_keys_note().to_owned(), *ON_SURFACE_VARIANT);
     }
     let tv = rows.tv;
-    setting_row(ui, s, rows, &["capture_system_keys", "system_keys_fullscreen_only"], "Send system keys", if cfg!(any(target_os = "macos", target_os = "ios")) { en("Send system shortcuts like Command+Tab and the Command key to the PC instead of this device. In full screen only captures them when full screen.") } else { en("Send system shortcuts like Alt+Tab and Windows key to the PC instead of this device. In full screen only captures them when full screen.") }, |ui, s| {
+    setting_row(ui, s, rows, &["capture_system_keys", "system_keys_fullscreen_only"], "Send system keys", if cfg!(any(target_os = "macos", target_os = "ios")) { en("Send system shortcuts like Command+Tab and the Command key to the PC instead of this device. In full screen only captures them when full screen. macOS keeps some system shortcuts (such as Command+Tab) on this device; those cannot be captured.") } else if video_driver() == "wayland" { en("Send system shortcuts like Alt+Tab and Windows key to the PC instead of this device. In full screen only captures them when full screen. On Wayland the compositor keeps Alt+Tab and the Super key on this desktop; those cannot be captured.") } else { en("Send system shortcuts like Alt+Tab and Windows key to the PC instead of this device. In full screen only captures them when full screen.") }, |ui, s| {
         let saved = SystemKeys::from_saved(s.capture_system_keys, s.system_keys_fullscreen_only);
         // A TV app is always full screen: treat a synced FullScreen choice as Always.
         let current = if tv && saved == SystemKeys::FullScreen { SystemKeys::Always } else { saved };
@@ -187,7 +187,7 @@ pub(super) fn draw_controls_sections(
         toggle(ui, &mut s.microphone)
     });
     rows.when(s.microphone);
-    setting_row(ui, s, rows, &["mic_input_device"], "Microphone device", "Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device on Windows bypasses system echo cancellation.", |ui, s| {
+    setting_row(ui, s, rows, &["mic_input_device"], "Microphone device", "Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device bypasses system echo cancellation (Windows' Voice Capture DSP and Linux's echo-cancel module), and Nightjar says so in a notice.", |ui, s| {
         let devices = (crate::platform_hooks::hooks().audio_recording_devices)();
         let shown = if s.mic_input_device.is_empty() {
             tr("System default").to_owned()
@@ -511,7 +511,7 @@ pub(super) fn draw_controls_sections(
         setting_row(ui, s, rows, &["windowed_launcher"], "Windowed launcher", "Keep Nightjar menus in a regular window even when streams use Fullscreen or Borderless. Handy for moving Nightjar between monitors.", |ui, s| {
             toggle(ui, &mut s.windowed_launcher)
         });
-        setting_row(ui, s, rows, &["minimize_to_tray"], "Minimize to system tray", "Hides Nightjar to the system tray when closing the window instead of quitting, keeping the LAN wake relay running in the background. Use Quit in the tray menu to exit.", |ui, s| {
+        setting_row(ui, s, rows, &["minimize_to_tray"], "Minimize to system tray", "Hides Nightjar to the system tray when closing the window instead of quitting, keeping the LAN wake relay running in the background. Use Quit in the tray menu to exit. On Linux desktops with no tray watcher (org.kde.StatusNotifierWatcher), closing quits instead — there would be no icon to reopen from.", |ui, s| {
             toggle(ui, &mut s.minimize_to_tray)
         });
         // Home's card size, which a PC's library and All games follow too: Small or Medium.

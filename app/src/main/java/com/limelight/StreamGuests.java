@@ -304,7 +304,7 @@ final class StreamGuests {
                     // An answer that did not reach the host asks again while the host still waits.
                     if (answers(action)) asked.remove(id);
                     if (!canShowUi()) return;
-                    Toast.makeText(game, game.getString(R.string.guests_failed) + "\n" + e.getMessage(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(game, R.string.guests_failed, Toast.LENGTH_LONG).show();
                 });
             }
         }, "Guest action").start();
@@ -324,7 +324,7 @@ final class StreamGuests {
                 LimeLog.warning("Invite failed: " + e.getMessage());
                 game.runOnUiThread(() -> {
                     if (!canShowUi()) return;
-                    Toast.makeText(game, game.getString(R.string.invite_make_failed, e.getMessage()), Toast.LENGTH_LONG).show();
+                    Toast.makeText(game, R.string.invite_make_failed_generic, Toast.LENGTH_LONG).show();
                 });
             }
         }, "Guest invite").start();

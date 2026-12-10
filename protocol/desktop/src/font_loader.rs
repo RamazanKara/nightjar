@@ -2,6 +2,8 @@
 //! reduced-motion preference registered into `nightjar-desktop-ui::theme`.
 
 use egui::FontData;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 #[cfg(any(target_os = "linux", test))]
 use std::time::Instant;
 
@@ -117,6 +119,30 @@ fn load_emoji() -> Option<FontData> {
         .clone()
 }
 
+/// The one missing-font notice queued for the launcher to show once, beside the log line:
+/// a language whose letters no system font draws would otherwise only show boxes.
+static MISSING_FONT_NOTICE: Mutex<Option<String>> = Mutex::new(None);
+static MISSING_FONT_NOTICED: AtomicBool = AtomicBool::new(false);
+
+/// Queues the missing-font notice once a run.
+fn note_missing_font(lang_name: &str, install: &str) {
+    if MISSING_FONT_NOTICED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    if let Ok(mut slot) = MISSING_FONT_NOTICE.lock() {
+        *slot = Some(format!(
+            "No font on this system draws {lang_name}: its text may show as boxes. Install {install}"
+        ));
+    }
+}
+
+/// Takes the queued missing-font notice, once. The launcher shows it as a toast when it
+/// drains it (the drain call site is the app worker's to add).
+#[allow(dead_code)]
+pub fn take_missing_font_notice() -> Option<String> {
+    MISSING_FONT_NOTICE.lock().ok().and_then(|mut slot| slot.take())
+}
+
 /// The system faces for `lang`'s letters (and outline emoji fallback across all languages),
 /// the first found of each list. Says so in the log when a language that needs a text face
 /// finds none: its text then shows in boxes or in a mix of weights.
@@ -133,6 +159,7 @@ pub fn system_fonts(lang: Lang) -> SystemFonts {
             lang.name(),
             faces::INSTALL[fallback.install]
         );
+        note_missing_font(lang.name(), faces::INSTALL[fallback.install]);
     }
     SystemFonts { ahead: fallback.ahead, regular, semibold, emoji }
 }
@@ -403,6 +430,22 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= Lang::all().filter(|l| fallback(*l).is_none()).count());
+    }
+
+    #[test]
+    fn a_missing_font_notice_is_queued_once_and_taken_once() {
+        // Other tests share the statics, so reset them first and keep the words distinct.
+        *MISSING_FONT_NOTICE.lock().unwrap() = None;
+        MISSING_FONT_NOTICED.store(false, Ordering::Relaxed);
+        note_missing_font("Testish", "fonts-testish");
+        note_missing_font("Testish", "fonts-testish");
+        assert_eq!(
+            take_missing_font_notice().as_deref(),
+            Some("No font on this system draws Testish: its text may show as boxes. Install fonts-testish")
+        );
+        assert_eq!(take_missing_font_notice(), None, "taken once");
+        note_missing_font("Testish", "fonts-testish");
+        assert_eq!(take_missing_font_notice(), None, "queued once a run");
     }
 
     #[test]

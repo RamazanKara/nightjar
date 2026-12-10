@@ -607,6 +607,91 @@ fn swap_macos_modifiers_defaults_off_and_overrides() {
     assert!(ov.apply(&Settings::default()).swap_macos_modifiers);
 }
 
+/// Android and desktop defaults for a shared boolean setting agree, except
+/// the documented divergences below (desktop on, Android off: a variable
+/// refresh rate and the touch/mouse extras stay opt-in on a phone). A new
+/// divergence fails here until it is documented in this list.
+#[test]
+fn android_and_desktop_defaults_match_except_the_documented_divergences() {
+    // (desktop key, Android key): the intentional default differences.
+    const DIVERGENT: [(&str, &str); 4] = [
+        ("vrr", "checkbox_vrr"),
+        ("pinch_to_zoom", "checkbox_pinch_to_zoom"),
+        ("mouse_nav_buttons", "checkbox_mouse_nav_buttons"),
+        ("device_haptics_fallback", "checkbox_vibrate_fallback"),
+    ];
+    #[derive(Default)]
+    struct Row {
+        key: Option<String>,
+        default: Option<String>,
+        link: Option<String>,
+    }
+    let catalog = include_str!("../../../../policy/settings.toml");
+    let (mut android, mut desktop) = (
+        std::collections::BTreeMap::new(),
+        std::collections::BTreeMap::new(),
+    );
+    let mut section: Option<(bool, Row)> = None; // (is_android, row)
+    macro_rules! flush {
+        () => {
+            if let Some((is_android, row)) = section.take()
+                && let Some(key) = row.key.clone()
+            {
+                if is_android {
+                    android.insert(key, row);
+                } else {
+                    desktop.insert(key, row);
+                }
+            }
+        };
+    }
+    for line in catalog.lines() {
+        let line = line.trim();
+        if line.starts_with("[[") {
+            flush!();
+            let is_android = line.contains("android_setting");
+            let is_desktop = line.contains("desktop_setting");
+            section = (is_android || is_desktop).then_some((is_android, Row::default()));
+            continue;
+        }
+        let Some((is_android, row)) = section.as_mut() else { continue };
+        let field = |name: &str| {
+            line.strip_prefix(name)
+                .and_then(|v| v.trim().strip_prefix('"')?.strip_suffix('"'))
+        };
+        if let Some(value) = field("key =") {
+            row.key = Some(value.to_owned());
+        } else if *is_android {
+            if let Some(value) = field("xml_default =") {
+                row.default = Some(value.to_owned());
+            }
+        } else if let Some(value) = field("default_expr =") {
+            row.default = Some(value.to_owned());
+        }
+        let link_name = if *is_android { "desktop_key =" } else { "android_key =" };
+        if let Some(value) = field(link_name) {
+            row.link = Some(value.to_owned());
+        }
+    }
+    flush!();
+
+    let mut divergent = Vec::new();
+    for (desktop_key, row) in &desktop {
+        let (Some(android_key), Some(d), Some(a)) = (
+            row.link.as_deref(),
+            row.default.as_deref(),
+            row.link.as_ref().and_then(|key| android.get(key)).and_then(|r| r.default.as_deref()),
+        ) else {
+            continue;
+        };
+        if matches!((d, a), ("true" | "false", "true" | "false")) && d != a {
+            divergent.push((desktop_key.as_str(), android_key));
+        }
+    }
+    let documented: Vec<(&str, &str)> = DIVERGENT.to_vec();
+    assert_eq!(divergent, documented, "undocumented Android/desktop default divergence (or a documented one healed): update DIVERGENT");
+}
+
 #[test]
 fn emulated_controller_defaults_to_auto_and_overrides() {
     assert_eq!(Settings::default().emulated_controller, "auto");

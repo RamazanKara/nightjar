@@ -133,6 +133,10 @@ rpm_recommends+=("mesa-va-drivers")
 # Forwarding webcams and audio devices runs the system's usbip tools through pkexec.
 deb_recommends+=("usbip | linux-tools-generic" "pkexec | policykit-1")
 rpm_recommends+=("usbip" "polkit")
+# CJK and other scripts' letters come from system fonts at run time (font_loader): without
+# one, that language's text shows as boxes.
+deb_recommends+=("fonts-noto-core" "fonts-noto-cjk")
+rpm_recommends+=("google-noto-sans-fonts" "google-noto-sans-cjk-fonts")
 
 # The archive's share/ (desktop entry, icons, AppStream data) goes to /usr/share, not /opt.
 share=$work/share

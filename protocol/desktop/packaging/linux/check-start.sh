@@ -36,3 +36,28 @@ class=$(xprop -id "$window" WM_CLASS)
 echo "started: window $window, $height pixels high, $class"
 kill "$app"
 wait "$app" 2>/dev/null || true
+
+# Opt-in headless Wayland start (NIGHTJAR_CHECK_WAYLAND=1): the Xvfb pass above never loads
+# SDL's Wayland backend, so a package missing libwayland-client/libxkbcommon/libdecor passed
+# it while failing every real Wayland session. Needs weston with its headless backend; this
+# is deliberately not part of the default check (CI images may lack weston) — run it where
+# weston exists. Failure text names the missing piece instead of a bare exit.
+if [[ ${NIGHTJAR_CHECK_WAYLAND:-0} == 1 ]]; then
+	command -v weston >/dev/null || { echo "error: NIGHTJAR_CHECK_WAYLAND=1 needs weston (headless backend) to run the Wayland start check" >&2; exit 1; }
+	export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$(mktemp -d)}
+	export WAYLAND_DISPLAY=nightjar-check
+	weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" >/dev/null 2>&1 &
+	weston_pid=$!
+	trap 'kill "$weston_pid" "$xvfb" 2>/dev/null || true' EXIT
+	for _ in $(seq 50); do [[ -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] && break; sleep 0.1; done
+	[[ -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] || { echo "error: weston headless did not create $WAYLAND_DISPLAY (backend or socket missing)" >&2; exit 1; }
+	"$@" >"$out.wayland" 2>&1 &
+	app=$!
+	sleep 10
+	kill -0 "$app" 2>/dev/null || { echo "error: nightjar exited within 10 s on headless Wayland (see $out.wayland; likely a missing Wayland runtime library — LINUX-RUNTIME.txt lists them)" >&2; tail -n 20 "$out.wayland" >&2 2>/dev/null || true; exit 1; }
+	if grep -qi 'could not start' "$out.wayland" "$log" 2>/dev/null; then echo "error: SDL did not start on headless Wayland (see $out.wayland)" >&2; exit 1; fi
+	echo "started on headless Wayland"
+	kill "$app"
+	wait "$app" 2>/dev/null || true
+	kill "$weston_pid" 2>/dev/null || true
+fi

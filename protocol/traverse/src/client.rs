@@ -159,12 +159,24 @@ fn look_up(node: &Node, keys: &Keys) -> mpsc::Receiver<Option<Record>> {
         .spawn(move || {
             let window = record::window(unix_now());
             let mut found = None;
-            for window in [window, window.saturating_sub(1)] {
-                if node.is_stopped() {
-                    break;
+            // Bucketed keys first (current, then previous window); the legacy static key only
+            // when no bucketed record answered, for peers not yet upgraded.
+            for key_of in [
+                Keys::bucket_public as fn(&Keys, Role, u64) -> [u8; 32],
+                |keys: &Keys, role: Role, _window: u64| keys.public(role),
+            ] {
+                for window in [window, window.saturating_sub(1)] {
+                    if node.is_stopped() {
+                        break;
+                    }
+                    let public = key_of(&keys, Role::Host, window);
+                    let (item, _) = node.get(&public, &keys.salt(Role::Host, window));
+                    found =
+                        item.and_then(|item| Record::from_item(&keys, Role::Host, window, &item));
+                    if found.is_some() {
+                        break;
+                    }
                 }
-                let (item, _) = node.get(&keys.public(Role::Host), &keys.salt(Role::Host, window));
-                found = item.and_then(|item| Record::from_item(&keys, Role::Host, window, &item));
                 if found.is_some() {
                     break;
                 }

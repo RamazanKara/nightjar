@@ -62,6 +62,10 @@ public class AddComputerManually extends NightjarActivity {
     private final LinkedBlockingQueue<String> computersToAdd = new LinkedBlockingQueue<>();
     // Written on the UI thread; the add thread reads it to learn that Back replaced it.
     private volatile Thread addThread;
+    // The spinner an add thread shows, so coming back to the front can show it again (onStop
+    // dismisses it without cancelling; the attempt itself keeps running and is still cancellable).
+    private volatile String spinnerTitle;
+    private volatile String spinnerMessage;
     private boolean managerServiceBound;
     private boolean foreground;
     // Opened to pair a link the user confirmed in PairLinkActivity: the link stays in memory, and this mark in the
@@ -255,8 +259,10 @@ public class AddComputerManually extends NightjarActivity {
         InviteLink invite = InviteLink.parse(text);
         String name = Invites.shownName(this, invite);
         final Thread attempt = Thread.currentThread();
-        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, getString(R.string.invite_connecting, name),
-                getString(R.string.invite_connecting_hint), () -> cancelAdd(attempt));
+        spinnerTitle = getString(R.string.invite_connecting, name);
+        spinnerMessage = getString(R.string.invite_connecting_hint);
+        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, spinnerTitle,
+                spinnerMessage, () -> cancelAdd(attempt));
         ComputerDetails added = null;
         String failure = null;
         try {
@@ -300,8 +306,10 @@ public class AddComputerManually extends NightjarActivity {
 
         // Back on the spinner stops this attempt and keeps the screen with the address, to be corrected.
         final Thread attempt = Thread.currentThread();
-        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, getResources().getString(R.string.title_add_pc),
-            getResources().getString(R.string.msg_add_pc), () -> cancelAdd(attempt));
+        spinnerTitle = getResources().getString(R.string.title_add_pc);
+        spinnerMessage = getResources().getString(R.string.msg_add_pc);
+        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, spinnerTitle,
+            spinnerMessage, () -> cancelAdd(attempt));
 
         try {
             // Check if we parsed a host address successfully
@@ -351,7 +359,8 @@ public class AddComputerManually extends NightjarActivity {
         }
 
         // Keep the SpinnerDialog open while testing connectivity
-        if (!success && !wrongSiteLocal && !invalidInput && !pinnedElsewhere) {
+        if (!success && !wrongSiteLocal && !invalidInput && !pinnedElsewhere
+                && PreferenceReader.conntestAuto(this)) {
             // Run the test before dismissing the spinner because it can take a few seconds.
             portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443,
                     MoonBridge.ML_PORT_FLAG_TCP_47984 | MoonBridge.ML_PORT_FLAG_TCP_47989);
@@ -473,6 +482,12 @@ public class AddComputerManually extends NightjarActivity {
     protected void onResume() {
         super.onResume();
         foreground = true;
+        // onStop dismissed the spinner without cancelling the attempt (the thread keeps running
+        // with the form disabled): show it again, still wired to the same cancel callback.
+        Thread attempt = addThread;
+        if (submitting && spinnerTitle != null && attempt != null && attempt.isAlive()) {
+            SpinnerDialog.displayDialog(this, spinnerTitle, spinnerMessage, () -> cancelAdd(attempt));
+        }
         hostActions.deliverPendingResult();
         // A screen an earlier link left open comes back rather than being created again, so this is not in onCreate.
         String confirmed = openedFromLink ? LinkGate.takeConfirmed() : null;
@@ -502,6 +517,7 @@ public class AddComputerManually extends NightjarActivity {
         LinkGate.release(this, this);
         hostActions.destroy();
         joinAddThread();
+        SpinnerDialog.closeDialogs(this);
         if (managerServiceBound) {
             unbindService(serviceConnection);
             managerServiceBound = false;
@@ -653,6 +669,10 @@ public class AddComputerManually extends NightjarActivity {
 
     private void setSubmitting(boolean submitting) {
         this.submitting = submitting;
+        if (!submitting) {
+            spinnerTitle = null;
+            spinnerMessage = null;
+        }
         hostText.setEnabled(!submitting);
         TextView button = findViewById(R.id.addPcButton);
         button.setEnabled(!submitting);

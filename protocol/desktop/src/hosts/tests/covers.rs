@@ -248,8 +248,9 @@ fn covers_past_their_budget_are_given_up_longest_off_screen_first() {
     assert!(pc.art_dropped(1) && pc.art_dropped(2), "last shown two frames and one frame ago");
     assert!(cover_pixels(pc, 3).is_some() && cover_pixels(pc, 4).is_some());
     assert_eq!(hosts.art_used.len(), 2, "what is gone is no longer kept count of");
-    // What it leaves: the page's backdrop, and the version its file is found by.
-    assert!(pc.ambient.contains_key(&1) && pc.ambient_glow.contains_key(&1));
+    // What it leaves: the version its file is found by. The dropped cover's ambient
+    // and glow go with it, so ambients stay bounded by the same budget.
+    assert!(!pc.ambient.contains_key(&1) && !pc.ambient_glow.contains_key(&1), "its ambient goes with the cover");
     assert_eq!(pc.art_versions[&1], "v1");
 
     // A cover that is given up is asked for again where it is drawn, as it was.

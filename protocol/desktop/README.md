@@ -191,7 +191,7 @@ The `.deb` and `.rpm` install the program in `/opt/nightjar`, `nightjar` in `/us
 
 Every Linux package also comes for ARM handhelds and boards, with `aarch64` in place of `x86_64` in its name.
 
-Settings, paired PCs, controller layouts, app lists, cover art, logs, screenshots and exported statistics are stored in `%APPDATA%\Nightjar\config` on Windows, `~/.config/nightjar` on Linux or `~/Library/Application Support/Nightjar` on macOS, outside every install folder. Updates never touch them, and uninstalling keeps them, except that the Windows uninstaller offers **Remove them too** (off unless ticked; `unins000.exe /VERYSILENT /REMOVESETTINGS` does the same silently). That option removes everything except the `screenshots` and `statistics` folders. On Linux, delete `~/.config/nightjar` by hand.
+Settings, paired PCs, controller layouts, app lists, cover art, logs, screenshots and exported statistics are stored in `%APPDATA%\Nightjar\config` on Windows, `~/.config/nightjar` on Linux or `~/Library/Application Support/Nightjar` on macOS, outside every install folder. There is no backup export yet: copy that folder by hand to back up Nightjar or move its settings and paired PCs to another computer. Updates never touch them, and uninstalling keeps them, except that the Windows uninstaller offers **Remove them too** (off unless ticked; `unins000.exe /VERYSILENT /REMOVESETTINGS` does the same silently). That option removes everything except the `screenshots` and `statistics` folders. On Linux, delete `~/.config/nightjar` by hand.
 
 `nightjar --version` prints the version and exits without opening a window; on Windows it prints into the Command Prompt or PowerShell window it was started from.
 
@@ -275,7 +275,7 @@ Everything below works on Windows and Linux unless a platform is named; the [mac
 
 **Sound**
 
-- Opus in stereo, 5.1 and 7.1; 7.1.4 on Windows. Uncompressed PCM passthrough from hosts that offer it. Microphone with echo cancellation, noise suppression and automatic gain. The PC's night mode and headphone surround from the Control Center's Audio page.
+- Opus in stereo, 5.1 and 7.1; 7.1.4 on Windows. Uncompressed PCM passthrough from hosts that offer it. Microphone with echo cancellation (Windows' Voice Capture DSP, or Linux's PipeWire/PulseAudio echo-cancel module where loaded; a chosen microphone device bypasses both, and macOS records the default microphone without echo cancellation — Nightjar says so in a notice either way), noise suppression and automatic gain. The PC's night mode and headphone surround from the Control Center's Audio page.
 
 **Input**
 
@@ -295,7 +295,7 @@ Everything below works on Windows and Linux unless a platform is named; the [mac
 
 - Performance overlay in Compact, Statistics and Debug modes, with the host's CPU and GPU readings and pipeline frame rates where offered; the [Stream Doctor](../../docs/stream-health.md) (**Why did my stream stutter?**), which names the cause with the number behind it and offers fixes for this stream with undo; statistics export.
 - Settings presets, including Smooth TV and Wi-Fi / Away; a stream profile kept for each screen (**Profile for this screen**).
-- 15 languages ([translations](../../docs/TRANSLATIONS.md#desktop)); settings search (Ctrl+F); UI zoom, high contrast, reduced motion, and screen readers through UI Automation on Windows and AT-SPI on Linux. PIN lock. An update check once per launch, with a one-click update on Windows, in the AppImage and on a Mac (a portable Windows copy, and a Mac copy that cannot replace itself, link to the release page).
+- 15 languages ([translations](../../docs/TRANSLATIONS.md#desktop)); settings search (Ctrl+F); UI zoom, high contrast, reduced motion, and screen readers through UI Automation on Windows and AT-SPI on Linux. PIN lock. An automatic update check at most once every 12 hours, and one on request (**Check for updates now**), with a one-click update on Windows, in the AppImage and on a Mac (a portable Windows copy, and a Mac copy that cannot replace itself, link to the release page).
 - Early decode for PyroWave, off by default (see [early decode](../../docs/early-decode.md)).
 
 ### Differences from the Android app
@@ -303,8 +303,7 @@ Everything below works on Windows and Linux unless a platform is named; the [mac
 Not available on the desktop:
 
 - On-screen controls and the touch modes (trackpad, direct, multi-touch); the desktop sends native touch.
-- A problem-report export; the logs folder serves that purpose.
-- The latency benchmark, the decoder benchmark, and the network path and delay test of the connection test.
+- The network path and delay test of the connection test.
 - HDR10+ and Dolby passthrough.
 
 Platform limits:

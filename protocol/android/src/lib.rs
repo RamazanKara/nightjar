@@ -233,6 +233,8 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_startConnecti
             codec_direct: codec_direct == JNI_TRUE,
             // HostCapabilities.NATIVE_CONTROLLER_IDENTITY.
             controller_identity: host_features & 2 != 0,
+            // HostCapabilities.NATIVE_PEN_BARREL_ROLL.
+            pen_barrel_roll: host_features & 16 != 0,
         },
     )
 }
@@ -305,7 +307,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_getHostAddres
     env: JNIEnv,
     _: JClass,
 ) -> jstring {
-    match engine::with_session(None, |s| Some(s.remote_address().ip().to_string()))
+    match engine::with_session(None, |s| s.remote_address().map(|a| a.ip().to_string()))
         .map(|text| env.new_string(text))
     {
         Some(Ok(text)) => text.into_raw(),

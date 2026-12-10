@@ -7,13 +7,22 @@ impl Streaming {
     /// controllers are applied to `pads`.
     /// `away`: the window is minimized or hidden.
     pub fn drain_notices(&mut self, pads: &mut Gamepads, away: bool) {
-        let notices = std::mem::take(&mut *lock(&self.shared.notices));
+        let mut notices = std::mem::take(&mut *lock(&self.shared.notices));
+        // The direct pass queued an HDR histogram notice while drawing; it has no
+        // notice path of its own, so it joins the queue here.
+        #[cfg(windows)]
+        {
+            if let Some(text) = self.texture.take_histogram_failed() {
+                notices.push(Notice::HistogramFailed(text));
+            }
+        }
         for notice in notices {
             match notice {
                 Notice::Terminated(code) => {
                     self.exit.get_or_insert(Exit::Terminated(code));
                 }
                 Notice::DecoderFallback(text) => self.show_toast(text),
+                Notice::HistogramFailed(text) => self.show_toast(text),
                 Notice::EchoCancelOff(text) => self.show_toast(text),
                 Notice::PassthroughOpus => self.show_toast(tr("The PC did not offer PCM audio. This stream plays Opus.")),
                 Notice::LaunchWarning(warning) => {

@@ -24,7 +24,17 @@ import static com.limelight.preferences.SettingsCatalogGen.*;
  * Reads global and layered (named profile, PC, game) {@link PreferenceConfiguration} snapshots from {@link SharedPreferences}.
  */
 final class PreferenceReader {
+    // Android-only switch (the desktop runs the network test only by hand), so it is not in the
+    // shared settings catalog: the automatic port test after a failure may be turned off.
+    static final String CONNTEST_AUTO_PREF_STRING = "conntest_auto";
+
     private PreferenceReader() {}
+
+    /** Whether the network port test may run by itself after a failure (on unless turned off). */
+    static boolean conntestAuto(Context context) {
+        return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(CONNTEST_AUTO_PREF_STRING, true);
+    }
 
     static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
                                          String appUuid, int appId) {
@@ -160,12 +170,14 @@ final class PreferenceReader {
         config.mobileBitrateLimit = PreferenceResolution.mobileBitrateLimit(prefs.getString(MOBILE_BITRATE_PREF_STRING, "0"));
         config.framePacing = PreferenceResolution.getFramePacingValue(context);
         config.analogStickForScrolling = PreferenceResolution.getAnalogStickForScrollingValue(context);
-        config.deadzonePercentage = prefs.getInt(DEADZONE_PREF_STRING, DEFAULT_DEADZONE);
+        config.deadzonePercentage = Math.max(-20, Math.min(20,
+                safeInt(prefs, DEADZONE_PREF_STRING, DEFAULT_DEADZONE)));
         config.stickOuterDeadzonePercentage = Math.max(0, Math.min(MAX_STICK_OUTER_DEADZONE,
                 prefs.getInt(STICK_OUTER_DEADZONE_PREF_STRING, DEFAULT_STICK_OUTER_DEADZONE)));
         config.triggerDeadzonePercentage = Math.max(0, Math.min(MAX_TRIGGER_DEADZONE,
                 prefs.getInt(TRIGGER_DEADZONE_PREF_STRING, DEFAULT_TRIGGER_DEADZONE)));
-        config.oscOpacity = prefs.getInt(OSC_OPACITY_PREF_STRING, DEFAULT_OPACITY);
+        config.oscOpacity = Math.max(0, Math.min(100,
+                safeInt(prefs, OSC_OPACITY_PREF_STRING, DEFAULT_OPACITY)));
         config.language = prefs.getString(LANGUAGE_PREF_STRING, DEFAULT_LANGUAGE);
 
         readStreamAndControlPrefs(context, prefs, config);
@@ -174,8 +186,17 @@ final class PreferenceReader {
         return config;
     }
 
+    /** A stored int, or {@code def} when the stored value has another type (a corrupt or migrated pref). */
+    private static int safeInt(SharedPreferences prefs, String key, int def) {
+        try {
+            return prefs.getInt(key, def);
+        } catch (ClassCastException e) {
+            return def;
+        }
+    }
+
     private static void readResolutionAndFps(Context context, SharedPreferences prefs, PreferenceConfiguration config) {
-        String str = prefs.getString(LEGACY_RES_FPS_PREF_STRING, null);
+        String str = PreferenceResolution.safeString(prefs, LEGACY_RES_FPS_PREF_STRING, null);
         if (str != null) {
             if (str.equals("360p30")) { config.width = 640; config.height = 360; config.fps = 30; }
             else if (str.equals("360p60")) { config.width = 640; config.height = 360; config.fps = 60; }
@@ -193,7 +214,14 @@ final class PreferenceReader {
                     .apply();
             return;
         }
-        String resStr = prefs.getString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION);
+        String resStr = PreferenceResolution.safeString(prefs, RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION);
+        try {
+            prefs.getString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION);
+        } catch (ClassCastException e) {
+            // Stored under the wrong type: put the default back so later reads see a string.
+            prefs.edit().putString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION).apply();
+            resStr = DEFAULT_RESOLUTION;
+        }
         if (!resStr.contains("x")) {
             resStr = PreferenceResolution.convertFromLegacyResolutionString(resStr);
             prefs.edit().putString(RESOLUTION_PREF_STRING, resStr).apply();
@@ -204,7 +232,19 @@ final class PreferenceReader {
                 prefs.getBoolean(RESOLUTION_FOLLOWS_SCREEN_PREF_STRING, false);
         config.width = PreferenceResolution.getWidthFromResolutionString(resStr);
         config.height = PreferenceResolution.getHeightFromResolutionString(resStr);
-        config.fps = Integer.parseInt(prefs.getString(FPS_PREF_STRING, DEFAULT_FPS));
+        String fpsStr = PreferenceResolution.safeString(prefs, FPS_PREF_STRING, DEFAULT_FPS);
+        config.fps = PreferenceResolution.parseFps(fpsStr);
+        // A corrupt stored value (wrong type or not a number) is replaced by the default, so the
+        // next launch reads a clean value instead of tripping over the same one again.
+        boolean fpsCorruptType = false;
+        try {
+            prefs.getString(FPS_PREF_STRING, DEFAULT_FPS);
+        } catch (ClassCastException e) {
+            fpsCorruptType = true;
+        }
+        if (fpsCorruptType || !fpsStr.trim().equals(Integer.toString(config.fps))) {
+            prefs.edit().putString(FPS_PREF_STRING, Integer.toString(config.fps)).apply();
+        }
     }
 
     private static void readAudioConfig(Context context, SharedPreferences prefs, PreferenceConfiguration config) {
@@ -291,6 +331,7 @@ final class PreferenceReader {
         config.enableSdr10Bit = prefs.getBoolean(ENABLE_SDR10_PREF_STRING, DEFAULT_ENABLE_SDR10);
         config.enablePip = prefs.getBoolean(ENABLE_PIP_PREF_STRING, DEFAULT_ENABLE_PIP);
         config.autoReconnect = prefs.getBoolean(AUTO_RECONNECT_PREF_STRING, DEFAULT_AUTO_RECONNECT);
+        config.conntestAuto = prefs.getBoolean(CONNTEST_AUTO_PREF_STRING, true);
         config.autoQuickSuspend = prefs.getBoolean(AUTO_QUICK_SUSPEND_PREF_STRING, DEFAULT_AUTO_QUICK_SUSPEND);
         config.networkGraceSeconds = com.limelight.utils.NetworkGrace.parseSeconds(
                 prefs.getString(NETWORK_GRACE_PREF_STRING, "0"));

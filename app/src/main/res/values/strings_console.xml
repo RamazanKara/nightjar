@@ -28,6 +28,9 @@
     <string name="console_empty_title">No PCs yet</string>
     <string name="console_empty_body">Pair Nightjar with a PC to see its games here.</string>
     <string name="console_empty_open_hosts">Open PCs</string>
+    <string name="console_pc_off_title">Your PC is off</string>
+    <string name="console_pc_off_body">Your paired PC did not answer. Turn it on, or wake it below.</string>
+    <string name="console_empty_wake_pc">Wake PC</string>
     <string name="console_detail_profile">Stream settings</string>
     <string name="console_detail_replaces">%1$s is running. Playing this game closes it.</string>
     <string name="console_profile_values">%1$d × %2$d, %3$d FPS, %4$s Mbps</string>

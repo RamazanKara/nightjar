@@ -170,6 +170,7 @@ impl Hosts {
             format!("hero-{version}")
         };
         let cache = store.art_path(&record.unique_id, app, &hero_ver);
+        let files = self.art_files.clone();
         self.load_art(move || {
             if let Ok(bytes) = std::fs::read(&cache) {
                 if let Some(img) = decode_image(&bytes) {
@@ -208,10 +209,13 @@ impl Hosts {
                             let _ = std::fs::create_dir_all(dir);
                         }
                         let part = cache.with_extension("part");
-                        if std::fs::write(&part, &bytes).is_ok()
-                            && std::fs::rename(&part, &cache).is_err()
-                        {
-                            let _ = std::fs::remove_file(&part);
+                        if std::fs::write(&part, &bytes).is_ok() {
+                            if std::fs::rename(&part, &cache).is_ok() {
+                                // Hero versions prune like box art versions do.
+                                files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).saved(&cache, app);
+                            } else {
+                                let _ = std::fs::remove_file(&part);
+                            }
                         }
                         return Some(Event::HeroArt {
                             id,
@@ -268,8 +272,13 @@ impl Hosts {
             self.drop_covers(COVER_BUDGET);
             let mut live = std::collections::HashSet::new();
             for host in &self.list {
-                for handle in host.ambient.values() {
-                    live.insert(handle.id());
+                // An ambient pins its prepared thumbnail only while the cover it was
+                // baked for is held ready: keying the retained set on the ambients
+                // themselves kept every ambient (and its prepared thumb) forever.
+                for (app, handle) in host.ambient.iter() {
+                    if matches!(host.art.get(app), Some(Art::Ready(_))) {
+                        live.insert(handle.id());
+                    }
                 }
                 for art in host.art.values() {
                     if let Art::Ready(texture) = art {
@@ -331,8 +340,10 @@ impl Hosts {
 
     /// Gives up cover textures until they hold no more than `budget` bytes: the ones longest off
     /// screen first, and never one that was drawn or asked for in the frame just shown, so a
-    /// cover on screen cannot be dropped and loaded in turns. The ambient stays, so a page's
-    /// backdrop does not change with it.
+    /// cover on screen cannot be dropped and loaded in turns. A dropped cover's ambient and
+    /// glow go with it (they are rebaked when the cover loads again), so ambients stay bounded
+    /// by the same budget instead of pinning a prepared thumbnail per cover ever shown; the
+    /// cover on screen keeps its backdrop because it is never dropped.
     pub(super) fn drop_covers(&mut self, budget: usize) {
         // The demo's covers are drawn into textures and have no file to come back from.
         if cfg!(feature = "demo-library") {
@@ -370,6 +381,8 @@ impl Hosts {
                 let host = &mut self.list[at];
                 Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
                 Arc::make_mut(&mut host.art_sized).remove(&app);
+                Arc::make_mut(&mut host.ambient).remove(&app);
+                Arc::make_mut(&mut host.ambient_glow).remove(&app);
                 self.art_used.remove(&texture);
                 held -= bytes;
             }
@@ -514,8 +527,44 @@ pub(super) fn cover_sized(image: egui::ColorImage, scale: f32) -> (egui::ColorIm
     (egui::ColorImage::from_rgba_premultiplied([w, h], small.as_raw()), Some(scale))
 }
 
+/// What a cover may be before it is decoded: covers are drawn at most 420 by 630 points, so
+/// anything far past that is a bad or hostile file, not a cover. Four art workers decode at
+/// once, so the caps also bound what they can allocate between them.
+const MAX_COVER_BYTES: usize = 32 << 20;
+const MAX_COVER_DIMENSION: u32 = 8192;
+const MAX_COVER_PIXELS: u64 = 40_000_000;
+
+static COVER_LIMIT_WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn cover_rejected(why: &str) {
+    if !COVER_LIMIT_WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        eprintln!("nightjar: cover image rejected: {why}");
+    }
+}
+
 pub(super) fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
-    image::load_from_memory(bytes).ok().map(color_image)
+    if bytes.len() > MAX_COVER_BYTES {
+        cover_rejected("over the byte limit");
+        return None;
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    // The header alone settles oversized dimensions, before any pixel buffer exists.
+    if let Ok((width, height)) = reader.into_dimensions()
+        && (width > MAX_COVER_DIMENSION
+            || height > MAX_COVER_DIMENSION
+            || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS)
+    {
+        cover_rejected("over the dimension limit");
+        return None;
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_COVER_DIMENSION);
+    limits.max_image_height = Some(MAX_COVER_DIMENSION);
+    limits.max_alloc = Some(MAX_COVER_PIXELS * 4);
+    reader.set_limits(limits);
+    reader.decode().ok().map(color_image)
 }
 
 /// Caps a wide hero banner to 1920 px wide so 4K banners stay sharp without wasting VRAM.
@@ -534,4 +583,25 @@ fn hero_sized(image: egui::ColorImage) -> egui::ColorImage {
     };
     let small = image::imageops::resize(&full, nw as u32, nh as u32, image::imageops::FilterType::Lanczos3);
     egui::ColorImage::from_rgba_premultiplied([nw, nh], small.as_raw())
+}
+
+#[cfg(test)]
+mod decode_limit_tests {
+    use super::decode_image;
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbImage::from_pixel(width, height, image::Rgb([200, 20, 20]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).expect("a PNG");
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn oversized_covers_are_rejected_before_decode() {
+        assert!(decode_image(&png(8192, 1)).is_some(), "at the limit decodes");
+        assert!(decode_image(&png(8193, 1)).is_none(), "past the dimension limit does not");
+        let mut huge = png(30, 40);
+        huge.resize(32 << 20 | 1, 0);
+        assert!(decode_image(&huge).is_none(), "past the byte limit does not");
+    }
 }

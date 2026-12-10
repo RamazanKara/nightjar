@@ -30,6 +30,9 @@ use super::d3d11::compile;
 const BINS: usize = 256;
 /// The share of sampled pixels allowed above the measured peak (libplacebo's 99.995th percentile).
 const ABOVE_PEAK: f64 = 0.00005;
+/// Consecutive histogram read-back failures after which measuring the content peak stops for
+/// this stream: a persistently failing `Map` must not log (or keep probing) every frame.
+const HISTOGRAM_FAILURE_LIMIT: u32 = 5;
 
 /// Whether the pass draws the pictures (`NIGHTJAR_D3D11_PASS=0` leaves it to SDL).
 pub fn enabled() -> bool {
@@ -332,8 +335,29 @@ pub struct Direct {
     bridge_id: Option<u64>,
     tracker: PeakTracker,
     source: Option<PeakSource>,
+    /// Consecutive histogram read-back failures; measuring stops at [`HISTOGRAM_FAILURE_LIMIT`].
+    histogram_failures: u32,
+    /// Measuring stopped after too many consecutive failures, until the next stream (`reset`).
+    histogram_disabled: bool,
+    /// The notice queued when measuring stopped, taken once by the caller to show.
+    histogram_failure_notice: Option<String>,
     /// Frame Warp's HUD mask (`t2`).
     mask: super::frame_warp::D3d11Mask,
+}
+
+/// Counts one histogram read-back failure against `failures`, tripping `disabled` at
+/// [`HISTOGRAM_FAILURE_LIMIT`]. Returns true only for the failure that trips it, so the
+/// caller logs and queues its notice exactly once. A success resets `failures` to 0.
+fn note_histogram_failure(failures: &mut u32, disabled: &mut bool) -> bool {
+    if *disabled {
+        return false;
+    }
+    *failures = failures.saturating_add(1);
+    if *failures >= HISTOGRAM_FAILURE_LIMIT {
+        *disabled = true;
+        return true;
+    }
+    false
 }
 
 impl Direct {
@@ -400,6 +424,9 @@ impl Direct {
                 bridge_id: None,
                 tracker: PeakTracker::default(),
                 source: None,
+                histogram_failures: 0,
+                histogram_disabled: false,
+                histogram_failure_notice: None,
                 mask: Default::default(),
             })
         }
@@ -410,10 +437,20 @@ impl Direct {
         self.generation = self.generation.wrapping_add(1);
         self.tracker = PeakTracker::default();
         self.source = None;
+        self.histogram_failures = 0;
+        self.histogram_disabled = false;
+        self.histogram_failure_notice = None;
         self.views = None;
         self.facts.clear();
         self.decoder_generation = super::pipeline::decoder_generation();
         self.bridge_id = None;
+    }
+
+    /// The notice queued when HDR peak measurement stopped after repeated read-back
+    /// failures, taken once. The caller that owns the stream's notices shows it (the pass
+    /// itself has no notice path); `None` while measuring runs or once taken.
+    pub fn take_histogram_failure_notice(&mut self) -> Option<String> {
+        self.histogram_failure_notice.take()
     }
 
     /// Clears cached decoder texture SRVs (`views`) and descriptions (`facts`) whenever the
@@ -506,12 +543,31 @@ impl Direct {
                             counts
                         });
                         self.context.Unmap(&self.staging[slot], 0);
+                        self.histogram_failures = 0;
                         finish_pending_histogram(&mut self.pending, self.generation, &mut self.tracker, counts.as_ref().map(|c| c.as_slice()));
                     }
                     Err(e) if e.code() == DXGI_ERROR_WAS_STILL_DRAWING => break,
                     Err(e) => {
-                        eprintln!("nightjar: reading the HDR peak histogram failed: {e}");
                         self.pending.pop_front();
+                        // First failure in a run is logged with its error; after
+                        // HISTOGRAM_FAILURE_LIMIT in a row measuring stops for this stream
+                        // (the `measure` gate in `draw_warped`), so a persistently failing
+                        // Map neither spams the log per frame nor keeps being probed, and
+                        // the notice below says the tone map now uses the static peak.
+                        let crossed = note_histogram_failure(&mut self.histogram_failures, &mut self.histogram_disabled);
+                        if self.histogram_failures == 1 {
+                            eprintln!("nightjar: reading the HDR peak histogram failed: {e} (further failures counted, not printed)");
+                        }
+                        if crossed {
+                            eprintln!(
+                                "nightjar: HDR peak measurement disabled after {} consecutive failures; tone mapping uses the stream's static peak",
+                                self.histogram_failures
+                            );
+                            self.histogram_failure_notice = Some(format!(
+                                "Measuring the HDR peak failed {} times in a row, so it was turned off; tone mapping uses the PC's static HDR peak.",
+                                self.histogram_failures
+                            ));
+                        }
                     }
                 }
             }
@@ -583,7 +639,7 @@ impl Direct {
             std::ptr::copy_nonoverlapping(std::ptr::from_ref(&constants).cast::<u8>(), mapped.pData.cast::<u8>(), std::mem::size_of::<Constants>());
             c.Unmap(cb, 0);
             let free = free_staging_slot(&self.pending, self.staging.len());
-            let measured = if let (true, Some(slot)) = (measure, free) {
+            let measured = if let (true, Some(slot)) = (measure && !self.histogram_disabled, free) {
                 c.ClearUnorderedAccessViewUint(&self.histogram_view, &[0; 4]);
                 c.CSSetShader(&self.compute, None);
                 c.CSSetShaderResources(0, Some(&planes));
@@ -704,6 +760,23 @@ mod tests {
         assert!(binds(0x8086, true, Some("1")) && binds(0x10de, true, Some("1")), "unless told");
         assert!(!binds(0x8086, true, Some("0")) && !binds(0x10de, true, Some("0")));
         assert!(!binds(0x8086, false, Some("1")), "without the pass nothing reads the decoder's textures");
+    }
+
+    #[test]
+    fn histogram_measuring_stops_after_repeated_failures_and_reports_once() {
+        let (mut failures, mut disabled) = (0u32, false);
+        for _ in 1..HISTOGRAM_FAILURE_LIMIT {
+            assert!(!note_histogram_failure(&mut failures, &mut disabled), "not yet");
+            assert!(!disabled);
+        }
+        assert_eq!(failures, HISTOGRAM_FAILURE_LIMIT - 1);
+        failures = 0; // a success in between starts the count over
+        for _ in 1..HISTOGRAM_FAILURE_LIMIT {
+            assert!(!note_histogram_failure(&mut failures, &mut disabled));
+        }
+        assert!(note_histogram_failure(&mut failures, &mut disabled), "the tripping failure");
+        assert!(disabled);
+        assert!(!note_histogram_failure(&mut failures, &mut disabled), "reported once only");
     }
 
     #[test]

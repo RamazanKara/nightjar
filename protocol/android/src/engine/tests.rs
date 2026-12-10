@@ -28,6 +28,21 @@ fn an_interrupted_start_leaves_no_host_messages_behind() {
     *lock(&ENGINE.interrupt) = Interrupt::default();
 }
 
+/// Every stop bumps the publish generation a start captured on entry, so a start that
+/// finishes after the stop landed refuses to publish instead of orphaning a live session.
+#[test]
+fn stop_bumps_the_generation_a_start_checks_before_publishing() {
+    let _serial = lock(&ENGINE_TESTS);
+    stop();
+    let generation = ENGINE.stop_generation.load(Ordering::SeqCst);
+    stop();
+    assert!(
+        ENGINE.stop_generation.load(Ordering::SeqCst) > generation,
+        "a stop moves the generation the next publish checks"
+    );
+    assert_eq!(session_id(), None, "and leaves no active session behind");
+}
+
 #[test]
 fn clipboard_sync_runs_only_with_a_host_that_offered_it_and_ends_with_the_stream() {
     let _serial = lock(&ENGINE_TESTS);

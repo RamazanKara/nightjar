@@ -15,7 +15,9 @@
     <string name="health_trial_replaced">试验后电脑的码率已发生变化。为保留该变化，已取消撤消。</string>
     <string name="health_bitrate_minimum">编码器已处于最低试验码率。未进行任何更改。</string>
     <string name="health_periodic">周期性卡顿：过去 20 分钟内有 %2$d 次网络卡顿，大约每 %1$s 出现一次。这种稳定的节奏通常来自此设备或电脑上的后台 Wi-Fi 扫描。减少方法：\n• Android：设置 → 位置信息 → 位置信息服务，关闭 WLAN 扫描和蓝牙扫描。\n• Android：保持开启开发者选项 → WLAN 扫描调节。\n• 串流时关闭会搜索网络或附近设备的应用。\n• 电脑：使用网线连接，或停止扫描 Wi-Fi 网络的工具。\nNightjar 在串流时已持有 Android 的低延迟 Wi-Fi 锁，请求系统推迟扫描；但有些设备仍会扫描。</string>
-    <string name="health_bursts">突发到达：在最近 %2$d 秒中有 %1$d 秒，画面成批到达，多帧一起送达。电脑发送时间报告时，报告中没有显示能解释这一点的电脑端延迟。使用有线连接或较空闲的 5 或 6 GHz Wi-Fi 信道可能会有帮助。</string>
+    <plurals name="health_bursts">
+        <item quantity="other">突发到达：在最近 %2$d 秒中有 %1$d 秒，画面成批到达，多帧一起送达。电脑发送时间报告时，报告中没有显示能解释这一点的电脑端延迟。使用有线连接或较空闲的 5 或 6 GHz Wi-Fi 信道可能会有帮助。</item>
+    </plurals>
     <string name="doctor_title_gathering">正在检查串流</string>
     <string name="doctor_title_healthy">串流运行流畅</string>
     <string name="doctor_title_network">Wi-Fi 或网络：画面帧到达不均匀</string>
@@ -33,7 +35,9 @@
     <string name="doctor_body_display">画面帧按时到达并完成解码，但屏幕显示得太晚。换一种帧速调节模式或屏幕刷新率通常可以解决。</string>
     <string name="doctor_body_receive_buffer">此设备将网络接收缓冲区限制在高码率视频所需大小以下，因此成批的数据包被丢弃。稍微降低码率即可停止丢包。</string>
     <string name="doctor_key_loss">最多 %1$.1f%% 的画面帧丢失</string>
-    <string name="doctor_key_late">最近 %2$d 秒中有 %1$d 秒画面帧成批到达</string>
+    <plurals name="doctor_key_late">
+        <item quantity="other">最近 %2$d 秒中有 %1$d 秒画面帧成批到达</item>
+    </plurals>
     <string name="doctor_key_host_lost">%2$d 帧画面中有 %1$d 帧延迟离开电脑 · %3$s：损失 %4$.0f 毫秒</string>
     <string name="doctor_key_host_p95">电脑每帧最多耗时 %1$.1f 毫秒；一帧时长为 %2$.1f 毫秒</string>
     <string name="doctor_key_decode">解码最多耗时 %1$.1f 毫秒；一帧时长为 %2$.1f 毫秒</string>

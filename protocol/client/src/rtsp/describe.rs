@@ -11,8 +11,12 @@ use rubylight_protocol::{audio_ext, fec_gf16, fec_report, hdr, pen, session_ciph
 /// The PyroWave bitstream revision this client decodes; a future revision falls back to the
 /// ordinary codecs.
 pub const PYROWAVE_BITSTREAM: &str = "a=x-ss-pyrowave.bitstream:186f0393";
-/// The most control message ids kept.
-pub const MAX_CONTROL_MESSAGES: usize = 32;
+/// The most control message ids kept. A host at full offer lists 9 stock
+/// messages (`0x5530`-`0x5538`) plus 19 extensions today, with `0x5550`-`0x5557`
+/// reserved next, ahead of the newest ids (`0x554A` DVR, `0x554B` Quick
+/// Suspend, `0x554C` Party Audio): at 32 the newest were the first dropped, in
+/// document order, so keep 64 and let a host beyond that lose only its tail.
+pub const MAX_CONTROL_MESSAGES: usize = 64;
 
 /// What the DESCRIBE answer says about the host.
 #[derive(Clone, Debug, PartialEq, Eq)]

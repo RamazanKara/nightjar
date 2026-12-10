@@ -495,7 +495,7 @@ final class MediaCodecVsyncPacer {
                         r.videoDecoder.releaseOutputBuffer(nextOutputBuffer, false);
                     } catch (IllegalStateException e) {
                         // This will leak nextOutputBuffer, but there's really nothing else we can do
-                        e.printStackTrace();
+                        LimeLog.severe("Releasing the pacer's output buffer failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                         r.recovery.handleDecoderException(e);
                     }
                 }
@@ -635,9 +635,15 @@ final class MediaCodecVsyncPacer {
     private static void joinThread(HandlerThread thread) {
         if (thread == null || thread == Thread.currentThread()) return;
         try {
-            thread.join();
+            // Bounded: a Choreographer thread stuck in a driver callback must not hang teardown.
+            thread.join(2000);
+            if (thread.isAlive()) {
+                LimeLog.severe("Choreographer thread " + thread.getName() +
+                        " did not end within 2000 ms on stop; abandoning it");
+            }
         } catch (InterruptedException e) {
-            e.printStackTrace();
+            LimeLog.severe("Interrupted waiting for the choreographer thread to stop: " +
+                    e.getClass().getSimpleName() + ": " + e.getMessage());
             Thread.currentThread().interrupt();
         }
     }

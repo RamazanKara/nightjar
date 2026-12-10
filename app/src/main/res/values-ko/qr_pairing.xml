@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="addpc_scan_qr">Scan QR code</string>
+    <string name="addpc_scan_qr">QR 코드 스캔</string>
     <string name="addpc_scan_code">페어링 코드 스캔</string>
-    <string name="addpc_qr_hint">Show the pairing QR code on the PC’s Devices page and scan it to add and pair the PC at once.</string>
-    <string name="addpc_qr_invalid">This is not a valid pairing code. Show a new QR code on the PC and scan it again.</string>
+    <string name="addpc_qr_hint">PC의 “Devices” 페이지에 페어링 QR 코드를 표시하고 스캔하면 PC를 추가하고 페어링까지 한 번에 할 수 있습니다.</string>
+    <string name="addpc_qr_invalid">올바른 페어링 코드가 아닙니다. PC에 새 QR 코드를 표시하고 다시 스캔하세요.</string>
     <string name="pair_link_address">주소: %1$s</string>
-    <string name="addpc_qr_camera_denied">Scanning needs the camera. Allow it in Android’s settings for this app, or type the PC’s address.</string>
-    <string name="addpc_qr_paired">PC added and paired</string>
-    <string name="qr_scan_title">Scan the PC’s QR code</string>
-    <string name="qr_scan_help">Point the camera at the QR code on the PC’s Devices page.</string>
-    <string name="qr_scan_not_pairing">This QR code is not a pairing code from a PC.</string>
-    <string name="qr_scan_camera_failed">The camera could not start. Type the PC’s address instead.</string>
-    <string name="pair_qr_cert_mismatch">This PC’s certificate does not match the QR code, so Nightjar did not pair. Scan only codes shown by your own PC.</string>
-    <string name="pair_qr_incorrect_pin">The PC refused the code. A code works once and for 3 minutes: show a new one on the PC and scan it again.</string>
+    <string name="addpc_qr_camera_denied">스캔하려면 카메라가 필요합니다. 이 앱의 Android 설정에서 허용하거나 PC 주소를 입력하세요.</string>
+    <string name="addpc_qr_paired">PC 추가 및 페어링됨</string>
+    <string name="qr_scan_title">PC의 QR 코드 스캔</string>
+    <string name="qr_scan_help">PC의 “Devices” 페이지에 있는 QR 코드에 카메라를 향하게 하세요.</string>
+    <string name="qr_scan_not_pairing">이 QR 코드는 PC의 페어링 코드가 아닙니다.</string>
+    <string name="qr_scan_camera_failed">카메라를 시작할 수 없었습니다. 대신 PC 주소를 입력하세요.</string>
+    <string name="pair_qr_cert_mismatch">이 PC의 인증서가 QR 코드와 일치하지 않아 Nightjar가 페어링하지 않았습니다. 본인 PC가 표시한 코드만 스캔하세요.</string>
+    <string name="pair_qr_incorrect_pin">PC가 코드를 거부했습니다. 코드는 한 번만, 3분 동안 사용할 수 있습니다. PC에 새 코드를 표시하고 다시 스캔하세요.</string>
 </resources>

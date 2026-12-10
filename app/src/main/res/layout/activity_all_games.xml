@@ -160,6 +160,7 @@
                 android:descendantFocusability="afterDescendants" />
             <TextView android:id="@+id/all_games_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_gravity="center" android:gravity="center" android:padding="@dimen/space_xl"
+                android:accessibilityLiveRegion="polite"
                 android:text="@string/console_all_games_empty" android:visibility="gone"
                 android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurfaceVariant" />
         </com.limelight.console.GridFrame>

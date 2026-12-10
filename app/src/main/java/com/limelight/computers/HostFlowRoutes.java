@@ -342,11 +342,27 @@ final class HostFlowRoutes {
         passphrase.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         passphrase.setSingleLine(true);
         passphrase.setSaveEnabled(false);
+        pin.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        passphrase.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         AlertDialog dialog = new NavigationDialogBuilder(activity)
                 .setTitle(R.string.pair_otp_title).setView(fields)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.pcview_menu_pair_pc, null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+        pin.setOnEditorActionListener((view, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) return false;
+            passphrase.requestFocus();
+            return true;
+        });
+        passphrase.setOnEditorActionListener((view, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            android.widget.Button pair = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (pair != null) pair.performClick();
+            return true;
+        });
+        dialog.setOnShowListener(ignored -> {
+            // The PIN is what the PC shows first: focus it, not the Pair button.
+            pin.requestFocus();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String pinValue = pin.getText().toString();
             String passphraseValue = passphrase.getText().toString();
             if (!pinValue.matches("[0-9]{4}")) {
@@ -359,9 +375,11 @@ final class HostFlowRoutes {
             }
             dialog.dismiss();
             onSubmit.accept(pinValue, passphraseValue);
-        }));
+            });
+        });
         dialog.setOnDismissListener(ignored -> { pin.getText().clear(); passphrase.getText().clear(); });
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
         return dialog;
     }

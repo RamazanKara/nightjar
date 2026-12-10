@@ -13,6 +13,9 @@ impl App {
         session: nightjar_core::session::Session,
         facts: stream::Facts,
     ) {
+        self.session_lock = Some(stream::session_lock::SessionLock::start());
+        self.session_locked = false;
+        self.lock_mic_was_muted = false;
         self.ui_feedback.suspend_for_stream();
         ui::feedback_hook::set_stream_active(&self.gui.ctx, true);
         self.overlay = StreamOverlay::default();
@@ -731,6 +734,23 @@ impl App {
             unsafe { SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN) != 0 };
         let sc26_route_local = streaming.menu_visible || streaming.curtain_down();
         streaming.drain_notices(&mut self.pads, away);
+        // Session locked or unlocked since the last frame: mute and restore once, on
+        // the edge — the microphone through `mute_microphone`, playback through the
+        // background-mute path (`audio_follows_focus`), each restored as it was.
+        let locked_now = stream::session_lock::is_locked();
+        if locked_now != self.session_locked {
+            self.session_locked = locked_now;
+            if locked_now {
+                self.lock_mic_was_muted = streaming.microphone_muted;
+                streaming.mute_microphone(true, &mut self.pads);
+            } else {
+                let was_muted = self.lock_mic_was_muted;
+                streaming.mute_microphone(was_muted, &mut self.pads);
+            }
+            // SAFETY: a live window.
+            let focused = unsafe { SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS != 0 };
+            streaming.audio_follows_focus(focused && !locked_now);
+        }
         let sc26_events = self.pads.take_sc26_events();
         let sc26_opened_menu =
             !sc26_route_local && streaming.guide_menu_pending() && self.pads.has_sc26();
@@ -945,6 +965,17 @@ impl App {
         if let Some(why) = streaming.usb.as_mut().and_then(crate::usb::Panel::take_notice) {
             streaming.add_toast(why);
         }
+        // Background screenshot encodes finishing: surface them here instead of blocking the
+        // present thread on the PNG compression.
+        for result in sdl::take_screenshot_results() {
+            match result {
+                Ok(path) => streaming.show_toast(trf("Saved to {}", &[&path.display()])),
+                Err(error) => {
+                    eprintln!("nightjar: screenshot failed: {error}");
+                    streaming.show_toast(trf("Screenshot failed: {}", &[&error]));
+                }
+            }
+        }
         if let Some((_, at)) = &streaming.toast {
             // The lost-network notice stays until a network returns.
             if at.elapsed() > stream::TOAST_SHOWN && !streaming.network_lost {
@@ -989,12 +1020,14 @@ impl App {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis());
                 let path = dir.join(format!("nightjar-stream-{stamp}.png"));
-                match sdl::screenshot(renderer, &path) {
-                    Ok(()) => {
-                        eprintln!("nightjar: screenshot {}", path.display());
-                        s.show_toast(trf("Saved to {}", &[&path.display()]));
+                // Only the pixels are copied here; the PNG encodes on a background thread and
+                // the toast above announces it when it lands.
+                match sdl::screenshot_async(renderer, path) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        eprintln!("nightjar: screenshot failed: {e}");
+                        s.show_toast(trf("Screenshot failed: {}", &[&e]));
                     }
-                    Err(e) => eprintln!("nightjar: screenshot failed: {e}"),
                 }
             }
         });

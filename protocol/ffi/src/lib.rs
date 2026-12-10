@@ -346,10 +346,133 @@ mod runtime {
     #[global_allocator]
     static ALLOCATOR: CAllocator = CAllocator;
 
+    use core::cell::UnsafeCell;
+    use core::fmt::Write as _;
+    use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    unsafe extern "C" {
+        fn __android_log_write(priority: i32, tag: *const u8, text: *const u8) -> i32;
+    }
+
+    /// `ANDROID_LOG_FATAL`.
+    #[cfg(target_os = "android")]
+    const LOG_FATAL: i32 = 6;
+    #[cfg(target_os = "android")]
+    const PANIC_TAG: &[u8] = b"nightjar-protocol-ffi\0";
+    const PANIC_CAPACITY: usize = 512;
+
+    /// The last panic's message, stashed for [`super::rp_last_panic_message`]; every access
+    /// is under `LAST_PANIC_LOCK` (best effort: a contended stash is skipped, never waited
+    /// on, so a panic inside the stash cannot deadlock the handler).
+    struct PanicBuffer(UnsafeCell<[u8; PANIC_CAPACITY]>);
+
+    // SAFETY: the lock above serializes all access to the cell.
+    unsafe impl Sync for PanicBuffer {}
+
+    static LAST_PANIC: PanicBuffer = PanicBuffer(UnsafeCell::new([0; PANIC_CAPACITY]));
+    static LAST_PANIC_LEN: AtomicUsize = AtomicUsize::new(0);
+    static LAST_PANIC_LOCK: AtomicBool = AtomicBool::new(false);
+
+    fn try_lock_last_panic() -> bool {
+        LAST_PANIC_LOCK
+            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
+    }
+
+    fn unlock_last_panic() {
+        LAST_PANIC_LOCK.store(false, Ordering::Release);
+    }
+
+    /// Copy the stashed panic message into `out` (at most `capacity` bytes); returns its
+    /// full length, which may exceed `capacity`.
+    pub(crate) fn copy_last_panic(out: *mut u8, capacity: usize) -> usize {
+        let total = LAST_PANIC_LEN.load(Ordering::Acquire);
+        if out.is_null() || capacity == 0 {
+            return total;
+        }
+        if try_lock_last_panic() {
+            let copied = total.min(capacity);
+            // SAFETY: `out` is writable for `capacity` bytes (caller contract) and the
+            // stash is locked, so its first `copied` bytes are stable.
+            unsafe {
+                core::ptr::copy_nonoverlapping((*LAST_PANIC.0.get()).as_ptr(), out, copied);
+            }
+            unlock_last_panic();
+        }
+        total
+    }
+
+    /// A fixed-buffer `fmt::Write` target: truncates instead of allocating or failing, so
+    /// formatting a panic message needs no heap.
+    struct FixedBuffer<'a> {
+        bytes: &'a mut [u8],
+        len: usize,
+    }
+
+    impl core::fmt::Write for FixedBuffer<'_> {
+        fn write_str(&mut self, text: &str) -> core::fmt::Result {
+            let room = self.bytes.len().saturating_sub(self.len);
+            let take = room.min(text.len());
+            self.bytes[self.len..self.len + take]
+                .copy_from_slice(&text.as_bytes()[..take]);
+            self.len += take;
+            Ok(())
+        }
+    }
+
     #[panic_handler]
-    fn panic(_: &core::panic::PanicInfo) -> ! {
+    fn panic(info: &core::panic::PanicInfo) -> ! {
+        let mut bytes = [0u8; PANIC_CAPACITY];
+        let len = {
+            let mut out = FixedBuffer {
+                bytes: &mut bytes,
+                len: 0,
+            };
+            let _ = write!(out, "{}", info.message());
+            if let Some(location) = info.location() {
+                let _ = write!(
+                    out,
+                    " at {}:{}:{}",
+                    location.file(),
+                    location.line(),
+                    location.column()
+                );
+            }
+            out.len
+        };
+        let len = len.min(PANIC_CAPACITY - 1);
+        bytes[len] = 0;
+        if try_lock_last_panic() {
+            // SAFETY: the stash is locked and `bytes` outlives the copy.
+            unsafe {
+                (*LAST_PANIC.0.get())[..len].copy_from_slice(&bytes[..len]);
+            }
+            LAST_PANIC_LEN.store(len, Ordering::Release);
+            unlock_last_panic();
+        }
+        #[cfg(target_os = "android")]
+        {
+            // SAFETY: both pointers are NUL-terminated literals/stack buffers above.
+            unsafe {
+                __android_log_write(LOG_FATAL, PANIC_TAG.as_ptr(), bytes.as_ptr());
+            }
+        }
         unsafe { abort() }
     }
+}
+
+/// Copies the last panic's message (the text the panic handler wrote to the log) into
+/// `out`, at most `capacity` bytes, and returns its full length. The panic still aborts;
+/// this only lets a crash path that survives read what died. Android builds only, like
+/// the handler it reads.
+///
+/// # Safety
+/// `out` points to `capacity` writable bytes when not null.
+#[cfg(not(any(test, windows)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rp_last_panic_message(out: *mut u8, capacity: usize) -> usize {
+    // SAFETY: the caller guarantees `out` is writable for `capacity` bytes.
+    unsafe { runtime::copy_last_panic(out, capacity) }
 }
 
 #[cfg(test)]

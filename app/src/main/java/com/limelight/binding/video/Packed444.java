@@ -21,6 +21,8 @@ import com.limelight.LimeLog;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -37,9 +39,33 @@ final class Packed444 {
         this.colorRange = colorRange;
     }
 
+    // Process-static probe verdicts, keyed by (decoder, codec, tenBit): the probe costs a real
+    // decode plus a GPU readback, and its answer for a decoder does not change within a process.
+    // Written with putIfAbsent so a timeout recorded by the caller (recordVerifyFailure) wins
+    // over a late answer from the abandoned probe thread.
+    private static final Map<String, Boolean> VERIFY_CACHE = new ConcurrentHashMap<>();
+
+    private static String verifyKey(String decoder, String codec, boolean tenBit) {
+        return decoder + "|" + codec + "|" + (tenBit ? "10" : "8");
+    }
+
+    /** Records a caller-side timeout (or abandonment) as this process's FAIL for the key. */
+    static void recordVerifyFailure(String decoder, String codec, boolean tenBit) {
+        VERIFY_CACHE.putIfAbsent(verifyKey(decoder, codec, tenBit), Boolean.FALSE);
+    }
+
     // The four assets are one lossless 128x128 frame: Y=(x+13y)&max,
     // U=(7x+19y+17)&max, V=max-U. Check every code, including the low two bits.
     static boolean verifySampling(Context context, String decoder, String codec, boolean tenBit) {
+        String key = verifyKey(decoder, codec, tenBit);
+        Boolean cached = VERIFY_CACHE.get(key);
+        if (cached != null) return cached;
+        boolean result = verifySamplingUncached(context, decoder, codec, tenBit);
+        Boolean recorded = VERIFY_CACHE.putIfAbsent(key, result);
+        return recorded != null ? recorded : result;
+    }
+
+    private static boolean verifySamplingUncached(Context context, String decoder, String codec, boolean tenBit) {
         EGLDisplay display = EGL14.EGL_NO_DISPLAY;
         EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
         EGLSurface pbuffer = EGL14.EGL_NO_SURFACE;
@@ -121,13 +147,24 @@ final class Packed444 {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             return false;
         } finally {
-            if (mediaCodec != null) mediaCodec.release();
+            // Each release is guarded: a throwing codec release must not skip the EGL teardown
+            // (or strand the probe codec when this thread was abandoned after a timeout).
+            if (mediaCodec != null) {
+                try {
+                    mediaCodec.release();
+                } catch (RuntimeException e) {
+                    LimeLog.warning("Packed chroma probe decoder release failed: " + e);
+                }
+            }
             if (surface != null) surface.release();
             if (texture != null) texture.release();
-            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
-            if (pbuffer != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, pbuffer);
-            if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, eglContext);
-            if (display != EGL14.EGL_NO_DISPLAY) EGL14.eglTerminate(display);
+            if (display != EGL14.EGL_NO_DISPLAY) {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+                if (pbuffer != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, pbuffer);
+                if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, eglContext);
+                // Never eglTerminate(EGL_DEFAULT_DISPLAY): it is the process-wide display HWUI
+                // shares (see GlesUpscaler.close). Destroy only this probe's own context/surface.
+            }
             EGL14.eglReleaseThread();
             callbacks.quitSafely();
         }

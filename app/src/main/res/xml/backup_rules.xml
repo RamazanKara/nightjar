@@ -15,4 +15,7 @@
     <exclude domain="file" path="host_meta.json"/>
     <exclude domain="file" path="identity.json"/>
     <exclude domain="file" path="identity.json.bad"/>
+    <!-- Synced per-PC profiles/layouts caches and WebView cookies/state are this device's own. -->
+    <exclude domain="file" path="hub_sync/"/>
+    <exclude domain="file" path="app_webview/"/>
 </full-backup-content>

@@ -1,11 +1,13 @@
 package com.limelight.binding.input;
 
+import android.app.Activity;
 import android.content.Context;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Looper;
 import android.view.Display;
 
@@ -461,11 +463,25 @@ public final class ControllerMotionBridge {
         private volatile int displayId;
         private int holders; // guarded by this
 
+        /** The activity's own display (API 30+ Activity.getDisplay), falling back to the default. */
+        private Display activityDisplay() {
+            Activity activity = handler.activityContext;
+            if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    Display display = activity.getDisplay();
+                    if (display != null && display.isValid()) return display;
+                } catch (UnsupportedOperationException ignored) {
+                    // Activity context may not yet be associated with a display.
+                }
+            }
+            return activity.getWindowManager().getDefaultDisplay();
+        }
+
         synchronized void acquire(MotionListener listener) {
             if (listener.holdsRotation) return;
             listener.holdsRotation = true;
             if (holders++ == 0) {
-                Display display = handler.activityContext.getWindowManager().getDefaultDisplay();
+                Display display = activityDisplay();
                 displayId = display.getDisplayId();
                 rotation = display.getRotation();
                 displayManager().registerDisplayListener(this, handler.mainThreadHandler);
@@ -498,7 +514,7 @@ public final class ControllerMotionBridge {
         public void onDisplayChanged(int changedDisplayId) {
             // Read the activity's display again, not only the one cached: the window may have
             // moved to another display (Dual screen, a foldable's cover screen).
-            Display display = handler.activityContext.getWindowManager().getDefaultDisplay();
+            Display display = activityDisplay();
             if (changedDisplayId == displayId || display.getDisplayId() != displayId) {
                 displayId = display.getDisplayId();
                 rotation = display.getRotation();

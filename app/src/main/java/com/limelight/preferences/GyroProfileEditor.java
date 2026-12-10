@@ -26,6 +26,7 @@ import com.limelight.binding.input.GyroMappingPreferences;
 import com.limelight.binding.input.GyroMappingPreferences.Profile;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.StepSlider;
+import com.limelight.utils.UiHelper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -171,15 +172,17 @@ public final class GyroProfileEditor {
     }
 
     private static void confirmDelete(Activity activity, Profile profile) {
-        new NavigationDialogBuilder(activity)
+        // Cancel first (startOnCancel + markDestructive): a pad's first press must not delete.
+        AlertDialog dialog = new NavigationDialogBuilder(activity).startOnCancel()
                 .setTitle(R.string.gyro_profile_delete_title)
                 .setMessage(activity.getString(R.string.gyro_profile_delete_message, profile.name))
-                .setPositiveButton(R.string.gyro_profile_delete, (dialog, which) -> {
+                .setPositiveButton(R.string.gyro_profile_delete, (d, which) -> {
                     GyroMappingPreferences.deleteProfile(activity, profile.id);
                     Toast.makeText(activity, R.string.gyro_profile_deleted, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+        UiHelper.markDestructive(dialog);
     }
 
     private static TextView text(Context context, CharSequence value, int appearance, int colorAttr) {

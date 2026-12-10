@@ -10,37 +10,122 @@ use super::HostClient;
 use std::io::Write;
 use std::path::Path;
 
+/// Part files of downloads running in this process: one is never taken over,
+/// however stale it looks.
+static LIVE_PARTS: std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>> =
+    std::sync::Mutex::new(std::collections::HashSet::new());
+
+/// How long a part file may sit before it is an orphan of a stopped download.
+const STALE_PART_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+fn part_is_live(part: &Path) -> bool {
+    LIVE_PARTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains(part)
+}
+
+fn register_part(part: &Path) {
+    LIVE_PARTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(part.to_path_buf());
+}
+
+fn unregister_part(part: &Path) {
+    LIVE_PARTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(part);
+}
+
+/// Whether a part file last modified at `modified` is stale at `now`.
+fn part_is_stale(modified: Option<std::time::SystemTime>, now: std::time::SystemTime) -> bool {
+    modified
+        .and_then(|modified| now.duration_since(modified).ok())
+        .is_some_and(|age| age > STALE_PART_AGE)
+}
+
+/// `<dest>.<n>.part`: the numbered part beside `dest`, mirroring the host's
+/// collision names for uploads.
+fn numbered_part_path(dest: &Path, n: u32) -> std::path::PathBuf {
+    let mut name = dest.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{n}.part"));
+    dest.with_file_name(name)
+}
+
+fn create_part_file(part: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).create_new(true).open(part)
+}
+
+/// Opens the part file for `dest`, not owned by a running download: the plain
+/// `.part` first; a stale orphan `.part` (no live download, a day old) is
+/// replaced; any other taken `.part` falls back to a numbered one, so a leftover
+/// never blocks re-downloading the same file forever.
+fn open_part_file(dest: &Path) -> std::io::Result<(std::fs::File, std::path::PathBuf)> {
+    let part = partial_path(dest);
+    match create_part_file(&part) {
+        Ok(file) => {
+            register_part(&part);
+            return Ok((file, part));
+        }
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
+        Err(_) => {}
+    }
+    let stale = std::fs::metadata(&part).and_then(|meta| meta.modified()).is_ok_and(|modified| {
+        part_is_stale(Some(modified), std::time::SystemTime::now())
+    });
+    if !part_is_live(&part) && stale && std::fs::remove_file(&part).is_ok() {
+        let file = create_part_file(&part)?;
+        register_part(&part);
+        return Ok((file, part));
+    }
+    for n in 1..=99u32 {
+        let candidate = numbered_part_path(dest, n);
+        match create_part_file(&candidate) {
+            Ok(file) => {
+                register_part(&candidate);
+                return Ok((file, candidate));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        format!("{}: all numbered part files are taken", part.display()),
+    ))
+}
+
 /// Runs `fetch` into a new file beside `dest` and moves it to `dest` only when `fetch` succeeded
-/// and the file is on disk. A `<dest>.part` that is already there is not touched, and a file
-/// that took `dest` during the download is not replaced: both fail the download. On any other
-/// failure, a cancel included, the partial file is deleted (one that can't be is named in the
-/// error) and `dest` is left as it was: a short file never carries the name.
+/// and the file is on disk. The part file is `<dest>.part`, or a numbered one when that is
+/// taken (see [`open_part_file`]), and a file that took `dest` during the download is not
+/// replaced: that fails the download. On any other failure, a cancel included, the partial
+/// file is deleted (one that can't be is named in the error) and `dest` is left as it was: a
+/// short file never carries the name.
 pub fn download_into(
     dest: &Path,
     fetch: impl FnOnce(&mut dyn Write) -> Result<u64, FileError>,
 ) -> Result<u64, FileError> {
-    let part = partial_path(dest);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&part)
-        .map_err(|e| {
-            FileError::Local(std::io::Error::new(
-                e.kind(),
-                format!("{}: {e}", part.display()),
-            ))
-        })?;
+    let (mut file, part) = open_part_file(dest).map_err(|e| {
+        FileError::Local(std::io::Error::new(
+            e.kind(),
+            format!("{}: {e}", partial_path(dest).display()),
+        ))
+    })?;
     let result = fetch(&mut file).and_then(|size| {
         file.sync_all().map_err(FileError::Local)?;
         Ok(size)
     });
     drop(file);
-    result
+    let result = result
         .and_then(|size| {
             move_partial(&part, dest).map_err(FileError::Local)?;
             Ok(size)
         })
-        .map_err(|error| discard_partial(&part, error))
+        .map_err(|error| discard_partial(&part, error));
+    unregister_part(&part);
+    result
 }
 
 /// Moves the finished download `part` to `dest`, which must still be free: a file that took

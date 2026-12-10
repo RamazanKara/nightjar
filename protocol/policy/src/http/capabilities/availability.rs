@@ -123,7 +123,18 @@ impl Evidence {
                     self.absent(false)
                 }
             }
-            Feature::HostVrr | Feature::RemoteSessionTiles | Feature::HostConfirmsReplacement => {
+            // VRR applies only to a virtual display (the host warns when it is
+            // requested on a physical stream), so `HostVrr` is supported only
+            // with a supported virtual display, unlike the session features
+            // in the arm below.
+            Feature::HostVrr => {
+                if self.vibepollo_extensions() && self.virtual_display().is_supported() {
+                    Supported
+                } else {
+                    self.absent(false)
+                }
+            }
+            Feature::RemoteSessionTiles | Feature::HostConfirmsReplacement => {
                 if self.vibepollo_extensions() {
                     Supported
                 } else {
@@ -402,7 +413,10 @@ impl Evidence {
             // Serverinfo first: a host with the setting off lists neither, and says so before
             // its native capabilities are read.
             Feature::QuickSuspend => {
-                let version = self.serverinfo_version(self.quick_suspend_version);
+                let version = self.serverinfo_version_known(
+                    self.quick_suspend_version,
+                    i32::from(rubylight_protocol::quick_suspend::SERVERINFO_VERSION),
+                );
                 if version.is_supported() {
                     self.native_feature(self.quick_suspend_offered, None)
                 } else {
@@ -411,7 +425,10 @@ impl Evidence {
             }
             // Both: serverinfo says the host keeps clips, the native API that this device may.
             Feature::StreamDvr => {
-                let serverinfo = self.serverinfo_version(self.stream_dvr_version);
+                let serverinfo = self.serverinfo_version_known(
+                    self.stream_dvr_version,
+                    rubylight_protocol::stream_dvr::SERVERINFO_VERSION as i32,
+                );
                 if serverinfo.is_supported() {
                     self.native_feature(self.stream_dvr_offered, None)
                 } else {
@@ -433,9 +450,12 @@ impl Evidence {
             Feature::LaunchCurtain if self.launch_curtain_offered => Availability::Supported,
             Feature::LaunchCurtain => self.serverinfo_version(self.launch_curtain_version),
             Feature::HubSync => self.native_feature(self.hub_sync_offered, None),
-            // Proven by both serverinfo PartyAudioVersion >= 1 and native `audio.party`.
+            // Proven by both serverinfo PartyAudioVersion 1 (the known version) and native `audio.party`.
             Feature::PartyAudio => {
-                let serverinfo = self.serverinfo_version(self.party_audio_version);
+                let serverinfo = self.serverinfo_version_known(
+                    self.party_audio_version,
+                    i32::from(rubylight_protocol::party_audio::SERVERINFO_VERSION),
+                );
                 if serverinfo.is_supported() {
                     self.native_feature(self.party_audio_offered, None)
                 } else {
@@ -444,7 +464,10 @@ impl Evidence {
             }
             Feature::Gf16Fec => self.serverinfo_version(self.fec_gf16_version),
             Feature::HiResPcm | Feature::AudioRedundancy => {
-                self.serverinfo_version(self.audio_hires_pcm_version)
+                self.serverinfo_version_known(
+                    self.audio_hires_pcm_version,
+                    i32::from(rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION),
+                )
             }
             Feature::PakePairing => self.serverinfo_version(self.pairing_pake_version),
             Feature::ChaChaCipher => self.serverinfo_bits(
@@ -479,6 +502,27 @@ impl Evidence {
         }
     }
 
+    /// A serverinfo version for a feature whose decoder accepts only the
+    /// version it parses (Party Audio, Stream DVR and Quick Suspend decode
+    /// exactly their version 1; the Hi-Res PCM field carries the version
+    /// this crate speaks): the known version is `Supported`, a newer one is
+    /// `Unsupported(UpdateHost)` following the FrameWarp arm above, so a
+    /// future host's version 2 never shows `Supported` and then drops
+    /// silently in the decoder. An absent or older field is `absent(false)`,
+    /// as [`Self::serverinfo_version`]. Features whose messages document
+    /// trailing-bytes-only evolution (keyboard layout, USB, a rate-change
+    /// result) keep `serverinfo_version`: their decoders read a later
+    /// version's prefix fields and ignore the rest.
+    fn serverinfo_version_known(&self, version: i32, known: i32) -> Availability {
+        if version == known {
+            Availability::Supported
+        } else if version > known {
+            Availability::Unsupported(Some(Reason::UpdateHost))
+        } else {
+            self.absent(false)
+        }
+    }
+
     /// A native feature: the native API, then its capabilities, the feature, and `refused`
     /// when the device lacks its permission.
     fn native_feature(&self, offered: bool, refused: Option<Reason>) -> Availability {
@@ -494,5 +538,99 @@ impl Evidence {
         } else {
             Availability::Supported
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rubylight_evidence() -> Evidence {
+        Evidence {
+            rust_host_version: Some("3.0.0".into()),
+            paired: true,
+            native_api_version: 1,
+            native_capabilities: true,
+            ..Default::default()
+        }
+    }
+
+    /// VRR is honoured only on a virtual display, so `HostVrr` follows the
+    /// virtual display's support, unlike the session features beside it.
+    #[test]
+    fn host_vrr_needs_a_supported_virtual_display() {
+        let mut evidence = rubylight_evidence();
+        assert_eq!(
+            evidence.availability(Feature::HostVrr),
+            Availability::Unsupported(None),
+            "no virtual display evidence"
+        );
+        assert_eq!(
+            evidence.availability(Feature::RemoteSessionTiles),
+            Availability::Supported
+        );
+
+        evidence.virtual_display_capable = Some(true);
+        evidence.virtual_display_driver_ready = Some(false);
+        assert_eq!(
+            evidence.availability(Feature::HostVrr),
+            Availability::Unsupported(None),
+            "virtual display driver not ready"
+        );
+
+        evidence.virtual_display_driver_ready = Some(true);
+        assert_eq!(evidence.availability(Feature::HostVrr), Availability::Supported);
+
+        evidence.virtual_display_capable = Some(false);
+        assert_eq!(
+            evidence.availability(Feature::HostVrr),
+            Availability::Unsupported(None),
+            "virtual display off"
+        );
+    }
+
+    /// A serverinfo version newer than the one this client parses is
+    /// `UpdateHost`, never `Supported`-then-silently-dropped by the decoder.
+    #[test]
+    fn a_newer_serverinfo_version_is_update_host_not_supported() {
+        let update = Availability::Unsupported(Some(Reason::UpdateHost));
+        let mut evidence = rubylight_evidence();
+
+        evidence.audio_hires_pcm_version = 1;
+        assert_eq!(evidence.availability(Feature::HiResPcm), Availability::Supported);
+        assert_eq!(
+            evidence.availability(Feature::AudioRedundancy),
+            Availability::Supported
+        );
+        evidence.audio_hires_pcm_version = 2;
+        assert_eq!(evidence.availability(Feature::HiResPcm), update);
+        assert_eq!(evidence.availability(Feature::AudioRedundancy), update);
+
+        evidence.party_audio_version = 1;
+        evidence.party_audio_offered = true;
+        assert_eq!(
+            evidence.availability(Feature::PartyAudio),
+            Availability::Supported
+        );
+        evidence.party_audio_version = 2;
+        assert_eq!(evidence.availability(Feature::PartyAudio), update);
+
+        evidence.stream_dvr_version = 1;
+        evidence.stream_dvr_offered = true;
+        assert_eq!(
+            evidence.availability(Feature::StreamDvr),
+            Availability::Supported
+        );
+        evidence.stream_dvr_version = 2;
+        assert_eq!(evidence.availability(Feature::StreamDvr), update);
+
+        evidence.quick_suspend_version = 1;
+        evidence.quick_suspend_offered = true;
+        assert_eq!(
+            evidence.availability(Feature::QuickSuspend),
+            Availability::Supported
+        );
+        evidence.quick_suspend_version = 2;
+        assert_eq!(evidence.availability(Feature::QuickSuspend), update);
     }
 }

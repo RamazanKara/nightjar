@@ -80,9 +80,10 @@ final class DualScreen {
     }
 
     /**
-     * The first screen that is not {@code mainId} and can show a window, or -1. Like Artemis, any
-     * other display counts, because a dual-screen device's second panel is an internal display that
-     * Android does not list as a presentation display; private displays and ones going away do not.
+     * The first screen that is not {@code mainId} and can show a window, or -1. Which screens
+     * count is {@link #usableSecondDisplay}'s call: a dual-screen device's second panel is an
+     * internal display that Android does not list as a presentation display, and external
+     * (presentation) displays never count.
      */
     static int pickSecondDisplayId(int[] ids, boolean[] usable, int mainId) {
         for (int i = 0; i < ids.length; i++) {
@@ -93,19 +94,45 @@ final class DualScreen {
         return -1;
     }
 
+    /**
+     * Whether a display may take the second stream: valid, not private, and not a presentation
+     * display (an attached TV/monitor must never be hijacked as a side effect of a setting).
+     * When the platform reports its built-in displays (Android 16 QPR2's
+     * DISPLAY_CATEGORY_BUILT_IN_DISPLAYS, the GameVideoOutput pattern), only those qualify;
+     * without that data the presentation exclusion is the whole rule.
+     */
+    static boolean usableSecondDisplay(int flags, boolean valid, boolean builtInKnown, boolean builtIn) {
+        return valid && (flags & Display.FLAG_PRIVATE) == 0 && (flags & Display.FLAG_PRESENTATION) == 0
+                && (!builtInKnown || builtIn);
+    }
+
     static Display secondDisplay(Context context, int mainId) {
         DisplayManager manager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         if (manager == null) {
             return null;
         }
+        // Built-in panels, where Android 16 QPR2+ reports them; empty before that, and then
+        // usableSecondDisplay falls back to the flag rules alone.
+        java.util.Set<Integer> builtInIds = new java.util.HashSet<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+                Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            for (Display display : manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_BUILT_IN_DISPLAYS)) {
+                builtInIds.add(display.getDisplayId());
+            }
+        }
+        boolean builtInKnown = !builtInIds.isEmpty();
         Display[] displays = manager.getDisplays();
         int[] ids = new int[displays.length];
         boolean[] usable = new boolean[displays.length];
         for (int i = 0; i < displays.length; i++) {
             ids[i] = displays[i].getDisplayId();
-            usable[i] = displays[i].isValid() && (displays[i].getFlags() & Display.FLAG_PRIVATE) == 0;
+            usable[i] = usableSecondDisplay(displays[i].getFlags(), displays[i].isValid(),
+                    builtInKnown, builtInIds.contains(ids[i]));
         }
         int id = pickSecondDisplayId(ids, usable, mainId);
+        if (id < 0) {
+            LimeLog.info("Dual screen: no built-in second display qualifies; not using an external display");
+        }
         return id < 0 ? null : manager.getDisplay(id);
     }
 

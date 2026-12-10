@@ -67,6 +67,10 @@ pub struct DvrStatus {
     pub clips_dir_available: bool,
     /// The file format of new clips: `mp4`.
     pub container: String,
+    /// Empty unless a setting changed mid-stream only applies to the next stream (the clips
+    /// folder): plain English naming what is still pending. Ring length and quota apply
+    /// live, so they never appear here; the numbers above are always the effective ones.
+    pub settings_note: String,
 }
 
 /// The body of `POST /dvr/clip`; `{}` saves the whole replay buffer.

@@ -23,6 +23,12 @@ import com.limelight.utils.ServerHelper;
 final class GameTerminationFlow {
     private GameTerminationFlow() {}
 
+    /** The automatic network port test after a failure; on by default, and the manual
+     *  Test the network button (GameRecovery) is never gated by this switch. */
+    private static boolean conntestAuto(Game game) {
+        return game.prefConfig == null || game.prefConfig.conntestAuto;
+    }
+
     static void stageFailed(Game game, GameConnection conn, final String stage,
             final int portFlags, final int errorCode) {
         LimeLog.info("Stream failed");
@@ -31,6 +37,7 @@ final class GameTerminationFlow {
         final boolean transientRecoveryFailure = !packedRefused && game.streamRecovery.isRecoveryAttempt()
                 && NightjarPolicyJni.recoveryTransientStartup(stage, portFlags, errorCode);
         final int portTestResult = portFlags == 0 || transientRecoveryFailure || packedRefused
+                || !conntestAuto(game)
                 ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
                 : MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
         final String hostRefusal = !packedRefused && !transientRecoveryFailure
@@ -152,7 +159,8 @@ final class GameTerminationFlow {
         final boolean skipPortTest = eval[4] != 0;
         final boolean keepRecoveryMediaFailure = eval[5] != 0;
         final int portFlags = MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode);
-        final int portTestResult = skipPortTest ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
+        final int portTestResult = skipPortTest || !conntestAuto(game)
+                ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
                 : MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
 
         game.runOnUiThread(() -> {
@@ -197,7 +205,10 @@ final class GameTerminationFlow {
         String key = NightjarSessionJni.terminationTextKey(errorCode);
         if (key == null) key = "unexpected";
         switch (key) {
-            case "host_gone": return game.getResources().getString(R.string.lost_connection);
+            case "host_gone":
+            case "disconnected":
+                // Desktop says the same for both: the connection to the PC was lost.
+                return game.getResources().getString(R.string.lost_connection);
             case "no_video_traffic": return game.getResources().getString(R.string.no_video_received_error);
             case "no_video_frame":
                 MediaCodecDecoderRenderer frames = game.decoderRenderer;

@@ -483,13 +483,18 @@ impl VoiceCapture {
                 }
             })
             .map_err(|error| format!("Could not start the microphone: {error}"))?;
-        match ready_rx.recv() {
+        match ready_rx.recv_timeout(Duration::from_secs(10)) {
             Ok(Ok(())) => Ok(Self { stop, thread: Some(thread) }),
             Ok(Err(error)) => {
                 let _ = thread.join();
                 Err(error)
             }
-            Err(_) => {
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Ask the thread to stop and let it go: joining could wait as long as it is stuck.
+                stop.store(true, Ordering::Relaxed);
+                Err("the voice capture thread (nightjar-voice-capture) did not start within 10 s".into())
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = thread.join();
                 Err("the voice capture thread ended before it started".into())
             }
@@ -574,7 +579,7 @@ mod tests {
     /// Opens the DSP on this PC's default devices for half a second: needs a microphone and
     /// speakers, so it runs only on request (`--ignored`).
     #[test]
-    #[ignore]
+    #[ignore = "needs a microphone and speakers: opens the DSP on this PC's default devices for half a second"]
     fn the_voice_capture_dsp_opens_and_gives_ten_millisecond_frames() {
         let (tx, rx) = std::sync::mpsc::channel();
         let capture = VoiceCapture::start(DEFAULT_FEATURES, move |frame| tx.send(frame.len()).is_ok(), || {}, |error| panic!("{error}")).unwrap();

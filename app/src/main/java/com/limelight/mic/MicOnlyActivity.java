@@ -66,9 +66,34 @@ public class MicOnlyActivity extends ComponentActivity {
         }
     }
 
+    /**
+     * One-time hint when notifications were refused: the session still runs (Android shows it in
+     * the task manager), but its status, its Stop action and its ended reason live in
+     * notifications, so offer the app's notification settings once.
+     */
+    private void maybeOfferNotificationSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences hints = getSharedPreferences("mic_only_hints", Context.MODE_PRIVATE);
+        if (hints.getBoolean("notification_hint_shown", false)) return;
+        hints.edit().putBoolean("notification_hint_shown", true).apply();
+        Toast.makeText(this, R.string.mic_only_notifications_hint, Toast.LENGTH_LONG).show();
+        Intent intent = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+        if (intent.resolveActivity(getPackageManager()) != null) {
+            try {
+                startActivity(intent);
+            } catch (RuntimeException e) {
+                LimeLog.warning("Microphone only: notification settings could not be opened: " + e);
+            }
+        }
+    }
+
     private void granted(Map<String, Boolean> answers) {
         // Without notifications the session still runs; Android shows it in the task manager.
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            maybeOfferNotificationSettings();
             startService();
         } else {
             LimeLog.warning("Microphone only: the microphone permission was refused");

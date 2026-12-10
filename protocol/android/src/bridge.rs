@@ -2,6 +2,7 @@
 //! ones `callbacks.c` calls, so the renderers and the connection listener serve both engines
 //! unchanged. Session threads attach to the VM on first use and detach when they end.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JStaticMethodID, JValue};
@@ -198,8 +199,25 @@ pub fn jbytes(bytes: &[u8]) -> &[i8] {
     unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len()) }
 }
 
+/// Java exceptions described so far: only the first few print, so a callback that
+/// throws per frame cannot flood the log (the callers still clear and count it).
+static EXCEPTION_DESCRIBES: AtomicU64 = AtomicU64::new(0);
+
+fn describe_exception(env: &mut JNIEnv) {
+    if EXCEPTION_DESCRIBES.fetch_add(1, Ordering::Relaxed) < 10 {
+        let _ = env.exception_describe();
+    }
+}
+
 impl Bridge {
     /// This thread's JNIEnv, attaching it until it exits if needed.
+    ///
+    /// The attach is permanent by design today: [`Bridge::env`] hands the `JNIEnv` to
+    /// callers across the renderers and listener, and switching to the scoped
+    /// `attach_current_thread` guard (as the console transport does) means changing
+    /// that return type everywhere. Whether permanently attached session threads
+    /// accumulate in the VM across stream cycles still needs on-device verification
+    /// (thread count over repeated start/stop cycles); until then, not restructured.
     pub fn env(&self) -> Option<JNIEnv<'_>> {
         match self.vm.attach_current_thread_permanently() {
             Ok(env) => Some(env),
@@ -223,7 +241,7 @@ impl Bridge {
     ) -> Option<i32> {
         let result = unsafe { env.call_static_method_unchecked(self.class(), method, ret, args) };
         if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_describe();
+            describe_exception(env);
             let _ = env.exception_clear();
             return None;
         }
@@ -263,7 +281,7 @@ impl Bridge {
             Ok(value) => value,
             Err(e) => {
                 if env.exception_check().unwrap_or(false) {
-                    let _ = env.exception_describe();
+                    describe_exception(env);
                     let _ = env.exception_clear();
                 }
                 platform::error(&format!("JNI call failed: {e}"));

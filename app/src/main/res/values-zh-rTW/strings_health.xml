@@ -15,7 +15,9 @@
     <string name="health_trial_replaced">試用後電腦的位元速率已變更。已取消復原以保留該變更。</string>
     <string name="health_bitrate_minimum">編碼器已經是最低的試用位元速率。未進行任何變更。</string>
     <string name="health_periodic">週期性卡頓：過去 20 分鐘內有 %2$d 次網路卡頓，大約每 %1$s 發生一次。這種穩定的節奏通常來自這部裝置或電腦上的背景 Wi-Fi 掃描。若要減少卡頓：\n• Android：設定 → 位置 → 定位服務，關閉 Wi-Fi 掃描和藍牙掃描。\n• Android：讓開發人員選項 → Wi-Fi 掃描節流保持開啟。\n• 串流時關閉會搜尋網路或附近裝置的應用程式。\n• 電腦：改用網路線連接，或停止會掃描 Wi-Fi 網路的工具。\nNightjar 在串流時已啟用 Android 的低延遲 Wi-Fi 鎖定，要求系統延後掃描；但有些裝置仍會掃描。</string>
-    <string name="health_bursts">突發到達：在最近 %2$d 秒中有 %1$d 秒，畫面成批到達，多格一起送達。電腦傳送時間報告時，報告中沒有顯示能解釋這一點的電腦端延遲。使用有線連線或較空閒的 5 或 6 GHz Wi-Fi 頻道可能會有幫助。</string>
+    <plurals name="health_bursts">
+        <item quantity="other">突發到達：在最近 %2$d 秒中有 %1$d 秒，畫面成批到達，多格一起送達。電腦傳送時間報告時，報告中沒有顯示能解釋這一點的電腦端延遲。使用有線連線或較空閒的 5 或 6 GHz Wi-Fi 頻道可能會有幫助。</item>
+    </plurals>
     <string name="doctor_title_gathering">正在檢查串流</string>
     <string name="doctor_title_healthy">串流運作順暢</string>
     <string name="doctor_title_network">Wi-Fi 或網路：影格抵達不平均</string>
@@ -33,7 +35,9 @@
     <string name="doctor_body_display">影格準時抵達並完成解碼，但螢幕顯示得太晚。改用其他影格調步模式或螢幕更新頻率通常可以解決。</string>
     <string name="doctor_body_receive_buffer">此裝置將網路接收緩衝區限制在高位元速率影片所需的大小以下，因此成批的封包遺失。稍微降低位元速率即可停止遺失。</string>
     <string name="doctor_key_loss">最多 %1$.1f%% 的影格遺失</string>
-    <string name="doctor_key_late">最近 %2$d 秒中有 %1$d 秒影格成批抵達</string>
+    <plurals name="doctor_key_late">
+        <item quantity="other">最近 %2$d 秒中有 %1$d 秒影格成批抵達</item>
+    </plurals>
     <string name="doctor_key_host_lost">%2$d 張畫面中有 %1$d 張延遲離開電腦 · %3$s：損失 %4$.0f 毫秒</string>
     <string name="doctor_key_host_p95">電腦每個影格最多耗時 %1$.1f 毫秒；一個影格長 %2$.1f 毫秒</string>
     <string name="doctor_key_decode">解碼最多耗時 %1$.1f 毫秒；一個影格長 %2$.1f 毫秒</string>

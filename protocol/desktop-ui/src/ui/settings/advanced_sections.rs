@@ -39,7 +39,7 @@ pub(super) fn draw_advanced_sections(
     }
     // Linux only (Windows draws with Direct3D 11), and for the whole app, not a PC or a profile.
     if cfg!(target_os = "linux") && !layered {
-        setting_row(ui, s, rows, &["renderer"], "Renderer", "OpenGL cannot play HDR, upscaling, PyroWave, or 4:4:4 streams. Leave on Automatic to switch to Vulkan automatically when needed.", |ui, s| {
+        setting_row(ui, s, rows, &["renderer"], "Renderer", "OpenGL cannot play HDR, upscaling, PyroWave, or 4:4:4 streams. Leave on Automatic to switch to Vulkan automatically when needed. Applies on next launch.", |ui, s| {
             Combo::from_id_salt("renderer")
                 .selected_text(tr(s.renderer.label()))
                 .show_ui(ui, |ui| {

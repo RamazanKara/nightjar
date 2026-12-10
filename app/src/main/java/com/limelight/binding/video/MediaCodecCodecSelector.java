@@ -263,13 +263,31 @@ final class MediaCodecCodecSelector {
         boolean[] skip = DecoderBenchmark.slower(us, requestedHdr);
         // 4:4:4 and over-4K streams need HEVC whatever its speed.
         boolean needsHevc = prefs.enableYuv444 || prefs.width > 4096 || prefs.height > 4096;
+        // The benchmark clip is 1080p60: outside that measured envelope the numbers say nothing
+        // about this stream, so log the slower codec instead of dropping its decoder.
+        boolean withinClip = prefs.width <= DecoderBenchmark.CLIP_WIDTH
+                && prefs.height <= DecoderBenchmark.CLIP_HEIGHT && prefs.fps <= DecoderBenchmark.CLIP_FPS;
         if (skip[1] && r.hevcDecoder != null && !needsHevc) {
-            LimeLog.info("Skipping HEVC: measured " + us[1] + " us/frame on this phone");
-            r.hevcDecoder = null;
+            if (withinClip) {
+                LimeLog.info("Skipping HEVC: measured " + us[1] + " us/frame on this phone");
+                r.hevcDecoder = null;
+            } else {
+                LimeLog.info("HEVC measured slower at " + DecoderBenchmark.CLIP_WIDTH + "x" +
+                        DecoderBenchmark.CLIP_HEIGHT + "@" + DecoderBenchmark.CLIP_FPS + " (" + us[1] +
+                        " us/frame) but this stream (" + prefs.width + "x" + prefs.height + "@" + prefs.fps +
+                        ") is outside the measured envelope; keeping it");
+            }
         }
         if (skip[2] && r.av1Decoder != null) {
-            LimeLog.info("Skipping AV1: measured " + us[2] + " us/frame on this phone");
-            r.av1Decoder = null;
+            if (withinClip) {
+                LimeLog.info("Skipping AV1: measured " + us[2] + " us/frame on this phone");
+                r.av1Decoder = null;
+            } else {
+                LimeLog.info("AV1 measured slower at " + DecoderBenchmark.CLIP_WIDTH + "x" +
+                        DecoderBenchmark.CLIP_HEIGHT + "@" + DecoderBenchmark.CLIP_FPS + " (" + us[2] +
+                        " us/frame) but this stream (" + prefs.width + "x" + prefs.height + "@" + prefs.fps +
+                        ") is outside the measured envelope; keeping it");
+            }
         }
     }
 
@@ -503,6 +521,10 @@ final class MediaCodecCodecSelector {
                                 decoderName + (tenBit ? " 10-bit" : " 8-bit"));
                         if (depth == 1) r.packedTenBitIssue = MediaCodecDecoderRenderer.ISSUE_TEN_BIT_SAMPLING;
                         if (outcome == PackedFallback.Outcome.TIMEOUT) {
+                            // The probe thread is abandoned (daemon) and still releases its codec
+                            // in its finally; record a process-local FAIL so later sessions do
+                            // not pay another full probe timeout for this decoder.
+                            Packed444.recordVerifyFailure(decoderName, codecName, tenBit);
                             break;
                         }
                     }

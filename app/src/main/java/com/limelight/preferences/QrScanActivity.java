@@ -41,6 +41,8 @@ public class QrScanActivity extends NightjarActivity {
     /** How long the lit corners stay before the scan closes. */
     static final long RECOGNISED_MS = 240;
     private volatile boolean found;
+    /** The recognised link, kept so a rotation during the recognised beat still delivers it. */
+    private volatile String pendingLink;
     // The analysis thread's copy of the frame, reused while the size stays.
     private byte[] frame;
 
@@ -55,6 +57,17 @@ public class QrScanActivity extends NightjarActivity {
         status = findViewById(R.id.qr_scan_status);
         preview = findViewById(R.id.qr_scan_preview);
         frameView = findViewById(R.id.qr_scan_frame);
+
+        if (savedInstanceState != null && savedInstanceState.getBoolean("qr_found", false)) {
+            pendingLink = savedInstanceState.getString("qr_link");
+            if (pendingLink != null) {
+                found = true;
+                setResult(RESULT_OK, new Intent().putExtra(EXTRA_LINK, pendingLink));
+                frameView.setRecognised(true);
+                frameView.postDelayed(this::finish, RECOGNISED_MS);
+                return;
+            }
+        }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             cameraFailed(null);
@@ -104,6 +117,7 @@ public class QrScanActivity extends NightjarActivity {
         if (found || isFinishing() || isDestroyed()) return;
         if (PairingLink.parse(text) != null) {
             found = true;
+            pendingLink = text;
             setResult(RESULT_OK, new Intent().putExtra(EXTRA_LINK, text));
             // The corners light up in the accent, long enough to be seen, then the pairing goes on.
             frameView.setRecognised(true);
@@ -116,6 +130,13 @@ public class QrScanActivity extends NightjarActivity {
     private void cameraFailed(Exception e) {
         LimeLog.warning("QR scan: the camera did not start" + (e == null ? " (no permission)" : ": " + e));
         status.setText(R.string.qr_scan_camera_failed);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("qr_found", found);
+        outState.putString("qr_link", pendingLink);
     }
 
     @Override

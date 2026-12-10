@@ -90,16 +90,21 @@ The locally generated client identifier is sent with every host HTTP request,
 including polling an unpaired host over unencrypted HTTP. Hosts can use this
 identifier to recognize this installation across requests.
 
-The app also makes public network checks. It can contact
-`stun.moonlight-stream.org` to find an external network address and
-Moonlight's port-test server `android.conntest.moonlight-stream.org` to
-diagnose connection failures. The port test runs when you choose **Test the
-network** on the screen of a stream that could not start, and by itself after
-some failed connections, such as a stream that stops or cannot start or a PC
-you add by address that cannot be reached. It never runs during a stream.
-Those servers receive your public IP address and network protocol traffic.
-They do not receive your stream, clipboard or problem reports. Their
-operators' retention practices apply.
+The app also makes public network checks. While **Play over the internet**
+is on, it can contact `stun.moonlight-stream.org` for a PC reached on your
+local network to find an external network address for it; with that setting
+off it never does, and such a PC simply has no remote address (local and
+manual addresses still work). Moonlight's port-test server
+`android.conntest.moonlight-stream.org` diagnoses connection failures. The
+port test runs when you choose **Test the network** on the screen of a
+stream that could not start, and — unless you turn **Test the network
+automatically after a failure** off under Settings → Streaming →
+Connection (on by default) — by itself after some failed connections, such
+as a stream that stops or cannot start or a PC you add by address that
+cannot be reached. It never runs during a stream. Those servers receive
+your public IP address and network protocol traffic. They do not receive
+your stream, clipboard or problem reports. Their operators' retention
+practices apply.
 
 **Play over the internet** (on by default, Settings → Streaming → Connection)
 acts only for a PC that offers it and that gave this device its key while you
@@ -111,8 +116,12 @@ also use (joined through `router.bittorrent.com`, `dht.transmissionbt.com`,
 `router.utorrent.com` and `dht.libtorrent.org`). Nightjar only reads and
 leaves encrypted notes there; nothing is downloaded or shared through it.
 Directory nodes, run by anyone, see your public IP address and store notes
-encrypted with keys only this device and the PC hold; they cannot read them or
-link them to you, the PC or another hour. The stream then goes directly
+encrypted with keys only this device and the PC hold; they cannot read them.
+A node that sees a note published can link that device's notes within the
+same hour, but not across hours: the signing key changes every hour and
+only this device and the PC can derive the next one. Notes published by
+older versions keep their one static signing key until they expire, so
+those stay linkable across hours until then. The stream then goes directly
 between this device and the PC, sealed with those keys. No server of the
 Nightjar project is involved. Turn the setting off to never contact them.
 
@@ -161,10 +170,11 @@ apply to the issue. Nightjar makes no network request for this.
 ## Backups and deletion
 
 Android backup and device transfer are enabled. Depending on your Android
-settings, eligible app data, including the saved-host database and local
-latency files, may be backed up or transferred by Android. Client certificates,
-private keys, the client identifier and preferences are excluded. Crash records
-and temporary report files are kept outside Android backup.
+settings, eligible app data, including local latency files, may be backed up
+or transferred by Android. The saved-host database is excluded entirely, as
+are client certificates, private keys, the client identifier, preferences,
+the synced-profile caches (`hub_sync`) and WebView data (`app_webview`).
+Crash records and temporary report files are kept outside Android backup.
 
 Remove a saved PC in Nightjar to remove its saved-host entry, per-PC and
 per-game settings, hidden-app choices, cached app list and artwork. Revoke
@@ -201,8 +211,10 @@ stream from, as on Android. Apart from your PCs, the desktop client contacts:
   Nothing is downloaded until you choose **Update now**, which fetches the release from
   `github.com` and GitHub's asset storage (`release-assets.githubusercontent.com`,
   `objects.githubusercontent.com`).
-- `stun.moonlight-stream.org` to learn this network's public IPv4 address, so
-  a PC on your home network can be reached from outside it.
+- `stun.moonlight-stream.org`, only while **Play over the internet** is on,
+  to learn this network's public IPv4 address, so a PC on your home network
+  can be reached from outside it. With that setting off, no such PC gets a
+  remote address this way (local and manual addresses still work).
 - `qt.conntest.moonlight-stream.org`, Moonlight's port-test server, only when
   you choose **Test the network** on the card of a stream that could not
   start; never during a stream. It tries TCP ports 47984, 47989 and 48010 and

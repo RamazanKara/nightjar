@@ -22,20 +22,16 @@ use std::time::Duration;
 
 static USER_AGENT: OnceLock<String> = OnceLock::new();
 
-/// Names the app's version in every request's `User-Agent`, `Nightjar/<version>`; until it is
-/// set (tools and tests) the header is plain `Nightjar`. The first call wins.
+/// Every request's `User-Agent` is plain `Nightjar`, with no version: hosts and GitHub learn
+/// nothing about which Nightjar version asked. `version` is accepted (and ignored) so existing
+/// callers keep their shape. The first call wins.
 pub fn set_app_version(version: &str) {
     let _ = USER_AGENT.set(user_agent_for(version));
 }
 
-/// `Nightjar/<version>` with only printable ASCII kept, so a version can never end the header.
-fn user_agent_for(version: &str) -> String {
-    let version: String = version.chars().filter(|c| c.is_ascii_graphic()).collect();
-    if version.is_empty() {
-        "Nightjar".into()
-    } else {
-        format!("Nightjar/{version}")
-    }
+/// Plain `Nightjar`, whatever version was offered: the version itself is never sent.
+fn user_agent_for(_version: &str) -> String {
+    "Nightjar".into()
 }
 
 pub(super) fn user_agent() -> &'static str {

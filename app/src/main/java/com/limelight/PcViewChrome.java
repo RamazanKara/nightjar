@@ -24,7 +24,18 @@ final class PcViewChrome {
     private static final int PULSE_MOST_DP = 232;
     private static final int PULSE_LEAST_DP = 96;
 
+    /** How long "searching" stands before the words say what to check instead. */
+    private static final long STILL_LOOKING_MS = 8000;
+
     private View noPcFoundLayout;
+    private android.widget.TextView discoveryMessage;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stillLooking = () -> {
+        if (discovering && discoveryMessage != null
+                && (view.pcGridAdapter == null || view.pcGridAdapter.getCount() == 0)) {
+            discoveryMessage.setText(R.string.discovery_still_looking);
+        }
+    };
     private com.limelight.ui.ScanPulseView pulse;
     /** PCs are being looked for: the poller runs. */
     private boolean discovering;
@@ -55,6 +66,7 @@ final class PcViewChrome {
     }
 
     void bindViews() {
+        discoveryMessage = view.findViewById(R.id.discovery_message);
         noPcFoundLayout = view.findViewById(R.id.no_pc_found_layout);
         pulse = view.findViewById(R.id.first_run_pulse);
         noPcFoundLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitPulse());
@@ -65,6 +77,13 @@ final class PcViewChrome {
     void setDiscovering(boolean discovering) {
         this.discovering = discovering;
         showScan();
+        // Bounded settle: "searching" only stands for a while, then the words guide instead.
+        handler.removeCallbacks(stillLooking);
+        if (discovering) {
+            handler.postDelayed(stillLooking, STILL_LOOKING_MS);
+        } else if (discoveryMessage != null) {
+            discoveryMessage.setText(R.string.searching_pc);
+        }
     }
 
     /** The pulse runs while PCs are looked for and none is listed; the view itself rests while it is not on screen. */
@@ -107,6 +126,7 @@ final class PcViewChrome {
     }
 
     void onDestroy() {
+        handler.removeCallbacks(stillLooking);
         if (chrome != null) chrome.stop();
     }
 

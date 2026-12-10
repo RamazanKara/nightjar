@@ -237,7 +237,7 @@ public final class StreamDoctorSheet implements StreamDoctorController.View {
     private String keyLine(StreamDoctorVerdict.Key k) {
         switch (k.kind) {
             case "loss_percent": return finite(k.percent) ? context.getString(R.string.doctor_key_loss, k.percent) : null;
-            case "late_seconds": return context.getString(R.string.doctor_key_late, (int) k.late, (int) k.of);
+            case "late_seconds": return context.getResources().getQuantityString(R.plurals.doctor_key_late, (int) k.of, (int) k.late, (int) k.of);
             case "host_lost":
                 return finite(k.lostMs) ? context.getString(R.string.doctor_key_host_lost, (int) k.late, (int) k.pictures,
                         stageName(k.hostStage), k.lostMs) : null;

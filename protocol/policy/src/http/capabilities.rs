@@ -20,6 +20,10 @@ pub struct HostCapabilities {
 
 const HOST_DISPLAY_MODES_VERSION: [u32; 4] = [2, 2, 1, u32::MAX];
 
+/// `HostCapabilities.NATIVE_PEN_BARREL_ROLL`: the `native_features` bit (16) for a host
+/// that accepts pen barrel-roll input.
+pub const NATIVE_PEN_BARREL_ROLL: u32 = 16;
+
 impl Evidence {
     fn family(&self) -> Family {
         if self.game_stream {
@@ -178,6 +182,7 @@ impl HostCapabilities {
             | (u32::from(self.has(Feature::ControllerIdentity)) << 1)
             | (u32::from(self.cursor_shape_large()) << 2)
             | (u32::from(self.cursor_state()) << 3)
+            | (u32::from(self.has(Feature::PenBarrelRoll)) << 4)
     }
 
     /// The host's `CursorShapeVersion` is 2: it accepts a cursor request edge above 96 and may
@@ -258,13 +263,13 @@ impl HostCapabilities {
             .is_some_and(|e| e.hdr_dynamic_control)
     }
 
-    /// Whether the host's `/serverinfo` advertises `PartyAudioVersion >= 1` and accepts
+    /// Whether the host's `/serverinfo` advertises `PartyAudioVersion == 1` and accepts
     /// `rlPartyAudio=1` at launch so `DESCRIBE` can offer `0x554C` even before `/capabilities`
     /// has been merged. Full UI/Native API availability still requires `Feature::PartyAudio`.
     pub fn party_audio_control(&self) -> bool {
         self.evidence
             .as_ref()
-            .is_some_and(|e| e.party_audio_version >= 1)
+            .is_some_and(|e| e.party_audio_version == 1)
     }
 
     /// `MaxVideoPacket`: the largest video packet this host accepts, including a client's 32-byte

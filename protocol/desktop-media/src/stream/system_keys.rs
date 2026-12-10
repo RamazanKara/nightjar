@@ -399,6 +399,20 @@ pub fn sent(system_keys: bool, fullscreen_only: bool, fullscreen: bool) -> bool 
     system_keys && (!fullscreen_only || fullscreen)
 }
 
+/// Logs an SDL keyboard-grab result and returns it unchanged, for the grab call sites: a
+/// discarded `SDL_SetWindowKeyboardGrab` failure used to pass silently, so "Send system keys"
+/// promised Alt+Tab/Super the compositor never handed over (Wayland especially). Callers keep
+/// their behaviour; only the log gains the reason.
+pub fn log_keyboard_grab_result(grabbed: bool) -> bool {
+    if !grabbed {
+        eprintln!(
+            "nightjar: SDL keyboard grab refused ({}); system shortcuts stay with this desktop",
+            crate::sdl::error()
+        );
+    }
+    grabbed
+}
+
 #[cfg(windows)]
 static GRAB: AtomicBool = AtomicBool::new(false);
 /// The hook keeps the chord's Tab without the grab ([`tab_guard`]).
@@ -670,10 +684,13 @@ impl ShellKeyHook {
                 let _ = unsafe { UnhookWindowsHookEx(hook) };
             }
         }).map_err(|error| error.to_string())?;
-        match rx.recv() {
+        match rx.recv_timeout(std::time::Duration::from_secs(10)) {
             Ok(Ok(thread_id)) => Ok(Self { thread_id, ever_grabbed: false, thread: Some(thread) }),
             Ok(Err(error)) => Err(error),
-            Err(_) => Err("the hook thread ended".into()),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                Err("the keyboard hook thread (nightjar-system-keys) did not start within 10 s".into())
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err("the hook thread ended".into()),
         }
     }
 

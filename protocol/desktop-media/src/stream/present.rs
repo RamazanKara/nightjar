@@ -202,6 +202,10 @@ pub struct VideoTexture {
     /// The pass failed: SDL draws the pictures for the rest of the stream.
     #[cfg(windows)]
     direct_failed: bool,
+    /// The HDR histogram notice the pass queued (`Direct::take_histogram_failure_notice`),
+    /// drained into a `Notice::HistogramFailed` by the notices pump.
+    #[cfg(windows)]
+    histogram_failed: Option<String>,
     /// The decoder's picture, held instead of copied while the pass reads it in place.
     #[cfg(windows)]
     held: Option<media::Frame>,
@@ -320,6 +324,8 @@ impl Default for VideoTexture {
             direct: None,
             #[cfg(windows)]
             direct_failed: false,
+            #[cfg(windows)]
+            histogram_failed: None,
             #[cfg(windows)]
             held: None,
             #[cfg(windows)]

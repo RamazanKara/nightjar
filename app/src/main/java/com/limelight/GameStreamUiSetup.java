@@ -11,11 +11,14 @@ import android.graphics.Bitmap;
 import android.hardware.input.InputManager;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.preference.PreferenceManager;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.View;
@@ -36,6 +39,7 @@ import com.limelight.binding.input.driver.SteamControllerBleManager;
 import com.limelight.binding.input.driver.UsbDriverService;
 import com.limelight.binding.video.CrashAccounting;
 import com.limelight.binding.video.CrashListener;
+import com.limelight.binding.video.DecoderBenchmark;
 import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.binding.video.HdrFormatPolicy;
 import com.limelight.binding.video.HdrPolicy;
@@ -127,6 +131,10 @@ final class GameStreamUiSetup {
         game.setVolumeControlStream(AudioManager.STREAM_MUSIC);
         game.setContentView(R.layout.activity_game);
         game.spinner = conn.showConnecting(game.getString(R.string.conn_establishing_msg));
+        // Warm the codec caches on a background thread now, so the renderer construction below
+        // (and the first stream after a shortcut launch that never saw PcView) does not stall
+        // the UI thread on MediaCodecList enumeration.
+        MediaCodecHelper.warmUpAsync(game, GlPreferences.readPreferences(game).glRenderer);
 
         StreamLayers.Network startNetwork = null;
         String seenNetwork = game.getIntent().getStringExtra(Game.EXTRA_STREAM_NETWORK);
@@ -247,22 +255,6 @@ final class GameStreamUiSetup {
             game.messages.alert(R.string.conn_metered, Toast.LENGTH_LONG);
         }
 
-        WifiManager wifiMgr = (WifiManager) game.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        try {
-            if (wifiMgr != null) {
-                game.highPerfWifiLock = wifiMgr.createWifiLock(
-                        WifiManager.WIFI_MODE_FULL_HIGH_PERF, BuildConfig.BRAND_NAME + " High Perf Lock");
-                game.highPerfWifiLock.setReferenceCounted(false);
-                game.highPerfWifiLock.acquire();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    game.lowLatencyWifiLock = wifiMgr.createWifiLock(
-                            WifiManager.WIFI_MODE_FULL_LOW_LATENCY, BuildConfig.BRAND_NAME + " Low Latency Lock");
-                    game.lowLatencyWifiLock.setReferenceCounted(false);
-                    game.lowLatencyWifiLock.acquire();
-                }
-            }
-        } catch (SecurityException e) { e.printStackTrace(); }
-
         game.appName = game.getIntent().getStringExtra(Game.EXTRA_APP_NAME);
         game.pcName = game.getIntent().getStringExtra(Game.EXTRA_PC_NAME);
         String host = game.getIntent().getStringExtra(Game.EXTRA_HOST);
@@ -288,8 +280,37 @@ final class GameStreamUiSetup {
                 serverCert = (X509Certificate) CertificateFactory.getInstance("X.509")
                         .generateCertificate(new ByteArrayInputStream(derCertData));
             }
-        } catch (CertificateException e) { e.printStackTrace(); }
+        } catch (CertificateException e) {
+            LimeLog.severe("Stream certificate unreadable: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
         if (appId == StreamConfiguration.INVALID_APP_ID && game.app.getAppUuid().isEmpty()) return false;
+
+        // Wi-Fi locks, taken only now that the launch is valid and its role known, each lock
+        // guarded on its own: a refused lock (an OEM power saver) must not cost the other one
+        // or the stream.
+        WifiManager wifiMgr = (WifiManager) game.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wifiMgr != null) {
+            try {
+                game.highPerfWifiLock = wifiMgr.createWifiLock(
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF, BuildConfig.BRAND_NAME + " High Perf Lock");
+                game.highPerfWifiLock.setReferenceCounted(false);
+                game.highPerfWifiLock.acquire();
+            } catch (RuntimeException e) {
+                game.highPerfWifiLock = null;
+                LimeLog.warning("High-performance Wi-Fi lock refused: " + e);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    game.lowLatencyWifiLock = wifiMgr.createWifiLock(
+                            WifiManager.WIFI_MODE_FULL_LOW_LATENCY, BuildConfig.BRAND_NAME + " Low Latency Lock");
+                    game.lowLatencyWifiLock.setReferenceCounted(false);
+                    game.lowLatencyWifiLock.acquire();
+                } catch (RuntimeException e) {
+                    game.lowLatencyWifiLock = null;
+                    LimeLog.warning("Low-latency Wi-Fi lock refused: " + e);
+                }
+            }
+        }
 
         GlPreferences glPrefs = GlPreferences.readPreferences(game);
         MediaCodecHelper.initialize(game, glPrefs.glRenderer);
@@ -473,6 +494,11 @@ final class GameStreamUiSetup {
                 game.getApplicationContext().createConfigurationContext(game.getResources().getConfiguration()),
                 new ComputerDetails.AddressTuple(host, port), httpsPort, uniqueId, config,
                 PlatformBinding.getCryptoProvider(game), serverCert);
+        // From here the stream (connecting) counts as active for the decoder benchmark's
+        // deferral, and a call on this device gets the lifecycle's audio/mic watch.
+        if (mediaStream) DecoderBenchmark.setStreamActive(true);
+        game.lifecycle.startCallAudioWatch();
+        maybeShowBatteryHint(game);
         game.streamRecovery.restoreMicrophoneMute();
         game.conn.setMicrophoneNoticeListener(() -> game.runOnUiThread(game.menuActions::showMicrophoneNotice));
         game.controllerHandler = new ControllerHandler(game, game.conn, game, game.prefConfig);
@@ -485,6 +511,7 @@ final class GameStreamUiSetup {
         game.videoOutput.updateInputPollingRate();
         ((android.hardware.display.DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
                 .registerDisplayListener(game.inputDisplayListener, game.bitrateHandler);
+        game.videoOutput.registerExternalDisplayListener();
         game.keyboardTranslator = new KeyboardTranslator();
         InputManager inputManager = (InputManager) game.getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(game.keyboardTranslator, null);
@@ -598,6 +625,43 @@ final class GameStreamUiSetup {
         }
         game.renderView.getHolder().addCallback(game);
         return true;
+    }
+
+    /**
+     * One-time honesty hint at stream start: if Android may still battery-optimise this app,
+     * long background streams can be killed on some devices. Offer the system exemption screen
+     * (guarded) and say plainly that some makers also gate autostart, which Android cannot
+     * grant for us. No promise is made that either keeps a stream alive.
+     */
+    private static void maybeShowBatteryHint(Game game) {
+        if (DualScreen.isSecond(game.getIntent())) return;
+        PowerManager power = (PowerManager) game.getSystemService(Context.POWER_SERVICE);
+        if (power == null || power.isIgnoringBatteryOptimizations(game.getPackageName())) return;
+        android.content.SharedPreferences hints =
+                game.getSharedPreferences("stream_hints", Context.MODE_PRIVATE);
+        if (hints.getBoolean("battery_hint_shown", false)) return;
+        hints.edit().putBoolean("battery_hint_shown", true).apply();
+        LimeLog.warning("Battery optimisation is on for Nightjar; a long stream may be killed in the background on some devices");
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(Uri.parse("package:" + game.getPackageName()));
+        boolean canOpen = intent.resolveActivity(game.getPackageManager()) != null;
+        game.runOnUiThread(() -> {
+            if (game.isFinishing() || game.isDestroyed()) return;
+            new com.limelight.ui.NavigationDialogBuilder(game)
+                    .setTitle(R.string.stream_battery_hint_title)
+                    .setMessage(R.string.stream_battery_hint)
+                    .setPositiveButton(canOpen ? R.string.stream_battery_hint_open : android.R.string.ok,
+                            (dialog, which) -> {
+                                if (!canOpen) return;
+                                try {
+                                    game.startActivity(intent);
+                                } catch (RuntimeException e) {
+                                    LimeLog.warning("Battery optimisation settings could not be opened: " + e);
+                                }
+                            })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create().show();
+        });
     }
 
     static void readCoverInto(Game game, GameConnection conn, ConnectingScreen screen) {

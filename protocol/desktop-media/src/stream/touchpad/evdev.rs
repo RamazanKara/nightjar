@@ -295,6 +295,10 @@ struct ScanShared {
     open_paths: HashSet<PathBuf>,
     pending: Vec<Pad>,
     stop: bool,
+    /// A hotplug rescan hit PermissionDenied after install succeeded: said once via
+    /// [`Evdev::take_denied_notice`] instead of being silently dropped.
+    denied_pending: bool,
+    denied_noted: bool,
 }
 
 /// Scans `/dev/input/event*` for new touchpads outside `known`, returning newly opened pads and
@@ -334,10 +338,13 @@ fn scan_loop(shared: &(Mutex<ScanShared>, Condvar)) {
         }
         let known = next.open_paths.clone();
         drop(next);
-        let (found, _) = scan_dir(&known);
+        let (found, denied) = scan_dir(&known);
         guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
         if guard.stop {
             return;
+        }
+        if denied && !guard.denied_noted {
+            guard.denied_pending = true;
         }
         for pad in found {
             if guard.open_paths.insert(pad.path.clone()) {
@@ -395,6 +402,20 @@ impl Evdev {
             evdev.scanner = Some(handle);
         }
         Ok(evdev)
+    }
+
+    /// The permission-denied copy to toast once when a hotplug rescan was refused, the same
+    /// words [`Self::install`] refuses with at start: `Some` once per installation. The
+    /// caller (`touchpad.rs`, not owned here) shows it; the log line is said here regardless.
+    pub fn take_denied_notice(&mut self) -> Option<&'static str> {
+        let mut guard = self.shared.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.denied_pending && !guard.denied_noted {
+            guard.denied_pending = false;
+            guard.denied_noted = true;
+            eprintln!("nightjar: touchpad hotplug: Nightjar may not read the touchpad. Add your user to the input group, then sign in again.");
+            return Some("Nightjar may not read the touchpad. Add your user to the input group, then sign in again.");
+        }
+        None
     }
 
     pub fn take(&mut self) -> Vec<Event> {

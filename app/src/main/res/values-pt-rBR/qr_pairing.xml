@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="addpc_scan_qr">Scan QR code</string>
+    <string name="addpc_scan_qr">Escanear código QR</string>
     <string name="addpc_scan_code">Ler um código de pareamento</string>
-    <string name="addpc_qr_hint">Show the pairing QR code on the PC’s Devices page and scan it to add and pair the PC at once.</string>
-    <string name="addpc_qr_invalid">This is not a valid pairing code. Show a new QR code on the PC and scan it again.</string>
+    <string name="addpc_qr_hint">Mostre o código QR de pareamento na página “Devices” do PC e escaneie-o para adicionar o PC e pareá-lo de uma vez.</string>
+    <string name="addpc_qr_invalid">Este não é um código de pareamento válido. Mostre um novo código QR no PC e escaneie-o novamente.</string>
     <string name="pair_link_address">Endereço: %1$s</string>
-    <string name="addpc_qr_camera_denied">Scanning needs the camera. Allow it in Android’s settings for this app, or type the PC’s address.</string>
-    <string name="addpc_qr_paired">PC added and paired</string>
-    <string name="qr_scan_title">Scan the PC’s QR code</string>
-    <string name="qr_scan_help">Point the camera at the QR code on the PC’s Devices page.</string>
-    <string name="qr_scan_not_pairing">This QR code is not a pairing code from a PC.</string>
-    <string name="qr_scan_camera_failed">The camera could not start. Type the PC’s address instead.</string>
-    <string name="pair_qr_cert_mismatch">This PC’s certificate does not match the QR code, so Nightjar did not pair. Scan only codes shown by your own PC.</string>
-    <string name="pair_qr_incorrect_pin">The PC refused the code. A code works once and for 3 minutes: show a new one on the PC and scan it again.</string>
+    <string name="addpc_qr_camera_denied">A leitura requer a câmera. Permita-a nas configurações do Android para este app ou digite o endereço do PC.</string>
+    <string name="addpc_qr_paired">PC adicionado e pareado</string>
+    <string name="qr_scan_title">Escanear o código QR do PC</string>
+    <string name="qr_scan_help">Aponte a câmera para o código QR na página “Devices” do PC.</string>
+    <string name="qr_scan_not_pairing">Este código QR não é um código de pareamento de um PC.</string>
+    <string name="qr_scan_camera_failed">A câmera não pôde iniciar. Digite, em vez disso, o endereço do PC.</string>
+    <string name="pair_qr_cert_mismatch">O certificado deste PC não corresponde ao código QR, então o Nightjar não pareou. Escaneie apenas códigos mostrados pelo seu próprio PC.</string>
+    <string name="pair_qr_incorrect_pin">O PC recusou o código. Um código funciona uma vez e vale por 3 minutos: mostre um novo no PC e escaneie-o novamente.</string>
 </resources>

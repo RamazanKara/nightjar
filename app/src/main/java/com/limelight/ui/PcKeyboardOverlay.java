@@ -79,6 +79,8 @@ public final class PcKeyboardOverlay extends LinearLayout {
         layoutName.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.nj_color_label_secondary));
         layoutName.setTextSize(13);
         layoutName.setPadding(pad * 2, pad, pad * 2, pad);
+        layoutName.setGravity(Gravity.CENTER_VERTICAL);
+        layoutName.setMinHeight(context.getResources().getDimensionPixelSize(R.dimen.touch_target));
         layoutName.setOnClickListener(v -> cycleLayout());
         layoutName.setContentDescription(context.getString(R.string.pc_keyboard_layout_title));
         header.addView(layoutName, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
@@ -94,14 +96,15 @@ public final class PcKeyboardOverlay extends LinearLayout {
         closeButton.setContentDescription(context.getString(R.string.pc_keyboard_close));
         closeButton.setFocusable(false);
         closeButton.setOnClickListener(v -> close.run());
-        int button = Math.round(36 * density);
+        int button = context.getResources().getDimensionPixelSize(R.dimen.touch_target);
         header.addView(closeButton, new LayoutParams(button, button));
         // The keys' focus ring, round around the X while a controller or remote has it selected.
         closeRing = new GradientDrawable();
         closeRing.setShape(GradientDrawable.OVAL);
         closeRing.setStroke(Math.max(2, Math.round(2 * density)), keys.focusRing(false));
 
-        addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(34 * density)));
+        addView(header, new LayoutParams(LayoutParams.MATCH_PARENT,
+                context.getResources().getDimensionPixelSize(R.dimen.touch_target)));
         addView(keys, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
@@ -167,8 +170,7 @@ public final class PcKeyboardOverlay extends LinearLayout {
     protected void onMeasure(int widthSpec, int heightSpec) {
         int available = MeasureSpec.getSize(heightSpec);
         if (available > 0 && MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
-            float density = getResources().getDisplayMetrics().density;
-            int header = Math.round(34 * density);
+            int header = getResources().getDimensionPixelSize(R.dimen.touch_target);
             keys.setHeightLimit(Math.max(1, Math.round(available * sizePercent / 100f) - header
                     - getPaddingTop() - getPaddingBottom()));
         }

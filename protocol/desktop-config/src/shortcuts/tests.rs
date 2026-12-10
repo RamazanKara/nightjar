@@ -107,7 +107,7 @@ fn macos_key_caps_and_hotkey_errors_use_macos_names() {
     );
     assert_eq!(
         hotkey_error_text_for(&HotkeyError::Modifier, false),
-        "Use Ctrl, Alt or Shift, without the Windows key."
+        "Use Ctrl, Alt or Shift, without the Windows or Super key."
     );
     assert_eq!(
         hotkey_error_text_for(&HotkeyError::OneKey, true),
@@ -123,6 +123,6 @@ fn macos_key_caps_and_hotkey_errors_use_macos_names() {
     );
     assert_eq!(
         hotkey_error_text_for(&HotkeyError::Reserved, false),
-        "Windows keeps this combination."
+        "Windows or Linux keeps this combination."
     );
 }

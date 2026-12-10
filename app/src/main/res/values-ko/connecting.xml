@@ -2,6 +2,8 @@
 <resources>
     <string name="conn_back">뒤로</string>
     <string name="conn_test_network">네트워크 테스트</string>
+    <string name="title_conntest_auto">Test the network automatically after a failure</string>
+    <string name="summary_conntest_auto">Runs the network test by itself when a stream cannot start or stops, or a PC added by address cannot be reached, sending your public IP address to the test server. Turn it off to stop the automatic test; Test the network by hand still works.</string>
     <string name="nettest_text_clear">스트리밍을 막는 항목이 없습니다.</string>
     <string name="nettest_text_unknown">테스트를 완료하지 못했습니다.</string>
 </resources>

@@ -11,8 +11,10 @@ use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use super::net::{self, NextSocket};
+use super::shared::{join_bounded, TEARDOWN_JOIN_BUDGET};
 use super::trace::{PacketTrace, Stream};
 use super::{now_us, AudioRenderer, Shared};
 use crate::audio::{AudioOutput, AudioReceiver, AudioStats};
@@ -319,9 +321,10 @@ pub(super) type RendererCleanupGuard = super::shared::CleanupGuard<Box<dyn Audio
 
 pub struct AudioStream {
     shared: Arc<AudioShared>,
+    session: Arc<Shared>,
     stop: Arc<AtomicBool>,
     receive: Option<JoinHandle<Option<Box<dyn AudioRenderer>>>>,
-    decode: Option<JoinHandle<Box<dyn AudioRenderer>>>,
+    decode: Option<JoinHandle<Option<Box<dyn AudioRenderer>>>>,
 }
 
 impl AudioStream {
@@ -349,6 +352,7 @@ impl AudioStream {
         let socket = socket.try_clone()?;
         let mut stream = Self {
             shared: shared.clone(),
+            session: session.clone(),
             stop: stop.clone(),
             receive: None,
             decode: None,
@@ -377,39 +381,67 @@ impl AudioStream {
                 std::thread::Builder::new()
                     .name("AudioDec".into())
                     .spawn(move || {
-                        let mut renderer = queued_guard.take().expect("queued renderer armed");
+                        // Armed above before the spawn; an empty guard hands back no
+                        // renderer instead of panicking the thread (a panic aborts the
+                        // release build).
+                        let mut renderer = match queued_guard.take() {
+                            Some(renderer) => renderer,
+                            None => {
+                                decode_session.warn(
+                                    "SEVERE: the audio decode thread started without a \
+                                     renderer; abandoning this stream's audio",
+                                );
+                                return None;
+                            }
+                        };
                         decode_session.prioritize_thread();
                         let mut played = None;
                         while let Some(item) = shared.queue.wait_returning(played.take()) {
                             renderer.play(item.as_deref());
                             played = item;
                         }
-                        renderer
+                        Some(renderer)
                     })?,
             );
         }
         Ok(stream)
     }
 
-    fn shutdown_inner(&mut self) -> Option<Box<dyn AudioRenderer>> {
+    fn shutdown_inner(&mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
         self.stop.store(true, Ordering::Release);
         self.shared.queue.shutdown();
-        let mut renderer = self.receive.take().and_then(|t| t.join().ok()).flatten();
-        if let Some(thread) = self.decode.take() {
-            renderer = thread.join().ok().or(renderer);
+        let session = self.session.clone();
+        let log = |line: &str| session.warn(line);
+        let mut renderer = None;
+        if let Some(thread) = self.receive.take()
+            && let Some(joined) = join_bounded(thread, "AudioRecv", deadline, &log)
+        {
+            renderer = joined;
         }
+        if let Some(thread) = self.decode.take()
+            && let Some(Some(joined)) = join_bounded(thread, "AudioDec", deadline, &log)
+        {
+            renderer = Some(joined);
+        }
+        // A thread abandoned at the deadline hands back nothing here, so the renderer it
+        // still holds is never stopped or cleaned up from this side.
         renderer
     }
 
     /// Stops and joins the threads and returns the renderer for `stop` and `cleanup`.
     pub fn stop(mut self) -> Option<Box<dyn AudioRenderer>> {
-        self.shutdown_inner()
+        self.shutdown_inner(Instant::now() + TEARDOWN_JOIN_BUDGET)
+    }
+
+    /// As [`Self::stop`], under the caller's teardown deadline.
+    pub(super) fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
+        self.shutdown_inner(deadline)
     }
 }
 
 impl Drop for AudioStream {
     fn drop(&mut self) {
-        if let Some(mut renderer) = self.shutdown_inner() {
+        if let Some(mut renderer) = self.shutdown_inner(Instant::now() + TEARDOWN_JOIN_BUDGET) {
             renderer.stop();
             renderer.cleanup();
         }

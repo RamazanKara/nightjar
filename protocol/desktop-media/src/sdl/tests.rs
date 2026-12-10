@@ -269,3 +269,40 @@ fn display_hdr_capable_unifies_sdl_window_kms_and_gamescope_signals() {
     // Gamescope before GPU renderer (OpenGL): defaults to true so HDR Auto can upgrade to GPU.
     assert!(resolve_display_hdr_capable(false, false, false, true, None));
 }
+
+#[test]
+fn screenshot_retention_keeps_the_newest_and_trims_oldest_first() {
+    use std::path::PathBuf;
+    let base = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    let shot = |n: u64, bytes: u64| {
+        (
+            PathBuf::from(format!("nightjar-{n}.png")),
+            base + std::time::Duration::from_secs(n),
+            bytes,
+        )
+    };
+    // Over the count cap: the 5 oldest go, the newest 30 stay.
+    let shots: Vec<_> = (0..35).map(|n| shot(n, 1)).collect();
+    let trim = screenshots_to_trim(shots);
+    assert_eq!(trim.len(), 5);
+    assert!(trim.contains(&PathBuf::from("nightjar-0.png")));
+    assert!(trim.contains(&PathBuf::from("nightjar-4.png")));
+    assert!(!trim.contains(&PathBuf::from("nightjar-5.png")));
+    assert!(!trim.contains(&PathBuf::from("nightjar-34.png")));
+    // Over the size cap but under the count: older ones go until the rest fit, and the
+    // newest stays however large it is on its own.
+    let mib = 1 << 20;
+    let shots = vec![shot(3, 600 * mib), shot(2, 10 * mib), shot(1, 10 * mib), shot(0, 10 * mib)];
+    let trim = screenshots_to_trim(shots);
+    assert_eq!(
+        trim,
+        vec![
+            PathBuf::from("nightjar-2.png"),
+            PathBuf::from("nightjar-1.png"),
+            PathBuf::from("nightjar-0.png")
+        ]
+    );
+    // Nothing to trim stays nothing.
+    assert!(screenshots_to_trim(vec![shot(1, 1), shot(0, 1)]).is_empty());
+    assert!(screenshots_to_trim(Vec::new()).is_empty());
+}

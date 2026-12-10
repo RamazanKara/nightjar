@@ -49,6 +49,7 @@ mod upscale;
 mod metalfx;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub(crate) mod macos_activity;
+pub mod session_lock;
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 pub mod macos_vt;
 #[cfg(any(target_os = "macos", target_os = "ios", test, feature = "test-support"))]

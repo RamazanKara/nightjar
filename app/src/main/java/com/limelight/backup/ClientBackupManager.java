@@ -21,6 +21,7 @@ import android.provider.DocumentsContract;
 
 import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
+import com.limelight.R;
 import com.limelight.binding.input.GamepadStickCalibration;
 
 import org.json.JSONArray;
@@ -498,7 +499,7 @@ public final class ClientBackupManager {
         try {
             Uri docUri = findBackupDocument(treeUri);
             if (docUri == null) {
-                throw new IOException("No backup file found in selected folder");
+                throw new IOException(context.getString(R.string.backup_folder_file_missing));
             }
             return readUtf8FromUri(docUri);
         } catch (SecurityException e) {
@@ -559,7 +560,8 @@ public final class ClientBackupManager {
         Uri created = DocumentsContract.createDocument(
                 context.getContentResolver(), parentDocUri, BACKUP_MIME_TYPE, BACKUP_FILENAME);
         if (created == null) {
-            throw new IOException("Could not create backup file in selected folder");
+            LimeLog.warning("Backup folder: no document created in the selected folder");
+            throw new IOException(context.getString(R.string.backup_folder_create_failed));
         }
         return created;
     }
@@ -567,7 +569,8 @@ public final class ClientBackupManager {
     private void writeUtf8ToUri(Uri uri, String content) throws IOException {
         try (OutputStream out = context.getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) {
-                throw new IOException("Could not open output stream for backup URI");
+                LimeLog.warning("Backup: no output stream for the backup destination");
+                throw new IOException(context.getString(R.string.backup_file_open_failed));
             }
             out.write(content.getBytes(StandardCharsets.UTF_8));
             out.flush();
@@ -577,9 +580,18 @@ public final class ClientBackupManager {
     private String readUtf8FromUri(Uri uri) throws IOException {
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
             if (in == null) {
-                throw new IOException("Could not open input stream for backup URI");
+                LimeLog.warning("Backup: no input stream for the backup source");
+                throw new IOException(context.getString(R.string.backup_file_open_failed));
             }
-            return readUtf8Bounded(in, MAX_BACKUP_FILE_BYTES);
+            try {
+                return readUtf8Bounded(in, MAX_BACKUP_FILE_BYTES);
+            } catch (IOException e) {
+                if (e.getMessage() != null && e.getMessage().contains("exceeds maximum supported size")) {
+                    LimeLog.warning("Backup: " + e.getMessage());
+                    throw new IOException(context.getString(R.string.backup_file_too_large));
+                }
+                throw e;
+            }
         }
     }
 

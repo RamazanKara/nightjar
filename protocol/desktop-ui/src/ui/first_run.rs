@@ -143,6 +143,10 @@ impl Launcher {
             (tr("Creating this device’s pairing key…"), true)
         } else if view.hosts.discovering {
             (tr("Searching for PCs…"), true)
+        } else if cfg!(target_os = "macos") {
+            // macOS Local Network TCC: a denied grant searches forever without finding PCs;
+            // name the pane instead of a dead end. Add PC is the way on by hand meanwhile.
+            (tr("Can’t search this network for PCs. On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, then search again — or use Add PC."), false)
         } else {
             (tr("Can’t search this network for PCs"), false)
         }

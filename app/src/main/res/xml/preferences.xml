@@ -1042,6 +1042,14 @@
             android:title="@string/title_internet_play"
             android:dialogMessage="@string/summary_internet_play"
             android:defaultValue="true" />
+        <!-- Android only (the desktop test is manual-only): the automatic conntest after a
+             failed start, termination or manual add. The manual Test the network button is
+             not gated by it. Read by PreferenceReader, not the shared settings catalog. -->
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="conntest_auto"
+            android:title="@string/title_conntest_auto"
+            android:dialogMessage="@string/summary_conntest_auto"
+            android:defaultValue="true" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_wake_on_lan"
             android:title="@string/title_wake_on_lan"

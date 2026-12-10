@@ -15,7 +15,10 @@
     <string name="health_trial_replaced">A taxa de bits do PC mudou desde o teste. A ação de desfazer foi cancelada para preservar essa alteração.</string>
     <string name="health_bitrate_minimum">O codificador já está na taxa de bits mínima de teste. Nada foi alterado.</string>
     <string name="health_periodic">Travamentos repetidos: %2$d travamentos de rede nos últimos 20 minutos, a cada %1$s, aproximadamente. Um ritmo constante assim geralmente vem de buscas de Wi-Fi em segundo plano neste dispositivo ou no PC. Para reduzi-las:\n• Android: Configurações → Local → Serviços de localização, desative a Busca por Wi-Fi e a Busca por Bluetooth.\n• Android: deixe ativada a opção Opções do desenvolvedor → Limitação de busca por Wi-Fi.\n• Durante a transmissão, feche apps que procuram redes ou dispositivos próximos.\n• PC: conecte-o por cabo ou pare as ferramentas que buscam redes Wi-Fi.\nO Nightjar já mantém o bloqueio de Wi-Fi de baixa latência do Android durante a transmissão, o que pede ao sistema para adiar as buscas; alguns dispositivos buscam mesmo assim.</string>
-    <string name="health_bursts">Rajadas: em %1$d dos últimos %2$d segundos, os quadros chegaram agrupados, vários de uma vez. Quando o PC envia relatórios de tempo, eles não mostram atraso do lado dele que explique isso. Um cabo ou um canal Wi-Fi de 5 ou 6 GHz menos congestionado pode ajudar.</string>
+    <plurals name="health_bursts">
+        <item quantity="one">Rajadas: em %1$d do último %2$d segundo, os quadros chegaram agrupados, vários de uma vez. Quando o PC envia relatórios de tempo, eles não mostram atraso do lado dele que explique isso. Um cabo ou um canal Wi-Fi de 5 ou 6 GHz menos congestionado pode ajudar.</item>
+        <item quantity="other">Rajadas: em %1$d dos últimos %2$d segundos, os quadros chegaram agrupados, vários de uma vez. Quando o PC envia relatórios de tempo, eles não mostram atraso do lado dele que explique isso. Um cabo ou um canal Wi-Fi de 5 ou 6 GHz menos congestionado pode ajudar.</item>
+    </plurals>
     <string name="doctor_title_gathering">Verificando sua transmissão</string>
     <string name="doctor_title_healthy">Sua transmissão está fluida</string>
     <string name="doctor_title_network">Wi-Fi ou rede: os quadros chegam de forma irregular</string>
@@ -33,7 +36,10 @@
     <string name="doctor_body_display">Os quadros chegaram e foram decodificados a tempo, mas a tela os exibiu com atraso. Outro modo de ritmo de quadros ou a taxa de atualização da tela costuma resolver isso.</string>
     <string name="doctor_body_receive_buffer">Este dispositivo limitou o buffer de recepção de rede abaixo do que vídeo com taxa de bits alta precisa, então rajadas de pacotes foram perdidas. Uma taxa de bits um pouco menor interrompe a perda.</string>
     <string name="doctor_key_loss">Até %1$.1f%% dos quadros perdidos</string>
-    <string name="doctor_key_late">Os quadros chegaram agrupados em %1$d dos últimos %2$d segundos</string>
+    <plurals name="doctor_key_late">
+        <item quantity="one">Os quadros chegaram agrupados em %1$d do último %2$d segundo</item>
+        <item quantity="other">Os quadros chegaram agrupados em %1$d dos últimos %2$d segundos</item>
+    </plurals>
     <string name="doctor_key_host_lost">%1$d de %2$d imagens saíram do PC com atraso · %3$s: %4$.0f ms perdidos</string>
     <string name="doctor_key_host_p95">O PC levou até %1$.1f ms por quadro; um quadro dura %2$.1f ms</string>
     <string name="doctor_key_decode">A decodificação levou até %1$.1f ms; um quadro dura %2$.1f ms</string>

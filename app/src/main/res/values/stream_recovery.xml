@@ -12,5 +12,8 @@
     <string name="stream_recovery_unreachable">The PC could not be reached.</string>
     <string name="stream_recovery_paused">Automatic recovery stopped when you left the stream. Choose Reconnect to continue.</string>
     <string name="stream_stop_timeout">The previous connection has not closed yet. Try again in a moment.</string>
-    <string name="startup_launch_timeout">The PC didn’t answer the start within %1$d seconds. Try again, or check what the PC is doing.</string>
+    <plurals name="startup_launch_timeout">
+        <item quantity="one">The PC didn’t answer the start within %1$d second. Try again, or check what the PC is doing.</item>
+        <item quantity="other">The PC didn’t answer the start within %1$d seconds. Try again, or check what the PC is doing.</item>
+    </plurals>
 </resources>

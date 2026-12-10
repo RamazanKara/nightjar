@@ -253,9 +253,11 @@ impl ChunkHeader {
         [VERSION, flags, index[0], index[1]]
     }
 
-    /// Parses the header at the start of a chunk payload; version 0 rejects it.
+    /// Parses the header at the start of a chunk payload; only [`VERSION`]
+    /// is read, so another version drops silently instead of being misread
+    /// at these offsets (the bytes after the header are the chunk's audio).
     pub fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() < CHUNK_HEADER_BYTES || data[0] == 0 {
+        if data.len() < CHUNK_HEADER_BYTES || data[0] != VERSION {
             return None;
         }
         Some(Self {
@@ -518,12 +520,17 @@ mod tests {
         };
         assert_eq!(last.encode(), [1, 2, 0xFF, 0xFF]);
         assert_eq!(
-            ChunkHeader::decode(&[2, 3, 0, 0, 9]),
+            ChunkHeader::decode(&[1, 3, 0, 0, 9]),
             Some(ChunkHeader {
                 first: true,
                 last: true,
                 frame_index: 0
             })
+        );
+        assert_eq!(
+            ChunkHeader::decode(&[2, 3, 0, 0, 9]),
+            None,
+            "only the version this decoder parses is read"
         );
         assert_eq!(ChunkHeader::decode(&[0, 1, 0, 0]), None);
         assert_eq!(ChunkHeader::decode(&[1, 1, 0]), None);

@@ -82,12 +82,35 @@ pub fn macos_major() -> u32 {
     text.split('.').next().and_then(|major| major.parse().ok()).unwrap_or(0)
 }
 
+/// Whether the effective CPU is Apple silicon: under Rosetta (`sysctl.proc_translated == 1`)
+/// the compiled arch says x86_64 while the machine is arm64 (`hw.machine`), so the translated
+/// case takes the machine arch; a native x86_64 binary keeps its arch (`translated == false`).
+pub(crate) fn effective_arm64(translated: bool, machine_arm64: bool, compiled_arm64: bool) -> bool {
+    if translated { machine_arm64 } else { compiled_arm64 }
+}
+
+/// This process's effective arm64-ness (see [`effective_arm64`]): Rosetta's translation flag
+/// from `sysctl.proc_translated`, the machine arch from `hw.machine`.
+#[cfg(target_os = "macos")]
+pub fn this_mac_arm64() -> bool {
+    let mut translated = 0i32;
+    let mut size = std::mem::size_of_val(&translated);
+    // SAFETY: sysctlbyname writes one i32 into `translated` and its length into `size`.
+    let t = unsafe { libc::sysctlbyname(c"sysctl.proc_translated".as_ptr(), (&mut translated as *mut i32).cast(), &mut size, std::ptr::null_mut(), 0) };
+    let mut machine = [0u8; 32];
+    let mut msize = machine.len();
+    // SAFETY: sysctlbyname writes at most `msize` bytes into `machine` and the length into `msize`.
+    let m = unsafe { libc::sysctlbyname(c"hw.machine".as_ptr(), machine.as_mut_ptr().cast(), &mut msize, std::ptr::null_mut(), 0) };
+    let machine_arm64 = m == 0 && std::str::from_utf8(&machine[..msize.min(machine.len())]).unwrap_or("").trim_end_matches('\0').contains("arm64");
+    effective_arm64(t == 0 && translated == 1, machine_arm64, cfg!(target_arch = "aarch64"))
+}
+
 /// `mac_choice` for this Mac and `setting`, the probe being `gpu_probe` on the renderer's `device`:
 /// a plane shader that does not build is then the processor's reason, shown as the stream's start
 /// notice, where a probe without the device found out only once the stream asked for a picture.
 #[cfg(target_os = "macos")]
 pub fn this_mac(setting: PyroWaveDecoder, ten_bit: bool, device: *mut std::ffi::c_void) -> MacChoice {
-    mac_choice(setting, cfg!(target_arch = "aarch64"), macos_major(), || gpu_probe(device, ten_bit))
+    mac_choice(setting, this_mac_arm64(), macos_major(), || gpu_probe(device, ten_bit))
 }
 
 /// `nightjar --check-pyrowave <report file>`: what a package check needs to know without a window
@@ -99,7 +122,7 @@ pub fn package_check(report: &std::path::Path) -> i32 {
     let dir = super::pyrowave_sdk::dll_path().and_then(|dll| dll.parent().map(std::path::Path::to_path_buf)).unwrap_or_default();
     #[cfg(target_os = "macos")]
     {
-        let arm64 = cfg!(target_arch = "aarch64");
+        let arm64 = this_mac_arm64();
         let major = macos_major();
         eprintln!("nightjar: macOS {major}, {}", if arm64 { "Apple silicon" } else { "Intel" });
     }
@@ -117,7 +140,7 @@ fn package_check_at(dir: &std::path::Path, report: &std::path::Path) -> i32 {
             #[cfg(target_os = "linux")]
             let result = super::pyrowave_sdk::probe(false);
             #[cfg(target_os = "macos")]
-            let result = match mac_choice(PyroWaveDecoder::Gpu, cfg!(target_arch = "aarch64"), macos_major(), || super::pyrowave_sdk::probe(false)) {
+            let result = match mac_choice(PyroWaveDecoder::Gpu, this_mac_arm64(), macos_major(), || super::pyrowave_sdk::probe(false)) {
                 MacChoice::Gpu => Ok(()),
                 MacChoice::Cpu(reason) => Err(format!("the processor decodes: {}", reason.unwrap_or_default())),
             };
@@ -510,6 +533,14 @@ mod tests {
         assert!(old.contains("macOS 26") && old.contains("macOS 15"), "{old}");
         assert_eq!(mac_choice(Gpu, true, 26, || Err("the bundled Vulkan driver finds no GPU it supports".into())),
             MacChoice::Cpu(Some("the bundled Vulkan driver finds no GPU it supports".into())), "the probe's reason is kept");
+    }
+
+    #[test]
+    fn rosetta_takes_the_machines_arch_and_native_keeps_the_compiled_one() {
+        assert!(effective_arm64(true, true, false), "x86_64 binary translated on Apple silicon is arm64");
+        assert!(!effective_arm64(true, false, true), "translated on an Intel machine stays non-arm64");
+        assert!(!effective_arm64(false, true, false), "native x86_64 keeps x86_64 even on an arm64 machine");
+        assert!(effective_arm64(false, false, true), "native arm64 keeps arm64");
     }
 
     #[test]

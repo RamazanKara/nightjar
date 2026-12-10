@@ -20,7 +20,9 @@
     <string name="pin_pcs_empty">아직 추가된 PC가 없습니다.</string>
     <string name="pin_grace_title">다시 요청하는 시간</string>
     <string name="pin_grace_always">Nightjar를 나갈 때마다</string>
-    <string name="pin_grace_minutes">%d분</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="other">%d분</item>
+    </plurals>
     <string name="pin_grace_hour">1시간</string>
     <string name="pin_remove_title">PIN을 삭제할까요?</string>
     <string name="pin_remove_message">Nightjar가 더 이상 PIN을 요청하지 않습니다.</string>

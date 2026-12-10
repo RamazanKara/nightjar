@@ -50,7 +50,7 @@ public class GlesUpscalerCapabilityTest {
     public void aFenceWaitThatEndedWithoutTheSignalGoesOnAtOnceAfterAFullSliceAndPausesAfterAnEarlyReturn() {
         assertEquals(0, GlesUpscaler.repostDelayMs(4_000_000L));
         assertEquals(0, GlesUpscaler.repostDelayMs(2_000_000L));
-        assertEquals("a driver that ignores the timeout must not spin the thread", 1, GlesUpscaler.repostDelayMs(0));
-        assertEquals(1, GlesUpscaler.repostDelayMs(100_000L));
+        assertEquals("a driver that ignores the timeout must not spin the thread", 4, GlesUpscaler.repostDelayMs(0));
+        assertEquals(4, GlesUpscaler.repostDelayMs(100_000L));
     }
 }

@@ -205,16 +205,51 @@ public class NvConnection {
             if (nativeStarted) MoonBridge.interruptConnection();
         }
         if (metricsHandle != 0) NightjarSessionJni.metricsPollerDestroy(metricsHandle);
+        boolean wasNativeConnected;
         synchronized (MoonBridge.class) {
             NvConnectionAudio.stopMicrophone(this);
             if (roamingWatch != null) {
                 roamingWatch.stop();
                 roamingWatch = null;
             }
-            if (nativeConnected) {
-                nativeConnected = false;
-                MoonBridge.stopConnection();
-                MoonBridge.cleanupBridge();
+            // Captured under the class lock, as before: Preflight sets nativeConnected
+            // under it, so this read cannot miss a start completing right now.
+            wasNativeConnected = nativeConnected;
+            nativeConnected = false;
+        }
+        if (wasNativeConnected) {
+            // The native stop used to run here under MoonBridge.class, and the connection
+            // semaphore was released only after it returned: a stuck Java/native stop held
+            // the class lock and the sole permit forever, and every later connection timed
+            // out acquiring it. GameConnection already runs this stop() on its "Stop stream"
+            // thread and reports a stuck stop after 10 s, but it could not release this
+            // permit. So the stop now runs on a helper thread and is waited on for a bounded
+            // 10 s (the same budget): the helper still takes MoonBridge.class, so all bridge
+            // use stays serialized exactly as before, and the permit is released exactly once
+            // below when the attempt ends, fails, or overruns. Preflight's finally releases
+            // only when the native start never happened, so the two paths stay disjoint and
+            // the permit can neither be stranded nor released twice.
+            Thread nativeStop = new Thread(() -> {
+                try {
+                    synchronized (MoonBridge.class) {
+                        MoonBridge.stopConnection();
+                        MoonBridge.cleanupBridge();
+                    }
+                } catch (Throwable t) {
+                    LimeLog.severe("Native connection stop failed", t);
+                }
+            }, "Stop native bridge");
+            nativeStop.setDaemon(true);
+            nativeStop.start();
+            try {
+                nativeStop.join(10_000);
+                if (nativeStop.isAlive()) {
+                    LimeLog.severe("Native connection stop still running after 10000 ms; releasing the connection");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                LimeLog.severe("Interrupted waiting for the native connection stop; releasing the connection");
+            } finally {
                 synchronized (this) { nativeStarted = false; }
                 connectionAllowed.release();
             }

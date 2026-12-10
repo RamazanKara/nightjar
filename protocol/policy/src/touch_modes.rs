@@ -5,7 +5,9 @@
 use serde::{Deserialize, Serialize};
 
 /// How single- and multi-finger screen touches map to host mouse or touch input.
-/// Mirrors Android's `TouchMode` (`touch_mode` in `settings.toml`).
+/// The shape mirrors Android's `TouchMode` (`touch_mode` in `settings.toml`), but the
+/// defaults intentionally diverge on desktop/iOS (pinch-to-zoom, the 3-/4-finger tap
+/// actions and on-screen-controls opacity start elsewhere).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TouchMode {

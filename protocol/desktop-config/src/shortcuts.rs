@@ -242,7 +242,14 @@ impl Key {
 /// prints is named as the layout in use has it there: QWERTY's Z is QWERTZ's Y and AZERTY's W. A
 /// layout that agrees with QWERTY there keeps the usual name.
 pub fn vk_cap_for(code: u16, macos: bool) -> String {
-    let platform = if macos { HostPlatform::MacOs } else { HostPlatform::Windows };
+    // Not macOS is Windows or Linux: Linux calls the key Super, Windows Win.
+    let platform = if macos {
+        HostPlatform::MacOs
+    } else if cfg!(target_os = "linux") {
+        HostPlatform::Linux
+    } else {
+        HostPlatform::Windows
+    };
     let named = policy::key_label_for_platform(&policy::key_name(code), platform);
     let Some(usual) = qwerty_character(code) else { return named };
     match layout_char(code) {
@@ -541,11 +548,11 @@ pub fn hotkey_error_text_for(error: &HotkeyError, macos: bool) -> String {
         }
         HotkeyError::Length => tr("Use 2 to 4 keys.").into(),
         HotkeyError::Modifier if macos => tr("Use Control, Option or Shift, without Command.").into(),
-        HotkeyError::Modifier => tr("Use Ctrl, Alt or Shift, without the Windows key.").into(),
+        HotkeyError::Modifier => tr("Use Ctrl, Alt or Shift, without the Windows or Super key.").into(),
         HotkeyError::OneKey if macos => tr("Use one key besides Control, Option and Shift.").into(),
         HotkeyError::OneKey => tr("Use one key besides Ctrl, Alt and Shift.").into(),
         HotkeyError::Reserved if macos => tr("macOS keeps this combination.").into(),
-        HotkeyError::Reserved => tr("Windows keeps this combination.").into(),
+        HotkeyError::Reserved => tr("Windows or Linux keeps this combination.").into(),
         HotkeyError::Typing => tr("This combination is for typing.").into(),
         HotkeyError::LastWayOut => tr("Keep a hotkey for Control Center or Disconnect.").into(),
         HotkeyError::UnsupportedKey(key) => trf("Unsupported key: {}", &[key]),

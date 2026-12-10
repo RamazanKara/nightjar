@@ -503,6 +503,13 @@ impl VideoTexture {
                 )
             }
         });
+        // Drain the HDR histogram notice the pass queued while drawing (its collect
+        // runs inside the draw); the notices pump turns it into a toast.
+        if let Some((_, pass)) = self.direct.as_mut()
+            && let Some(text) = pass.take_histogram_failure_notice()
+        {
+            self.histogram_failed = Some(text);
+        }
         match drawn {
             Ok(()) => true,
             Err(error) => {
@@ -514,6 +521,12 @@ impl VideoTexture {
                 false
             }
         }
+    }
+
+    /// The HDR histogram notice drained from the direct pass, taken once.
+    #[cfg(windows)]
+    pub fn take_histogram_failed(&mut self) -> Option<String> {
+        self.histogram_failed.take()
     }
 
     /// Waits on the decode fence when `self.held` backs `texture`.

@@ -93,10 +93,22 @@ pub fn termination_text(code: i32) -> Option<String> {
         TerminationTextKey::ProtectedContent => en("The PC stopped streaming protected content.").into(),
         TerminationTextKey::FrameConversion => en("The PC could not convert the picture for streaming.").into(),
         TerminationTextKey::HostGone | TerminationTextKey::Disconnected => {
+            // Android has no disconnected case and falls back to its generic text with the
+            // code; desktop keeps the explicit words (the follow-up is Android's case).
             en("The connection to the PC was lost.").into()
         }
-        TerminationTextKey::VulkanRenderer | TerminationTextKey::Decoder | TerminationTextKey::Unexpected(_) => {
-            let other = code;
+        TerminationTextKey::VulkanRenderer => {
+            // The renderer's own failure reason is not in this code-only text's reach on
+            // desktop (Android reads it from its renderer); the code itself is.
+            let other = connect_text::format_error_code(code);
+            trf("The video renderer failed on this device (error {}).", &[&other])
+        }
+        TerminationTextKey::Decoder => {
+            let other = connect_text::format_error_code(code);
+            trf("The video decoder failed on this device (error {}).", &[&other])
+        }
+        TerminationTextKey::Unexpected(_) => {
+            let other = connect_text::format_error_code(code);
             trf("The stream ended unexpectedly (error {}).", &[&other])
         }
     })

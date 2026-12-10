@@ -5,6 +5,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use rubylight_protocol::usbip as wire;
 
@@ -14,6 +15,10 @@ use super::server::{Completion, Direction, Reply, Transfer, UsbDevice};
 const MAX_ISO_IN_FLIGHT: usize = 8;
 /// Maximum shared worker threads servicing concurrent isochronous transfers.
 const MAX_ISO_WORKERS: usize = 16;
+/// How long `unlink` and `close` wait for a cancelled transfer's lane to let go
+/// before abandoning it: slices are a second or less by contract, so this is
+/// several slices of grace, not a freeze of the serve loop.
+const ABANDON_AFTER: Duration = Duration::from_secs(5);
 
 /// A device that runs one transfer at a time per endpoint, blocking until it ends.
 pub trait BlockingDevice: Send + Sync + 'static {
@@ -25,7 +30,9 @@ pub trait BlockingDevice: Send + Sync + 'static {
     }
     /// Runs `transfer` to its end. A transfer that waits for the device (an interrupt IN with
     /// nothing to report) waits in short slices, a second or less, and gives up with
-    /// [`wire::ECONNRESET`] once `cancelled` is set.
+    /// [`wire::ECONNRESET`] once `cancelled` is set. An implementation that ignores
+    /// `cancelled` past its slices is not waited on forever: `unlink` and `close` give
+    /// it a bounded grace, then abandon the lane thread (named in the log) and go on.
     fn transfer(&self, transfer: &Transfer, cancelled: &AtomicBool) -> Reply;
     /// The attachment ended; no transfer runs any more.
     fn close(&self) {}
@@ -401,13 +408,22 @@ impl<D: BlockingDevice> UsbDevice for Blocking<D> {
             cancelled.store(true, Ordering::SeqCst);
             // The device sees the flag only between its slices, and the slice that runs may
             // still take data (a key-up) the driver now expects the next transfer to get. The
-            // server answers the unlink once this returns, so wait for the lane to let go.
+            // server answers the unlink once this returns, so wait for the lane to let go —
+            // bounded: a device that never checks the flag must not wedge the serve loop.
+            let deadline = Instant::now() + ABANDON_AFTER;
             while lanes.running.contains_key(&seqnum) {
-                lanes = self
-                    .inner
-                    .stopped
-                    .wait(lanes)
-                    .unwrap_or_else(PoisonError::into_inner);
+                let now = Instant::now();
+                if now >= deadline {
+                    eprintln!(
+                        "nightjar: usb unlink of seqnum {seqnum} gave up after {} s: the lane thread is left to finish (or not) on its own",
+                        ABANDON_AFTER.as_secs()
+                    );
+                    return;
+                }
+                lanes = match self.inner.stopped.wait_timeout(lanes, deadline - now) {
+                    Ok((guard, _)) => guard,
+                    Err(poison) => poison.into_inner().0,
+                };
             }
             return;
         }
@@ -450,10 +466,57 @@ impl<D: BlockingDevice> UsbDevice for Blocking<D> {
         self.inner.stopped.notify_all();
         drop(queued);
         let current = std::thread::current().id();
-        for thread in threads.into_iter().chain(iso_threads) {
-            // A lane or worker that closes its own device can't wait for itself.
-            if thread.thread().id() != current {
-                let _ = thread.join();
+        let threads: Vec<_> = threads
+            .into_iter()
+            .chain(iso_threads)
+            .filter(|thread| thread.thread().id() != current)
+            .collect();
+        if !threads.is_empty() {
+            // Joined on a detached waiter thread so this wait is bounded: a lane
+            // wedged in a device call that ignores its slices is abandoned (named
+            // in the log) instead of freezing whoever closes the device.
+            let done = Arc::new((
+                Mutex::new(false),
+                Condvar::new(),
+            ));
+            let waiter_done = done.clone();
+            let spawned = std::thread::Builder::new()
+                .name("usb close waiter".into())
+                .spawn(move || {
+                    for thread in threads {
+                        let _ = thread.join();
+                    }
+                    let (lock, cvar) = &*waiter_done;
+                    *lock.lock().unwrap_or_else(PoisonError::into_inner) = true;
+                    cvar.notify_all();
+                });
+            match spawned {
+                Ok(_) => {
+                    let (lock, cvar) = &*done;
+                    let mut finished = lock.lock().unwrap_or_else(PoisonError::into_inner);
+                    let deadline = Instant::now() + ABANDON_AFTER;
+                    while !*finished {
+                        let now = Instant::now();
+                        if now >= deadline {
+                            eprintln!(
+                                "nightjar: usb close gave up waiting after {} s: lane threads are left to finish (or not) detached",
+                                ABANDON_AFTER.as_secs()
+                            );
+                            break;
+                        }
+                        let (guard, _) = cvar
+                            .wait_timeout(finished, deadline - now)
+                            .unwrap_or_else(|poison| {
+                                let (guard, result) = poison.into_inner();
+                                (guard, result)
+                            });
+                        finished = guard;
+                    }
+                }
+                Err(error) => {
+                    // The handles drop with this frame: detached, not joined.
+                    eprintln!("nightjar: usb close could not start its waiter thread ({error}); lane threads detached");
+                }
             }
         }
         if !was_closed {

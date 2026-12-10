@@ -265,7 +265,7 @@ impl Streaming {
                         }
                     }
                 } else { self.upscaler = None; }
-                if self.settings.flip_screen {
+                if self.settings.flip_screen && cfg!(target_os = "ios") {
                     if texture == self.texture.texture { texture = self.texture.sdl_texture(renderer); }
                     let source = self.texture.source_rect(texture);
                     let src_ptr = source.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);

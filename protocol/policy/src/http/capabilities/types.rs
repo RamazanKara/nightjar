@@ -143,14 +143,15 @@ pub enum Feature {
     LaunchCurtain,
     /// Host Hub Sync (native `hub.sync`): profiles, input decks, cover ETags, and host override summaries.
     HubSync,
-    /// Couch Party Audio (`PartyAudioVersion >= 1` and native `audio.party`): per-device game/voice
+    /// Couch Party Audio (`PartyAudioVersion` 1, the version this client parses, and native
+    /// `audio.party`): per-device game/voice
     /// balance, ducking, per-guest pan/mute, and owner PC speaker mirroring over `0x554C`.
     PartyAudio,
     /// GF(2^16) Leopard-RS video FEC (`FecGf16Version >= 1`): wider blocks for high-bitrate frames.
     Gf16Fec,
-    /// Lossless 16/24-bit Hi-Res PCM audio (`AudioHiResPcmVersion >= 1`).
+    /// Lossless 16/24-bit Hi-Res PCM audio (`AudioHiResPcmVersion` 1).
     HiResPcm,
-    /// Loss-gated repeated-packet audio redundancy (`AudioHiResPcmVersion >= 1`).
+    /// Loss-gated repeated-packet audio redundancy (`AudioHiResPcmVersion` 1).
     AudioRedundancy,
     /// Certificate-fingerprint-bound SPAKE2 PIN pairing (`PairingPakeVersion >= 1`).
     PakePairing,

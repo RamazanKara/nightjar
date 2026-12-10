@@ -2,10 +2,12 @@ package com.limelight;
 
 import android.app.Application;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
@@ -20,7 +22,10 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Local storage, MediaStore/SAF document helpers, MIME resolution and transfer error formatting for
@@ -28,6 +33,12 @@ import java.util.Locale;
  */
 final class FolderTransferIo {
     private FolderTransferIo() { }
+
+    /** Pending Downloads rows this process is still writing; a sweep never touches one. */
+    private static final Set<Uri> LIVE_PENDING = Collections.synchronizedSet(new HashSet<>());
+
+    /** How long a pending Downloads row may sit before an orphan sweep takes it for dead. */
+    private static final long PENDING_ORPHAN_AGE_MS = 60 * 60 * 1000L;
 
     /** Display name and byte length read from a picked upload document's provider. */
     static final class UploadMeta {
@@ -164,6 +175,7 @@ final class FolderTransferIo {
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new SharedFolders.LocalFileException(new IOException("Downloads did not take " + name));
+        LIVE_PENDING.add(uri);
         return uri;
     }
 
@@ -172,6 +184,53 @@ final class FolderTransferIo {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.IS_PENDING, 0);
         if (resolver.update(uri, values, null, null) != 1) throw new SharedFolders.LocalFileException(new IOException("Downloads did not publish " + uri));
+        LIVE_PENDING.remove(uri);
+    }
+
+    /**
+     * Deletes this app's pending Downloads rows that no live transfer owns and that have sat
+     * pending past {@link #PENDING_ORPHAN_AGE_MS}: a process that died mid-download leaves one
+     * behind, invisible, holding its name. MediaStore scopes the query to this app's own rows.
+     * Best-effort: any failure just leaves the rows for the next sweep.
+     */
+    static void sweepPendingDownloads(ContentResolver resolver) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || resolver == null) return;
+        try {
+            long cutoffSeconds = System.currentTimeMillis() / 1000 - PENDING_ORPHAN_AGE_MS / 1000;
+            try (Cursor cursor = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[] {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED},
+                    MediaStore.MediaColumns.IS_PENDING + "=1", null,
+                    MediaStore.MediaColumns.DATE_ADDED + " ASC")) {
+                if (cursor == null) return;
+                while (cursor.moveToNext()) {
+                    if (cursor.isNull(0) || cursor.isNull(1)) continue;
+                    if (cursor.getLong(1) >= cutoffSeconds) continue;
+                    Uri uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0));
+                    if (LIVE_PENDING.contains(uri)) continue;
+                    if (resolver.delete(uri, null, null) > 0) {
+                        LimeLog.info("Deleted orphaned pending download " + uri);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            LimeLog.warning("Pending downloads were not swept: " + e.getMessage());
+        }
+    }
+
+    /** Whether {@code uri} already holds content before a download opens it for writing. */
+    static boolean documentHasExistingContent(ContentResolver resolver, Uri uri) {
+        if (resolver == null || uri == null) return false;
+        try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
+                return cursor.getLong(0) > 0;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try (ParcelFileDescriptor pfd = resolver.openFileDescriptor(uri, "r")) {
+            return pfd != null && pfd.getStatSize() > 0;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     /**
@@ -179,6 +238,7 @@ final class FolderTransferIo {
      * null once it is gone, or the name it stays under for the user to delete.
      */
     static String discard(ContentResolver resolver, Uri uri, boolean document) {
+        LIVE_PENDING.remove(uri);
         try {
             boolean gone = document ? DocumentsContract.deleteDocument(resolver, uri)
                     : resolver.delete(uri, null, null) > 0;

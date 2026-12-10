@@ -109,6 +109,40 @@ public class MediaCodecHelper {
         initialized = true;
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean warmingUp =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Warms {@link #initialize} and the cached {@link android.media.MediaCodecList} on a
+     * background thread. Building the codec list is a blocking call to the media service that
+     * can stall for seconds; doing it before the first stream (PcView's benchmark path, or the
+     * start of Game setup) keeps that stall off the UI thread. Idempotent and race-safe with
+     * the synchronous {@link #initialize}: both are synchronized on this class.
+     */
+    public static void warmUpAsync(Context context, String glRenderer) {
+        if (initialized || !warmingUp.compareAndSet(false, true)) return;
+        Context app = context != null ? context.getApplicationContext() : null;
+        if (app == null) {
+            warmingUp.set(false);
+            return;
+        }
+        Thread thread = new Thread(() -> {
+            try {
+                initialize(app, glRenderer);
+                MediaCodecDiscovery.getMediaCodecList();
+            } catch (RuntimeException e) {
+                // A failed warm-up is retried by the synchronous initialize on the stream path.
+                LimeLog.warning("Codec discovery warm-up failed: " + e.getClass().getSimpleName() +
+                        ": " + e.getMessage());
+            } finally {
+                warmingUp.set(false);
+            }
+        }, "Codec discovery warm-up");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        thread.start();
+    }
+
     static boolean decoderSupportsAndroidRLowLatency(MediaCodecInfo decoderInfo, String mimeType) {
         return MediaCodecCapabilities.decoderSupportsAndroidRLowLatency(decoderInfo, mimeType);
     }
@@ -142,7 +176,8 @@ public class MediaCodecHelper {
             LimeLog.info(decoderName + " integer vendor parameters: " + params);
         } catch (Exception e) {
             // Tolerate buggy codecs
-            e.printStackTrace();
+            LimeLog.severe("Vendor parameter probe failed for " + decoderName + ": " +
+                    e.getClass().getSimpleName() + ": " + e.getMessage());
             unprobeableDecoders.add(decoderName);
             return null;
         } finally {

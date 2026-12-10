@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="addpc_scan_qr">Scan QR code</string>
+    <string name="addpc_scan_qr">扫描 QR 码</string>
     <string name="addpc_scan_code">扫描配对码</string>
-    <string name="addpc_qr_hint">Show the pairing QR code on the PC’s Devices page and scan it to add and pair the PC at once.</string>
-    <string name="addpc_qr_invalid">This is not a valid pairing code. Show a new QR code on the PC and scan it again.</string>
+    <string name="addpc_qr_hint">在电脑的“Devices”页面上显示配对 QR 码并扫描，即可一次性添加电脑并完成配对。</string>
+    <string name="addpc_qr_invalid">这不是有效的配对码。请在电脑上显示一个新的 QR 码，然后重新扫描。</string>
     <string name="pair_link_address">地址：%1$s</string>
-    <string name="addpc_qr_camera_denied">Scanning needs the camera. Allow it in Android’s settings for this app, or type the PC’s address.</string>
-    <string name="addpc_qr_paired">PC added and paired</string>
-    <string name="qr_scan_title">Scan the PC’s QR code</string>
-    <string name="qr_scan_help">Point the camera at the QR code on the PC’s Devices page.</string>
-    <string name="qr_scan_not_pairing">This QR code is not a pairing code from a PC.</string>
-    <string name="qr_scan_camera_failed">The camera could not start. Type the PC’s address instead.</string>
-    <string name="pair_qr_cert_mismatch">This PC’s certificate does not match the QR code, so Nightjar did not pair. Scan only codes shown by your own PC.</string>
-    <string name="pair_qr_incorrect_pin">The PC refused the code. A code works once and for 3 minutes: show a new one on the PC and scan it again.</string>
+    <string name="addpc_qr_camera_denied">扫描需要相机。请在此应用的 Android 设置中允许相机，或输入电脑的地址。</string>
+    <string name="addpc_qr_paired">已添加并配对电脑</string>
+    <string name="qr_scan_title">扫描电脑的 QR 码</string>
+    <string name="qr_scan_help">将相机对准电脑“Devices”页面上的 QR 码。</string>
+    <string name="qr_scan_not_pairing">此 QR 码不是电脑的配对码。</string>
+    <string name="qr_scan_camera_failed">相机无法启动。请改为输入电脑的地址。</string>
+    <string name="pair_qr_cert_mismatch">此电脑的证书与 QR 码不匹配，因此 Nightjar 未进行配对。请只扫描您自己电脑上显示的代码。</string>
+    <string name="pair_qr_incorrect_pin">电脑拒绝了该代码。代码只能使用一次，有效期为 3 分钟：请在电脑上显示一个新的代码，然后重新扫描。</string>
 </resources>

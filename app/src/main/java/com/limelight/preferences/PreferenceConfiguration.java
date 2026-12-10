@@ -104,6 +104,10 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean enableSdr10Bit;
     public boolean enablePip;
     public boolean autoReconnect;
+    /** Run the network (conntest) port test by itself after a failed start/termination or a
+     *  failed manual add (on by default, the long-standing behaviour). Android only: the
+     *  desktop client runs that test only by hand. The manual button is never gated by it. */
+    public boolean conntestAuto = true;
     /** Automatically Quick Suspend the game on the PC when pressing Power to sleep, and resume on unlock. */
     public boolean autoQuickSuspend;
     /** Seconds a stream waits for a silent network; 0 is off (see NetworkGrace). */

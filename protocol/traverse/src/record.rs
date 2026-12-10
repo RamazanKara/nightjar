@@ -3,9 +3,16 @@
 //! The host makes one 32-byte secret per paired device and gives it to that device over the
 //! paired HTTPS connection (`/internet-play/v1`). Both derive from it, with HKDF:
 //!
-//! - an Ed25519 key per role, which signs that role's DHT item, so only the two can write it;
-//! - per hour ([`WINDOW_SECONDS`]) a salt per role, which names the item: the DHT never sees the
-//!   same name for long, nor one name for two devices;
+//! - an Ed25519 key per role and hour ([`WINDOW_SECONDS`]), which signs that role's DHT item, so
+//!   only the two can write it, and a DHT node seeing a publish cannot follow the same device into
+//!   another hour: the signing key itself changes with the window, not only the name below;
+//! - per hour a salt per role, which with the key names the item: the DHT never sees the same
+//!   name for long, nor one name for two devices. Within one hour, nodes that see a publish can
+//!   still link that device's records together (and every record's sequence number shows when it
+//!   was published, as BEP 44 requires); across hours they cannot, without the secret;
+//! - readers also accept items signed with the legacy static per-role key (before the hourly
+//!   keys), tried only after the bucketed keys miss, so pre-upgrade records stay reachable until
+//!   they age out; those old records remain linkable by their static key until then;
 //! - the key that encrypts the records, so DHT nodes see neither address nor port;
 //! - per connection, from both sides' session nonces, the punched path's tag and keys.
 //!
@@ -72,11 +79,26 @@ impl Keys {
     pub fn new(secret: Key) -> Self {
         Self { secret }
     }
+    /// The legacy static signing seed of `role`, before hourly bucket keys. Kept so readers can
+    /// still verify records a pre-upgrade peer published; nothing new is signed with it. Drop
+    /// this fallback once every supported peer publishes bucketed keys.
     pub fn seed(&self, role: Role) -> Key {
         crypto::derive_key(&self.secret, b"dht signing", &[role as u8])
     }
+    /// The signing seed of `role` for one hourly window: HKDF of the secret, so only the paired
+    /// device can derive it, and each hour's key is unlinkable to the next without the secret.
+    pub fn bucket_seed(&self, role: Role, window: u64) -> Key {
+        let mut context = vec![role as u8];
+        context.extend_from_slice(&window.to_be_bytes());
+        crypto::derive_key(&self.secret, b"dht signing bucket", &context)
+    }
+    /// The legacy static public key of `role` (see [`Keys::seed`]).
     pub fn public(&self, role: Role) -> [u8; 32] {
         crypto::public_key(&self.seed(role))
+    }
+    /// The public signing key of `role` for one hourly window; what new items are signed with.
+    pub fn bucket_public(&self, role: Role, window: u64) -> [u8; 32] {
+        crypto::public_key(&self.bucket_seed(role, window))
     }
     pub fn salt(&self, role: Role, window: u64) -> Vec<u8> {
         let mut context = vec![role as u8];
@@ -86,6 +108,10 @@ impl Keys {
         salt
     }
     pub fn target(&self, role: Role, window: u64) -> Id {
+        Item::target(&self.bucket_public(role, window), &self.salt(role, window))
+    }
+    /// The DHT name of a legacy static-key item of `role` in `window`, for fallback reads.
+    pub fn legacy_target(&self, role: Role, window: u64) -> Id {
         Item::target(&self.public(role), &self.salt(role, window))
     }
     fn record_key(&self) -> Key {
@@ -301,19 +327,26 @@ impl Record {
         Self::decode(&body).filter(|record| record.role == role)
     }
 
-    /// The signed DHT item for this record in `window`.
+    /// The signed DHT item for this record in `window`, under that window's bucketed key.
     pub fn item(&self, keys: &Keys, window: u64, nonce: [u8; 12]) -> Item {
         Item::sign(
-            &keys.seed(self.role),
+            &keys.bucket_seed(self.role, window),
             keys.salt(self.role, window),
             self.time as i64,
             self.seal(keys, nonce),
         )
     }
 
-    /// The record in a DHT item of `role` for `window`, when the item is this device's.
+    /// The record in a DHT item of `role` for `window`, when the item is this device's: signed
+    /// with the window's bucketed key, or with the legacy static key a pre-upgrade peer used.
+    /// Readers look the bucketed item up first and fall back to the legacy name only on a miss,
+    /// so old records stay reachable through the transition without new ones using the static key.
     pub fn from_item(keys: &Keys, role: Role, window: u64, item: &Item) -> Option<Self> {
-        if item.key != keys.public(role) || item.salt != keys.salt(role, window) || !item.verify() {
+        let bucketed = keys.bucket_public(role, window);
+        if (item.key != bucketed && item.key != keys.public(role))
+            || item.salt != keys.salt(role, window)
+            || !item.verify()
+        {
             return None;
         }
         Self::open(keys, role, &item.value).filter(|record| record.time as i64 == item.seq)
@@ -419,7 +452,7 @@ mod tests {
         assert_eq!(Record::from_item(&other, Role::Host, window, &item), None);
         // A re-signed item whose sequence number disagrees with the record is refused.
         let replayed = Item::sign(
-            &keys.seed(Role::Host),
+            &keys.bucket_seed(Role::Host, window),
             item.salt.clone(),
             item.seq + 1,
             item.value.clone(),
@@ -428,6 +461,49 @@ mod tests {
             Record::from_item(&keys, Role::Host, window, &replayed),
             None
         );
+    }
+
+    #[test]
+    fn bucketed_items_are_the_default_and_legacy_items_still_read() {
+        let keys = Keys::new([9; 32]);
+        let other = Keys::new([10; 32]);
+        let record = host_record();
+        let window = window(record.time);
+
+        // New items carry this window's bucketed key, and read back under it.
+        let item = record.item(&keys, window, [4; 12]);
+        assert_eq!(item.key, keys.bucket_public(Role::Host, window));
+        assert_ne!(item.key, keys.public(Role::Host));
+        assert_eq!(
+            Record::from_item(&keys, Role::Host, window, &item),
+            Some(record.clone())
+        );
+
+        // An item a pre-upgrade peer signed with the legacy static key reads through the same
+        // door, under the legacy name a fallback lookup asks for.
+        let legacy = Item::sign(
+            &keys.seed(Role::Host),
+            keys.salt(Role::Host, window),
+            record.time as i64,
+            record.seal(&keys, [7; 12]),
+        );
+        assert_eq!(legacy.key, keys.public(Role::Host));
+        assert_eq!(
+            Item::target(&legacy.key, &legacy.salt),
+            keys.legacy_target(Role::Host, window)
+        );
+        assert_ne!(
+            Item::target(&legacy.key, &legacy.salt),
+            keys.target(Role::Host, window)
+        );
+        assert_eq!(
+            Record::from_item(&keys, Role::Host, window, &legacy),
+            Some(record.clone())
+        );
+        // The legacy door is still only for this device, this role and this window.
+        assert_eq!(Record::from_item(&other, Role::Host, window, &legacy), None);
+        assert_eq!(Record::from_item(&keys, Role::Client, window, &legacy), None);
+        assert_eq!(Record::from_item(&keys, Role::Host, window + 1, &legacy), None);
     }
 
     #[test]
@@ -445,6 +521,16 @@ mod tests {
         assert_ne!(
             a.target(Role::WakeRelay, 5),
             a.target(Role::WakeRequester, 5)
+        );
+        // The signing key itself rotates hourly and never equals the legacy static key, so a
+        // DHT node cannot link this device's publishes across windows.
+        assert_ne!(a.bucket_public(Role::Host, 5), a.bucket_public(Role::Host, 6));
+        assert_ne!(a.bucket_public(Role::Host, 5), a.public(Role::Host));
+        assert_ne!(a.bucket_public(Role::Host, 5), a.bucket_public(Role::Client, 5));
+        assert_ne!(a.bucket_public(Role::Host, 5), b.bucket_public(Role::Host, 5));
+        assert_ne!(
+            a.bucket_public(Role::WakeRelay, 5),
+            a.bucket_public(Role::Host, 5)
         );
         let path = a.path(&[1; 16], &[2; 16]);
         assert_eq!(path, a.path(&[1; 16], &[2; 16]));

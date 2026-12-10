@@ -201,8 +201,8 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
 
     NvConnection conn;
     com.limelight.ui.ConnectingScreen spinner;
-    boolean displayedFailureDialog = false;
-    boolean connecting = false;
+    volatile boolean displayedFailureDialog = false;
+    volatile boolean connecting = false;
     // The second screen's stream has been started beside this one (DualScreen).
     boolean dualScreenStarted;
     // Names this first stream to its second (DualScreen.EXTRA_FIRST_STREAM).
@@ -244,7 +244,7 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
     // Set while this device asks the host to end the session. Hosts drop the stream while
     // handling that request, often without an end message, so any termination is expected.
     volatile boolean hostExitRequested;
-    boolean foreground;
+    volatile boolean foreground;
     int foregroundGeneration;
     boolean restoreInputAfterMenu;
     final WindowFocusActionQueue windowFocusActions = new WindowFocusActionQueue();

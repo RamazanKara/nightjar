@@ -21,7 +21,10 @@
     <string name="pin_pcs_empty">Henüz bilgisayar eklenmedi.</string>
     <string name="pin_grace_title">Şu süreden sonra tekrar sor</string>
     <string name="pin_grace_always">Nightjar\'dan her çıkışta</string>
-    <string name="pin_grace_minutes">%d dakika</string>
+    <plurals name="pin_grace_minutes">
+        <item quantity="one">%d dakika</item>
+        <item quantity="other">%d dakika</item>
+    </plurals>
     <string name="pin_grace_hour">1 saat</string>
     <string name="pin_remove_title">PIN kaldırılsın mı?</string>
     <string name="pin_remove_message">Nightjar artık PIN istemeyecek.</string>

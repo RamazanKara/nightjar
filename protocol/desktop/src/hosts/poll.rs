@@ -423,7 +423,10 @@ impl Hosts {
     /// once the router forwards the PC's ports (`LiFindExternalAddressIP4`, as Moonlight V+ PC
     /// does for a PC found by mDNS or added by a private IPv4 address).
     pub(super) fn find_remote_address(&self, id: u64) {
-        if !self.stun {
+        // Legacy STUN for a LAN PC's remote address only while Play over the internet is on:
+        // with it off, no public-network contact at all (the PC may then simply have no
+        // remote address; LAN and manual addresses are unaffected).
+        if !self.stun || !nightjar_core::internet::enabled() {
             return;
         }
         self.spawn("stun", move || {

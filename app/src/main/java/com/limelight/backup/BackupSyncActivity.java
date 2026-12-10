@@ -25,6 +25,7 @@ import android.widget.Toast;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.NightjarActivity;
@@ -254,7 +255,8 @@ public class BackupSyncActivity extends NightjarActivity {
                         manager.writeEncryptedToUri(targetUri, password, includeKeys);
                         runOnUiThread(() -> Toast.makeText(this, R.string.backup_export_success, Toast.LENGTH_SHORT).show());
                     } catch (Exception e) {
-                        runOnUiThread(() -> showError(getString(R.string.backup_export_failed, e.getMessage())));
+                        LimeLog.warning("Backup export failed: " + e);
+                        runOnUiThread(() -> showError(getString(R.string.backup_export_failed_generic)));
                     } finally {
                         Arrays.fill(password, '\0');
                     }
@@ -266,9 +268,10 @@ public class BackupSyncActivity extends NightjarActivity {
                 ioExecutor.execute(() -> {
                     try {
                         if (!BackupPasswordVault.storePassphrase(this, password)) {
+                            LimeLog.warning("Backup auto-sync: Android Keystore unavailable");
                             runOnUiThread(() -> {
                                 refreshFolderUi();
-                                showError(getString(R.string.backup_export_failed, "Android Keystore unavailable"));
+                                showError(getString(R.string.backup_keystore_unavailable));
                             });
                             return;
                         }
@@ -285,10 +288,11 @@ public class BackupSyncActivity extends NightjarActivity {
                             showError(getString(R.string.backup_folder_revoked));
                         });
                     } catch (Exception e) {
+                        LimeLog.warning("Backup auto-sync enable failed: " + e);
                         manager.setAutoSyncEnabled(false);
                         runOnUiThread(() -> {
                             refreshFolderUi();
-                            showError(getString(R.string.backup_export_failed, e.getMessage()));
+                            showError(getString(R.string.backup_sync_failed_generic));
                         });
                     } finally {
                         Arrays.fill(password, '\0');
@@ -311,9 +315,10 @@ public class BackupSyncActivity extends NightjarActivity {
                             showError(getString(R.string.backup_folder_revoked));
                         });
                     } catch (Exception e) {
+                        LimeLog.warning("Backup folder sync failed: " + e);
                         runOnUiThread(() -> {
                             refreshFolderUi();
-                            showError(getString(R.string.backup_export_failed, e.getMessage()));
+                            showError(getString(R.string.backup_sync_failed_generic));
                         });
                     } finally {
                         Arrays.fill(password, '\0');
@@ -331,8 +336,9 @@ public class BackupSyncActivity extends NightjarActivity {
                 Arrays.fill(password, '\0');
                 runOnUiThread(() -> showError(getString(R.string.backup_wrong_password)));
             } catch (Exception e) {
+                LimeLog.warning("Backup restore (file) failed: " + e);
                 Arrays.fill(password, '\0');
-                runOnUiThread(() -> showError(getString(R.string.backup_restore_failed, e.getMessage())));
+                runOnUiThread(() -> showError(getString(R.string.backup_restore_failed_generic)));
             }
         }));
     }
@@ -353,8 +359,9 @@ public class BackupSyncActivity extends NightjarActivity {
                 Arrays.fill(password, '\0');
                 runOnUiThread(() -> showError(getString(R.string.backup_wrong_password)));
             } catch (Exception e) {
+                LimeLog.warning("Backup restore (folder) failed: " + e);
                 Arrays.fill(password, '\0');
-                runOnUiThread(() -> showError(getString(R.string.backup_restore_failed, e.getMessage())));
+                runOnUiThread(() -> showError(getString(R.string.backup_restore_failed_generic)));
             }
         }));
     }
@@ -429,7 +436,8 @@ public class BackupSyncActivity extends NightjarActivity {
                                     getString(R.string.backup_restore_success, res.totalApplied()),
                                     Toast.LENGTH_LONG).show());
                         } catch (Exception e) {
-                            runOnUiThread(() -> showError(getString(R.string.backup_restore_failed, e.getMessage())));
+                            LimeLog.warning("Backup restore apply failed: " + e);
+                            runOnUiThread(() -> showError(getString(R.string.backup_restore_failed_generic)));
                         } finally {
                             Arrays.fill(password, '\0');
                         }

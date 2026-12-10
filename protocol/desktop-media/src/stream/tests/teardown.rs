@@ -84,6 +84,10 @@ fn terminations_read_well() {
     // A stop before the first picture is usually the game closing, not protected content.
     let early = termination_text(nightjar_core::session::error::UNEXPECTED_EARLY).unwrap();
     assert!(early.contains("The game may have closed"), "{early}");
+    // Large (HRESULT-style) codes read in hex through the shared formatter, small ones decimal.
+    let big = termination_text(0x8000_4005_u32 as i32).unwrap();
+    assert!(big.contains("0x80004005"), "{big}");
+    assert_eq!(termination_text(nightjar_core::session::error::DISCONNECTED).unwrap(), "The connection to the PC was lost.");
 }
 
 #[test]

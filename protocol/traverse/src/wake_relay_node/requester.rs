@@ -119,17 +119,21 @@ pub fn request_wake(
 
 fn look_up(node: &Node, keys: &Keys, cancel: &AtomicBool) -> Option<Record> {
     let window = record::window(unix_now());
+    let get = |public: [u8; 32], window: u64| {
+        if cancel.load(Ordering::Acquire) {
+            return None;
+        }
+        let (item, _) = node.get(&public, &keys.salt(Role::WakeRelay, window));
+        item.and_then(|item| Record::from_item(keys, Role::WakeRelay, window, &item))
+    };
+    // Bucketed keys first; the legacy static key only when none answered.
     [window, window.saturating_sub(1)]
         .into_iter()
-        .find_map(|window| {
-            if cancel.load(Ordering::Acquire) {
-                return None;
-            }
-            let (item, _) = node.get(
-                &keys.public(Role::WakeRelay),
-                &keys.salt(Role::WakeRelay, window),
-            );
-            item.and_then(|item| Record::from_item(keys, Role::WakeRelay, window, &item))
+        .find_map(|window| get(keys.bucket_public(Role::WakeRelay, window), window))
+        .or_else(|| {
+            [window, window.saturating_sub(1)]
+                .into_iter()
+                .find_map(|window| get(keys.public(Role::WakeRelay), window))
         })
         .filter(|record| unix_now().saturating_sub(record.time) <= RECORD_STALE)
 }

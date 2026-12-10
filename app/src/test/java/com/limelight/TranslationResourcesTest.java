@@ -28,6 +28,8 @@ public class TranslationResourcesTest {
     private static final Pattern PLACEHOLDER = Pattern.compile("%(\\d+\\$)?[-#+0,(]*\\d*(\\.\\d+)?[sdfxXc%]");
     private static final Pattern BARE_APOSTROPHE = Pattern.compile("(?<!\\\\)'");
     private static final Pattern BARE_QUOTE = Pattern.compile("(?<!\\\\)\"");
+    private static final Pattern WORD = Pattern.compile("[^\\W\\d_]+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern SENTENCE_END = Pattern.compile("[.!?]+(?=\\s|$)");
 
     /** Buttons and menu entries whose layouts leave little room; see docs/TRANSLATIONS.md. */
     static final Set<String> TIGHT_LABELS = Set.of(
@@ -38,6 +40,33 @@ public class TranslationResourcesTest {
             "help", "settings", "library_search", "library_options",
             "help_connect_link", "help_pairing_link", "help_controls_link", "help_profiles_link",
             "help_problems_link", "help_report_link");
+
+    /**
+     * Texts a language may leave in English: product names, brands, key caps and loanwords.
+     * Mirrors SAME_IN_ENGLISH in the desktop string tables
+     * (client/protocol/desktop-config/src/strings/tests.rs); keep the two in step.
+     * tools/i18n.py reads this list for its Android check.
+     */
+    static final Set<String> SAME_IN_ENGLISH = Set.of(
+            "Xbox", "PlayStation", "Nintendo", "HDR", "CPU", "GPU", "Guide", "Start",
+            "Radeon Anti-Lag", "Radeon Chill", "Radeon Boost", "Radeon Image Sharpening",
+            "Enhanced Sync", "Frame Rate Target Control", "AMD Fluid Motion Frames",
+            "Radeon Super Resolution", "NVIDIA GameStream", "Ctrl", "Shift", "Ctrl+F",
+            "V-Sync", "OK", "Share / Misc", "PIN", "Co-op", "Enter", "Del", "Stereo",
+            "Codec", "Back / Select", "Software", "Video", "Audio", "Jitter", "Offline",
+            "PCs", "Streaming", "App", "Relay (DERP)", "Store", "Bitrate", "Debug",
+            "Headset", "Overlay", "Frame pacing", "Input-only", "Mouse", "X / West",
+            "Paddle 1", "Paddle 2", "Paddle 3", "Paddle 4", "Type", "Options", "Axes",
+            "Compact", "Micro", "Direct", "Passphrase", "Home", "Upscaling", "Folder",
+            "Layout", "Logs", "Link", "5.1 surround", "7.1 surround", "7.1.4 surround",
+            "Game Bar", "Collection", "Online", "Desktop", "Renderer", "PC",
+            "Low Latency Mode", "Smooth Motion", "PyroWave", "USB", "Decoder", "Image",
+            "System", "Frame Warp", "RTX HDR", "RTX Video", "Internet (IPv6)",
+            "Controller", "Details", "Standard", "Genre", "Genres", "Vibration",
+            "Installation", "Wake-on-LAN", "Trackpad", "Touchpad", "Multi-touch",
+            "Steam Controller", "Xbox One", "Xbox 360 (ViGEmBus)", "DualShock 4",
+            "DualSense (USB/IP)", "Switch 2 Pro (USB/IP)", "DualShock 4 (ViGEmBus)",
+            "Beacon · ES-DE · Daijisho · Pegasus");
 
     /** A translated tight label may be at most this many times as wide as the English one ... */
     static final int TIGHT_RATIO = 2;
@@ -120,6 +149,31 @@ public class TranslationResourcesTest {
         return width(translated) <= Math.max(TIGHT_RATIO * en, en + TIGHT_SLACK);
     }
 
+    /** The text as Android shows it: backslash escapes and the typographic apostrophe folded. */
+    static String unescaped(String text) {
+        return text.replace("\\'", "'").replace("\\\"", "\"").replace("\\n", "\n").replace("’", "'");
+    }
+
+    /**
+     * Long prose a translation may not leave in English: at least 20 characters and four words
+     * (outside placeholders, so format-only strings and unit labels never count), spanning at
+     * least two sentences or 90 characters. Shorter labels, names and format strings may be
+     * loanwords; SAME_IN_ENGLISH covers the rest. German is exempt: it legitimately keeps many
+     * English product terms. Single-sentence hints under 90 characters are not flagged here.
+     */
+    static boolean isLongProse(String english) {
+        String text = english.trim();
+        if (text.length() < 20) return false;
+        Matcher words = WORD.matcher(PLACEHOLDER.matcher(text).replaceAll(" "));
+        int count = 0;
+        while (words.find()) count++;
+        if (count < 4) return false;
+        int sentences = 0;
+        Matcher ends = SENTENCE_END.matcher(text);
+        while (ends.find()) sentences++;
+        return sentences >= 2 || text.length() >= 90;
+    }
+
     private static void checkEscaping(String where, String text, List<String> problems) {
         if (BARE_APOSTROPHE.matcher(text).find()) problems.add(where + ": unescaped apostrophe (use \\' or ’)");
         if (BARE_QUOTE.matcher(text).find()) problems.add(where + ": unescaped double quote (use \\\" or typographic quotes)");
@@ -154,6 +208,12 @@ public class TranslationResourcesTest {
                     }
                     if (!placeholders(english).equals(placeholders(value))) {
                         problems.add(where + ": placeholders " + placeholders(value) + " differ from " + placeholders(english));
+                    }
+                    if (!dir.getName().equals("values-de")
+                            && unescaped(value).equals(unescaped(english))
+                            && !SAME_IN_ENGLISH.contains(english)
+                            && isLongProse(english)) {
+                        problems.add(where + ": long prose left in English: \"" + english + "\"");
                     }
                     if (TIGHT_LABELS.contains(e.getKey()) && !fitsTightLabel(english, value)) {
                         problems.add(where + ": \"" + value + "\" is too long for the label \"" + english + "\"");
@@ -230,5 +290,11 @@ public class TranslationResourcesTest {
         assertTrue(fitsTightLabel("Save", "保存"));
         assertTrue(!fitsTightLabel("Help", "Ayuda y documentación completa"));
         assertTrue(width("設定") == 4);
+        assertTrue(isLongProse("The camera could not start. Type the address instead."));
+        assertTrue(isLongProse("Show the pairing QR code on the PC’s Devices page and scan it to add and pair the PC at once."));
+        assertTrue(!isLongProse("Only for this game"));
+        assertTrue(!isLongProse("%1$s · %2$s · %3$s"));
+        assertTrue(!isLongProse("Frame Rate Target Control"));
+        assertTrue(unescaped("l\\'hôte").equals("l'hôte"));
     }
 }

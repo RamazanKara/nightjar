@@ -5,9 +5,11 @@
 #import <TargetConditionals.h>
 #import <Foundation/Foundation.h>
 #if !TARGET_OS_IPHONE
+#import <AVFoundation/AVFoundation.h>
 #import <IOKit/hidsystem/IOHIDLib.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <dispatch/dispatch.h>
 #endif
 
 void *nj_begin_latency_activity(void) {
@@ -41,5 +43,62 @@ int32_t nj_macos_input_monitoring_access(void) {
 
 bool nj_macos_request_input_monitoring_access(void) {
     return IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);
+}
+
+// AVAuthorizationStatus for audio: 0 notDetermined, 1 restricted, 2 denied, 3 authorized.
+int32_t nj_macos_microphone_status(void) {
+    return (int32_t)[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+}
+
+// Requests microphone access and waits (bounded) for the user's answer, so the caller on the
+// stream-open path learns Denied instead of a bare SDL open failure. Returns the new status.
+int32_t nj_macos_request_microphone_access(void) {
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block int32_t status = 0;
+    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
+                             completionHandler:^(BOOL granted) {
+                                 status = granted ? 3 : 2;
+                                 dispatch_semaphore_signal(done);
+                             }];
+    dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, 10LL * NSEC_PER_SEC);
+    if (dispatch_semaphore_wait(done, deadline) != 0) {
+        return nj_macos_microphone_status();
+    }
+    return status;
+}
+
+typedef void (*nj_lock_callback)(int32_t locked);
+static id nj_lock_observers[2];
+static nj_lock_callback nj_lock_cb;
+
+// Screen lock/unlock via DistributedNotificationCenter (the same names loginwindow posts).
+// The callback fires on the main queue; delivery needs the main run loop to pump, which the
+// device check must confirm (see session_lock.rs).
+void nj_macos_install_lock_observers(nj_lock_callback callback) {
+    nj_lock_cb = callback;
+    NSDistributedNotificationCenter *center = [NSDistributedNotificationCenter defaultCenter];
+    nj_lock_observers[0] = [center addObserverForName:@"com.apple.screenIsLocked"
+                                               object:nil
+                                                queue:[NSOperationQueue mainQueue]
+                                           usingBlock:^(NSNotification *note) {
+                                               if (nj_lock_cb) nj_lock_cb(1);
+                                           }];
+    nj_lock_observers[1] = [center addObserverForName:@"com.apple.screenIsUnlocked"
+                                               object:nil
+                                                queue:[NSOperationQueue mainQueue]
+                                           usingBlock:^(NSNotification *note) {
+                                               if (nj_lock_cb) nj_lock_cb(0);
+                                           }];
+}
+
+void nj_macos_remove_lock_observers(void) {
+    NSDistributedNotificationCenter *center = [NSDistributedNotificationCenter defaultCenter];
+    for (int i = 0; i < 2; i++) {
+        if (nj_lock_observers[i]) {
+            [center removeObserver:nj_lock_observers[i]];
+            nj_lock_observers[i] = nil;
+        }
+    }
+    nj_lock_cb = NULL;
 }
 #endif

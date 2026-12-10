@@ -265,11 +265,19 @@ public class MicOnlyService extends Service {
         teardown(reason);
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         if (reason != null) {
-            notifications().notify(ENDED_NOTIFICATION, builder()
-                    .setContentTitle(getString(R.string.mic_only_stopped))
-                    .setContentText(reason)
-                    .setAutoCancel(true)
-                    .build());
+            if (androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                notifications().notify(ENDED_NOTIFICATION, builder()
+                        .setContentTitle(getString(R.string.mic_only_stopped))
+                        .setContentText(reason)
+                        .setAutoCancel(true)
+                        .build());
+            } else {
+                // Notifications are off, so the ended notification above would never be seen:
+                // say the reason in-app instead of ending silently.
+                LimeLog.severe("Microphone only ended (" + reason +
+                        ") but notifications are disabled; showing the reason in-app instead");
+                main.post(() -> Toast.makeText(this, reason, Toast.LENGTH_LONG).show());
+            }
         }
         stopSelf();
     }
