@@ -320,11 +320,14 @@ final class ControllerGamepadRouter {
 
     private void handleAxisSet(ControllerHandler.InputDeviceContext context, float lsX, float lsY, float rsX,
                                float rsY, float lt, float rt, float hatX, float hatY) {
+        boolean hasLeftStick = context.leftStickXAxis != -1 && context.leftStickYAxis != -1;
+        boolean hasRightStick = context.rightStickXAxis != -1 && context.rightStickYAxis != -1;
+        boolean hasTriggers = context.leftTriggerAxis != -1 && context.rightTriggerAxis != -1;
         NightjarInputJni.normalizeAxisSet(
                 lsX, lsY, rsX, rsY, lt, rt, hatX, hatY,
-                context.leftStickXAxis != -1 && context.leftStickYAxis != -1,
-                context.rightStickXAxis != -1 && context.rightStickYAxis != -1,
-                context.leftTriggerAxis != -1 && context.rightTriggerAxis != -1,
+                hasLeftStick,
+                hasRightStick,
+                hasTriggers,
                 context.hatXAxis != -1 && context.hatYAxis != -1,
                 context.leftStickDeadzoneRadius,
                 context.rightStickDeadzoneRadius,
@@ -338,12 +341,22 @@ final class ControllerGamepadRouter {
                 context.inputMap,
                 axisSetOut);
         context.inputMap = axisSetOut[0];
-        context.leftTrigger = (byte) axisSetOut[1];
-        context.rightTrigger = (byte) axisSetOut[2];
-        context.leftStickX = (short) axisSetOut[3];
-        context.leftStickY = (short) axisSetOut[4];
-        context.rightStickX = (short) axisSetOut[5];
-        context.rightStickY = (short) axisSetOut[6];
+        // The native call starts from zeroed triggers and sticks and only fills the axes this
+        // device has. Keep the current values for the rest, as the Java code before 6.4.0 did:
+        // a pad with digital ZL/ZR (no trigger axes) otherwise has its held trigger cleared by
+        // every stick event until the key repeat sets it again.
+        if (hasTriggers) {
+            context.leftTrigger = (byte) axisSetOut[1];
+            context.rightTrigger = (byte) axisSetOut[2];
+        }
+        if (hasLeftStick) {
+            context.leftStickX = (short) axisSetOut[3];
+            context.leftStickY = (short) axisSetOut[4];
+        }
+        if (hasRightStick) {
+            context.rightStickX = (short) axisSetOut[5];
+            context.rightStickY = (short) axisSetOut[6];
+        }
         int usedBits = axisSetOut[7];
         context.leftTriggerAxisUsed = (usedBits & 1) != 0;
         context.rightTriggerAxisUsed = (usedBits & 2) != 0;
