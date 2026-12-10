@@ -32,12 +32,7 @@ final class PcViewChrome {
     /** PCs are being looked for: the poller runs. */
     private boolean discovering;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable stillLooking = () -> {
-        if (discovering && discoveryMessage != null
-                && (view.pcGridAdapter == null || view.pcGridAdapter.getCount() == 0)) {
-            discoveryMessage.setText(R.string.discovery_still_looking);
-        }
-    };
+    private final Runnable stillLooking;
     private com.limelight.ui.ScanPulseView pulse;
     private AbsListView pcList;
     private boolean listWasEmpty = true;
@@ -63,6 +58,13 @@ final class PcViewChrome {
 
     PcViewChrome(PcView view) {
         this.view = view;
+        // Assigned here, after view: a field initializer runs before the constructor sets the blank final view.
+        stillLooking = () -> {
+            if (discovering && discoveryMessage != null
+                    && (view.pcGridAdapter == null || view.pcGridAdapter.getCount() == 0)) {
+                discoveryMessage.setText(R.string.discovery_still_looking);
+            }
+        };
     }
 
     void bindViews() {
