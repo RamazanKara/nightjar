@@ -34,6 +34,9 @@ fn status_round_trips() {
     assert_eq!(status.state, DvrState::Armed);
     assert_eq!(status.reason, DvrReason::None);
     assert_eq!(status.container, "mp4");
+    // Empty while nothing is pending for the next stream; the round trip above
+    // fails if the field is dropped, renamed or stops serializing.
+    assert_eq!(status.settings_note, "");
     assert_eq!(feature::STREAM_DVR, "stream.dvr");
 }
 
@@ -45,6 +48,7 @@ fn clips_round_trip_newest_first() {
     assert_eq!(list.clips[1].kind, ClipKind::Manual);
     assert!(list.clips[1].recovered);
     let record: RecordResult = round_trip("dvr_record");
+    assert_eq!(record.status.settings_note, "");
     assert_eq!(record.clip.unwrap().kind, ClipKind::Manual);
 }
 
