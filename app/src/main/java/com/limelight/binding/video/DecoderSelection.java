@@ -287,9 +287,10 @@ final class DecoderSelection {
         if (!hdr && !sdr10 && !yuv444) {
             // Base formats are gated on declared size/rate only when the decoder actually
             // reports caps data that excludes the target. Caps are known-unreliable, so absent
-            // data (or a failed query) changes nothing; an explicit exclusion withholds the
-            // format and says so, instead of offering a decoder that declares it cannot run it.
-            if (prefs != null) {
+            // data (no target size in prefs yet, or a failed query) changes nothing; an explicit
+            // exclusion withholds the format and says so, instead of offering a decoder that
+            // declares it cannot run it.
+            if (prefs != null && prefs.width > 0 && prefs.height > 0 && prefs.fps > 0) {
                 try {
                     MediaCodecInfo.VideoCapabilities caps = decoder.getCapabilitiesForType(mime)
                             .getVideoCapabilities();

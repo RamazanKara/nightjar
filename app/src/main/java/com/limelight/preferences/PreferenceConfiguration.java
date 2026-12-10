@@ -479,8 +479,12 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
         if (resolution == null || !resolution.matches("\\d{2,5}x\\d{2,5}")) {
             return false;
         }
-        int fixedWidth = getWidthFromResolutionString(resolution);
-        int fixedHeight = getHeightFromResolutionString(resolution);
+        // Raw sides, not the getWidthFromResolutionString helpers: those fall back to 1280/720 for a
+        // non-positive side, which would turn "00x720" into a valid fixed size instead of rejecting it.
+        // The regex above guarantees two parseable digit groups.
+        String[] parts = resolution.split("x");
+        int fixedWidth = Integer.parseInt(parts[0]);
+        int fixedHeight = Integer.parseInt(parts[1]);
         if (fixedWidth < 64 || fixedHeight < 64 || fixedWidth > 16384 || fixedHeight > 16384) {
             return false;
         }

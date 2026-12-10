@@ -640,7 +640,8 @@ final class GameStreamUiSetup {
         android.content.SharedPreferences hints =
                 game.getSharedPreferences("stream_hints", Context.MODE_PRIVATE);
         if (hints.getBoolean("battery_hint_shown", false)) return;
-        hints.edit().putBoolean("battery_hint_shown", true).apply();
+        DualScreen.saveSettings(hints, game.getIntent(),
+                editor -> editor.putBoolean("battery_hint_shown", true));
         LimeLog.warning("Battery optimisation is on for Nightjar; a long stream may be killed in the background on some devices");
         Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                 .setData(Uri.parse("package:" + game.getPackageName()));

@@ -45,8 +45,10 @@ public class DecoderPerformanceHintsTest {
         assertEquals("adpf_cpu_time", DecoderPerformanceHints.CPU_TIME_SWITCH);
         assertTrue("off, no thread clock is read", loop.contains("if (cpuTime) workCpuStartNs = Debug.threadCpuTimeNanos();"));
         int start = loop.indexOf("workCpuStartNs = Debug.threadCpuTimeNanos();");
-        int dequeue = loop.indexOf("videoDecoder.dequeueOutputBuffer(info, 50000)");
+        int dequeue = loop.indexOf("videoDecoder.dequeueOutputBuffer(info, pollUs)");
         assertTrue("the window starts after the idle dequeue", start > dequeue && dequeue > 0);
+        assertTrue("busy polls stay at 50ms; idle polls slow to 250ms after 20 empties",
+                loop.contains("int pollUs = idlePolls > 20 ? 250000 : 50000;"));
     }
 
     @Test
