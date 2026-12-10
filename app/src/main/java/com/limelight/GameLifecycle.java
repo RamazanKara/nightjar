@@ -482,7 +482,8 @@ final class GameLifecycle {
         // the window-state form reads. The call/focus re-applies go through applyAudioFrontState
         // instead, so a PiP-masked lastInFront never overwrites it.
         topResumedActivity = inFront;
-        applyAudioFrontState(inFront);
+        // PiP still counts as another app in front even when this activity stays top-resumed there.
+        applyAudioFrontState(inFront && !game.isInPictureInPictureMode());
     }
 
     private void applyAudioFrontState(boolean inFront) {
