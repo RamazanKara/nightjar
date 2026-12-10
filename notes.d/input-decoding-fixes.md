@@ -4,7 +4,8 @@
 - The GameSir G8+ MFi over USB no longer disconnects and reconnects several times a second in Controller test and at stream start (#326).
 - Vulkan Balanced pacing no longer discards a frame when the stream rate matches the display, which showed as judder about once a second on mirrored external displays (#334).
 - A trackpad finger lifting no longer flings the cursor: touchpad releases now carry the finger's last position instead of the release event's (#298).
-- On Linux with `--kms`, ending a stream no longer aborts Nightjar on AMD systems, and an unchanged stream menu is not repainted in software every frame (#260, #261).
+- On Linux with `--kms`, ending a stream no longer aborts Nightjar on AMD systems (#260).
+- A microphone stop that times out (a wedged or unplugged device) can no longer leave a second capture thread sending interleaved voice after a restart.
 - The Decky plugin loads under Decky's own Python again and launches Nightjar so it actually appears in Game Mode (#340).
 - On macOS, 10-bit SDR and HLG pictures are no longer shown with the PQ transfer, and the Steam Controller's Input Monitoring notice no longer repeats after the first prompt (#337, #336 follow-ups).
 - The home hero artwork now fades into the page higher up and sits darker, so it no longer cuts off over the shelves below or pops against the text (#338).
