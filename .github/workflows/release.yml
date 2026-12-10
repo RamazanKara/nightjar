@@ -154,10 +154,11 @@ jobs:
             wayland-protocols libegl-dev libgl-dev libgles-dev libdrm-dev libgbm-dev libpulse-dev \
             libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libdecor-0-dev \
             libvulkan-dev
-      # Dry runs on main use and save the build caches. A tag run (the release itself) neither
-      # restores nor saves the target, FFmpeg or SDK caches: it rebuilds them, so nothing a
-      # branch run cached can end up in a published package. Only the downloaded crates
-      # (~/.cargo/registry, checked by Cargo.lock) are restored.
+      # Dry runs on main use and save the build caches. A tag run (the release itself) still
+      # rebuilds the Cargo target, so nothing a branch run cached can end up in a published
+      # package from there. The FFmpeg and PyroWave SDK caches restore on tags too: every
+      # input to them (versions, tarball SHA-256, build scripts, patches, image, arch) is in
+      # the key, and the source-note check below still verifies the restored FFmpeg prefix.
       # The cached FFmpeg and its dav1d, the PyroWave SDK and the target (SDL3's C objects) are
       # built against this image's glibc and libraries: every such cache is keyed by the image and
       # the architecture.
@@ -166,7 +167,6 @@ jobs:
         run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
       - name: Decode-only FFmpeg cache
         id: ffmpeg-cache
-        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ffprefix
@@ -188,7 +188,6 @@ jobs:
         run: bash protocol/desktop-media/ffmpeg-patches/test-v4l2-p010.sh ffprefix
       - name: PyroWave SDK cache
         id: sdk-cache
-        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -458,13 +457,13 @@ jobs:
         if: matrix.arch == 'arm64'
         shell: pwsh
         run: '"MSYS_ROOT=${{ steps.msys.outputs.msys2-location }}" >> $env:GITHUB_ENV'
-      # Dry runs on main use and save the build caches. A tag run (the release itself) neither
-      # restores nor saves the target, FFmpeg or SDK caches: it rebuilds them, so nothing a
-      # branch run cached can end up in a published package. Only the downloaded crates
-      # (~/.cargo/registry, checked by Cargo.lock) are restored.
+      # Dry runs on main use and save the build caches. A tag run (the release itself) still
+      # rebuilds the Cargo target, so nothing a branch run cached can end up in a published
+      # package from there. The FFmpeg and PyroWave SDK caches restore on tags too: every
+      # input to them (versions, tarball SHA-256, build scripts, patches, arch) is in the
+      # key, and the source-note check below still verifies the restored FFmpeg prefix.
       - name: Decode-only FFmpeg cache
         id: ffmpeg-cache
-        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ffprefix
@@ -490,7 +489,6 @@ jobs:
           grep -qx "SHA-256: $FFMPEG_SHA256" ffprefix/licenses-ffmpeg/SOURCE.txt || { echo "::error::ffprefix/licenses-ffmpeg/SOURCE.txt has no SHA-256 $FFMPEG_SHA256"; exit 1; }
       - name: PyroWave SDK cache
         id: sdk-cache
-        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -726,8 +724,8 @@ jobs:
           brew install bison flex libclc spirv-llvm-translator vulkan-headers
           # LLVM 23, the major macos-vulkan.sh checks: llvm@23 once Homebrew's llvm moves past it.
           brew install llvm@23 2>/dev/null || brew install llvm
-      # As desktop-linux's: dry runs on main use and save these caches; a tag run rebuilds them, so
-      # nothing a branch run cached ends up in a published package.
+      # As desktop-linux's: dry runs on main use and save these caches; a tag run still rebuilds
+      # the Cargo target, while the SDK cache (every input hashed into its key) restores there too.
       - name: KosmicKrisp cache
         id: vulkan-cache
         if: matrix.gpu-pyrowave && github.ref_type != 'tag'
@@ -745,7 +743,7 @@ jobs:
           cat "$prefix/build-info.txt"
       - name: PyroWave SDK cache
         id: sdk-cache
-        if: matrix.gpu-pyrowave && github.ref_type != 'tag'
+        if: matrix.gpu-pyrowave
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
