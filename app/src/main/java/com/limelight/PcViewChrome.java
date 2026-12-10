@@ -29,6 +29,8 @@ final class PcViewChrome {
 
     private View noPcFoundLayout;
     private android.widget.TextView discoveryMessage;
+    /** PCs are being looked for: the poller runs. */
+    private boolean discovering;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable stillLooking = () -> {
         if (discovering && discoveryMessage != null
@@ -37,8 +39,6 @@ final class PcViewChrome {
         }
     };
     private com.limelight.ui.ScanPulseView pulse;
-    /** PCs are being looked for: the poller runs. */
-    private boolean discovering;
     private AbsListView pcList;
     private boolean listWasEmpty = true;
     /** Resumed and not yet back in the window's focus: the first focus after a stream or another screen. */
