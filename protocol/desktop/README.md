@@ -488,7 +488,7 @@ All are off unless set, but for the A/B switches that say otherwise.
 | `src/timing_csv.rs` | The client timing CSV |
 | `src/gamepad.rs` | Controllers |
 | `src/keymap.rs` | SDL scancodes to Windows virtual keys |
-| `src/usb.rs`, `src/usb_linux.rs`, `src/usb_macos.rs`, `src/usb_macos_root.rs`, `src/usb_winusb.rs` | USB forwarding |
+| `src/usb.rs`, `src/usb_linux.rs`, `src/usb_macos.rs`, `src/usb_macos_root.rs`, `src/usb_winusb.rs` | USB forwarding (the libusb transport and macOS's root helper are `../desktop-usb/`) |
 | `src/media.rs`, `src/media_shim.c` | FFmpeg and Opus |
 | `src/linux_video.rs`, `src/vulkan_video.rs`, `src/amd_decode.rs` | Linux: the VA driver and the decoder order; Vulkan video, the VA-API mapping and the CUDA copy into Vulkan; Mesa's low-latency decode flags |
 | `src/second_screen.rs` | Dual screen mode: the second stream's process |

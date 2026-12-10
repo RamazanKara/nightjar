@@ -17,7 +17,7 @@ const URB_ZERO_PACKET: u32 = 0x40;
 
 /// Opens `device` through libusb, claims its active configuration's interfaces, and wraps it as a
 /// [`UsbDevice`].
-pub(super) fn open_device(
+pub fn open_device(
     device: &rusb::Device<rusb::Context>,
     busid: &str,
     vid: u16,
@@ -162,7 +162,7 @@ impl AltConfig {
 /// A standard request the driver sends that changes the device's state, which libusb has to
 /// do itself (Windows refuses them as plain control transfers).
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Standard {
+pub enum Standard {
     SetConfiguration(u8),
     SetInterface { interface: u8, setting: u8 },
     ClearHalt(u8),
@@ -171,7 +171,7 @@ pub(super) enum Standard {
     PortReset,
 }
 
-pub(super) fn standard(setup: &[u8; 8]) -> Option<Standard> {
+pub fn standard(setup: &[u8; 8]) -> Option<Standard> {
     let value = u16::from_le_bytes([setup[2], setup[3]]);
     let index = u16::from_le_bytes([setup[4], setup[5]]);
     match (setup[0], setup[1]) {
@@ -184,7 +184,7 @@ pub(super) fn standard(setup: &[u8; 8]) -> Option<Standard> {
 }
 
 /// A libusb return code as USB/IP's negated errno.
-pub(super) fn errno(code: i32) -> i32 {
+pub fn errno(code: i32) -> i32 {
     match code {
         LIBUSB_ERROR_PIPE => wire::EPIPE,
         LIBUSB_ERROR_NO_DEVICE => wire::ENODEV,
@@ -194,7 +194,7 @@ pub(super) fn errno(code: i32) -> i32 {
     }
 }
 
-pub(super) fn rusb_errno(e: rusb::Error) -> i32 {
+pub fn rusb_errno(e: rusb::Error) -> i32 {
     match e {
         rusb::Error::Pipe => wire::EPIPE,
         rusb::Error::NoDevice => wire::ENODEV,
@@ -207,7 +207,7 @@ pub(super) fn rusb_errno(e: rusb::Error) -> i32 {
 /// Reads up to `length` bytes in [`SLICE`]s until the transfer ends or is cancelled. A slice
 /// that runs out has only read whole packets (a short one would have ended it), so the next
 /// slice goes on where it stopped.
-pub(super) fn read_sliced(length: usize, cancelled: &AtomicBool, mut call: impl FnMut(&mut [u8]) -> (i32, usize)) -> Reply {
+pub fn read_sliced(length: usize, cancelled: &AtomicBool, mut call: impl FnMut(&mut [u8]) -> (i32, usize)) -> Reply {
     let mut buffer = vec![0; length];
     let mut at = 0;
     loop {
@@ -227,7 +227,7 @@ pub(super) fn read_sliced(length: usize, cancelled: &AtomicBool, mut call: impl 
 
 /// Sends `data` in [`SLICE`]s, then a zero-length packet when `zero_packet` asks for one. An
 /// empty transfer is a zero-length packet itself.
-pub(super) fn write_sliced(data: &[u8], zero_packet: bool, cancelled: &AtomicBool, mut call: impl FnMut(&[u8]) -> (i32, usize)) -> Reply {
+pub fn write_sliced(data: &[u8], zero_packet: bool, cancelled: &AtomicBool, mut call: impl FnMut(&[u8]) -> (i32, usize)) -> Reply {
     let mut at = 0;
     let mut zero = zero_packet || data.is_empty();
     while at < data.len() || zero {
@@ -245,24 +245,24 @@ pub(super) fn write_sliced(data: &[u8], zero_packet: bool, cancelled: &AtomicBoo
 
 /// One of the device's configurations: its interfaces and endpoints.
 #[derive(Clone)]
-pub(super) struct Config {
-    pub(super) interfaces: Vec<u8>,
-    pub(super) endpoints: HashMap<u8, (TransferType, u16)>,
+pub struct Config {
+    pub interfaces: Vec<u8>,
+    pub endpoints: HashMap<u8, (TransferType, u16)>,
 }
 
-pub(super) struct State {
+pub struct State {
     /// The configuration the host sees; 0 after it unconfigured the device.
-    pub(super) configuration: u8,
+    pub configuration: u8,
     /// The configuration the device is in: unconfiguring only hides it (see [`set_configuration`]).
-    pub(super) active: u8,
-    pub(super) claimed: Vec<u8>,
-    pub(super) endpoints: HashMap<u8, (TransferType, u16)>,
-    pub(super) configs: HashMap<u8, Config>,
-    pub(super) closed: bool,
+    pub active: u8,
+    pub claimed: Vec<u8>,
+    pub endpoints: HashMap<u8, (TransferType, u16)>,
+    pub configs: HashMap<u8, Config>,
+    pub closed: bool,
 }
 
 /// What changing the configuration and resetting the device need of a libusb handle.
-pub(super) trait Configure {
+pub trait Configure {
     fn claim_interface(&self, interface: u8) -> rusb::Result<()>;
     fn release_interface(&self, interface: u8) -> rusb::Result<()>;
     fn set_auto_detach_kernel_driver(&self, on: bool) -> rusb::Result<()>;
@@ -324,7 +324,7 @@ fn auto_detach(handle: &impl Configure, on: bool, busid: &str) {
 /// claimed. A real change lets go of the old interfaces without giving them back to the
 /// kernel's drivers (Linux refuses the change while a driver is bound), and when the device
 /// refuses it claims them again, so the old configuration still works.
-pub(super) fn set_configuration(handle: &impl Configure, state: &mut State, value: u8, busid: &str) -> Reply {
+pub fn set_configuration(handle: &impl Configure, state: &mut State, value: u8, busid: &str) -> Reply {
     if value == state.configuration { return Reply::sent(0); }
     if value == 0 {
         state.configuration = 0;
@@ -357,7 +357,7 @@ pub(super) fn set_configuration(handle: &impl Configure, state: &mut State, valu
 
 /// A port reset from the host. libusb claims the interfaces again after a reset; claiming
 /// them here too (a no-op for one claimed already) checks that it did.
-pub(super) fn reset_port(handle: &impl Configure, state: &mut State, busid: &str) -> Reply {
+pub fn reset_port(handle: &impl Configure, state: &mut State, busid: &str) -> Reply {
     match handle.reset() {
         Ok(()) => {}
         // The device came back as another one, which this handle no longer reaches.

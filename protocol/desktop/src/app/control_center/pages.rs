@@ -748,6 +748,7 @@ fn show_usb_section(ui: &mut egui::Ui, panel: &mut usb::Panel) {
             phase_label: usb::phase_label(&attachment.phase),
         });
     }
+    let (helper_installed, helper_removing) = panel.helper_installed();
     let view = UsbPanelView {
         devices,
         failed_attachments,
@@ -755,6 +756,8 @@ fn show_usb_section(ui: &mut egui::Ui, panel: &mut usb::Panel) {
         // Above the fold, where it shows without opening it.
         usbipd_left: 0,
         usbipd_giving_back: false,
+        helper_installed,
+        helper_removing,
     };
     for action in usb_show(ui, &view) {
         match action {
@@ -767,6 +770,7 @@ fn show_usb_section(ui: &mut egui::Ui, panel: &mut usb::Panel) {
             UsbUiAction::Detach(id) => panel.detach(id),
             UsbUiAction::SetAuto(busid, on) => panel.set_auto_busid(&busid, on),
             UsbUiAction::GiveBackUsbipd => panel.give_back_usbipd(),
+            UsbUiAction::RemoveHelper => panel.remove_helper(),
         }
     }
 }

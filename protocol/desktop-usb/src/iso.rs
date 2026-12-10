@@ -2,7 +2,8 @@
 //!
 //! Serves isochronous USB/IP transfers through libusb's asynchronous transfer API on macOS,
 //! Linux (when `usbip-host` is unavailable), and Windows devices already bound to `libusbK`.
-//! Windows devices on Microsoft's inbox `WinUSB` driver use [`super::winusb`] instead.
+//! Windows devices on Microsoft's inbox `WinUSB` driver use `nightjar-desktop-media`'s
+//! `usb::winusb` instead.
 
 use std::ffi::{c_int, c_uint, c_void};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -19,7 +20,7 @@ use rusb::constants::{
 use rusb::UsbContext;
 
 /// Upper bound on packets per isochronous URB (matches USB/IP and Linux usbfs caps).
-pub(super) const MAX_ISO_PACKETS: usize = 1024;
+pub const MAX_ISO_PACKETS: usize = 1024;
 /// Timeout for a single isochronous transfer in milliseconds.
 const ISO_TIMEOUT_MS: c_uint = 5_000;
 /// Event-loop poll interval so cancellation and close wake promptly.
@@ -34,17 +35,17 @@ const _: () = assert!(std::mem::size_of::<AtomicI32>() == std::mem::size_of::<c_
 
 /// Outcome of one completed isochronous packet inside a contiguous transfer buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct CompletedPacket {
+pub struct CompletedPacket {
     /// Byte offset of this packet's payload inside the completed transfer buffer.
-    pub(super) offset: usize,
+    pub offset: usize,
     /// Bytes transferred for this packet before clamping.
-    pub(super) actual_length: u32,
+    pub actual_length: u32,
     /// USB/IP negated errno (`0` on success).
-    pub(super) status: i32,
+    pub status: i32,
 }
 
 /// Validates an isochronous [`Transfer`]'s packet table and returns its total buffer byte length.
-pub(super) fn iso_plan(transfer: &Transfer) -> Result<usize, i32> {
+pub fn iso_plan(transfer: &Transfer) -> Result<usize, i32> {
     if transfer.iso.is_empty() || transfer.iso.len() > MAX_ISO_PACKETS {
         return Err(wire::EINVAL);
     }
@@ -62,7 +63,7 @@ pub(super) fn iso_plan(transfer: &Transfer) -> Result<usize, i32> {
 }
 
 /// Maps a `libusb_transfer_status` code to USB/IP's negated errno.
-pub(super) fn libusb_transfer_status(status: c_int) -> i32 {
+pub fn libusb_transfer_status(status: c_int) -> i32 {
     match status {
         LIBUSB_TRANSFER_COMPLETED => 0,
         LIBUSB_TRANSFER_STALL => wire::EPIPE,
@@ -76,7 +77,7 @@ pub(super) fn libusb_transfer_status(status: c_int) -> i32 {
 
 /// Packs per-packet isochronous outcomes into a USB/IP [`Reply`] that satisfies
 /// [`wire::iso_reply_fits`].
-pub(super) fn pack_iso_reply(
+pub fn pack_iso_reply(
     direction: Direction,
     max_total: u32,
     asked: &[IsoPacket],
@@ -163,7 +164,7 @@ fn pump_events(handle: &rusb::DeviceHandle<rusb::Context>, done: &AtomicI32) {
 }
 
 /// Executes one isochronous USB/IP transfer through libusb's asynchronous API.
-pub(super) fn libusb_iso_transfer(
+pub fn libusb_iso_transfer(
     handle: &rusb::DeviceHandle<rusb::Context>,
     busid: &str,
     address: u8,

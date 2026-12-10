@@ -1674,6 +1674,7 @@ dependencies = [
  "libloading",
  "nightjar-core",
  "nightjar-desktop-config",
+ "nightjar-desktop-usb",
  "nightjar-policy",
  "objc2",
  "objc2-app-kit",
@@ -1704,6 +1705,15 @@ dependencies = [
  "rubylight-protocol",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "nightjar-desktop-usb"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nightjar-core",
+ "rusb",
 ]
 
 [[package]]

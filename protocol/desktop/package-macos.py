@@ -20,6 +20,10 @@ WORKSPACE = DESKTOP.parent
 DESKTOP_MEDIA = WORKSPACE / "desktop-media"
 ROOT = WORKSPACE.parent
 RUST_TARGETS = {"arm64": "aarch64-apple-darwin", "x86_64": "x86_64-apple-darwin"}
+# The USB helper beside Nightjar (nightjar-desktop-usb's NAME and LABEL), which an
+# administrator installs to run as root.
+USB_HELPER = "nightjar-usb-helper"
+USB_HELPER_ID = "io.github.ramazankara.nightjar.usb-helper"
 
 
 def output(*args):
@@ -150,7 +154,8 @@ def main():
              (target_root, "/target")]
     flags = [f"--remap-path-prefix={source}={public}" for source, public in roots]
     config = """target.'cfg(target_os = "macos")'.rustflags = """ + json.dumps(flags)
-    command = ["cargo", "--config", config, "build", "--locked", "-p", "nightjar-desktop",
+    # nightjar-desktop-usb is the USB helper, which an administrator installs to run as root.
+    command = ["cargo", "--config", config, "build", "--locked", "-p", "nightjar-desktop", "-p", "nightjar-desktop-usb",
                "--message-format=json-render-diagnostics"]
     target = target_root
     if args.arch:
@@ -177,6 +182,13 @@ def main():
         for directory in (binary.parent, frameworks, notices):
             directory.mkdir(parents=True)
         shutil.copy2(target / "nightjar", binary)
+        # Root runs a copy of the helper from outside the bundle, where none of the bundle's
+        # libraries are: it may load the system's only.
+        helper = binary.with_name(USB_HELPER)
+        shutil.copy2(target / USB_HELPER, helper)
+        foreign = [name for name in dependencies(helper) if not name.startswith(("/usr/lib/", "/System/Library/"))]
+        if foreign:
+            raise RuntimeError(f"{USB_HELPER} loads {foreign}, which are not part of macOS")
         shutil.copy2(ROOT / "LICENSE.txt", notices / "Nightjar-GPL-3.0.txt")
         shutil.copy2(ROOT / "CONTRIBUTORS.md", notices)
         shutil.copy2(DESKTOP / "assets/Figtree-OFL.txt", notices)
@@ -220,11 +232,11 @@ def main():
                 "library_path": "../../../Frameworks/libvulkan_kosmickrisp.dylib", "api_version": "1.4.0",
                 "is_portability_driver": False}}, indent=2) + "\n")
             shutil.copytree(args.vulkan / "licenses", notices, dirs_exist_ok=True)
-        for item in [binary, *libs]:
+        for item in [binary, helper, *libs]:
             slices = output("lipo", "-archs", item).split()
             if slices != [arch]:
                 raise RuntimeError(f"{item.name} has architectures {slices}, expected {arch}")
-        minimum = max(minimum_version(item) for item in [binary, *libs] if item not in newer_allowed)
+        minimum = max(minimum_version(item) for item in [binary, helper, *libs] if item not in newer_allowed)
         if minimum > tuple(map(int, deploy.split("."))) + (0,):
             raise RuntimeError(f"A bundled binary requires macOS {minimum}, newer than the requested {deploy}")
         info = {
@@ -245,6 +257,9 @@ def main():
             plistlib.dump(info, plist)
         for lib in libs:
             subprocess.run(["codesign", "--force", "--sign", "-", lib], check=True)
+        # Signed before the app that holds it, and under its own name: the installed copy keeps
+        # this signature, without which Apple silicon runs nothing.
+        subprocess.run(["codesign", "--force", "--sign", "-", "--identifier", USB_HELPER_ID, helper], check=True)
         subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
         if arch == host and output(binary, "--version") != f"Nightjar {version}":

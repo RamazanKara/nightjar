@@ -50,6 +50,16 @@ class GenHomebrewCaskTest(unittest.TestCase):
         self.assertIn("--no-quarantine", text)
         self.assertNotIn("@VERSION@", text)
         self.assertNotIn("@SHA256@", text)
+        # A zap removes the USB helper an administrator installed; an upgrade, which uninstalls
+        # the old app first, must not.
+        self.assertIn('  zap launchctl: "io.github.ramazankara.nightjar.usb-helper",\n', text)
+        for left in (
+            "/Library/Application Support/Nightjar/usb-approved",
+            "/Library/LaunchDaemons/io.github.ramazankara.nightjar.usb-helper.plist",
+            "/Library/PrivilegedHelperTools/io.github.ramazankara.nightjar.usb-helper",
+        ):
+            self.assertIn(f'        "{left}",\n', text)
+        self.assertNotIn("\n  uninstall ", text)
 
     def test_hashes_universal_dmg_file_directly(self):
         dmg = self.root / "Nightjar-7.4.0-macos-universal.dmg"

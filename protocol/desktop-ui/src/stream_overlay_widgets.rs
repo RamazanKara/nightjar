@@ -395,6 +395,10 @@ pub struct UsbPanelView {
     /// The shares Nightjar left in usbipd-win when it stopped, and whether they are being given back.
     pub usbipd_left: usize,
     pub usbipd_giving_back: bool,
+    /// macOS: Nightjar's USB helper is installed, which takes the devices the user allowed it
+    /// without a password, and whether it is being removed.
+    pub helper_installed: bool,
+    pub helper_removing: bool,
 }
 
 /// Action triggered by the stream menu's USB section.
@@ -408,6 +412,9 @@ pub enum UsbUiAction {
     SetAuto(String, bool),
     /// Give back what Nightjar left shared in usbipd-win (Windows asks for administrator rights).
     GiveBackUsbipd,
+    /// Remove Nightjar's USB helper and the devices it was allowed (macOS asks for an
+    /// administrator's password).
+    RemoveHelper,
 }
 
 /// The stream controls' USB section when the setting is on but the PC offers nothing: why.
@@ -516,6 +523,18 @@ pub fn usb_show(ui: &mut egui::Ui, view: &UsbPanelView) -> Vec<UsbUiAction> {
             )
             .wrap(),
         );
+    }
+    if view.helper_installed {
+        ui.add_space(6.0);
+        if view.helper_removing {
+            ui.add(egui::Label::new(egui::RichText::new(tr("Waiting for your password")).weak()).wrap());
+        } else if ui
+            .add(egui::Button::new(tr("Remove the USB helper")).wrap())
+            .on_hover_text(tr("Nightjar’s USB helper takes the devices you allowed from macOS without asking for your password. Removing it forgets them, and takes your password."))
+            .clicked()
+        {
+            actions.push(UsbUiAction::RemoveHelper);
+        }
     }
     actions
 }
@@ -727,6 +746,8 @@ mod tests {
                     active: Some((7, "Attached".into())),
                 },
             ],
+            // macOS's row that removes the USB helper wraps with the rest.
+            helper_installed: true,
             ..Default::default()
         };
         let drawer_w = 312.0f32;

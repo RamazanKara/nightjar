@@ -155,6 +155,12 @@ impl Panel {
 
     pub fn give_back_usbipd(&mut self) {}
 
+    pub fn helper_installed(&self) -> (bool, bool) {
+        (false, false)
+    }
+
+    pub fn remove_helper(&mut self) {}
+
     pub fn detach(&mut self, _request_id: u32) {}
 
     pub fn on_message(&self, _message: UsbMessage) {}

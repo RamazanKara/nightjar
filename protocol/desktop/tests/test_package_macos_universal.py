@@ -52,6 +52,10 @@ def _make_bundle(
     binary.write_bytes(MACHO_64_LE + arch.encode())
     binary.chmod(0o755)
 
+    helper = contents / "MacOS" / "nightjar-usb-helper"
+    helper.write_bytes(MACHO_64_LE + b"helper-" + arch.encode())
+    helper.chmod(0o755)
+
     sdl = contents / "Frameworks" / "libSDL3.0.dylib"
     sdl.write_bytes(MACHO_64_LE + b"sdl-" + arch.encode())
     sdl.chmod(0o755)
@@ -141,7 +145,7 @@ class PackageMacosUniversalTest(unittest.TestCase):
         self.assertEqual(summary["version"], "7.4.0")
         self.assertEqual(
             sorted(summary["universal_macho"]),
-            ["Contents/Frameworks/libSDL3.0.dylib", "Contents/MacOS/nightjar"],
+            ["Contents/Frameworks/libSDL3.0.dylib", "Contents/MacOS/nightjar", "Contents/MacOS/nightjar-usb-helper"],
         )
         self.assertEqual(
             sorted(summary["arm64_only_macho"]),
@@ -160,6 +164,9 @@ class PackageMacosUniversalTest(unittest.TestCase):
         sign_cmds = [c for c in commands if c[0] == "codesign" and "--force" in c]
         self.assertTrue(any(c[-1].endswith("libSDL3.0.dylib") for c in sign_cmds))
         self.assertTrue(any(c[-1].endswith("libvulkan_kosmickrisp.dylib") for c in sign_cmds))
+        # The USB helper is signed under its own name, the last thing before the bundle.
+        self.assertTrue(sign_cmds[-2][-1].endswith("Contents/MacOS/nightjar-usb-helper"))
+        self.assertEqual(sign_cmds[-2][-3:-1], ["--identifier", "io.github.ramazankara.nightjar.usb-helper"])
         self.assertTrue(sign_cmds[-1][-1].endswith("Nightjar.app"))
         self.assertEqual(commands[-1][:4], ["codesign", "--verify", "--deep", "--strict"])
 

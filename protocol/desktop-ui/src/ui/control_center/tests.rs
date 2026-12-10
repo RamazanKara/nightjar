@@ -756,6 +756,7 @@ fn sample_usb_panel() -> crate::stream_overlay_widgets::UsbPanelView {
                 active: None,
             },
         ],
+        helper_installed: true,
         ..Default::default()
     }
 }

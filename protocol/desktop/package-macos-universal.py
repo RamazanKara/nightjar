@@ -28,6 +28,9 @@ import tempfile
 from macos_dmg import create_dmg
 
 REQUIRED_ARCHS = frozenset({"arm64", "x86_64"})
+# The USB helper beside Nightjar and the name it is signed under (package-macos.py).
+USB_HELPER = "nightjar-usb-helper"
+USB_HELPER_ID = "io.github.ramazankara.nightjar.usb-helper"
 MACH_MAGIC = frozenset(
     bytes.fromhex(magic)
     for magic in (
@@ -298,6 +301,11 @@ def merge_bundles(
             if frameworks.is_dir():
                 for dylib in sorted(frameworks.glob("*.dylib")):
                     run_cmd(["codesign", "--force", "--sign", sign_identity, str(dylib)])
+            # The USB helper is code of its own beside Nightjar, signed before the bundle as
+            # package-macos.py signs it: its installed copy runs as root on this signature.
+            helper = staged / "Contents" / "MacOS" / USB_HELPER
+            if helper.is_file():
+                run_cmd(["codesign", "--force", "--sign", sign_identity, "--identifier", USB_HELPER_ID, str(helper)])
             run_cmd(["codesign", "--force", "--sign", sign_identity, str(staged)])
             run_cmd(["codesign", "--verify", "--deep", "--strict", str(staged)])
 

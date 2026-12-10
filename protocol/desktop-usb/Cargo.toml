@@ -1,0 +1,24 @@
+[package]
+name = "nightjar-desktop-usb"
+description = "Nightjar desktop USB devices through libusb, and the macOS helper that takes one from macOS's driver as root"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Nothing of SDL3 or FFmpeg: `nightjar-usb-helper` runs as root from outside Nightjar's bundle,
+# where none of the bundle's libraries can be loaded.
+[dependencies]
+nightjar-core = { path = "../client" }
+rusb = { version = "0.9", features = ["vendored"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[[bin]]
+name = "nightjar-usb-helper"
+path = "src/main.rs"
+
+[lints]
+workspace = true

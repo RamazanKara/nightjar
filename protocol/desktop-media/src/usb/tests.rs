@@ -11,6 +11,26 @@ use super::libusb::*;
 use super::*;
 
 #[test]
+fn a_device_the_helper_has_stays_in_the_list_though_libusb_leaves_it_out() {
+    use crate::usb_macos::Node;
+    let node = |pid: u16, location: u32, name: Option<&str>| Node { vid: 0x044f, pid, location, name: name.map(str::to_owned) };
+    let nodes = [node(0xb10a, 0x0113_2000, Some("Thrustmaster T.16000M")), node(0xb687, 0x0113_4000, Some("A keyboard")), node(0x0001, 0x0100_0000, None)];
+    let listed = [Local { busid: "1-1.3.4".into(), vid: 0x044f, pid: 0xb687, name: "A keyboard".into(), blocked: None, kernel: false, usbipd: UsbipdOffer::None }];
+    let stick = |name: &str| Local { busid: "1-1.3.2".into(), vid: 0x044f, pid: 0xb10a, name: name.into(), blocked: None, kernel: false, usbipd: UsbipdOffer::None };
+    // The helper has the stick: macOS hands Nightjar no handle to it, so libusb lists the
+    // keyboard alone. The stick's row comes from macOS's registry, where the helper found it.
+    assert_eq!(held_by_helper(&nodes, &["1-1.3.2".to_owned()], &listed), [stick("Thrustmaster T.16000M")]);
+    // One libusb does list is not there twice, however often it is held.
+    assert_eq!(held_by_helper(&nodes, &["1-1.3.4".to_owned(), "1-1.3.2".to_owned(), "1-1.3.2".to_owned()], &listed), [stick("Thrustmaster T.16000M")]);
+    // Nothing the helper does not have is added: another program's device stays as libusb has it.
+    assert_eq!(held_by_helper(&nodes, &[], &listed), []);
+    // Unplugged while the helper had it: macOS no longer has it either.
+    assert_eq!(held_by_helper(&nodes[1..], &["1-1.3.2".to_owned()], &listed), []);
+    // One that reported no name is called as the list calls any such device.
+    assert_eq!(held_by_helper(&[node(0xb10a, 0x0113_2000, None)], &["1-1.3.2".to_owned()], &listed), [stick("USB device 044f:b10a")]);
+}
+
+#[test]
 fn busids_follow_linux() {
     assert_eq!(busid(1, &[2]), "1-2");
     assert_eq!(busid(3, &[1, 4, 2]), "3-1.4.2");
@@ -777,10 +797,11 @@ fn the_automatic_attach_uses_kernel_server_when_polkit_allows_without_password()
     assert_eq!(*quiet.lock().unwrap(), vec![auto_key(0x054c, 0x0ce6)]);
 }
 
-/// macOS's helper behind the administrator password ([`usb_macos_root`](crate::usb_macos_root))
-/// takes a device libusb is refused, for the automatic attach too: nothing lets it run without
-/// the prompt. The prompt counts, so an attach that fails after it, at the prompt or later,
-/// leaves the device to the user instead of asking again on every retry.
+/// macOS's root helper ([`usb_macos_root`](crate::usb_macos_root)) takes a device libusb is
+/// refused, for the automatic attach too. The administrator password that allows it a device
+/// is asked for once, by itself as well. The prompt counts, so an attach that fails after it,
+/// at the prompt or later, leaves the device to the user instead of asking again on every
+/// retry; one the helper was allowed before asks for nothing and is retried like any other.
 #[test]
 fn macos_takes_a_refused_device_as_root_and_asks_by_itself_once() {
     use super::auto::{auto_due, hushed_on_password_failure, note_password_asked};
@@ -788,7 +809,8 @@ fn macos_takes_a_refused_device_as_root_and_asks_by_itself_once() {
 
     let stick = plugged("1-1.3.2", 0x044f, 0xb10a, None);
     let key = auto_key(0x044f, 0xb10a);
-    // As `open` puts them together on macOS: by hand or not, the helper opens it, and asks.
+    // As `open` puts them together on macOS: by hand or not, the helper opens it, and asks
+    // for a device it was not allowed yet.
     let open = |root: fn() -> Result<&'static str, String>| open_or_kernel(Err(rusb::Error::Access), false, || Some(root()));
     let given = || {
         note_password_asked();
@@ -819,6 +841,11 @@ fn macos_takes_a_refused_device_as_root_and_asks_by_itself_once() {
     let mut tried = HashMap::from([("1-1.3.2".to_owned(), Some(Instant::now()))]);
     assert!(auto_due(std::slice::from_ref(&stick), std::slice::from_ref(&key), &calm.lock().unwrap(), |_| false, &mut tried, later).is_empty());
     assert!(auto_due(std::slice::from_ref(&stick), std::slice::from_ref(&key), &calm.lock().unwrap(), |_| false, &mut HashMap::new(), later).is_empty());
+    // Allowed before: the helper takes it without a prompt, and what fails then is retried.
+    let allowed = Mutex::new(Vec::new());
+    let unsent = hushed_on_password_failure(&allowed, &stick, || open(|| Ok("root")).and_then(|_| Err::<&str, _>(tr("The stream ended.").to_owned())));
+    assert_eq!(unsent, Err(tr("The stream ended.").to_owned()));
+    assert!(allowed.lock().unwrap().is_empty());
     // A failure that asked for nothing (libusb's own) stays with the retry cooldown.
     let free = Mutex::new(Vec::new());
     let busy = hushed_on_password_failure(&free, &stick, || open_or_kernel::<&str>(Err(rusb::Error::Busy), false, || panic!("nothing to ask for")));
@@ -826,10 +853,11 @@ fn macos_takes_a_refused_device_as_root_and_asks_by_itself_once() {
     assert!(free.lock().unwrap().is_empty());
 }
 
-/// macOS asks for the password by itself once each time a device is plugged in. One that is
-/// attached has had its attach for this plug-in, whoever started it: detaching it brings no
-/// prompt up, also after the automatic attach's own prompt was cancelled and the user attached
-/// the device by hand, or ticked Automatic for one that was attached already.
+/// macOS brings a device its helper gives back up again as if it had been plugged in, and
+/// attaching one may ask for the password. One that is attached has had its attach for this
+/// plug-in, whoever started it: detaching it attaches nothing again and brings no prompt up,
+/// also after the automatic attach's own prompt was cancelled and the user attached the device
+/// by hand, or ticked Automatic for one that was attached already.
 #[test]
 fn macos_counts_an_attached_device_as_tried_for_this_plug_in() {
     use super::auto::{attached_have_been_tried, auto_due};
@@ -841,7 +869,8 @@ fn macos_counts_an_attached_device_as_tried_for_this_plug_in() {
     let local = [stick.clone(), puck.clone()];
     let (t0, attached) = (Instant::now(), |busid: &str| busid == "1-1.3.2");
     // The automatic attach's prompt was cancelled (a retry time), then the user pressed Attach,
-    // which takes the device off the hushed ones. Left at that, detaching it would ask again.
+    // which takes the device off the hushed ones. Left at that, detaching it would attach it
+    // again.
     let cancelled = HashMap::from([("1-1.3.2".to_owned(), Some(t0)), ("1-2".to_owned(), None)]);
     let later = t0 + Duration::from_secs(20);
     assert_eq!(auto_due(&local, &auto, &[], |_| false, &mut cancelled.clone(), later), vec![(stick.clone(), Route::Direct)]);
@@ -853,7 +882,7 @@ fn macos_counts_an_attached_device_as_tried_for_this_plug_in() {
     let mut fresh = HashMap::new();
     attached_have_been_tried(&local, attached, &mut fresh);
     assert_eq!(auto_due(&local, &auto, &[], |_| false, &mut fresh, t0), vec![(puck.clone(), Route::Direct)], "only the one that is not attached");
-    // Unplugged and plugged in again: asked for again.
+    // Unplugged and plugged in again: attached again.
     assert!(auto_due(std::slice::from_ref(&puck), &auto, &[], |_| false, &mut tried, later).is_empty());
     assert_eq!(auto_due(&local, &auto, &[], |_| false, &mut tried, later), vec![(stick, Route::Direct)]);
 }

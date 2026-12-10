@@ -497,14 +497,6 @@ fn main() {
 
 #[cfg(not(target_os = "ios"))]
 fn main() {
-    // Nightjar as root, holding one USB device for the Nightjar that asked for the password:
-    // nothing else of the app starts, and nothing of the user's is read or written.
-    #[cfg(target_os = "macos")]
-    if let Some(code) =
-        nightjar_desktop_media::usb_macos_root::helper(std::env::args_os().skip(1))
-    {
-        std::process::exit(code);
-    }
     // Before any thread starts and anything loads Vulkan: the loader sees the bundled driver only.
     #[cfg(target_os = "macos")]
     stream::pyrowave_sdk::own_vulkan::prepare_environment();

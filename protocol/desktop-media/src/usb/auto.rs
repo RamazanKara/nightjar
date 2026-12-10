@@ -6,14 +6,14 @@
 //! again. The prompt never comes back by itself.
 //!
 //! macOS's helper for a device one of its drivers keeps
-//! ([`usb_macos_root`](crate::usb_macos_root)) is behind a password prompt too, and nothing lets
-//! it run without one, so there the automatic attach brings the prompt up: once each time the
-//! device is plugged in, and never again by itself after an attach that failed behind it
-//! ([`note_password_asked`]). Giving such a device back to macOS looks like unplugging it and
-//! plugging it in again, which the thread waits out ([`list_in_flux`]), and a device that is
-//! attached has had its attach for this plug-in, whoever started it
-//! ([`attached_have_been_tried`]). One that is unplugged while the helper has it is forgotten at
-//! once, should it be back before the next look.
+//! ([`usb_macos_root`](crate::usb_macos_root)) takes a device an administrator allowed it
+//! without a prompt. The password that allows it one is asked for once, and there the automatic
+//! attach brings the prompt up: for a device that has had none, and never again by itself after
+//! an attach that failed behind it ([`note_password_asked`]). Giving such a device back to
+//! macOS looks like unplugging it and plugging it in again, which the thread waits out
+//! ([`list_in_flux`]), and a device that is attached has had its attach for this plug-in,
+//! whoever started it ([`attached_have_been_tried`]). One that is unplugged while the helper
+//! has it is forgotten at once, should it be back before the next look.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -46,9 +46,9 @@ pub(crate) fn note_password_failed() {
     PASSWORD_FAILED.with(|failed| failed.set(failed.get() + 1));
 }
 
-/// Counts a password prompt an open on this thread brings up (macOS's helper, which asks every
-/// time and for the automatic attach too). An attach that fails after it, however far it got,
-/// leaves the device alone like one whose password did not go through
+/// Counts a password prompt an open on this thread brings up (macOS's helper, which asks once
+/// for a device, and for the automatic attach too). An attach that fails after it, however far
+/// it got, leaves the device alone like one whose password did not go through
 /// ([`hushed_on_password_failure`]), so that no retry brings the prompt back.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(crate) fn note_password_asked() {
@@ -81,7 +81,7 @@ pub(super) fn hushed_on_password_failure<T>(quiet: &Mutex<Vec<String>>, local: &
 /// Whether the list of devices is in flux: macOS is bringing a device back up that its helper
 /// gave back ([`usb_macos_root`](crate::usb_macos_root)), which unplugs it for a moment. The
 /// automatic attach waits that out, or it would take the device for one that was plugged in
-/// again and ask for its password by itself right after it was detached.
+/// again and attach it by itself right after it was detached.
 fn list_in_flux() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -93,10 +93,11 @@ fn list_in_flux() -> bool {
     }
 }
 
-/// macOS: attaching a device may ask for the password, so one of `local` that is `attached`
-/// has had its attach for this plug-in, whoever started it. Detaching it then, also after the
-/// automatic attach failed and the user attached it by hand, does not bring the prompt up by
-/// itself: only plugging it in again does.
+/// macOS: giving a device back looks like plugging it in, and attaching one may ask for the
+/// password, so one of `local` that is `attached` has had its attach for this plug-in, whoever
+/// started it. Detaching it then, also after the automatic attach failed and the user attached
+/// it by hand, does not attach it again or bring the prompt up by itself: only plugging it in
+/// again does.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(super) fn attached_have_been_tried(local: &[Local], attached: impl Fn(&str) -> bool, tried: &mut HashMap<String, Option<Instant>>) {
     for device in local {

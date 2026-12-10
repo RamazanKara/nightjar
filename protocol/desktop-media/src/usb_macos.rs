@@ -26,6 +26,13 @@ pub fn location(bus: u8, ports: &[u8]) -> Option<u32> {
     Some((u32::from(bus) << 24) | below_bus)
 }
 
+/// The bus id libusb gives the device at `location` ([`location`] read back), for a device
+/// libusb does not list itself. None for a location with no port: a controller's own hub.
+pub fn busid(location: u32) -> Option<String> {
+    let ports: Vec<u8> = (0..6).map(|depth| ((location >> (20 - 4 * depth)) & 0xf) as u8).take_while(|&port| port != 0).collect();
+    (!ports.is_empty()).then(|| crate::usb::busid((location >> 24) as u8, &ports))
+}
+
 /// The name of the `vid:pid` device libusb lists at `ports` on `bus`: the one at that location,
 /// or, when macOS lists none there, the first one the same model reported.
 pub fn name(nodes: &[Node], vid: u16, pid: u16, bus: u8, ports: &[u8]) -> Option<String> {
@@ -174,6 +181,18 @@ mod tests {
         assert_eq!(location(1, &[1; 7]), None);
         assert_eq!(location(1, &[0]), None);
         assert_eq!(location(1, &[16]), None);
+    }
+
+    #[test]
+    fn a_bus_id_is_the_location_id_read_back() {
+        assert_eq!(busid(0x0110_0000).as_deref(), Some("1-1"));
+        assert_eq!(busid(0x0113_2000).as_deref(), Some("1-1.3.2"));
+        assert_eq!(busid(0x0012_345f).as_deref(), Some("0-1.2.3.4.5.15"));
+        // A controller's own hub is at no port.
+        assert_eq!(busid(0x0100_0000), None);
+        for (bus, ports) in [(1, vec![1]), (0x14, vec![2, 4, 1]), (0, vec![1, 2, 3, 4, 5, 15])] {
+            assert_eq!(busid(location(bus, &ports).unwrap()), Some(crate::usb::busid(bus, &ports)));
+        }
     }
 
     #[test]
