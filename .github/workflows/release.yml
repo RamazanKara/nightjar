@@ -539,16 +539,18 @@ jobs:
         run: |
           zip="dist/nightjar-desktop-$VERSION-windows-${{ matrix.arch }}.zip"
           test -f "$zip" || { echo "::error::$zip was not built"; exit 1; }
-          unzip -l "$zip"
+          # tar lists zip contents too, and Git Bash always ships it; the runner images'
+          # unzip comes and goes (127 on both Windows legs, Dec 2026).
+          tar -tf "$zip"
           for file in nightjar.exe libpyrowave-shared-1.dll pyrowave-sdk-build-info.txt; do
-            unzip -Z1 "$zip" | grep -qx "$file" || { echo "::error::$zip has no $file"; exit 1; }
+            tar -tf "$zip" | grep -qx "$file" || { echo "::error::$zip has no $file"; exit 1; }
           done
           # FFmpeg's and dav1d's licences (Compress-Archive may write the folder separator as \).
           # The ARM64 exe imports LLVM's libunwind.dll, which ships with its licence.
           licences="licenses-ffmpeg/COPYING.LGPLv2.1 licenses-ffmpeg/SOURCE.txt licenses-dav1d/COPYING"
-          if unzip -Z1 "$zip" | grep -qix libunwind.dll; then licences="$licences licenses-llvm/LICENSE.libunwind"; fi
+          if tar -tf "$zip" | grep -qix libunwind.dll; then licences="$licences licenses-llvm/LICENSE.libunwind"; fi
           for file in $licences; do
-            unzip -Z1 "$zip" | grep -Eqx "${file%%/*}[/\\]${file#*/}" || { echo "::error::$zip has no $file"; exit 1; }
+            tar -tf "$zip" | grep -Eqx "${file%%/*}[/\\]${file#*/}" || { echo "::error::$zip has no $file"; exit 1; }
           done
       - name: Inno Setup
         shell: pwsh
