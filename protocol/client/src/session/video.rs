@@ -348,12 +348,8 @@ impl VideoStream {
         decoder
     }
 
-    /// Stops and joins the threads and returns the decoder for `stop` and `cleanup`.
-    pub fn stop(mut self) -> Option<Box<dyn VideoDecoder>> {
-        self.shutdown_inner(Instant::now() + TEARDOWN_JOIN_BUDGET)
-    }
-
-    /// As [`Self::stop`], under the caller's teardown deadline.
+    /// Stops and joins the threads under the caller's teardown deadline, returning the
+    /// decoder for `stop` and `cleanup`.
     pub(super) fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn VideoDecoder>> {
         self.shutdown_inner(deadline)
     }
