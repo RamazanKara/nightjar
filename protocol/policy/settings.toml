@@ -3282,12 +3282,12 @@ advice = "Enable alongside the USB DualSense driver for native waveform feedback
 
 [[android_setting]]
 key = "checkbox_waveform_rumble_fallback"
-category = "category_usb_controllers"
+category = "category_audio_settings"
 tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default. Converts incoming authored DualSense waveform haptics into smooth low- and high-frequency standard gamepad rumble on controllers that do not have a hardware waveform haptics sink (DualSense USB or Razer Kishi Sensa HD)."
+advice = "Off by default. Converts incoming authored DualSense waveform haptics into smooth low- and high-frequency standard gamepad rumble on controllers without a hardware waveform sink (DualSense USB or Razer Kishi Sensa HD). This also plays the host's own audio-to-haptics, which the host sends as waveform frames; while this is on, it outranks Nightjar's own audio-to-haptics on the controller."
 
 [[android_setting]]
 key = "checkbox_usb_switch_pro"
@@ -3476,7 +3476,7 @@ tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-advice = "Off by default (zero CPU or battery overhead when off). Converts decoded stream audio into real-time vibration on this Android device, connected rumble-capable controllers, or both. Works with any streaming host; real authored game rumble always takes priority. Toggleable live in the Control Center."
+advice = "Off by default (zero CPU or battery overhead when off). Converts the decoded stream audio into vibration on this device or a connected controller. This runs on this device and is separate from the host's own audio-to-haptics setting; authored game rumble always takes priority. Toggleable live in the Control Center."
 
 [[android_setting]]
 key = "list_audio_haptics_scene"
@@ -3496,7 +3496,7 @@ kind = "list"
 xml_default = "device"
 scope = "global"
 shown_while = { parent = "checkbox_audio_haptics", on = true }
-advice = "Selects where audio-to-haptics plays: this Android device's motor, connected rumble-capable controllers (yielding automatically to authored game rumble), or both simultaneously."
+advice = "Selects where Nightjar's audio-to-haptics plays: this device's motor, connected controllers, or both. On a controller it yields to authored game rumble and to host waveform haptics played through the waveform rumble fallback."
 
 [[android_setting]]
 key = "seekbar_audio_haptics_intensity"
