@@ -3,6 +3,7 @@ package com.limelight.computers;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
@@ -118,7 +119,7 @@ public class HostActionsWakeTest {
         pc.state = ComputerDetails.State.ONLINE;
         pass(1_000);
         assertEquals(Arrays.asList("sent pc", "ended pc"), events);
-        assertEquals(controller.get().getString(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
         pass(TIMEOUT_MS);
         assertEquals(2, sent.size());
     }
@@ -176,7 +177,7 @@ public class HostActionsWakeTest {
     public void anOnlinePcOrOneWithoutAMacIsNotWoken() {
         pc.state = ComputerDetails.State.ONLINE;
         wake(pc);
-        assertEquals(controller.get().getString(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
 
         ComputerDetails unknown = pc("den", "Den");
         unknown.macAddress = null;
@@ -209,6 +210,6 @@ public class HostActionsWakeTest {
         assertTrue(sent.isEmpty());
         assertEquals("the end follows the start, so the screen stops its poll", Arrays.asList("sent pc", "ended pc"),
                 events);
-        assertEquals(controller.get().getString(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
     }
 }

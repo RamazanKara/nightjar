@@ -172,7 +172,7 @@ public class AwayWakeTest {
         }, host -> sent.add(host.uuid), Runnable::run, relay, queued::add, posted::add, () -> now);
         assertTrue(queued.isEmpty());
         assertTrue(posted.isEmpty());
-        assertEquals(string(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
 
         pc.state = ComputerDetails.State.OFFLINE;
         actions.wake(pc, computer -> {
@@ -359,7 +359,7 @@ public class AwayWakeTest {
         wake(WakeRelayKeys.Kept.parse(BUNDLE), home);
         assertEquals("today's wake first", Collections.singletonList("pc"), sent);
         assertEquals(Collections.singletonList("sent pc"), events);
-        assertEquals(string(R.string.wol_waking_msg), ShadowToast.getTextOfLatestToast());
+        assertNull("waking progress is silent now: the PC's card shows it", ShadowToast.getTextOfLatestToast());
         pass(TIMEOUT_MS - 1_000);
         assertTrue("no relay while the wait lasts", queued.isEmpty());
 
@@ -391,7 +391,7 @@ public class AwayWakeTest {
         pass(8_000);
         pc.state = ComputerDetails.State.ONLINE;
         pass(1_000);
-        assertEquals(string(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
         assertEquals(Arrays.asList("sent pc", "ended pc"), events);
         pass(TIMEOUT_MS);
         assertTrue(queued.isEmpty());
@@ -428,7 +428,7 @@ public class AwayWakeTest {
         assertEquals(Collections.singletonList("pc"), sent);
         assertEquals(Collections.singletonList("sent pc"), events);
         assertTrue(actions.isWaking());
-        assertEquals(string(R.string.wol_waking_msg), ShadowToast.getTextOfLatestToast());
+        assertNull("waking progress is silent now: the PC's card shows it", ShadowToast.getTextOfLatestToast());
         assertFalse("nothing said while the wait lasts", actions.isShowingError());
 
         pass(TIMEOUT_MS + 1_000);
@@ -443,7 +443,7 @@ public class AwayWakeTest {
         wake(WakeRelayKeys.Kept.parse(""), false);
         pc.state = ComputerDetails.State.ONLINE;
         pass(1_000);
-        assertEquals(string(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
         assertFalse(actions.isShowingError());
 
         // A wake that cannot send says so, with the hint.
@@ -462,7 +462,7 @@ public class AwayWakeTest {
             events.clear();
             wake(kept, kept != null);
             assertEquals(Collections.singletonList("pc"), sent);
-            assertEquals(string(R.string.wol_waking_msg), ShadowToast.getTextOfLatestToast());
+            assertNull("waking progress is silent now: the PC's card shows it", ShadowToast.getTextOfLatestToast());
             pass(TIMEOUT_MS + 1_000);
             assertEquals(Arrays.asList("sent pc", "ended pc"), events);
             assertEquals("no hint", string(R.string.console_wake_timeout, "Office"), message(latestDialog()));
@@ -473,7 +473,7 @@ public class AwayWakeTest {
         sent.clear();
         pc.state = ComputerDetails.State.ONLINE;
         wake(WakeRelayKeys.Kept.parse(BUNDLE), false);
-        assertEquals(string(R.string.wol_pc_online), ShadowToast.getTextOfLatestToast());
+        assertNull("online is silent now: the PC's card says so", ShadowToast.getTextOfLatestToast());
         assertTrue(sent.isEmpty());
         assertTrue(queued.isEmpty());
         assertTrue(events.isEmpty());

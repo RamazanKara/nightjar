@@ -32,7 +32,13 @@ public class HealthLabelsTest {
             Map<String, String> labels = new LinkedHashMap<>();
             for (String finding : FINDINGS) {
                 Matcher m = Pattern.compile("<string name=\"" + finding + "\">([^:：<]*)[:：]").matcher(xml);
-                if (m.find()) {
+                boolean found = m.find();
+                if (!found) {
+                    // health_bursts is a <plurals> (one/other second/seconds): its label leads the first item.
+                    m = Pattern.compile("<plurals name=\"" + finding + "\">\\s*<item[^>]*>([^:：<]*)[:：]").matcher(xml);
+                    found = m.find();
+                }
+                if (found) {
                     labels.put(finding, m.group(1).trim().toLowerCase(Locale.ROOT));
                 } else {
                     problems.add(dir.getName() + ": " + finding + " has no label");
