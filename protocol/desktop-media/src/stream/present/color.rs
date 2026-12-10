@@ -155,19 +155,15 @@ pub(super) fn colorspace_for(info: &FrameInfo, hdr: bool) -> SDL_Colorspace {
     // A PQ picture is YCbCr BT.2020 (SDL's BT2020_* spaces carry the PQ transfer). SDL_COLORSPACE_HDR10
     // is an RGB space with the identity matrix: SDL's D3D11 renderer cannot make a P010 texture in it
     // ("Unsupported YUV colorspace"), which showed as "Cannot show d3d11 pictures".
-    if hdr {
-        if info.color_trc == TRC_PQ || matches!(info.color_space, 9 | 10) {
-            return if full {
-                SDL_COLORSPACE_BT2020_FULL
-            } else {
-                SDL_COLORSPACE_BT2020_LIMITED
-            };
-        }
-        return match (info.color_space, full) {
-            (5 | 6, false) => SDL_COLORSPACE_BT601_LIMITED,
-            (5 | 6, true) => SDL_COLORSPACE_BT601_FULL,
-            (_, true) => SDL_COLORSPACE_BT709_FULL,
-            _ => SDL_COLORSPACE_BT709_LIMITED,
+    // SDL's BT2020 spaces carry the PQ transfer, so they are only for a PQ picture or one
+    // with no transfer signaled in an HDR session. An explicit transfer (HLG, or an SDR
+    // transfer in an HDR-negotiated session, e.g. before the host's HDR mode arrives or
+    // after it toggles back) keeps its own space below instead of being PQ-decoded.
+    if hdr && (info.color_trc == TRC_PQ || (info.color_trc == 0 && matches!(info.color_space, 9 | 10))) {
+        return if full {
+            SDL_COLORSPACE_BT2020_FULL
+        } else {
+            SDL_COLORSPACE_BT2020_LIMITED
         };
     }
     match (info.color_space, full) {
@@ -178,6 +174,14 @@ pub(super) fn colorspace_for(info: &FrameInfo, hdr: bool) -> SDL_Colorspace {
         (_, true) => SDL_COLORSPACE_BT709_FULL,
         _ => SDL_COLORSPACE_BT709_LIMITED,
     }
+}
+
+/// Whether an HDR-shown picture is a PQ picture for the presenter's HDR path: it signals
+/// PQ, or it signals no transfer and is 10-bit (HDR10 without a VUI transfer, shown as PQ
+/// because the session negotiated HDR). An explicit HLG or SDR transfer is never PQ, even
+/// in an HDR session.
+pub(super) fn hdr_pq_frame(hdr: bool, info: &FrameInfo) -> bool {
+    hdr && (info.color_trc == TRC_PQ || (info.color_trc == 0 && info.ten_bit != 0))
 }
 
 /// FFmpeg's colour description as an SDL colorspace, inferring HDR from the frame's VUI transfer.

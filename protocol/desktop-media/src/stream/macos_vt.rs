@@ -157,9 +157,13 @@ impl VtFrameMeta {
         } else {
             1 // AVCOL_RANGE_MPEG
         };
+        // BT.2020 with 10 bits says nothing about the transfer: HDR10 pictures signal PQ in
+        // their bitstream (or the session negotiated HDR, which the presenter reads), and
+        // 10-bit SDR BT.2020 must not be dressed as PQ. Unspecified (0) keeps both apart;
+        // the presenter derives PQ from the negotiated HDR for HDR10 without a VUI transfer.
         let color_trc =
             if setup.color_space == nightjar_core::sdp::COLORSPACE_REC_2020 && ten_bit != 0 {
-                16 // AVCOL_TRC_SMPTE2084 (PQ)
+                0 // unspecified
             } else {
                 1 // AVCOL_TRC_BT709
             };

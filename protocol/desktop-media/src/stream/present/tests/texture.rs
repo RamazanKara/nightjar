@@ -231,6 +231,33 @@ fn bt2020_sdr_colorspaces_use_bt2020_10bit_transfer_never_pq() {
         assert_eq!((space.0 >> 5) & 0x1f, SDL_TRANSFER_CHARACTERISTICS_PQ.0);
     }
 
+    // Explicit transfers keep their own space even in an HDR session (HLG, or SDR frames
+    // before the host's HDR mode arrives); only PQ or an unspecified 10-bit transfer is PQ.
+    for (trc, range, expected) in [
+        (14, 1, SDL_COLORSPACE_BT2020_SDR_LIMITED),
+        (18, 1, SDL_COLORSPACE_BT2020_SDR_LIMITED),
+        (1, 2, SDL_COLORSPACE_BT2020_SDR_FULL),
+    ] {
+        let explicit = FrameInfo {
+            ten_bit: 1,
+            ..frame(trc, 9, range)
+        };
+        let space = colorspace_for(&explicit, true);
+        assert_eq!(space.0, expected.0, "trc={trc} range={range}");
+        assert_ne!(
+            (space.0 >> 5) & 0x1f,
+            SDL_TRANSFER_CHARACTERISTICS_PQ.0,
+            "explicit transfer {trc} must never be PQ-decoded"
+        );
+        assert!(!hdr_pq_frame(true, &explicit), "trc={trc}");
+    }
+    let unspecified = FrameInfo {
+        ten_bit: 1,
+        ..frame(0, 9, 1)
+    };
+    assert_eq!(colorspace_for(&unspecified, true).0, SDL_COLORSPACE_BT2020_LIMITED.0);
+    assert!(hdr_pq_frame(true, &unspecified));
+
     #[cfg(windows)]
     {
         assert_eq!(direct_matrix(SDL_COLORSPACE_BT2020_SDR_LIMITED), (2, false));

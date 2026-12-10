@@ -428,7 +428,7 @@ impl VideoTexture {
         }
         let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         self.hdr_frame =
-            hdr && (info.color_trc == TRC_PQ || (info.ten_bit != 0 && info.color_trc != TRC_HLG));
+            hdr_pq_frame(hdr, &info);
         self.hlg_frame = hdr && info.color_trc == TRC_HLG;
         self.centred_chroma = info.centred_chroma;
         let white_level = if hdr {
@@ -679,7 +679,7 @@ impl VideoTexture {
             return success;
         }
         self.hdr_frame =
-            hdr && (info.color_trc == TRC_PQ || (info.ten_bit != 0 && info.color_trc != TRC_HLG));
+            hdr_pq_frame(hdr, &info);
         self.hlg_frame = hdr && info.color_trc == TRC_HLG;
         self.centred_chroma = source.frame().centred_chroma();
         if let Some(layout) = media::PlanarLayout::of(&info) {

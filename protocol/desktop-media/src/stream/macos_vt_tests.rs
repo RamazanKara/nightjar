@@ -414,7 +414,7 @@ fn vt_frame_meta_maps_sdr_and_hdr_setup_into_frame_info() {
     assert_eq!(info.ten_bit, 1);
     assert_eq!(info.color_space, 9);
     assert_eq!(info.color_range, 2);
-    assert_eq!(info.color_trc, 16);
+    assert_eq!(info.color_trc, 0, "BT.2020 10-bit setup alone does not prove PQ (10-bit SDR uses the same shape)");
     assert_eq!(info.pts, 42);
 
     let sdr_setup = VideoSetup {
@@ -493,6 +493,19 @@ fn vt_frame_meta_maps_sdr_and_hdr_setup_into_frame_info() {
         linear_trc.color_trc, 8,
         "Linear transfer (8) is preserved instead of falling back to PQ (16)"
     );
+    let unspecified = VtFrameMeta::from_buffer_or_setup(
+        2560,
+        1440,
+        VtColorInfo {
+            color_space: 9,
+            color_range: 1,
+            color_trc: 0,
+            ten_bit: Some(1),
+        },
+        &hdr_setup,
+        103,
+    );
+    assert_eq!(unspecified.color_trc, 0, "no transfer anywhere stays unspecified, never fabricated PQ");
 
     // Trailing 0x00 padding trimmed in Annex-B, and param-set-only AU yields Ok(None).
     let param_only = [
