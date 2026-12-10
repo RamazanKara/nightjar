@@ -975,8 +975,8 @@ static STAGING_NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 
 /// Staging leaves held by a live guard in this process: a sweep never touches one,
 /// however old the clipboard files in it still are.
-static LIVE_STAGING: std::sync::Mutex<std::collections::HashSet<PathBuf>> =
-    std::sync::Mutex::new(std::collections::HashSet::new());
+static LIVE_STAGING: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
 
 /// How long a staging leaf may sit before a later guard creation sweeps it, when
 /// no live guard holds it (a leaf whose guard was dropped with the process).

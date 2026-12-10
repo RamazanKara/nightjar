@@ -21,9 +21,10 @@ use windows::Win32::Media::Audio::{
     eConsole, eRender, EDataFlow, ERole, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice,
     IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator,
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE, DEVICE_STATE_ACTIVE,
-    PKEY_Device_FriendlyName, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE, DEVICE_STATE_ACTIVE, WAVEFORMATEX,
+    WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
 };
+use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
     STGM_READ,
@@ -209,9 +210,31 @@ fn default_client() -> windows::core::Result<IAudioClient> {
 /// The endpoint's friendly name (`PKEY_Device_FriendlyName`): the name the audio output
 /// picker shows, as SDL lists it.
 fn friendly_name(device: &IMMDevice) -> String {
-    let Ok(store) = device.OpenPropertyStore(STGM_READ) else { return String::new() };
-    let Ok(value) = store.GetValue(&PKEY_Device_FriendlyName) else { return String::new() };
-    String::try_from(&value).unwrap_or_default()
+    // SAFETY: COM is initialised by the callers (`client_for` and the render thread).
+    let store = unsafe { device.OpenPropertyStore(STGM_READ) };
+    let Ok(store) = store else { return String::new() };
+    // PKEY_Device_FriendlyName, built here: its module (Win32::Devices::FunctionDiscovery)
+    // is not an enabled feature of this crate, and the key is the same one
+    // DEVPKEY_Device_FriendlyName names in Win32::Devices::Properties.
+    let key = PROPERTYKEY {
+        fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
+        pid: 14,
+    };
+    // SAFETY: `key` outlives the call; the returned `value` owns its string data.
+    let value = unsafe { store.GetValue(&key) };
+    let Ok(value) = value else { return String::new() };
+    // SAFETY: `value` owns the property; with `vt == VT_LPWSTR` its `pwszVal` is a valid
+    // null-terminated wide string for as long as `value` lives, and it is copied out here.
+    unsafe {
+        if value.Anonymous.Anonymous.vt != VT_LPWSTR {
+            return String::new();
+        }
+        let name = value.Anonymous.Anonymous.Anonymous.pwszVal;
+        if name.is_null() {
+            return String::new();
+        }
+        name.to_string().unwrap_or_default()
+    }
 }
 
 /// The client of the render endpoint named `wanted` (the picker's device name), or of the

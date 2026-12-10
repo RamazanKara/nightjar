@@ -1,7 +1,7 @@
 //! Public stream data types, teardown handles, and pure stream-control helpers.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use nightjar_core::http::{App, AppRole, Availability, ClientIdentity, NativeCapabilities, ServerInfo};
@@ -347,7 +347,20 @@ impl Teardown {
 /// Runs `work` on a thread of its own, for teardown that may block on a socket, a decoder or an
 /// audio device. The UI thread does not wait for it; a [`Teardown`] owner does where it must.
 pub fn spawn_background(work: impl FnOnce() + Send + 'static) -> Teardown {
-    match std::thread::Builder::new().name("nightjar teardown".into()).spawn(work) {
+    // Held in an `Arc` slot so a failed spawn can reclaim the work: `Builder::spawn`
+    // consumes and drops its closure without running it when the thread cannot start,
+    // and dropping the closure would drop `work` (and with it the session) here.
+    let work = Arc::new(Mutex::new(Some(work)));
+    let taken = work.clone();
+    let spawned = std::thread::Builder::new()
+        .name("nightjar teardown".into())
+        .spawn(move || {
+            let work = taken.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+            if let Some(work) = work {
+                work();
+            }
+        });
+    match spawned {
         Ok(handle) => Teardown(Some(handle)),
         Err(e) => {
             // Never let `work` drop here: it owns the session, and dropping it would run
@@ -358,7 +371,10 @@ pub fn spawn_background(work: impl FnOnce() + Send + 'static) -> Teardown {
                  session it owns instead of stopping it on the UI thread — restart \
                  Nightjar so the wedged session ends with the process"
             );
-            std::mem::forget(work);
+            let work = work.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+            if let Some(work) = work {
+                std::mem::forget(work);
+            }
             Teardown::none()
         }
     }

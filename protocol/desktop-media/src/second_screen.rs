@@ -310,7 +310,7 @@ mod job_object {
         peak_job_memory_used: usize,
     }
 
-    extern "system" {
+    unsafe extern "system" {
         fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> *mut c_void;
         fn SetInformationJobObject(
             job: *mut c_void,
@@ -343,7 +343,7 @@ mod job_object {
                     );
                     return None;
                 }
-                let limits = ExtendedLimitInformation {
+                let mut limits = ExtendedLimitInformation {
                     basic: BasicLimitInformation {
                         per_process_user_time_limit: 0,
                         per_job_user_time_limit: 0,

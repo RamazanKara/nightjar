@@ -281,7 +281,7 @@ impl Bridge {
             Ok(value) => value,
             Err(e) => {
                 if env.exception_check().unwrap_or(false) {
-                    describe_exception(env);
+                    describe_exception(&mut env);
                     let _ = env.exception_clear();
                 }
                 platform::error(&format!("JNI call failed: {e}"));
