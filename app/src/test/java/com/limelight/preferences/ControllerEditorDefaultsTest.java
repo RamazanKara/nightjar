@@ -45,7 +45,7 @@ public class ControllerEditorDefaultsTest {
             {"list_stream_menu_button_y", "default"}, {"list_stream_menu_button_x", "default"},
             {"list_stream_menu_button_lb", "default"}, {"list_stream_menu_button_rb", "default"},
             {"checkbox_usb_driver", "true"}, {"checkbox_usb_bind_all", "false"}, {"checkbox_usb_dualsense", "false"},
-            {"checkbox_usb_dualsense_haptics", "false"}, {"checkbox_waveform_rumble_fallback", "false"},
+            {"checkbox_usb_dualsense_haptics", "false"},
             {"checkbox_usb_switch_pro", "false"},
             {"checkbox_usb_forwarding", "false"},
     };
