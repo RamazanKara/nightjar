@@ -159,19 +159,24 @@ fn enable_shutdown_privilege() -> Result<(), String> {
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn logind_error_text(error: &str, interactive: bool) -> String {
     let lower = error.to_ascii_lowercase();
-    if lower.contains("timed out") || lower.contains("timeout") {
+    let plain = if lower.contains("timed out") || lower.contains("timeout") || lower.contains("timedout") {
         if interactive {
-            "logind did not answer in time — the authentication prompt may have been missed or timed out. Nothing was done.".into()
+            "logind did not answer in time — the authentication prompt may have been missed or timed out. Nothing was done."
         } else {
-            "logind did not answer in time. Nothing was done.".into()
+            "logind did not answer in time. Nothing was done."
         }
     } else if lower.contains("accessdenied") || lower.contains("not authorized") || lower.contains("authentication") {
-        "logind refused: this user is not allowed to do that right now.".into()
-    } else if lower.contains("no such") || lower.contains("serviceunknown") || lower.contains("not found") {
-        "logind is not available on this system.".into()
+        "logind refused: this user is not allowed to do that right now."
+    } else if lower.contains("no such")
+        || lower.contains("serviceunknown")
+        || lower.contains("not found")
+        || lower.contains("was not provided")
+    {
+        "logind is not available on this system."
     } else {
-        format!("logind failed: {error}")
-    }
+        return format!("logind failed: {error}");
+    };
+    format!("{plain} ({error})")
 }
 
 #[cfg(target_os = "linux")]
@@ -353,8 +358,14 @@ mod tests {
     fn logind_errors_say_what_happened_in_plain_words() {
         assert!(logind_error_text("TimedOut", true).contains("did not answer"));
         assert!(logind_error_text("TimedOut", true).contains("Nothing was done"));
+        // The two real zbus shapes: a D-Bus TimedOut reply and a method-timeout expiry.
+        let timed_out_reply = logind_error_text("org.freedesktop.DBus.Error.TimedOut: no details", true);
+        assert!(timed_out_reply.contains("did not answer"));
+        assert!(logind_error_text("I/O error: timed out", false).contains("did not answer"));
+        assert!(logind_error_text("TimedOut", true).contains("(TimedOut)"), "raw text after the plain words");
         assert!(logind_error_text("org.freedesktop.DBus.Error.AccessDenied", false).contains("refused"));
-        assert!(logind_error_text("The name org.freedesktop.login1 was not provided", false).contains("not available") || logind_error_text("ServiceUnknown", false).contains("not available"));
+        assert!(logind_error_text("The name org.freedesktop.login1 was not provided", false).contains("not available"));
+        assert!(logind_error_text("ServiceUnknown", false).contains("not available"));
         assert!(logind_error_text("something odd", false).contains("something odd"), "unknown errors keep their text");
     }
 
