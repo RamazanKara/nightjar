@@ -732,7 +732,12 @@ impl Card {
         {
             match self.add_fb_on(prime.as_raw_fd(), layout, fds, true) {
                 Ok(fb) => return Ok(fb),
-                Err(_) => self.prime_disabled.set(true),
+                Err(error) => {
+                    // Importing on SDL's descriptor reopens the #260 handle-aliasing
+                    // hazard, so say so once instead of failing silently forever.
+                    eprintln!("nightjar: kms: importing pictures on the private descriptor failed ({error}); falling back to SDL's descriptor for this session");
+                    self.prime_disabled.set(true);
+                }
             }
         }
         self.add_fb_on(self.fd, layout, fds, false)
