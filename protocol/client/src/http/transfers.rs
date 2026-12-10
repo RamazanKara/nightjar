@@ -12,8 +12,9 @@ use std::path::Path;
 
 /// Part files of downloads running in this process: one is never taken over,
 /// however stale it looks.
-static LIVE_PARTS: std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>> =
-    std::sync::Mutex::new(std::collections::HashSet::new());
+static LIVE_PARTS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
 
 /// How long a part file may sit before it is an orphan of a stopped download.
 const STALE_PART_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
