@@ -65,12 +65,14 @@ impl Session {
 
 /// Whether a Unix socket at `path` accepts a connection: a live compositor, not the file it
 /// leaves behind when it dies. Off Unix there is no such socket to probe.
+// Linux/Unix: DRM KMS sessions live behind Unix sockets; probe them live.
 #[cfg(unix)]
 pub fn socket_connectable(path: &std::path::Path) -> bool {
     std::os::unix::net::UnixStream::connect(path).is_ok()
 }
 
 /// [`socket_connectable`] off Unix, where the default-socket branch never runs a session.
+// Non-Unix (Windows/macOS): no KMS Unix socket exists to probe.
 #[cfg(not(unix))]
 pub fn socket_connectable(path: &std::path::Path) -> bool {
     path.exists()
