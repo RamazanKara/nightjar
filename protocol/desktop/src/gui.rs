@@ -75,6 +75,8 @@ struct OverlayShown {
     primitives: Vec<egui::epaint::ClippedPrimitive>,
     ppp: f32,
     bounds: Option<[i32; 4]>,
+    /// `live_glass::frame_print` of the shapes, kept only by [`Gui::overlay_paint_unchanged`].
+    print: Option<u64>,
 }
 
 /// Whether an overlay pass runs egui, or repaints the shapes the last pass drew. Egui runs when a
@@ -82,6 +84,12 @@ struct OverlayShown {
 /// pass, or when what the pass draws (`digest`, against `shown`) differs from the last one's.
 pub fn overlay_must_run(shown: Option<u64>, digest: u64, live: bool, input: bool, animating: bool) -> bool {
     live || input || animating || shown != Some(digest)
+}
+
+/// Whether a pass that ran egui can skip painting because the KMS overlay plane already shows
+/// exactly these shapes: the plane keeps its frame, the shapes print as before, no texture changed.
+pub fn overlay_paint_skippable(keeps_frame: bool, shown: Option<u64>, print: u64, textures: bool) -> bool {
+    keeps_frame && !textures && shown == Some(print)
 }
 
 /// The system clipboard's text, or None when it holds none.
@@ -910,8 +918,40 @@ impl Gui {
         let ppp = output.pixels_per_point;
         let primitives = self.ctx.tessellate(std::mem::take(&mut output.shapes), ppp);
         let bounds = overlay_bounds::primitive_bounds(&primitives, ppp);
-        self.overlay = OverlayShown { digest: Some(digest), primitives, ppp, bounds };
+        self.overlay = OverlayShown { digest: Some(digest), primitives, ppp, bounds, print: None };
         self.paint_stored_overlay(renderer, output);
+    }
+
+    /// Like [`Self::overlay_paint`] for the KMS software canvas, where a repaint costs a full
+    /// software rasterization on the present thread: when the plane keeps its frame and the shapes
+    /// print as the last pass's, nothing is cleared or painted and false is returned. Otherwise
+    /// `clear` runs, the shapes are painted and true is returned.
+    pub fn overlay_paint_unchanged(
+        &mut self,
+        renderer: *mut SDL_Renderer,
+        mut output: egui::FullOutput,
+        digest: u64,
+        keeps_frame: bool,
+        clear: impl FnOnce(),
+    ) -> bool {
+        let ppp = output.pixels_per_point;
+        let primitives = self.ctx.tessellate(std::mem::take(&mut output.shapes), ppp);
+        let (mut w, mut h) = (0, 0);
+        // SAFETY: a live renderer and two live integers.
+        unsafe { SDL_GetCurrentRenderOutputSize(renderer, &mut w, &mut h) };
+        let print = live_glass::frame_print(&primitives, ppp, (w, h));
+        let skip = overlay_paint_skippable(keeps_frame, self.overlay.print, print, !output.textures_delta.is_empty());
+        let bounds = if skip { self.overlay.bounds } else { overlay_bounds::primitive_bounds(&primitives, ppp) };
+        self.overlay = OverlayShown { digest: Some(digest), primitives, ppp, bounds, print: Some(print) };
+        if skip {
+            return false;
+        }
+        self.on_screen = None;
+        clear();
+        let primitives = std::mem::take(&mut self.overlay.primitives);
+        self.paint_tessellated(renderer, output, &primitives);
+        self.overlay.primitives = primitives;
+        true
     }
 
     pub fn paint_if_changed(&mut self, renderer: *mut SDL_Renderer, mut output: egui::FullOutput, must_draw: bool, clear: impl FnOnce()) -> bool {

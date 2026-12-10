@@ -257,6 +257,14 @@ impl Streaming {
         }
     }
 
+    /// Whether the overlay is painted on the KMS planes' software canvas right now.
+    pub fn kms_overlay_engaged(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.kms.as_ref().is_some_and(kms_scanout::Scanout::engaged);
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+
     /// Whether KMS video planes already hold the current overlay frame on screen.
     pub fn kms_overlay_keeps_frame(&self) -> bool {
         #[cfg(target_os = "linux")]

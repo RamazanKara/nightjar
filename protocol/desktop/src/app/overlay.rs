@@ -556,9 +556,18 @@ pub(crate) fn draw_overlay(gui: &mut Gui, window: *mut SDL_Window, renderer: *mu
         s.open_screen_keyboard(window);
     }
     overlay.menu_was_visible = s.menu_visible;
-    s.kms_clear_overlay_canvas();
-    gui.overlay_paint(renderer, output, digest);
-    s.kms_overlay_drawn(gui.overlay_bounds());
+    if s.kms_overlay_engaged() {
+        // egui ran (input, layout and the pointer stay live), but the software canvas repaints
+        // only when the shapes changed: an open, untouched menu keeps the plane's buffer.
+        let keeps = s.kms_overlay_keeps_frame();
+        if gui.overlay_paint_unchanged(renderer, output, digest, keeps, || s.kms_clear_overlay_canvas()) {
+            s.kms_overlay_drawn(gui.overlay_bounds());
+        }
+    } else {
+        s.kms_clear_overlay_canvas();
+        gui.overlay_paint(renderer, output, digest);
+        s.kms_overlay_drawn(gui.overlay_bounds());
+    }
     shortcuts_changed
 }
 
