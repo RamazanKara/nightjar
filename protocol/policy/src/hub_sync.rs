@@ -698,14 +698,26 @@ mod delete_conflict_tests {
         let mut engine = engine_deleting(1);
         let remote = profile(2);
         assert!(engine.reconcile_conflict("couch", Some(&remote)).is_none());
-        let conflict = engine.conflict.expect("delete-vs-edit is surfaced");
-        assert_eq!(conflict.conflicting_fields, vec!["deleted_locally".to_string()]);
+        let conflict = engine
+            .conflict
+            .as_ref()
+            .expect("delete-vs-edit is surfaced");
+        assert_eq!(
+            conflict.conflicting_fields,
+            vec!["deleted_locally".to_string()]
+        );
         assert_eq!(conflict.server_revision, 2);
         assert_eq!(engine.status, SyncStatus::ConflictPending);
         // Keeping mine keeps the delete, rebased onto the newer revision.
         engine.resolve_conflict(ConflictChoice::KeepMine, 9);
         assert!(
-            matches!(&engine.outbox[..], [OutboxOp::Delete { base_revision: 2, .. }]),
+            matches!(
+                &engine.outbox[..],
+                [OutboxOp::Delete {
+                    base_revision: 2,
+                    ..
+                }]
+            ),
             "the delete is queued again at the host's revision: {:?}",
             engine.outbox
         );
@@ -715,8 +727,16 @@ mod delete_conflict_tests {
     fn an_unedited_host_profile_still_rebases_a_queued_delete_silently() {
         let mut engine = engine_deleting(1);
         let remote = profile(1);
-        let next = engine.reconcile_conflict("couch", Some(&remote)).expect("rebased delete");
-        assert!(matches!(next, OutboxOp::Delete { base_revision: 1, .. }));
+        let next = engine
+            .reconcile_conflict("couch", Some(&remote))
+            .expect("rebased delete");
+        assert!(matches!(
+            next,
+            OutboxOp::Delete {
+                base_revision: 1,
+                ..
+            }
+        ));
         assert!(engine.conflict.is_none());
     }
 }
