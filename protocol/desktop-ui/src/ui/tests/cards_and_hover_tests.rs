@@ -319,6 +319,23 @@ fn the_hero_opens_its_games_menu_and_gives_focus_back() {
     assert!(matches!(f.l.dialog, Dialog::GameMenu { .. }), "F2 opens the game's menu");
 }
 
+/// Every no-art pair clears the night canvas by a visible step, gradient direction kept:
+/// the darkest stops are lifted toward their pair's top, never past it.
+#[test]
+fn every_tile_pair_clears_the_night_canvas() {
+    let canvas = hero_stage::luminance(crate::theme::obsidian_ruby::NIGHT_CANVAS);
+    let contrast = |c: Color32| {
+        let l = hero_stage::luminance(c);
+        (l.max(canvas) + 0.05) / (l.min(canvas) + 0.05)
+    };
+    for pair in 0..12 {
+        let (top, bottom) = super::cards::tile_colors(pair);
+        assert!(contrast(top) >= 1.49, "pair {pair} top {top:?}: {}", contrast(top));
+        assert!(contrast(bottom) >= 1.49, "pair {pair} bottom {bottom:?}: {}", contrast(bottom));
+        assert!(hero_stage::luminance(bottom) < hero_stage::luminance(top), "pair {pair}: the gradient still falls");
+    }
+}
+
 /// A title's word is never cut in two on a tile: the size gives way.
 #[test]
 fn a_long_word_on_a_tile_stays_whole() {

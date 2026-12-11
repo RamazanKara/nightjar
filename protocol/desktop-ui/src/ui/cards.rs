@@ -30,7 +30,42 @@ pub(super) fn cover_height(width: f32) -> f32 {
     (width / t::COVER_ASPECT).floor()
 }
 
-/// The two colours of no-art gradient `pair`, top and bottom.
+/// WCAG relative luminance of an opaque colour.
+fn tile_luminance(color: Color32) -> f32 {
+    let linear = |c: u8| {
+        let v = f32::from(c) / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+}
+
+/// The least contrast against the night canvas a tile stop may sink to: below it the darkest
+/// pairs melt into the canvas and an empty tile stops reading as a tile.
+const TILE_CANVAS_CONTRAST: f32 = 1.5;
+
+/// `color` lifted toward `toward` (its pair's other stop, hue kept) until it clears the night
+/// canvas by [`TILE_CANVAS_CONTRAST`]; unchanged when it already does.
+fn lift_off_canvas(color: Color32, toward: Color32) -> Color32 {
+    let canvas = tile_luminance(crate::theme::obsidian_ruby::NIGHT_CANVAS);
+    let goal = TILE_CANVAS_CONTRAST * (canvas + 0.05) - 0.05;
+    if tile_luminance(color) >= goal {
+        return color;
+    }
+    let blend = |t: f32| {
+        let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+        Color32::from_rgb(mix(color.r(), toward.r()), mix(color.g(), toward.g()), mix(color.b(), toward.b()))
+    };
+    for step in 1..=20 {
+        let lifted = blend(step as f32 / 20.0);
+        if tile_luminance(lifted) >= goal {
+            return lifted;
+        }
+    }
+    toward
+}
+
+/// The two colours of no-art gradient `pair`, top and bottom: the darkest stops lifted off the
+/// night canvas toward their pair's other stop, so every pair reads on the page it sits on.
 pub(super) fn tile_colors(pair: usize) -> (Color32, Color32) {
     const PAIRS: [(Color32, Color32); 12] = [
         (t::TILE_PAIR0_TOP, t::TILE_PAIR0_BOTTOM),
@@ -46,7 +81,8 @@ pub(super) fn tile_colors(pair: usize) -> (Color32, Color32) {
         (t::TILE_PAIR10_TOP, t::TILE_PAIR10_BOTTOM),
         (t::TILE_PAIR11_TOP, t::TILE_PAIR11_BOTTOM),
     ];
-    PAIRS[pair % PAIRS.len()]
+    let (top, bottom) = PAIRS[pair % PAIRS.len()];
+    (lift_off_canvas(top, bottom), lift_off_canvas(bottom, top))
 }
 
 /// How many covers fit a row `width` wide, and how wide each is: as many as fit at
