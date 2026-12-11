@@ -3,10 +3,12 @@ package com.limelight.ui;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import android.animation.AnimatorSet;
 import android.app.Application;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
@@ -60,8 +62,12 @@ public class BackdropViewTest {
     }
 
     private static Bitmap cover() {
+        return cover(0xFF336699);
+    }
+
+    private static Bitmap cover(int color) {
         Bitmap bitmap = Bitmap.createBitmap(30, 45, Bitmap.Config.ARGB_8888);
-        bitmap.eraseColor(0xFF336699);
+        bitmap.eraseColor(color);
         return bitmap;
     }
 
@@ -174,6 +180,54 @@ public class BackdropViewTest {
         assertNotNull(shown);
         assertEquals(1920, (int) org.robolectric.util.ReflectionHelpers.getField(shown, "forWidth"));
         assertEquals(540, (int) org.robolectric.util.ReflectionHelpers.getField(shown, "forHeight"));
+    }
+
+    @Test
+    public void aResizeDuringAnInterruptedFadeDoesNotCacheThePreviousGameUnderTheNewGamesKey() {
+        layOut();
+        Bitmap coverA = cover();
+        Bitmap coverB = cover(0xFFFF0000);
+        Bitmap coverC = cover(0xFF00FF00);
+        Bitmap[] ambient = new Bitmap[1];
+        backdrop.setAmbientListener((bitmap, animate) -> ambient[0] = bitmap);
+        backdrop.focus("a", coverA, false);
+        pass(1000);
+        assertNotNull(ambient[0]);
+
+        backdrop.focus("b", coverB, false);
+        pass(1000);
+        Bitmap bRaw = ambient[0];
+        assertNotNull(bRaw);
+        int newHeight = backdrop.getHeight() + 70;
+        // Robolectric's idle runs a started fade to its end inside the pass that
+        // starts it, so put B back in flight as display() left it: its cached
+        // bake as incoming under a live transition. The window then changes
+        // size under it: onSizeChanged skips a live transition, so B's bake
+        // stays sized for the old window.
+        android.util.LruCache<String, Object> cache =
+                org.robolectric.util.ReflectionHelpers.getField(backdrop, "cache");
+        Object bBaked = cache.snapshot().get("b@" + System.identityHashCode(coverB));
+        assertNotNull(bBaked);
+        org.robolectric.util.ReflectionHelpers.setField(backdrop, "incoming", bBaked);
+        org.robolectric.util.ReflectionHelpers.setField(backdrop, "transition", new AnimatorSet());
+        controller.get().getWindow().setLayout(1920, newHeight);
+        pass(20);
+        assertEquals(newHeight, backdrop.getHeight());
+
+        // Asking for C interrupts B's fade: committing B at the new size must
+        // not cache B's picture under C's key.
+        backdrop.focus("c", coverC, false);
+        pass(1000);
+        Bitmap cRaw = ambient[0];
+        assertNotNull(cRaw);
+        assertNotSame(bRaw, cRaw);
+
+        backdrop.focus("a", coverA, false);
+        pass(1000);
+        backdrop.focus("c", coverC, false);
+        pass(1000);
+        assertSame("C shown again is C's bake, not the interrupted B committed under its key",
+                cRaw, ambient[0]);
     }
 
     @Test

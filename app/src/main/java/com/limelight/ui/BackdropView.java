@@ -432,7 +432,6 @@ public class BackdropView extends FrameLayout {
         int h = getHeight();
         if (w > 0 && h > 0 && (baked.forWidth != w || baked.forHeight != h)) {
             resting = bakeFor(baked.raw, w, h, fadeColors, fadeStops, dimmed);
-            if (shownKey != null) cache.put(shownKey, resting);
         }
         back.setImageBitmap(resting.show);
         shown = resting;
