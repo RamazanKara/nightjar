@@ -49,10 +49,10 @@ final class AudioBufferPolicy {
     }
 
     /**
-     * AAudio jitter reserve in the ring ahead of the stream: initial, at least two bursts, growing a burst
-     * at a time on starvation up to eight bursts or two above the start, whichever is more, within
-     * MAX_RESERVE_MS (never below the start) and the ring. The renderer counts only jitter gaps as
-     * starvation here; stalls are concealed instead.
+     * AAudio jitter reserve in the ring ahead of the stream: starts at the initial, at least two bursts,
+     * grows a burst at a time on starvation up to eight bursts or two above the start, whichever is more,
+     * within MAX_RESERVE_MS and the ring, and shrinks a burst every 30 s clean down to two bursts. The
+     * renderer counts only jitter gaps as starvation here; stalls are concealed instead.
      */
     static AudioBufferPolicy forReserve(int burst, int capacity, int initial, int underruns, long nowMs,
                                         int sampleRate) {
@@ -60,7 +60,7 @@ final class AudioBufferPolicy {
         // From the start, not from two bursts: a 1 ms burst starts at 11 of them, above eight.
         int limit = Math.max(start, Math.min(maxReserveFrames(sampleRate) / burst * burst,
                 Math.max(8 * burst, start + 2 * burst)));
-        return new AudioBufferPolicy(burst, Math.min(capacity, Math.max(burst * 2, initial)), initial, underruns,
+        return new AudioBufferPolicy(burst, Math.min(capacity, 2 * burst), start, underruns,
                 nowMs, Math.min(capacity / burst * burst, limit));
     }
 

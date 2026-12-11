@@ -637,9 +637,10 @@ public class AndroidAudioRenderer implements AudioRenderer {
             if (bufferPolicy == null) return;
             lastBufferCheckMs = now;
             int[] stats = nativeAudioStats(nativeAudio);
-            // Starvation of the ring is the network's or the decoder's: only the reserve grows. Device
-            // xruns grow only the device buffer, the callback keeps that one full of whatever it has. Only
-            // jitter grows the reserve (reserveStarvations).
+            // Starvation of the ring is the network's or the decoder's: only the reserve grows for it,
+            // and gives the growth back after 30 s clean. Device xruns grow only the device buffer,
+            // the callback keeps that one full of whatever it has. Only jitter grows the reserve
+            // (reserveStarvations).
             int reserve = reservePolicy.sample(reserveStarvations(stats), now);
             int device = bufferPolicy.sample(stats[5], now);
             boolean resized = reserve != stats[2] || device != stats[4];
