@@ -449,7 +449,14 @@ fn polish_screenshots() {
         f.l.open(Screen::AllGames);
         shoot(&mut f, "all-games");
         f.settle();
-        let steam = f.placed.iter().find(|(t, r, _)| t == "Steam" && r.center().y < 200.0).map(|p| p.1).expect("the Steam chip");
+        let trigger = f
+            .ctx
+            .read_response(egui::Id::unique("all-games-platform-popover"))
+            .expect("All platforms trigger")
+            .rect;
+        f.click_at(trigger.center(), egui::PointerButton::Primary);
+        f.settle();
+        let steam = f.placed.iter().rev().find(|(t, ..)| t == "Steam").map(|p| p.1).expect("the Steam option");
         f.click_at(steam.center(), egui::PointerButton::Primary);
         shoot(&mut f, "all-games-store");
         f.l.library_filter = console::LibraryFilter::All;
