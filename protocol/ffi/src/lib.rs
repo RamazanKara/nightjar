@@ -422,7 +422,8 @@ mod runtime {
         // SAFETY: `out` is writable for `capacity` bytes (caller contract) and the
         // stash is locked, so its first `copied` bytes are stable.
         unsafe {
-            core::ptr::copy_nonoverlapping((*LAST_PANIC.0.get()).as_ptr(), out, copied);
+            let stash = &*LAST_PANIC.0.get();
+            core::ptr::copy_nonoverlapping(stash.as_ptr(), out, copied);
         }
         unlock_last_panic();
         copied
@@ -482,7 +483,8 @@ mod runtime {
         if try_lock_last_panic() {
             // SAFETY: the stash is locked and `bytes` outlives the copy.
             unsafe {
-                (*LAST_PANIC.0.get())[..len].copy_from_slice(&bytes[..len]);
+                let stash = &mut *LAST_PANIC.0.get();
+                stash[..len].copy_from_slice(&bytes[..len]);
             }
             LAST_PANIC_LEN.store(len, Ordering::Release);
             unlock_last_panic();
@@ -527,7 +529,10 @@ mod runtime {
             assert!(try_lock_last_panic());
             let msg = b"boom at x.rs:1:1";
             // SAFETY: the stash lock is held (asserted above) and the test owns it.
-            unsafe { (*LAST_PANIC.0.get())[..msg.len()].copy_from_slice(msg) };
+            unsafe {
+                let stash = &mut *LAST_PANIC.0.get();
+                stash[..msg.len()].copy_from_slice(msg);
+            }
             LAST_PANIC_LEN.store(msg.len(), Ordering::Release);
             unlock_last_panic();
 
