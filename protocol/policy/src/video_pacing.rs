@@ -233,10 +233,11 @@ pub struct RefreshSlots {
 
 impl RefreshSlots {
     /// Longest continuous 1-refresh hold before shedding the latched offset back onto `earliest`.
-    /// Short decode/network bursts (< 3 s, nightjar#194) keep consecutive refreshes untouched, while
-    /// a permanently latched +1-refresh hold (e.g. +50 ppm drift crossing a latch edge in Balanced,
-    /// nightjar#7) releases after 3 s instead of holding +16.7 ms latency for the rest of the stream.
-    pub const SUSTAINED_HOLD_NS: i64 = 3_000_000_000;
+    /// Short decode/network bursts (< 300 ms, nightjar#194) keep consecutive refreshes untouched,
+    /// while a permanently latched +1-refresh hold (e.g. +50 ppm drift crossing a latch edge in
+    /// Balanced, nightjar#7) releases after 300 ms instead of holding +16.7 ms latency for the rest
+    /// of the stream.
+    pub const SUSTAINED_HOLD_NS: i64 = 300_000_000;
 
     pub fn new() -> Self {
         Self::default()
@@ -789,8 +790,9 @@ mod tests {
     #[test]
     fn refresh_slots_releases_sustained_one_refresh_hold_while_preserving_short_bursts() {
         // 60 Hz panel (Shield TV Balanced, nightjar#7): one early frame latches a 1-refresh
-        // (+16.67 ms) hold. Short bursts (< 3 s) stay unshared; a continuous hold >= 3 s shares
-        // `earliest` once to clear the offset so all subsequent frames return to `hold_ns == 0`.
+        // (+16.67 ms) hold. Short bursts (< 300 ms) stay unshared; a continuous hold >= 300 ms
+        // shares `earliest` once to clear the offset so all subsequent frames return to
+        // `hold_ns == 0`.
         let (iv, lead) = (16_666_667_i64, 4_000_000_i64);
         let mut vsync = 1_000_000_000_i64;
         let mut slots = RefreshSlots::new();
@@ -800,16 +802,16 @@ mod tests {
         let s1 = slots.plan(vsync + 4_000_000, vsync, iv, lead);
         assert!(!s1.shared && s1.hold_ns == iv);
 
-        // Next 2 seconds (120 frames): stay held without sharing (nightjar#194 burst preservation).
-        for _ in 0..120 {
+        // The next 16 frames (267 ms): stay held without sharing (nightjar#194 burst preservation).
+        for _ in 0..16 {
             vsync += iv;
             let s = slots.plan(vsync + 2_000_000, vsync, iv, lead);
             assert!(!s.shared && s.hold_ns == iv);
         }
 
-        // Cross the 3-second sustained-hold threshold: one frame shares `earliest` (`hold_ns == 0`).
+        // Cross the 300 ms sustained-hold threshold: one frame shares `earliest` (`hold_ns == 0`).
         let mut released = false;
-        for _ in 0..70 {
+        for _ in 0..5 {
             vsync += iv;
             let s = slots.plan(vsync + 2_000_000, vsync, iv, lead);
             if s.shared {
@@ -819,7 +821,7 @@ mod tests {
             }
             assert_eq!(s.hold_ns, iv);
         }
-        assert!(released, "sustained 1-refresh hold must release after 3 s");
+        assert!(released, "sustained 1-refresh hold must release after 300 ms");
 
         // All subsequent frames stay cleanly at `hold_ns == 0` with zero sharing.
         for _ in 0..180 {
