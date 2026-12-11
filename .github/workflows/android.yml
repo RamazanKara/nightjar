@@ -114,10 +114,15 @@ jobs:
           submodules: recursive
           persist-credentials: false
       # Rebuild both SPIR-V headers with glslc and diff: a shader edit that forgot
-      # to regenerate fails here instead of shipping stale code. Runner images
-      # without glslc (PATH or the NDK's shader-tools) warn and skip: a known
-      # hole, preferred over failing every run on a missing tool.
+      # to regenerate fails here instead of shipping stale code. The committed
+      # headers were generated with the NDK shader-tools glslc (the shaderc
+      # version that generated the committed headers; no version is stamped in
+      # them), so a different glslc may legitimately produce different SPIR-V.
+      # A missing glslc fails closed on push/workflow_dispatch/schedule runs and
+      # only warns and skips on pull requests, where runner variance is allowed.
       - name: Check SPIR-V headers are regenerated
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           glslc_bin=$(command -v glslc || true)
           if [ -z "$glslc_bin" ]; then
@@ -126,8 +131,16 @@ jobs:
             done
           fi
           if [ -z "$glslc_bin" ]; then
-            echo "::warning::glslc not found (PATH or NDK shader-tools); skipping SPIR-V header regeneration check"
-            exit 0
+            case "$EVENT_NAME" in
+              pull_request)
+                echo "::warning::glslc not found (PATH or NDK shader-tools); skipping SPIR-V header regeneration check"
+                exit 0
+                ;;
+              *)
+                echo "::error::glslc not found (PATH or NDK shader-tools); SPIR-V header regeneration check is required on $EVENT_NAME runs"
+                exit 1
+                ;;
+            esac
           fi
           export GLSLC="$glslc_bin"
           bash app/src/main/jni/vulkan/shaders/compile_shaders.sh

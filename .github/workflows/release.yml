@@ -111,6 +111,8 @@ jobs:
       FFMPEG_SHA256: 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
       NJ_ARCH: ${{ matrix.arch }}
       # The packaging tools, pinned by version and SHA-256.
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
+      RUSTUP_TOOLCHAIN: '1.98.1-${{ matrix.arch }}-unknown-linux-gnu'
       NFPM_VERSION: 2.48.0
       NFPM_ASSET: ${{ matrix.nfpm_asset }}
       NFPM_SHA256: ${{ matrix.nfpm_sha256 }}
@@ -129,6 +131,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install 1.98.1-${{ matrix.arch }}-unknown-linux-gnu --profile minimal --no-self-update
       # SDL with the Vulkan interop patch (protocol/vendor/sdl3-src/README.md).
       - name: SDL source
         run: git submodule update --init --depth 1 protocol/vendor/sdl3-src/SDL
@@ -369,11 +373,11 @@ jobs:
           - arch: x86_64
             runner: windows-latest
             msystem: UCRT64
-            rust: stable-x86_64-pc-windows-gnu
+            rust: 1.98.1-x86_64-pc-windows-gnu
           - arch: arm64
             runner: windows-11-arm
             msystem: CLANGARM64
-            rust: stable-aarch64-pc-windows-gnullvm
+            rust: 1.98.1-aarch64-pc-windows-gnullvm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
@@ -385,6 +389,8 @@ jobs:
       RUBYLIGHT_SHA: 20dbee2b3426e1b2b7110045bcf0e711d2c52c77
       FFMPEG_VERSION: 9.0.2
       FFMPEG_SHA256: 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
+      RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
       # Inno Setup, pinned by version and SHA-256 (the hash GitHub lists for the asset); the
       # runner image's own copy is not used, so its version does not matter.
       INNO_SETUP_VERSION: 6.7.4
@@ -871,6 +877,8 @@ jobs:
       # work with this signing identity, so a build signed by anything else
       # must never be published.
       EXPECTED_CERT_SHA256: 312ed322c7c29d1aec4fae4a3979ebcb557af44d821d7f4746c0968548eb630b
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
+      RUSTUP_TOOLCHAIN: '1.98.1-x86_64-unknown-linux-gnu'
     steps:
       - name: Check the signing secrets
         env:
@@ -917,6 +925,8 @@ jobs:
           key: cargo-registry-linux-${{ hashFiles('protocol/Cargo.lock') }}
           restore-keys: cargo-registry-linux-
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
+      - name: Rust toolchain
+        run: rustup toolchain install 1.98.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
       # Rebuilt from source as CI does, so a release never links archives committed before a
       # change to protocol/ffi (5.2.0's first run failed on rp_present_settings_adaptive).
       - name: Test and rebuild the shipped Rust protocol
@@ -1034,10 +1044,14 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       ZIG_VERSION: '0.15.2'
       ZIG_SHA256: 02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239
+      # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
+      RUSTUP_TOOLCHAIN: '1.98.1-x86_64-unknown-linux-gnu'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install 1.98.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
       - name: Rust version
         id: rustc
         run: echo "version=$(rustc -V | tr ' ()' '---')" >> "$GITHUB_OUTPUT"
