@@ -37,7 +37,10 @@ pub(super) fn decide_location(location: Location, remote: IpAddr, stream: &mut S
         Location::Remote => StreamLocation::Remote,
         Location::Auto => {
             let nat64 = net::is_nat64(remote);
-            if !nat64 && net::is_private(remote) {
+            // Private, or an IPv6 global address on this device's own link
+            // (a dual-stack LAN): both are local, neither gets the remote
+            // packet cap. A NAT64 address is remote whatever shares its /64.
+            if !nat64 && (net::is_private(remote) || net::is_on_link(remote)) {
                 StreamLocation::Local
             } else {
                 stream.packet_size = if remote.is_ipv4() || nat64 {

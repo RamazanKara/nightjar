@@ -127,6 +127,9 @@ struct State {
     held: bool,
     /// With platform hints: until when the route poll may move.
     armed_until: Option<Instant>,
+    /// A hint found no route yet: the first valid route after it moves however
+    /// long later it appears, past [`HINT_WINDOW`]. Spent on that first route.
+    route_pending: bool,
     /// A move left some sockets behind: the route poll moves them all again.
     retry: bool,
 }
@@ -138,6 +141,7 @@ impl State {
             route: local,
             held: false,
             armed_until: None,
+            route_pending: false,
             retry: false,
         }
     }
@@ -163,17 +167,25 @@ impl State {
 
     /// The route poll found `route`: whether the media move there. Only a route the sockets
     /// do not already leave on ([`stays_on`]) moves, never while held, and with platform
-    /// hints only while armed. After a move that left some sockets behind, any route moves.
+    /// hints only while armed — or when a hint found no route yet ([`State::route_pending`]),
+    /// in which case this first valid route moves however long after the hint it appears.
+    /// After a move that left some sockets behind, any route moves.
     fn route_moves(&mut self, route: SocketAddr, platform_hints: bool, now: Instant) -> bool {
         if self.retry {
             return true;
         }
         if same_address(route, self.route) {
+            self.route_pending = false;
             return false;
         }
         if stays_on(self.local, route) {
             self.route = route;
+            self.route_pending = false;
             return false;
+        }
+        if self.route_pending {
+            self.route_pending = false;
+            return !self.held;
         }
         !self.held
             && !(platform_hints && !self.armed_until.is_some_and(|until| now < until))
@@ -310,10 +322,13 @@ impl Roamer {
                     route.ip()
                 ));
             }
-            // The new network has no route yet; the route poll moves once it does.
-            Err(e) => self
-                .shared
-                .log(&format!("Roaming: no route toward the host yet: {e}")),
+            // The new network has no route yet; the route poll moves once it does,
+            // however long that takes: the hint stays pending past HINT_WINDOW.
+            Err(e) => {
+                state.route_pending = true;
+                self.shared
+                    .log(&format!("Roaming: no route toward the host yet: {e}"));
+            }
         }
         NetworkChange::CarriesOn
     }
@@ -554,6 +569,20 @@ mod tests {
         state.arm(seconds(20));
         state.held = true;
         assert!(!state.route_moves(at(6), true, seconds(21)));
+
+        // A hint that found no route yet stays pending: the first valid route
+        // moves past the window, and spends the pending hint.
+        let mut state = State::new(at(1));
+        state.arm(seconds(1));
+        state.route_pending = true;
+        assert!(state.route_moves(at(2), true, seconds(60)));
+        assert!(!state.route_pending);
+        assert!(!state.route_moves(at(3), true, seconds(61)));
+        // Held still wins over a pending hint.
+        let mut state = State::new(at(1));
+        state.route_pending = true;
+        state.held = true;
+        assert!(!state.route_moves(at(2), true, seconds(60)));
     }
 
     #[test]

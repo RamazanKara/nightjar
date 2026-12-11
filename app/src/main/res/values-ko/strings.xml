@@ -694,6 +694,7 @@
     <string name="widget_wake_sent">%1$s에 깨우기 패킷을 보냈습니다</string>
     <string name="widget_config_title">PC 위젯 설정</string>
     <string name="widget_config_empty">이 위젯을 추가하기 전에 먼저 Nightjar에서 PC를 페어링하세요.</string>
+    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
     <string name="widget_config_prompt">홈 화면에 고정할 페어링된 PC를 선택하세요:</string>
     <string name="widget_quick_app_none">실행 중인 게임 재개 또는 라이브러리 열기</string>
     <string name="widget_config_pick_app_title">빠른 실행 동작 선택</string>

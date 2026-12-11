@@ -87,7 +87,9 @@ pub fn jumbo_preflight(
     let local = match location {
         RouteLocation::Local => true,
         RouteLocation::Remote => false,
-        RouteLocation::Auto => address.is_some_and(session::is_private),
+        RouteLocation::Auto => {
+            address.is_some_and(|a| session::is_private(a) || session::is_on_link(a))
+        }
     };
     if !local {
         return JumboPreflight::Skip(JumboSkip::Remote);

@@ -273,6 +273,9 @@ public class JmDNSDiscoveryAgent extends MdnsDiscoveryAgent {
         };
         discoveryThread.setName("mDNS Discovery Thread");
         discoveryThread.start();
+
+        // If multicast hears nothing, fall back to a bounded unicast sweep.
+        armUnicastFallback(session.generation);
     }
     
     public synchronized void stopDiscovery() {

@@ -167,6 +167,29 @@ pub fn is_site_local_host(host: &str) -> bool {
     addrs.into_iter().any(|sa| is_site_local_ip(sa.ip()))
 }
 
+/// The host addresses to unicast-probe on `local`'s subnet when mDNS found
+/// nothing (see `hosts` discovery): every host address of a /24 or smaller
+/// subnet — a wider one is never swept — without the network, broadcast or
+/// `local` itself. At most 254: that is one probe pass per subnet, run only
+/// after an empty mDNS window, and a responder counts only once `/serverinfo`
+/// answered it (the caller's poll), so the sweep itself stays a TCP reachability
+/// check on the serverinfo port.
+pub fn subnet_probe_addresses(
+    local: std::net::Ipv4Addr,
+    prefix_len: u8,
+) -> Vec<std::net::Ipv4Addr> {
+    if !(24..=30).contains(&prefix_len) {
+        return Vec::new();
+    }
+    let mask = u32::MAX << (32 - prefix_len);
+    let network = u32::from(local) & mask;
+    let broadcast = network | !mask;
+    (network + 1..broadcast)
+        .filter(|ip| *ip != u32::from(local))
+        .map(std::net::Ipv4Addr::from)
+        .collect()
+}
+
 /// Polls a single candidate using a borrowed [`HostClient`] from `pool`.
 pub fn try_poll_ip(
     pool: &HostClientPool,
@@ -854,4 +877,30 @@ pub fn away_address(
         IpAddr::V6(ip6) => r.ipv6.contains(&ip6),
         IpAddr::V4(ip4) => r.external_ipv4 == Some(ip4),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_subnet_sweep_stays_inside_a_slash24_or_smaller() {
+        let local: std::net::Ipv4Addr = "192.168.1.57".parse().unwrap();
+        let swept = subnet_probe_addresses(local, 24);
+        assert_eq!(swept.len(), 253);
+        assert_eq!(swept[0], "192.168.1.1".parse().unwrap());
+        assert_eq!(*swept.last().unwrap(), "192.168.1.254".parse().unwrap());
+        assert!(!swept.contains(&local));
+        // A /25 sweeps only its own half.
+        let half = subnet_probe_addresses(local, 25);
+        assert_eq!(half.len(), 125);
+        assert!(!half.iter().any(|ip| ip.octets()[3] >= 128));
+        // Wider subnets, a point-to-point /31 and a host route are never swept.
+        for prefix in [8, 16, 23, 31, 32] {
+            assert!(
+                subnet_probe_addresses(local, prefix).is_empty(),
+                "prefix {prefix}"
+            );
+        }
+    }
 }

@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 pub use audio::AUDIO_QUEUE_BOUND;
 pub use gauges::{AudioGauges, VideoGauges};
-pub use net::{is_nat64_with, is_private, ReceiveBuffer};
+pub use net::{is_nat64_with, is_on_link, is_private, ReceiveBuffer};
 pub use roam::{NetworkChange, NetworkHint, RoamingConfig};
 pub(crate) use shared::Shared;
 pub use video::DECODE_UNIT_QUEUE_BOUND;

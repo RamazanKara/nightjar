@@ -174,6 +174,35 @@ pub fn is_private(address: IpAddr) -> bool {
     }
 }
 
+/// Whether `remote` is on this device's own link, for an IPv6 global unicast
+/// address ([`is_private`] never matches those): the local address a connected
+/// UDP socket picks toward it — a connect sends nothing — shares its /64, the
+/// subnet a SLAAC LAN puts its hosts in. Conservative by construction: anything
+/// else (IPv4, loopback, no route, a different /64) is false, which keeps the
+/// caller's private-only behaviour as the fallback. The host side asks the same
+/// question of its routing table (`routed_same_link`); this crate has no
+/// route-table API, so the /64 the OS itself chose is the on-link evidence.
+pub fn is_on_link(remote: IpAddr) -> bool {
+    let IpAddr::V6(remote) = remote else {
+        return false;
+    };
+    if remote.is_loopback() || remote.is_unspecified() {
+        return false;
+    }
+    let Ok(local) = local_address_toward(SocketAddr::new(IpAddr::V6(remote), 0)) else {
+        return false;
+    };
+    let IpAddr::V6(local) = local.ip() else {
+        return false;
+    };
+    on_link_64(local, remote)
+}
+
+/// Whether two IPv6 addresses share their /64: on the same SLAAC link.
+fn on_link_64(local: Ipv6Addr, remote: Ipv6Addr) -> bool {
+    !local.is_loopback() && local.segments()[..4] == remote.segments()[..4]
+}
+
 /// The IPv4 address embedded in an IPv6 address under an RFC 6052 prefix of `bits`.
 fn rfc6052_embedded(address: &[u8; 16], bits: usize) -> [u8; 4] {
     // Byte 8 (bits 64-71) is reserved and skipped.

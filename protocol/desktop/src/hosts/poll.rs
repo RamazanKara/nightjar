@@ -229,6 +229,18 @@ pub enum Event {
     },
 }
 
+/// The mDNS browse currently running, for the unicast probe below: each
+/// `start_discovery` supersedes the last probe.
+#[cfg(not(target_os = "ios"))]
+static MDNS_PROBE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Whether the current browse found anything: while true the unicast probe
+/// stays silent, so a normal network sees no extra traffic at all.
+#[cfg(not(target_os = "ios"))]
+static MDNS_FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// How long the browse may stay empty before the unicast probe runs.
+#[cfg(not(target_os = "ios"))]
+const MDNS_SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
+
 #[cfg(target_os = "ios")]
 static IOS_BONJOUR_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(target_os = "ios")]
@@ -381,11 +393,17 @@ impl Hosts {
             let receiver = daemon.browse(MDNS_SERVICE).ok()?;
             let sender = self.sender.clone();
             let waker = self.waker.clone();
+            let generation =
+                MDNS_PROBE_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            MDNS_FOUND.store(false, std::sync::atomic::Ordering::Release);
+            let browse_sender = sender.clone();
+            let browse_waker = waker.clone();
             std::thread::Builder::new()
                 .name("mdns".into())
                 .spawn(move || {
                     while let Ok(event) = receiver.recv() {
                         if let mdns_sd::ServiceEvent::ServiceResolved(service) = event {
+                            MDNS_FOUND.store(true, std::sync::atomic::Ordering::Release);
                             let mut addresses: Vec<IpAddr> = service
                                 .addresses
                                 .iter()
@@ -400,7 +418,7 @@ impl Hosts {
                                 .next()
                                 .unwrap_or_default()
                                 .to_owned();
-                            if sender
+                            if browse_sender
                                 .send(Event::Discovered {
                                     name,
                                     addresses,
@@ -410,11 +428,59 @@ impl Hosts {
                             {
                                 break;
                             }
-                            waker();
+                            browse_waker();
                         }
                     }
                 })
                 .ok()?;
+            // Multicast-blocked networks lose new hosts silently: when this
+            // browse found nothing in its settle window, sweep our own IPv4
+            // subnets once, unicast, for a serverinfo answer (bounded in
+            // `subnet_probe_addresses`: /24 or smaller, first success per
+            // subnet, batches of 32). Nothing is probed while mDNS works.
+            if let Some(identity) = self.identity.clone() {
+                let _ = std::thread::Builder::new()
+                    .name("mdns-probe".into())
+                    .spawn(move || {
+                        std::thread::sleep(MDNS_SETTLE);
+                        let stale = || {
+                            MDNS_PROBE_GEN.load(std::sync::atomic::Ordering::Acquire)
+                                != generation
+                                || MDNS_FOUND.load(std::sync::atomic::Ordering::Acquire)
+                        };
+                        if stale() {
+                            return;
+                        }
+                        for (local, prefix) in probe_subnets() {
+                            if stale() {
+                                return;
+                            }
+                            let candidates =
+                                nightjar_core::hosts::poll::subnet_probe_addresses(local, prefix);
+                            'batches: for batch in candidates.chunks(32) {
+                                if stale() {
+                                    return;
+                                }
+                                let found = probe_batch(&identity, batch);
+                                if let Some((ip, name)) = found {
+                                    MDNS_FOUND.store(true, std::sync::atomic::Ordering::Release);
+                                    if sender
+                                        .send(Event::Discovered {
+                                            name,
+                                            addresses: vec![IpAddr::V4(ip)],
+                                            port: 47989,
+                                        })
+                                        .is_err()
+                                    {
+                                        return;
+                                    }
+                                    waker();
+                                    break 'batches;
+                                }
+                            }
+                        }
+                    });
+            }
             Some(daemon)
         }
     }
@@ -727,4 +793,86 @@ pub(super) fn away_address(record: &HostRecord, address: &str) -> bool {
 /// `text` as an IPv4 address that a PC outside this network can be reached at.
 pub(super) fn public_ipv4(text: &str) -> Option<String> {
     nightjar_policy::hosts::public_ipv4(text).map(|ip| ip.to_string())
+}
+
+/// This device's own IPv4 subnets worth a unicast probe: up, non-loopback
+/// interfaces (tunnel addresses are /32s and sweep nothing anyway), one entry
+/// per subnet.
+#[cfg(not(target_os = "ios"))]
+fn probe_subnets() -> Vec<(Ipv4Addr, u8)> {
+    let Ok(interfaces) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let mut subnets: Vec<(Ipv4Addr, u8)> = Vec::new();
+    for interface in &interfaces {
+        if !interface.is_oper_up() || interface.is_loopback() {
+            continue;
+        }
+        if let if_addrs::IfAddr::V4(v4) = &interface.addr {
+            let prefix = u32::from(v4.netmask).count_ones() as u8;
+            // Only a sweepable subnet (the sweep itself re-checks): this also
+            // keeps the mask shift inside 2..=8.
+            if !(24..=30).contains(&prefix) {
+                continue;
+            }
+            let mask = u32::MAX << (32 - prefix);
+            let network = u32::from(v4.ip) & mask;
+            if !subnets
+                .iter()
+                .any(|&(ip, p)| p == prefix && u32::from(ip) & mask == network)
+            {
+                subnets.push((v4.ip, prefix));
+            }
+        }
+    }
+    subnets
+}
+
+/// One probe batch: the first address (in batch order) whose serverinfo
+/// answers, with the name it gave. A bare TCP answer is not enough: only a
+/// `/serverinfo` success becomes a candidate, exactly like a poll.
+#[cfg(not(target_os = "ios"))]
+fn probe_batch(
+    identity: &Arc<nightjar_core::http::ClientIdentity>,
+    batch: &[Ipv4Addr],
+) -> Option<(Ipv4Addr, String)> {
+    let mut handles = Vec::with_capacity(batch.len());
+    for &ip in batch {
+        let identity = Arc::clone(identity);
+        let spawned = std::thread::Builder::new()
+            .name("mdns-probe-ip".into())
+            .spawn(move || probe_one(&identity, ip));
+        match spawned {
+            Ok(handle) => handles.push(Some(handle)),
+            Err(_) => handles.push(None),
+        }
+    }
+    for (handle, &ip) in handles.into_iter().zip(batch.iter()) {
+        if let Some(Ok(Some(name))) = handle.map(|h| h.join()) {
+            return Some((ip, name));
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "ios"))]
+fn probe_one(
+    identity: &Arc<nightjar_core::http::ClientIdentity>,
+    ip: Ipv4Addr,
+) -> Option<String> {
+    let address = (ip, 47989).into();
+    std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(350)).ok()?;
+    let record = HostRecord {
+        address: ip.to_string(),
+        ..Default::default()
+    };
+    let (info, _) = client_for(identity, &record, &ip.to_string())
+        .ok()?
+        .server_info_checked(false)
+        .ok()?;
+    Some(if info.hostname.is_empty() {
+        ip.to_string()
+    } else {
+        info.hostname
+    })
 }

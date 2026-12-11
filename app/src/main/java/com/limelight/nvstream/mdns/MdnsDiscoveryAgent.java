@@ -9,13 +9,24 @@ import com.limelight.nvstream.jni.HandleReaper;
 import com.limelight.nvstream.jni.Json;
 import com.limelight.nvstream.jni.NightjarDiscoveryJni;
 
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public abstract class MdnsDiscoveryAgent implements AutoCloseable {
     protected MdnsDiscoveryListener listener;
@@ -163,5 +174,164 @@ public abstract class MdnsDiscoveryAgent implements AutoCloseable {
         }
         int idx = selected[0];
         return idx >= 0 && idx < addresses.length ? addresses[idx] : null;
+    }
+
+    // ---- Unicast fallback -------------------------------------------------
+    // Multicast-blocked networks (AP isolation, some guest/VPN setups) lose
+    // mDNS entirely, so a new PC never appears. When a discovery session found
+    // nothing in its settle window, sweep our own IPv4 subnets once, unicast:
+    // /24-or-smaller only (never a wider net), batches of 32 short TCP connects
+    // to the serverinfo port, first answer per subnet wins, and the answer is
+    // then taken through the exact mDNS reporting path above — the listener
+    // polls /serverinfo, so only a real host becomes a computer. While mDNS
+    // found anything this never runs: zero extra traffic in the normal case.
+    private static final int FALLBACK_SETTLE_MS = 3000;
+    private static final int FALLBACK_PORT = 47989;
+    private static final int FALLBACK_CONNECT_MS = 400;
+    private static final int FALLBACK_BATCH = 32;
+
+    protected final void armUnicastFallback(final long generation) {
+        Thread probe = new Thread(() -> {
+            try {
+                Thread.sleep(FALLBACK_SETTLE_MS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            if (generation != getDiscoveryGeneration() || !getComputerSet().isEmpty()) {
+                return;
+            }
+            LimeLog.info("mDNS: nothing found by multicast; probing this network unicast");
+            probeLocalSubnets(generation);
+        }, "mdns-unicast-probe");
+        probe.setDaemon(true);
+        probe.start();
+    }
+
+    private void probeLocalSubnets(long generation) {
+        ExecutorService executor = Executors.newFixedThreadPool(FALLBACK_BATCH);
+        try {
+            for (Subnet subnet : localSubnets()) {
+                List<Inet4Address> candidates = subnet.hosts();
+                for (int from = 0; from < candidates.size(); from += FALLBACK_BATCH) {
+                    if (generation != getDiscoveryGeneration() || !getComputerSet().isEmpty()) {
+                        return;
+                    }
+                    List<Inet4Address> batch = candidates.subList(from,
+                            Math.min(candidates.size(), from + FALLBACK_BATCH));
+                    List<Future<Boolean>> futures = new ArrayList<>(batch.size());
+                    for (Inet4Address candidate : batch) {
+                        futures.add(executor.submit(() -> probeReachable(candidate)));
+                    }
+                    Inet4Address hit = null;
+                    for (int i = 0; i < batch.size(); i++) {
+                        try {
+                            if (futures.get(i).get()) {
+                                hit = batch.get(i);
+                                break;
+                            }
+                        } catch (Exception e) {
+                            // One dead probe costs nothing; keep looking.
+                        }
+                    }
+                    if (hit != null) {
+                        LimeLog.info("mDNS: unicast probe heard " + hit.getHostAddress());
+                        reportNewComputer(hit.getHostAddress(), FALLBACK_PORT,
+                                new Inet4Address[]{hit}, new Inet6Address[0], generation);
+                        break; // first success per subnet
+                    }
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static boolean probeReachable(InetAddress address) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(address, FALLBACK_PORT), FALLBACK_CONNECT_MS);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static final class Subnet {
+        private final Inet4Address local;
+        private final int prefixLength;
+
+        Subnet(Inet4Address local, int prefixLength) {
+            this.local = local;
+            this.prefixLength = prefixLength;
+        }
+
+        List<Inet4Address> hosts() {
+            long mask = prefixLength == 0 ? 0L : (0xFFFF_FFFFL << (32 - prefixLength)) & 0xFFFF_FFFFL;
+            long network = (ipToLong(local) & mask);
+            long broadcast = network | (~mask & 0xFFFF_FFFFL);
+            List<Inet4Address> hosts = new ArrayList<>();
+            for (long ip = network + 1; ip < broadcast; ip++) {
+                Inet4Address address = longToInet4(ip);
+                if (!address.equals(local)) {
+                    hosts.add(address);
+                }
+            }
+            return hosts;
+        }
+    }
+
+    private static long ipToLong(Inet4Address address) {
+        byte[] bytes = address.getAddress();
+        return ((bytes[0] & 0xFFL) << 24) | ((bytes[1] & 0xFFL) << 16)
+                | ((bytes[2] & 0xFFL) << 8) | (bytes[3] & 0xFFL);
+    }
+
+    private static Inet4Address longToInet4(long ip) {
+        try {
+            byte[] bytes = {(byte) (ip >> 24), (byte) (ip >> 16), (byte) (ip >> 8), (byte) ip};
+            return (Inet4Address) InetAddress.getByAddress(bytes);
+        } catch (UnknownHostException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static List<Subnet> localSubnets() {
+        List<Subnet> subnets = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            if (interfaces == null) {
+                return subnets;
+            }
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                try {
+                    // Up, multicast-capable, non-loopback, non-point-to-point:
+                    // tunnels and PPP links announce no LAN to sweep.
+                    if (!iface.isUp() || iface.isLoopback() || iface.isPointToPoint()
+                            || !iface.supportsMulticast()) {
+                        continue;
+                    }
+                    for (InterfaceAddress entry : iface.getInterfaceAddresses()) {
+                        InetAddress address = entry.getAddress();
+                        int prefix = entry.getNetworkPrefixLength();
+                        if (!(address instanceof Inet4Address) || prefix < 24 || prefix > 30
+                                || address.isLoopbackAddress() || address.isAnyLocalAddress()
+                                || address.isLinkLocalAddress()) {
+                            continue;
+                        }
+                        long mask = (0xFFFF_FFFFL << (32 - prefix)) & 0xFFFF_FFFFL;
+                        long network = ipToLong((Inet4Address) address) & mask;
+                        if (seen.add(network << 8 | prefix)) {
+                            subnets.add(new Subnet((Inet4Address) address, prefix));
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // Skip an unreadable interface; keep inspecting the rest.
+                }
+            }
+        } catch (Exception ignored) {
+            // No interface list available: no probe.
+        }
+        return subnets;
     }
 }

@@ -114,38 +114,62 @@ final class NvConnectionPreflight {
                     || netCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))) {
                 return StreamConfiguration.STREAM_CFG_REMOTE;
             }
+        }
+        InetAddress serverAddress;
+        try {
+            serverAddress = resolveServerAddress(context);
+        } catch (IOException e) {
+            e.printStackTrace();
+            return StreamConfiguration.STREAM_CFG_AUTO;
+        }
+        // The active network first, as before: a NAT64 prefix there means the
+        // host is reached synthesized, never on-link.
+        if (activeNetwork != null) {
             LinkProperties linkProperties = connMgr.getLinkProperties(activeNetwork);
-            if (linkProperties != null) {
-                InetAddress serverAddress;
-                try {
-                    serverAddress = resolveServerAddress(context);
-                } catch (IOException e) {
-                    e.printStackTrace();
-                    return StreamConfiguration.STREAM_CFG_AUTO;
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    IpPrefix nat64Prefix = linkProperties.getNat64Prefix();
-                    if (nat64Prefix != null && nat64Prefix.contains(serverAddress)) {
-                        return StreamConfiguration.STREAM_CFG_REMOTE;
-                    }
-                }
-                for (RouteInfo route : linkProperties.getRoutes()) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                            && route.getType() != RouteInfo.RTN_UNICAST) {
-                        continue;
-                    }
-                    if (route.matches(serverAddress)) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            if (!route.hasGateway()) return StreamConfiguration.STREAM_CFG_LOCAL;
-                        } else {
-                            InetAddress gw = route.getGateway();
-                            if (gw == null || gw.isAnyLocalAddress()) return StreamConfiguration.STREAM_CFG_LOCAL;
-                        }
-                    }
+            if (linkProperties != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                IpPrefix nat64Prefix = linkProperties.getNat64Prefix();
+                if (nat64Prefix != null && nat64Prefix.contains(serverAddress)) {
+                    return StreamConfiguration.STREAM_CFG_REMOTE;
                 }
             }
         }
+        // Then every network, not only the active one (as WiredLink walks
+        // them): a host on-link over a second interface — a wired dock beside
+        // Wi-Fi, a local tether — is local even when the default route (and
+        // so the checks above) went the other way. VPN/cellular networks are
+        // skipped, so a tunnel's gateway-less routes never claim local.
+        for (Network network : connMgr.getAllNetworks()) {
+            NetworkCapabilities caps = connMgr.getNetworkCapabilities(network);
+            if (caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                    || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                continue;
+            }
+            LinkProperties properties = connMgr.getLinkProperties(network);
+            if (properties != null && hasGatewaylessRoute(properties, serverAddress)) {
+                return StreamConfiguration.STREAM_CFG_LOCAL;
+            }
+        }
         return StreamConfiguration.STREAM_CFG_AUTO;
+    }
+
+    /** Whether `properties` reaches `serverAddress` with no gateway: on-link. */
+    private static boolean hasGatewaylessRoute(LinkProperties properties, InetAddress serverAddress) {
+        for (RouteInfo route : properties.getRoutes()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && route.getType() != RouteInfo.RTN_UNICAST) {
+                continue;
+            }
+            if (route.matches(serverAddress)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    if (!route.hasGateway()) return true;
+                } else {
+                    InetAddress gw = route.getGateway();
+                    if (gw == null || gw.isAnyLocalAddress()) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void applyNegotiationNotices(Context appContext, ConnectionContext context,

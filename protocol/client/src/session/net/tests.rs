@@ -24,6 +24,20 @@ fn private_ranges_match_the_c() {
     }
 }
 
+/// A global IPv6 host in the local /64 is on-link; another /64, a loopback
+/// local address and non-IPv6 remotes never are (the private-only fallback).
+#[test]
+fn on_link_is_the_shared_slash64() {
+    let local: Ipv6Addr = "2001:db8:1:2::10".parse().unwrap();
+    assert!(on_link_64(local, "2001:db8:1:2::99".parse().unwrap()));
+    assert!(!on_link_64(local, "2001:db8:1:3::99".parse().unwrap()));
+    assert!(!on_link_64("::1".parse().unwrap(), "::1".parse().unwrap()));
+    // No socket is opened for these: the family and loopback guards answer first.
+    assert!(!is_on_link("192.168.1.5".parse().unwrap()));
+    assert!(!is_on_link("::1".parse().unwrap()));
+    assert!(!is_on_link("::".parse().unwrap()));
+}
+
 #[test]
 fn nat64_prefixes_are_recognized() {
     let well_known: Ipv6Addr = "64:ff9b::c000:aa".parse().unwrap();

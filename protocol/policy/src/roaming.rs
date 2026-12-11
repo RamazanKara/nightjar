@@ -89,6 +89,19 @@ impl RoamingTracker {
         Some((change, metered))
     }
 
+    /// A hint for the network a return is being rechecked on pushes the recheck
+    /// deadline out by [`RECHECK_MS`]: the network is still settling, and its
+    /// addresses (or the route toward the host) may only become valid after the
+    /// first deadline passed.
+    fn rearm(&mut self, network: u64, now_ms: u64) {
+        if !self.stopped
+            && self.current == Some(network)
+            && self.recheck == Some(network)
+        {
+            self.recheck_until = now_ms.saturating_add(RECHECK_MS);
+        }
+    }
+
     pub fn capabilities(
         &mut self,
         network: u64,
@@ -97,7 +110,10 @@ impl RoamingTracker {
         ask_engine: impl FnOnce(bool) -> i32,
     ) -> Option<(i32, bool)> {
         match self.begin_capabilities(network, not_metered) {
-            CapabilitiesStep::Ignore => None,
+            CapabilitiesStep::Ignore => {
+                self.rearm(network, now_ms);
+                None
+            }
             CapabilitiesStep::Ask { metered, returned } => {
                 let change = ask_engine(metered);
                 self.finish_capabilities(network, metered, returned, change, now_ms)
@@ -115,10 +131,12 @@ impl RoamingTracker {
         if self.stopped || self.lost || self.recheck != Some(network) {
             return AddressesStep::Ignore;
         }
-        if now_ms > self.recheck_until {
-            self.recheck = None;
-            return AddressesStep::Ignore;
-        }
+        // Any link-properties hint for this network re-arms the recheck, even
+        // past the previous deadline: addresses arriving late (the route toward
+        // the host first becoming valid) are exactly what the recheck is for.
+        // Hints stop when the network settles, so this stays bounded by real
+        // changes, each of which asks the engine again.
+        self.recheck_until = now_ms.saturating_add(RECHECK_MS);
         // A prefix found after the addresses is news too.
         let nat64_changed = nat64 != self.recheck_nat64;
         self.recheck_nat64 = nat64;
@@ -370,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn a_return_is_asked_again_only_until_the_connections_own_timeout() {
+    fn a_return_is_reasked_when_its_addresses_arrive_past_the_first_deadline() {
         let mut events = Events::new();
         let mut now = 1000;
         let mut tracker = RoamingTracker::new(Some(WIFI));
@@ -381,10 +399,31 @@ mod tests {
         events.drive_cap(&mut tracker, OTHER_WIFI, false, now);
         events.drive_addr(&mut tracker, OTHER_WIFI, "fe80::1", false, now);
         assert_eq!(events.seen, vec!["changed metered"]);
+        // Past the first deadline, new addresses arriving are still news: the
+        // hint re-arms the recheck instead of being dropped with it.
         now += RECHECK_MS + 1;
         events.answer = NETWORK_CANNOT_CONTINUE;
         events.drive_addr(&mut tracker, OTHER_WIFI, "fe80::1 192.168.1.21", false, now);
-        assert_eq!(events.seen, vec!["changed metered"]);
+        assert_eq!(
+            events.seen,
+            vec!["changed metered", "changed metered", "returned 2 metered"]
+        );
+        // A capability hint for the rechecked network re-arms it too: after a
+        // fresh return, a hint just before the deadline keeps later addresses
+        // askable past it.
+        events.seen.clear();
+        events.answer = NETWORK_CARRIES_ON;
+        now = 1000;
+        let mut tracker = RoamingTracker::new(Some(WIFI));
+        events.drive_lost(&mut tracker, WIFI);
+        events.drive_cap(&mut tracker, OTHER_WIFI, true, now);
+        events.seen.clear();
+        now += RECHECK_MS - 1;
+        events.drive_cap(&mut tracker, OTHER_WIFI, true, now);
+        now += RECHECK_MS - 1;
+        events.answer = NETWORK_CANNOT_CONTINUE;
+        events.drive_addr(&mut tracker, OTHER_WIFI, "192.168.1.22", false, now);
+        assert_eq!(events.seen, vec!["changed", "returned 2"]);
     }
 
     #[test]

@@ -767,6 +767,7 @@
     <string name="widget_wake_sent">Wake packet sent to %1$s</string>
     <string name="widget_config_title">Configure PC widget</string>
     <string name="widget_config_empty">Pair a PC in Nightjar first before adding this widget.</string>
+    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
     <string name="widget_config_prompt">Choose a paired PC to pin on your home screen:</string>
     <string name="widget_quick_app_none">Resume running game or open library</string>
     <string name="widget_config_pick_app_title">Choose Quick Launch action</string>

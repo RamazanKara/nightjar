@@ -694,6 +694,7 @@
     <string name="widget_wake_sent">Đã gửi gói đánh thức tới %1$s</string>
     <string name="widget_config_title">Cấu hình tiện ích PC</string>
     <string name="widget_config_empty">Hãy ghép nối PC trong Nightjar trước khi thêm tiện ích này.</string>
+    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
     <string name="widget_config_prompt">Chọn PC đã ghép nối để ghim lên màn hình chính:</string>
     <string name="widget_quick_app_none">Tiếp tục trò chơi đang chạy hoặc mở thư viện</string>
     <string name="widget_config_pick_app_title">Chọn thao tác khởi chạy nhanh</string>
