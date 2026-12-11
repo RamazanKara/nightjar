@@ -41,11 +41,15 @@ const KEPT_NODES: usize = 64;
 const BOOTSTRAP_KEPT: Millis = 30 * 60_000;
 /// A resolution that found nothing (no DNS yet, or the name is gone) is tried again after this.
 const BOOTSTRAP_RETRY: Millis = 10_000;
-/// The receive buffer asked for every internet play socket: a single thread opens and forwards
-/// every channel's media, and the OS default (64 KiB on Windows) holds a few milliseconds of
-/// video. The OS may grant less; smaller sizes are tried down to [`RECEIVE_BUFFER_MIN`], as
-/// Nightjar's session sockets do.
+/// The receive buffer asked for the node's own internet play socket (STUN, DHT and the
+/// tunnel's datagrams share it). The OS may grant less; smaller sizes are tried down to
+/// [`RECEIVE_BUFFER_MIN`], as Nightjar's session sockets do.
 pub const RECEIVE_BUFFER: usize = 8 << 20;
+/// The receive buffer asked for each tunnel media end: a forwarder thread wakes on every
+/// datagram, so a bounded queue keeps tunnelled latency low where the node's 8 MiB would
+/// bank hundreds of milliseconds of 4K video. The OS may grant less, down to
+/// [`RECEIVE_BUFFER_MIN`].
+pub(crate) const MEDIA_RECEIVE_BUFFER: usize = 512 << 10;
 /// The send buffer asked for every internet play socket: prevents bursts of 4K video/FEC
 /// datagrams from overflowing the default Windows/macOS send buffer.
 pub const SEND_BUFFER: usize = 4 << 20;
@@ -133,6 +137,16 @@ fn disable_udp_connreset(socket: &socket2::Socket) {
 /// A UDP socket bound at `address`, with as much of [`RECEIVE_BUFFER`] and [`SEND_BUFFER`] as
 /// the OS grants.
 pub fn bind_udp(address: SocketAddr) -> io::Result<UdpSocket> {
+    bind_udp_sized(address, RECEIVE_BUFFER)
+}
+
+/// A UDP socket for a tunnel media end: the node's send buffer, but only
+/// [`MEDIA_RECEIVE_BUFFER`] of receive queue so a stalled forwarder cannot bank latency.
+pub(crate) fn bind_media_udp(address: SocketAddr) -> io::Result<UdpSocket> {
+    bind_udp_sized(address, MEDIA_RECEIVE_BUFFER)
+}
+
+fn bind_udp_sized(address: SocketAddr, receive_buffer: usize) -> io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(
         Domain::for_address(address),
@@ -149,7 +163,7 @@ pub fn bind_udp(address: SocketAddr) -> io::Result<UdpSocket> {
     disable_udp_connreset(&socket);
     set_buffer_stepped(
         |size| socket.set_recv_buffer_size(size),
-        RECEIVE_BUFFER,
+        receive_buffer,
         RECEIVE_BUFFER_MIN,
         RECEIVE_BUFFER_STEP,
     );
@@ -161,6 +175,26 @@ pub fn bind_udp(address: SocketAddr) -> io::Result<UdpSocket> {
     );
     socket.bind(&address.into())?;
     Ok(socket.into())
+}
+
+/// Raises the calling thread to `THREAD_PRIORITY_ABOVE_NORMAL`: the node's receive loop and
+/// each media forwarder must wake and drain their sockets ahead of ordinary client work, or
+/// a busy scheduler turns a received datagram into tunnel latency.
+#[cfg(windows)]
+pub(crate) fn raise_thread_priority() {
+    const THREAD_PRIORITY_ABOVE_NORMAL: i32 = 1;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> isize;
+        fn SetThreadPriority(thread: isize, priority: i32) -> i32;
+    }
+
+    // SAFETY: `GetCurrentThread` returns a pseudo-handle valid on the calling thread, and
+    // the priority is a Win32 thread priority value. Failure leaves the default priority.
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    }
 }
 
 #[derive(Clone)]
@@ -649,6 +683,8 @@ pub(crate) fn recv_error_backoff(
 }
 
 fn receive(shared: Arc<Shared>) {
+    #[cfg(windows)]
+    raise_thread_priority();
     let mut buffer = vec![0u8; UDP_BUFFER_SIZE];
     let mut handler: Option<Arc<Handler>> = None;
     let mut version = 0;
@@ -765,6 +801,26 @@ mod tests {
             send_size(&sized),
             send_size(&plain)
         );
+    }
+
+    #[test]
+    fn media_ends_use_a_smaller_receive_queue_than_the_node() {
+        assert_eq!(MEDIA_RECEIVE_BUFFER, 512 << 10);
+        // The node socket keeps the 8 MiB target; each media end must not, or a stalled
+        // forwarder would bank hundreds of milliseconds of video instead of dropping it.
+        #[cfg(windows)]
+        {
+            let recv_size =
+                |socket: &UdpSocket| socket2::SockRef::from(socket).recv_buffer_size().unwrap();
+            let node = bind_udp("127.0.0.1:0".parse().unwrap()).unwrap();
+            let media = bind_media_udp("127.0.0.1:0".parse().unwrap()).unwrap();
+            assert!(
+                recv_size(&media) < recv_size(&node),
+                "media SO_RCVBUF {} vs node {}",
+                recv_size(&media),
+                recv_size(&node)
+            );
+        }
     }
 
     #[test]

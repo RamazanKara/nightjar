@@ -290,7 +290,7 @@ impl Tunnel {
                 Bridge::Device { local, ports } => {
                     match media_port(ports, channel).filter(|port| *port != 0) {
                         Some(port) => Some(Arc::new(MediaEnd {
-                            socket: node::bind_udp(SocketAddr::new(*local, port))?,
+                            socket: node::bind_media_udp(SocketAddr::new(*local, port))?,
                             client: AtomicAddr::new(),
                             _mark: None,
                         })),
@@ -298,7 +298,7 @@ impl Tunnel {
                     }
                 }
                 Bridge::Host { source, device, .. } => {
-                    let socket = node::bind_udp(SocketAddr::new(*source, 0))?;
+                    let socket = node::bind_media_udp(SocketAddr::new(*source, 0))?;
                     // Registered before the first datagram reaches the host's media ports.
                     let mark = peers::register(socket.local_addr()?, device);
                     Some(Arc::new(MediaEnd {

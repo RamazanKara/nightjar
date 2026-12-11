@@ -183,6 +183,8 @@ impl Tunnel {
 
     /// Media from this side's local sockets goes out to the peer.
     pub(super) fn forward_media(&self, channel: u8, end: Arc<MediaEnd>) {
+        #[cfg(windows)]
+        node::raise_thread_priority();
         // Reserve leading header space and trailing AEAD tag space so each media datagram
         // is received, sealed, and sent directly from one buffer without an extra copy.
         let mut buffer = vec![0u8; node::UDP_BUFFER_SIZE + wire::OVERHEAD];
