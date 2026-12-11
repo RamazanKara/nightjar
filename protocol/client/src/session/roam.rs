@@ -192,12 +192,12 @@ impl State {
             self.route_pending = None;
             return false;
         }
-        if let Some(since) = self.route_pending.take() {
-            if now <= since + ROUTE_PENDING_MAX {
-                return !self.held;
-            }
-            // Expired: fall through to the armed check below.
+        if let Some(since) = self.route_pending.take()
+            && now <= since + ROUTE_PENDING_MAX
+        {
+            return !self.held;
         }
+        // An expired pending route falls through to the armed check below.
         !self.held
             && !(platform_hints && !self.armed_until.is_some_and(|until| now < until))
     }

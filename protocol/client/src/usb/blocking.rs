@@ -133,18 +133,18 @@ fn lane_of(transfer: &Transfer) -> (u8, Direction) {
 
 /// Drops `seqnum` from `running`, letting its lane go if an unlink had abandoned it.
 fn remove_running(lanes: &mut Lanes, seqnum: u32) {
-    if let Some(running) = lanes.running.remove(&seqnum) {
-        if running.abandoned {
-            let emptied = match lanes.abandoned.get_mut(&running.lane) {
-                Some(count) => {
-                    *count = count.saturating_sub(1);
-                    *count == 0
-                }
-                None => false,
-            };
-            if emptied {
-                lanes.abandoned.remove(&running.lane);
+    if let Some(running) = lanes.running.remove(&seqnum)
+        && running.abandoned
+    {
+        let emptied = match lanes.abandoned.get_mut(&running.lane) {
+            Some(count) => {
+                *count = count.saturating_sub(1);
+                *count == 0
             }
+            None => false,
+        };
+        if emptied {
+            lanes.abandoned.remove(&running.lane);
         }
     }
 }
@@ -480,11 +480,11 @@ impl<D: BlockingDevice> UsbDevice for Blocking<D> {
                     // device, so the dispatcher takes no new transfer on this endpoint until
                     // that thread actually exits and its guard clears the mark.
                     let mut newly_abandoned = None;
-                    if let Some(running) = lanes.running.get_mut(&seqnum) {
-                        if !running.abandoned {
-                            running.abandoned = true;
-                            newly_abandoned = Some(running.lane);
-                        }
+                    if let Some(running) = lanes.running.get_mut(&seqnum)
+                        && !running.abandoned
+                    {
+                        running.abandoned = true;
+                        newly_abandoned = Some(running.lane);
                     }
                     if let Some(lane) = newly_abandoned {
                         *lanes.abandoned.entry(lane).or_insert(0) += 1;
