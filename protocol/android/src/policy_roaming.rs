@@ -465,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn roaming_recheck_expires_with_negative_nanotime() {
+    fn roaming_recheck_reasks_past_deadline_with_negative_nanotime() {
         let mut entry = RoamingEntry {
             tracker: RoamingTracker::new(Some(1)),
             shift_ms: None,
@@ -491,17 +491,18 @@ mod tests {
             entry.tracker.begin_addresses(2, "192.168.1.20", false, t1),
             AddressesStep::Ask { metered: false }
         );
-        // At -30_000 (20_000 ms elapsed > RECHECK_MS), recheck must expire.
+        // At -30_000 (20_000 ms elapsed > RECHECK_MS) the hint re-arms the recheck:
+        // past-deadline addresses are still asked (policy roaming semantics).
         let t2 = shifted_u64(&mut entry.shift_ms, -30_000);
         assert!(t2 - t0 > RECHECK_MS);
         assert_eq!(
             entry.tracker.begin_addresses(2, "192.168.1.21", false, t2),
-            AddressesStep::Ignore
+            AddressesStep::Ask { metered: false }
         );
     }
 
     #[test]
-    fn roaming_recheck_expires_crossing_zero() {
+    fn roaming_recheck_reasks_past_deadline_crossing_zero() {
         let mut entry = RoamingEntry {
             tracker: RoamingTracker::new(Some(1)),
             shift_ms: None,
@@ -527,12 +528,13 @@ mod tests {
             entry.tracker.begin_addresses(2, "192.168.1.20", false, t1),
             AddressesStep::Ask { metered: false }
         );
-        // Crossing zero from -5_000 to +6_000 (11_000 ms elapsed > RECHECK_MS) must expire.
+        // Crossing zero from -5_000 to +6_000 (11_000 ms elapsed > RECHECK_MS) the hint
+        // re-arms the recheck: past-deadline addresses are still asked.
         let t2 = shifted_u64(&mut entry.shift_ms, 6_000);
         assert!(t2 - t0 > RECHECK_MS);
         assert_eq!(
             entry.tracker.begin_addresses(2, "192.168.1.21", false, t2),
-            AddressesStep::Ignore
+            AddressesStep::Ask { metered: false }
         );
     }
 
