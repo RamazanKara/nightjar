@@ -13,6 +13,9 @@ impl App {
         session: nightjar_core::session::Session,
         facts: stream::Facts,
     ) {
+        // Drop the previous stream's handle first: on macOS its observers must be gone
+        // before the new ones install, or the old tokens are overwritten and lost.
+        drop(self.session_lock.take());
         self.session_lock = Some(stream::session_lock::SessionLock::start());
         self.session_locked = false;
         self.lock_mic_was_muted = false;
@@ -503,6 +506,9 @@ impl App {
         let Some((mut streaming, _timer)) = self.streaming.take() else {
             return;
         };
+        // The lock watch belongs to the stream: stop it with the stream, so no
+        // observer or poller outlives the stream it was started for.
+        drop(self.session_lock.take());
         // Left for the controller editor: Settings opens at its section, and the game keeps running.
         let settings_after = streaming.settings_after.take();
         let install_host_update = std::mem::take(&mut self.overlay.install_host_update);

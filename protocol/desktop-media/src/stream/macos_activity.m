@@ -75,8 +75,16 @@ static nj_lock_callback nj_lock_cb;
 // The callback fires on the main queue; delivery needs the main run loop to pump, which the
 // device check must confirm (see session_lock.rs).
 void nj_macos_install_lock_observers(nj_lock_callback callback) {
-    nj_lock_cb = callback;
     NSDistributedNotificationCenter *center = [NSDistributedNotificationCenter defaultCenter];
+    // Idempotent: a reconnect that installs without the previous handle being
+    // dropped first must not leak/overwrite the prior observer tokens.
+    for (int i = 0; i < 2; i++) {
+        if (nj_lock_observers[i]) {
+            [center removeObserver:nj_lock_observers[i]];
+            nj_lock_observers[i] = nil;
+        }
+    }
+    nj_lock_cb = callback;
     nj_lock_observers[0] = [center addObserverForName:@"com.apple.screenIsLocked"
                                                object:nil
                                                 queue:[NSOperationQueue mainQueue]
