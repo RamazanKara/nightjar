@@ -343,40 +343,79 @@ impl CaptureClockTracker {
         true
     }
 
-    /// Selects the tightest conservative offset estimate at `now_us` for a frame captured at
+    /// Selects the least-noisy offset estimate at `now_us` for a frame captured at
     /// `capture_host_us` (pass `0` when querying current clock health without a specific frame).
+    ///
+    /// The sample with the shortest round trip carries the least path-asymmetry error; its
+    /// offset is carried forward by the drift measured between the older and the newer half
+    /// of the samples, as [`ClockOffset::offset_at`](crate::present_clock::ClockOffset::offset_at)
+    /// does for pacing. The bound stays conservative: that probe's half-RTT plus 500 ppm over
+    /// the distance to the frame.
     pub fn estimate(&self, now_us: u64, capture_host_us: u64) -> Option<CaptureClockEstimate> {
         if self.len == 0 || now_us == 0 {
             return None;
         }
-        let mut best: Option<(u64, ClockSample)> = None;
-        for sample in &self.samples[..self.len] {
-            // Exclude future or expired samples.
-            if now_us < sample.client_rx_us {
-                continue;
-            }
-            let age_us = now_us - sample.client_rx_us;
-            if age_us >= SAMPLE_WINDOW_US {
-                continue;
-            }
-            let distance_us = if capture_host_us > 0 {
-                capture_host_us.abs_diff(sample.host_mid_us)
-            } else {
-                now_us.saturating_sub(sample.client_mid_us)
-            };
-            if distance_us >= SAMPLE_WINDOW_US {
-                continue;
-            }
-            let drift_us = distance_us.div_ceil(MAX_DRIFT_DIVISOR);
-            let uncertainty_us = sample.half_rtt_us.saturating_add(drift_us);
-            if best.is_none_or(|(best_unc, _)| uncertainty_us < best_unc) {
-                best = Some((uncertainty_us, *sample));
+        let live = self.samples[..self.len]
+            .iter()
+            .copied()
+            .filter(|sample| {
+                // Exclude future or expired samples.
+                now_us >= sample.client_rx_us && now_us - sample.client_rx_us < SAMPLE_WINDOW_US
+            })
+            .filter(|sample| {
+                let distance_us = if capture_host_us > 0 {
+                    capture_host_us.abs_diff(sample.host_mid_us)
+                } else {
+                    now_us.saturating_sub(sample.client_mid_us)
+                };
+                distance_us < SAMPLE_WINDOW_US
+            });
+        let mut best: Option<ClockSample> = None;
+        let (mut oldest, mut newest) = (u64::MAX, 0u64);
+        for sample in live.clone() {
+            oldest = oldest.min(sample.client_mid_us);
+            newest = newest.max(sample.client_mid_us);
+            if best.is_none_or(|b| sample.half_rtt_us < b.half_rtt_us) {
+                best = Some(sample);
             }
         }
-        let (uncertainty_us, sample) = best?;
+        let best = best?;
+        let middle = oldest + (newest - oldest) / 2;
+        let older = live
+            .clone()
+            .filter(|sample| sample.client_mid_us < middle)
+            .min_by_key(|sample| sample.half_rtt_us);
+        let newer = live
+            .filter(|sample| sample.client_mid_us >= middle)
+            .min_by_key(|sample| sample.half_rtt_us);
+        // Parts per billion, at most 1000 ppm, as `ClockOffset::offset_at` measures it; a span
+        // under two seconds is too short to read drift from.
+        let drift_ppb = match (older, newer) {
+            (Some(a), Some(b)) if b.client_mid_us.saturating_sub(a.client_mid_us) >= 2_000_000 => {
+                let dt = i64::try_from(b.client_mid_us - a.client_mid_us).ok()?;
+                (b.offset_us
+                    .saturating_sub(a.offset_us)
+                    .clamp(-1_000_000, 1_000_000)
+                    * 1_000_000_000
+                    / dt)
+                    .clamp(-1_000_000, 1_000_000)
+            }
+            _ => 0,
+        };
+        // A day either way keeps the product within an i64.
+        let elapsed_us = if capture_host_us > 0 {
+            i64::try_from(capture_host_us).ok()? - i64::try_from(best.host_mid_us).ok()?
+        } else {
+            i64::try_from(now_us).ok()? - i64::try_from(best.client_mid_us).ok()?
+        }
+        .clamp(-86_400_000_000, 86_400_000_000);
         Some(CaptureClockEstimate {
-            offset_us: sample.offset_us,
-            uncertainty_us,
+            offset_us: best
+                .offset_us
+                .saturating_add(elapsed_us * drift_ppb / 1_000_000_000),
+            uncertainty_us: best
+                .half_rtt_us
+                .saturating_add(elapsed_us.unsigned_abs().div_ceil(MAX_DRIFT_DIVISOR)),
             generation: self.generation,
         })
     }
@@ -838,6 +877,37 @@ mod tests {
         let est = tracker.estimate(2_001_000, 500_500).unwrap();
         assert_eq!(est.offset_us, 1_500_000);
         assert!(est.uncertainty_us >= 400);
+    }
+
+    #[test]
+    fn estimate_extrapolates_the_least_noisy_probe_by_drift() {
+        // 100 ppm of drift: the true offset is 400 us at 14 s and 800 us at 18 s.
+        // The 14 s probe is the closest to the frame being measured, but its 4 ms round trip
+        // leaves a 400 us midpoint bias; picking it by lowest uncertainty would report 300 us.
+        // The two 0.2 ms probes bound the drift, so the 10 s one extrapolates to the truth.
+        let mut tracker = CaptureClockTracker::new();
+        let deliver = |t: &mut CaptureClockTracker, tx: u64, up_us: u64, down_us: u64, off: i64| {
+            let host_rx = (tx as i64 - off + up_us as i64) as u64;
+            let host_tx = host_rx + 100;
+            let client_rx = (host_tx as i64 + off + down_us as i64) as u64;
+            assert!(t.accept_clock_sync_reply(
+                &ClockSyncReply {
+                    sequence: 1,
+                    client_us: tx,
+                    host_receive_us: host_rx,
+                    host_send_us: host_tx,
+                },
+                client_rx
+            ));
+        };
+        deliver(&mut tracker, 10_000_000, 100, 100, 0);
+        deliver(&mut tracker, 14_000_000, 2_100, 1_900, 400);
+        deliver(&mut tracker, 18_000_000, 100, 100, 800);
+        let est = tracker.estimate(18_000_300, 14_001_750).unwrap();
+        assert_eq!(est.offset_us, 400);
+        // Half of the best probe's 200 us round trip plus drift over 4 s.
+        assert_eq!(est.uncertainty_us, 2_101);
+        assert_eq!(est.generation, tracker.generation());
     }
 
     #[test]
