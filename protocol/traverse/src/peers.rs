@@ -86,6 +86,14 @@ pub fn is_tunnelled(peer: SocketAddr) -> bool {
     tunnel_range(peer.ip()) || PEERS.lock().unwrap().contains_key(&peer)
 }
 
+/// Whether any registered peer uses `ip`, whatever its port: in bind-address
+/// (shared-address) mode the tunnel source registers the service address with
+/// an ephemeral port, so an exact `ip:port` lookup misses it.
+pub fn is_tunnelled_ip(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    tunnel_range(ip) || PEERS.lock().unwrap().keys().any(|peer| peer.ip() == ip)
+}
+
 /// The device a registered peer belongs to.
 pub fn device(peer: SocketAddr) -> Option<String> {
     PEERS
@@ -115,6 +123,18 @@ mod tests {
         assert_eq!(device(address).as_deref(), Some("tablet"));
         drop(newer);
         assert!(!is_tunnelled(address));
+    }
+
+    #[test]
+    fn a_registered_ip_is_tunnelled_whatever_its_port() {
+        let ip: IpAddr = "192.168.4.20".parse().unwrap();
+        assert!(!is_tunnelled_ip(ip));
+        let mark = register(SocketAddr::new(ip, 50011), "phone");
+        assert!(is_tunnelled_ip(ip));
+        assert!(is_tunnelled_ip("127.77.1.2".parse().unwrap()));
+        assert!(!is_tunnelled("192.168.4.20:0".parse().unwrap()));
+        drop(mark);
+        assert!(!is_tunnelled_ip(ip));
     }
 
     #[test]
