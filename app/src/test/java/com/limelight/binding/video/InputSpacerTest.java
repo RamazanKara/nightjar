@@ -4,10 +4,10 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 
-/** A frame on time waits nothing; one right behind the previous input waits up to half a frame. */
+/** A frame on time waits nothing; one right behind the previous input waits up to a quarter frame. */
 public class InputSpacerTest {
     private static final int FPS_60 = 60_000;
-    private static final long HALF_FRAME_60 = FramePacingPolicy.frameIntervalNs(FPS_60) / 2;
+    private static final long QUARTER_FRAME_60 = FramePacingPolicy.frameIntervalNs(FPS_60) / 4;
 
     @Test
     public void theFirstFrameWaitsNothing() {
@@ -22,31 +22,31 @@ public class InputSpacerTest {
     }
 
     @Test
-    public void aFrameTwoMillisecondsEarlyWaitsNothing() {
+    public void aFrameWithinAQuarterIntervalEarlyWaitsNothing() {
         InputSpacer spacer = new InputSpacer();
         spacer.onInput(0);
-        assertEquals(0, spacer.holdNs(14_000_000, FPS_60));
+        assertEquals(0, spacer.holdNs(13_000_000, FPS_60));
     }
 
     @Test
-    public void exactlyHalfAFrameBehindWaitsNothing() {
+    public void exactlyAQuarterFrameBehindWaitsNothing() {
         InputSpacer spacer = new InputSpacer();
         spacer.onInput(0);
-        assertEquals(0, spacer.holdNs(HALF_FRAME_60, FPS_60));
+        assertEquals(0, spacer.holdNs(QUARTER_FRAME_60, FPS_60));
     }
 
     @Test
-    public void backToBackWaitsHalfAFrame() {
+    public void backToBackWaitsAQuarterFrame() {
         InputSpacer spacer = new InputSpacer();
         spacer.onInput(1_000);
-        assertEquals(HALF_FRAME_60, spacer.holdNs(1_000, FPS_60));
+        assertEquals(QUARTER_FRAME_60, spacer.holdNs(1_000, FPS_60));
     }
 
     @Test
     public void partWayWaitsTheRest() {
         InputSpacer spacer = new InputSpacer();
         spacer.onInput(0);
-        assertEquals(HALF_FRAME_60 - 3_000_000, spacer.holdNs(3_000_000, FPS_60));
+        assertEquals(QUARTER_FRAME_60 - 3_000_000, spacer.holdNs(3_000_000, FPS_60));
     }
 
     @Test
@@ -67,6 +67,6 @@ public class InputSpacerTest {
     public void aHighFrameRateSpacesLess() {
         InputSpacer spacer = new InputSpacer();
         spacer.onInput(0);
-        assertEquals(FramePacingPolicy.frameIntervalNs(120_000) / 2, spacer.holdNs(0, 120_000));
+        assertEquals(FramePacingPolicy.frameIntervalNs(120_000) / 4, spacer.holdNs(0, 120_000));
     }
 }
