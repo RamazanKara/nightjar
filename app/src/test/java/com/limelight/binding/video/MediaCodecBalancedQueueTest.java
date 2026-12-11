@@ -291,14 +291,16 @@ public class MediaCodecBalancedQueueTest {
             fixture.renderer.doFrame(fixture.firstVsync + 3 * iv120);
             assertEquals(Arrays.asList(10, 11), fixture.state.rendered);
 
-            // Tick 4 (33.33 ms, 8.33 ms after tick 3): frame 12 is already queued, but must wait
-            // a full 16.67 ms stream period instead of firing 8.33 ms after tick 3 (double-judder).
+            // Tick 4 (33.33 ms, 8.33 ms after tick 3): frame 12 is already queued. The snap put
+            // its slot a full stream period after the late tick (41.67 ms) instead of 8.33 ms
+            // after tick 3 on the old grid, and the due grid looks one full refresh ahead, so
+            // it releases here, one refresh before its slot.
             fixture.seed(12);
             fixture.renderer.doFrame(fixture.firstVsync + 4 * iv120);
-            assertEquals("tick 4 must not fire 8.33 ms after late tick 3",
-                    Arrays.asList(10, 11), fixture.state.rendered);
+            assertEquals("tick 4 releases frame 12 one refresh ahead of its snapped slot",
+                    Arrays.asList(10, 11, 12), fixture.state.rendered);
 
-            // Tick 5 (41.67 ms, 16.67 ms after tick 3): frame 12 renders cleanly.
+            // Tick 5 (41.67 ms): frame 12's slot; nothing new is queued.
             fixture.renderer.doFrame(fixture.firstVsync + 5 * iv120);
             assertEquals(Arrays.asList(10, 11, 12), fixture.state.rendered);
         }

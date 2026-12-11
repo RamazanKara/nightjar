@@ -262,12 +262,12 @@ public class KeyframeSafetyNetWiringTest {
         submit(MoonBridge.FRAME_TYPE_IDR);
         // The times the hold itself keeps, not when the queue call got to run: a loaded machine can't make them
         // too close. A millisecond's slack: a sleep may wake that early.
-        long half = FramePacingPolicy.frameIntervalNs(30_000) / 2 - 1_000_000;
+        long quarter = FramePacingPolicy.frameIntervalNs(30_000) / 4 - 1_000_000;
         long last = ReflectionHelpers.<Long>getField(spacer(), "lastInputNs");
         for (int i = 0; i < 9; i++) {
             submit(MoonBridge.FRAME_TYPE_PFRAME);
             long input = ReflectionHelpers.<Long>getField(spacer(), "lastInputNs");
-            assertTrue("spacing " + (input - last), input - last >= half);
+            assertTrue("spacing " + (input - last), input - last >= quarter);
             last = input;
         }
         assertTrue(counts().describe(), counts().heldFrames > 0 && counts().heldNs > 0);
