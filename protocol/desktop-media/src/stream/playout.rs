@@ -43,9 +43,9 @@ const FADE_MS: usize = 5;
 const BURSTS_MS: usize = 5000;
 /// Clean delivery, in ms of packets, across which a burst-grown cushion target (`lead > base_lead`)
 /// is held before stepping down by one packet.
-const CUSHION_HOLD_MS: usize = 15_000;
+const CUSHION_HOLD_MS: usize = 5000;
 /// Clean delivery between subsequent one-packet step-downs of a burst-grown cushion target, in ms.
-const CUSHION_STEP_MS: usize = 5000;
+const CUSHION_STEP_MS: usize = 2000;
 
 /// What one packet did.
 #[derive(Debug, PartialEq, Eq)]
