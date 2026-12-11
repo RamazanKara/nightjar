@@ -117,10 +117,14 @@ impl WakeRelayPeer {
                 endpoints: public.clone(),
                 ports: None,
             };
-            let confirmed =
-                self.shared
-                    .node
-                    .put(&record.item(&keys, window, crate::crypto::random()));
+            let [bucketed, legacy] = record.items(&keys, window, crate::crypto::random());
+            let confirmed = self.shared.node.put(&bucketed);
+            // Dual-publish compat: a requester that has not upgraded looks up only the legacy
+            // static name, so the same record goes out under it too. Best effort: attempted
+            // whether or not the bucketed put landed, and its failure neither fails nor
+            // retries this publish, whose result the bucketed put alone decides. (This crate
+            // keeps no logger; the bucketed result is what `dht_error` reports.)
+            let _ = self.shared.node.put(&legacy);
             let now = self.shared.node.now();
             let mut devices = self.shared.devices.lock().unwrap();
             if let Some(state) = devices.iter_mut().find(|state| state.tag == tag) {

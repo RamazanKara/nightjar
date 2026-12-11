@@ -5,14 +5,22 @@
 //!
 //! - an Ed25519 key per role and hour ([`WINDOW_SECONDS`]), which signs that role's DHT item, so
 //!   only the two can write it, and a DHT node seeing a publish cannot follow the same device into
-//!   another hour: the signing key itself changes with the window, not only the name below;
+//!   another hour on that item's key: the signing key itself changes with the window, not only
+//!   the name below. Within one hour, nodes that see a publish can still link that device's
+//!   records together (and every record's sequence number shows when it was published, as BEP 44
+//!   requires); across hours they cannot link the bucketed items without the secret;
 //! - per hour a salt per role, which with the key names the item: the DHT never sees the same
-//!   name for long, nor one name for two devices. Within one hour, nodes that see a publish can
-//!   still link that device's records together (and every record's sequence number shows when it
-//!   was published, as BEP 44 requires); across hours they cannot, without the secret;
+//!   bucketed name for long, nor one name for two devices;
+//! - during the transition to those hourly keys every publish ALSO writes the same record under
+//!   the legacy static per-role key (see [`Keys::seed`]), so a peer that has not upgraded, which
+//!   looks up only that static name, still finds it. Those legacy copies remain linkable across
+//!   hours by their static public key for as long as dual-publishing lasts; only a future release
+//!   that drops the legacy copies restores cross-window unlinkability, so while both are
+//!   published no cross-window unlinkability is claimed for a device's records as a whole;
 //! - readers also accept items signed with the legacy static per-role key (before the hourly
 //!   keys), tried only after the bucketed keys miss, so pre-upgrade records stay reachable until
-//!   they age out; those old records remain linkable by their static key until then;
+//!   they age out, and dual-published ones are found by new readers even where the bucketed
+//!   copy never landed;
 //! - the key that encrypts the records, so DHT nodes see neither address nor port;
 //! - per connection, from both sides' session nonces, the punched path's tag and keys.
 //!
@@ -80,8 +88,10 @@ impl Keys {
         Self { secret }
     }
     /// The legacy static signing seed of `role`, before hourly bucket keys. Kept so readers can
-    /// still verify records a pre-upgrade peer published; nothing new is signed with it. Drop
-    /// this fallback once every supported peer publishes bucketed keys.
+    /// still verify records a pre-upgrade peer published, and so every new publish can still be
+    /// found by such a peer: while the transition lasts, publishes dual-publish under it (see
+    /// [`Record::items`]). Drop this fallback, and dual-publishing with it, once every supported
+    /// peer publishes bucketed keys and reads them first.
     pub fn seed(&self, role: Role) -> Key {
         crypto::derive_key(&self.secret, b"dht signing", &[role as u8])
     }
@@ -337,10 +347,37 @@ impl Record {
         )
     }
 
+    /// The signed DHT item for this record in `window` under the legacy static key: the same
+    /// record, sequence number and (per-window) salt as [`Record::item`], under the static
+    /// name a pre-upgrade reader looks up. Published alongside the bucketed item during the
+    /// transition (see [`Record::items`]); a DHT node can link these copies across windows by
+    /// the static key for as long as dual-publishing lasts.
+    pub fn legacy_item(&self, keys: &Keys, window: u64, nonce: [u8; 12]) -> Item {
+        Item::sign(
+            &keys.seed(self.role),
+            keys.salt(self.role, window),
+            self.time as i64,
+            self.seal(keys, nonce),
+        )
+    }
+
+    /// Both items one publish stores during the transition, bucketed first: the bucketed item
+    /// new readers look up first, then the legacy item an un-upgraded reader finds under the
+    /// static name it knows. Both carry the same sealed value and sequence number, so either
+    /// copy answers for this record; store the bucketed one as the publish's result and the
+    /// legacy one as best effort, neither put standing in the other's way.
+    pub fn items(&self, keys: &Keys, window: u64, nonce: [u8; 12]) -> [Item; 2] {
+        [
+            self.item(keys, window, nonce),
+            self.legacy_item(keys, window, nonce),
+        ]
+    }
+
     /// The record in a DHT item of `role` for `window`, when the item is this device's: signed
     /// with the window's bucketed key, or with the legacy static key a pre-upgrade peer used.
     /// Readers look the bucketed item up first and fall back to the legacy name only on a miss,
-    /// so old records stay reachable through the transition without new ones using the static key.
+    /// so old records stay reachable through the transition, and new records reach readers on
+    /// either side of it.
     pub fn from_item(keys: &Keys, role: Role, window: u64, item: &Item) -> Option<Self> {
         let bucketed = keys.bucket_public(role, window);
         if (item.key != bucketed && item.key != keys.public(role))
@@ -516,6 +553,46 @@ mod tests {
         assert_eq!(Record::from_item(&other, Role::Host, window, &legacy), None);
         assert_eq!(Record::from_item(&keys, Role::Client, window, &legacy), None);
         assert_eq!(Record::from_item(&keys, Role::Host, window + 1, &legacy), None);
+    }
+
+    #[test]
+    fn dual_publish_items_carry_the_same_record_under_both_names() {
+        let keys = Keys::new([9; 32]);
+        let other = Keys::new([10; 32]);
+        let record = host_record();
+        let window = window(record.time);
+
+        // One publish stores both items: bucketed first (the name new readers ask for), then
+        // the legacy static name a pre-upgrade reader looks up.
+        let [bucketed, legacy] = record.items(&keys, window, [4; 12]);
+        assert_eq!(bucketed.key, keys.bucket_public(Role::Host, window));
+        assert_eq!(
+            Item::target(&bucketed.key, &bucketed.salt),
+            keys.target(Role::Host, window),
+        );
+        assert_eq!(legacy.key, keys.public(Role::Host));
+        assert_eq!(
+            Item::target(&legacy.key, &legacy.salt),
+            keys.legacy_target(Role::Host, window),
+        );
+        assert_ne!(
+            Item::target(&legacy.key, &legacy.salt),
+            Item::target(&bucketed.key, &bucketed.salt),
+        );
+        // Same record, sequence number and salt in both copies, and each opens for the paired
+        // device only.
+        assert_eq!(legacy.value, bucketed.value);
+        assert_eq!(legacy.seq, bucketed.seq);
+        assert_eq!(legacy.salt, bucketed.salt);
+        assert_eq!(
+            Record::from_item(&keys, Role::Host, window, &bucketed),
+            Some(record.clone()),
+        );
+        assert_eq!(
+            Record::from_item(&keys, Role::Host, window, &legacy),
+            Some(record),
+        );
+        assert_eq!(Record::from_item(&other, Role::Host, window, &legacy), None);
     }
 
     #[test]

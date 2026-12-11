@@ -32,6 +32,12 @@ use crate::roaming::{self, LaunchSeq};
 const ROUTE_POLL: Duration = Duration::from_secs(1);
 /// With [`RoamingConfig::platform_hints`], how long after a hint the route poll may move.
 const HINT_WINDOW: Duration = Duration::from_secs(5);
+/// How long a hint that found no route yet stays pending: a route can appear a few seconds
+/// late (a slow 802.1X authentication plus DHCP), but a hint must not move the sockets
+/// arbitrarily later. This is the policy tracker's absolute re-arm cap, counted from the
+/// hint that found no route, so both sides of a return expire together.
+const ROUTE_PENDING_MAX: Duration =
+    Duration::from_millis(nightjar_policy::roaming::MAX_REARM_TOTAL_MS);
 /// Launch keys whose roaming seqs are kept; a reconnect reuses one of the newest launches.
 const LAUNCH_SEQS: usize = 4;
 
@@ -127,9 +133,10 @@ struct State {
     held: bool,
     /// With platform hints: until when the route poll may move.
     armed_until: Option<Instant>,
-    /// A hint found no route yet: the first valid route after it moves however
-    /// long later it appears, past [`HINT_WINDOW`]. Spent on that first route.
-    route_pending: bool,
+    /// A hint found no route yet, at this instant: the first valid route after it moves
+    /// past [`HINT_WINDOW`], up to [`ROUTE_PENDING_MAX`] after the hint, then the pending
+    /// hint has expired. Spent on that first route (or on expiring).
+    route_pending: Option<Instant>,
     /// A move left some sockets behind: the route poll moves them all again.
     retry: bool,
 }
@@ -141,7 +148,7 @@ impl State {
             route: local,
             held: false,
             armed_until: None,
-            route_pending: false,
+            route_pending: None,
             retry: false,
         }
     }
@@ -167,25 +174,29 @@ impl State {
 
     /// The route poll found `route`: whether the media move there. Only a route the sockets
     /// do not already leave on ([`stays_on`]) moves, never while held, and with platform
-    /// hints only while armed — or when a hint found no route yet ([`State::route_pending`]),
-    /// in which case this first valid route moves however long after the hint it appears.
-    /// After a move that left some sockets behind, any route moves.
+    /// hints only while armed — or when a hint found no route yet ([`State::route_pending`])
+    /// and its absolute cap ([`ROUTE_PENDING_MAX`] from the hint) has not passed, in which
+    /// case this first valid route moves past the hint window. Past the cap the pending
+    /// hint has expired and only an armed hint moves. After a move that left some sockets
+    /// behind, any route moves.
     fn route_moves(&mut self, route: SocketAddr, platform_hints: bool, now: Instant) -> bool {
         if self.retry {
             return true;
         }
         if same_address(route, self.route) {
-            self.route_pending = false;
+            self.route_pending = None;
             return false;
         }
         if stays_on(self.local, route) {
             self.route = route;
-            self.route_pending = false;
+            self.route_pending = None;
             return false;
         }
-        if self.route_pending {
-            self.route_pending = false;
-            return !self.held;
+        if let Some(since) = self.route_pending.take() {
+            if now <= since + ROUTE_PENDING_MAX {
+                return !self.held;
+            }
+            // Expired: fall through to the armed check below.
         }
         !self.held
             && !(platform_hints && !self.armed_until.is_some_and(|until| now < until))
@@ -323,9 +334,10 @@ impl Roamer {
                 ));
             }
             // The new network has no route yet; the route poll moves once it does,
-            // however long that takes: the hint stays pending past HINT_WINDOW.
+            // within ROUTE_PENDING_MAX of this hint: it stays pending past HINT_WINDOW,
+            // but not forever.
             Err(e) => {
-                state.route_pending = true;
+                state.route_pending = Some(Instant::now());
                 self.shared
                     .log(&format!("Roaming: no route toward the host yet: {e}"));
             }
@@ -574,15 +586,25 @@ mod tests {
         // moves past the window, and spends the pending hint.
         let mut state = State::new(at(1));
         state.arm(seconds(1));
-        state.route_pending = true;
+        state.route_pending = Some(seconds(1));
         assert!(state.route_moves(at(2), true, seconds(60)));
-        assert!(!state.route_pending);
+        assert!(state.route_pending.is_none());
         assert!(!state.route_moves(at(3), true, seconds(61)));
         // Held still wins over a pending hint.
         let mut state = State::new(at(1));
-        state.route_pending = true;
+        state.route_pending = Some(seconds(1));
         state.held = true;
         assert!(!state.route_moves(at(2), true, seconds(60)));
+        // Past the absolute cap from the hint, the pending hint has expired:
+        // an unarmed route no longer moves, and the pending hint is gone.
+        let mut state = State::new(at(1));
+        state.route_pending = Some(seconds(1));
+        assert!(!state.route_moves(
+            at(2),
+            true,
+            seconds(1) + ROUTE_PENDING_MAX + Duration::from_secs(1),
+        ));
+        assert!(state.route_pending.is_none());
     }
 
     #[test]

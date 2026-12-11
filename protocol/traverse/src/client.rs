@@ -124,7 +124,8 @@ struct Path {
 /// This device's record on its way into the DHT, and how long punching may go on.
 struct Publication {
     stored: mpsc::Receiver<usize>,
-    /// How many DHT nodes took the record, once the put returned.
+    /// How many DHT nodes took the record's copies (bucketed and legacy), once the puts
+    /// returned; zero only when neither copy was stored anywhere.
     confirmed: Option<usize>,
     /// The record's time, also its DHT sequence number.
     time: u64,
@@ -571,8 +572,14 @@ impl ClientTunnel {
         let _ = thread::Builder::new()
             .name("internet play publish".into())
             .spawn(move || {
-                let item = record.item(&keys, record::window(record.time), crate::crypto::random());
-                let _ = sender.send(node.put(&item));
+                let [bucketed, legacy] =
+                    record.items(&keys, record::window(record.time), crate::crypto::random());
+                // Dual-publish compat: a host that has not upgraded looks up only the legacy
+                // static name, so the same record goes out under it too. Neither put stands
+                // in the other's way; the count sent back totals both, so it is zero only
+                // when neither copy was stored anywhere.
+                let stored = node.put(&bucketed) + node.put(&legacy);
+                let _ = sender.send(stored);
             });
         Publication {
             stored,

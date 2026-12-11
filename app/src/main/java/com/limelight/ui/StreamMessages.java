@@ -28,10 +28,14 @@ public final class StreamMessages {
     // A different text is unaffected, and the same text may show again once the window passes.
     static final long ALERT_COOLDOWN_MS = 30_000;
 
-    // The one running stream's messages, for binding code that holds only a context (the video
-    // and input layers cannot reach Game's package-private field). Set at construction, cleared
-    // when the stream's screen goes (dropWaiting), so nothing routes into a dead stream.
-    private static volatile StreamMessages active;
+    // The running streams' messages, keyed by the context each was built with, for binding code
+    // that holds only a context (the video and input layers cannot reach Game's package-private
+    // field). Game builds its messages with its activity, so a lookup by that activity lands on
+    // that stream's screen even while a second (dual-screen) Game activity runs; keying by the
+    // application context alone would route the second screen's alerts to the first. Set at
+    // construction, cleared when the stream's screen goes (dropWaiting), so nothing routes into
+    // a dead stream. Guarded by the map itself.
+    private static final Map<Context, StreamMessages> activeByContext = new HashMap<>();
 
     private final Context context;
     private final Set<String> notes = new LinkedHashSet<>();
@@ -61,16 +65,33 @@ public final class StreamMessages {
 
     public StreamMessages(Context context) {
         this.context = context;
-        active = this;
+        synchronized (activeByContext) {
+            activeByContext.put(context, this);
+        }
     }
 
-    /** The running stream's messages for {@code context}'s app, or null when no stream is up. */
+    /**
+     * The running stream's messages for {@code context}, or null when no stream is up. The exact
+     * context wins (Game's activity, as the binding layers hold it), then the application
+     * context (a stream built with it, or a caller holding only it). A caller holding some other
+     * context of the app (UsbDriverService's service context) resolves to the sole running
+     * stream; with several streams up that lookup is ambiguous and returns null rather than
+     * landing on the wrong screen, and the caller falls back to its own toast.
+     */
     public static StreamMessages activeFor(Context context) {
-        StreamMessages messages = active;
-        if (messages == null || context == null) return messages;
-        Context mine = messages.context.getApplicationContext();
-        Context theirs = context.getApplicationContext();
-        return mine != null && mine == theirs ? messages : null;
+        synchronized (activeByContext) {
+            if (context == null) {
+                return activeByContext.size() == 1 ? activeByContext.values().iterator().next() : null;
+            }
+            StreamMessages messages = activeByContext.get(context);
+            if (messages != null) return messages;
+            Context app = context.getApplicationContext();
+            if (app != null && app != context) {
+                messages = activeByContext.get(app);
+                if (messages != null) return messages;
+            }
+            return activeByContext.size() == 1 ? activeByContext.values().iterator().next() : null;
+        }
     }
 
     /**
@@ -78,13 +99,29 @@ public final class StreamMessages {
      * or the same text was shown within the cooldown after its time ran out.
      */
     public void alert(CharSequence text, int duration) {
+        alert(text, duration, false);
+    }
+
+    /**
+     * {@link #alert(CharSequence, int)} without the cooldown: for a stream-ending or
+     * failure-dialog message, which must show even when the same text was shown moments earlier
+     * (a lost-connection retry alert, say) — that text is the stream's last word, and dropping
+     * it would leave the ending silent. Routine alerts keep the cooldown.
+     */
+    public void alertForce(CharSequence text, int duration) {
+        alert(text, duration, true);
+    }
+
+    private void alert(CharSequence text, int duration, boolean force) {
         if (text == null || text.length() == 0) return;
         if (showing() && text.toString().contentEquals(newest().text)) return;
         long now = SystemClock.uptimeMillis();
-        Long coolingUntil = alertCoolingUntil.get(text.toString());
-        if (coolingUntil != null) {
-            if (coolingUntil > now) return;
-            alertCoolingUntil.remove(text.toString());
+        if (!force) {
+            Long coolingUntil = alertCoolingUntil.get(text.toString());
+            if (coolingUntil != null) {
+                if (coolingUntil > now) return;
+                alertCoolingUntil.remove(text.toString());
+            }
         }
         show(text, duration);
         alertCoolingUntil.put(text.toString(),
@@ -93,6 +130,10 @@ public final class StreamMessages {
 
     public void alert(int text, int duration) {
         alert(context.getString(text), duration);
+    }
+
+    public void alertForce(int text, int duration) {
+        alertForce(context.getString(text), duration);
     }
 
     /**
@@ -134,7 +175,9 @@ public final class StreamMessages {
      * over the screen after it. One showing keeps its time, as a stream's last word may be in it.
      */
     public void dropWaiting() {
-        if (active == this) active = null;
+        synchronized (activeByContext) {
+            if (activeByContext.get(context) == this) activeByContext.remove(context);
+        }
         long now = SystemClock.uptimeMillis();
         for (int i = shown.size() - 1; i >= 0; i--) {
             if (shown.get(i).from > now) shown.remove(i).toast.cancel();

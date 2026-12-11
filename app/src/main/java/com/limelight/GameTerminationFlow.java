@@ -81,7 +81,9 @@ final class GameTerminationFlow {
                 game.displayedFailureDialog = true;
                 LimeLog.severe(stage + " failed: " + errorCode);
                 if (stage.contains("video") && game.videoSurface != null && game.videoSurface.isValid()) {
-                    game.messages.alert(game.getResources().getText(R.string.video_decoder_init_failed), Toast.LENGTH_LONG);
+                    // A failure-dialog path: forced past the alert cooldown, so the decoder
+                    // failure is never swallowed by the same text shown moments earlier.
+                    game.messages.alertForce(game.getResources().getText(R.string.video_decoder_init_failed), Toast.LENGTH_LONG);
                 }
                 DecoderSetupFailure decoderFailure = game.decoderRenderer == null ? null : game.decoderRenderer.getSetupFailure();
                 int failureKind = NightjarSessionJni.classifyStartupFailure(
@@ -300,8 +302,9 @@ final class GameTerminationFlow {
                 } else if (game.foreground) {
                     // A stream-ending error is the stream's last word: it goes through the stream's
                     // messages (which keep a showing message past the screen going), warnings off
-                    // or not.
-                    game.messages.alert(errorCode == MoonBridge.CLIENT_ERROR_HOST_GONE
+                    // or not, forced past the alert cooldown so the same text shown by an earlier
+                    // retry alert does not swallow it.
+                    game.messages.alertForce(errorCode == MoonBridge.CLIENT_ERROR_HOST_GONE
                                     ? game.getString(R.string.lost_connection)
                                     : game.getString(R.string.conn_terminated_title) + "\n"
                                             + game.getString(R.string.error_code_prefix) + " "

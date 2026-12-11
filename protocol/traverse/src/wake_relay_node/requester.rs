@@ -186,7 +186,7 @@ fn run(
         return Err(Failure::Cancelled);
     }
     if !public.is_empty() && !config.bootstrap.is_empty() {
-        let item = Record {
+        let record = Record {
             role: Role::WakeRequester,
             time: unix_now(),
             session,
@@ -194,12 +194,18 @@ fn run(
             nat,
             endpoints: public,
             ports: None,
-        }
-        .item(&keys, record::window(unix_now()), crate::crypto::random());
+        };
+        let [bucketed, legacy] =
+            record.items(&keys, record::window(record.time), crate::crypto::random());
         let publishing = node.clone();
+        // Dual-publish compat: a relay that has not upgraded looks up only the legacy static
+        // name, so the same record goes out under it too, whichever copy lands first.
         let _ = thread::Builder::new()
             .name("wake request publish".into())
-            .spawn(move || publishing.put(&item));
+            .spawn(move || {
+                publishing.put(&bucketed);
+                publishing.put(&legacy);
+            });
     }
     progress(Progress::Punching);
     let path = keys.path(&relay.session, &session);

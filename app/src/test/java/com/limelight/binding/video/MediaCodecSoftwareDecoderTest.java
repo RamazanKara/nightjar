@@ -112,6 +112,21 @@ public class MediaCodecSoftwareDecoderTest {
     }
 
     @Test
+    public void aBaseFormatIsOfferedEvenWhenDeclaredSizeRateExcludesTheStream() {
+        // Caps are known-unreliable: a declared size/rate exclusion must not withhold the
+        // plain 8-bit base format (it is logged once per decoder/mime instead), or a decoder
+        // that is the only one for its mime would fail the stream before it starts.
+        MediaCodecInfo hardware = decoder("c2.vendor.avc.decoder", AVC, true,
+                CodecProfileLevel.AVCProfileHigh);
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.width = 7680;
+        prefs.height = 4320;
+        prefs.fps = 60;
+        assertEquals(MoonBridge.VIDEO_FORMAT_H264,
+                DecoderSelection.decoderVideoFormats(hardware, AVC, false, false, false, prefs));
+    }
+
+    @Test
     public void aHardwareMain10DecoderStillOffersTheTenBitFormats() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             MediaCodecDecoderRenderer renderer = renderer(activity.get());

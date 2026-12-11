@@ -2,6 +2,13 @@
 //! about. Pure state machine (no I/O or clock), matching Android's `RoamingNetworkWatch`.
 
 pub const RECHECK_MS: u64 = crate::recovery::PEER_TIMEOUT_MS as u64;
+/// The most a return's recheck may be re-armed, counted absolutely from the return itself:
+/// a route toward the host can appear a few seconds late (a slow 802.1X authentication plus
+/// DHCP), so a settling network's hints push the deadline out — but hints also keep arriving
+/// all session on a busy network, and without an absolute cap every such hint would re-arm
+/// the recheck forever and it would never expire. 120 s covers a slow authentication and
+/// DHCP round-trip with margin while still letting the recheck end.
+pub const MAX_REARM_TOTAL_MS: u64 = 120_000;
 pub const NETWORK_CARRIES_ON: i32 = 0;
 pub const NETWORK_ROAMED: i32 = 1;
 pub const NETWORK_CANNOT_CONTINUE: i32 = 2;
@@ -26,6 +33,9 @@ pub struct RoamingTracker {
     recheck: Option<u64>,
     recheck_metered: bool,
     recheck_until: u64,
+    /// The absolute end of re-arming: the return the recheck belongs to, plus
+    /// [`MAX_REARM_TOTAL_MS`]. Zero when no recheck is armed.
+    recheck_cap_until: u64,
     recheck_addresses: Option<String>,
     recheck_nat64: bool,
 }
@@ -39,6 +49,7 @@ impl RoamingTracker {
             recheck: None,
             recheck_metered: false,
             recheck_until: 0,
+            recheck_cap_until: 0,
             recheck_addresses: None,
             recheck_nat64: false,
         }
@@ -63,7 +74,7 @@ impl RoamingTracker {
         let metered = !not_metered;
         self.current = Some(network);
         self.lost = false;
-        self.recheck = None;
+        self.clear_recheck();
         CapabilitiesStep::Ask { metered, returned }
     }
 
@@ -80,26 +91,57 @@ impl RoamingTracker {
         }
         if change == NETWORK_CARRIES_ON {
             // The same address back, or no route yet: ask again when its addresses change.
+            // The recheck's absolute cap is anchored at this return; later re-arms may push
+            // the deadline out only up to it (see [`Self::rearm`]).
             self.recheck = Some(network);
             self.recheck_metered = metered;
-            self.recheck_until = now_ms.saturating_add(RECHECK_MS);
+            self.recheck_cap_until = now_ms.saturating_add(MAX_REARM_TOTAL_MS);
+            self.recheck_until = now_ms
+                .saturating_add(RECHECK_MS)
+                .min(self.recheck_cap_until);
             self.recheck_addresses = None;
             self.recheck_nat64 = false;
         }
         Some((change, metered))
     }
 
-    /// A hint for the network a return is being rechecked on pushes the recheck
-    /// deadline out by [`RECHECK_MS`]: the network is still settling, and its
-    /// addresses (or the route toward the host) may only become valid after the
-    /// first deadline passed.
-    fn rearm(&mut self, network: u64, now_ms: u64) {
-        if !self.stopped
-            && self.current == Some(network)
-            && self.recheck == Some(network)
-        {
-            self.recheck_until = now_ms.saturating_add(RECHECK_MS);
+    /// Ends any armed recheck and its absolute cap.
+    fn clear_recheck(&mut self) {
+        self.recheck = None;
+        self.recheck_until = 0;
+        self.recheck_cap_until = 0;
+    }
+
+    /// Whether the recheck's absolute cap has passed at `now_ms`: re-arming ends there,
+    /// however many hints arrive.
+    fn past_cap(&self, now_ms: u64) -> bool {
+        self.recheck_cap_until != 0 && now_ms > self.recheck_cap_until
+    }
+
+    /// `now_ms` plus [`RECHECK_MS`], brought back to the absolute cap when one is set.
+    fn rearmed_until(&self, now_ms: u64) -> u64 {
+        let until = now_ms.saturating_add(RECHECK_MS);
+        if self.recheck_cap_until == 0 {
+            until
+        } else {
+            until.min(self.recheck_cap_until)
         }
+    }
+
+    /// A hint for the network a return is being rechecked on pushes the recheck
+    /// deadline out by [`RECHECK_MS`], but never past the absolute cap counted from
+    /// the return ([`MAX_REARM_TOTAL_MS`]): the network is still settling, and its
+    /// addresses (or the route toward the host) may only become valid after the
+    /// first deadline passed. Past the cap the recheck expires for good.
+    fn rearm(&mut self, network: u64, now_ms: u64) {
+        if self.stopped || self.current != Some(network) || self.recheck != Some(network) {
+            return;
+        }
+        if self.past_cap(now_ms) {
+            self.clear_recheck();
+            return;
+        }
+        self.recheck_until = self.rearmed_until(now_ms);
     }
 
     pub fn capabilities(
@@ -131,12 +173,18 @@ impl RoamingTracker {
         if self.stopped || self.lost || self.recheck != Some(network) {
             return AddressesStep::Ignore;
         }
+        // Past the absolute cap counted from the return, the recheck has expired:
+        // late addresses no longer ask, however they arrive.
+        if self.past_cap(now_ms) {
+            self.clear_recheck();
+            return AddressesStep::Ignore;
+        }
         // Any link-properties hint for this network re-arms the recheck, even
         // past the previous deadline: addresses arriving late (the route toward
-        // the host first becoming valid) are exactly what the recheck is for.
-        // Hints stop when the network settles, so this stays bounded by real
-        // changes, each of which asks the engine again.
-        self.recheck_until = now_ms.saturating_add(RECHECK_MS);
+        // the host first becoming valid) are exactly what the recheck is for. The
+        // push stays bounded by the absolute cap from the return, so a network
+        // whose hints never stop cannot keep the recheck alive forever.
+        self.recheck_until = self.rearmed_until(now_ms);
         // A prefix found after the addresses is news too.
         let nat64_changed = nat64 != self.recheck_nat64;
         self.recheck_nat64 = nat64;
@@ -153,7 +201,7 @@ impl RoamingTracker {
         if self.stopped || change == NETWORK_CARRIES_ON {
             return None;
         }
-        self.recheck = None;
+        self.clear_recheck();
         Some((change, self.recheck_metered))
     }
 
@@ -179,7 +227,7 @@ impl RoamingTracker {
             return false;
         }
         self.lost = true;
-        self.recheck = None;
+        self.clear_recheck();
         true
     }
 
@@ -424,6 +472,51 @@ mod tests {
         events.answer = NETWORK_CANNOT_CONTINUE;
         events.drive_addr(&mut tracker, OTHER_WIFI, "192.168.1.22", false, now);
         assert_eq!(events.seen, vec!["changed", "returned 2"]);
+    }
+
+    #[test]
+    fn rearming_ends_at_the_absolute_cap_from_the_return() {
+        let mut events = Events::new();
+        let returned_at = 1000;
+        let mut tracker = RoamingTracker::new(Some(WIFI));
+        events.drive_lost(&mut tracker, WIFI);
+        events.drive_cap(&mut tracker, OTHER_WIFI, true, returned_at);
+        events.seen.clear();
+        // Within the absolute cap, hints keep re-arming: addresses arriving
+        // late still ask the engine.
+        events.drive_addr(
+            &mut tracker,
+            OTHER_WIFI,
+            "fe80::1",
+            false,
+            returned_at + MAX_REARM_TOTAL_MS - 1,
+        );
+        assert_eq!(events.seen, vec!["changed"]);
+        // A capability hint just before the cap does not buy past it, and past
+        // the cap the recheck has expired: late addresses are ignored, and stay
+        // ignored however often they arrive.
+        events.drive_cap(
+            &mut tracker,
+            OTHER_WIFI,
+            true,
+            returned_at + MAX_REARM_TOTAL_MS - 1,
+        );
+        events.answer = NETWORK_CANNOT_CONTINUE;
+        events.drive_addr(
+            &mut tracker,
+            OTHER_WIFI,
+            "fe80::1 192.168.1.21",
+            false,
+            returned_at + MAX_REARM_TOTAL_MS + 1,
+        );
+        events.drive_addr(
+            &mut tracker,
+            OTHER_WIFI,
+            "fe80::1 192.168.1.22",
+            false,
+            returned_at + MAX_REARM_TOTAL_MS + 2,
+        );
+        assert_eq!(events.seen, vec!["changed"]);
     }
 
     #[test]

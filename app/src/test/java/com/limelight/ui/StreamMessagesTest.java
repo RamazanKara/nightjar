@@ -1,5 +1,6 @@
 package com.limelight.ui;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.widget.Toast;
@@ -8,6 +9,7 @@ import com.limelight.computers.HostNotices;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -185,6 +187,41 @@ public class StreamMessagesTest {
         assertTrue(messages.showing());
         messages.follow("Controllers is Off.");
         assertEquals("After dropping it, it can be handed again", 3, ShadowToast.shownToastCount());
+    }
+
+    /** A stream-ending alert forced past the cooldown shows even when the same text showed moments before. */
+    @Test
+    public void aForcedAlertShowsInsideTheCooldown() {
+        StreamMessages messages = new StreamMessages(context);
+        messages.alert("Connection lost.", Toast.LENGTH_SHORT);
+        assertEquals(1, ShadowToast.shownToastCount());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(StreamMessages.SHORT_MS + 1));
+        assertFalse(messages.showing());
+        messages.alert("Connection lost.", Toast.LENGTH_SHORT);
+        assertEquals("The routine alert stays quiet in the cooldown", 1, ShadowToast.shownToastCount());
+        messages.alertForce("Connection lost.", Toast.LENGTH_LONG);
+        assertEquals("A forced alert bypasses the cooldown", 2, ShadowToast.shownToastCount());
+        assertEquals("Connection lost.", ShadowToast.getTextOfLatestToast());
+    }
+
+    /** Two streams up at once (dual screen): each activity resolves to its own stream's messages. */
+    @Test
+    public void activeForKeysByActivityNotJustTheApp() {
+        Activity firstActivity = Robolectric.buildActivity(Activity.class).create().get();
+        Activity secondActivity = Robolectric.buildActivity(Activity.class).create().get();
+        StreamMessages first = new StreamMessages(firstActivity);
+        StreamMessages second = new StreamMessages(secondActivity);
+        try {
+            assertSame(first, StreamMessages.activeFor(firstActivity));
+            assertSame(second, StreamMessages.activeFor(secondActivity));
+            first.dropWaiting();
+            assertNotSame("A dropped stream no longer resolves by its activity",
+                    first, StreamMessages.activeFor(firstActivity));
+            assertSame(second, StreamMessages.activeFor(secondActivity));
+        } finally {
+            first.dropWaiting();
+            second.dropWaiting();
+        }
     }
 
     @Test

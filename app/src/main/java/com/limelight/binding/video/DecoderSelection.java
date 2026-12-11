@@ -9,12 +9,18 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.PreferenceConfiguration;
 
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Which MediaCodec decoder runs each codec, and which stream formats a decoder can take. Stateless:
  * MediaCodecDecoderRenderer keeps the decoders chosen here.
  */
 final class DecoderSelection {
+    // Decoders whose declared size/rate excludes the stream, logged once each (decoder + mime):
+    // the base format is offered anyway (see decoderVideoFormats), so this must not repeat.
+    private static final Set<String> baseFormatCapExclusionsLogged = ConcurrentHashMap.newKeySet();
+
     private DecoderSelection() {}
 
     static MediaCodecInfo findAvcDecoder(boolean yuv444) {
@@ -285,20 +291,23 @@ final class DecoderSelection {
             sdr10 = false;
         }
         if (!hdr && !sdr10 && !yuv444) {
-            // Base formats are gated on declared size/rate only when the decoder actually
-            // reports caps data that excludes the target. Caps are known-unreliable, so absent
-            // data (no target size in prefs yet, or a failed query) changes nothing; an explicit
-            // exclusion withholds the format and says so, instead of offering a decoder that
-            // declares it cannot run it.
+            // The base (8-bit) format is never withheld for declared size/rate: caps are
+            // known-unreliable (see decoderCanMeetPerformancePoint), and when this decoder is
+            // the only one for its mime, withholding it fails the stream outright instead of
+            // attempting a decode that would succeed. An explicit exclusion is logged once per
+            // decoder and mime, and the base format is offered anyway; the 10-bit and packed
+            // paths below keep their gates (and probes).
             if (prefs != null && prefs.width > 0 && prefs.height > 0 && prefs.fps > 0) {
                 try {
                     MediaCodecInfo.VideoCapabilities caps = decoder.getCapabilitiesForType(mime)
                             .getVideoCapabilities();
                     if (caps != null && !caps.areSizeAndRateSupported(prefs.width, prefs.height, prefs.fps)) {
-                        LimeLog.info("Not offering base format for decoder " + decoder.getName() + " (" + mime +
-                                "): declared size/rate excludes " + prefs.width + "x" + prefs.height +
-                                "@" + prefs.fps);
-                        return 0;
+                        String loggedKey = decoder.getName() + "|" + mime;
+                        if (baseFormatCapExclusionsLogged.add(loggedKey)) {
+                            LimeLog.info("Decoder " + decoder.getName() + " (" + mime +
+                                    ") declares size/rate excluding " + prefs.width + "x" + prefs.height +
+                                    "@" + prefs.fps + "; offering the base format anyway (caps are unreliable)");
+                        }
                     }
                 } catch (RuntimeException e) {
                     LimeLog.warning("Cannot query decoder caps for " + decoder.getName() + "; offering base format: " + e);
