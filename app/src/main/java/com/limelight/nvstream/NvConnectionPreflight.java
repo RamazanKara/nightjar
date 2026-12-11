@@ -525,6 +525,11 @@ final class NvConnectionPreflight {
         boolean vpnOrTunnel = rawRemote == StreamConfiguration.STREAM_CFG_AUTO
                 && (context.negotiatedRemoteStreaming == StreamConfiguration.STREAM_CFG_REMOTE
                         || activeNetworkIsVpn(appContext));
+        if (vpnOrTunnel) {
+            // AUTO over a VPN/tunnel is remote for the engine too: detection may leave it AUTO
+            // (a VPN captures the default route), but packet sizing already resolves it remote.
+            context.negotiatedRemoteStreaming = StreamConfiguration.STREAM_CFG_REMOTE;
+        }
         boolean jumboFrames = PreferenceConfiguration.jumboFrames(appContext);
         NightjarSessionJni.LinkProbe paceProbe = new NightjarSessionJni.LinkProbe() {
             @Override public String probeLinkMbps() { return "{\"error\":{\"kind\":\"cancelled\",\"message\":\"\"}}"; }
@@ -550,7 +555,9 @@ final class NvConnectionPreflight {
                 && context.packetNetwork != 0
                 && context.packetNetwork == context.streamConfig.getResumePacketNetwork();
         int[] pktRes = NightjarSessionJni.resolvePacketSizePreflight(
-                locationOrd, context.negotiatedRemoteStreaming != StreamConfiguration.STREAM_CFG_REMOTE,
+                // The real negotiated locality, not "not remote": AUTO fall-through is no private
+                // address, so jumbo probes only on a route detection actually found local/on-link.
+                locationOrd, context.negotiatedRemoteStreaming == StreamConfiguration.STREAM_CFG_LOCAL,
                 vpnOrTunnel,
                 context.hostCaps.maxVideoPacket(), details.supportsPyroWavePaceCalibration(),
                 context.streamConfig.getMaxPacketSize(), jumboFrames, keepsPacketSize,
