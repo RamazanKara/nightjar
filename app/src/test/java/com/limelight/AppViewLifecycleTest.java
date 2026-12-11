@@ -400,6 +400,11 @@ public class AppViewLifecycleTest {
 
     /** A library whose host runs Racing Game, fed through the same polling path as a real host. */
     static android.widget.GridView libraryWithRunningGame(Library screen, String hostFixture) {
+        return libraryWithRunningGame(screen, hostFixture, 2);
+    }
+
+    /** A library whose host runs the game with id {@code runningGameId} (0 for none), as above. */
+    static android.widget.GridView libraryWithRunningGame(Library screen, String hostFixture, int runningGameId) {
         ComputerDetails computer = new ComputerDetails();
         computer.uuid = "running-host";
         computer.name = "PC";
@@ -408,7 +413,7 @@ public class AppViewLifecycleTest {
         // A closed local port: artwork requests fail at once instead of reaching a network.
         computer.activeAddress = new ComputerDetails.AddressTuple("127.0.0.1", 1);
         computer.caps = com.limelight.nvstream.http.TestHosts.fixture(hostFixture);
-        computer.runningGameId = 2;
+        computer.runningGameId = runningGameId;
         computer.rawAppList = LIBRARY;
         ReflectionHelpers.setField(screen, "computer", computer);
         ReflectionHelpers.setField(screen, "appGridAdapter",

@@ -242,8 +242,12 @@ final class AppViewChrome {
             place.leftMargin = safeLeft + side;
             place.rightMargin = safeRight + side;
             place.bottomMargin = bar + gap;
-            foot = bar + capsule + (running == null ? 3 * side : 2 * side);
             View line = view.findViewById(R.id.library_focus_status);
+            // With nothing running the hint line floats over the foot on its own: the grid must
+            // keep the line's whole height free, or it sits over the last row. A running game's
+            // capsule already lifts the line, and the foot accounts for the capsule.
+            int lineH = running == null ? Math.max(line.getHeight(), line.getMinimumHeight()) : 0;
+            foot = bar + capsule + (running == null ? 3 * side + lineH : 2 * side);
             android.widget.FrameLayout.LayoutParams at = (android.widget.FrameLayout.LayoutParams) line.getLayoutParams();
             at.bottomMargin = bar + capsule + gap;
             line.setLayoutParams(at);

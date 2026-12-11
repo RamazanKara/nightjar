@@ -488,6 +488,33 @@ public class AppViewGridUiTest {
         }
     }
 
+    /** With nothing running, the phone's hint line floats alone over the foot: the grid keeps its whole height free. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    public void onAPhoneWithNothingRunningTheGridKeepsTheHintLinesHeightFree() {
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), Library.class)
+                .putExtra(AppView.NAME_EXTRA, "Tower").putExtra(AppView.UUID_EXTRA, "uuid");
+        ActivityController<Library> controller = Robolectric.buildActivity(Library.class, intent).setup().visible();
+        try {
+            Library screen = controller.get();
+            android.widget.GridView grid = libraryWithRunningGame(screen, "sunshine-serverinfo.xml", 0);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            View root = screen.getWindow().getDecorView();
+            int w = screen.getResources().getDisplayMetrics().widthPixels;
+            int h = screen.getResources().getDisplayMetrics().heightPixels;
+            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, w, h);
+            View line = screen.findViewById(R.id.library_focus_status);
+            int lineBottom = ((android.widget.FrameLayout.LayoutParams) line.getLayoutParams()).bottomMargin;
+            int lineTop = lineBottom + Math.max(line.getHeight(), line.getMinimumHeight());
+            assertTrue("the hint line's top (" + lineTop + ") sits above the grid's foot ("
+                    + grid.getPaddingBottom() + ")", grid.getPaddingBottom() >= lineTop);
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
     /** At 2.0x font scale on TV, library_focus_status expands cleanly so KeyCapSpan pill borders are never clipped. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi", fontScale = 2.0f)
