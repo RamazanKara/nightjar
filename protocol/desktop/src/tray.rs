@@ -58,7 +58,7 @@ pub fn tray_available() -> bool {
     #[cfg(target_os = "linux")]
     {
         static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        return *AVAILABLE.get_or_init(query_tray_watcher);
+        *AVAILABLE.get_or_init(query_tray_watcher)
     }
     #[cfg(not(target_os = "linux"))]
     {
