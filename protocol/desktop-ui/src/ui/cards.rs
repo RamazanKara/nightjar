@@ -326,23 +326,37 @@ fn cover_shapes_with_title(
     glass::cover_finish(out, ctx, rect, r, rim_boost);
 }
 
+/// Where a tile's disc sits in `rect`: centre and radius. The radius scales by the rect's
+/// smaller side and the centre stays far enough from the top and bottom for the whole disc to
+/// fit between them, so on a landscape thumb the motif is a deliberate circle instead of a
+/// shape flattened by the rect's edges; on a portrait tile nothing moves, and the disc is
+/// still cut off only at the sides.
+pub(super) fn tile_disc(rect: Rect, hash: u32) -> (Pos2, f32) {
+    use nightjar_policy::tile::tile_disc_center;
+    let [cx, cy] = tile_disc_center(hash);
+    let radius = rect.width().min(rect.height()) * t::TILE_DISC_SCALE / 2.0;
+    let center = pos2(
+        rect.left() + rect.width() * cx,
+        (rect.top() + rect.height() * cy).clamp(rect.top() + radius, rect.bottom() - radius),
+    );
+    (center, radius)
+}
+
 /// A game without a cover: its own gradient and disc, the same on every client; renders its title
 /// inside when `show_title` is true (uncaptioned surfaces such as hero/app grids).
 fn tile_shapes(ui: &Ui, out: &mut Vec<Shape>, rect: Rect, text_w: f32, r: f32, title: &str, show_title: bool) {
-    use nightjar_policy::tile::{tile_disc_center, tile_pair, title_hash};
+    use nightjar_policy::tile::{tile_pair, title_hash};
     let ctx = ui.ctx();
     let hash = title_hash(title);
     let (top, bottom) = tile_colors(tile_pair(hash));
     let fill = glass::gradient(rect, 165.0, &[(0.0, top), (1.0, bottom)]);
     glass::shaded(out, ctx, rect, r, &[], &fill);
     // The disc is cut off at the tile's sides, never near its round corners.
-    let [cx, cy] = tile_disc_center(hash);
-    let center = pos2(rect.left() + rect.width() * cx, rect.top() + rect.height() * cy);
-    let radius = rect.width() * t::TILE_DISC_SCALE / 2.0;
+    let (center, radius) = tile_disc(rect, hash);
     let edge: Vec<Pos2> = (0..64)
         .map(|i| {
             let a = i as f32 / 64.0 * std::f32::consts::TAU;
-            pos2((center.x + radius * a.cos()).clamp(rect.left(), rect.right()), (center.y + radius * a.sin()).clamp(rect.top(), rect.bottom()))
+            pos2((center.x + radius * a.cos()).clamp(rect.left(), rect.right()), center.y + radius * a.sin())
         })
         .collect();
     out.push(Shape::convex_polygon(edge, Color32::WHITE.gamma_multiply(t::TILE_DISC_ALPHA), Stroke::NONE));
