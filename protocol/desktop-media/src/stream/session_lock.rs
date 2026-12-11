@@ -176,7 +176,7 @@ fn join_with_timeout(
 #[cfg(target_os = "linux")]
 fn poll_logind_locked(stop: &AtomicBool) {
     use zbus::blocking::{Proxy, connection::Builder};
-    let pid = u32::try_from(std::process::id()).unwrap_or(0);
+    let pid = std::process::id();
     let mut session_path: Option<String> = None;
     let mut backoff = std::time::Duration::from_secs(1);
     'generations: while !stop.load(Ordering::Acquire) {
