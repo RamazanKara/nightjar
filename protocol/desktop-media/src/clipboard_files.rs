@@ -303,8 +303,9 @@ pub(crate) fn parse_macos_path_output(output: &str) -> Vec<PathBuf> {
     // osascript terminates its output with a newline (and the record separator join leaves
     // one trailing separator before it): strip exactly that terminator so the last path
     // keeps any trailing space/newline of its own, and an empty result parses to no paths.
+    // Only the LF goes: a trailing CR is the last path's own character (a filename may
+    // end in one), never part of the terminator.
     let output = output.strip_suffix('\n').unwrap_or(output);
-    let output = output.strip_suffix('\r').unwrap_or(output);
     output
         .split(MACOS_PATH_SEPARATOR)
         .filter(|part| !part.is_empty() && !part.contains('\0'))
@@ -1438,6 +1439,16 @@ mod tests {
         // lone newline is an empty result, not one path named "\n".
         assert_eq!(parse_macos_path_output(&format!("{joined}\n")), parse_macos_path_output(&joined));
         assert!(parse_macos_path_output("\n").is_empty());
+        // A filename whose last character is a CR keeps it: only osascript's LF
+        // terminator is stripped, so the CR is never mistaken for half of a CRLF.
+        assert_eq!(
+            parse_macos_path_output("/tmp/carriage.txt\r\n"),
+            vec![PathBuf::from("/tmp/carriage.txt\r")]
+        );
+        assert_eq!(
+            parse_macos_path_output("/tmp/carriage.txt\r"),
+            vec![PathBuf::from("/tmp/carriage.txt\r")]
+        );
 
         // `x-special/gnome-copied-files` carries a `copy`/`cut` header line before `file://` URIs.
         assert_eq!(
