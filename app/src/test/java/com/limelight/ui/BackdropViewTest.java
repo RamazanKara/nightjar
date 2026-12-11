@@ -154,6 +154,29 @@ public class BackdropViewTest {
     }
 
     @Test
+    public void aResizeDuringTheBakeRebakesTheFadeForTheNewSize() {
+        // Unattached, so no window layout pass re-sizes it back (see aSizeUnknownAtTheBake...).
+        BackdropView resized = new BackdropView(controller.get());
+        resized.setFade(0xFF000000, new float[] {0f, 1f}, new float[] {0f, 1f});
+        // Hold the bake on the worker, as a slow blur would, and resize under it.
+        java.util.List<Runnable> bakes = new java.util.ArrayList<>();
+        resized.setWorker(bakes::add);
+        resized.layout(0, 0, 1920, 1080);
+        resized.focus("a", cover(), false);
+        pass(1000);
+        assertEquals(1, bakes.size());
+        resized.layout(0, 0, 1920, 540);
+        for (Runnable bake : bakes) bake.run();
+        pass(1000);
+
+        assertFalse(resized.paintsFade());
+        Object shown = org.robolectric.util.ReflectionHelpers.getField(resized, "shown");
+        assertNotNull(shown);
+        assertEquals(1920, (int) org.robolectric.util.ReflectionHelpers.getField(shown, "forWidth"));
+        assertEquals(540, (int) org.robolectric.util.ReflectionHelpers.getField(shown, "forHeight"));
+    }
+
+    @Test
     public void theNextScreenAdoptsTheAmbientWithoutThisScreensFade() {
         layOut();
         backdrop.setFade(0xFF000000, new float[] {0f, 1f}, new float[] {0f, 1f});
