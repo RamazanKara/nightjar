@@ -352,9 +352,9 @@ impl Launcher {
                                 let symptom_w = (ui.available_width() * 0.32).max(200.0);
                                 ui.allocate_ui(vec2(symptom_w, 0.0), |ui| {
                                     ui.set_width(symptom_w);
-                                    ui.label(RichText::new(tr(symptom)).font(semibold(text::BODY)).color(ON_SURFACE));
+                                    ui.add(egui::Label::new(RichText::new(tr(symptom)).font(semibold(text::BODY)).color(ON_SURFACE)).wrap());
                                 });
-                                ui.label(RichText::new(tr(fix)).font(regular(text::LABEL)).color(ON_SURFACE_VARIANT));
+                                ui.add(egui::Label::new(RichText::new(tr(fix)).font(regular(text::LABEL)).color(ON_SURFACE_VARIANT)).wrap());
                             });
                         } else {
                             ui.label(RichText::new(tr(symptom)).font(semibold(text::BODY)).color(ON_SURFACE));
