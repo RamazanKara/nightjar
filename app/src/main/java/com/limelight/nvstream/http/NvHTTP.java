@@ -38,7 +38,6 @@ public class NvHTTP implements AutoCloseable {
     public static final String SECOND_SCREEN_PARAMETER = "rlSecondScreen";
     public static final int LINK_PROBE_BYTES = 4 * 1024 * 1024;
     public static final int LAUNCH_READ_TIMEOUT_SECONDS = 120;
-    public static final String USER_AGENT = "Nightjar/" + BuildConfig.VERSION_NAME;
     static final int MAX_XML_RESPONSE_BYTES = 256 * 1024;
     static final int MAX_APP_LIST_BYTES = 16 * 1024 * 1024;
 
