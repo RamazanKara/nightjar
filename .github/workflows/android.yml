@@ -83,6 +83,8 @@ jobs:
           sudo chown -R "$USER" ~/apt-archives
           cmake --version | head -n 1
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
+      - name: Clippy for the pinned toolchain
+        run: rustup component add clippy
       - name: Test and lint the desktop client
         run: |
           cd protocol
