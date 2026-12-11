@@ -208,7 +208,8 @@ fn run_with_timeout(
     // reader also writes into a buffer shared with the caller, so a collect that
     // times out (a grandchild still holding the pipe) returns the bytes already
     // read instead of discarding them.
-    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+    type PipeReader = (Arc<Mutex<Vec<u8>>>, std::sync::mpsc::Receiver<()>);
+    let drain = |pipe: Option<Box<dyn Read + Send>>| -> Option<PipeReader> {
         pipe.map(|mut pipe| {
             let kept = Arc::new(Mutex::new(Vec::new()));
             let thread_kept = Arc::clone(&kept);
@@ -264,7 +265,7 @@ fn run_with_timeout(
         }
     };
     let deadline = started + timeout;
-    let collect = |reader: Option<(Arc<Mutex<Vec<u8>>>, std::sync::mpsc::Receiver<()>)>| {
+    let collect = |reader: Option<PipeReader>| {
         match reader {
             Some((kept, reader)) => {
                 match reader
