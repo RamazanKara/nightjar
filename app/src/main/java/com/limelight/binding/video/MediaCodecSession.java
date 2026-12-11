@@ -752,12 +752,6 @@ final class MediaCodecSession {
         return highest;
     }
 
-    private GlesUpscaler snapshotUpscaler() {
-        synchronized (r.codecRecoveryMonitor) {
-            return r.upscaler;
-        }
-    }
-
     void prepareForStop() {
         // Let the decoding code know to ignore codec exceptions now
         r.stopping = true;
@@ -799,11 +793,11 @@ final class MediaCodecSession {
             if (diagnostics != null) r.vulkanHelper.vulkanDiagnostics = diagnostics;
             vulkan.stop();
         }
-        // Snapshot under the monitor publishUpscaler uses, so a publish racing this stop is
-        // either seen here or refused (and closed by its builder). On the main thread the
-        // volatile read stands in: waiting on a monitor a hung reset holds would freeze the UI
-        // (#69); the shutdown worker repeats this preparation off the main thread.
-        GlesUpscaler upscaler = Looper.myLooper() == Looper.getMainLooper() ? r.upscaler : snapshotUpscaler();
+        // Volatile read, never the recovery monitor: a publish racing this stop is either seen
+        // here or refused by publishUpscaler (stopping is already set above) and closed by its
+        // builder. Taking the monitor here would freeze on a hung reset (#69), on the UI thread
+        // and on the shutdown worker alike.
+        GlesUpscaler upscaler = r.upscaler;
         if (upscaler != null) {
             // Non-blocking: prevents further EGL swaps onto a dying Surface without waiting on EGL.
             upscaler.pausePresentation();

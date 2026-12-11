@@ -123,10 +123,12 @@ public class NvConnectionPacketSizeTest {
         assertEquals(StreamConfiguration.STREAM_CFG_REMOTE, NvConnectionHapticsFlagTest.CapturingBridge.streamingRemotely);
         assertEquals(1024, NvConnectionHapticsFlagTest.CapturingBridge.packetSize);
 
-        // Auto + VPN transport with default 1392 -> 1024.
+        // Auto + VPN transport: detection stays AUTO (never claims local over a VPN, and the
+        // connection settles local vs remote itself), but the packet-size preflight still
+        // treats the route as VPN/tunnel and uses 1024.
         setActiveNetwork(NetworkCapabilities.TRANSPORT_VPN, false);
         startStream("192.0.2.1", StreamConfiguration.STREAM_CFG_AUTO, 1392);
-        assertEquals(StreamConfiguration.STREAM_CFG_REMOTE, NvConnectionHapticsFlagTest.CapturingBridge.streamingRemotely);
+        assertEquals(StreamConfiguration.STREAM_CFG_AUTO, NvConnectionHapticsFlagTest.CapturingBridge.streamingRemotely);
         assertEquals(1024, NvConnectionHapticsFlagTest.CapturingBridge.packetSize);
 
         // Auto + Cellular transport with default 1392 -> 1024.

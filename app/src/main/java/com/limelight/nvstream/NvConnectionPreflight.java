@@ -100,6 +100,21 @@ final class NvConnectionPreflight {
         throw new IOException("No addresses found for " + context.serverAddress);
     }
 
+    /** Whether the active (default-route) network is a VPN, as detection sees it. */
+    private static boolean activeNetworkIsVpn(Context appContext) {
+        ConnectivityManager connMgr =
+                (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (connMgr == null) {
+            return false;
+        }
+        Network activeNetwork = connMgr.getActiveNetwork();
+        if (activeNetwork == null) {
+            return false;
+        }
+        NetworkCapabilities netCaps = connMgr.getNetworkCapabilities(activeNetwork);
+        return netCaps != null && netCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+    }
+
     private static int detectServerConnectionType(Context appContext, ConnectionContext context) {
         if (context.serverAddress != null && InternetPlay.isTunnelAddress(context.serverAddress.address)) {
             return StreamConfiguration.STREAM_CFG_REMOTE;
@@ -508,7 +523,8 @@ final class NvConnectionPreflight {
         int locationOrd = rawRemote == StreamConfiguration.STREAM_CFG_LOCAL ? 1
                 : rawRemote == StreamConfiguration.STREAM_CFG_REMOTE ? 2 : 0;
         boolean vpnOrTunnel = rawRemote == StreamConfiguration.STREAM_CFG_AUTO
-                && context.negotiatedRemoteStreaming == StreamConfiguration.STREAM_CFG_REMOTE;
+                && (context.negotiatedRemoteStreaming == StreamConfiguration.STREAM_CFG_REMOTE
+                        || activeNetworkIsVpn(appContext));
         boolean jumboFrames = PreferenceConfiguration.jumboFrames(appContext);
         NightjarSessionJni.LinkProbe paceProbe = new NightjarSessionJni.LinkProbe() {
             @Override public String probeLinkMbps() { return "{\"error\":{\"kind\":\"cancelled\",\"message\":\"\"}}"; }
