@@ -227,7 +227,7 @@ pub(crate) const MACOS_MICROPHONE_SETTINGS_URL: &str = "x-apple.systempreference
 fn macos_microphone_denied(reason: &str) -> String {
     crate::strings::trf(
         "Microphone blocked by macOS: allow Nightjar in System Settings › Privacy & Security › Microphone, then turn the microphone on again. ({reason})",
-        &[reason],
+        &[&reason],
     )
 }
 

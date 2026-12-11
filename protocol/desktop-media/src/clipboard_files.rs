@@ -196,7 +196,7 @@ fn run_with_timeout(
     mut cmd: std::process::Command,
     timeout: std::time::Duration,
 ) -> Option<std::process::Output> {
-    use std::io::Read as _;
+    use std::io::Read;
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
@@ -578,24 +578,24 @@ fn has_linux_files() -> bool {
         }
     }
     // Wayland data-control fallback when SDL lacks focus and cannot see the clipboard offer.
+    let mut list_types = std::process::Command::new("wl-paste");
+    list_types.arg("--list-types");
     if should_enable_wayland_data_control(
         std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
         std::env::var("NIGHTJAR_WAYLAND_DATA_CONTROL")
             .ok()
             .as_deref(),
-    ) && let Some(types) = run_with_timeout(
-        std::process::Command::new("wl-paste").arg("--list-types"),
-        std::time::Duration::from_secs(5),
-    ) && types.status.success()
+    ) && let Some(types) = run_with_timeout(list_types, std::time::Duration::from_secs(5))
+        && types.status.success()
     {
         let list = String::from_utf8_lossy(&types.stdout);
         match classify_wayland_mime_list(&list) {
             WaylandFileMime::GnomeCopiedFiles => return true,
             WaylandFileMime::UriList => {
-                if let Some(output) = run_with_timeout(
-                    std::process::Command::new("wl-paste").args(["--no-newline", "--type", "text/uri-list"]),
-                    std::time::Duration::from_secs(5),
-                ) && output.status.success()
+                let mut paste = std::process::Command::new("wl-paste");
+                paste.args(["--no-newline", "--type", "text/uri-list"]);
+                if let Some(output) = run_with_timeout(paste, std::time::Duration::from_secs(5))
+                    && output.status.success()
                 {
                     let text = String::from_utf8_lossy(&output.stdout);
                     return names_local_files(&text);
@@ -639,10 +639,10 @@ fn read_linux_files() -> Result<Vec<PathBuf>, String> {
             .as_deref(),
     ) {
         for mime in ["text/uri-list", "x-special/gnome-copied-files"] {
-            if let Some(output) = run_with_timeout(
-                std::process::Command::new("wl-paste").args(["--no-newline", "--type", mime]),
-                std::time::Duration::from_secs(5),
-            ) && output.status.success()
+            let mut paste = std::process::Command::new("wl-paste");
+            paste.args(["--no-newline", "--type", mime]);
+            if let Some(output) = run_with_timeout(paste, std::time::Duration::from_secs(5))
+                && output.status.success()
             {
                 let text = String::from_utf8_lossy(&output.stdout);
                 let paths = parse_file_uri_list(&text);
@@ -766,10 +766,10 @@ if (pb's canReadObjectForClasses:classes options:opts) as boolean then
     return "1"
 end if
 return "0""#;
-    if let Some(output) = run_with_timeout(
-        std::process::Command::new("osascript").args(["-e", HAS_FILES_SCRIPT]),
-        std::time::Duration::from_secs(5),
-    ) && output.status.success()
+    let mut probe = std::process::Command::new("osascript");
+    probe.args(["-e", HAS_FILES_SCRIPT]);
+    if let Some(output) = run_with_timeout(probe, std::time::Duration::from_secs(5))
+        && output.status.success()
     {
         let text = String::from_utf8_lossy(&output.stdout);
         return parse_macos_has_files_output(&text);
@@ -794,10 +794,10 @@ repeat with u in urls
 end repeat
 set AppleScript's text item delimiters to (ASCII character 30)
 return outLines as text"#;
-    if let Some(output) = run_with_timeout(
-        std::process::Command::new("osascript").args(["-e", READ_SCRIPT]),
-        std::time::Duration::from_secs(5),
-    ) && output.status.success()
+    let mut read = std::process::Command::new("osascript");
+    read.args(["-e", READ_SCRIPT]);
+    if let Some(output) = run_with_timeout(read, std::time::Duration::from_secs(5))
+        && output.status.success()
     {
         let text = String::from_utf8_lossy(&output.stdout);
         let paths = parse_macos_path_output(&text);
@@ -1432,11 +1432,10 @@ mod tests {
     #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     #[test]
     fn run_with_timeout_captures_output_and_bounds_readers_when_a_grandchild_holds_the_pipe() {
-        let echo = run_with_timeout(
-            std::process::Command::new("sh").arg("-c").arg("echo hello"),
-            std::time::Duration::from_secs(5),
-        )
-        .expect("echo helper succeeds");
+        let mut echo_cmd = std::process::Command::new("sh");
+        echo_cmd.arg("-c").arg("echo hello");
+        let echo = run_with_timeout(echo_cmd, std::time::Duration::from_secs(5))
+            .expect("echo helper succeeds");
         assert!(echo.status.success());
         assert_eq!(echo.stdout, b"hello\n");
 
@@ -1444,13 +1443,12 @@ mod tests {
         // pipe for 5 s: the old unbounded reader join hung the caller for all of it,
         // past the 500 ms timeout. The bounded collect returns at the deadline.
         let started = std::time::Instant::now();
-        let held = run_with_timeout(
-            std::process::Command::new("sh")
-                .arg("-c")
-                .arg("(sleep 5; echo late) & echo ready"),
-            std::time::Duration::from_millis(500),
-        )
-        .expect("helper exited successfully");
+        let mut held_cmd = std::process::Command::new("sh");
+        held_cmd
+            .arg("-c")
+            .arg("(sleep 5; echo late) & echo ready");
+        let held = run_with_timeout(held_cmd, std::time::Duration::from_millis(500))
+            .expect("helper exited successfully");
         assert!(held.status.success());
         assert!(
             started.elapsed() < std::time::Duration::from_secs(3),
