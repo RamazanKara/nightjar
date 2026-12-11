@@ -152,8 +152,9 @@ pub(in crate::ui) enum Source {
     /// Fallback held cover texture when a synthetic unit-test texture has no baked wash.
     #[allow(dead_code)]
     Cover(TextureId, Vec2),
-    /// A game without art: its tile's two colours, top and bottom.
-    Tile(Color32, Color32),
+    /// A game without art: its tile's two colours, top and bottom, and the title hash that
+    /// places the tile's disc, so the hero carries the same motif as the tile itself.
+    Tile(Color32, Color32, u32),
 }
 
 /// Where in the cover each point of `rect` samples: it covers the rect, centred across, and most of
@@ -196,10 +197,41 @@ pub(in crate::ui) fn shapes(place: &Place, source: &Source, look: Look, alpha: f
     let day = look == Look::Day;
     let white = TextureId::default();
     match source {
-        Source::Tile(top, bottom) => {
+        Source::Tile(top, bottom, hash) => {
             let (top, bottom) = (held(*top, day), held(*bottom, day));
             let fill = crate::ui::glass::gradient(place.rect, 165.0, &[(0.0, top), (1.0, bottom)]);
-            vec![Shape::mesh(grid(place, white, &|_| WHITE_UV, &|p, m| fill(p).gamma_multiply(m * alpha)))]
+            // The tile's disc motif under the same mask, so a game without art is a tile
+            // writ large here, not a flat slab of gradient. Drawn on a finer mesh than the
+            // gradient's, with the alpha falling off across the rim, so at hero size its
+            // edge is a soft circle rather than a staircase.
+            let (center, radius) = crate::ui::cards::tile_disc(place.rect, *hash);
+            let disc = {
+                const DISC_COLUMNS: usize = 96;
+                const DISC_ROWS: usize = 48;
+                let rect = place.rect;
+                let mut mesh = Mesh::with_texture(white);
+                for row in 0..=DISC_ROWS {
+                    for column in 0..=DISC_COLUMNS {
+                        let p = rect.min + vec2(rect.width() * column as f32 / DISC_COLUMNS as f32, rect.height() * row as f32 / DISC_ROWS as f32);
+                        let dist = ((p.x - center.x).powi(2) + (p.y - center.y).powi(2)).sqrt();
+                        let rim = ((radius - dist) / (radius * 0.08).max(1.0) + 0.5).clamp(0.0, 1.0);
+                        let tint = Color32::WHITE.gamma_multiply(t::TILE_DISC_ALPHA * rim);
+                        mesh.vertices.push(Vertex { pos: p, uv: WHITE_UV, color: tint.gamma_multiply(mask(place, p) * alpha) });
+                    }
+                }
+                let stride = (DISC_COLUMNS + 1) as u32;
+                for row in 0..DISC_ROWS as u32 {
+                    for column in 0..DISC_COLUMNS as u32 {
+                        let a = row * stride + column;
+                        mesh.indices.extend([a, a + 1, a + stride + 1, a, a + stride + 1, a + stride]);
+                    }
+                }
+                mesh
+            };
+            vec![
+                Shape::mesh(grid(place, white, &|_| WHITE_UV, &|p, m| fill(p).gamma_multiply(m * alpha))),
+                Shape::mesh(disc),
+            ]
         }
         Source::Hero(texture, size) if sharp_hero(*size) => {
             hero_banner_shapes(place.rect, *texture, *size, look, alpha, false)
@@ -453,9 +485,9 @@ mod tests {
     fn high_contrast_shows_no_art() {
         let (stage, window) = wide();
         let at = place(stage, window);
-        let tile = Source::Tile(Color32::RED, Color32::BLUE);
+        let tile = Source::Tile(Color32::RED, Color32::BLUE, nightjar_policy::tile::title_hash("Racing Game"));
         assert!(shapes(&at, &tile, Look::HighContrast, 1.0).is_empty());
-        assert_eq!(shapes(&at, &tile, Look::Night, 1.0).len(), 1);
+        assert_eq!(shapes(&at, &tile, Look::Night, 1.0).len(), 2, "the tile gradient and its disc");
         assert_eq!(shapes(&at, &Source::Cover(TextureId::Managed(7), vec2(300.0, 450.0)), Look::Day, 1.0).len(), 2);
     }
 
