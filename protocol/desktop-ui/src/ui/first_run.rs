@@ -40,6 +40,23 @@ const RISE_TUNE: spring::Tune = spring::Tune {
 const CARDS_TO_LINE: f32 = 24.0;
 const LINE_TO_ADD: f32 = 20.0;
 const STEPPED_DOWN_H: f32 = 48.0;
+/// How long a search with nothing found is given before it counts as settled: while the
+/// browse runs `discovering` stands, so elapsed time is the only settle signal there is.
+const SEARCH_SETTLED_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Whether a still-running search has settled with no results: `discovering` true, the
+/// list empty, and the search elapsed past [`SEARCH_SETTLED_AFTER`]. On macOS this is
+/// what lets the Local Network guidance show while the browse is still standing (a
+/// denied TCC grant searches forever); while the search is fresh it still only says it
+/// is searching, and once anything is found it is not settled-without-results at all.
+fn settled_without_results(
+    discovering: bool,
+    empty: bool,
+    elapsed: std::time::Duration,
+) -> bool {
+    discovering && empty && elapsed >= SEARCH_SETTLED_AFTER
+}
+
 /// How to connect under Add PC: its words, which stand in the middle of the link's own height,
 /// keep 12 points clear of Add PC's focus ring (its gap and its width, 7 points in high contrast).
 const LINK_GAP: f32 = 16.0;
@@ -135,20 +152,56 @@ impl Launcher {
         ));
     }
 
+    /// How long the current empty-list search has been running, tracked in egui temp
+    /// data from the first frame it stands empty while discovering. A found PC or a
+    /// stopped search resets it, so the settle clock always measures this search.
+    fn search_elapsed(
+        &self,
+        ctx: &egui::Context,
+        view: &View<'_>,
+    ) -> std::time::Duration {
+        let id = Id::unique("first-run-search-since");
+        if !view.hosts.discovering || !view.hosts.list.is_empty() {
+            ctx.data_mut(|d| d.remove_temp::<Option<std::time::Instant>>(id));
+            return std::time::Duration::ZERO;
+        }
+        let now = std::time::Instant::now();
+        let since = ctx
+            .data(|d| d.get_temp::<Option<std::time::Instant>>(id))
+            .flatten()
+            .unwrap_or(now);
+        ctx.data_mut(|d| d.insert_temp(id, Some(since)));
+        now.saturating_duration_since(since)
+    }
+
     /// What is happening, in as few words as say so, and whether the search runs. A search that
     /// could not start is said in the page's own ink: Add PC is the way on, and Search again the fix.
-    fn search_words(&self, view: &View<'_>) -> (&str, bool) {
+    fn search_words(
+        &self,
+        view: &View<'_>,
+        search_elapsed: std::time::Duration,
+    ) -> (&str, bool) {
         if let Some(reason) = &self.identity_error {
             // A key that cannot be read never arrives: say why instead of waiting for it.
             (reason, false)
         } else if !self.identity_ready {
             (tr("Creating this device’s pairing key…"), true)
-        } else if view.hosts.discovering {
-            (tr("Searching for PCs…"), true)
-        } else if cfg!(target_os = "macos") {
+        } else if cfg!(target_os = "macos")
+            && (!view.hosts.discovering
+                || settled_without_results(
+                    view.hosts.discovering,
+                    view.hosts.list.is_empty(),
+                    search_elapsed,
+                ))
+        {
             // macOS Local Network TCC: a denied grant searches forever without finding PCs;
             // name the pane instead of a dead end. Add PC is the way on by hand meanwhile.
+            // `discovering` stands while the browse runs, so a settled empty search
+            // (elapsed past SEARCH_SETTLED_AFTER) shows the guidance too, not only a
+            // search that never started.
             (tr("Can’t search this network for PCs. On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, then search again — or use Add PC."), false)
+        } else if view.hosts.discovering {
+            (tr("Searching for PCs…"), true)
         } else {
             (tr("Can’t search this network for PCs"), false)
         }
@@ -190,7 +243,8 @@ impl Launcher {
         let page = ui.max_rect();
         let middle = page.center().x;
         let dy = -self.page_scrolled;
-        let (words, searching) = self.search_words(view);
+        let (words, searching) =
+            self.search_words(view, self.search_elapsed(&ctx, view));
         let ink = *ON_SURFACE;
         let mut job = egui::text::LayoutJob::simple(
             words.to_owned(),
@@ -204,7 +258,8 @@ impl Launcher {
         // The empty list's guidance under the head line: a PC the network search has not shown
         // may be on another network, or reachable only by its address. The hosts model carries
         // no settle flag (`discovering` stands while the browse runs), so the empty list is
-        // where it stands; the searching copy above it is unchanged. No guidance stands while
+        // where it stands; the head line's own settle is time-based (`search_elapsed`), and
+        // only macOS's Local Network guidance uses it. No guidance stands while
         // the pairing key is being created or its error is being said instead.
         let hint = (self.identity_ready && self.identity_error.is_none()).then(|| {
             let mut job = egui::text::LayoutJob::simple(
@@ -286,7 +341,7 @@ impl Launcher {
         let card_h = card::height(card_w, action_w);
         let cards_h = list.len() as f32 * (card_h + card::GAP) - card::GAP;
         // The search goes on, under what it found.
-        let (words, _) = self.search_words(view);
+        let (words, _) = self.search_words(view, self.search_elapsed(&ctx, view));
         let ink = *ON_SURFACE_VARIANT;
         let font = regular(t::TYPE_SUB_SIZE);
         let one_line = ui.painter().layout_no_wrap(words.to_owned(), font.clone(), ink).size().y;
@@ -403,6 +458,38 @@ mod tests {
         let (_, short) = pulse_place(window(720.0, 480.0), under);
         assert_eq!(tall, PULSE_R);
         assert!(short < tall, "a short window has a smaller pulse: {short}");
+    }
+
+    #[test]
+    fn a_search_still_discovering_with_no_results_settles_into_guidance() {
+        use std::time::Duration;
+        // Discovering with nothing found settles once the search has run long
+        // enough: that is the state in which the macOS Local Network guidance
+        // must show even though `discovering` is still true.
+        assert!(settled_without_results(true, true, SEARCH_SETTLED_AFTER));
+        assert!(settled_without_results(
+            true,
+            true,
+            SEARCH_SETTLED_AFTER + Duration::from_secs(1)
+        ));
+        // A fresh search is still just searching, however empty.
+        assert!(!settled_without_results(true, true, Duration::ZERO));
+        assert!(!settled_without_results(
+            true,
+            true,
+            SEARCH_SETTLED_AFTER - Duration::from_secs(1)
+        ));
+        // Results found, or a search that has stopped, are not this state.
+        assert!(!settled_without_results(
+            true,
+            false,
+            SEARCH_SETTLED_AFTER * 2
+        ));
+        assert!(!settled_without_results(
+            false,
+            true,
+            SEARCH_SETTLED_AFTER * 2
+        ));
     }
 
     #[test]
