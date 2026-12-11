@@ -239,6 +239,7 @@ fn a_first_run_that_cannot_search_says_so() {
     f.settle();
     let words = "Can\u{2019}t search this network for PCs";
     assert!(shows(&f, words) && !shows(&f, "Searching for PCs\u{2026}"), "{:?}", f.drawn);
+    assert!(shows(&f, "Not seen on this network? Check both devices are on the same network, or add the PC by address."), "{:?}", f.drawn);
     assert!(shows(&f, "Add PC"), "{:?}", f.drawn);
     let mut inks = Vec::new();
     for clipped in &f.shapes {

@@ -62,7 +62,10 @@ final class PcViewChrome {
         stillLooking = () -> {
             if (discovering && discoveryMessage != null
                     && (view.pcGridAdapter == null || view.pcGridAdapter.getCount() == 0)) {
-                discoveryMessage.setText(R.string.discovery_still_looking);
+                // Settled-empty (the mDNS empty window has passed and the list is still empty):
+                // keep the still-looking guidance and add the not-seen hint.
+                discoveryMessage.setText(view.getString(R.string.discovery_still_looking)
+                        + "\n\n" + view.getString(R.string.pc_list_not_seen_hint));
             }
         };
     }

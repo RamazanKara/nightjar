@@ -694,7 +694,7 @@
     <string name="widget_wake_sent">Pacchetto Wake inviato a %1$s</string>
     <string name="widget_config_title">Configura widget PC</string>
     <string name="widget_config_empty">Abbina prima un PC in Nightjar prima di aggiungere questo widget.</string>
-    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
+    <string name="pc_list_not_seen_hint">Non visibile su questa rete? Controlla che entrambi i dispositivi siano sulla stessa rete o aggiungi il PC tramite indirizzo.</string>
     <string name="widget_config_prompt">Scegli un PC abbinato da aggiungere alla schermata Home:</string>
     <string name="widget_quick_app_none">Riprendi il gioco in corso o apri la libreria</string>
     <string name="widget_config_pick_app_title">Scegli azione di avvio rapido</string>

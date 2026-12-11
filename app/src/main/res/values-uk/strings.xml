@@ -694,7 +694,7 @@
     <string name="widget_wake_sent">Пакет пробудження надіслано на %1$s</string>
     <string name="widget_config_title">Налаштування віджета ПК</string>
     <string name="widget_config_empty">Спочатку спаруйте ПК у Nightjar, перш ніж додавати цей віджет.</string>
-    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
+    <string name="pc_list_not_seen_hint">Не видно в цій мережі? Перевірте, що обидва пристрої перебувають в одній мережі, або додайте ПК за адресою.</string>
     <string name="widget_config_prompt">Виберіть спарований ПК для закріплення на головному екрані:</string>
     <string name="widget_quick_app_none">Продовжити запущену гру або відкрити бібліотеку</string>
     <string name="widget_config_pick_app_title">Виберіть дію швидкого запуску</string>

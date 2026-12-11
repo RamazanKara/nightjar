@@ -694,7 +694,7 @@
     <string name="widget_wake_sent">Paquet de réveil envoyé à %1$s</string>
     <string name="widget_config_title">Configurer le widget PC</string>
     <string name="widget_config_empty">Appairez d\'abord un PC dans Nightjar avant d\'ajouter ce widget.</string>
-    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
+    <string name="pc_list_not_seen_hint">Pas visible sur ce réseau ? Vérifiez que les deux appareils sont sur le même réseau, ou ajoutez le PC par son adresse.</string>
     <string name="widget_config_prompt">Choisissez un PC appairé à épingler sur votre écran d\'accueil :</string>
     <string name="widget_quick_app_none">Reprendre le jeu en cours ou ouvrir la bibliothèque</string>
     <string name="widget_config_pick_app_title">Choisir l\'action de lancement rapide</string>

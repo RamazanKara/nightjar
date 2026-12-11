@@ -26,6 +26,8 @@ const PULSE_TO_WORDS: f32 = 32.0;
 /// the eye rests.
 const ABOVE: f32 = 0.4;
 const WORDS_TO_ADD: f32 = 24.0;
+/// Between the head line and the not-seen guidance under it, on the empty list.
+const HEAD_TO_HINT: f32 = 12.0;
 const ADD_H: f32 = 52.0;
 /// Between Add PC and Search again: room for the focus ring of the one beside the other.
 const ACTIONS_GAP: f32 = 16.0;
@@ -199,13 +201,29 @@ impl Launcher {
         job.halign = Align::Center;
         let head = ui.painter().layout_job(job);
         let head_h = head.size().y;
+        // The empty list's guidance under the head line: a PC the network search has not shown
+        // may be on another network, or reachable only by its address. The hosts model carries
+        // no settle flag (`discovering` stands while the browse runs), so the empty list is
+        // where it stands; the searching copy above it is unchanged. No guidance stands while
+        // the pairing key is being created or its error is being said instead.
+        let hint = (self.identity_ready && self.identity_error.is_none()).then(|| {
+            let mut job = egui::text::LayoutJob::simple(
+                tr("Not seen on this network? Check both devices are on the same network, or add the PC by address."),
+                regular(t::TYPE_SUB_SIZE),
+                *ON_SURFACE_VARIANT,
+                page.width().min(TEXT_MEASURE),
+            );
+            job.halign = Align::Center;
+            ui.painter().layout_job(job)
+        });
+        let hint_h = hint.as_ref().map_or(0.0, |galley| HEAD_TO_HINT + galley.size().y);
         // The search could not start (no network yet, or its port held): it can be tried again.
         let again = !searching && self.identity_ready;
         let add_w = capsule_width(ui, tr("Add PC"));
         let again_w = capsule_width(ui, tr("Search again"));
         let beside = add_w + ACTIONS_GAP + again_w <= page.width();
         let actions_h = if again && !beside { 2.0 * ADD_H + ACTIONS_GAP } else { ADD_H };
-        let under = head_h + WORDS_TO_ADD + actions_h + LINK_GAP + LINK_H;
+        let under = head_h + hint_h + WORDS_TO_ADD + actions_h + LINK_GAP + LINK_H;
         let (center, radius) = pulse_place(ctx.content_rect(), under);
         ctx.data_mut(|d| d.insert_temp(pulse_stood(), (center, radius)));
         let mut rings = Vec::new();
@@ -215,7 +233,14 @@ impl Launcher {
         let mut y = center.y + radius + PULSE_TO_WORDS + dy;
         // A centred galley is placed by its middle line.
         ui.painter().galley(pos2(middle, y), head, ink);
-        y += head_h + WORDS_TO_ADD;
+        y += head_h;
+        if let Some(hint) = hint {
+            let h = hint.size().y;
+            y += HEAD_TO_HINT;
+            ui.painter().galley(pos2(middle, y), hint, *ON_SURFACE_VARIANT);
+            y += h;
+        }
+        y += WORDS_TO_ADD;
         let row_w = if again && beside { add_w + ACTIONS_GAP + again_w } else { add_w };
         let add = Rect::from_min_size(pos2(middle - row_w / 2.0, y), vec2(add_w, ADD_H));
         self.first_run_add(ui, add, "first-run-add", true);

@@ -694,7 +694,7 @@
     <string name="widget_wake_sent">%1$s için uyandırma paketi gönderildi</string>
     <string name="widget_config_title">PC widget\'ını yapılandır</string>
     <string name="widget_config_empty">Bu widget\'ı eklemeden önce Nightjar\'da bir PC eşleştirin.</string>
-    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
+    <string name="pc_list_not_seen_hint">Bu ağda görünmüyor mu? İki cihazın da aynı ağda olduğunu kontrol edin veya bilgisayarı adresiyle ekleyin.</string>
     <string name="widget_config_prompt">Ana ekrana sabitlemek için eşleştirilmiş bir PC seçin:</string>
     <string name="widget_quick_app_none">Çalışan oyunu sürdür veya kütüphaneyi aç</string>
     <string name="widget_config_pick_app_title">Hızlı Başlat eylemini seçin</string>

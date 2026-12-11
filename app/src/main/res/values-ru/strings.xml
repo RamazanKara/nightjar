@@ -694,7 +694,7 @@
     <string name="widget_wake_sent">Пакет пробуждения отправлен на %1$s</string>
     <string name="widget_config_title">Настройка виджета ПК</string>
     <string name="widget_config_empty">Сначала выполните сопряжение с ПК в Nightjar, прежде чем добавлять виджет.</string>
-    <string name="pc_list_not_seen_hint">Not seen on this network? Check both devices are on the same network, or add the PC by address.</string>
+    <string name="pc_list_not_seen_hint">Не видно в этой сети? Проверьте, что оба устройства находятся в одной сети, или добавьте ПК по адресу.</string>
     <string name="widget_config_prompt">Выберите сопряжённый ПК для закрепления на главном экране:</string>
     <string name="widget_quick_app_none">Продолжить запущенную игру или открыть библиотеку</string>
     <string name="widget_config_pick_app_title">Выберите действие быстрого запуска</string>
