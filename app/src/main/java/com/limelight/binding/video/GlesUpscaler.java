@@ -728,7 +728,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
     /** How long to leave a draw's fence alone after a wait of {@code waitedNs} ended without it: none after a full wait. */
     static long repostDelayMs(long waitedNs) {
         // A driver that returns early from the wait would otherwise spin this thread.
-        return waitedNs >= FENCE_WAIT_NS / 2 ? 0 : 4;
+        return waitedNs >= FENCE_WAIT_NS / 2 ? 0 : 1;
     }
 
     private void checkFence(int status, long waitedNs) {
