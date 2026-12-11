@@ -395,9 +395,7 @@ impl Microphone {
         // reopening through here) asks AVFoundation first, so a denial says where to allow
         // Nightjar instead of SDL's bare "could not open".
         #[cfg(target_os = "macos")]
-        if let Err(error) = macos_microphone_gate() {
-            return Err(error);
-        }
+        macos_microphone_gate()?;
         let chosen = input_device.trim();
         if !chosen.is_empty() {
             let devices = recording_devices();
