@@ -37,7 +37,7 @@ public class MediaCodecDebtReleaseTest {
     private static final long MS = 1_000_000L;
     private static final long FRAME_NS = 1_000_000_000L / 60;
 
-    @Test public void smoothModesDropTheHeldOutputForANewerOneThatCameOutWithinTheWait() {
+    @Test public void smoothModesDropTheHeldOutputForANewerOneCoalescedInTheSamePoll() {
         for (int mode : new int[] {FRAME_PACING_MAX_SMOOTHNESS, FRAME_PACING_CAP_FPS}) {
             Fixture fixture = new Fixture(mode, NEWER);
             try {

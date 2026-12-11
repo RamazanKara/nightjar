@@ -162,7 +162,7 @@ final class DecoderQueuePolicy {
         static final int MIN_OUTPUTS = 20;
         static final int SETTLE = 3;
         static final int MAX_DROPS = 8;
-        static final long WAIT_US = 2_000;
+        static final long WAIT_US = 0;
         static final int MAX_WAITS = 60;
         static final int MAX_LEARNED_FRAMES = 3;
         static final long GATE_EXCESS_NS = 1_000_000;
