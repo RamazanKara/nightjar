@@ -36,9 +36,10 @@
 //! frame, `|` separated, a raced frame has several), `mid_row_age_ns` (when the beam reaches the
 //! middle row minus when the slice that holds it was ready, for raced frames and for frames shown
 //! whole alike) and `late_slices` (slices the beam had already passed when they were ready).
-//! The seven present-scheduler columns Android appends to the host's (`sched_vsync_ns` to
-//! `drop_reason`) are empty here, so a reader that goes by name sees the same header, but for
-//! `sched_hold_ms`: how long fractional V-Sync held the picture for its turn. A frame the beam race
+//! The present-scheduler columns Android appends to the host's (`sched_vsync_ns` to
+//! `our_stack_ms`) are empty here, so a reader that goes by name sees the same header, but for
+//! `sched_hold_ms` (how long fractional V-Sync held the picture for its turn) and `our_stack_ms`
+//! (enqueue-to-input plus output-to-render). A frame the beam race
 //! did not present has its one present's issue time in `present_ns`.
 //!
 //! Seven more desktop columns break the wait between decoding and showing a picture down
@@ -80,9 +81,9 @@ pub const OWN_COLUMNS: [&str; 32] = [
 
 /// The Android present scheduler's columns after the host's, in `FrameLatencyStats.CSV_HEADER`
 /// order: the desktop has no such scheduler, so they are always empty.
-pub const SCHEDULER_COLUMNS: [&str; 9] = [
+pub const SCHEDULER_COLUMNS: [&str; 10] = [
     "sched_vsync_ns", "sched_hold_ms", "sched_late", "queue_depth", "residency_excess_ms", "in_flight", "drop_reason",
-    "release_timestamp_ns", "handoff_ns",
+    "release_timestamp_ns", "handoff_ns", "our_stack_ms",
 ];
 
 /// The desktop's own columns after those.
@@ -375,10 +376,15 @@ pub fn own_fields(row: &Row, lost: u64, previous_output_us: u64, shown_fps: Opti
 }
 
 /// The scheduler columns of one row: all empty but `sched_hold_ms`, how long fractional V-Sync held
-/// the picture for its turn.
+/// the picture for its turn, and `our_stack_ms`, enqueue-to-input plus output-to-render (Android's
+/// stage-0 plus stage-2, whose handoff is the desktop's render), empty when either span is unmeasured.
 pub fn scheduler_fields(row: &Row) -> String {
     let mut fields = vec![String::new(); SCHEDULER_COLUMNS.len()];
     fields[1] = row.flip.held_wait_us.map_or_else(String::new, |us| milliseconds(us * 1000));
+    if row.enqueue_us > 0 && row.input_us >= row.enqueue_us && row.output_us > 0 && row.render_us >= row.output_us {
+        let at = SCHEDULER_COLUMNS.iter().position(|c| *c == "our_stack_ms").expect("a known column");
+        fields[at] = milliseconds(((row.input_us - row.enqueue_us) + (row.render_us - row.output_us)) * 1000);
+    }
     fields.join(",")
 }
 

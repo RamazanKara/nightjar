@@ -110,8 +110,8 @@ fn the_file_has_the_host_columns_from_the_report_and_the_offset() {
     assert_eq!(lines.len(), 3, "{text}");
     assert_eq!(format!("{}\n", lines[0]), header());
     let tail = |line: &str| line.split(',').skip(OWN_COLUMNS.len()).collect::<Vec<_>>().join(",");
-    assert_eq!(tail(lines[1]), "1000000,2000000,2000100,2000300,2000500,2000800,2000900,-5000,800,,,,,,,,,,1,1000900000,,,,,,,,,,,,,,");
-    assert_eq!(tail(lines[2]), "1000000,,,,,,,-5000,800,,,,,,,,,,1,1000900000,,,,,,,,,,,,,,");
+    assert_eq!(tail(lines[1]), "1000000,2000000,2000100,2000300,2000500,2000800,2000900,-5000,800,,,,,,,,,,6.000000,1,1000900000,,,,,,,,,,,,,,");
+    assert_eq!(tail(lines[2]), "1000000,,,,,,,-5000,800,,,,,,,,,,6.000000,1,1000900000,,,,,,,,,,,,,,");
     for line in &lines {
         assert_eq!(line.split(',').count(), header().trim_end().split(',').count());
     }
