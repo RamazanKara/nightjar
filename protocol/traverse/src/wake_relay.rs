@@ -17,7 +17,10 @@
 //!   device, the PC and the epoch the request names, the clock (within two minutes), the nonce
 //!   (never seen in that time), and the rate (one burst per ten seconds). Then exactly one
 //!   bounded burst of magic packets, only to the MACs the PC registered, and only to broadcast
-//!   addresses of private subnets this relay is on itself ([`lan_destinations`]).
+//!   addresses of private subnets this relay is on itself ([`lan_destinations`]), to the PC's
+//!   own registered LAN address (`Enrollment::address`, unicast, either family) when the
+//!   relay shares that subnet, and over IPv6 to that address and to the scoped `ff02::1`
+//!   where the relay's IPv6 interfaces are known ([`lan_destinations_v6`]).
 //!
 //! A datagram that fails the path's authentication never gets here: the path drops it without
 //! a byte in answer ([`crate::wire::Opener`], [`crate::wake_relay_node`]).
@@ -26,7 +29,7 @@ use crate::crypto::{self, Key};
 use std::{
     collections::{HashMap, VecDeque},
     fmt,
-    net::{Ipv4Addr, SocketAddr, SocketAddrV4},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
 };
 
 pub const VERSION: u8 = 1;
@@ -59,8 +62,11 @@ pub const MAX_DEVICES: usize = 64;
 pub const BURST_REPEATS: usize = 3;
 pub const WOL_PORT: u16 = 9;
 pub const MAGIC_BYTES: usize = 102;
-/// The most datagrams one burst sends: per MAC, the registered broadcasts and the limited one.
-pub const MAX_BURST_PACKETS: usize = MAX_MACS * (MAX_BROADCASTS + 1) * BURST_REPEATS;
+/// The most destinations of one family one burst sends per MAC: the registered directed
+/// broadcasts, the limited broadcast, and the PC's own address as a unicast.
+pub const MAX_BURST_DESTINATIONS: usize = MAX_BROADCASTS + 2;
+/// The most datagrams one burst sends in all (both families together).
+pub const MAX_BURST_PACKETS: usize = MAX_MACS * MAX_BURST_DESTINATIONS * BURST_REPEATS;
 /// How long a relay watches for the PC to come up after a burst.
 pub const BOOT_WAIT_SECONDS: u64 = 45;
 /// How often one request's status is sent again when the device repeats it (a lost answer).
@@ -304,6 +310,32 @@ pub fn is_lan(ip: Ipv4Addr) -> bool {
     ip.is_private() || ip.is_link_local()
 }
 
+/// A unique-local (`fc00::/7`) or link-local (`fe80::/10`) IPv6 address: one a home
+/// network uses, never one on the internet.
+pub fn is_lan_v6(ip: Ipv6Addr) -> bool {
+    ip.is_unique_local() || ip.is_unicast_link_local()
+}
+
+/// One of the relay's own IPv6 interfaces, with the scope id scoped sends leave by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ipv6Interface {
+    pub ip: Ipv6Addr,
+    pub prefix: u8,
+    pub scope_id: u32,
+}
+
+impl Ipv6Interface {
+    pub fn contains(&self, other: Ipv6Addr) -> bool {
+        if self.prefix > 128 {
+            return false;
+        }
+        let mask = u128::MAX
+            .checked_shl(128 - u32::from(self.prefix))
+            .unwrap_or(0);
+        u128::from(self.ip) & mask == u128::from(other) & mask
+    }
+}
+
 impl Interface {
     /// The subnet's directed broadcast, for a private subnet of a home network's size.
     pub fn broadcast(&self) -> Option<Ipv4Addr> {
@@ -322,10 +354,11 @@ impl Interface {
     }
 }
 
-/// Where a burst may go: each broadcast address the PC registered that is the broadcast of a
+/// Where an IPv4 burst may go: each broadcast address the PC registered that is the broadcast of a
 /// private subnet this relay is on itself, and then the limited broadcast, which never leaves
-/// the link. Nothing when the relay shares no such subnet with the PC: never a unicast, never a
-/// public address, and never an address the request named.
+/// the link. Nothing when the relay shares no such subnet with the PC: never a public address,
+/// and never an address the request named. (The unicast to the PC's own registered address is
+/// added by the relay itself, only on a subnet it shares; see [`Relay::handle_at_with_v6`].)
 pub fn lan_destinations(registered: &[Ipv4Addr], interfaces: &[Interface]) -> Vec<SocketAddrV4> {
     let mut out: Vec<SocketAddrV4> = Vec::new();
     for broadcast in interfaces.iter().filter_map(Interface::broadcast) {
@@ -339,6 +372,47 @@ pub fn lan_destinations(registered: &[Ipv4Addr], interfaces: &[Interface]) -> Ve
     }
     if !out.is_empty() {
         out.push(SocketAddrV4::new(Ipv4Addr::BROADCAST, WOL_PORT));
+    }
+    out
+}
+
+/// Where an IPv6 burst may go, for a relay that knows its IPv6 interfaces ([`Ipv6Interface`]):
+/// the PC's registered unique-local address as a unicast when the relay is on that site (or
+/// lists no IPv6 interfaces, leaving the route to the OS), its link-local address as a unicast
+/// scoped by the relay interface that contains it, and `ff02::1` scoped by every LAN IPv6
+/// interface the relay has. Nothing public, and never an address the request named.
+pub fn lan_destinations_v6(
+    unicast: Option<Ipv6Addr>,
+    interfaces: &[Ipv6Interface],
+) -> Vec<SocketAddrV6> {
+    let mut out: Vec<SocketAddrV6> = Vec::new();
+    if let Some(ip) = unicast.filter(|ip| is_lan_v6(*ip)) {
+        let scoped = interfaces
+            .iter()
+            .find(|interface| interface.contains(ip))
+            .map(|interface| interface.scope_id);
+        let destination = match (ip.is_unique_local(), scoped) {
+            (true, scope) => Some(SocketAddrV6::new(ip, WOL_PORT, 0, scope.unwrap_or(0))),
+            (false, Some(scope)) => Some(SocketAddrV6::new(ip, WOL_PORT, 0, scope)),
+            (false, None) => None,
+        };
+        if let Some(destination) = destination {
+            out.push(destination);
+        }
+    }
+    for interface in interfaces {
+        if !is_lan_v6(interface.ip) || out.len() >= MAX_BURST_DESTINATIONS {
+            continue;
+        }
+        let destination = SocketAddrV6::new(
+            Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1),
+            WOL_PORT,
+            0,
+            interface.scope_id,
+        );
+        if !out.contains(&destination) {
+            out.push(destination);
+        }
     }
     out
 }
@@ -366,28 +440,67 @@ pub fn magic_packet(mac: &[u8; 6]) -> [u8; MAGIC_BYTES] {
     packet
 }
 
-/// The datagrams of one wake, at most [`MAX_BURST_PACKETS`].
+/// The datagrams of one wake, at most [`MAX_BURST_PACKETS`] in both families together:
+/// `packets` over IPv4, `packets_v6` over IPv6.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Burst {
     pub packets: Vec<(SocketAddrV4, [u8; MAGIC_BYTES])>,
+    pub packets_v6: Vec<(SocketAddrV6, [u8; MAGIC_BYTES])>,
+}
+
+impl Burst {
+    pub fn is_empty(&self) -> bool {
+        self.packets.is_empty() && self.packets_v6.is_empty()
+    }
+}
+
+fn burst_for<Destination: Copy>(
+    macs: &[&[u8; 6]],
+    destinations: &[Destination],
+) -> Vec<(Destination, [u8; MAGIC_BYTES])> {
+    let mut packets = Vec::new();
+    for _ in 0..BURST_REPEATS {
+        for mac in macs {
+            for destination in destinations.iter().take(MAX_BURST_DESTINATIONS) {
+                packets.push((*destination, magic_packet(mac)));
+            }
+        }
+    }
+    packets
 }
 
 pub fn burst(macs: &[[u8; 6]], destinations: &[SocketAddrV4]) -> Burst {
+    burst_with_v6(macs, destinations, &[])
+}
+
+/// A burst over both families, bounded to [`MAX_BURST_PACKETS`] datagrams in all: the IPv6
+/// packets give way first, so an IPv4-only burst is exactly what [`burst`] built before.
+pub fn burst_with_v6(
+    macs: &[[u8; 6]],
+    destinations: &[SocketAddrV4],
+    destinations_v6: &[SocketAddrV6],
+) -> Burst {
     let macs: Vec<&[u8; 6]> = macs
         .iter()
         .filter(|mac| is_unicast_mac(mac))
         .take(MAX_MACS)
         .collect();
-    let mut packets = Vec::new();
-    for _ in 0..BURST_REPEATS {
-        for mac in &macs {
-            for destination in destinations.iter().take(MAX_BROADCASTS + 1) {
-                packets.push((*destination, magic_packet(mac)));
-            }
+    let mut packets = burst_for(&macs, destinations);
+    let mut packets_v6 = burst_for(&macs, destinations_v6);
+    let total = packets.len() + packets_v6.len();
+    if total > MAX_BURST_PACKETS {
+        let excess = total - MAX_BURST_PACKETS;
+        let trim_v6 = excess.min(packets_v6.len());
+        packets_v6.truncate(packets_v6.len() - trim_v6);
+        let trim_v4 = excess - trim_v6;
+        if trim_v4 > 0 {
+            packets.truncate(packets.len() - trim_v4);
         }
     }
-    packets.truncate(MAX_BURST_PACKETS);
-    Burst { packets }
+    Burst {
+        packets,
+        packets_v6,
+    }
 }
 
 /// What a relay keeps of a PC that enrolled it.
@@ -401,8 +514,9 @@ pub struct Enrollment {
     pub macs: Vec<[u8; 6]>,
     /// The broadcast addresses of the PC's own subnets.
     pub broadcasts: Vec<Ipv4Addr>,
-    /// The PC's address on its network, to see it come up.
-    pub address: Option<Ipv4Addr>,
+    /// The PC's address on its network, to see it come up and to wake it by unicast:
+    /// a private/link-local IPv4, or a unique-local/link-local IPv6.
+    pub address: Option<IpAddr>,
     pub http_port: u16,
     /// The devices the PC lets wake it.
     pub devices: Vec<DeviceId>,
@@ -440,7 +554,10 @@ impl Enrollment {
         self.broadcasts.retain(|ip| is_lan(*ip));
         self.broadcasts.dedup();
         self.broadcasts.truncate(MAX_BROADCASTS);
-        self.address = self.address.filter(|ip| is_lan(*ip));
+        self.address = self.address.filter(|ip| match ip {
+            IpAddr::V4(ip) => is_lan(*ip),
+            IpAddr::V6(ip) => is_lan_v6(*ip),
+        });
         self.devices.dedup();
         self.devices.truncate(MAX_DEVICES);
         self
@@ -519,6 +636,33 @@ impl Relay {
         mono_now_ms: crate::Millis,
         interfaces: &[Interface],
     ) -> Decision {
+        self.handle_at_with_v6(
+            enrollment,
+            device,
+            from,
+            payload,
+            unix_now,
+            mono_now_ms,
+            interfaces,
+            &[],
+        )
+    }
+
+    /// Like [`Self::handle_at`], with the relay's IPv6 interfaces ([`Ipv6Interface`]) for the
+    /// IPv6 unicast and scoped `ff02::1` destinations; empty means none are known, and the
+    /// IPv6 unicast to a unique-local PC address still goes by OS routing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn handle_at_with_v6(
+        &mut self,
+        enrollment: &Enrollment,
+        device: &DeviceId,
+        from: SocketAddr,
+        payload: &[u8],
+        unix_now: u64,
+        mono_now_ms: crate::Millis,
+        interfaces: &[Interface],
+        interfaces_v6: &[Ipv6Interface],
+    ) -> Decision {
         let Some(request) = WakeRequest::parse(payload) else {
             return Decision::Silent;
         };
@@ -563,13 +707,31 @@ impl Relay {
             return Decision::Reply(status);
         }
         let key = (*device, request.target);
-        let destinations = lan_destinations(&enrollment.broadcasts, interfaces);
-        let burst = burst(&enrollment.macs, &destinations);
+        let mut destinations = lan_destinations(&enrollment.broadcasts, interfaces);
+        // The PC's own registered address as a unicast, in addition to the broadcasts: the
+        // address is the PC's, never the requester's, and only on a subnet this relay is on.
+        if let Some(IpAddr::V4(addr)) = enrollment.address
+            && is_lan(addr)
+            && interfaces.iter().any(|interface| interface.contains(addr))
+        {
+            let unicast = SocketAddrV4::new(addr, WOL_PORT);
+            if !destinations.contains(&unicast) {
+                destinations.push(unicast);
+            }
+        }
+        let destinations_v6 = lan_destinations_v6(
+            match enrollment.address {
+                Some(IpAddr::V6(ip)) => Some(ip),
+                _ => None,
+            },
+            interfaces_v6,
+        );
+        let burst = burst_with_v6(&enrollment.macs, &destinations, &destinations_v6);
         let decision = if let Some(wait) = self.limited(&key, mono_now_ms) {
             let mut status = reply(Status::RateLimited);
             status.retry_after = wait;
             Decision::Reply(status)
-        } else if burst.packets.is_empty() {
+        } else if burst.is_empty() {
             Decision::Reply(reply(Status::TargetNotOnLan))
         } else {
             self.take(&key, mono_now_ms);

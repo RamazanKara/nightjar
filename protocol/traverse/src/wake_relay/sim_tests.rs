@@ -25,7 +25,7 @@ fn enrollment() -> Enrollment {
         secret: [11; 32],
         macs: vec![MAC],
         broadcasts: vec![Ipv4Addr::new(192, 168, 1, 255)],
-        address: Some(Ipv4Addr::new(192, 168, 1, 30)),
+        address: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30))),
         http_port: 47989,
         devices: vec![device()],
     }

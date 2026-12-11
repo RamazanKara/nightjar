@@ -139,6 +139,12 @@ pub fn bind_udp(address: SocketAddr) -> io::Result<UdpSocket> {
         Type::DGRAM,
         Some(Protocol::UDP),
     )?;
+    if address.is_ipv6() {
+        // A dual-stack socket: one `::` socket carries both families where the platform
+        // allows it, so STUN and the DHT reach either. Where it refuses, the IPv6 side
+        // still works and IPv4 sends simply go nowhere.
+        let _ = socket.set_only_v6(false);
+    }
     #[cfg(windows)]
     disable_udp_connreset(&socket);
     set_buffer_stepped(
@@ -201,9 +207,26 @@ struct State {
 }
 
 impl Node {
-    /// Binds an IPv4 socket at `address` (port 0: any) and starts receiving.
+    /// Binds one socket at `address` (port 0: any) and starts receiving. An unspecified
+    /// IPv6 address ([`any_dual_stack`]) binds a dual-stack socket carrying both families;
+    /// on a machine without IPv6 it falls back to binding any IPv4 address, so a network
+    /// that only ever speaks IPv4 behaves exactly as before.
     pub fn bind(address: SocketAddr, bootstrap: Vec<String>) -> io::Result<Self> {
-        let socket = bind_udp(address)?;
+        let socket = match bind_udp(address) {
+            Ok(socket) => socket,
+            Err(error) => {
+                if !(address.is_ipv6() && address.ip().is_unspecified()) {
+                    return Err(error);
+                }
+                match bind_udp(SocketAddr::new(
+                    IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+                    address.port(),
+                )) {
+                    Ok(socket) => socket,
+                    Err(_) => return Err(error),
+                }
+            }
+        };
         socket.set_read_timeout(Some(Duration::from_millis(250)))?;
         let shared = Arc::new(Shared {
             socket,
@@ -275,14 +298,28 @@ impl Node {
     }
 
     fn resolve(&self, entry: &str) -> Vec<SocketAddr> {
+        // A dual-stack socket is bound at the unspecified IPv6 address: it resolves both
+        // families (two per family, so one dead address never hides the other). Any other
+        // socket resolves only its own family, as before.
+        let dual = self
+            .local_addr()
+            .is_ok_and(|local| local.is_ipv6() && local.ip().is_unspecified());
         let v4 = self.local_addr().map_or(true, |local| local.is_ipv4());
         entry
             .to_socket_addrs()
             .map(|addresses| {
-                addresses
-                    .filter(|address| address.is_ipv4() == v4)
-                    .take(2)
-                    .collect()
+                if dual {
+                    let all: Vec<SocketAddr> = addresses.collect();
+                    let mut out: Vec<SocketAddr> =
+                        all.iter().filter(|a| a.is_ipv4()).take(2).copied().collect();
+                    out.extend(all.iter().filter(|a| a.is_ipv6()).take(2).copied());
+                    out
+                } else {
+                    addresses
+                        .filter(|address| address.is_ipv4() == v4)
+                        .take(2)
+                        .collect()
+                }
             })
             .unwrap_or_default()
     }
@@ -293,18 +330,28 @@ impl Node {
         let (sender, answers) = mpsc::channel();
         let mut asked = Vec::new();
         for server in servers {
-            let transaction: [u8; 12] = crate::crypto::random();
             let addresses = self.resolve(server);
-            if addresses.is_empty() {
-                continue;
+            // One transaction per family: on a dual-stack socket a server with both an A
+            // and an AAAA record is asked over each, and the answers are never mixed into
+            // one mapping judgement (see `stun::mapping`).
+            for family_is_v6 in [false, true] {
+                let group: Vec<SocketAddr> = addresses
+                    .iter()
+                    .filter(|address| address.is_ipv6() == family_is_v6)
+                    .copied()
+                    .collect();
+                if group.is_empty() {
+                    continue;
+                }
+                let transaction: [u8; 12] = crate::crypto::random();
+                self.shared
+                    .state
+                    .lock()
+                    .unwrap()
+                    .stun
+                    .insert(transaction, sender.clone());
+                asked.push((transaction, group));
             }
-            self.shared
-                .state
-                .lock()
-                .unwrap()
-                .stun
-                .insert(transaction, sender.clone());
-            asked.push((transaction, addresses));
         }
         drop(sender);
         let deadline = Instant::now() + Duration::from_millis(STUN_WAIT);
@@ -670,6 +717,13 @@ pub fn any_ipv4() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0)
 }
 
+/// The unspecified IPv6 address and any port: where a dual-stack node binds by default,
+/// carrying both families on one socket (with an IPv4 fallback where IPv6 is unavailable,
+/// at [`Node::bind`]).
+pub fn any_dual_stack() -> SocketAddr {
+    SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED), 0)
+}
+
 /// Unix time in seconds.
 pub fn unix_now() -> u64 {
     std::time::SystemTime::now()
@@ -829,6 +883,73 @@ mod tests {
             }
         });
         let node = Node::bind("127.0.0.1:0".parse().unwrap(), Vec::new()).unwrap();
+        let answers = node.stun(&[server_address.to_string()]);
+        assert_eq!(answers, vec![node.local_addr().unwrap()]);
+        node.stop();
+    }
+
+    /// An unspecified IPv6 bind is dual-stack where the platform allows it: the socket is
+    /// IPv6 and its name resolution offers both families. Where IPv6 is unavailable the
+    /// bind falls back to IPv4 and this test has nothing dual-stack to check.
+    #[test]
+    fn unspecified_v6_bind_resolves_both_families_when_dual_stack() {
+        let node = Node::bind(any_dual_stack(), Vec::new()).unwrap();
+        let local = node.local_addr().unwrap();
+        if local.is_ipv6() {
+            assert!(
+                node.resolve("127.0.0.1:9")
+                    .iter()
+                    .any(|address| address.is_ipv4()),
+                "dual-stack socket resolves IPv4 names: {:?}",
+                node.resolve("127.0.0.1:9")
+            );
+            assert!(
+                node.resolve("[::1]:9").iter().any(|address| address.is_ipv6()),
+                "dual-stack socket resolves IPv6 names: {:?}",
+                node.resolve("[::1]:9")
+            );
+        }
+        node.stop();
+    }
+
+    /// A STUN server on IPv6 loopback answers a node bound there with the IPv6 address it
+    /// saw. Skipped where IPv6 loopback is unavailable.
+    #[test]
+    fn stun_over_ipv6_reports_the_address_a_server_sees() {
+        let Ok(server) = UdpSocket::bind("[::1]:0") else {
+            return;
+        };
+        let server_address = server.local_addr().unwrap();
+        thread::spawn(move || {
+            let mut buffer = [0u8; 512];
+            for _ in 0..4 {
+                let Ok((length, from)) = server.recv_from(&mut buffer) else {
+                    return;
+                };
+                let transaction: [u8; 12] = buffer[8..20].try_into().unwrap();
+                let _ = length;
+                let mut reply = vec![0x01, 0x01, 0, 24];
+                reply.extend_from_slice(&stun::COOKIE.to_be_bytes());
+                reply.extend_from_slice(&transaction);
+                reply.extend_from_slice(&[0, 0x20, 0, 20, 0, 2]);
+                let SocketAddr::V6(from6) = from else { return };
+                reply.extend_from_slice(&(from6.port() ^ 0x2112).to_be_bytes());
+                let mut mask = stun::COOKIE.to_be_bytes().to_vec();
+                mask.extend_from_slice(&transaction);
+                reply.extend(
+                    from6
+                        .ip()
+                        .octets()
+                        .iter()
+                        .zip(&mask)
+                        .map(|(a, b)| a ^ b),
+                );
+                server.send_to(&reply, from).unwrap();
+            }
+        });
+        let Ok(node) = Node::bind("[::1]:0".parse().unwrap(), Vec::new()) else {
+            return;
+        };
         let answers = node.stun(&[server_address.to_string()]);
         assert_eq!(answers, vec![node.local_addr().unwrap()]);
         node.stop();

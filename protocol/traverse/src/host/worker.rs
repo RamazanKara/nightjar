@@ -101,6 +101,19 @@ impl HostService {
                 public.push(*answer);
             }
         }
+        // This PC's own global IPv6 addresses, at the socket's port: a peer on an
+        // IPv6-only network reaches them directly, even when no STUN server answered
+        // over IPv6. Only an IPv6 (dual-stack) socket can be punched at them.
+        if let Some(local) = local
+            && local.is_ipv6()
+        {
+            for ip in &self.shared.config.local_ipv6 {
+                let candidate = SocketAddr::new(IpAddr::V6(*ip), local.port());
+                if !public.contains(&candidate) {
+                    public.push(candidate);
+                }
+            }
+        }
         let ok = !public.is_empty();
         let nat = local.map_or(Nat::Unknown, |local| {
             Nat::from_mapping(stun::mapping(local, &answers))

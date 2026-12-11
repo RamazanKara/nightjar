@@ -8,6 +8,7 @@ fn config() -> HostConfig {
         service: "127.0.0.1".parse().unwrap(),
         per_device_source: false,
         bind: "127.0.0.1:0".parse().unwrap(),
+        local_ipv6: Vec::new(),
         stun_servers: Vec::new(),
         bootstrap: Vec::new(),
     }

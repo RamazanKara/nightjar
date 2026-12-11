@@ -26,7 +26,7 @@ impl Lan for FakeLan {
         self.bursts.lock().unwrap().push(burst.clone());
         burst.packets.len()
     }
-    fn is_up(&self, _: SocketAddrV4) -> bool {
+    fn is_up(&self, _: SocketAddr) -> bool {
         self.probes.fetch_add(1, Ordering::SeqCst);
         self.up.load(Ordering::Acquire)
     }
@@ -48,7 +48,7 @@ fn enrollment() -> Enrollment {
         secret: [21; 32],
         macs: vec![MAC],
         broadcasts: vec![Ipv4Addr::new(192, 168, 1, 255)],
-        address: Some(Ipv4Addr::new(192, 168, 1, 30)),
+        address: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30))),
         http_port: 47989,
         devices: vec![device()],
     }

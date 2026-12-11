@@ -40,11 +40,12 @@ const MAX_REFRESH_SECONDS: u64 = 3600;
 /// A PC's reason is shown as it came, cut to this.
 const MAX_REASON_CHARS: usize = 200;
 
-/// The relay's socket on every IPv4 interface, any port, with the default STUN servers and
-/// DHT routers: it has to reach them and the devices away, as the PC's internet play does.
+/// The relay's dual-stack socket on any port, with the default STUN servers and DHT
+/// routers: it has to reach them and the devices away, as the PC's internet play does. On
+/// a machine without IPv6 the socket falls back to IPv4 (see `Node::bind`).
 pub fn relay_config() -> RelayConfig {
     RelayConfig {
-        bind: std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0)),
+        bind: rubylight_traverse::node::any_dual_stack(),
         stun_servers: rubylight_traverse::STUN_SERVERS
             .iter()
             .map(|s| (*s).to_owned())

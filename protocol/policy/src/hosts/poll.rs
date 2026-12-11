@@ -26,6 +26,10 @@ pub const APPLIST_RETRY_PERIOD_MS: u64 = 2_000;
 pub const EMPTY_APPLIST_THRESHOLD: u32 = 3;
 /// Minimum interval between re-reading `/internet-play/v1` while on LAN.
 pub const INTERNET_PLAY_READ_INTERVAL_MS: u64 = 600_000;
+/// Consecutive failed polls after which WAN candidates filtered out for an active VPN are
+/// re-admitted: the LAN candidates have had their chances, and egress through the VPN is
+/// what the filtered polls were already doing.
+pub const VPN_WAN_RETRY_FAILURES: u32 = 3;
 
 /// Host reachability state shared across Desktop and Android.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +47,11 @@ pub struct PollTupleState {
     pub last_successful_poll_ms: u64,
     pub has_polled_successfully: bool,
     pub offline_count: u32,
+    /// Consecutive failed polls, reset on success. Unlike `offline_count` it keeps counting
+    /// past the offline transition, so the VPN re-admission ([`VPN_WAN_RETRY_FAILURES`])
+    /// can tell a host that just missed a few polls from one that has failed for a while.
+    #[serde(default)]
+    pub consecutive_poll_failures: u32,
     pub consecutive_empty_applist: u32,
     pub removed: bool,
 }
@@ -76,6 +85,7 @@ impl PollTupleState {
         self.last_successful_poll_ms = now_ms;
         self.has_polled_successfully = true;
         self.offline_count = 0;
+        self.consecutive_poll_failures = 0;
     }
 
     /// Records a failed poll. Returns `true` when the failure threshold has been reached and the
@@ -85,6 +95,7 @@ impl PollTupleState {
     /// `false` and increments `offline_count`; once `offline_count >= tries`, sets `Offline` and
     /// returns `true`.
     pub fn record_poll_failure(&mut self, initial: bool) -> bool {
+        self.consecutive_poll_failures = self.consecutive_poll_failures.saturating_add(1);
         let tries = if initial {
             INITIAL_POLL_TRIES
         } else {
@@ -309,6 +320,14 @@ pub fn has_non_wan_candidate(plan: &[ProbeCandidate]) -> bool {
     plan.iter().any(|c| !is_wan_candidate(c))
 }
 
+/// Whether WAN candidates filtered out for an active VPN are tried again, after
+/// `consecutive_poll_failures` failed polls in a row found nothing on the LAN candidates:
+/// the traffic leaves through the VPN either way, so re-admitting them leaks nothing the
+/// filtered polls did not already send through it.
+pub fn vpn_wan_re_admitted(consecutive_poll_failures: u32) -> bool {
+    consecutive_poll_failures >= VPN_WAN_RETRY_FAILURES
+}
+
 /// Filters out public WAN candidates (`CandidateSlot::Remote`, global public IPv6, and
 /// `Manual` public IPs or external DDNS hostnames) when an OS VPN is active and the host
 /// already has at least one non-WAN candidate.
@@ -318,10 +337,26 @@ pub fn has_non_wan_candidate(plan: &[ProbeCandidate]) -> bool {
 /// Android ad-blocker or commercial VPN), and preserves WAN candidates while the host's
 /// currently active online endpoint is already a WAN address.
 pub fn filter_probe_plan_for_vpn(
-    mut plan: Vec<ProbeCandidate>,
+    plan: Vec<ProbeCandidate>,
     vpn_active: bool,
     active_online_address: Option<&str>,
 ) -> Vec<ProbeCandidate> {
+    filter_probe_plan_for_vpn_with_failures(plan, vpn_active, active_online_address, 0)
+}
+
+/// Like [`filter_probe_plan_for_vpn`], but re-admits the WAN candidates once
+/// `consecutive_poll_failures` reaches [`VPN_WAN_RETRY_FAILURES`] (see
+/// [`vpn_wan_re_admitted`]): a host whose LAN candidates keep failing under a VPN is on
+/// another network, and only the WAN candidates can still reach it.
+pub fn filter_probe_plan_for_vpn_with_failures(
+    mut plan: Vec<ProbeCandidate>,
+    vpn_active: bool,
+    active_online_address: Option<&str>,
+    consecutive_poll_failures: u32,
+) -> Vec<ProbeCandidate> {
+    if vpn_wan_re_admitted(consecutive_poll_failures) {
+        return plan;
+    }
     if !vpn_active || plan.iter().any(|c| c.slot == CandidateSlot::Pinned) {
         return plan;
     }
@@ -476,5 +511,45 @@ mod tests {
         let plan = probe_plan(&wan_only, false, None, 0);
         assert_eq!(plan.len(), 3);
         assert_eq!(filter_probe_plan_for_vpn(plan, true, None).len(), 3);
+    }
+
+    #[test]
+    fn repeated_lan_failures_under_vpn_re_admit_wan_candidates() {
+        let slots = HostSlots {
+            local: EndpointSlot::new("192.168.178.20", DEFAULT_HTTP_PORT),
+            remote: EndpointSlot::new("84.132.10.20", DEFAULT_HTTP_PORT),
+            ..Default::default()
+        };
+        let plan = |failures: u32| {
+            filter_probe_plan_for_vpn_with_failures(
+                probe_plan(&slots, false, None, 0),
+                true,
+                None,
+                failures,
+            )
+        };
+        // Before the threshold the VPN filter still holds the WAN candidate back.
+        assert!(!vpn_wan_re_admitted(VPN_WAN_RETRY_FAILURES - 1));
+        assert_eq!(plan(VPN_WAN_RETRY_FAILURES - 1).len(), 1);
+        // After repeated failures the WAN candidate is tried again.
+        assert!(vpn_wan_re_admitted(VPN_WAN_RETRY_FAILURES));
+        let readmitted = plan(VPN_WAN_RETRY_FAILURES);
+        assert_eq!(readmitted.len(), 2);
+        assert!(readmitted.iter().any(|c| c.address == "84.132.10.20"));
+        assert_eq!(plan(VPN_WAN_RETRY_FAILURES + 5).len(), 2);
+    }
+
+    #[test]
+    fn consecutive_poll_failures_count_past_offline_and_reset_on_success() {
+        let mut tuple = PollTupleState::default();
+        tuple.record_poll_success(1_000);
+        for _ in 0..5 {
+            tuple.record_poll_failure(false);
+        }
+        assert_eq!(tuple.state, HostReachState::Offline);
+        assert_eq!(tuple.consecutive_poll_failures, 5);
+        tuple.record_poll_success(2_000);
+        assert_eq!(tuple.consecutive_poll_failures, 0);
+        assert_eq!(tuple.state, HostReachState::Online);
     }
 }

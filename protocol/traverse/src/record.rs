@@ -403,6 +403,18 @@ mod tests {
     }
 
     #[test]
+    fn ipv6_only_records_round_trip() {
+        // A host (or device) reachable only over IPv6 publishes global IPv6 endpoints and
+        // no IPv4 one; the record format carries them unchanged.
+        let mut record = host_record();
+        record.endpoints = vec![
+            "[2606:4700:4700::1111]:40000".parse().unwrap(),
+            "[2001:4860:4860::8888]:40001".parse().unwrap(),
+        ];
+        assert_eq!(Record::decode(&record.encode()), Some(record));
+    }
+
+    #[test]
     fn records_round_trip() {
         let record = host_record();
         assert_eq!(Record::decode(&record.encode()), Some(record));

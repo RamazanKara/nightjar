@@ -115,8 +115,16 @@ pub enum Mapping {
 }
 
 /// The mapping two or more STUN servers' answers for one socket show; `local` is the socket's
-/// own address.
+/// own address. On a dual-stack socket the answers may span both families: only the ones in
+/// `local`'s family judge its mapping, so an IPv4 and an IPv6 answer never read as a
+/// destination-dependent (symmetric) NAT.
 pub fn mapping(local: SocketAddr, answers: &[SocketAddr]) -> Mapping {
+    let same_family: Vec<SocketAddr> = answers
+        .iter()
+        .filter(|answer| answer.is_ipv6() == local.is_ipv6())
+        .copied()
+        .collect();
+    let answers = &same_family[..];
     let Some(first) = answers.first() else {
         return Mapping::Unknown;
     };

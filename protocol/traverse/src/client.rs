@@ -3,7 +3,7 @@
 
 use crate::{
     crypto::Key,
-    node::{any_ipv4, unix_now, Node, LOOKUP_DEADLINE, STUN_WAIT},
+    node::{any_dual_stack, unix_now, Node, LOOKUP_DEADLINE, STUN_WAIT},
     punch,
     record::{self, Keys, Nat, Ports, Record, Role},
     stun,
@@ -288,7 +288,7 @@ impl ClientTunnel {
     }
 
     fn connect(&self, config: ClientConfig) -> Result<(), String> {
-        let node = Node::bind(any_ipv4(), config.bootstrap.clone())
+        let node = Node::bind(any_dual_stack(), config.bootstrap.clone())
             .map_err(|error| format!("no UDP socket for the internet path: {error}"))?;
         *self.shared.node.lock().unwrap() = Some(node.clone());
         let keys = Keys::new(config.secret);

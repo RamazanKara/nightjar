@@ -9,7 +9,7 @@ use crate::http::native_api::wake_relay::{
 };
 use rubylight_traverse::wake_relay::{Enrollment, parse_hex, parse_mac};
 use rubylight_traverse::wake_relay_node::requester::RequestConfig;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// The relay's own side: which PCs it asks, and what it keeps of their answers.
 pub mod driver;
@@ -37,7 +37,7 @@ pub fn enrollment(assignment: &RelayAssignment) -> Option<Enrollment> {
             address: assignment
                 .address
                 .as_deref()
-                .and_then(|address| address.parse::<Ipv4Addr>().ok()),
+                .and_then(|address| address.parse::<IpAddr>().ok()),
             http_port: assignment.http_port,
             devices,
         }
@@ -103,11 +103,24 @@ mod tests {
         let enrollment = enrollment(&assignment()).unwrap();
         assert_eq!(enrollment.macs, [[0x10, 0x7b, 0x44, 0, 0, 1]]);
         assert_eq!(enrollment.broadcasts, [Ipv4Addr::new(192, 168, 4, 255)]);
-        assert_eq!(enrollment.address, Some(Ipv4Addr::new(192, 168, 4, 20)));
+        assert_eq!(enrollment.address, Some(Ipv4Addr::new(192, 168, 4, 20).into()));
         assert_eq!(enrollment.devices, [device_id("phone")]);
         let mut public = assignment();
         public.address = Some("8.8.8.8".into());
         assert_eq!(enrollment_of(&public).address, None);
+        // A unique-local or link-local IPv6 PC address is kept; a public one is not.
+        let mut ula = assignment();
+        ula.address = Some("fd00::20".into());
+        assert_eq!(
+            enrollment_of(&ula).address,
+            Some("fd00::20".parse::<IpAddr>().unwrap())
+        );
+        let mut link_local = assignment();
+        link_local.address = Some("fe80::20".into());
+        assert!(enrollment_of(&link_local).address.is_some());
+        let mut public_v6 = assignment();
+        public_v6.address = Some("2606:4700:4700::1111".into());
+        assert_eq!(enrollment_of(&public_v6).address, None);
     }
 
     fn enrollment_of(assignment: &RelayAssignment) -> Enrollment {

@@ -17,7 +17,10 @@ use crate::{
     punch::{self, Puncher},
     record::{self, Keys, Nat, PathKeys, Record, Role},
     stun,
-    wake_relay::{Burst, Decision, DeviceId, Enrollment, Interface, Relay, Status, WakeStatus},
+    wake_relay::{
+        Burst, Decision, DeviceId, Enrollment, Interface, Ipv6Interface, Relay, Status,
+        WakeStatus,
+    },
     wire::{self, Kind, Opened, Opener, Sealer},
 };
 use std::{
@@ -72,21 +75,39 @@ const FINAL_GAP: Duration = Duration::from_millis(300);
 pub trait Lan: Send + Sync {
     /// This device's IPv4 interfaces that are up.
     fn interfaces(&self) -> Vec<Interface>;
+    /// This device's IPv6 interfaces that are up, with their scope ids; none by default,
+    /// for callers that list only IPv4 (the IPv6 unicast then still goes by OS routing).
+    fn interfaces_v6(&self) -> Vec<Ipv6Interface> {
+        Vec::new()
+    }
     /// Sends the burst once; how many datagrams went.
     fn send(&self, burst: &Burst) -> usize;
     /// Whether the PC answers at `address` (its HTTP port takes a connection).
-    fn is_up(&self, address: SocketAddrV4) -> bool;
+    fn is_up(&self, address: SocketAddr) -> bool;
 }
 
 /// A [`Lan`] on real sockets. Listing interfaces takes a crate each caller already has.
 pub struct UdpLan {
     list: Box<dyn Fn() -> Vec<Interface> + Send + Sync>,
+    list_v6: Option<Box<dyn Fn() -> Vec<Ipv6Interface> + Send + Sync>>,
 }
 
 impl UdpLan {
     pub fn new(list: impl Fn() -> Vec<Interface> + Send + Sync + 'static) -> Self {
         Self {
             list: Box::new(list),
+            list_v6: None,
+        }
+    }
+
+    /// Like [`Self::new`], with the caller's IPv6 interfaces for scoped sends.
+    pub fn with_ipv6(
+        list: impl Fn() -> Vec<Interface> + Send + Sync + 'static,
+        list_v6: impl Fn() -> Vec<Ipv6Interface> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            list: Box::new(list),
+            list_v6: Some(Box::new(list_v6)),
         }
     }
 }
@@ -94,6 +115,10 @@ impl UdpLan {
 impl Lan for UdpLan {
     fn interfaces(&self) -> Vec<Interface> {
         (self.list)()
+    }
+
+    fn interfaces_v6(&self) -> Vec<Ipv6Interface> {
+        self.list_v6.as_ref().map_or_else(Vec::new, |list| list())
     }
 
     /// Each datagram leaves once, from the address [`sources`] picks (never a wildcard).
@@ -126,11 +151,23 @@ impl Lan for UdpLan {
                 sent += 1;
             }
         }
+        // IPv6 datagrams leave from one unspecified socket: the destination's own scope
+        // (for `ff02::1` and link-local addresses) picks the interface, the OS picks the
+        // source for a unique-local unicast. A machine without IPv6 simply sends none.
+        if !burst.packets_v6.is_empty()
+            && let Ok(socket) = UdpSocket::bind("[::]:0")
+        {
+            for (destination, packet) in &burst.packets_v6 {
+                if socket.send_to(packet, destination).is_ok() {
+                    sent += 1;
+                }
+            }
+        }
         sent
     }
 
-    fn is_up(&self, address: SocketAddrV4) -> bool {
-        TcpStream::connect_timeout(&address.into(), PROBE_CONNECT).is_ok()
+    fn is_up(&self, address: SocketAddr) -> bool {
+        TcpStream::connect_timeout(&address, PROBE_CONNECT).is_ok()
     }
 }
 
@@ -163,7 +200,8 @@ fn sources(burst: &Burst, interfaces: &[Interface]) -> Vec<Option<Ipv4Addr>> {
 
 #[derive(Clone, Debug)]
 pub struct RelayConfig {
-    /// Where the relay's socket binds (IPv4, port 0 for any).
+    /// Where the relay's socket binds (port 0 for any; an unspecified IPv6 address binds
+    /// one dual-stack socket, with an IPv4 fallback where IPv6 is unavailable).
     pub bind: SocketAddr,
     pub stun_servers: Vec<String>,
     pub bootstrap: Vec<String>,
@@ -539,7 +577,8 @@ impl WakeRelayPeer {
         let now = unix_now();
         let mono_now = self.shared.node.now();
         let interfaces = self.shared.lan.interfaces();
-        let decision = self.shared.relay.lock().unwrap().handle_at(
+        let interfaces_v6 = self.shared.lan.interfaces_v6();
+        let decision = self.shared.relay.lock().unwrap().handle_at_with_v6(
             &enrollment,
             &request.device,
             request.from,
@@ -547,6 +586,7 @@ impl WakeRelayPeer {
             now,
             mono_now,
             &interfaces,
+            &interfaces_v6,
         );
         let reply = match decision {
             Decision::Silent => return,
@@ -575,7 +615,7 @@ impl WakeRelayPeer {
     fn watch(&self, enrollment: &Enrollment, tag: [u8; 8], session: [u8; 16], nonce: [u8; 16]) {
         let Some(target) = enrollment
             .address
-            .map(|address| SocketAddrV4::new(address, enrollment.http_port))
+            .map(|address| SocketAddr::new(address, enrollment.http_port))
         else {
             return;
         };

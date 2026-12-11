@@ -13,7 +13,7 @@ use crate::{
 use std::{
     collections::{HashMap, HashSet},
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, RwLock,
@@ -53,8 +53,13 @@ pub struct HostConfig {
     /// Tunnels connect from a loopback address per device (127.77.x.y), so the host tells
     /// devices apart; needs `service` on loopback.
     pub per_device_source: bool,
-    /// Where the rendezvous socket binds (IPv4, port 0 for any).
+    /// Where the rendezvous socket binds (port 0 for any; an unspecified IPv6 address
+    /// binds one dual-stack socket, see `Node::bind`).
     pub bind: SocketAddr,
+    /// This PC's global IPv6 addresses, as the host enumerated and filtered them: published
+    /// in the record with the socket's port when the socket is IPv6, so a peer on an
+    /// IPv6-only network can punch back even where no STUN server answers over IPv6.
+    pub local_ipv6: Vec<Ipv6Addr>,
     pub stun_servers: Vec<String>,
     pub bootstrap: Vec<String>,
 }

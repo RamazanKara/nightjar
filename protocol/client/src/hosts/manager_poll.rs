@@ -5,8 +5,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex};
 
 use nightjar_policy::hosts::{
-    HostReachState, filter_probe_plan_for_vpn, has_non_wan_candidate, is_internet_play_read_due,
-    probe_plan_with_extras, punches_now,
+    HostReachState, has_non_wan_candidate, is_internet_play_read_due, probe_plan_with_extras,
+    punches_now,
+};
+use nightjar_policy::hosts::poll::{
+    filter_probe_plan_for_vpn_with_failures, vpn_wan_re_admitted,
 };
 
 use crate::http::{Error, HostApiError};
@@ -110,7 +113,13 @@ impl HostManager {
         let _active_guard = ActivePollGuard(&self.inner);
 
         let pass_cancel = PollCancel::new();
-        let (initial_state, snap_before, last_internet_read_ms, displaced_cancel) = {
+        let (
+            initial_state,
+            snap_before,
+            last_internet_read_ms,
+            displaced_cancel,
+            consecutive_poll_failures,
+        ) = {
             let mut t = arc.lock().unwrap_or_else(|e| e.into_inner());
             let bg_stopped = bg_stop.is_some_and(|sig| {
                 *sig.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -130,6 +139,7 @@ impl HostManager {
                 t.snapshot.clone(),
                 t.last_internet_read_ms,
                 displaced,
+                t.poll_state.consecutive_poll_failures,
             )
         };
         if let Some(prev) = displaced_cancel {
@@ -161,7 +171,11 @@ impl HostManager {
             })
             .flatten();
         let vpn_active = self.inner.vpn_active.load(Ordering::Acquire);
-        let candidates = filter_probe_plan_for_vpn(
+        // After repeated failures of the LAN candidates the WAN candidates are re-admitted
+        // despite the VPN (egress goes through it either way); `wan_re_admitted` then also
+        // lets the internet-play fallback below run despite it.
+        let wan_re_admitted = vpn_wan_re_admitted(consecutive_poll_failures);
+        let candidates = filter_probe_plan_for_vpn_with_failures(
             probe_plan_with_extras(
                 &slots,
                 &snap_before.entry.shared.other_addresses,
@@ -172,6 +186,7 @@ impl HostManager {
             ),
             vpn_active,
             active_online_address,
+            consecutive_poll_failures,
         );
         let has_non_wan = has_non_wan_candidate(&candidates);
         let likely_online = initial_state == HostReachState::Online;
@@ -195,7 +210,9 @@ impl HostManager {
         if winner.is_none()
             && slots.pinned.is_none()
             && crate::internet::enabled()
-            && (!has_non_wan || (!vpn_active && !self.inner.vpn_active.load(Ordering::Acquire)))
+            && (!has_non_wan
+                || wan_re_admitted
+                || (!vpn_active && !self.inner.vpn_active.load(Ordering::Acquire)))
             && let Some(reply_json) = snap_before.entry.shared.internet_play.as_deref()
         {
             let active_is_tunnel = snap_before
