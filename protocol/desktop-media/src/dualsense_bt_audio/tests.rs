@@ -514,10 +514,17 @@ fn prepare_runs_before_probe_on_worker_and_failure_aborts_without_probing() {
     .unwrap();
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "prepare");
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "write");
-    std::thread::sleep(Duration::from_millis(60));
+    // The worker drains after the probe and once per PERIOD while idle; wait on
+    // its own counter with a deadline instead of a fixed sleep, which a loaded
+    // machine can starve past (the same polling the `alive()` waits above use).
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while drains.load(Ordering::Relaxed) < 3 && ok.alive() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(
         drains.load(Ordering::Relaxed) >= 3,
-        "worker drains input queue while idle too"
+        "worker drains input queue while idle too: {} drains",
+        drains.load(Ordering::Relaxed)
     );
     drop(ok);
     settle(Duration::from_secs(2));
