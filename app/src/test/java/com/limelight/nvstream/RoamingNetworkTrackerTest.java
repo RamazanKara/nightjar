@@ -198,7 +198,7 @@ public class RoamingNetworkTrackerTest {
         }
     }
 
-    @Test public void aReturnIsAskedAgainOnlyUntilTheConnectionsOwnTimeout() {
+    @Test public void aReturnIsReaskedWhenItsAddressesArrivePastTheFirstDeadline() {
         Events events = new Events();
         long[] now = {1000};
         try (JniTracker tracker = new JniTracker(WIFI, events, () -> now[0])) {
@@ -209,10 +209,30 @@ public class RoamingNetworkTrackerTest {
             tracker.capabilities(OTHER_WIFI, false);
             tracker.addresses(OTHER_WIFI, "fe80::1");
             assertEquals(java.util.Arrays.asList("changed metered"), events.seen);
+            // Past the first deadline, new addresses arriving are still news: the
+            // hint re-arms the recheck instead of being dropped with it (mirrors
+            // nightjar_policy::roaming::a_return_is_reasked_when_its_addresses_arrive_past_the_first_deadline).
             now[0] += NightjarPolicyJni.RECOVERY_PEER_TIMEOUT_MS + 1;
             events.answer = MoonBridge.NETWORK_CANNOT_CONTINUE;
             tracker.addresses(OTHER_WIFI, "fe80::1 192.168.1.21");
-            assertEquals(java.util.Arrays.asList("changed metered"), events.seen);
+            assertEquals(java.util.Arrays.asList("changed metered", "changed metered",
+                    "returned " + MoonBridge.NETWORK_CANNOT_CONTINUE + " metered"), events.seen);
+        }
+        // A capability hint for the rechecked network keeps later addresses
+        // askable past the first deadline too (the addresses hint itself re-arms).
+        Events capEvents = new Events();
+        long[] capNow = {1000};
+        try (JniTracker tracker = new JniTracker(WIFI, capEvents, () -> capNow[0])) {
+            tracker.lost(WIFI);
+            tracker.capabilities(OTHER_WIFI, true);
+            capEvents.seen.clear();
+            capNow[0] += NightjarPolicyJni.RECOVERY_PEER_TIMEOUT_MS - 1;
+            tracker.capabilities(OTHER_WIFI, true);
+            capNow[0] += NightjarPolicyJni.RECOVERY_PEER_TIMEOUT_MS - 1;
+            capEvents.answer = MoonBridge.NETWORK_CANNOT_CONTINUE;
+            tracker.addresses(OTHER_WIFI, "192.168.1.22");
+            assertEquals(java.util.Arrays.asList("changed",
+                    "returned " + MoonBridge.NETWORK_CANNOT_CONTINUE), capEvents.seen);
         }
     }
 
@@ -297,31 +317,49 @@ public class RoamingNetworkTrackerTest {
         }
     }
 
-    @Test public void negativeMonotonicClockExpiresTenSecondRecheck() {
+    // The JNI layer shifts the (possibly negative) nanoTime clock by its first
+    // reading (shifted_u64 in policy_roaming.rs), so elapsed time stays sane
+    // across the sign edge; an addresses hint past the deadline then re-arms
+    // the recheck under the current roaming semantics instead of expiring it.
+    @Test public void negativeMonotonicClockReasksWhenAddressesArrivePastTheDeadline() {
         Events events = new Events();
         long[] now = {-50_000L};
         try (JniTracker tracker = new JniTracker(WIFI, events, () -> now[0])) {
             tracker.lost(WIFI);
             tracker.capabilities(OTHER_WIFI, true);
             events.seen.clear();
+            // 5_000 ms in (shifted), inside the first window: still asked.
+            now[0] = -45_000L;
+            tracker.addresses(OTHER_WIFI, "192.168.1.20");
+            assertEquals(java.util.Arrays.asList("changed"), events.seen);
+            // 20_000 ms in, past even the hint's re-armed deadline: the hint
+            // re-arms again and the new addresses ask the engine once more.
             events.answer = MoonBridge.NETWORK_CANNOT_CONTINUE;
             now[0] = -30_000L;
             tracker.addresses(OTHER_WIFI, "192.168.1.21");
-            assertEquals(new ArrayList<String>(), events.seen);
+            assertEquals(java.util.Arrays.asList("changed", "changed",
+                    "returned " + MoonBridge.NETWORK_CANNOT_CONTINUE), events.seen);
         }
     }
 
-    @Test public void crossingZeroMonotonicClockExpiresTenSecondRecheck() {
+    @Test public void crossingZeroMonotonicClockReasksWhenAddressesArrivePastTheDeadline() {
         Events events = new Events();
         long[] now = {-5_000L};
         try (JniTracker tracker = new JniTracker(WIFI, events, () -> now[0])) {
             tracker.lost(WIFI);
             tracker.capabilities(OTHER_WIFI, true);
             events.seen.clear();
+            // +4_000 is 9_000 ms in shifted time, inside the first window: still asked.
+            now[0] = 4_000L;
+            tracker.addresses(OTHER_WIFI, "192.168.1.20");
+            assertEquals(java.util.Arrays.asList("changed"), events.seen);
+            // +15_000 is 20_000 ms in shifted time, past even the re-armed
+            // deadline: crossing zero must not break the re-arm arithmetic.
             events.answer = MoonBridge.NETWORK_CANNOT_CONTINUE;
-            now[0] = 6_000L;
+            now[0] = 15_000L;
             tracker.addresses(OTHER_WIFI, "192.168.1.21");
-            assertEquals(new ArrayList<String>(), events.seen);
+            assertEquals(java.util.Arrays.asList("changed", "changed",
+                    "returned " + MoonBridge.NETWORK_CANNOT_CONTINUE), events.seen);
         }
     }
 
