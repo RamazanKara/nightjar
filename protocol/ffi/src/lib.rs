@@ -515,12 +515,12 @@ mod runtime {
             // byte and must be dropped whole, not split.
             buf.write_str("abé€x").unwrap();
             assert_eq!(buf.len, 4);
-            assert_eq!(core::str::from_utf8(&storage[..buf.len]).unwrap(), "abé");
+            assert_eq!(core::str::from_utf8(&buf.bytes[..buf.len]).unwrap(), "abé");
             buf.write_str("€").unwrap();
             assert_eq!(buf.len, 4, "a scalar that does not fit is skipped whole");
             buf.write_str("z").unwrap();
             assert_eq!(buf.len, 5);
-            assert_eq!(core::str::from_utf8(&storage[..buf.len]).unwrap(), "abéz");
+            assert_eq!(core::str::from_utf8(&buf.bytes[..buf.len]).unwrap(), "abéz");
         }
 
         #[test]
@@ -553,7 +553,7 @@ mod runtime {
             unlock_last_panic();
 
             LAST_PANIC_LEN.store(0, Ordering::Release);
-            let mut untouched = [0xFFu8; 4];
+            let untouched = [0xFFu8; 4];
             assert_eq!(copy_last_panic(core::ptr::null_mut(), 4), 0);
             assert_eq!(untouched, [0xFFu8; 4]);
         }
