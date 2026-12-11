@@ -290,6 +290,11 @@ pub(crate) const MACOS_PATH_SEPARATOR: char = '\u{1e}';
 /// with leading/trailing spaces or embedded newlines survive intact.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn parse_macos_path_output(output: &str) -> Vec<PathBuf> {
+    // osascript terminates its output with a newline (and the record separator join leaves
+    // one trailing separator before it): strip exactly that terminator so the last path
+    // keeps any trailing space/newline of its own, and an empty result parses to no paths.
+    let output = output.strip_suffix('\n').unwrap_or(output);
+    let output = output.strip_suffix('\r').unwrap_or(output);
     output
         .split(MACOS_PATH_SEPARATOR)
         .filter(|part| !part.is_empty() && !part.contains('\0'))
@@ -1421,6 +1426,10 @@ mod tests {
                 PathBuf::from(" /tmp/padded.txt "),
             ]
         );
+        // osascript's trailing newline (after the final separator) changes nothing, and a
+        // lone newline is an empty result, not one path named "\n".
+        assert_eq!(parse_macos_path_output(&format!("{joined}\n")), parse_macos_path_output(&joined));
+        assert!(parse_macos_path_output("\n").is_empty());
 
         // `x-special/gnome-copied-files` carries a `copy`/`cut` header line before `file://` URIs.
         assert_eq!(

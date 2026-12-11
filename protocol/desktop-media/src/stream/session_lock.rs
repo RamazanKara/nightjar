@@ -51,6 +51,10 @@ impl SessionLock {
     /// Starts observing session lock state. Never fails: an observer that cannot start
     /// simply never reports locked (the stream behaves as before).
     pub fn start() -> Self {
+        // A previous stream may have left this set (it ended while locked, observers gone):
+        // start from unlocked; live transitions (and the Linux poller's first read) correct it.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        set_locked(false);
         #[cfg(target_os = "macos")]
         {
             super::macos_activity::install_lock_observers(on_lock_notification);
