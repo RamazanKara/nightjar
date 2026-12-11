@@ -208,7 +208,7 @@ impl Launcher {
         // the pairing key is being created or its error is being said instead.
         let hint = (self.identity_ready && self.identity_error.is_none()).then(|| {
             let mut job = egui::text::LayoutJob::simple(
-                tr("Not seen on this network? Check both devices are on the same network, or add the PC by address."),
+                tr("Not seen on this network? Check both devices are on the same network, or add the PC by address.").to_owned(),
                 regular(t::TYPE_SUB_SIZE),
                 *ON_SURFACE_VARIANT,
                 page.width().min(TEXT_MEASURE),
