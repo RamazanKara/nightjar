@@ -572,7 +572,7 @@ mod runtime {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rp_last_panic_message(out: *mut u8, capacity: usize) -> usize {
     // SAFETY: the caller guarantees `out` is writable for `capacity` bytes.
-    unsafe { runtime::copy_last_panic(out, capacity) }
+    runtime::copy_last_panic(out, capacity)
 }
 
 #[cfg(test)]

@@ -219,12 +219,8 @@ public class JmDNSDiscoveryLifecycleTest {
     @Test
     public void pendingResolutionGivesUpAfterMaxRetriesAndClearsOnServiceRemoved() throws Exception {
         AtomicInteger retries = new AtomicInteger();
-        CountDownLatch pollCycleCompleted = new CountDownLatch(JmDNSDiscoveryAgent.MAX_PENDING_RETRIES + 2);
         JmmDNS resolver = (JmmDNS) Proxy.newProxyInstance(JmmDNS.class.getClassLoader(),
                 new Class<?>[] {JmmDNS.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("requestServiceInfo")) {
-                        pollCycleCompleted.countDown();
-                    }
                     if (method.getName().equals("getServiceInfos")) {
                         retries.incrementAndGet();
                         return new ServiceInfo[0];
@@ -247,9 +243,19 @@ public class JmDNSDiscoveryLifecycleTest {
             synchronized (pending) {
                 pending.add("Ghost");
             }
-            assertTrue(pollCycleCompleted.await(HANG_GUARD_S, TimeUnit.SECONDS));
+            // Wait for the retry count itself, not a number of poll cycles: how many cycles
+            // elapsed before "Ghost" was added varies with load, and those cycles count calls
+            // without counting retries.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(HANG_GUARD_S);
+            while (retries.get() < JmDNSDiscoveryAgent.MAX_PENDING_RETRIES
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+            }
             assertEquals("Vanished host must stop blocking resolver retries after MAX_PENDING_RETRIES",
                     JmDNSDiscoveryAgent.MAX_PENDING_RETRIES, retries.get());
+            synchronized (pending) {
+                assertFalse("Vanished host must leave pending resolution", pending.contains("Ghost"));
+            }
 
             synchronized (pending) {
                 pending.add("Gone");
