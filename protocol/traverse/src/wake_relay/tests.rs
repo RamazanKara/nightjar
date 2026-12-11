@@ -589,7 +589,8 @@ fn a_relay_with_only_a_v6_pc_address_wakes_by_unicast_and_scoped_multicast() {
     assert!(burst.packets.is_empty());
     assert_eq!(burst.packets_v6.len(), BURST_REPEATS * 2);
     assert!(burst.packets_v6.iter().any(|(destination, _)| {
-        destination.ip() == &"fd00:1:2::30".parse().unwrap() && destination.port() == WOL_PORT
+        destination.ip() == &"fd00:1:2::30".parse::<Ipv6Addr>().unwrap()
+            && destination.port() == WOL_PORT
     }));
     assert!(burst.packets_v6.iter().any(|(destination, _)| {
         destination.ip() == &Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1)
