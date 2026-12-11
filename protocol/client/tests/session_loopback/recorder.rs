@@ -1,5 +1,6 @@
 //! Client-side decoder, renderer, and listener recorders plus shared loopback test helpers.
 
+use std::io;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -10,8 +11,8 @@ use nightjar_core::control::{ptype, ControlEvent};
 use nightjar_core::roaming::RoamEvent;
 use nightjar_core::sdp::{StreamConfig, SCM_H264};
 use nightjar_core::session::{
-    AudioRenderer, AudioSetup, DecodeStatus, HostInfo, Interrupt, Listener, Location, Session,
-    SessionConfig, Stage, VideoDecoder, VideoSetup,
+    AudioRenderer, AudioSetup, DecodeStatus, HostInfo, Interrupt, Listener, Location,
+    RoamingConfig, Session, SessionConfig, Stage, VideoDecoder, VideoSetup,
 };
 use nightjar_core::video::{Frame, FrameType};
 use rubylight_wire::mic as host_mic;
@@ -140,18 +141,45 @@ pub(crate) fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// Waits for a microphone packet from `ip` and returns the Opus packet inside.
-pub(crate) fn await_mic_from(socket: &UdpSocket, ip: IpAddr) -> Vec<u8> {
+/// Sends through `send` until a microphone packet from `ip` arrives, and returns the Opus
+/// packet inside. One send is not enough: a loopback datagram dropped under load (parallel
+/// gates saturate the machine) would strand a single receive until its timeout, so every
+/// slice re-sends, as the audio-after-roam wait in `roaming.rs` already does for its
+/// packets. Packets from another address (a stale send from before a roam) never satisfy
+/// the wait. The overall deadline matches [`until`]'s.
+pub(crate) fn await_mic_from(socket: &UdpSocket, ip: IpAddr, mut send: impl FnMut()) -> Vec<u8> {
     socket
-        .set_read_timeout(Some(Duration::from_secs(10)))
+        .set_read_timeout(Some(Duration::from_millis(100)))
         .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
     let mut buffer = [0u8; 2048];
     loop {
-        let (n, from) = socket.recv_from(&mut buffer).expect("a microphone packet");
-        if from.ip() == ip {
-            let packet = host_mic::parse(&buffer[..n]).expect("a microphone packet");
-            return host_mic::open(&KEY, 0, &packet).unwrap();
+        send();
+        loop {
+            match socket.recv_from(&mut buffer) {
+                Ok((n, from)) if from.ip() == ip => {
+                    let packet = host_mic::parse(&buffer[..n]).expect("a microphone packet");
+                    return host_mic::open(&KEY, 0, &packet).unwrap();
+                }
+                // Another address's packet: a stale send, not this wait's.
+                Ok(_) => {}
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock
+                            | io::ErrorKind::TimedOut
+                            | io::ErrorKind::Interrupted
+                    ) =>
+                {
+                    break;
+                }
+                Err(e) => panic!("receiving a microphone packet: {e}"),
+            }
         }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for a microphone packet from {ip}"
+        );
     }
 }
 
@@ -168,6 +196,14 @@ pub(crate) fn roaming_config() -> SessionConfig {
             ..Default::default()
         },
         location: Location::Auto,
+        // These tests drive roams themselves (`roam_to`, `network_changed`): with platform
+        // hints the route poll moves only soon after a hint, so it cannot undo a simulated
+        // roam onto 127.0.0.2 when the real route toward the loopback host still leaves
+        // from 127.0.0.1 a second later.
+        roaming: RoamingConfig {
+            platform_hints: true,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

@@ -50,8 +50,12 @@ fn a_session_roams_control_and_media_to_a_new_address() {
         thread::sleep(Duration::from_micros(200));
     }
     until("audio", || record.lock().unwrap().audio.len() >= 90);
-    session.send_microphone(b"before").unwrap();
-    assert_eq!(await_mic_from(&host.mic, old), b"before");
+    assert_eq!(
+        await_mic_from(&host.mic, old, || {
+            session.send_microphone(b"before").unwrap()
+        }),
+        b"before"
+    );
 
     session.roam_to(Some(new)).unwrap();
     until("the roam", || {
@@ -95,8 +99,12 @@ fn a_session_roams_control_and_media_to_a_new_address() {
         }
         record.lock().unwrap().audio.len() >= played + 50
     });
-    session.send_microphone(b"after").unwrap();
-    assert_eq!(await_mic_from(&host.mic, new), b"after");
+    assert_eq!(
+        await_mic_from(&host.mic, new, || {
+            session.send_microphone(b"after").unwrap()
+        }),
+        b"after"
+    );
     // So does the control stream.
     input_arrives(&session, &host);
 
@@ -226,8 +234,12 @@ fn media_left_behind_follow_the_control_stream_on_roamed() {
         record.lock().unwrap().frames.len() == 2
     });
     let _ = host.peer_from(Media::Audio, new);
-    session.send_microphone(b"after").unwrap();
-    assert_eq!(await_mic_from(&host.mic, new), b"after");
+    assert_eq!(
+        await_mic_from(&host.mic, new, || {
+            session.send_microphone(b"after").unwrap()
+        }),
+        b"after"
+    );
 
     session.stop();
     until("the disconnect", || {
