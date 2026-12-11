@@ -848,12 +848,10 @@ end run"#;
     for path in paths {
         cmd.arg(path);
     }
-    if let Ok(status) = cmd.status()
-        && status.success()
-    {
-        return Ok(());
+    match run_with_timeout(cmd, std::time::Duration::from_secs(5)) {
+        Some(output) if output.status.success() => Ok(()),
+        _ => Err("could not write file URLs to NSPasteboard".into()),
     }
-    Err("could not write file URLs to NSPasteboard".into())
 }
 
 /// Safe local file offer collection for outbound client -> host clipboard file copy.
