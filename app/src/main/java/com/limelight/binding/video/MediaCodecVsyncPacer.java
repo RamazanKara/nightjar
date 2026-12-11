@@ -704,7 +704,12 @@ final class MediaCodecVsyncPacer {
     }
 
     long heldDisplayNs(long releaseNs) {
-        long stampNs = holdStampNs(releaseNs, heldRefreshes(), false);
+        // Lowest latency takes each frame as it comes unless the host locks its phase: a fractional
+        // hold only adds a refresh of wait to a mode that does not use one. Smoothest, capped and
+        // Balanced keep theirs.
+        int refreshes = r.prefs.framePacing == PreferenceConfiguration.FRAME_PACING_MIN_LATENCY
+                && !r.hostPhaseLock ? 1 : heldRefreshes();
+        long stampNs = holdStampNs(releaseNs, refreshes, false);
         return stampNs != 0 ? stampNs : releaseNs;
     }
 

@@ -93,6 +93,34 @@ public class MediaCodecFramePacingTest {
     }
 
     @Test @Config(sdk = 30)
+    public void lowestLatencySkipsTheFractionalHoldUnlessTheHostLocksThePhase() {
+        long vsync = 1_000_000_000L;
+        long interval = 8_333_333L;
+        long release = vsync + 2 * interval + 1_000_000L;
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer renderer = renderer(activity.get(), FRAME_PACING_MIN_LATENCY);
+            PreferenceConfiguration prefs = ReflectionHelpers.getField(renderer, "prefs");
+            prefs.fractionalVsync = true;
+            renderer.setStreamFrameRateMilliHz(60_000);
+            ReflectionHelpers.setField(renderer, "outputHasArrSupport", false);
+            ReflectionHelpers.setField(renderer, "vsyncTimeNs", vsync);
+            ReflectionHelpers.setField(renderer, "vsyncIntervalNs", interval);
+            ReflectionHelpers.setField(renderer, "vsyncPresentationDeadlineNs", 2_000_000L);
+            int refreshes = ReflectionHelpers.callInstanceMethod(renderer, "heldRefreshes");
+            assertEquals("60 fps on a 90 Hz screen would hold two refreshes", 2, refreshes);
+            long display = ReflectionHelpers.callInstanceMethod(renderer, "heldDisplayNs",
+                    ReflectionHelpers.ClassParameter.from(long.class, release));
+            assertEquals("lowest latency without the host's phase lock waits for nothing",
+                    release, display);
+            // A host that locks the phase keeps the hold.
+            ReflectionHelpers.setField(renderer, "hostPhaseLock", true);
+            long held = ReflectionHelpers.callInstanceMethod(renderer, "heldDisplayNs",
+                    ReflectionHelpers.ClassParameter.from(long.class, release));
+            assertTrue("held for its turn: " + held, held > release);
+        }
+    }
+
+    @Test @Config(sdk = 30)
     public void codecCallbackDeliveryDelayIsRecordedSeparatelyFromItsRenderTimestamp() throws Exception {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             ShadowSystemClock.advanceBy(Duration.ofSeconds(2));
