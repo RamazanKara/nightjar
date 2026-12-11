@@ -54,6 +54,9 @@ final class MediaCodecAsyncMode {
     private volatile HandlerThread callbackThread;
     private volatile Handler callbackHandler;
     private volatile Thread drainThread;
+    // Ended-ness of the last stopAndJoin() that had threads to join. stopAndJoin() nulls the
+    // thread fields, so a second call (cleanup after stop) must report this, not a fresh true.
+    private volatile boolean lastStopEnded = true;
     private volatile ArrayBlockingQueue<Integer> availableInputBuffers;
     private final AtomicInteger codecGeneration = new AtomicInteger();
     // Counts in-flight flush barriers posted to callbackHandler: any callback executing while > 0
@@ -111,6 +114,7 @@ final class MediaCodecAsyncMode {
                 return;
             }
             modeCommitted = false;
+            lastStopEnded = true;
             synchronized (pendingOutputs) {
                 quiesceRequested = false;
                 startHintsRequested = false;
@@ -461,7 +465,8 @@ final class MediaCodecAsyncMode {
         requestQuiesce();
     }
 
-    void stopAndJoin() {
+    /** @return whether the drain and callback threads have ended (recorded when a re-join has none left). */
+    boolean stopAndJoin() {
         HandlerThread cbThread;
         Handler cbHandler;
         Thread dThread;
@@ -504,6 +509,14 @@ final class MediaCodecAsyncMode {
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
+        boolean ended = (dThread == null || !dThread.isAlive())
+                && (cbThread == null || !cbThread.isAlive());
+        if (dThread != null || cbThread != null) {
+            lastStopEnded = ended;
+        } else {
+            ended = lastStopEnded;
+        }
+        return ended;
     }
 
     private static boolean joinBounded(Thread thread, long deadlineMs, String label) {

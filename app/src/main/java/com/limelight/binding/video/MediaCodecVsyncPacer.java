@@ -44,6 +44,9 @@ final class MediaCodecVsyncPacer {
     private volatile boolean slotSharedLogged;
     volatile HandlerThread choreographerHandlerThread;
     private volatile HandlerThread quittingChoreographerThread;
+    // Ended-ness of the last joinChoreographerThread() that had a thread to join; the join
+    // nulls quittingChoreographerThread, so a second call must report this, not a fresh true.
+    private volatile boolean lastChoreographerJoinEnded = true;
     private Handler choreographerHandler;
     private DisplayManager.DisplayListener activeDisplayListener;
     /** The display's fixed presentation deadline, kept for the frame timeline log line. */
@@ -560,6 +563,7 @@ final class MediaCodecVsyncPacer {
 
     synchronized void startChoreographerThread() {
         if (choreographerHandlerThread != null) return;
+        lastChoreographerJoinEnded = true;
         // Local output tracks vsync for phase-lock reports; only balanced renders here.
         // External output still observes mode changes for upscaling, but cannot use
         // the internal display's callback as an external pacing or phase signal.
@@ -620,20 +624,28 @@ final class MediaCodecVsyncPacer {
         });
     }
 
-    void joinChoreographerThread() {
+    /** @return whether the Choreographer thread(s) have ended (recorded when a re-join has none left). */
+    boolean joinChoreographerThread() {
         HandlerThread active = choreographerHandlerThread;
         HandlerThread quitting = quittingChoreographerThread;
-        joinThread(active);
+        boolean ended = joinThread(active);
         if (quitting != active) {
-            joinThread(quitting);
+            ended = joinThread(quitting) && ended;
         }
         if (quitting != null && quittingChoreographerThread == quitting) {
             quittingChoreographerThread = null;
         }
+        if (active != null || quitting != null) {
+            lastChoreographerJoinEnded = ended;
+        } else {
+            ended = lastChoreographerJoinEnded;
+        }
+        return ended;
     }
 
-    private static void joinThread(HandlerThread thread) {
-        if (thread == null || thread == Thread.currentThread()) return;
+    private static boolean joinThread(HandlerThread thread) {
+        if (thread == null) return true;
+        if (thread == Thread.currentThread()) return false;
         try {
             // Bounded: a Choreographer thread stuck in a driver callback must not hang teardown.
             thread.join(2000);
@@ -646,6 +658,7 @@ final class MediaCodecVsyncPacer {
                     e.getClass().getSimpleName() + ": " + e.getMessage());
             Thread.currentThread().interrupt();
         }
+        return !thread.isAlive();
     }
 
     /** Whether the stream's screen is timed as adaptive (DisplayFrameRatePolicy.adaptiveInUse). Under vsyncMonitor. */

@@ -501,6 +501,47 @@ public class DecoderFailureTest {
         assertTrue(terminated.isEmpty());
     }
 
+    @Test
+    public void cleanupDoesNotReleaseTheDecoderUnderALiveAsyncDrainThread() throws Exception {
+        // A drain thread that outlives stopAndJoin's bound and ignores its interrupt, as one
+        // still inside releaseOutputBuffer on the decoder would. stopAndJoin nulls the field,
+        // so cleanup must gate on the ended-ness recorded at stop() time, not on its re-join.
+        java.util.concurrent.CountDownLatch releaseDrain = new java.util.concurrent.CountDownLatch(1);
+        Thread drain = new Thread(() -> {
+            while (releaseDrain.getCount() > 0) {
+                try {
+                    releaseDrain.await(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ignored) {
+                }
+            }
+        });
+        drain.setDaemon(true);
+        ReflectionHelpers.setField(renderer.asyncMode, "drainThread", drain);
+        drain.start();
+        // Robolectric's shadow clock may not advance in real time; jump it past the join
+        // deadline so the bounded join expires instead of re-waiting a frozen remainder.
+        Thread clockJump = new Thread(() -> {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException ignored) {
+            }
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
+        });
+        clockJump.setDaemon(true);
+        clockJump.start();
+        try {
+            assertTrue(drain.isAlive());
+            renderer.stop();
+            clockJump.join(5000);
+            renderer.cleanup();
+            assertTrue("decoder abandoned, not released under the live drain", renderer.decoderAbandoned);
+            assertNull(ReflectionHelpers.getField(renderer, "videoDecoder"));
+        } finally {
+            releaseDrain.countDown();
+            drain.join(5000);
+        }
+    }
+
     private static final class NoOpRecovery implements CodecRecoverySteps.Codec {
         final List<String> steps = new ArrayList<>();
 

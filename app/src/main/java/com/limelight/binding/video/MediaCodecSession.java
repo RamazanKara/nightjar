@@ -53,6 +53,11 @@ final class MediaCodecSession {
     // Follow the content rate for Game's frame rate vote (host frame times, scheduled or not).
     volatile boolean trackContentRate;
     private boolean hevcLowLatencyAutoNoticeShown;
+    // Whether the async drain/callback and Choreographer threads ended at stop() time. Both joins
+    // are bounded and abandon a thread still inside the decoder; cleanup()'s re-joins find nulled
+    // fields, so cleanup gates the release on these recorded results as well as its own joins.
+    private boolean asyncThreadsEnded = true;
+    private boolean choreographerThreadEnded = true;
 
     MediaCodecSession(MediaCodecDecoderRenderer renderer) {
         this.r = renderer;
@@ -811,10 +816,10 @@ final class MediaCodecSession {
         r.prepareForStop();
 
         // Wait for the Choreographer looper to shut down (if we have one)
-        r.vsyncPacer.joinChoreographerThread();
+        choreographerThreadEnded = r.vsyncPacer.joinChoreographerThread();
 
         // Shut down the async callback thread (if active) before codec release.
-        r.asyncMode.stopAndJoin();
+        asyncThreadsEnded = r.asyncMode.stopAndJoin();
 
         // Wait for the renderer thread to shut down, bounded: a thread hung in the decoder must
         // not hang teardown (often the connection's stop path) forever.
@@ -845,8 +850,14 @@ final class MediaCodecSession {
         // dequeue/present on this decoder: releasing or destroying under it is what the
         // worker gate already prevents for the input worker, so gate on both threads.
         boolean rendererEnded = r.rendererThread == null || !r.rendererThread.isAlive();
-        boolean mayRelease = workerEnded && rendererEnded;
-        r.asyncMode.stopAndJoin();
+        // Join the async drain and Choreographer threads before deciding, including the
+        // ended-ness recorded at stop() time: both joins are bounded and abandon a thread
+        // still inside releaseOutputBuffer on this decoder, and their fields are nulled by
+        // that first join, so a bare re-join here would wrongly report them ended.
+        boolean asyncEnded = r.asyncMode.stopAndJoin();
+        boolean choreographerEnded = r.vsyncPacer.joinChoreographerThread();
+        boolean mayRelease = workerEnded && rendererEnded && asyncThreadsEnded && asyncEnded
+                && choreographerThreadEnded && choreographerEnded;
         // Stop latency/callback thread BEFORE releasing MediaCodec and Vulkan so 1 Hz ticks and
         // OnFrameRenderedListener callbacks cannot race teardown.
         r.telemetry.stopLatencyThread();
@@ -855,14 +866,15 @@ final class MediaCodecSession {
             r.videoDecoder = null;
             decoder.release();
         } else if (decoder != null) {
-            // The input worker outlived its 30 s grace, or the renderer thread was abandoned
-            // still inside this decoder: never release or reuse it. Drop the reference so no
-            // later callback or configure can offer it, and mark it abandoned until a fresh
-            // instance is configured.
+            // The input worker outlived its 30 s grace, or the renderer, async drain/callback or
+            // Choreographer thread was abandoned still inside this decoder: never release or reuse
+            // it. Drop the reference so no later callback or configure can offer it, and mark it
+            // abandoned until a fresh instance is configured.
             r.videoDecoder = null;
             r.decoderAbandoned = true;
             LimeLog.severe("Leaving decoder " + decoder.getName() +
-                    " unreleased and marked abandoned: its worker or renderer thread did not end during teardown");
+                    " unreleased and marked abandoned: its worker, renderer, async drain/callback or "
+                    + "choreographer thread did not end during teardown");
         }
         // The stopped codec has invalidated these outputs; never offer them to a later callback.
         synchronized (r.outputBufferQueue) {
