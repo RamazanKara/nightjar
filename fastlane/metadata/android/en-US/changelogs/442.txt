@@ -1,0 +1,5 @@
+Play over the internet works from IPv6-only networks, and PCs are found even where multicast discovery is blocked.
+Ending a stream no longer hangs when a driver stalls, and a phone call silences the stream until it ends.
+Repeated stream warnings stay quiet, and confirmations the screen already shows no longer toast.
+A host with a newer feature version now says to update it.
+Fixes for downloads, profiles, backup privacy and translations.
