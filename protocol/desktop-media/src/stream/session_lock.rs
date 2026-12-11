@@ -180,8 +180,8 @@ fn poll_logind_locked(stop: &AtomicBool) {
         // error ends the generation (the old code built a fresh system-bus connection
         // every second).
         let connection = match Builder::system()
-            .method_timeout(std::time::Duration::from_secs(5))
-            .build()
+            .map(|builder| builder.method_timeout(std::time::Duration::from_secs(5)))
+            .and_then(|builder| builder.build())
         {
             Ok(connection) => connection,
             Err(_) => {

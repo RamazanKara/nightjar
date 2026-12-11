@@ -7,6 +7,7 @@ impl Streaming {
     /// controllers are applied to `pads`.
     /// `away`: the window is minimized or hidden.
     pub fn drain_notices(&mut self, pads: &mut Gamepads, away: bool) {
+        #[allow(unused_mut)] // The histogram push below is Windows-only.
         let mut notices = std::mem::take(&mut *lock(&self.shared.notices));
         // The direct pass queued an HDR histogram notice while drawing; it has no
         // notice path of its own, so it joins the queue here.

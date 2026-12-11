@@ -165,10 +165,12 @@ impl super::Streaming {
             }
             let (Some(transport), Some(source)) = (self.touchpad.transport, self.touchpad.source.as_mut()) else { return };
             #[cfg(target_os = "linux")]
-            if let Some(copy) = source.take_denied_notice() {
+            let denied_notice = source.take_denied_notice();
+            let events = source.take();
+            #[cfg(target_os = "linux")]
+            if let Some(copy) = denied_notice {
                 self.show_toast(crate::strings::tr(copy));
             }
-            let events = source.take();
             let live = self.captured && self.focused && !self.absolute;
             let now = Instant::now();
             let tracker = &mut self.touchpad.tracker;
