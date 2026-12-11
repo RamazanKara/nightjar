@@ -126,7 +126,8 @@ try {
         $p = Start-Leg 'pair' 5
         $null = $p.Handle
         $web = "https://${HostIp}:$($Port + 1)"
-        $login = Invoke-RestMethod -SkipCertificateCheck -SessionVariable session -Method Post "$web/api/auth/login" `
+        $anon = Invoke-RestMethod -SkipCertificateCheck -SessionVariable session "$web/api/csrf-token"
+        $login = Invoke-RestMethod -SkipCertificateCheck -WebSession $session -Headers @{ 'X-CSRF-Token' = $anon.csrf_token } -Method Post "$web/api/auth/login" `
             -ContentType 'application/json' -Body (@{ username = 'test'; password = 'rust-smoke-only' } | ConvertTo-Json)
         $headers = @{ 'X-CSRF-Token' = $login.csrf_token }
         $posted = $false
