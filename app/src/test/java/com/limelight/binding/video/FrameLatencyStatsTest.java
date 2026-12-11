@@ -97,6 +97,20 @@ public class FrameLatencyStatsTest {
         assertArrayEquals(new double[] {1, 9, 9, 9}, stats.summarize()[2], 0);
     }
 
+    @Test public void captureToSubmitEndsAtThePlannedPresentOfAScheduledRelease() {
+        FrameLatencyStats stats = new FrameLatencyStats();
+        decodedAndReleased(stats, 1);
+        stats.onOutputHandedOff(0, 6_000_000, 14_000_000, true);
+        assertEquals(14_000_000, stats.lastCaptureSubmitNs);
+        decodedAndReleased(stats, 2);
+        stats.onScheduledHandedOff(0, 9_000_000, 0, false, 1, 10_000_000, 18_000_000, true);
+        assertEquals(18_000_000, stats.lastCaptureSubmitNs);
+        // A release without a planned present keeps the release time.
+        decodedAndReleased(stats, 3);
+        stats.onOutputReleased(0, 8_000_000, true, true);
+        assertEquals(8_000_000, stats.lastCaptureSubmitNs);
+    }
+
     @Test public void framesWithoutRenderCallbacksStillHaveADisplayWaitAtTheHandOff() {
         FrameLatencyStats stats = new FrameLatencyStats();
         decodedAndReleased(stats, 1);

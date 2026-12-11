@@ -258,7 +258,7 @@ class FrameLatencyStats {
             }
         }
         if (releasedFrameNumber >= 0) {
-            recordCaptureSubmit(releasedFrameNumber, releaseNs);
+            recordCaptureSubmit(releasedFrameNumber, handoffNs(releaseNs, displayAtNs));
         }
         if (cw != null) cw.onReleased(releaseNs, hasRenderCallback);
     }
@@ -408,7 +408,7 @@ class FrameLatencyStats {
             }
         }
         if (releasedFrameNumber >= 0) {
-            recordCaptureSubmit(releasedFrameNumber, releaseNs);
+            recordCaptureSubmit(releasedFrameNumber, handoffNs(releaseNs, displayAtNs));
         }
         if (cw != null) cw.onReleased(releaseNs, hasRenderCallback);
     }
@@ -436,10 +436,14 @@ class FrameLatencyStats {
     private final java.util.concurrent.atomic.AtomicLong lastCaptureClockTickNs =
             new java.util.concurrent.atomic.AtomicLong(0);
 
-    private void recordCaptureSubmit(int frameNumber, long releaseNs) {
-        com.limelight.nvstream.jni.MoonBridge.recordCaptureLatencySubmit(frameNumber, releaseNs);
+    /** The timestamp the capture-clock tracker last received; package-private for tests. */
+    long lastCaptureSubmitNs;
+
+    private void recordCaptureSubmit(int frameNumber, long submitNs) {
+        lastCaptureSubmitNs = submitNs;
+        com.limelight.nvstream.jni.MoonBridge.recordCaptureLatencySubmit(frameNumber, submitNs);
         long prev = lastCaptureClockTickNs.get();
-        if (releaseNs - prev >= 180_000_000L && lastCaptureClockTickNs.compareAndSet(prev, releaseNs)) {
+        if (submitNs - prev >= 180_000_000L && lastCaptureClockTickNs.compareAndSet(prev, submitNs)) {
             com.limelight.nvstream.jni.MoonBridge.tickCaptureClockProbe();
         }
     }
