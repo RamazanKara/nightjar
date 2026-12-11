@@ -2,6 +2,8 @@ package com.limelight.nvstream;
 
 import org.junit.Test;
 
+import com.limelight.nvstream.jni.MoonBridge;
+
 import static com.limelight.nvstream.jni.MoonBridge.*;
 import static org.junit.Assert.*;
 
@@ -161,6 +163,59 @@ public class NvConnectionTest {
         } finally {
             connection.stop();
             semaphore.release();
+        }
+    }
+
+    @Test
+    public void nativeStopWaitStaysUntilHelperEntersBridgeLock() throws Exception {
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        Thread helper = new Thread(() -> {
+            synchronized (MoonBridge.class) {
+                entered.countDown();
+            }
+        });
+        java.util.concurrent.atomic.AtomicBoolean returned = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread waiter;
+        synchronized (MoonBridge.class) {
+            helper.start();
+            waiter = new Thread(() -> {
+                NvConnection.awaitNativeStop(helper, entered, 100);
+                returned.set(true);
+            });
+            waiter.start();
+            // Past the 100 ms join budget the waiter must still be waiting: the helper has
+            // not entered the class lock (this thread holds it), so releasing the connection
+            // permit now would let the next session start and be torn down by the late helper.
+            Thread.sleep(400);
+            assertTrue(helper.isAlive());
+            assertEquals(1, entered.getCount());
+            assertFalse(returned.get());
+        }
+        waiter.join(2000);
+        assertFalse(waiter.isAlive());
+        assertTrue(returned.get());
+        helper.join(2000);
+        assertFalse(helper.isAlive());
+    }
+
+    @Test
+    public void stoppingConnectedConnectionReleasesPermitExactlyOnce() throws Exception {
+        java.util.concurrent.Semaphore semaphore = connectionSemaphore();
+        assertTrue(semaphore.tryAcquire());
+        NvConnection connection = connection();
+        long previousWait = NvConnection.nativeStopWaitMs;
+        NvConnection.nativeStopWaitMs = 200;
+        try {
+            connection.nativeConnected = true;
+            connection.nativeStarted = true;
+            connection.stop();
+            connection.stop();
+            assertEquals(1, semaphore.availablePermits());
+            assertFalse(connection.nativeStarted);
+        } finally {
+            NvConnection.nativeStopWaitMs = previousWait;
+            // Restore the shared permit if the stop failed before releasing it.
+            if (semaphore.availablePermits() == 0) semaphore.release();
         }
     }
 

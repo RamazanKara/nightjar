@@ -53,6 +53,7 @@ import java.security.cert.X509Certificate;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -80,6 +81,8 @@ public class NvConnection {
 
     private static Semaphore connectionAllowed = new Semaphore(1);
     static long connectionWaitMs = 15_000;
+    // stop()'s bounded wait for the native-stop helper before it may be abandoned (once entered).
+    static long nativeStopWaitMs = 10_000;
 
     final boolean isMonkey;
     final Context appContext;
@@ -178,6 +181,27 @@ public class NvConnection {
         connectionAllowed.release();
     }
 
+    // Waits up to waitMs for the native-stop helper, then - if it is still running - until it has
+    // entered synchronized(MoonBridge.class) or ended without entering: only then may the caller
+    // release the connection permit (see stop()). Returns true when the waiting thread was
+    // interrupted; the caller restores the interrupt flag.
+    static boolean awaitNativeStop(Thread nativeStop, CountDownLatch enteredClassLock, long waitMs) {
+        boolean interrupted = false;
+        try {
+            nativeStop.join(waitMs);
+        } catch (InterruptedException e) {
+            interrupted = true;
+        }
+        while (nativeStop.isAlive() && enteredClassLock.getCount() > 0) {
+            try {
+                enteredClassLock.await(100, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        return interrupted;
+    }
+
     public synchronized void start(final AudioRenderer audioRenderer,
             final VideoDecoderRenderer videoDecoderRenderer, final NvConnectionListener connectionListener) {
         if (connectionThread != null || stopRequested) return;
@@ -225,13 +249,21 @@ public class NvConnection {
             // thread and reports a stuck stop after 10 s, but it could not release this
             // permit. So the stop now runs on a helper thread and is waited on for a bounded
             // 10 s (the same budget): the helper still takes MoonBridge.class, so all bridge
-            // use stays serialized exactly as before, and the permit is released exactly once
-            // below when the attempt ends, fails, or overruns. Preflight's finally releases
-            // only when the native start never happened, so the two paths stay disjoint and
-            // the permit can neither be stranded nor released twice.
+            // use stays serialized exactly as before. Abandoning the helper after that budget
+            // is safe only once it has entered the class lock: it then holds the lock until
+            // its stopConnection/cleanupBridge are done, and a later connection's Preflight
+            // start (also under that lock) cannot overtake the teardown even if the permit is
+            // released while the helper is still running. A helper that has not entered yet
+            // must not be abandoned: releasing the permit then would let the next session
+            // start and the late helper tear it down. So after the budget (or an interrupt) we
+            // keep waiting until the entered latch fires or the helper ends without entering.
+            // Preflight's finally releases only when the native start never happened, so the
+            // two paths stay disjoint and the permit can neither be stranded nor released twice.
+            CountDownLatch enteredClassLock = new CountDownLatch(1);
             Thread nativeStop = new Thread(() -> {
                 try {
                     synchronized (MoonBridge.class) {
+                        enteredClassLock.countDown();
                         MoonBridge.stopConnection();
                         MoonBridge.cleanupBridge();
                     }
@@ -240,15 +272,27 @@ public class NvConnection {
                 }
             }, "Stop native bridge");
             nativeStop.setDaemon(true);
-            nativeStop.start();
+            boolean helperStarted;
             try {
-                nativeStop.join(10_000);
-                if (nativeStop.isAlive()) {
-                    LimeLog.severe("Native connection stop still running after 10000 ms; releasing the connection");
+                nativeStop.start();
+                helperStarted = true;
+            } catch (Throwable t) {
+                // start() itself failed (e.g. OutOfMemoryError): the helper never runs and never
+                // enters the class lock, so releasing the permit below is safe.
+                LimeLog.severe("Native connection stop could not start", t);
+                helperStarted = false;
+            }
+            try {
+                if (helperStarted) {
+                    boolean interrupted = awaitNativeStop(nativeStop, enteredClassLock, nativeStopWaitMs);
+                    if (nativeStop.isAlive()) {
+                        LimeLog.severe("Native connection stop still running after " + nativeStopWaitMs +
+                                " ms; releasing the connection");
+                    } else if (interrupted) {
+                        LimeLog.severe("Interrupted waiting for the native connection stop; releasing the connection");
+                    }
+                    if (interrupted) Thread.currentThread().interrupt();
                 }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                LimeLog.severe("Interrupted waiting for the native connection stop; releasing the connection");
             } finally {
                 synchronized (this) { nativeStarted = false; }
                 connectionAllowed.release();

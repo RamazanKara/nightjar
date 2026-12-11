@@ -793,3 +793,140 @@ fn blocking_pipelines_iso_in_flight_in_order_and_cleans_up_on_panic() {
     drop(driver);
     served.join().unwrap().unwrap();
 }
+
+#[test]
+fn a_close_abandoning_a_wedged_lane_defers_device_close_until_it_ends() {
+    /// Ignores its cancel flag until the test lets it go, as a wedged driver call does.
+    struct Wedged {
+        started: AtomicBool,
+        release: AtomicBool,
+        closes: AtomicUsize,
+    }
+    impl crate::usb::BlockingDevice for Wedged {
+        fn describe(&self) -> wire::Device {
+            wire::Device {
+                busid: "1-1".into(),
+                ..wire::Device::default()
+            }
+        }
+        fn transfer(&self, _: &Transfer, _: &AtomicBool) -> Reply {
+            self.started.store(true, Ordering::SeqCst);
+            while !self.release.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Reply::read(vec![1])
+        }
+        fn close(&self) {
+            self.closes.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let device = Arc::new(Blocking::new(Wedged {
+        started: AtomicBool::new(false),
+        release: AtomicBool::new(false),
+        closes: AtomicUsize::new(0),
+    }));
+    let (tunnel, mut driver) = pipe();
+    let served = {
+        let device = device.clone();
+        std::thread::spawn(move || serve(tunnel, device))
+    };
+    driver.import("1-1").unwrap();
+    driver.submit(1, wire::DIR_IN, 8, [0; 8], &[], &[]);
+    while !device.device().started.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Serving ends: close gives the wedged lane its bounded grace, then abandons it.
+    drop(driver);
+    served.join().unwrap().unwrap();
+    assert_eq!(
+        device.device().closes.load(Ordering::SeqCst),
+        0,
+        "the device must not be closed under a transfer still inside it"
+    );
+    device.device().release.store(true, Ordering::SeqCst);
+    for _ in 0..1000 {
+        if device.device().closes.load(Ordering::SeqCst) == 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        device.device().closes.load(Ordering::SeqCst),
+        1,
+        "the deferred close runs once the lane thread has ended"
+    );
+}
+
+#[test]
+fn an_abandoned_iso_lane_takes_no_new_transfer_until_it_ends() {
+    /// The first isochronous transfer ignores its cancel flag until the test lets it go.
+    struct WedgedIso {
+        entered: AtomicUsize,
+        release_first: AtomicBool,
+    }
+    impl crate::usb::BlockingDevice for WedgedIso {
+        fn describe(&self) -> wire::Device {
+            wire::Device {
+                busid: "1-1".into(),
+                ..wire::Device::default()
+            }
+        }
+        fn transfer(&self, transfer: &Transfer, _: &AtomicBool) -> Reply {
+            self.entered.fetch_add(1, Ordering::SeqCst);
+            if transfer.seqnum == 1 {
+                while !self.release_first.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            Reply {
+                data: vec![transfer.seqnum as u8],
+                iso: vec![IsoPacket {
+                    offset: 0,
+                    length: 1,
+                    actual_length: 1,
+                    status: 0,
+                }],
+                ..Reply::default()
+            }
+        }
+    }
+    let device = Arc::new(Blocking::new(WedgedIso {
+        entered: AtomicUsize::new(0),
+        release_first: AtomicBool::new(false),
+    }));
+    let (tunnel, mut driver) = pipe();
+    let served = {
+        let device = device.clone();
+        std::thread::spawn(move || serve(tunnel, device))
+    };
+    driver.import("1-1").unwrap();
+    let iso = [IsoPacket {
+        offset: 0,
+        length: 1,
+        actual_length: 0,
+        status: 0,
+    }];
+    submit_with_seqnum(&mut driver, 1, 3, wire::DIR_IN, 1, &iso);
+    while device.device().entered.load(Ordering::SeqCst) == 0 {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The unlink is answered after the bounded grace, with the transfer still wedged.
+    let unlink = driver.unlink(1);
+    assert_eq!(
+        status_of(&driver.reply(false).0),
+        (unlink, wire::ECONNRESET)
+    );
+    submit_with_seqnum(&mut driver, 2, 3, wire::DIR_IN, 1, &iso);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        device.device().entered.load(Ordering::SeqCst),
+        1,
+        "no new transfer starts on the endpoint while the abandoned lane is still in the device"
+    );
+    device.device().release_first.store(true, Ordering::SeqCst);
+    let (header, data, _) = driver.reply(true);
+    assert_eq!(status_of(&header), (2, 0));
+    assert_eq!(data, vec![2]);
+    drop(driver);
+    served.join().unwrap().unwrap();
+}

@@ -70,6 +70,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile int maxDecodeWidth, maxDecodeHeight, expectedWidth, expectedHeight, framesOutAtHangReset = -1, hottestThermalLevel = ThermalMonitor.NORMAL, thermalLevel = ThermalMonitor.NORMAL, refreshRate, streamFrameRateMilliHz, streamBitrateKbps, heldAnchorRefreshes = 1, numFramesIn, numFramesOut, decoderDepthBase;
     int[] coveringSize;
     Surface renderTarget;
+    // Published under codecRecoveryMonitor (MediaCodecVulkanHelper.publishUpscaler, which drops
+    // the candidate when stopping); volatile for the unsynchronized readers (presenter, pacing,
+    // prepareForStop on the UI thread, which must not wait on that monitor).
     volatile GlesUpscaler upscaler;
     volatile UpscalingPolicy upscalingPolicy;
     volatile VulkanRendererBridge vulkanRenderer;
@@ -463,7 +466,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         // published under the monitor above; configure below re-checks stopping under it.
         setupUpscaling();
         synchronized (codecRecoveryMonitor) {
-            if (stopping) return -1;
+            if (stopping) {
+                // setupUpscaling may have published just before the stop landed (and before
+                // prepareForStop's read): close it here rather than strand its GL thread.
+                vulkanHelper.closeUpscaler();
+                return -1;
+            }
             if ((format & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
                 result = pyroWaveRenderer.getFormat() == format ? 0 : -1;
                 if (result == 0 && vulkanHelper.frameWarp && !pyroWaveRenderer.setFrameWarp(MoonBridge.frameWarpApi())) {

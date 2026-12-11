@@ -213,6 +213,20 @@ final class MediaCodecVulkanHelper {
         MoonBridge.bridgeClConnectionTerminated(MoonBridge.CLIENT_ERROR_VULKAN_RENDERER);
     }
 
+    // Publishes a just-built upscaler only while the stream is not stopping, under the monitor
+    // the stopping check in setup() also uses. Construction (GL init) stays outside the monitor;
+    // when this returns false the caller closes the unpublished candidate itself, so an upscaler
+    // built while the user leaves is never stranded on a stream nobody will clean up. The field
+    // is volatile, so a publish that won the race against prepareForStop's stopping write is
+    // visible to its unsynchronized read (the UI thread must not wait on this monitor).
+    private boolean publishUpscaler(GlesUpscaler candidate) {
+        synchronized (r.codecRecoveryMonitor) {
+            if (r.stopping) return false;
+            r.upscaler = candidate;
+            return true;
+        }
+    }
+
     void setupUpscaling() {
         VulkanRendererBridge.setAppContext(r.context);
         Display display = r.outputDisplay;
@@ -256,16 +270,24 @@ final class MediaCodecVulkanHelper {
             if (choice.upscalingOverridden) {
                 notifyFrameWarp(r.context.getString(R.string.frame_warp_replaces_upscaling));
             }
-            r.upscaler = new GlesUpscaler(r.context, r.renderTarget, UpscalingPolicy.Mode.BILINEAR, r.initialWidth,
+            GlesUpscaler candidate = new GlesUpscaler(r.context, r.renderTarget, UpscalingPolicy.Mode.BILINEAR, r.initialWidth,
                     r.initialHeight, r.prefs.stretchVideo, 0, r.upscalingPolicy, null, false, null, true);
+            if (!publishUpscaler(candidate)) {
+                candidate.close();
+                return;
+            }
             if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) closeUpscaler();
             return;
         }
         if (r.packing != null) {
-            r.upscaler = new GlesUpscaler(r.context, r.renderTarget, UpscalingPolicy.Mode.BILINEAR,
+            GlesUpscaler candidate = new GlesUpscaler(r.context, r.renderTarget, UpscalingPolicy.Mode.BILINEAR,
                     r.initialWidth, r.initialHeight, r.prefs.stretchVideo, 0, r.upscalingPolicy, r.packing,
                     (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0, r.currentHdrMetadata);
-            if (r.currentHdrMode != null) r.upscaler.setHdrMode(r.currentHdrMode, r.currentHdrMetadata);
+            if (r.currentHdrMode != null) candidate.setHdrMode(r.currentHdrMode, r.currentHdrMetadata);
+            if (!publishUpscaler(candidate)) {
+                candidate.close();
+                return;
+            }
             return;
         }
         if (r.prefs.upscalingMode == UpscalingPolicy.Mode.OFF) {
@@ -285,8 +307,12 @@ final class MediaCodecVulkanHelper {
                 hostHdr, r.codecSelector.sdr10);
         r.upscalingPolicy.fail(reason);
         if (reason == UpscalingPolicy.Reason.NONE) {
-            r.upscaler = new GlesUpscaler(r.context, r.renderTarget, r.prefs.upscalingMode, r.initialWidth, r.initialHeight,
+            GlesUpscaler candidate = new GlesUpscaler(r.context, r.renderTarget, r.prefs.upscalingMode, r.initialWidth, r.initialHeight,
                     r.prefs.stretchVideo, r.prefs.upscalingSharpness, r.upscalingPolicy);
+            if (!publishUpscaler(candidate)) {
+                candidate.close();
+                return;
+            }
             if (r.upscalingPolicy.getReason() != UpscalingPolicy.Reason.NONE) closeUpscaler();
         } else {
             notifyUpscalingFallback();
