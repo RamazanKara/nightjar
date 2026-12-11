@@ -268,11 +268,11 @@ public final class BackdropBlur {
         }
         // Cross-multiplied aspect comparison, no floats: coverW/coverH vs intoW/intoH.
         if ((long) coverW * intoH > (long) intoW * coverH) {
-            int width = (int) ((long) coverH * intoW / intoH);
+            int width = Math.max(1, (int) ((long) coverH * intoW / intoH));
             int left = (coverW - width) / 2;
             return new Rect(left, 0, left + width, coverH);
         }
-        int height = (int) ((long) coverW * intoH / intoW);
+        int height = Math.max(1, (int) ((long) coverW * intoH / intoW));
         int top = (coverH - height) / 2;
         return new Rect(0, top, coverW, top + height);
     }

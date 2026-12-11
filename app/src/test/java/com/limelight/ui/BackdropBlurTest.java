@@ -143,6 +143,20 @@ public class BackdropBlurTest {
     }
 
     @Test
+    public void centreCropOfAThinCoverIsAtLeastOnePixel() {
+        // A 1px-wide cover centre-cropped to a landscape thumb: the cropped height rounds to
+        // zero without the clamp, and a zero-size source rect draws nothing.
+        android.graphics.Rect cropped = BackdropBlur.centerCrop(1, 1000, BackdropBlur.WIDTH, BackdropBlur.HEIGHT);
+        assertEquals(1, cropped.width());
+        assertEquals(1, cropped.height());
+        assertTrue(cropped.left >= 0 && cropped.right <= 1 && cropped.top >= 0 && cropped.bottom <= 1000);
+        // And the other branch: a 1px-tall cover into a portrait thumb.
+        android.graphics.Rect wide = BackdropBlur.centerCrop(1000, 1, BackdropBlur.HEIGHT, BackdropBlur.WIDTH);
+        assertEquals(1, wide.width());
+        assertEquals(1, wide.height());
+    }
+
+    @Test
     public void aGameWithNoArtIsThePlainCanvas() {
         Bitmap made = BackdropBlur.make(null, CANVAS);
         for (int y = 0; y < BackdropBlur.HEIGHT; y += 9) assertEquals(CANVAS, made.getPixel(40, y));
