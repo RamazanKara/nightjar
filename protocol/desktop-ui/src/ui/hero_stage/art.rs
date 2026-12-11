@@ -18,6 +18,15 @@ use crate::ui::design_tokens as t;
 
 /// A wide window: the art's share of the stage's width, from its end edge.
 pub(in crate::ui) const ART_SHARE: f32 = 0.62;
+/// The narrowest art that may take the sharp full-bleed stage: below this aspect (portrait
+/// covers are ~0.67) a cover-scale crop fills the banner with a slice of the picture, so it
+/// takes the baked wash instead and the page's ambient carries the rest.
+pub(in crate::ui) const SHARP_MIN_ASPECT: f32 = 1.2;
+
+/// Whether art of `size` is wide enough for the sharp full-bleed hero.
+pub(in crate::ui) fn sharp_hero(size: Vec2) -> bool {
+    size.y > 0.0 && size.x / size.y >= SHARP_MIN_ASPECT
+}
 /// The mask's middle, down the art's height, on the end edge.
 const MIDDLE_DOWN: f32 = 0.34;
 /// A tall window: how far the mask reaches across, in window widths, and its middle down the art.
@@ -192,9 +201,13 @@ pub(in crate::ui) fn shapes(place: &Place, source: &Source, look: Look, alpha: f
             let fill = crate::ui::glass::gradient(place.rect, 165.0, &[(0.0, top), (1.0, bottom)]);
             vec![Shape::mesh(grid(place, white, &|_| WHITE_UV, &|p, m| fill(p).gamma_multiply(m * alpha)))]
         }
-        Source::Hero(texture, size) => {
+        Source::Hero(texture, size) if sharp_hero(*size) => {
             hero_banner_shapes(place.rect, *texture, *size, look, alpha, false)
         }
+        // Narrow hero art never full-bleeds and draws nothing sharp here: callers pass the
+        // baked wash (`Source::Wash`) for it instead, and the page's ambient carries it
+        // until a wash is registered.
+        Source::Hero(..) => Vec::new(),
         Source::Wash(texture, size) => {
             let uv = cover_uv(*size, place.rect);
             let oled_dim = if look == Look::Oled { 0.78 } else { 1.0 };
@@ -375,7 +388,7 @@ fn hero_uv(size: Vec2, rect: Rect) -> impl Fn(Pos2) -> Pos2 {
     let size = size.max(Vec2::splat(1.0));
     let scale = (rect.width() / size.x).max(rect.height() / size.y);
     let shown = size * scale;
-    let crop_above = if size.x / size.y >= 1.2 { 0.42 } else { CROP_ABOVE };
+    let crop_above = if sharp_hero(size) { 0.42 } else { CROP_ABOVE };
     let origin = pos2(
         rect.left() + (rect.width() - shown.x) / 2.0,
         rect.top() - (shown.y - rect.height()) * crop_above,
@@ -444,6 +457,21 @@ mod tests {
         assert!(shapes(&at, &tile, Look::HighContrast, 1.0).is_empty());
         assert_eq!(shapes(&at, &tile, Look::Night, 1.0).len(), 1);
         assert_eq!(shapes(&at, &Source::Cover(TextureId::Managed(7), vec2(300.0, 450.0)), Look::Day, 1.0).len(), 2);
+    }
+
+    #[test]
+    fn only_wide_art_takes_the_sharp_full_bleed_stage() {
+        assert!(sharp_hero(vec2(600.0, 500.0)), "at the threshold");
+        assert!(!sharp_hero(vec2(599.0, 500.0)), "just below it");
+        assert!(!sharp_hero(vec2(300.0, 450.0)), "a portrait cover");
+        let (stage, window) = wide();
+        let at = place(stage, window);
+        let sharp = shapes(&at, &Source::Hero(TextureId::Managed(7), vec2(960.0, 540.0)), Look::Night, 1.0);
+        assert_eq!(sharp.len(), 2, "wide art: the banner and its scrim");
+        let washed = shapes(&at, &Source::Hero(TextureId::Managed(7), vec2(300.0, 450.0)), Look::Night, 1.0);
+        assert!(washed.is_empty(), "portrait art: nothing sharp, never full-bleed");
+        let wash = shapes(&at, &Source::Wash(TextureId::Managed(7), vec2(300.0, 450.0)), Look::Night, 1.0);
+        assert_eq!(wash.len(), 1, "the baked wash still draws masked");
     }
 
     #[test]

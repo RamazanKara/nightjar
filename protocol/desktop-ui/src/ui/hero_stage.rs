@@ -431,12 +431,33 @@ impl Launcher {
             )
         });
         match source {
-            Some(art::Source::Hero(texture, size)) => {
+            Some(art::Source::Hero(texture, size)) if art::sharp_hero(size) => {
                 let banner = Rect::from_min_max(
                     pos2(window.left(), stage.top()),
                     pos2(window.right(), stage.bottom()),
                 );
                 art::hero_banner_shapes(banner, texture, size, look, shown, false)
+            }
+            // Portrait art: its baked blurred wash masked in the art rect, never a full-bleed
+            // slice of the cover; with no wash registered the page's ambient carries it.
+            Some(art::Source::Hero(texture, size)) => {
+                let ambient_id = host.and_then(|h| h.ambient.get(&app_i32)).map(|t| t.id());
+                match crate::ambient::hero_wash_texture(
+                    ctx,
+                    &format!("hero-wash-{texture:?}"),
+                    texture,
+                    ambient_id,
+                    None,
+                    look == Look::Day,
+                ) {
+                    Some(wash) => art::shapes(
+                        &art::place(stage, window),
+                        &art::Source::Wash(wash.id(), wash.size_vec2()),
+                        look,
+                        shown,
+                    ),
+                    None => Vec::new(),
+                }
             }
             Some(source) => art::shapes(&art::place(stage, window), &source, look, shown),
             None => Vec::new(),

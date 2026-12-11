@@ -42,6 +42,10 @@ public class HeroStageView extends View {
     static final float CROP_ABOVE = 0.22f;
     /** Maximum longer side for a prepared sharp hero bitmap, keeping detail crisp without unbounded memory use. */
     static final int SHARP_MAX_SIDE = 1080;
+    /** The narrowest art that may take the sharp full-bleed stage: below this aspect (portrait
+     *  covers are ~0.67) a cover-scale crop fills the stage with a slice of the picture, so the
+     *  stage stays empty and the backdrop's wash carries the game instead. Mirrors the desktop. */
+    static final float SHARP_MIN_ASPECT = 1.2f;
     /** WCAG contrast thresholds. */
     public static final double TEXT_CONTRAST = 4.5;
     public static final double ENHANCED_CONTRAST = 7.0;
@@ -214,10 +218,20 @@ public class HeroStageView extends View {
         executor = worker;
     }
 
-    /** Shows crisp full-bleed hero artwork (or clears it when {@code cover == null}), optionally cross-fading. */
+    /** Whether {@code cover} is wide enough for the sharp full-bleed stage. */
+    public static boolean sharpEnough(Bitmap cover) {
+        return cover != null && !cover.isRecycled() && cover.getHeight() > 0
+                && cover.getWidth() / (float) cover.getHeight() >= SHARP_MIN_ASPECT;
+    }
+
+    /**
+     * Shows crisp full-bleed hero artwork (or clears it when {@code cover == null} or too narrow
+     * for the stage, see {@link #SHARP_MIN_ASPECT}), optionally cross-fading.
+     */
     public void show(Bitmap cover, boolean animate) {
-        if (cover == source) return;
-        source = cover;
+        Bitmap wanted = sharpEnough(cover) ? cover : null;
+        if (wanted == source) return;
+        source = wanted;
         prepare(animate);
     }
 

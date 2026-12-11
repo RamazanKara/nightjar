@@ -217,6 +217,9 @@ final class HomeHeroStage {
                 }
             });
         }
+        // A portrait cover never takes the sharp stage: the hero art on its way may still be
+        // wide, and until then the backdrop's wash carries the game.
+        if (cover != null && heroArt == null && !HeroStageView.sharpEnough(cover)) cover = null;
         if (cover == null) {
             if (loaders == null || !loaders.lacksArt(host, app)) {
                 // Still loading: another game's picture does not stay behind this one's name.

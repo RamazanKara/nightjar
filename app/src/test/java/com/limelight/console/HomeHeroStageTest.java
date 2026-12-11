@@ -261,13 +261,11 @@ public class HomeHeroStageTest {
     }
 
     /**
-     * The stage has the hero's art by the screen's own path; for the preview it is shown once more without the cross-fade,
-     * so the picture does not depend on how far a fade has come.
+     * The fixture's covers are portraits (300x450), too narrow for the sharp stage: by the
+     * screen's own path the stage stays empty and the backdrop's wash carries the game.
      */
-    private static void assertTheStageHasTheArtOf(Home home, String title) {
-        HeroStageView stage = stage(home);
-        assertTrue("the stage was given the art of " + title, stage.hasArt());
-        stage.show(cover(title), false);
+    private static void assertNoSharpStageForPortraitCover(Home home, String title) {
+        assertFalse("a portrait cover takes no sharp stage for " + title, stage(home).hasArt());
     }
 
     private static void capture(Home home, String name) throws Exception {
@@ -332,7 +330,7 @@ public class HomeHeroStageTest {
             assertEquals(View.VISIBLE, stage.getVisibility());
             assertEquals(0f, stage.getTranslationY(), 0f);
 
-            assertTheStageHasTheArtOf(home, ((HomeModel.GameCard) game).title);
+            assertNoSharpStageForPortraitCover(home, ((HomeModel.GameCard) game).title);
             capture(home, "home-phone-night");
         } finally {
             controller.pause().stop().destroy();
@@ -349,7 +347,7 @@ public class HomeHeroStageTest {
             HeroStageView stage = stage(home);
             assertEquals(View.VISIBLE, stage.getVisibility());
             assertTrue("under the day's dark words the art is lifted, not held down", stage.isDay());
-            assertTheStageHasTheArtOf(home, heroGame(list).title);
+            assertNoSharpStageForPortraitCover(home, heroGame(list).title);
             capture(home, "home-phone-day");
         } finally {
             controller.pause().stop().destroy();
@@ -367,7 +365,7 @@ public class HomeHeroStageTest {
             View item = list.getLayoutManager().findViewByPosition(0);
             ViewGroup cards = item.findViewById(R.id.shelf_cards);
             assertTrue("3-across cover strip shows at least 3 visible covers", cards.getChildCount() >= 3);
-            assertTheStageHasTheArtOf(home, heroGame(list).title);
+            assertNoSharpStageForPortraitCover(home, heroGame(list).title);
             capture(home, "home-phone-360x800-night");
         } finally {
             controller.pause().stop().destroy();
@@ -386,7 +384,7 @@ public class HomeHeroStageTest {
             int room = list.getHeight() - list.getPaddingTop() - list.getPaddingBottom();
             assertTrue("hero fits cleanly within the list", spacer.getHeight() >= 0 && item.getHeight() <= room);
             assertTheHeroAndHalfAShelfFit(home, list, false);
-            assertTheStageHasTheArtOf(home, heroGame(list).title);
+            assertNoSharpStageForPortraitCover(home, heroGame(list).title);
             capture(home, "home-small-phone-night");
         } finally {
             controller.pause().stop().destroy();
@@ -417,7 +415,7 @@ public class HomeHeroStageTest {
             ViewGroup shelf = list.getLayoutManager().findViewByPosition(1).findViewById(R.id.shelf_cards);
             ImageView shelfArt = shelf.getChildAt(0).findViewById(R.id.console_cover);
             assertNotNull("a shelf's cover shows its game's art too", shelfArt.getDrawable());
-            assertTheStageHasTheArtOf(home, heroGame(list).title);
+            assertNoSharpStageForPortraitCover(home, heroGame(list).title);
             capture(home, "home-handheld-night");
         } finally {
             controller.pause().stop().destroy();
@@ -462,7 +460,7 @@ public class HomeHeroStageTest {
                         ringRight < second.getLeft() + frame1.getLeft());
             }
 
-            assertTheStageHasTheArtOf(home, title.getText().toString());
+            assertNoSharpStageForPortraitCover(home, title.getText().toString());
             capture(home, "home-tv-night");
         } finally {
             controller.pause().stop().destroy();

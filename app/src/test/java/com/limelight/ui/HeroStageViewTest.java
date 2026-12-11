@@ -139,6 +139,31 @@ public class HeroStageViewTest {
     }
 
     @Test
+    public void portraitArtNeverTakesTheSharpStage() {
+        try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup()) {
+            HeroStageView stage = stage(controller.get(), 960, 540, 0.58f);
+            stage.setCanvasColor(NIGHT_CANVAS);
+            assertTrue(HeroStageView.sharpEnough(plain(0xFFFFFFFF)));
+            Bitmap portrait = Bitmap.createBitmap(225, 400, Bitmap.Config.ARGB_8888);
+            portrait.eraseColor(0xFFFFFFFF);
+            assertFalse(HeroStageView.sharpEnough(portrait));
+            assertFalse("just below the threshold", HeroStageView.sharpEnough(
+                    Bitmap.createBitmap(599, 500, Bitmap.Config.ARGB_8888)));
+            assertTrue("at the threshold", HeroStageView.sharpEnough(
+                    Bitmap.createBitmap(600, 500, Bitmap.Config.ARGB_8888)));
+            stage.show(portrait, false);
+            assertFalse("a portrait cover is not the stage's art", stage.hasArt());
+            assertNull(stage.art());
+            assertEquals(NIGHT_CANVAS, drawn(stage, NIGHT_CANVAS).getPixel(820, 110));
+            // Wide art still takes the stage after a portrait was refused.
+            stage.show(plain(0xFFFF0000), false);
+            assertTrue(stage.hasArt());
+            stage.show(portrait, false);
+            assertFalse("narrow art clears the wide art before it", stage.hasArt());
+        }
+    }
+
+    @Test
     public void landscapeScrimGuaranteesEnhancedContrastInTextZoneAndVividArtInShowcase() {
         try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup()) {
             HeroStageView stage = stage(controller.get(), 960, 540, 0.58f);
