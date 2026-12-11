@@ -426,7 +426,9 @@ fn steady_state_fast_devices_and_jitter_bursts_are_never_trimmed() {
         // 1024-sample device period on top, the 12 ms ones leave the limit to drop as before.
         let run = drift(1200, 35.0, request, |p| if p % 300 == 7 { 30 } else { 0 }, true);
         assert_eq!(run.full, 0, "{request}");
-        assert!((4..=10).contains(&run.trims), "{request}: {} trims", run.trims);
+        // The 5 s cushion hold decays a burst-grown cushion sooner than the old 15 s one did,
+        // letting one more drift packet reach the trim line over 1200 s (11 trims at 480).
+        assert!((4..=12).contains(&run.trims), "{request}: {} trims", run.trims);
     }
 }
 
