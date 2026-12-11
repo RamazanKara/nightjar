@@ -109,8 +109,15 @@ final class NvConnectionPreflight {
         Network activeNetwork = connMgr.getActiveNetwork();
         if (activeNetwork != null) {
             NetworkCapabilities netCaps = connMgr.getNetworkCapabilities(activeNetwork);
-            if (netCaps != null && (netCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                    || !netCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            // An active VPN captures the default route (its underlying network may
+            // still hold a gateway-less route to the host). Never claim LOCAL from a
+            // second network's on-link route while the VPN is the active/default
+            // network: AUTO lets the connection itself settle local vs remote, and
+            // local/jumbo assumptions must not be applied to tunnel traffic.
+            if (netCaps != null && netCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                return StreamConfiguration.STREAM_CFG_AUTO;
+            }
+            if (netCaps != null && (!netCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     || netCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))) {
                 return StreamConfiguration.STREAM_CFG_REMOTE;
             }
@@ -136,8 +143,9 @@ final class NvConnectionPreflight {
         // Then every network, not only the active one (as WiredLink walks
         // them): a host on-link over a second interface — a wired dock beside
         // Wi-Fi, a local tether — is local even when the default route (and
-        // so the checks above) went the other way. VPN/cellular networks are
-        // skipped, so a tunnel's gateway-less routes never claim local.
+        // so the checks above) went the other way. An active VPN already
+        // returned AUTO above, and VPN/cellular networks are skipped here,
+        // so a tunnel's gateway-less routes never claim local.
         for (Network network : connMgr.getAllNetworks()) {
             NetworkCapabilities caps = connMgr.getNetworkCapabilities(network);
             if (caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)

@@ -97,13 +97,25 @@ final class DualScreen {
     /**
      * Whether a display may take the second stream: valid, not private, and not a presentation
      * display (an attached TV/monitor must never be hijacked as a side effect of a setting).
-     * When the platform reports its built-in displays (Android 16 QPR2's
-     * DISPLAY_CATEGORY_BUILT_IN_DISPLAYS, the GameVideoOutput pattern), only those qualify;
-     * without that data the presentation exclusion is the whole rule.
+     * <p>
+     * A display qualifies as built-in when the platform's built-in display category contains
+     * it (Android 16 QPR2's DISPLAY_CATEGORY_BUILT_IN_DISPLAYS, the GameVideoOutput pattern)
+     * <em>or</em> when the platform positively identifies it as an internal panel
+     * ({@code Display.getType() == TYPE_INTERNAL}): on Android 16 devices the built-in
+     * category can list only the main panel, so a foldable's second panel would otherwise be
+     * excluded even though it is internal, never an attached external display. TYPE_INTERNAL
+     * is a positive identification, so trusting it cannot hijack an external display. With
+     * neither piece of built-in data, the flag rules alone (the presentation exclusion) decide.
      */
-    static boolean usableSecondDisplay(int flags, boolean valid, boolean builtInKnown, boolean builtIn) {
+    static boolean usableSecondDisplay(int flags, boolean valid, boolean builtInKnown, boolean builtIn,
+            boolean internalType) {
         return valid && (flags & Display.FLAG_PRIVATE) == 0 && (flags & Display.FLAG_PRESENTATION) == 0
-                && (!builtInKnown || builtIn);
+                && (builtIn || internalType || !builtInKnown);
+    }
+
+    /** {@link #usableSecondDisplay(int, boolean, boolean, boolean, boolean)} with no internal-type data. */
+    static boolean usableSecondDisplay(int flags, boolean valid, boolean builtInKnown, boolean builtIn) {
+        return usableSecondDisplay(flags, valid, builtInKnown, builtIn, false);
     }
 
     static Display secondDisplay(Context context, int mainId) {
@@ -111,8 +123,10 @@ final class DualScreen {
         if (manager == null) {
             return null;
         }
-        // Built-in panels, where Android 16 QPR2+ reports them; empty before that, and then
-        // usableSecondDisplay falls back to the flag rules alone.
+        // Built-in panels, where Android 16 QPR2+ reports them; empty before that. The
+        // category can list only the main panel on some devices, so a display it omits
+        // still qualifies when Display.getType() positively identifies it as internal
+        // (API 30+); with neither datum usableSecondDisplay falls back to the flags alone.
         java.util.Set<Integer> builtInIds = new java.util.HashSet<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
                 Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
@@ -126,8 +140,10 @@ final class DualScreen {
         boolean[] usable = new boolean[displays.length];
         for (int i = 0; i < displays.length; i++) {
             ids[i] = displays[i].getDisplayId();
+            boolean internalType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    && displays[i].getType() == Display.TYPE_INTERNAL;
             usable[i] = usableSecondDisplay(displays[i].getFlags(), displays[i].isValid(),
-                    builtInKnown, builtInIds.contains(ids[i]));
+                    builtInKnown, builtInIds.contains(ids[i]), internalType);
         }
         int id = pickSecondDisplayId(ids, usable, mainId);
         if (id < 0) {

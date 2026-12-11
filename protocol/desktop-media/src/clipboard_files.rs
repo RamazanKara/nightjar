@@ -187,16 +187,26 @@ pub fn configure_wayland_data_control() {
 /// Runs `cmd` to completion or kills it after `timeout`, draining both pipes on reader
 /// threads (1 MiB kept each) so a hung `osascript`/`wl-paste` never blocks the caller or a
 /// full pipe. `None` on spawn failure or timeout. Run from the clipboard paths' own callers;
-/// the wait polls, so keep `timeout` generous (5 s at the call sites).
+/// the wait polls, so keep `timeout` generous (5 s at the call sites). Collecting the
+/// readers shares that same deadline: a reader that outlives it (the helper exited but a
+/// grandchild still holds the pipe open) is abandoned with a warning instead of blocking
+/// the caller past the timeout.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn run_with_timeout(mut cmd: std::process::Command, timeout: std::time::Duration) -> Option<std::process::Output> {
+fn run_with_timeout(
+    mut cmd: std::process::Command,
+    timeout: std::time::Duration,
+) -> Option<std::process::Output> {
     use std::io::Read as _;
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().ok()?;
+    // Readers report back over a channel so collecting them can be bounded by the
+    // deadline below (a `JoinHandle::join` cannot be timed out): the receiver is
+    // dropped instead, which detaches a reader still blocked on its pipe.
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
         pipe.map(|mut pipe| {
+            let (done, collected) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let mut kept = Vec::new();
                 let mut chunk = [0u8; 4096];
@@ -210,28 +220,63 @@ fn run_with_timeout(mut cmd: std::process::Command, timeout: std::time::Duration
                         Ok(_) => {}
                     }
                 }
-                kept
-            })
+                let _ = done.send(kept);
+            });
+            collected
         })
     };
-    let out_reader = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-    let err_reader = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let out_reader = drain(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let err_reader = drain(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
     let started = std::time::Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < timeout => std::thread::sleep(std::time::Duration::from_millis(10)),
+            Ok(None) if started.elapsed() < timeout => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
+                // Dropping the receivers below detaches the reader threads; do not
+                // wait on pipes a killed helper's grandchild may still hold.
+                eprintln!(
+                    "nightjar: clipboard sync: helper timed out after {timeout:?}; abandoning its pipe readers"
+                );
                 return None;
             }
         }
     };
+    let deadline = started + timeout;
+    let collect = |reader: Option<std::sync::mpsc::Receiver<Vec<u8>>>| match reader {
+        Some(reader) => {
+            match reader.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+            {
+                Ok(kept) => kept,
+                Err(_) => {
+                    eprintln!(
+                        "nightjar: clipboard sync: helper exited but a pipe reader outlived the \
+                         timeout (a grandchild may hold the pipe); abandoning it"
+                    );
+                    Vec::new()
+                }
+            }
+        }
+        None => Vec::new(),
+    };
     Some(std::process::Output {
         status,
-        stdout: out_reader.and_then(|h| h.join().ok()).unwrap_or_default(),
-        stderr: err_reader.and_then(|h| h.join().ok()).unwrap_or_default(),
+        stdout: collect(out_reader),
+        stderr: collect(err_reader),
     })
 }
 
@@ -998,7 +1043,9 @@ fn sweep_stale_staging_at(base: &Path, now: std::time::SystemTime) {
         if staging_is_live(&path) {
             continue;
         }
-        let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
         if is_symlink_or_reparse(&meta) || !meta.is_dir() {
             continue;
         }
@@ -1363,7 +1410,9 @@ mod tests {
 
         // macOS paths split on the record separator only: spaces and newlines inside a
         // filename survive (the old linefeed-join + trim corrupted both).
-        let joined = format!("/tmp/a b.txt{MACOS_PATH_SEPARATOR}/tmp/line\nbreak.txt{MACOS_PATH_SEPARATOR} /tmp/padded.txt ");
+        let joined = format!(
+            "/tmp/a b.txt{MACOS_PATH_SEPARATOR}/tmp/line\nbreak.txt{MACOS_PATH_SEPARATOR} /tmp/padded.txt "
+        );
         assert_eq!(
             parse_macos_path_output(&joined),
             vec![
@@ -1377,6 +1426,36 @@ mod tests {
         assert_eq!(
             parse_file_uri_list("copy\nfile:///home/deck/report%201.pdf\n"),
             vec![PathBuf::from("/home/deck/report 1.pdf")]
+        );
+    }
+
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+    #[test]
+    fn run_with_timeout_captures_output_and_bounds_readers_when_a_grandchild_holds_the_pipe() {
+        let echo = run_with_timeout(
+            std::process::Command::new("sh").arg("-c").arg("echo hello"),
+            std::time::Duration::from_secs(5),
+        )
+        .expect("echo helper succeeds");
+        assert!(echo.status.success());
+        assert_eq!(echo.stdout, b"hello\n");
+
+        // The helper exits at once, but a background grandchild inherits its stdout
+        // pipe for 5 s: the old unbounded reader join hung the caller for all of it,
+        // past the 500 ms timeout. The bounded collect returns at the deadline.
+        let started = std::time::Instant::now();
+        let held = run_with_timeout(
+            std::process::Command::new("sh")
+                .arg("-c")
+                .arg("(sleep 5; echo late) & echo ready"),
+            std::time::Duration::from_millis(500),
+        )
+        .expect("helper exited successfully");
+        assert!(held.status.success());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "caller must not wait for the grandchild-held pipe: {:?}",
+            started.elapsed()
         );
     }
 }

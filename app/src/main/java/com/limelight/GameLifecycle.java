@@ -54,6 +54,9 @@ final class GameLifecycle {
     private boolean mutedMicForCall;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
+    // Transient focus is held only while a call is on (requested on entering the call,
+    // abandoned on leaving it), never for the whole stream.
+    private boolean transientFocusHeld;
     private AudioManager.OnModeChangedListener modeListener;
     private final AudioManager.OnAudioFocusChangeListener focusListener = this::onAudioFocusChange;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -372,34 +375,20 @@ final class GameLifecycle {
     }
 
     /**
-     * Watches for a call on this device during a stream: requests transient media audio focus
-     * and, while the device is in a call (the same modes MicOnlySession.isCall names), silences
-     * the stream's sound through followFocusForAudio and mutes the microphone, restoring both
-     * when the call ends. Started from GameStreamUiSetup once the connection exists, released
-     * in onDestroy. The second screen plays no sound and takes no microphone, so it watches
-     * nothing. Low-latency output flags on the stream's tracks are untouched.
+     * Watches for a call on this device during a stream: while the device is in a call
+     * (the same modes MicOnlySession.isCall names), requests transient media audio focus,
+     * silences the stream's sound through followFocusForAudio and mutes the microphone,
+     * restoring both when the call ends. Focus is requested only for the call itself —
+     * holding AUDIOFOCUS_GAIN_TRANSIENT for the whole stream would pause other apps'
+     * media for as long as the stream runs. Started from GameStreamUiSetup once the
+     * connection exists, released in onDestroy. The second screen plays no sound and
+     * takes no microphone, so it watches nothing. Low-latency output flags on the
+     * stream's tracks are untouched.
      */
     void startCallAudioWatch() {
         if (audioManager != null || DualScreen.isSecond(game.getIntent())) return;
         audioManager = (AudioManager) game.getSystemService(Context.AUDIO_SERVICE);
         if (audioManager == null) return;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build())
-                        .setOnAudioFocusChangeListener(focusListener)
-                        .build();
-                audioManager.requestAudioFocus(audioFocusRequest);
-            } else {
-                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC,
-                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
-            }
-        } catch (RuntimeException e) {
-            LimeLog.warning("Stream audio focus request failed: " + e);
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             modeListener = this::onCallMode;
             audioManager.addOnModeChangedListener(
@@ -417,22 +406,9 @@ final class GameLifecycle {
             audioManager.removeOnModeChangedListener(modeListener);
         }
         modeListener = null;
-        if (audioManager != null) {
-            try {
-                if (audioFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    audioManager.abandonAudioFocusRequest(audioFocusRequest);
-                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    audioManager.abandonAudioFocus(focusListener);
-                }
-            } catch (RuntimeException ignored) {
-            }
-        }
-        audioFocusRequest = null;
+        abandonTransientAudioFocus();
         audioManager = null;
-        if (mutedMicForCall) {
-            mutedMicForCall = false;
-            if (game.conn != null) game.conn.setMicrophoneMuted(false);
-        }
+        restoreMicAfterCall();
         if (callMuted || audioFocusMuted) {
             callMuted = false;
             audioFocusMuted = false;
@@ -452,6 +428,67 @@ final class GameLifecycle {
         applyAudioFrontState(lastInFront);
     }
 
+    /** Requests transient media focus for a call now starting; never held outside one. */
+    private void requestTransientAudioFocus() {
+        if (audioManager == null || transientFocusHeld) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build())
+                        .setOnAudioFocusChangeListener(focusListener)
+                        .build();
+                audioManager.requestAudioFocus(audioFocusRequest);
+            } else {
+                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+            }
+            transientFocusHeld = true;
+        } catch (RuntimeException e) {
+            audioFocusRequest = null;
+            LimeLog.warning("Stream audio focus request failed: " + e);
+        }
+    }
+
+    /** Abandons the call's transient focus (if held) and forgets any focus-loss mute from it. */
+    private void abandonTransientAudioFocus() {
+        if (!transientFocusHeld) return;
+        transientFocusHeld = false;
+        if (audioManager != null) {
+            try {
+                if (audioFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    audioManager.abandonAudioFocusRequest(audioFocusRequest);
+                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    audioManager.abandonAudioFocus(focusListener);
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        audioFocusRequest = null;
+        // We no longer hold (or listen for) focus, so a loss recorded against this
+        // request must not keep silencing the stream after the call that held it ended.
+        audioFocusMuted = false;
+    }
+
+    /**
+     * Undoes the call's microphone mute, only when it is still the state on the connection.
+     * If the user unmuted during the call (the state no longer equals the call-imposed
+     * mute), their toggle stands: nothing is set again (re-setting false would also
+     * restart microphone capture needlessly). Limitation: a user who toggles twice
+     * during the call and ends muted again is indistinguishable from the call's own
+     * mute, so the restore still unmutes; a mute the user set before the call never
+     * sets {@code mutedMicForCall} and is never undone.
+     */
+    private void restoreMicAfterCall() {
+        if (!mutedMicForCall) return;
+        mutedMicForCall = false;
+        if (game.conn != null && game.conn.isMicrophoneMuted()) {
+            game.conn.setMicrophoneMuted(false);
+        }
+    }
+
     // On the main thread (mode listener executor, or the poll above).
     private void onCallMode(int mode) {
         boolean inCall = MicOnlySession.isCall(mode);
@@ -460,13 +497,14 @@ final class GameLifecycle {
         LimeLog.info(inCall ? "A call started on this device: silencing stream audio and the microphone"
                 : "The call on this device ended: stream audio and microphone restored");
         if (inCall) {
+            requestTransientAudioFocus();
             if (game.conn != null && !game.conn.isMicrophoneMuted()) {
                 game.conn.setMicrophoneMuted(true);
                 mutedMicForCall = true;
             }
-        } else if (mutedMicForCall) {
-            mutedMicForCall = false;
-            if (game.conn != null) game.conn.setMicrophoneMuted(false);
+        } else {
+            abandonTransientAudioFocus();
+            restoreMicAfterCall();
         }
         applyAudioFrontState(lastInFront);
     }

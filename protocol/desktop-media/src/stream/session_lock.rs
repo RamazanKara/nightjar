@@ -4,13 +4,14 @@
 //!
 //! This module only observes and records the state ([`is_locked`]); the consuming hooks live
 //! in the desktop app's session code (see the hook lines in the change report). Linux polls
-//! `LockedHint` on a background thread over the system bus (the login1 talk-name is already
-//! granted); macOS registers DistributedNotificationCenter observers whose callbacks land on
+//! `LockedHint` on a background thread over one reused system-bus connection (rebuilt with
+//! backoff after an error; the login1 talk-name is already granted); macOS registers
+//! DistributedNotificationCenter observers whose callbacks land on
 //! the main queue, so delivery needs the main run loop to pump — device-verify that.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
 
@@ -41,6 +42,8 @@ pub struct SessionLock {
     #[cfg(target_os = "linux")]
     stop: Arc<AtomicBool>,
     #[cfg(target_os = "linux")]
+    finished: Arc<AtomicBool>,
+    #[cfg(target_os = "linux")]
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -56,12 +59,21 @@ impl SessionLock {
         #[cfg(target_os = "linux")]
         {
             let stop = Arc::new(AtomicBool::new(false));
+            let finished = Arc::new(AtomicBool::new(false));
             let thread_stop = stop.clone();
+            let thread_finished = finished.clone();
             let thread = std::thread::Builder::new()
                 .name("nightjar-session-lock".into())
-                .spawn(move || poll_logind_locked(&thread_stop))
+                .spawn(move || {
+                    poll_logind_locked(&thread_stop);
+                    thread_finished.store(true, Ordering::Release);
+                })
                 .ok();
-            Self { stop, thread }
+            Self {
+                stop,
+                finished,
+                thread,
+            }
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
@@ -80,61 +92,227 @@ impl Drop for SessionLock {
         {
             self.stop.store(true, Ordering::Release);
             if let Some(thread) = self.thread.take() {
-                let _ = thread.join();
+                // Stop is only checked between polls, and one in-flight D-Bus call can
+                // take up to its 5 s method timeout, so an unbounded join here (this
+                // handle is replaced on the UI thread at stream attach) could hitch it
+                // for seconds. Give the poller a short deadline to notice stop and
+                // finish; past it, detach it (it exits after its in-flight call) and say so.
+                if !join_with_timeout(thread, &self.finished, std::time::Duration::from_secs(2)) {
+                    eprintln!(
+                        "nightjar: session lock: poller did not stop within 2 s; \
+                         detaching it (it exits after its in-flight logind call)"
+                    );
+                }
             }
         }
     }
 }
 
-/// Linux: polls the session's `LockedHint` (logind) until `stop`. `PrepareForSleep` is not
-/// subscribed: `LockedHint` covers locking, and sleep itself pauses the stream's threads.
+/// Sleeps for `duration` in short slices so `stop` is noticed promptly instead of only
+/// after the whole sleep. Returns true when stopped (or the deadline passed while stopped).
+#[cfg(target_os = "linux")]
+fn sleep_unless_stopped(stop: &AtomicBool, duration: std::time::Duration) -> bool {
+    let deadline = std::time::Instant::now() + duration;
+    loop {
+        if stop.load(Ordering::Acquire) {
+            return true;
+        }
+        let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+            return stop.load(Ordering::Acquire);
+        };
+        if remaining.is_zero() {
+            return false;
+        }
+        std::thread::sleep(remaining.min(std::time::Duration::from_millis(50)));
+    }
+}
+
+/// Backoff after a failed connection generation: sleeps out the current backoff (unless
+/// stopped), then doubles it up to 5 s. Returns true when stopped. A successful poll
+/// resets the backoff to 1 s.
+#[cfg(target_os = "linux")]
+fn rebuild_backoff_sleep(stop: &AtomicBool, backoff: &mut std::time::Duration) -> bool {
+    let stopped = sleep_unless_stopped(stop, *backoff);
+    *backoff = (*backoff * 2).min(std::time::Duration::from_secs(5));
+    stopped
+}
+
+/// Joins `thread` once `finished` is set, waiting at most `timeout`. Returns false (with
+/// the handle dropped, which detaches the thread) when the deadline passes first.
+#[cfg(target_os = "linux")]
+fn join_with_timeout(
+    thread: std::thread::JoinHandle<()>,
+    finished: &AtomicBool,
+    timeout: std::time::Duration,
+) -> bool {
+    let deadline = std::time::Instant::now() + timeout;
+    let mut thread = Some(thread);
+    loop {
+        if finished.load(Ordering::Acquire) {
+            let _ = thread
+                .take()
+                .expect("join handle until joined or timed out")
+                .join();
+            return true;
+        }
+        if deadline
+            .checked_duration_since(std::time::Instant::now())
+            .is_none()
+        {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Linux: polls the session's `LockedHint` (logind) until `stop`, reusing one system-bus
+/// connection for every poll on it and rebuilding that connection (with backoff) only
+/// after an error. `PrepareForSleep` is not subscribed: `LockedHint` covers locking, and
+/// sleep itself pauses the stream's threads.
 #[cfg(target_os = "linux")]
 fn poll_logind_locked(stop: &AtomicBool) {
-    use zbus::blocking::{connection::Builder, Proxy};
-    let session_path = (|| -> zbus::Result<String> {
-        let connection = Builder::system()
+    use zbus::blocking::{Proxy, connection::Builder};
+    let pid = u32::try_from(std::process::id()).unwrap_or(0);
+    let mut session_path: Option<String> = None;
+    let mut backoff = std::time::Duration::from_secs(1);
+    'generations: while !stop.load(Ordering::Acquire) {
+        // One connection generation: built here, then reused for every poll until an
+        // error ends the generation (the old code built a fresh system-bus connection
+        // every second).
+        let connection = match Builder::system()
             .method_timeout(std::time::Duration::from_secs(5))
-            .build()?;
-        let manager = Proxy::new(
+            .build()
+        {
+            Ok(connection) => connection,
+            Err(_) => {
+                if session_path.is_none() {
+                    // No session could be found at all, as before: never reports locked.
+                    eprintln!(
+                        "nightjar: session lock: no logind session found, lock muting unavailable"
+                    );
+                    return;
+                }
+                if rebuild_backoff_sleep(stop, &mut backoff) {
+                    break;
+                }
+                continue;
+            }
+        };
+        let path = if let Some(path) = session_path.clone() {
+            path
+        } else {
+            let found = (|| -> zbus::Result<String> {
+                let manager = Proxy::new(
+                    &connection,
+                    "org.freedesktop.login1",
+                    "/org/freedesktop/login1",
+                    "org.freedesktop.login1.Manager",
+                )?;
+                let path: zbus::zvariant::OwnedObjectPath =
+                    manager.call("GetSessionByPID", &(pid,))?;
+                Ok(path.as_str().to_owned())
+            })();
+            let Ok(path) = found else {
+                eprintln!(
+                    "nightjar: session lock: no logind session found, lock muting unavailable"
+                );
+                return;
+            };
+            session_path = Some(path.clone());
+            path
+        };
+        let session = match Proxy::new(
             &connection,
             "org.freedesktop.login1",
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-        )?;
-        let pid = u32::try_from(std::process::id()).unwrap_or(0);
-        let path: zbus::zvariant::OwnedObjectPath =
-            manager.call("GetSessionByPID", &(pid,))?;
-        Ok(path.as_str().to_owned())
-    })();
-    let Ok(path) = session_path else {
-        eprintln!("nightjar: session lock: no logind session found, lock muting unavailable");
-        return;
-    };
-    while !stop.load(Ordering::Acquire) {
-        let locked = (|| -> Option<bool> {
-            let connection = Builder::system()
-                .method_timeout(std::time::Duration::from_secs(5))
-                .build()
-                .ok()?;
-            let session = Proxy::new(
-                &connection,
-                "org.freedesktop.login1",
-                path.as_str(),
-                "org.freedesktop.login1.Session",
-            )
-            .ok()?;
-            session.get_property::<bool>("LockedHint").ok()
-        })();
-        if let Some(locked) = locked {
-            set_locked(locked);
+            path.as_str(),
+            "org.freedesktop.login1.Session",
+        ) {
+            Ok(session) => session,
+            Err(_) => {
+                if rebuild_backoff_sleep(stop, &mut backoff) {
+                    break;
+                }
+                continue;
+            }
+        };
+        while !stop.load(Ordering::Acquire) {
+            match session.get_property::<bool>("LockedHint") {
+                Ok(locked) => {
+                    set_locked(locked);
+                    backoff = std::time::Duration::from_secs(1);
+                }
+                // The connection/generation is suspect: end it and rebuild below.
+                Err(_) => break,
+            }
+            if sleep_unless_stopped(stop, std::time::Duration::from_secs(1)) {
+                break 'generations;
+            }
         }
-        std::thread::sleep(std::time::Duration::from_secs(1));
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+        if rebuild_backoff_sleep(stop, &mut backoff) {
+            break;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn poll_sleep_wakes_promptly_when_stopped() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let setter = {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                stop.store(true, Ordering::Release);
+            })
+        };
+        let started = std::time::Instant::now();
+        assert!(sleep_unless_stopped(
+            &stop,
+            std::time::Duration::from_secs(30)
+        ));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "sleep must wake on stop, took {:?}",
+            started.elapsed()
+        );
+        setter.join().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn bounded_join_waits_for_finish_but_not_past_the_deadline() {
+        // A poller that flags itself finished is joined.
+        let finished = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let finished = finished.clone();
+            std::thread::spawn(move || finished.store(true, Ordering::Release))
+        };
+        assert!(join_with_timeout(
+            thread,
+            &finished,
+            std::time::Duration::from_secs(2)
+        ));
+
+        // One that never flags finished is detached at the deadline, not joined forever.
+        let never = Arc::new(AtomicBool::new(false));
+        let stuck = std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        });
+        let started = std::time::Instant::now();
+        assert!(!join_with_timeout(
+            stuck,
+            &never,
+            std::time::Duration::from_millis(20)
+        ));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
 
     #[test]
     fn lock_state_starts_unlocked_and_toggles() {

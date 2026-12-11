@@ -287,11 +287,16 @@ pub unsafe extern "C" fn rp_present_clock_reset(clock: *mut PresentClock) {
 }
 
 // Windows clients link the standard library (the MSVC CRT has no posix_memalign).
-#[cfg(not(any(test, windows)))]
+// The panic stash and its `FixedBuffer` are compiled under test too (the allocator
+// and panic handler are not) so their contracts have regression tests.
+#[cfg(any(test, not(windows)))]
 mod runtime {
+    #[cfg(not(any(test, windows)))]
     use core::alloc::{GlobalAlloc, Layout};
+    #[cfg(not(any(test, windows)))]
     use core::ffi::c_void;
 
+    #[cfg(not(any(test, windows)))]
     unsafe extern "C" {
         fn malloc(size: usize) -> *mut c_void;
         fn free(pointer: *mut c_void);
@@ -301,10 +306,13 @@ mod runtime {
     }
 
     /// malloc already aligns to 16 bytes on every Android ABI.
+    #[cfg(not(any(test, windows)))]
     const MALLOC_ALIGN: usize = 16;
 
+    #[cfg(not(any(test, windows)))]
     struct CAllocator;
 
+    #[cfg(not(any(test, windows)))]
     unsafe impl GlobalAlloc for CAllocator {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
             if layout.align() <= MALLOC_ALIGN {
@@ -343,21 +351,24 @@ mod runtime {
         }
     }
 
+    #[cfg(not(any(test, windows)))]
     #[global_allocator]
     static ALLOCATOR: CAllocator = CAllocator;
 
     use core::cell::UnsafeCell;
+    #[cfg(not(any(test, windows)))]
     use core::fmt::Write as _;
     use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    #[cfg(not(any(test, windows)))]
     unsafe extern "C" {
         fn __android_log_write(priority: i32, tag: *const u8, text: *const u8) -> i32;
     }
 
     /// `ANDROID_LOG_FATAL`.
-    #[cfg(target_os = "android")]
+    #[cfg(all(target_os = "android", not(any(test, windows))))]
     const LOG_FATAL: i32 = 6;
-    #[cfg(target_os = "android")]
+    #[cfg(all(target_os = "android", not(any(test, windows))))]
     const PANIC_TAG: &[u8] = b"nightjar-protocol-ffi\0";
     const PANIC_CAPACITY: usize = 512;
 
@@ -383,23 +394,38 @@ mod runtime {
         LAST_PANIC_LOCK.store(false, Ordering::Release);
     }
 
-    /// Copy the stashed panic message into `out` (at most `capacity` bytes); returns its
-    /// full length, which may exceed `capacity`.
+    /// Copy the stashed panic message into `out` (at most `capacity` bytes); returns the
+    /// number of bytes actually copied. On lock contention (after a few bounded retries:
+    /// a weak CAS can also fail spuriously, and the writer holds the lock only for one
+    /// short copy) `out` is zero-filled and 0 is returned, so a caller never reads stale
+    /// bytes as if they were the copied message.
     pub(crate) fn copy_last_panic(out: *mut u8, capacity: usize) -> usize {
-        let total = LAST_PANIC_LEN.load(Ordering::Acquire);
         if out.is_null() || capacity == 0 {
-            return total;
+            return 0;
         }
-        if try_lock_last_panic() {
-            let copied = total.min(capacity);
-            // SAFETY: `out` is writable for `capacity` bytes (caller contract) and the
-            // stash is locked, so its first `copied` bytes are stable.
-            unsafe {
-                core::ptr::copy_nonoverlapping((*LAST_PANIC.0.get()).as_ptr(), out, copied);
+        let mut locked = false;
+        for _ in 0..8 {
+            if try_lock_last_panic() {
+                locked = true;
+                break;
             }
-            unlock_last_panic();
+            core::hint::spin_loop();
         }
-        total
+        if !locked {
+            // SAFETY: `out` is writable for `capacity` bytes (caller contract).
+            unsafe { core::ptr::write_bytes(out, 0, capacity) };
+            return 0;
+        }
+        // Read under the lock (the writer stores the length before releasing it), so
+        // the length and the bytes copied always describe the same stash.
+        let copied = LAST_PANIC_LEN.load(Ordering::Acquire).min(capacity);
+        // SAFETY: `out` is writable for `capacity` bytes (caller contract) and the
+        // stash is locked, so its first `copied` bytes are stable.
+        unsafe {
+            core::ptr::copy_nonoverlapping((*LAST_PANIC.0.get()).as_ptr(), out, copied);
+        }
+        unlock_last_panic();
+        copied
     }
 
     /// A fixed-buffer `fmt::Write` target: truncates instead of allocating or failing, so
@@ -412,14 +438,20 @@ mod runtime {
     impl core::fmt::Write for FixedBuffer<'_> {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {
             let room = self.bytes.len().saturating_sub(self.len);
-            let take = room.min(text.len());
-            self.bytes[self.len..self.len + take]
-                .copy_from_slice(&text.as_bytes()[..take]);
+            // Copy only whole scalars: a take that lands inside a multi-byte char is
+            // backed off to its start, so the buffer always holds valid UTF-8 (it is
+            // later handed to the Android log as a C string).
+            let mut take = room.min(text.len());
+            while take > 0 && !text.is_char_boundary(take) {
+                take -= 1;
+            }
+            self.bytes[self.len..self.len + take].copy_from_slice(&text.as_bytes()[..take]);
             self.len += take;
             Ok(())
         }
     }
 
+    #[cfg(not(any(test, windows)))]
     #[panic_handler]
     fn panic(info: &core::panic::PanicInfo) -> ! {
         let mut bytes = [0u8; PANIC_CAPACITY];
@@ -440,7 +472,12 @@ mod runtime {
             }
             out.len
         };
-        let len = len.min(PANIC_CAPACITY - 1);
+        let mut len = len.min(PANIC_CAPACITY - 1);
+        // The -1 truncation above can still land inside a scalar `FixedBuffer` kept
+        // whole; back off to the last valid boundary so the logged C string is UTF-8.
+        if let Err(e) = core::str::from_utf8(&bytes[..len]) {
+            len = e.valid_up_to();
+        }
         bytes[len] = 0;
         if try_lock_last_panic() {
             // SAFETY: the stash is locked and `bytes` outlives the copy.
@@ -459,10 +496,68 @@ mod runtime {
         }
         unsafe { abort() }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use core::fmt::Write as _;
+
+        #[test]
+        fn fixed_buffer_never_splits_a_utf8_scalar_at_capacity() {
+            let mut storage = [0u8; 5];
+            let mut buf = FixedBuffer {
+                bytes: &mut storage,
+                len: 0,
+            };
+            // "abé" is 4 bytes; the next scalar (€, 3 bytes) does not fit in the 5th
+            // byte and must be dropped whole, not split.
+            buf.write_str("abé€x").unwrap();
+            assert_eq!(buf.len, 4);
+            assert_eq!(core::str::from_utf8(&storage[..buf.len]).unwrap(), "abé");
+            buf.write_str("€").unwrap();
+            assert_eq!(buf.len, 4, "a scalar that does not fit is skipped whole");
+            buf.write_str("z").unwrap();
+            assert_eq!(buf.len, 5);
+            assert_eq!(core::str::from_utf8(&storage[..buf.len]).unwrap(), "abéz");
+        }
+
+        #[test]
+        fn copy_last_panic_returns_bytes_copied_and_zero_fills_on_contention() {
+            // One test owns the stash statics, so phases cannot race each other.
+            assert!(try_lock_last_panic());
+            let msg = b"boom at x.rs:1:1";
+            // SAFETY: the stash lock is held (asserted above) and the test owns it.
+            unsafe { (*LAST_PANIC.0.get())[..msg.len()].copy_from_slice(msg) };
+            LAST_PANIC_LEN.store(msg.len(), Ordering::Release);
+            unlock_last_panic();
+
+            let mut out = [0xFFu8; 64];
+            assert_eq!(copy_last_panic(out.as_mut_ptr(), out.len()), msg.len());
+            assert_eq!(&out[..msg.len()], msg);
+
+            // Truncated by capacity: the return is what was copied, not the full length.
+            let mut small = [0u8; 3];
+            assert_eq!(copy_last_panic(small.as_mut_ptr(), small.len()), 3);
+            assert_eq!(&small, b"boo");
+
+            // Contended stash: 0 copied and `out` zero-filled, never stale bytes.
+            assert!(try_lock_last_panic());
+            let mut blocked = [0xFFu8; 8];
+            assert_eq!(copy_last_panic(blocked.as_mut_ptr(), blocked.len()), 0);
+            assert_eq!(blocked, [0u8; 8]);
+            unlock_last_panic();
+
+            LAST_PANIC_LEN.store(0, Ordering::Release);
+            let mut untouched = [0xFFu8; 4];
+            assert_eq!(copy_last_panic(core::ptr::null_mut(), 4), 0);
+            assert_eq!(untouched, [0xFFu8; 4]);
+        }
+    }
 }
 
 /// Copies the last panic's message (the text the panic handler wrote to the log) into
-/// `out`, at most `capacity` bytes, and returns its full length. The panic still aborts;
+/// `out`, at most `capacity` bytes, and returns the number of bytes actually copied
+/// (0, with `out` zero-filled, if the stash was contended). The panic still aborts;
 /// this only lets a crash path that survives read what died. Android builds only, like
 /// the handler it reads.
 ///
