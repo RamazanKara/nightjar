@@ -888,8 +888,14 @@ mod tests {
         let local: std::net::Ipv4Addr = "192.168.1.57".parse().unwrap();
         let swept = subnet_probe_addresses(local, 24);
         assert_eq!(swept.len(), 253);
-        assert_eq!(swept[0], "192.168.1.1".parse().unwrap());
-        assert_eq!(*swept.last().unwrap(), "192.168.1.254".parse().unwrap());
+        assert_eq!(
+            swept[0],
+            "192.168.1.1".parse::<std::net::Ipv4Addr>().unwrap()
+        );
+        assert_eq!(
+            *swept.last().unwrap(),
+            "192.168.1.254".parse::<std::net::Ipv4Addr>().unwrap()
+        );
         assert!(!swept.contains(&local));
         // A /25 sweeps only its own half.
         let half = subnet_probe_addresses(local, 25);
