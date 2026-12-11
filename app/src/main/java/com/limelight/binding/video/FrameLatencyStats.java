@@ -57,7 +57,7 @@ class FrameLatencyStats {
             // game's cadence, frames behind it in the decoder, its input-to-output time above the
             // ten second minimum, frames in front of the compositor, and why it was dropped.
             "sched_vsync_ns,sched_hold_ms,sched_late,queue_depth,residency_excess_ms,in_flight," +
-            "drop_reason,release_timestamp_ns,handoff_ns\n";
+            "drop_reason,release_timestamp_ns,handoff_ns,our_stack_ms\n";
 
     /** Reads the host-to-client clock offset and round trip (microseconds) into out[0..1]; false before an exchange. */
     interface ClockOffsetSource {

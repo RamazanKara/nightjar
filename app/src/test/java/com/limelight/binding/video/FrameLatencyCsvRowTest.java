@@ -243,7 +243,18 @@ public class FrameLatencyCsvRowTest {
                 "," + (frame.inFlight < 0 ? "" : Integer.toString(frame.inFlight)) +
                 "," + (frame.dropReason == null ? "" : frame.dropReason) +
                 "," + oldTimestamp(frame.releaseTimestampNs) +
-                "," + oldTimestamp(frame.handoffNs);
+                "," + oldTimestamp(frame.handoffNs) +
+                "," + oldOurStack(frame);
+    }
+
+    // Our stack: the queue wait plus the display wait to the hand-off, without decode or scanout.
+    private static String oldOurStack(FrameLatencyStats.Frame frame) {
+        if (frame.handoffNs == 0) return "";
+        long queueNs = frame.enqueueNs != 0 && frame.inputNs >= frame.enqueueNs
+                ? frame.inputNs - frame.enqueueNs : 0;
+        long displayNs = frame.outputNs != 0 && frame.handoffNs >= frame.outputNs
+                ? frame.handoffNs - frame.outputNs : 0;
+        return oldMilliseconds(queueNs + displayNs);
     }
 
     private static String oldHostTimingColumns(HostTimingReport.Record record) {

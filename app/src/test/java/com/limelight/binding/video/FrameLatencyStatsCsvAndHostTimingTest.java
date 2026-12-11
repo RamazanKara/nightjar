@@ -466,7 +466,7 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
             "host_present_to_sent_ms,host_queue_ms,host_encode_ms,host_send_ms," +
             "callback_received_ns,callback_delay_ms";
     private static final int HOST_RECORD_FIRST_COLUMN = 32;
-    private static final int SCHEDULER_COLUMNS = 9;
+    private static final int SCHEDULER_COLUMNS = 10;
 
     // An extended report: {frame, host, queue, encode, send, presentedAt, capture, convert}.
     private static HostTimingReport extendedReport(long[] r) {
@@ -562,7 +562,7 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
     public void theSchedulerColumnsAreTheLastOnesAndNamedInOrder() {
         String header = FrameLatencyStats.CSV_HEADER.trim();
         assertTrue(header.endsWith(",clock_offset_us,clock_rtt_us,sched_vsync_ns,sched_hold_ms,sched_late," +
-                "queue_depth,residency_excess_ms,in_flight,drop_reason,release_timestamp_ns,handoff_ns"));
+                "queue_depth,residency_excess_ms,in_flight,drop_reason,release_timestamp_ns,handoff_ns,our_stack_ms"));
         assertEquals(HOST_RECORD_FIRST_COLUMN + 9 + SCHEDULER_COLUMNS, header.split(",").length);
     }
 
@@ -578,7 +578,7 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
         stats.writeCsv(csv);
         String[] fields = csv.toString().trim().split(",", -1);
         assertEquals(FrameLatencyStats.CSV_HEADER.trim().split(",").length, fields.length);
-        assertArrayEquals(new String[] {"", "", "", "", "", "", "", "", ""},
+        assertArrayEquals(new String[] {"", "", "", "", "", "", "", "", "", ""},
                 java.util.Arrays.copyOfRange(fields, fields.length - SCHEDULER_COLUMNS, fields.length));
     }
 
@@ -615,8 +615,8 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
             byPts.put(Long.parseLong(fields[1]), java.util.Arrays.copyOfRange(fields,
                     fields.length - SCHEDULER_COLUMNS, fields.length));
         }
-        assertArrayEquals(new String[] {"", "", "", "3", "6.500000", "", "late", "", ""}, byPts.get(1L));
-        assertArrayEquals(new String[] {"123456789", "2.500000", "1", "0", "0.000000", "2", "", "", ""}, byPts.get(2L));
+        assertArrayEquals(new String[] {"", "", "", "3", "6.500000", "", "late", "", "", ""}, byPts.get(1L));
+        assertArrayEquals(new String[] {"123456789", "2.500000", "1", "0", "0.000000", "2", "", "", "", ""}, byPts.get(2L));
     }
 
     @Test
@@ -645,10 +645,10 @@ public class FrameLatencyStatsCsvAndHostTimingTest {
             String[] fields = row.split(",", -1);
             assertEquals(FrameLatencyStats.CSV_HEADER.trim().split(",").length, fields.length);
             byPts.put(Long.parseLong(fields[1]), java.util.Arrays.copyOfRange(fields,
-                    fields.length - 2, fields.length));
+                    fields.length - 3, fields.length));
         }
-        assertArrayEquals(new String[] {"", "6000000"}, byPts.get(10L));
-        assertArrayEquals(new String[] {"20000000", "14000000"}, byPts.get(20L));
+        assertArrayEquals(new String[] {"", "6000000", "2.000000"}, byPts.get(10L));
+        assertArrayEquals(new String[] {"20000000", "14000000", "10.000000"}, byPts.get(20L));
     }
 
     @Test

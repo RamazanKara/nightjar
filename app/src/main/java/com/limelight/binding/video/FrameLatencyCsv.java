@@ -50,7 +50,23 @@ final class FrameLatencyCsv {
         hostStampColumns(row, frame.hostTiming);
         row.append(',').append(clockColumns);
         schedulerColumns(row, frame);
+        row.append(',');
+        ourStack(row, frame);
         row.append('\n');
+    }
+
+    // Our own share of the frame's path: the wait before the decoder and the display wait to the
+    // hand-off, without the decoder's (stage 1) or the compositor's and panel's (stage 9) time.
+    // Empty until the frame's hand-off is known.
+    private static void ourStack(StringBuilder row, FrameLatencyStats.Frame frame) {
+        if (frame.handoffNs == 0) {
+            return;
+        }
+        long queueNs = frame.enqueueNs != 0 && frame.inputNs >= frame.enqueueNs
+                ? frame.inputNs - frame.enqueueNs : 0;
+        long displayNs = frame.outputNs != 0 && frame.handoffNs >= frame.outputNs
+                ? frame.handoffNs - frame.outputNs : 0;
+        milliseconds(row, queueNs + displayNs);
     }
 
     private static void schedulerColumns(StringBuilder row, FrameLatencyStats.Frame frame) {
