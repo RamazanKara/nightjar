@@ -6,7 +6,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 
 /**
- * A game's ambient: its whole cover squashed to a 96x54 thumbnail (54x96 in portrait), blurred, its colour lifted and
+ * A game's ambient: its cover centre-cropped to a 96x54 thumbnail (54x96 in portrait), blurred, its colour lifted and
  * yellows turned toward orange so they never read as the Play button, then held to a luminance that keeps the screen's
  * text readable wherever it lands (under {@code ambient.textZoneMaxLuma} at night, over
  * {@code day.ambient.textZoneMinLuma} by day). The screen draws the thumbnail upscaled with bilinear filtering, which
@@ -20,8 +20,8 @@ public final class BackdropBlur {
     /** A PC tile's cover: the tile's 22sp name sits on it, and a white cover must still give 4.5:1. */
     static final float TILE_DARKEN = 0.35f;
     /** Three box passes of this radius are the design's Gaussian of width / 8. */
-    static final int RADIUS = 12;
-    static final int RADIUS_PORTRAIT = 6;
+    static final int RADIUS = 20;
+    static final int RADIUS_PORTRAIT = 10;
     static final int PASSES = 3;
 
     /** The token values (ambient.*, day.ambient.*); constants so the bake needs no Context on its thread. */
@@ -236,9 +236,14 @@ public final class BackdropBlur {
         }
     }
 
-    /** The whole cover, halved until it is near thumbnail size so the final bilinear step does not alias. */
+    /**
+     * The cover centre-cropped to the destination's aspect, halved until it is near thumbnail size so the final
+     * bilinear step does not alias. Cropping (not squashing the whole cover into the thumb) keeps faces at their
+     * own proportions: a portrait cover stretched into a landscape ambient read as an enlarged, distorted picture
+     * blown up over half the screen instead of a wash of colour.
+     */
     private static void draw(Bitmap cover, Bitmap into) {
-        Rect source = new Rect(0, 0, cover.getWidth(), cover.getHeight());
+        Rect source = centerCrop(cover.getWidth(), cover.getHeight(), into.getWidth(), into.getHeight());
         Bitmap current = cover;
         // The artwork loader decodes straight to the GPU on newer Android; a software canvas cannot draw those.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
@@ -254,6 +259,22 @@ public final class BackdropBlur {
             source = new Rect(0, 0, half.getWidth(), half.getHeight());
         }
         new Canvas(into).drawBitmap(current, source, new Rect(0, 0, into.getWidth(), into.getHeight()), paint);
+    }
+
+    /** The largest centred rect of {@code coverW} × {@code coverH} with {@code intoW} × {@code intoH}'s aspect. */
+    static Rect centerCrop(int coverW, int coverH, int intoW, int intoH) {
+        if (coverW <= 0 || coverH <= 0 || intoW <= 0 || intoH <= 0) {
+            return new Rect(0, 0, Math.max(coverW, 0), Math.max(coverH, 0));
+        }
+        // Cross-multiplied aspect comparison, no floats: coverW/coverH vs intoW/intoH.
+        if ((long) coverW * intoH > (long) intoW * coverH) {
+            int width = (int) ((long) coverH * intoW / intoH);
+            int left = (coverW - width) / 2;
+            return new Rect(left, 0, left + width, coverH);
+        }
+        int height = (int) ((long) coverW * intoH / intoW);
+        int top = (coverH - height) / 2;
+        return new Rect(0, top, coverW, top + height);
     }
 
     /** One box blur pass over rows or columns, clamping at the edges. */
