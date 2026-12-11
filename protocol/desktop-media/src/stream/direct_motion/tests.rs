@@ -249,13 +249,13 @@ fn focus_lost_barrier_blocks_direct_input_until_dispatched() {
 }
 
 #[test]
-fn controller_poller_relaxes_when_idle_and_speeds_up_on_input() {
+fn controller_poller_polls_at_1000_hz_active_and_idle() {
     assert_eq!(POLL_ACTIVE_NS, 1_000_000, "1000 Hz in use, as SDL polls");
-    const { assert!(POLL_IDLE_NS <= 4_000_000, "the first input after a pause waits at most 4 ms") };
+    const { assert!(POLL_IDLE_NS <= 1_000_000, "the first input after a pause waits at most 1 ms") };
     assert_eq!(poller_sleep_ns(500_000, 0), POLL_IDLE_NS, "no controller input seen yet");
     assert_eq!(poller_sleep_ns(1_000_000, 900_000), POLL_ACTIVE_NS, "recent input stays on 1000 Hz");
     assert_eq!(poller_sleep_ns(2_000_000, 1_000_001), POLL_ACTIVE_NS, "just inside the 1 s hold");
-    assert_eq!(poller_sleep_ns(2_000_000, 1_000_000), POLL_IDLE_NS, "idle after 1 s relaxes to 250 Hz");
+    assert_eq!(poller_sleep_ns(2_000_000, 1_000_000), POLL_IDLE_NS, "idle after 1 s still polls at 1000 Hz");
 }
 
 mod pad_jitter_tests {

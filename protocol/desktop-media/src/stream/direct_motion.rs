@@ -53,10 +53,10 @@ const SENT: u32 = 0x4E4A_534E;
 /// place in [`ACTIONS`]; it holds later events back like [`QUEUED`].
 const ACTED: u32 = 0x4E4A_4100;
 const ACTIONS: [Action; 4] = [Action::Quit, Action::Menu, Action::Mouse(false), Action::Mouse(true)];
-/// How often controllers are read while the main loop waits in the present: 1 ms (1000 Hz) while
-/// the controller is actively producing input, relaxing to 4 ms (250 Hz) once idle for a second.
+/// How often controllers are read while the main loop waits in the present: 1 ms (1000 Hz),
+/// while the controller is actively producing input and once it has been idle for a second.
 const POLL_ACTIVE_NS: u64 = 1_000_000;
-const POLL_IDLE_NS: u64 = 4_000_000;
+const POLL_IDLE_NS: u64 = 1_000_000;
 const POLL_ACTIVE_HOLD_US: u64 = 1_000_000;
 /// Minimum analog stick/trigger change treated as intentional controller activity (~3%).
 pub const PAD_AXIS_ACTIVITY_THRESHOLD: i32 = 1024;
