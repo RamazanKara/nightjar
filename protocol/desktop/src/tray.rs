@@ -71,7 +71,7 @@ fn query_tray_watcher() -> bool {
     {
         use zbus::blocking::{connection::Builder, Proxy};
         let query = || -> zbus::Result<bool> {
-            let connection = Builder::session()
+            let connection = Builder::session()?
                 .method_timeout(std::time::Duration::from_secs(2))
                 .build()?;
             let dbus = Proxy::new(
