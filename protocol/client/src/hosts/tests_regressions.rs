@@ -1015,9 +1015,12 @@ fn poll_host_skips_wan_remote_and_internet_play_when_vpn_active_but_keeps_remote
     let wan_internet_port = wan_internet.local_addr().unwrap().port();
     wan_internet.set_nonblocking(true).unwrap();
 
-    let secret_hex = "77".repeat(32);
+    // No `secret`: the re-admission poll below must probe the WAN candidates and finish, not
+    // start a real hole-punch tunnel (which waits out `PUNCH_WAIT`, far over the test budget).
+    // `punch_cancellable` refuses fast without one; the early-poll assertions still prove the
+    // fallback is never entered pre-threshold because both WAN ports are listening sockets.
     let reply_json = format!(
-        r#"{{"version":1,"enabled":true,"externalIpv4":"127.0.0.1","mappedPorts":true,"secret":"{secret_hex}","ports":{{"http":{wan_internet_port},"https":47984,"rtsp":48010,"video":47998,"audio":48000,"control":47999,"mic":48002}}}}"#
+        r#"{{"version":1,"enabled":true,"externalIpv4":"127.0.0.1","mappedPorts":true,"ports":{{"http":{wan_internet_port},"https":47984,"rtsp":48010,"video":47998,"audio":48000,"control":47999,"mic":48002}}}}"#
     );
 
     let mut sleeping = HostEntry::default();
@@ -1029,7 +1032,9 @@ fn poll_host_skips_wan_remote_and_internet_play_when_vpn_active_but_keeps_remote
     sleeping.sync_shared_from_slots();
     mgr.upsert_tuple(sleeping);
 
-    for _ in 0..4 {
+    // Polls starting with 0, 1 and 2 consecutive failures stay under `VPN_WAN_RETRY_FAILURES`
+    // (3): the VPN filter must hold both WAN paths back while the LAN candidate keeps failing.
+    for _ in 0..3 {
         let _ = mgr.poll_host("pc-vpn-sleep", true);
     }
     let sleep_snap = mgr.get_snapshot("pc-vpn-sleep").unwrap();
@@ -1046,6 +1051,59 @@ fn poll_host_skips_wan_remote_and_internet_play_when_vpn_active_but_keeps_remote
         !crate::internet::active("pc-vpn-sleep"),
         "UDP hole-punch tunnel must not start while VPN is active"
     );
+
+    // The next poll starts with 3 consecutive failures, so the WAN candidates are re-admitted
+    // despite the VPN: both listening sockets now get probed. Accept-and-close makes each probe
+    // fail fast (EOF) instead of waiting out the read timeout on a silent socket, and with no
+    // winner the host stays Offline.
+    let (remote_tx, remote_rx) = mpsc::channel();
+    let remote_acc = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            match wan_remote.accept() {
+                Ok((sock, _)) => {
+                    drop(sock);
+                    let _ = remote_tx.send(());
+                    return;
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(_) => return,
+            }
+        }
+    });
+    let (internet_tx, internet_rx) = mpsc::channel();
+    let internet_acc = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            match wan_internet.accept() {
+                Ok((sock, _)) => {
+                    drop(sock);
+                    let _ = internet_tx.send(());
+                    return;
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(_) => return,
+            }
+        }
+    });
+
+    let _ = mgr.poll_host("pc-vpn-sleep", true);
+    remote_acc.join().unwrap();
+    internet_acc.join().unwrap();
+    assert!(
+        remote_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+        "Remote WAN slot must be re-admitted once consecutive failures reach the threshold"
+    );
+    assert!(
+        internet_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+        "internet_play WAN fallback must be re-admitted once consecutive failures reach the threshold"
+    );
+    let sleep_snap2 = mgr.get_snapshot("pc-vpn-sleep").unwrap();
+    assert_eq!(sleep_snap2.state, HostReachState::Offline);
 
     // Remote-only host (no Local or Manual slot): Remote remains reachable even while VPN is
     // active, and a `<LocalIP>` advertised by serverinfo must not self-poison Poll #2 into
