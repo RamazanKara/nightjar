@@ -27,7 +27,7 @@ pub const MOTION_BATCHING_INTERVAL: Duration = Duration::from_millis(1);
 /// a 4 or 8 kHz mouse is merged ([`InputQueue::set_relative_motion_floor`]).
 pub const FAST_MOUSE_FLOOR: Duration = Duration::from_micros(500);
 /// Text waits this long after earlier input so Windows has processed key events first.
-pub const TEXT_SETTLE: Duration = Duration::from_millis(50);
+pub const TEXT_SETTLE: Duration = Duration::from_millis(10);
 const WHEEL_DELTA: i32 = 120;
 const MAX_MOTION_TYPES: usize = 2;
 /// The controller slots GFE's GameStream takes: its gamepad numbers fold past the fourth, and

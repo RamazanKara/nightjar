@@ -525,7 +525,7 @@ fn consecutive_text_streams_without_rewaiting_settle() {
     assert_eq!(q.poll(t0, false, &mut out), Some(t0 + TEXT_SETTLE));
     assert_eq!(take(&mut q, t0 + TEXT_SETTLE), [Input::Text("a".into())]);
 
-    // Back-to-back text events within the settle window emit immediately without another 50 ms wait.
+    // Back-to-back text events within the settle window emit immediately without another settle wait.
     q.send_text("b").unwrap();
     assert_eq!(
         take(&mut q, t0 + TEXT_SETTLE + Duration::from_millis(5)),
