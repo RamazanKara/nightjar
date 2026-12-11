@@ -222,7 +222,7 @@ private:
     // frames could have made it with a guard that costs less than the vsync saved
     void considerLowering(int64_t vsyncNs, int64_t periodNs);
 
-    int delay_ = 2;
+    int delay_ = 1;
     int maxDelay_ = kMaxDelay;
     bool delayFixed_ = false;
     bool guardFixed_ = false;

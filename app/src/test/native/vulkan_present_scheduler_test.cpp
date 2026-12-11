@@ -54,8 +54,8 @@ static void presentLate(PresentScheduler& scheduler, int count) {
 int main() {
     for (int release : {11, 12, 13, 14, 15, 16}) {
         for (uint32_t kept : {1u, 2u}) {
-            // Frames shown at their vsync ask for 3 images: the delay of 2 they start at, on every
-            // release and compositor (a cap of images - 2 was 1 with 3 images)
+            // Frames shown at their vsync ask for 3 images: a cap of 2 on every release and
+            // compositor (a cap of images - 2 was 1 with 3 images)
             const Loader atVsync = android(release, kept, 3);
             assert(maxDelayFor(atVsync, false) == 2);
             assert(holds(atVsync, kept, false) >= 2);
@@ -78,13 +78,13 @@ int main() {
     assert(PresentScheduler::maxDelayFor(3, 3, 2, 0, false) == 2);
     assert(PresentScheduler::maxDelayFor(0, 0, 0, 35, true) == PresentScheduler::kMinDelay);
 
-    // The 3-image swapchain keeps the delay of 2 frames start at, and misses don't take it past
-    // what the swapchain holds
+    // The 3-image swapchain starts a frame out (one vsync, the minimum), and misses take it no
+    // further than what the swapchain holds
     {
         PresentScheduler scheduler;
-        assert(scheduler.delayVsyncs() == 2);
+        assert(scheduler.delayVsyncs() == 1);
         scheduler.setMaxDelay(maxDelayFor(android(14, 1, 3), false));
-        assert(scheduler.delayVsyncs() == 2);
+        assert(scheduler.delayVsyncs() == 1);
         assert(scheduler.maxDelay() == 2);
         presentLate(scheduler, 200);
         assert(scheduler.delayVsyncs() == 2);
@@ -145,7 +145,7 @@ int main() {
                 scheduler.onPresented(alignedVsync, delay, kPeriod120Ns, actualNs, actualNs, 0);
             }
             // No spurious misses once locked onto the true hardware phase.
-            assert(scheduler.delayVsyncs() == 2);
+            assert(scheduler.delayVsyncs() == 1);
         }
     }
 
@@ -157,10 +157,10 @@ int main() {
         PresentScheduler scheduler;
         const int64_t firstChoreoNs = kHwOriginNs + kPeriod120Ns / 2;
         const PresentScheduler::PlannedPresent plan = scheduler.planPresent(firstChoreoNs, kPeriod120Ns, kPeriod120Ns / 2);
-        // Should sit halfway between H_1 and H_2 (at H_2 - P/2), not on H_2.
-        const int64_t targetH2 = kHwOriginNs + 2 * kPeriod120Ns;
+        // A frame out, it sits halfway between H_0 and H_1 (at H_1 - P/2), not on H_1.
+        const int64_t targetH1 = kHwOriginNs + kPeriod120Ns;
         assert(std::llabs(plan.hwVsyncNs - kHwOriginNs) <= 2);
-        assert(std::llabs(plan.desiredNs - (targetH2 - kPeriod120Ns / 2)) <= 2);
+        assert(std::llabs(plan.desiredNs - (targetH1 - kPeriod120Ns / 2)) <= 2);
 
         // Lock at appOffset = P/2, then shift SurfaceFlinger's dynamic app offset by +2 ms mid-stream.
         for (int i = 0; i < 80; i++) {
@@ -185,7 +185,7 @@ int main() {
             const int64_t vsyncNs = (i + 1) * kPeriodNs;
             scheduler.onMissed(false, 0, vsyncNs, scheduler.delayVsyncs(), kPeriodNs, false);
         }
-        assert(scheduler.delayVsyncs() > 2);
+        assert(scheduler.delayVsyncs() > 1);
         assert(scheduler.missedTotal() >= PresentScheduler::kSettlingPresents + 10);
     }
     return 0;
