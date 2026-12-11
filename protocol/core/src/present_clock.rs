@@ -75,7 +75,7 @@ impl Default for Settings {
         Self {
             window: 128,
             percentile: 97,
-            margin_us: 500,
+            margin_us: 250,
             decay_us: 25,
             max_hold_us: 50_000,
             max_spread_us: None,
@@ -268,7 +268,7 @@ const FALL_STEP_MAX_US: i64 = 100_000;
 /// go onto a vsync grid. The grid already holds a frame to the next vsync, and a frame ready
 /// after its present time still takes the first vsync it can make, so covering the worst
 /// frames of the window ([`Settings::percentile`]) only adds latency to all the others.
-const GRID_PERCENTILE: u8 = 75;
+const GRID_PERCENTILE: u8 = 60;
 /// Frames in a row that find others waiting in the decode queue before the decoder counts as
 /// behind. Wi-Fi often hands over a few frames at once, which leaves the queue non-empty for all
 /// of the burst's frames but the last: those are what host-time pacing spreads out, so they are

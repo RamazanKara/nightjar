@@ -128,11 +128,11 @@ fn a_grid_learns_the_delay_of_a_lower_percentile() {
         on_grid.schedule_on_grid(rtp(host), ready, grid(16_667, 1_000));
     }
     assert_eq!(on_grid.delay_us(), lower.delay_us(), "the same rule with the grid's percentile");
-    // Lateness is uniform over 8 ms (on the clocks' offset of 7 s and 20 ms of path): the 75th
-    // percentile is near 6 ms above the path, the 97th near 7.8 ms (a window of 128 frames is noisy).
+    // Lateness is uniform over 8 ms (on the clocks' offset of 7 s and 20 ms of path): the 60th
+    // percentile is near 4.8 ms above the path, the 97th near 7.8 ms (a window of 128 frames is noisy).
     let (grid_delay, plain_delay) = (on_grid.delay_us().unwrap(), plain.delay_us().unwrap());
     assert!(plain_delay - grid_delay > 1_000, "{plain_delay} against {grid_delay}");
-    assert!((grid_delay - 7_000_000 - 20_000 - 6_000 - 500).abs() < 700, "{grid_delay}");
+    assert!((grid_delay - 7_000_000 - 20_000 - 4_800 - 250).abs() < 700, "{grid_delay}");
 }
 
 #[test]
@@ -152,9 +152,9 @@ fn a_frame_that_is_only_scheduled_does_not_lift_the_grids_delay() {
         }
     }
     let (mixed_delay, grid_delay) = (mixed.delay_us().unwrap(), only_grid.delay_us().unwrap());
-    // Not the same frames, so not the same window; both are the 75th percentile, not the 97th.
+    // Not the same frames, so not the same window; both are the 60th percentile, not the 97th.
     assert!((mixed_delay - grid_delay).abs() < 700, "{mixed_delay} against {grid_delay}");
-    assert!((mixed_delay - 7_000_000 - 20_000 - 6_000 - 500).abs() < 700, "{mixed_delay}");
+    assert!((mixed_delay - 7_000_000 - 20_000 - 4_800 - 250).abs() < 700, "{mixed_delay}");
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn brief_keyframe_spikes_do_not_lift_the_grids_delay() {
     let after_spikes = clock.delay_us().unwrap();
     assert!(
         (after_spikes - settled).abs() <= 100,
-        "128-sample p75 ignores 2-frame keyframe spikes: {settled} -> {after_spikes}"
+        "128-sample p60 ignores 2-frame keyframe spikes: {settled} -> {after_spikes}"
     );
 }
 
@@ -497,9 +497,10 @@ fn a_panel_a_little_off_the_stream_rate_neither_builds_up_a_hold_nor_drops_frame
         let mean = frames.iter().map(|f| f.0).sum::<i64>() / frames.len() as i64;
         assert!(mean < interval / 2, "{interval} us: average hold {mean} us");
         // A stream faster than the panel must lose one frame per refresh it gains (one in
-        // 500 at 0.2%); one slower loses none.
+        // 500 at 0.2%); the 250 us margin lets rounding shares reach about one in 180 (25 at
+        // 0.1-0.2% off), not the 3% the display interval floor used to drop.
         let shared = frames.iter().filter(|f| f.2).count();
-        assert!(shared * 400 <= frames.len(), "{interval} us: {shared} of {} shared", frames.len());
+        assert!(shared * 180 <= frames.len(), "{interval} us: {shared} of {} shared", frames.len());
     }
 }
 
