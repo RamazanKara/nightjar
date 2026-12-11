@@ -169,6 +169,22 @@ fn join_with_timeout(
     }
 }
 
+/// How many consecutive first-generation failures (no session found yet) before the
+/// poller says lock muting is unavailable. Until then a failure is treated as transient:
+/// the poller backs off and retries, so a logind or bus that is still starting when the
+/// stream begins does not lose lock muting for the whole stream.
+#[cfg(any(target_os = "linux", test))]
+const FIRST_GENERATION_LOG_FAILURES: u32 = 3;
+
+/// Counts one consecutive first-generation failure; returns true when this is the
+/// failure to log (the [`FIRST_GENERATION_LOG_FAILURES`]-th in a row, so the log
+/// appears once per run of failures, not on the first transient one).
+#[cfg(any(target_os = "linux", test))]
+fn first_generation_failed(consecutive: &mut u32) -> bool {
+    *consecutive = consecutive.saturating_add(1);
+    *consecutive == FIRST_GENERATION_LOG_FAILURES
+}
+
 /// Linux: polls the session's `LockedHint` (logind) until `stop`, reusing one system-bus
 /// connection for every poll on it and rebuilding that connection (with backoff) only
 /// after an error. `PrepareForSleep` is not subscribed: `LockedHint` covers locking, and
@@ -178,6 +194,7 @@ fn poll_logind_locked(stop: &AtomicBool) {
     use zbus::blocking::{Proxy, connection::Builder};
     let pid = std::process::id();
     let mut session_path: Option<String> = None;
+    let mut first_gen_failures: u32 = 0;
     let mut backoff = std::time::Duration::from_secs(1);
     'generations: while !stop.load(Ordering::Acquire) {
         // One connection generation: built here, then reused for every poll until an
@@ -188,13 +205,13 @@ fn poll_logind_locked(stop: &AtomicBool) {
             .and_then(|builder| builder.build())
         {
             Ok(connection) => connection,
-            Err(_) => {
-                if session_path.is_none() {
-                    // No session could be found at all, as before: never reports locked.
+            Err(error) => {
+                if session_path.is_none()
+                    && first_generation_failed(&mut first_gen_failures)
+                {
                     eprintln!(
-                        "nightjar: session lock: no logind session found, lock muting unavailable"
+                        "nightjar: session lock: building the system-bus connection keeps failing ({error}); lock muting unavailable until it succeeds (still retrying)"
                     );
-                    return;
                 }
                 if rebuild_backoff_sleep(stop, &mut backoff) {
                     break;
@@ -216,11 +233,19 @@ fn poll_logind_locked(stop: &AtomicBool) {
                     manager.call("GetSessionByPID", &(pid,))?;
                 Ok(path.as_str().to_owned())
             })();
-            let Ok(path) = found else {
-                eprintln!(
-                    "nightjar: session lock: no logind session found, lock muting unavailable"
-                );
-                return;
+            let path = match found {
+                Ok(path) => path,
+                Err(error) => {
+                    if first_generation_failed(&mut first_gen_failures) {
+                        eprintln!(
+                            "nightjar: session lock: finding this process's logind session (GetSessionByPID) keeps failing ({error}); lock muting unavailable until it succeeds (still retrying)"
+                        );
+                    }
+                    if rebuild_backoff_sleep(stop, &mut backoff) {
+                        break 'generations;
+                    }
+                    continue 'generations;
+                }
             };
             session_path = Some(path.clone());
             path
@@ -243,6 +268,7 @@ fn poll_logind_locked(stop: &AtomicBool) {
             match session.get_property::<bool>("LockedHint") {
                 Ok(locked) => {
                     set_locked(locked);
+                    first_gen_failures = 0;
                     backoff = std::time::Duration::from_secs(1);
                 }
                 // The connection/generation is suspect: end it and rebuild below.
@@ -316,6 +342,20 @@ mod tests {
             std::time::Duration::from_millis(20)
         ));
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_transient_first_failure_is_not_the_giving_up_log() {
+        // The first failure says nothing (the poller retries it); the third in a
+        // row is the one the "unavailable" log is reserved for, and no later
+        // failure repeats it until a success resets the count.
+        let mut consecutive = 0;
+        assert!(!first_generation_failed(&mut consecutive));
+        assert!(!first_generation_failed(&mut consecutive));
+        assert!(first_generation_failed(&mut consecutive));
+        assert!(!first_generation_failed(&mut consecutive));
+        consecutive = 0;
+        assert!(!first_generation_failed(&mut consecutive));
     }
 
     #[test]
