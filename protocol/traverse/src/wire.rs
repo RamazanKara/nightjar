@@ -203,8 +203,9 @@ impl Sealer {
 
 /// How many sequence numbers behind the newest the replay window still takes. All channels
 /// share one sequence, and a 4K frame with its FEC runs to hundreds of datagrams, so a window of
-/// 64 would drop video datagrams that audio or control overtook.
-const WINDOW_BITS: u64 = 512;
+/// 64 would drop video datagrams that audio or control overtook; reordering across a
+/// tunneled path can grow far past that, so the window covers 8192 behind the newest.
+const WINDOW_BITS: u64 = 8192;
 const WINDOW_WORDS: usize = (WINDOW_BITS / 64) as usize;
 
 /// One direction's receiving side, with a replay window.
@@ -520,13 +521,32 @@ mod tests {
         assert!(opener.open(&datagrams[370]).is_none());
         assert!(opener.open(&datagrams[50]).is_some());
         assert!(opener.open(&datagrams[50]).is_none());
-        // 512 or more behind is too old to tell from a replay.
+        // 512 behind is well inside the widened window now.
         assert!(opener.open(&datagrams[1100]).is_some());
-        assert!(opener.open(&datagrams[1100 - 512]).is_none());
+        assert!(opener.open(&datagrams[1100 - 512]).is_some());
+        assert!(opener.open(&datagrams[1100 - 512]).is_none(), "a replay");
         assert!(opener.open(&datagrams[1100 - 511]).is_some());
         // Moving on by 99 keeps what was taken.
         assert!(opener.open(&datagrams[1199]).is_some());
         assert!(opener.open(&datagrams[1100]).is_none());
         assert!(opener.open(&datagrams[1150]).is_some());
+    }
+
+    #[test]
+    fn datagrams_within_the_widened_window_still_open() {
+        let sealer = Sealer::new(&[1; 32], [2; 8], [0; 16]);
+        let datagrams: Vec<Vec<u8>> = (0..9000)
+            .map(|n| sealer.seal(Kind::Media, (n % 4) as u8, &[n as u8; 3]))
+            .collect();
+        let mut opener = Opener::new(&[1; 32], [2; 8]);
+        // Newest (sequence 9000) first, then the edges of the 8192 window:
+        // 8191 behind still opens, 8192 behind is too old to tell from a replay.
+        assert!(opener.open(&datagrams[8999]).is_some());
+        assert!(opener.open(&datagrams[8999 - 8191]).is_some());
+        assert!(opener.open(&datagrams[8999 - 8191]).is_none(), "a replay");
+        assert!(opener.open(&datagrams[8999 - 8192]).is_none());
+        // Far inside the window, across many word boundaries.
+        assert!(opener.open(&datagrams[8999 - 4000]).is_some());
+        assert!(opener.open(&datagrams[8999 - 512]).is_some());
     }
 }
