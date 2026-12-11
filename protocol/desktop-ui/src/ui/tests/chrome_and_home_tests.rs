@@ -237,7 +237,11 @@ fn a_first_run_that_cannot_search_says_so() {
     f.hosts.discovering = false;
     f.l.go(Screen::Hosts);
     f.settle();
-    let words = "Can\u{2019}t search this network for PCs";
+    let words = if cfg!(target_os = "macos") {
+        "Can\u{2019}t search this network for PCs. On macOS, allow Nightjar in System Settings \u{203a} Privacy & Security \u{203a} Local Network, then search again \u{2014} or use Add PC."
+    } else {
+        "Can\u{2019}t search this network for PCs"
+    };
     assert!(shows(&f, words) && !shows(&f, "Searching for PCs\u{2026}"), "{:?}", f.drawn);
     assert!(shows(&f, "Not seen on this network? Check both devices are on the same network, or add the PC by address."), "{:?}", f.drawn);
     assert!(shows(&f, "Add PC"), "{:?}", f.drawn);

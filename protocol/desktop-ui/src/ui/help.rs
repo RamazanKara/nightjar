@@ -30,7 +30,7 @@ const PROBLEMS: [(&str, &str); 5] = [
         if cfg!(windows) {
             en("Allow Nightjar on private networks when Windows asks, or add the PC by its address with Add PC.")
         } else if cfg!(target_os = "macos") {
-            en("On macOS, allow Nightjar under System Settings › Privacy & Security › Local Network (x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork), connect both to the same network, or add the PC by its address with Add PC.")
+            en("On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, connect both to the same network, or add the PC by its address with Add PC.")
         } else {
             en("Connect both to the same network, or add the PC by its address with Add PC.")
         },
