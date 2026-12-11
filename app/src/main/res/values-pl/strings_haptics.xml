@@ -13,7 +13,7 @@
     <string name="audio_haptics_target_controller">Kontroler</string>
     <string name="audio_haptics_target_both">Oba</string>
     <string name="title_seekbar_audio_haptics_intensity">Siła haptyki z dźwięku</string>
-    <string name="summary_seekbar_audio_haptics_intensity">Skaluje siłę wibracji od 10% do 200%.</string>
+    <string name="summary_seekbar_audio_haptics_intensity" formatted="false">Skaluje siłę wibracji od 10% do 200%.</string>
     <string name="title_seekbar_audio_haptics_noise_gate">Bramka szumów haptyki z dźwięku</string>
     <string name="summary_seekbar_audio_haptics_noise_gate">Ignoruje ciche dźwięki tła poniżej tego progu, aby dialogi i otoczenie nie powodowały wibracji.</string>
     <string name="stream_audio_haptics_menu">Haptyka z dźwięku</string>
