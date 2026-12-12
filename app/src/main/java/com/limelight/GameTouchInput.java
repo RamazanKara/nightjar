@@ -730,6 +730,10 @@ final class GameTouchInput {
         mouseInput.sendCustomMouse(button, down);
     }
 
+    void setMouseNavigationButton(int keyCode, boolean down) {
+        mouseInput.setNavigationButton(keyCode, down);
+    }
+
     void sendCustomScroll(int vertical, int horizontal) {
         if (game.conn == null) return;
         if (vertical != 0) game.conn.sendMouseHighResScroll((short) vertical);

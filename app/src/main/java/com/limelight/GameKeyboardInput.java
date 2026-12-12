@@ -330,9 +330,11 @@ final class GameKeyboardInput {
     }
 
     private boolean handleRemoteMenuKey(KeyEvent event) {
-        if (!ControllerHandler.isRemoteControlEvent(event)) return false;
         int key = event.getKeyCode();
         if (key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_MENU) return false;
+        // A composite mouse can advertise the same D-pad as a remote. The source of
+        // this particular event distinguishes its side button from a remote Back (#343).
+        if (isMouseNavigationKeyEvent(event) || !ControllerHandler.isRemoteControlEvent(event)) return false;
         // These are local navigation on a TV remote, even while PC input is captured.
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
             if (key == KeyEvent.KEYCODE_BACK) game.onBack(true);
@@ -620,18 +622,7 @@ final class GameKeyboardInput {
             // Mouse Back/Forward arriving without a preceding MotionEvent: when mouseNavButtons
             // is enabled, forward X1/X2 directly instead of dropping KEYCODE_FORWARD (nightjar#317).
             if (game.prefConfig.mouseNavButtons) {
-                if (game.grabbedInput && game.conn != null && game.conn.canSendInput()) {
-                    byte button = keyCode == KeyEvent.KEYCODE_BACK
-                            ? MouseButtonPacket.BUTTON_X1
-                            : MouseButtonPacket.BUTTON_X2;
-                    if (down) {
-                        if (event.getRepeatCount() == 0) {
-                            game.conn.sendMouseButtonDown(button);
-                        }
-                    } else {
-                        game.conn.sendMouseButtonUp(button);
-                    }
-                }
+                sendMouseNavigationKey(event, down);
             } else if (keyCode == KeyEvent.KEYCODE_BACK
                     && game.grabbedInput
                     && game.conn != null
@@ -652,22 +643,17 @@ final class GameKeyboardInput {
         if (game.prefConfig.mouseNavButtons && isMouseConsumerNavigationKeyEvent(event)) {
             // Secondary HID consumer interfaces on composite 2.4GHz mice do not emit a
             // MotionEvent, so translate Back/Forward directly to X1/X2 while captured.
-            if (game.grabbedInput && game.conn != null && game.conn.canSendInput()) {
-                byte button = keyCode == KeyEvent.KEYCODE_BACK
-                        ? MouseButtonPacket.BUTTON_X1
-                        : MouseButtonPacket.BUTTON_X2;
-                if (down) {
-                    if (event.getRepeatCount() == 0) {
-                        game.conn.sendMouseButtonDown(button);
-                    }
-                } else {
-                    game.conn.sendMouseButtonUp(button);
-                }
-            }
+            sendMouseNavigationKey(event, down);
             return true;
         }
 
         return false;
+    }
+
+    private void sendMouseNavigationKey(KeyEvent event, boolean down) {
+        if (game.grabbedInput && game.conn != null && game.conn.canSendInput() && (!down || event.getRepeatCount() == 0)) {
+            game.touchInput.setMouseNavigationButton(event.getKeyCode(), down);
+        }
     }
 
     private boolean canConsumeUngrabbedEscape(int keyCode) {
