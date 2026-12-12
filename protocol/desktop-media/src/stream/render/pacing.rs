@@ -36,7 +36,7 @@ impl Streaming {
             phase::HeldTimes::Unknown => 1,
             phase::HeldTimes::Untold => {
                 if !std::mem::replace(&mut self.held_untimed_logged, true) {
-                    eprintln!("nightjar: pacing: fractional V-Sync needs the times the display shows pictures at (Windows' swap chain statistics, Wayland's presentation feedback, KMS), none here: each picture shows at the next refresh");
+                    eprintln!("nightjar: pacing: fractional V-Sync needs accurate display timing. Missing or mismatched refresh data, showing pictures at the next refresh");
                 }
                 1
             }
@@ -160,7 +160,8 @@ impl Streaming {
         let wait_us = if cfg!(windows) {
             // Without the statistics nothing is held: the next pictures show at the next refresh
             // and the phase report aims at it (`held_times`).
-            let wait = phase::held_wait_us(renderer, refresh_hz, held, margin_us, self.held_guard_us, &mut self.held_anchor);
+            let wait = phase::held_wait_us(renderer, refresh_hz, held, margin_us, self.held_guard_us,
+                &mut self.held_anchor, &mut self.held_stats);
             self.held_stats.read(wait.is_some(), session::now_us());
             wait.unwrap_or(0)
         } else {
