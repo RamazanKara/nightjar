@@ -81,6 +81,7 @@ Measured values are median decode times in milliseconds from the decoder benchma
 | OPPO Reno 10 Pro+ | Snapdragon 8+ Gen 1 (SM8475) | 16 | 4.48 | 4.26 | — | picture order | Nightjar 0.8.0; no latency test. Slower than the Snapdragon 870 phone (#25); being looked into. [#23](https://github.com/RamazanKara/nightjar/issues/23) |
 | Realme GT 7T | MediaTek MT6899 | 16 | 4.87 | 4.27 | 8.31 | CPU boost | Nightjar 0.7.18, 120 Hz. [#18](https://github.com/RamazanKara/nightjar/issues/18) |
 | Lenovo Idea Tab Pro / Xiaoxin Pad Pro 12.7 (TB375FC) | MediaTek MT8792 | 16 | 5.17 | 5.44 | 6.96 | CPU boost | Nightjar 7.8.2, 144 Hz. [#360](https://github.com/RamazanKara/nightjar/issues/360) |
+| iQOO Z7 (V2270A) | Qualcomm SM7325 | 15 | 8.42 | 7.73 | — | picture order | Nightjar 7.8.1, 120 Hz. [#363](https://github.com/RamazanKara/nightjar/issues/363) |
 | Samsung Galaxy A37 | Samsung s5e8845 | 16 | 11.17 | 11.53 | — | `rtc-ext-dec-low-latency` (H.264 only) | Nightjar 0.8.0, 120 Hz. [#24](https://github.com/RamazanKara/nightjar/issues/24) |
 | Samsung Galaxy A37 | Samsung s5e8845 | 16 | 12.26 | 11.55 | — | `rtc-ext-dec-low-latency` (H.264 only) | Nightjar 3.0.0, 120 Hz. No change from 0.8.0. 3.1.0 sends more Exynos keys; retest pending. [#26](https://github.com/RamazanKara/nightjar/issues/26) |
 | Samsung  a37 | Samsung s5e8845 | 16 | 10.63 | 12.35 | — | `rtc-ext-dec-low-latency` (H.264 only) | Nightjar 3.2.1; no latency test. [#40](https://github.com/RamazanKara/nightjar/issues/40) |
