@@ -479,19 +479,53 @@ pub fn glass_times(offered: Option<bool>, first_request_us: Option<u64>, last_ti
 /// (`StatsWatch`), µs.
 pub const STATS_RETRY_US: u64 = 2_000_000;
 
-/// Whether the swap chain's statistics, which fractional V-Sync's turns count from, can be read. A
+/// Whether the swap chain's statistics have usable refresh counts for fractional V-Sync. A
 /// single failure passes (the first read after a mode change may fail); two in a row hold nothing
 /// for `STATS_RETRY_US`, then the next held picture tries again.
 #[derive(Debug, Default)]
 pub struct StatsWatch {
     fails: u32,
     since_us: Option<u64>,
+    /// SyncQPCTime, SyncRefreshCount and ticks per display refresh at the
+    /// start of the measurement. Read from the same DXGI sample as the hold.
+    sample: Option<(u64, u32, u64)>,
+    mismatches: u8,
 }
 
 impl StatsWatch {
+    /// A composed window can report a 60 Hz refresh counter on a 240 Hz
+    /// display. Counting four of those ticks per picture makes the hold grow
+    /// on every frame. Treat an incompatible clock like missing statistics.
+    /// Average at least eight refresh periods and require two bad windows so
+    /// a delayed sample, or a single counter discontinuity, cannot trip it.
+    pub fn refresh_matches(&mut self, ticks: u64, count: u32, period: u64) -> bool {
+        let current = (ticks, count, period);
+        let Some((start, first, previous_period)) = self.sample else {
+            self.sample = Some(current);
+            return true;
+        };
+        let refreshes = count.wrapping_sub(first);
+        if period != previous_period || ticks < start || refreshes > i32::MAX as u32 {
+            self.sample = Some(current);
+            self.mismatches = 0;
+            return true;
+        }
+        let elapsed = ticks - start;
+        if elapsed >= period.saturating_mul(8) {
+            self.sample = Some(current);
+            let expected = u64::from(refreshes).saturating_mul(period);
+            self.mismatches = if elapsed.abs_diff(expected) > elapsed / 4 {
+                self.mismatches.saturating_add(1)
+            } else {
+                0
+            };
+        }
+        self.mismatches < 2
+    }
+
     /// A held picture read the statistics (`ok`) or could not.
     pub fn read(&mut self, ok: bool, now_us: u64) {
-        if ok { *self = Self::default(); return; }
+        if ok { (self.fails, self.since_us) = (0, None); return; }
         self.fails = self.fails.saturating_add(1);
         // A failed try after the wait starts a new one.
         if self.since_us.is_none_or(|since| now_us.saturating_sub(since) >= STATS_RETRY_US) { self.since_us = Some(now_us); }
@@ -517,9 +551,9 @@ fn stats_stale(sync_qpc_time: i64, period: u64) -> bool {
 }
 
 /// `HeldAnchor::hold` for the renderer's swap chain, in microseconds; None when its statistics
-/// cannot be read (`StatsWatch`). `guard_us` is `held_guard_us`.
+/// cannot be read or count at a different rate (`StatsWatch`). `guard_us` is `held_guard_us`.
 #[cfg(windows)]
-pub fn held_wait_us(renderer: *mut SDL_Renderer, refresh_hz: f32, held: u32, margin_us: u64, guard_us: u64, anchor: &mut HeldAnchor) -> Option<u64> {
+pub fn held_wait_us(renderer: *mut SDL_Renderer, refresh_hz: f32, held: u32, margin_us: u64, guard_us: u64, anchor: &mut HeldAnchor, watch: &mut StatsWatch) -> Option<u64> {
     use windows::core::Interface;
     use windows::Win32::Graphics::Dxgi::{IDXGISwapChain, DXGI_FRAME_STATISTICS};
     if held <= 1 || refresh_hz <= 0.0 { return Some(0); }
@@ -532,6 +566,7 @@ pub fn held_wait_us(renderer: *mut SDL_Renderer, refresh_hz: f32, held: u32, mar
         let freq = SDL_GetPerformanceFrequency() as f64;
         let ticks = |us: f64| (us * freq / 1e6) as u64;
         let period = ticks(1e6 / f64::from(refresh_hz));
+        if !watch.refresh_matches(stats.SyncQPCTime as u64, stats.SyncRefreshCount, period) { return None; }
         let last = anchor.last_refresh(stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount,
             stats_stale(stats.SyncQPCTime, period));
         let wait = anchor.hold(SDL_GetPerformanceCounter(), stats.SyncQPCTime as u64, stats.SyncRefreshCount, last,
@@ -559,7 +594,7 @@ pub fn last_present_count(_: *mut SDL_Renderer) -> u32 { 0 }
 
 /// Only Windows holds pictures for their turn.
 #[cfg(not(windows))]
-pub fn held_wait_us(_: *mut SDL_Renderer, _: f32, _: u32, _: u64, _: u64, _: &mut HeldAnchor) -> Option<u64> { Some(0) }
+pub fn held_wait_us(_: *mut SDL_Renderer, _: f32, _: u32, _: u64, _: u64, _: &mut HeldAnchor, _: &mut StatsWatch) -> Option<u64> { Some(0) }
 
 #[cfg(any(windows, test))]
 fn latch_time_us(now_us: u64, counter: u64, latch: u64, freq: u64, period_ns: i64) -> Option<(i64, i64)> {

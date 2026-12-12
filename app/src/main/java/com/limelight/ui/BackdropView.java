@@ -343,7 +343,11 @@ public class BackdropView extends FrameLayout {
         String key = cacheKey(asked, wantedCover);
         // Every call invalidates what is in flight, also when the wanted game is the one already shown.
         int id = ++request;
-        if (key.equals(shownKey)) return;
+        if (key.equals(shownKey)) {
+            // The cover can be unchanged while separate wide art has arrived on the game page.
+            if (coverListener != null) coverListener.onCover(asked, wantedCover, false);
+            return;
+        }
         Baked cached = cache.get(key);
         if (cached != null && cached.forWidth == w && cached.forHeight == h) {
             display(key, cached, asked, wantedCover);

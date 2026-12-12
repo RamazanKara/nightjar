@@ -125,6 +125,7 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
 
     private void askBackdrop(ShelfAdapter.Item item) {
         if (backdrop == null) return;
+        if (stage != null) stage.tvFocus(item.game);
         if (item.game == null) {
             // A PC and an "All N" tile have no art: the canvas, with no waiting for a cover.
             backdrop.focus(item.host != null ? "host:" + item.host.uuid : item.key, null, true, fast.getAsBoolean());
@@ -142,6 +143,7 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
     void clear() {
         pending = null;
         shown = null;
+        if (stage != null) stage.tvFocus(null);
         if (title != null) title.setText("");
         if (meta != null) meta.setText("");
         if (hints != null) hints.setText("");

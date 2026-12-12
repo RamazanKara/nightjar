@@ -474,6 +474,51 @@ fn the_feedback_is_unknown_until_an_answer_was_due() {
 }
 
 #[test]
+fn a_window_composed_at_60_hz_cannot_count_four_refreshes_per_60_fps_frame() {
+    // A window on a 240 Hz display. DXGI reports one refresh per 16.67 ms,
+    // including repeated reads and occasional skips, instead of four.
+    let mut stats = StatsWatch::default();
+    let period = 4_167;
+    for (frame, refresh) in [0, 1, 1, 3, 4, 5, 6, 8, 9].into_iter().enumerate() {
+        let valid = stats.refresh_matches(1_000 + u64::from(refresh) * 16_667, 81 + refresh, period);
+        stats.read(valid, frame as u64 * 16_667);
+    }
+    assert_eq!(stats.times(150_000), HeldTimes::Untold);
+    // After the retry interval, a correct display clock is usable again.
+    let retry = STATS_RETRY_US + 150_000;
+    assert_eq!(stats.times(retry), HeldTimes::Told);
+    assert!(stats.refresh_matches(151_003 + 480 * period, 90 + 480, period));
+    stats.read(true, retry);
+    assert_eq!(stats.times(retry + 1), HeldTimes::Told);
+}
+
+#[test]
+fn one_slow_refresh_sample_cannot_disable_fractional_vsync() {
+    let mut stats = StatsWatch::default();
+    assert!(stats.refresh_matches(1_000, 20, 4_167));
+    // One long gap, followed by a normal clock. Re-reading the same sample
+    // between pictures must not count as another bad measurement.
+    for _ in 0..4 {
+        assert!(stats.refresh_matches(101_000, 26, 4_167));
+    }
+    assert!(stats.refresh_matches(151_000, 38, 4_167));
+    assert!(stats.refresh_matches(251_000, 44, 4_167));
+    assert!(stats.refresh_matches(301_000, 56, 4_167));
+}
+
+#[test]
+fn refresh_check_accepts_skipped_samples_jitter_wrap_and_a_mode_change() {
+    let mut stats = StatsWatch::default();
+    let start = u32::MAX - 6;
+    for n in [0u32, 4, 4, 8, 12, 24, 28, 40] {
+        let ticks = 1_000 + u64::from(n) * 4_167 + if n == 8 { 950 } else { 0 };
+        assert!(stats.refresh_matches(ticks, start.wrapping_add(n), 4_167));
+    }
+    assert!(stats.refresh_matches(200_000, 1, 8_333));
+    assert!(stats.refresh_matches(300_000, 13, 8_333));
+}
+
+#[test]
 fn statistics_that_keep_failing_hold_nothing_for_a_while() {
     let mut stats = StatsWatch::default();
     assert_eq!(stats.times(0), HeldTimes::Told);

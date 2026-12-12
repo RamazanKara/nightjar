@@ -78,6 +78,10 @@ impl Gui {
                         h as i32,
                     );
                     if texture.is_null() {
+                        eprintln!(
+                            "nightjar: SDL_CreateTexture failed for {id:?} ({w}x{h}): {}",
+                            crate::sdl::error()
+                        );
                         return;
                     }
                     SDL_SetTextureBlendMode(texture, premultiplied_blend());

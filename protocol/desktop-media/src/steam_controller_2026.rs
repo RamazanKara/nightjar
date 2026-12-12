@@ -5402,6 +5402,7 @@ mod tests {
             present: bool,
             fail_error: Option<String>,
             missing_access: bool,
+            open_calls: usize,
         }
 
         struct PermissionBackend {
@@ -5426,7 +5427,8 @@ mod tests {
             }
 
             fn open(&self, _path: &str) -> Result<Box<dyn HidDevice>, String> {
-                let st = self.state.lock().unwrap();
+                let mut st = self.state.lock().unwrap();
+                st.open_calls += 1;
                 if let Some(err) = &st.fail_error {
                     return Err(err.clone());
                 }
@@ -5443,6 +5445,11 @@ mod tests {
                 self.state.lock().unwrap().missing_access
             }
 
+            fn input_monitoring_access_raw(&self) -> i32 {
+                // Use the fake permission state even on a real Mac.
+                i32::from(self.input_monitoring_missing())
+            }
+
             fn request_input_monitoring(&self) {
                 self.request_calls.fetch_add(1, Ordering::AcqRel);
             }
@@ -5453,6 +5460,7 @@ mod tests {
                 present: true,
                 fail_error: Some("IOHIDDeviceOpen failed: (0xe00002e2)".into()),
                 missing_access: true,
+                open_calls: 0,
             }),
             request_calls: AtomicUsize::new(0),
         });
@@ -5559,6 +5567,7 @@ mod tests {
             st.present = true;
             st.fail_error = Some("IOHIDDeviceOpen failed: not permitted".into());
             st.missing_access = true;
+            st.open_calls = 0;
         }
         let mut async_mgr = Sc26Manager::with_worker_backend_intervals(
             Arc::clone(&backend) as Arc<dyn HidBackend>,
@@ -5581,8 +5590,13 @@ mod tests {
                 .is_some_and(|n| n.contains("Input Monitoring")),
             "worker must emit permission notice once: {worker_notice:?}"
         );
-        // Wait through several 10 ms rescans: request stays at 1 and no duplicate notice arrives.
-        std::thread::sleep(Duration::from_millis(50));
+        // The second failure prompts. Wait for a further retry to finish,
+        // even when a busy runner schedules the worker late.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while backend.state.lock().unwrap().open_calls < 4 {
+            assert!(Instant::now() < deadline, "worker did not retry the denied open");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         async_mgr.scan(&reg, &[], false, 4, true);
         assert_eq!(async_mgr.take_permission_notice(), None);
         assert_eq!(backend.request_calls.load(Ordering::Acquire), 1);

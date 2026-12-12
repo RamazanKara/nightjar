@@ -29,7 +29,7 @@ import java.util.function.Function;
 
 /**
  * The cards of one Home shelf: games as covers (posters on TV), hosts as wide cards. Every shelf has its own adapter and
- * they all share one {@link Env} and one view pool, so a card scrolled off one shelf serves the next.
+ * regular shelves share one {@link Env} and one view pool, so a card scrolled off one shelf serves the next.
  */
 final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
     static final int COVER_GAME = 0;

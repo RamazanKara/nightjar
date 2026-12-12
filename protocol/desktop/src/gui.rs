@@ -20,6 +20,8 @@ use crate::live_glass::{self, Chain, Glass, Tier};
 pub struct Gui {
     pub ctx: egui::Context,
     textures: HashMap<TextureId, *mut SDL_Texture>,
+    /// Queried once per renderer, including when switching between the launcher and a stream.
+    max_texture_side: Option<usize>,
     events: Vec<Event>,
     modifiers: Modifiers,
     start: Instant,
@@ -312,6 +314,7 @@ impl Gui {
         Self {
             ctx,
             textures: HashMap::new(),
+            max_texture_side: None,
             events: Vec::new(),
             modifiers: Modifiers::NONE,
             start: Instant::now(),
@@ -362,6 +365,7 @@ impl Gui {
     /// A new renderer: egui sends the font atlas whole on the next frame ([`resend_fonts`]), and
     /// the next frame is drawn whole, glass tried and measured again on it, as at start.
     pub fn renderer_changed(&mut self) {
+        self.max_texture_side = None;
         self.overlay.digest = None;
         resend_fonts(&self.ctx);
         self.glass.renderer_changed();
@@ -747,6 +751,17 @@ impl Gui {
         if pointer {
             self.sync_pointer(&scale);
         }
+        let max_texture_side = *self.max_texture_side.get_or_insert_with(|| {
+            // SAFETY: the live renderer owns this property set for the duration of the query.
+            let limit = unsafe {
+                SDL_GetNumberProperty(
+                    SDL_GetRendererProperties(renderer),
+                    SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER,
+                    0,
+                )
+            };
+            font_atlas_side(limit)
+        });
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(
                 Pos2::ZERO,
@@ -755,7 +770,7 @@ impl Gui {
             time: Some(self.start.elapsed().as_secs_f64()),
             events: self.take_events(),
             focused: self.focused,
-            max_texture_side: Some(8192),
+            max_texture_side: Some(max_texture_side),
             ..Default::default()
         };
         if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
@@ -991,6 +1006,12 @@ impl Gui {
             unsafe { SDL_DestroyCursor(cursor) };
         }
     }
+}
+
+/// egui allocates the full width immediately and requires at least 1024 pixels. Keep the
+/// usual 8192 on large and unbounded renderers, but fit smaller ones (Rubylight #274).
+fn font_atlas_side(limit: i64) -> usize {
+    if limit <= 0 { 8192 } else { limit.clamp(1024, 8192) as usize }
 }
 
 /// Makes egui build its fonts again, so the next frame sends the font atlas whole instead of only

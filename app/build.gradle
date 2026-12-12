@@ -76,8 +76,8 @@ android {
         minSdk 25
         targetSdk 36
 
-        versionName "7.8.3"
-        versionCode = 442
+        versionName "7.8.4"
+        versionCode = 443
 
         resValue "string", "app_name", brandName
         buildConfigField "String", "BRAND_NAME", "\"${brandName}\""
@@ -176,7 +176,9 @@ android {
                     testTask.include("${rel}.class", "${rel}\$*.class")
                 }
             }
-            // Robolectric keeps every locale's resource table in memory.
+            // Robolectric retains resources across test classes. Even a batch of
+            // 100 can exhaust a 2 GB worker when running the full suite on Windows.
+            forkEvery = 32
             maxHeapSize = '2g'
             // The suite takes about 5 minutes; a test that hangs fails the task here instead of
             // running into CI's 60-minute job limit.

@@ -126,6 +126,27 @@ public class HomeShelvesTest {
     }
 
     @Test
+    @Config(qualifiers = "w1200dp-h750dp-land-xhdpi")
+    public void wideHeroAndRegularShelvesCannotExchangeCoverHolders() {
+        adapter.setTelevision(false);
+        adapter.setHeroes(true);
+        adapter.submit(model);
+        assertEquals(HomeHero.SHELF, adapter.rowKey(0));
+        ConsoleHomeAdapter.ShelfHolder hero = adapter.createViewHolder(list, adapter.getItemViewType(0));
+        ConsoleHomeAdapter.ShelfHolder row = adapter.createViewHolder(list, adapter.getItemViewType(1));
+        adapter.bindViewHolder(hero, 0);
+        adapter.bindViewHolder(row, 1);
+
+        // A regular shelf scrolled out of view. Its cards keep their size and click listener.
+        int type = row.adapter.getItemViewType(0);
+        ShelfAdapter.CardHolder cover = row.adapter.createViewHolder(row.cards, type);
+        row.cards.getRecycledViewPool().putRecycledView(cover);
+        assertEquals(0, hero.cards.getRecycledViewPool().getRecycledViewCount(hero.adapter.getItemViewType(0)));
+        ConsoleHomeAdapter.ShelfHolder next = adapter.createViewHolder(list, adapter.getItemViewType(1));
+        assertSame(cover, next.cards.getRecycledViewPool().getRecycledView(type));
+    }
+
+    @Test
     public void gamesNotAddedYetKeepTheirOwnBackdropKeysByTitle() {
         // The host found both but added neither, so both have app id 0: the title keeps them apart.
         String portal = HomeAmbience.gameKey("tower", 0, "Portal");

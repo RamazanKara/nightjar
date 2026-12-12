@@ -643,6 +643,30 @@ public class GameMouseInputTest {
     }
 
     @Test
+    public void mouseBackKeyBeforeMotionOnADpadMouseNeverOpensTheMenuOrClicksTwice() {
+        // nightjar#343: this primary HID advertises a D-pad and joystick but no gamepad axes.
+        InputDevice device = inputDevice(637, "YJX-CHIP EWEADN E11 PRO", 0xa8a5, 0x2255, true,
+                InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_DPAD | InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_JOYSTICK,
+                InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
+        for (boolean enabled : new boolean[] {true, false}) {
+            RecordingConnection connection = new RecordingConnection();
+            TrackingGame game = trackingGame(connection);
+            game.prefConfig.mouseNavButtons = enabled;
+            game.prefConfig.backOpensMenu = true;
+            GameMouseInput mouse = ReflectionHelpers.getField(game.touchInput, "mouseInput");
+            assertTrue(game.handleKeyDown(keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_MOUSE, 0, device)));
+            mouse.handleMouseNavButtons(MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_BACK,
+                    MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_BACK);
+            mouse.handleMouseNavButtons(MotionEvent.ACTION_BUTTON_RELEASE, MotionEvent.BUTTON_BACK,
+                    MotionEvent.BUTTON_BACK, 0);
+            assertTrue(game.handleKeyUp(keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0, InputDevice.SOURCE_MOUSE, 0, device)));
+            assertEquals("a mouse button is not the remote's Back key", 0, game.backs);
+            byte button = enabled ? MouseButtonPacket.BUTTON_X1 : MouseButtonPacket.BUTTON_RIGHT;
+            assertEquals(Arrays.asList(button + ":down", button + ":up"), connection.mouseButtons);
+        }
+    }
+
+    @Test
     public void mouseSecondaryHidConsumerBackAndForwardSendX1AndX2WhenMouseNavButtonsEnabled() {
         RecordingConnection connection = new RecordingConnection();
         TrackingGame game = trackingGame(connection);

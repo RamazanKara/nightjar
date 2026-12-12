@@ -560,50 +560,32 @@ final class GameMouseInput {
                 || (actionMasked == MotionEvent.ACTION_BUTTON_PRESS && actionButton == MotionEvent.BUTTON_BACK);
         boolean backUp = ((changedButtons & MotionEvent.BUTTON_BACK) != 0 && (buttonState & MotionEvent.BUTTON_BACK) == 0)
                 || (actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && actionButton == MotionEvent.BUTTON_BACK);
-        if (backDown) {
-            if (game.keyboardInput != null) {
-                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_BACK, true, SystemClock.uptimeMillis());
-            }
-            if (!mouseBackHeld) {
-                mouseBackHeld = true;
-                navButtonChanged = true;
-                game.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_X1);
-            }
-        } else if (backUp) {
-            if (game.keyboardInput != null) {
-                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_BACK, false, SystemClock.uptimeMillis());
-            }
-            if (mouseBackHeld) {
-                mouseBackHeld = false;
-                navButtonChanged = true;
-                game.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_X1);
-            }
+        if (backDown || backUp) {
+            game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_BACK, backDown, SystemClock.uptimeMillis());
+            navButtonChanged = setNavigationButton(KeyEvent.KEYCODE_BACK, backDown);
         }
 
         boolean forwardDown = ((changedButtons & MotionEvent.BUTTON_FORWARD) != 0 && (buttonState & MotionEvent.BUTTON_FORWARD) != 0)
                 || (actionMasked == MotionEvent.ACTION_BUTTON_PRESS && actionButton == MotionEvent.BUTTON_FORWARD);
         boolean forwardUp = ((changedButtons & MotionEvent.BUTTON_FORWARD) != 0 && (buttonState & MotionEvent.BUTTON_FORWARD) == 0)
                 || (actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && actionButton == MotionEvent.BUTTON_FORWARD);
-        if (forwardDown) {
-            if (game.keyboardInput != null) {
-                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_FORWARD, true, SystemClock.uptimeMillis());
-            }
-            if (!mouseForwardHeld) {
-                mouseForwardHeld = true;
-                navButtonChanged = true;
-                game.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_X2);
-            }
-        } else if (forwardUp) {
-            if (game.keyboardInput != null) {
-                game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_FORWARD, false, SystemClock.uptimeMillis());
-            }
-            if (mouseForwardHeld) {
-                mouseForwardHeld = false;
-                navButtonChanged = true;
-                game.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_X2);
-            }
+        if (forwardDown || forwardUp) {
+            game.keyboardInput.noteMotionNavButtonHandled(KeyEvent.KEYCODE_FORWARD, forwardDown, SystemClock.uptimeMillis());
+            navButtonChanged |= setNavigationButton(KeyEvent.KEYCODE_FORWARD, forwardDown);
         }
         return navButtonChanged;
+    }
+
+    /** Android can deliver the key before the motion button or vice versa. Send each transition once. */
+    boolean setNavigationButton(int keyCode, boolean down) {
+        boolean back = keyCode == KeyEvent.KEYCODE_BACK;
+        if ((back ? mouseBackHeld : mouseForwardHeld) == down) return false;
+        if (back) mouseBackHeld = down;
+        else mouseForwardHeld = down;
+        byte button = back ? MouseButtonPacket.BUTTON_X1 : MouseButtonPacket.BUTTON_X2;
+        if (down) game.conn.sendMouseButtonDown(button);
+        else game.conn.sendMouseButtonUp(button);
+        return true;
     }
 
     void releaseMouseButtons() {
