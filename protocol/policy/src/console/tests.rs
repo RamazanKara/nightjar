@@ -136,6 +136,30 @@ fn hidden_split_and_tracker_and_reconcile_work_end_to_end() {
 }
 
 #[test]
+fn hidden_games_follow_install_ids_without_hiding_reused_app_numbers() {
+    let lib = Library {
+        revision: "r1".into(),
+        games: vec![
+            game("first", 101, "Alpha", None, None, Some(true), false),
+            game("second", 202, "Beta", None, None, Some(true), false),
+            game("SECOND", 303, "Gamma", None, None, Some(true), false),
+        ],
+    };
+    let src = source(1, "pc-1", "Desk", true, &lib);
+    let saved = |install: &str, app_id| Favourite {
+        host: "pc-1".into(), install_id: install.into(), app_id, title: String::new(),
+    };
+    let keys = [saved("FIRST", 101)];
+    assert!(is_hidden(&src, "classic-uuid", 101, &keys));
+    assert!(is_hidden(&src, "first", 404, &keys));
+    assert!(!is_hidden(&src, "second", 101, &keys));
+    assert!(!is_hidden(&src, "classic-uuid", 404, &[saved("first", 404)]));
+    assert!(!is_hidden(&src, "second", 202, &[saved("second", 202)]));
+    assert!(!is_hidden(&src, "", 0, &[saved("", 0)]));
+    assert!(!is_hidden(&src, "first", 101, &[]));
+}
+
+#[test]
 fn ambiguous_install_id_hides_only_targeted_app_id() {
     let lib = Library {
         revision: "r1".into(),

@@ -2,6 +2,43 @@
 
 use super::*;
 
+/// Run with `--release --lib pc_library_redraw -- --ignored --nocapture`.
+/// Includes egui layout and tessellation, but no SDL renderer, network or display.
+#[test]
+#[ignore = "manual release timing for a PC with a large library"]
+fn pc_library_redraw() {
+    let mut f = home_with_games(1000);
+    let host = &mut f.hosts.list[0];
+    let games = &host.native.library.as_ref().unwrap().games;
+    host.apps = Apps::Loaded(Arc::new(games.iter().map(|g| nightjar_policy::http::App {
+        uuid: g.install_id.clone(),
+        name: g.title.clone(),
+        ..game(g.app_id as i32)
+    }).collect()));
+    let last = games.last().unwrap();
+    let hidden = crate::config::Favourite {
+        host: host.record.unique_id.clone(),
+        install_id: last.install_id.clone(),
+        app_id: last.app_id,
+        title: last.title.clone(),
+    };
+    f.l.go(Screen::Apps(host.id));
+    for hidden_games in [vec![], vec![hidden]] {
+        f.l.hidden_games = hidden_games;
+        f.settle();
+        let mut times = Vec::new();
+        for i in 0..100 {
+            let start = std::time::Instant::now();
+            f.frame(vec![egui::Event::PointerMoved(egui::pos2(100.0 + i as f32, 300.0))]);
+            let shapes = std::mem::take(&mut f.shapes);
+            std::hint::black_box(f.ctx.tessellate(shapes, f.ctx.pixels_per_point()));
+            times.push(start.elapsed());
+        }
+        times.sort_unstable();
+        eprintln!("1000 games, {} hidden: median {:?}, p95 {:?}", f.l.hidden_games.len(), times[49], times[94]);
+    }
+}
+
 #[test]
 fn the_pin_screen_has_its_keys_in_the_window_delete_at_the_bottom_right() {
     let dir = std::env::temp_dir().join(format!("nightjar-pin-keys-{}", std::process::id()));

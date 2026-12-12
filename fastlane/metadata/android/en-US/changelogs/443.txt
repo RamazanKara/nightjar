@@ -1,0 +1,2 @@
+• On tablets and handhelds, game covers keep the right size and tap action as you scroll between Recently played and other rows.
+• On phones, Home leaves more room for games when only portrait covers are available.

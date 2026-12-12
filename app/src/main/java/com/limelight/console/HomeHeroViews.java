@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.ui.AppTheme;
 import com.limelight.ui.CoverCard;
 import com.limelight.ui.InputSource;
 import com.limelight.ui.Motion;
@@ -113,6 +114,7 @@ abstract class HomeHeroViews {
     }
 
     private static final class Phone extends HomeHeroViews {
+        private final View artSpacer;
         private final RecyclerView cards;
         private final ShelfLayoutManager layout;
         private final ShelfAdapter adapter;
@@ -123,6 +125,7 @@ abstract class HomeHeroViews {
         Phone(View root, RecyclerView cards, ShelfLayoutManager layout, ShelfAdapter adapter,
               ShelfAdapter.Env heroEnv, ConsoleHomeAdapter.Listener listener, Consumer<HomeModel.GameCard> onActive) {
             super(root, listener);
+            this.artSpacer = root.findViewById(R.id.hero_art_spacer);
             this.cards = cards;
             this.layout = layout;
             this.adapter = adapter;
@@ -141,6 +144,12 @@ abstract class HomeHeroViews {
         @Override
         void show(HomeHero next, String key, boolean animate) {
             HomeModel.GameCard before = game;
+            // Reserve the banner once per row so changing the selection never moves the
+            // cards under a finger. Most classic libraries supply only portrait covers.
+            if (hero != next) {
+                boolean reserve = !AppTheme.isHighContrast(context) && hasWideArtSource(next);
+                artSpacer.setVisibility(reserve ? View.VISIBLE : View.GONE);
+            }
             hero = next;
             int position = next.indexOf(key);
             HomeModel.GameCard active = next.games.get(position);
@@ -152,7 +161,7 @@ abstract class HomeHeroViews {
             if (!active.key.equals(prevKey)) {
                 updateActiveOverlay(prevKey, active.key);
             }
-            if (!animate && before != null && !before.key.equals(active.key)) {
+            if (!animate && (before == null || !before.key.equals(active.key))) {
                 listener.onHeroShown(active);
             }
             if (animate) {
@@ -161,6 +170,13 @@ abstract class HomeHeroViews {
                     layout.scrollToPositionWithOffset(position, 0);
                 }
             }
+        }
+
+        private boolean hasWideArtSource(HomeHero row) {
+            for (HomeModel.GameCard card : row.games) {
+                if (card.source != null && card.source.heroPath != null && !card.source.heroPath.isEmpty()) return true;
+            }
+            return GameInfo.coverWanted(context);
         }
 
         /**

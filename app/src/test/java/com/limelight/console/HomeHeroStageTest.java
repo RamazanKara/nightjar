@@ -134,6 +134,10 @@ public class HomeHeroStageTest {
 
     /** One PC with these games in its library, nothing running. */
     private RecyclerView show(Home home) throws Exception {
+        return show(home, false);
+    }
+
+    private RecyclerView show(Home home, boolean wideArt) throws Exception {
         // The art is baked in the test's thread, so what a step asks for is there when the step is over.
         stage(home).setWorker(Runnable::run);
         ComputerDetails tower = nativeHost("tower", "Tower", true);
@@ -150,6 +154,8 @@ public class HomeHeroStageTest {
         feed.update(tower);
         String[] listed = new String[TITLES.length];
         for (int i = 0; i < listed.length; i++) listed[i] = game("tower-g" + i, i + 1, TITLES[i], null, false);
+        // A neighbour has a banner. The first card (Celeste) still only has its portrait cover.
+        if (wideArt) listed[3] = listed[3].replace("\"artwork\":{", "\"artwork\":{\"hero\":\"/hero/4\",");
         rig.transport.reply("tower", "library", ok(library("r", listed)));
         rig.transport.reply("tower", "session", ok(NativeApiFixtures.IDLE));
         ConsoleSnapshot snapshot = rig.repository.refresh(Collections.singletonList(nativeHost("tower", "Tower", true)));
@@ -198,9 +204,9 @@ public class HomeHeroStageTest {
         View head = item.findViewById(R.id.shelf_head);
         View cards = item.findViewById(R.id.shelf_cards);
         int dock = dockTop(home, list);
-        assertNotNull("portrait hero shows unobstructed top hero art spacer", spacer);
-        assertTrue("hero art showcase has visible height", spacer.getHeight() > 0);
-        assertTrue("Recently Played heading sits cleanly under the hero art", topOf(head) >= topOf(spacer) + spacer.getHeight() - 2);
+        assertNotNull(spacer);
+        assertEquals("a cover-only row needs no empty banner", View.GONE, spacer.getVisibility());
+        assertEquals("the first heading starts just below the top controls", topOf(item), topOf(head));
         assertTrue("Recently Played covers stand above the tab bar: " + (topOf(cards) + cards.getHeight()) + " of " + dock,
                 topOf(cards) + cards.getHeight() <= dock);
         View shelf = list.getLayoutManager().findViewByPosition(1);
@@ -285,7 +291,27 @@ public class HomeHeroStageTest {
     }
 
     @Test
-    public void onAPhoneTheHerosNameStandsUnderItsArtAndAboveTheCovers() throws Exception {
+    public void aBannerOnAnotherCardReservesSpaceAndScrollsWithTheRow() throws Exception {
+        ActivityController<Home> controller = Robolectric.buildActivity(Home.class).setup().visible();
+        try {
+            Home home = controller.get();
+            RecyclerView list = show(home, true);
+            View item = list.getLayoutManager().findViewByPosition(0);
+            View spacer = item.findViewById(R.id.hero_art_spacer);
+            assertEquals(View.VISIBLE, spacer.getVisibility());
+            assertTrue(spacer.getHeight() > 0);
+            int foot = topOf(spacer) + spacer.getHeight();
+            assertTrue(foot <= Math.round(home.getWindow().getDecorView().getHeight() * 0.50f));
+            assertEquals(foot, topOf(item.findViewById(R.id.shelf_head)));
+            list.scrollBy(0, 120);
+            assertEquals(-120f, stage(home).getTranslationY(), 0f);
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void aPhoneWithOnlyPortraitCoversStartsWithTheGames() throws Exception {
         ActivityController<Home> controller = Robolectric.buildActivity(Home.class).setup().visible();
         try {
             Home home = controller.get();
@@ -294,11 +320,6 @@ public class HomeHeroStageTest {
             assertNotNull("the hero is the list's first item", item);
             Object game = item.getTag(HomeHeroStage.GAME);
             assertTrue("it says whose art the stage shows", game instanceof HomeModel.GameCard);
-            View spacer = item.findViewById(R.id.hero_art_spacer);
-            assertNotNull("unobstructed sharp hero art showcase sits at top", spacer);
-            int window = home.getWindow().getDecorView().getHeight();
-            int foot = topOf(spacer) + spacer.getHeight();
-            assertTrue("hero art occupies top ~42% cleanly: " + foot + " of " + window, foot <= Math.round(window * 0.50f));
             assertTheHeroAndHalfAShelfFit(home, list, true);
 
             // Active Recently Played card reveals inline bold title + circular Rubylight Ruby quick-play button inside the card.
@@ -317,9 +338,8 @@ public class HomeHeroStageTest {
             assertEquals("the backdrop lies in the window's corner", 0, topOf(home.findViewById(R.id.home_backdrop)));
             assertFalse("under the night's light words the art is the night's", stage.isDay());
 
-            // The art is part of the hero: it goes up with it, and is gone when the hero is.
-            list.scrollBy(0, 120);
-            assertEquals(-120f, stage.getTranslationY(), 0f);
+            ImageView background = (ImageView) ((BackdropView) home.findViewById(R.id.home_backdrop)).getChildAt(0);
+            assertNotNull("the first cover supplies the backdrop without a focus change", background.getDrawable());
             // Search hides the list: the art goes with it, and is back with it.
             list.setVisibility(View.INVISIBLE);
             settle(home);

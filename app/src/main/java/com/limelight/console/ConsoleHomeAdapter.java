@@ -169,7 +169,6 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         pool.setMaxRecycledViews(ShelfAdapter.HOST, 8);
         pool.setMaxRecycledViews(ShelfAdapter.ALL_TILE, 4);
         pool.setMaxRecycledViews(ShelfAdapter.HERO_COVER, 6);
-        pool.setMaxRecycledViews(ShelfAdapter.ROW_GAME, 6);
         setHasStableIds(true);
     }
 
@@ -678,7 +677,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
                 head.setPaddingRelative(head.getPaddingStart(), res.getDimensionPixelSize(R.dimen.home_head_tv_drop), head.getPaddingEnd(), 0);
             }
             cards.setAdapter(adapter);
-            cards.setRecycledViewPool(pool);
+            // The wide hero also uses COVER_GAME, but its holders retain panelEnv's
+            // smaller dimensions and tap action. Let it recycle within its own strip.
+            if (type != HERO_WIDE) cards.setRecycledViewPool(pool);
             cards.setItemAnimator(null);
             cards.setItemViewCacheSize(4);
         }

@@ -143,8 +143,8 @@ fn is_ambiguous_install_id(source: &Source<'_>, install_id: &str) -> bool {
             l.games
                 .iter()
                 .filter(|g| g.install_id.eq_ignore_ascii_case(install_id))
-                .count()
-                > 1
+                .nth(1)
+                .is_some()
         })
 }
 
@@ -158,55 +158,34 @@ pub fn is_hidden(
     app_id: u32,
     hidden: &[Favourite],
 ) -> bool {
-    if source.unique_id.is_empty() {
+    if source.unique_id.is_empty() || hidden.is_empty() {
         return false;
     }
-    if is_ambiguous_install_id(source, install_id) {
-        return hidden.iter().any(|h| {
-            h.host == source.unique_id
-                && h.install_id.is_empty()
-                && h.app_id != 0
-                && h.app_id == app_id
-        });
-    }
-    let key = Favourite {
-        host: source.unique_id.to_owned(),
-        install_id: install_id.to_owned(),
-        app_id,
-        title: String::new(),
-    };
+    // This runs for every cover. Only search the library when a saved key could match.
     hidden.iter().any(|h| {
-        h.same_game_or_bare(&key) || classic_uuid_fallback(source, install_id, app_id, h)
+        if h.host != source.unique_id {
+            return false;
+        }
+        let same_app = app_id != 0 && h.app_id == app_id;
+        if h.install_id.is_empty() || install_id.is_empty() {
+            return same_app;
+        }
+        if h.install_id.eq_ignore_ascii_case(install_id) {
+            return !is_ambiguous_install_id(source, install_id);
+        }
+        same_app && classic_uuid_fallback(source, install_id, h)
     })
 }
 
-fn classic_uuid_fallback(
-    source: &Source<'_>,
-    install_id: &str,
-    app_id: u32,
-    h: &Favourite,
-) -> bool {
-    if h.host != source.unique_id || h.app_id == 0 || h.app_id != app_id {
-        return false;
-    }
-    // Preserve classic `/applist` UUID fallback only when `source.library` does not identify
-    // `install_id` as a different native game or place `h.install_id` at another `app_id`.
-    let Some(lib) = source.library else {
-        return true;
-    };
-    let install_id_is_other_native = !install_id.is_empty()
-        && lib.games.iter().any(|g| {
-            !g.install_id.is_empty()
-                && g.install_id.eq_ignore_ascii_case(install_id)
-                && !g.install_id.eq_ignore_ascii_case(&h.install_id)
-        });
-    let hidden_id_is_elsewhere = !h.install_id.is_empty()
-        && lib.games.iter().any(|g| {
-            !g.install_id.is_empty()
-                && g.install_id.eq_ignore_ascii_case(&h.install_id)
-                && g.app_id != h.app_id
-        });
-    !install_id_is_other_native && !hidden_id_is_elsewhere
+/// Same app number, different non-empty IDs. A classic `/applist` UUID can stand in for
+/// the saved ID unless it names another native game or the saved game has moved.
+fn classic_uuid_fallback(source: &Source<'_>, install_id: &str, h: &Favourite) -> bool {
+    !source.library.is_some_and(|lib| {
+        lib.games.iter().any(|g| {
+            g.install_id.eq_ignore_ascii_case(install_id)
+                || (g.app_id != h.app_id && g.install_id.eq_ignore_ascii_case(&h.install_id))
+        })
+    })
 }
 
 /// Whether `(host_id, install_id, app_id)` is matched by any entry in `hidden`.

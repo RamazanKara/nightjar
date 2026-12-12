@@ -295,8 +295,15 @@ impl Launcher {
                 // Hidden games stay out of the PC's list as off Home, unless asked for.
                 let source = Source::of(host);
                 let hides = |app: &nightjar_policy::http::App| console::is_hidden(&source, &app.uuid, app.id as u32, &self.hidden_games);
-                let any_hidden = apps.iter().any(hides);
-                let shown: Vec<&nightjar_policy::http::App> = apps.iter().filter(|app| self.show_hidden_apps || !hides(app)).collect();
+                let mut shown: Vec<_> = apps.iter().collect();
+                let any_hidden = if self.hidden_games.is_empty() {
+                    false
+                } else if self.show_hidden_apps {
+                    apps.iter().any(hides)
+                } else {
+                    shown.retain(|app| !hides(app));
+                    shown.len() != apps.len()
+                };
                 // The sort chosen for Home orders this list too; by title A to Z it stays as the PC arranged it.
                 let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
                 let library = self.library.get(&sources, &self.hidden_games);
