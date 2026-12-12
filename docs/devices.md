@@ -73,6 +73,7 @@ Measured values are median decode times in milliseconds from the decoder benchma
 | Samsung Galaxy S25 Ultra | Snapdragon 8 Elite (SM8750) | 16 | 0.60 | 0.55 | 0.39 | picture order, output fence | Nightjar 0.7.13, 120 Hz. [#11](https://github.com/RamazanKara/nightjar/issues/11) |
 | OnePlus 13 | Snapdragon 8 Elite (SM8750) | 16 | 0.88 | 0.73 | 1.58 | picture order, output fence | Nightjar 0.7.6, 120 Hz. [#6](https://github.com/RamazanKara/nightjar/issues/6) |
 | Alldocube iPlay 70 Mini Ultra | Snapdragon 7+ Gen 3 (SM7675) | 14 | 1.35 | 1.10 | — | picture order, output fence | Nightjar 0.7.13, 144 Hz. [#10](https://github.com/RamazanKara/nightjar/issues/10) |
+| Beelink Mini S13 (Intel N150, Linux) | — | Linux (x86\_64) | 1.83 | 1.57 | 1.77 | VAAPI | Nightjar 7.8.2, 60 Hz. [#359](https://github.com/RamazanKara/nightjar/issues/359) |
 | Beelink Mini S13 (Intel N150, Linux) | — | Linux (x86\_64) | 1.89 | 1.64 | 1.90 | VAAPI | Nightjar 7.3.1, 60 Hz. [#205](https://github.com/RamazanKara/nightjar/issues/205) |
 | NVIDIA Shield Pro | darcy | 11 | 1.83 | 2.06 | — | — | Nightjar 3.1.0, 59.94 Hz. [#32](https://github.com/RamazanKara/nightjar/issues/32) |
 | iQOO 7 | Snapdragon 865 or 870 (SM8250) | 14 | 2.42 | 2.83 | — | None | Nightjar 0.8.0, 120 Hz. [#25](https://github.com/RamazanKara/nightjar/issues/25) |

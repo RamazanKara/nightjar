@@ -956,6 +956,96 @@
           }
         }
       }
+    },
+    {
+      "issue": 359,
+      "added": "2026-12-12",
+      "name": "Beelink Mini S13 (Intel N150, Linux)",
+      "results": {
+        "format": "nightjar-device-results",
+        "version": 1,
+        "app": {
+          "name": "Nightjar",
+          "version": "7.8.2",
+          "build": null
+        },
+        "device": {
+          "manufacturer": null,
+          "model": null,
+          "codename": null,
+          "socManufacturer": null,
+          "socModel": null,
+          "hardware": null,
+          "board": null,
+          "android": null,
+          "sdk": null,
+          "gpu": null,
+          "os": "linux",
+          "arch": "x86_64"
+        },
+        "decoderBenchmark": {
+          "measured": true,
+          "clip": "1920x1080@60",
+          "results": [
+            {
+              "codec": "H.264",
+              "mime": "video/avc",
+              "decoder": "h264_vaapi",
+              "backend": "VAAPI",
+              "medianDecodeMs": 1.833,
+              "featureLowLatency": null,
+              "vendorLowLatencyKeys": null
+            },
+            {
+              "codec": "HEVC",
+              "mime": "video/hevc",
+              "decoder": "hevc_vaapi",
+              "backend": "VAAPI",
+              "medianDecodeMs": 1.567,
+              "featureLowLatency": null,
+              "vendorLowLatencyKeys": null
+            },
+            {
+              "codec": "AV1",
+              "mime": "video/av01",
+              "decoder": "av1_vaapi",
+              "backend": "VAAPI",
+              "medianDecodeMs": 1.77,
+              "featureLowLatency": null,
+              "vendorLowLatencyKeys": null
+            }
+          ]
+        },
+        "latencyTest": {
+          "panelHz": 60,
+          "audioSampleRate": 48000,
+          "audioFramesPerBuffer": 1024,
+          "frameIntervalMs": {
+            "samples": 582,
+            "mean": 17.182,
+            "p95": 16.673,
+            "p99": 33.333
+          },
+          "frameCallbackDelayMs": {
+            "samples": 583,
+            "mean": 0.529,
+            "p95": 0.428,
+            "p99": 15.572
+          },
+          "inputDispatchAgeMs": {
+            "samples": 1283,
+            "mean": 8.759,
+            "p95": 16.11,
+            "p99": 18.158
+          },
+          "timerWakeupDelayMs": {
+            "samples": 99,
+            "mean": 0.135,
+            "p95": 0.227,
+            "p99": 0.276
+          }
+        }
+      }
     }
   ]
 }
