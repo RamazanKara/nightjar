@@ -345,6 +345,17 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         shelves.add(shelf);
     }
 
+    @StringRes
+    static int heroHeading(HomeHero.Source source, boolean phone) {
+        return switch (source) {
+            case FAVOURITES -> R.string.console_section_favourites;
+            case LIBRARY -> R.string.console_section_library;
+            // A wide layout keeps the full Recently played shelf below this
+            // quick-play strip. On phones the strip replaces that shelf.
+            case CONTINUE, RECENT -> phone ? R.string.console_row_recent : R.string.console_section_continue;
+        };
+    }
+
     private void addHero() {
         HomeModel.GameCard shown = hero.games.get(hero.indexOf(hero.shownAfterRefresh(heroKey, heroLead)));
         heroKey = shown.key;
@@ -354,11 +365,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         // Portrait phone displays the 3-across Recently Played row right beneath the sharp top hero art;
         // landscape handheld shows the hero title/actions above its horizontal cover strip.
         List<HomeModel.GameCard> cards = phone ? new ArrayList<>(hero.games) : panelCards(hero, shown);
-        int headingRes = hero.source == HomeHero.Source.FAVOURITES
-                ? R.string.console_section_favourites
-                : hero.source == HomeHero.Source.LIBRARY
-                        ? R.string.console_section_library
-                        : R.string.console_row_recent;
+        int headingRes = heroHeading(hero.source, phone);
         Shelf shelf = new Shelf(HomeHero.SHELF, env.context.getString(headingRes), items(cards));
         shelf.type = phone ? HERO_PHONE : HERO_WIDE;
         shelf.hero = shown;

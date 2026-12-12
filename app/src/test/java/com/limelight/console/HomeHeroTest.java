@@ -96,6 +96,16 @@ public class HomeHeroTest {
         assertFalse(new com.limelight.ui.GlassButton(themed, null).getDefaultFocusHighlightEnabled());
     }
 
+    @Test
+    public void handheldQuickPlayAndTheFullRecentShelfHaveDistinctHeadings() {
+        for (HomeHero.Source source : Arrays.asList(HomeHero.Source.CONTINUE, HomeHero.Source.RECENT)) {
+            assertEquals(R.string.console_section_continue, ConsoleHomeAdapter.heroHeading(source, false));
+            assertEquals(R.string.console_row_recent, ConsoleHomeAdapter.heroHeading(source, true));
+        }
+        assertEquals(R.string.console_section_favourites, ConsoleHomeAdapter.heroHeading(HomeHero.Source.FAVOURITES, false));
+        assertEquals(R.string.console_section_library, ConsoleHomeAdapter.heroHeading(HomeHero.Source.LIBRARY, true));
+    }
+
     /** A panel line pressed on a handheld swaps with the hero's game: neither shows twice or goes missing. */
     @Test
     public void thePanelHoldsTheHerosOtherGames() {
