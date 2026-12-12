@@ -1046,6 +1046,97 @@
           }
         }
       }
+    },
+    {
+      "issue": 360,
+      "added": "2026-12-12",
+      "name": "Lenovo Idea Tab Pro / Xiaoxin Pad Pro 12.7 (TB375FC)",
+      "results": {
+        "format": "nightjar-device-results",
+        "version": 1,
+        "app": {
+          "name": "Nightjar",
+          "version": "7.8.2",
+          "build": 441
+        },
+        "device": {
+          "manufacturer": "LENOVO",
+          "model": "TB375FC",
+          "codename": "TB375FC",
+          "socManufacturer": "Mediatek",
+          "socModel": "MT8792",
+          "hardware": "mt8792",
+          "board": "P98300DA2",
+          "android": "16",
+          "sdk": 36,
+          "gpu": "Mali-G615 MC5"
+        },
+        "decoderBenchmark": {
+          "measured": true,
+          "clip": "1920x1080@60",
+          "results": [
+            {
+              "codec": "H.264",
+              "mime": "video/avc",
+              "decoder": "c2.mtk.avc.decoder.lowlatency",
+              "medianDecodeMs": 5.17,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.mtk.vdec.cpu.boost.mode.value"
+              ]
+            },
+            {
+              "codec": "HEVC",
+              "mime": "video/hevc",
+              "decoder": "c2.mtk.hevc.decoder.lowlatency",
+              "medianDecodeMs": 5.44,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.mtk.vdec.cpu.boost.mode.value"
+              ]
+            },
+            {
+              "codec": "AV1",
+              "mime": "video/av01",
+              "decoder": "c2.mtk.av1.decoder.lowlatency",
+              "medianDecodeMs": 6.96,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.mtk.vdec.cpu.boost.mode.value"
+              ]
+            }
+          ]
+        },
+        "latencyTest": {
+          "panelHz": 144,
+          "audioSampleRate": 48000,
+          "audioFramesPerBuffer": 256,
+          "frameIntervalMs": {
+            "samples": 1229,
+            "mean": 8.14,
+            "p95": 8.33,
+            "p99": 8.36
+          },
+          "frameCallbackDelayMs": {
+            "samples": 1230,
+            "mean": 0.92,
+            "p95": 1.67,
+            "p99": 4.5
+          },
+          "inputDispatchAgeMs": {
+            "samples": 2,
+            "mean": 16.5,
+            "p95": 17,
+            "p99": 17
+          },
+          "timerWakeupDelayMs": {
+            "samples": 99,
+            "mean": 0.25,
+            "p95": 1,
+            "p99": 2
+          }
+        }
+      }
     }
   ]
 }
