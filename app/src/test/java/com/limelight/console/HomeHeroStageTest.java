@@ -59,7 +59,11 @@ import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -108,6 +112,8 @@ public class HomeHeroStageTest {
     @After
     public void tearDown() {
         if (covers != null) covers.release();
+        HeroArtLoader.clearMemoryCache();
+        GameInfo.keyPrefs(RuntimeEnvironment.getApplication()).edit().clear().commit();
         // The covers in memory are every screen's: the next test starts without this one's.
         new MemoryAssetLoader().clearCache();
         rig.close();
@@ -438,6 +444,62 @@ public class HomeHeroStageTest {
             assertNoSharpStageForPortraitCover(home, heroGame(list).title);
             capture(home, "home-handheld-night");
         } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    public void tvHomeUsesTheGamesSteamGridHeroAndIgnoresLateArtAfterFocusMoves() throws Exception {
+        ActivityController<Home> controller = Robolectric.buildActivity(Home.class).setup().visible();
+        GameInfo previous = ReflectionHelpers.getStaticField(GameInfo.class, "instance");
+        try {
+            Home home = controller.get();
+            show(home);
+            ConsoleSnapshot snapshot = ReflectionHelpers.getField(home, "shownSnapshot");
+            HomeModel model = HomeModel.of(snapshot, Collections.singleton("tower"));
+            HomeModel.GameCard first = model.library.get(0);
+            HomeModel.GameCard other = model.library.get(1);
+            // Give the first game a separate SteamGridDB hero, as if its game page had just opened.
+            GameInfo.Game game = GameInfo.Game.of(CoverLoaders.appOf(first.title, first.appId, first.source));
+            String key = GameInfoModel.clean(game.name, game.gameId, game.storeSource, game.storeId).key;
+            String url = "https://example.invalid/hero.png";
+            File dir = temporary.newFolder();
+            GameInfo info = new GameInfo(dir, request -> {
+                throw new AssertionError("a cached hero needs no network");
+            }, () -> GameInfo.keys(home), true);
+            ReflectionHelpers.setStaticField(GameInfo.class, "instance", info);
+            File image = new File(new File(dir, "img"), GameInfoModel.files(key + "-hero", url)[1]);
+            Files.createDirectories(image.getParentFile().toPath());
+            try (FileOutputStream stream = new FileOutputStream(image)) {
+                assertTrue(Bitmap.createBitmap(640, 300, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, stream));
+            }
+            Files.write(new File(dir, GameInfoModel.files(key, null)[0]).toPath(),
+                    new org.json.JSONObject().put("hero", url).toString().getBytes(StandardCharsets.UTF_8));
+            GameInfo.keyPrefs(home).edit().putString(GameInfo.KEY_STEAMGRIDDB, "test").commit();
+            assertEquals(image, GameInfo.get(home).cachedHero(game));
+            ArrayList<Runnable> queued = new ArrayList<>();
+            covers.heroArt().setTestHooks(queued::add, null);
+            HomeAmbience ambience = ReflectionHelpers.getField(home, "ambience");
+            ShelfAdapter.Item item = new ShelfAdapter.Item(first.key, first, null);
+            ambience.refresh(item);
+            assertTrue("focus must settle before fetching", queued.isEmpty());
+            settle(home);
+            assertEquals("Home requests wide art even with a portrait cover", 1, queued.size());
+            assertEquals(first.key, ambience.current());
+            ambience.refresh(new ShelfAdapter.Item(other.key, other, null));
+            queued.remove(0).run();
+            HostFeed feed = ReflectionHelpers.getField(home, "feed");
+            assertNotNull("wide hero decoded", covers.heroArt().peek(feed.host(first.hostUuid),
+                    CoverLoaders.appOf(first.title, first.appId, first.source), first.source));
+            assertFalse("a late arrival cannot paint the next game", stage(home).hasArt());
+            ambience.refresh(item);
+            settle(home);
+            assertTrue("returning to the same cover picks up the cached wide hero", stage(home).hasArt());
+            ambience.clear();
+            assertFalse("empty shelves clear the hero", stage(home).hasArt());
+        } finally {
+            ReflectionHelpers.setStaticField(GameInfo.class, "instance", previous);
             controller.pause().stop().destroy();
         }
     }

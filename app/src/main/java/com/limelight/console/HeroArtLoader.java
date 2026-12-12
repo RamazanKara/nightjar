@@ -35,8 +35,7 @@ import java.util.function.Consumer;
 
 /**
  * Wide hero artwork loader with bounded memory cache and disk cache under {@code cacheDir/heroart}.
- * Resolves wide hero art in priority order: in-memory cache, SteamGridDB cached hero file, disk-cached host hero,
- * then async {@link NvHTTP#getHeroArt(NvApp)} when the host source advertises {@code heroPath != null}.
+ * Tries the decoded cache, the host's advertised hero (disk then network), then configured SteamGridDB art.
  * Coalesces concurrent callbacks per key, only caches 404 ({@link FileNotFoundException}) misses, closes
  * {@link NvHTTP} deterministically, and bounds decoded dimensions on both axes.
  */
@@ -75,7 +74,7 @@ final class HeroArtLoader {
     private final String uniqueId;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, List<Consumer<Bitmap>>> inFlight = new HashMap<>();
-    private final Set<String> missing = ConcurrentHashMap.newKeySet();
+    private final Set<String> missingHostHeroes = ConcurrentHashMap.newKeySet();
     private Executor worker = WORKER;
     private HostFetcher fetcher;
 
@@ -93,7 +92,7 @@ final class HeroArtLoader {
 
     /** For tests: inspects whether {@code key} has been marked definitively missing (404). */
     boolean isMarkedMissingForTest(String key) {
-        return missing.contains(key);
+        return missingHostHeroes.contains(key);
     }
 
     /** Clears the shared decoded hero bitmap cache (for tests). */
@@ -117,8 +116,7 @@ final class HeroArtLoader {
     }
 
     /**
-     * Resolves wide hero art asynchronously (SteamGridDB cached hero first, then host {@code artwork.hero}
-     * gated strictly on {@code source.heroPath != null}). Invokes every queued {@code onReady} callback on
+     * Resolves wide hero art asynchronously. Invokes every queued {@code onReady} callback on
      * the main thread if a crisp wide hero bitmap was loaded.
      */
     void load(ComputerDetails host, NvApp app, ConsoleSnapshot.Source source, Consumer<Bitmap> onReady) {
@@ -129,10 +127,10 @@ final class HeroArtLoader {
             onReady.accept(mem);
             return;
         }
-        boolean hasHostHero = host != null && source != null && source.heroPath != null && !source.heroPath.isEmpty();
+        boolean tryHost = host != null && source != null && source.heroPath != null && !source.heroPath.isEmpty()
+                && !missingHostHeroes.contains(key);
         boolean checkInfoHero = GameInfo.coverWanted(context);
-        if (!hasHostHero && !checkInfoHero) return;
-        if (missing.contains(key)) return;
+        if (!tryHost && !checkInfoHero) return;
 
         synchronized (inFlight) {
             List<Consumer<Bitmap>> existing = inFlight.get(key);
@@ -147,9 +145,8 @@ final class HeroArtLoader {
 
         worker.execute(() -> {
             Bitmap loaded = null;
-            boolean definitiveNotFound = false;
             try {
-                if (hasHostHero) {
+                if (tryHost) {
                     File disk = diskFile(host, app, source);
                     if (disk.isFile() && disk.length() > 0) {
                         loaded = decodeBounded(disk);
@@ -158,7 +155,8 @@ final class HeroArtLoader {
                         try {
                             loaded = fetchHostHero(host, app, disk);
                         } catch (FileNotFoundException notFound) {
-                            definitiveNotFound = true;
+                            // A host 404 says nothing about a hero fetched later on the game page.
+                            missingHostHeroes.add(key);
                         } catch (IOException transientError) {
                             // Transient network/timeout error: never poison missing cache so next navigation retries.
                             LimeLog.warning("Hero art transient fetch error: " + transientError.getClass().getSimpleName());
@@ -168,19 +166,12 @@ final class HeroArtLoader {
                 if (loaded == null && checkInfoHero) {
                     GameInfo info = GameInfo.get(context);
                     GameInfo.Game lookup = GameInfo.Game.of(app);
-                    File infoHero = info.cachedHero(lookup);
-                    if (infoHero == null && (!hasHostHero || definitiveNotFound)) {
-                        infoHero = info.fetchHero(lookup);
-                    }
+                    File infoHero = tryHost && !missingHostHeroes.contains(key)
+                            ? info.cachedHero(lookup) : info.fetchHero(lookup);
                     if (infoHero != null) loaded = decodeBounded(infoHero);
-                    if (loaded == null && !hasHostHero) {
-                        definitiveNotFound = true;
-                    }
                 }
                 if (loaded != null) {
                     MEMORY.put(key, loaded);
-                } else if (definitiveNotFound) {
-                    missing.add(key);
                 }
             } catch (RuntimeException | OutOfMemoryError e) {
                 LimeLog.warning("Hero art load failed: " + e.getClass().getSimpleName());

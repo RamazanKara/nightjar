@@ -152,6 +152,12 @@ public class HeroArtLoaderTest {
         assertTrue("404 FileNotFoundException marks key missing", loader.isMarkedMissingForTest(key));
         loader.load(h, app, src, bmp -> { });
         assertEquals("subsequent call skips network after 404", 1, calls.get());
+
+        GameInfo.keyPrefs(context).edit().putString(GameInfo.KEY_STEAMGRIDDB, "test").commit();
+        List<Runnable> queued = new ArrayList<>();
+        loader.setTestHooks(queued::add, null);
+        loader.load(h, app, src, bmp -> { });
+        assertEquals("a host 404 must still allow a later SteamGridDB lookup", 1, queued.size());
     }
 
     @Test

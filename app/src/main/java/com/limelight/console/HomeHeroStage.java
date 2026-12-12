@@ -55,7 +55,7 @@ final class HomeHeroStage {
     private final int[] base = new int[2];
     private final Runnable apply = this::applyWanted;
     private final ViewTreeObserver.OnGlobalLayoutListener onLayout = () -> follow(true);
-    /** The hero's game on a phone and a handheld, and the key of the one whose art is shown. */
+    /** The game the hero follows, and the key of the one whose art is shown. */
     private HomeModel.GameCard wanted;
     private String shownKey;
     /** A change of game is waiting out its settle time. */
@@ -79,7 +79,12 @@ final class HomeHeroStage {
         if (form == GlassForm.TELEVISION) {
             // The TV's hero is written in the label colours whatever the theme.
             stage.setInk(ContextCompat.getColor(activity, R.color.nj_color_label));
-            backdrop.setCoverListener((key, cover, animate) -> stage.show(cover, animate));
+            backdrop.setCoverListener((key, cover, animate) -> {
+                HomeModel.GameCard card = wanted;
+                if (card != null && key.equals(HomeAmbience.gameKey(card.hostUuid, card.appId, card.title))) {
+                    applyWanted();
+                }
+            });
             return;
         }
         stage.setVisibility(View.INVISIBLE);
@@ -168,6 +173,16 @@ final class HomeHeroStage {
         if (form != GlassForm.TELEVISION && card != null) want(card, true);
     }
 
+    /** Invalidate late arrivals immediately. Only the backdrop's settled focus starts a TV hero lookup. */
+    void tvFocus(HomeModel.GameCard card) {
+        if (form != GlassForm.TELEVISION) return;
+        wanted = card;
+        if (card == null) {
+            shownKey = null;
+            stage.show(null, stage.isShown() && !Motion.reduced(activity));
+        }
+    }
+
     private void want(HomeModel.GameCard card, boolean lookAgain) {
         if (wanted != null && wanted.key.equals(card.key)) {
             wanted = card;
@@ -189,6 +204,7 @@ final class HomeHeroStage {
 
     /** A cover that was still loading has arrived: if it is the hero's, the art can have it. */
     void onArt(NvApp app) {
+        if (form == GlassForm.TELEVISION) return; // HomeAmbience already refreshed the backdrop.
         HomeModel.GameCard card = wanted;
         if (card != null && card.appId == app.getAppId()) applyWanted();
     }
@@ -199,8 +215,8 @@ final class HomeHeroStage {
         HomeModel.GameCard card = wanted;
         if (card == null) return;
         CoverLoaders loaders = covers.get();
-        ComputerDetails host = CoverLoaders.coverHost(hosts.apply(card.hostUuid), card.source);
         ComputerDetails rawHost = hosts.apply(card.hostUuid);
+        ComputerDetails host = CoverLoaders.coverHost(rawHost, card.source);
         NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
         Bitmap heroArt = loaders == null ? null : loaders.heroArt().peek(rawHost, app, card.source);
         Bitmap cover = heroArt != null ? heroArt : (loaders == null ? null : loaders.peek(host, app));
@@ -234,6 +250,7 @@ final class HomeHeroStage {
 
     /** The screen is going away. */
     void destroy() {
+        wanted = null;
         handler.removeCallbacks(apply);
         if (form != GlassForm.TELEVISION) list.getViewTreeObserver().removeOnGlobalLayoutListener(onLayout);
         backdrop.setCoverListener(null);
