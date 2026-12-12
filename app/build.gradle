@@ -176,7 +176,9 @@ android {
                     testTask.include("${rel}.class", "${rel}\$*.class")
                 }
             }
-            // Robolectric keeps every locale's resource table in memory.
+            // Robolectric retains locale tables across test classes. Recycle the
+            // worker before those tables crowd out large fixtures in the full suite.
+            forkEvery = 100
             maxHeapSize = '2g'
             // The suite takes about 5 minutes; a test that hangs fails the task here instead of
             // running into CI's 60-minute job limit.
