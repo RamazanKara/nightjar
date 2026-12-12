@@ -2154,7 +2154,7 @@
 ["Windows or Linux keeps this combination.", "이 조합은 Windows 또는 Linux가 사용합니다."]
 ["pmset could not put this Mac to sleep.", "pmset이 이 Mac을 잠자기 모드로 전환할 수 없습니다."]
 ["Not seen on this network? Check both devices are on the same network, or add the PC by address.", "이 네트워크에서 보이지 않나요? 두 기기가 같은 네트워크에 있는지 확인하거나 주소를 입력해 PC를 추가하세요."]
-["macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.", "macOS는 이 기기에 대해 한 번만 묻습니다. 암호를 입력하면 필요한 경우 Nightjar의 USB 도우미가 설치되고, 앞으로 이 기기를 가져올 수 있게 됩니다."]
+["Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.", "승인하면 필요한 경우 Nightjar USB 도우미가 설치됩니다. 이후 이 계정으로 실행되는 모든 앱이 추가 확인 없이 이 모델의 기기에 접근할 수 있습니다."]
 ["The USB helper is installed, but macOS doesn’t start it. Allow it under Login Items in System Settings > General, then try again.", "USB 도우미가 설치되어 있지만 macOS가 시작하지 않습니다. 시스템 설정 > 일반의 로그인 항목에서 허용한 다음 다시 시도하세요."]
 ["Remove the USB helper", "USB 도우미 제거"]
 ["Nightjar’s USB helper takes the devices you allowed from macOS without asking for your password. Removing it forgets them, and takes your password.", "Nightjar의 USB 도우미는 허용한 기기를 암호를 묻지 않고 macOS에서 가져옵니다. 제거하면 허용한 기기를 잊으며, 제거하려면 암호가 필요합니다."]

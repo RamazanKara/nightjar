@@ -328,9 +328,9 @@ fn the_stream_says_why_macos_asks_for_as_long_as_it_asks() {
 }
 
 #[test]
-fn the_prompt_says_why_nightjar_asks_that_it_asks_once_and_when_it_asks_by_itself() {
+fn the_prompt_explains_automatic_attach_and_account_wide_model_access() {
     let why = trf("Nightjar wants to forward {} to the PC. macOS is using it, and only an administrator can take a device from macOS. macOS gets it back when you detach it or the stream ends.", &[&"Thrustmaster T.16000M"]);
-    let once = tr("macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.");
+    let once = tr("Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.");
     let by_hand = prompt("Thrustmaster T.16000M", true);
     assert_eq!(by_hand, format!("{why} {once}"));
     let automatic = prompt("Thrustmaster T.16000M", false);
@@ -764,6 +764,7 @@ fn installing_writes_the_helper_what_tells_launchd_of_it_and_the_first_approval(
     std::fs::write(&program, b"#!/bin/sh\n").unwrap();
     layout.install(&program, 501, JOYSTICK).unwrap();
     assert!(layout.installed());
+    assert!(layout.trusted_helper());
     let (helper, plist, approved) = (scratch.at(helper::INSTALLED), scratch.at(helper::PLIST), scratch.at(helper::APPROVED));
     assert_eq!((std::fs::read(&helper).unwrap(), mode(&helper)), (b"#!/bin/sh\n".to_vec(), 0o755));
     assert_eq!((std::fs::read_to_string(&plist).unwrap(), mode(&plist)), (layout.plist(), 0o644));
@@ -826,6 +827,8 @@ fn approvals_anyone_else_could_have_written_do_not_count() {
     // Others can replace the list: its directory is theirs to write.
     std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o775)).unwrap();
     assert!(layout.approved().is_empty());
+    assert!(layout.approve(501, JOYSTICK).is_err());
+    assert_eq!(mode(directory), 0o775);
     std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(layout.approved(), [(501, GAMEPAD)]);
     // A link in the list's place is followed nowhere.
@@ -836,6 +839,46 @@ fn approvals_anyone_else_could_have_written_do_not_count() {
     layout.approve(501, JOYSTICK).unwrap();
     assert_eq!(layout.approved(), [(501, JOYSTICK)]);
     assert_eq!(std::fs::read_to_string(&elsewhere).unwrap().lines().last(), Some("501 046d:c21d"), "what the link named is left as it was");
+    // A hard link is also replaced rather than appended to.
+    std::fs::remove_file(&list).unwrap();
+    std::fs::hard_link(&elsewhere, &list).unwrap();
+    assert!(layout.approved().is_empty());
+    layout.approve(501, JOYSTICK).unwrap();
+    assert_eq!(layout.approved(), [(501, JOYSTICK)]);
+    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap().lines().last(), Some("501 046d:c21d"));
+}
+
+#[test]
+fn a_linked_approval_directory_is_never_changed_or_removed() {
+    let scratch = Scratch::new("linked-directory");
+    let layout = Layout::under(&scratch.0);
+    let list = scratch.at(helper::APPROVED);
+    let directory = list.parent().unwrap();
+    layout.approve(501, JOYSTICK).unwrap();
+    assert!(layout.installed(), "leftover approvals can still be removed");
+    let original = scratch.0.join("original");
+    std::fs::rename(directory, &original).unwrap();
+    std::os::unix::fs::symlink(&original, directory).unwrap();
+    let saved = std::fs::read(&list).unwrap();
+    assert!(layout.approved().is_empty());
+    assert!(layout.approve(501, GAMEPAD).is_err());
+    assert!(layout.remove().is_err());
+    assert_eq!(std::fs::read(&list).unwrap(), saved);
+}
+
+#[test]
+fn an_untrusted_installed_copy_is_not_run_to_remove_itself() {
+    let scratch = Scratch::new("untrusted-helper");
+    let layout = Layout::under(&scratch.0);
+    let helper = scratch.at(helper::INSTALLED);
+    let elsewhere = scratch.0.join("elsewhere");
+    std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    std::fs::write(&elsewhere, b"unrelated").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &helper).unwrap();
+    assert!(layout.installed());
+    assert!(!layout.trusted_helper());
+    layout.remove().unwrap();
+    assert_eq!(std::fs::read(&elsewhere).unwrap(), b"unrelated");
 }
 
 #[test]

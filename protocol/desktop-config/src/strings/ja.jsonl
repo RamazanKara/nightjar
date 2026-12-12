@@ -2154,7 +2154,7 @@
 ["Windows or Linux keeps this combination.", "この組み合わせはWindowsまたはLinuxが使用します。"]
 ["pmset could not put this Mac to sleep.", "pmset はこの Mac をスリープできませんでした。"]
 ["Not seen on this network? Check both devices are on the same network, or add the PC by address.", "このネットワークに表示されませんか？両方のデバイスが同じネットワーク上にあるか確認するか、PC のアドレスを入力して PC を追加してください。"]
-["macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.", "このデバイスについてmacOSが確認するのは一度だけです。パスワードを入力すると、必要に応じてNightjarのUSBヘルパーがインストールされ、以後このデバイスを引き取れるようになります。"]
+["Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.", "許可すると、必要に応じて Nightjar の USB ヘルパーがインストールされます。以降、このアカウントで実行されるすべてのアプリが、再確認なしで同じモデルのデバイスにアクセスできます。"]
 ["The USB helper is installed, but macOS doesn’t start it. Allow it under Login Items in System Settings > General, then try again.", "USBヘルパーはインストールされていますが、macOSが起動しません。「システム設定」>「一般」の「ログイン項目」で許可してから、もう一度お試しください。"]
 ["Remove the USB helper", "USBヘルパーを削除"]
 ["Nightjar’s USB helper takes the devices you allowed from macOS without asking for your password. Removing it forgets them, and takes your password.", "NightjarのUSBヘルパーは、許可したデバイスをパスワードなしでmacOSから引き取ります。削除すると許可したデバイスは忘れられ、削除にはパスワードが必要です。"]

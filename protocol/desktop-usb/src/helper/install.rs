@@ -87,7 +87,15 @@ impl Layout {
 
     /// Whether a helper is installed, of whichever version.
     pub fn installed(&self) -> bool {
-        self.helper.is_file() || self.plist.is_file()
+        self.helper.is_file() || self.plist.is_file() || self.approved.is_file()
+    }
+
+    /// Only run an installed copy or locate its processes when the file and
+    /// its directory are still protected. A partial install can be removed
+    /// using the bundled copy.
+    pub fn trusted_helper(&self) -> bool {
+        self.helper.parent().is_some_and(|directory| self.owned_directory(directory))
+            && self.owned_file(&self.helper)
     }
 
     /// The property list: launchd listens on the socket, which any user may connect to (the
@@ -138,9 +146,31 @@ impl Layout {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
     }
 
-    /// Whether only the owner can have written `path`, which is what it looks like and no link.
-    fn owned(&self, path: &Path) -> bool {
-        std::fs::symlink_metadata(path).is_ok_and(|found| found.uid() == self.owner && found.mode() & 0o022 == 0 && !found.file_type().is_symlink())
+    fn owned_file(&self, path: &Path) -> bool {
+        std::fs::symlink_metadata(path).is_ok_and(|found| {
+            found.is_file() && found.nlink() == 1 && found.uid() == self.owner && found.mode() & 0o022 == 0
+        })
+    }
+
+    fn owned_directory(&self, path: &Path) -> bool {
+        std::fs::symlink_metadata(path).is_ok_and(|found| {
+            found.is_dir() && found.uid() == self.owner && found.mode() & 0o022 == 0
+        })
+    }
+
+    /// Create missing directories. Never change ownership or permissions of
+    /// an existing directory, or follow a link in its place.
+    fn check_directory(&self, directory: &Path, create: bool) -> Result<(), String> {
+        if create {
+            std::fs::DirBuilder::new().recursive(true).mode(0o755).create(directory)
+                .map_err(|e| format!("{} could not be created: {e}", directory.display()))?;
+        } else if std::fs::symlink_metadata(directory).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            return Ok(());
+        }
+        if !self.owned_directory(directory) {
+            return Err(format!("{} is not a protected directory", directory.display()));
+        }
+        Ok(())
     }
 
     /// Writes `bytes` as a new file that takes `path`'s place at once, so that a helper being
@@ -148,9 +178,7 @@ impl Layout {
     fn write(&self, path: &Path, bytes: &[u8], mode: u32) -> Result<(), String> {
         let failed = |e: std::io::Error| format!("{} could not be written: {e}", path.display());
         let (Some(directory), Some(name)) = (path.parent(), path.file_name()) else { return Err(format!("{} is no file's path", path.display())) };
-        if !directory.is_dir() {
-            std::fs::DirBuilder::new().recursive(true).mode(0o755).create(directory).and_then(|()| self.own(directory, 0o755)).map_err(failed)?;
-        }
+        self.check_directory(directory, true)?;
         let staged = directory.join(format!(".{}.{}", name.to_string_lossy(), std::process::id()));
         let _ = std::fs::remove_file(&staged);
         let written = (|| {
@@ -167,7 +195,7 @@ impl Layout {
     /// The approved devices, by user id. Nothing when anyone but the owner could have written
     /// the list or its directory.
     pub fn approved(&self) -> Vec<(u32, (u16, u16))> {
-        if !self.approved.parent().is_some_and(|directory| self.owned(directory)) || !self.owned(&self.approved) { return Vec::new(); }
+        if !self.approved.parent().is_some_and(|directory| self.owned_directory(directory)) || !self.owned_file(&self.approved) { return Vec::new(); }
         let Ok(list) = std::fs::read_to_string(&self.approved) else { return Vec::new() };
         let entry = |line: &str| {
             let (uid, ids) = line.trim().split_once(' ')?;
@@ -186,8 +214,8 @@ impl Layout {
     pub fn approve(&self, uid: u32, ids: (u16, u16)) -> Result<(), String> {
         let failed = |e: std::io::Error| format!("{} could not be written: {e}", self.approved.display());
         let Some(directory) = self.approved.parent() else { return Err(format!("{} is no file's path", self.approved.display())) };
-        std::fs::DirBuilder::new().recursive(true).mode(0o755).create(directory).and_then(|()| self.own(directory, 0o755)).map_err(failed)?;
-        if !self.owned(&self.approved) {
+        self.check_directory(directory, true)?;
+        if !self.owned_file(&self.approved) {
             match std::fs::remove_file(&self.approved) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(failed(e)),
                 _ => {}
@@ -195,7 +223,8 @@ impl Layout {
         }
         if self.allows(uid, ids) { return Ok(()); }
         // One line appended in one write: two prompts answered at once lose neither's device.
-        let mut list = std::fs::OpenOptions::new().append(true).create(true).mode(0o644).open(&self.approved).map_err(failed)?;
+        let mut list = std::fs::OpenOptions::new().append(true).create(true).mode(0o644)
+            .custom_flags(libc::O_NOFOLLOW).open(&self.approved).map_err(failed)?;
         let head = if list.metadata().map_err(failed)?.len() == 0 { APPROVED_HEAD } else { "" };
         list.write_all(format!("{head}{uid} {}\n", ids_text(ids)).as_bytes()).and_then(|()| list.sync_all()).map_err(failed)?;
         self.own(&self.approved, 0o644).map_err(failed)
@@ -210,7 +239,8 @@ impl Layout {
         let helper = std::fs::read(program).map_err(|e| format!("{} could not be read: {e}", program.display()))?;
         self.write(&self.helper, &helper, 0o755)?;
         let plist = self.plist();
-        let told = self.owned(&self.plist) && std::fs::read(&self.plist).is_ok_and(|had| had == plist.as_bytes());
+        let told = self.plist.parent().is_some_and(|directory| self.owned_directory(directory))
+            && self.owned_file(&self.plist) && std::fs::read(&self.plist).is_ok_and(|had| had == plist.as_bytes());
         if !told { self.write(&self.plist, plist.as_bytes(), 0o644)?; }
         self.approve(uid, ids)?;
         if self.launchd && !(told && self.listening()) { self.load()?; }
@@ -248,6 +278,7 @@ impl Layout {
     /// The helpers that are serving a device now: every process but this one that runs the
     /// installed helper, which only launchd starts, one for a connection.
     fn serving(&self) -> Vec<libc::pid_t> {
+        if !self.trusted_helper() { return Vec::new(); }
         let Ok(helper) = std::fs::canonicalize(&self.helper) else { return Vec::new() };
         // SAFETY: getpid has no preconditions and always succeeds.
         let this = unsafe { libc::getpid() };
@@ -276,10 +307,22 @@ impl Layout {
     /// Removes the helper, what tells launchd of it and every approval. A helper that holds a
     /// device lets go of it first.
     pub fn remove(&self) -> Result<(), String> {
-        if self.launchd { let _ = launchctl(&["bootout", &format!("system/{LABEL}")]); }
+        for path in [&self.plist, &self.helper, &self.approved] {
+            if let Some(directory) = path.parent() { self.check_directory(directory, false)?; }
+        }
+        if self.launchd {
+            let service = format!("system/{LABEL}");
+            // A disabled or partly removed helper may already be unloaded.
+            // If launchd still has the job, leave its files for a retry.
+            if let Err(why) = launchctl(&["bootout", &service])
+                && launchctl(&["print", &service]).is_ok()
+            {
+                return Err(why);
+            }
+        }
         let mut kept = Vec::new();
-        // While the helper's file still says which processes run it.
-        if let Err(still) = self.end_serving() { kept.push(still); }
+        // Keep the installed file on a timeout so removal can be retried.
+        self.end_serving()?;
         for path in [&self.plist, &self.helper, &self.approved] {
             match std::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => kept.push(format!("{} could not be removed: {e}", path.display())),

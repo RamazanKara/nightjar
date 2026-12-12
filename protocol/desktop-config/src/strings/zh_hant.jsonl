@@ -2154,7 +2154,7 @@
 ["Windows or Linux keeps this combination.", "此組合由 Windows 或 Linux 保留。"]
 ["pmset could not put this Mac to sleep.", "pmset 無法讓此 Mac 睡眠。"]
 ["Not seen on this network? Check both devices are on the same network, or add the PC by address.", "在此網路中看不到？請檢查兩台裝置是否在同一網路上，或按位址新增電腦。"]
-["macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.", "macOS 只會為此裝置詢問一次。輸入密碼後，會在需要時安裝 Nightjar 的 USB 輔助程式，並允許它今後接管此裝置。"]
+["Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.", "同意後，系統會視需要安裝 Nightjar USB 輔助程式。此後，以你的帳號執行的任何 App 都能存取這個型號的裝置，無須再次確認。"]
 ["The USB helper is installed, but macOS doesn’t start it. Allow it under Login Items in System Settings > General, then try again.", "USB 輔助程式已安裝，但 macOS 沒有啟動它。請在「系統設定」>「一般」的「登入項目」中允許它，然後再試一次。"]
 ["Remove the USB helper", "移除 USB 輔助程式"]
 ["Nightjar’s USB helper takes the devices you allowed from macOS without asking for your password. Removing it forgets them, and takes your password.", "Nightjar 的 USB 輔助程式無需詢問密碼即可從 macOS 接管你允許的裝置。移除後會忘記這些裝置，移除時需要你的密碼。"]

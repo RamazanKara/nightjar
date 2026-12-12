@@ -2154,7 +2154,7 @@
 ["Windows or Linux keeps this combination.", "Diese Kombination behält Windows oder Linux für sich."]
 ["pmset could not put this Mac to sleep.", "pmset konnte diesen Mac nicht in den Ruhezustand versetzen."]
 ["Not seen on this network? Check both devices are on the same network, or add the PC by address.", "Nicht in diesem Netzwerk zu sehen? Prüfe, ob beide Geräte im selben Netzwerk sind, oder füge den PC per Adresse hinzu."]
-["macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.", "macOS fragt für dieses Gerät einmal. Dein Passwort installiert bei Bedarf das USB-Hilfsprogramm von Nightjar und erlaubt ihm, dieses Gerät von nun an zu übernehmen."]
+["Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.", "Bei Bedarf wird Nightjars USB-Hilfsprogramm installiert. Danach kann jede App unter deinem Benutzerkonto ohne weitere Nachfrage auf Geräte dieses Modells zugreifen."]
 ["The USB helper is installed, but macOS doesn’t start it. Allow it under Login Items in System Settings > General, then try again.", "Das USB-Hilfsprogramm ist installiert, aber macOS startet es nicht. Erlaube es in den Systemeinstellungen > Allgemein unter „Anmeldeobjekte“ und versuche es dann erneut."]
 ["Remove the USB helper", "USB-Hilfsprogramm entfernen"]
 ["Nightjar’s USB helper takes the devices you allowed from macOS without asking for your password. Removing it forgets them, and takes your password.", "Das USB-Hilfsprogramm von Nightjar übernimmt die erlaubten Geräte von macOS, ohne nach deinem Passwort zu fragen. Beim Entfernen werden sie vergessen, und dafür wird dein Passwort gebraucht."]

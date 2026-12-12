@@ -2154,7 +2154,7 @@
 ["Windows or Linux keeps this combination.", "Windows hoặc Linux giữ tổ hợp này."]
 ["pmset could not put this Mac to sleep.", "pmset không thể cho máy Mac này ngủ."]
 ["Not seen on this network? Check both devices are on the same network, or add the PC by address.", "Không thấy trên mạng này? Kiểm tra xem cả hai thiết bị có ở cùng một mạng không, hoặc thêm PC bằng địa chỉ."]
-["macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.", "macOS chỉ hỏi một lần cho thiết bị này. Mật khẩu của bạn cài đặt trình trợ giúp USB của Nightjar nếu cần và cho phép nó lấy thiết bị này từ nay về sau."]
+["Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.", "Khi bạn chấp thuận, trình trợ giúp USB của Nightjar sẽ được cài đặt nếu cần. Sau đó, mọi ứng dụng chạy bằng tài khoản của bạn đều có thể truy cập các thiết bị cùng mẫu này mà không cần hỏi lại."]
 ["The USB helper is installed, but macOS doesn’t start it. Allow it under Login Items in System Settings > General, then try again.", "Trình trợ giúp USB đã được cài đặt, nhưng macOS không khởi động nó. Hãy cho phép nó trong Cài đặt hệ thống > Cài đặt chung, ở Mục đăng nhập, rồi thử lại."]
 ["Remove the USB helper", "Gỡ trình trợ giúp USB"]
 ["Nightjar’s USB helper takes the devices you allowed from macOS without asking for your password. Removing it forgets them, and takes your password.", "Trình trợ giúp USB của Nightjar lấy các thiết bị bạn đã cho phép từ macOS mà không hỏi mật khẩu. Gỡ nó sẽ quên các thiết bị đó và cần mật khẩu của bạn."]

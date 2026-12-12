@@ -170,6 +170,8 @@ fn prompt_failure(code: Option<i32>, stderr: &str) -> String {
 /// Asks for an administrator's password with `text` and runs `line` as root ([`ask`]), and
 /// waits for that to end ([`answered`]).
 fn prompted(line: &str, text: &str, wanted: &dyn Fn() -> bool) -> Result<(), String> {
+    // Another device's prompt may have outlived this stream.
+    if !wanted() { return Err(tr("The stream ended.").to_owned()); }
     answered(ask(line, text), wanted)
 }
 
@@ -560,7 +562,7 @@ fn open_with(busid: &str, ids: (u16, u16), class: u8, uid: u32, connect: impl Fn
 /// cancelling does.
 fn prompt(name: &str, by_hand: bool) -> String {
     let why = trf("Nightjar wants to forward {} to the PC. macOS is using it, and only an administrator can take a device from macOS. macOS gets it back when you detach it or the stream ends.", &[&name]);
-    let once = tr("macOS asks once for this device. Your password installs Nightjar’s USB helper if needed and lets it take this device from now on.");
+    let once = tr("Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.");
     if by_hand { return format!("{why} {once}"); }
     format!("{why} {once} {}", tr("Nightjar is asking by itself because Automatic is ticked for this device. Cancel to leave it with macOS."))
 }
@@ -589,8 +591,10 @@ fn authorize(needs: Needs, ids: (u16, u16), text: &str, wanted: &dyn Fn() -> boo
     let failed = |e: std::io::Error| trf("The USB helper could not be started: {}", &[&e]);
     let approval = format!("{} {}", me(), helper::ids_text(ids));
     match needs {
-        Needs::Approval => prompted(&command_line(Path::new(helper::INSTALLED), &format!("approve {approval}")).map_err(failed)?, text, wanted),
-        Needs::Helper => {
+        Needs::Approval if helper::Layout::system().trusted_helper() => {
+            prompted(&command_line(Path::new(helper::INSTALLED), &format!("approve {approval}")).map_err(failed)?, text, wanted)
+        }
+        Needs::Helper | Needs::Approval => {
             let staged = Staged::new(&bundled()?).map_err(failed)?;
             prompted(&command_line(&staged.program(), &format!("install {approval}")).map_err(failed)?, text, wanted)
         }
@@ -676,7 +680,7 @@ pub(crate) fn remove(wanted: &dyn Fn() -> bool) -> Result<(), String> {
     let _one_prompt = AUTHORIZING.lock().unwrap_or_else(PoisonError::into_inner);
     let _asking = AskingGuard::new(text.clone());
     let installed = Path::new(helper::INSTALLED);
-    let removed = if installed.is_file() {
+    let removed = if helper::Layout::system().trusted_helper() {
         prompted(&command_line(installed, "remove").map_err(failed)?, &text, wanted)
     } else {
         let staged = Staged::new(&bundled()?).map_err(failed)?;

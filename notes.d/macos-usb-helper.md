@@ -1,2 +1,2 @@
 ## desktop
-- macOS: a USB device macOS keeps for its own driver, such as a joystick or a gamepad, asks for the administrator password once instead of on every attach. The password installs Nightjar's USB helper and allows it that device; after that the device attaches without a prompt, and with **Automatic** ticked by itself. **Remove the USB helper** in the stream's USB list removes it again.
+- On macOS, approve a USB device model once to forward it without another password prompt, including with **Automatic**. Any app running under your account can request that model through the helper. Choose **Remove the USB helper** in the stream’s USB list to clear all approvals. Thanks to **Jason Tsorlinis** (@jtsorlinis, #266).

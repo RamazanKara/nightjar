@@ -165,7 +165,7 @@ class PackageMacosUniversalTest(unittest.TestCase):
         self.assertTrue(any(c[-1].endswith("libSDL3.0.dylib") for c in sign_cmds))
         self.assertTrue(any(c[-1].endswith("libvulkan_kosmickrisp.dylib") for c in sign_cmds))
         # The USB helper is signed under its own name, the last thing before the bundle.
-        self.assertTrue(sign_cmds[-2][-1].endswith("Contents/MacOS/nightjar-usb-helper"))
+        self.assertEqual(Path(sign_cmds[-2][-1]).parts[-3:], ("Contents", "MacOS", "nightjar-usb-helper"))
         self.assertEqual(sign_cmds[-2][-3:-1], ["--identifier", "io.github.ramazankara.nightjar.usb-helper"])
         self.assertTrue(sign_cmds[-1][-1].endswith("Nightjar.app"))
         self.assertEqual(commands[-1][:4], ["codesign", "--verify", "--deep", "--strict"])
