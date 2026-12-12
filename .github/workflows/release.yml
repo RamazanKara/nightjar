@@ -716,7 +716,7 @@ jobs:
           persist-credentials: false
       - name: Install build tools
         run: |
-          brew install cmake meson ninja pkg-config nasm
+          bash ../scripts/install-apple-build-tools.sh nasm
           rustup toolchain install 1.98.1 --profile minimal --no-self-update
       - name: Rubylight host files for the PyroWave SDK
         if: matrix.gpu-pyrowave
@@ -1130,7 +1130,7 @@ jobs:
           persist-credentials: false
       - name: Install build tools
         run: |
-          brew install cmake meson ninja pkg-config
+          bash ../scripts/install-apple-build-tools.sh
           rustup toolchain install 1.98.1 --profile minimal --no-self-update
           rustup target add aarch64-apple-ios
           xcodebuild -version

@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - name: Install build tools
         run: |
-          brew install cmake meson ninja pkg-config
+          bash ../scripts/install-apple-build-tools.sh
           rustup toolchain install 1.98.1 --profile minimal --no-self-update
           if [ "${{ runner.arch }}" = "ARM64" ]; then
             sim_arch=arm64

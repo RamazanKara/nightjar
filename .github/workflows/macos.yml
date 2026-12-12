@@ -50,7 +50,7 @@ jobs:
           persist-credentials: false
       - name: Install build tools
         run: |
-          brew install cmake meson ninja pkg-config nasm
+          bash ../scripts/install-apple-build-tools.sh nasm
           rustup toolchain install 1.98.1 --profile minimal --component clippy --no-self-update
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
       # Compiled dependencies, after the toolchain (the key names its rustc). Before the media
