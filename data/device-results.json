@@ -1137,6 +1137,100 @@
           }
         }
       }
+    },
+    {
+      "issue": 362,
+      "added": "2026-12-12",
+      "name": "iQOO 11S (V2304A)",
+      "results": {
+        "format": "nightjar-device-results",
+        "version": 1,
+        "app": {
+          "name": "Nightjar",
+          "version": "7.8.1",
+          "build": 440
+        },
+        "device": {
+          "manufacturer": "vivo",
+          "model": "V2304A",
+          "codename": "PD2304",
+          "socManufacturer": "QTI",
+          "socModel": "SM8550",
+          "hardware": "qcom",
+          "board": "kalama",
+          "android": "15",
+          "sdk": 35,
+          "gpu": "Adreno (TM) 740"
+        },
+        "decoderBenchmark": {
+          "measured": true,
+          "clip": "1920x1080@60",
+          "results": [
+            {
+              "codec": "H.264",
+              "mime": "video/avc",
+              "decoder": "c2.qti.avc.decoder.low_latency",
+              "medianDecodeMs": 1.6,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.qti-ext-dec-picture-order.enable",
+                "vendor.qti-ext-output-sw-fence-enable.value"
+              ]
+            },
+            {
+              "codec": "HEVC",
+              "mime": "video/hevc",
+              "decoder": "c2.qti.hevc.decoder.low_latency",
+              "medianDecodeMs": 1.31,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.qti-ext-dec-picture-order.enable",
+                "vendor.qti-ext-output-sw-fence-enable.value"
+              ]
+            },
+            {
+              "codec": "AV1",
+              "mime": "video/av01",
+              "decoder": "c2.qti.av1.decoder.low_latency",
+              "medianDecodeMs": 1.25,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.qti-ext-dec-picture-order.enable",
+                "vendor.qti-ext-output-sw-fence-enable.value"
+              ]
+            }
+          ]
+        },
+        "latencyTest": {
+          "panelHz": 60,
+          "audioSampleRate": 48000,
+          "audioFramesPerBuffer": 192,
+          "frameIntervalMs": {
+            "samples": 600,
+            "mean": 16.64,
+            "p95": 16.64,
+            "p99": 16.64
+          },
+          "frameCallbackDelayMs": {
+            "samples": 601,
+            "mean": 1.97,
+            "p95": 2.85,
+            "p99": 3.62
+          },
+          "inputDispatchAgeMs": {
+            "samples": 512,
+            "mean": 6.33,
+            "p95": 7,
+            "p99": 10
+          },
+          "timerWakeupDelayMs": {
+            "samples": 99,
+            "mean": 0.44,
+            "p95": 1,
+            "p99": 16
+          }
+        }
+      }
     }
   ]
 }
