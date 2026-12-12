@@ -1231,6 +1231,87 @@
           }
         }
       }
+    },
+    {
+      "issue": 363,
+      "added": "2026-12-12",
+      "name": "iQOO Z7 (V2270A)",
+      "results": {
+        "format": "nightjar-device-results",
+        "version": 1,
+        "app": {
+          "name": "Nightjar",
+          "version": "7.8.1",
+          "build": 440
+        },
+        "device": {
+          "manufacturer": "vivo",
+          "model": "V2270A",
+          "codename": "PD2270",
+          "socManufacturer": "QTI",
+          "socModel": "SM7325",
+          "hardware": "qcom",
+          "board": "lahaina",
+          "android": "15",
+          "sdk": 35,
+          "gpu": "Adreno (TM) 642L"
+        },
+        "decoderBenchmark": {
+          "measured": true,
+          "clip": "1920x1080@60",
+          "results": [
+            {
+              "codec": "H.264",
+              "mime": "video/avc",
+              "decoder": "c2.qti.avc.decoder.low_latency",
+              "medianDecodeMs": 8.42,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.qti-ext-dec-picture-order.enable"
+              ]
+            },
+            {
+              "codec": "HEVC",
+              "mime": "video/hevc",
+              "decoder": "c2.qti.hevc.decoder.low_latency",
+              "medianDecodeMs": 7.73,
+              "featureLowLatency": true,
+              "vendorLowLatencyKeys": [
+                "vendor.qti-ext-dec-picture-order.enable"
+              ]
+            }
+          ]
+        },
+        "latencyTest": {
+          "panelHz": 120,
+          "audioSampleRate": 48000,
+          "audioFramesPerBuffer": 192,
+          "frameIntervalMs": {
+            "samples": 1192,
+            "mean": 8.38,
+            "p95": 8.38,
+            "p99": 8.44
+          },
+          "frameCallbackDelayMs": {
+            "samples": 1193,
+            "mean": 1.91,
+            "p95": 3.11,
+            "p99": 4.38
+          },
+          "inputDispatchAgeMs": {
+            "samples": 968,
+            "mean": 6.58,
+            "p95": 8,
+            "p99": 11
+          },
+          "timerWakeupDelayMs": {
+            "samples": 99,
+            "mean": 0.2,
+            "p95": 1,
+            "p99": 3
+          }
+        }
+      }
     }
   ]
 }
