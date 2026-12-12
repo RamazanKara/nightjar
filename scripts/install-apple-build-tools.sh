@@ -2,7 +2,8 @@
 # Shared by the macOS and iOS checks and the Nightjar release jobs.
 set -euo pipefail
 
-brew install cmake ninja pkg-config "$@"
+# Use installed tools when present. Upgrading CMake from source alone took 23 minutes on Intel.
+HOMEBREW_NO_INSTALL_UPGRADE=1 brew install cmake ninja pkg-config "$@"
 
 # Homebrew's Meson builds a second Python on Intel runners and fails to
 # link it over the image's Python. Expose only Meson to subsequent steps.

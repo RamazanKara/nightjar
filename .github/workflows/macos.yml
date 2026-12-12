@@ -29,7 +29,7 @@ jobs:
   desktop:
     name: Desktop on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +91,8 @@ jobs:
           native_prefix=$(desktop-media/macos-deps.sh "$PWD/target/macos-native")
           export NIGHTJAR_FFMPEG_DIR="$native_prefix" PKG_CONFIG_PATH="$native_prefix/lib/pkgconfig"
           mkdir -p "$NIGHTJAR_SHOTS"
-          cargo test -p nightjar-desktop -p nightjar-desktop-ui --locked screenshot -- --ignored
+          # Optimize the test-only CPU rasterizer while retaining debug assertions and every screen.
+          cargo --config profile.test.package.nightjar-desktop-ui.opt-level=2 test -p nightjar-desktop -p nightjar-desktop-ui --locked screenshot -- --ignored
       - name: Build and verify the Apple Silicon DMG
         if: runner.arch == 'ARM64'
         run: |
