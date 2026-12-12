@@ -1,5 +1,21 @@
 use super::*;
 
+#[test]
+fn font_atlas_fits_the_current_renderer_after_a_switch() {
+    let mut gui = Gui::new();
+    for (limit, expected) in [(0, 8192), (4096, 4096), (2048, 2048), (16384, 8192)] {
+        gui.renderer_changed();
+        let side = *gui.max_texture_side.get_or_insert_with(|| font_atlas_side(limit));
+        let input = egui::RawInput { max_texture_side: Some(side), ..Default::default() };
+        let mut delta = gui.ctx.run_ui(input, |ui| { ui.label("Nightjar"); }).textures_delta;
+        let atlas = &delta.set[&TextureId::default()][0];
+        assert_eq!(atlas.pos, None);
+        assert_eq!(atlas.image.size()[0], expected);
+        delta.clear();
+    }
+    assert_eq!(font_atlas_side(512), 1024);
+}
+
 /// A renderer made again (Linux's switch to the GPU renderer) gets the font atlas whole: no
 /// copy of it is kept, egui sends it again.
 #[test]
