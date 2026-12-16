@@ -71,6 +71,21 @@ impl<'a> App<'a> {
         }
         self.sync_stream_input_mode();
         self.sync_screensaver();
+        self.sync_host_polling();
+    }
+
+    /// The background serverinfo polls run only while no stream is connecting or running:
+    /// each one is a fresh TLS handshake competing with the stream for the TV's CPU, and
+    /// the control session already reports a dropped PC. Reconciled here every pump, so
+    /// quit, disconnect, failure, backgrounding and reconnect all land in the right state
+    /// without each exit path having to remember; resuming forces one immediate pass per
+    /// PC inside the manager, so the list is never stale after a stream.
+    fn sync_host_polling(&mut self) {
+        let paused = self.connecting.is_some() || self.running.is_some();
+        if paused != self.polling_paused {
+            self.polling_paused = paused;
+            self.hosts.set_polling_paused(paused);
+        }
     }
 
     fn sync_screensaver(&mut self) {

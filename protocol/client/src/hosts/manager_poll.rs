@@ -124,6 +124,7 @@ impl HostManager {
             let bg_stopped = bg_stop.is_some_and(|sig| {
                 *sig.0.lock().unwrap_or_else(|e| e.into_inner())
                     || !self.inner.polling_active.load(Ordering::Acquire)
+                    || self.inner.polling_paused.load(Ordering::Acquire)
             });
             if t.removal_tombstone
                 || bg_stopped

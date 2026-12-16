@@ -226,6 +226,8 @@ pub struct App<'a> {
     was_streaming: bool,
     /// Last applied screensaver-inhibit state so `SDL_DisableScreenSaver`/`Enable` stays idempotent.
     screen_awake_applied: Option<bool>,
+    /// Last applied host-polling pause state, reconciled in `pump` (see `sync_host_polling`).
+    polling_paused: bool,
 }
 
 impl<'a> App<'a> {
@@ -314,6 +316,7 @@ impl<'a> App<'a> {
             launcher_awake_until: None,
             was_streaming: false,
             screen_awake_applied: None,
+            polling_paused: false,
         };
         app.pads.configure(&app.launcher.settings);
         app.pads.set_mappings(app.store.controller_mappings());
