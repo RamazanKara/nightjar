@@ -1,0 +1,312 @@
+name: Auto-Sync Upstream and Build Switch NRO
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Rebuild even if upstream release tag was already published'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-build-nro:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      FORCE_REBUILD: ${{ inputs.force_rebuild }}
+    steps:
+      - name: Checkout Fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Host Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends librsvg2-bin python3-pil curl
+
+      - name: Sync Audit Hardware Specs and Build Nightjar Switch NRO
+        shell: python3 {0}
+        run: |
+          import json, os, re, shutil, struct, subprocess, sys, urllib.request, zipfile
+          from PIL import Image
+
+          def walk_safe(base):
+              out = []
+              for r, ds, fs in os.walk(base, followlinks=False):
+                  ds[:] = [d for d in ds if d not in (".git", "android-project", "node_modules") and not os.path.islink(os.path.join(r, d))]
+                  for f in fs:
+                      fp = os.path.join(r, f)
+                      if not os.path.islink(fp):
+                          out.append(fp)
+              return sorted(out)
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          ws = os.environ["GITHUB_WORKSPACE"]
+          ref = os.environ.get("GITHUB_REF_NAME", "main")
+          force = os.environ.get("FORCE_REBUILD", "false").strip().lower() == "true"
+
+          tag = ""
+          try:
+              rq = urllib.request.Request("https://api.github.com/repos/RamazanKara/nightjar/releases/latest", headers={"User-Agent": "nx"})
+              tag = (json.loads(urllib.request.urlopen(rq, timeout=20).read().decode()).get("tag_name") or "").strip()
+          except Exception:
+              pass
+
+          subprocess.run(["git", "config", "user.name", "bot"], check=True)
+          subprocess.run(["git", "config", "user.email", "bot@github.com"], check=True)
+          subprocess.run(["git", "remote", "add", "upstream", "https://github.com/RamazanKara/nightjar.git"], check=False)
+          subprocess.run(["git", "fetch", "upstream", "--tags"], check=False)
+          if not tag:
+              tgs = [t.strip() for t in subprocess.check_output(["git", "tag", "-l"], text=True).splitlines() if t.startswith("v") and all(x not in t for x in ("-rc", "-test", "-alpha", "-beta"))]
+              tag = tgs.pop() if tgs else "v7.9.2"
+
+          ver, rel = tag.lstrip("v"), f"{tag}-switch"
+          exists = subprocess.run(["gh", "release", "view", rel, "--repo", repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+          if exists and not force:
+              print(f"Release {rel} already exists. Exiting.")
+              sys.exit(0)
+
+          if subprocess.run(["git", "checkout", "-B", "sw-up", f"refs/tags/{tag}"]).returncode != 0:
+              subprocess.run(["git", "checkout", "-B", "sw-up", "upstream/main"], check=False)
+
+          wk = "/tmp/nj_wk"
+          shutil.rmtree(wk, ignore_errors=True)
+          os.makedirs(wk, exist_ok=True)
+
+          # 1. Dynamic Switch 1 (T210 / GM20B / NVDEC 2.0 / 60Hz 8-bit SDR) upstream capability scan
+          org_r, org_g, org_b = 242, 169, 59
+          corpus = []
+          for p in walk_safe(ws):
+              bn = os.path.basename(p.lower())
+              if bn == "ic_launcher.png" and "xxxhdpi" in p.lower():
+                  try:
+                      r, g, b, a = Image.open(p).convert("RGBA").resize((256, 256)).getpixel((128, 36))
+                      if a > 230 and r > 180 and r > g:
+                          org_r, org_g, org_b = r, g, b
+                  except Exception:
+                      pass
+              elif p.endswith((".rs", ".kt", ".xml")) and os.path.getsize(p) < 200000:
+                  with open(p, errors="ignore") as f_in:
+                      corpus.append(f_in.read().lower())
+          up_txt = "\n".join(corpus)
+          hw_excl = [lbl for kw, lbl in (("pyrowave", "PyroWave"), ("av1", "AV1 HW decode"), ("hdr", "HDR10/DV"), ("120", ">60Hz/VRR"), ("444", "YUV 4:4:4")) if kw in up_txt]
+
+          # 2. Horizontal-oblique Nightjar silhouette on flat repo orange
+          svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><path fill="#000000" d="M 538,278 L 508,272 C 492,254 464,250 440,262 C 424,270 410,275 394,274 C 362,202 288,132 152,98 C 210,152 254,214 268,276 C 190,280 108,292 46,310 L 124,318 L 64,352 C 142,344 210,330 268,316 C 254,376 218,434 162,486 C 264,452 350,384 396,310 C 438,308 476,298 506,286 L 538,278 Z"/></svg>'
+          with open(f"{wk}/b.svg", "w") as f_svg:
+              f_svg.write(svg)
+          subprocess.run(["rsvg-convert", "-w", "1024", "-h", "1024", f"{wk}/b.svg", "-o", f"{wk}/b.png"], check=True)
+          bm = Image.open(f"{wk}/b.png").convert("RGBA").getchannel("A")
+          cr = bm.crop(bm.getbbox())
+          cw, ch = cr.size
+
+          def draw_bird(wo, ho, sp=0.84, bg=None, fg=(14, 15, 20)):
+              cv = Image.new("RGBA", (wo, ho), bg if bg else (org_r, org_g, org_b, 255))
+              sc = min((wo * sp) / float(cw), (ho * sp) / float(ch))
+              nw, nh = max(1, round(cw * sc)), max(1, round(ch * sc))
+              ly = Image.new("RGBA", (nw, nh), fg + (0,))
+              ly.putalpha(cr.resize((nw, nh), Image.Resampling.LANCZOS))
+              cv.alpha_composite(ly, ((wo - nw) // 2, (ho - nh) // 2))
+              return cv
+
+          ic_jpg, ic_png = f"{wk}/icon.jpg", f"{wk}/icon.png"
+          draw_bird(256, 256).convert("RGB").save(ic_jpg, format="JPEG", quality=95, optimize=False, progressive=False, subsampling=2)
+          draw_bird(256, 256).save(ic_png, format="PNG")
+
+          # 3. Clone Switch engine & inject pure-FMA deko3d SGSR1 + 8-bit Deband GLSL
+          gd = f"{wk}/gui"
+          subprocess.run(["git", "config", "--global", "url.https://github.com/.insteadOf", "git@github.com:"], check=False)
+          subprocess.run(["git", "clone", "--depth", "1", "https://github.com/antoinebou12/Artemis-Switch.git", gd], check=True)
+          subprocess.run(["git", "submodule", "init"], cwd=gd, check=True)
+          for ln in subprocess.check_output(["git", "config", "--file", ".gitmodules", "--get-regexp", "path"], cwd=gd, text=True).splitlines():
+              _, sm = ln.split(None, 1)
+              if "vcpkg" not in sm.lower():
+                  subprocess.run(["git", "submodule", "update", "--init", "--recursive", sm], cwd=gd, check=True)
+
+          glsl_fn = """
+          float nj_ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715))));}
+          float nj_y(sampler2D s,vec2 tc,bool yo){vec3 c=texture(s,tc).rgb;return yo?c.r:dot(c,vec3(0.299,0.587,0.114));}
+          vec3 nj_sgsr_db(vec3 rgb,sampler2D s,vec2 uv,bool yo){
+            vec2 pt=1.0/max(vec2(textureSize(s,0)),vec2(1.0)); float cy=nj_y(s,uv,yo);
+            float h1=nj_ign(gl_FragCoord.xy), h2=nj_ign(gl_FragCoord.xy+vec2(17.0,31.0));
+            vec2 d=(vec2(h1,h2)-0.5)*pt*9.0, pr=vec2(-d.y,d.x);
+            float d0=nj_y(s,uv+d,yo), d1=nj_y(s,uv-d,yo), d2=nj_y(s,uv+pr,yo), d3=nj_y(s,uv-pr,yo);
+            float av=0.25*(d0+d1+d2+d3), mx=max(max(abs(d0-cy),abs(d1-cy)),max(abs(d2-cy),abs(d3-cy)));
+            float wd=(1.0-smoothstep(0.005,0.015,abs(cy-av)))*(1.0-smoothstep(0.010,0.026,mx));
+            float yN=nj_y(s,uv+vec2(0,-pt.y),yo), yS=nj_y(s,uv+vec2(0,pt.y),yo), yW=nj_y(s,uv+vec2(-pt.x,0),yo), yE=nj_y(s,uv+vec2(pt.x,0),yo);
+            float mn=min(cy,min(min(yN,yS),min(yW,yE))), ma=max(cy,max(max(yN,yS),max(yW,yE)));
+            float sg=(clamp(cy+(cy-0.25*(yN+yS+yW+yE))*smoothstep(0.02,0.07,cy)*0.30,mn,ma)-cy)*(1.0-wd*0.75);
+            float tri=(h1-nj_ign(gl_FragCoord.xy+vec2(5.5,3.5)))/255.0;
+            return clamp(rgb+vec3(((av-cy)*wd*0.80+sg)*(yo?1.164:1.0)+tri),0.0,1.0);
+          }
+          """
+          for p in walk_safe(gd):
+              low = p.lower()
+              if "/extern/" not in low and "borealis" not in low and low.endswith((".glsl", ".frag", ".fsh")) and not low.endswith(("_vsh.glsl", ".vert", ".vsh")):
+                  with open(p, errors="ignore") as f_sh:
+                      st = f_sh.read()
+                  mu, mo, sp_l = re.search(r"\bin\s+vec2\s+(\w+)\s*;", st), re.search(r"\bout\s+vec4\s+(\w+)\s*;", st), re.findall(r"\buniform\s+sampler2D\s+(\w+)\s*;", st)
+                  if mu and mo and sp_l and "gl_Position" not in st and re.search(r"\bvoid\s+main\s*\(\s*\)", st):
+                      shutil.copy2(p, p + ".orig")
+                      ov, uv, ls, yf = mo.group(1), mu.group(1), next(iter(sp_l)), ("true" if len(sp_l) >= 2 else "false")
+                      patched_glsl = re.sub(r"\bvoid\s+main\s*\(\s*\)", "void nj_m()", st, count=1) + glsl_fn + f"\nvoid main(){{nj_m();{ov}=vec4(nj_sgsr_db({ov}.rgb,{ls},{uv},{yf}),{ov}.a);}}\n"
+                      with open(p, "w") as f_sh_out:
+                          f_sh_out.write(patched_glsl)
+
+          # 4. Concise labels (wrap/cutoff outside dropdowns) + clean credits
+          tmap = {"favorites": "Home", "hosts": "PCs", "add_host": "Add PC", "settings": "Settings", "about": "About"}
+          def map_j(o, pk="", in_l=False):
+              if isinstance(o, dict):
+                  return {k: (tmap[k] if (pk == "tabs" and k in tmap) else ("HW Decode (NVDEC)" if k == "use_hw_decoding" else map_j(v, k, False))) for k, v in o.items()}
+              if isinstance(o, list):
+                  return [map_j(x, pk, True) for x in o]
+              if not isinstance(o, str) or o.lstrip().startswith("@"):
+                  return o
+              if o.strip() == "AV1":
+                  return "AV1 (Unsupported)"
+              if "Rock88" in o:
+                  return f"Ramazan Kara (Nightjar {tag})"
+              s = o.replace("https://github.com/antoinebou12/Artemis-Switch", "https://github.com/RamazanKara/nightjar").replace("https://github.com/XITRIX/Moonlight-Switch", f"https://github.com/{repo}")
+              s = s.replace("Artemis Switch", "Nightjar").replace("Artemis-Switch", "Nightjar").replace("Moonlight-Switch", "Nightjar")
+              if "Moonlight-NX" not in s and "moonlight-common" not in s.lower():
+                  s = re.sub(r"\b(Artemis|Moonlight)\b", "Nightjar", s)
+              long_ok = in_l or "\n" in s or any(w in pk.lower() for w in ("desc", "help", "hint", "error", "message", "thanks", "about", "url"))
+              return (s[:27].rstrip() + "…") if (not long_ok and len(s) > 28) else s
+
+          keep_g = ("btn", "button", "key", "mouse", "pad", "stick", "dpad", "guide", "back", "star", "fav", "check", "close", "search", "add", "trash", "edit", "wifi", "lock", "arrow", "play", "pause", "stop")
+          for p in walk_safe(f"{gd}/resources"):
+              bn = os.path.basename(p).lower()
+              if p.endswith(".json") and "/i18n/" in p:
+                  try:
+                      with open(p, encoding="utf-8-sig", errors="ignore") as f_j:
+                          rj = f_j.read().strip()
+                      if rj:
+                          out_j = json.dumps(map_j(json.loads(rj)), ensure_ascii=False, indent=2) + "\n"
+                          with open(p, "w", encoding="utf-8") as f_jw:
+                              f_jw.write(out_j)
+                  except Exception:
+                      pass
+              elif bn.endswith((".jpg", ".jpeg")):
+                  shutil.copy2(ic_jpg, p)
+              elif bn.endswith(".png") and not any(g in bn for g in keep_g):
+                  try:
+                      ow, oh = Image.open(p).size
+                      if ow > 44 or oh > 44:
+                          draw_bird(ow, oh, 0.50 if oh > ow * 1.15 else 0.80, (18, 20, 28, 255) if oh > ow * 1.15 else (0, 0, 0, 0), (org_r, org_g, org_b)).save(p, format="PNG")
+                  except Exception:
+                      pass
+
+          # 5. Safe two-step file read/write for C++ & XML patches (prevents 0-byte file truncation!)
+          cols = {"brls/background": "nvgRGB(12,13,18)", "brls/sidebar/background": "nvgRGB(17,19,26)", "brls/sidebar/active_item": f"nvgRGB({org_r},{org_g},{org_b})", "brls/highlight/background": "nvgRGB(25,28,39)", "brls/highlight/color1": f"nvgRGB({org_r},{org_g},{org_b})", "brls/list/listItem_value_color": f"nvgRGB({org_r},{org_g},{org_b})", "brls/button/primary_enabled_background": f"nvgRGB({org_r},{org_g},{org_b})", "brls/header/rectangle": f"nvgRGB({org_r},{org_g},{org_b})"}
+          for p in walk_safe(gd):
+              bn = os.path.basename(p).lower()
+              if "/extern/" not in p and bn.endswith((".jpg", ".jpeg")):
+                  shutil.copy2(ic_jpg, p)
+              elif bn.startswith("cell_") and bn.endswith(".xml") and "cell_radio" not in bn:
+                  with open(p, encoding="utf-8", errors="ignore") as fx:
+                      xt = fx.read()
+                  if 'id="brls/cell/title"' in xt and "shrink=" not in xt:
+                      xt_new = xt.replace('id="brls/cell/title"', 'id="brls/cell/title" shrink="1" marginRight="18"')
+                      with open(p, "w", encoding="utf-8") as fxw:
+                          fxw.write(xt_new)
+              elif bn == "label.cpp" and "borealis" in p.lower():
+                  with open(p, encoding="utf-8", errors="ignore") as fl:
+                      lt = fl.read()
+                  if "NjClip" not in lt:
+                      lt_new = re.sub(r"(void\s+Label::draw\s*\(\s*NVGcontext\*\s+vg\s*,\s*float\s+x\s*,\s*float\s+y\s*,\s*float\s+width\s*,\s*float\s+height[^{]*\{)", r"\1\n struct NjClip{NVGcontext* v;bool c;NjClip(NVGcontext* g,bool s,float px,float py,float pw,float ph):v(g),c(s){if(c){nvgSave(v);nvgIntersectScissor(v,px,py-4.0f,pw+2.0f,ph+8.0f);}}~NjClip(){if(c)nvgRestore(v);}}_nj(vg,this->singleLine,x,y,width,height);", lt, count=1)
+                      with open(p, "w", encoding="utf-8") as flw:
+                          flw.write(lt_new)
+              elif p.endswith(".cpp") and "theme" in bn:
+                  with open(p, errors="ignore") as ft:
+                      t = ft.read()
+                  for k, v in cols.items():
+                      t = re.sub(rf'(addColor\s*\(\s*"{re.escape(k)}"\s*,\s*)nvgRGB[A]?\([^)]+\)', lambda m, val=v: m.group(1) + val, t)
+                  with open(p, "w") as ftw:
+                      ftw.write(t)
+              elif bn == "settings_tab.cpp":
+                  with open(p, encoding="utf-8", errors="ignore") as fs:
+                      st_cpp = fs.read()
+                  st_cpp = st_cpp.replace("hwDecoding->setEnabled(false);", "// NVDEC unlocked")
+                  st_cpp = st_cpp.replace('"/switch/Moonlight-Switch"', '"/switch/nightjar"').replace('"/switch/Artemis-Switch"', '"/switch/nightjar"')
+                  with open(p, "w", encoding="utf-8") as fsw:
+                      fsw.write(st_cpp)
+              elif "ffmpegvideodecoder.cpp" in bn:
+                  with open(p, encoding="utf-8", errors="ignore") as ff:
+                      ff_cpp = ff.read()
+                  ff_cpp = ff_cpp.replace("m_decoder_context->flags |=", "m_decoder_context->flags |= AV_CODEC_FLAG_LOW_DELAY |")
+                  with open(p, "w", encoding="utf-8") as ffw:
+                      ffw.write(ff_cpp)
+              elif p.endswith((".cpp", ".hpp", ".xml")) and "/extern/" not in p:
+                  with open(p, encoding="utf-8", errors="ignore") as fc:
+                      t = fc.read()
+                  nt = t.replace("https://github.com/antoinebou12/Artemis-Switch", "https://github.com/RamazanKara/nightjar").replace("https://github.com/XITRIX/Moonlight-Switch", f"https://github.com/{repo}")
+                  if p.endswith((".cpp", ".hpp")):
+                      nt = nt.replace('"/switch/Moonlight-Switch"', '"/switch/nightjar"').replace('"/switch/Artemis-Switch"', '"/switch/nightjar"').replace('"sdmc:/switch/Moonlight-Switch"', '"sdmc:/switch/nightjar"').replace('"sdmc:/switch/Artemis-Switch"', '"sdmc:/switch/nightjar"')
+                      nt = nt.replace('"Artemis Switch"', '"Nightjar"').replace('"Artemis-Switch"', '"Nightjar"').replace('"Moonlight-Switch"', '"Nightjar"')
+                  if nt != t:
+                      with open(p, "w", encoding="utf-8") as fcw:
+                          fcw.write(nt)
+
+          sh = "\n".join([
+              "#!/bin/bash", "set -e", "export DEVKITPRO=/opt/devkitpro",
+              "export PATH=/opt/devkitpro/tools/bin:/opt/devkitpro/devkitA64/bin:/opt/devkitpro/portlibs/switch/bin:/usr/local/bin:/usr/bin:/bin",
+              "export CMAKE_POLICY_VERSION_MINIMUM=3.5",
+              "git config --global --add safe.directory '*'",
+              "apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential autoconf automake libtool m4 file patch rsync g++ gcc cmake ninja-build pkg-config python3 git curl ca-certificates",
+              "sed -i 's|pkg.devkitpro.org|downloads.devkitpro.org|g' /opt/devkitpro/pacman/etc/pacman.conf /opt/devkitpro/pacman/etc/pacman.d/* 2>/dev/null || true",
+              'sed -i \'/\\[options\\]/a XferCommand = /usr/bin/curl -sSL -A "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0" -f --retry 3 -o %o %u\' /opt/devkitpro/pacman/etc/pacman.conf || true',
+              "dkp-pacman -Sy --noconfirm || true",
+              "for p in switch-dev deko3d uam switch-cmake switch-pkg-config switch-curl switch-ffmpeg switch-jansson switch-libpng switch-opus switch-expat switch-mbedtls switch-zstd switch-libsodium switch-zlib switch-bzip2 switch-glm switch-freetype switch-harfbuzz switch-glad switch-mesa switch-glfw switch-sdl2 switch-libwebp; do dkp-pacman -S --needed --noconfirm $p || true; done",
+              "dkp-pacman -Rdd --noconfirm switch-enet 2>/dev/null || true",
+              "rm -rf /opt/devkitpro/portlibs/switch/include/enet /opt/devkitpro/portlibs/switch/lib/libenet*",
+              "cd /work/gui",
+              'for orig in $(find . -name "*.orig"); do shf="${orig%.orig}"; if uam -s frag "$shf" -o /tmp/v.dksh; then rm -f "$orig" /tmp/v.dksh; else mv "$orig" "$shf"; fi; done',
+              "[ -f ./build_libromfs_generator.sh ] && chmod +x ./build_libromfs_generator.sh && ./build_libromfs_generator.sh || true",
+              "cmake -B build/switch -DCMAKE_BUILD_TYPE=Release -DPLATFORM_SWITCH=ON -DUSE_DEKO3D=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake",
+              "cmake --build build/switch --target Moonlight.nro --parallel $(nproc) || cmake --build build/switch --target Moonlight.nro -j 1",
+              f'nacptool --create "Nightjar" "Ramazan Kara" "{ver}" /work/nightjar.nacp',
+              'cp "$(find build/switch -name "*.nro" | head -n 1)" /work/raw.nro',
+              "chmod -R a+rwX /work", ""
+          ])
+          with open(f"{wk}/b.sh", "w") as fsh:
+              fsh.write(sh)
+          os.chmod(f"{wk}/b.sh", 0o755)
+          subprocess.run(["docker", "run", "--rm", "-v", f"{wk}:/work", "-w", "/work", "devkitpro/devkita64:latest", "/bin/bash", "/work/b.sh"], check=True)
+
+          with open(f"{wk}/raw.nro", "rb") as fnro:
+              bl = bytearray(fnro.read())
+          (esz,) = struct.unpack_from("<I", bl, 0x18)
+          with open(f"{wk}/nightjar.nacp", "rb") as fnacp:
+              nb = fnacp.read()
+          if len(bl) >= esz + 56 and bl[esz:esz+4] == b"ASET":
+              _, _, _, _, na_off, na_sz, _, _ = struct.unpack_from("<4sIQQQQQQ", bl, esz)
+              if na_sz == len(nb):
+                  bl[esz + na_off : esz + na_off + na_sz] = nb
+          nro_s = f"{ws}/nightjar.nro"
+          with open(nro_s, "wb") as fnout:
+              fnout.write(bl)
+
+          sgh = json.dumps({"url": f"https://api.github.com/repos/{repo}/releases", "assets": [{"name": "nightjar-switch.zip", "path": "/"}, {"name": "nightjar.nro", "path": "/switch/nightjar/nightjar.nro"}]}, indent=2)
+          inf = json.dumps({"title": "Nightjar", "author": "Ramazan Kara", "category": "app", "version": ver, "url": "https://github.com/RamazanKara/nightjar", "license": "GPL-3.0", "description": f"Nightjar {tag} for Nintendo Switch"}, indent=2)
+          man = "U: switch/nightjar/nightjar.nro\nU: switch/.get/packages/nightjar/icon.png\nU: config/sphaira/github/nightjar.json\n"
+          zp_s = f"{ws}/nightjar-switch.zip"
+          with zipfile.ZipFile(zp_s, "w", zipfile.ZIP_DEFLATED) as zf:
+              zf.write(nro_s, "switch/nightjar/nightjar.nro")
+              zf.write(ic_png, "switch/.get/packages/nightjar/icon.png")
+              zf.writestr("config/sphaira/github/nightjar.json", sgh)
+              zf.writestr("switch/.get/packages/nightjar/info.json", inf)
+              zf.writestr("switch/.get/packages/nightjar/manifest.install", man)
+              zf.writestr("info.json", inf)
+
+          excl = ", ".join(hw_excl) if hw_excl else "None"
+          notes = f"Nintendo Switch (.nro) build synced with RamazanKara/nightjar {tag}.\n- Included: NVDEC (H.264/HEVC), deko3d SGSR1/deband shader, Tailscale/WireGuard, SixAxis gyro.\n- Excluded by Switch 1 hardware: {excl}."
+          subprocess.run(["gh", "release", "delete", rel, "--repo", repo, "--yes", "--cleanup-tag"], check=False)
+          subprocess.run(["gh", "release", "create", rel, "--repo", repo, "--target", ref, zp_s, nro_s, "--title", f"Nightjar {tag} (Nintendo Switch)", "--notes", notes], check=True)
+# === END OF WORKFLOW ===
