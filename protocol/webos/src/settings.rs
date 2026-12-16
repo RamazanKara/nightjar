@@ -14,14 +14,25 @@ const FALLBACK_DISPLAY: Display = Display {
 };
 
 /// The webOS major version this TV runs, from the release file every webOS
-/// carries (`VERSION=4.4.0` and the like), where it can be read at all.
+/// carries, where it can be read at all. On webOS 4.4 the file is one line,
+/// `Rockhopper release 4.4.3-22 (goldilocks-gorongosa)` (read on a real
+/// LG 65UK6500); a `VERSION=` line is accepted too.
 pub fn webos_major() -> Option<u32> {
     parse_webos_major(&std::fs::read_to_string("/etc/starfish-release").ok()?)
 }
 
 fn parse_webos_major(release: &str) -> Option<u32> {
-    let version = release.lines().find_map(|line| line.strip_prefix("VERSION="))?;
-    version.trim().trim_matches('"').split('.').next()?.parse().ok()
+    let version = release
+        .lines()
+        .find_map(|line| line.strip_prefix("VERSION="))
+        .or_else(|| release.split("release ").nth(1))?;
+    version
+        .trim()
+        .trim_matches('"')
+        .split(['.', '-'])
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// The panel a "native" stream follows, from what the TV reports (SDL-webOS asks its panel
@@ -199,6 +210,10 @@ mod tests {
 
     #[test]
     fn webos_major_parses_the_release_file() {
+        assert_eq!(
+            parse_webos_major("Rockhopper release 4.4.3-22 (goldilocks-gorongosa)\n"),
+            Some(4)
+        );
         assert_eq!(parse_webos_major("VERSION=4.4.0\n"), Some(4));
         assert_eq!(parse_webos_major("NAME=webOS\nVERSION=\"23.20.1\"\n"), Some(23));
         assert_eq!(parse_webos_major(""), None);
