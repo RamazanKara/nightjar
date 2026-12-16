@@ -107,9 +107,8 @@ def main():
         parts = path.split("/")[:-1]
         for i in range(1, len(parts) + 1):
             dirs.add("/".join(parts[:i]))
-    entries = [("./", None, 0o755)]
-    entries += [(f"./{d}/", None, 0o755) for d in sorted(dirs)]
-    entries += [(f"./{p}", data, mode) for p, data, mode in sorted(files)]
+    entries = [(f"{d}/", None, 0o755) for d in sorted(dirs)]
+    entries += [(p, data, mode) for p, data, mode in sorted(files)]
     data_tar = tar_gz(entries)
 
     installed_kib = (sum(len(d) for _, d, _ in files) + 1023) // 1024
@@ -125,7 +124,7 @@ def main():
         "webOS-Package-Format-Version: 2\n"
         "webOS-Packager-Version: nightjar-package-webos\n"
     )
-    control_tar = tar_gz([("./", None, 0o755), ("./control", control.encode(), 0o644)])
+    control_tar = tar_gz([("control", control.encode(), 0o644)])
 
     ipk = ar([
         ("debian-binary", b"2.0\n"),
