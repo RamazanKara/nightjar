@@ -1298,7 +1298,8 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.promote_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 45, not 30: the job also builds the webOS 4.4 variant below.
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -1358,6 +1359,42 @@ jobs:
         with:
           name: webos-release
           path: protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk
+          if-no-files-found: error
+      # webOS 4.4 variant (LG 65UK6500 generation): same source and package id, linked against
+      # glibc 2.24, which is what those TVs have; the build above targets 2.28 and does not
+      # load there. Draft stage: uploaded as its own artifact for TV testing only, not wired
+      # into the release assets or the Homebrew feed yet, and continue-on-error so a variant
+      # failure cannot block a release. The armv7 target dir is removed first because cargo
+      # does not track the glibc baked into the zig-cc wrapper, so without this the second
+      # build could silently relink nothing and repackage the 2.28 binary.
+      - name: Build and package the webOS 4.4 .ipk (glibc 2.24)
+        continue-on-error: true
+        env:
+          NIGHTJAR_WEBOS_GLIBC: '2.24'
+        run: |
+          rm -rf protocol/target/armv7-unknown-linux-gnueabi
+          bash protocol/build-webos.sh
+          binary="protocol/target/armv7-unknown-linux-gnueabi/release/nightjar"
+          if readelf -V "$binary" | grep -Eo 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -1 | grep -qv 'GLIBC_2\.24'; then
+            echo "::error::$binary references a glibc newer than 2.24 and would not load on webOS 4.4"
+            readelf -V "$binary" | grep -Eo 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu
+            exit 1
+          fi
+          ipk="protocol/target/webos/com.butterpollo.nightjar_${VERSION}_arm.ipk"
+          test -s "$ipk" || { echo "::error::$ipk was not built (version must match $VERSION)"; exit 1; }
+          mkdir -p protocol/target/webos44
+          variant="protocol/target/webos44/com.butterpollo.nightjar_${VERSION}_arm-webos44.ipk"
+          mv "$ipk" "$variant"
+          ls -lh "$variant"
+          members=$(ar t "$variant")
+          for entry in debian-binary control.tar.gz data.tar.gz; do
+            grep -qx "$entry" <<< "$members" || { echo "::error::$variant is missing $entry"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        continue-on-error: true
+        with:
+          name: webos44-release
+          path: protocol/target/webos44/com.butterpollo.nightjar_*_arm-webos44.ipk
           if-no-files-found: error
 
   ios:
