@@ -218,12 +218,31 @@ impl<'a> App<'a> {
         self.pads.stop_motion(self.sdl);
         self.restore_pads();
         let uuid = running.uuid.clone();
-        let client = if quit { self.hosts.client(&uuid).ok() } else { None };
-        stream::stop(running, client);
+        let quit = if quit {
+            match self.hosts.client(&uuid) {
+                Ok(client) => {
+                    self.toast("Closing the game on the PC…".to_owned());
+                    Some((client, self.tx.clone(), uuid.clone()))
+                }
+                Err(e) => {
+                    // No client to ask the PC with: say so instead of ending the stream
+                    // and leaving the game open in silence.
+                    self.launcher.message("The game was not closed", e);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let quitting = quit.is_some();
+        stream::stop(running, quit);
         if let Some(message) = message {
             self.launcher.message("Stream ended", message);
         }
-        if let Some(id) = self.id_of(&uuid) {
+        // When quitting, the app list is refreshed by the `Event::Quit` answer once the
+        // PC has actually closed the game; refreshing here would read the list while the
+        // game is still closing and show it as running again.
+        if !quitting && let Some(id) = self.id_of(&uuid) {
             self.hosts.refresh(&uuid);
             self.load_apps(id);
         }

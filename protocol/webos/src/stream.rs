@@ -679,8 +679,10 @@ fn stop_on_gate(
 
 /// Ends a stream; with `quit`, also closes the game on the PC. Registers with [`stop_gate`]
 /// before returning so an immediate reconnect waits for NDL teardown and any host `/cancel`
-/// request before loading again.
-pub fn stop(running: Running, quit: Option<HostClient>) {
+/// request before loading again. The quit outcome is reported back as [`Event::Quit`]
+/// instead of being swallowed in the log: a silent failure is exactly why "Quit game" used
+/// to leave the game open on the PC with nothing on screen.
+pub fn stop(running: Running, quit: Option<(HostClient, Sender<Event>, String)>) {
     stop_on_gate(
         stop_gate(),
         move || {
@@ -688,10 +690,9 @@ pub fn stop(running: Running, quit: Option<HostClient>) {
             running.media.unload();
         },
         move || {
-            if let Some(client) = quit
-                && let Err(e) = client.cancel()
-            {
-                logf!("quit after stream: {e}");
+            if let Some((client, events, uuid)) = quit {
+                let result = crate::quit::quit_app(client);
+                send_event(&events, Event::Quit { uuid, result });
             }
         },
     );

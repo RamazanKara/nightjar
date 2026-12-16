@@ -33,6 +33,8 @@ mod paths;
 #[cfg(target_os = "linux")]
 mod power;
 #[cfg(target_os = "linux")]
+mod quit;
+#[cfg(target_os = "linux")]
 mod sdl;
 #[cfg(target_os = "linux")]
 mod settings;

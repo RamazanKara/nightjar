@@ -370,16 +370,16 @@ impl Hosts {
         });
     }
 
+    /// Closes the running game on the PC, from the PC list (after a disconnect, when the
+    /// stream is already gone). Uses the shared quit in [`crate::quit`]: a single `/cancel`
+    /// is not enough here, because the host may still be tearing the RTSP session down
+    /// and refuse it, or still report the game running (599) while it exits.
     pub fn quit_app(&self, uuid: &str) {
         let events = self.events.clone();
         let uuid = uuid.to_owned();
         let client = self.client(&uuid);
         std::thread::spawn(move || {
-            let result = client.and_then(|c| match c.cancel() {
-                Ok(true) => Ok(()),
-                Ok(false) => Err("The PC did not close the game.".to_owned()),
-                Err(e) => Err(e.to_string()),
-            });
+            let result = client.and_then(crate::quit::quit_app);
             send_event(&events, Event::Quit { uuid, result });
         });
     }
