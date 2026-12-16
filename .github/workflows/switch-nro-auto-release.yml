@@ -31,7 +31,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends librsvg2-bin python3-pil curl
 
-      - name: Sync Audit Hardware Specs and Build Nightjar Switch NRO
+      - name: Sync Build Sphaira-Themeable Glass UI Nightjar NRO and Publish
         shell: python3 {0}
         run: |
           import json, os, re, shutil, struct, subprocess, sys, urllib.request, zipfile
@@ -80,7 +80,7 @@ jobs:
           shutil.rmtree(wk, ignore_errors=True)
           os.makedirs(wk, exist_ok=True)
 
-          # 1. Dynamic Switch 1 (T210 / GM20B / NVDEC 2.0 / 60Hz 8-bit SDR) upstream capability scan
+          # 1. Dynamic Switch 1 hardware capability scan & repo palette extraction
           org_r, org_g, org_b = 242, 169, 59
           corpus = []
           for p in walk_safe(ws):
@@ -98,7 +98,7 @@ jobs:
           up_txt = "\n".join(corpus)
           hw_excl = [lbl for kw, lbl in (("pyrowave", "PyroWave"), ("av1", "AV1 HW decode"), ("hdr", "HDR10/DV"), ("120", ">60Hz/VRR"), ("444", "YUV 4:4:4")) if kw in up_txt]
 
-          # 2. Horizontal-oblique Nightjar silhouette on flat repo orange
+          # 2. Horizontal-oblique Nightjar silhouette icon
           svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><path fill="#000000" d="M 538,278 L 508,272 C 492,254 464,250 440,262 C 424,270 410,275 394,274 C 362,202 288,132 152,98 C 210,152 254,214 268,276 C 190,280 108,292 46,310 L 124,318 L 64,352 C 142,344 210,330 268,316 C 254,376 218,434 162,486 C 264,452 350,384 396,310 C 438,308 476,298 506,286 L 538,278 Z"/></svg>'
           with open(f"{wk}/b.svg", "w") as f_svg:
               f_svg.write(svg)
@@ -120,7 +120,7 @@ jobs:
           draw_bird(256, 256).convert("RGB").save(ic_jpg, format="JPEG", quality=95, optimize=False, progressive=False, subsampling=2)
           draw_bird(256, 256).save(ic_png, format="PNG")
 
-          # 3. Clone Switch engine & inject pure-FMA deko3d SGSR1 + 8-bit Deband GLSL
+          # 3. Clone Switch engine & inject deko3d SGSR1 + 8-bit Deband GLSL
           gd = f"{wk}/gui"
           subprocess.run(["git", "config", "--global", "url.https://github.com/.insteadOf", "git@github.com:"], check=False)
           subprocess.run(["git", "clone", "--depth", "1", "https://github.com/antoinebou12/Artemis-Switch.git", gd], check=True)
@@ -157,10 +157,57 @@ jobs:
                       shutil.copy2(p, p + ".orig")
                       ov, uv, ls, yf = mo.group(1), mu.group(1), next(iter(sp_l)), ("true" if len(sp_l) >= 2 else "false")
                       patched_glsl = re.sub(r"\bvoid\s+main\s*\(\s*\)", "void nj_m()", st, count=1) + glsl_fn + f"\nvoid main(){{nj_m();{ov}=vec4(nj_sgsr_db({ov}.rgb,{ls},{uv},{yf}),{ov}.a);}}\n"
-                      with open(p, "w") as f_sh_out:
-                          f_sh_out.write(patched_glsl)
+                      with open(p, "w") as f_sho:
+                          f_sho.write(patched_glsl)
 
-          # 4. Concise labels (wrap/cutoff outside dropdowns) + clean credits
+          # 4. Write Sphaira-compatible live .ini Theme Engine header (nj_theme.hpp) into Borealis include dir
+          nj_theme_hpp = f"""#pragma once
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <ctype.h>
+          #include <nanovg.h>
+          struct NjIniTheme {{
+              int bg_r=10,bg_g=12,bg_b=20, sb_r=15,sb_g=18,sb_b=29, gd_r=24,gd_g=30,gd_b=46,gd_a=210;
+              int sl_r=34,sl_g=42,sl_b=66, ac_r={org_r},ac_g={org_g},ac_b={org_b}, tx_r=243,tx_g=245,tx_b=250, ts_r={org_r},ts_g={org_g},ts_b={org_b};
+              static void pHex(const char* v, int* r, int* g, int* b, int* a=nullptr) {{
+                  while(*v&&(*v==' '||*v=='\\t'||*v=='='))v++;
+                  if(*v=='0'&&(*(v+1)=='x'||*(v+1)=='X'))v+=2; else if(*v=='#')v++;
+                  unsigned long h=strtoul(v,nullptr,16); size_t n=0; while(isxdigit((unsigned char)*(v+n)))n++;
+                  if(n>=8){{*r=(h>>24)&255;*g=(h>>16)&255;*b=(h>>8)&255;if(a)*a=h&255;}}
+                  else if(n>=6){{*r=(h>>16)&255;*g=(h>>8)&255;*b=h&255;if(a)*a=255;}}
+              }}
+              void load(const char* path) {{
+                  FILE* f=fopen(path,"r"); if(!f)return;
+                  enum{{BL=256}}; char ln[BL];
+                  while(fgets(ln,BL,f)){{
+                      char* s=ln; while(*s==' '||*s=='\\t')s++;
+                      if(*s==';'||*s=='#'||*s=='['||!*s||*s=='\\n')continue;
+                      char* eq=strchr(s,'='); if(!eq)continue; *eq=0;
+                      char* e=eq-1; while(e>s&&(*e==' '||*e=='\\t'))*e--=0;
+                      const char* v=eq+1;
+                      if(!strcmp(s,"background")){{pHex(v,&bg_r,&bg_g,&bg_b);sb_r=bg_r+5<255?bg_r+5:255;sb_g=bg_g+6<255?bg_g+6:255;sb_b=bg_b+9<255?bg_b+9:255;}}
+                      else if(!strcmp(s,"grid"))pHex(v,&gd_r,&gd_g,&gd_b,&gd_a);
+                      else if(!strcmp(s,"selected"))pHex(v,&sl_r,&sl_g,&sl_b);
+                      else if(!strcmp(s,"selected_overlay")){{pHex(v,&ac_r,&ac_g,&ac_b);ts_r=ac_r;ts_g=ac_g;ts_b=ac_b;}}
+                      else if(!strcmp(s,"text"))pHex(v,&tx_r,&tx_g,&tx_b);
+                      else if(!strcmp(s,"text_selected"))pHex(v,&ts_r,&ts_g,&ts_b);
+                  }}
+                  fclose(f);
+              }}
+          }};
+          inline const NjIniTheme& njTheme(){{
+              static NjIniTheme t; static bool ok=false;
+              if(!ok){{ok=true;t.load("sdmc:/config/sphaira/themes/nightjar.ini");t.load("sdmc:/switch/nightjar/theme.ini");}}
+              return t;
+          }}
+          """
+          for p in walk_safe(gd):
+              if os.path.basename(p).lower() == "theme.hpp" and "borealis" in p.lower():
+                  with open(os.path.join(os.path.dirname(p), "nj_theme.hpp"), "w") as fnh:
+                      fnh.write(nj_theme_hpp)
+
+          # 5. Localization + assets
           tmap = {"favorites": "Home", "hosts": "PCs", "add_host": "Add PC", "settings": "Settings", "about": "About"}
           def map_j(o, pk="", in_l=False):
               if isinstance(o, dict):
@@ -185,12 +232,12 @@ jobs:
               bn = os.path.basename(p).lower()
               if p.endswith(".json") and "/i18n/" in p:
                   try:
-                      with open(p, encoding="utf-8-sig", errors="ignore") as f_j:
-                          rj = f_j.read().strip()
+                      with open(p, encoding="utf-8-sig", errors="ignore") as fj:
+                          rj = fj.read().strip()
                       if rj:
-                          out_j = json.dumps(map_j(json.loads(rj)), ensure_ascii=False, indent=2) + "\n"
-                          with open(p, "w", encoding="utf-8") as f_jw:
-                              f_jw.write(out_j)
+                          oj = json.dumps(map_j(json.loads(rj)), ensure_ascii=False, indent=2) + "\n"
+                          with open(p, "w", encoding="utf-8") as fjw:
+                              fjw.write(oj)
                   except Exception:
                       pass
               elif bn.endswith((".jpg", ".jpeg")):
@@ -199,12 +246,34 @@ jobs:
                   try:
                       ow, oh = Image.open(p).size
                       if ow > 44 or oh > 44:
-                          draw_bird(ow, oh, 0.50 if oh > ow * 1.15 else 0.80, (18, 20, 28, 255) if oh > ow * 1.15 else (0, 0, 0, 0), (org_r, org_g, org_b)).save(p, format="PNG")
+                          draw_bird(ow, oh, 0.50 if oh > ow * 1.15 else 0.80, (18, 22, 34, 255) if oh > ow * 1.15 else (0, 0, 0, 0), (org_r, org_g, org_b)).save(p, format="PNG")
                   except Exception:
                       pass
 
-          # 5. Safe two-step file read/write for C++ & XML patches (prevents 0-byte file truncation!)
-          cols = {"brls/background": "nvgRGB(12,13,18)", "brls/sidebar/background": "nvgRGB(17,19,26)", "brls/sidebar/active_item": f"nvgRGB({org_r},{org_g},{org_b})", "brls/highlight/background": "nvgRGB(25,28,39)", "brls/highlight/color1": f"nvgRGB({org_r},{org_g},{org_b})", "brls/list/listItem_value_color": f"nvgRGB({org_r},{org_g},{org_b})", "brls/button/primary_enabled_background": f"nvgRGB({org_r},{org_g},{org_b})", "brls/header/rectangle": f"nvgRGB({org_r},{org_g},{org_b})"}
+          # 6. Upgrade Borealis UI: Glass Cards, Rounded Pills (12px), Ambient Dusk Glow, Live Clock/Battery HUD Pill, ZL/ZR Tabs & Scissor Clip
+          dyn_cols = {
+              "brls/background": "nvgRGB(njTheme().bg_r,njTheme().bg_g,njTheme().bg_b)",
+              "brls/foreground": "nvgRGB(njTheme().tx_r,njTheme().tx_g,njTheme().tx_b)",
+              "brls/sidebar/background": "nvgRGBA(njTheme().sb_r,njTheme().sb_g,njTheme().sb_b,215)",
+              "brls/sidebar/active_item": "nvgRGB(njTheme().ac_r,njTheme().ac_g,njTheme().ac_b)",
+              "brls/highlight/background": "nvgRGB(njTheme().sl_r,njTheme().sl_g,njTheme().sl_b)",
+              "brls/highlight/color1": "nvgRGB(njTheme().ac_r,njTheme().ac_g,njTheme().ac_b)",
+              "brls/highlight/color2": "nvgRGB(njTheme().ts_r,njTheme().ts_g,njTheme().ts_b)",
+              "brls/list/listItem_value_color": "nvgRGB(njTheme().ts_r,njTheme().ts_g,njTheme().ts_b)",
+              "brls/button/primary_enabled_background": "nvgRGB(njTheme().ac_r,njTheme().ac_g,njTheme().ac_b)",
+              "brls/button/primary_enabled_text": "nvgRGB(12,14,20)",
+              "brls/header/rectangle": "nvgRGB(njTheme().ac_r,njTheme().ac_g,njTheme().ac_b)",
+              "brls/applet_frame/separator": "nvgRGBA(255,255,255,26)",
+              "brls/sidebar/separator": "nvgRGBA(255,255,255,20)",
+          }
+          has_card_attrs = False
+          for p in walk_safe(gd):
+              if os.path.basename(p).lower() == "view.cpp" and "borealis" in p.lower():
+                  with open(p, errors="ignore") as fv:
+                      vt = fv.read()
+                  if '"cornerRadius"' in vt and '"backgroundColor"' in vt:
+                      has_card_attrs = True
+
           for p in walk_safe(gd):
               bn = os.path.basename(p).lower()
               if "/extern/" not in p and bn.endswith((".jpg", ".jpeg")):
@@ -213,9 +282,68 @@ jobs:
                   with open(p, encoding="utf-8", errors="ignore") as fx:
                       xt = fx.read()
                   if 'id="brls/cell/title"' in xt and "shrink=" not in xt:
-                      xt_new = xt.replace('id="brls/cell/title"', 'id="brls/cell/title" shrink="1" marginRight="18"')
-                      with open(p, "w", encoding="utf-8") as fxw:
-                          fxw.write(xt_new)
+                      xt = xt.replace('id="brls/cell/title"', 'id="brls/cell/title" shrink="1" marginRight="18"')
+                  if has_card_attrs and "<brls:Box" in xt and "cornerRadius=" not in xt:
+                      xt = re.sub(r"(<brls:Box\b)", r'\1 cornerRadius="10" marginBottom="7" backgroundColor="@theme/brls/nj_card" borderThickness="1" borderColor="@theme/brls/applet_frame/separator"', xt, count=1)
+                  with open(p, "w", encoding="utf-8") as fxw:
+                      fxw.write(xt)
+              elif bn == "style.cpp" and "borealis" in p.lower():
+                  with open(p, errors="ignore") as fst:
+                      st_t = fst.read()
+                  st_t = re.sub(r'(addMetric\s*\(\s*"[^"]*corner_radius"\s*,\s*)[0-9.]+', r"\g<1>12.0f", st_t)
+                  st_t = re.sub(r'(addMetric\s*\(\s*"brls/highlight/stroke_width"\s*,\s*)[0-9.]+', r"\g<1>2.4f", st_t)
+                  with open(p, "w") as fstw:
+                      fstw.write(st_t)
+              elif bn == "theme.cpp" and "borealis" in p.lower():
+                  with open(p, errors="ignore") as ft:
+                      t = ft.read()
+                  if "nj_theme.hpp" not in t:
+                      t = '#include <borealis/core/nj_theme.hpp>\n' + t
+                  for k, v in dyn_cols.items():
+                      t = re.sub(rf'(addColor\s*\(\s*"{re.escape(k)}"\s*,\s*)nvgRGB[A]?\([^)]+\)', lambda m, val=v: m.group(1) + val, t)
+                  # Register translucent Sphaira grid/card surface token in both light & dark themes
+                  t = re.sub(r'(addColor\s*\(\s*"brls/background"\s*,\s*[^;]+;)', r'\1 addColor("brls/nj_card", nvgRGBA(njTheme().gd_r,njTheme().gd_g,njTheme().gd_b,njTheme().gd_a));', t)
+                  with open(p, "w") as ftw:
+                      ftw.write(t)
+              elif bn == "applet_frame.cpp" and "borealis" in p.lower():
+                  with open(p, encoding="utf-8", errors="ignore") as fa:
+                      at = fa.read()
+                  if "NjGlassHud" not in at:
+                      hdr_inc = '#include <time.h>\n#include <borealis/core/nj_theme.hpp>\n#ifdef __SWITCH__\n#include <switch.h>\n#endif\n'
+                      hud_code = r"""\1
+                      const auto& _nt = njTheme();
+                      nvgBeginPath(vg); nvgRect(vg, x, y, width, height);
+                      nvgFillPaint(vg, nvgRadialGradient(vg, x + width * 0.16f, y + height * 0.06f, 16.0f, width * 0.62f, nvgRGBA(_nt.ac_r, _nt.ac_g, _nt.ac_b, 28), nvgRGBA(0,0,0,0))); nvgFill(vg);
+                      nvgBeginPath(vg); nvgRect(vg, x, y, width, height);
+                      nvgFillPaint(vg, nvgRadialGradient(vg, x + width * 0.88f, y + height * 0.94f, 16.0f, width * 0.52f, nvgRGBA(60, 95, 215, 22), nvgRGBA(0,0,0,0))); nvgFill(vg);
+                      struct NjGlassHud {
+                          NVGcontext* g; float fx, fy, fw;
+                          ~NjGlassHud() {
+                              const auto& t = njTheme();
+                              static unsigned int s_bat = 100, s_tk = 0;
+                              if ((s_tk++ & 127) == 0) {
+                      #ifdef __SWITCH__
+                                  unsigned int b = 100; if (R_SUCCEEDED(psmGetBatteryChargePercentage(&b))) s_bat = b;
+                      #endif
+                              }
+                              time_t now = time(nullptr); struct tm* lt = localtime(&now);
+                              enum { BSZ = 48 }; char sb[BSZ];
+                              if (lt) snprintf(sb, BSZ, "%02d:%02d  |  %u%%", lt->tm_hour, lt->tm_min, s_bat);
+                              else snprintf(sb, BSZ, "%u%%", s_bat);
+                              float pw = 142.0f, ph = 30.0f, px = fx + fw - pw - 38.0f, py = fy + 22.0f;
+                              nvgSave(g);
+                              nvgBeginPath(g); nvgRoundedRect(g, px, py, pw, ph, 15.0f);
+                              nvgFillColor(g, nvgRGBA(t.gd_r, t.gd_g, t.gd_b, 220)); nvgFill(g);
+                              nvgStrokeWidth(g, 1.2f); nvgStrokeColor(g, nvgRGBA(t.ac_r, t.ac_g, t.ac_b, 105)); nvgStroke(g);
+                              nvgFontSize(g, 16.0f); nvgTextAlign(g, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                              nvgFillColor(g, nvgRGBA(t.tx_r, t.tx_g, t.tx_b, 235));
+                              nvgText(g, px + pw * 0.5f, py + ph * 0.5f + 1.0f, sb, nullptr);
+                              nvgRestore(g);
+                          }
+                      } _njHud{vg, x, y, width};"""
+                      at = hdr_inc + re.sub(r"(void\s+AppletFrame::draw\s*\(\s*NVGcontext\*\s+vg\s*,\s*float\s+x\s*,\s*float\s+y\s*,\s*float\s+width\s*,\s*float\s+height[^{]*\{)", hud_code, at, count=1)
+                      with open(p, "w", encoding="utf-8") as faw:
+                          faw.write(at)
               elif bn == "label.cpp" and "borealis" in p.lower():
                   with open(p, encoding="utf-8", errors="ignore") as fl:
                       lt = fl.read()
@@ -223,13 +351,13 @@ jobs:
                       lt_new = re.sub(r"(void\s+Label::draw\s*\(\s*NVGcontext\*\s+vg\s*,\s*float\s+x\s*,\s*float\s+y\s*,\s*float\s+width\s*,\s*float\s+height[^{]*\{)", r"\1\n struct NjClip{NVGcontext* v;bool c;NjClip(NVGcontext* g,bool s,float px,float py,float pw,float ph):v(g),c(s){if(c){nvgSave(v);nvgIntersectScissor(v,px,py-4.0f,pw+2.0f,ph+8.0f);}}~NjClip(){if(c)nvgRestore(v);}}_nj(vg,this->singleLine,x,y,width,height);", lt, count=1)
                       with open(p, "w", encoding="utf-8") as flw:
                           flw.write(lt_new)
-              elif p.endswith(".cpp") and "theme" in bn:
-                  with open(p, errors="ignore") as ft:
-                      t = ft.read()
-                  for k, v in cols.items():
-                      t = re.sub(rf'(addColor\s*\(\s*"{re.escape(k)}"\s*,\s*)nvgRGB[A]?\([^)]+\)', lambda m, val=v: m.group(1) + val, t)
-                  with open(p, "w") as ftw:
-                      ftw.write(t)
+              elif bn == "tab_frame.cpp" and "borealis" in p.lower():
+                  with open(p, errors="ignore") as ftf:
+                      tft = ftf.read()
+                  if "BUTTON_RB" in tft and "BUTTON_RT" not in tft:
+                      tft = tft.replace('this->registerAction("brls/hints/next_tab", brls::ControllerButton::BUTTON_RB,', 'this->registerAction("ZL", brls::ControllerButton::BUTTON_LT, [this](brls::View* view) { this->focusTab(this->activeTab - 1); return true; }, true); this->registerAction("ZR", brls::ControllerButton::BUTTON_RT, [this](brls::View* view) { this->focusTab(this->activeTab + 1); return true; }, true); this->registerAction("brls/hints/next_tab", brls::ControllerButton::BUTTON_RB,')
+                      with open(p, "w") as ftfw:
+                          ftfw.write(tft)
               elif bn == "settings_tab.cpp":
                   with open(p, encoding="utf-8", errors="ignore") as fs:
                       st_cpp = fs.read()
@@ -293,20 +421,31 @@ jobs:
           with open(nro_s, "wb") as fnout:
               fnout.write(bl)
 
+          # 7. Bundle Sphaira-format .ini themes (/switch/nightjar/theme.ini + presets)
+          th_dusk = f"[meta]\nname=Nightjar Dusk\nauthor=Ramazan Kara\n[theme]\nbackground=0x0a0c14ff\ngrid=0x181e2ed2\nselected=0x222a42ff\nselected_overlay=0x{org_r:02x}{org_g:02x}{org_b:02x}ff\ntext=0xf3f5faff\ntext_selected=0x{org_r:02x}{org_g:02x}{org_b:02x}ff\n"
+          th_abyss = "[meta]\nname=Sphaira Abyss\nauthor=TotalJustice\n[theme]\nbackground=0x0f111aff\ngrid=0x131738c8\nselected=0x1a2052ff\nselected_overlay=0x529cffff\ntext=0xffbc41ff\ntext_selected=0x529cffff\n"
+          th_ruby = "[meta]\nname=Nightjar Crimson\n[theme]\nbackground=0x09090dff\ngrid=0x1c151ed2\nselected=0x2c1d2aff\nselected_overlay=0xe84a3cff\ntext=0xf5f2f4ff\ntext_selected=0xff7b6bff\n"
+          th_oled = "[meta]\nname=OLED Stealth\n[theme]\nbackground=0x000000ff\ngrid=0x12151fd8\nselected=0x1c2233ff\nselected_overlay=0x38bdf8ff\ntext=0xf1f5f9ff\ntext_selected=0x38bdf8ff\n"
+
           sgh = json.dumps({"url": f"https://api.github.com/repos/{repo}/releases", "assets": [{"name": "nightjar-switch.zip", "path": "/"}, {"name": "nightjar.nro", "path": "/switch/nightjar/nightjar.nro"}]}, indent=2)
           inf = json.dumps({"title": "Nightjar", "author": "Ramazan Kara", "category": "app", "version": ver, "url": "https://github.com/RamazanKara/nightjar", "license": "GPL-3.0", "description": f"Nightjar {tag} for Nintendo Switch"}, indent=2)
-          man = "U: switch/nightjar/nightjar.nro\nU: switch/.get/packages/nightjar/icon.png\nU: config/sphaira/github/nightjar.json\n"
+          man = "U: switch/nightjar/nightjar.nro\nU: switch/nightjar/theme.ini\nU: switch/.get/packages/nightjar/icon.png\nU: config/sphaira/github/nightjar.json\n"
           zp_s = f"{ws}/nightjar-switch.zip"
           with zipfile.ZipFile(zp_s, "w", zipfile.ZIP_DEFLATED) as zf:
               zf.write(nro_s, "switch/nightjar/nightjar.nro")
               zf.write(ic_png, "switch/.get/packages/nightjar/icon.png")
+              zf.writestr("switch/nightjar/theme.ini", th_dusk)
+              zf.writestr("switch/nightjar/themes/nightjar_dusk.ini", th_dusk)
+              zf.writestr("switch/nightjar/themes/sphaira_abyss.ini", th_abyss)
+              zf.writestr("switch/nightjar/themes/nightjar_ruby.ini", th_ruby)
+              zf.writestr("switch/nightjar/themes/oled_stealth.ini", th_oled)
               zf.writestr("config/sphaira/github/nightjar.json", sgh)
               zf.writestr("switch/.get/packages/nightjar/info.json", inf)
               zf.writestr("switch/.get/packages/nightjar/manifest.install", man)
               zf.writestr("info.json", inf)
 
           excl = ", ".join(hw_excl) if hw_excl else "None"
-          notes = f"Nintendo Switch (.nro) build synced with RamazanKara/nightjar {tag}.\n- Included: NVDEC (H.264/HEVC), deko3d SGSR1/deband shader, Tailscale/WireGuard, SixAxis gyro.\n- Excluded by Switch 1 hardware: {excl}."
+          notes = f"Nintendo Switch (.nro) build synced with RamazanKara/nightjar {tag}.\n- Included: NVDEC (H.264/HEVC), deko3d SGSR1/deband shader, Sphaira-compatible .ini theme engine + glass card UI, Tailscale/WireGuard, SixAxis gyro.\n- Excluded by Switch 1 hardware: {excl}."
           subprocess.run(["gh", "release", "delete", rel, "--repo", repo, "--yes", "--cleanup-tag"], check=False)
           subprocess.run(["gh", "release", "create", rel, "--repo", repo, "--target", ref, zp_s, nro_s, "--title", f"Nightjar {tag} (Nintendo Switch)", "--notes", notes], check=True)
 # === END OF WORKFLOW ===
