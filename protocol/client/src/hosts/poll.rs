@@ -33,9 +33,7 @@ pub fn unique_id_matches(expected: &str, actual: &str, answered_port: u16) -> bo
         return true;
     }
     match expected.rsplit_once('#') {
-        Some((base, port)) => {
-            !base.is_empty() && port.parse::<u16>().ok() == Some(answered_port)
-        }
+        Some((base, port)) => !base.is_empty() && port.parse::<u16>().ok() == Some(answered_port),
         None => false,
     }
 }

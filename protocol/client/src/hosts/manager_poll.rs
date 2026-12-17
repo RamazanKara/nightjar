@@ -4,12 +4,10 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
+use nightjar_policy::hosts::poll::{filter_probe_plan_for_vpn_with_failures, vpn_wan_re_admitted};
 use nightjar_policy::hosts::{
     HostReachState, has_non_wan_candidate, is_internet_play_read_due, probe_plan_with_extras,
     punches_now,
-};
-use nightjar_policy::hosts::poll::{
-    filter_probe_plan_for_vpn_with_failures, vpn_wan_re_admitted,
 };
 
 use crate::http::{Error, HostApiError};

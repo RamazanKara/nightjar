@@ -128,8 +128,15 @@ impl HostManager {
             .iter()
             .map(|snap| snap.entry.shared.unique_id.clone())
             .collect();
+        // A tuple that is not online yet is a host being rediscovered, not
+        // a second host: the same PC answering on a new port while its old
+        // port is dead or its poll is still in flight must keep the plain
+        // key and supersede the stale endpoint. Only a host known online
+        // on another port, or a saved record with no tuple at all, proves
+        // a second live host owns the plain key at that address.
         let known_entries = snapshots
             .into_iter()
+            .filter(|snap| snap.state == HostReachState::Online)
             .map(|snap| (snap.entry, snap.active_endpoint, snap.pinned_endpoint))
             .chain(
                 self.inner
