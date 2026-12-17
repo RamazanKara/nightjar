@@ -68,8 +68,47 @@ impl HostManager {
         {
             return synthetic;
         }
-        let mut addresses = vec![win.candidate.address.clone(), candidate.shared.address.clone()];
+        // The same PC can be spelled more than one way across the saved
+        // record, the pin and a fresh discovery answer (`localhost` versus
+        // `127.0.0.1`, a bracketed or zoned IPv6 literal, hostname case).
+        // Compare spellings, not raw strings, or the collision below is
+        // missed and the pinned guard in `finish_adding` hands back the
+        // stale saved snapshot instead of the live host.
+        fn same_address(a: &str, b: &str) -> bool {
+            fn normalize(addr: &str) -> String {
+                let addr = addr.trim().trim_start_matches('[').trim_end_matches(']');
+                let addr = addr.split('%').next().unwrap_or(addr);
+                let lower = addr.to_ascii_lowercase();
+                let loopback = lower == "localhost"
+                    || lower
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback());
+                if loopback {
+                    "localhost".to_owned()
+                } else {
+                    lower
+                }
+            }
+            !a.is_empty() && normalize(a) == normalize(b)
+        }
+        let candidate_slots = candidate.slots();
+        let mut addresses = vec![
+            win.candidate.address.clone(),
+            candidate.shared.address.clone(),
+        ];
         addresses.extend(candidate.shared.other_addresses.iter().cloned());
+        addresses.extend(
+            [
+                candidate_slots.local,
+                candidate_slots.manual,
+                candidate_slots.ipv6,
+                candidate_slots.pinned,
+            ]
+            .into_iter()
+            .flatten()
+            .map(|ep| ep.address),
+        );
+        let at_candidate_address = |addr: &str| addresses.iter().any(|a| same_address(a, addr));
         // Known hosts live in two places: the in-memory tuples behind
         // `snapshots()` and the saved records in the store. A saved host that
         // has no tuple yet (fresh start, discovery before the first poll)
@@ -77,35 +116,58 @@ impl HostManager {
         // live answer on another port at that address is a sibling, not a
         // rediscovery. Checking only the tuples let the stale saved record
         // shadow the live host: the plain key was reused and the pinned
-        // guard in `finish_adding` handed back the saved snapshot.
-        let known_entries = self
-            .snapshots()
+        // guard in `finish_adding` handed back the saved snapshot. When a
+        // tuple does exist it is authoritative, so its store record is not
+        // consulted again: a stale duplicate must not invent a collision
+        // the live tuple no longer has. The snapshot's pinned endpoint is
+        // part of the known host too: the pin can live in the meta store
+        // without ever reaching `entry.pinned_endpoint`, and it is exactly
+        // what the `finish_adding` guard compares against.
+        let snapshots = self.snapshots();
+        let tuple_ids: Vec<String> = snapshots
+            .iter()
+            .map(|snap| snap.entry.shared.unique_id.clone())
+            .collect();
+        let known_entries = snapshots
             .into_iter()
-            .map(|snap| (snap.entry, snap.active_endpoint))
+            .map(|snap| (snap.entry, snap.active_endpoint, snap.pinned_endpoint))
             .chain(
                 self.inner
                     .store
                     .all()
                     .into_iter()
-                    .map(|entry| (entry, None)),
+                    .filter(|entry| !tuple_ids.contains(&entry.shared.unique_id))
+                    .map(|entry| (entry, None, None)),
             );
-        let collision = known_entries.into_iter().any(|(entry, active)| {
+        let collision = known_entries.into_iter().any(|(entry, active, pinned)| {
             if entry.shared.unique_id != *server_id {
                 return false;
             }
             let slots = entry.slots();
-            let known_at_other_port = [slots.local, slots.manual, slots.ipv6, slots.pinned, active]
-                .into_iter()
-                .flatten()
-                .any(|ep| ep.port != port && addresses.contains(&ep.address));
+            let known_at_other_port = [
+                slots.local,
+                slots.manual,
+                slots.ipv6,
+                slots.pinned,
+                active,
+                pinned,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|ep| ep.port != port && at_candidate_address(&ep.address));
             let shared_at_other_port = entry.shared.http_port != 0
                 && entry.shared.http_port != port
-                && (addresses.contains(&entry.shared.address)
+                && (at_candidate_address(&entry.shared.address)
                     || entry
                         .shared
                         .other_addresses
                         .iter()
-                        .any(|addr| addresses.contains(addr)));
+                        .any(|addr| at_candidate_address(addr))
+                    || entry
+                        .shared
+                        .pinned_address
+                        .as_deref()
+                        .is_some_and(&at_candidate_address));
             known_at_other_port || shared_at_other_port
         });
         if collision {
@@ -911,8 +973,23 @@ impl HostManager {
         uuid: &str,
         now_ms: u64,
         initial_state: HostReachState,
-        outcome: PollCommitOutcome,
+        mut outcome: PollCommitOutcome,
     ) -> (bool, bool) {
+        // Safety net for the plain-key host above: an answer that arrived
+        // on a sibling's port belongs to the sibling record, never to this
+        // one, even if it slipped past the poll identity check (own port
+        // unknown, or already polluted by an earlier sibling answer).
+        if !uuid.contains('#')
+            && let Some(win) = &outcome.winner
+        {
+            let sibling_key = format!("{uuid}#{}", win.candidate.port);
+            if self.get_snapshot(&sibling_key).is_some()
+                || self.inner.store.get_by_uuid(&sibling_key).is_some()
+            {
+                outcome.winner = None;
+                outcome.another_certificate = true;
+            }
+        }
         match outcome.winner {
             Some(win) => {
                 t.poll_state.record_poll_success(now_ms);
