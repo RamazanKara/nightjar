@@ -63,29 +63,49 @@ impl HostManager {
         let server_id = &win.info.unique_id;
         let port = win.candidate.port;
         let synthetic = format!("{server_id}#{port}");
-        if self.get_snapshot(&synthetic).is_some() {
+        if self.get_snapshot(&synthetic).is_some()
+            || self.inner.store.get_by_uuid(&synthetic).is_some()
+        {
             return synthetic;
         }
         let mut addresses = vec![win.candidate.address.clone(), candidate.shared.address.clone()];
         addresses.extend(candidate.shared.other_addresses.iter().cloned());
-        let collision = self.snapshots().iter().any(|snap| {
-            if snap.entry.shared.unique_id != *server_id {
+        // Known hosts live in two places: the in-memory tuples behind
+        // `snapshots()` and the saved records in the store. A saved host that
+        // has no tuple yet (fresh start, discovery before the first poll)
+        // still owns its `<uniqueid>` at its saved address and port, and a
+        // live answer on another port at that address is a sibling, not a
+        // rediscovery. Checking only the tuples let the stale saved record
+        // shadow the live host: the plain key was reused and the pinned
+        // guard in `finish_adding` handed back the saved snapshot.
+        let known_entries = self
+            .snapshots()
+            .into_iter()
+            .map(|snap| (snap.entry, snap.active_endpoint))
+            .chain(
+                self.inner
+                    .store
+                    .all()
+                    .into_iter()
+                    .map(|entry| (entry, None)),
+            );
+        let collision = known_entries.into_iter().any(|(entry, active)| {
+            if entry.shared.unique_id != *server_id {
                 return false;
             }
-            let slots = snap.entry.slots();
-            let known_at_other_port = [
-                slots.local,
-                slots.manual,
-                slots.ipv6,
-                slots.pinned,
-                snap.active_endpoint.clone(),
-            ]
-            .into_iter()
-            .flatten()
-            .any(|ep| ep.port != port && addresses.contains(&ep.address));
-            let shared_at_other_port = snap.entry.shared.http_port != 0
-                && snap.entry.shared.http_port != port
-                && addresses.contains(&snap.entry.shared.address);
+            let slots = entry.slots();
+            let known_at_other_port = [slots.local, slots.manual, slots.ipv6, slots.pinned, active]
+                .into_iter()
+                .flatten()
+                .any(|ep| ep.port != port && addresses.contains(&ep.address));
+            let shared_at_other_port = entry.shared.http_port != 0
+                && entry.shared.http_port != port
+                && (addresses.contains(&entry.shared.address)
+                    || entry
+                        .shared
+                        .other_addresses
+                        .iter()
+                        .any(|addr| addresses.contains(addr)));
             known_at_other_port || shared_at_other_port
         });
         if collision {
