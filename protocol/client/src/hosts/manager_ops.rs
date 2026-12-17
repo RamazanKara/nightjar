@@ -47,6 +47,54 @@ impl HostManager {
             .cloned()
     }
 
+    /// The key a freshly answered host is stored under.
+    ///
+    /// Normally the server's own `<uniqueid>`. But two streaming hosts on one
+    /// PC (Sunshine plus Rubylight, same address, different ports) can answer
+    /// the same `<uniqueid>`, and keying by that alone merges them into one
+    /// PC whose port and certificate flip between the two. When a known host
+    /// already owns this `<uniqueid>` at one of the candidate's addresses on
+    /// a different port, the newcomer is a sibling, not the same host, and is
+    /// keyed `<uniqueid>#<port>` so list, pairing, app list and launch stay
+    /// separate per host. A known host at a different address, or on the same
+    /// port, is the same host rediscovered and keeps the plain key, so
+    /// existing records and pinned certificates are untouched.
+    fn host_key(&self, candidate: &HostEntry, win: &PollIpSuccess) -> String {
+        let server_id = &win.info.unique_id;
+        let port = win.candidate.port;
+        let synthetic = format!("{server_id}#{port}");
+        if self.get_snapshot(&synthetic).is_some() {
+            return synthetic;
+        }
+        let mut addresses = vec![win.candidate.address.clone(), candidate.shared.address.clone()];
+        addresses.extend(candidate.shared.other_addresses.iter().cloned());
+        let collision = self.snapshots().iter().any(|snap| {
+            if snap.entry.shared.unique_id != *server_id {
+                return false;
+            }
+            let slots = snap.entry.slots();
+            let known_at_other_port = [
+                slots.local,
+                slots.manual,
+                slots.ipv6,
+                slots.pinned,
+                snap.active_endpoint.clone(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|ep| ep.port != port && addresses.contains(&ep.address));
+            let shared_at_other_port = snap.entry.shared.http_port != 0
+                && snap.entry.shared.http_port != port
+                && addresses.contains(&snap.entry.shared.address);
+            known_at_other_port || shared_at_other_port
+        });
+        if collision {
+            synthetic
+        } else {
+            server_id.clone()
+        }
+    }
+
     /// Probes a user-entered/discovered candidate entry, verifies it, persists it, and begins polling.
     pub fn add_computer_blocking(&self, mut candidate: HostEntry) -> Option<HostSnapshot> {
         if !candidate.has_android_slots() {
@@ -71,9 +119,10 @@ impl HostManager {
         );
         let win = direct.winner?;
         let uuid = win.info.unique_id.clone();
+        let key = self.host_key(&candidate, &win);
 
         let existing_cert = self
-            .get_snapshot(&uuid)
+            .get_snapshot(&key)
             .and_then(|s| s.entry.server_certificate_der());
         if existing_cert.is_some() {
             let mut updated_cand = win.candidate.clone();
@@ -87,9 +136,9 @@ impl HostManager {
                 Some(&self.inner.shutdown_cancel),
             );
             let pwin = pinned_direct.winner?;
-            return Some(self.finish_adding(candidate, existing_cert, pwin));
+            return Some(self.finish_adding(candidate, key, existing_cert, pwin));
         }
-        Some(self.finish_adding(candidate, existing_cert, win))
+        Some(self.finish_adding(candidate, key, existing_cert, win))
     }
 
     /// Adds a PC for a pairing link, refusing if the responder claims a known UUID pinned to
@@ -123,8 +172,9 @@ impl HostManager {
             return (LinkAddOutcome::Unreachable, None);
         };
         let uuid = win.info.unique_id.clone();
+        let key = self.host_key(&candidate, &win);
         let existing_cert = self
-            .get_snapshot(&uuid)
+            .get_snapshot(&key)
             .and_then(|s| s.entry.server_certificate_der());
         if let Some(ref pinned_der) = existing_cert
             && certificate_sha256_der(pinned_der) != link_cert_sha256
@@ -154,17 +204,18 @@ impl HostManager {
         } else {
             win
         };
-        let snap = self.finish_adding(candidate, existing_cert, final_win);
+        let snap = self.finish_adding(candidate, key, existing_cert, final_win);
         (LinkAddOutcome::Added, Some(snap))
     }
 
     fn finish_adding(
         &self,
         mut candidate: HostEntry,
+        key: String,
         existing_cert: Option<Vec<u8>>,
         win: PollIpSuccess,
     ) -> HostSnapshot {
-        candidate.shared.unique_id = win.info.unique_id.clone();
+        candidate.shared.unique_id = key.clone();
         candidate.set_server_certificate_der(existing_cert.as_deref());
         if win.should_clear_cert {
             candidate.shared.server_certificate = None;
@@ -185,7 +236,7 @@ impl HostManager {
             }
         }
         candidate.sync_shared_from_slots();
-        let uuid = win.info.unique_id.clone();
+        let uuid = key;
         let mut taken_tunnel = None;
         let mut superseded = None;
         let snap = {

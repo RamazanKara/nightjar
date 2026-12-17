@@ -551,10 +551,7 @@ impl App {
             self.gui.repaint_in(frame)
         }).flatten();
         let now = Instant::now();
-        // No host polling while connecting or streaming: the PC list is not on screen, and on
-        // a weak client every serverinfo round is CPU and network the stream could use. The
-        // end of the stream asks again at once (`refresh_after_exit`), as webOS does.
-        let next_host_poll = (!self.attempts.is_connecting() && self.streaming.is_none())
+        let next_host_poll = (!self.attempts.is_connecting())
             .then(|| self.hosts.next_poll_in(now, shown_before, self.waking.host()))
             .flatten();
         // SC26 events and async screenshot encodes wake SDL directly via `self.waker`, so neither
@@ -759,8 +756,7 @@ impl App {
             }
         // While the window is minimized or hidden only the PC being woken and those just quit or
         // left are polled: the others are asked again, all at once, when it is back.
-        // While a stream runs none are polled at all (see `next_host_poll` above).
-        if !self.attempts.is_connecting() && self.streaming.is_none() {
+        if !self.attempts.is_connecting() {
             // SAFETY: a live window, read on the main thread.
             let shown = window_shown(unsafe { SDL_GetWindowFlags(self.window) });
             state_changed |= self.hosts.poll_tracked(shown, self.waking.host());

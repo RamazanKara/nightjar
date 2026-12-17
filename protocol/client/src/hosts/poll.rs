@@ -18,6 +18,28 @@ use crate::internet::{self, Tried};
 
 use super::client_pool::HostClientPool;
 
+/// Whether a `/serverinfo` answer belongs to the host keyed `expected`.
+///
+/// Normally the key is the server's own `<uniqueid>` and must match exactly.
+/// The exception is a second streaming host on the same PC and address as a
+/// known one (Sunshine plus Rubylight) that answers the same `<uniqueid>` on
+/// a different port: that host is keyed `<uniqueid>#<port>` so the two stay
+/// separate PCs in the list, each with its own pairing. For such a key the
+/// answering port is the identity, which also keeps the host working if its
+/// `<uniqueid>` later diverges from its sibling's; the pinned certificate
+/// remains the real guard once paired.
+pub fn unique_id_matches(expected: &str, actual: &str, answered_port: u16) -> bool {
+    if expected == actual {
+        return true;
+    }
+    match expected.rsplit_once('#') {
+        Some((base, port)) => {
+            !base.is_empty() && port.parse::<u16>().ok() == Some(answered_port)
+        }
+        None => false,
+    }
+}
+
 /// Successful single-address `/serverinfo` poll.
 #[derive(Clone, Debug)]
 pub struct PollIpSuccess {
@@ -290,7 +312,7 @@ pub fn try_poll_ip_with_client(
         Ok((info, path)) => {
             if let Some(expected) = expected_uuid
                 && !expected.is_empty()
-                && info.unique_id != expected
+                && !unique_id_matches(expected, &info.unique_id, candidate.port)
             {
                 return Err(PollIpError {
                     candidate: candidate.clone(),
