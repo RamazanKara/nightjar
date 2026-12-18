@@ -72,6 +72,8 @@ def main():
                         help="a library to ship in the app's lib/ folder")
     parser.add_argument("--sdl", type=Path,
                         help="an SDL2 build to use instead of the TV's (lib/backports/)")
+    parser.add_argument("--notice", action="append", default=[], type=Path,
+                        help="a license notice to ship in the app's licenses/ folder")
     args = parser.parse_args()
 
     appinfo = json.loads((args.package_dir / "appinfo.json").read_text())
@@ -92,6 +94,8 @@ def main():
         files.append((f"{app_dir}/lib/{lib.name}", lib.read_bytes(), 0o755))
     if args.sdl:
         files.append((f"{app_dir}/lib/backports/libSDL2-2.0.so.0", args.sdl.read_bytes(), 0o755))
+    for notice in args.notice:
+        files.append((f"{app_dir}/licenses/{notice.name}", notice.read_bytes(), 0o644))
     packageinfo = {
         "app": app_id,
         "id": app_id,
