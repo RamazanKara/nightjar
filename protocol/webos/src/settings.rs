@@ -133,6 +133,34 @@ impl StreamOptions {
         }
     }
 
+    /// Caps the stream at what the legacy NDL v1 path decodes (webOS 4 and earlier): H.264
+    /// through 1920x1080 at 60 fps, stereo, no HDR. Applied to the negotiation itself, not
+    /// just the native display, so an explicit 4K or HEVC setting still streams on such a TV
+    /// instead of failing at the decoder. The stored settings are not touched.
+    pub fn limit_to_legacy(&mut self) {
+        let scaled = self.width > 1920 || self.height > 1080;
+        if scaled {
+            let scale = (1920.0 / f64::from(self.width.max(1)))
+                .min(1080.0 / f64::from(self.height.max(1)));
+            // Even sizes, as encoders require; never below a usable picture.
+            let even = |v: f64| ((v as u32) & !1).max(2);
+            self.width = even(f64::from(self.width) * scale);
+            self.height = even(f64::from(self.height) * scale);
+        }
+        self.fps = self.fps.min(60);
+        self.codec = Codec::H264;
+        self.hdr = false;
+        self.surround = false;
+        if scaled {
+            // A bitrate chosen for the bigger picture would swamp the old decoder and the
+            // network; the default for the capped size is the ceiling. A bitrate chosen for
+            // a picture already inside the cap is the user's and stays.
+            let ceiling =
+                nightjar_policy::bitrate::default_kbps(self.width, self.height, self.fps);
+            self.bitrate_kbps = self.bitrate_kbps.min(ceiling);
+        }
+    }
+
     pub fn codec_name(&self) -> &'static str {
         match self.codec {
             Codec::Auto => "Automatic",
@@ -225,6 +253,48 @@ mod tests {
             let options = StreamOptions::from_settings(&settings, display, false);
             assert_eq!((options.width, options.height, options.fps), expected);
         }
+    }
+
+    #[test]
+    fn legacy_limit_caps_negotiation_at_h264_1080p60_stereo() {
+        let settings = Settings {
+            width: 3840,
+            height: 2160,
+            fps: 120,
+            bitrate_kbps: 80_000,
+            codec: CodecPreference::Hevc,
+            hdr: true,
+            audio: AudioChannels::Surround51,
+            ..Settings::default()
+        };
+        let mut options = StreamOptions::from_settings(
+            &settings,
+            tv_display(Some((3840, 2160)), Some(120), Some(4)),
+            true,
+        );
+        options.limit_to_legacy();
+        assert_eq!((options.width, options.height, options.fps), (1920, 1080, 60));
+        assert_eq!(options.codec, Codec::H264);
+        assert!(!options.hdr && !options.surround);
+        assert_eq!(options.bitrate_kbps, 20_000);
+
+        // Ultrawide keeps its shape inside the cap, with even sizes.
+        let mut wide = StreamOptions::from_settings(
+            &Settings { width: 3440, height: 1440, fps: 60, ..Settings::default() },
+            tv_display(None, None, Some(4)),
+            false,
+        );
+        wide.limit_to_legacy();
+        assert_eq!((wide.width, wide.height), (1920, 802));
+
+        // Already inside the cap: only codec, HDR and surround are forced.
+        let mut small = StreamOptions::from_settings(
+            &Settings { width: 1280, height: 720, fps: 30, bitrate_kbps: 5_000, ..Settings::default() },
+            tv_display(None, None, Some(4)),
+            false,
+        );
+        small.limit_to_legacy();
+        assert_eq!((small.width, small.height, small.fps, small.bitrate_kbps), (1280, 720, 30, 5_000));
     }
 
     #[test]
