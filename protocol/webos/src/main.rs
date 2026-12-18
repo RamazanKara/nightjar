@@ -134,10 +134,23 @@ fn run() -> i32 {
     // NDL starts once SDL's video is up and before the window, in moonlight-tv's order with this
     // same SDL-webOS: NDL drives the video plane through the SDL it links, and started before
     // SDL_Init it refuses every load later ("player is not loaded").
-    let multichannel = match ndl::ndl().and_then(|n| n.init(APP_ID).map(|()| n)) {
-        Ok(n) => n.multichannel(),
-        Err(e) => {
-            logf!("{e}");
+    let multichannel = match ndl::media_path() {
+        ndl::MediaPath::DirectMedia => match ndl::ndl().and_then(|n| n.init(APP_ID).map(|()| n)) {
+            Ok(n) => n.multichannel(),
+            Err(e) => {
+                logf!("{e}");
+                false
+            }
+        },
+        // Legacy TVs start NDL v1 per stream, in the decoder; stereo only.
+        ndl::MediaPath::Legacy => {
+            logf!("legacy NDL v1 TV: H.264 through 1080p60, stereo audio");
+            false
+        }
+        ndl::MediaPath::Unavailable => {
+            if let Err(e) = ndl::ndl() {
+                logf!("{e}");
+            }
             false
         }
     };

@@ -14,6 +14,10 @@
 # The TV's userland is 32-bit ARM with the soft-float calling convention (ld-linux.so.3), so the
 # target is armv7-unknown-linux-gnueabi; the code itself still uses the VFP unit.
 #
+# TVs older than webOS 5 have no system libopus, so a build against their glibc (below 2.28)
+# compiles Opus 1.5.2 from the pinned tarball below and ships it in lib/, where opus.rs looks
+# first. Newer TVs keep using their own libopus and the package does not grow.
+#
 # Optional environment:
 #   NIGHTJAR_WEBOS_OPUS=<libopus.so.0>       ship this libopus in lib/ instead of the TV's
 #   NIGHTJAR_WEBOS_SDL=<libSDL2-2.0.so.0>    ship this SDL build instead of SDL-webOS 2.30.12
@@ -78,14 +82,50 @@ fetch_sdl() {
             exit 1
         }
         mkdir -p "$sdl_dir/x"
-        tar xzf "$sdl_dir/$sdl_archive" -C "$sdl_dir/x" ./lib/libSDL2-2.0.so.0.3000.12
+        tar --no-same-owner -xzf "$sdl_dir/$sdl_archive" -C "$sdl_dir/x" ./lib/libSDL2-2.0.so.0.3000.12
     fi
+}
+
+opus_version=1.5.2
+opus_archive="opus-$opus_version.tar.gz"
+opus_sha256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
+opus_dir="$here/target/webos-deps/opus-$opus_version"
+opus_lib="$opus_dir/build/libopus.so.0"
+fetch_opus() {
+    if [ ! -f "$opus_lib" ]; then
+        mkdir -p "$opus_dir"
+        if [ ! -f "$opus_dir/$opus_archive" ]; then
+            echo "Downloading $opus_archive from downloads.xiph.org"
+            curl -fsSL -o "$opus_dir/$opus_archive.part" \
+                "https://downloads.xiph.org/releases/opus/$opus_archive"
+            mv "$opus_dir/$opus_archive.part" "$opus_dir/$opus_archive"
+        fi
+        echo "$opus_sha256  $opus_dir/$opus_archive" | sha256sum -c --quiet - || {
+            echo "$opus_archive does not match its pinned SHA-256; delete $opus_dir and retry" >&2
+            exit 1
+        }
+        tar --no-same-owner -xzf "$opus_dir/$opus_archive" -C "$opus_dir" --strip-components=1
+        # Fixed point and no intrinsics: the oldest TVs this variant targets may lack NEON,
+        # and stereo decode is cheap either way. -s keeps debug sections out of the package.
+        cmake -S "$opus_dir" -B "$opus_dir/build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER="$tools/zig-cc" \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_SHARED_LINKER_FLAGS=-s \
+            -DOPUS_FIXED_POINT=ON -DOPUS_DISABLE_INTRINSICS=ON \
+            -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
+        cmake --build "$opus_dir/build" --parallel "${CARGO_BUILD_JOBS:-4}"
+    fi
+    cp "$opus_dir/COPYING" "$opus_dir/opus-COPYING"
 }
 
 version="$(sed -n 's/.*versionName "\(.*\)".*/\1/p' "$root/app/build.gradle" | head -1)"
 extra=()
 if [ -n "${NIGHTJAR_WEBOS_OPUS:-}" ]; then
     extra+=(--lib "$NIGHTJAR_WEBOS_OPUS")
+elif [ "$(printf '%s\n' "$glibc" 2.28 | sort -V | head -1)" != "2.28" ]; then
+    fetch_opus
+    extra+=(--lib "$opus_lib" --notice "$opus_dir/opus-COPYING")
 fi
 case "${NIGHTJAR_WEBOS_SDL:-}" in
     system) ;;

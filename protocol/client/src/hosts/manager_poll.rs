@@ -4,12 +4,10 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
+use nightjar_policy::hosts::poll::{filter_probe_plan_for_vpn_with_failures, vpn_wan_re_admitted};
 use nightjar_policy::hosts::{
     HostReachState, has_non_wan_candidate, is_internet_play_read_due, probe_plan_with_extras,
     punches_now,
-};
-use nightjar_policy::hosts::poll::{
-    filter_probe_plan_for_vpn_with_failures, vpn_wan_re_admitted,
 };
 
 use crate::http::{Error, HostApiError};
@@ -192,10 +190,46 @@ impl HostManager {
         );
         let has_non_wan = has_non_wan_candidate(&candidates);
         let likely_online = initial_state == HostReachState::Online;
+        // A plain-key host with a sibling on the same PC must not accept the
+        // sibling's answer: both servers report the same `<uniqueid>`, so
+        // exact-uuid matching alone lets the sibling's name and endpoint
+        // overwrite this record. Pin the expected identity to this host's
+        // own port, the same identity a sibling key already carries, so
+        // only an answer on that port commits here. Without a sibling the
+        // plain key is unchanged and a port change is still a rediscovery.
+        let expected_uuid = {
+            let sibling_prefix = format!("{uuid}#");
+            let has_sibling = !uuid.contains('#')
+                && (self
+                    .snapshots()
+                    .iter()
+                    .any(|snap| snap.entry.shared.unique_id.starts_with(&sibling_prefix))
+                    || self
+                        .inner
+                        .store
+                        .all()
+                        .iter()
+                        .any(|entry| entry.shared.unique_id.starts_with(&sibling_prefix)));
+            let own_port = [
+                Some(snap_before.entry.shared.http_port).filter(|port| *port != 0),
+                slots.local.as_ref().map(|ep| ep.port),
+                slots.manual.as_ref().map(|ep| ep.port),
+                slots.ipv6.as_ref().map(|ep| ep.port),
+                slots.pinned.as_ref().map(|ep| ep.port),
+                active_port,
+            ]
+            .into_iter()
+            .flatten()
+            .next();
+            match (has_sibling, own_port) {
+                (true, Some(port)) => format!("{uuid}#{port}"),
+                _ => uuid.to_owned(),
+            }
+        };
         let direct = parallel_poll_direct_cancellable(
             &self.inner.pool,
             &candidates,
-            Some(uuid),
+            Some(&expected_uuid),
             cert_der.as_deref(),
             likely_online,
             Some(&pass_cancel),
@@ -230,7 +264,7 @@ impl HostManager {
                 &self.inner.pool,
                 uuid,
                 reply_json,
-                Some(uuid),
+                Some(&expected_uuid),
                 cert_der.as_deref(),
                 &candidates,
                 direct.tried,
