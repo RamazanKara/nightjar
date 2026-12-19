@@ -47,6 +47,143 @@ impl HostManager {
             .cloned()
     }
 
+    /// The key a freshly answered host is stored under.
+    ///
+    /// Normally the server's own `<uniqueid>`. But two streaming hosts on one
+    /// PC (Sunshine plus Rubylight, same address, different ports) can answer
+    /// the same `<uniqueid>`, and keying by that alone merges them into one
+    /// PC whose port and certificate flip between the two. When a known host
+    /// already owns this `<uniqueid>` at one of the candidate's addresses on
+    /// a different port, the newcomer is a sibling, not the same host, and is
+    /// keyed `<uniqueid>#<port>` so list, pairing, app list and launch stay
+    /// separate per host. A known host at a different address, or on the same
+    /// port, is the same host rediscovered and keeps the plain key, so
+    /// existing records and pinned certificates are untouched.
+    fn host_key(&self, candidate: &HostEntry, win: &PollIpSuccess) -> String {
+        let server_id = &win.info.unique_id;
+        let port = win.candidate.port;
+        let synthetic = format!("{server_id}#{port}");
+        if self.get_snapshot(&synthetic).is_some()
+            || self.inner.store.get_by_uuid(&synthetic).is_some()
+        {
+            return synthetic;
+        }
+        // The same PC can be spelled more than one way across the saved
+        // record, the pin and a fresh discovery answer (`localhost` versus
+        // `127.0.0.1`, a bracketed or zoned IPv6 literal, hostname case).
+        // Compare spellings, not raw strings, or the collision below is
+        // missed and the pinned guard in `finish_adding` hands back the
+        // stale saved snapshot instead of the live host.
+        fn same_address(a: &str, b: &str) -> bool {
+            fn normalize(addr: &str) -> String {
+                let addr = addr.trim().trim_start_matches('[').trim_end_matches(']');
+                let addr = addr.split('%').next().unwrap_or(addr);
+                let lower = addr.to_ascii_lowercase();
+                let loopback = lower == "localhost"
+                    || lower
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback());
+                if loopback {
+                    "localhost".to_owned()
+                } else {
+                    lower
+                }
+            }
+            !a.is_empty() && normalize(a) == normalize(b)
+        }
+        let candidate_slots = candidate.slots();
+        let mut addresses = vec![
+            win.candidate.address.clone(),
+            candidate.shared.address.clone(),
+        ];
+        addresses.extend(candidate.shared.other_addresses.iter().cloned());
+        addresses.extend(
+            [
+                candidate_slots.local,
+                candidate_slots.manual,
+                candidate_slots.ipv6,
+                candidate_slots.pinned,
+            ]
+            .into_iter()
+            .flatten()
+            .map(|ep| ep.address),
+        );
+        let at_candidate_address = |addr: &str| addresses.iter().any(|a| same_address(a, addr));
+        // Known hosts live in two places: the in-memory tuples behind
+        // `snapshots()` and the saved records in the store. A saved host that
+        // has no tuple yet (fresh start, discovery before the first poll)
+        // still owns its `<uniqueid>` at its saved address and port, and a
+        // live answer on another port at that address is a sibling, not a
+        // rediscovery. Checking only the tuples let the stale saved record
+        // shadow the live host: the plain key was reused and the pinned
+        // guard in `finish_adding` handed back the saved snapshot. When a
+        // tuple does exist it is authoritative, so its store record is not
+        // consulted again: a stale duplicate must not invent a collision
+        // the live tuple no longer has. The snapshot's pinned endpoint is
+        // part of the known host too: the pin can live in the meta store
+        // without ever reaching `entry.pinned_endpoint`, and it is exactly
+        // what the `finish_adding` guard compares against.
+        let snapshots = self.snapshots();
+        let tuple_ids: Vec<String> = snapshots
+            .iter()
+            .map(|snap| snap.entry.shared.unique_id.clone())
+            .collect();
+        // A tuple that is not online yet is a host being rediscovered, not
+        // a second host: the same PC answering on a new port while its old
+        // port is dead or its poll is still in flight must keep the plain
+        // key and supersede the stale endpoint. Only a host known online
+        // on another port, or a saved record with no tuple at all, proves
+        // a second live host owns the plain key at that address.
+        let known_entries = snapshots
+            .into_iter()
+            .filter(|snap| snap.state == HostReachState::Online)
+            .map(|snap| (snap.entry, snap.active_endpoint, snap.pinned_endpoint))
+            .chain(
+                self.inner
+                    .store
+                    .all()
+                    .into_iter()
+                    .filter(|entry| !tuple_ids.contains(&entry.shared.unique_id))
+                    .map(|entry| (entry, None, None)),
+            );
+        let collision = known_entries.into_iter().any(|(entry, active, pinned)| {
+            if entry.shared.unique_id != *server_id {
+                return false;
+            }
+            let slots = entry.slots();
+            let known_at_other_port = [
+                slots.local,
+                slots.manual,
+                slots.ipv6,
+                slots.pinned,
+                active,
+                pinned,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|ep| ep.port != port && at_candidate_address(&ep.address));
+            let shared_at_other_port = entry.shared.http_port != 0
+                && entry.shared.http_port != port
+                && (at_candidate_address(&entry.shared.address)
+                    || entry
+                        .shared
+                        .other_addresses
+                        .iter()
+                        .any(|addr| at_candidate_address(addr))
+                    || entry
+                        .shared
+                        .pinned_address
+                        .as_deref()
+                        .is_some_and(&at_candidate_address));
+            known_at_other_port || shared_at_other_port
+        });
+        if collision {
+            synthetic
+        } else {
+            server_id.clone()
+        }
+    }
+
     /// Probes a user-entered/discovered candidate entry, verifies it, persists it, and begins polling.
     pub fn add_computer_blocking(&self, mut candidate: HostEntry) -> Option<HostSnapshot> {
         if !candidate.has_android_slots() {
@@ -71,9 +208,10 @@ impl HostManager {
         );
         let win = direct.winner?;
         let uuid = win.info.unique_id.clone();
+        let key = self.host_key(&candidate, &win);
 
         let existing_cert = self
-            .get_snapshot(&uuid)
+            .get_snapshot(&key)
             .and_then(|s| s.entry.server_certificate_der());
         if existing_cert.is_some() {
             let mut updated_cand = win.candidate.clone();
@@ -87,9 +225,9 @@ impl HostManager {
                 Some(&self.inner.shutdown_cancel),
             );
             let pwin = pinned_direct.winner?;
-            return Some(self.finish_adding(candidate, existing_cert, pwin));
+            return Some(self.finish_adding(candidate, key, existing_cert, pwin));
         }
-        Some(self.finish_adding(candidate, existing_cert, win))
+        Some(self.finish_adding(candidate, key, existing_cert, win))
     }
 
     /// Adds a PC for a pairing link, refusing if the responder claims a known UUID pinned to
@@ -123,8 +261,9 @@ impl HostManager {
             return (LinkAddOutcome::Unreachable, None);
         };
         let uuid = win.info.unique_id.clone();
+        let key = self.host_key(&candidate, &win);
         let existing_cert = self
-            .get_snapshot(&uuid)
+            .get_snapshot(&key)
             .and_then(|s| s.entry.server_certificate_der());
         if let Some(ref pinned_der) = existing_cert
             && certificate_sha256_der(pinned_der) != link_cert_sha256
@@ -154,17 +293,18 @@ impl HostManager {
         } else {
             win
         };
-        let snap = self.finish_adding(candidate, existing_cert, final_win);
+        let snap = self.finish_adding(candidate, key, existing_cert, final_win);
         (LinkAddOutcome::Added, Some(snap))
     }
 
     fn finish_adding(
         &self,
         mut candidate: HostEntry,
+        key: String,
         existing_cert: Option<Vec<u8>>,
         win: PollIpSuccess,
     ) -> HostSnapshot {
-        candidate.shared.unique_id = win.info.unique_id.clone();
+        candidate.shared.unique_id = key.clone();
         candidate.set_server_certificate_der(existing_cert.as_deref());
         if win.should_clear_cert {
             candidate.shared.server_certificate = None;
@@ -185,7 +325,7 @@ impl HostManager {
             }
         }
         candidate.sync_shared_from_slots();
-        let uuid = win.info.unique_id.clone();
+        let uuid = key;
         let mut taken_tunnel = None;
         let mut superseded = None;
         let snap = {
@@ -840,8 +980,23 @@ impl HostManager {
         uuid: &str,
         now_ms: u64,
         initial_state: HostReachState,
-        outcome: PollCommitOutcome,
+        mut outcome: PollCommitOutcome,
     ) -> (bool, bool) {
+        // Safety net for the plain-key host above: an answer that arrived
+        // on a sibling's port belongs to the sibling record, never to this
+        // one, even if it slipped past the poll identity check (own port
+        // unknown, or already polluted by an earlier sibling answer).
+        if !uuid.contains('#')
+            && let Some(win) = &outcome.winner
+        {
+            let sibling_key = format!("{uuid}#{}", win.candidate.port);
+            if self.get_snapshot(&sibling_key).is_some()
+                || self.inner.store.get_by_uuid(&sibling_key).is_some()
+            {
+                outcome.winner = None;
+                outcome.another_certificate = true;
+            }
+        }
         match outcome.winner {
             Some(win) => {
                 t.poll_state.record_poll_success(now_ms);
