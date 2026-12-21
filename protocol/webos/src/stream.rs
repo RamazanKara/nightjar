@@ -438,7 +438,20 @@ fn connect(
 ) -> Result<Running, ConnectError> {
     let session_id = request.session_id;
     let client = client?;
-    let settings = &request.options;
+    // A legacy TV (NDL v1, webOS 4 and earlier) decodes H.264 through 1080p60 stereo only;
+    // cap the negotiation itself so explicit settings above that still stream.
+    let mut options = request.options.clone();
+    if crate::ndl::media_path() == crate::ndl::MediaPath::Legacy {
+        options.limit_to_legacy();
+        logf!(
+            "legacy NDL v1 path: negotiating {}x{}@{} H.264 stereo at {} kbps",
+            options.width,
+            options.height,
+            options.fps,
+            options.bitrate_kbps
+        );
+    }
+    let settings = &options;
     // Wait for any previous detached `stop()` to finish tearing down its session and unloading NDL
     // before launching/loading the new stream.
     if !stop_gate().wait_until_idle(interrupt) {

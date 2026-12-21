@@ -1,12 +1,16 @@
-//! LG's NDL DirectMedia (API v2, webOS 5 and later): the TV's hardware decoder fed with the
-//! stream's bitstream, drawn on the video plane under Nightjar's window. Audio and video share one
-//! load and one clock, as in ss4s's `ndl-webos5` module that moonlight-tv streams with.
+//! LG's NDL DirectMedia: the TV's hardware decoder fed with the stream's bitstream, drawn on
+//! the video plane under Nightjar's window. On webOS 5 and later (API v2) audio and video share
+//! one load and one clock, as in ss4s's `ndl-webos5` module that moonlight-tv streams with. TVs
+//! whose library has no v2 load (webOS 4 and earlier, API v1) fall back to the legacy path at
+//! the bottom of this file: H.264 video only, opened per stream, with audio elsewhere.
 //!
-//! The declarations follow webosbrew's `NDL_directmedia_v2.h` and `NDL_directmedia_types.h`
+//! The v2 declarations follow webosbrew's `NDL_directmedia_v2.h` and `NDL_directmedia_types.h`
 //! after their correction of August 2026 (the sample rate order, the HDR struct's size and
-//! `NDL_DirectMediaInit`'s single argument). The library is opened at run time.
+//! `NDL_DirectMediaInit`'s single argument). The library is opened at run time, v2 first, so a
+//! TV with v2 never takes the legacy path.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use libloading::Library;
@@ -171,23 +175,69 @@ static MODE_6CH: &CStr = c"6-channel";
 /// NDL's load takes a callback for its player's events; Nightjar acts on none of them.
 extern "C" fn load_callback(_kind: c_int, _value: i64, _text: *const c_char) {}
 
-static NDL: OnceLock<Result<Ndl, String>> = OnceLock::new();
+/// Which media path this TV's NDL library supports, decided once by the symbols it exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaPath {
+    /// API v2 (webOS 5 and later): one load for video and audio.
+    DirectMedia,
+    /// API v1 only (webOS 4 and earlier): no `NDL_DirectMediaLoad`, video opened on its own.
+    Legacy,
+    /// No usable NDL library on this device.
+    Unavailable,
+}
 
-/// The TV's NDL, opened once; `Err` on a device or firmware without it.
+enum Opened {
+    DirectMedia(Ndl),
+    Legacy(LegacyNdl),
+    Unavailable(String),
+}
+
+static OPENED: OnceLock<Opened> = OnceLock::new();
+
+fn opened() -> &'static Opened {
+    OPENED.get_or_init(Ndl::open)
+}
+
+/// The media path this TV takes; opens the library on first call.
+pub fn media_path() -> MediaPath {
+    match opened() {
+        Opened::DirectMedia(_) => MediaPath::DirectMedia,
+        Opened::Legacy(_) => MediaPath::Legacy,
+        Opened::Unavailable(_) => MediaPath::Unavailable,
+    }
+}
+
+/// The TV's NDL v2, opened once; `Err` on a legacy TV or one without NDL.
 pub fn ndl() -> Result<&'static Ndl, String> {
-    NDL.get_or_init(Ndl::open).as_ref().map_err(Clone::clone)
+    match opened() {
+        Opened::DirectMedia(ndl) => Ok(ndl),
+        Opened::Legacy(_) => {
+            Err("this TV has the legacy NDL v1, not DirectMedia v2".to_owned())
+        }
+        Opened::Unavailable(e) => Err(e.clone()),
+    }
+}
+
+/// The TV's legacy NDL v1, where that is the path it takes.
+pub fn legacy() -> Option<&'static LegacyNdl> {
+    match opened() {
+        Opened::Legacy(legacy) => Some(legacy),
+        _ => None,
+    }
 }
 
 /// Unloads and quits NDL if it was opened and initialised. Called on process exit before SDL tears
 /// down.
 pub fn shutdown() {
-    if let Some(Ok(ndl)) = NDL.get() {
-        ndl.quit();
+    match OPENED.get() {
+        Some(Opened::DirectMedia(ndl)) => ndl.quit(),
+        Some(Opened::Legacy(legacy)) => legacy.close_video(),
+        _ => {}
     }
 }
 
 impl Ndl {
-    fn open() -> Result<Self, String> {
+    fn open() -> Opened {
         let mut last = String::new();
         for name in ["libNDL_directmedia.so.1", "libNDL_directmedia.so"] {
             // SAFETY: loading the TV's media library runs only its initialisers.
@@ -198,42 +248,58 @@ impl Ndl {
                     continue;
                 }
             };
-            // SAFETY: the NDL DirectMedia v2 exports, with the signatures documented above.
-            let api = unsafe {
-                macro_rules! need {
-                    ($sym:literal) => {
-                        *lib.get($sym)
-                            .map_err(|e| format!("NDL lacks {}: {e}", stringify!($sym)))?
-                    };
+            // v2 first, exactly as before: a TV that binds it never sees the legacy path.
+            match Self::bind_v2(&lib) {
+                Ok(mut api) => {
+                    api._lib = Some(lib);
+                    return Opened::DirectMedia(Self::from_api(api));
                 }
-                Api {
-                    init: need!(b"NDL_DirectMediaInit\0"),
-                    quit: lib.get(b"NDL_DirectMediaQuit\0").ok().map(|f| *f),
-                    get_error: need!(b"NDL_DirectMediaGetError\0"),
-                    load: need!(b"NDL_DirectMediaLoad\0"),
-                    unload: need!(b"NDL_DirectMediaUnload\0"),
-                    video_play: need!(b"NDL_DirectVideoPlay\0"),
-                    audio_play: need!(b"NDL_DirectAudioPlay\0"),
-                    set_hdr_info: lib.get(b"NDL_DirectVideoSetHDRInfo\0").ok().map(|f| *f),
-                    render_buffer_length: lib
-                        .get(b"NDL_DirectVideoGetRenderBufferLength\0")
-                        .ok()
-                        .map(|f| *f),
-                    audio_support_multichannel: lib
-                        .get(b"NDL_DirectAudioSupportMultiChannel\0")
-                        .ok()
-                        .map(|f| *f),
-                    has_register_callback: lib
-                        .get::<unsafe extern "C" fn()>(b"NDL_DirectAudioRegisterCallback\0")
-                        .is_ok(),
-                    _lib: Some(lib),
-                }
-            };
-            return Ok(Self::from_api(api));
+                Err(v2_error) => match LegacyNdl::bind(&lib) {
+                    Ok(mut legacy) => {
+                        legacy._lib = Some(lib);
+                        logf!("ndl: no DirectMedia v2 ({v2_error}); using the legacy v1 path");
+                        return Opened::Legacy(legacy);
+                    }
+                    Err(_) => last = v2_error,
+                },
+            }
         }
-        Err(format!(
+        Opened::Unavailable(format!(
             "The TV's media library (NDL DirectMedia) could not be opened: {last}"
         ))
+    }
+
+    fn bind_v2(lib: &Library) -> Result<Api, String> {
+        // SAFETY: the NDL DirectMedia v2 exports, with the signatures documented above.
+        unsafe {
+            macro_rules! need {
+                ($sym:literal) => {
+                    *lib.get($sym).map_err(|e| format!("NDL lacks {}: {e}", stringify!($sym)))?
+                };
+            }
+            Ok(Api {
+                init: need!(b"NDL_DirectMediaInit\0"),
+                quit: lib.get(b"NDL_DirectMediaQuit\0").ok().map(|f| *f),
+                get_error: need!(b"NDL_DirectMediaGetError\0"),
+                load: need!(b"NDL_DirectMediaLoad\0"),
+                unload: need!(b"NDL_DirectMediaUnload\0"),
+                video_play: need!(b"NDL_DirectVideoPlay\0"),
+                audio_play: need!(b"NDL_DirectAudioPlay\0"),
+                set_hdr_info: lib.get(b"NDL_DirectVideoSetHDRInfo\0").ok().map(|f| *f),
+                render_buffer_length: lib
+                    .get(b"NDL_DirectVideoGetRenderBufferLength\0")
+                    .ok()
+                    .map(|f| *f),
+                audio_support_multichannel: lib
+                    .get(b"NDL_DirectAudioSupportMultiChannel\0")
+                    .ok()
+                    .map(|f| *f),
+                has_register_callback: lib
+                    .get::<unsafe extern "C" fn()>(b"NDL_DirectAudioRegisterCallback\0")
+                    .is_ok(),
+                _lib: None,
+            })
+        }
     }
 
     fn from_api(api: Api) -> Self {
@@ -714,6 +780,168 @@ impl Ndl {
                 // SAFETY: plain call; called once on exit before SDL_Quit.
                 unsafe { quit() };
             }
+            state.initialized = false;
+        }
+    }
+}
+
+/// The legacy NDL v1 path (webOS 4 and earlier): video only, H.264 through 1080p, opened per
+/// stream and closed with it, as the webOS 4.4 fork streams. Audio does not go through here;
+/// the legacy renderer decodes Opus in software and plays stereo through SDL (`media.rs`).
+///
+/// Signatures follow the v1 exports the LG 65UK6500 (webOS 4.4.3) carries: init takes a
+/// resource callback, video opens on its own with an area, and play takes no timestamp.
+pub struct LegacyNdl {
+    _lib: Option<Library>,
+    init: unsafe extern "C" fn(*const c_char, Option<extern "C" fn(*const c_char)>) -> c_int,
+    quit: unsafe extern "C" fn() -> c_int,
+    get_error: unsafe extern "C" fn() -> *const c_char,
+    set_app_state: Option<unsafe extern "C" fn(c_int) -> c_int>,
+    video_open: unsafe extern "C" fn(*mut LegacyVideoInfo) -> c_int,
+    video_close: unsafe extern "C" fn() -> c_int,
+    video_set_area: unsafe extern "C" fn(c_int, c_int, c_int, c_int) -> c_int,
+    video_play: unsafe extern "C" fn(*mut c_void, u32) -> c_int,
+    state: Mutex<LegacyState>,
+}
+
+#[derive(Default)]
+struct LegacyState {
+    initialized: bool,
+    video_open: bool,
+}
+
+#[repr(C)]
+struct LegacyVideoInfo {
+    width: c_int,
+    height: c_int,
+    /// 1 is the network source, as the v1 header names it.
+    source: c_int,
+}
+
+/// Set by NDL's resource callback when the TV takes the video plane away (another app, a
+/// system overlay); frames are dropped until the next stream opens.
+static RESOURCE_RELEASED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn resource_released(_: *const c_char) {
+    RESOURCE_RELEASED.store(true, Ordering::Relaxed);
+}
+
+impl LegacyNdl {
+    fn bind(lib: &Library) -> Result<Self, String> {
+        // SAFETY: the NDL v1 exports, with the signatures documented above.
+        unsafe {
+            macro_rules! need {
+                ($sym:literal) => {
+                    *lib.get($sym).map_err(|e| format!("NDL v1 lacks {}: {e}", stringify!($sym)))?
+                };
+            }
+            Ok(Self {
+                init: need!(b"NDL_DirectMediaInit\0"),
+                quit: need!(b"NDL_DirectMediaQuit\0"),
+                get_error: need!(b"NDL_DirectMediaGetError\0"),
+                set_app_state: lib.get(b"NDL_DirectMediaSetAppState\0").ok().map(|f| *f),
+                video_open: need!(b"NDL_DirectVideoOpen\0"),
+                video_close: need!(b"NDL_DirectVideoClose\0"),
+                video_set_area: need!(b"NDL_DirectVideoSetArea\0"),
+                video_play: need!(b"NDL_DirectVideoPlay\0"),
+                state: Mutex::new(LegacyState::default()),
+                _lib: None,
+            })
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, LegacyState> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// NDL's own error text. Callers hold the state lock, so the shared buffer cannot be
+    /// overwritten between the failing call and copying the string.
+    fn error(&self) -> String {
+        // SAFETY: returns a NUL-terminated string owned by NDL, or null.
+        let text = unsafe { (self.get_error)() };
+        if text.is_null() {
+            "unknown error".to_owned()
+        } else {
+            // SAFETY: as above.
+            unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
+        }
+    }
+
+    /// Whether the TV took the video plane away from the running stream.
+    pub fn resource_lost(&self) -> bool {
+        RESOURCE_RELEASED.load(Ordering::Relaxed)
+    }
+
+    /// Starts NDL v1 and opens the video plane for a picture of this size, drawn in `area`
+    /// (x, y, width, height on the TV's 1920x1080 plane). One stream at a time: a previous
+    /// open is closed first.
+    pub fn open_video(
+        &self,
+        app_id: &str,
+        width: i32,
+        height: i32,
+        area: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        let mut state = self.lock();
+        self.close_locked(&mut state);
+        RESOURCE_RELEASED.store(false, Ordering::Relaxed);
+        let id = std::env::var("APPID").unwrap_or_else(|_| app_id.to_owned());
+        let id = CString::new(id).unwrap_or_default();
+        // SAFETY: a valid C string and a plain callback; NDL copies the id.
+        if unsafe { (self.init)(id.as_ptr(), Some(resource_released)) } != 0 {
+            return Err(format!("NDL v1 could not start: {}", self.error()));
+        }
+        state.initialized = true;
+        if let Some(set_state) = self.set_app_state {
+            // SAFETY: plain call; 0 is the foreground state the fork streams with.
+            unsafe { set_state(0) };
+        }
+        let mut info = LegacyVideoInfo { width, height, source: 1 };
+        // SAFETY: `info` is a complete v1 VideoInfo.
+        if unsafe { (self.video_open)(&mut info) } != 0 {
+            let message = format!("The TV's decoder refused the stream: {}", self.error());
+            self.close_locked(&mut state);
+            return Err(message);
+        }
+        state.video_open = true;
+        let (x, y, w, h) = area;
+        // SAFETY: plain call with the area on the 1080p plane.
+        if unsafe { (self.video_set_area)(x, y, w, h) } != 0 {
+            logf!("ndl v1: DirectVideoSetArea: {}", self.error());
+        }
+        Ok(())
+    }
+
+    /// Hands one frame to the decoder. Holds the state lock across the call, which blocks
+    /// while NDL is full, so a concurrent close cannot tear the plane down mid-frame.
+    pub fn play_video(&self, data: &[u8]) -> Result<(), String> {
+        let state = self.lock();
+        if !state.video_open {
+            return Err("not open".into());
+        }
+        // SAFETY: NDL reads `data.len()` bytes and copies them before returning.
+        let rc = unsafe { (self.video_play)(data.as_ptr().cast_mut().cast(), data.len() as u32) };
+        if rc != 0 {
+            return Err(self.error());
+        }
+        Ok(())
+    }
+
+    /// Closes the video plane and quits NDL v1, ready for the next stream to open it again.
+    pub fn close_video(&self) {
+        let mut state = self.lock();
+        self.close_locked(&mut state);
+    }
+
+    fn close_locked(&self, state: &mut LegacyState) {
+        if state.video_open {
+            // SAFETY: plain call; the plane was opened by `open_video`.
+            unsafe { (self.video_close)() };
+            state.video_open = false;
+        }
+        if state.initialized {
+            // SAFETY: plain call, once per init.
+            unsafe { (self.quit)() };
             state.initialized = false;
         }
     }

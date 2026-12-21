@@ -848,9 +848,7 @@ impl App {
             })
             .flatten();
         let now = Instant::now();
-        // Host polling pauses while streaming: the stream owns the window, and the
-        // cards cannot be seen or clicked, so there is nothing to keep fresh until it
-        // ends (end_stream polls again at once on the way out).
+        // No host polling while a stream runs: the PCs are asked again when it ends.
         let next_host_poll = (!self.attempts.is_connecting() && self.streaming.is_none())
             .then(|| {
                 self.hosts
@@ -1125,7 +1123,6 @@ impl App {
         }
         // While the window is minimized or hidden only the PC being woken and those just quit or
         // left are polled: the others are asked again, all at once, when it is back.
-        // Not while streaming either (see above): no poll runs under the stream.
         if !self.attempts.is_connecting() && self.streaming.is_none() {
             // SAFETY: a live window, read on the main thread.
             let shown = window_shown(unsafe { SDL_GetWindowFlags(self.window) });

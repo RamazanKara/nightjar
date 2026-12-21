@@ -322,43 +322,49 @@ pub fn has_waker() -> bool {
     WAKE_PUSH.lock().unwrap_or_else(|p| p.into_inner()).is_some()
 }
 
+/// Opens the SDL2 library itself, for callers that bind their own symbols from it (the legacy
+/// audio output). The package ships it in `lib/backports/` (webosbrew's SDL-webOS, as
+/// moonlight-tv carries: LG's own SDL 2.0.14 does not deliver the remote's arrow keys), else
+/// the TV's own. Opening it again is a reference count, not a second SDL.
+pub fn load_library() -> Result<Library, String> {
+    let mut candidates = Vec::new();
+    if let Some(dir) = crate::paths::app_dir() {
+        let bundled = dir.join("lib/backports/libSDL2-2.0.so.0");
+        if bundled.exists() {
+            candidates.push(bundled);
+        }
+    }
+    candidates.extend(
+        ["libSDL2-2.0.so.0", "libSDL2-2.0.so", "libSDL2.so"]
+            .into_iter()
+            .map(std::path::PathBuf::from),
+    );
+    let mut last = String::new();
+    for name in candidates {
+        // Global, as a linked SDL would be: LG's NDL links libSDL2-2.0.so.0 and must find
+        // this same SDL (and its window) when it loads.
+        // SAFETY: loading SDL2 runs only its own initialisers.
+        let opened = unsafe {
+            libloading::os::unix::Library::open(
+                Some(&name),
+                libloading::os::unix::RTLD_LAZY | libloading::os::unix::RTLD_GLOBAL,
+            )
+        };
+        match opened {
+            Ok(lib) => {
+                crate::logf!("SDL2 from {}", name.display());
+                return Ok(lib.into());
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(format!("SDL2 could not be opened: {last}"))
+}
+
 impl Sdl {
-    /// Opens the SDL2 the package ships in `lib/backports/` (webosbrew's SDL-webOS, as
-    /// moonlight-tv carries: LG's own SDL 2.0.14 does not deliver the remote's arrow keys), else
-    /// the TV's own.
+    /// Opens the SDL2 the package ships, else the TV's own; see [`load_library`].
     pub fn load() -> Result<Self, String> {
-        let mut candidates = Vec::new();
-        if let Some(dir) = crate::paths::app_dir() {
-            let bundled = dir.join("lib/backports/libSDL2-2.0.so.0");
-            if bundled.exists() {
-                candidates.push(bundled);
-            }
-        }
-        candidates.extend(
-            ["libSDL2-2.0.so.0", "libSDL2-2.0.so", "libSDL2.so"]
-                .into_iter()
-                .map(std::path::PathBuf::from),
-        );
-        let mut last = String::new();
-        for name in candidates {
-            // Global, as a linked SDL would be: LG's NDL links libSDL2-2.0.so.0 and must find
-            // this same SDL (and its window) when it loads.
-            // SAFETY: loading SDL2 runs only its own initialisers.
-            let opened = unsafe {
-                libloading::os::unix::Library::open(
-                    Some(&name),
-                    libloading::os::unix::RTLD_LAZY | libloading::os::unix::RTLD_GLOBAL,
-                )
-            };
-            match opened {
-                Ok(lib) => {
-                    crate::logf!("SDL2 from {}", name.display());
-                    return Self::bind(lib.into());
-                }
-                Err(e) => last = e.to_string(),
-            }
-        }
-        Err(format!("SDL2 could not be opened: {last}"))
+        Self::bind(load_library()?)
     }
 
     pub fn error(&self) -> String {
