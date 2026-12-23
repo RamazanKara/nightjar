@@ -600,7 +600,7 @@ public class DecoderTuningKeysTest {
     }
 
     private static final String[] EXYNOS_KEYS = {
-            "vendor.rtc-ext-dec-low-latency.enable", "vendor.rtc-ext-dec-output-queue-depth.value", "vendor.sec-dec-output.delay"};
+            "vendor.rtc-ext-dec-low-latency.enable"};
 
     @Test
     public void exynosDecodersGetTheWholePresetForEveryCodec() {
@@ -609,8 +609,8 @@ public class DecoderTuningKeysTest {
             MediaFormat format = tune(name, 0, false);
             assertKeys(name, format, EXYNOS_KEYS);
             assertEquals(name, 1, format.getInteger("vendor.rtc-ext-dec-low-latency.enable"));
-            assertEquals(name, 2, format.getInteger("vendor.rtc-ext-dec-output-queue-depth.value"));
-            assertEquals(name, 0, format.getInteger("vendor.sec-dec-output.delay"));
+            assertAbsent(name, format, "vendor.rtc-ext-dec-output-queue-depth.value");
+            assertAbsent(name, format, "vendor.sec-dec-output.delay");
             assertAbsent(name, format, QTI_KEYS);
             assertAbsent(name, format, TEGRA_KEYS);
             assertAbsent(name, format, MTK_KEYS);
@@ -627,7 +627,7 @@ public class DecoderTuningKeysTest {
         for (MediaCodecInfo info : new MediaCodecInfo[] {avc, hevc}) {
             MediaFormat format = MediaFormat.createVideoFormat(HEVC, 1920, 1080);
             assertTrue(MediaCodecHelper.setDecoderLowLatencyOptions(format, info, 0, true, true, false, false));
-            assertKeys(info.getName(), format, EXYNOS_KEYS);
+            assertKeys(info.getName(), format, EXYNOS_KEYS); assertAbsent(info.getName(), format, "vendor.rtc-ext-dec-output-queue-depth.value", "vendor.sec-dec-output.delay");
         }
     }
 
@@ -635,10 +635,10 @@ public class DecoderTuningKeysTest {
     public void exynosPresetFollowsTheFallbackLadderAndTheVendorSwitch() {
         for (int attempt = 0; attempt <= 5; attempt++) {
             MediaFormat format = tune("c2.exynos.hevc.decoder", attempt, false);
-            // The queue and delay keys leave after the second try; the switch stays through the fourth.
+            // The queue and delay keys are never sent; the switch stays through the fourth try.
             assertEquals("try " + attempt, attempt < 4, format.containsKey("vendor.rtc-ext-dec-low-latency.enable"));
-            assertEquals("try " + attempt, attempt < 2, format.containsKey("vendor.rtc-ext-dec-output-queue-depth.value"));
-            assertEquals("try " + attempt, attempt < 2, format.containsKey("vendor.sec-dec-output.delay"));
+            assertEquals("try " + attempt, false, format.containsKey("vendor.rtc-ext-dec-output-queue-depth.value"));
+            assertEquals("try " + attempt, false, format.containsKey("vendor.sec-dec-output.delay"));
         }
         assertAbsent("vendor switch off", tuneWithoutVendorKeys("c2.exynos.hevc.decoder"), EXYNOS_KEYS);
         MediaFormat blocked = MediaFormat.createVideoFormat(HEVC, 1920, 1080);
