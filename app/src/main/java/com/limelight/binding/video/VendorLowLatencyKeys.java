@@ -27,7 +27,7 @@ final class VendorLowLatencyKeys {
     // The MediaTek preset for AV1: the low-latency, boost and clock switches only, no queue,
     // wait or preload keys.
     static final Map<String, Integer> MEDIATEK_AV1;
-    // The Samsung Exynos preset, set on Exynos decoders by name. Experimental: no Exynos device here.
+    // The Samsung Exynos preset, set on Exynos decoders by name. Measured on a Galaxy Tab S9 FE.
     static final Map<String, Integer> EXYNOS;
     // Google Codec2 frame rate key, read by Android 16 (API 36) and newer, the level Moonlight X gates it on. Experimental: no Tensor device here.
     static final String GOOGLE_FRAME_RATE = "vendor.google.frame-rate.value";
@@ -146,14 +146,12 @@ final class VendorLowLatencyKeys {
         mtkUll.put("vendor.mtk.vdec.ultra-low-latency", 1);
         MEDIATEK_ULL = Collections.unmodifiableMap(mtkUll);
 
-        // Moonlight X (MoreOrLessSoftware's mlsoft-x branch, GPL-3.0) sends all three to every
-        // Exynos decoder, H.264, HEVC and AV1: the low-latency switch, the shortest output queue
-        // and no output delay. The switch is declared by H.264 decoders only (issue 26), so the
-        // preset goes by name like the MediaTek one.
+        // Measured on a Galaxy Tab S9 FE (SM-X510, Exynos 1380), only the rtc-ext switch
+        // helped: the output queue depth and output delay keys slowed decoding, so they are
+        // not sent, even when a decoder declares them. The switch is declared by H.264
+        // decoders only (issue 26), so the preset goes by name like the MediaTek one.
         Map<String, Integer> exynos = new LinkedHashMap<>();
         exynos.put("vendor.rtc-ext-dec-low-latency.enable", 1);
-        exynos.put("vendor.rtc-ext-dec-output-queue-depth.value", 2);
-        exynos.put("vendor.sec-dec-output.delay", 0);
         EXYNOS = Collections.unmodifiableMap(exynos);
     }
 
