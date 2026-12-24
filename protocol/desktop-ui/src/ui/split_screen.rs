@@ -434,6 +434,8 @@ pub struct AddView {
     pub layout: Layout,
     /// The PC asked again what it runs now, since it was picked.
     pub asked: Option<u64>,
+    /// What is typed over the open list of games.
+    pub query: String,
 }
 
 /// Draws the form for adding a second PC to the stream: the layout, a PC and a game.
@@ -488,14 +490,33 @@ pub fn show_add_section(ui: &mut Ui, view: &mut AddView) -> Option<CardAction> {
                     .app
                     .and_then(|id| games.iter().find(|(g, _)| *g == id))
                     .map_or_else(|| tr("Pick a game").to_owned(), |(_, name)| name.clone());
-                Combo::from_id_salt("split-add-game")
+                let list = Combo::from_id_salt("split-add-game")
                     .width(width)
-                    .selected_text(shown)
-                    .show_ui(ui, |ui| {
+                    .selected_text(shown);
+                if games.len() < policy::SEARCH_FROM {
+                    return list.show_ui(ui, |ui| {
                         for (id, name) in &games {
                             ui.selectable_value(&mut view.app, Some(*id), name);
                         }
-                    })
+                    });
+                }
+                let titles: Vec<&str> = games.iter().map(|(_, name)| name.as_str()).collect();
+                let shown = list.show_search_ui(ui, &mut view.query, |ui, words| {
+                    let found = policy::find_games(&titles, words);
+                    if found.is_empty() {
+                        menu_style::note(ui, tr("No games match your search."));
+                    }
+                    for (id, name) in found.into_iter().map(|n| &games[n]) {
+                        let option = ui.selectable_value(&mut view.app, Some(*id), name);
+                        if option.clicked() {
+                            ui.close();
+                        }
+                    }
+                });
+                if shown.inner.is_none() {
+                    view.query.clear();
+                }
+                shown
             });
         }
         Some(None) => menu_style::note(ui, tr("Reading the PC's games…")),
@@ -736,6 +757,42 @@ mod tests {
         form.press(Key::Enter);
         assert_eq!(form.view.app, Some(2));
         assert!(!form.open(), "the game's list");
+    }
+
+    #[test]
+    fn a_long_list_of_games_in_the_control_center_has_a_search() {
+        let mut form = Form::new();
+        let games = (1..=12).map(|n| match n {
+            7 => (7, "Pokémon Showdown".to_owned()),
+            n => (n, format!("Game {n}")),
+        });
+        form.view.hosts[0].games = Some(games.collect());
+        form.view.host = Some(1);
+        form.frame(Vec::new());
+        // Layout, PC, then the games.
+        for _ in 0..3 {
+            form.press(Key::Tab);
+        }
+        form.press(Key::Enter);
+        assert!(form.open());
+        assert!(!form.ctx.text_edit_focused(), "it starts on the games");
+        form.press(Key::ArrowUp);
+        assert!(form.ctx.text_edit_focused());
+        for text in ["poke", " ", "show"] {
+            form.frame(vec![egui::Event::Text(text.into())]);
+        }
+        assert_eq!(form.view.query, "poke show");
+        assert!(form.open(), "typing leaves the list open");
+        form.press(Key::Enter);
+        assert!(
+            form.open() && form.view.app.is_none(),
+            "on to what it found"
+        );
+        form.press(Key::Enter);
+        assert_eq!(form.view.app, Some(7));
+        form.frame(Vec::new());
+        assert!(!form.open());
+        assert_eq!(form.view.query, "", "whole again the next time");
     }
 
     /// The bar has no words of its own: the card's title names it for a screen reader.

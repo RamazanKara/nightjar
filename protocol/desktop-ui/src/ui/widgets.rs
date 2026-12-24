@@ -922,10 +922,34 @@ impl<'a> Combo<'a> {
         ui: &mut Ui,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
+        self.show(ui, None, add)
+    }
+
+    /// [`Self::show_ui`] with a search over its options: `add` lists those that `words` finds, and closes
+    /// the list ([`Ui::close`]) when one is clicked, as a click in the field leaves it open.
+    pub fn show_search_ui<R>(
+        self,
+        ui: &mut Ui,
+        words: &mut String,
+        add: impl FnOnce(&mut Ui, &str) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
+        let typed = std::cell::RefCell::new(words);
+        let outside = egui::PopupCloseBehavior::CloseOnClickOutside;
+        Self(self.0.close_behavior(outside))
+            .show(ui, Some(&typed), |ui| add(ui, typed.borrow().as_str()))
+    }
+
+    fn show<R>(
+        self,
+        ui: &mut Ui,
+        search: Option<&std::cell::RefCell<&mut String>>,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
         let under = ui.painter().add(egui::Shape::Noop);
         // The id egui will give the list's first option, read before it is drawn so a controller
         // or the keyboard can land on it the moment the list opens (`combo_focus`).
         let mut first_option = None;
+        let mut typing = false;
         let shown = ui.scope(|ui| {
             ui.spacing_mut().interact_size.y = COMBO_HEIGHT;
             ui.spacing_mut().button_padding = vec2(14.0, 8.0);
@@ -946,6 +970,17 @@ impl<'a> Combo<'a> {
             // arrow keys or a controller moved to, as the pages and menus do.
             self.0.show_ui(ui, |ui| {
                 combo_list_style(ui);
+                let field = Id::unique("combo-search");
+                let mut to_options = false;
+                if let Some(words) = search {
+                    let size = vec2(ui.available_width(), COMBO_HEIGHT);
+                    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                    let (words, hint) = (&mut words.borrow_mut(), tr("Search"));
+                    let (response, asked) =
+                        super::search::field(ui, field, rect, words, &mut false, hint, true);
+                    to_options = asked.is_some();
+                    typing = response.has_focus() || to_options;
+                }
                 first_option = Some(ui.next_auto_id());
                 // egui treats Left in a menu as "return to the parent menu". A combo has
                 // no parent menu. Keep the option focused while the list is still open.
@@ -954,7 +989,20 @@ impl<'a> Combo<'a> {
                 }
                 crate::gui::follow_focus_under(ui, "combo-list", 0.0);
                 let contents = add(ui);
-                let focused = ui.memory(|m| m.focused()).and_then(|id| {
+                if let Some(first) = first_option.filter(|_| to_options)
+                    && let Some(option) = ui.ctx().read_response(first)
+                    && option.sense.senses_click()
+                {
+                    ui.memory_mut(|m| {
+                        m.request_focus(first);
+                        m.move_focus(egui::FocusDirection::None);
+                    });
+                }
+                // Enter and Space are the field's own while it has the focus.
+                let focused = ui
+                    .memory(|m| m.focused())
+                    .filter(|id| *id != field && !typing);
+                let focused = focused.and_then(|id| {
                     ui.ctx()
                         .read_response(id)
                         .filter(|r| r.layer_id == ui.layer_id())
@@ -974,7 +1022,7 @@ impl<'a> Combo<'a> {
             })
         });
         let response = &shown.inner.response;
-        combo_focus(ui, response, first_option);
+        combo_focus(ui, response, first_option, typing);
         if super::safe_area::duo(ui.ctx()).is_some()
             && ui.layer_id().order == egui::Order::Background
             && egui::ComboBox::is_open(ui.ctx(), response.id)
@@ -1028,7 +1076,8 @@ fn combo_list_style(ui: &mut Ui) {
 /// to press Down once before the first option is highlighted, as if an empty option sat above it.
 /// When the list opens from a key press (not a pointer click), move focus onto its first option at
 /// once. On Escape or acceptance, return to the button before the focused option disappears.
-fn combo_focus(ui: &Ui, button: &Response, first_option: Option<egui::Id>) {
+/// `typing`: the keys were for the search over the options.
+fn combo_focus(ui: &Ui, button: &Response, first_option: Option<egui::Id>, typing: bool) {
     let open = egui::ComboBox::is_open(ui.ctx(), button.id);
     let was_open = ui.data_mut(|d| {
         let key = button.id.with("combo-was-open");
@@ -1036,7 +1085,9 @@ fn combo_focus(ui: &Ui, button: &Response, first_option: Option<egui::Id>) {
         d.insert_temp(key, open);
         was
     });
-    let Some(first) = first_option else { return };
+    let Some(first) = first_option.filter(|_| !(open && typing)) else {
+        return;
+    };
     let by_key = ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space));
     if open && !was_open && by_key {
         ui.ctx().memory_mut(|m| m.request_focus(first));

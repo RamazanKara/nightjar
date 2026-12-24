@@ -1065,12 +1065,12 @@ pub(super) use menus::menu_fill;
 #[cfg(test)]
 pub use menus::place;
 pub use menus::{Anchor, MenuOutcome, MenuRow, pc_sheet};
+pub(super) use menus::{
+    ChoiceSearch, SheetChoice, approve_dialog, choice_sheet, classic_of, game_menu, hide_keys_of,
+    hover_takes_focus, open_game_of, open_on_start_action, short_device_name, waking,
+};
 use menus::{
     PIN_LENGTH, PopoverOptions, next_of, pin_pad, popover, short_window, stored_favourite,
-};
-pub(super) use menus::{
-    SheetChoice, approve_dialog, choice_sheet, classic_of, game_menu, hide_keys_of,
-    hover_takes_focus, open_game_of, open_on_start_action, short_device_name, waking,
 };
 use parts::{asking_line, choice_row, name_dialog, two_rows, waiting_line, waiting_width};
 pub(super) use parts::{

@@ -131,6 +131,8 @@ pub struct Launcher {
     /// The setup page's row whose choices are open, and the side the focus was last on.
     split_pick: Option<split_screen::Pick>,
     split_pick_opened: bool,
+    /// What is typed over the open list of games.
+    split_query: String,
     split_pick_closed: Option<split_screen::Pick>,
     /// The setup page's bitrate field.
     split_field: Option<Id>,
@@ -513,6 +515,7 @@ impl Launcher {
             split_draft: Default::default(),
             split_pick: None,
             split_pick_opened: false,
+            split_query: String::new(),
             split_pick_closed: None,
             split_field: None,
             split_types: false,

@@ -155,6 +155,11 @@ fn matching(titles: &[Words], wanted: &[String]) -> Vec<usize> {
     hits.into_iter().map(|(_, at)| at).collect()
 }
 
+/// `text` as it is compared: its words in lower case, without accents and punctuation, one space between them.
+pub(crate) fn comparable(text: &str) -> String {
+    Words::of(text).words.join(" ")
+}
+
 /// A text cut into words that can be compared: lower case, without accents and punctuation.
 struct Words {
     words: Vec<String>,

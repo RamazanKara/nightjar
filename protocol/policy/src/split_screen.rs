@@ -11,6 +11,7 @@
 //! rest themselves.
 
 use crate::bitrate;
+use crate::games_outside::comparable;
 use crate::resolution_scale::{MIN_HEIGHT, MIN_WIDTH};
 
 /// How the screen is cut in two.
@@ -471,12 +472,32 @@ pub fn direction_press(layout: Layout, dx: i32, dy: i32) -> Option<SelectorPress
     }
 }
 
+/// From this many games on, the setup's list of a PC's games has a search.
+pub const SEARCH_FROM: usize = 10;
+
+/// The places in `titles` of the games a search in the setup's list leaves, in the list's order: those with
+/// every word of `query` in their title, inside a word too, whatever its case, accents and punctuation.
+/// A search without words leaves them all.
+pub fn find_games<S: AsRef<str>>(titles: &[S], query: &str) -> Vec<usize> {
+    let query = comparable(query);
+    titles
+        .iter()
+        .enumerate()
+        .filter(|(_, title)| {
+            let title = comparable(title.as_ref());
+            query.split_whitespace().all(|word| title.contains(word))
+        })
+        .map(|(at, _)| at)
+        .collect()
+}
+
 /// The rules above for the Android app, which reaches them through JNI
 /// (`protocol/android/src/split_screen.rs`): one JSON request in, one JSON answer out.
 pub mod json {
     use super::{
-        Assignments, Input, Layout, PairRefusal, SelectorPress, Side, check_pair, direction_press,
-        panel_driver, side_kbps, side_rects, side_size, survivor, total_kbps,
+        Assignments, Input, Layout, PairRefusal, SEARCH_FROM, SelectorPress, Side, check_pair,
+        direction_press, find_games, panel_driver, side_kbps, side_rects, side_size, survivor,
+        total_kbps,
     };
     use serde::Deserialize;
     use serde_json::{Value, json};
@@ -508,6 +529,8 @@ pub mod json {
             first: Option<String>,
             second: Option<String>,
         },
+        /// Which games a search leaves in a PC's list, and whether that list has a search at all.
+        FindGames { titles: Vec<String>, query: String },
         /// The selector move a stick or D-pad push makes, if any.
         Direction { layout: String, dx: i32, dy: i32 },
         /// Who plays where after pads come or go, or after an input moved.
@@ -570,6 +593,10 @@ pub mod json {
                 let bitrate = side_kbps(total_kbps(kbps, full, fps), share)[side.min(1)];
                 json!({ "width": width, "height": height, "bitrate_kbps": bitrate })
             }
+            Request::FindGames { titles, query } => json!({
+                "offered": titles.len() >= SEARCH_FROM,
+                "found": find_games(&titles, &query),
+            }),
             Request::Survivor { full, fps, kbps } => {
                 let alone = survivor(full, fps, kbps);
                 json!({ "width": alone.width, "height": alone.height, "bitrate_kbps": alone.bitrate_kbps })
@@ -590,11 +617,8 @@ pub mod json {
                 shown,
                 open,
             } => {
-                let driver = panel_driver(
-                    driver.map(Side::from_index),
-                    Side::from_index(shown),
-                    open,
-                );
+                let driver =
+                    panel_driver(driver.map(Side::from_index), Side::from_index(shown), open);
                 json!({ "driver": driver.map(Side::index) })
             }
             Request::Direction { layout, dx, dy } => {
@@ -697,9 +721,7 @@ pub mod json {
                 ask(r#"{"op":"panel","driver":0,"shown":1,"open":true}"#)["driver"],
                 0
             );
-            assert!(
-                ask(r#"{"op":"panel","driver":0,"shown":1,"open":false}"#)["driver"].is_null()
-            );
+            assert!(ask(r#"{"op":"panel","driver":0,"shown":1,"open":false}"#)["driver"].is_null());
         }
     }
 }
@@ -954,6 +976,40 @@ mod tests {
         a.all_to(Side::First);
         assert_eq!(a.pads_on(Side::Second), 0);
         assert_eq!(a.keyboard_mouse(), Side::First);
+    }
+
+    #[test]
+    fn a_search_leaves_the_games_with_every_word_in_their_order() {
+        let titles = [
+            "The Witcher 3: Wild Hunt",
+            "Hades",
+            "Pokémon Showdown",
+            "Baldur's Gate 3",
+            "Super Hades",
+        ];
+        let found = |query: &str| find_games(&titles, query);
+        assert_eq!(found("hades"), [1, 4], "the list's own order");
+        assert_eq!(found("wild WITCH"), [0], "any order, any case");
+        assert_eq!(found("ades"), [1, 4], "inside a word");
+        assert_eq!(found("pokemon"), [2]);
+        assert_eq!(found("baldurs"), [3]);
+        assert_eq!(found("witcher: wild"), [0]);
+        assert_eq!(found("hades witcher"), [0_usize; 0]);
+        for nothing in ["", "  ", "!"] {
+            assert_eq!(found(nothing).len(), titles.len(), "{nothing:?}");
+        }
+        assert_eq!(find_games(&["ハデス"], "デス"), [0]);
+    }
+
+    #[test]
+    fn the_app_asks_which_games_a_search_leaves() {
+        let ask = |titles: &[&str], query: &str| -> serde_json::Value {
+            let request = serde_json::json!({"op": "find_games", "titles": titles, "query": query});
+            serde_json::from_str(&json::call(&request.to_string())).unwrap()
+        };
+        let answer = ask(&["Racing", "Puzzle"], "puz");
+        assert_eq!(answer, serde_json::json!({"offered": false, "found": [1]}));
+        assert_eq!(ask(&["Racing"; SEARCH_FROM], "")["offered"], true);
     }
 
     #[test]

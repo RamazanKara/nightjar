@@ -296,6 +296,107 @@ public class SplitScreenTest {
         }
     }
 
+    private static <T extends android.view.View> T first(android.view.View in, Class<T> kind) {
+        if (kind.isInstance(in)) return kind.cast(in);
+        if (!(in instanceof android.view.ViewGroup)) return null;
+        for (int i = 0; i < ((android.view.ViewGroup) in).getChildCount(); i++) {
+            T found = first(((android.view.ViewGroup) in).getChildAt(i), kind);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** The list of the other PC's games, open beside a stream. */
+    private static android.view.View gamesOf(android.app.Activity screen, String... titles) throws Exception {
+        com.limelight.nvstream.http.PairingManager.PairState paired = com.limelight.nvstream.http.PairingManager.PairState.PAIRED;
+        com.limelight.computers.ComputerManagerService service = new com.limelight.computers.ComputerManagerService();
+        com.limelight.computers.ComputerManagerService.ComputerManagerBinder manager = service.new ComputerManagerBinder() {
+            @Override public void invalidateStateForComputer(String uuid) {}
+            @Override public ComputerDetails pollComputerNow(String uuid) {
+                try {
+                    ComputerDetails answer = saved(uuid, null);
+                    answer.state = ComputerDetails.State.ONLINE;
+                    return answer;
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        ComputerDetails here = saved("this-pc", paired), other = saved("many-games", paired);
+        StringBuilder raw = new StringBuilder("<?xml version=\"1.0\"?><root status_code=\"200\">");
+        for (int i = 0; i < titles.length; i++) {
+            raw.append("<App><AppTitle>").append(titles[i]).append("</AppTitle><ID>").append(i + 1).append("</ID></App>");
+        }
+        SplitScreenSetup.keepGames(screen, other, raw.append("</root>").toString());
+        SplitScreenSetup.beside(screen, java.util.Arrays.asList(here, other), "client", manager,
+                SplitScreenSetup.streaming(here, "192.0.2.7", 47989, 47984), new NvApp("Racing"), () -> {});
+        // The other side's PC first, then its games.
+        row(screen.getString(R.string.host_details_host), 1).performClick();
+        row("many-games", 0).performClick();
+        row(screen.getString(R.string.audio_haptics_scene_game), 1).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        return org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+    }
+
+    private static java.util.List<String> shownGames(android.view.View sheet) {
+        return rows(sheet).stream().filter(row -> row.getVisibility() == android.view.View.VISIBLE)
+                .map(row -> String.valueOf(row.getText())).collect(java.util.stream.Collectors.toList());
+    }
+
+    @Test
+    public void aSearchOverManyGamesLeavesTheOnesItFinds() throws Exception {
+        try (var controller = org.robolectric.Robolectric.buildActivity(com.limelight.ui.ToolbarIconTintTest.Screen.class).setup().visible()) {
+            android.app.Activity screen = controller.get();
+            String[] titles = {"Golf", "Kart", "Maze", "Pok\u00e9mon Showdown", "Pong", "Chess", "Tanks", "Boats", "Showdown Racing", "Darts"};
+            android.view.View sheet = gamesOf(screen, titles);
+            assertEquals(java.util.Arrays.asList(titles), shownGames(sheet));
+            android.widget.EditText search = first(sheet, android.widget.EditText.class);
+            assertNotNull("many games have a search", search);
+            assertFalse("no keyboard opens by itself", search.hasFocus());
+
+            search.setText("show");
+            assertEquals(java.util.Arrays.asList("Pok\u00e9mon Showdown", "Showdown Racing"), shownGames(sheet));
+            search.setText("zzz");
+            assertTrue(shownGames(sheet).isEmpty());
+            android.widget.TextView none = text(sheet, screen.getString(R.string.library_no_matches));
+            assertEquals(android.view.View.VISIBLE, none.getVisibility());
+            search.setText("");
+            assertEquals(titles.length, shownGames(sheet).size());
+            assertEquals(android.view.View.GONE, none.getVisibility());
+
+            search.setText("pokemon");
+            search.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            row("Pok\u00e9mon Showdown", 0).performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals("Pok\u00e9mon Showdown", String.valueOf(row(screen.getString(R.string.audio_haptics_scene_game), 1).value()));
+            // Opened again, the list is whole.
+            row(screen.getString(R.string.audio_haptics_scene_game), 1).performClick();
+            assertEquals(titles.length, shownGames(sheet).size());
+        }
+    }
+
+    @Test
+    public void aFewGamesHaveNoSearch() throws Exception {
+        try (var controller = org.robolectric.Robolectric.buildActivity(com.limelight.ui.ToolbarIconTintTest.Screen.class).setup().visible()) {
+            android.view.View sheet = gamesOf(controller.get(), "Golf", "Kart");
+            assertEquals(java.util.Arrays.asList("Golf", "Kart"), shownGames(sheet));
+            assertNull(first(sheet, android.widget.EditText.class));
+        }
+    }
+
+    private static android.widget.TextView text(android.view.View in, String words) {
+        if (in instanceof android.widget.TextView && words.contentEquals(((android.widget.TextView) in).getText())) {
+            return (android.widget.TextView) in;
+        }
+        if (in instanceof android.view.ViewGroup) {
+            for (int i = 0; i < ((android.view.ViewGroup) in).getChildCount(); i++) {
+                android.widget.TextView found = text(((android.view.ViewGroup) in).getChildAt(i), words);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     /** The setup beside a stream with one other PC, which answers as {@link #there} says and can be woken. */
     private static final class Sleeper implements AutoCloseable {
         final org.robolectric.android.controller.ActivityController<com.limelight.ui.ToolbarIconTintTest.Screen> controller =

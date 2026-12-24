@@ -767,14 +767,24 @@ pub fn pc_sheet(
 /// A line of a [`choice_sheet`]: its words, its icon, and whether it is the one chosen.
 pub(in crate::ui) type SheetChoice = (String, Option<Icon>, bool);
 
+/// The search over a [`choice_sheet`]'s lines.
+pub(in crate::ui) struct ChoiceSearch<'a> {
+    /// What is typed.
+    pub words: &'a mut String,
+    /// A new list has the focus on the field: there is a keyboard in hand.
+    pub first: bool,
+}
+
 /// A row's choices as the PC sheet lists the PCs: each on a line, a mark on the one chosen. `width` is
-/// at the least what it takes; a new list has the focus on the chosen line.
+/// at the least what it takes; a new list has the focus on the chosen line. With `search` a field over
+/// the lines narrows them; what is chosen is always the place in `choices`.
 pub(in crate::ui) fn choice_sheet(
     ctx: &egui::Context,
     anchor: Anchor,
     width: f32,
     choices: &[SheetChoice],
     opened: bool,
+    mut search: Option<ChoiceSearch<'_>>,
 ) -> MenuOutcome {
     let screen = ctx.content_rect();
     let mut outcome = MenuOutcome::Open;
@@ -782,29 +792,74 @@ pub(in crate::ui) fn choice_sheet(
         ui.set_width(width.min(screen.width() - 32.0));
         ui.spacing_mut().item_spacing.y = ROW_GAP;
         // The shell remembers the last list's height, which may have been a shorter one.
-        let room = menu_room(ctx, screen, anchor).height() - 16.0 - 2.0 * MENU_MARGIN;
+        let mut room = menu_room(ctx, screen, anchor).height() - 16.0 - 2.0 * MENU_MARGIN;
         ui.set_max_height(room);
+        let (mut typing, mut to_lines) = (false, false);
+        let mut found: Vec<usize> = (0..choices.len()).collect();
+        if let Some(search) = search.as_mut() {
+            let size = vec2(ui.available_width(), CONTROL_HEIGHT);
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            let mut focus = opened && search.first;
+            let field = id.with("search");
+            let (response, asked) = search::field(
+                ui,
+                field,
+                rect,
+                search.words,
+                &mut focus,
+                tr("Search"),
+                true,
+            );
+            (typing, to_lines) = (response.has_focus(), asked.is_some());
+            let titles: Vec<&str> = choices.iter().map(|(words, ..)| words.as_str()).collect();
+            found = nightjar_policy::split_screen::find_games(&titles, search.words);
+            room -= CONTROL_HEIGHT + ROW_GAP;
+        }
+        let top = ui.cursor().top();
+        if found.is_empty() {
+            ui.add_space(ROW_PAD);
+            ui.horizontal(|ui| {
+                ui.add_space(ROW_PAD);
+                ui.label(
+                    RichText::new(tr("No games match your search."))
+                        .font(regular(text::BODY))
+                        .color(*ON_SURFACE_VARIANT),
+                );
+            });
+        }
         menu_list(ui, id, room.max(CONTROL_HEIGHT), |ui| {
-            let rows: Vec<Response> = choices
+            let rows: Vec<Response> = found
                 .iter()
-                .map(|(words, icon, chosen)| sheet_row(ui, words, *icon, *chosen))
+                .map(|n| &choices[*n])
+                .map(|(words, icon, chosen)| sheet_row(ui, words, *icon, *chosen, typing))
                 .collect();
-            let lost = !rows.iter().any(Response::has_focus);
+            let lost = !typing && !rows.iter().any(Response::has_focus);
             let asked = ui.input(|i| {
                 [Key::ArrowDown, Key::ArrowUp, Key::Tab]
                     .iter()
                     .any(|key| i.key_pressed(*key))
             });
-            let at = choices.iter().position(|c| c.2).unwrap_or(0);
-            if let Some(row) = rows.get(at).filter(|_| lost && (opened || asked)) {
+            let chosen = found.iter().position(|n| choices[*n].2);
+            // From the field it is on to the first line found.
+            let at = chosen.filter(|_| !to_lines).unwrap_or(0);
+            if let Some(row) = rows
+                .get(at)
+                .filter(|_| to_lines || lost && (opened || asked))
+            {
                 row.request_focus();
                 // That key's move ends here, not one further.
                 ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
             }
             if let Some(n) = rows.iter().position(Response::clicked) {
-                outcome = MenuOutcome::Chosen(n);
+                outcome = MenuOutcome::Chosen(found[n]);
             }
         });
+        // The list keeps its height while a search narrows it, so the field stays where it is.
+        let all = choices.len() as f32 * (design_tokens::SIZE_TOUCH_MIN + ROW_GAP);
+        let left = top + (all - ROW_GAP).min(room) - ui.cursor().top();
+        if search.is_some() && left > 0.0 {
+            ui.add_space(left);
+        }
     });
     if outcome == MenuOutcome::Open
         && (dismissed || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)))
@@ -814,10 +869,15 @@ pub(in crate::ui) fn choice_sheet(
     outcome
 }
 
-fn sheet_row(ui: &mut Ui, words: &str, icon: Option<Icon>, chosen: bool) -> Response {
+/// `typing`: the focus is in the search over the lines, and a pointer that only passes leaves it there.
+fn sheet_row(ui: &mut Ui, words: &str, icon: Option<Icon>, chosen: bool, typing: bool) -> Response {
     let size = vec2(ui.available_width(), design_tokens::SIZE_TOUCH_MIN);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let (lit, pressed) = hover_takes_focus(ui, &response);
+    let (lit, pressed) = if typing {
+        (response.hovered(), response.is_pointer_button_down_on())
+    } else {
+        hover_takes_focus(ui, &response)
+    };
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, true, chosen, words.to_owned())
     });

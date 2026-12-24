@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /**
  * Split screen: two streams from two different PCs share one screen, side by side or one above
- * the other ({@code docs/split-screen.md}). {@link SplitScreenActivity} holds the window; each
+ * the other ({@code docs/split-screen.md}). Both are one task, cut in two by {@link GameSplitSide}; each
  * side's stream runs in a process of its own ({@link GameSplitFirst}, {@link GameSplitSecond}).
  * The sizes, bitrates, pairs and assignments are the shared rules ({@code nightjar_policy::split_screen}),
  * the same desktop Nightjar uses.
@@ -142,6 +142,20 @@ final class SplitScreen {
             JSONObject answer = ask(new JSONObject().put("op", "survivor").put("full", pair(fullWidth, fullHeight))
                     .put("fps", fps).put("kbps", kbps));
             return new int[] {answer.getInt("width"), answer.getInt("height"), answer.getInt("bitrate_kbps")};
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The places in {@code titles} of the games a search leaves in a PC's list; null where the list is too short to have a search. */
+    static java.util.Set<Integer> findGames(java.util.List<String> titles, String query) {
+        try {
+            JSONObject answer = ask(new JSONObject().put("op", "find_games").put("titles", new JSONArray(titles)).put("query", query));
+            if (!answer.getBoolean("offered")) return null;
+            JSONArray found = answer.getJSONArray("found");
+            java.util.Set<Integer> places = new java.util.HashSet<>();
+            for (int i = 0; i < found.length(); i++) places.add(found.getInt(i));
+            return places;
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

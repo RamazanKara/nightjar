@@ -1,5 +1,5 @@
 //! The search over all games. It has one field: the bar's own where that has the room for one, else the page's
-//! head has it in the place of its title.
+//! head has it in the place of its title. A long list of games to choose from has the same field over it.
 
 use super::design_tokens as t;
 use super::*;
@@ -14,7 +14,7 @@ const ICON_GAP: f32 = 10.0;
 
 /// What a key pressed in the field asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Asked {
+pub(super) enum Asked {
     /// Down, or Enter after some words: on to what they found.
     Results,
     /// Enter without words.
@@ -42,8 +42,9 @@ pub(super) fn ground(ui: &Ui, rect: Rect, lift: f32) -> Rect {
 }
 
 /// The field to type in, at `rect`. One that is not `enabled` keeps its words and takes none.
-fn field(
+pub(super) fn field(
     ui: &mut Ui,
+    id: Id,
     rect: Rect,
     words: &mut String,
     wants_focus: &mut bool,
@@ -51,7 +52,6 @@ fn field(
     enabled: bool,
 ) -> (Response, Option<Asked>) {
     let ctx = ui.ctx().clone();
-    let id = Id::unique(FIELD);
     let mut room = ground(ui, rect, 0.0);
     if enabled && !words.is_empty() {
         let target = rect.with_min_x(rect.right() - rect.height());
@@ -98,9 +98,7 @@ fn field(
         .min_size(room.size())
         .desired_width(room.width());
     let response = ui.put(room, edit);
-    ctx.accesskit_node_builder(response.id, |node| {
-        node.set_label(tr("Search your library…"));
-    });
+    ctx.accesskit_node_builder(response.id, |node| node.set_label(hint));
     if enabled && std::mem::take(wants_focus) {
         response.request_focus();
     }
@@ -138,7 +136,11 @@ impl Launcher {
         };
         let enabled = ui.is_enabled();
         let (words, wants_focus) = (&mut self.library_query, &mut self.search_focus);
-        let (response, asked) = field(ui, rect, words, wants_focus, hint, enabled);
+        let id = Id::unique(FIELD);
+        let (response, asked) = field(ui, id, rect, words, wants_focus, hint, enabled);
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_label(tr("Search your library…"));
+        });
         if in_bar {
             self.focus_chrome(&response, "top-search");
         } else {

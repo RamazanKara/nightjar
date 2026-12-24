@@ -187,6 +187,106 @@ fn a_long_list_after_a_short_one_shows_every_choice() {
     }
 }
 
+/// Twelve games on the first side's PC, its list open.
+fn long_list(source: crate::input_source::InputSource) -> Frames {
+    let mut f = two_pcs();
+    let games = (1..=12).map(|n| match n {
+        7 => named(7, "Pokémon Showdown"),
+        11 => named(11, "Showdown Racing"),
+        n => named(n, &format!("Game {n}")),
+    });
+    f.hosts.list[0].apps = Apps::Loaded(Arc::new(games.collect()));
+    f.l.input_source = source;
+    f.settle();
+    assert!(on(&f, "Pick a game"));
+    f.press(Key::Enter);
+    scrolled(&mut f);
+    f
+}
+
+fn types(f: &mut Frames, text: &str) {
+    f.frame(vec![egui::Event::Text(text.into())]);
+    f.settle();
+}
+
+fn shows(f: &Frames, text: &str) -> bool {
+    f.drawn.iter().any(|t| t == text)
+}
+
+#[test]
+fn typing_over_a_long_list_of_games_leaves_the_ones_it_finds() {
+    let mut f = long_list(crate::input_source::InputSource::Keyboard);
+    let field = focused(&f).min;
+    types(&mut f, "show");
+    assert!(shows(&f, "Pokémon Showdown") && shows(&f, "Showdown Racing"));
+    assert!(!shows(&f, "Game 1"));
+    assert_eq!(focused(&f).min, field, "the field stays in its place");
+    types(&mut f, " poke");
+    assert!(!shows(&f, "Showdown Racing"));
+    // Down goes to what was found, and Enter takes that game, not the one at its place in the list.
+    f.press(Key::ArrowDown);
+    f.press(Key::Enter);
+    assert_eq!(f.l.split_draft.sides[0].app, Some(7));
+    assert!(on(&f, "Pokémon Showdown"), "back on the row");
+    // The next time the list is whole again.
+    f.press(Key::Enter);
+    f.settle();
+    assert!(shows(&f, "Game 1"));
+}
+
+#[test]
+fn enter_in_the_search_goes_to_the_games_and_a_search_without_hits_says_so() {
+    let mut f = long_list(crate::input_source::InputSource::Keyboard);
+    types(&mut f, "zzz");
+    assert!(shows(&f, "No games match your search."));
+    f.press(Key::Enter);
+    assert_eq!(f.l.split_draft.sides[0].app, None);
+    f.press(Key::Escape);
+    assert_eq!(f.l.screen, Screen::SplitScreen, "only the list closed");
+    f.press(Key::Enter);
+    f.settle();
+    types(&mut f, "racing");
+    f.press(Key::Enter);
+    assert_eq!(f.l.split_draft.sides[0].app, None, "nothing picked yet");
+    f.press(Key::Enter);
+    assert_eq!(f.l.split_draft.sides[0].app, Some(11));
+}
+
+/// A controller starts on the games, so no on-screen keyboard comes; Up leads to the search.
+#[test]
+fn a_controller_starts_on_the_games_and_reaches_the_search() {
+    let pad = crate::input_source::InputSource::Pad(crate::glyphs::Style::Xbox);
+    let mut f = long_list(pad);
+    assert!(on(&f, "Game 1"));
+    assert!(!f.ctx.text_edit_focused());
+    f.press(Key::ArrowUp);
+    f.settle();
+    assert!(f.ctx.text_edit_focused());
+    f.press(Key::ArrowDown);
+    f.settle();
+    assert!(on(&f, "Game 1"));
+}
+
+/// The pointer lights the lines, and passing over them does not take the keyboard from the search.
+#[test]
+fn a_pointer_over_the_games_leaves_the_search_typing() {
+    let mut f = long_list(crate::input_source::InputSource::Keyboard);
+    let line = text_rect(&f, "Game 3").expect("on the screen").center();
+    f.frame(vec![egui::Event::PointerMoved(line)]);
+    f.frame(vec![egui::Event::PointerMoved(line + vec2(3.0, 0.0))]);
+    types(&mut f, "show");
+    assert!(shows(&f, "Showdown Racing") && !shows(&f, "Game 3"));
+}
+
+#[test]
+fn a_short_list_of_games_has_no_search() {
+    let mut f = two_pcs();
+    f.l.input_source = crate::input_source::InputSource::Keyboard;
+    f.press(Key::Enter);
+    f.settle();
+    assert!(shows(&f, "Racing") && !f.ctx.text_edit_focused());
+}
+
 #[test]
 fn b_closes_an_open_list_and_then_leaves_the_page() {
     let mut f = two_pcs();
@@ -334,6 +434,15 @@ fn split_screen_page_screenshots() {
     f.settle();
     scrolled(&mut f);
     f.shoot(&dir, "split-setup-ready");
+    let mut long = long_list(crate::input_source::InputSource::Keyboard);
+    long.shots = true;
+    long.size = f.size;
+    long.settle();
+    long.shoot(&dir, "split-setup-games");
+    types(&mut long, "show");
+    long.shoot(&dir, "split-setup-search");
+    types(&mut long, "zzz");
+    long.shoot(&dir, "split-setup-search-none");
     f.l.split_draft.bitrate_kbps = 60_000;
     f.settle();
     press_to(&mut f, Key::ArrowUp, "Bitrate");
