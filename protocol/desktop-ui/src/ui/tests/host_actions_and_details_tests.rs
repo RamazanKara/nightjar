@@ -1764,8 +1764,8 @@ fn a_pc_that_never_reported_a_name_starts_the_rename_empty() {
     assert_eq!(f.hosts.list[0].record.alias, None);
 }
 
-/// The bar is the same on every page: the destinations beside the brand, then Search, the PC and the tools
-/// at the right edge, each one stop for Tab, in the order they are read.
+/// The bar is the same on every page: the destinations beside the brand, then Search, the PC, Split screen and
+/// the tools at the right edge, each one stop for Tab, in the order they are read.
 #[test]
 fn tab_walks_the_same_bar_on_every_page() {
     let bar = [
@@ -1774,6 +1774,7 @@ fn tab_walks_the_same_bar_on_every_page() {
         Id::unique(("nav", "Settings")),
         Id::unique("top-search-button"),
         Id::unique("top-pc"),
+        Id::unique("top-split-screen"),
         Id::unique(("nav", "Help")),
         Id::unique("top-power"),
     ];
@@ -1796,7 +1797,7 @@ fn tab_walks_the_same_bar_on_every_page() {
             "the destinations sit at the left: {stops:?}"
         );
         assert!(
-            1280.0 - stops[6].right() < 80.0,
+            1280.0 - stops[7].right() < 80.0,
             "Power is at the right edge: {stops:?}"
         );
         assert!(stops.iter().all(|r| r.height() >= 48.0), "{stops:?}");

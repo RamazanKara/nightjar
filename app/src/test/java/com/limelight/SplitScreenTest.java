@@ -170,6 +170,16 @@ public class SplitScreenTest {
     }
 
     @Test
+    public void homeOffersSplitScreenOnceAPcIsPaired() {
+        ComputerDetails paired = pc("a"), found = pc("b");
+        paired.pairState = com.limelight.nvstream.http.PairingManager.PairState.PAIRED;
+        found.pairState = com.limelight.nvstream.http.PairingManager.PairState.NOT_PAIRED;
+        assertFalse(SplitScreenSetup.offered(java.util.Arrays.asList(found), true));
+        assertTrue(SplitScreenSetup.offered(java.util.Arrays.asList(found, paired), true));
+        assertFalse("a device that can't split", SplitScreenSetup.offered(java.util.Arrays.asList(paired), false));
+    }
+
+    @Test
     public void pickingTheOtherSidesPcTradesTheTwo() {
         SplitScreenSetup.Side[] sides = {new SplitScreenSetup.Side(), new SplitScreenSetup.Side()};
         NvApp racing = new NvApp("Racing"), shooter = new NvApp("Shooter");
@@ -344,14 +354,14 @@ public class SplitScreenTest {
     }
 
     @Test
-    public void aSearchOverManyGamesLeavesTheOnesItFinds() throws Exception {
+    public void aSearchOverTheGamesLeavesTheOnesItFinds() throws Exception {
         try (var controller = org.robolectric.Robolectric.buildActivity(com.limelight.ui.ToolbarIconTintTest.Screen.class).setup().visible()) {
             android.app.Activity screen = controller.get();
-            String[] titles = {"Golf", "Kart", "Maze", "Pok\u00e9mon Showdown", "Pong", "Chess", "Tanks", "Boats", "Showdown Racing", "Darts"};
+            String[] titles = {"Golf", "Pok\u00e9mon Showdown", "Showdown Racing"};
             android.view.View sheet = gamesOf(screen, titles);
             assertEquals(java.util.Arrays.asList(titles), shownGames(sheet));
             android.widget.EditText search = first(sheet, android.widget.EditText.class);
-            assertNotNull("many games have a search", search);
+            assertNotNull("more than one game has a search", search);
             assertFalse("no keyboard opens by itself", search.hasFocus());
 
             search.setText("show");
@@ -376,10 +386,10 @@ public class SplitScreenTest {
     }
 
     @Test
-    public void aFewGamesHaveNoSearch() throws Exception {
+    public void oneGameAloneHasNoSearch() throws Exception {
         try (var controller = org.robolectric.Robolectric.buildActivity(com.limelight.ui.ToolbarIconTintTest.Screen.class).setup().visible()) {
-            android.view.View sheet = gamesOf(controller.get(), "Golf", "Kart");
-            assertEquals(java.util.Arrays.asList("Golf", "Kart"), shownGames(sheet));
+            android.view.View sheet = gamesOf(controller.get(), "Golf");
+            assertEquals(java.util.Arrays.asList("Golf"), shownGames(sheet));
             assertNull(first(sheet, android.widget.EditText.class));
         }
     }

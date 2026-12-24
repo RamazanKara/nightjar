@@ -279,9 +279,18 @@ fn a_pointer_over_the_games_leaves_the_search_typing() {
 }
 
 #[test]
-fn a_short_list_of_games_has_no_search() {
+fn one_game_alone_has_no_search() {
     let mut f = two_pcs();
     f.l.input_source = crate::input_source::InputSource::Keyboard;
+    f.press(Key::Enter);
+    f.settle();
+    assert!(
+        shows(&f, "Racing") && f.ctx.text_edit_focused(),
+        "two games"
+    );
+    f.press(Key::Escape);
+    f.hosts.list[0].apps = Apps::Loaded(Arc::new(vec![named(1, "Racing")]));
+    f.settle();
     f.press(Key::Enter);
     f.settle();
     assert!(shows(&f, "Racing") && !f.ctx.text_edit_focused());
@@ -369,7 +378,7 @@ fn the_bars_move_with_left_and_right_and_the_bitrate_takes_a_number() {
 }
 
 #[test]
-fn home_offers_split_screen_beside_the_pc_picker_with_two_pcs() {
+fn home_offers_split_screen_beside_the_pc_picker() {
     let mut f = two_pcs();
     f.l.go(Screen::Home);
     f.settle();
@@ -390,7 +399,15 @@ fn home_offers_split_screen_beside_the_pc_picker_with_two_pcs() {
     f.settle();
     assert!(f.ctx.read_response(button).is_none());
     f.l.tv = false;
-    // One PC has nothing to share the screen with.
+    // With one PC the page behind it says that it takes two.
+    f.hosts.list.pop();
+    f.l.go(Screen::Home);
+    f.settle();
+    let split = f.ctx.read_response(button).expect("with one PC").rect;
+    f.click_at(split.center(), egui::PointerButton::Primary);
+    f.settle();
+    assert_eq!(f.l.screen, Screen::SplitScreen);
+    // Without a paired PC there is nothing to play yet.
     f.hosts.list.pop();
     f.l.go(Screen::Home);
     f.settle();
@@ -413,6 +430,10 @@ fn split_screen_needs_two_paired_pcs() {
             .any(|t| t.contains("Split screen needs two paired PCs"))
     );
     assert!(!f.drawn.iter().any(|t| t == "Start split screen"));
+    // The way to a second one, first for a controller.
+    f.press(Key::Enter);
+    f.settle();
+    assert!(matches!(f.l.dialog, Dialog::AddHost { .. }));
 }
 
 #[test]

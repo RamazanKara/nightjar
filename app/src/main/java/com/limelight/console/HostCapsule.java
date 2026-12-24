@@ -125,7 +125,7 @@ final class HostCapsule {
         sheet.show(rowsOf(screen.model()), this::showOptions);
     }
 
-    /** The split screen button beside the capsule: there once two PCs are paired, on a device that can show two streams. */
+    /** The split screen button beside the capsule: there once a PC is paired, on a device that can show two streams. */
     void showSplitScreen(View button) {
         boolean offered = com.limelight.SplitScreenSetup.offered(activity, screen.allHosts());
         int shown = offered ? View.VISIBLE : View.GONE;

@@ -260,9 +260,16 @@ public final class SplitScreenSetup {
         start.setEnabled(there);
     }
 
-    /** Whether Home offers split screen: two paired PCs, on a device that can show two streams side by side. */
+    /**
+     * Whether Home offers split screen: once a PC is paired, on a device that can show two streams side by side.
+     * With one PC, {@link #show} says that it takes two.
+     */
     public static boolean offered(Activity activity, List<ComputerDetails> all) {
-        return paired(all).size() >= 2 && GameSplitSide.available(activity);
+        return offered(all, GameSplitSide.available(activity));
+    }
+
+    static boolean offered(List<ComputerDetails> all, boolean available) {
+        return available && !paired(all).isEmpty();
     }
 
     /** Opens the setup from Home, for any two of the paired PCs in {@code all}. */

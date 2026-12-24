@@ -186,11 +186,10 @@ pub(super) fn measure(ui: &Ui, text: &str, font: egui::FontId) -> f32 {
 }
 
 /// Whether Home offers split screen: on a computer (`split_screen::OFFERED`, and not in the LG TV app,
-/// which has one stream), with a paired PC for each side.
+/// which has one stream), once a PC is paired. With one PC its page says that it takes two, instead of the
+/// button staying away without a word.
 fn splits_screen(tv: bool, view: &View<'_>) -> bool {
-    super::split_screen::OFFERED
-        && !tv
-        && view.hosts.list.iter().filter(|h| h.paired()).count() >= 2
+    super::split_screen::OFFERED && !tv && view.hosts.list.iter().any(|h| h.paired())
 }
 
 /// The layer of the bar over every page.

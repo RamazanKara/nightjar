@@ -472,8 +472,8 @@ pub fn direction_press(layout: Layout, dx: i32, dy: i32) -> Option<SelectorPress
     }
 }
 
-/// From this many games on, the setup's list of a PC's games has a search.
-pub const SEARCH_FROM: usize = 10;
+/// From this many games on, the setup's list of a PC's games has a search: one game alone needs none.
+pub const SEARCH_FROM: usize = 2;
 
 /// The places in `titles` of the games a search in the setup's list leaves, in the list's order: those with
 /// every word of `query` in their title, inside a word too, whatever its case, accents and punctuation.
@@ -1008,8 +1008,8 @@ mod tests {
             serde_json::from_str(&json::call(&request.to_string())).unwrap()
         };
         let answer = ask(&["Racing", "Puzzle"], "puz");
-        assert_eq!(answer, serde_json::json!({"offered": false, "found": [1]}));
-        assert_eq!(ask(&["Racing"; SEARCH_FROM], "")["offered"], true);
+        assert_eq!(answer, serde_json::json!({"offered": true, "found": [1]}));
+        assert_eq!(ask(&["Racing"], "")["offered"], false, "one game alone");
     }
 
     #[test]
