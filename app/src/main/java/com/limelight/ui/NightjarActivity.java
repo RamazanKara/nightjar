@@ -1,9 +1,12 @@
 package com.limelight.ui;
 
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
+import android.window.OnBackInvokedDispatcher;
 
+import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.limelight.binding.input.haptics.RumbleUsbPermission;
@@ -66,7 +69,26 @@ public abstract class NightjarActivity extends AppCompatActivity {
         appearance = AppTheme.appearance(this);
         AppTheme.apply(this);
         super.onCreate(state);
+        InterfaceSounds.follow(getWindow());
         form = GlassForm.of(this);
+    }
+
+    /** From Android 14 on the pages get Back here and never as a key. */
+    @Override
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    public OnBackInvokedDispatcher getOnBackInvokedDispatcher() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return super.getOnBackInvokedDispatcher();
+        if (backSounds == null) backSounds = new BackSounds(super.getOnBackInvokedDispatcher(), own -> InterfaceSounds.back(this, own));
+        return backSounds;
+    }
+
+    private BackSounds backSounds;
+
+    /** What Android calls for a Back that nothing on the page took. */
+    @Override
+    public void finishAfterTransition() {
+        super.finishAfterTransition();
+        InterfaceSounds.closed(this);
     }
 
     /** The form this screen was laid out for. */

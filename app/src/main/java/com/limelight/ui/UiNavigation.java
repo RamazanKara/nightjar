@@ -53,7 +53,11 @@ public final class UiNavigation {
             return false;
         }
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-            if (back) activity.onBackPressed();
+            if (back) {
+                // Android hands this release straight here, past the window that plays a press's sound.
+                UiSoundscape.play(activity, Haptics.Event.BACK);
+                activity.onBackPressed();
+            }
             else if (help) {
                 if (!(activity instanceof com.limelight.HelpTopicsActivity)) HelpLauncher.showHelp(activity);
             }

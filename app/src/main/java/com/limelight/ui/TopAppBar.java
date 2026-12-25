@@ -46,7 +46,10 @@ public final class TopAppBar {
                                             @IdRes int buttonId, View.OnClickListener listener) {
         toolbar.setNavigationIcon(icon);
         toolbar.setNavigationContentDescription(description);
-        toolbar.setNavigationOnClickListener(listener);
+        toolbar.setNavigationOnClickListener(view -> {
+            UiSoundscape.play(view.getContext(), Haptics.Event.BACK);
+            listener.onClick(view);
+        });
         // The button's focus ring stands outside it, and the title clear of that.
         toolbar.setTitleMarginStart(toolbar.getResources().getDimensionPixelSize(R.dimen.space_m));
         ImageButton button = navigationButton(toolbar);

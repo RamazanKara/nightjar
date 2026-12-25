@@ -300,5 +300,6 @@ public final class Haptics {
 
     public static void toggle(View view, boolean on) {
         perform(view, on ? Kind.TOGGLE_ON : Kind.TOGGLE_OFF);
+        UiSoundscape.play(view.getContext(), Event.TOGGLE);
     }
 }

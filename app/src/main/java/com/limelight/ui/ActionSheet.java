@@ -46,9 +46,12 @@ public final class ActionSheet extends BottomSheetDialog {
     // Enabled only while a page is shown, so Back returns to the page before instead of closing.
     private final OnBackPressedCallback pageBack = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
-            if (backHandler != null) backHandler.run();
+            InterfaceSounds.back(getContext(), ActionSheet.this::back);
         }
     };
+
+    /** Back is moving the sheet out and had its sound; only once it is out does it end in {@link #cancel}. */
+    private boolean leaving;
 
     private final DpadEchoFilter dpadEchoes = new DpadEchoFilter();
 
@@ -56,12 +59,13 @@ public final class ActionSheet extends BottomSheetDialog {
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         // The screen behind learns what chose here: a pad's Disconnect in the stream menu leaves a PC list a pad can act on.
         if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) rememberInput(InputSource.of(event));
-        return dpadEchoes.drop(event) || super.dispatchKeyEvent(event);
+        return dpadEchoes.drop(event) || InterfaceSounds.key(getWindow(), event, super::dispatchKeyEvent);
     }
 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) rememberInput(InputSource.of(event));
+        InterfaceSounds.touch(getWindow(), event);
         return super.dispatchTouchEvent(event);
     }
 
@@ -155,6 +159,12 @@ public final class ActionSheet extends BottomSheetDialog {
         }
         setOnKeyListener((dialog, key, event) -> handleDialogKey(key, event));
         getOnBackPressedDispatcher().addCallback(pageBack);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            BackSounds.around(findViewById(com.google.android.material.R.id.container), own -> {
+                leaving = true;
+                InterfaceSounds.back(getContext(), own);
+            });
+        }
     }
 
     private boolean handleDialogKey(int key, android.view.KeyEvent event) {
@@ -182,7 +192,7 @@ public final class ActionSheet extends BottomSheetDialog {
 
     /** Returns from a page of the sheet to the one before it, as Back does. */
     public void back() {
-        if (pageBack.isEnabled()) pageBack.handleOnBackPressed();
+        if (pageBack.isEnabled() && backHandler != null) backHandler.run();
     }
 
     @Override
@@ -193,7 +203,16 @@ public final class ActionSheet extends BottomSheetDialog {
             return;
         }
         StreamWindow.stand(getWindow(), owner);
+        leaving = false;
         super.show();
+        InterfaceSounds.opened(getContext());
+    }
+
+    /** Back, a tap beside the sheet and a swipe down all end here. */
+    @Override
+    public void cancel() {
+        if (isShowing() && !leaving) InterfaceSounds.closed(getContext());
+        super.cancel();
     }
 
     private void blurPage() {

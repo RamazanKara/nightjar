@@ -112,6 +112,7 @@ public final class NavigationDialogBuilder extends MaterialAlertDialogBuilder {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.onBackPressed();
             return true;
         });
+        if (!overStream) InterfaceSounds.follow(dialog);
         return dialog;
     }
 

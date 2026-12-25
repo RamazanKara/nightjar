@@ -189,7 +189,10 @@ public final class ShellBar {
                 work != null && work.getVisibility() == View.VISIBLE);
         View button = activity.findViewById(target.buttonId);
         if (target == current || button == null) return false;
+        Runnable loud = InterfaceSounds.quiet(button);
         button.performClick();
+        loud.run();
+        UiSoundscape.play(activity, Haptics.Event.CONFIRM);
         return currentOf(activity) != target;
     }
 

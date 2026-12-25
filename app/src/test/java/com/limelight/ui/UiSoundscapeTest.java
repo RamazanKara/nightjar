@@ -55,6 +55,25 @@ public class UiSoundscapeTest {
         assertEquals(AudioManager.STREAM_MUSIC, UiSoundscape.attributes().getVolumeControlStream());
     }
 
+    /** nightjar#468: a new track waits for its sound and says so. Taken for a failure, no device ever played one. */
+    @Test
+    public void anAndroidTrackThatWaitsForItsSoundIsKept() {
+        UiSoundscape.TrackHandle track = UiSoundscape.createTrack(4096);
+        assertTrue(track.usable());
+        track.release();
+        assertFalse(track.usable());
+    }
+
+    @Test
+    public void aDeviceSetToSilentStaysSilentAndOneSetToVibrateDoesNot() {
+        Context app = RuntimeEnvironment.getApplication();
+        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        audio.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+        assertFalse(UiSoundscape.shouldPlay(app));
+        audio.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
+        assertTrue(UiSoundscape.shouldPlay(app));
+    }
+
     @Test
     public void silentDuringStreamAndRespectsOptOutPreference() {
         Context app = RuntimeEnvironment.getApplication();
@@ -150,7 +169,7 @@ public class UiSoundscapeTest {
             int id = created.incrementAndGet();
             return new UiSoundscape.TrackHandle() {
                 boolean written;
-                @Override public boolean isInitialized() { return true; }
+                @Override public boolean usable() { return true; }
                 @Override public void play() {
                     assertTrue("static TrackHandle must write PCM before play()", written);
                     sequence.add("play#" + id);

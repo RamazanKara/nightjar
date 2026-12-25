@@ -3,8 +3,10 @@ package com.limelight.ui;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.os.Build;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
 
 import com.limelight.preferences.PreferenceConfiguration;
@@ -19,6 +21,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,7 +42,8 @@ public final class UiSoundscape {
     private static final long OUTPUT_START_MS = 300;
 
     interface TrackHandle {
-        boolean isInitialized();
+        /** False once Android could not make the track or gave up on it. A new one still waits for its sound. */
+        boolean usable();
         void play();
         int write(short[] pcm, int offset, int length);
         int reloadStaticData();
@@ -64,6 +68,10 @@ public final class UiSoundscape {
     private static TrackHandle activePlayingTrack;
     private static long tracksEpoch;
     private static volatile TrackFactory trackFactoryForTest;
+    /** How many sounds the interface asked for, so a general one can tell that a press already had its own. */
+    private static final AtomicInteger ASKED = new AtomicInteger();
+    /** When it last asked for one that was no focus tick, on {@link SystemClock#uptimeMillis}. */
+    private static volatile long askedAt = Long.MIN_VALUE;
     private static final ExecutorService PLAYER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "nightjar-ui-sound");
         t.setDaemon(true);
@@ -115,6 +123,7 @@ public final class UiSoundscape {
     /** For tests: clears any queued pending chime and resumes from stream suspension. */
     static void resetForTest() {
         PENDING.set(null);
+        askedAt = Long.MIN_VALUE;
         ACTIVE_STREAMS.clear();
         SUSPEND_EPOCH.incrementAndGet();
         trackFactoryForTest = null;
@@ -147,10 +156,21 @@ public final class UiSoundscape {
     /** Plays the synthesized chime for {@code event} unless streaming, opted out, or running in a unit test. */
     public static void play(Context context, Haptics.Event event) {
         if (context == null || event == null) return;
+        ASKED.incrementAndGet();
+        if (event != Haptics.Event.FOCUS_TICK) askedAt = SystemClock.uptimeMillis();
         if (!shouldPlay(context)) return;
         if (trackFactoryForTest == null && isTestEnvironment()) return;
         if (!enqueueLatest(event)) return;
         scheduleDrain();
+    }
+
+    static int asked() {
+        return ASKED.get();
+    }
+
+    /** Whether a press or Back has had its sound in the last {@code ms} milliseconds. */
+    static boolean askedWithin(long ms) {
+        return askedAt != Long.MIN_VALUE && SystemClock.uptimeMillis() - askedAt < ms;
     }
 
     private static void scheduleDrain() {
@@ -186,13 +206,18 @@ public final class UiSoundscape {
         }
     }
 
-    /** Whether UI sounds are allowed for {@code context}: never while streaming, else follows {@code checkbox_ui_sounds}. */
+    /**
+     * Whether UI sounds are allowed for {@code context}: never while streaming or on a device set to silent, else follows
+     * {@code checkbox_ui_sounds}. A device set to vibrate still plays them, at the media volume.
+     */
     static boolean shouldPlay(Context context) {
         if (context == null) return false;
         if (isStreamSuspended() || Haptics.streamOnScreen(context)) return false;
         try {
-            return PreferenceManager.getDefaultSharedPreferences(context)
-                    .getBoolean(PreferenceConfiguration.UI_SOUNDS_PREF_STRING, true);
+            if (!PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean(PreferenceConfiguration.UI_SOUNDS_PREF_STRING, true)) return false;
+            AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            return audio == null || audio.getRingerMode() != AudioManager.RINGER_MODE_SILENT;
         } catch (RuntimeException ignored) {
             return false;
         }
@@ -319,7 +344,7 @@ public final class UiSoundscape {
 
     /**
      * The chimes follow the media volume, like a game's own menu. Android's usage for interface sounds follows the
-     * ringer instead: a phone set to vibrate or silent played none of them (nightjar#468).
+     * ringer instead: a phone set to vibrate would play none of them (nightjar#468).
      */
     static AudioAttributes attributes() {
         return new AudioAttributes.Builder()
@@ -328,7 +353,7 @@ public final class UiSoundscape {
                 .build();
     }
 
-    private static TrackHandle createTrack(int bufferBytes) {
+    static TrackHandle createTrack(int bufferBytes) {
         TrackFactory factory = trackFactoryForTest;
         if (factory != null) {
             return factory.create(bufferBytes);
@@ -345,7 +370,8 @@ public final class UiSoundscape {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build();
         return new TrackHandle() {
-            @Override public boolean isInitialized() { return track.getState() == AudioTrack.STATE_INITIALIZED; }
+            // A static track says STATE_NO_STATIC_DATA until its sound is written, not STATE_INITIALIZED.
+            @Override public boolean usable() { return track.getState() != AudioTrack.STATE_UNINITIALIZED; }
             @Override public void play() { track.play(); }
             @Override public int write(short[] pcm, int offset, int length) { return track.write(pcm, offset, length); }
             @Override public int reloadStaticData() { return track.reloadStaticData(); }
@@ -441,7 +467,7 @@ public final class UiSoundscape {
                     activePlayingTrack = null;
                 }
                 if (track != null) {
-                    if (!track.isInitialized()) {
+                    if (!track.usable()) {
                         TRACKS.remove(event);
                         toDispose = track;
                         track = null;
@@ -470,7 +496,7 @@ public final class UiSoundscape {
             if (track == null) {
                 if (isStreamSuspended() || playEpoch != SUSPEND_EPOCH.get()) return;
                 TrackHandle created = createTrack(pcm.length * 2);
-                if (created == null || !created.isInitialized() || isStreamSuspended() || playEpoch != SUSPEND_EPOCH.get()) {
+                if (created == null || !created.usable() || isStreamSuspended() || playEpoch != SUSPEND_EPOCH.get()) {
                     safeDispose(created);
                     return;
                 }
@@ -500,7 +526,7 @@ public final class UiSoundscape {
             }
             synchronized (TRACK_LOCK) {
                 if (TRACKS.get(event) != track || isStreamSuspended() || playEpoch != SUSPEND_EPOCH.get()
-                        || !track.isInitialized()) {
+                        || !track.usable()) {
                     return;
                 }
                 if (activePlayingTrack != null && activePlayingTrack != track) {

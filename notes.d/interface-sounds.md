@@ -1,2 +1,2 @@
 ## en
-- **Interface sounds play when the phone is on vibrate too.** They follow the media volume now, like a game's own menu. Thanks to **BalHaise** for the report ([#468](https://github.com/RamazanKara/nightjar/issues/468)).
+- **Interface sounds play on Android now.** They never did, although the setting was on: Nightjar threw each one away before it started. Moving, pressing, Back, switches and starting a game each have one, at the media volume. On silent and in a stream they stay off, and *Settings → App → More* turns them off for good. Thanks to **BalHaise** for the report and for trying a second device ([#468](https://github.com/RamazanKara/nightjar/issues/468)).
