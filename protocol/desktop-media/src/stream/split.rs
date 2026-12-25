@@ -359,6 +359,7 @@ impl Streaming {
             return false;
         }
         self.menu_visible = false;
+        self.menu_closed = None;
         self.end_menu_pages(window);
         self.text_field.apply(window, false);
         let captured = self

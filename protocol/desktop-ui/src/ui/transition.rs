@@ -207,15 +207,13 @@ pub(super) fn keep(ctx: &Context, layer: LayerId) {
     });
 }
 
-/// Whether the Control Center is still fading out.
-pub fn leaving(ctx: &Context) -> bool {
+/// Whether the Control Center fades out in this frame: it closed a moment ago (`may`), and its last
+/// picture is there. What was kept is forgotten otherwise, so it never shows up later.
+pub fn leaving(ctx: &Context, may: bool) -> bool {
+    if !may {
+        gone(ctx);
+    }
     ctx.data(|d| d.get_temp::<Last>(last_id())).is_some()
-}
-
-/// Whether it has begun to: a frame of [`leave`] was drawn.
-pub fn fading(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<Last>(last_id()))
-        .is_some_and(|last| last.left.is_some())
 }
 
 /// Forgets what was kept: nothing fades out.

@@ -460,7 +460,7 @@ impl Streaming {
     /// Whether `draw_overlay` has HUD, menu, toast, suspend banner, curtain, interactive HUD, mute or software badge, or prompt meshes to draw.
     pub fn draws_overlay_meshes(&self) -> bool {
         draws_overlay_meshes(
-            self.overlay_visible,
+            self.overlay_visible || self.menu_leaves(),
             self.toast.is_some(),
             self.quick_suspend.banner().is_some(),
             self.menu_visible,
@@ -486,6 +486,12 @@ impl Streaming {
         ) {
             self.needs_redraw = true;
         }
+    }
+
+    /// Whether the menu that just closed is still on its way out. A stream that drew nothing meanwhile (a
+    /// minimized window) does not bring it back later.
+    pub fn menu_leaves(&self) -> bool {
+        !self.menu_visible && still_leaving(self.menu_closed.map(|at| at.elapsed()))
     }
 
     /// Whether the overlay is painted on the KMS planes' software canvas right now.

@@ -1280,3 +1280,17 @@ fn passive_overlay_updates_ride_incoming_pictures_with_idle_fallback() {
     assert!(schedule_overlay_redraw(true, true, start, &mut pending));
     assert_eq!(pending, None);
 }
+
+/// A menu that closed fades out right away or not at all: nothing of it comes back with a toast later.
+#[test]
+fn a_closed_menu_leaves_at_once_or_never() {
+    let ms = std::time::Duration::from_millis;
+    assert!(
+        !still_leaving(None),
+        "open, handed over, or on display planes"
+    );
+    assert!(still_leaving(Some(ms(0))));
+    assert!(still_leaving(Some(ms(150))), "its whole fade");
+    assert!(!still_leaving(Some(ms(200))));
+    assert!(!still_leaving(Some(ms(60_000))));
+}

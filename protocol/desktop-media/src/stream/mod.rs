@@ -695,6 +695,8 @@ pub struct Streaming {
     pub export_problem_report: bool,
     statistics: VecDeque<String>,
     pub menu_visible: bool,
+    /// When the menu closed, while it may still fade out over the game ([`Self::menu_leaves`]).
+    pub menu_closed: Option<Instant>,
     /// Whether the UI's Session page is open (synced by the UI shell each frame).
     pub session_page_open: bool,
     /// Whether the UI's Session page has an active request in flight (keeps the page/menu open).

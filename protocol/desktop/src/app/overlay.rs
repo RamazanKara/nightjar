@@ -1577,13 +1577,13 @@ pub(crate) fn draw_overlay(
     gui.set_over_video(true);
     let mut shortcuts_changed = false;
     // The closed Control Center fades out over the game, which has its input back already.
-    if s.menu_visible || !overlay.menu_was_visible && !ui::transition::fading(&gui.ctx) {
-        ui::transition::gone(&gui.ctx);
-    }
-    let leaving = !s.menu_visible && ui::transition::leaving(&gui.ctx);
-    if !s.menu_visible && !leaving {
+    let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
+    if !leaving && (!s.menu_visible || !overlay.menu_was_visible) {
         // The next opening measures anew, also when nothing is drawn in between.
         overlay.center_by_touch = None;
+    }
+    if !leaving {
+        s.menu_closed = None;
     }
     // While the game is paused on the PC, its line shows where a toast does.
     let toast = s

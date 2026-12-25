@@ -711,6 +711,8 @@ impl Host<'_> {
                 }
                 SCREENSHOT => {
                     s.toggle_menu(window, pads);
+                    // The next picture is the one that is kept: nothing of the menu is in it.
+                    s.menu_closed = None;
                     *self.screenshot_after_menu = true;
                 }
                 MUTE_AUDIO => {

@@ -98,7 +98,7 @@ fn reduced_motion_has_the_page_there_at_once() {
             keep(ui.ctx(), ui.layer_id());
         });
     }
-    assert!(!leaving(&ctx), "and nothing fades out");
+    assert!(!leaving(&ctx, true), "and nothing fades out");
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn what_closed_fades_out_and_is_gone_in_time() {
         ui.painter().rect_filled(PLACE, 0, PAINT);
         keep(ui.ctx(), ui.layer_id());
     });
-    assert!(leaving(&ctx) && !fading(&ctx));
+    assert!(leaving(&ctx, true));
     let mut last = 1.0;
     for time in [0.016, 0.05, 0.09] {
         let shapes = frame(&ctx, time, Vec::new(), |ui| leave(ui.ctx()));
@@ -142,9 +142,24 @@ fn what_closed_fades_out_and_is_gone_in_time() {
         assert_eq!(at, PLACE, "it goes where it stood");
         assert!(strength < last, "weaker with each frame: {strength}");
         last = strength;
-        assert!(fading(&ctx));
+        assert!(leaving(&ctx, true));
     }
     let after = 0.016 + LEAVE_SECONDS;
     assert!(painted(&frame(&ctx, after, Vec::new(), |ui| leave(ui.ctx()))).is_none());
-    assert!(!leaving(&ctx));
+    assert!(!leaving(&ctx, true));
+}
+
+/// On display planes, or when nothing was drawn for a while, the closed Control Center does not fade; it must
+/// not come back with a toast either.
+#[test]
+fn what_may_not_fade_out_never_shows_up_later() {
+    let ctx = context();
+    frame(&ctx, 0.0, Vec::new(), |ui| {
+        ui.painter().rect_filled(PLACE, 0, PAINT);
+        keep(ui.ctx(), ui.layer_id());
+    });
+    assert!(!leaving(&ctx, false));
+    assert!(!leaving(&ctx, true), "forgotten for good");
+    let later = frame(&ctx, 60.0, Vec::new(), |ui| leave(ui.ctx()));
+    assert!(painted(&later).is_none());
 }

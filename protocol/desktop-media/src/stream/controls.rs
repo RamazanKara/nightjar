@@ -1499,6 +1499,8 @@ impl Streaming {
             return;
         }
         self.menu_visible = !self.menu_visible;
+        // On display planes the overlay is a canvas the processor paints: there it just goes.
+        self.menu_closed = (!self.menu_visible && !self.kms_overlay_engaged()).then(Instant::now);
         if self.menu_visible {
             // Keep the keyboard closed until the next tap, even if Start keeps focus.
             if cfg!(target_os = "ios") {
