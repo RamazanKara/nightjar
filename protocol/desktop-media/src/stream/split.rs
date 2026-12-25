@@ -359,7 +359,6 @@ impl Streaming {
             return false;
         }
         self.menu_visible = false;
-        self.menu_closed = None;
         self.end_menu_pages(window);
         self.text_field.apply(window, false);
         let captured = self
@@ -367,6 +366,7 @@ impl Streaming {
             .set_menu(false, false, self.curtain_down())
             .unwrap_or(false);
         other.menu_visible = true;
+        other.menu_turn.goes_on(&mut self.menu_turn);
         other.refresh_host_audio();
         other.text_field.apply(window, true);
         // Only what was captured before is kept: nothing is captured while the menu is up.

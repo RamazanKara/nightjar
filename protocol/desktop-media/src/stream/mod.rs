@@ -22,6 +22,7 @@ pub mod host_abr;
 pub mod late_input;
 mod mic_dsp;
 mod microphone;
+mod menu_turn;
 mod mouse_mode;
 pub mod overlay;
 pub mod packed444;
@@ -281,6 +282,7 @@ mod lifecycle;
 mod state;
 mod types;
 
+pub use menu_turn::MenuTurn;
 pub use state::OverlayCaptureState;
 #[cfg(test)]
 pub(crate) use state::controller_gate;
@@ -695,9 +697,8 @@ pub struct Streaming {
     pub export_problem_report: bool,
     statistics: VecDeque<String>,
     pub menu_visible: bool,
-    /// When the menu closed, until a frame without it was drawn: it may fade out over the game
-    /// ([`Self::menu_leaves`]), at the pace the open menu is drawn at.
-    pub menu_closed: Option<Instant>,
+    /// When it opened and closed: a closed one may fade out over the game.
+    pub menu_turn: MenuTurn,
     /// Whether the UI's Session page is open (synced by the UI shell each frame).
     pub session_page_open: bool,
     /// Whether the UI's Session page has an active request in flight (keeps the page/menu open).

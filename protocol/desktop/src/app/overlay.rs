@@ -581,6 +581,8 @@ pub(crate) struct StreamOverlay {
     /// Whether a finger opened the Control Center that is open. It keeps the size it opened with,
     /// whatever is used in it.
     center_by_touch: Option<bool>,
+    /// The opening it is from ([`stream::MenuTurn::opening`]).
+    center_opening: u32,
     /// Cached `(center_by_touch, ui_zoom, control_center_scale)` for `follow_overlay_zoom`.
     zoom_key: Option<(Option<bool>, u32, u32, strings::Lang)>,
     /// Set when an SDL window/display/scale event invalidates the cached overlay zoom.
@@ -1578,12 +1580,14 @@ pub(crate) fn draw_overlay(
     let mut shortcuts_changed = false;
     // The closed Control Center fades out over the game, which has its input back already.
     let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
-    if !leaving && (!s.menu_visible || !overlay.menu_was_visible) {
-        // The next opening measures anew, also when nothing is drawn in between.
-        overlay.center_by_touch = None;
-    }
     if !leaving {
-        s.menu_closed = None;
+        s.menu_turn.is_gone();
+    }
+    // Each opening measures anew, also when nothing was drawn since the last one.
+    if std::mem::replace(&mut overlay.center_opening, s.menu_turn.opening()) != s.menu_turn.opening()
+        || !s.menu_visible && !leaving
+    {
+        overlay.center_by_touch = None;
     }
     // While the game is paused on the PC, its line shows where a toast does.
     let toast = s

@@ -491,7 +491,7 @@ impl Streaming {
     /// Whether the menu that just closed is still on its way out. A stream that drew nothing meanwhile (a
     /// minimized window) does not bring it back later.
     pub fn menu_leaves(&self) -> bool {
-        !self.menu_visible && still_leaving(self.menu_closed.map(|at| at.elapsed()))
+        !self.menu_visible && self.menu_turn.leaves(Instant::now())
     }
 
     /// Whether the overlay is painted on the KMS planes' software canvas right now.

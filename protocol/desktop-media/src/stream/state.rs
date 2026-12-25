@@ -404,14 +404,6 @@ pub(super) fn interactive_hud_visible(
     virtual_keyboard_visible || agent_banner_visible
 }
 
-/// The longest a closed menu may still show: its fade, and the frame that begins it.
-const MENU_LEAVES: Duration = Duration::from_millis(200);
-
-/// Whether a menu that closed `ago` may still fade out; None when it is open or left at once.
-pub(super) fn still_leaving(ago: Option<Duration>) -> bool {
-    ago.is_some_and(|ago| ago < MENU_LEAVES)
-}
-
 /// Whether `draw_overlay` in `app/overlay.rs` has egui meshes to draw over the picture this frame.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draws_overlay_meshes(
