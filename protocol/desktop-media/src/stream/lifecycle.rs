@@ -614,7 +614,11 @@ impl Streaming {
             #[cfg(target_os = "linux")]
             pointer_refresh: Default::default(),
             #[cfg(target_os = "linux")]
-            pointer_on_wayland: super::pointer_refresh::on_wayland(),
+            on_wayland: super::pointer_refresh::on_wayland(),
+            #[cfg(target_os = "linux")]
+            turns: false,
+            #[cfg(target_os = "linux")]
+            turns_said: false,
             overlay_redraw_at: None,
             hdr_output: hdr_stream.then(|| HdrOutput::new(true)),
             reported_on_planes: false,

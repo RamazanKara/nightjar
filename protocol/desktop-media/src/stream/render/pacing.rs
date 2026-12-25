@@ -732,6 +732,48 @@ impl Streaming {
         }
     }
 
+    /// Whether each present waits until the screen took the one before (`glass_turn`): on a Wayland
+    /// desktop. gamescope has a queue of its own to keep short, tearing presents do not queue, the
+    /// pacings that show every picture keep theirs, and Balanced on the refresh grid and generated
+    /// pictures are timed to the refresh. V-Sync takes turns only while its pictures come fast enough
+    /// to queue.
+    #[cfg(target_os = "linux")]
+    pub(super) fn sync_turns(&mut self, renderer: *mut SDL_Renderer) {
+        let refresh_us = refresh_period_us(self.active_refresh_hz());
+        self.turns = self.on_wayland
+            && self.glass.answers()
+            && self.split.is_none()
+            && (self.pacer).may_take_turns(self.glass.turn.as_fast_as(refresh_us))
+            && !self.frame_gen_takes_refreshes()
+            && !self.kms_engaged()
+            && !crate::sdl::tears(renderer)
+            && self.active_display().reported_refresh_hz().is_some()
+            && self.glass.turn.at_a_time().is_some()
+            && super::super::wl_scanout::env_on(super::super::glass_turn::GLASS_TURN_ENV);
+        if self.turns && !std::mem::replace(&mut self.turns_said, true) {
+            eprintln!("nightjar: pacing: each present waits until the screen took the last one");
+        }
+        self.pacer.set_turns(self.turns);
+    }
+
+    /// This side of a split screen presents no more, so it waits for no answer.
+    pub fn steps_aside(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            self.turns = false;
+            self.pacer.set_turns(false);
+        }
+    }
+
+    /// Until when a present waits for that.
+    #[cfg(target_os = "linux")]
+    pub(in crate::stream) fn glass_turn_us(&self, now_us: u64) -> Option<u64> {
+        let refresh_us = refresh_period_us(self.active_refresh_hz());
+        (self.turns)
+            .then(|| self.glass.turn.waits_until_us(refresh_us, now_us))
+            .flatten()
+    }
+
     /// When the next picture that already waits is due.
     pub(in crate::stream) fn next_picture_us(&self) -> Option<u64> {
         match (self.pacer.next_due(), self.skipped.due_us()) {

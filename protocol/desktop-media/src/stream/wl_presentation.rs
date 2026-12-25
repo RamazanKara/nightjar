@@ -22,6 +22,9 @@ pub const MAX_PENDING: usize = 32;
 
 /// Stands for a generated picture (`frame_gen`) in place of a frame number of the stream's.
 pub const GENERATED: u32 = u32::MAX;
+/// The frame number of the held picture shown again, for the menu, the overlay or the pointer.
+#[cfg(target_os = "linux")]
+pub const HELD: u32 = u32::MAX - 1;
 
 /// How one presented picture went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,6 +195,8 @@ pub struct Glass {
     stats: Stats,
     /// Generated pictures shown, until they are asked for.
     generated: u32,
+    /// The last present, for the next one to wait for.
+    pub(super) turn: super::glass_turn::GlassTurn,
     evenness: super::evenness::Evenness,
     /// The display's lowest VRR rate, read when a line first asks (`drm_vrr::vrr_floor_hz`).
     floor_hz: std::cell::OnceCell<Option<f64>>,
@@ -222,10 +227,27 @@ pub struct Glass {
 }
 
 #[cfg(target_os = "linux")]
+/// Logs how many presents may be on their way now, if that changed (`GlassTurn::at_a_time`).
+#[cfg(target_os = "linux")]
+fn say_turns(before: Option<usize>, now: Option<usize>) {
+    if now != before {
+        eprintln!(
+            "nightjar: pacing: from now on {} to the screen",
+            match now {
+                Some(1) => "one present at a time is on its way".to_owned(),
+                Some(n) => format!("up to {n} presents are on their way"),
+                None => "as many presents as fit are on their way".to_owned(),
+            }
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
 impl Glass {
     pub fn reset_timing(&mut self, now_us: u64) {
         self.display_since_us = now_us;
         self.unanswered_us = None;
+        self.turn = Default::default();
         self.last_timed_us = None;
         self.last_glass_us = None;
         self.last_refresh_ns = None;
@@ -267,8 +289,10 @@ impl Glass {
             self.feedback = Some(begun);
         }
         self.check_feedback_setup();
-        if let Some(Ok(feedback)) = &mut self.feedback {
-            feedback.request(frame, rtp, ready_us, now_us);
+        if let Some(Ok(feedback)) = &mut self.feedback
+            && feedback.request(frame, rtp, ready_us, now_us)
+        {
+            self.turn.presented(now_us);
         }
         self.unanswered_us.get_or_insert(now_us);
         use super::wl_scanout::{Probe, SCANOUT_PROBE_ENV, env_on};
@@ -288,6 +312,28 @@ impl Glass {
         if let Some(Ok(feedback)) = &mut self.feedback {
             feedback.request(GENERATED, 0, now_us, now_us);
         }
+    }
+
+    /// Right before a present without a new picture. It counts for nothing but the next one's
+    /// turn.
+    pub fn request_held(&mut self, now_us: u64) {
+        if let Some(Ok(feedback)) = &mut self.feedback
+            && feedback.request(HELD, 0, now_us, now_us)
+        {
+            self.turn.presented(now_us);
+        }
+    }
+
+    /// Whether the compositor answers for the presents and says when each was shown.
+    pub fn answers(&self) -> bool {
+        matches!(&self.feedback, Some(Ok(feedback)) if feedback.timed())
+    }
+
+    /// `GlassTurn::left_out`.
+    pub fn left_out(&mut self, now_us: u64) {
+        let before = self.turn.at_a_time();
+        self.turn.left_out(self.refresh_us, now_us);
+        say_turns(before, self.turn.at_a_time());
     }
 
     /// Generated pictures the screen showed since the last call.
@@ -332,6 +378,14 @@ impl Glass {
         };
         let shown = feedback.take_out(self.display_since_us);
         for answer in shown {
+            if answer.outcome != Outcome::Unanswered && answer.frame != GENERATED {
+                let before = self.turn.at_a_time();
+                (self.turn).answered(answer.requested_us, answer.glass_us(), self.refresh_us);
+                say_turns(before, self.turn.at_a_time());
+            }
+            if answer.frame == HELD {
+                continue;
+            }
             if answer.frame == GENERATED {
                 self.generated += u32::from(matches!(answer.outcome, Outcome::Presented { .. }));
                 continue;
@@ -1101,11 +1155,12 @@ pub(crate) mod wayland {
 
         /// Asks for the feedback of the next commit, the coming present's: call right before it.
         /// `frame`, `rtp` and `ready_us` come back with the answer; `now_us` is the session clock.
-        pub fn request(&mut self, frame: u32, rtp: u32, ready_us: u64, now_us: u64) {
+        /// Returns whether there will be one.
+        pub fn request(&mut self, frame: u32, rtp: u32, ready_us: u64, now_us: u64) -> bool {
             if !matches!(self.setup, SetupState::Ready) {
                 self.pump(now_us);
                 if !matches!(self.setup, SetupState::Ready) {
-                    return;
+                    return false;
                 }
             }
             // The poll before the present read what had arrived; only a full queue reads again.
@@ -1118,10 +1173,12 @@ pub(crate) mod wayland {
                 self.finish(oldest, Some(Outcome::Unanswered));
             }
             let Some(requested_ns) = clock_ns(self.clock) else {
-                return;
+                return false;
             };
             // The slots are as many as the requests allowed in flight, so one is free here.
-            let Some(slot) = self.free.pop() else { return };
+            let Some(slot) = self.free.pop() else {
+                return false;
+            };
             // SAFETY: live objects on the private queue; the slot outlives the proxy (`finish`).
             unsafe {
                 let presentation = (*self.globals).presentation;
@@ -1136,7 +1193,7 @@ pub(crate) mod wayland {
                 );
                 if proxy.is_null() {
                     self.free.push(slot);
-                    return;
+                    return false;
                 }
                 let slot_ptr = self.slot_ptr(slot);
                 slot_ptr.write(Pending {
@@ -1162,6 +1219,7 @@ pub(crate) mod wayland {
             // compositor latched it) takes the request instead, and is answered as this frame or
             // as discarded. The statistics carry that error; they never stall a present.
             self.pending.push_back(slot);
+            true
         }
 
         /// Reads what arrived without blocking and returns the requests answered since the last
@@ -1407,6 +1465,12 @@ pub(crate) mod wayland {
             self
         }
 
+        /// As if the compositor's clock were another than ours.
+        #[cfg(test)]
+        pub(super) fn test_other_clock(&mut self) {
+            self.monotonic = false;
+        }
+
         /// The same picture, which the PC stamped `rtp`.
         #[cfg(test)]
         pub(super) fn test_stamped(self, rtp: u32) -> Self {
@@ -1649,6 +1713,13 @@ mod tests {
         assert_eq!(shown[0].glass_us(), Some(7_500));
         assert!(glass.timing(10_000));
         assert_eq!(glass.last_refresh_ns, Some(16_666_667));
+        // Presents take turns only with answers that say when (`Streaming::sync_turns`).
+        assert!(glass.answers());
+        assert!(!Glass::default().answers());
+        if let Some(Ok(feedback)) = &mut glass.feedback {
+            feedback.test_other_clock();
+        }
+        assert!(!glass.answers());
         assert!(
             glass.stats.line().contains("over 1 presents"),
             "{}",

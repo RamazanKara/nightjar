@@ -106,6 +106,58 @@ fn host_times_bound_the_wait_for_late_frames() {
     );
 }
 
+#[test]
+fn presents_that_take_turns_are_not_kept_apart_here_as_well() {
+    // A PC a little faster than the 120 Hz screen: kept apart by the clock, each picture ends up
+    // waiting for a whole refresh.
+    let hold = |turns| {
+        let mut pacer = Pacer::new(PacingMode::HostTimes, 8_333);
+        pacer.set_turns(turns);
+        // A display change keeps to it.
+        pacer.set_min_interval_us(8_333);
+        let mut held = 0;
+        for n in 0..2_000u64 {
+            let host_us = n * 8_300;
+            let ready_us = 1_000_000 + host_us;
+            let mut picture = decoded(ready_us);
+            picture.rtp = (host_us * 9 / 100) as u32;
+            pacer.accept(picture);
+            held = pacer.next_due().unwrap() - ready_us;
+            assert!(pacer.take_due(ready_us + 50_000).0.is_some());
+        }
+        held
+    };
+    assert!(hold(false) > 7_000, "{}", hold(false));
+    assert!(hold(true) < 1_500, "{}", hold(true));
+}
+
+#[test]
+fn pictures_take_turns_where_they_queue() {
+    use FramePacing::{Balanced, CapFps, Latency, Smoothness, Ultra};
+    use PacingMode::{HostTimes, Immediate, Vsync};
+    // On a 120 Hz display: turns for pictures as fast as that, and for slower ones.
+    for (mode, pacing, fps, fast, slow) in [
+        (HostTimes, Latency, 120, true, true),
+        (HostTimes, Balanced, 120, true, true),
+        (Vsync, Latency, 120, true, false),
+        (Vsync, Ultra, 120, true, false),
+        (Immediate, Latency, 120, false, false),
+        // Shown in turn, or timed to a refresh.
+        (Vsync, CapFps, 120, false, false),
+        (Vsync, Smoothness, 120, false, false),
+        (Vsync, Balanced, 120, false, false),
+        (Vsync, Balanced, 100, true, false),
+    ] {
+        let pacer = Pacer::new(mode, 8_333).with_frame_pacing(pacing, fps);
+        let which = format!("{mode:?} {pacing:?} {fps}");
+        assert_eq!(pacer.may_take_turns(true), fast, "{which}");
+        assert_eq!(pacer.may_take_turns(false), slow, "{which}, slower");
+        // A second one for an uneven network: under V-Sync, but never for Ultra low latency.
+        let bridges = mode == Vsync && pacing != Ultra;
+        assert_eq!(pacer.bridges_gaps(), bridges, "{which}");
+    }
+}
+
 // Regression (nightjar#80): PC's frame times held pictures by the lateness a decoder behind
 // the stream made, up to the longest hold.
 #[test]

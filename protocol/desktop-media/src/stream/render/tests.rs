@@ -640,3 +640,38 @@ fn desktop_phase_lock_requires_host_support_client_setting_and_vsync_mode() {
     assert!(!phase_lock_active(true, true, PacingMode::HostTimes));
     assert!(!phase_lock_active(true, true, PacingMode::Immediate));
 }
+
+/// What the presents' turns ask beside the pacing (`Pacer::may_take_turns`). A frame loop cannot run
+/// here, so this reads the code, as other tests of the loop do.
+#[test]
+fn presents_take_turns_only_on_a_desktop_that_answers_for_them() {
+    let pacing = include_str!("pacing.rs").replace("\r\n", "\n");
+    let turns = &pacing[pacing.find("fn sync_turns(").expect("sync_turns")..];
+    let turns = &turns[..turns.find(";\n        if self.turns").expect("its end")];
+    for asked in [
+        "= self.on_wayland\n",
+        "&& self.glass.answers()\n",
+        "&& self.split.is_none()\n",
+        "&& (self.pacer).may_take_turns(self.glass.turn.as_fast_as(refresh_us))\n",
+        "&& !self.frame_gen_takes_refreshes()\n",
+        "&& !self.kms_engaged()\n",
+        "&& !crate::sdl::tears(renderer)\n",
+        "&& self.active_display().reported_refresh_hz().is_some()\n",
+        "&& self.glass.turn.at_a_time().is_some()\n",
+        "GLASS_TURN_ENV)",
+    ] {
+        assert!(turns.contains(asked), "{asked}");
+    }
+    // Asked before a picture is taken, and what is left out then is told to it.
+    let present = include_str!("../render.rs").replace("\r\n", "\n");
+    let at = |what: &str| present.find(what).unwrap_or_else(|| panic!("{what}"));
+    let (asks, waits) = (
+        at("self.sync_turns(renderer);"),
+        at("if self.glass_turn_us(now).is_some() {\n                return false;"),
+    );
+    let takes = at("self.pacer.take_due_for_kms(");
+    let tells = at(
+        "if dropped > 0 && self.turns && self.pacer.bridges_gaps() {\n            self.glass.left_out(now);",
+    );
+    assert!(asks < waits && waits < takes && takes < tells);
+}

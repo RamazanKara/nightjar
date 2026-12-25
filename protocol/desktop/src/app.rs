@@ -1487,7 +1487,9 @@ impl App {
                 stream::Wait::Now => {}
                 stream::Wait::For(duration) => {
                     let repeat_in = self.nav_repeat.next(now);
-                    let repaint_in = if menu_visible {
+                    // `wait` knows when a redraw asked for already has its turn.
+                    let redraws = (self.streaming.as_ref()).is_some_and(|(s, _)| s.needs_redraw);
+                    let repaint_in = if menu_visible && !redraws {
                         self.gui.repaint_in(menu_frame)
                     } else {
                         None

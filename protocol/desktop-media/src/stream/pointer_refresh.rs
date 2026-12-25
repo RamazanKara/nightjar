@@ -159,6 +159,7 @@ mod linux {
     use super::super::Streaming;
     use super::super::present::PacingMode;
     use super::super::render::refresh_period_us;
+    use super::EARLY_US;
     use nightjar_core::session;
     use sdl3_sys::everything::{
         SDL_CursorVisible, SDL_GetMouseFocus, SDL_GetMouseState, SDL_Window,
@@ -187,7 +188,7 @@ mod linux {
         /// alone, and without a desktop (`kms`) there is none.
         fn pointer_needs_refreshes(&self) -> bool {
             self.first_frame
-                && self.pointer_on_wayland
+                && self.on_wayland
                 && self.split.is_none()
                 && self.plan.vrr
                 && self.vrr.display_vrr()
@@ -202,8 +203,13 @@ mod linux {
             if self.next_picture_us().is_some() || self.frame_gen_moves_on(now_us) {
                 return None;
             }
-            self.pointer_refresh
-                .due_us(refresh_period_us(self.active_refresh_hz()), now_us)
+            let due = self.pointer_refresh.due_us(
+                refresh_period_us(self.active_refresh_hz()),
+                now_us,
+            )?;
+            // Turns keep the presents apart (`sync_turns`): one that also starts a little late for
+            // its own turn would miss refreshes.
+            Some(if self.turns { due - EARLY_US } else { due })
         }
     }
 

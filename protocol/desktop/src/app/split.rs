@@ -1186,6 +1186,7 @@ impl App {
         split.other = self.streaming.take();
         split.current = side;
         if let Some((s, _)) = split.other.as_mut() {
+            s.steps_aside();
             // Key releases follow the keyboard: nothing stays down on the PC it leaves.
             if goes_back {
                 s.split_let_go(None);
@@ -1628,6 +1629,7 @@ impl App {
         // The side that no longer presents gives the pointer back and stops reading the keys.
         let window = self.window;
         if let Some((s, _)) = split.other.as_mut() {
+            s.steps_aside();
             s.set_capture(window, false);
             // The magnifier follows the side that presents (`StreamMagnifier::follow`).
             s.set_lens(None);
@@ -2758,6 +2760,21 @@ mod tests {
         };
         assert_eq!(count(["self.split", ".take()"]), 1, "App::split_over");
         assert_eq!(count(["self.split", " = None"]), 0);
+    }
+
+    /// The stream that no longer presents gets no answer for its last present to wait for.
+    #[test]
+    fn a_side_that_steps_aside_is_told() {
+        let source = include_str!("split.rs").replace("\r\n", "\n");
+        let hand_over = ["split.other", " = "].concat();
+        let told = ["s.steps", "_aside();"].concat();
+        let mut count = 0;
+        for after in source.split(&hand_over).skip(1) {
+            let end = after.find("\n    }\n").expect("the function's end");
+            assert!(after[..end].contains(&told), "{}", &after[..80]);
+            count += 1;
+        }
+        assert_eq!(count, 2, "it left, and the sides were swapped");
     }
 
     #[test]

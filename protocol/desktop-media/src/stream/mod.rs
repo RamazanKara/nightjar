@@ -159,6 +159,8 @@ pub mod drm_vrr;
 pub mod lfc;
 pub mod phase;
 #[cfg(any(target_os = "linux", test))]
+mod glass_turn;
+#[cfg(any(target_os = "linux", test))]
 mod pointer_refresh;
 pub mod race_probe;
 pub mod scan_sync;
@@ -817,8 +819,14 @@ pub struct Streaming {
     /// The held picture again while the desktop's pointer moves over it.
     #[cfg(target_os = "linux")]
     pointer_refresh: pointer_refresh::PointerRefresh,
+    /// The window is on a Wayland desktop other than gamescope.
     #[cfg(target_os = "linux")]
-    pointer_on_wayland: bool,
+    on_wayland: bool,
+    /// Each present waits until the screen took the one before (`glass_turn`).
+    #[cfg(target_os = "linux")]
+    turns: bool,
+    #[cfg(target_os = "linux")]
+    turns_said: bool,
     /// Fallback deadline for a once-a-second overlay update when no video frame arrives first.
     overlay_redraw_at: Option<Instant>,
     /// Whether an HDR stream is shown on HDR output, as it settles (`present` follows it); None

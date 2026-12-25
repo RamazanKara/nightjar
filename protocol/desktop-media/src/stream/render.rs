@@ -838,6 +838,8 @@ impl Streaming {
         #[cfg(target_os = "linux")]
         if fills && !late {
             self.glass.request_generated(issued_us);
+        } else if !probe && !fills {
+            self.glass.request_held(issued_us);
         }
         let blank = if late {
             None
@@ -1211,7 +1213,10 @@ impl Streaming {
         self.glass
             .set_refresh_us(self.plan.display.refresh_interval_us());
         for shown in self.glass.poll(session::now_us()) {
-            if shown.frame == wl_presentation::GENERATED {
+            if matches!(
+                shown.frame,
+                wl_presentation::GENERATED | wl_presentation::HELD
+            ) {
                 continue;
             }
             if self.vrr.check
@@ -1316,6 +1321,13 @@ impl Streaming {
         if self.should_defer_kms_commit(now) {
             return false;
         }
+        #[cfg(target_os = "linux")]
+        {
+            self.sync_turns(renderer);
+            if self.glass_turn_us(now).is_some() {
+                return false;
+            }
+        }
         let overdue = self.skipped.take_due(now);
         #[cfg(target_os = "linux")]
         let kms_late_commit = !self.menu_visible
@@ -1330,6 +1342,10 @@ impl Streaming {
         let (mut picture, replaced) =
             present::take_over_kept(picture, &mut self.skipped_picture, overdue);
         dropped += replaced;
+        #[cfg(target_os = "linux")]
+        if dropped > 0 && self.turns && self.pacer.bridges_gaps() {
+            self.glass.left_out(now);
+        }
         self.window.dropped_pacing += dropped;
         self.shared
             .counters
@@ -1359,6 +1375,12 @@ impl Streaming {
         let for_pointer = false;
         if !presents && !for_pointer {
             return false;
+        }
+        // The next answer says whether the desktop makes a picture a refresh one at a time.
+        #[cfg(target_os = "linux")]
+        {
+            let since = picture.as_ref().map_or(now, |p| p.present_us);
+            self.glass.turn.since(self.turns.then_some(since));
         }
         // Attach DXGI's frame-latency waitable swapchain unconditionally so `SetMaximumFrameLatency(1)`
         // is always enforced on Windows D3D11 (preventing hidden 3-frame queuing on NoWait fallbacks),

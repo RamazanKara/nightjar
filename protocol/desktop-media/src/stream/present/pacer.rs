@@ -529,6 +529,9 @@ pub struct Pacer {
     deadline_us: i64,
     /// The display's shortest refresh interval, for a clock made again.
     min_interval_us: i64,
+    /// Each present waits for the display's answer to the one before (`glass_turn`), so the clock
+    /// need not keep them apart.
+    turns: bool,
     /// Whether the clock last learnt its delay on the refresh grid: a Balanced stream that the
     /// display check turns from VRR to V-Sync, or back, starts its delay again.
     clock_on_grid: bool,
@@ -574,6 +577,7 @@ impl Pacer {
             grid: None,
             deadline_us: 0,
             min_interval_us,
+            turns: false,
             clock_on_grid: false,
             frame_us: frame_us(60),
             fps_millihz: 60_000,
@@ -676,7 +680,37 @@ impl Pacer {
             self.next_balanced_ns = 0;
         }
         self.min_interval_us = min_interval_us;
-        self.clock.set_min_interval_us(min_interval_us);
+        self.space_presents();
+    }
+
+    /// Whether each present waits for the display's answer to the one before (`glass_turn`). Kept
+    /// apart by the clock as well, pictures as fast as the display wait a whole refresh here
+    /// (`present_clock::Settings::min_interval_us`).
+    pub fn set_turns(&mut self, turns: bool) {
+        if std::mem::replace(&mut self.turns, turns) != turns {
+            self.space_presents();
+        }
+    }
+
+    /// Whether the pictures may take turns: not where they do not queue, as every one tears, is
+    /// timed to a refresh or is to be shown in turn. With V-Sync only pictures about `as_fast` as
+    /// the display queue.
+    pub fn may_take_turns(&self, as_fast: bool) -> bool {
+        self.mode != PacingMode::Immediate
+            && (self.mode != PacingMode::Vsync || as_fast)
+            && !self.keeps_every_picture()
+            && !self.host_grid()
+    }
+
+    /// Whether a second picture may be on its way for an uneven network (`GlassTurn::left_out`):
+    /// with V-Sync, but not where no picture is to be held for another.
+    pub fn bridges_gaps(&self) -> bool {
+        self.mode == PacingMode::Vsync && !self.frame_pacing.never_holds()
+    }
+
+    fn space_presents(&mut self) {
+        let apart_us = if self.turns { 0 } else { self.min_interval_us };
+        self.clock.set_min_interval_us(apart_us);
     }
 
     /// Updates the [`PresentClock`]'s [`LinkProfile`] when changed. The tighter ones are for a display
