@@ -5,6 +5,7 @@
 //! Input report layout (`SteamDeckStatePacket_t`) and sensor axis orientation follow SDL3's
 //! `SDL_hidapi_steamdeck.c` (zlib) and `rust/core/input-policy/src/steam_deck.rs`.
 
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering};
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use nightjar_core::input::InputQueue;
 use nightjar_core::input::packets::{button, motion_type, touch_event};
-use nightjar_core::session::InputHandle;
+use nightjar_core::session::{InputHandle, now_us};
 use sdl3_sys::everything::*;
 
 use crate::gamepad_types::{
@@ -22,6 +23,7 @@ use crate::gamepad_types::{
 };
 
 use super::Gamepads;
+use super::steam_deck_grips::{self as grips, Grips, Physical};
 
 /// How long the sensor has to report only zeros while the PC wants motion before the player is told.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -50,6 +52,33 @@ const DECK_BTN_L_RIGHT_PAD_TOUCH: u32 = 0x0010_0000;
 const DECK_BTN_H_L4: u32 = 0x0000_0200;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const DECK_BTN_H_R4: u32 = 0x0000_0400;
+/// The Deck's buttons that Steam's virtual gamepad has too, with their SDL ones, and the trackpad
+/// clicks.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const DECK_OWN_BUTTONS: [(u32, u32); 17] = [
+    (0x0000_0080, 1 << SDL_GAMEPAD_BUTTON_SOUTH.0),
+    (0x0000_0020, 1 << SDL_GAMEPAD_BUTTON_EAST.0),
+    (0x0000_0040, 1 << SDL_GAMEPAD_BUTTON_WEST.0),
+    (0x0000_0010, 1 << SDL_GAMEPAD_BUTTON_NORTH.0),
+    (0x0000_1000, 1 << SDL_GAMEPAD_BUTTON_BACK.0),
+    (0x0000_2000, 1 << SDL_GAMEPAD_BUTTON_GUIDE.0),
+    (0x0000_4000, 1 << SDL_GAMEPAD_BUTTON_START.0),
+    (0x0040_0000, 1 << SDL_GAMEPAD_BUTTON_LEFT_STICK.0),
+    (0x0400_0000, 1 << SDL_GAMEPAD_BUTTON_RIGHT_STICK.0),
+    (0x0000_0008, 1 << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER.0),
+    (0x0000_0004, 1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER.0),
+    (0x0000_0100, 1 << SDL_GAMEPAD_BUTTON_DPAD_UP.0),
+    (0x0000_0800, 1 << SDL_GAMEPAD_BUTTON_DPAD_DOWN.0),
+    (0x0000_0400, 1 << SDL_GAMEPAD_BUTTON_DPAD_LEFT.0),
+    (0x0000_0200, 1 << SDL_GAMEPAD_BUTTON_DPAD_RIGHT.0),
+    (0x0002_0000, grips::LEFT_PAD_CLICK),
+    (DECK_BTN_L_RIGHT_PAD_CLICK, grips::RIGHT_PAD_CLICK),
+];
+/// The travel from which a trigger counts as pulled: a grip pulls Steam's all the way, and the
+/// Deck's own counts sooner so that it explains Steam's, also with a hair trigger.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const DECK_TRIGGER_PULLED: u16 = 2_000;
+const STEAM_TRIGGER_PULLED: i16 = 8_000;
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -68,6 +97,8 @@ pub(super) struct DeckHidSample {
     pub pads: [DeckPadTouch; 2],
     /// Steam Deck buttons omitted by `Steam Virtual Gamepad` (L4/R4/L5/R5 and right pad click).
     pub extra_buttons: u32,
+    /// The Deck's other buttons and triggers as [`Physical`] takes them.
+    pub own_buttons: u32,
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -132,6 +163,16 @@ pub(super) fn parse_deck_hid_report(report: &[u8]) -> Option<DeckHidSample> {
     if buttons_l & DECK_BTN_L_RIGHT_PAD_CLICK != 0 {
         extra_buttons |= button::TOUCHPAD;
     }
+    let mut own_buttons = DECK_OWN_BUTTONS
+        .iter()
+        .filter(|(deck, _)| buttons_l & deck != 0)
+        .fold(0, |all, (_, own)| all | own);
+    if word_u16(44) >= DECK_TRIGGER_PULLED {
+        own_buttons |= grips::LEFT_TRIGGER;
+    }
+    if word_u16(46) >= DECK_TRIGGER_PULLED {
+        own_buttons |= grips::RIGHT_TRIGGER;
+    }
     let pads = [
         DeckPadTouch {
             touching: buttons_l & DECK_BTN_L_LEFT_PAD_TOUCH != 0,
@@ -161,6 +202,7 @@ pub(super) fn parse_deck_hid_report(report: &[u8]) -> Option<DeckHidSample> {
         gyro_dps: [gx * GYRO_SCALE, gz * GYRO_SCALE, -gy * GYRO_SCALE],
         pads,
         extra_buttons,
+        own_buttons,
     })
 }
 
@@ -356,9 +398,14 @@ pub(super) struct DeckImuShared {
     gyro_rate_hz: AtomicU16,
     /// Bitmask of Steam Deck buttons currently pressed in raw hidraw (PADDLE1..4 | TOUCHPAD).
     extra_buttons: AtomicU32,
-    /// Discrete `extra_buttons` transitions queued by the hidraw reader so brief press+release
-    /// taps never coalesce to `0` before the main loop flushes `send_state`.
-    extra_transitions: Mutex<VecDeque<u32>>,
+    /// The Deck's own buttons, which tell a button Steam presses for a grip from a real one.
+    physical: Mutex<Physical>,
+    /// When a grip that waits for Steam's answer is due (µs), 0 for none: the reader wakes the
+    /// main loop then, which sleeps longer while the picture stands still.
+    grips_due_us: AtomicU64,
+    /// Discrete `extra_buttons` transitions, each with its time, queued by the hidraw reader so
+    /// brief press+release taps never coalesce to `0` before the main loop flushes `send_state`.
+    extra_transitions: Mutex<VecDeque<(u64, u32)>>,
     /// Set by the hidraw reader when `extra_buttons` changes so the main loop flushes `send_state`.
     buttons_dirty: AtomicBool,
     /// Bitmask (bit 0 = left pad, bit 1 = right pad) of active hidraw touch contacts.
@@ -466,18 +513,36 @@ impl DeckImuShared {
                     .extra_transitions
                     .lock()
                     .unwrap_or_else(|p| p.into_inner());
-                if queue.back().copied() != Some(buttons) {
+                if queue.back().map(|&(_, last)| last) != Some(buttons) {
                     if queue.len() >= 64 {
                         queue.pop_front();
                     }
-                    queue.push_back(buttons);
+                    queue.push_back((now_us(), buttons));
                 }
             }
             self.buttons_dirty.store(true, Ordering::Release);
-            let wake = self.waker.lock().unwrap_or_else(|p| p.into_inner()).clone();
-            if let Some(wake) = wake {
-                wake();
-            }
+            self.wake();
+        }
+    }
+
+    fn wake(&self) {
+        let wake = self.waker.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        if let Some(wake) = wake {
+            wake();
+        }
+    }
+
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    fn wake_for_grips(&self, now_us: u64) {
+        let due = self.grips_due_us.load(Ordering::Acquire);
+        if due != 0
+            && now_us >= due
+            && self
+                .grips_due_us
+                .compare_exchange(due, 0, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            self.wake();
         }
     }
 
@@ -554,6 +619,11 @@ impl DeckImuShared {
         touches: &mut DeckTouchTracker,
     ) -> Option<ReadyHid> {
         let sample = parse_deck_hid_report(report)?;
+        self.physical
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .update(sample.own_buttons, sample.extra_buttons, now_us);
+        self.wake_for_grips(now_us);
         let active = self.sending.load(Ordering::Acquire) && !self.refused.load(Ordering::Acquire);
         let (allowed, touch_allowed, mapped_gyro) = {
             let mapping = self.mapping.lock().unwrap_or_else(|p| p.into_inner());
@@ -612,10 +682,21 @@ impl DeckImuShared {
     }
 }
 
+/// The time of an SDL event on [`now_us`]'s clock.
+fn event_us(event_ns: u64) -> u64 {
+    // SAFETY: a plain clock read.
+    let age_ns = unsafe { SDL_GetTicksNS() }.saturating_sub(event_ns);
+    now_us().saturating_sub(age_ns / 1_000)
+}
+
 pub(super) struct DeckImu {
     device_path: PathBuf,
     shared: Arc<DeckImuShared>,
     worker: Option<JoinHandle<()>>,
+    /// Which grips Steam already presses a button for, on the thread that has the controllers.
+    grips: RefCell<Grips>,
+    /// The right trackpad's click as the PC knows it.
+    touchpad_sent: Cell<u32>,
 }
 
 impl DeckImu {
@@ -624,6 +705,8 @@ impl DeckImu {
             device_path,
             shared: Arc::new(DeckImuShared::default()),
             worker: None,
+            grips: RefCell::default(),
+            touchpad_sent: Cell::new(0),
         }
     }
 
@@ -672,15 +755,92 @@ impl DeckImu {
     pub(super) fn set_sending(&self, sending: bool) {
         self.shared.sending.store(sending, Ordering::Release);
         if !sending {
+            let mut grips = self.grips.borrow_mut();
             self.shared.update_extra_buttons(0);
+            self.drain_extra_transitions();
+            self.shared.grips_due_us.store(0, Ordering::Release);
+            grips.pause(now_us());
+            self.touchpad_sent.set(0);
         }
     }
 
+    /// The Deck's buttons that go to the PC on top of Steam's gamepad.
     pub(super) fn extra_buttons(&self) -> u32 {
-        self.shared.extra_buttons.load(Ordering::Acquire)
+        self.grips.borrow().sent() | self.touchpad_sent.get()
     }
 
-    pub(super) fn drain_extra_transitions(&self) -> Vec<u32> {
+    /// Input goes to the PC again: `buttons` and `axes` are what Steam's virtual gamepad holds, as
+    /// SDL reports it. The events in between went elsewhere.
+    fn resume(&self, buttons: u32, axes: [i16; 6]) {
+        let mut held = buttons & ((2 << SDL_GAMEPAD_BUTTON_DPAD_RIGHT.0) - 1);
+        for (axis, trigger) in [
+            (SDL_GAMEPAD_AXIS_LEFT_TRIGGER, grips::LEFT_TRIGGER),
+            (SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, grips::RIGHT_TRIGGER),
+        ] {
+            if axes[axis.0 as usize] >= STEAM_TRIGGER_PULLED {
+                held |= trigger;
+            }
+        }
+        self.grips.borrow_mut().resume(held);
+    }
+
+    /// A button of Steam's virtual gamepad, with the time of its SDL event.
+    pub(super) fn steam_button(&self, button: u8, down: bool, event_ns: u64) {
+        if i32::from(button) <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT.0 {
+            let mut grips = self.grips.borrow_mut();
+            grips.steam(1 << button, down, event_us(event_ns));
+        }
+    }
+
+    /// An axis of Steam's virtual gamepad: only its triggers count.
+    pub(super) fn steam_trigger(&self, axis: u8, value: i16, event_ns: u64) {
+        let trigger = match SDL_GamepadAxis(i32::from(axis)) {
+            SDL_GAMEPAD_AXIS_LEFT_TRIGGER => grips::LEFT_TRIGGER,
+            SDL_GAMEPAD_AXIS_RIGHT_TRIGGER => grips::RIGHT_TRIGGER,
+            _ => return,
+        };
+        let pulled = value >= STEAM_TRIGGER_PULLED;
+        let mut grips = self.grips.borrow_mut();
+        grips.steam(trigger, pulled, event_us(event_ns));
+    }
+
+    /// Takes in what the reader saw since the last call and decides which grips go out. Returns
+    /// each change of [`Self::extra_buttons`] in order.
+    pub(super) fn step_extra(&self, now_us: u64) -> Vec<u32> {
+        let transitions = self.drain_extra_transitions();
+        let mut grips = self.grips.borrow_mut();
+        let mut out = Vec::new();
+        if transitions.is_empty() && !grips.pending() {
+            return out;
+        }
+        let mut physical = self
+            .shared
+            .physical
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let mut touchpad = self.touchpad_sent.get();
+        let mut last = grips.sent() | touchpad;
+        let mut note = |state: u32| {
+            if state != last {
+                last = state;
+                out.push(state);
+            }
+        };
+        for (at, buttons) in transitions {
+            grips.deck(buttons, &physical, at);
+            touchpad = buttons & button::TOUCHPAD;
+            note(grips.sent() | touchpad);
+        }
+        grips.settle(&mut physical, now_us);
+        note(grips.sent() | touchpad);
+        self.touchpad_sent.set(touchpad);
+        self.shared
+            .grips_due_us
+            .store(grips.due_at().unwrap_or(0), Ordering::Release);
+        out
+    }
+
+    fn drain_extra_transitions(&self) -> Vec<(u64, u32)> {
         if !self.shared.buttons_dirty.swap(false, Ordering::AcqRel) {
             return Vec::new();
         }
@@ -689,11 +849,7 @@ impl DeckImu {
             .extra_transitions
             .lock()
             .unwrap_or_else(|p| p.into_inner());
-        let mut out: Vec<u32> = queue.drain(..).collect();
-        if out.is_empty() {
-            out.push(self.extra_buttons());
-        }
-        out
+        queue.drain(..).collect()
     }
 
     pub(super) fn set_waker(&self, waker: Arc<dyn Fn() + Send + Sync>) {
@@ -783,6 +939,9 @@ impl DeckImu {
         self.shared.motion_zero_since_us.store(0, Ordering::Release);
         self.shared.motion_off.store(false, Ordering::Release);
         self.shared.sending.store(false, Ordering::Release);
+        self.grips.replace(Grips::default());
+        self.touchpad_sent.set(0);
+        self.shared.grips_due_us.store(0, Ordering::Release);
         self.shared.extra_buttons.store(0, Ordering::Release);
         self.shared
             .extra_transitions
@@ -1014,6 +1173,10 @@ impl Gamepads {
         self.deck_imu_sending = sending;
         for pad in &self.pads {
             if let Some(imu) = &pad.deck_imu {
+                if sending && !imu.shared.sending.load(Ordering::Acquire) {
+                    let (buttons, axes) = pad.raw_physical();
+                    imu.resume(buttons, axes);
+                }
                 imu.set_sending(sending);
             }
         }
@@ -1045,13 +1208,14 @@ impl Gamepads {
         if !self.deck_imu_sending {
             return;
         }
+        let now = now_us();
         let mut updates: Vec<(usize, Vec<u32>)> = Vec::new();
         for (idx, pad) in self.pads.iter().enumerate() {
             if !pad.refused
                 && pad.announced
                 && let Some(imu) = &pad.deck_imu
             {
-                let transitions = imu.drain_extra_transitions();
+                let transitions = imu.step_extra(now);
                 if !transitions.is_empty() {
                     updates.push((idx, transitions));
                 }
@@ -1271,13 +1435,9 @@ fn run_reader(device_path: PathBuf, shared: Arc<DeckImuShared>, input: InputHand
             }
             shared.sync_touch_cancel(&mut last_cancel_gen, &mut touches);
             let gen_before = last_cancel_gen;
-            if let Some(hid) = shared.prepare_hid(
-                pkt,
-                nightjar_core::session::now_us(),
-                &mut accel_gate,
-                &mut gyro_gate,
-                &mut touches,
-            ) {
+            if let Some(hid) =
+                shared.prepare_hid(pkt, now_us(), &mut accel_gate, &mut gyro_gate, &mut touches)
+            {
                 let active_mask = touches.active_mask();
                 let mut sent_touches = true;
                 input.input(|q| {

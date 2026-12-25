@@ -613,6 +613,13 @@ fn on_demand_attach_keeps_xbox_arrival_and_clears_on_reset() {
             .unwrap()
             .shared
             .update_extra_buttons(button::PADDLE2);
+        let imu = pads.pads[0].deck_imu.as_ref().unwrap();
+        let now = now_us();
+        assert!(imu.step_extra(now).is_empty(), "waits for Steam");
+        assert_eq!(
+            imu.step_extra(now + grips::HOLD_US),
+            vec![button::PADDLE2]
+        );
         assert_eq!(
             pads.pads[0].report().buttons & button::PADDLE2,
             button::PADDLE2
@@ -643,8 +650,16 @@ fn extra_buttons_preserve_brief_taps_wake_loop_and_cancel_gen_resets_touches() {
     imu.shared.update_extra_buttons(button::PADDLE1);
     imu.shared.update_extra_buttons(0);
     assert_eq!(wakes.load(Ordering::Acquire), 2);
-    assert_eq!(imu.drain_extra_transitions(), vec![button::PADDLE1, 0]);
-    assert!(imu.drain_extra_transitions().is_empty());
+    let now = now_us();
+    assert!(imu.step_extra(now).is_empty(), "waits for Steam");
+    let sent = now + grips::HOLD_US;
+    assert_eq!(imu.step_extra(sent), vec![button::PADDLE1]);
+    assert_eq!(imu.step_extra(sent + 200_000), vec![0]);
+    // Known as the PC's from then on: both changes of a tap go out at once.
+    imu.shared.update_extra_buttons(button::PADDLE1);
+    imu.shared.update_extra_buttons(0);
+    assert_eq!(imu.step_extra(now_us()), vec![button::PADDLE1, 0]);
+    assert!(imu.step_extra(now_us()).is_empty());
 
     // Touch cancel generation resets the reader's local DeckTouchTracker cleanly.
     let mut touches = DeckTouchTracker::default();
@@ -664,6 +679,94 @@ fn extra_buttons_preserve_brief_taps_wake_loop_and_cancel_gen_resets_touches() {
     assert!(imu.shared.sync_touch_cancel(&mut last_gen, &mut touches));
     assert_eq!(touches.active_mask(), 0);
     assert!(!imu.shared.sync_touch_cancel(&mut last_gen, &mut touches));
+}
+
+#[test]
+fn every_button_of_the_deck_explains_its_own_on_steams_gamepad() {
+    let own = |low: u32, triggers: [u16; 2]| {
+        let mut packet = full_deck_packet(low, 0, (0, 0, 0), (0, 0, 0), [0; 3], [0; 3]);
+        packet[44..46].copy_from_slice(&triggers[0].to_le_bytes());
+        packet[46..48].copy_from_slice(&triggers[1].to_le_bytes());
+        parse_deck_hid_report(&packet).unwrap().own_buttons
+    };
+    // The low button word in the order of its bits (`rust/core/input-policy/src/steam_deck.rs`).
+    for (deck, sdl) in [
+        (0x4, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER),
+        (0x8, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
+        (0x10, SDL_GAMEPAD_BUTTON_NORTH),
+        (0x20, SDL_GAMEPAD_BUTTON_EAST),
+        (0x40, SDL_GAMEPAD_BUTTON_WEST),
+        (0x80, SDL_GAMEPAD_BUTTON_SOUTH),
+        (0x100, SDL_GAMEPAD_BUTTON_DPAD_UP),
+        (0x200, SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
+        (0x400, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
+        (0x800, SDL_GAMEPAD_BUTTON_DPAD_DOWN),
+        (0x1000, SDL_GAMEPAD_BUTTON_BACK),
+        (0x2000, SDL_GAMEPAD_BUTTON_GUIDE),
+        (0x4000, SDL_GAMEPAD_BUTTON_START),
+        (0x40_0000, SDL_GAMEPAD_BUTTON_LEFT_STICK),
+        (0x400_0000, SDL_GAMEPAD_BUTTON_RIGHT_STICK),
+    ] {
+        assert_eq!(own(deck, [0, 0]), 1 << sdl.0, "{deck:#x}");
+    }
+    assert_eq!(own(0, [32767, 0]), grips::LEFT_TRIGGER);
+    assert_eq!(own(0, [0, 32767]), grips::RIGHT_TRIGGER);
+    assert_eq!(own(0x8000 | 0x1_0000, [0, 0]), 0, "the grips are not among them");
+}
+
+#[test]
+fn a_grip_steam_maps_to_a_button_reaches_the_pc_only_as_that_button() {
+    let imu = DeckImu::new(PathBuf::from("test-deck-hidraw"));
+    imu.shared.sending.store(true, Ordering::Release);
+    imu.shared.host_requested.store(true, Ordering::Release);
+    let wakes = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let wakes_cb = Arc::clone(&wakes);
+    imu.set_waker(Arc::new(move || {
+        wakes_cb.fetch_add(1, Ordering::AcqRel);
+    }));
+    let (mut ag, mut gg) = (RateGate::default(), RateGate::default());
+    let mut touches = DeckTouchTracker::default();
+    let mut report = |low: u32, high: u32, at: u64| {
+        let packet = full_deck_packet(low, high, (0, 0, 0), (0, 0, 0), [0; 3], [0; 3]);
+        imu.shared
+            .prepare_hid(&packet, at, &mut ag, &mut gg, &mut touches);
+    };
+    let south = SDL_GAMEPAD_BUTTON_SOUTH.0 as u8;
+    // SAFETY: a plain clock read.
+    let ticks = || unsafe { SDL_GetTicksNS() };
+
+    // L4 with A in Steam's layout: the PC gets Steam's A and never the grip.
+    let now = now_us();
+    report(0, DECK_BTN_H_L4, now);
+    assert!(imu.step_extra(now).is_empty());
+    assert_ne!(
+        imu.shared.grips_due_us.load(Ordering::Acquire),
+        0,
+        "the grip waits for Steam"
+    );
+    imu.steam_button(south, true, ticks());
+    assert!(imu.step_extra(now_us()).is_empty());
+    assert!(imu.step_extra(now + 60_000).is_empty());
+    assert_eq!(imu.extra_buttons(), 0);
+    report(0, 0, now_us());
+    imu.steam_button(south, false, ticks());
+    assert!(imu.step_extra(now_us()).is_empty());
+
+    // R4 without a button there, while A is pressed on the Deck itself: the PC gets the grip,
+    // and the reader wakes the main loop when it is due.
+    let now = now_us();
+    report(0x80, DECK_BTN_H_R4, now);
+    imu.steam_button(south, true, ticks());
+    assert!(imu.step_extra(now_us()).is_empty());
+    let before = wakes.load(Ordering::Acquire);
+    let due = now_us() + grips::HOLD_US;
+    report(0x80, DECK_BTN_H_R4, due);
+    assert_eq!(wakes.load(Ordering::Acquire), before + 1);
+    assert_eq!(imu.step_extra(due), vec![button::PADDLE1]);
+
+    // Pausing lets go of it.
+    imu.set_sending(false);
+    assert_eq!(imu.extra_buttons(), 0);
 }
 
 #[test]

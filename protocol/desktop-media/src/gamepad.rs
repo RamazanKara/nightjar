@@ -24,6 +24,7 @@ mod audio;
 mod controls;
 pub(crate) mod pad;
 mod protocol;
+mod steam_deck_grips;
 mod steam_deck_imu;
 #[cfg(any(target_os = "ios", target_os = "tvos", test))]
 pub(crate) mod trigger_modes;
@@ -1024,6 +1025,9 @@ impl Gamepads {
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                     let b = event.gbutton;
                     let pad = self.find(b.which)?;
+                    if let Some(imu) = &pad.deck_imu {
+                        imu.steam_button(b.button, b.down, b.timestamp);
+                    }
                     pad::watch(&mut pad.shortcut_gate, rules, pad.raw_buttons);
                     if i32::from(b.button) == SDL_GAMEPAD_BUTTON_MISC2.0 {
                         // The Switch 2 controllers' C button: not mapped, sent as itself.
@@ -1167,6 +1171,9 @@ impl Gamepads {
                 SDL_EVENT_GAMEPAD_AXIS_MOTION => {
                     let a = event.gaxis;
                     let pad = self.find(a.which)?;
+                    if let Some(imu) = &pad.deck_imu {
+                        imu.steam_trigger(a.axis, a.value, a.timestamp);
+                    }
                     let before = *pad.raw_axes.get(usize::from(a.axis))?;
                     if pad::pulls_trigger(a.axis, before, a.value)
                         && pad.pass_select_on(rules, std::time::Instant::now())
