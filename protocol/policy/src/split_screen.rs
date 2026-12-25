@@ -480,6 +480,10 @@ pub const SEARCH_FROM: usize = 2;
 /// A search without words leaves them all.
 pub fn find_games<S: AsRef<str>>(titles: &[S], query: &str) -> Vec<usize> {
     let query = comparable(query);
+    // The usual case, asked again for every picture the open list draws, also over a stream.
+    if query.split_whitespace().next().is_none() {
+        return (0..titles.len()).collect();
+    }
     titles
         .iter()
         .enumerate()
