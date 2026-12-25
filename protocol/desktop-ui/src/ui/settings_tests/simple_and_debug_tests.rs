@@ -1056,9 +1056,13 @@ fn row_counts_at_defaults() {
 }
 
 /// The main settings' rows at their defaults, every fold open, the new "Show debug settings" included.
-/// Each platform lists only the rows its build can use: macOS has none of Linux' renderer and display
-/// output rows, and Windows has rows of its own in their place.
-const ROWS_AT_DEFAULTS: usize = 130;
+/// Each platform lists only the rows its build can use, so the number is its own: macOS has none of
+/// Linux' renderer and display output rows; Windows has rows of its own in their place.
+const ROWS_AT_DEFAULTS: usize = if cfg!(any(windows, target_os = "macos")) {
+    129
+} else {
+    130
+};
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
 /// is open or while a search runs; its rows keep their values and search finds them.
