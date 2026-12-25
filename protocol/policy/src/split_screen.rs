@@ -480,7 +480,7 @@ pub const SEARCH_FROM: usize = 2;
 /// A search without words leaves them all.
 pub fn find_games<S: AsRef<str>>(titles: &[S], query: &str) -> Vec<usize> {
     let query = comparable(query);
-    // The usual case, asked again for every picture the open list draws, also over a stream.
+    // The open list asks for each picture that is drawn: without words there is nothing to compare.
     if query.split_whitespace().next().is_none() {
         return (0..titles.len()).collect();
     }
@@ -1000,7 +1000,7 @@ mod tests {
         assert_eq!(found("witcher: wild"), [0]);
         assert_eq!(found("hades witcher"), [0_usize; 0]);
         for nothing in ["", "  ", "!"] {
-            assert_eq!(found(nothing).len(), titles.len(), "{nothing:?}");
+            assert_eq!(found(nothing), [0, 1, 2, 3, 4], "{nothing:?}");
         }
         assert_eq!(find_games(&["ハデス"], "デス"), [0]);
     }
