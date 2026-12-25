@@ -7,6 +7,7 @@ import static com.limelight.nativeapi.NativeApiFixtures.ok;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -29,6 +30,7 @@ import com.limelight.R;
 import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.NativeApiFixtures;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NvApp;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.ui.Motion;
 
@@ -45,6 +47,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -327,6 +330,34 @@ public class CoverGlideTest {
                 .putExtra(GameDetailActivity.EXTRA_APP_ID, 1).putExtra(GameDetailActivity.EXTRA_TITLE, "Portal"));
         assertFalse(CoverGlide.gliding());
         assertFalse(page.get().coverGoesBack());
+    }
+
+    /** An automatic start closes the page itself: the stream comes up, and no cover glides under it. */
+    @Test
+    public void anAutomaticStartSendsNoCoverBack() {
+        GameDetailShellTest.Detail opened = open(press(portal));
+        frames(25);
+        assertTrue(opened.coverGoesBack());
+        ReflectionHelpers.setField(opened, "auto", GameDetailActivity.Auto.GOING);
+        // Away by now, so no stream is started here.
+        ComputerDetails away = new ComputerDetails(tower);
+        away.state = ComputerDetails.State.OFFLINE;
+        opened.play(new NvApp("Portal", 1, false), away);
+        assertTrue(opened.isFinishing());
+        page.pause();
+        home.resume();
+        frames(1);
+        assertFalse(CoverGlide.gliding());
+        assertEquals(1f, frame().getTransitionAlpha(), 0f);
+    }
+
+    /** The page never came up: the cover's pictures are let go by themselves. */
+    @Test
+    public void aCoverNobodyTakesIsLetGo() {
+        press(portal);
+        assertNotNull(ReflectionHelpers.getStaticField(CoverGlide.class, "carried"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertNull(ReflectionHelpers.getStaticField(CoverGlide.class, "carried"));
     }
 
     /** The stream ended on Home, past the page the card had opened; a link opens the game's page later. */
