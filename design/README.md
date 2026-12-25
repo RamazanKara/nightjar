@@ -132,11 +132,11 @@ Work shares the frame. The PC's name and status, then its sections as neutral se
 - **Focus**: a ring in `focus.ringColor`, `focus.ringWidth` wide with a `focus.gap` gap, the same on every control and at least 3:1 against what it stands on. No halo, no scale.
 - **Hover** lifts the fill one step. **Press** scales to `press.scale`.
 - **Hints** follow the last input (`nightjar_policy::input_glyphs`): OK and Hold OK on a remote, the pad's own letters or shapes, Enter, F and Esc on a keyboard, none for touch and mouse. They stand in the page's bottom margin or inside the button they name. They never float over content.
-- Haptics follow `nightjar_policy::ui_feedback_contract` and are off while a stream is on screen.
+- Haptics follow `nightjar_policy::ui_feedback_contract` and are off while a stream is on screen. A switch, a choice in a list and a fold share one touch; pairing and a game start have their own, and a wrong PIN or a failed pairing is felt as a no.
 
 ## Motion
 
-Springs with mass 1 (`motion.<name>.stiffness`, `.ratio`) settle within 250 ms and retarget on every input. Only position and alpha animate. Launching waits for no animation. With reduced motion everything is a short fade.
+Springs with mass 1 (`motion.<name>.stiffness`, `.ratio`) settle within 250 ms and retarget on every input. Only position and alpha animate. Launching waits for no animation. When a settings row comes or goes, the others glide to their places (`RowMotion` on Android). With reduced motion everything is a short fade.
 
 ## Speed
 

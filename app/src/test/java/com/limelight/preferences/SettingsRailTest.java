@@ -128,6 +128,21 @@ public class SettingsRailTest {
         assertEquals(StreamSettings.RootFragment.positionOf(sections(screen), "essentials"), sections(screen).getSelectedItemPosition());
     }
 
+    /** Rows that glide when More settings unfolds: the fill stays under its icon and title. */
+    @Test
+    public void theBarGoesWithARowThatGlides() {
+        StreamSettings screen = open(Motion.FULL);
+        ListView list = sections(screen);
+        View row = list.getChildAt(StreamSettings.RootFragment.positionOf(list, "essentials") - list.getFirstVisiblePosition());
+        float place = barMiddle(screen);
+        row.setTranslationY(40f);
+        layOut(screen);
+        assertEquals(place + 40f, barMiddle(screen), 0.5f);
+        row.setTranslationY(0f);
+        layOut(screen);
+        assertEquals(place, barMiddle(screen), 0.5f);
+    }
+
     @Test
     public void anotherSectionSlidesTheBarAndBringsThePaneIn() {
         StreamSettings screen = open(Motion.FULL);

@@ -102,6 +102,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     /** Waking an offline PC to play: the wait, and the Play that follows once the PC answers and the page is fresh. */
     private HostWaker waker;
     private boolean playWhenReady;
+    /** While the Play that waited for the PC to wake carries on by itself. */
+    private boolean playsAfterWake;
     /** The press on Home that opened this page, until the page knows how its PC is ({@link #actOnHomeWake}). */
     private boolean wakePressedOnHome;
     private NvApp wakeGame;
@@ -170,6 +172,10 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     protected void play(NvApp app, ComputerDetails computer) {
         boolean automatic = auto == Auto.GOING;
         openPlay.endAuto();
+        // Only a start somebody pressed for just now is felt.
+        if (!automatic && !playsAfterWake) {
+            com.limelight.ui.Haptics.feedback(getWindow().getDecorView(), com.limelight.ui.Haptics.Event.LAUNCH_START);
+        }
         ServerHelper.doStart(this, app, computer, feed.binder(), automatic ? LaunchSource.OPEN_PLAY : LaunchSource.CONSOLE_PLAY);
         // The stream's end lands on Home, not on this page.
         if (automatic) finish();
@@ -550,7 +556,11 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
                         int issue = wakeTarget.problem(currentHost(), feed.binder(), false);
                         if (issue != 0) openPlay.wakeFailed(issue, null);
                         else if (!GameAction.sameApp(wakeGame, next.app())) openPlay.wakeFailed(R.string.startup_app_missing, null);
-                        else if (next.canStart()) onPlay();
+                        else if (next.canStart()) {
+                            playsAfterWake = true;
+                            onPlay();
+                            playsAfterWake = false;
+                        }
                         else WakeFeedback.said(this, next.hostName, whyNot(next));
                     }
                 }

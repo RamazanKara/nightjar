@@ -261,14 +261,19 @@ final class SettingsRail implements ViewTreeObserver.OnPreDrawListener {
             if (slide == null || !slide.isRunning()) bar.setVisibility(View.INVISIBLE);
             return true;
         }
-        if (y == target && bar.getVisibility() == View.VISIBLE) return true;
+        // A row that glides to its place (RowMotion) takes the bar with it.
+        float shift = list.getChildAt(position - list.getFirstVisiblePosition()).getTranslationY();
+        if (y == target && bar.getVisibility() == View.VISIBLE) {
+            if (!sliding()) bar.setTranslationY(y + shift);
+            return true;
+        }
         boolean animate = glide && !Float.isNaN(target);
         glide = false;
         target = y;
         if (slide != null) slide.cancel();
         bar.setVisibility(View.VISIBLE);
         if (!animate) {
-            bar.setTranslationY(y);
+            bar.setTranslationY(y + shift);
             return true;
         }
         slide = ValueAnimator.ofFloat(bar.getTranslationY(), y);

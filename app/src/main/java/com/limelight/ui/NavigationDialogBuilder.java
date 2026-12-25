@@ -58,6 +58,14 @@ public final class NavigationDialogBuilder extends MaterialAlertDialogBuilder {
         ListView list = dialog.getListView();
         if (list != null) {
             list.setSelector(R.drawable.dialog_row_focus);
+            // A choice is felt like a switch, wherever the app offers one.
+            android.widget.AdapterView.OnItemClickListener chosen = list.getOnItemClickListener();
+            if (chosen != null && list.getChoiceMode() != ListView.CHOICE_MODE_NONE) {
+                list.setOnItemClickListener((parent, row, position, id) -> {
+                    Haptics.feedback(parent, Haptics.Event.TOGGLE);
+                    chosen.onItemClick(parent, row, position, id);
+                });
+            }
             // The ring stands around a row: the first and the last one's was cut off at the list's edge (nightjar#445).
             int ring = PageMetrics.ringReach(getContext());
             list.setPadding(list.getPaddingLeft(), Math.max(list.getPaddingTop(), ring),

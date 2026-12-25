@@ -463,6 +463,7 @@ public class PinLockActivity extends NightjarActivity {
                 break;
             case WRONG:
                 setStatus(getString(R.string.pin_wrong), true);
+                com.limelight.ui.Haptics.feedback(getWindow().getDecorView(), com.limelight.ui.Haptics.Event.REJECT);
                 refreshLockout();
                 break;
             default:
