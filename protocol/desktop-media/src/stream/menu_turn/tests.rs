@@ -62,7 +62,8 @@ fn each_opening_is_a_new_one_but_split_screens_handover_is_not() {
 /// the loop do.
 #[test]
 fn the_stream_asks_it_everywhere_it_matters() {
-    let toggle = include_str!("../controls.rs");
+    // A checkout on Windows may have CRLF.
+    let toggle = &include_str!("../controls.rs").replace("\r\n", "\n");
     let toggle = &toggle[toggle.find("pub fn toggle_menu(").expect("toggle_menu")..];
     let toggle = &toggle[..toggle.find("\n    }\n").expect("its end")];
     assert!(toggle.contains(".turned(self.menu_visible, planes, Instant::now())"));
