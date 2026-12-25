@@ -104,8 +104,7 @@ public class GameDetailOpenPlayRecoveryTest extends GameDetailOpenPlayCase {
         rig.transport.reply("tower", "session", ok(NativeApiFixtures.session("streaming", "other_device", ZELDA_APP, "[]")));
         shadowOf(connectivity).setActiveNetworkInfo(network);
         Dialog waiting = shown();
-        await(() -> {
-            pass(500);
+        awaitReads(500, () -> {
             // No dialog while the countdown's end reads the PC.
             return ShadowDialog.getLatestDialog() != waiting && ShadowDialog.getLatestDialog().isShowing()
                     && ((TextView) shown().findViewById(android.R.id.message)).getText()
@@ -194,10 +193,7 @@ public class GameDetailOpenPlayRecoveryTest extends GameDetailOpenPlayCase {
         pass(100);
         assertTrue("not read as free", GameDetailWakeTest.Detail.played.isEmpty());
         rig.transport.reply("tower", "session", ok(NativeApiFixtures.session("streaming", "other_device", ZELDA_APP, "[]")));
-        await(() -> {
-            pass(2100);
-            return ShadowDialog.getLatestDialog() != countdown;
-        });
+        awaitReads(2100, () -> ShadowDialog.getLatestDialog() != countdown);
         assertEquals(context.getString(R.string.open_play_other_device, "Tower"),
                 ((TextView) shown().findViewById(android.R.id.message)).getText().toString());
         assertTrue(GameDetailWakeTest.Detail.played.isEmpty());
@@ -226,10 +222,7 @@ public class GameDetailOpenPlayRecoveryTest extends GameDetailOpenPlayCase {
         pass(100);
         assertTrue("a failed read is not a free PC", GameDetailWakeTest.Detail.played.isEmpty());
         rig.transport.reply("tower", "session", ok(NativeApiFixtures.IDLE));
-        await(() -> {
-            pass(2100);
-            return !GameDetailWakeTest.Detail.played.isEmpty();
-        });
+        awaitReads(2100, () -> !GameDetailWakeTest.Detail.played.isEmpty());
     }
 
     @Test

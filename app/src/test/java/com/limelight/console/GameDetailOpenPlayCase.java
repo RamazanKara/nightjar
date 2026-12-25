@@ -148,6 +148,18 @@ abstract class GameDetailOpenPlayCase {
         pass(20);
     }
 
+    /**
+     * Until {@code done}, the clock {@code step} ms on at a time and each read over before the next: on a busy machine
+     * the page's own time limit came before the answer of a read that was still running.
+     */
+    protected void awaitReads(long step, BooleanSupplier done) throws Exception {
+        for (int i = 0; i < 20 && !done.getAsBoolean(); i++) {
+            pass(step);
+            readsDone();
+        }
+        assertTrue("in time", done.getAsBoolean());
+    }
+
     /** The page's first read of the PC, due 250 ms after it opens, landed. */
     protected void loaded() throws Exception {
         pass(300);
