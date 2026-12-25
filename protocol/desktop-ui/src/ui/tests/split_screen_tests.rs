@@ -191,7 +191,7 @@ fn a_long_list_after_a_short_one_shows_every_choice() {
 fn long_list(source: crate::input_source::InputSource) -> Frames {
     let mut f = two_pcs();
     let games = (1..=12).map(|n| match n {
-        7 => named(7, "Pokémon Showdown"),
+        7 => named(7, "Café Showdown"),
         11 => named(11, "Showdown Racing"),
         n => named(n, &format!("Game {n}")),
     });
@@ -218,16 +218,16 @@ fn typing_over_a_long_list_of_games_leaves_the_ones_it_finds() {
     let mut f = long_list(crate::input_source::InputSource::Keyboard);
     let field = focused(&f).min;
     types(&mut f, "show");
-    assert!(shows(&f, "Pokémon Showdown") && shows(&f, "Showdown Racing"));
+    assert!(shows(&f, "Café Showdown") && shows(&f, "Showdown Racing"));
     assert!(!shows(&f, "Game 1"));
     assert_eq!(focused(&f).min, field, "the field stays in its place");
-    types(&mut f, " poke");
+    types(&mut f, " cafe");
     assert!(!shows(&f, "Showdown Racing"));
     // Down goes to what was found, and Enter takes that game, not the one at its place in the list.
     f.press(Key::ArrowDown);
     f.press(Key::Enter);
     assert_eq!(f.l.split_draft.sides[0].app, Some(7));
-    assert!(on(&f, "Pokémon Showdown"), "back on the row");
+    assert!(on(&f, "Café Showdown"), "back on the row");
     // The next time the list is whole again.
     f.press(Key::Enter);
     f.settle();

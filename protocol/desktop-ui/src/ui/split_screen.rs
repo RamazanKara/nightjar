@@ -763,7 +763,7 @@ mod tests {
     fn a_long_list_of_games_in_the_control_center_has_a_search() {
         let mut form = Form::new();
         let games = (1..=12).map(|n| match n {
-            7 => (7, "Pokémon Showdown".to_owned()),
+            7 => (7, "Café Showdown".to_owned()),
             n => (n, format!("Game {n}")),
         });
         form.view.hosts[0].games = Some(games.collect());
@@ -778,10 +778,10 @@ mod tests {
         assert!(!form.ctx.text_edit_focused(), "it starts on the games");
         form.press(Key::ArrowUp);
         assert!(form.ctx.text_edit_focused());
-        for text in ["poke", " ", "show"] {
+        for text in ["cafe", " ", "show"] {
             form.frame(vec![egui::Event::Text(text.into())]);
         }
-        assert_eq!(form.view.query, "poke show");
+        assert_eq!(form.view.query, "cafe show");
         assert!(form.open(), "typing leaves the list open");
         form.press(Key::Enter);
         assert!(

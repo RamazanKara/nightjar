@@ -357,7 +357,7 @@ public class SplitScreenTest {
     public void aSearchOverTheGamesLeavesTheOnesItFinds() throws Exception {
         try (var controller = org.robolectric.Robolectric.buildActivity(com.limelight.ui.ToolbarIconTintTest.Screen.class).setup().visible()) {
             android.app.Activity screen = controller.get();
-            String[] titles = {"Golf", "Pok\u00e9mon Showdown", "Showdown Racing"};
+            String[] titles = {"Golf", "Caf\u00e9 Showdown", "Showdown Racing"};
             android.view.View sheet = gamesOf(screen, titles);
             assertEquals(java.util.Arrays.asList(titles), shownGames(sheet));
             android.widget.EditText search = first(sheet, android.widget.EditText.class);
@@ -365,7 +365,7 @@ public class SplitScreenTest {
             assertFalse("no keyboard opens by itself", search.hasFocus());
 
             search.setText("show");
-            assertEquals(java.util.Arrays.asList("Pok\u00e9mon Showdown", "Showdown Racing"), shownGames(sheet));
+            assertEquals(java.util.Arrays.asList("Caf\u00e9 Showdown", "Showdown Racing"), shownGames(sheet));
             search.setText("zzz");
             assertTrue(shownGames(sheet).isEmpty());
             android.widget.TextView none = text(sheet, screen.getString(R.string.library_no_matches));
@@ -374,11 +374,11 @@ public class SplitScreenTest {
             assertEquals(titles.length, shownGames(sheet).size());
             assertEquals(android.view.View.GONE, none.getVisibility());
 
-            search.setText("pokemon");
+            search.setText("cafe");
             search.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-            row("Pok\u00e9mon Showdown", 0).performClick();
+            row("Caf\u00e9 Showdown", 0).performClick();
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-            assertEquals("Pok\u00e9mon Showdown", String.valueOf(row(screen.getString(R.string.audio_haptics_scene_game), 1).value()));
+            assertEquals("Caf\u00e9 Showdown", String.valueOf(row(screen.getString(R.string.audio_haptics_scene_game), 1).value()));
             // Opened again, the list is whole.
             row(screen.getString(R.string.audio_haptics_scene_game), 1).performClick();
             assertEquals(titles.length, shownGames(sheet).size());

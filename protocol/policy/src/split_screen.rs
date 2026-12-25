@@ -983,7 +983,7 @@ mod tests {
         let titles = [
             "The Witcher 3: Wild Hunt",
             "Hades",
-            "Pokémon Showdown",
+            "Café Showdown",
             "Baldur's Gate 3",
             "Super Hades",
         ];
@@ -991,7 +991,7 @@ mod tests {
         assert_eq!(found("hades"), [1, 4], "the list's own order");
         assert_eq!(found("wild WITCH"), [0], "any order, any case");
         assert_eq!(found("ades"), [1, 4], "inside a word");
-        assert_eq!(found("pokemon"), [2]);
+        assert_eq!(found("cafe"), [2]);
         assert_eq!(found("baldurs"), [3]);
         assert_eq!(found("witcher: wild"), [0]);
         assert_eq!(found("hades witcher"), [0_usize; 0]);
