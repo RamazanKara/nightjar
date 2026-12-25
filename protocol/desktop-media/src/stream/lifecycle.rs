@@ -611,8 +611,8 @@ impl Streaming {
             surface_line: render::SurfaceLine::default(),
             capture_wanted: false,
             needs_redraw: true,
-            #[cfg(target_os = "linux")]
-            pointer_refresh: Default::default(),
+            #[cfg(any(windows, target_os = "linux"))]
+            pointer_refresh: pointer_refresh::PointerRefresh::new(cfg!(windows)),
             #[cfg(target_os = "linux")]
             even_refresh: Default::default(),
             #[cfg(target_os = "linux")]
@@ -749,7 +749,7 @@ impl Streaming {
         if let Some(line) = self.evenness_line() {
             eprintln!("nightjar: evenness: {line}");
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         if self.pointer_refresh.count > 0 {
             eprintln!(
                 "nightjar: pointer: the picture was shown again {} times for its moves on this VRR screen",

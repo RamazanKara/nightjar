@@ -771,6 +771,13 @@ mod win {
             })
         }
 
+        /// Whether the window is still on the monitor whose scan this reads.
+        pub fn at_window(&self) -> bool {
+            // SAFETY: a call without pointers, on a handle that may have become invalid.
+            let monitor = unsafe { MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST) };
+            monitor == self.monitor
+        }
+
         /// Reopens on the new monitor when the window moved to another one. When the new monitor
         /// cannot be opened the old handle is closed (it reads another display's scan) and every
         /// reading fails from then on.

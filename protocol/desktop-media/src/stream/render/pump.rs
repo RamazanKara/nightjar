@@ -542,7 +542,7 @@ impl Streaming {
             (due, keep) => due.or(keep),
         };
         // And for the desktop's pointer on a VRR screen.
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         let due = match (due, self.pointer_due_us().filter(|_| seen)) {
             (Some(due), Some(pointer)) => Some(due.min(pointer)),
             (due, pointer) => due.or(pointer),

@@ -734,7 +734,13 @@ impl Streaming {
         // VRR present with sync interval 1 once Tear-free VRR turned to it, or when the wait would
         // cost the next picture its turn (`scan_sync::ScanWait::Latch`), in the swap chain.
         let mode_tears = self.pacer.mode != PacingMode::Vsync;
+        // And one for the pointer.
+        #[cfg(windows)]
+        let pointer_latches = !probe && self.pointer_refresh.latches();
+        #[cfg(not(windows))]
+        let pointer_latches = false;
         let holds = !mode_tears
+            || pointer_latches
             || self.vrr.distrusted
             || (cfg!(any(
                 target_os = "macos",
@@ -760,7 +766,7 @@ impl Streaming {
         let latch = if probe {
             self.wait_out_scan(renderer, due_us)
         } else {
-            false
+            pointer_latches
         };
         let beam_before = self
             .race_probe
@@ -932,7 +938,7 @@ impl Streaming {
             self.flip_guard.last_flip_us = Some(issued_us);
             self.flip_guard.last_flip_latched = latched;
         }
-        if latched {
+        if latched && probe {
             self.scan_tally.latched += 1;
         }
         let returned_us = session::now_us();
@@ -1368,16 +1374,21 @@ impl Streaming {
         let presents = has_picture || redraw || kept || fills || self.warp_repeat(now);
         // Or for the desktop's pointer, which a VRR screen shows moved only with a present.
         // Or before such a screen refreshes by itself, for an even rhythm.
-        #[cfg(target_os = "linux")]
-        let (for_pointer, for_rhythm) = {
+        #[cfg(any(windows, target_os = "linux"))]
+        let for_pointer = {
             // SAFETY: a live renderer, on the main thread.
             self.look_at_pointer(unsafe { SDL_GetRenderWindow(renderer) });
+            !presents && self.pointer_refreshes()
+        };
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let for_pointer = false;
+        #[cfg(target_os = "linux")]
+        let for_rhythm = {
             self.learn_floor();
-            let due = |at: Option<u64>| !presents && at.is_some_and(|due| now >= due);
-            (due(self.pointer_due_us()), due(self.even_due_us(now)))
+            !presents && self.even_due_us(now).is_some_and(|due| now >= due)
         };
         #[cfg(not(target_os = "linux"))]
-        let (for_pointer, for_rhythm) = (false, false);
+        let for_rhythm = false;
         if !presents && !for_pointer && !for_rhythm {
             return false;
         }
@@ -1705,7 +1716,7 @@ impl Streaming {
             self.frame_gen_refused();
             return true;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         if (for_pointer || for_rhythm) && (flipped.refused || flipped.present_failed) {
             // Nor was one in a present for the pointer or the rhythm: the pictures' own pacing
             // learns nothing.
@@ -1736,11 +1747,14 @@ impl Streaming {
             }
             return true;
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             let bytes = (picture.as_ref()).map(|p| self.shared.frame_sizes.of(p.decoded.number));
             self.pointer_refresh.presented(flipped.issued_us, bytes);
             self.pointer_refresh.count += u64::from(for_pointer);
+        }
+        #[cfg(target_os = "linux")]
+        {
             if for_rhythm && !for_pointer {
                 self.even_refresh.count += 1;
                 self.even_refresh.repeat(flipped.issued_us);

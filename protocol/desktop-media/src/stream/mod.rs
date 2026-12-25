@@ -162,7 +162,7 @@ mod even_refresh;
 mod glass_turn;
 pub mod lfc;
 pub mod phase;
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod pointer_refresh;
 pub mod race_probe;
 pub mod scan_sync;
@@ -819,7 +819,7 @@ pub struct Streaming {
     /// Pictures shown at least once since the last overlay redraw.
     pub needs_redraw: bool,
     /// The held picture again while the desktop's pointer moves over it.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
     pointer_refresh: pointer_refresh::PointerRefresh,
     /// The held picture again before a VRR screen would refresh by itself.
     #[cfg(target_os = "linux")]

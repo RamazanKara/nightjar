@@ -491,6 +491,11 @@ impl Streaming {
         if !syncs && (self.pacer.mode != PacingMode::HostTimes || !self.keeper_repeats) {
             return false;
         }
+        // The one before may be for the desktop's pointer and still wait to be on the screen.
+        #[cfg(windows)]
+        if self.pointer_goes_first() {
+            return true;
+        }
         // A picture that has to wait has its drawing finished meanwhile, bounded by the wait we
         // already owe (the rest of the active scan or a predecessor flip on its way) and the
         // remaining frame budget (`scan_sync::drawing_limit_ns`), so an integrated GPU whose draw
@@ -586,7 +591,11 @@ impl Streaming {
     /// How long ago the present before this one was issued (ns), while it is still on its way to a
     /// display that `sample` reads as idle (`scan_sync::on_its_way`); None once it has started its
     /// scan, or `scan_sync::LANDING_LIMIT_NS` after it.
-    fn flip_on_its_way(&self, beam: &scanline::Beam, sample: &scanline::Sample) -> Option<u64> {
+    pub(in crate::stream) fn flip_on_its_way(
+        &self,
+        beam: &scanline::Beam,
+        sample: &scanline::Sample,
+    ) -> Option<u64> {
         let since_present_ns =
             session::now_us().saturating_sub(self.flip_guard.last_flip_us?) * 1000;
         let idle = beam.scan_left_ns(sample).is_none();

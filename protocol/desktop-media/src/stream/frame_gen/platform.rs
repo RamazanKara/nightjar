@@ -151,7 +151,7 @@ impl Streaming {
 
     /// Whether a generated picture may still follow the one on the screen: not over a view that
     /// stands still.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(in crate::stream) fn frame_gen_moves_on(&self, now_us: u64) -> bool {
         (self.frame_gen.as_ref().filter(|_| self.split.is_none()))
             .is_some_and(|own| own.shared.moves_on(now_us, &own.screen))
@@ -304,10 +304,10 @@ impl Streaming {
 
 #[cfg(target_os = "linux")]
 pub(in crate::stream) use super::linux::Generator;
-#[cfg(windows)]
-pub(in crate::stream) use crate::stream::frame_gen_d3d11::platform::Generator;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 pub(in crate::stream) use crate::stream::frame_gen_apple::Metal as Generator;
+#[cfg(windows)]
+pub(in crate::stream) use crate::stream::frame_gen_d3d11::platform::Generator;
 
 /// The renderer's own state; nothing for a target whose renderer cannot generate pictures.
 #[cfg(not(any(

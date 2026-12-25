@@ -660,6 +660,12 @@ mod win {
             }
         }
 
+        /// Whether the beam is that of the monitor the window is on: a move is only followed every
+        /// `FOLLOW_EVERY` presents.
+        pub fn at_window(&self) -> bool {
+            self.scan.as_ref().is_some_and(Scanline::at_window)
+        }
+
         /// The beam just before a present is issued.
         pub fn before(&self) -> Option<Sample> {
             self.scan.as_ref().and_then(Scanline::sample)
