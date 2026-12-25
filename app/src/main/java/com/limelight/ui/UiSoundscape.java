@@ -32,6 +32,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class UiSoundscape {
     static final int SAMPLE_RATE = 44_100;
+    /**
+     * How long a sleeping output may take to start, a display's or a headset's longer than the device's own. Stopping a
+     * chime earlier could cut it off unheard. The next one never waits for this.
+     */
+    private static final long OUTPUT_START_MS = 300;
 
     interface TrackHandle {
         boolean isInitialized();
@@ -312,22 +317,29 @@ public final class UiSoundscape {
         return (short) Math.round(clamped * Short.MAX_VALUE);
     }
 
+    /**
+     * The chimes follow the media volume, like a game's own menu. Android's usage for interface sounds follows the
+     * ringer instead: a phone set to vibrate or silent played none of them (nightjar#468).
+     */
+    static AudioAttributes attributes() {
+        return new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+    }
+
     private static TrackHandle createTrack(int bufferBytes) {
         TrackFactory factory = trackFactoryForTest;
         if (factory != null) {
             return factory.create(bufferBytes);
         }
-        AudioAttributes attrs = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build();
         AudioFormat format = new AudioFormat.Builder()
                 .setSampleRate(SAMPLE_RATE)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                 .build();
         AudioTrack track = new AudioTrack.Builder()
-                .setAudioAttributes(attrs)
+                .setAudioAttributes(attributes())
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferBytes)
                 .setTransferMode(AudioTrack.MODE_STATIC)
@@ -499,7 +511,7 @@ public final class UiSoundscape {
                 track.play();
                 activePlayingTrack = track;
             }
-            long waitMs = Math.max(10L, (pcm.length * 1000L) / SAMPLE_RATE + 25L);
+            long waitMs = (pcm.length * 1000L) / SAMPLE_RATE + OUTPUT_START_MS;
             long deadline = System.nanoTime() + waitMs * 1_000_000L;
             synchronized (PLAY_WAIT) {
                 while (!isStreamSuspended() && PENDING.get() == null) {

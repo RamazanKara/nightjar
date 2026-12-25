@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.media.AudioManager;
 import android.preference.PreferenceManager;
 
 import com.limelight.preferences.PreferenceConfiguration;
@@ -47,6 +48,11 @@ public class UiSoundscapeTest {
             assertTrue(event + " is audible but subtle: peak=" + peak, peak > 1500 && peak < 10_000);
             assertTrue(event + " fades cleanly to silence at tail", Math.abs((int) pcm[pcm.length - 1]) < 400);
         }
+    }
+
+    @Test
+    public void chimesFollowTheMediaVolumeAndNotTheRinger() {
+        assertEquals(AudioManager.STREAM_MUSIC, UiSoundscape.attributes().getVolumeControlStream());
     }
 
     @Test
