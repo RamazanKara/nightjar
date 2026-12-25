@@ -1,2 +1,2 @@
 ## desktop
-- Windows users who see a green flash when native 8-bit HEVC starts can set NIGHTJAR_D3D12_D3D11_TEXTURE=1 to try a different way of sharing video frames.
+- On Windows, native 8-bit HEVC retries incompatible video sharing before showing the first frame to avoid a green flash.

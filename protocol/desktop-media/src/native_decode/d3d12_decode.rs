@@ -2759,7 +2759,8 @@ mod session_impl {
         }
 
         fn export_fence(&self, fence: &ID3D12Fence, what: &str) -> Result<HANDLE> {
-            // GENERIC_ALL: the presenter needs signal/wait access to the shared fence.
+            // SAFETY: the session owns the resource and its creating device through this call.
+        // GENERIC_ALL: the presenter needs signal/wait access to the shared fence.
             const GENERIC_ALL: u32 = 0x1000_0000;
             win(
                 unsafe {
@@ -2804,20 +2805,20 @@ mod session_impl {
         /// future presenter bridge: open it as an `ID3D11Texture2D` on the presenter device
         /// (same adapter). The handle stays owned by the caller.
         pub fn shared_handle(&self) -> Result<HANDLE> {
-            // GENERIC_ALL: the presenter needs read/sample access to the shared texture.
-            const GENERIC_ALL: u32 = 0x1000_0000;
-            win(
-                unsafe {
-                    self.device.CreateSharedHandle(
-                        &self.resource,
-                        None,
-                        GENERIC_ALL,
-                        windows_core::PCWSTR::null(),
-                    )
-                },
-                "CreateSharedHandle(output resource)",
-            )
+            output_handle(&self.device, &self.resource)
         }
+    }
+
+    fn output_handle(device: &ID3D12Device, resource: &ID3D12Resource) -> Result<HANDLE> {
+        // SAFETY: the session owns the resource and its creating device through this call.
+        // GENERIC_ALL: the presenter needs read/sample access to the shared texture.
+        const GENERIC_ALL: u32 = 0x1000_0000;
+        win(
+            unsafe {
+                device.CreateSharedHandle(resource, None, GENERIC_ALL, windows_core::PCWSTR::null())
+            },
+            "CreateSharedHandle(output resource)",
+        )
     }
 
     impl Drop for OutputLease {
@@ -3236,6 +3237,7 @@ mod session_impl {
         })
     }
 
+    #[cfg(test)]
     fn transient_d3d11_device(device: &ID3D12Device) -> Result<ID3D11Device> {
         use windows::Win32::Foundation::HMODULE;
         use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
@@ -3402,63 +3404,58 @@ mod session_impl {
         Ok(capacity)
     }
 
-    fn command_queues(device: &ID3D12Device) -> Result<(ID3D12CommandQueue, ID3D12CommandQueue)> {
-        // SAFETY: both descriptors are initialized and live through their calls.
-        let queue: ID3D12CommandQueue = win(
-            unsafe {
-                device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-                    Type: D3D12_COMMAND_LIST_TYPE_VIDEO_DECODE,
-                    Priority: 0,
-                    Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
-                    NodeMask: 0,
-                })
-            },
-            "CreateCommandQueue(VIDEO_DECODE)",
-        )?;
-        // SAFETY: this direct queue supports copies, which video-decode lists cannot record.
-        let copy_queue: ID3D12CommandQueue = win(
-            unsafe {
-                device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-                    Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
-                    Priority: 0,
-                    Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
-                    NodeMask: 0,
-                })
-            },
-            "CreateCommandQueue(DIRECT)",
-        )?;
-        Ok((queue, copy_queue))
-    }
-
-    /// Objects independent of the bitstream. Keep the queues and allocator bundled
-    /// with their device so a rebuild cannot accidentally reuse the wrong adapter.
-    pub(crate) struct SessionDevice {
-        device: ID3D12Device,
-        queues: Option<(ID3D12CommandQueue, ID3D12CommandQueue)>,
-        allocator: Option<ID3D11Device>,
-    }
-
-    impl From<ID3D12Device> for SessionDevice {
-        fn from(device: ID3D12Device) -> Self {
-            Self {
-                device,
-                queues: None,
-                allocator: None,
-            }
-        }
-    }
-
-    impl SessionDevice {
-        pub(crate) fn prepare_nv12(device: ID3D12Device) -> Result<Self> {
-            Ok(Self {
-                queues: Some(command_queues(&device)?),
-                allocator: Some(transient_d3d11_device(&device)?),
-                device,
-            })
+    fn check_import(
+        presenter: &ID3D11Device,
+        device: &ID3D12Device,
+        resource: &ID3D12Resource,
+    ) -> Result<bool> {
+        use windows::Win32::Graphics::Direct3D11::{ID3D11Device1, ID3D11Texture2D};
+        let opener: ID3D11Device1 = win(presenter.cast(), "presenter ID3D11Device1")?;
+        let handle = output_handle(device, resource)?;
+        // SAFETY: the session owns the resource. Close the NT handle on either outcome.
+        let result = unsafe {
+            let opened = opener.OpenSharedResource1::<ID3D11Texture2D>(handle);
+            let _ = CloseHandle(handle);
+            opened
+        };
+        match result {
+            Err(e) if e.code() == windows::Win32::Foundation::E_INVALIDARG => Ok(false),
+            other => win(other, "OpenSharedResource1(first NV12 output)").map(|_| true),
         }
     }
 
     impl Session {
+        /// Check the first real output before any picture is submitted or leased.
+        pub(crate) fn prepare_hevc_output(mut self, presenter: &ID3D11Device) -> Result<Self> {
+            if self.format != DXGI_FORMAT_NV12 {
+                return Ok(self);
+            }
+            let start = self.state.capacity();
+            let outputs = &mut self.resources[start..];
+            if check_import(presenter, &self.device, &outputs[0])? {
+                return Ok(self);
+            }
+            eprintln!(
+                "nightjar: NV12 import returned E_INVALIDARG, retrying with D3D11-created outputs"
+            );
+            for output in outputs.iter_mut() {
+                *output = transient_texture_from_d3d11(
+                    &self.device,
+                    presenter,
+                    self.width,
+                    self.height,
+                    self.format,
+                )?;
+            }
+            if !check_import(presenter, &self.device, &outputs[0])? {
+                return Err(D3d12DecodeError::Windows(
+                    "D3D11-created NV12 output also refused (E_INVALIDARG)".into(),
+                ));
+            }
+            self.transient_d3d11 = Some(presenter.clone());
+            Ok(self)
+        }
+
         /// Opens a session on a device this session creates on adapter 0 (the ignored-test and
         /// measurement path; a presenter-lent device goes through [`Session::open_on_device`]).
         pub fn open(params: &CodecParams) -> Result<Self> {
@@ -3492,7 +3489,7 @@ mod session_impl {
                 D3d12DecodeError::BadParams("no D3D12 decode profile for these parameters"),
             )?;
             Self::open_with_plan(
-                device.into(),
+                device,
                 OpenPlan {
                     width,
                     height,
@@ -3511,13 +3508,6 @@ mod session_impl {
         /// SPS DPB bound as the pool size and the parsed SPS/PPS kept as the
         /// session identity.
         pub fn open_on_device_hevc(device: ID3D12Device, params: &HevcParams) -> Result<Self> {
-            Self::open_prepared_hevc(device.into(), params)
-        }
-
-        pub(crate) fn open_prepared_hevc(
-            prepared: SessionDevice,
-            params: &HevcParams,
-        ) -> Result<Self> {
             let capacity = hevc_capacity(params)?;
             let bit_depth = params
                 .bit_depth_luma_minus8
@@ -3530,7 +3520,7 @@ mod session_impl {
                 D3d12DecodeError::BadParams("no D3D12 decode profile for these HEVC parameters"),
             )?;
             Self::open_with_plan(
-                prepared,
+                device,
                 OpenPlan {
                     width: params.coded_width,
                     height: params.coded_height,
@@ -3572,7 +3562,7 @@ mod session_impl {
                     "no D3D12 decode profile for these AV1 parameters",
                 ))?;
             Self::open_with_plan(
-                device.into(),
+                device,
                 OpenPlan {
                     width: params.max_frame_width,
                     height: params.max_frame_height,
@@ -3590,12 +3580,7 @@ mod session_impl {
             )
         }
 
-        fn open_with_plan(prepared: SessionDevice, plan: OpenPlan) -> Result<Self> {
-            let SessionDevice {
-                device,
-                queues,
-                allocator,
-            } = prepared;
+        fn open_with_plan(device: ID3D12Device, plan: OpenPlan) -> Result<Self> {
             let OpenPlan {
                 width,
                 height,
@@ -3632,10 +3617,31 @@ mod session_impl {
                 ));
             }
             let reference_only = reference_only_required(probe.configuration_flags.0);
-            let (queue, copy_queue) = match queues {
-                Some(queues) => queues,
-                None => command_queues(&device)?,
-            };
+            let queue: ID3D12CommandQueue = win(
+                unsafe {
+                    device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
+                        Type: D3D12_COMMAND_LIST_TYPE_VIDEO_DECODE,
+                        Priority: 0,
+                        Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
+                        NodeMask: 0,
+                    })
+                },
+                "CreateCommandQueue(VIDEO_DECODE)",
+            )?;
+            // The DPB-to-transient copy runs here: a video-decode list cannot record a
+            // texture copy, and this session's copy is submitted only after the decode
+            // fence has completed on the CPU (see `decode_picture`).
+            let copy_queue: ID3D12CommandQueue = win(
+                unsafe {
+                    device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
+                        Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
+                        Priority: 0,
+                        Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
+                        NodeMask: 0,
+                    })
+                },
+                "CreateCommandQueue(DIRECT)",
+            )?;
             let decoder: mf::ID3D12VideoDecoder = win(
                 unsafe {
                     video_device.CreateVideoDecoder(&mf::D3D12_VIDEO_DECODER_DESC {
@@ -3690,8 +3696,7 @@ mod session_impl {
                     D3d12DecodeError::Windows("DPB slot creation returned no resource".into())
                 })?);
             }
-            // The bitstream decides the actual output format, even after negotiation.
-            let transient_d3d11 = allocator.filter(|_| format == DXGI_FORMAT_NV12);
+            let transient_d3d11 = None;
             for _ in 0..transient_count {
                 resources.push(transient_texture(
                     &device,
@@ -5326,42 +5331,20 @@ mod session_impl {
 
         #[test]
         #[ignore = "requires D3D12VA HEVC and D3D11 shared NV12 on adapter 0"]
-        fn gpu_hevc_prepared_session_reuses_queues_and_allocator() {
-            let ready =
-                std::thread::spawn(|| SessionDevice::prepare_nv12(adapter_zero_device().unwrap()))
-                    .join()
-                    .unwrap()
-                    .unwrap();
-            let (decode, copy) = ready.queues.clone().unwrap();
-            let allocator = ready.allocator.clone().unwrap();
-            let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
-            let au = &clip.samples[0];
-            let mut parser = crate::native_decode::HevcParser::new();
-            let info = parser.parse_access_unit(au).unwrap();
-            let mut session = Session::open_prepared_hevc(ready, &info.params).unwrap();
-            assert_eq!(session.queue, decode);
-            assert_eq!(session.copy_queue, copy);
-            assert_eq!(session.transient_d3d11.as_ref(), Some(&allocator));
-            let lease = session.decode_picture_hevc(au, &info).unwrap().unwrap();
-            lease.wait().unwrap();
-            assert_lease_readback(&session, &lease);
-        }
-
-        #[test]
-        #[ignore = "requires D3D12VA HEVC and D3D11 shared NV12 on adapter 0"]
         fn gpu_hevc_d3d11_shared_output() {
             use windows::Win32::Graphics::Direct3D11::{ID3D11Device1, ID3D11Texture2D};
             let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
             let au = &clip.samples[0];
             let mut parser = crate::native_decode::HevcParser::new();
             let info = parser.parse_access_unit(au).unwrap();
-            let ready = SessionDevice::prepare_nv12(adapter_zero_device().unwrap()).unwrap();
-            let mut session = Session::open_prepared_hevc(ready, &info.params).unwrap();
-            assert!(session.transient_d3d11.is_some());
-            let presenter: ID3D11Device1 = transient_d3d11_device(&session.device)
-                .unwrap()
-                .cast()
-                .unwrap();
+            let session = Session::open_hevc(&info.params).unwrap();
+            let device = transient_d3d11_device(&session.device).unwrap();
+            let first = session.resources[session.state.capacity()].clone();
+            let works = check_import(&device, &session.device, &first).unwrap();
+            let mut session = session.prepare_hevc_output(&device).unwrap();
+            assert_eq!(session.transient_d3d11.is_none(), works);
+            assert_eq!(first == session.resources[session.state.capacity()], works);
+            let presenter: ID3D11Device1 = device.cast().unwrap();
             let lease = session.decode_picture_hevc(au, &info).unwrap().unwrap();
             lease.wait().unwrap();
             let handle = lease.shared_handle().unwrap();
@@ -5930,8 +5913,6 @@ mod session_impl {
     }
 }
 
-#[cfg(windows)]
-pub(crate) use session_impl::SessionDevice;
 #[cfg(all(windows, test))]
 pub(super) use session_impl::tests::read_planes;
 #[cfg(windows)]
