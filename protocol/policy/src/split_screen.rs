@@ -476,8 +476,9 @@ pub fn direction_press(layout: Layout, dx: i32, dy: i32) -> Option<SelectorPress
 pub const SEARCH_FROM: usize = 2;
 
 /// The places in `titles` of the games a search in the setup's list leaves, in the list's order: those with
-/// every word of `query` in their title, inside a word too, whatever its case, accents and punctuation.
-/// A search without words leaves them all.
+/// every word of `query` in their title, inside a word too, whatever its case, accents and punctuation;
+/// letters with full stops between them are one word too ("S.T.A.L.K.E.R. 2"). A search without words
+/// leaves them all.
 pub fn find_games<S: AsRef<str>>(titles: &[S], query: &str) -> Vec<usize> {
     let query = comparable(query);
     // The open list asks for each picture that is drawn: without words there is nothing to compare.
@@ -489,10 +490,32 @@ pub fn find_games<S: AsRef<str>>(titles: &[S], query: &str) -> Vec<usize> {
         .enumerate()
         .filter(|(_, title)| {
             let title = comparable(title.as_ref());
-            query.split_whitespace().all(|word| title.contains(word))
+            let spelled = spelled_out(&title);
+            query
+                .split_whitespace()
+                .all(|word| title.contains(word) || spelled.contains(word))
         })
         .map(|(at, _)| at)
         .collect()
+}
+
+/// `title`, as [`comparable`] gives it, with the single letters that follow each other joined to a word.
+fn spelled_out(title: &str) -> String {
+    let letter = |word: &str| {
+        let mut chars = word.chars();
+        chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none()
+    };
+    let mut joined = String::with_capacity(title.len());
+    let mut before = false;
+    for word in title.split(' ') {
+        let single = letter(word);
+        if !joined.is_empty() && !(before && single) {
+            joined.push(' ');
+        }
+        joined.push_str(word);
+        before = single;
+    }
+    joined
 }
 
 /// The rules above for the Android app, which reaches them through JNI
@@ -1003,6 +1026,15 @@ mod tests {
             assert_eq!(found(nothing), [0, 1, 2, 3, 4], "{nothing:?}");
         }
         assert_eq!(find_games(&["ハデス"], "デス"), [0]);
+        // Letters with full stops between them, written with or without them.
+        let spelled = [
+            "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+            "F.E.A.R.",
+            "Fear & Hunger",
+        ];
+        assert_eq!(find_games(&spelled, "stalker 2"), [0]);
+        assert_eq!(find_games(&spelled, "s.t.a.l.k"), [0]);
+        assert_eq!(find_games(&spelled, "fear"), [1, 2]);
     }
 
     #[test]

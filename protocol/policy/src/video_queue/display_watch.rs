@@ -417,7 +417,13 @@ impl DisplayQueueWatch {
                 ));
                 // One drop gives one refresh back. A far longer wait that fell by more moved by itself.
                 if self.checking_far && level < self.check_from_ns - self.refresh_ns * 3 / 2 {
-                    self.far_miss(now_ns);
+                    if let Some(secs) = self.far_miss(now_ns)
+                        && let Some(event) = &mut self.event
+                    {
+                        event.push_str(&format!(
+                            ", more than one frame's; backing off for {secs} s"
+                        ));
+                    }
                 } else {
                     self.relief_level_ns = Some(level);
                 }
