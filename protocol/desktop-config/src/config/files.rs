@@ -20,6 +20,8 @@ use super::store::{back_up, back_up_copy, read_text, write_private};
 
 /// The file whose lock a window holds while it reads, changes and writes a file of the folder.
 pub(super) const LOCK_FILE: &str = "nightjar.lock";
+/// The file whose lock the window that has its turn next holds while it waits for [`LOCK_FILE`].
+const NEXT_FILE: &str = "nightjar.next.lock";
 /// How long a save waits for another window, on the thread that asked for it.
 const WAIT: Duration = Duration::from_millis(20);
 const POLL: Duration = Duration::from_millis(4);
@@ -101,22 +103,31 @@ fn left_as_it_is(path: &Path) -> io::Error {
 /// The lock between the windows of `dir`, held until the file is dropped. None where the folder
 /// takes no lock: a network share without them, or a folder nothing can be written to, which the
 /// save itself then says.
+///
+/// Windows take turns: one that saves again and again would otherwise have the lock back before one
+/// that waits looks again, until [`Files::finish`] there gives up and writes without it.
 pub(super) fn turn(dir: &Path, wait: Duration) -> Result<Option<File>, Busy> {
+    let until = Instant::now() + wait;
+    let _next = take(&dir.join(NEXT_FILE), until)?;
+    take(&dir.join(LOCK_FILE), until)
+}
+
+/// The lock of one file, as [`turn`] returns it.
+fn take(path: &Path, until: Instant) -> Result<Option<File>, Busy> {
     let mut options = File::options();
     options.create(true).truncate(false).write(true);
-    let Ok(file) = options.open(dir.join(LOCK_FILE)) else {
-        return Ok(None);
-    };
-    let until = Instant::now() + wait;
     loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(Some(file)),
-            Err(TryLockError::WouldBlock) if Instant::now() < until => {
-                std::thread::sleep(POLL);
-            }
-            Err(TryLockError::WouldBlock) => return Err(Busy),
-            Err(TryLockError::Error(_)) => return Ok(None),
+        match options.open(path).map(|file| (file.try_lock(), file)) {
+            Ok((Ok(()), file)) => return Ok(Some(file)),
+            Ok((Err(TryLockError::WouldBlock), _)) => {}
+            // ERROR_SHARING_VIOLATION: a virus scanner or backup program has it for a moment.
+            Err(e) if cfg!(windows) && e.raw_os_error() == Some(32) => {}
+            _ => return Ok(None),
         }
+        if Instant::now() >= until {
+            return Err(Busy);
+        }
+        std::thread::sleep(POLL);
     }
 }
 

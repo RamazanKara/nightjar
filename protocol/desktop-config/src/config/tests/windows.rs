@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::config::files::LOCK_FILE;
+use crate::config::files::{Files, Kind, LOCK_FILE};
+use crate::config::merge::Rule;
 use crate::config::store::PAD_SHORTCUTS_FILE;
 
 /// A new folder with the stores of two windows.
@@ -977,6 +978,68 @@ fn two_processes_that_save_at_the_same_time_lose_nothing() {
     let of = |part| (1..=SAVES).map(move |n| format!("{part}{n}"));
     let all: BTreeSet<String> = of("a").chain(of("b")).collect();
     assert_eq!(saved, all);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// The other window's saves follow each other without a pause, on a disk slow enough that they go on
+/// for longer than the end of Nightjar waits. The one that ends gets its turn between two of them:
+/// writing beside them would cost a change of one or the other.
+#[test]
+fn a_window_that_ends_gets_its_turn_beside_one_that_keeps_saving() {
+    static SLOW: Kind = Kind {
+        name: "slow.json",
+        rule: Rule::Fields {
+            named: &[],
+            together: &[],
+        },
+        tidy: None,
+        keep: None,
+        // Between reading the file and replacing it.
+        stored: Some(|_| std::thread::sleep(Duration::from_millis(250))),
+        check: None,
+    };
+    let (dir, _, _) = windows("turns");
+    let [busy, ends] = [(); 2].map(|()| {
+        let files = std::sync::Arc::new(Files::new(dir.clone()));
+        files.has_read(&SLOW, &json!({}), None);
+        files
+    });
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for n in 1..=8 {
+                busy.save(&SLOW, json!({ "busy": n })).unwrap();
+            }
+            busy.finish().unwrap();
+        });
+        wait_for(&dir.join(SLOW.name));
+        ends.save(&SLOW, json!({ "ends": 1 })).unwrap();
+        ends.finish().unwrap();
+    });
+    assert_eq!(read(&dir, SLOW.name), json!({ "busy": 8, "ends": 1 }));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// A virus scanner that has the lock file for itself for a moment doesn't make it a folder without
+/// locks, where a save would not wait for the other window.
+#[cfg(windows)]
+#[test]
+fn a_lock_file_that_a_program_holds_is_waited_for() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (dir, launcher, _) = windows("lock-held");
+    let mut settings = launcher.settings();
+    let held = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .share_mode(0)
+        .open(dir.join(LOCK_FILE))
+        .unwrap();
+    settings.fps = 90;
+    launcher.save_settings(&settings).unwrap();
+    assert!(!dir.join("settings.json").exists(), "it waits");
+    drop(held);
+    launcher.finish_saves().unwrap();
+    assert_eq!(read(&dir, "settings.json")["fps"], 90);
     std::fs::remove_dir_all(dir).ok();
 }
 
