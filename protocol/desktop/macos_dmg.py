@@ -5,10 +5,27 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
+
+# macOS may still hold the image it is writing, for Spotlight or a scan, and hdiutil then ends with
+# "Resource busy". A little later the same command works.
+CREATE_ATTEMPTS = 5
+CREATE_PAUSE_SECONDS = 5
 
 
 def _default_run(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True)
+
+
+def _create_with_patience(cmd: list[str], run_cmd, sleep) -> None:
+    for attempt in range(1, CREATE_ATTEMPTS + 1):
+        try:
+            return run_cmd(cmd)
+        except subprocess.CalledProcessError:
+            if attempt == CREATE_ATTEMPTS:
+                raise
+            print(f"hdiutil create failed, attempt {attempt} of {CREATE_ATTEMPTS}", flush=True)
+            sleep(CREATE_PAUSE_SECONDS)
 
 
 def create_dmg(
@@ -19,6 +36,7 @@ def create_dmg(
     run_cmd=_default_run,
     symlink_fn=os.symlink,
     setfile_bin: Path | None = Path("/usr/bin/SetFile"),
+    sleep=time.sleep,
 ) -> Path:
     """Package the app and an Applications symlink into a compressed UDZO disk image."""
     if not app.is_dir() or not (app / "Contents/Info.plist").is_file():
@@ -41,7 +59,7 @@ def create_dmg(
                     pass
 
         staged_dmg = Path(temp) / dmg_path.name
-        run_cmd(
+        _create_with_patience(
             [
                 "hdiutil",
                 "create",
@@ -55,7 +73,9 @@ def create_dmg(
                 "-imagekey",
                 "zlib-level=9",
                 str(staged_dmg),
-            ]
+            ],
+            run_cmd,
+            sleep,
         )
         run_cmd(["hdiutil", "verify", str(staged_dmg)])
         staged_dmg.replace(dmg_path)

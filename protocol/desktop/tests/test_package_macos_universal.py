@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -241,6 +242,37 @@ class PackageMacosUniversalTest(unittest.TestCase):
         self.assertEqual(recorded[1][:2], ["hdiutil", "create"])
         self.assertIn("UDZO", recorded[1])
         self.assertEqual(recorded[2][:2], ["hdiutil", "verify"])
+
+    def test_a_busy_disk_image_is_tried_again_and_a_broken_one_ends_the_run(self):
+        app = _make_bundle(self.root, "arm64")
+        renamed = self.root / "Nightjar.app"
+        app.rename(renamed)
+        for busy, ends in ((2, False), (99, True)):
+            with self.subTest(busy=busy):
+                tries: list[int] = []
+                pauses: list[float] = []
+
+                def fake_run(cmd: list[str]) -> None:
+                    if cmd[0] == "ditto":
+                        shutil.copytree(cmd[1], cmd[2])
+                    elif cmd[:2] == ["hdiutil", "create"]:
+                        tries.append(1)
+                        if len(tries) <= busy:
+                            raise subprocess.CalledProcessError(1, cmd)
+                        Path(cmd[-1]).write_bytes(b"fake-udzo-dmg")
+
+                out = self.root / f"dist-{busy}" / "Nightjar.dmg"
+                make = lambda: pkg_univ.create_dmg(
+                    renamed, out, run_cmd=fake_run, symlink_fn=lambda *_: None, setfile_bin=None, sleep=pauses.append
+                )
+                if ends:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        make()
+                    self.assertFalse(out.exists())
+                    self.assertEqual((len(tries), len(pauses)), (5, 4))
+                else:
+                    self.assertEqual(make(), out)
+                    self.assertEqual((len(tries), len(pauses)), (3, 2))
 
     def test_verify_bundle_expected_slices_for_universal_and_single_arch(self):
         self.assertEqual(
