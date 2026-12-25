@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "Utrzymuje strumień przy zmianie sieci zamiast go zrywać. Dowolna sieć przełącza również na dane komórkowe; wymaga obsługi przez komputer."]
 ["Auto-open keyboard for text fields", "Automatyczna klawiatura w polach tekstowych"]
 ["Not used with {}", "Nie używane z {}"]
-["Not used outside a Wayland desktop", "Nie używane poza pulpitem Wayland"]
 ["Not used: this desktop doesn’t report when pictures are shown", "Nie używane: ten pulpit nie podaje, kiedy obrazy są wyświetlane"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "Nie używane przy {} Hz tego ekranu: to nie jest 2–4 razy liczba klatek na sekundę"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "Nie używane przy {} Hz, na które przełącza pełny ekran: to nie jest 2–4 razy liczba klatek na sekundę"]

@@ -336,7 +336,7 @@ pub(super) fn draw_advanced_sections(
         )
     };
     rows.applies(s.codec.is_pyrowave(), || {
-        trf("Not used without {}", &[&"PyroWave"])
+        trf("Not used without {}", &[&tr("PyroWave")])
     });
     setting_row(
         ui,

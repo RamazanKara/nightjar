@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "Giữ luồng hoạt động khi chuyển mạng thay vì ngắt kết nối. Mọi mạng sẽ chuyển cả sang dữ liệu di động; cần PC hỗ trợ."]
 ["Auto-open keyboard for text fields", "Tự mở bàn phím ở ô nhập văn bản"]
 ["Not used with {}", "Không dùng với {}"]
-["Not used outside a Wayland desktop", "Không dùng ngoài màn hình nền Wayland"]
 ["Not used: this desktop doesn’t report when pictures are shown", "Không dùng: màn hình nền này không báo khi nào hình được hiển thị"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "Không dùng ở {} Hz của màn hình này: không gấp 2 đến 4 lần tốc độ khung hình"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "Không dùng ở {} Hz mà chế độ toàn màn hình chuyển sang: không gấp 2 đến 4 lần tốc độ khung hình"]

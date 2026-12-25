@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "切換網路時保持串流不斷線。任何網路也會漫遊至行動數據；需要電腦支援。"]
 ["Auto-open keyboard for text fields", "輸入文字時自動開啟鍵盤"]
 ["Not used with {}", "與 {} 同時使用時無作用"]
-["Not used outside a Wayland desktop", "在 Wayland 桌面之外不使用"]
 ["Not used: this desktop doesn’t report when pictures are shown", "未使用：此桌面不回報畫面何時顯示"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "未使用：此顯示器的 {} Hz 不是影格率的 2 到 4 倍"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "未使用：全螢幕切換到的 {} Hz 不是影格率的 2 到 4 倍"]

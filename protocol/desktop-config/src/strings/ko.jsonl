@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "네트워크가 바뀔 때 연결을 끊지 않고 스트림을 유지합니다. ‘모든 네트워크’를 선택하면 모바일 데이터로도 전환됩니다. PC 지원이 필요합니다."]
 ["Auto-open keyboard for text fields", "텍스트 입력란에서 키보드 자동 열기"]
 ["Not used with {}", "{}에서는 사용할 수 없음"]
-["Not used outside a Wayland desktop", "Wayland 데스크톱이 아니면 사용되지 않음"]
 ["Not used: this desktop doesn’t report when pictures are shown", "사용되지 않음: 이 데스크톱은 화면이 표시된 시점을 알려 주지 않습니다"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "사용되지 않음: 이 디스플레이의 {} Hz는 프레임 속도의 2~4배가 아닙니다"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "사용되지 않음: 전체 화면이 전환하는 {} Hz는 프레임 속도의 2~4배가 아닙니다"]

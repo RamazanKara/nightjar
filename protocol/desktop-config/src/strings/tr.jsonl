@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "Ağ değiştirirken bağlantıyı kesmek yerine yayını canlı tutar. Her ağ seçeneği mobil veriye de geçer; bilgisayar desteği gerekir."]
 ["Auto-open keyboard for text fields", "Metin alanlarında klavyeyi otomatik aç"]
 ["Not used with {}", "{} ile kullanılmıyor"]
-["Not used outside a Wayland desktop", "Wayland masaüstü dışında kullanılmıyor"]
 ["Not used: this desktop doesn’t report when pictures are shown", "Kullanılmıyor: bu masaüstü görüntülerin ne zaman gösterildiğini bildirmiyor"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "Kullanılmıyor: bu ekranın {} Hz’i kare hızının 2 ila 4 katı değil"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "Kullanılmıyor: tam ekranın geçtiği {} Hz kare hızının 2 ila 4 katı değil"]

@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "Сохраняет поток при переключении сети вместо разрыва. Любая сеть также переходит на мобильные данные; требует поддержки ПК."]
 ["Auto-open keyboard for text fields", "Автооткрытие клавиатуры в полях ввода"]
 ["Not used with {}", "Не используется с {}"]
-["Not used outside a Wayland desktop", "Не используется вне сеанса Wayland"]
 ["Not used: this desktop doesn’t report when pictures are shown", "Не используется: эта среда рабочего стола не сообщает, когда показаны кадры"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "Не используется при {} Гц этого экрана: это не в 2–4 раза больше частоты кадров"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "Не используется при {} Гц, на которые переключает полноэкранный режим: это не в 2–4 раза больше частоты кадров"]

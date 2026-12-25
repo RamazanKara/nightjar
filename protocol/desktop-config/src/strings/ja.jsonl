@@ -1463,7 +1463,6 @@
 ["Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.", "ネットワーク切り替え時に切断せずストリームを維持します。「すべてのネットワーク」はモバイルデータにも切り替えます（PC の対応が必要）。"]
 ["Auto-open keyboard for text fields", "テキスト入力欄でキーボードを自動表示"]
 ["Not used with {}", "{} とは併用できません"]
-["Not used outside a Wayland desktop", "Wayland デスクトップ以外では使用されません"]
 ["Not used: this desktop doesn’t report when pictures are shown", "使用されません: このデスクトップは画像が表示された時刻を報告しません"]
 ["Not used at this display’s {} Hz: that isn’t 2 to 4 times the frame rate", "使用されません: このディスプレイの {} Hz はフレームレートの 2～4 倍ではありません"]
 ["Not used at the {} Hz Fullscreen switches to: that isn’t 2 to 4 times the frame rate", "使用されません: 全画面表示で切り替わる {} Hz はフレームレートの 2～4 倍ではありません"]
