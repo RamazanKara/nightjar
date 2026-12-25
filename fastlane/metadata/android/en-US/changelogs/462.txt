@@ -1,0 +1,7 @@
+Smoother, calmer and easier to find your way around!
+• New: frame generation on your device. 60 fps moves more smoothly on 120 Hz screens (Video settings, off by default)
+• Some Fire TV sticks: delay no longer builds up
+• Settings show only what does something
+• A game's page opens complete, its cover gliding in
+• Split screen: search for your game
+• Choices, pairing and starting a game answer with a short touch, if your device has it on

@@ -8,6 +8,45 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.1.4
+
+**Nightjar can now make 60 fps look like more: frame generation right on your device, on every platform but LG TVs. And the whole app feels calmer and quicker, with settings that show only what does something and a search for split screen.** It works with the Rubylight you have; [Rubylight 8.1.4](https://github.com/RamazanKara/Rubylight/releases/tag/v8.1.4) gives the PC's console the same care.
+
+### Thank you!
+
+- **karsyboy** (@karsyboy) wrote the game search for split screen ([Rubylight #369](https://github.com/RamazanKara/Rubylight/pull/369)), after fixing split screen itself for 8.1.2. Great to have you back!
+- **Lenny** (@lennybakkalian) lets you aim with your mouse's own motion on a Mac ([Rubylight #371](https://github.com/RamazanKara/Rubylight/pull/371)), the second setting for the Mac after 8.1.3's.
+- **donny110** (@donny110) found out why some streams started green on Windows, and wrote the fix ([Rubylight #372](https://github.com/RamazanKara/Rubylight/pull/372)). A first contribution. Welcome!
+- **@ZeroFox5866** asked for split screen's search ([#465](https://github.com/RamazanKara/nightjar/issues/465)).
+- **@Nicodark284** reported the LG TV on which Nightjar closed right away, with the exact error that led us to the cause ([#466](https://github.com/RamazanKara/nightjar/issues/466)).
+- **@Crazycat7546** measured how delay built up on a Fire TV stick, minute by minute, until the cause was clear ([#450](https://github.com/RamazanKara/nightjar/issues/450)).
+
+Found something yourself? [Tell us](https://github.com/RamazanKara/nightjar/issues/new/choose), the next version may well have your name in it.
+
+### What's new
+
+- **Frame generation on your device.** Nightjar predicts how the picture moves on and fills your screen's spare refreshes with it, so a 60 fps game moves more smoothly on a 120 Hz screen. It never waits for the next picture, so it adds no delay of its own. Switch on **Frame generation** in the Video settings, for one PC or game, or in the stream menu, and choose how the motion is found: **Automatic**, **Nightjar's own** way or the **Graphics chip's own**. It works with **Balanced** frame pacing and is off until you want it: very fast scenes can show small errors, and it takes more of the graphics chip and the battery.
+- **Settings show only what does something.** A row that belongs to a switch comes and goes with it: in this device's settings, a PC's, a game's and a profile's. Your values are kept, and rows come and go softly instead of jumping.
+- **A game opens in one move.** On Android its cover glides from its place into the game's page, and the page is already complete when it appears.
+- **Find your game in split screen.** **Pick a game** has a search as soon as a PC has more than one game ([#465](https://github.com/RamazanKara/nightjar/issues/465)). Thanks to **karsyboy** (@karsyboy, [Rubylight #369](https://github.com/RamazanKara/Rubylight/pull/369)).
+- **Soft on computers, too.** Pages and the Control Center come in softly, the Control Center fades out when you close it, and notices fade instead of vanishing. Your input never waits for any of it.
+- **The performance overlay speaks your language** on computers: Compact and Statistics, this device's battery and heat, and the connection figures in the Control Center. Debug stays in English, as it is what gets copied into reports.
+- **Aim with your mouse's own motion on a Mac.** Switch on **Ignore the Mac's pointer acceleration**, and the same movement of your hand always turns the game's camera by the same angle, however fast you make it. For all PCs, or just one PC or game. Thanks to **Lenny** (@lennybakkalian, [Rubylight #371](https://github.com/RamazanKara/Rubylight/pull/371)).
+- **An answer you can feel.** On Android, choices, folded sections, pairing and starting a game give a short touch, if your device's touch feedback is on.
+
+### Different after updating
+
+- **Generate frames** in the stream menu, for the frames your PC makes, is now called **Frame generation on the PC**.
+- **The time from the PC's picture to your screen** is now only in the Debug overlay on Android. The other overlays show the figures that help while you play.
+
+### Fixes
+
+- **Delay no longer builds up for minutes on some Fire TV sticks.** At 60 fps their screen shows a picture twice every 17 seconds or so, and Nightjar could stay behind. With **Smoothest video**, **Balanced** and **Low latency** it now catches up ([#450](https://github.com/RamazanKara/nightjar/issues/450)).
+- **Older graphics chips in LG TVs.** On some webOS 4 TVs Nightjar closed with an OpenGL error before showing anything ([#466](https://github.com/RamazanKara/nightjar/issues/466)). It no longer uses the two OpenGL features these chips lack. If yours still closes, please tell us there.
+- **No green flash at the start on Windows.** With **Native decoders** on, some graphics chips showed green first, and Nightjar then went on with FFmpeg. Now the native decoder stays, and the picture is right from the start. Thanks to **donny110** (@donny110, [Rubylight #372](https://github.com/RamazanKara/Rubylight/pull/372)).
+- **One press, one button on the Steam Deck's back grips.** With motion controls on, a grip that Steam's controller layout gives a button could press a second one in the game. Now the PC gets only the button you chose, and the gyro stays on.
+- **An upscaler you chose stays in the settings** with the reason while something else takes its place.
+
 ## New in 8.1.3
 
 **The smoothest Nightjar yet on Android: Balanced gives you wonderfully even motion from the first start, and the new Ultra low latency is there when every millisecond counts.** And your next streaming PC can run Linux: [Rubylight 8.1.3](https://github.com/RamazanKara/Rubylight/releases/tag/v8.1.3) makes it happen.
