@@ -8,7 +8,8 @@
 //! So a present waits until the desktop answered for the one before (`wp_presentation`), and the
 //! newest picture there is by then goes out: 14 ms at 120 fps with either. One that comes late moves
 //! the ones after it back by as much, up to a refresh. Past that two are there at once, and the older
-//! of them gives way. A stream slower than the screen mostly finds the last picture shown already.
+//! of them gives way. A stream slower than the screen mostly finds the last picture shown already. A
+//! picture shown again just for the next one's sake (`even_refresh`) holds nothing up.
 //!
 //! One at a time is not enough where the desktop needs longer than a refresh for a picture: each one
 //! would miss a refresh. KWin plans two refreshes ahead then, which on a fixed 240 Hz screen it always
@@ -28,6 +29,8 @@ struct Asked {
     at_us: u64,
     /// Since when it could have been made.
     since_us: Option<u64>,
+    /// No picture waits for it ([`GlassTurn::repeats`]).
+    repeat: bool,
 }
 
 /// The last presents, and when the screen shows them. Times are µs on the session clock.
@@ -35,8 +38,9 @@ struct Asked {
 pub struct GlassTurn {
     /// The presents the desktop has yet to answer for, the newest last.
     asked: Vec<Asked>,
-    /// Since when the coming one could have been made.
+    /// Since when the coming one could have been made, and whether it is a repeat.
     since_us: Option<u64>,
+    repeat: bool,
     /// When the last one was made, and the mean time between them.
     last_us: Option<u64>,
     apart_us: u64,
@@ -107,6 +111,13 @@ impl GlassTurn {
         self.since_us = since_us;
     }
 
+    /// The coming present shows the last picture again just for the next one to come on time
+    /// (`even_refresh`). So that one does not wait for it: the desktop takes it in the repeat's place,
+    /// or for the refresh after.
+    pub fn repeats(&mut self) {
+        self.repeat = true;
+    }
+
     /// A present the desktop is to answer for goes out.
     pub fn presented(&mut self, at_us: u64) {
         self.apart_us = match self.last_us.replace(at_us) {
@@ -122,6 +133,7 @@ impl GlassTurn {
         self.asked.push(Asked {
             at_us,
             since_us: self.since_us.take(),
+            repeat: std::mem::take(&mut self.repeat),
         });
     }
 
@@ -199,13 +211,19 @@ impl GlassTurn {
         (self.more < NO_TURNS).then_some(self.more + 1)
     }
 
+    /// When a present may go out that must be the only one on its way, as far as is known at `now_us`.
+    pub fn alone_from_us(&self, now_us: u64) -> u64 {
+        now_us + if self.asked.is_empty() { 0 } else { AGAIN_US }
+    }
+
     /// Until when the next present waits; None: it goes out now.
     pub fn waits_until_us(&self, refresh_us: u64, now_us: u64) -> Option<u64> {
         if self.silent == SILENT {
             return None;
         }
         // Answered, this one leaves room for another.
-        let asked = self.asked.iter().rev().nth(self.at_a_time()? - 1)?.at_us;
+        let mut asked = self.asked.iter().rev().filter(|asked| !asked.repeat);
+        let asked = asked.nth(self.at_a_time()? - 1)?.at_us;
         let longest = asked + 2 * refresh_us + SPARE_US;
         if now_us >= longest {
             return None;

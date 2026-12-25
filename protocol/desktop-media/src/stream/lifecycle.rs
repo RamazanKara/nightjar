@@ -614,6 +614,8 @@ impl Streaming {
             #[cfg(target_os = "linux")]
             pointer_refresh: Default::default(),
             #[cfg(target_os = "linux")]
+            even_refresh: Default::default(),
+            #[cfg(target_os = "linux")]
             on_wayland: super::pointer_refresh::on_wayland(),
             #[cfg(target_os = "linux")]
             turns: false,
@@ -752,6 +754,13 @@ impl Streaming {
             eprintln!(
                 "nightjar: pointer: the picture was shown again {} times for its moves on this VRR screen",
                 self.pointer_refresh.count
+            );
+        }
+        #[cfg(target_os = "linux")]
+        if self.even_refresh.count > 0 {
+            eprintln!(
+                "nightjar: pacing: a picture was shown again {} times before this VRR screen would have refreshed by itself",
+                self.even_refresh.count
             );
         }
         #[cfg(target_os = "linux")]

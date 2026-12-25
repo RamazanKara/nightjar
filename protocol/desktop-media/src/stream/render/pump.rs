@@ -547,6 +547,12 @@ impl Streaming {
             (Some(due), Some(pointer)) => Some(due.min(pointer)),
             (due, pointer) => due.or(pointer),
         };
+        // And before such a screen refreshes by itself, for an even rhythm.
+        #[cfg(target_os = "linux")]
+        let due = match (due, self.even_due_us(now_us).filter(|_| seen)) {
+            (Some(due), Some(even)) => Some(due.min(even)),
+            (due, even) => due.or(even),
+        };
         let due = in_turn(due, redraws, turn);
         let wait = match due {
             Some(due) => {

@@ -156,10 +156,12 @@ pub mod win_directflip;
 mod clipboard_sync;
 #[cfg(any(target_os = "linux", test))]
 pub mod drm_vrr;
-pub mod lfc;
-pub mod phase;
+#[cfg(any(target_os = "linux", test))]
+mod even_refresh;
 #[cfg(any(target_os = "linux", test))]
 mod glass_turn;
+pub mod lfc;
+pub mod phase;
 #[cfg(any(target_os = "linux", test))]
 mod pointer_refresh;
 pub mod race_probe;
@@ -819,6 +821,9 @@ pub struct Streaming {
     /// The held picture again while the desktop's pointer moves over it.
     #[cfg(target_os = "linux")]
     pointer_refresh: pointer_refresh::PointerRefresh,
+    /// The held picture again before a VRR screen would refresh by itself.
+    #[cfg(target_os = "linux")]
+    even_refresh: even_refresh::EvenRefresh,
     /// The window is on a Wayland desktop other than gamescope.
     #[cfg(target_os = "linux")]
     on_wayland: bool,
@@ -1459,6 +1464,7 @@ impl Streaming {
             // first frame cannot restore pacing from the previous monitor's verdict.
             self.race_probe = None;
             self.glass.reset_timing(session::now_us());
+            self.even_refresh.new_display();
             // A fixed panel with V-Sync off and an adaptive one can both use interval 0.
             // SDL must still reselect IMMEDIATE or MAILBOX for the new display.
             if was_vrr != self.vrr.display_vrr() {

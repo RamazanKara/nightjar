@@ -736,7 +736,7 @@ impl Streaming {
     /// desktop. gamescope has a queue of its own to keep short, tearing presents do not queue, the
     /// pacings that show every picture keep theirs, and Balanced on the refresh grid and generated
     /// pictures are timed to the refresh. V-Sync takes turns only while its pictures come fast enough
-    /// to queue.
+    /// to queue; under VRR they also tell when the screen refreshed (`even_refresh`).
     #[cfg(target_os = "linux")]
     pub(super) fn sync_turns(&mut self, renderer: *mut SDL_Renderer) {
         let refresh_us = refresh_period_us(self.active_refresh_hz());

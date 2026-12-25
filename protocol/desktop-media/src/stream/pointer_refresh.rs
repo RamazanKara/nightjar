@@ -122,6 +122,12 @@ impl PointerRefresh {
         }
     }
 
+    /// The PC stands still, as far as its pictures tell: it repeats the last one.
+    #[cfg(target_os = "linux")]
+    pub fn stands_still(&self) -> bool {
+        self.still
+    }
+
     /// A present the display took none of: tried again a refresh later, if still wanted.
     pub fn refused(&mut self, at_us: u64) {
         self.presented_us = Some(at_us);
@@ -203,10 +209,9 @@ mod linux {
             if self.next_picture_us().is_some() || self.frame_gen_moves_on(now_us) {
                 return None;
             }
-            let due = self.pointer_refresh.due_us(
-                refresh_period_us(self.active_refresh_hz()),
-                now_us,
-            )?;
+            let due = self
+                .pointer_refresh
+                .due_us(refresh_period_us(self.active_refresh_hz()), now_us)?;
             // Turns keep the presents apart (`sync_turns`): one that also starts a little late for
             // its own turn would miss refreshes.
             Some(if self.turns { due - EARLY_US } else { due })

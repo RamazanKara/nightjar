@@ -1555,14 +1555,19 @@ impl Streaming {
     /// log at its end and a problem report.
     #[cfg(target_os = "linux")]
     pub(super) fn evenness_line(&self) -> Option<String> {
+        self.glass.evenness_line(self.vrr_display().as_ref())
+    }
+
+    /// The display, to find its output by, while the stream runs VRR on it.
+    #[cfg(target_os = "linux")]
+    pub(super) fn vrr_display(&self) -> Option<drm_vrr::Display> {
         let display = self.plan.display;
-        let vrr = (self.plan.vrr && self.vrr.display_vrr()).then(|| drm_vrr::Display {
+        (self.plan.vrr && self.vrr.display_vrr()).then(|| drm_vrr::Display {
             name: None,
             width: display.width,
             height: display.height,
             refresh_hz: f64::from(display.refresh_hz),
-        });
-        self.glass.evenness_line(vrr.as_ref())
+        })
     }
 
     /// As on Linux, from what Windows tells of the screen (`screen_times::ScreenTimes`).
