@@ -4,6 +4,7 @@
 #pragma once
 
 #include "pyrowave_diagnostics.h"
+#include "pyrowave_frame_gen.h"
 
 namespace pyrowave_renderer {
 
@@ -18,7 +19,8 @@ public:
     bool create(ANativeWindow *nativeWindow, int streamWidth, int streamHeight, int frameRate,
                 float displayRefreshRate, float topRefreshRate, int pacingMode,
                 bool fullChroma, bool tenBitOutput, bool fullRangeOutput, bool stretchOutput,
-                int upscale, float sharpness, bool preacquireSetting, bool requestFrontBuffer);
+                int upscale, float sharpness, bool preacquireSetting, bool requestFrontBuffer,
+                const FrameGenApi *frameGenTable);
     int submit(const uint8_t *data, size_t length, int64_t ptsUs, int64_t hostPresentationTimeUs,
                int64_t vsyncNs, int64_t intervalNs);
     void pushChunks(const uint8_t *data, size_t length, bool first);
@@ -26,6 +28,14 @@ public:
     void drain();
     bool enableFrameWarp(const FrameWarpApi *api);
     void setLens(const LensDraw &lens);
+    void takeFrameGeneration(int64_t numbers[9]);
+    // FRAME_GEN_METHOD_*, before the stream's first picture or during it
+    void askFrameGeneration(int32_t method) {
+        if (generation) generation->engine.ask(method);
+    }
+    void pauseFrameGeneration(bool paused) {
+        if (generation) generation->paused = paused;
+    }
     void noteFrameNumber(uint32_t frame) {
         warpNextFrame = int64_t(frame);
         warpNumbered = true;
@@ -81,6 +91,7 @@ public:
     std::atomic<uint32_t> lastEarlyFallbacks{0};
     std::atomic<float> lastRecordLossPercent{0.0f};
     bool displayTimingSupported = false;
+    bool sharesBuffers = false;  // hardware buffers, for frame generation
     bool frontBuffer = false;  // Negotiated before starting workers, fixed for the render pass.
     // Filled by completion/presentation workers, drained by nativePollRenderedFrames.
     std::mutex eventsMutex;
@@ -121,7 +132,8 @@ private:
     VkShaderModule createShader(const uint32_t *code, size_t size);
     bool createPipeline();
     VkPipeline buildPipeline(const uint32_t *fragCode, size_t fragSize, VkPipelineLayout layout,
-                             VkRenderPass pass, uint32_t colorAttachments = 1);
+                             VkRenderPass pass, uint32_t colorAttachments = 1,
+                             const VkSpecializationInfo *constants = nullptr);
     bool createUpscaler();
     bool createUpscalerResources();
     bool createFrameResources();
@@ -154,18 +166,18 @@ private:
     PyroAcquire takeDrawImage(uint32_t *imageIndex, uint64_t timeoutNs);
     bool submitDraw(Slot &slot, uint32_t imageIndex, VkPresentTimeGOOGLE &presentTime,
                     VkResult &presented, int64_t *submittedNs = nullptr, int64_t *releasedNs = nullptr);
-    bool recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *warp, int32_t *warpMask);
+    bool recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *warp, int32_t *warpMask,
+                    float *genPhase = nullptr);
 
     bool warpRedraws() const;
     bool warpWantsVsync() const;
     int64_t nextWarpVsync(int64_t now) const;
 
     // Frame Warp, present thread with slotMutex held (`lock`), while a picture is held for redraws:
-    // waits as presentLoop() does for a new picture, but only until the next vsync. That vsync
-    // when it came first, else 0 (a new picture, or the renderer stopping).
+    // waits as presentLoop() does for a new picture, but only until the next vsync, `vsyncNs`. That
+    // vsync when it came first, else 0 (a new picture, or the renderer stopping).
     template <class Woken>
-    int64_t waitForPictureOrVsync(std::unique_lock<std::mutex> &lock, Woken woken) {
-        const int64_t vsyncNs = nextWarpVsync(nowNs());
+    int64_t waitForPictureOrVsync(std::unique_lock<std::mutex> &lock, Woken woken, int64_t vsyncNs) {
         while (!woken()) {
             const int64_t remainingNs = vsyncNs - nowNs();
             if (remainingNs <= 0) return vsyncNs;
@@ -187,7 +199,25 @@ private:
     int32_t setWarpShift(int index, const FrameWarpApi *warp, int32_t mask, float *out, uint32_t *seq);
     void warpShown(int index, const float *out, int32_t code, uint32_t seq, int64_t dueNs, bool newPicture);
     bool redrawSlot(int index, int64_t vsyncNs);
-    bool presentAgain(int index, const FrameWarpApi *warp);
+    bool presentAgain(int index, const FrameWarpApi *warp, int64_t fillNs = 0, int64_t desiredNs = 0,
+                      bool *stale = nullptr);
+    bool outdatedAgain(bool *stale);
+
+    // Frame generation (pyrowave_frame_gen.cpp)
+    void createFrameGeneration();
+    void destroyFrameGeneration();
+    bool prepareGeneration(const framegen::DrawSource &source);
+    bool makeGenPipeline(int variant);
+    bool makeGenPipelines(bool warp);
+    void destroyGenPipelines();
+    bool genRuns() const;
+    int64_t genReachedNs() const;
+    float genSentAgain(int64_t shownNs, bool *sentAgain);
+    void genPicture(int index, int64_t shownNs, bool sentAgain);
+    PyroWaveFill genNext(int64_t now);
+    bool genFill(int index, const PyroWaveFill &fill, bool *stale = nullptr);
+    bool genFillBefore(int64_t targetNs, int64_t submitNs);
+    const FrameGeneration::Pipeline *genBegin(VkCommandBuffer cmd, int variant, float phase, bool make);
     bool lensPending() const;
     int64_t lensRedrawInNs() const;
     int32_t recordWarpMask(int index, VkCommandBuffer cmd);
@@ -270,9 +300,10 @@ private:
     bool settleAcquireFence();
     void configurePreacquire(bool setting);
     bool createPresentClock(float topRefreshRate);
-    // Front-buffer draws run on arrival. Only Frame Warp needs the display phase between them.
+    // Front-buffer draws run on arrival. Only Frame Warp and frame generation need the display phase
+    // between them.
     bool needsDisplayClock() const {
-        return !frontBuffer || warpApi.load(std::memory_order_acquire) != nullptr;
+        return !frontBuffer || warpApi.load(std::memory_order_acquire) != nullptr || generation != nullptr;
     }
     void refreshDisplayClock();
     void dropSlot(int index);
@@ -334,9 +365,18 @@ private:
     pyrowave_device pyroDevice = nullptr;
     pyrowave_decoder decoder = nullptr;
     // Plane sets decoded into in turn, so decoding never waits for a frame on its way to the screen.
-    static constexpr int SLOT_COUNT = PyroWaveSchedule::SLOT_COUNT;
-    Slot slots[SLOT_COUNT];
+    // The arrays have room for the most; made and used are the first schedule.slots() (used()).
+    static constexpr int MAX_SLOTS = PyroWaveSchedule::MAX_SLOTS;
+    Slot slots[MAX_SLOTS];
     PyroWaveSchedule schedule;
+    template<class S>
+    struct Used {
+        S *first, *last;
+        S *begin() const { return first; }
+        S *end() const { return last; }
+    };
+    template<class S>
+    Used<S> used(S (&all)[MAX_SLOTS]) const { return {all, all + schedule.slots()}; }
     PyroWavePresentTiming presentTiming;
     int framePacingMode = 0;
     // Real VRR: frames at the PC's frame times (PyroWavePresentTiming::Mode::HostTimes), from
@@ -445,7 +485,7 @@ private:
     std::atomic<const FrameWarpApi *> warpApi{nullptr};
     std::mutex warpSetupMutex;
     WarpFunctions warpVk;
-    WarpSlot warpSlots[SLOT_COUNT];
+    WarpSlot warpSlots[MAX_SLOTS];
     VkSampler warpSampler = VK_NULL_HANDLE;
     VkDescriptorSetLayout warpSetLayout = VK_NULL_HANDLE;
     VkDescriptorPool warpPool = VK_NULL_HANDLE;
@@ -477,6 +517,10 @@ private:
     // submitted next (noteFrameNumber()), and whether numbers come at all.
     int64_t warpNextFrame = -1;
     bool warpNumbered = false;
+
+    // Frame generation: null without it. Made before the workers start.
+    const FrameGenApi *frameGenApi = nullptr;
+    std::unique_ptr<FrameGeneration> generation;
 
     // Each thread keeps its own counters.
     struct {

@@ -617,6 +617,11 @@ impl Streaming {
             ));
         }
         let cover_shown = cover.map(|cover| frame_warp::cover_line(Wording::Shown, cover));
+        let generated = (self.frame_gen.as_mut()).map(|own| own.shared.lines(secs));
+        let generated_shown = generated.map(|[line, shown]| {
+            lines.push(("Frame generation".into(), line));
+            shown
+        });
         // With the Automatic mouse mode setting: the mode it is in, locked, or why it is not.
         let mouse_line = self.mouse_overlay_line();
         if let Some(line) = mouse_line {
@@ -763,6 +768,7 @@ impl Streaming {
             |name: &'static str, line: Option<String>| line.map(|line| (tr(name).to_owned(), line));
         statistics.extend(extra(en("Frame Warp"), frame_warp_shown));
         statistics.extend(extra(en("Lost frames"), cover_shown));
+        statistics.extend(extra(en("Frame generation"), generated_shown));
         statistics.extend(extra(en("HDR"), packed_hdr_shown));
         let notable = mouse_line.filter(|line| line.notable());
         let notable = notable.map(|line| mouse_mode::mouse_line(Wording::Shown, line).to_owned());
@@ -887,6 +893,8 @@ impl Streaming {
             };
             self.doctor.add(&warm);
             self.tips_tick(&warm, &stats.video);
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+            self.generated_heat(tick.now_ms, heat);
             if self.heat_watch.tick(tick.now_ms, heat) {
                 eprintln!("nightjar: this device slows itself down because of heat");
                 if !self.settings.hide_connection_warnings {

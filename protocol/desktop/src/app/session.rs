@@ -698,6 +698,11 @@ impl App {
         let Some((mut streaming, _timer)) = self.streaming.take() else {
             return;
         };
+        // Chosen in the pass that ended the stream, as a step that reconnects is.
+        if streaming.keep_menu_changes(&mut self.launcher.settings) {
+            let disk_io = &mut self.overlay.disk_io;
+            disk_io.schedule_settings(Instant::now(), true, false);
+        }
         self.overlay.disk_io.flush_and_join(
             &self.launcher.settings,
             &self.store,

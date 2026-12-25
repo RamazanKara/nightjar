@@ -1,0 +1,152 @@
+//! Tests of the VideoToolbox search: how its answers are read, on every system, and the search itself
+//! on a Mac.
+
+use super::*;
+use nightjar_core::frame_gen::{TEST_HEIGHT, TEST_WIDTH, test_pictures};
+
+const COLUMNS: usize = TEST_WIDTH / BLOCK;
+const ROWS: usize = TEST_HEIGHT / BLOCK;
+
+/// The right vectors for the test pictures, by the plainest search there is.
+fn found() -> Vec<Vector> {
+    let (previous, newest) = test_pictures();
+    let at = |picture: &[u8], x: i32, y: i32| {
+        let (x, y) = (
+            x.clamp(0, TEST_WIDTH as i32 - 1) as usize,
+            y.clamp(0, TEST_HEIGHT as i32 - 1) as usize,
+        );
+        picture[y * TEST_WIDTH + x]
+    };
+    let mut out = Vec::new();
+    for by in 0..ROWS as i32 {
+        for bx in 0..COLUMNS as i32 {
+            // The three motions are known; which one a block has is what is looked for.
+            let best = [[6, -2], [-14, 5], [24, -8]]
+                .into_iter()
+                .min_by_key(|v| {
+                    (0..256)
+                        .map(|i| {
+                            let (x, y) = (bx * 16 + i % 16, by * 16 + i / 16);
+                            u32::from(at(&newest, x, y).abs_diff(at(&previous, x - v[0], y - v[1])))
+                        })
+                        .sum::<u32>()
+                })
+                .unwrap();
+            out.push([best[0] as f32, best[1] as f32]);
+        }
+    }
+    out
+}
+
+fn raw(format: u32, bytes: &[u8], row_bytes: usize, width: usize, height: usize) -> Raw<'_> {
+    Raw {
+        format,
+        bytes,
+        row_bytes,
+        width,
+        height,
+    }
+}
+
+#[test]
+fn every_format_of_two_numbers_is_read_and_others_are_refused() {
+    let halves: Vec<u8> = [0x3C00u16, 0xC100, 0x0000, 0x3555]
+        .iter()
+        .flat_map(|h| h.to_ne_bytes())
+        .collect();
+    let read = numbers(&raw(HALVES, &halves, 8, 2, 1)).unwrap();
+    assert_eq!(read[0], [1.0, -2.5]);
+    assert!(read[1][0] == 0.0 && (read[1][1] - 1.0 / 3.0).abs() < 1e-3);
+
+    let floats: Vec<u8> = [6.5f32, -2.0]
+        .iter()
+        .flat_map(|f| f.to_ne_bytes())
+        .collect();
+    assert_eq!(
+        numbers(&raw(FLOATS, &floats, 8, 1, 1)),
+        Some(vec![[6.5, -2.0]])
+    );
+    let shorts: Vec<u8> = [-58i16, 20].iter().flat_map(|s| s.to_ne_bytes()).collect();
+    assert_eq!(
+        numbers(&raw(SHORTS, &shorts, 4, 1, 1)),
+        Some(vec![[-58.0, 20.0]])
+    );
+    assert_eq!(
+        numbers(&raw(BYTES, &[0xFA, 2], 2, 1, 1)),
+        Some(vec![[-6.0, 2.0]])
+    );
+    let bgra = u32::from_be_bytes(*b"BGRA");
+    assert_eq!(numbers(&raw(bgra, &[0; 4], 4, 1, 1)), None);
+    assert_eq!(format_name(HALVES), "2C0h");
+    assert_eq!(format_name(32), "????".replace("????", "??? "));
+}
+
+#[test]
+fn rows_longer_than_their_numbers_are_skipped_to_the_next_and_short_pictures_refused() {
+    let bytes = [1u8, 2, 99, 99, 3, 4];
+    assert_eq!(
+        numbers(&raw(BYTES, &bytes, 4, 1, 2)),
+        Some(vec![[1.0, 2.0], [3.0, 4.0]])
+    );
+    assert_eq!(numbers(&raw(BYTES, &bytes, 4, 1, 3)), None, "a row short");
+    assert_eq!(numbers(&raw(BYTES, &bytes, 1, 1, 2)), None, "rows overlap");
+    assert_eq!(numbers(&raw(BYTES, &bytes, 4, 0, 1)), None, "no blocks");
+}
+
+#[test]
+fn a_block_without_an_answer_stands_still() {
+    let bytes: Vec<u8> = [f32::NAN, 1.0]
+        .iter()
+        .flat_map(|f| f.to_ne_bytes())
+        .collect();
+    assert_eq!(numbers(&raw(FLOATS, &bytes, 8, 1, 1)), Some(vec![[0.0; 2]]));
+}
+
+#[test]
+fn the_test_pictures_tell_the_unit_and_the_sign() {
+    let truth = found();
+    let whole = (1920, 1088);
+    for told in readings(whole.0, whole.1) {
+        // The system's numbers, were this what they mean.
+        let numbers: Vec<[f32; 2]> = truth
+            .iter()
+            .map(|v| [v[0] / told.pixels[0], v[1] / told.pixels[1]])
+            .collect();
+        let (read, right) = reading(&numbers, COLUMNS, whole.0, whole.1).unwrap();
+        assert_eq!(read, told);
+        assert!(right > 0.95, "{told}: {right}");
+    }
+}
+
+#[test]
+fn wrong_motion_has_no_meaning_that_passes() {
+    let truth = found();
+    // Down is up, right is right.
+    let mirrored: Vec<_> = truth.iter().map(|v| [v[0], -v[1]]).collect();
+    assert!(reading(&mirrored, COLUMNS, TEST_WIDTH, TEST_HEIGHT).is_err());
+    let still = vec![[0.0; 2]; truth.len()];
+    assert!(reading(&still, COLUMNS, TEST_WIDTH, TEST_HEIGHT).is_err());
+    assert!(reading(&[], COLUMNS, TEST_WIDTH, TEST_HEIGHT).is_err());
+}
+
+#[test]
+fn a_grid_without_the_part_block_at_the_edge_is_filled_from_beside_it() {
+    let reading = Reading {
+        pixels: [-0.25; 2],
+        name: "quarter pixels",
+    };
+    let found = [[4.0, 8.0], [-4.0, 0.0]];
+    assert_eq!(
+        on_grid(&found, (2, 1), (3, 2), reading),
+        [
+            [-1.0, -2.0],
+            [1.0, 0.0],
+            [1.0, 0.0],
+            [-1.0, -2.0],
+            [1.0, 0.0],
+            [1.0, 0.0]
+        ]
+    );
+    // An answer shorter than it says moves nothing.
+    assert_eq!(on_grid(&found, (2, 2), (1, 1), reading), [[0.0; 2]]);
+}

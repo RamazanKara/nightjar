@@ -9,8 +9,8 @@ use sdl3_sys::everything::*;
 use super::super::queue::{QueueSlot, RendererCompute};
 use super::super::{DeviceQueueInfo, SharedDeviceCreateInfo};
 use super::{
-    COMPUTE_FAMILY, COMPUTE_INDEX, COMPUTE_QUEUE, Chain, DEVICE, FEATURES_PROPERTY, Features,
-    INSTANCE, PHYSICAL_DEVICE, QUEUE, QUEUE_FAMILY, QUEUE_LOCK, driver_of,
+    COMPUTE_FAMILY, COMPUTE_INDEX, COMPUTE_QUEUE, Chain, DEVICE, FEATURES_PROPERTY, FLOW_FAMILY,
+    FLOW_QUEUE, Features, INSTANCE, PHYSICAL_DEVICE, QUEUE, QUEUE_FAMILY, QUEUE_LOCK, driver_of,
 };
 
 /// The renderer's Vulkan device as the patched SDL shares it, and the features it was made with.
@@ -26,6 +26,14 @@ pub struct SdlVulkan {
     pub features: Features,
     /// The queue SDL made for PyroWave's decodes beside its own (`COMPUTE_QUEUE_PROPERTY`).
     pub compute: RendererCompute,
+    /// The queue SDL made for frame generation's optical flow (`OPTICAL_FLOW_PROPERTY`).
+    pub flow: Option<FlowQueue>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FlowQueue {
+    pub queue: vk::Queue,
+    pub family: u32,
 }
 
 impl SdlVulkan {
@@ -76,6 +84,7 @@ impl SdlVulkan {
                 lock: handles[4].cast(),
                 features,
                 compute: compute_of(props),
+                flow: flow_of(props),
             })
         }
     }
@@ -120,6 +129,25 @@ pub(super) unsafe fn compute_of(props: SDL_PropertiesID) -> RendererCompute {
             _ => RendererCompute::None,
         }
     }
+}
+
+/// The optical flow queue the device of `props` was made with.
+///
+/// # Safety
+/// `props` must be a live properties group.
+pub(super) unsafe fn flow_of(props: SDL_PropertiesID) -> Option<FlowQueue> {
+    // SAFETY: Caller guarantees `props` is a live SDL properties group.
+    let (queue, family) = unsafe {
+        (
+            SDL_GetPointerProperty(props, FLOW_QUEUE.as_ptr(), ptr::null_mut()),
+            SDL_GetNumberProperty(props, FLOW_FAMILY.as_ptr(), -1),
+        )
+    };
+    let family = u32::try_from(family).ok().filter(|_| !queue.is_null())?;
+    Some(FlowQueue {
+        queue: vk::Queue::from_raw(queue as u64),
+        family,
+    })
 }
 
 /// SDL's `vkGetInstanceProcAddr`, from the Vulkan loader the GPU device was made with.

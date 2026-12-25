@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">この画面はHDRをHLGでしか表示できませんが、PyroWaveのHLGを拒否したため、PCはHDR10を送っており、明るさや色が正しく見えない場合があります。</string>
     <string name="stream_hdr_pyrowave_hlg_lost">この画面はストリーム開始前にPyroWaveのHLGを受け入れましたが、ストリームをHLGで表示しませんでした。</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">Dolby Vision には「失われたフレームを補う」をオフにする必要があるため、ストリームは HDR10 です。</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">Dolby Vision には「フレーム生成」をオフにする必要があるため、ストリームは HDR10 です。</string>
 </resources>

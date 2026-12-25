@@ -649,7 +649,7 @@ pub(super) const SOURCES: [(&str, &str); 170] = [
 ];
 
 /// Read for its marked texts and its toasts only: the stream code keeps its own overlay lines.
-pub(super) const MARKED_ONLY: [(&str, &str); 75] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 77] = [
     (
         "stream/overlay.rs",
         include_str!("../../../../desktop-media/src/stream/overlay.rs"),
@@ -760,6 +760,10 @@ pub(super) const MARKED_ONLY: [(&str, &str); 75] = [
         include_str!("../../../../desktop-media/src/stream/render/pump.rs"),
     ),
     (
+        "stream/frame_gen_apple.rs",
+        include_str!("../../../../desktop-media/src/stream/frame_gen_apple.rs"),
+    ),
+    (
         "stream/notices.rs",
         include_str!("../../../../desktop-media/src/stream/notices.rs"),
     ),
@@ -802,6 +806,10 @@ pub(super) const MARKED_ONLY: [(&str, &str); 75] = [
     (
         "stream/frame_warp/mesh.rs",
         include_str!("../../../../desktop-media/src/stream/frame_warp/mesh.rs"),
+    ),
+    (
+        "stream/frame_gen.rs",
+        include_str!("../../../../desktop-media/src/stream/frame_gen.rs"),
     ),
     (
         "stream/lut.rs",

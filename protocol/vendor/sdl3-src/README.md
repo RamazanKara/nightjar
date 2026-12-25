@@ -19,7 +19,9 @@ either (libsdl-org/SDL issue 10876; pull request 14157 adds no Vulkan path).
   property names their families), `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_COMPUTE_QUEUE_BOOLEAN`,
   which gives it one compute queue for PyroWave's decodes (Granite's pick: a family with compute
   but not graphics first, else a second queue of a compute family; device properties name it,
-  its family and index), `SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_IMAGE_NUMBER`, which
+  its family and index), `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTICAL_FLOW_BOOLEAN`, which gives it
+  a queue for `VK_NV_optical_flow` and that extension's feature, for frame generation,
+  `SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_IMAGE_NUMBER`, which
   wraps an image the app owns in an `SDL_GPUTexture` (never cycled, moved, transitioned or freed
   by SDL), and `SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_IMAGE_ASPECT_NUMBER`, which selects a
   plane aspect (`COLOR` or `PLANE_0..2`) when wrapping a multi-planar `VkImage`. The comments it adds to `SDL_gpu.h` are the contract.

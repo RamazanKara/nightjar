@@ -112,7 +112,9 @@ bool VulkanRenderer::createSwapchain(bool& triedShared) {
 
     // Frames presented ahead wait in the swapchain until their vsync: up to the jitter buffer
     // plus the present delay's worth of them at once. A shared image is the only one.
-    uint32_t imageCount = std::max(caps.minImageCount, wantPresentAhead ? 6u : 3u);
+    // Predicted pictures come on top, so that a real one never waits for the image of one.
+    const uint32_t predicted = frameGen_ ? 2 : 0;
+    uint32_t imageCount = std::max(caps.minImageCount, (wantPresentAhead ? 6u : 3u) + predicted);
     if (caps.maxImageCount != 0) {
         imageCount = std::min(imageCount, caps.maxImageCount);
     }
@@ -222,10 +224,12 @@ bool VulkanRenderer::createSwapchain(bool& triedShared) {
     const VkImageLayout finalLayout = shared ? VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     if (renderPass_ && (renderPassFormat_ != chosen.format || renderPassFinalLayout_ != finalLayout)) {
         destroyPipelines();
+        std::lock_guard<std::mutex> genLock(genMutex_);
         vk_.vkDestroyRenderPass(device_, renderPass_, nullptr);
         renderPass_ = VK_NULL_HANDLE;
     }
     if (!renderPass_) {
+        std::lock_guard<std::mutex> genLock(genMutex_);
         renderPass_ = createRenderPass(chosen.format, shared ? finalLayout : VK_IMAGE_LAYOUT_UNDEFINED);
         if (!renderPass_) {
             return false;
@@ -236,7 +240,9 @@ bool VulkanRenderer::createSwapchain(bool& triedShared) {
 
     // A driver may cap the swapchain below the images asked for: no longer delay than it holds
     const int delayCap =
-            PresentScheduler::maxDelayFor(imageCount, count, caps.minImageCount, deviceApiLevel(), presentAhead_);
+            PresentScheduler::maxDelayFor(imageCount - std::min(predicted, imageCount - 1),
+                                          count - std::min(predicted, count - 1), caps.minImageCount, deviceApiLevel(),
+                                          presentAhead_);
     presentScheduler_.setMaxDelay(delayCap);
 
     for (VkImage image : images) {
@@ -576,8 +582,11 @@ bool VulkanRenderer::ensureConversion(const ConversionKey& key) {
     VkDescriptorSetLayoutCreateInfo layoutInfo {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layoutInfo.bindingCount = 1;
     layoutInfo.pBindings = &binding;
-    if (vk_.vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr, &setLayout_) != VK_SUCCESS) {
-        return false;
+    {
+        std::lock_guard<std::mutex> genLock(genMutex_);  // Frame generation's thread reads it
+        if (vk_.vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr, &setLayout_) != VK_SUCCESS) {
+            return false;
+        }
     }
 
     // Multi-planar images can take several descriptors each, so leave room
@@ -616,6 +625,8 @@ bool VulkanRenderer::ensureConversion(const ConversionKey& key) {
 }
 
 void VulkanRenderer::destroyConversion() {
+    forgetGenPipelines(true);
+    std::lock_guard<std::mutex> genLock(genMutex_);  // Its thread reads setLayout_
     for (auto& entry : imports_) {
         destroyImport(entry.first, entry.second);
     }

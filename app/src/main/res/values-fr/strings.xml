@@ -1159,4 +1159,24 @@
     <string name="summary_controller_shortcut_combos">Ouvrez un raccourci clavier enregistré et définissez sa combinaison de la manette : Select avec X, B, A ou une direction de la croix l’envoie alors au PC, sans ouvrir le Centre de contrôle.</string>
     <string name="conn_metered_bitrate">Le débit est donc plus bas ici. « %1$s » dans les réglages permet de le changer.</string>
     <string name="pacing_ultra">Latence ultra-faible</string>
+    <string name="title_frame_generation">Génération d’images sur cet appareil</string>
+    <string name="summary_frame_generation">Remplit les rafraîchissements libres de l’écran avec des images prédites : 60 fps sont plus fluides sur un écran 120 Hz, sans délai ajouté. Les scènes rapides peuvent montrer de petites erreurs, et la puce graphique et la batterie sont plus sollicitées. « Automatique » choisit le moyen le plus rapide de détecter le mouvement. Non utilisée avec Faible latence.</string>
+    <string name="frame_generation_unavailable">La génération d’images est désactivée pour ce stream : %1$s</string>
+    <string name="frame_generation_reason_slow">la puce graphique met trop de temps</string>
+    <string name="frame_generation_reason_search">aucune recherche de mouvement ne fonctionne sur cette puce graphique</string>
+    <string name="frame_generation_reason_refreshes">l’écran n’a pas de rafraîchissement libre entre les images du stream</string>
+    <string name="frame_generation_reason_heat">cet appareil est trop chaud</string>
+    <string name="frame_generation_reason_split">l’écran est partagé</string>
+    <string name="frame_generation_overlay_shown">Génération d’images : %1$s fps affichés, %2$s fps du PC</string>
+    <string name="frame_generation_overlay_idle">Génération d’images : aucun rafraîchissement à remplir</string>
+    <string name="frame_generation_overlay_off">Génération d’images : désactivée pour ce stream</string>
+    <string name="frame_generation_choice_own">Celle de Nightjar</string>
+    <string name="frame_generation_choice_chip">Celle de la puce graphique</string>
+    <string name="frame_generation_instead_own">La génération d’images utilise la recherche de Nightjar : celle de la puce graphique ne fonctionne pas ici ou prend trop de temps</string>
+    <string name="frame_generation_instead_chip">La génération d’images utilise la recherche de la puce graphique : celle de Nightjar ne fonctionne pas ici ou prend trop de temps</string>
+    <string name="frame_generation_needs_pacing">La génération d’images sur cet appareil a besoin du frame pacing « Équilibré » au lieu de « %1$s ». Vous pouvez le changer dans le menu du stream, sous « Image ».</string>
+    <string name="frame_generation_pacing_message">La génération d’images n’est pas utilisée avec « %1$s ». « Équilibré » active la V-Sync et affiche l’image la plus récente à chaque rafraîchissement.</string>
+    <string name="frame_generation_pacing_switch">Passer à « Équilibré »</string>
+    <string name="frame_generation_pacing_switch_reconnect">Passer à « Équilibré » et reconnecter</string>
+    <string name="frame_generation_both">Le PC génère aussi des images. Les petites erreurs s’additionnent : une seule des deux suffit en général.</string>
 </resources>

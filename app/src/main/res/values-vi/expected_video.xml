@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">Màn hình này chỉ hiển thị HDR dưới dạng HLG, nhưng đã từ chối HLG từ PyroWave, nên PC gửi HDR10 và độ sáng và màu có thể trông sai.</string>
     <string name="stream_hdr_pyrowave_hlg_lost">Màn hình này đã nhận HLG từ PyroWave trước khi stream, nhưng sau đó không hiển thị stream dưới dạng HLG.</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">Dolby Vision cần tắt “Bù khung hình bị mất”, nên luồng này là HDR10.</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">Dolby Vision cần tắt “Tạo khung hình”, nên luồng này là HDR10.</string>
 </resources>

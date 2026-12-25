@@ -175,6 +175,22 @@ final class HostStreamSettingDialogs {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
+    static void showFrameGeneration(HostStreamSettings.SettingsFragment fragment, HostStreamSettings activity) {
+        FrameGenerationChoice own = activity.overrides.frameGeneration;
+        List<FrameGenerationChoice> values = FrameGenerationChoice.offered(activity, own);
+        String[] names = activity.getResources().getStringArray(R.array.frame_generation_choice_names);
+        CharSequence[] items = new CharSequence[values.size() + 1];
+        items[0] = inheritOption(activity, HostStreamProfile.Field.FRAME_GENERATION,
+                names[activity.global.frameGeneration.ordinal()]);
+        for (int i = 0; i < values.size(); i++) items[i + 1] = names[values.get(i).ordinal()];
+        new NavigationDialogBuilder(activity).setTitle(R.string.title_frame_generation)
+                .setSingleChoiceItems(choices(activity, items), own == null ? 0 : values.indexOf(own) + 1, (dialog, which) -> {
+                    activity.overrides.frameGeneration = which == 0 ? null : values.get(which - 1);
+                    fragment.updateSummaries();
+                    dialog.dismiss();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     static void showDisplayScale(HostStreamSettings.SettingsFragment fragment, HostStreamSettings activity) {
         int[] values = PreferenceConfiguration.VIRTUAL_DISPLAY_DPI_VALUES;
         CharSequence[] items = new CharSequence[values.length + 1];

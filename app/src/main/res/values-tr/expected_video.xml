@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">Bu ekran HDR’yi yalnızca HLG olarak gösterir ancak PyroWave’den gelen HLG’yi reddetti, bu yüzden bilgisayar HDR10 gönderiyor ve parlaklık ve renkler yanlış görünebilir.</string>
     <string name="stream_hdr_pyrowave_hlg_lost">Bu ekran yayından önce PyroWave’den HLG’yi kabul etti, ancak ardından yayını HLG olarak göstermedi.</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">Dolby Vision için “Kayıp kareleri telafi et” kapalı olmalıdır, bu yüzden yayın HDR10.</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">Dolby Vision için “Kare üretimi” kapalı olmalıdır, bu yüzden yayın HDR10.</string>
 </resources>

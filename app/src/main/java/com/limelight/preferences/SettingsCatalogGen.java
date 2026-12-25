@@ -149,6 +149,7 @@ public class SettingsCatalogGen {
     static final String PACKED_444_PREF_STRING = "experimental_packed_444";
     static final String FRAME_WARP_PREF_STRING = "checkbox_frame_warp";
     static final String MOTION_COVER_PREF_STRING = "checkbox_motion_cover";
+    static final String FRAME_GENERATION_PREF_STRING = "list_frame_generation";
     static final String RTX_HDR_PREF_STRING = "list_rtx_hdr";
     static final String RTX_VIDEO_PREF_STRING = "list_rtx_video";
     static final String RETIRED_CHIPSET_TUNING_PREF_STRING = "checkbox_experimental_chipset_tuning";
@@ -393,6 +394,7 @@ public class SettingsCatalogGen {
             {"checkbox_hdr_max_brightness", "hdr too dark", "dim screen"},
             {"sharp_color", "blurry text", "chroma", "yuv444", "remote desktop", "text clarity"},
             {"checkbox_enable_sdr_10bit", "banding", "gradient", "stripes in the sky", "10 bit"},
+            {"list_frame_generation", "frame gen", "interpolation", "fluid motion", "generated frames"},
             {"checkbox_thermal_protection", "overheating", "hot phone", "throttling"},
             {"video_scaling", "black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"},
             {"stream_orientation", "portrait", "landscape", "rotate screen"},

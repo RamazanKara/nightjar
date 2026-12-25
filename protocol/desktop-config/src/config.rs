@@ -345,6 +345,10 @@ pub struct Settings {
     /// picture keeps moving with the game's camera while the next ones are missing
     /// (`nightjar_core::motion_cover`). Off by default.
     pub motion_cover: bool,
+    /// Frame generation on this device (Android's `list_frame_generation`): the screen's refreshes
+    /// between two pictures of the stream show predicted ones (`stream::frame_gen`), and how their
+    /// motion is found. Off by default.
+    pub frame_generation: FrameGeneration,
     /// What a cold start opens (Android's `list_open_on_start`). Not a per-PC or per-game override.
     pub open_on_start: OpenOnStart,
     /// Open on Home (Continue playing, the library across PCs) when a paired PC has the
@@ -561,6 +565,18 @@ pub const DUO_RESOLUTION: (u32, u32) = (2670, 1808);
 pub const DUO_BITRATE_KBPS: u32 = 80_000;
 
 impl Settings {
+    /// Whether frame generation is on but rests because of a lowest-delay pacing. With `vrr`, as far
+    /// as the display is known to have it, the pacing setting is not in charge.
+    pub fn frame_generation_rests(&self, vrr: bool) -> bool {
+        self.frame_generation.on() && !vrr && !self.frame_pacing.forces_vsync()
+    }
+
+    /// The pacing frame generation works with, picked by the player in one go.
+    pub fn pace_for_frame_generation(&mut self) {
+        self.frame_pacing = FramePacing::Balanced;
+        self.vsync = true;
+    }
+
     /// What a new install starts with on an iPhone Duo instead of the usual defaults; an install
     /// that has settings keeps them. Multi-touch, the glass being the size of a small tablet's. The
     /// keyboard stays down when a text field on the PC takes the focus, as it covers half of the
@@ -663,6 +679,8 @@ pub(super) mod labels {
     pub const SMOOTHEST_VIDEO: &str = en("Smoothest video (more delay)");
     pub const ON: &str = en("On");
     pub const OFF: &str = en("Off");
+    pub const NIGHTJARS_OWN: &str = en("Nightjar’s own");
+    pub const GRAPHICS_CHIPS_OWN: &str = en("Graphics chip’s own");
     pub const SYSTEM: &str = en("System");
     pub const DARK: &str = en("Dark");
     pub const OLED_BLACK: &str = en("OLED black");

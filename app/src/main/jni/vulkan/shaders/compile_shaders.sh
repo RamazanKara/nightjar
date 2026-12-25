@@ -34,6 +34,21 @@ trap 'rm -f "$TMP"' EXIT HUP INT TERM
     echo "static const uint32_t kVideoWarpLutFragSpv[] ="
     "$GLSLC" -O --target-env=vulkan1.1 -DLUT3D -DLUT3D_SET2 -mfmt=c -o - video_warp.frag
     echo ";"
+    # Frame generation's: the same, with one more set after the others
+    INCLUDE=../../../../../../protocol/desktop-media/src/frame_gen
+    variant() {
+        name=$1
+        source=$2
+        shift 2
+        echo
+        echo "static const uint32_t $name[] ="
+        "$GLSLC" -O --target-env=vulkan1.1 -I "$INCLUDE" "$@" -mfmt=c -o - "$source"
+        echo ";"
+    }
+    variant kVideoGenFragSpv video.frag -DFRAME_GEN_SET=1
+    variant kVideoGenLutFragSpv video.frag -DLUT3D -DFRAME_GEN_SET=2
+    variant kVideoWarpGenFragSpv video_warp.frag -DFRAME_GEN_SET=2
+    variant kVideoWarpGenLutFragSpv video_warp.frag -DLUT3D -DLUT3D_SET2 -DFRAME_GEN_SET=3
 } | tr -d '\r' > "$TMP"
 
 mv -f "$TMP" "$OUT"

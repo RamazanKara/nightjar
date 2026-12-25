@@ -1,7 +1,9 @@
 package com.limelight.binding.video;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.function.IntConsumer;
 
 import android.media.MediaFormat;
 import android.os.Build;
@@ -12,6 +14,7 @@ import android.widget.Toast;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.preferences.FrameGenerationChoice;
 import com.limelight.preferences.HdrFormatChoice;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.StreamMessages;
@@ -82,6 +85,8 @@ final class MediaCodecVulkanHelper {
     // False with the setting off, and then none of the Frame Warp code below runs.
     volatile boolean frameWarp;
     private boolean frameWarpNoticeShown;
+    // Frame generation on this device; null with the setting off, and then none of its code runs.
+    volatile DeviceFrameGeneration frameGeneration;
     // The full-range notice, shown once a stream like the Frame Warp one.
     private boolean fullRangeNoticeShown;
     // The decoder's presentation time per output buffer index, for the GLES presenter's Frame Warp.
@@ -110,6 +115,103 @@ final class MediaCodecVulkanHelper {
         r.colorLut.pollVulkanDomainAndStatus(vulkan);
         handBackToneMappedHdr(vulkan);
         drainVulkanPresentReports(vulkan);
+        pollFrameGeneration(vulkan::takeFrameGen, vulkan::setFrameGenPaused);
+    }
+
+    // Two streams on one graphics chip leave each no time of its own to measure: split screen has none.
+    private boolean generatesFrames() {
+        return generatesFrames((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0);
+    }
+
+    private boolean generatesFrames(boolean pyroWave) {
+        return r.prefs.generatesFrames(pyroWave) && !r.splitScreen;
+    }
+
+    /**
+     * The engine's calls for a renderer that predicts frames, 0 for a stream without. PyroWave's renderer asks before
+     * the stream has its format.
+     */
+    long frameGenApi(boolean pyroWave) { return generatesFrames(pyroWave) ? MoonBridge.frameGenApi() : 0; }
+
+    /** Tells a renderer just made how the user wants the motion found. */
+    void askFrameGeneration(boolean pyroWave, IntConsumer renderer) {
+        if (generatesFrames(pyroWave)) renderer.accept(r.prefs.frameGeneration.method());
+    }
+
+    interface FrameGenNumbers { boolean take(long[] numbers); }
+    interface FrameGenPause { void set(boolean paused); }
+
+    /** Once a second, from the renderer that draws this stream. */
+    void pollFrameGeneration(FrameGenNumbers numbersOf, FrameGenPause pause) {
+        DeviceFrameGeneration generation = frameGeneration;
+        if (generation == null) return;
+        synchronized (generation) {  // with changeFrameGeneration(): the renderer keeps the last word
+            if (generation.heat(ThermalMonitor.forAdaptation(r.prefs.thermalProtection, r.thermalLevel))) {
+                pause.set(generation.rests());
+            }
+        }
+        long[] numbers = new long[DeviceFrameGeneration.NUMBERS];
+        if (numbersOf.take(numbers)) generation.update(SystemClock.uptimeMillis(), numbers);
+        sayFrameGeneration(generation);
+    }
+
+    /**
+     * The setting changed during the stream and stands in the preferences already. False where only a new connection
+     * brings it: this stream's renderer was made without it and could have it.
+     */
+    boolean changeFrameGeneration(FrameGenerationChoice choice) {
+        boolean on = choice.on();
+        DeviceFrameGeneration generation = frameGeneration;
+        if (generation == null) {
+            if (!on) return true;
+            if (generatesFrames()) return false;
+            frameGeneration = new DeviceFrameGeneration();
+            declineUnlessGenerates();
+            return true;
+        }
+        VulkanRendererBridge vulkan = r.vulkanRenderer;
+        synchronized (generation) {
+            generation.choose(on);
+            if (vulkan != null) {
+                if (on) vulkan.setFrameGenMethod(choice.method());
+                vulkan.setFrameGenPaused(generation.rests());
+            } else {
+                if (on) r.pyroWaveRenderer.setFrameGenMethod(choice.method());
+                r.pyroWaveRenderer.setFrameGenPaused(generation.rests());
+            }
+        }
+        sayFrameGeneration(generation);
+        return true;
+    }
+
+    /** Names what of this stream leaves no room for predicted pictures, whatever draws it. */
+    private void declineUnlessGenerates() {
+        if (r.splitScreen) declineFrameGeneration(R.string.frame_generation_reason_split);
+        else if (!generatesFrames()) declineFrameGeneration(r.prefs.vrr ? R.string.frame_generation_reason_refreshes :
+                R.string.frame_generation_needs_pacing);
+    }
+
+    /** The stream draws without frame generation, though it is asked for: the user is told why. */
+    void declineFrameGeneration(int reason) {
+        DeviceFrameGeneration generation = frameGeneration;
+        if (generation == null) return;
+        generation.decline(reason);
+        sayFrameGeneration(generation);
+    }
+
+    private void sayFrameGeneration(DeviceFrameGeneration generation) {
+        int reason = generation.takeNotice();
+        if (reason == 0) return;
+        String text;
+        if (reason == R.string.frame_generation_needs_pacing) {
+            text = r.context.getString(reason, r.context.getString(r.prefs.frameGenerationRestsWith()));
+        } else if (reason == R.string.frame_generation_instead_own || reason == R.string.frame_generation_instead_chip) {
+            text = r.context.getString(reason);
+        } else {
+            text = r.context.getString(R.string.frame_generation_unavailable, r.context.getString(reason));
+        }
+        LimeLog.warning(text);
+        showNotice(text);
     }
 
     // Drains Vulkan present timings into FrameLatencyStats (display wait to queue time; scanout
@@ -213,6 +315,7 @@ final class MediaCodecVulkanHelper {
         r.fullRangeVulkanActive = false;
         vulkanForFrameWarp = false;
         if (frameWarp) declineFrameWarp(R.string.frame_warp_reason_renderer);
+        declineFrameGeneration(R.string.frame_warp_reason_hdr);
         r.reconfigure.publishVulkanRenderer(null);
         if (vulkan != null) handedBackVulkan = vulkan;
         r.colorLut.onPresenterHandedBackToDirect();
@@ -274,9 +377,20 @@ final class MediaCodecVulkanHelper {
         UpscalingPolicy.Mode choiceUpscaling = effectiveUpscalingForChoice(
                 r.prefs.upscalingMode, r.initialWidth, r.initialHeight, r.renderWidth, r.renderHeight,
                 r.prefs.stretchVideo, hdrOrTenBit, pyroWave, r.packing != null, colorLutRequested);
+        // Predicted pictures are drawn like Frame Warp's, but by the Vulkan renderers alone (PyroWave's is one).
+        frameGeneration = r.prefs.frameGeneration.on() ? new DeviceFrameGeneration(frameGeneration) : null;
+        boolean generates = generatesFrames();
+        declineUnlessGenerates();
         VideoRendererChoice choice = VideoRendererChoice.choose(r.prefs.vulkanRender, pyroWave, Build.VERSION.SDK_INT,
-                VulkanRendererBridge::isSupported, r.packing != null, choiceUpscaling, warpOffered,
-                hdrOrTenBit, colorLutRequested);
+                VulkanRendererBridge::isSupported, r.packing != null, choiceUpscaling,
+                warpOffered || generates && !pyroWave, hdrOrTenBit, colorLutRequested);
+        if (generates && !pyroWave && choice.renderer != VideoRendererChoice.Renderer.VULKAN) {
+            declineFrameGeneration(r.packing != null ? R.string.frame_warp_reason_full_chroma :
+                    R.string.frame_warp_reason_renderer);
+            choice = VideoRendererChoice.choose(r.prefs.vulkanRender, false, Build.VERSION.SDK_INT,
+                    VulkanRendererBridge::isSupported, r.packing != null, choiceUpscaling, warpOffered, hdrOrTenBit,
+                    colorLutRequested);
+        }
         if (choice.frameWarpReason == VideoRendererChoice.FrameWarpReason.HDR) {
             declineFrameWarp(R.string.frame_warp_reason_hdr);
         } else if (choice.frameWarpReason == VideoRendererChoice.FrameWarpReason.FULL_CHROMA) {
@@ -287,7 +401,7 @@ final class MediaCodecVulkanHelper {
         }
         if (choice.renderer == VideoRendererChoice.Renderer.VULKAN) {
             r.wantVulkan = true;
-            frameWarp = choice.frameWarp;
+            frameWarp = choice.frameWarp && warpOffered;
             r.upscalingPolicy.fail(UpscalingPolicy.Reason.DISABLED);
             if (choice.upscalingOverridden) {
                 notifyVulkan(r.context.getString(R.string.vulkan_overrides_upscaling));
@@ -539,12 +653,15 @@ final class MediaCodecVulkanHelper {
                 (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0,
                 r.getStreamTransfer() == MediaFormat.COLOR_TRANSFER_HLG,
                 r.outputDisplay.getMode().getRefreshRate(),
-                vulkanCodecName(), r.videoDecoder.getName(), null, wantsFrontBuffer(r.prefs, false),
-                frameWarp ? MoonBridge.frameWarpApi() : 0);
+                vulkanCodecName(), r.videoDecoder.getName(),
+                // Written only with debug.moonlight.pacer_trace set
+                new File(r.context.getFilesDir(), "pacer").getPath(), wantsFrontBuffer(r.prefs, false),
+                frameWarp ? MoonBridge.frameWarpApi() : 0, frameGenApi(false));
         if (renderer != null && frameWarp && !renderer.drawsFrameWarp()) {
             declineFrameWarp(R.string.frame_warp_reason_renderer);
         }
         if (renderer != null) {
+            askFrameGeneration(false, renderer::setFrameGenMethod);
             configureVulkanHdr10Plus();
             vulkanPresentReports = renderer.reportsPresentTimes();
             LimeLog.info("Using Vulkan renderer, presentation timing " +

@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">En jeu : %1$s</string>
     <string name="stream_no_controller">Aucune manette n’est connectée. La plupart des jeux en demandent une : branchez-la ou associez-la dans les paramètres Bluetooth du téléviseur.</string>
     <string name="stream_controller_lost">La manette s’est déconnectée. Vérifiez sa batterie et rallumez-la, ou connectez-en une autre.</string>
-    <string name="frame_generation_title">Générer des images</string>
+    <string name="frame_generation_title">Génération d’images sur le PC</string>
     <string name="frame_generation_base">Fréquence d’images du jeu</string>
     <string name="frame_generation_half">Moitié de la diffusion (%1$s fps)</string>
     <string name="frame_generation_base_hint">Le PC maintient le jeu à cette fréquence d’images. Lossless Scaling complète le reste.</string>

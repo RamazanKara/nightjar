@@ -277,7 +277,7 @@ bool VulkanRenderer::drawPictureBelow() {
     drawBelow_ = true;
     const bool drawn = renderFrame(current_);
     drawBelow_ = false;
-    if (!drawn || waitFence(fences_[(frameCounter_ - 1) % kFramesInFlight], kBelowTimeoutNs) != VK_SUCCESS) {
+    if (!drawn || waitFence(fences_[(frameCounter_ - 1) % framesInFlight_], kBelowTimeoutNs) != VK_SUCCESS) {
         ALOGW("Could not draw the picture into the window below the linear front buffer");
         return false;
     }

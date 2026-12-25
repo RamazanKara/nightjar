@@ -13,6 +13,7 @@ import com.limelight.PcViewLifecycleTest;
 import com.limelight.console.ConsoleHomeActivity;
 import com.limelight.console.GameDetailActivity;
 import com.limelight.preferences.GlPreferences;
+import com.limelight.preferences.FrameGenerationChoice;
 import com.limelight.preferences.HdrFormatChoice;
 import com.limelight.preferences.HostStreamProfile;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -113,6 +114,7 @@ public class CrashSafetyResetTest {
                 .putInt("upscaling_sharpness", 90)
                 .putBoolean("checkbox_frame_warp", true)
                 .putBoolean("checkbox_motion_cover", true)
+                .putString("list_frame_generation", "automatic")
                 .putBoolean("checkbox_yuv444", true)
                 .putBoolean("experimental_packed_444", true)
                 .putString(HdrFormatChoice.PREF_KEY, HdrFormatChoice.HDR10.value)
@@ -148,6 +150,7 @@ public class CrashSafetyResetTest {
         assertEquals(UpscalingPolicy.Mode.OFF, after.upscalingMode);
         assertFalse(after.frameWarp);
         assertFalse(after.motionCover);
+        assertEquals(FrameGenerationChoice.OFF, after.frameGeneration);
         assertFalse(after.enableYuv444);
         assertFalse(after.packed444);
         assertEquals(HdrFormatChoice.AUTO, after.hdrFormat);

@@ -60,6 +60,29 @@ public class UnusedSettingTagsTest {
         }
     }
 
+    @Test @Config(sdk = 30)
+    public void frameGenerationNamesTheLowestDelayPacingItRestsWith() {
+        String key = PreferenceConfiguration.FRAME_GENERATION_PREF_STRING;
+        assertNull("off", reason(key));
+        prefs.edit().putString(key, "automatic").commit();
+        assertEquals("Not used with Low latency", reason(key));
+        prefs.edit().putString("frame_pacing", "ultra").commit();
+        assertEquals("Not used with Ultra low latency", reason(key));
+        SharedPreferences.Editor editor = prefs.edit();
+        FrameGenerationChoice.savePacing(editor);
+        editor.commit();
+        assertNull(reason(key));
+        com.limelight.binding.video.DisplayFrameRatePolicy.vrrOfferedOverride = true;
+        try {
+            prefs.edit().putBoolean(PreferenceConfiguration.VRR_PREF_STRING, true).commit();
+            assertEquals("Not used with Variable refresh rate", reason(key));
+            prefs.edit().putString("video_format", "forcepyrowave").commit();
+            assertNull("PyroWave paces the frames itself", reason(key));
+        } finally {
+            com.limelight.binding.video.DisplayFrameRatePolicy.vrrOfferedOverride = null;
+        }
+    }
+
     @Test
     public void thermalProtectionNamesTheTwoItActsThrough() {
         assertEquals("Not used without Adaptive bitrate or Adaptive quality",
@@ -227,9 +250,25 @@ public class UnusedSettingTagsTest {
     @Test
     @Config(sdk = 29)
     public void upscalingIsUnusedWithFrameWarpAsWellAsVulkan() {
-        assertTrue(SettingRules.upscalingApplies(prefs));
+        assertTrue(SettingRules.upscalingApplies(RuntimeEnvironment.getApplication(), prefs));
         prefs.edit().putBoolean(PreferenceConfiguration.FRAME_WARP_PREF_STRING, true).commit();
-        assertFalse(SettingRules.upscalingApplies(prefs));
+        assertFalse(SettingRules.upscalingApplies(RuntimeEnvironment.getApplication(), prefs));
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void anUpscalerSaysThatFrameGenerationTakesItsPlace() {
+        android.content.Context context = RuntimeEnvironment.getApplication();
+        prefs.edit().putString(PreferenceConfiguration.UPSCALING_PREF_STRING, "fsr1").putString("frame_pacing", "balanced")
+                .putString(PreferenceConfiguration.FRAME_GENERATION_PREF_STRING, "automatic").commit();
+        assertFalse(SettingRules.upscalingApplies(context, prefs));
+        assertTrue("the chosen one stays and says why", SettingRules.upscalingShown(context, prefs));
+        assertEquals("Not used with Frame generation on this device", reason(SettingRules.FRACTIONAL_VSYNC));
+        // Where nothing is generated the video keeps its own path.
+        prefs.edit().putString("frame_pacing", "latency").commit();
+        assertTrue(SettingRules.upscalingApplies(context, prefs));
+        prefs.edit().putString("frame_pacing", "balanced").putString("video_format", "forcepyrowave").commit();
+        assertTrue("PyroWave has a renderer of its own", SettingRules.upscalingApplies(context, prefs));
     }
 
     @Test

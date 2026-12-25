@@ -67,12 +67,12 @@ public class NativeDecodeSwitchesTest {
                 "prefs.upscalingMode, prefs.upscalingSharpness, context, false, false, " +
                 "MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true)"));
         String pyroWave = read("src/main/java/com/limelight/binding/video/PyroWaveDecoderRenderer.java");
-        assertTrue(pyroWave.contains("Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer) {"));
+        assertTrue(pyroWave.contains("Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer, long frameGenApi) {"));
         assertTrue(pyroWave.contains("SgsrConstants.edgeSharpness(sharpness), preacquire, frontBuffer,"));
         assertTrue(pyroWave.contains("float edgeSharpness, boolean preacquire, boolean frontBuffer,"));
         String nativeSource = readSources("src/main/jni/pyrowave-renderer", "pyrowave_");
         assertTrue(nativeSource.contains("jfloat edgeSharpness, jboolean preacquire, jboolean frontBuffer,"));
-        assertTrue(nativeSource.contains("upscale, edgeSharpness, preacquire, frontBuffer)"));
+        assertTrue(nativeSource.contains("upscale, edgeSharpness, preacquire, frontBuffer,"));
         assertTrue(nativeSource.contains("frontBuffer = requestFrontBuffer && pacingMode == 0;"));
         assertTrue(nativeSource.contains("preacquireImages = requested && framePacingMode == 0 && !frontBuffer;"));
         assertTrue(nativeSource.contains("configurePreacquire(preacquireSetting);"));

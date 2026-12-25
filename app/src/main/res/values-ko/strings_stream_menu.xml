@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">게임 중: %1$s</string>
     <string name="stream_no_controller">연결된 컨트롤러가 없습니다. 대부분의 게임에 필요합니다. 케이블로 연결하거나 TV의 Bluetooth 설정에서 페어링하세요.</string>
     <string name="stream_controller_lost">컨트롤러 연결이 끊어졌습니다. 배터리를 확인하고 다시 켜거나 다른 컨트롤러를 연결하세요.</string>
-    <string name="frame_generation_title">프레임 생성</string>
+    <string name="frame_generation_title">PC에서 프레임 생성</string>
     <string name="frame_generation_base">게임 프레임 속도</string>
     <string name="frame_generation_half">스트림의 절반(%1$s fps)</string>
     <string name="frame_generation_base_hint">PC가 게임을 이 프레임 속도로 유지합니다. 나머지는 Lossless Scaling이 채웁니다.</string>

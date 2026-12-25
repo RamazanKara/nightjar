@@ -29,8 +29,9 @@ public class PyroWaveVulkanFloorTest {
             shaders++;
             assertTrue(shader.group(1), Integer.parseUnsignedInt(shader.group(2), 16) <= 0x00010300);
         }
-        // Fullscreen vertex plus plain and sharpened fragments, each with all Frame Warp and 3D LUT combinations.
-        assertEquals(1 + 2 * 2 * 2, shaders);
+        // Fullscreen vertex plus plain and sharpened fragments, each with all Frame Warp, 3D LUT and frame
+        // generation combinations.
+        assertEquals(1 + 2 * 2 * 2 * 2, shaders);
     }
 
     @Test

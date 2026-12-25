@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">W grze: %1$s</string>
     <string name="stream_no_controller">Nie podłączono kontrolera. Większość gier go wymaga: podłącz go kablem lub sparuj w ustawieniach Bluetooth telewizora.</string>
     <string name="stream_controller_lost">Kontroler się rozłączył. Sprawdź baterię i włącz go ponownie albo podłącz inny.</string>
-    <string name="frame_generation_title">Generuj klatki</string>
+    <string name="frame_generation_title">Generowanie klatek na PC</string>
     <string name="frame_generation_base">Liczba klatek gry</string>
     <string name="frame_generation_half">Połowa strumienia (%1$s fps)</string>
     <string name="frame_generation_base_hint">Komputer utrzymuje grę przy tej liczbie klatek. Resztę uzupełnia Lossless Scaling.</string>

@@ -189,6 +189,7 @@ final class MediaCodecTelemetry {
         r.pyroWaveRenderer.pollRenderedFrames(r.frameLatencyStats);
         if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
             r.colorLut.pollPyroWaveStatus(r.pyroWaveRenderer);
+            r.vulkanHelper.pollFrameGeneration(r.pyroWaveRenderer::takeFrameGen, r.pyroWaveRenderer::setFrameGenPaused);
         }
         r.vulkanHelper.pollVulkan();
         r.recovery.recordVendorKeyHang();

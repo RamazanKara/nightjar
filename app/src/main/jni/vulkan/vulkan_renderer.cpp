@@ -92,6 +92,15 @@ const uint32_t* warpLutFragShaderCode(size_t* sizeBytes) {
     return kVideoWarpLutFragSpv;
 }
 
+const uint32_t* genFragShaderCode(bool warp, bool lut, size_t* sizeBytes) {
+    if (warp) {
+        *sizeBytes = lut ? sizeof(kVideoWarpGenLutFragSpv) : sizeof(kVideoWarpGenFragSpv);
+        return lut ? kVideoWarpGenLutFragSpv : kVideoWarpGenFragSpv;
+    }
+    *sizeBytes = lut ? sizeof(kVideoGenLutFragSpv) : sizeof(kVideoGenFragSpv);
+    return lut ? kVideoGenLutFragSpv : kVideoGenFragSpv;
+}
+
 bool VulkanRenderer::ConversionKey::operator==(const ConversionKey& other) const {
     return externalFormat == other.externalFormat && format == other.format && ycbcr == other.ycbcr &&
            model == other.model && range == other.range &&
@@ -365,6 +374,7 @@ bool VulkanRenderer::init(ANativeWindow* output) {
     if (warpApi_) {
         ALOGI("Frame Warp: drawn by the Vulkan renderer");
     }
+    createFrameGen();
 
     // Performance hints for the render threads (PerfHint), set up before any of them start. On
     // unless turned off with adb shell setprop debug.moonlight.perf_hint 0; the target each
@@ -441,7 +451,7 @@ bool VulkanRenderer::init(ANativeWindow* output) {
             vk_.vkDestroyQueryPool && vk_.vkGetQueryPoolResults && vk_.vkCmdResetQueryPool && vk_.vkCmdWriteTimestamp) {
         VkQueryPoolCreateInfo queryInfo {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         queryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-        queryInfo.queryCount = kTimestampsPerFrame * kFramesInFlight;
+        queryInfo.queryCount = kTimestampsPerFrame * static_cast<uint32_t>(framesInFlight_);
         gpuTiming_ = vk_.vkCreateQueryPool(device_, &queryInfo, nullptr, &timestampPool_) == VK_SUCCESS;
     }
 
@@ -635,6 +645,7 @@ bool VulkanRenderer::createDevice() {
 }
 
 bool VulkanRenderer::createFrameResources() {
+    if (config_.frameGen) framesInFlight_ = kMaxFramesInFlight;
     VkCommandPoolCreateInfo poolInfo {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     poolInfo.queueFamilyIndex = queueFamily_;
@@ -645,12 +656,12 @@ bool VulkanRenderer::createFrameResources() {
     VkCommandBufferAllocateInfo allocInfo {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
     allocInfo.commandPool = commandPool_;
     allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandBufferCount = kFramesInFlight;
+    allocInfo.commandBufferCount = static_cast<uint32_t>(framesInFlight_);
     if (vk_.vkAllocateCommandBuffers(device_, &allocInfo, commandBuffers_) != VK_SUCCESS) {
         return false;
     }
 
-    for (int i = 0; i < kFramesInFlight; i++) {
+    for (int i = 0; i < framesInFlight_; i++) {
         VkFenceCreateInfo fenceInfo {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VkSemaphoreCreateInfo semInfo {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};

@@ -103,7 +103,7 @@ public class VulkanRendererBridgeCustomDriverTest {
                            int framePacing, int jitterBuffer, int ditherMode, int colorspace,
                            boolean fullRange, boolean tenBit, boolean hlg, float displayRefreshHz,
                            String codec, String decoderName, String traceDirectory,
-                           boolean frontBuffer, long frameWarpApi,
+                           boolean frontBuffer, long frameWarpApi, long frameGenApi,
                            String customHooksDir, String customDriverDir, String customDriverName) {
             createDriverNames.add(customDriverName);
             if (customDriverName != null) {
@@ -464,7 +464,7 @@ public class VulkanRendererBridgeCustomDriverTest {
                 0, 1, 0, 1,
                 false, false, false, 60.0f,
                 "av1", "c2.mtk.av1.decoder", null,
-                false, 0L);
+                false, 0L, 0L);
     }
 
     private GpuDriverStore.Driver installPanvk() throws IOException {

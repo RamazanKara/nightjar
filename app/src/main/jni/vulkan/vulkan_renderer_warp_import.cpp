@@ -64,9 +64,9 @@ bool VulkanRenderer::createWarpResources() {
         return false;
     }
 
-    VkDescriptorPoolSize poolSize {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(kFramesInFlight)};
+    VkDescriptorPoolSize poolSize {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(framesInFlight_)};
     VkDescriptorPoolCreateInfo poolInfo {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    poolInfo.maxSets = static_cast<uint32_t>(kFramesInFlight);
+    poolInfo.maxSets = static_cast<uint32_t>(framesInFlight_);
     poolInfo.poolSizeCount = 1;
     poolInfo.pPoolSizes = &poolSize;
     if (vk_.vkCreateDescriptorPool(device_, &poolInfo, nullptr, &warpPool_) != VK_SUCCESS) {
@@ -74,7 +74,8 @@ bool VulkanRenderer::createWarpResources() {
     }
 
     // A mask per frame in flight, each written while its slot's fence says the GPU is done with it
-    for (WarpMask& mask : warpMasks_) {
+    for (int slot = 0; slot < framesInFlight_; slot++) {
+        WarpMask& mask = warpMasks_[slot];
         VkDescriptorSetAllocateInfo allocInfo {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         allocInfo.descriptorPool = warpPool_;
         allocInfo.descriptorSetCount = 1;
@@ -271,6 +272,7 @@ bool VulkanRenderer::ensurePipeline() {
 }
 
 void VulkanRenderer::destroyPipelines() {
+    forgetGenPipelines(false);
     if (lutPipeline_) {
         vk_.vkDestroyPipeline(device_, lutPipeline_, nullptr);
         lutPipeline_ = VK_NULL_HANDLE;
@@ -281,7 +283,8 @@ void VulkanRenderer::destroyPipelines() {
     }
 }
 
-bool VulkanRenderer::createPipeline(VkPipelineLayout layout, VkShaderModule fragShader, VkPipeline* pipeline) {
+bool VulkanRenderer::createPipeline(VkPipelineLayout layout, VkShaderModule fragShader, VkPipeline* pipeline,
+                                    const VkSpecializationInfo* constants) {
     if (!renderPass_ || !layout) {
         return false;
     }
@@ -295,6 +298,7 @@ bool VulkanRenderer::createPipeline(VkPipelineLayout layout, VkShaderModule frag
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = fragShader;
     stages[1].pName = "main";
+    stages[1].pSpecializationInfo = constants;
 
     VkPipelineVertexInputStateCreateInfo vertexInput {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     VkPipelineInputAssemblyStateCreateInfo inputAssembly {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -537,7 +541,7 @@ void VulkanRenderer::evictImports() {
     while (imports_.size() > kMaxImports) {
         auto oldest = imports_.end();
         for (auto it = imports_.begin(); it != imports_.end(); ++it) {
-            if (it->second.lastUsed + kFramesInFlight + 1 < frameCounter_ &&
+            if (it->second.lastUsed + static_cast<uint64_t>(framesInFlight_) + 1 < frameCounter_ &&
                     (oldest == imports_.end() || it->second.lastUsed < oldest->second.lastUsed)) {
                 oldest = it;
             }

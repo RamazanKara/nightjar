@@ -14,7 +14,7 @@ using namespace renderer_detail;
 // Rendering
 
 bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int64_t showVsyncNs, bool ahead,
-                                 int64_t commitNs, bool onArrival) {
+                                 int64_t commitNs, bool onArrival, int64_t fillNs) {
     const bool below = drawBelow_;
     if (fatal_ || (quit_ && !below)) {
         return false;
@@ -45,10 +45,11 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         return false;
     }
 
-    const int slot = static_cast<int>(frameCounter_ % kFramesInFlight);
+    const int slot = static_cast<int>(frameCounter_ % framesInFlight_);
     // The fence is nearly always done by now, so ask before waiting on it
     VkResult result = vk_.vkGetFenceStatus ? vk_.vkGetFenceStatus(device_, fences_[slot]) : VK_NOT_READY;
     const bool fenceWaited = result != VK_SUCCESS;
+    if (fenceWaited && fillNs != 0) return false;  // Not worth a wait, which the next picture may sit out
     const int64_t fenceWaitNs = fenceWaited ? nowNs() : 0;
     if (fenceWaited) {
         result = waitFence(fences_[slot], below ? kBelowTimeoutNs : kFenceTimeoutNs);
@@ -119,10 +120,10 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     // In slices, so stopping doesn't wait out the whole timeout
     const auto acquireImage = [&]() {
         VkResult acquired;
-        const int64_t deadlineNs = nowNs() + static_cast<int64_t>(kAcquireTimeoutNs);
+        const int64_t deadlineNs = nowNs() + static_cast<int64_t>(fillNs != 0 ? 0 : kAcquireTimeoutNs);
         do {
-            acquired = vk_.vkAcquireNextImageKHR(device_, swapchain_, kStopWaitNs, imageAcquired_[slot],
-                                                 VK_NULL_HANDLE, &imageIndex);
+            acquired = vk_.vkAcquireNextImageKHR(device_, swapchain_, fillNs != 0 ? 0 : kStopWaitNs,
+                                                 imageAcquired_[slot], VK_NULL_HANDLE, &imageIndex);
         } while (acquired == VK_TIMEOUT && !quit_ && nowNs() < deadlineNs);
         return acquired;
     };
@@ -201,7 +202,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     // its crop (AMD's AV1 at 2184x1968 as 2240x1968, black at the right), which the stream view
     // pushes off screen (StreamView.setDecodedPadding()); a shift would pull it back in.
     FrameWarpRect picture {crop.left, crop.top, crop.right, crop.bottom};
-    if (warpApi_) {
+    if (warpApi_ || frameGen_) {
         picture = frameWarpPicture(picture, config_.streamWidth, config_.streamHeight);
     }
     // Stay half a texel inside the picture so filtering never pulls in padding
@@ -284,6 +285,28 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         linearBarrier(cmd, VK_IMAGE_LAYOUT_GENERAL, false);
     }
 
+    // The picture on screen again, moved on if frame generation has its motion by now. So is the first
+    // draw of one the host most likely sent again for a game slower than the stream.
+    float genPhase = 0.0f;
+    std::unique_lock<std::mutex> genLock(genMutex_, std::defer_lock);
+    const GenPipeline* gen = nullptr;
+    const bool again = frame == current_;
+    const bool sentAgain = !again && !below && genSentAgain(*frame);
+    if ((again || sentAgain) && !below && genRuns()) {
+        genPhase = genSchedule_.phaseAt(fillNs != 0 ? fillNs : genShownNs(showVsyncNs));
+        if (genPhase > 0.0f) {
+            // A picture of the stream waits for no pipeline
+            if (again) genLock.lock(); else genLock.try_lock();
+            if (genLock.owns_lock() && (again || genPipelines_[useLut ? 1 : 0].pipeline)) gen = genPipeline(useLut);
+            if (gen) frameGen_->beginFill(cmd);
+            if (!gen || !frameGen_->motion(cmd, genSchedule_.held())) {
+                gen = nullptr;
+                genPhase = 0.0f;
+            }
+        }
+    }
+    pc.params2[3] = genPhase;
+
     // Take the decoder's buffer from the foreign (non-Vulkan) queue family
     VkImageMemoryBarrier acquire {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     acquire.srcAccessMask = 0;
@@ -313,8 +336,8 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     VkRect2D scissor {{0, 0}, extent_};
     vk_.vkCmdSetViewport(cmd, 0, 1, &viewport);
     vk_.vkCmdSetScissor(cmd, 0, 1, &scissor);
-    const VkPipeline activePipeline = useLut ? lutPipeline_ : pipeline_;
-    const VkPipelineLayout activeLayout = useLut ? lutPipelineLayout_ : pipelineLayout_;
+    const VkPipeline activePipeline = gen ? gen->pipeline : useLut ? lutPipeline_ : pipeline_;
+    const VkPipelineLayout activeLayout = gen ? gen->layout : useLut ? lutPipelineLayout_ : pipelineLayout_;
     vk_.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activePipeline);
     vk_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout, 0, 1,
                                 &imported->descriptorSet, 0, nullptr);
@@ -326,6 +349,11 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         const uint32_t lutSetIndex = warpApi_ ? 2u : 1u;
         vk_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout, lutSetIndex, 1,
                                     &lutSet_, 0, nullptr);
+    }
+    if (gen) {
+        const VkDescriptorSet genSet = frameGen_->drawSet();
+        vk_.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout, gen->set, 1, &genSet, 0,
+                                    nullptr);
     }
     vk_.vkCmdPushConstants(cmd, activeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                            0, sizeof(pc), &pc);
@@ -348,6 +376,8 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         }
     }
     vk_.vkCmdEndRenderPass(cmd);
+    if (gen) frameGen_->endFill(cmd);
+    if (genLock.owns_lock()) genLock.unlock();
     if (linear) {
         linearBarrier(cmd, VK_IMAGE_LAYOUT_GENERAL, true);
     }
@@ -465,7 +495,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         PendingPresent entry {plan.hwVsyncNs, presentScheduler_.delayVsyncs(), ahead,
                               ahead ? rawVsyncNs - (commitNs != 0 ? commitNs : nowNs()) : 0, rawVsyncNs,
                               currentPeriodNs_, displayGen_};
-        entry.onArrival = onArrival;
+        entry.onArrival = onArrival || fillNs != 0;
         taggedPresentId = presentId;
         if (!frame->presentCounted) {
             countedAtTag = true;
@@ -527,6 +557,10 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         }
         frame->presentCounted = false;
     }
+    if (frameGen_ && shown && !below && again) {
+        genSchedule_.onDrawn(genPhase);
+        if (genPhase > 0.0f && fillNs != 0) predictedFrames_++;
+    }
     if (shown && countedAtTag) {
         if (PendingPresent* p = pendingPresents_.find(taggedPresentId)) {
             p->queuedNs = presentCallNs;
@@ -587,6 +621,10 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         failures_ = 0;
     }
 
+    if (frameGen_ && shown && !below && !again) {
+        genPicture(frame, *imported, pc, genShownNs(showVsyncNs), sentAgain);
+        genSchedule_.onDrawn(genPhase);
+    }
     evictImports();
     return true;
 }
@@ -682,7 +720,11 @@ void VulkanRenderer::collectPresentTimings() {
 }
 
 void VulkanRenderer::noteReceived(int64_t hostPtsNs, int64_t receiveNs, int64_t enqueueNs, int64_t hostProcessingNs,
-                                  int64_t sessionNowNs) {
+                                  int64_t sessionNowNs, uint32_t bytes) {
+    if (config_.frameGen) {
+        std::lock_guard<std::mutex> lock(latencyMutex_);
+        sizes_.put(hostPtsNs, bytes);
+    }
     // Called as the frame goes to the decoder, so the time on our clock is when decoding starts
     const int64_t queuedNs = nowNs();
     const int64_t commonToLocalNs = queuedNs - sessionNowNs;
@@ -727,6 +769,7 @@ void VulkanRenderer::noteDecoded(VideoFrame& frame) {
     // The metadata noted last at or before this frame, which frames keep until it changes
     frame.hdr10Plus = hdr10PlusQueue_.decoded(frame.timing.hostPtsNs);
 
+    sizes_.popThrough(frame.timing.hostPtsNs, &frame.bytes);
     FrameOrigin found {};
     if (!origins_.popThrough(frame.timing.hostPtsNs, &found)) {
         return;

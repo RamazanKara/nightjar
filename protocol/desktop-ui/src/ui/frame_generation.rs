@@ -64,6 +64,11 @@ impl Control {
         self.status.as_ref().is_some_and(rules::shown)
     }
 
+    /// Whether the PC generates frames for the running game.
+    pub fn on(&self) -> bool {
+        self.status.as_ref().is_some_and(rules::is_on)
+    }
+
     /// Reads how it stands, as the menu opens. Not while a change is on its way: its answer comes.
     pub fn refresh(&mut self, ask: Ask, wake: Arc<dyn Fn() + Send + Sync>) {
         if self.asked.is_none() {
@@ -242,7 +247,7 @@ fn follow(
 /// tests find it in every table.
 fn say(words: Words, status: &Status) -> String {
     match words.key {
-        "title" => tr("Generate frames").to_owned(),
+        "title" => tr("Frame generation on the PC").to_owned(),
         "base" => tr("Game frame rate").to_owned(),
         "half" => trf("Half of the stream ({} fps)", &[&rules::half(status)]),
         "base_hint" => {

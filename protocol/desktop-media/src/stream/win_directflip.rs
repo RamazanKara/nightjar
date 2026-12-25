@@ -304,6 +304,27 @@ pub mod native {
             outcome
         }
 
+        /// Whether the swapchain has room for a frame now, taken for the next `Present` when it has.
+        /// Finding none is no timeout: it says nothing about the handle.
+        pub fn free_now(&mut self) -> bool {
+            if !self.state.active() || self.handle.is_invalid() || self.state.has_wait_credit() {
+                return true;
+            }
+            for _ in 0..self.state.drain_count() {
+                // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
+                if unsafe { WaitForSingleObject(self.handle, 0) } != WAIT_OBJECT_0 {
+                    break;
+                }
+            }
+            self.state.clear_drain();
+            // SAFETY: as above.
+            let free = unsafe { WaitForSingleObject(self.handle, 0) } == WAIT_OBJECT_0;
+            if free {
+                self.state.record(WaitOutcome::Signaled);
+            }
+            free
+        }
+
         /// Waits with [`DEFAULT_WAITABLE_TIMEOUT_MS`].
         pub fn wait_default(&mut self) -> WaitOutcome {
             self.wait(DEFAULT_WAITABLE_TIMEOUT_MS)

@@ -76,6 +76,7 @@ final class PreferenceMigrations {
                 .remove(UPSCALING_SHARPNESS_PREF_STRING)
                 .remove(FRAME_WARP_PREF_STRING)
                 .remove(MOTION_COVER_PREF_STRING)
+                .remove(FRAME_GENERATION_PREF_STRING)
                 .remove(YUV444_PREF_STRING)
                 .remove(PACKED_444_PREF_STRING)
                 .remove(VRR_PREF_STRING)

@@ -486,7 +486,7 @@ impl VideoTexture {
     /// Pools Metal `SDL_Texture` wrappers per VideoToolbox `IOSurfaceID` (up to 16 entries).
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     #[allow(clippy::too_many_arguments)]
-    unsafe fn ensure_videotoolbox(
+    pub(super) unsafe fn ensure_videotoolbox(
         &mut self,
         renderer: *mut SDL_Renderer,
         format: SDL_PixelFormat,
@@ -783,6 +783,9 @@ impl VideoTexture {
         ))]
         let last_planes = {
             self.planes_invalidated = false;
+            // A new picture is drawn from its own planes, and the last one if this one fails.
+            #[cfg(target_os = "linux")]
+            self.show_own_planes();
             self.planes_pending.take()
         };
         let uploaded = upload(self);
@@ -984,6 +987,14 @@ impl VideoTexture {
         } {
             self.held = None;
             self.held_vt = Some((buffer, meta));
+            self.moved_buffer.look = Some(super::moved_buffer::Look {
+                format,
+                width: info.width,
+                height: info.height,
+                space,
+                white_level,
+                dynamic_peak,
+            });
             return true;
         }
         false
@@ -2258,6 +2269,14 @@ impl VideoTexture {
                         {
                             self.held = Some(held);
                             self.last_setup = Some(setup);
+                            self.moved_buffer.look = Some(super::moved_buffer::Look {
+                                format,
+                                width: w,
+                                height: h,
+                                space,
+                                white_level,
+                                dynamic_peak: None,
+                            });
                             return true;
                         }
                     }

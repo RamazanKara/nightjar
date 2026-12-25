@@ -14,7 +14,7 @@ pub(super) fn setup_size(setup: &session::VideoSetup) -> (i32, i32) {
 }
 
 /// One refresh of a display refreshing `refresh_hz` times a second, in microseconds.
-pub(super) fn refresh_period_us(refresh_hz: f32) -> u64 {
+pub(in crate::stream) fn refresh_period_us(refresh_hz: f32) -> u64 {
     (1_000_000.0 / refresh_hz.max(1.0)) as u64
 }
 
@@ -486,8 +486,13 @@ impl Streaming {
         let late_commit = self.kms_late_commit_at_us(now_us);
         #[cfg(not(target_os = "linux"))]
         let late_commit: Option<u64> = None;
+        let redraw_waits = self
+            .needs_redraw
+            .then(|| self.frame_gen_redraw_waits_us(now_us))
+            .flatten();
         if late_commit.is_none()
             && seen
+            && redraw_waits.is_none()
             && needs_immediate_redraw(
                 self.needs_redraw,
                 self.skipped_picture.is_some(),
@@ -511,10 +516,17 @@ impl Streaming {
             .as_ref()
             .filter(|_| seen)
             .and_then(|warp| warp.repeat_due_us(refresh_period_us(self.active_refresh_hz())));
-        let due = match (due, repeat) {
+        let mut due = match (due, repeat) {
             (Some(due), Some(repeat)) => Some(due.min(repeat)),
             (due, repeat) => due.or(repeat),
         };
+        // Frame generation's next refresh to fill, and a redraw that waits for it no longer.
+        for fill in [self.frame_gen_due_us(now_us), redraw_waits] {
+            due = match (due, fill.filter(|_| seen)) {
+                (Some(due), Some(fill)) => Some(due.min(fill)),
+                (due, fill) => due.or(fill),
+            };
+        }
         // The held picture again, before a VRR panel refreshes by itself.
         let keep = self
             .keeper

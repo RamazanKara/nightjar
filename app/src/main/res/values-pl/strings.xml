@@ -1163,4 +1163,24 @@
     <string name="summary_controller_shortcut_combos">Otwórz zapisany skrót klawiszowy i ustaw jego kombinację na kontrolerze: Select z X, B, A lub kierunkiem krzyżaka wyśle go wtedy do komputera bez otwierania Centrum sterowania.</string>
     <string name="conn_metered_bitrate">Dlatego szybkość transmisji jest tu niższa. „%1$s” w Ustawieniach to zmienia.</string>
     <string name="pacing_ultra">Ultraniskie opóźnienie</string>
+    <string name="title_frame_generation">Generowanie klatek na tym urządzeniu</string>
+    <string name="summary_frame_generation">Wypełnia wolne odświeżenia ekranu przewidzianymi klatkami: 60 fps porusza się płynniej na ekranie 120 Hz, bez dodatkowego opóźnienia. Szybkie sceny mogą pokazywać drobne błędy, a układ graficzny i bateria są bardziej obciążone. „Automatycznie” wybiera najszybszy sposób wykrywania ruchu. Nie działa z Niskim opóźnieniem.</string>
+    <string name="frame_generation_unavailable">Generowanie klatek jest wyłączone w tym strumieniu: %1$s</string>
+    <string name="frame_generation_reason_slow">układ graficzny potrzebuje na to zbyt dużo czasu</string>
+    <string name="frame_generation_reason_search">na tym układzie graficznym nie działa żadne wyszukiwanie ruchu</string>
+    <string name="frame_generation_reason_refreshes">ekran nie ma wolnych odświeżeń między klatkami strumienia</string>
+    <string name="frame_generation_reason_heat">to urządzenie jest zbyt gorące</string>
+    <string name="frame_generation_reason_split">ekran jest podzielony</string>
+    <string name="frame_generation_overlay_shown">Generowanie klatek: %1$s fps na ekranie, %2$s fps z komputera</string>
+    <string name="frame_generation_overlay_idle">Generowanie klatek: brak odświeżeń do wypełnienia</string>
+    <string name="frame_generation_overlay_off">Generowanie klatek: wyłączone w tym strumieniu</string>
+    <string name="frame_generation_choice_own">Własne Nightjar</string>
+    <string name="frame_generation_choice_chip">Własne układu graficznego</string>
+    <string name="frame_generation_instead_own">Generowanie klatek używa wyszukiwania Nightjar: to z układu graficznego tu nie działa lub trwa zbyt długo</string>
+    <string name="frame_generation_instead_chip">Generowanie klatek używa wyszukiwania układu graficznego: to z Nightjar tu nie działa lub trwa zbyt długo</string>
+    <string name="frame_generation_needs_pacing">Generowanie klatek na tym urządzeniu wymaga tempa klatek „Zrównoważone” zamiast „%1$s”. Zmienisz je w menu strumienia, w części „Obraz”.</string>
+    <string name="frame_generation_pacing_message">Z ustawieniem „%1$s” klatki nie są generowane. „Zrównoważone” włącza V-Sync i przy każdym odświeżeniu pokazuje najnowszą klatkę.</string>
+    <string name="frame_generation_pacing_switch">Przełącz na „Zrównoważone”</string>
+    <string name="frame_generation_pacing_switch_reconnect">Przełącz na „Zrównoważone” i połącz ponownie</string>
+    <string name="frame_generation_both">PC też generuje klatki. Drobne błędy się sumują, więc zwykle wystarczy jedno z dwojga.</string>
 </resources>

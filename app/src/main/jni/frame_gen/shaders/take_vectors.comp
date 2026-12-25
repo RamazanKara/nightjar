@@ -1,0 +1,17 @@
+#version 450
+
+// A driver's vectors, one texel a block, as the contract has them (frame_gen.rs): times the
+// driver's own factor. With the shared passes' bindings.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const float TO_VECTOR = 1.0;
+layout(set = 0, binding = 0) uniform sampler2D uAnswer;
+layout(set = 1, binding = 0, rgba16f) uniform writeonly image2D uFound;
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, imageSize(uFound)))) return;
+    vec2 v = texelFetch(uAnswer, min(at, textureSize(uAnswer, 0) - 1), 0).rg * TO_VECTOR;
+    // Not a number, or past any search's reach
+    if (!(abs(v.x) < 4096.0 && abs(v.y) < 4096.0)) v = vec2(0.0);
+    imageStore(uFound, at, vec4(v, 0.0, 0.0));
+}

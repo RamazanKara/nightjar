@@ -12,7 +12,6 @@ impl VideoTexture {
         renderer: *mut SDL_Renderer,
         setup: nightjar_core::session::VideoSetup,
     ) -> Option<[u32; 8]> {
-        let ten = setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_10BIT != 0;
         let hdr = self.hdr_mode.unwrap_or(self.hdr_stream);
         self.hdr_frame = hdr;
         self.hlg_frame = false;
@@ -23,23 +22,7 @@ impl VideoTexture {
         } else {
             1.0
         };
-        // PyroWave's encoder/decoder always uses centre-sited 4:2:0 chroma (flag 16384).
-        let flags = u32::from(setup.color_range != 0)
-            | (u32::from(hdr) << 1)
-            | ((setup.color_space as u32) << 2)
-            | (u32::from(ten) << 4)
-            | (u32::from(setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_YUV444 != 0) << 5)
-            | (1 << 14);
-        let parameters = [
-            setup.width as u32,
-            setup.height as u32,
-            setup.width as u32,
-            setup.height as u32,
-            0,
-            3,
-            flags,
-            white_level.to_bits(),
-        ];
+        let parameters = pyrowave_parameters(&setup, hdr, white_level);
         if self
             .pyrowave_format
             .is_some_and(|previous| previous != parameters)
@@ -143,7 +126,6 @@ impl VideoTexture {
         lease: &super::super::gpu_planes::Lease,
         fence_value: u64,
     ) -> bool {
-        let ten = setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_10BIT != 0;
         let hdr = self.hdr_mode.unwrap_or(self.hdr_stream);
         self.hdr_frame = hdr;
         self.hlg_frame = false;
@@ -154,23 +136,7 @@ impl VideoTexture {
         } else {
             1.0
         };
-        // PyroWave's encoder/decoder always uses centre-sited 4:2:0 chroma (flag 16384).
-        let flags = u32::from(setup.color_range != 0)
-            | (u32::from(hdr) << 1)
-            | ((setup.color_space as u32) << 2)
-            | (u32::from(ten) << 4)
-            | (u32::from(setup.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_YUV444 != 0) << 5)
-            | (1 << 14);
-        let parameters = [
-            setup.width as u32,
-            setup.height as u32,
-            setup.width as u32,
-            setup.height as u32,
-            0,
-            3,
-            flags,
-            white_level.to_bits(),
-        ];
+        let parameters = pyrowave_parameters(&setup, hdr, white_level);
         if self
             .pyrowave_format
             .is_some_and(|previous| previous != parameters)

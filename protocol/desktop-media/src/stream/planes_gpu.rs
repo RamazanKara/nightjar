@@ -31,6 +31,8 @@ use fill::high_bit_planes;
 use fill::{fill_planes, fill_semi_planar, semi_planar};
 
 mod direct;
+#[cfg(target_os = "linux")]
+mod moved;
 #[cfg(test)]
 use direct::{
     DIRECT_FLAG, GAMMA22_TARGET_FLAG, MASK_ROW_BYTES, PQ_TARGET_FLAG, SRGB_TARGET_FLAG,
@@ -95,6 +97,9 @@ pub struct PlanesPass {
         std::collections::HashMap<usize, (*mut SDL_GPURenderState, [*mut SDL_GPUTexture; 3])>,
     /// The state of the picture sampled last, which the next draw uses; null: the planes' copies.
     sampled_active: *mut SDL_GPURenderState,
+    /// Frame generation's predicted picture, drawn in place of the shown one.
+    #[cfg(target_os = "linux")]
+    moved: Option<moved::Moved>,
     /// Last fragment uniforms uploaded per live `SDL_GPURenderState` (keyed by pointer, bitwise
     /// equality) so unchanged frames skip SDL's per-call uniform allocation/copy. Cleared whenever
     /// any render state is destroyed or recreated.
@@ -555,6 +560,8 @@ impl PlanesPass {
             handover: Handover::default(),
             sampled_states: Default::default(),
             sampled_active: ptr::null_mut(),
+            #[cfg(target_os = "linux")]
+            moved: None,
             last_uniforms: Default::default(),
             mask: ptr::null_mut(),
             mask_made: None,
@@ -620,6 +627,9 @@ impl PlanesPass {
         // failure (after earlier states were destroyed and recycled by SDL) can never inherit a
         // stale cache hit on a replacement state.
         self.last_uniforms.clear();
+        // Made again by the next predicted picture; this one is drawn as it came.
+        #[cfg(target_os = "linux")]
+        self.drop_moved();
         // SAFETY: `renderer` and its render states are live on the calling thread.
         unsafe {
             if !self.state.is_null() {
@@ -706,6 +716,10 @@ impl PlanesPass {
     /// The render state the next draw uses: the held set's when the pass samples the decoder's
     /// images in place, else the one of its own textures (null before the first picture).
     fn active_state(&self) -> *mut SDL_GPURenderState {
+        #[cfg(target_os = "linux")]
+        if let Some(moved) = self.moved.as_ref().filter(|moved| moved.shown) {
+            return moved.state;
+        }
         if !self.sampled_active.is_null() {
             return self.sampled_active;
         }
@@ -1271,6 +1285,8 @@ impl Drop for PlanesPass {
         // SAFETY: These objects belong to the renderer's device, which outlives the pass; the
         // renderer outlives it too, so the held set is given back behind its last draw.
         unsafe {
+            #[cfg(target_os = "linux")]
+            self.drop_moved();
             self.unwrap();
             if !self.sampled_states.is_empty() {
                 // The held picture's draws may still read the images the states are of.

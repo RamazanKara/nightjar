@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">Cet écran n’affiche le HDR qu’en HLG, mais il a refusé le HLG de PyroWave, le PC envoie donc du HDR10 et la luminosité et les couleurs peuvent paraître fausses.</string>
     <string name="stream_hdr_pyrowave_hlg_lost">Cet écran a accepté le HLG de PyroWave avant le stream, puis n’a pas affiché le stream en HLG.</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">Dolby Vision demande que « Masquer les images perdues » soit désactivé, le flux est donc en HDR10.</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">Dolby Vision demande que « Génération d’images » soit désactivé, le flux est donc en HDR10.</string>
 </resources>

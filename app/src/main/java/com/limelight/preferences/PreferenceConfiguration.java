@@ -6,6 +6,7 @@ import android.os.Build;
 import android.preference.PreferenceManager;
 import android.view.Display;
 
+import com.limelight.R;
 import com.limelight.binding.audio.MicGain;
 import com.limelight.binding.audio.MicProcessing;
 import com.limelight.binding.input.keyboard.PcKeyGroups;
@@ -158,6 +159,18 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean frameWarp;
     /** Moves the last whole picture on with the game's camera while the next ones are missing (docs/frame-warp.md). */
     public boolean motionCover;
+    /** Fills the screen's refreshes between two pictures with predicted ones (docs/designs/42-frame-generation.md). */
+    public FrameGenerationChoice frameGeneration = FrameGenerationChoice.OFF;
+
+    /**
+     * Whether the stream is set up for that. Not where every picture is shown the moment it is there, as in Low
+     * latency: no refresh is known to be free then, and filling the few that are costs the real pictures their even
+     * spacing. With Variable refresh rate PyroWave alone paces them, on the PC's frame times.
+     */
+    public boolean generatesFrames(boolean pyroWave) {
+        return frameGeneration.on() && (framePacing != FRAME_PACING_MIN_LATENCY || pyroWave && vrr);
+    }
+
     public boolean bindAllUsb;
     public boolean mouseEmulation;
     public boolean gamepadRadialWheel;
@@ -344,6 +357,21 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     void setBaseFramePacing(String choice) {
         baseFramePacing = PreferenceResolution.framePacingValue(choice);
         baseUltraLowLatency = FramePacingChoice.isUltra(choice);
+    }
+
+    /**
+     * The name of the lowest-delay pacing that frame generation is not used with, or 0 while it is off or can work.
+     * Variable refresh rate leaves it nothing to fill, which the stream says itself.
+     */
+    public int frameGenerationRestsWith() {
+        if (!frameGeneration.on() || vrr || framePacing != FRAME_PACING_MIN_LATENCY) return 0;
+        return ultraLowLatency ? R.string.pacing_ultra : R.string.pacing_latency;
+    }
+
+    /** Balanced, picked by the player in one go. */
+    public void paceForFrameGeneration() {
+        setBaseFramePacing(FramePacingChoice.BALANCED);
+        if (!vrr) setFramePacing(FramePacingChoice.BALANCED);
     }
 
     /**

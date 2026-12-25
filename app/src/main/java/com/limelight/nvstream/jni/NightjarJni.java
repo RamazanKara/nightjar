@@ -281,6 +281,8 @@ public final class NightjarJni {
 
     public static native void setWifiKeepAwakeUplink(boolean enabled);
 
+    public static native long frameGenApi();
+
     public static native long frameWarpApi();
 
     public static native void frameWarpNoteFrame(long ptsUs, int frame);

@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">游戏中：%1$s</string>
     <string name="stream_no_controller">未连接手柄。大多数游戏都需要手柄：请用数据线连接，或在电视的蓝牙设置中配对。</string>
     <string name="stream_controller_lost">手柄已断开连接。请检查电量并重新开启，或连接其他手柄。</string>
-    <string name="frame_generation_title">生成帧</string>
+    <string name="frame_generation_title">在电脑上生成帧</string>
     <string name="frame_generation_base">游戏帧率</string>
     <string name="frame_generation_half">串流的一半（%1$s fps）</string>
     <string name="frame_generation_base_hint">电脑将游戏保持在此帧率，其余由 Lossless Scaling 补足。</string>

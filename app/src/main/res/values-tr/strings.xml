@@ -1159,4 +1159,24 @@
     <string name="summary_controller_shortcut_combos">Kayıtlı bir klavye kısayolunu açıp kumanda kombinasyonunu ayarlayın: Select ile X, B, A veya yön tuşu onu Kontrol Merkezini açmadan bilgisayara gönderir.</string>
     <string name="conn_metered_bitrate">Bu yüzden bit hızı burada daha düşük. Ayarlar’daki “%1$s” bunu değiştirir.</string>
     <string name="pacing_ultra">Ultra düşük gecikme</string>
+    <string name="title_frame_generation">Bu cihazda kare üretimi</string>
+    <string name="summary_frame_generation">Ekranın boş kalan yenilemelerini tahmin edilen karelerle doldurur: 60 fps, 120 Hz ekranda ek gecikme olmadan daha akıcı hareket eder. Hızlı sahnelerde küçük hatalar görülebilir; daha fazla grafik gücü ve pil kullanır. “Otomatik”, hareketi bulmanın en hızlı yolunu seçer. Düşük gecikme ile kullanılmaz.</string>
+    <string name="frame_generation_unavailable">Kare üretimi bu yayında kapalı: %1$s</string>
+    <string name="frame_generation_reason_slow">grafik çipi bunun için çok uzun süre harcıyor</string>
+    <string name="frame_generation_reason_search">bu grafik çipinde hiçbir hareket araması çalışmıyor</string>
+    <string name="frame_generation_reason_refreshes">ekranın, yayının kareleri arasında boş yenilemesi yok</string>
+    <string name="frame_generation_reason_heat">bu cihaz çok ısındı</string>
+    <string name="frame_generation_reason_split">ekran bölünmüş</string>
+    <string name="frame_generation_overlay_shown">Kare üretimi: gösterilen %1$s fps, PC’den gelen %2$s fps</string>
+    <string name="frame_generation_overlay_idle">Kare üretimi: doldurulacak yenileme yok</string>
+    <string name="frame_generation_overlay_off">Kare üretimi: bu yayında kapalı</string>
+    <string name="frame_generation_choice_own">Nightjar’ın kendi yöntemi</string>
+    <string name="frame_generation_choice_chip">Grafik çipinin kendi yöntemi</string>
+    <string name="frame_generation_instead_own">Kare üretimi Nightjar’ın kendi aramasını kullanıyor: grafik çipininki burada çalışmıyor ya da çok uzun sürüyor</string>
+    <string name="frame_generation_instead_chip">Kare üretimi grafik çipinin kendi aramasını kullanıyor: Nightjar’ınki burada çalışmıyor ya da çok uzun sürüyor</string>
+    <string name="frame_generation_needs_pacing">Bu cihazda kare üretimi için kare zamanlaması “%1$s” yerine “Dengeli” olmalı. Yayın menüsünde “Görüntü” altından değiştirebilirsin.</string>
+    <string name="frame_generation_pacing_message">“%1$s” ile kare üretimi kullanılmaz. “Dengeli” V-Sync’i açar ve her yenilemede en yeni kareyi gösterir.</string>
+    <string name="frame_generation_pacing_switch">“Dengeli”ye geç</string>
+    <string name="frame_generation_pacing_switch_reconnect">“Dengeli”ye geç ve yeniden bağlan</string>
+    <string name="frame_generation_both">PC de kare üretiyor. Küçük hatalar birikir, bu yüzden genelde ikisinden biri yeterlidir.</string>
 </resources>

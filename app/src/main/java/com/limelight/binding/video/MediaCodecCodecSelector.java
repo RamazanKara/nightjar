@@ -561,6 +561,11 @@ final class MediaCodecCodecSelector {
         return Sdr10Policy.assumeHdr((r.getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0, sdr10);
     }
 
+    /** Whether a setting has the picture drawn moved, which brings the Vulkan renderer unasked. */
+    private static boolean drawsMovedPictures(PreferenceConfiguration prefs, boolean frameWarpListed) {
+        return (prefs.frameWarp || prefs.motionCover) && frameWarpListed || prefs.generatesFrames(false);
+    }
+
     static boolean vulkanPresents(PreferenceConfiguration prefs, boolean frameWarpListed) {
         return vulkanPresents(prefs, frameWarpListed, false);
     }
@@ -568,7 +573,7 @@ final class MediaCodecCodecSelector {
     static boolean vulkanPresents(PreferenceConfiguration prefs, boolean frameWarpListed, boolean colorLut) {
         return VideoRendererChoice.choose(prefs.vulkanRender, false, Build.VERSION.SDK_INT,
                 VulkanRendererBridge::isSupported, false, prefs.upscalingMode,
-                (prefs.frameWarp || prefs.motionCover) && frameWarpListed,
+                drawsMovedPictures(prefs, frameWarpListed),
                 true, colorLut).renderer == VideoRendererChoice.Renderer.VULKAN;
     }
 
@@ -638,10 +643,10 @@ final class MediaCodecCodecSelector {
             }
             pyroWave = true;
         } else if (vulkanPresents(r.prefs, frameWarpListed, hdr10Lut)) {
-            // Without "Render through Vulkan", Frame Warp or an HDR10 color LUT brings the Vulkan renderer.
+            // Without "Render through Vulkan", Frame Warp, frame generation or an HDR10 color LUT brings the Vulkan renderer.
             r.vulkanHelper.vulkanForFrameWarp = !r.prefs.vulkanRender &&
-                    (r.prefs.frameWarp || r.prefs.motionCover) && frameWarpListed;
-            drawer = r.vulkanHelper.vulkanForFrameWarp ? "the Vulkan renderer for Frame Warp" : "the Vulkan renderer";
+                    drawsMovedPictures(r.prefs, frameWarpListed);
+            drawer = r.vulkanHelper.vulkanForFrameWarp ? "the Vulkan renderer for moved pictures" : "the Vulkan renderer";
             surface = vulkanSurface(r.prefs, frameWarpListed, hdr10Lut);
             if (HdrFormatPolicy.vulkanNeedsHlgProbe(hostHdrFormats, displayTypes, surface)) {
                 HdrFormatPolicy.HlgWindow window = displayHlgWindow();

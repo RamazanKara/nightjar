@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">En el juego: %1$s</string>
     <string name="stream_no_controller">No hay ningún mando conectado. La mayoría de los juegos necesitan uno: conéctalo por cable o vincúlalo en los ajustes de Bluetooth del televisor.</string>
     <string name="stream_controller_lost">El mando se ha desconectado. Comprueba la batería y vuelve a encenderlo, o conecta otro.</string>
-    <string name="frame_generation_title">Generar fotogramas</string>
+    <string name="frame_generation_title">Generación de fotogramas en el PC</string>
     <string name="frame_generation_base">Tasa de fotogramas del juego</string>
     <string name="frame_generation_half">Mitad de la transmisión (%1$s fps)</string>
     <string name="frame_generation_base_hint">El PC mantiene el juego a esta tasa de fotogramas. Lossless Scaling completa el resto.</string>

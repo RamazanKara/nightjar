@@ -1157,4 +1157,24 @@
     <string name="summary_controller_shortcut_combos">保存したキーボード ショートカットを開き、「コントローラーの組み合わせ」を設定します。Select と X、B、A、または十字キーの方向で、コントロールセンターを開かずに PC へ送れます。</string>
     <string name="conn_metered_bitrate">そのため、ここではビットレートを低くしています。設定の「%1$s」で変更できます。</string>
     <string name="pacing_ultra">超低遅延</string>
+    <string name="title_frame_generation">このデバイスでのフレーム生成</string>
+    <string name="summary_frame_generation">画面の空いたリフレッシュを予測したフレームで埋めます。120 Hz の画面で 60 fps がよりなめらかに動き、遅延は増えません。速い場面では小さな乱れが出ることがあり、GPU とバッテリーの消費が増えます。「自動」は動きを最も速く検出できる方法を選びます。「低遅延」では使われません。</string>
+    <string name="frame_generation_unavailable">このストリームではフレーム生成はオフです: %1$s</string>
+    <string name="frame_generation_reason_slow">GPU の処理が間に合いません</string>
+    <string name="frame_generation_reason_search">この GPU では動き検索が動作しません</string>
+    <string name="frame_generation_reason_refreshes">ストリームのフレームの間に画面の空いたリフレッシュがありません</string>
+    <string name="frame_generation_reason_heat">このデバイスが熱くなりすぎています</string>
+    <string name="frame_generation_reason_split">画面が分割されています</string>
+    <string name="frame_generation_overlay_shown">フレーム生成: 表示 %1$s fps、PC から %2$s fps</string>
+    <string name="frame_generation_overlay_idle">フレーム生成: 埋めるリフレッシュがありません</string>
+    <string name="frame_generation_overlay_off">フレーム生成: このストリームではオフ</string>
+    <string name="frame_generation_choice_own">Nightjar 独自</string>
+    <string name="frame_generation_choice_chip">GPU 内蔵</string>
+    <string name="frame_generation_instead_own">フレーム生成は Nightjar 独自の検索を使います。GPU 内蔵の検索はここでは動かないか、時間がかかりすぎます</string>
+    <string name="frame_generation_instead_chip">フレーム生成は GPU 内蔵の検索を使います。Nightjar 独自の検索はここでは動かないか、時間がかかりすぎます</string>
+    <string name="frame_generation_needs_pacing">このデバイスでのフレーム生成には、フレームペーシング「%1$s」ではなく「バランス」が必要です。ストリームメニューの「映像」で切り替えられます。</string>
+    <string name="frame_generation_pacing_message">「%1$s」ではフレーム生成は使われません。「バランス」は V-Sync をオンにし、画面の更新ごとに最新のフレームを表示します。</string>
+    <string name="frame_generation_pacing_switch">「バランス」に切り替える</string>
+    <string name="frame_generation_pacing_switch_reconnect">「バランス」に切り替えて再接続</string>
+    <string name="frame_generation_both">PC でもフレームを生成しています。小さな乱れが重なるため、通常はどちらか一方で十分です。</string>
 </resources>

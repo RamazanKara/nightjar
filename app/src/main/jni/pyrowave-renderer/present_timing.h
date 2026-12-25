@@ -19,7 +19,7 @@ public:
         int64_t desiredPresentNs = 0;
         int64_t targetNs = 0;
         bool paced = false;
-        int64_t idealNs = 0;  // Unrounded host mapping, for opt-in diagnostics only.
+        int64_t idealNs = 0;  // Unrounded host mapping: when the picture was wanted.
     };
 
     // HostTimes: when to show the frame stamped `rtp` (the host's 90 kHz RTP timestamp) that
@@ -191,6 +191,8 @@ public:
     int64_t leadNs() const { return leadNs_; }
     int64_t periodNs() const { return periodNs_; }
     int64_t phaseNs() const { return phaseNs_; }
+    // When the last picture planned was wanted, before the display's refreshes; 0 before there is one.
+    int64_t idealNs() const { return lastPlan_.idealNs; }
     size_t pendingCount() const {
         size_t count = 0;
         for (const auto &entry : pending_) if (entry.id != 0) ++count;

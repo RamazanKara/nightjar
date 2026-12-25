@@ -17,7 +17,10 @@ use super::{
     MSG_LOCAL_NOT_PNG, MSG_SHORTCUT_NEEDS_SYSTEM_KEYS, MSG_SHORTCUT_NOT_TAKING_INPUT, color_probe,
     overlay, pipeline, present::PacingMode, rate_change, recovery,
 };
-use crate::config::{HostRecord, OverlayCorner, OverlayMode, QualityMode, Settings, VideoScaling};
+use crate::config::{
+    FrameGeneration, FramePacing, HostRecord, OverlayCorner, OverlayMode, QualityMode, Settings,
+    VideoScaling,
+};
 use crate::media::Hardware;
 use crate::strings::{notice_shown, tr, trf};
 
@@ -673,8 +676,8 @@ pub(super) fn overlay_change(
 }
 
 /// The settings the stream menu changes for good, besides the overlay's: the ones Android's menu
-/// saves too (`GameTouchInput`, `GameVideoOutput.setVideoScaling`, `GameHostActions`), and the groups
-/// of keys chosen in the PC keyboard's header.
+/// saves too (`GameTouchInput`, `GameVideoOutput.setVideoScaling`, `GameHostActions`), the groups
+/// of keys chosen in the PC keyboard's header, and frame generation with the pacing it needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MenuSettings {
     touch_mode: nightjar_policy::touch_modes::TouchMode,
@@ -685,6 +688,9 @@ pub struct MenuSettings {
     pc_keyboard_number_row: bool,
     pc_keyboard_navigation_keys: bool,
     external_display: bool,
+    frame_generation: FrameGeneration,
+    frame_pacing: FramePacing,
+    vsync: bool,
 }
 
 impl MenuSettings {
@@ -698,6 +704,9 @@ impl MenuSettings {
             pc_keyboard_number_row: settings.pc_keyboard_number_row,
             pc_keyboard_navigation_keys: settings.pc_keyboard_navigation_keys,
             external_display: settings.external_display,
+            frame_generation: settings.frame_generation,
+            frame_pacing: settings.frame_pacing,
+            vsync: settings.vsync,
         }
     }
 
@@ -710,6 +719,9 @@ impl MenuSettings {
         settings.pc_keyboard_number_row = self.pc_keyboard_number_row;
         settings.pc_keyboard_navigation_keys = self.pc_keyboard_navigation_keys;
         settings.external_display = self.external_display;
+        settings.frame_generation = self.frame_generation;
+        settings.frame_pacing = self.frame_pacing;
+        settings.vsync = self.vsync;
     }
 
     /// Writes what differs from `kept` into `settings`, and only that: the other values may be this
@@ -738,6 +750,15 @@ impl MenuSettings {
         }
         if self.external_display != kept.external_display {
             settings.external_display = self.external_display;
+        }
+        if self.frame_generation != kept.frame_generation {
+            settings.frame_generation = self.frame_generation;
+        }
+        if self.frame_pacing != kept.frame_pacing {
+            settings.frame_pacing = self.frame_pacing;
+        }
+        if self.vsync != kept.vsync {
+            settings.vsync = self.vsync;
         }
     }
 }

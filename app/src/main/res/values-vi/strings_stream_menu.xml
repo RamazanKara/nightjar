@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">Trong trò chơi: %1$s</string>
     <string name="stream_no_controller">Chưa kết nối tay cầm nào. Hầu hết trò chơi cần tay cầm: hãy cắm vào hoặc ghép đôi trong cài đặt Bluetooth của TV.</string>
     <string name="stream_controller_lost">Tay cầm đã ngắt kết nối. Hãy kiểm tra pin rồi bật lại, hoặc kết nối tay cầm khác.</string>
-    <string name="frame_generation_title">Tạo thêm khung hình</string>
+    <string name="frame_generation_title">Tạo khung hình trên PC</string>
     <string name="frame_generation_base">Tốc độ khung hình của trò chơi</string>
     <string name="frame_generation_half">Một nửa luồng (%1$s fps)</string>
     <string name="frame_generation_base_hint">PC giữ trò chơi ở tốc độ khung hình này. Lossless Scaling bổ sung phần còn lại.</string>

@@ -139,6 +139,7 @@ int Renderer::reserveDecodeSlot() {
     return schedule.reserve([this](int index) {
         const VkResult status = vk.GetFenceStatus(device, slots[index].drawFence);
         if (status == VK_NOT_READY) return false;
+        if (generation && generation->reads[size_t(index)].load(std::memory_order_acquire) != 0) return false;
         if (status != VK_SUCCESS) {
             check(status, "draw fence status");
             failed = true;
@@ -309,15 +310,25 @@ void Renderer::presentLoop() {
         int64_t redrawVsyncNs = 0;
         bool lutPendingOnly = false;
         bool lensRedraw = false;
+        PyroWaveFill fill;
         {
             std::unique_lock<std::mutex> lock(slotMutex);
             const auto woken = [this] {
                 return stopPresenter || failed || schedule.ready() >= 0 || pendingLut.hasUpdate;
             };
-            if (schedule.held() >= 0 && warpRedraws() && warpWantsVsync()) {
+            const bool redraws = schedule.held() >= 0 && warpRedraws();
+            if (redraws && generation) fill = genNext(nowNs());
+            if (redraws && (warpWantsVsync() || fill.shownNs != 0)) {
                 // Frame Warp: until a new picture, the one on screen may be drawn again at
-                // the next vsync (redrawSlot())
-                redrawVsyncNs = waitForPictureOrVsync(lock, woken);
+                // the next vsync (redrawSlot()). Frame generation: moved on for its next refresh.
+                int64_t untilNs = warpWantsVsync() ? nextWarpVsync(nowNs()) : fill.wakeNs;
+                if (fill.shownNs != 0 && fill.wakeNs <= untilNs) untilNs = fill.wakeNs;
+                else fill = {};
+                redrawVsyncNs = waitForPictureOrVsync(lock, woken, untilNs);
+                // The next real picture's own refresh: one that is being decoded may still make it
+                if (redrawVsyncNs != 0 && fill.waitNs != 0 && schedule.inFlight() > 0) {
+                    redrawVsyncNs = waitForPictureOrVsync(lock, woken, fill.waitNs);
+                }
             } else {
                 // Display times of shown frames arrive a little after their present; keep
                 // asking for them while the stream is still (as during the latency test),
@@ -357,7 +368,7 @@ void Renderer::presentLoop() {
             applyPendingLut();
             continue;
         }
-        const bool ok = redrawVsyncNs != 0 ? redrawSlot(index, redrawVsyncNs)
+        const bool ok = redrawVsyncNs != 0 ? (fill.shownNs != 0 ? genFill(index, fill) : redrawSlot(index, redrawVsyncNs))
                 : lensRedraw ? presentAgain(index, warpApi.load(std::memory_order_acquire)) : presentSlot(index);
         {
             std::lock_guard<std::mutex> lock(slotMutex);
@@ -493,7 +504,15 @@ bool Renderer::presentSlot(int index) {
     // Frame Warp once enableFrameWarp() published it: its pipelines, and the shift below
     const FrameWarpApi *warp = warpApi.load(std::memory_order_acquire);
     int32_t warpMask = FrameWarpCells::kEmpty;
-    if (!recordDraw(index, imageIndex, warp, &warpMask)) return false;
+    float genPhase = 0.0f;
+    bool sentAgain = false;
+    if (generation && timing.paced) {
+        genPhase = genSentAgain(timing.targetNs, &sentAgain);
+        // Its draw then reads what theirs may have to record first
+        if (sentAgain && !genFillBefore(timing.targetNs, timing.submitNs)) return false;
+    }
+    if (!recordDraw(index, imageIndex, warp, &warpMask, generation ? &genPhase : nullptr)) return false;
+    if (generation && !sentAgain && timing.paced && !genFillBefore(timing.targetNs, timing.submitNs)) return false;
     // Acquire and record before waiting so that work does not consume the learned
     // compositor lead. The wait releases slotMutex; decoding can keep progressing.
     {
@@ -545,6 +564,13 @@ bool Renderer::presentSlot(int index) {
     // No poll here: this frame's own time cannot exist yet, and the next present (or the
     // idle wait) asks once for every time that has come by then.
 
+    if (generation && shown) {
+        genPicture(index, timing.paced ? timing.targetNs : 0, sentAgain);
+        generation->schedule.onDrawn(genPhase);
+        std::lock_guard<std::mutex> lock(slotMutex);
+        schedule.hold(index);
+    }
+
     presentStats.frames++;
     presentStats.acquireWaitUs += afterAcquire - beforeAcquire;
     logPresentStatsIfDue(frameEnd);
@@ -569,7 +595,10 @@ bool Renderer::presentSlot(int index) {
 // redrawSlot(); the slot's draw fence has signalled. With Frame Warp (`warp`), its pipelines,
 // which also read the slot's HUD mask and shift (set 1); `warpMask` gets the mask generation
 // the draw reads.
-bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *warp, int32_t *warpMask) {
+// With `genPhase`, a draw moved on by that many periods (genBegin()): of the picture on screen, or
+// the first of one the PC sent again. It becomes 0 when that could not be done.
+bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *warp, int32_t *warpMask,
+                          float *genPhase) {
     Slot &slot = slots[index];
     VkCommandBuffer cmd = slot.drawCommandBuffer;
     VkCommandBufferBeginInfo beginInfo = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -606,17 +635,6 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
     const auto reason = pyroUpscalingReason(upscaleMode, tenBit || hdr, width, height, output, sgsrReady);
     upscalingReason = reason;
     const bool upscale = reason == UPSCALING_ACTIVE && upscaleMode == UPSCALE_SGSR && sgsrReady;
-    vk.CmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
-
-    VkViewport viewport = {};
-    viewport.width = rotatedOutput.width;
-    viewport.height = rotatedOutput.height;
-    viewport.x = rotatedOutput.x;
-    viewport.y = rotatedOutput.y;
-    viewport.maxDepth = 1.0f;
-    VkRect2D scissor = {{0, 0}, swapchainExtent};
-    vk.CmdSetViewport(cmd, 0, 1, &viewport);
-    vk.CmdSetScissor(cmd, 0, 1, &scissor);
     bool useLut = false;
     if (lutActive()) {
         if (ensureLutPipelines(warp != nullptr, upscale)) {
@@ -631,6 +649,24 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
         }
     }
     colorLutActiveAtomic.store(useLut, std::memory_order_relaxed);
+    const FrameGeneration::Pipeline *gen = nullptr;
+    if (genPhase != nullptr && generation) {
+        const int variant = (upscale ? FrameGeneration::kUpscale : 0) + (useLut ? FrameGeneration::kLut : 0) +
+                            (warp != nullptr ? FrameGeneration::kWarp : 0);
+        gen = genBegin(cmd, variant, *genPhase, index == generation->slot);
+        if (gen == nullptr) *genPhase = 0.0f;
+    }
+    vk.CmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
+
+    VkViewport viewport = {};
+    viewport.width = rotatedOutput.width;
+    viewport.height = rotatedOutput.height;
+    viewport.x = rotatedOutput.x;
+    viewport.y = rotatedOutput.y;
+    viewport.maxDepth = 1.0f;
+    VkRect2D scissor = {{0, 0}, swapchainExtent};
+    vk.CmdSetViewport(cmd, 0, 1, &viewport);
+    vk.CmdSetScissor(cmd, 0, 1, &scissor);
     VkPipelineLayout activeLayout = VK_NULL_HANDLE;
     if (upscale) {
         const PyroWaveSgsrParams params = {{1.0f / float(width), 1.0f / float(height), float(width), float(height)},
@@ -639,7 +675,8 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
                               : (warp == nullptr ? upscaleLayout : warpUpscaleLayout);
         const VkPipeline activePipe = useLut ? (warp == nullptr ? lutUpscalePipeline : warpLutUpscalePipeline)
                                              : (warp == nullptr ? upscalePipeline : warpUpscalePipeline);
-        vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activePipe);
+        if (gen != nullptr) activeLayout = gen->layout;
+        vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gen != nullptr ? gen->pipeline : activePipe);
         vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout, 0, 1,
                                  &slot.descriptorSet, 0, nullptr);
         vk.CmdPushConstants(cmd, activeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), &params);
@@ -648,7 +685,8 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
                               : (warp == nullptr ? pipelineLayout : warpLayout);
         const VkPipeline activePipe = useLut ? (warp == nullptr ? lutPipeline : warpLutPipeline)
                                              : (warp == nullptr ? pipeline : warpPipeline);
-        vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activePipe);
+        if (gen != nullptr) activeLayout = gen->layout;
+        vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gen != nullptr ? gen->pipeline : activePipe);
         vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout, 0, 1,
                                  &slot.descriptorSet, 0, nullptr);
         vk.CmdPushConstants(cmd, activeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(color), &color);
@@ -661,6 +699,12 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
         const uint32_t lutSetIndex = warp != nullptr ? 2u : 1u;
         vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
                                  lutSetIndex, 1, &lutSet, 0, nullptr);
+    }
+    if (gen != nullptr) {
+        const VkDescriptorSet motion = generation->engine.drawSet();
+        vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout, gen->set, 1, &motion, 0, nullptr);
+        vk.CmdPushConstants(cmd, activeLayout, VK_SHADER_STAGE_FRAGMENT_BIT,
+                            upscale ? sizeof(PyroWaveSgsrParams) : sizeof(PyroWaveColorParams), sizeof(float), genPhase);
     }
     vk.CmdDraw(cmd, 3, 1, 0, 0);
     // The magnifier: the same draw once more, enlarged and cut to the lens
@@ -679,6 +723,7 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
     }
     lensDrawn = lensVersion;
     vk.CmdEndRenderPass(cmd);
+    if (gen != nullptr) generation->engine.endFill(cmd);
     return check(vk.EndCommandBuffer(cmd), "vkEndCommandBuffer");
 }
 

@@ -613,6 +613,67 @@ impl OverlayCorner {
     }
 }
 
+/// Frame generation on this device, stored as Android's `list_frame_generation` values
+/// (`nightjar_core::frame_gen::Method` by name, and off).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameGeneration {
+    /// The fastest search that is right on this graphics chip.
+    Automatic,
+    /// Nightjar's own search, in a shader.
+    Own,
+    /// The search built into the graphics chip or its driver.
+    Chip,
+    /// Also what an unknown value reads as; keep it last: serde wants the catch-all there.
+    #[default]
+    #[serde(other)]
+    Off,
+}
+
+impl FrameGeneration {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Automatic, Self::Own, Self::Chip];
+
+    pub fn on(self) -> bool {
+        self != Self::Off
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => labels::OFF,
+            Self::Automatic => labels::AUTOMATIC,
+            Self::Own => labels::NIGHTJARS_OWN,
+            Self::Chip => labels::GRAPHICS_CHIPS_OWN,
+        }
+    }
+
+    /// The choices for this device. The graphics chip's own is left out where the system offers no
+    /// search of one, unless it is `selected` already. Whether it works is known at a stream's start,
+    /// which says so and uses Nightjar's own instead.
+    pub fn offered(selected: Self) -> impl Iterator<Item = Self> {
+        Self::offered_where(selected, chip_may_search())
+    }
+
+    fn offered_where(selected: Self, chip: bool) -> impl Iterator<Item = Self> {
+        (Self::ALL.into_iter()).filter(move |&each| each != Self::Chip || chip || selected == each)
+    }
+}
+
+/// Linux has a chip's own search only in NVIDIA's driver (`VK_NV_optical_flow`); Windows (Direct3D 12)
+/// and Apple (VideoToolbox) bring one for any chip.
+fn chip_may_search() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        static NVIDIA: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            std::path::Path::new("/proc/driver/nvidia/version").exists()
+        });
+        *NVIDIA
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        cfg!(any(windows, target_vendor = "apple"))
+    }
+}
+
 /// "When Nightjar opens": the setting behind `nightjar_policy::open_play::Opens`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -882,5 +943,19 @@ mod mouse_mode_tests {
             serde_json::from_str::<MouseMode>("\"Touchpad\"").unwrap(),
             MouseMode::Automatic
         );
+    }
+}
+
+#[cfg(test)]
+mod frame_generation_tests {
+    use super::FrameGeneration::{self, *};
+
+    #[test]
+    fn the_chips_own_search_is_offered_where_there_may_be_one_or_it_is_chosen() {
+        let offered =
+            |selected, chip| FrameGeneration::offered_where(selected, chip).collect::<Vec<_>>();
+        assert_eq!(offered(Off, true), FrameGeneration::ALL);
+        assert_eq!(offered(Own, false), [Off, Automatic, Own]);
+        assert_eq!(offered(Chip, false), FrameGeneration::ALL);
     }
 }

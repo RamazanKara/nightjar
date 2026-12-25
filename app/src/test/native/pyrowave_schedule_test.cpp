@@ -1,5 +1,6 @@
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include "../../main/jni/pyrowave-renderer/schedule.h"
 
 static void limitsOutstandingGpuWork() {
@@ -264,7 +265,142 @@ static void pacedFifoReplaceDrawingDrainsQueuedFramesInOrder() {
     schedule.finishPresent();
 }
 
+// Frame generation: the picture on screen stays drawable while the next one waits for its refresh, but
+// never at the price of a decode.
+static void keepsTheShownPictureBesideAWaitingOne() {
+    PyroWaveSchedule schedule(true);
+    schedule.keepShown();
+    auto drawFinished = [](int) { return true; };
+
+    const int n = schedule.reserve(drawFinished);
+    schedule.complete(n);
+    assert(schedule.beginPresent() == n);
+    assert(schedule.beginKept() == -1);
+    schedule.hold(n);
+    schedule.finishPresent();
+
+    const int n1 = schedule.reserve(drawFinished);
+    schedule.complete(n1);
+    assert(schedule.beginPresent() == n1);
+    assert(schedule.held() == -1);
+    // N is drawn again while N+1 waits, and drawing it doesn't hold it past that
+    assert(schedule.beginKept() == n);
+    schedule.hold(n);
+    assert(schedule.held() == -1);
+    // The decoder leaves it alone, whatever else is taken
+    const int n2 = schedule.reserve(drawFinished);
+    schedule.complete(n2);
+    const int n3 = schedule.reserve(drawFinished);
+    schedule.complete(n3);
+    const int n4 = schedule.reserve(drawFinished);
+    schedule.complete(n4);
+    const int n5 = schedule.reserve(drawFinished);
+    assert(n2 != n && n3 != n && n4 != n && n5 != n);
+    assert(schedule.reserve(drawFinished) == -1);
+    schedule.finishKept();
+    // Between two such draws the decoder may have it, as nothing else is free
+    assert(schedule.reserve([n](int index) { return index != n; }) == -1);
+    assert(schedule.reserve(drawFinished) == n);
+    assert(schedule.beginKept() == -1);
+    schedule.finishPresent();
+    assert(schedule.beginPresent() == n2);
+}
+
+// A picture is never refused before its decode that a stream without frame generation would have
+// decoded: not while the kept picture is drawn, nor while the motion search still reads it.
+static void keepingAPictureNeverCostsADecode(bool fifo) {
+    PyroWaveSchedule plain(fifo), keeps(fifo);
+    keeps.keepShown();
+    assert(plain.slots() == PyroWaveSchedule::SLOT_COUNT && keeps.slots() == plain.slots() + 1);
+    std::array<int, 2> decodingPlain {}, decodingKeeps {};
+    int decoding = 0, shownPlain = -1, shownKeeps = -1;
+    bool drawing = false, onGpu = false;
+    unsigned random = 1;
+    int given = 0, refused = 0, keptWhileRefused = 0;
+    for (int i = 0; i < 200000; ++i) {
+        random = random * 1103515245u + 12345u;
+        switch ((random >> 16) % 6) {
+            case 0:
+            case 1: {
+                // The picture shown last is on the GPU for as long as its draw takes; with the
+                // feature its planes are read until the next one is shown, and drawn from again
+                const int a = plain.reserve([&](int index) { return !onGpu || index != shownPlain; });
+                const int b = keeps.reserve([&](int index) { return index != shownKeeps; });
+                assert(a < 0 || b >= 0);
+                if (a < 0) {
+                    ++refused;
+                    if (b >= 0) keeps.cancel(b);
+                    if (keeps.beginKept() >= 0) ++keptWhileRefused;
+                    keeps.finishKept();
+                    break;
+                }
+                ++given;
+                decodingPlain[std::size_t(decoding)] = a;
+                decodingKeeps[std::size_t(decoding++)] = b;
+                break;
+            }
+            case 2:
+                if (decoding == 0) break;
+                plain.complete(decodingPlain[0]);
+                keeps.complete(decodingKeeps[0]);
+                decodingPlain[0] = decodingPlain[1];
+                decodingKeeps[0] = decodingKeeps[1];
+                --decoding;
+                break;
+            case 3:
+                if (drawing) {
+                    shownPlain = plain.drawing();
+                    shownKeeps = keeps.drawing();
+                    keeps.hold(shownKeeps);
+                    plain.finishPresent();
+                    keeps.finishPresent();
+                    drawing = false;
+                    onGpu = true;
+                } else if (plain.ready() >= 0) {
+                    assert(keeps.ready() >= 0);
+                    plain.beginPresent();
+                    keeps.beginPresent();
+                    drawing = true;
+                }
+                break;
+            case 4:
+                // Balanced goes on to the newest one once it has its image
+                plain.replaceDrawingWithReady();
+                keeps.replaceDrawingWithReady();
+                break;
+            default: onGpu = false; break;
+        }
+    }
+    assert(given > 1000 && refused > 1000 && keptWhileRefused > 0);
+}
+
+// Without it a slot is given out as it always was.
+static void withoutKeepingTheShownSlotIsFreeOnceANewerIsReady() {
+    PyroWaveSchedule schedule(true);
+    auto drawFinished = [](int) { return true; };
+    const int n = schedule.reserve(drawFinished);
+    schedule.complete(n);
+    schedule.beginPresent();
+    schedule.hold(n);
+    schedule.finishPresent();
+    schedule.complete(schedule.reserve(drawFinished));
+    schedule.beginPresent();
+    assert(schedule.beginKept() == -1);
+    bool given = false;
+    for (int i = 0; i < 3; ++i) {
+        const int index = schedule.reserve(drawFinished);
+        given = given || index == n;
+        schedule.complete(index);
+    }
+    given = given || schedule.reserve(drawFinished) == n;
+    assert(given);
+}
+
 int main() {
+    keepsTheShownPictureBesideAWaitingOne();
+    keepingAPictureNeverCostsADecode(false);
+    keepingAPictureNeverCostsADecode(true);
+    withoutKeepingTheShownSlotIsFreeOnceANewerIsReady();
     holdsTheShownPictureForRedrawsUntilANewerOneIsReady();
     protectsTheHeldPictureOnlyBetweenPictures();
     limitsOutstandingGpuWork();

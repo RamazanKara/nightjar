@@ -491,6 +491,15 @@ final class StreamSettingsRowBindings {
             StreamSettingsSearchAndSummaries.updateCodecSummary(fragment, codec, codec.getValue(), (Boolean) value);
             return true;
         });
+        ListPreference generation = (ListPreference) fragment.findPreference(PreferenceConfiguration.FRAME_GENERATION_PREF_STRING);
+        if (!FrameGenerationChoice.offered(activity, FrameGenerationChoice.fromPreference(generation.getValue()))
+                .contains(FrameGenerationChoice.CHIP)) {
+            StreamSettingsDisplayOptions.removeValue(fragment, generation.getKey(), FrameGenerationChoice.CHIP.value, () -> { });
+        }
+        generation.setOnPreferenceChangeListener((preference, value) -> {
+            if (FrameGenerationChoice.fromPreference((String) value).on()) offerItsPacing(fragment);
+            return true;
+        });
         // The screen row opens Video. Replacing custom video settings needs a separate confirmation.
         Preference simpleScreen = fragment.findPreference("simple_screen");
         if (simpleScreen != null) {
@@ -921,5 +930,21 @@ final class StreamSettingsRowBindings {
                 fragment.dualSenseConsentShowing = false;
             }
         });
+    }
+
+    /** Frame generation was turned on: with a lowest-delay pacing it does nothing, so the switch is right here. */
+    private static void offerItsPacing(StreamSettingsFragment fragment) {
+        SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();
+        if (!SettingRules.showsAsTheyCome(prefs) || SettingRules.vrrOn(fragment.getActivity(), prefs)) return;
+        String pacing = fragment.getString(FramePacingChoice.isUltra(FramePacingChoice.read(prefs)) ?
+                R.string.pacing_ultra : R.string.pacing_latency);
+        new NavigationDialogBuilder(fragment.getActivity()).setTitle(R.string.title_frame_generation)
+                .setMessage(fragment.getString(R.string.frame_generation_pacing_message, pacing))
+                .setPositiveButton(R.string.frame_generation_pacing_switch, (dialog, which) -> {
+                    BalancedPacingNotice.nothingToAsk(fragment.getActivity());
+                    ((ListPreference) fragment.findPreference(PreferenceConfiguration.FRAME_PACING_PREF_STRING))
+                            .setValue(FramePacingChoice.BALANCED);
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
     }
 }

@@ -43,6 +43,24 @@ pub struct Decoded {
     pub visible: Option<(i32, i32)>,
 }
 
+/// How many bytes the last frames took, by their number, for frame generation (`frame_gen`), which
+/// knows a game's repeats by them.
+#[derive(Debug, Default)]
+pub struct FrameSizes([AtomicU64; 16]);
+
+impl FrameSizes {
+    pub fn note(&self, number: u32, bytes: usize) {
+        let value = u64::from(number) << 32 | bytes.min(u32::MAX as usize) as u64;
+        self.0[number as usize % self.0.len()].store(value, Ordering::Relaxed);
+    }
+
+    /// 0 when it is not known any more.
+    pub fn of(&self, number: u32) -> u32 {
+        let value = self.0[number as usize % self.0.len()].load(Ordering::Relaxed);
+        if (value >> 32) as u32 == number { value as u32 } else { 0 }
+    }
+}
+
 /// Something the UI should know about.
 pub enum Notice {
     Reconnecting(usize),
@@ -192,6 +210,7 @@ pub struct Shared {
     pub decode_window: Mutex<DecodeWindow>,
     pub host_client: Mutex<Option<Arc<nightjar_core::http::HostClient>>>,
     pub frames: Mutex<VecDeque<Decoded>>,
+    pub frame_sizes: FrameSizes,
     /// The pacer's queue (`Pacer::with_backlog`), reachable from the decoder thread for `evict_oldest`.
     pub pacer_backlog: Arc<Mutex<VecDeque<super::super::present::Pending>>>,
     pub notices: Mutex<Vec<Notice>>,
@@ -285,6 +304,7 @@ impl Shared {
             decode_window: Mutex::new(DecodeWindow::default()),
             host_client: Mutex::new(None),
             frames: Mutex::new(VecDeque::new()),
+            frame_sizes: FrameSizes::default(),
             pacer_backlog: Default::default(),
             notices: Mutex::new(Vec::new()),
             last_failure: Mutex::new(None),

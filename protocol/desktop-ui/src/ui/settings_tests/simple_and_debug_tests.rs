@@ -1059,12 +1059,10 @@ fn row_counts_at_defaults() {
 /// Each platform lists only the rows its build can use, so the number is its own: Linux has the
 /// renderer and display output, Windows the updates, and macOS three for its keyboard, wheel and
 /// mouse, but no Fractional V-Sync.
-const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    129
-} else if cfg!(windows) {
-    129
-} else {
+const ROWS_AT_DEFAULTS: usize = if cfg!(any(target_os = "macos", windows)) {
     130
+} else {
+    131
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it

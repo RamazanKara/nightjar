@@ -161,6 +161,13 @@
             android:dialogMessage="@string/summary_motion_cover"
             android:defaultValue="false" />
         <com.limelight.preferences.MaterialListPreference
+            android:key="list_frame_generation"
+            android:title="@string/title_frame_generation"
+            android:dialogMessage="@string/summary_frame_generation"
+            android:entries="@array/frame_generation_choice_names"
+            android:entryValues="@array/frame_generation_choice_values"
+            android:defaultValue="off" />
+        <com.limelight.preferences.MaterialListPreference
             android:key="list_rtx_hdr"
             android:title="@string/title_rtx_hdr"
             android:dialogMessage="@string/summary_rtx_hdr"

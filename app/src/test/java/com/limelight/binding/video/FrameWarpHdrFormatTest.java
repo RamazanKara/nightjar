@@ -9,7 +9,9 @@ import android.media.MediaFormat;
 import android.view.Display;
 import android.view.Surface;
 
+import com.limelight.R;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.preferences.FrameGenerationChoice;
 import com.limelight.preferences.HdrFormatChoice;
 import com.limelight.preferences.PreferenceConfiguration;
 
@@ -53,7 +55,7 @@ public class FrameWarpHdrFormatTest {
         @Override public long create(Surface output, int streamWidth, int streamHeight, int streamFps,
                 int framePacing, int jitterBuffer, int ditherMode, int colorspace, boolean fullRange,
                 boolean tenBit, boolean hlg, float displayRefreshHz, String codec, String decoderName,
-                String traceDirectory, boolean frontBuffer, long frameWarpApi,
+                String traceDirectory, boolean frontBuffer, long frameWarpApi, long frameGenApi,
                 String customHooksDir, String customDriverDir, String customDriverName) { return 0; }
         @Override public Surface getDecoderSurface(long handle) { return null; }
         @Override public void destroy(long handle) {}
@@ -106,6 +108,44 @@ public class FrameWarpHdrFormatTest {
         assertTrue(renderer.vulkanForFrameWarp());
         assertEquals("the PC does not offer it", HdrFormatPolicy.DV_81,
                 renderer(prefs).pickHdrFormat(OFFERED, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false));
+    }
+
+    @Test
+    public void frameGenerationIsDrawnThroughVulkanWithAnyPc() {
+        PreferenceConfiguration prefs = prefs(false, false);
+        prefs.frameGeneration = FrameGenerationChoice.AUTOMATIC;
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+        MediaCodecDecoderRenderer renderer = renderer(prefs);
+        assertEquals("predicted pictures are drawn: HDR10, never Dolby Vision", 0,
+                renderer.pickHdrFormat(OFFERED, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false));
+        assertTrue(renderer.vulkanForFrameWarp());
+
+        // Low latency has none: the stream is drawn as with the setting off
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;
+        MediaCodecDecoderRenderer lowLatency = renderer(prefs);
+        assertEquals(HdrFormatPolicy.DV_81,
+                lowLatency.pickHdrFormat(OFFERED, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false));
+        assertFalse(lowLatency.vulkanForFrameWarp());
+        // Neither has a picture shown as it comes on a variable refresh rate; PyroWave paces those itself
+        prefs.vrr = true;
+        assertFalse(prefs.generatesFrames(false));
+        assertTrue(prefs.generatesFrames(true));
+    }
+
+    @Test
+    public void onlyAStreamThatCouldHaveFrameGenerationConnectsAnewForIt() {
+        PreferenceConfiguration prefs = prefs(false, false);
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+        MediaCodecDecoderRenderer renderer = renderer(prefs);
+        assertTrue("it has none", renderer.changeFrameGeneration(FrameGenerationChoice.OFF));
+        prefs.frameGeneration = FrameGenerationChoice.OWN;
+        assertFalse("its renderer was made without", renderer.changeFrameGeneration(FrameGenerationChoice.OWN));
+        renderer.splitScreen = true;
+        assertTrue("a new connection would not bring it either", renderer.changeFrameGeneration(FrameGenerationChoice.OWN));
+        assertEquals(renderer.context.getString(R.string.frame_generation_overlay_off),
+                renderer.vulkanHelper.frameGeneration.overlayLine(renderer.context, 60f));
+        assertTrue("Off lets it rest", renderer.changeFrameGeneration(FrameGenerationChoice.OFF));
+        assertTrue(renderer.vulkanHelper.frameGeneration.rests());
     }
 
     @Test

@@ -8,7 +8,7 @@ pub(crate) fn input_only_settings(settings: &mut config::Settings) {
     settings.hdr = false;
     (settings.prefer_yuv444, settings.sdr_10bit) = (false, false);
     (settings.upscaling, settings.frame_warp) = (config::Upscaling::Bilinear, false);
-    settings.motion_cover = false;
+    (settings.motion_cover, settings.frame_generation) = (false, config::FrameGeneration::Off);
     settings.codec = config::CodecPreference::H264;
     settings.width = 1280;
     settings.height = 720;
@@ -35,7 +35,7 @@ pub(crate) fn small_stream(settings: &mut config::Settings) {
     // Nothing is shown, so nothing is offered beyond plain 4:2:0 or said about it, or scaled.
     (settings.prefer_yuv444, settings.sdr_10bit) = (false, false);
     (settings.upscaling, settings.frame_warp) = (config::Upscaling::Bilinear, false);
-    settings.motion_cover = false;
+    (settings.motion_cover, settings.frame_generation) = (false, config::FrameGeneration::Off);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

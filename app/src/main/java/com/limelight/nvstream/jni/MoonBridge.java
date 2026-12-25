@@ -835,6 +835,11 @@ public class MoonBridge implements MoonBridgeConstants {
                 NightjarJni.frameWarpOffered();
     }
 
+    /** The address of frame generation's table for the native renderers (jni/frame_gen_api.h), 0 without the core. */
+    public static long frameGenApi() {
+        return NightjarJni.isAvailable() ? NightjarJni.frameGenApi() : 0;
+    }
+
     /** The address of the table the native renderers take (jni/frame_warp_api.h), 0 without Frame Warp. */
     public static long frameWarpApi() {
         return isFrameWarpStream() ? NightjarJni.frameWarpApi() : 0;

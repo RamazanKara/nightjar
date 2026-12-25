@@ -1163,4 +1163,24 @@
     <string name="summary_controller_shortcut_combos">Откройте сохранённое сочетание клавиш и задайте ему комбинацию на контроллере: тогда Select с X, B, A или направлением крестовины отправит его на ПК, не открывая Центр управления.</string>
     <string name="conn_metered_bitrate">Поэтому битрейт здесь ниже. Изменить его можно в настройках: «%1$s».</string>
     <string name="pacing_ultra">Сверхнизкая задержка</string>
+    <string name="title_frame_generation">Генерация кадров на этом устройстве</string>
+    <string name="summary_frame_generation">Заполняет свободные обновления экрана предсказанными кадрами: 60 fps движутся плавнее на экране 120 Гц без дополнительной задержки. В быстрых сценах возможны мелкие ошибки, а нагрузка на графику и расход батареи растут. «Автоматически» выбирает самый быстрый способ найти движение. Не используется с режимом «Низкая задержка».</string>
+    <string name="frame_generation_unavailable">Генерация кадров отключена для этой трансляции: %1$s</string>
+    <string name="frame_generation_reason_slow">графическому чипу нужно на это слишком много времени</string>
+    <string name="frame_generation_reason_search">на этом графическом чипе не работает ни один поиск движения</string>
+    <string name="frame_generation_reason_refreshes">у экрана нет свободных обновлений между кадрами трансляции</string>
+    <string name="frame_generation_reason_heat">устройство слишком нагрелось</string>
+    <string name="frame_generation_reason_split">экран разделён</string>
+    <string name="frame_generation_overlay_shown">Генерация кадров: показано %1$s fps, от ПК %2$s fps</string>
+    <string name="frame_generation_overlay_idle">Генерация кадров: нет свободных обновлений</string>
+    <string name="frame_generation_overlay_off">Генерация кадров: отключена для этой трансляции</string>
+    <string name="frame_generation_choice_own">Собственный Nightjar</string>
+    <string name="frame_generation_choice_chip">Собственный графического чипа</string>
+    <string name="frame_generation_instead_own">Генерация кадров использует поиск Nightjar: поиск графического чипа здесь не работает или занимает слишком много времени</string>
+    <string name="frame_generation_instead_chip">Генерация кадров использует поиск графического чипа: поиск Nightjar здесь не работает или занимает слишком много времени</string>
+    <string name="frame_generation_needs_pacing">Для генерации кадров на этом устройстве нужна синхронизация кадров «Сбалансированно», а не «%1$s». Переключить её можно в меню трансляции, в разделе «Изображение».</string>
+    <string name="frame_generation_pacing_message">С режимом «%1$s» генерация кадров не используется. «Сбалансированно» включает V-Sync и показывает новейший кадр при каждом обновлении экрана.</string>
+    <string name="frame_generation_pacing_switch">Переключить на «Сбалансированно»</string>
+    <string name="frame_generation_pacing_switch_reconnect">Переключить на «Сбалансированно» и переподключиться</string>
+    <string name="frame_generation_both">ПК тоже генерирует кадры. Мелкие ошибки складываются, поэтому обычно достаточно чего-то одного.</string>
 </resources>

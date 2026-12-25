@@ -1159,4 +1159,24 @@
     <string name="summary_controller_shortcut_combos">Öffne ein gespeichertes Tastenkürzel und lege seine Controller-Kombination fest: Select mit X, B, A oder einer Steuerkreuzrichtung sendet es dann an den PC, ohne das Kontrollzentrum zu öffnen.</string>
     <string name="conn_metered_bitrate">Deshalb ist die Bitrate hier niedriger. „%1$s“ in den Einstellungen ändert das.</string>
     <string name="pacing_ultra">Ultraniedrige Latenz</string>
+    <string name="title_frame_generation">Bildgenerierung auf diesem Gerät</string>
+    <string name="summary_frame_generation">Füllt freie Bildwiederholungen des Bildschirms mit vorausberechneten Bildern: 60 fps bewegen sich auf 120 Hz flüssiger, ohne zusätzliche Verzögerung. Schnelle Szenen können kleine Fehler zeigen, und es braucht mehr Grafikleistung und Akku. „Automatisch“ nimmt den schnellsten Weg, die Bewegung zu finden. Mit niedriger Latenz wird sie nicht verwendet.</string>
+    <string name="frame_generation_unavailable">Die Bildgenerierung ist für diesen Stream aus: %1$s</string>
+    <string name="frame_generation_reason_slow">Der Grafikchip braucht zu lange dafür</string>
+    <string name="frame_generation_reason_search">Auf diesem Grafikchip funktioniert keine Bewegungssuche</string>
+    <string name="frame_generation_reason_refreshes">Der Bildschirm hat zwischen den Bildern des Streams keine freien Bildwiederholungen</string>
+    <string name="frame_generation_reason_heat">Das Gerät ist zu heiß</string>
+    <string name="frame_generation_reason_split">Der Bildschirm ist geteilt</string>
+    <string name="frame_generation_overlay_shown">Bildgenerierung: %1$s fps gezeigt, %2$s fps vom PC</string>
+    <string name="frame_generation_overlay_idle">Bildgenerierung: keine freien Bildwiederholungen</string>
+    <string name="frame_generation_overlay_off">Bildgenerierung: für diesen Stream aus</string>
+    <string name="frame_generation_choice_own">Von Nightjar</string>
+    <string name="frame_generation_choice_chip">Vom Grafikchip</string>
+    <string name="frame_generation_instead_own">Die Bildgenerierung nutzt die Suche von Nightjar: Die des Grafikchips funktioniert hier nicht oder dauert zu lange</string>
+    <string name="frame_generation_instead_chip">Die Bildgenerierung nutzt die Suche des Grafikchips: Die von Nightjar funktioniert hier nicht oder dauert zu lange</string>
+    <string name="frame_generation_needs_pacing">Die Bildgenerierung auf diesem Gerät braucht das Frame-Pacing „Ausgewogen“ statt „%1$s“. Du kannst es im Stream-Menü unter „Bild“ umstellen.</string>
+    <string name="frame_generation_pacing_message">Mit „%1$s“ gibt es keine Bildgenerierung. „Ausgewogen“ schaltet V-Sync ein und zeigt bei jeder Bildwiederholung das neueste Bild.</string>
+    <string name="frame_generation_pacing_switch">Auf „Ausgewogen“ umstellen</string>
+    <string name="frame_generation_pacing_switch_reconnect">Auf „Ausgewogen“ umstellen und neu verbinden</string>
+    <string name="frame_generation_both">Der PC erzeugt ebenfalls Bilder. Kleine Fehler summieren sich, daher reicht meist eines von beiden.</string>
 </resources>

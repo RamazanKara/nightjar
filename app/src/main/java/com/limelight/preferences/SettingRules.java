@@ -43,10 +43,10 @@ final class SettingRules {
     }
 
     /**
-     * Render through Vulkan, Frame Warp or Smooth over lost frames, whichever puts frames through the Vulkan renderer (VideoRendererChoice),
-     * as the title of its setting; 0 when none does. Before Android 10 none runs.
+     * Render through Vulkan, Frame Warp, Smooth over lost frames or Frame generation, whichever puts frames through the Vulkan
+     * renderer (VideoRendererChoice), as the title of its setting; 0 when none does. Before Android 10 none runs.
      */
-    static int vulkanPathTitle(SharedPreferences prefs) {
+    static int vulkanPathTitle(Context context, SharedPreferences prefs) {
         if (android.os.Build.VERSION.SDK_INT < VideoRendererChoice.MIN_SDK) return 0;
         if (prefs.getBoolean(PreferenceConfiguration.VULKAN_RENDER_PREF_STRING, false)) return R.string.title_vulkan_render;
         if (prefs.getBoolean(PreferenceConfiguration.FRAME_WARP_PREF_STRING, false)) {
@@ -55,7 +55,11 @@ final class SettingRules {
         if (prefs.getBoolean(PreferenceConfiguration.MOTION_COVER_PREF_STRING, false)) {
             return R.string.title_motion_cover;
         }
-        return 0;
+        // PreferenceConfiguration.generatesFrames; PyroWave draws them in its own renderer.
+        boolean generates = FrameGenerationChoice.fromPreference(
+                prefs.getString(PreferenceConfiguration.FRAME_GENERATION_PREF_STRING, null)).on();
+        return generates && !pyroWaveChosen(prefs) && !vrrOn(context, prefs) && !showsAsTheyCome(prefs) ?
+                R.string.title_frame_generation : 0;
     }
 
     /** The codec's name in tags; it reads the same in every language. */
@@ -83,6 +87,13 @@ final class SettingRules {
                 return context.getString(R.string.tag_unused_without_any, context.getString(R.string.title_lower_bitrate),
                         context.getString(R.string.title_adaptive_quality_setting));
             }
+            case PreferenceConfiguration.FRAME_GENERATION_PREF_STRING:
+                if (!FrameGenerationChoice.fromPreference(prefs.getString(key, null)).on()) return null;
+                // Every frame shows as it comes there, which leaves no refresh to fill. PyroWave's renderer paces them
+                // on the PC's frame times instead and knows which are free (PreferenceConfiguration.generatesFrames).
+                if (vrrOn(context, prefs)) return pyroWaveChosen(prefs) ? null : unusedWith(context, R.string.title_vrr);
+                return showsAsTheyCome(prefs) ? unusedWith(context, FramePacingChoice.isUltra(FramePacingChoice.read(prefs)) ?
+                        R.string.pacing_ultra : R.string.pacing_latency) : null;
             case HdrFormatChoice.PREF_KEY:
             case PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING:
                 return prefs.getBoolean("checkbox_enable_hdr", false) ? null :
@@ -116,7 +127,7 @@ final class SettingRules {
                 // The Vulkan renderer uses its own FramePacer (without checkbox_fractional_vsync),
                 // and Frame Warp shows a held frame at the next refresh once the PC's model is locked
                 // (GlesUpscaler.drawFrame): neither reads Fractional V-Sync.
-                int vulkan = vulkanPathTitle(prefs);
+                int vulkan = vulkanPathTitle(context, prefs);
                 if (vulkan != 0) return unusedWith(context, vulkan);
                 if (!fractionalVsyncApplies(context, prefs)) {
                     return context.getString(R.string.tag_unused_with, StreamSettings.entryFor(context,
@@ -132,7 +143,7 @@ final class SettingRules {
                 return fractionalVsyncRefreshReason(context, prefs);
             case PHASE_LOCK: {
                 if (vrrOn(context, prefs)) return unusedWith(context, R.string.title_vrr);
-                int phaseVulkan = vulkanPathTitle(prefs);
+                int phaseVulkan = vulkanPathTitle(context, prefs);
                 if (phaseVulkan != 0) return unusedWith(context, phaseVulkan);
                 if (pyroWaveChosen(prefs)) return context.getString(R.string.tag_unused_with, PYROWAVE);
                 if (!"off".equals(prefs.getString("upscaling_mode", "off"))) {
@@ -149,7 +160,7 @@ final class SettingRules {
                 int mode = PreferenceConfiguration.readLowLatencyReleaseMode(prefs);
                 if (mode == PreferenceConfiguration.LOW_LATENCY_RELEASE_STANDARD) return null;
                 if (vrrOn(context, prefs)) return unusedWith(context, R.string.title_vrr);
-                int releaseVulkan = vulkanPathTitle(prefs);
+                int releaseVulkan = vulkanPathTitle(context, prefs);
                 if (releaseVulkan != 0) return unusedWith(context, releaseVulkan);
                 if (pyroWaveChosen(prefs)) return context.getString(R.string.tag_unused_with, PYROWAVE);
                 if (!"off".equals(prefs.getString("upscaling_mode", "off"))) {
@@ -177,12 +188,12 @@ final class SettingRules {
         }
     }
 
-    private static String unusedWith(Context context, int title) {
+    static String unusedWith(Context context, int title) {
         return context.getString(R.string.tag_unused_with, context.getString(title));
     }
 
     /** Low latency and Ultra low latency: frames go to the screen as they come. */
-    private static boolean showsAsTheyCome(SharedPreferences prefs) {
+    static boolean showsAsTheyCome(SharedPreferences prefs) {
         String pacing = FramePacingChoice.read(prefs);
         return FramePacingChoice.LATENCY.equals(pacing) || FramePacingChoice.ULTRA.equals(pacing);
     }
@@ -323,21 +334,21 @@ final class SettingRules {
      * the upscaler, so upscaling rows do nothing while either path is active on Android 10+. PyroWave has its own
      * renderer, which upscales whatever they say (MediaCodecDecoderRenderer.setup).
      */
-    static boolean upscalingApplies(SharedPreferences prefs) {
-        return pyroWaveChosen(prefs) || vulkanPathTitle(prefs) == 0;
+    static boolean upscalingApplies(Context context, SharedPreferences prefs) {
+        return pyroWaveChosen(prefs) || vulkanPathTitle(context, prefs) == 0;
     }
 
     /**
      * A chosen upscaler stays in the list and says that Vulkan renders: a stream that cannot use Vulkan falls back and
      * upscales after all. Off has nothing to say there.
      */
-    static boolean upscalingShown(SharedPreferences prefs) {
-        return upscalingApplies(prefs) || !"off".equals(prefs.getString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off"));
+    static boolean upscalingShown(Context context, SharedPreferences prefs) {
+        return upscalingApplies(context, prefs) || !"off".equals(prefs.getString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off"));
     }
 
     /** Only FSR and SGSR sharpen; Off and Smooth have nothing to adjust. */
-    static boolean upscalingUsesSharpness(SharedPreferences prefs) {
-        return upscalingApplies(prefs) && sharpeningChosen(prefs);
+    static boolean upscalingUsesSharpness(Context context, SharedPreferences prefs) {
+        return upscalingApplies(context, prefs) && sharpeningChosen(prefs);
     }
 
     private static boolean sharpeningChosen(SharedPreferences prefs) {
@@ -576,7 +587,7 @@ final class SettingRules {
             case ADAPTIVE_QUALITY_MIN_FPS:
                 return qualityLimitsApply(prefs);
             case PreferenceConfiguration.UPSCALING_SHARPNESS_PREF_STRING:
-                return upscalingUsesSharpness(prefs);
+                return upscalingUsesSharpness(context, prefs);
             case VIBRATE_STRENGTH:
                 return prefs.getBoolean("checkbox_vibrate_fallback", false);
             case MOUSE_SPEED:
@@ -645,8 +656,8 @@ final class SettingRules {
             case ADAPTIVE_QUALITY_MIN_FPS:
                 return context.getString(R.string.tag_unused_without, context.getString(R.string.title_adaptive_quality_setting));
             case PreferenceConfiguration.UPSCALING_SHARPNESS_PREF_STRING: {
-                int vulkan = vulkanPathTitle(prefs);
-                if (!upscalingApplies(prefs)) return unusedWith(context, vulkan != 0 ? vulkan : R.string.title_vulkan_render);
+                int vulkan = vulkanPathTitle(context, prefs);
+                if (!upscalingApplies(context, prefs)) return unusedWith(context, vulkan != 0 ? vulkan : R.string.title_vulkan_render);
                 String mode = prefs.getString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off");
                 if ("off".equals(mode)) return context.getString(R.string.tag_unused_without, context.getString(R.string.title_upscaling));
                 return context.getString(R.string.tag_unused_with,

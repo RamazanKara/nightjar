@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">ゲーム中：%1$s</string>
     <string name="stream_no_controller">コントローラーが接続されていません。ほとんどのゲームで必要です。ケーブルでつなぐか、テレビの Bluetooth 設定でペアリングしてください。</string>
     <string name="stream_controller_lost">コントローラーの接続が切れました。バッテリーを確認して電源を入れ直すか、別のコントローラーを接続してください。</string>
-    <string name="frame_generation_title">フレームを生成</string>
+    <string name="frame_generation_title">PC でのフレーム生成</string>
     <string name="frame_generation_base">ゲームのフレームレート</string>
     <string name="frame_generation_half">ストリームの半分 (%1$s fps)</string>
     <string name="frame_generation_base_hint">PC はゲームをこのフレームレートに保ちます。残りは Lossless Scaling が補います。</string>

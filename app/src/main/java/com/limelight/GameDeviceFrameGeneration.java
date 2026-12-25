@@ -1,0 +1,76 @@
+/** Frame generation on this device in a running stream: the stream menu's row, and what a reconnect takes along. */
+package com.limelight;
+
+import android.content.Intent;
+import android.widget.Toast;
+
+import com.limelight.preferences.FrameGenerationChoice;
+import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.NavigationDialogBuilder;
+
+import java.util.List;
+
+/**
+ * A choice made here holds for this stream and its reconnects, also over a value of the PC's or game's own, so it travels
+ * in the stream's intent. It becomes the main setting too, as the menu's other choices do ({@link DualScreen#saveSettings}).
+ */
+final class GameDeviceFrameGeneration {
+    static final String EXTRA_CHOICE = "rubylight.frameGeneration";
+    /** The player switched to Balanced pacing for it. */
+    static final String EXTRA_BALANCED = "rubylight.frameGenerationBalanced";
+
+    private final Game game;
+
+    GameDeviceFrameGeneration(Game game) {
+        this.game = game;
+    }
+
+    /** What the player chose in the stream before this one, over every other layer. */
+    static void apply(PreferenceConfiguration config, Intent intent) {
+        String choice = intent.getStringExtra(EXTRA_CHOICE);
+        if (choice != null) config.frameGeneration = FrameGenerationChoice.fromPreference(choice);
+        if (intent.getBooleanExtra(EXTRA_BALANCED, false)) config.paceForFrameGeneration();
+    }
+
+    void showDialog() {
+        FrameGenerationChoice now = game.prefConfig.frameGeneration;
+        List<FrameGenerationChoice> offered = FrameGenerationChoice.offered(game, now);
+        String[] names = game.getResources().getStringArray(R.array.frame_generation_choice_names);
+        CharSequence[] items = new CharSequence[offered.size()];
+        for (int i = 0; i < items.length; i++) items[i] = names[offered.get(i).ordinal()];
+        game.menuActions.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.title_frame_generation)
+                .setSingleChoiceItems(items, offered.indexOf(now), (dialog, which) -> {
+                    dialog.dismiss();
+                    choose(offered.get(which));
+                }).setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    /** The one chosen already asks for the pacing it needs again. Another works at once where the stream has the renderer for it. */
+    void choose(FrameGenerationChoice choice) {
+        boolean changed = choice != game.prefConfig.frameGeneration;
+        if (changed) {
+            game.prefConfig.frameGeneration = choice;
+            game.getIntent().putExtra(EXTRA_CHOICE, choice.value);
+            DualScreen.saveSettings(game, editor -> FrameGenerationChoice.save(editor, choice));
+            if (choice.on() && game.menuActions.hostActions.frameGeneration.on()) {
+                game.messages.alert(game.getString(R.string.frame_generation_both), Toast.LENGTH_LONG);
+            }
+        }
+        int pacing = game.prefConfig.frameGenerationRestsWith();
+        if (pacing != 0) {
+            game.menuActions.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.title_frame_generation)
+                    .setMessage(game.getString(R.string.frame_generation_pacing_message, game.getString(pacing)))
+                    .setPositiveButton(R.string.frame_generation_pacing_switch_reconnect, (dialog, which) -> switchPacing())
+                    .setNegativeButton(android.R.string.cancel, null).create());
+        } else if (changed && (game.decoderRenderer == null || !game.decoderRenderer.changeFrameGeneration(choice))) {
+            game.streamRecovery.reconnectStream();
+        }
+    }
+
+    private void switchPacing() {
+        game.prefConfig.paceForFrameGeneration();
+        game.getIntent().putExtra(EXTRA_BALANCED, true);
+        DualScreen.saveSettings(game, FrameGenerationChoice::savePacing);
+        game.streamRecovery.reconnectStream();
+    }
+}

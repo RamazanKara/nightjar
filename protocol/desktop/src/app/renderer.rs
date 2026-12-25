@@ -496,6 +496,7 @@ impl App {
                 settings.hdr,
                 display_hdr,
             );
+        sdl::want_optical_flow(settings.frame_generation == config::FrameGeneration::Chip);
         let need = if planes { None } else { settings.gpu_need() }
             .or_else(|| {
                 (!gpu
@@ -506,6 +507,14 @@ impl App {
             })
             .or_else(|| {
                 (!gpu && state.choice == config::Renderer::Auto && has_lut).then_some("color LUT")
+            })
+            // Its shaders run on Vulkan only. Without it the stream plays and says so.
+            .or_else(|| {
+                (!gpu
+                    && state.choice == config::Renderer::Auto
+                    && settings.frame_generation.on()
+                    && !settings.frame_generation_rests(settings.vrr))
+                .then_some("frame generation")
             });
         // A stream that still stops on the old device: wait for it before a switch this stream
         // needs, and refuse the start when it does not end in time instead of skipping the switch

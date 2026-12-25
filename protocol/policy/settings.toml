@@ -1462,6 +1462,12 @@ type = "String"
 value = "checkbox_motion_cover"
 
 [[android_const]]
+name = "FRAME_GENERATION_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_frame_generation"
+
+[[android_const]]
 name = "RTX_HDR_PREF_STRING"
 vis = "package"
 type = "String"
@@ -2445,6 +2451,17 @@ xml_default = "false"
 scope = "global"
 desktop_key = "motion_cover"
 advice = "Off by default. Turn on for a Wi-Fi or mobile link that loses frames now and then: the last whole frame goes on moving with the game's camera until the next one arrives, instead of standing still. The PC (Rubylight) sends how the camera moved, about 50 kbit/s more. A turn or a sidestep looks right for up to a quarter of a second; a walking figure keeps its pose, and what comes into view at the edges is filled in blurred. It needs the GPU path, as Frame Warp does, and works with it or alone."
+
+[[android_setting]]
+key = "list_frame_generation"
+search = ["frame gen", "interpolation", "fluid motion", "generated frames"]
+category = "category_basic_settings"
+tier = "more"
+kind = "string"
+xml_default = "off"
+scope = "layer"
+desktop_key = "frame_generation"
+advice = "Off by default. Turn on when the screen refreshes faster than the stream, such as 60 fps on 120 Hz: this device predicts how the picture moves on and shows that in the refreshes between two frames. The stream's own frames never wait for a predicted one, but input is not seen earlier either. On Android, video other than PyroWave is then drawn with Vulkan, where a few frames can come one refresh later. Fast or busy scenes, fine edges and fading text may show small errors, and the graphics chip works harder and uses more battery. It works with any PC. Automatic takes the fastest search for the motion that works here; Nightjar's own runs on any graphics chip, and Graphics chip's own uses the one built into the chip or its driver, where there is one. If the chosen one fails or is too slow, the other takes over, with a message. It is not used with Low latency or Ultra low latency frame pacing: switch to Balanced for it. It can be changed in the stream menu while playing, to compare by eye. This is not the PC's own frame generation (Frame generation on the PC in the stream menu): with both on, the PC's generated frames arrive as part of the stream and this device adds more only where the screen still has free refreshes; one of the two is usually enough. It switches itself off for a stream, with a message, when the graphics chip takes too long or the picture cannot be drawn by it. With Variable refresh rate it only fills in where the screen has time for two refreshes a frame."
 
 [[android_setting]]
 key = "list_rtx_hdr"
@@ -5505,6 +5522,15 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "checkbox_motion_cover"
+
+[[desktop_setting]]
+key = "frame_generation"
+search = ["frame gen", "interpolation", "fluid motion", "generated frames"]
+rust_type = "FrameGeneration"
+default_expr = "FrameGeneration::Off"
+scope = "layer"
+override_allowed = true
+android_key = "list_frame_generation"
 
 [[desktop_setting]]
 key = "open_on_start"

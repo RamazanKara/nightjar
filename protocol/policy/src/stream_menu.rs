@@ -153,6 +153,8 @@ pub const TILES: &[Tile] = &[
     more("picture"),
     more("color_lut"),
     more("video_scaling"),
+    // Android's; desktop's stands in its Picture row.
+    more("device_frame_generation"),
     more("picture_position"),
     more("flip_screen"),
     more("zoom_reset"),

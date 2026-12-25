@@ -7,7 +7,13 @@ layout(location = 0) out vec4 frag;
 layout(set = 0, binding = 0) uniform sampler2D u_y;
 layout(set = 0, binding = 1) uniform sampler2D u_cb;
 layout(set = 0, binding = 2) uniform sampler2D u_cr;
+#ifdef FRAME_GEN_SET
+layout(push_constant) uniform Color { int ten_bit; int hdr; int full_range; int rotationQuarterTurns; int hlg; float phase; } color;
+#define FRAME_GEN_PHASE color.phase
+#include "frame_gen.glsl"
+#else
 layout(push_constant) uniform Color { int ten_bit; int hdr; int full_range; int rotationQuarterTurns; int hlg; } color;
+#endif
 #include "ycbcr.glsl"
 #ifdef FRAME_WARP
 #include "frame_warp.glsl"
@@ -52,6 +58,13 @@ void main() {
 #ifdef FRAME_WARP
     float warpFade;
     uv = frameWarpUv(uv, warpFade);
+#endif
+#ifdef FRAME_GEN_SET
+#ifdef FRAME_WARP
+    if (!frameWarpHud) uv = frameGenSource(uv);
+#else
+    uv = frameGenSource(uv);
+#endif
 #endif
     vec3 rgb = pyroPlanesToRgb(uv, color.ten_bit, color.hdr, color.full_range);
 #ifdef FRAME_WARP

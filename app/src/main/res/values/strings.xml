@@ -1215,4 +1215,24 @@
     <string name="summary_controller_shortcut_combos">Open a saved keyboard shortcut and set its Controller combo: Select with X, B, A or a D-pad direction then sends it to the PC, without opening the Control Center.</string>
     <string name="conn_metered_bitrate">So the bitrate is lower here. “%1$s” in Settings changes it.</string>
     <string name="pacing_ultra">Ultra low latency</string>
+    <string name="title_frame_generation">Frame generation on this device</string>
+    <string name="summary_frame_generation">Fills the screen’s spare refreshes with predicted frames, so 60 fps moves more smoothly on a 120 Hz screen, without added delay. Fast scenes may show small errors, and it uses more graphics power and battery. Automatic picks the fastest way to find the motion. Not used with Low latency.</string>
+    <string name="frame_generation_unavailable">Frame generation is off for this stream: %1$s</string>
+    <string name="frame_generation_reason_slow">the graphics chip takes too long for it</string>
+    <string name="frame_generation_reason_search">no motion search works on this graphics chip</string>
+    <string name="frame_generation_reason_refreshes">the screen has no spare refreshes between the stream’s frames</string>
+    <string name="frame_generation_reason_heat">this device is too hot</string>
+    <string name="frame_generation_reason_split">the screen is split</string>
+    <string name="frame_generation_overlay_shown">Frame generation: %1$s fps shown, %2$s fps from the PC</string>
+    <string name="frame_generation_overlay_idle">Frame generation: no refreshes to fill</string>
+    <string name="frame_generation_overlay_off">Frame generation: off for this stream</string>
+    <string name="frame_generation_choice_own">Nightjar’s own</string>
+    <string name="frame_generation_choice_chip">Graphics chip’s own</string>
+    <string name="frame_generation_instead_own">Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long</string>
+    <string name="frame_generation_instead_chip">Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long</string>
+    <string name="frame_generation_needs_pacing">Frame generation on this device needs Balanced frame pacing, not %1$s. You can switch in the stream menu under Picture.</string>
+    <string name="frame_generation_pacing_message">Frame generation is not used with %1$s. Balanced turns V-Sync on and shows the newest frame at each refresh.</string>
+    <string name="frame_generation_pacing_switch">Switch to Balanced</string>
+    <string name="frame_generation_pacing_switch_reconnect">Switch to Balanced and reconnect</string>
+    <string name="frame_generation_both">The PC generates frames too. Small errors add up, so one of the two is usually enough.</string>
 </resources>

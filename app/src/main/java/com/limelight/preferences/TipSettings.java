@@ -26,7 +26,7 @@ public final class TipSettings {
             HostStreamProfile.Field.PACING, HostStreamProfile.Field.HDR, HostStreamProfile.Field.RESOLUTION,
             HostStreamProfile.Field.VRR, HostStreamProfile.Field.HDR_FORMAT, HostStreamProfile.Field.SDR_10BIT,
             HostStreamProfile.Field.YUV444, HostStreamProfile.Field.UPSCALING, HostStreamProfile.Field.FRAME_WARP,
-            HostStreamProfile.Field.VULKAN_RENDER};
+            HostStreamProfile.Field.VULKAN_RENDER, HostStreamProfile.Field.FRAME_GENERATION};
     static final int[] PACINGS = {
             PreferenceConfiguration.FRAME_PACING_MIN_LATENCY, PreferenceConfiguration.FRAME_PACING_BALANCED,
             PreferenceConfiguration.FRAME_PACING_CAP_FPS, PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS};
@@ -91,7 +91,10 @@ public final class TipSettings {
                 null, 0, network, screen);
     }
 
-    /** A mark of the settings a tip compares and of those that influence them: equal marks, equal settings. */
+    /**
+     * A mark of the settings a tip compares and of those that influence them: equal marks, equal settings. A setting
+     * added later is left out while it is off, so that what streams measured before the update still counts.
+     */
     public static String mark(PreferenceConfiguration config) {
         return TipCalls.mark("settings", String.valueOf(config.videoFormat),
                 config.resolutionFollowsScreen ? "screen" : config.width + "x" + config.height,
@@ -101,7 +104,8 @@ public final class TipSettings {
                 config.enableHdr + "/" + config.hdrFormat + "/" + config.enableSdr10Bit + "/" + config.enableYuv444,
                 config.autoBitrate + "/" + config.keepBitrate, String.valueOf(config.adaptiveQualityMode),
                 String.valueOf(config.thermalProtection), String.valueOf(config.vulkanRender),
-                String.valueOf(config.frameWarp), String.valueOf(config.upscalingMode));
+                String.valueOf(config.frameWarp) + (config.frameGeneration.on() ? "/" + config.frameGeneration.value : ""),
+                String.valueOf(config.upscalingMode));
     }
 
     /** Whether the game brought a value of its own for one of these: its stream does not show what the PC's settings do. */

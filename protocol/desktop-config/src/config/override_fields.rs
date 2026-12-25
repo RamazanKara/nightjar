@@ -272,6 +272,7 @@ settings_fields!(
     plain host_display,
     plain error_correction,
     plain hdr_format,
+    plain frame_generation,
     plain rtx_hdr,
     plain rtx_video,
     plain upscaling,

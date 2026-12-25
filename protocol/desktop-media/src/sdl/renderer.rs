@@ -540,6 +540,15 @@ pub fn create_renderer_with(window: *mut SDL_Window, gpu: bool, vulkan_video: bo
     create_renderer_for(window, gpu, pyrowave, vulkan_video)
 }
 
+/// Whether the next GPU renderers' device shall have NVIDIA's optical flow, for frame generation:
+/// only with the chip's own search chosen (`Method::tries`), so that without it the device is the one it
+/// always was.
+static OPTICAL_FLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn want_optical_flow(wanted: bool) {
+    OPTICAL_FLOW.store(wanted, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// `create_renderer`, on Linux with `pyrowave` asking for the Vulkan features PyroWave's GPU decoder
 /// needs and, apart from them, with `vulkan_video` the video extensions and decode queues FFmpeg's
 /// Vulkan video needs, to decode on the renderer's own device (`zero_copy.rs`, `vulkan_video.rs`).
@@ -558,15 +567,18 @@ pub fn create_renderer_for(
     *GPU_FAILURE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     // Unix (Linux, and macOS under tests): Vulkan zero-copy request for PyroWave and Vulkan video.
     #[cfg(unix)]
-    if gpu && (pyrowave || vulkan_video) {
+    for flow in [true, false] {
         use crate::stream::pyrowave_sdk::zero_copy;
-        match zero_copy::RendererRequest::new(pyrowave, vulkan_video) {
+        if !gpu || !(pyrowave || vulkan_video) || (flow && !OPTICAL_FLOW.load(std::sync::atomic::Ordering::Relaxed)) {
+            continue;
+        }
+        match zero_copy::RendererRequest::new(pyrowave, vulkan_video, flow) {
             Ok(mut request) => {
                 let video = request.video();
                 // The request outlives the call, which copies what it needs of it.
                 // PyroWave's compute queue only with the setting on (`queue::async_compute`).
                 let compute_queue = request.pyrowave() && crate::stream::pyrowave_sdk::queue::async_compute();
-                let renderer = make_renderer(window, gpu, request.options(), !video.usable().is_empty(), compute_queue);
+                let renderer = make_renderer(window, gpu, request.options(), !video.usable().is_empty(), compute_queue, request.flow());
                 // SAFETY: A live renderer made with the request.
                 if !renderer.is_null() && unsafe { request.mark(renderer) } {
                     return renderer;
@@ -574,14 +586,22 @@ pub fn create_renderer_for(
                 let why = if renderer.is_null() { super::error() } else { format!("it draws with {:?}", renderer_name(renderer)) };
                 // SAFETY: Made above, unused.
                 if !renderer.is_null() { let _ = unsafe { crate::sdl::destroy_renderer(renderer) }; }
+                if request.flow() {
+                    eprintln!("nightjar: frame generation: the GPU renderer cannot be made with NVIDIA optical flow ({why})");
+                    continue;
+                }
                 let extensions: Vec<_> = video.names().iter().map(|name| name.to_string_lossy()).collect();
                 zero_copy::note(&format!("the GPU renderer cannot be made with the Vulkan features {:?} and the video extensions {extensions:?} ({why}), so PyroWave GPU decoding will read its planes back and Vulkan video is not used", request.features().names()));
+                break;
             }
-            Err(why) => zero_copy::note(&format!("the GPU renderer is made without PyroWave's Vulkan features or Vulkan video, so PyroWave GPU decoding will read its planes back and Vulkan video is not used: {why}")),
+            Err(why) => {
+                zero_copy::note(&format!("the GPU renderer is made without PyroWave's Vulkan features or Vulkan video, so PyroWave GPU decoding will read its planes back and Vulkan video is not used: {why}"));
+                break;
+            }
         }
     }
     let _ = (pyrowave, vulkan_video);
-    make_renderer(window, gpu, std::ptr::null_mut(), false, false)
+    make_renderer(window, gpu, std::ptr::null_mut(), false, false, false)
 }
 
 /// Why the last GPU renderer asked for could not be made, when [`create_renderer_for`] made
@@ -596,7 +616,8 @@ pub fn gpu_renderer_failure() -> Option<String> {
 /// `window` must be live and `vulkan` null or valid for the call. With `vulkan`, a GPU renderer
 /// that cannot be made is not replaced by another kind; `decode_queues` asks the patched SDL for
 /// its extra video decode queues (`vulkan_video::DECODE_QUEUES_PROPERTY`), `compute_queue` for
-/// one more queue for PyroWave's decodes (`zero_copy::COMPUTE_QUEUE_PROPERTY`).
+/// one more queue for PyroWave's decodes (`zero_copy::COMPUTE_QUEUE_PROPERTY`), `optical_flow` for
+/// frame generation's (`zero_copy::OPTICAL_FLOW_PROPERTY`).
 #[cfg(any(
     not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
     test
@@ -607,6 +628,7 @@ fn make_renderer(
     vulkan: *mut SDL_GPUVulkanOptions,
     decode_queues: bool,
     compute_queue: bool,
+    optical_flow: bool,
 ) -> *mut SDL_Renderer {
     // SAFETY: The window is live, `vulkan` null or valid, and all property strings are static.
     unsafe {
@@ -626,9 +648,14 @@ fn make_renderer(
         if compute_queue {
             SDL_SetBooleanProperty(props, crate::stream::pyrowave_sdk::zero_copy::COMPUTE_QUEUE_PROPERTY.as_ptr(), true);
         }
+        // Unix (Linux, and macOS under tests): patched SDL property for the optical flow queue.
+        #[cfg(unix)]
+        if optical_flow {
+            SDL_SetBooleanProperty(props, crate::stream::pyrowave_sdk::zero_copy::OPTICAL_FLOW_PROPERTY.as_ptr(), true);
+        }
         // Windows (non-Unix): extra Vulkan decode/compute queue properties are Unix-only.
         #[cfg(not(unix))]
-        let _ = (decode_queues, compute_queue);
+        let _ = (decode_queues, compute_queue, optical_flow);
         SDL_SetPointerProperty(
             props,
             SDL_PROP_RENDERER_CREATE_WINDOW_POINTER,

@@ -122,9 +122,15 @@ impl Streaming {
         if wanted {
             self.say_how_presented(refresh);
         }
+        let fill = self.refresh_to_fill();
         let Some(refresh) = refresh else {
             self.one_waiting.restart();
-            return NoWait::Failed;
+            // SDL's present would wait for its turn, which a generated picture never does.
+            return if fill.is_some() {
+                NoWait::Refused
+            } else {
+                NoWait::Failed
+            };
         };
         self.learn_from_shown();
         self.one_waiting
@@ -159,6 +165,9 @@ impl Streaming {
                 self.one_waiting.waited(issued_us - begun_us);
             }
         }
+        if fill.is_some_and(|fill| issued_us > fill.latest_us) {
+            return NoWait::Refused;
+        }
         let before = native::presented_so_far();
         // SAFETY: the live renderer of this thread.
         if !unsafe { SDL_RenderPresent(renderer) } {
@@ -166,11 +175,12 @@ impl Streaming {
         }
         // One drawable went to the display in there: its number is this present's.
         let serial = native::presented_so_far();
-        self.one_waiting.presented(
-            issued_us,
-            refresh,
-            (serial == before.wrapping_add(1)).then_some(serial),
-        );
+        // A generated one says nothing: it is drawn longer, and the stream's pictures must not be asked
+        // for earlier because of it.
+        let teaches = fill.is_none() && serial == before.wrapping_add(1);
+        self.one_waiting
+            .presented(issued_us, refresh, teaches.then_some(serial));
+        self.refreshed(refresh);
         // SDL's Metal renderer takes the drawable in the draw, its GPU renderer in the present.
         self.one_waiting
             .drew(drew_us + (session::now_us() - issued_us));

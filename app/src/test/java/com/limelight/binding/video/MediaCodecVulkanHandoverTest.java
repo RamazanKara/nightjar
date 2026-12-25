@@ -82,7 +82,7 @@ public class MediaCodecVulkanHandoverTest {
                 int framePacing, int jitterBuffer, int ditherMode, int colorspace,
                 boolean fullRange, boolean tenBit, boolean hlg, float displayRefreshHz,
                 String codec, String decoderName, String traceDirectory,
-                boolean frontBuffer, long frameWarpApi) {
+                boolean frontBuffer, long frameWarpApi, long frameGenApi) {
             createdPacing = framePacing;
             createdJitter = jitterBuffer;
             return createResult;

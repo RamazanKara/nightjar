@@ -260,6 +260,7 @@ impl OwnVulkan {
             lock: self.lock,
             features: self.features,
             compute: super::queue::RendererCompute::NotAsked,
+            flow: None,
         }
     }
 

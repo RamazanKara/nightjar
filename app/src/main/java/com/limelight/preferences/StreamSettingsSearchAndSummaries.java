@@ -349,8 +349,11 @@ final class StreamSettingsSearchAndSummaries {
             if (PreferenceConfiguration.UPSCALING_PREF_STRING.equals(pref.getKey()) &&
                     !"off".equals(((ListPreference) pref).getValue())) {
                 // Say in the value line when the chosen upscaler is not the one used.
-                if (!SettingRules.upscalingApplies(prefs)) {
-                    value = fragment.getString(R.string.settings_joined, value, fragment.getString(R.string.upscaling_vulkan_short));
+                if (!SettingRules.upscalingApplies(activity, prefs)) {
+                    boolean generated = SettingRules.vulkanPathTitle(activity, prefs) == R.string.title_frame_generation;
+                    value = fragment.getString(R.string.settings_joined, value, generated ?
+                            SettingRules.unusedWith(activity, R.string.title_frame_generation) :
+                            fragment.getString(R.string.upscaling_vulkan_short));
                 } else if (prefs.getBoolean("checkbox_enable_hdr", false)) {
                     value = fragment.getString(R.string.settings_joined, value, fragment.getString(R.string.upscaling_hdr_short));
                 } else if ("forcepyrowave".equals(prefs.getString("video_format", "auto"))) {

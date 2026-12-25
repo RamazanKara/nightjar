@@ -182,6 +182,11 @@ impl Cover {
         Some(frame.wrapping_add(u32::try_from(since).unwrap_or(u32::MAX).min(lost)))
     }
 
+    /// Whether the last draw moved its picture on.
+    pub fn covering(&self) -> bool {
+        self.covering.is_some()
+    }
+
     /// Where picture `frame` goes when it is drawn at `now_us`; `None` where it belongs. `drawn`
     /// for a draw that goes to the screen, not one that only looks.
     pub fn place(&mut self, frame: u32, now_us: u64, drawn: bool) -> Option<Placed> {

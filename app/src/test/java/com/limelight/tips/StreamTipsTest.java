@@ -218,6 +218,23 @@ public class StreamTipsTest {
         assertNotEquals(before, TipSettings.mark(PreferenceConfiguration.readPreferences(context)));
     }
 
+    /** The parts as 8.1.3 wrote them: with another list no tip measured before the update is about these settings. */
+    @Test
+    public void whatWasMeasuredBeforeFrameGenerationStillCounts() {
+        PreferenceConfiguration c = PreferenceConfiguration.readPreferences(context);
+        assertEquals(TipCalls.mark("settings", String.valueOf(c.videoFormat),
+                c.resolutionFollowsScreen ? "screen" : c.width + "x" + c.height, c.fps + "/" + c.launchRefreshRateX100,
+                c.automaticBitrate ? "auto" : String.valueOf(c.bitrate), String.valueOf(c.mobileBitrateLimit),
+                TipSettings.pacing(c), String.valueOf(c.lowLatencyReleaseMode), String.valueOf(c.reduceRefreshRate),
+                c.enableHdr + "/" + c.hdrFormat + "/" + c.enableSdr10Bit + "/" + c.enableYuv444,
+                c.autoBitrate + "/" + c.keepBitrate, String.valueOf(c.adaptiveQualityMode),
+                String.valueOf(c.thermalProtection), String.valueOf(c.vulkanRender), String.valueOf(c.frameWarp),
+                String.valueOf(c.upscalingMode)), TipSettings.mark(c));
+        String off = TipSettings.mark(c);
+        c.frameGeneration = com.limelight.preferences.FrameGenerationChoice.AUTOMATIC;
+        assertNotEquals(off, TipSettings.mark(c));
+    }
+
     private static RouteInfo route(String prefix, int length, String gateway) throws Exception {
         IpPrefix destination = ReflectionHelpers.callConstructor(IpPrefix.class,
                 ClassParameter.from(InetAddress.class, InetAddress.getByName(prefix)), ClassParameter.from(int.class, length));

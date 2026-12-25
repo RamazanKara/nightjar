@@ -79,7 +79,8 @@ public final class StreamMenuFrameGeneration {
         return state != null && state.shown;
     }
 
-    private boolean on() {
+    /** The PC generates frames, or was asked to. */
+    public boolean on() {
         return asked != null ? asked : state != null && state.on;
     }
 

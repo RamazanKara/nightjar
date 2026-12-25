@@ -436,6 +436,7 @@ void VulkanRenderer::onVsync(int64_t frameTimeNanos) {
         std::lock_guard<std::mutex> lock(mutex_);
         pacer_.setPresentGuardNs(leadNs);
     }
+    if (frameGen_ && !genPrepared_) genPrepareOutput();
 
     FramePtr frame;
     uint64_t presentId = 0;
@@ -483,7 +484,7 @@ void VulkanRenderer::onVsync(int64_t frameTimeNanos) {
     if (presentAhead_ && !presentOnArrival_) {
         presentAhead();
     }
-    if (!frame && !warpRefresh(frameTimeNanos) && !lensRefresh()) {
+    if (!frame && !genFill(frameTimeNanos) && !warpRefresh(frameTimeNanos) && !lensRefresh()) {
         keepAlive();
     }
     collectPresentTimings();
@@ -506,7 +507,7 @@ void VulkanRenderer::onVsync(int64_t frameTimeNanos) {
 // A direct draw on the reader thread checks the surface even while parked.
 bool VulkanRenderer::drawsWithoutVsync() const {
     // Keep sampling intervals on older devices without refresh rate notifications.
-    return sharedImagePresented_ && !frontBufferAligned_ && !warpApi_ && !swapchainDirty_ &&
+    return sharedImagePresented_ && !frontBufferAligned_ && !warpApi_ && !frameGen_ && !swapchainDirty_ &&
            ndk_->AChoreographer_registerRefreshRateCallback && !traceRecording_.load(std::memory_order_relaxed) &&
            pendingPresents_.empty();
 }
@@ -517,7 +518,8 @@ bool VulkanRenderer::drawsWithoutVsync() const {
 // kKeepAliveAfterNs (the stream has paused).
 bool VulkanRenderer::canParkVsync() {
     if (drawsWithoutVsync()) return true;
-    if (keepAliveNs_ > 0 || warpApi_ || swapchainDirty_ || !alignedDraws_.empty() || quit_ || lensPending()) {
+    if (keepAliveNs_ > 0 || warpApi_ || swapchainDirty_ || !alignedDraws_.empty() || quit_ || lensPending() ||
+            genPending()) {
         return false;
     }
     if (!pendingPresents_.empty() && nowNs() - lastPresentNs_ < kParkAfterPresentNs) {
@@ -676,6 +678,7 @@ void VulkanRenderer::presentAhead() {
         uint64_t presentId = 0;
         int64_t showVsyncNs = 0;
         int64_t commitNs = 0;
+        int64_t guardNs = 0;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (pending_.empty()) {
@@ -701,9 +704,11 @@ void VulkanRenderer::presentAhead() {
             lastAheadVsyncNs_ = showVsyncNs;
             currentPeriodNs_ = pacer_.vsyncPeriodNs();
             commitNs = nowNs();
+            guardNs = presentScheduler_.guardNs();
             trace_.ahead(commitNs, showVsyncNs, frame->timing.hostPtsNs, presentId, presentScheduler_.delayVsyncs(),
                          pacer_);
         }
+        genFillBefore(showVsyncNs, guardNs);
         if (frontBufferPaced_) {
             queueAlignedDraw({std::move(frame), presentId, showVsyncNs, commitNs});
         }

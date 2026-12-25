@@ -1159,4 +1159,24 @@
     <string name="summary_controller_shortcut_combos">Abra um atalho de teclado salvo e defina a combinação do controle: assim Select com X, B, A ou uma direção do direcional o envia ao PC, sem abrir a Central de controle.</string>
     <string name="conn_metered_bitrate">Por isso, a taxa de bits é menor aqui. “%1$s” nas Configurações muda isso.</string>
     <string name="pacing_ultra">Latência ultrabaixa</string>
+    <string name="title_frame_generation">Geração de quadros neste dispositivo</string>
+    <string name="summary_frame_generation">Preenche as atualizações livres da tela com quadros previstos: 60 fps ficam mais fluidos em uma tela de 120 Hz, sem atraso adicional. Cenas rápidas podem mostrar pequenos erros, e o uso da placa gráfica e da bateria aumenta. “Automático” escolhe a forma mais rápida de detectar o movimento. Não é usada com Baixa latência.</string>
+    <string name="frame_generation_unavailable">A geração de quadros está desativada nesta transmissão: %1$s</string>
+    <string name="frame_generation_reason_slow">o chip gráfico demora demais para isso</string>
+    <string name="frame_generation_reason_search">nenhuma busca de movimento funciona neste chip gráfico</string>
+    <string name="frame_generation_reason_refreshes">a tela não tem atualizações livres entre os quadros da transmissão</string>
+    <string name="frame_generation_reason_heat">este dispositivo está quente demais</string>
+    <string name="frame_generation_reason_split">a tela está dividida</string>
+    <string name="frame_generation_overlay_shown">Geração de quadros: %1$s fps exibidos, %2$s fps do PC</string>
+    <string name="frame_generation_overlay_idle">Geração de quadros: nenhuma atualização a preencher</string>
+    <string name="frame_generation_overlay_off">Geração de quadros: desativada nesta transmissão</string>
+    <string name="frame_generation_choice_own">Do Nightjar</string>
+    <string name="frame_generation_choice_chip">Do chip gráfico</string>
+    <string name="frame_generation_instead_own">A geração de quadros usa a busca do Nightjar: a do chip gráfico não funciona aqui ou demora demais</string>
+    <string name="frame_generation_instead_chip">A geração de quadros usa a busca do chip gráfico: a do Nightjar não funciona aqui ou demora demais</string>
+    <string name="frame_generation_needs_pacing">A geração de quadros neste dispositivo precisa do ritmo de quadros “Equilibrado” em vez de “%1$s”. Você pode trocar no menu da transmissão, em “Imagem”.</string>
+    <string name="frame_generation_pacing_message">A geração de quadros não é usada com “%1$s”. “Equilibrado” ativa o V-Sync e mostra o quadro mais recente a cada atualização.</string>
+    <string name="frame_generation_pacing_switch">Mudar para “Equilibrado”</string>
+    <string name="frame_generation_pacing_switch_reconnect">Mudar para “Equilibrado” e reconectar</string>
+    <string name="frame_generation_both">O PC também gera quadros. Os pequenos erros se somam, então geralmente basta uma das duas.</string>
 </resources>

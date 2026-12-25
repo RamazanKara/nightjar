@@ -6,7 +6,7 @@ layout(push_constant) uniform PushConstants {
     vec4 uvRect;
     vec4 uvClamp;
     vec4 params;   // x = dither amplitude, y = frame counter, z = output mode, w = content peak nits
-    vec4 params2;  // x = SDR reference white nits, y = quarter turns clockwise to pre-rotate by, z = HDR passthrough transfer (0=SDR, 1=PQ, 2=HLG)
+    vec4 params2;  // x = SDR reference white nits, y = quarter turns clockwise to pre-rotate by, z = HDR passthrough transfer (0=SDR, 1=PQ, 2=HLG), w = how far on the picture is moved (frame_gen_draw.glsl)
     vec4 warp;     // Frame Warp (video_warp.frag): xy = shift of the picture's centre as fractions of the picture, z = 1 to keep the HUD mask in place
     vec4 warpRect; // Frame Warp: xy = UV of the picture's top-left corner, zw = its UV size (the crop less any padding)
     vec4 warpLens; // Frame Warp: the lens terms the rest of the picture is turned through, xy = k, zw = h00, h11 (0, 0, 1, 1 for a flat picture)

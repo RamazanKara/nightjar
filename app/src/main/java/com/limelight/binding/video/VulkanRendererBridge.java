@@ -43,7 +43,7 @@ public class VulkanRendererBridge {
                     int framePacing, int jitterBuffer, int ditherMode, int colorspace,
                     boolean fullRange, boolean tenBit, boolean hlg, float displayRefreshHz,
                     String codec, String decoderName, String traceDirectory,
-                    boolean frontBuffer, long frameWarpApi,
+                    boolean frontBuffer, long frameWarpApi, long frameGenApi,
                     String customHooksDir, String customDriverDir, String customDriverName);
         Surface getDecoderSurface(long handle);
         void destroy(long handle);
@@ -77,12 +77,12 @@ public class VulkanRendererBridge {
                            int framePacing, int jitterBuffer, int ditherMode, int colorspace,
                            boolean fullRange, boolean tenBit, boolean hlg, float displayRefreshHz,
                            String codec, String decoderName, String traceDirectory,
-                           boolean frontBuffer, long frameWarpApi,
+                           boolean frontBuffer, long frameWarpApi, long frameGenApi,
                            String customHooksDir, String customDriverDir, String customDriverName) {
             return nativeCreate(output, streamWidth, streamHeight, streamFps, framePacing, jitterBuffer, ditherMode,
                     colorspace, fullRange, tenBit, hlg, displayRefreshHz, codec, decoderName, traceDirectory,
                     frontBuffer, linearMark(appContext), com.limelight.BuildConfig.VERSION_CODE, frameWarpApi,
-                    customHooksDir, customDriverDir, customDriverName);
+                    frameGenApi, customHooksDir, customDriverDir, customDriverName);
         }
 
         @Override
@@ -291,12 +291,13 @@ public class VulkanRendererBridge {
      * @param hlg the stream's HDR is HLG rather than PQ
      * @param frontBuffer draw directly into a shared image on arrival where supported (may tear)
      * @param frameWarpApi MoonBridge.frameWarpApi(): draw Frame Warp with the table at this address, or 0 not to
+     * @param frameGenApi MoonBridge.frameGenApi(): fill the screen's spare refreshes with predicted pictures, or 0 not to
      */
     public static VulkanRendererBridge create(Surface output, int streamWidth, int streamHeight, int streamFps,
                                               int framePacing, int jitterBuffer, int ditherMode, int colorspace,
                                               boolean fullRange, boolean tenBit, boolean hlg, float displayRefreshHz,
                                               String codec, String decoderName, String traceDirectory,
-                                              boolean frontBuffer, long frameWarpApi) {
+                                              boolean frontBuffer, long frameWarpApi, long frameGenApi) {
         if (!isSupported()) {
             return null;
         }
@@ -318,7 +319,8 @@ public class VulkanRendererBridge {
                 try {
                     long customHandle = nativeOps.create(output, streamWidth, streamHeight, streamFps, framePacing,
                             jitterBuffer, ditherMode, colorspace, fullRange, tenBit, hlg, displayRefreshHz, codec,
-                            decoderName, traceDirectory, frontBuffer, frameWarpApi, hooks, dir, custom.libraryName);
+                            decoderName, traceDirectory, frontBuffer, frameWarpApi, frameGenApi, hooks, dir,
+                            custom.libraryName);
                     if (customHandle != 0) {
                         VulkanRendererBridge bridge = new VulkanRendererBridge(customHandle);
                         bridge.activeCustomDriver = custom;
@@ -355,7 +357,7 @@ public class VulkanRendererBridge {
 
         long handle = nativeOps.create(output, streamWidth, streamHeight, streamFps, framePacing, jitterBuffer,
                 ditherMode, colorspace, fullRange, tenBit, hlg, displayRefreshHz, codec, decoderName, traceDirectory,
-                frontBuffer, frameWarpApi, null, null, null);
+                frontBuffer, frameWarpApi, frameGenApi, null, null, null);
         if (handle == 0) {
             LimeLog.warning("Vulkan renderer could not start: " + nativeOps.lastError());
             return null;
@@ -389,15 +391,17 @@ public class VulkanRendererBridge {
      * the host's, in tenths of a millisecond (0 if the host doesn't report it).
      */
     public void noteFrameReceived(long hostPtsUs, long receiveTimeUs, long enqueueTimeUs, char hostProcessingLatency) {
-        noteFrameReceived(hostPtsUs, receiveTimeUs, enqueueTimeUs, 0, hostProcessingLatency);
+        noteFrameReceived(hostPtsUs, receiveTimeUs, enqueueTimeUs, 0, hostProcessingLatency, 0);
     }
 
     /**
      * Same as {@link #noteFrameReceived(long, long, long, char)} using the caller's monotonic
      * {@code receiveTimeNs} to derive {@code sessionNowUs} without an extra MoonBridge JNI call.
+     * {@code bytes} is the frame's encoded size, 0 when not known: frame generation tells by it which
+     * frames the host sent again for a game slower than the stream.
      */
     public void noteFrameReceived(long hostPtsUs, long receiveTimeUs, long enqueueTimeUs,
-                                  long receiveTimeNs, char hostProcessingLatency) {
+                                  long receiveTimeNs, char hostProcessingLatency, int bytes) {
         if (!gate.enter()) return;
         try {
             if (handle != 0) {
@@ -405,7 +409,7 @@ public class VulkanRendererBridge {
                         ? receiveTimeUs + (System.nanoTime() - receiveTimeNs) / 1000L
                         : com.limelight.nvstream.jni.MoonBridge.sessionNowUs();
                 nativeNoteReceived(handle, hostPtsUs, receiveTimeUs, enqueueTimeUs, hostProcessingLatency,
-                        sessionNowUs);
+                        sessionNowUs, bytes);
             }
         } finally {
             gate.exit();
@@ -588,6 +592,36 @@ public class VulkanRendererBridge {
         if (!gate.enter()) return false;
         try {
             return handle != 0 && nativeDrawsFrameWarp(handle);
+        } finally {
+            gate.exit();
+        }
+    }
+
+    /** Fills {@code out} with what {@link DeviceFrameGeneration} reads; false without a renderer. */
+    boolean takeFrameGen(long[] out) {
+        if (!gate.enter()) return false;
+        try {
+            return handle != 0 && nativeTakeFrameGen(handle, out);
+        } finally {
+            gate.exit();
+        }
+    }
+
+    /** No predicted pictures until told otherwise: the device is too hot. */
+    void setFrameGenPaused(boolean paused) {
+        if (!gate.enter()) return;
+        try {
+            if (handle != 0) nativeSetFrameGenPaused(handle, paused);
+        } finally {
+            gate.exit();
+        }
+    }
+
+    /** How the motion is found (FRAME_GEN_METHOD_* in frame_gen_api.h), also during the stream. */
+    void setFrameGenMethod(int method) {
+        if (!gate.enter()) return;
+        try {
+            if (handle != 0) nativeSetFrameGenMethod(handle, method);
         } finally {
             gate.exit();
         }
@@ -869,10 +903,11 @@ public class VulkanRendererBridge {
                                             boolean fullRange, boolean tenBit, boolean hlg, float displayRefreshHz,
                                             String codec, String decoderName, String traceDirectory,
                                             boolean frontBuffer, String linearMark, int appVersion, long frameWarpApi,
+                                            long frameGenApi,
                                             String customHooksDir, String customDriverDir, String customDriverName);
     private static native Surface nativeGetDecoderSurface(long handle);
     private static native void nativeNoteReceived(long handle, long hostPtsUs, long receiveTimeUs, long enqueueTimeUs,
-                                                  char hostProcessingLatency, long sessionNowUs);
+                                                  char hostProcessingLatency, long sessionNowUs, int bytes);
     private static native void nativeSetHdrMode(long handle, boolean enabled, byte[] hdrMetadata);
     private static native void nativeNoteHdr10Plus(long handle, long hostPtsUs, byte[] t35);
     private static native int nativeHdr10PlusState(long handle);
@@ -887,6 +922,9 @@ public class VulkanRendererBridge {
     private static native boolean nativeIsFrontBufferCompressionUnconfirmed(long handle);
     private static native boolean nativeIsHdrToneMapped(long handle);
     private static native boolean nativeDrawsFrameWarp(long handle);
+    private static native boolean nativeTakeFrameGen(long handle, long[] out);
+    private static native void nativeSetFrameGenPaused(long handle, boolean paused);
+    private static native void nativeSetFrameGenMethod(long handle, int method);
     private static native void nativeSetLens(long handle, float x, float y, float width, float height,
                                              float spotX, float spotY, float zoom);
     private static native void nativeSetColorLut(long handle, int size, float[] domainMin, float[] domainMax,

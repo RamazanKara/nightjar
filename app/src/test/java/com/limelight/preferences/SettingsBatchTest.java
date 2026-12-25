@@ -76,13 +76,13 @@ public class SettingsBatchTest {
         assertTrue(SettingRules.framePacingApplies(RuntimeEnvironment.getApplication(), p));
         p.edit().putBoolean("checkbox_vrr", true).commit();
         assertFalse(SettingRules.framePacingApplies(RuntimeEnvironment.getApplication(), p));
-        assertFalse(SettingRules.upscalingUsesSharpness(p));
+        assertFalse(SettingRules.upscalingUsesSharpness(RuntimeEnvironment.getApplication(), p));
         p.edit().putString("upscaling_mode", "bilinear").commit();
-        assertFalse(SettingRules.upscalingUsesSharpness(p));
+        assertFalse(SettingRules.upscalingUsesSharpness(RuntimeEnvironment.getApplication(), p));
         p.edit().putString("upscaling_mode", "fsr1").commit();
-        assertTrue(SettingRules.upscalingUsesSharpness(p));
+        assertTrue(SettingRules.upscalingUsesSharpness(RuntimeEnvironment.getApplication(), p));
         p.edit().putString("upscaling_mode", "sgsr1").commit();
-        assertTrue(SettingRules.upscalingUsesSharpness(p));
+        assertTrue(SettingRules.upscalingUsesSharpness(RuntimeEnvironment.getApplication(), p));
         assertFalse(SettingRules.qualityLimitsApply(p));
         p.edit().putString("adaptive_quality_mode", "balanced").commit();
         assertTrue(SettingRules.qualityLimitsApply(p));

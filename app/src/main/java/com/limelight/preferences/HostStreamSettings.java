@@ -757,6 +757,7 @@ public class HostStreamSettings extends NightjarActivity {
             row(video, "pacing", R.string.title_frame_pacing, this::showPacing);
             row(video, "yuv444", R.string.title_sharp_color, () -> showSwitch("yuv444", R.string.title_sharp_color));
             row(video, "full_range", R.string.title_full_range, () -> showSwitch("full_range", R.string.title_full_range));
+            row(video, "frame_generation", R.string.title_frame_generation, this::showFrameGeneration);
             row(video, "vulkan_render", R.string.title_vulkan_render, () -> showSwitch("vulkan_render", R.string.title_vulkan_render));
             if (activity.showsEnhancement(HostCapabilities.RTX_HDR)) {
                 row(video, "rtx_hdr", R.string.title_rtx_hdr, () -> showEnhancement(HostStreamProfile.Field.RTX_HDR, R.string.title_rtx_hdr));
@@ -938,6 +939,7 @@ public class HostStreamSettings extends NightjarActivity {
         private void showDisplayScale() { HostStreamSettingDialogs.showDisplayScale(this, activity); }
         private void showCodec() { HostStreamSettingDialogs.showCodec(this, activity); }
         private void showHdrFormat() { HostStreamSettingDialogs.showHdrFormat(this, activity); }
+        private void showFrameGeneration() { HostStreamSettingDialogs.showFrameGeneration(this, activity); }
         private void showUpscaling() { HostStreamSettingDialogs.showUpscaling(this, activity); }
         private void showDisplay() { HostStreamSettingDialogs.showDisplay(this, activity); }
         private void showSharpness() { HostStreamSettingDialogs.showSharpness(this, activity); }

@@ -89,10 +89,26 @@ pub fn module_of(tile: &str) -> Option<Module> {
         "keyboard" | "controller_mouse" | "overlay" | "shortcuts" | "touch_mode" | "help" => {
             Module::Quick
         }
-        "bitrate" | "rate_change" | "video_output" | "overlay_page" | "picture" | "color_lut"
-        | "video_scaling" | "automatic_quality" | "automatic_bitrate" | "stream_size"
-        | "frame_generation" | "stream_health" | "monitor_switch" | "export_statistics"
-        | "picture_position" | "flip_screen" | "zoom" | "zoom_reset" | "magnifier"
+        "bitrate"
+        | "rate_change"
+        | "video_output"
+        | "overlay_page"
+        | "picture"
+        | "color_lut"
+        | "video_scaling"
+        | "automatic_quality"
+        | "automatic_bitrate"
+        | "stream_size"
+        | "frame_generation"
+        | "device_frame_generation"
+        | "stream_health"
+        | "monitor_switch"
+        | "export_statistics"
+        | "picture_position"
+        | "flip_screen"
+        | "zoom"
+        | "zoom_reset"
+        | "magnifier"
         | "picture_in_picture" => Module::Picture,
         // Local stream volume and the PC's night mode / headphone surround sit beside the microphone.
         "stream_volume" | "microphone" | "mic_button" | "mic_input_device" | "night_mode"

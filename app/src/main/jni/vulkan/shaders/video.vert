@@ -5,7 +5,7 @@ layout(push_constant) uniform PushConstants {
     vec4 uvRect;   // xy = UV of the crop's top-left corner, zw = UV size of the crop
     vec4 uvClamp;  // xy = min UV, zw = max UV (half a texel inside the crop)
     vec4 params;   // x = dither amplitude, y = frame counter, z = output mode, w = content peak nits
-    vec4 params2;  // x = SDR reference white nits, y = quarter turns clockwise to pre-rotate by
+    vec4 params2;  // x = SDR reference white nits, y = quarter turns clockwise to pre-rotate by, w = how far on the picture is moved (frame_gen_draw.glsl)
     vec4 warp;     // Frame Warp (video_warp.frag): xy = shift of the picture's centre as fractions of the picture, z = 1 to keep the HUD mask in place
     vec4 warpRect; // Frame Warp: xy = UV of the picture's top-left corner, zw = its UV size (the crop less any padding)
     vec4 warpLens; // Frame Warp: the lens terms the rest of the picture is turned through, xy = k, zw = n (0, 0, 1, 1 for a flat picture)

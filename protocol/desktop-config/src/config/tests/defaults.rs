@@ -817,6 +817,67 @@ fn motion_cover_is_off_by_default_and_a_pc_may_have_its_own() {
 }
 
 #[test]
+fn frame_generation_is_off_by_default_and_a_game_may_have_its_own() {
+    assert!(!Settings::default().frame_generation.on());
+    let old: Settings = serde_json::from_str("{\"frame_warp\": true}").unwrap();
+    assert!(!old.frame_generation.on(), "an older file gets the default");
+    let mut overrides = Overrides::default();
+    overrides
+        .0
+        .insert("frame_generation".into(), serde_json::json!("own"));
+    let on = overrides.apply(&Settings::default());
+    assert_eq!(on.frame_generation, FrameGeneration::Own);
+    assert!(!on.frame_warp && !on.motion_cover);
+    assert_eq!(
+        on.gpu_need(),
+        None,
+        "a stream runs without it, never refused"
+    );
+}
+
+#[test]
+fn frame_generation_is_stored_by_name_as_on_android() {
+    for (each, name) in [
+        (FrameGeneration::Off, "off"),
+        (FrameGeneration::Automatic, "automatic"),
+        (FrameGeneration::Own, "own"),
+        (FrameGeneration::Chip, "chip"),
+    ] {
+        assert_eq!(serde_json::to_value(each).unwrap(), name);
+        assert_eq!(
+            serde_json::from_value::<FrameGeneration>(name.into()).unwrap(),
+            each
+        );
+    }
+    let later: FrameGeneration = serde_json::from_value("something newer".into()).unwrap();
+    assert_eq!(later, FrameGeneration::Off);
+}
+
+#[test]
+fn frame_generation_rests_with_the_lowest_delay_pacings_until_the_player_switches() {
+    let mut settings = Settings {
+        frame_generation: FrameGeneration::Automatic,
+        ..Settings::default()
+    };
+    for pacing in [FramePacing::Ultra, FramePacing::Latency] {
+        (settings.frame_pacing, settings.vsync) = (pacing, false);
+        assert!(settings.frame_generation_rests(false));
+        assert!(
+            !settings.frame_generation_rests(true),
+            "the pacing is not in charge"
+        );
+        let off = Settings {
+            frame_generation: FrameGeneration::Off,
+            ..settings.clone()
+        };
+        assert!(!off.frame_generation_rests(false));
+        settings.pace_for_frame_generation();
+        assert!(!settings.frame_generation_rests(false) && settings.vsync);
+        assert_eq!(settings.frame_pacing, FramePacing::Balanced);
+    }
+}
+
+#[test]
 fn frame_warp_is_off_by_default_and_saved_under_its_own_key() {
     assert!(
         !Settings::default().frame_warp,

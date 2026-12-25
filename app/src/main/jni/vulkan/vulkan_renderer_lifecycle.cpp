@@ -40,7 +40,7 @@ void VulkanRenderer::waitIdle() {
 
 bool VulkanRenderer::drainFences(uint64_t budgetNs) {
     const int64_t deadlineNs = nowNs() + static_cast<int64_t>(budgetNs);
-    for (int i = 0; i < kFramesInFlight; i++) {
+    for (int i = 0; i < framesInFlight_; i++) {
         if (!fences_[i]) {
             continue;
         }
@@ -164,7 +164,8 @@ void VulkanRenderer::resetDecodeSemaphore(int slot) {
 bool VulkanRenderer::createImageReader() {
     media_status_t status = ndk_->AImageReader_newWithUsage(
             config_.streamWidth, config_.streamHeight, AIMAGE_FORMAT_PRIVATE,
-            AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, kMaxReaderImages, &reader_);
+            AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
+            kMaxReaderImages + (config_.frameGen ? kFrameGenReaderImages : 0), &reader_);
     if (status != AMEDIA_OK) {
         ALOGE("AImageReader_newWithUsage failed: %d", status);
         return false;
@@ -198,6 +199,8 @@ VulkanRenderer::~VulkanRenderer() {
     }
     pending.clear();
 
+    // Its thread is done before the wait for the GPU, and before anything it uses goes
+    if (frameGen_) frameGen_->stop();
     bool leakDevice = false;
     if (device_) {
         if (deviceLost_) {
@@ -260,6 +263,7 @@ VulkanRenderer::~VulkanRenderer() {
     }
 
     if (leakDevice) {
+        (void) frameGen_.release();
         // Nothing of the device, its instance or the surface is touched: they may still be in use
         instance_ = VK_NULL_HANDLE;
     }
@@ -267,9 +271,10 @@ VulkanRenderer::~VulkanRenderer() {
         // What stop() left alone if the GPU was wedged (a no-op otherwise)
         releaseOutput();
         destroyConversion();
+        frameGen_.reset();
         destroyWarpResources();
         destroyLutResources();
-        for (int i = 0; i < kFramesInFlight; i++) {
+        for (int i = 0; i < framesInFlight_; i++) {
             if (fences_[i]) vk_.vkDestroyFence(device_, fences_[i], nullptr);
             if (imageAcquired_[i]) vk_.vkDestroySemaphore(device_, imageAcquired_[i], nullptr);
             if (decodeDone_[i]) vk_.vkDestroySemaphore(device_, decodeDone_[i], nullptr);
@@ -298,6 +303,7 @@ void VulkanRenderer::releaseOutput() {
         destroySwapchain();
         if (renderPass_) {
             destroyPipelines();
+            std::lock_guard<std::mutex> genLock(genMutex_);
             vk_.vkDestroyRenderPass(device_, renderPass_, nullptr);
             renderPass_ = VK_NULL_HANDLE;
         }
@@ -319,6 +325,7 @@ void VulkanRenderer::stop() {
         return;
     }
     stopped_ = true;
+    if (frameGen_) frameGen_->quit();
 
     if (renderThread_.joinable()) {
         quit_ = true;

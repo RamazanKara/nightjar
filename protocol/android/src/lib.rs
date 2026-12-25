@@ -21,6 +21,7 @@ pub mod echo;
 mod engine;
 pub mod extras;
 pub mod files;
+mod frame_gen;
 mod frame_warp;
 pub mod game_info;
 pub mod games_outside;
@@ -403,6 +404,15 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_setWifiKeepAw
     enabled: jboolean,
 ) {
     engine::with_session((), |s| s.set_wifi_keepawake_uplink(enabled == JNI_TRUE));
+}
+
+/// The address of frame generation's C table for the native renderers (`frame_gen_api.h`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_frameGenApi(
+    _: JNIEnv,
+    _: JClass,
+) -> jlong {
+    frame_gen::api_address()
 }
 
 /// The address of the C table the native renderers call (`frame_warp_api.h`).

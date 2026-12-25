@@ -147,7 +147,7 @@ Everywhere else, each picture of the game is sent and shown once, as in 8.0.2: o
 | | Low latency | Ultra low latency |
 | --- | --- | --- |
 | Android, two pictures for one refresh | The second waits one refresh, so the first is seen: at about 120 Hz for a moment after each late picture, on slower screens after repeated conflicts. | The newer one is shown, the older is never seen. |
-| Fractional V-Sync, a stream at a half to a quarter of the screen's rate | Each picture waits for its turn of refreshes. | Not used. The row says so. |
+| Fractional V-Sync, a stream at a half to a quarter of the screen's rate | Each picture waits for its turn of refreshes, except while a computer's [frame generation](#frame-generation-on-this-device) fills them. | Not used. The row says so. |
 | Android, **Low-latency release method** Follow PC frame timing or Fast V-Sync | Pictures wait for their time. | Not used. **Immediate** works. |
 | Windows and Linux at the display's own rate, after many missed refreshes | Each picture waits its turn for a minute or more; under KMS a pair is shown in turn. | The newest picture is shown. |
 | Windows and Linux with V-Sync on, two pictures close together in a stream slower than the screen (60 fps on 120 Hz, 120 fps on 144 Hz) | The second is shown at the refresh after the first, so it waits up to one refresh. | The same: leaving the first out would lose pictures the screen has room for. At the screen's own rate it is left out, except after four in a row or when no newer picture follows. |
@@ -261,6 +261,32 @@ What to expect:
 - A frame that arrives on time is never touched, and nothing is delayed. A game that stops drawing, such as in a menu, stands still as ever.
 
 It needs a PC that offers it (Rubylight 8.0.2 or newer) and sends under 0.1 Mbit/s more at 60 fps, twice that at 120 fps (calculated). It works with Frame Warp or alone: with it, your own turn keeps moving the picture too, and the HUD stays in place. It is drawn the same way, so the same limits apply: not with Full chroma on Android, nor for HDR on a device without Vulkan. The Statistics and Debug overlays on the desktop show how many frames it covered.
+
+## Frame generation on this device
+
+**Frame generation on this device** (Video settings on Android and the desktop, a PC's or a game's own settings, and the stream menu under **Picture**; off by default) is for a screen that refreshes faster than the stream, such as a 60 fps stream on a 120 Hz screen. Without it, each frame stands still for two refreshes. With it, this device works out how the parts of the picture move and shows them moved on in the refreshes between, so motion looks smoother.
+
+What to expect:
+
+- The stream's own frames are shown as before, at the same time. Nothing is held back to look ahead, so there is no added delay. Input does not show earlier either: a camera turn that shows sooner is what [Frame Warp](#frame-warp) does, and both work together.
+- A predicted frame is a guess. Fast or busy scenes, thin edges, fading text and what comes into view from behind something can show small errors for one refresh. Where the guess is no better than the last frame, that part stands still, and the game's HUD stays in place.
+- At a change of scene, in a still picture and when a frame is late, nothing is predicted.
+- The graphics chip has more to do and the battery empties faster. When it takes too long, Nightjar switches frame generation off for the stream and says so.
+
+Four choices:
+
+- **Off**.
+- **Automatic** tries the ways this device has to find the motion and takes the fastest one that is right. Leave it here unless you see errors. With an NVIDIA card it leaves out NVIDIA's optical flow engine.
+- **Nightjar's own** always uses Nightjar's search, which runs on any graphics chip.
+- **Graphics chip's own** uses the search built into the graphics chip or its driver. It is listed where a device may have one. With an NVIDIA card this is the choice that uses its optical flow engine; on Linux it does so after the next start of Nightjar.
+
+Where the chosen search doesn't work or takes too long, Nightjar uses the other one and says so. The performance overlay and the stream menu name the one in use.
+
+It works with **Balanced** and the smoother [frame pacings](#refresh-rate-and-vrr), not with **Low latency** and **Ultra low latency**, which show every frame at once. If one of those is set, the setting and the stream menu offer to switch to Balanced.
+
+**Frame generation on the PC** in the stream menu is something else: Lossless Scaling makes the frames on the PC, and they come over the network. With both on, small errors add up, so one of the two is usually enough.
+
+It works with any PC. With a variable refresh rate it needs a screen clearly faster than twice the stream, such as 144 Hz for 60 fps; where there is no room between two frames, it leaves them alone. On a Steam Deck, switch Steam's own frame limit off while you use it: with that limit the added frames have no place, and the picture comes later. The Statistics and Debug overlays show how many frames a second the screen gets beside how many came from the PC.
 
 ## Custom GPU drivers
 
@@ -410,7 +436,7 @@ Choose **Aggressive** for **Adaptive bitrate** under **Settings → Video**, dir
 ### Bitrate, frame rate and error correction with a Rubylight PC
 
 - **Change bitrate / frame rate.** With a host that accepts rate changes during a stream (Rubylight 3.0), **Quality** on the Control Center's Picture page opens this one control in place of Set bitrate. The PC's answer, a limit it applied or a refusal shows as a message. Any bitrate set this way also makes the PC stop lowering the bitrate for the rest of the stream. **Start with this bitrate from now on**, under the slider once you changed it, keeps it for the next streams: in this game's, this PC's or the profile's own bitrate if the stream started with one, else in the main settings. It is not offered where a limit for mobile data would lower it.
-- **Generate frames**, on the Control Center's **Picture** page beside the frame rate, with a Rubylight PC that has Lossless Scaling: turns its generated frames on or off for the game you play, up to the stream's frame rate or your screen's, whichever is lower. **Game frame rate** is what the PC holds the game itself at, half of that or a rate you pick, such as 60 for a game locked to 60 fps. The PC keeps both for that game. If the game is set to generate its own frames, the page says that the switch replaces this until you turn it off again. When it can't change the running game, the page says it applies the next time the game starts. If Lossless Scaling doesn't run, the page says why and what to do on the PC. Changing it needs **Host control** for this device in the Rubylight console.
+- **Frame generation on the PC**, on the Control Center's **Picture** page beside the frame rate, with a Rubylight PC that has Lossless Scaling: turns its generated frames on or off for the game you play, up to the stream's frame rate or your screen's, whichever is lower. **Game frame rate** is what the PC holds the game itself at, half of that or a rate you pick, such as 60 for a game locked to 60 fps. The PC keeps both for that game. If the game is set to generate its own frames, the page says that the switch replaces this until you turn it off again. When it can't change the running game, the page says it applies the next time the game starts. If Lossless Scaling doesn't run, the page says why and what to do on the PC. Changing it needs **Host control** for this device in the Rubylight console.
 - **Keep my bitrate**, a switch in the **Change bitrate / frame rate** dialog on Android and right below the bitrate slider on the desktop's **Picture** page, only on a PC that accepts rate changes: turned on, it sends the bitrate the player last chose in this stream (else the stream's own) once, so the PC stops lowering it, stops this device's own lowering and stores **Off (fixed bitrate)** under **Settings → Video → Adaptive bitrate**. It shows on once the PC keeps the bitrate, including after a bitrate chosen with the slider. Turned off, it stores **PC default**; the PC has no way to take the bitrate back, so the running stream keeps it and Nightjar says the choice applies from the next stream. Like the performance overlay's switch, it writes the main settings; a PC's, game's or profile's own Adaptive bitrate still wins for that PC or game.
 - **Aggressive**, a choice of **Adaptive bitrate** under **Settings → Video**: this device lowers the bitrate when frames are lost and raises it again after clean seconds, without a keyframe, in place of **Lower bitrate when the network is busy**. It needs a PC that offers bitrate changes; other streams use **Lower bitrate when the network is busy**. The desktop has the same choice.
 - **Error correction**, under **Settings → Debug** (Android and desktop): **PC's setting** (the default) leaves the share of recovery data to the PC; **Automatic** asks it to follow the losses this device reports; **10 %** to **50 %** fixes the share. Rubylight 3.0 and Sunshine-based PCs that accept the request take it. Both streaming engines report lost video to the PC once a second, which is what Automatic follows. On shaped Wi-Fi-like links on 2026-10-27, Automatic lost less and froze less often than the PC's own adaptive share ([measurement](https://github.com/RamazanKara/Rubylight/blob/main/rust/performance/2026-10.md#october-27-client-error-correction-and-a-link-test-before-the-first-bitrate-nuc)).

@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 232;
+pub const ANDROID_SETTING_COUNT: usize = 233;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 192;
+pub const DESKTOP_SETTING_COUNT: usize = 193;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -273,6 +273,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         desktop_key: "motion_cover",
         tier: "more",
         scope: "global",
+    },
+    SharedSetting {
+        android_key: "list_frame_generation",
+        desktop_key: "frame_generation",
+        tier: "more",
+        scope: "layer",
     },
     SharedSetting {
         android_key: "list_rtx_hdr",
@@ -1008,6 +1014,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("checkbox_hdr_max_brightness", &["hdr too dark", "dim screen"]),
     ("sharp_color", &["blurry text", "chroma", "yuv444", "remote desktop", "text clarity"]),
     ("checkbox_enable_sdr_10bit", &["banding", "gradient", "stripes in the sky", "10 bit"]),
+    ("list_frame_generation", &["frame gen", "interpolation", "fluid motion", "generated frames"]),
     ("checkbox_thermal_protection", &["overheating", "hot phone", "throttling"]),
     (
         "video_scaling",
@@ -1234,6 +1241,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("full_range", &["washed out colors", "crushed blacks", "grey blacks", "limited range"]),
     ("upscaling", &["fsr", "sharpen image", "super resolution", "sgsr"]),
     ("upscale_sharpness", &["sharpen image", "cas", "soft picture"]),
+    ("frame_generation", &["frame gen", "interpolation", "fluid motion", "generated frames"]),
     ("open_on_start", &["autostart", "skip home", "open game directly"]),
     ("simple_smoothness", &["stutter", "judder", "input lag", "latency", "vsync"]),
     ("simple_picture", &["blurry", "blocky picture", "compression"]),

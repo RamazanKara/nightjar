@@ -60,7 +60,7 @@ public class FullRangePolicyTest {
         @Implementation public static VulkanRendererBridge create(Surface output, int streamWidth, int streamHeight,
                 int streamFps, int framePacing, int jitterBuffer, int ditherMode, int colorspace, boolean fullRange,
                 boolean tenBit, boolean hlg, float displayRefreshHz, String codec, String decoderName,
-                String traceDirectory, boolean frontBuffer, long frameWarpApi) {
+                String traceDirectory, boolean frontBuffer, long frameWarpApi, long frameGenApi) {
             return created;
         }
 

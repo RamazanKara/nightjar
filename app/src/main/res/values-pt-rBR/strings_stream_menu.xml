@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">No jogo: %1$s</string>
     <string name="stream_no_controller">Nenhum controle conectado. A maioria dos jogos precisa de um: conecte-o por cabo ou pareie-o nas configurações de Bluetooth da TV.</string>
     <string name="stream_controller_lost">O controle se desconectou. Verifique a bateria e ligue-o de novo ou conecte outro.</string>
-    <string name="frame_generation_title">Gerar quadros</string>
+    <string name="frame_generation_title">Geração de quadros no PC</string>
     <string name="frame_generation_base">Taxa de quadros do jogo</string>
     <string name="frame_generation_half">Metade da transmissão (%1$s fps)</string>
     <string name="frame_generation_base_hint">O PC mantém o jogo nesta taxa de quadros. O Lossless Scaling completa o resto.</string>

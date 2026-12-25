@@ -87,7 +87,8 @@ public class PyroWaveFrameWarpWiringTest {
         String warp = read("src/main/jni/pyrowave-renderer/shaders/frame_warp.glsl");
         int zero = warp.indexOf("if (frameWarp.shift.x == 0.0 && frameWarp.shift.y == 0.0\n"
                 + "        && frameWarp.v2.z == 0.0 && frameWarp.v2.w == 0.0) return uv;");
-        int masked = warp.indexOf("if (frameWarp.shift.z > 0.5) {\n        if (texture(u_hud, uv).r > 0.5) return uv;");
+        int masked = warp.indexOf("if (frameWarp.shift.z > 0.5) {\n        if (texture(u_hud, uv).r > 0.5) {\n"
+                + "#ifdef FRAME_GEN_SET\n            frameWarpHud = true;\n#endif\n            return uv;\n        }\n    }");
         assertTrue(zero > 0 && masked > zero);
         // From the picture's centre through the exact 3x3 rotational homography
         int centred = warp.indexOf("vec2 q = uv - 0.5;");
@@ -269,7 +270,11 @@ public class PyroWaveFrameWarpWiringTest {
         String cpp = readSources(NATIVE_DIR, "pyrowave_");
         assertTrue(cpp.contains("warp == nullptr ? upscalePipeline : warpUpscalePipeline"));
         assertTrue(cpp.contains("warp == nullptr ? pipeline : warpPipeline"));
-        assertTrue(cpp.contains("if (schedule.held() >= 0 && warpRedraws() && warpWantsVsync()) {"));
+        assertTrue(cpp.contains("const bool redraws = schedule.held() >= 0 && warpRedraws();"));
+        assertTrue(cpp.contains("if (redraws && (warpWantsVsync() || fill.shownNs != 0)) {"));
+        // Without frame generation no refresh is asked about and no picture is held for one
+        assertTrue(cpp.contains("if (redraws && generation) fill = genNext(nowNs());"));
+        assertTrue(cpp.contains("if (generation && shown) {\n        genPicture("));
         // Woken at a vsync only with a locked model, and then only while the view turns
         assertTrue(cpp.contains("return warp != nullptr && warpDrawn.active && (warpLookAfterPicture || warpDrawn.mayMove(warp));"));
         assertTrue(cpp.contains("if (!warpDrawn.mayMove(warp)) return true;"));

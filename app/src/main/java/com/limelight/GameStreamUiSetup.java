@@ -176,6 +176,7 @@ final class GameStreamUiSetup {
         if (SplitScreen.isSide(game.getIntent())) {
             SplitScreen.configureSide(game.prefConfig, game.getIntent());
         }
+        GameDeviceFrameGeneration.apply(game.prefConfig, game.getIntent());
         conn.showMenuHint(game.spinner);
         game.prefConfig.packed444 = PackedFallback.effective(
                 game.prefConfig.packed444, game.getIntent().getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
@@ -357,6 +358,7 @@ final class GameStreamUiSetup {
                 },
                 game.tombstonePrefs.getInt("CrashCount", 0), connMgr.isActiveNetworkMetered(),
                 willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay());
+        game.decoderRenderer.splitScreen = game instanceof GameSplitSide;
         game.decoderRenderer.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
         if (mediaStream) game.decoderRenderer.setCoveringSize(game.videoOutput.coveringStreamSize());
         game.decoderRenderer.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {

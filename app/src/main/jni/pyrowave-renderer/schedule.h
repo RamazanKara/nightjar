@@ -8,6 +8,8 @@
 class PyroWaveSchedule {
 public:
     static constexpr int SLOT_COUNT = 5;
+    // One more with frame generation, which keeps a picture the decoder would have had otherwise
+    static constexpr int MAX_SLOTS = SLOT_COUNT + 1;
     static constexpr int MAX_IN_FLIGHT = 2;
     static constexpr int MAX_READY_FIFO = SLOT_COUNT - MAX_IN_FLIGHT;
 
@@ -25,18 +27,21 @@ public:
     template<class DrawFinished>
     int reserve(DrawFinished drawFinished) {
         if (inFlight_ >= MAX_IN_FLIGHT) return -1;
-        for (int offset = 1; offset <= SLOT_COUNT; ++offset) {
-            const int index = (lastReserved_ + offset) % SLOT_COUNT;
+        for (int offset = 1; offset <= slots_; ++offset) {
+            const int index = (lastReserved_ + offset) % slots_;
             if (decoding_[index] || isReady(index) || index == drawing_ || !drawFinished(index)) continue;
             // The picture on screen stays for Frame Warp's redraws until a newer one is ready
             if (index == held_ && readyCount_ == 0) continue;
+            // Frame generation's too, but only while there is another
+            if (index == kept_) continue;
             if (index == held_) held_ = -1;
-            decoding_[index] = true;
-            ++inFlight_;
-            lastReserved_ = index;
-            return index;
+            return take(index);
         }
-        return -1;
+        if (kept_ < 0 || keptDrawing_ || decoding_[kept_] || !drawFinished(kept_)) return -1;
+        const int index = kept_;
+        kept_ = -1;
+        if (index == held_) held_ = -1;
+        return take(index);
     }
 
     // Called only after this slot's GPU completion. Publish its output event first,
@@ -69,6 +74,7 @@ public:
         assert(drawing_ < 0);
         if (drawing_ >= 0 || readyCount_ == 0) return -1;
         drawing_ = popReady();
+        kept_ = keepsShown_ ? held_ : -1;
         held_ = -1;
         return drawing_;
     }
@@ -84,13 +90,32 @@ public:
 
     // A submitted draw may still be using these planes. reserve() also requires the
     // renderer's draw fence to be signaled before returning the slot for another decode.
-    void finishPresent() { drawing_ = -1; }
+    void finishPresent() {
+        drawing_ = -1;
+        kept_ = -1;
+    }
+
+    // Frame generation: while a newer picture waits for its refresh, the one on screen can still be
+    // drawn again (beginKept()), unless the decoder has taken it because no other slot was free.
+    // Before the first reserve(): the renderer makes slots() of them.
+    void keepShown() {
+        assert(inFlight_ == 0 && readyCount_ == 0 && drawing_ < 0);
+        keepsShown_ = true;
+        slots_ = MAX_SLOTS;
+    }
+    int slots() const { return slots_; }
+    int beginKept() {
+        if (kept_ < 0) return -1;
+        keptDrawing_ = true;
+        return kept_;
+    }
+    void finishKept() { keptDrawing_ = false; }
 
     // Frame Warp and the magnifier: keeps the picture just shown, `index`, to draw again with a
     // newer shift or lens (beginRedraw()) until a newer picture is ready. reserve() takes it for a
     // decode only then, and beginPresent() lets it go. Without hold() the schedule is as it was.
     void hold(int index) {
-        if (index >= 0 && index < SLOT_COUNT && !decoding_[index] && !isReady(index)) held_ = index;
+        if (index >= 0 && index < slots_ && index != kept_ && !decoding_[index] && !isReady(index)) held_ = index;
     }
 
     // The held picture to draw again, as drawing() until finishPresent(); -1 while a newer picture
@@ -108,10 +133,17 @@ public:
     int held() const { return held_; }
     int inFlight() const { return inFlight_; }
     bool isDecoding(int index) const {
-        return index >= 0 && index < SLOT_COUNT && decoding_[index];
+        return index >= 0 && index < slots_ && decoding_[index];
     }
 
 private:
+    int take(int index) {
+        decoding_[index] = true;
+        ++inFlight_;
+        lastReserved_ = index;
+        return index;
+    }
+
     bool isReady(int index) const {
         for (int i = 0; i < readyCount_; ++i) {
             if (readyQueue_[(readyHead_ + i) % MAX_READY_FIFO] == index) return true;
@@ -133,7 +165,8 @@ private:
         ++readyCount_;
     }
 
-    std::array<bool, SLOT_COUNT> decoding_{};
+    int slots_ = SLOT_COUNT;
+    std::array<bool, MAX_SLOTS> decoding_{};
     int inFlight_ = 0;
     std::array<int, MAX_READY_FIFO> readyQueue_{};
     int readyHead_ = 0;
@@ -141,5 +174,8 @@ private:
     int maxReady_ = 1;
     int drawing_ = -1;
     int held_ = -1;
+    bool keepsShown_ = false;
+    int kept_ = -1;
+    bool keptDrawing_ = false;
     int lastReserved_ = SLOT_COUNT - 1;
 };

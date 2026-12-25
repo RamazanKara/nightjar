@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">Oyunda: %1$s</string>
     <string name="stream_no_controller">Bağlı kumanda yok. Oyunların çoğu kumanda ister: kabloyla bağlayın veya TV’nin Bluetooth ayarlarından eşleştirin.</string>
     <string name="stream_controller_lost">Kumandanın bağlantısı kesildi. Pilini kontrol edip yeniden açın veya başka bir kumanda bağlayın.</string>
-    <string name="frame_generation_title">Kare oluştur</string>
+    <string name="frame_generation_title">PC’de kare üretimi</string>
     <string name="frame_generation_base">Oyunun kare hızı</string>
     <string name="frame_generation_half">Yayının yarısı (%1$s fps)</string>
     <string name="frame_generation_base_hint">Bilgisayar oyunu bu kare hızında tutar. Gerisini Lossless Scaling tamamlar.</string>

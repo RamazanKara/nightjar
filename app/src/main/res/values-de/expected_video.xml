@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">Dieser Bildschirm zeigt HDR nur als HLG, hat HLG von PyroWave aber abgelehnt, daher sendet der PC HDR10 und Helligkeit und Farben können falsch wirken.</string>
     <string name="stream_hdr_pyrowave_hlg_lost">Dieser Bildschirm hat HLG von PyroWave vor dem Stream angenommen, den Stream dann aber nicht als HLG gezeigt.</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">Dolby Vision braucht „Verlorene Bilder überbrücken“ aus, daher läuft der Stream in HDR10.</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">Dolby Vision braucht „Bildgenerierung“ aus, daher läuft der Stream in HDR10.</string>
 </resources>

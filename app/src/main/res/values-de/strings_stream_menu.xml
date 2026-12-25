@@ -156,7 +156,7 @@
     <string name="stream_menu_hint_connecting">Im Spiel: %1$s</string>
     <string name="stream_no_controller">Kein Controller verbunden. Die meisten Spiele brauchen einen: Schließe ihn an oder kopple ihn in den Bluetooth-Einstellungen des Fernsehers.</string>
     <string name="stream_controller_lost">Der Controller wurde getrennt. Prüfe seinen Akku und schalte ihn wieder ein oder verbinde einen anderen.</string>
-    <string name="frame_generation_title">Bilder erzeugen</string>
+    <string name="frame_generation_title">Bildgenerierung auf dem PC</string>
     <string name="frame_generation_base">Bildrate des Spiels</string>
     <string name="frame_generation_half">Hälfte des Streams (%1$s FPS)</string>
     <string name="frame_generation_base_hint">Der PC hält das Spiel auf dieser Bildrate. Lossless Scaling ergänzt den Rest.</string>

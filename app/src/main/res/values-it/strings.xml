@@ -1159,4 +1159,24 @@
     <string name="summary_controller_shortcut_combos">Apri una scorciatoia da tastiera salvata e imposta la sua combinazione del controller: Select con X, B, A o una direzione della croce direzionale la invia così al PC, senza aprire il Centro di controllo.</string>
     <string name="conn_metered_bitrate">Per questo il bitrate qui è più basso. «%1$s» nelle impostazioni lo cambia.</string>
     <string name="pacing_ultra">Latenza ultrabassa</string>
+    <string name="title_frame_generation">Generazione di fotogrammi su questo dispositivo</string>
+    <string name="summary_frame_generation">Riempie gli aggiornamenti liberi dello schermo con fotogrammi previsti: 60 fps scorrono più fluidi su uno schermo a 120 Hz, senza ritardo aggiunto. Le scene veloci possono mostrare piccoli errori e servono più potenza grafica e batteria. «Automatico» sceglie il modo più veloce di rilevare il movimento. Non si usa con Bassa latenza.</string>
+    <string name="frame_generation_unavailable">La generazione di fotogrammi è disattivata per questo stream: %1$s</string>
+    <string name="frame_generation_reason_slow">il chip grafico impiega troppo tempo</string>
+    <string name="frame_generation_reason_search">nessuna ricerca del movimento funziona su questo chip grafico</string>
+    <string name="frame_generation_reason_refreshes">lo schermo non ha aggiornamenti liberi tra i fotogrammi dello stream</string>
+    <string name="frame_generation_reason_heat">questo dispositivo è troppo caldo</string>
+    <string name="frame_generation_reason_split">lo schermo è diviso</string>
+    <string name="frame_generation_overlay_shown">Generazione di fotogrammi: %1$s fps mostrati, %2$s fps dal PC</string>
+    <string name="frame_generation_overlay_idle">Generazione di fotogrammi: nessun aggiornamento da riempire</string>
+    <string name="frame_generation_overlay_off">Generazione di fotogrammi: disattivata per questo stream</string>
+    <string name="frame_generation_choice_own">Di Nightjar</string>
+    <string name="frame_generation_choice_chip">Del chip grafico</string>
+    <string name="frame_generation_instead_own">La generazione di fotogrammi usa la ricerca di Nightjar: quella del chip grafico qui non funziona o impiega troppo tempo</string>
+    <string name="frame_generation_instead_chip">La generazione di fotogrammi usa la ricerca del chip grafico: quella di Nightjar qui non funziona o impiega troppo tempo</string>
+    <string name="frame_generation_needs_pacing">La generazione di fotogrammi su questo dispositivo richiede il frame pacing «Bilanciato» invece di «%1$s». Puoi cambiarlo nel menu dello stream, in «Immagine».</string>
+    <string name="frame_generation_pacing_message">La generazione di fotogrammi non si usa con «%1$s». «Bilanciato» attiva il V-Sync e mostra il fotogramma più recente a ogni aggiornamento.</string>
+    <string name="frame_generation_pacing_switch">Passa a «Bilanciato»</string>
+    <string name="frame_generation_pacing_switch_reconnect">Passa a «Bilanciato» e riconnetti</string>
+    <string name="frame_generation_both">Anche il PC genera fotogrammi. I piccoli errori si sommano, quindi di solito ne basta una delle due.</string>
 </resources>

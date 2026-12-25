@@ -86,9 +86,9 @@ impl Streaming {
 
     /// Refreshes each V-Sync picture is held for (fractional V-Sync,
     /// `nightjar_policy::vsync::refreshes_per_frame`): the multiple the display's refresh is of the
-    /// stream's rate, with the setting on, V-Sync pacing and VRR not actively driving the display
-    /// (when VRR falls back to V-Sync on a fixed-refresh or windowed display, fractional V-Sync
-    /// engages). The stream holds each picture itself (`hold_for_turn`), whatever the swap chain's
+    /// stream's rate, with the setting on, frame generation not filling them, V-Sync pacing and VRR
+    /// not actively driving the display (when VRR falls back to V-Sync on a fixed-refresh or windowed
+    /// display, fractional V-Sync engages). The stream holds each picture itself (`hold_for_turn`), whatever the swap chain's
     /// sync interval.
     pub(super) fn vsync_refreshes(&mut self) -> u32 {
         let Some(refresh_hz) = self.active_display().reported_refresh_hz() else {
@@ -112,6 +112,11 @@ impl Streaming {
         if refreshes <= 1 {
             return refreshes;
         }
+        // The refreshes between go to generated pictures: each of the stream's own is shown at the next
+        // refresh, so none later than held for its turn.
+        if self.frame_gen_takes_refreshes() {
+            return 1;
+        }
         match self.held_times() {
             phase::HeldTimes::Told => refreshes,
             // Wayland's feedback before its first answer was due: nothing to say yet.
@@ -130,12 +135,15 @@ impl Streaming {
     /// The sync interval the renderer gets for `interval`, the pacing's. Balanced's grid hands over
     /// one picture a refresh: V-Sync's queue would keep a late one, and all after it, a refresh
     /// behind, so where it can, the display takes the newest picture instead (`sdl::shows_newest`).
+    /// So it does while frame generation fills the refreshes (`frame_gen_wants_newest`).
     /// Under gamescope a V-Sync stream whose presents were found held in gamescope's FIFO queue asks
     /// for MAILBOX with V-Sync off (`watch_gamescope_fifo`, Nightjar #181), and the other modes take
     /// IMMEDIATE again (`present::prefers_immediate`). Elsewhere, and until then, it is `interval`.
     #[cfg(target_os = "linux")]
     pub(super) fn linux_interval(&self, renderer: *mut SDL_Renderer, interval: i32) -> i32 {
-        if self.pacer.host_grid() && crate::sdl::shows_newest(renderer) {
+        let newest = (self.pacer.host_grid() || self.frame_gen_wants_newest())
+            && crate::sdl::shows_newest(renderer);
+        if newest {
             crate::sdl::prefer_mailbox(renderer);
             return 0;
         }
@@ -725,7 +733,7 @@ impl Streaming {
     }
 
     /// When the next picture that already waits is due.
-    pub(super) fn next_picture_us(&self) -> Option<u64> {
+    pub(in crate::stream) fn next_picture_us(&self) -> Option<u64> {
         match (self.pacer.next_due(), self.skipped.due_us()) {
             (Some(due), Some(skipped)) => Some(due.min(skipped)),
             (due, skipped) => due.or(skipped),

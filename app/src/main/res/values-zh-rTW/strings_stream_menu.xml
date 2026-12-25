@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">遊戲中：%1$s</string>
     <string name="stream_no_controller">未連接控制器。大多數遊戲都需要控制器：請用連接線連接，或在電視的藍牙設定中配對。</string>
     <string name="stream_controller_lost">控制器已中斷連線。請檢查電量並重新開啟，或連接其他控制器。</string>
-    <string name="frame_generation_title">生成影格</string>
+    <string name="frame_generation_title">在電腦上生成影格</string>
     <string name="frame_generation_base">遊戲影格率</string>
     <string name="frame_generation_half">串流的一半（%1$s fps）</string>
     <string name="frame_generation_base_hint">電腦會將遊戲維持在此影格率，其餘由 Lossless Scaling 補足。</string>

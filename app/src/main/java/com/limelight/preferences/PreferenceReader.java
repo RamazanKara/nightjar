@@ -478,6 +478,8 @@ final class PreferenceReader {
         config.packed444 = config.enableYuv444;
         config.frameWarp = prefs.getBoolean(FRAME_WARP_PREF_STRING, false);
         config.motionCover = prefs.getBoolean(MOTION_COVER_PREF_STRING, false);
+        config.frameGeneration = FrameGenerationChoice.fromPreference(
+                prefs.getString(FRAME_GENERATION_PREF_STRING, FrameGenerationChoice.OFF.value));
         config.mouseMode = MouseModeChoice.resolve(context, prefs.getString(MouseModeChoice.PREF, null),
                 prefs.getBoolean(ABSOLUTE_MOUSE_MODE_PREF_STRING, DEFAULT_ABSOLUTE_MOUSE_MODE));
         config.absoluteMouseMode = config.mouseMode == MouseModeChoice.DESKTOP;

@@ -451,6 +451,7 @@ public class SettingsKeysTest {
         reads.put("checkbox_wake_on_lan", new Read(true, false, c -> c.wakeOnLan));
         reads.put("checkbox_frame_warp", new Read(false, true, c -> c.frameWarp));
         reads.put("checkbox_motion_cover", new Read(false, true, c -> c.motionCover));
+        reads.put("list_frame_generation", new Read("off", "chip", c -> c.frameGeneration.value));
         return reads;
     }
 

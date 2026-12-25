@@ -18,7 +18,14 @@ layout(push_constant) uniform Params {
     float edgeSharpness;
     int fullRange;
     int rotationQuarterTurns;
+#ifdef FRAME_GEN_SET
+    float phase;
+#endif
 } params;
+#ifdef FRAME_GEN_SET
+#define FRAME_GEN_PHASE params.phase
+#include "frame_gen.glsl"
+#endif
 #ifdef FRAME_WARP
 #include "frame_warp.glsl"
 #endif
@@ -66,6 +73,13 @@ void main() {
 #ifdef FRAME_WARP
     float warpFade;
     sourceUv = frameWarpUv(sourceUv, warpFade);
+#endif
+#ifdef FRAME_GEN_SET
+#ifdef FRAME_WARP
+    if (!frameWarpHud) sourceUv = frameGenSource(sourceUv);
+#else
+    sourceUv = frameGenSource(sourceUv);
+#endif
 #endif
     vec2 uv = vec2(sourceUv.x, 1.0 - sourceUv.y);
     float centerY;

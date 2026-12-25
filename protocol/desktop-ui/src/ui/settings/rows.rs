@@ -292,6 +292,7 @@ pub(in crate::ui) fn value_text_for(
         ),
         "error_correction" => error_correction_name(s.error_correction),
         "hdr_format" => hdr_format_name(s.hdr_format),
+        "frame_generation" => tr(s.frame_generation.label()).to_owned(),
         "rtx_hdr" => enhancement_name(s.rtx_hdr),
         "rtx_video" => enhancement_name(s.rtx_video),
         "language" => language_name(s.language).to_owned(),
@@ -470,6 +471,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("sdr_10bit", "checkbox_enable_sdr_10bit"),
     ("frame_warp", "checkbox_frame_warp"),
     ("motion_cover", "checkbox_motion_cover"),
+    ("frame_generation", "list_frame_generation"),
     ("rtx_hdr", "list_rtx_hdr"),
     ("rtx_video", "list_rtx_video"),
     ("adaptive_quality", "adaptive_quality_mode"),
@@ -622,11 +624,12 @@ pub(in crate::ui) const DESKTOP_MAIN: [&str; 4] = [
 
 /// The action rows: they open a page or run a test and store nothing, so no setting key names them.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(in crate::ui) const ACTION_ROWS: [&str; 30] = [
+pub(in crate::ui) const ACTION_ROWS: [&str; 31] = [
     "mobile_bitrate",
     "hdr_calibration",
     "color_lut",
     "restart_nightjar",
+    "frame_generation_pacing",
     "controller_buttons",
     "controller_test",
     "controller_shortcuts_help",

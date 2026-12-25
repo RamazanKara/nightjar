@@ -520,6 +520,7 @@ impl Streaming {
             } else if self.texture.upload_take(renderer, &mut p.decoded) {
                 p.uploaded = true;
                 self.uploaded_epoch = self.texture.destroy_epoch();
+                self.frame_gen_uploaded(p.decoded.number);
                 fresh = true;
                 self.unshown.shown();
                 self.first_frame = true;

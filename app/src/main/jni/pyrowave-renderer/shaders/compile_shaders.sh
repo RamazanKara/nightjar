@@ -2,13 +2,15 @@
 # Regenerates ../shaders_spv.h from the GLSL sources. Run after editing a shader.
 # Uses the glslc that ships with the NDK (ndk/<version>/shader-tools/<host>/glslc).
 # The *_warp variants are the same sources built with -DFRAME_WARP (frame_warp.glsl); without it
-# they compile to exactly what they did before Frame Warp.
+# they compile to exactly what they did before Frame Warp. The *_gen ones are for frame generation's predicted
+# pictures (frame_gen.glsl), whose set comes after the others.
 set -e
 
 cd "$(dirname "$0")"
 
 GLSLC="${GLSLC:-glslc}"
 OUT=../shaders_spv.h
+FRAME_GEN=../../../../../../protocol/desktop-media/src/frame_gen
 TMP="${OUT}.tmp.$$"
 trap 'rm -f "$TMP"' EXIT HUP INT TERM
 
@@ -32,6 +34,14 @@ spv() {
     spv sgsr_lut_frag_spv -DLUT3D sgsr.frag
     spv planar_csc_warp_lut_frag_spv -DFRAME_WARP -DLUT3D -DLUT3D_SET2 planar_csc.frag
     spv sgsr_warp_lut_frag_spv -DFRAME_WARP -DLUT3D -DLUT3D_SET2 sgsr.frag
+    gen() {
+        spv "$1_gen_frag_spv" -I "$FRAME_GEN" -DFRAME_GEN_SET=1 "$1.frag"
+        spv "$1_lut_gen_frag_spv" -I "$FRAME_GEN" -DLUT3D -DFRAME_GEN_SET=2 "$1.frag"
+        spv "$1_warp_gen_frag_spv" -I "$FRAME_GEN" -DFRAME_WARP -DFRAME_GEN_SET=2 "$1.frag"
+        spv "$1_warp_lut_gen_frag_spv" -I "$FRAME_GEN" -DFRAME_WARP -DLUT3D -DLUT3D_SET2 -DFRAME_GEN_SET=3 "$1.frag"
+    }
+    gen planar_csc
+    gen sgsr
 } | tr -d '\r' > "$TMP"
 
 mv -f "$TMP" "$OUT"

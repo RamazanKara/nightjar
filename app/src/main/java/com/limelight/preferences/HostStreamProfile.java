@@ -60,6 +60,8 @@ public final class HostStreamProfile {
     public Boolean sdr10bit;
     /** Frame Warp override; null follows the layers below. */
     public Boolean frameWarp;
+    /** Frame generation override; null follows the layers below. */
+    public FrameGenerationChoice frameGeneration;
     /** Render through Vulkan override; null follows the layers below. */
     public Boolean vulkanRender;
     /** On-screen gamepad overlay override; null follows the layers below. */
@@ -75,8 +77,8 @@ public final class HostStreamProfile {
     public enum Field {
         RESOLUTION, REFRESH, BITRATE, CODEC, UPSCALING, SHARPNESS, HDR, VRR, YUV444, FULL_RANGE, PACING,
         VIRTUAL_DISPLAY, RENDER_SCALE, DISPLAY_SCALE, RTX_HDR, RTX_VIDEO, HDR_FORMAT, PLAY_HOST_AUDIO, MUTE_AUDIO,
-        EMULATED_CONTROLLER, SDR_10BIT, FRAME_WARP, VULKAN_RENDER, ONSCREEN_CONTROLLER, GAMEPAD_MOTION_FALLBACK,
-        TOUCH_MODE, AUDIO_CONFIG
+        EMULATED_CONTROLLER, SDR_10BIT, FRAME_WARP, FRAME_GENERATION, VULKAN_RENDER, ONSCREEN_CONTROLLER,
+        GAMEPAD_MOTION_FALLBACK, TOUCH_MODE, AUDIO_CONFIG
     }
 
     static final String[] PACING_VALUES = {"ultra", "latency", "balanced", "cap-fps", "smoothness"};
@@ -150,8 +152,8 @@ public final class HostStreamProfile {
                 yuv444 == null && vrr == null && upscalingMode == null && upscalingSharpness == null && pacing == null &&
                 rtxHdr == null && rtxVideo == null && hdrFormat == null &&
                 playHostAudio == null && muteAudio == null && emulatedController == null &&
-                sdr10bit == null && frameWarp == null && vulkanRender == null && onscreenController == null &&
-                gamepadMotionFallback == null && touchMode == null && audioConfig == null;
+                sdr10bit == null && frameWarp == null && frameGeneration == null && vulkanRender == null &&
+                onscreenController == null && gamepadMotionFallback == null && touchMode == null && audioConfig == null;
     }
 
     public boolean has(Field field) {
@@ -177,6 +179,7 @@ public final class HostStreamProfile {
             case EMULATED_CONTROLLER: return emulatedController != null;
             case SDR_10BIT: return sdr10bit != null;
             case FRAME_WARP: return frameWarp != null;
+            case FRAME_GENERATION: return frameGeneration != null;
             case VULKAN_RENDER: return vulkanRender != null;
             case ONSCREEN_CONTROLLER: return onscreenController != null;
             case GAMEPAD_MOTION_FALLBACK: return gamepadMotionFallback != null;
@@ -214,6 +217,7 @@ public final class HostStreamProfile {
             case EMULATED_CONTROLLER: emulatedController = from.emulatedController; break;
             case SDR_10BIT: sdr10bit = from.sdr10bit; break;
             case FRAME_WARP: frameWarp = from.frameWarp; break;
+            case FRAME_GENERATION: frameGeneration = from.frameGeneration; break;
             case VULKAN_RENDER: vulkanRender = from.vulkanRender; break;
             case ONSCREEN_CONTROLLER: onscreenController = from.onscreenController; break;
             case GAMEPAD_MOTION_FALLBACK: gamepadMotionFallback = from.gamepadMotionFallback; break;
@@ -323,6 +327,7 @@ public final class HostStreamProfile {
         if (emulatedController != null) config.emulatedController = EmulatedControllerPolicy.normalize(emulatedController);
         if (sdr10bit != null) config.enableSdr10Bit = sdr10bit;
         if (frameWarp != null) config.frameWarp = frameWarp;
+        if (frameGeneration != null) config.frameGeneration = frameGeneration;
         if (vulkanRender != null) config.vulkanRender = vulkanRender;
         if (onscreenController != null) config.onscreenController = onscreenController;
         if (gamepadMotionFallback != null) config.gamepadMotionSensorsFallbackToDevice = gamepadMotionFallback;
@@ -369,6 +374,7 @@ public final class HostStreamProfile {
         }
         if (sdr10bit != null && sdr10bit == global.enableSdr10Bit) sdr10bit = null;
         if (frameWarp != null && frameWarp == global.frameWarp) frameWarp = null;
+        if (frameGeneration == global.frameGeneration) frameGeneration = null;
         if (vulkanRender != null && vulkanRender == global.vulkanRender) vulkanRender = null;
         if (onscreenController != null && onscreenController == global.onscreenController) onscreenController = null;
         if (gamepadMotionFallback != null && gamepadMotionFallback == global.gamepadMotionSensorsFallbackToDevice) {
@@ -413,6 +419,7 @@ public final class HostStreamProfile {
         if (emulatedController != null) out.append(";gamepad=").append(EmulatedControllerPolicy.normalize(emulatedController));
         if (sdr10bit != null) out.append(";sdr10=").append(sdr10bit);
         if (frameWarp != null) out.append(";frame_warp=").append(frameWarp);
+        if (frameGeneration != null) out.append(";frame_generation=").append(frameGeneration.value);
         if (vulkanRender != null) out.append(";vulkan_render=").append(vulkanRender);
         if (onscreenController != null) out.append(";osc=").append(onscreenController);
         if (gamepadMotionFallback != null) out.append(";gyro_fallback=").append(gamepadMotionFallback);
@@ -557,6 +564,9 @@ public final class HostStreamProfile {
             case "frame_warp":
                 profile.frameWarp = parseBoolean(field);
                 break;
+            case "frame_generation":
+                profile.frameGeneration = FrameGenerationChoice.require(field);
+                break;
             case "vulkan_render":
                 profile.vulkanRender = parseBoolean(field);
                 break;
@@ -613,7 +623,8 @@ public final class HostStreamProfile {
                 || upscalingMode != null || upscalingSharpness != null
                 || pacing != null
                 || rtxHdr != null || rtxVideo != null || hdrFormat != null
-                || sdr10bit != null || frameWarp != null || vulkanRender != null;
+                || sdr10bit != null || frameWarp != null || frameGeneration != null
+                || vulkanRender != null;
         nativeResolution = null;
         width = null;
         height = null;
@@ -631,6 +642,7 @@ public final class HostStreamProfile {
         hdrFormat = null;
         sdr10bit = null;
         frameWarp = null;
+        frameGeneration = null;
         vulkanRender = null;
         return changed;
     }

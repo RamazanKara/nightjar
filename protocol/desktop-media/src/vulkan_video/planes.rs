@@ -342,6 +342,17 @@ impl Planes {
         }
     }
 
+    /// The planes' shape for frame generation; None when one image holds all colors.
+    #[cfg(target_os = "linux")]
+    pub fn shape(&self) -> Option<crate::stream::frame_gen::sdl_gpu::Shape> {
+        (!self.interleaved).then(|| crate::stream::frame_gen::sdl_gpu::Shape {
+            luma: self.plane_size(0),
+            chroma: self.plane_size(1),
+            deep: self.ten_bit,
+            paired: true,
+        })
+    }
+
     fn plane_count(&self) -> usize {
         if self.interleaved {
             1

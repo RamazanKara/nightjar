@@ -35,6 +35,10 @@ const LONGER_WITHIN: u32 = 120;
 const SHORTER_AFTER: usize = 6;
 /// Pictures in a row that came later than they could: a queue nobody knew of, and no hiccup.
 const QUEUED_AFTER: u32 = 3;
+/// Pictures in a row the known way was right enough for, before anything else is put between them.
+const SETTLED_AFTER: u32 = 60;
+/// Presents after which a display that told nothing is taken to never tell.
+const NEVER_TOLD_AFTER: u32 = 600;
 /// Presents remembered until the display tells about them.
 const REMEMBERED: usize = 16;
 
@@ -79,6 +83,9 @@ pub struct Lead {
     queued: u32,
     /// Presents the display told a time for.
     told: u32,
+    /// The same since the way changed, and presents before the first it told of.
+    unchanged: u32,
+    untold: u32,
 }
 
 impl Lead {
@@ -95,6 +102,8 @@ impl Lead {
             shorter: Vec::with_capacity(SHORTER_AFTER),
             queued: 0,
             told: 0,
+            unchanged: 0,
+            untold: 0,
         }
     }
 
@@ -113,6 +122,14 @@ impl Lead {
         self.told
     }
 
+    /// Whether the way is known well enough for generated pictures (`fill`): one that fills the refresh
+    /// before a late picture hides what made it late.
+    pub fn settled(&self) -> bool {
+        self.fixed
+            || self.unchanged >= SETTLED_AFTER
+            || (self.told == 0 && self.untold >= NEVER_TOLD_AFTER)
+    }
+
     /// Another display: what was learned is only a better guess, and nothing on its way counts.
     pub fn restart(&mut self) {
         self.sent.clear();
@@ -120,11 +137,13 @@ impl Lead {
         self.longer.clear();
         self.shorter.clear();
         self.queued = 0;
+        self.unchanged = 0;
         self.supposed = self.refreshes;
     }
 
     /// A present went out. `taken_us`: the refresh the display takes it at.
     pub fn sent(&mut self, serial: u64, issued_us: i64, taken_us: i64, period_us: i64) {
+        self.untold = self.untold.saturating_add(1);
         if self.sent.len() == REMEMBERED {
             self.sent.pop_front();
         }
@@ -150,6 +169,7 @@ impl Lead {
         };
         self.shown = Some((serial, shown_us));
         self.told = self.told.saturating_add(1);
+        self.unchanged = self.unchanged.saturating_add(1);
         let way_us = shown_us - sent.issued_us;
         if self.fixed || !(0..=(MOST_REFRESHES + 2) * sent.period_us).contains(&way_us) {
             return Told::Nothing;
@@ -227,6 +247,7 @@ impl Lead {
         let period_us = period_us.max(1);
         let way_us = way_us.clamp(LEAST_LEAD_US, MOST_REFRESHES * period_us - 1);
         (self.refreshes, self.lead_us) = (way_us / period_us, way_us % period_us);
+        self.unchanged = 0;
         // What is on its way was expected by the old time.
         self.sent.clear();
         self.shown = None;

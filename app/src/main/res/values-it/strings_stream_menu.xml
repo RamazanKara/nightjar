@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">Nel gioco: %1$s</string>
     <string name="stream_no_controller">Nessun controller collegato. La maggior parte dei giochi ne richiede uno: collegalo via cavo o accoppialo nelle impostazioni Bluetooth del televisore.</string>
     <string name="stream_controller_lost">Il controller si è scollegato. Controlla la batteria e riaccendilo, oppure collegane un altro.</string>
-    <string name="frame_generation_title">Genera fotogrammi</string>
+    <string name="frame_generation_title">Generazione di fotogrammi sul PC</string>
     <string name="frame_generation_base">Frequenza dei fotogrammi del gioco</string>
     <string name="frame_generation_half">Metà dello streaming (%1$s fps)</string>
     <string name="frame_generation_base_hint">Il PC mantiene il gioco a questa frequenza dei fotogrammi. Lossless Scaling aggiunge il resto.</string>

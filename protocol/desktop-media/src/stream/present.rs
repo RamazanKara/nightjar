@@ -27,7 +27,13 @@ use crate::media::{self, FrameInfo};
 
 mod color;
 mod direct_draw;
+#[cfg(windows)]
+mod frame_gen;
 mod geometry;
+#[cfg(target_os = "linux")]
+pub mod moved;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+mod moved_buffer;
 mod pacer;
 mod planes;
 mod upload;
@@ -146,6 +152,9 @@ pub struct VideoTexture {
     // Linux and macOS/iOS (unix): pending SDL_GPU planar draw parameters.
     #[cfg(unix)]
     planes_pending: Option<[u32; 8]>,
+    /// `planes` draws a predicted picture (`moved.rs`).
+    #[cfg(target_os = "linux")]
+    moved: bool,
     /// A PyroWave picture's stage times wait for its deferred conversion (`passes_drawn`).
     // Linux and macOS/iOS (unix): deferred SDL_GPU PyroWave stage timing flag.
     #[cfg(unix)]
@@ -222,6 +231,9 @@ pub struct VideoTexture {
     /// colour defaults if `Frame::info()` reports unspecified range or matrix.
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     last_setup: Option<nightjar_core::session::VideoSetup>,
+    /// A picture of frame generation's shown in place of the held one.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    moved_buffer: moved_buffer::Moved,
     /// A native V4L2 picture's lease, kept while the imported texture samples its
     /// capture buffer (dropping it would requeue the buffer for the driver to reuse).
     #[cfg(target_os = "linux")]
@@ -339,6 +351,8 @@ impl Default for VideoTexture {
             // Linux and macOS/iOS (unix): pending SDL_GPU planar draw parameters.
             #[cfg(unix)]
             planes_pending: None,
+            #[cfg(target_os = "linux")]
+            moved: false,
             // Linux and macOS/iOS (unix): deferred SDL_GPU PyroWave stage timing flag.
             #[cfg(unix)]
             pyrowave_stages_open: false,
@@ -386,6 +400,8 @@ impl Default for VideoTexture {
             held_vt: None,
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
             last_setup: None,
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+            moved_buffer: Default::default(),
             #[cfg(target_os = "linux")]
             held_v4l2: None,
             #[cfg(target_os = "linux")]
@@ -1022,6 +1038,7 @@ impl VideoTexture {
         #[cfg(target_os = "linux")]
         {
             self.ui_pq = None;
+            self.moved = false;
         }
         self.pyrowave = None;
         self.pyrowave_format = None;
@@ -1164,6 +1181,12 @@ impl VideoTexture {
         if self.is_hdr() {
             return None;
         }
+        let (buffer, info) = self.held_videotoolbox()?;
+        Some((self.shown_buffer(buffer), info))
+    }
+
+    /// The decoder's picture held, where it is a `CVPixelBufferRef`.
+    fn held_videotoolbox(&self) -> Option<(*mut c_void, media::FrameInfo)> {
         if let Some((buffer, meta)) = self.held_vt.as_ref() {
             let ptr = buffer.as_ptr();
             return (!ptr.is_null()).then_some((ptr, meta.to_frame_info()));

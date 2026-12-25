@@ -1157,4 +1157,24 @@
     <string name="summary_controller_shortcut_combos">Mở một phím tắt đã lưu và đặt tổ hợp nút tay cầm cho nó: khi đó Select cùng X, B, A hoặc một hướng D-pad sẽ gửi phím tắt tới PC mà không mở Trung tâm điều khiển.</string>
     <string name="conn_metered_bitrate">Vì vậy tốc độ bit ở đây thấp hơn. “%1$s” trong Cài đặt thay đổi mức này.</string>
     <string name="pacing_ultra">Độ trễ cực thấp</string>
+    <string name="title_frame_generation">Tạo khung hình trên thiết bị này</string>
+    <string name="summary_frame_generation">Lấp các lần làm mới còn trống của màn hình bằng khung hình dự đoán: 60 fps chuyển động mượt hơn trên màn hình 120 Hz mà không tăng độ trễ. Cảnh nhanh có thể có lỗi nhỏ, đồng thời tốn thêm sức mạnh đồ họa và pin. “Tự động” chọn cách tìm chuyển động nhanh nhất. Không dùng với Độ trễ thấp.</string>
+    <string name="frame_generation_unavailable">Tạo khung hình đang tắt cho stream này: %1$s</string>
+    <string name="frame_generation_reason_slow">chip đồ họa mất quá nhiều thời gian cho việc này</string>
+    <string name="frame_generation_reason_search">không có cách tìm chuyển động nào chạy được trên chip đồ họa này</string>
+    <string name="frame_generation_reason_refreshes">màn hình không có lần làm mới trống giữa các khung hình của stream</string>
+    <string name="frame_generation_reason_heat">thiết bị này quá nóng</string>
+    <string name="frame_generation_reason_split">màn hình đang chia đôi</string>
+    <string name="frame_generation_overlay_shown">Tạo khung hình: hiển thị %1$s fps, từ PC %2$s fps</string>
+    <string name="frame_generation_overlay_idle">Tạo khung hình: không có lần làm mới nào để lấp</string>
+    <string name="frame_generation_overlay_off">Tạo khung hình: tắt cho stream này</string>
+    <string name="frame_generation_choice_own">Của Nightjar</string>
+    <string name="frame_generation_choice_chip">Của chip đồ họa</string>
+    <string name="frame_generation_instead_own">Tạo khung hình dùng cách tìm của Nightjar: cách của chip đồ họa không chạy ở đây hoặc mất quá nhiều thời gian</string>
+    <string name="frame_generation_instead_chip">Tạo khung hình dùng cách tìm của chip đồ họa: cách của Nightjar không chạy ở đây hoặc mất quá nhiều thời gian</string>
+    <string name="frame_generation_needs_pacing">Tạo khung hình trên thiết bị này cần nhịp độ khung hình “Cân bằng” thay vì “%1$s”. Bạn có thể đổi trong menu stream, mục “Hình ảnh”.</string>
+    <string name="frame_generation_pacing_message">Không tạo khung hình khi dùng “%1$s”. “Cân bằng” bật V-Sync và hiển thị khung hình mới nhất ở mỗi lần làm mới.</string>
+    <string name="frame_generation_pacing_switch">Chuyển sang “Cân bằng”</string>
+    <string name="frame_generation_pacing_switch_reconnect">Chuyển sang “Cân bằng” và kết nối lại</string>
+    <string name="frame_generation_both">PC cũng đang tạo khung hình. Các lỗi nhỏ cộng dồn, nên thường chỉ cần một trong hai.</string>
 </resources>

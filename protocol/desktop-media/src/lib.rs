@@ -46,6 +46,7 @@ pub mod mac_display;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub mod mac_layer;
 pub mod media;
+pub mod motion_search;
 pub mod mp4;
 pub mod native_decode;
 pub mod network;

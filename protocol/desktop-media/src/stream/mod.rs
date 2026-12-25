@@ -71,6 +71,30 @@ pub mod macos_metal_present;
     allow(dead_code)
 )]
 pub mod macos_vt;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "tvos",
+    test
+))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
+    allow(dead_code)
+)]
+mod frame_gen_metal;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "tvos",
+    test
+))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
+    allow(dead_code)
+)]
+mod frame_gen_vt;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+mod frame_gen_apple;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 mod metalfx;
 pub mod session_lock;
@@ -131,6 +155,9 @@ mod amf_scaler;
 #[cfg(windows)]
 pub(crate) mod direct;
 pub mod enhance;
+pub mod frame_gen;
+#[cfg(windows)]
+pub mod frame_gen_d3d11;
 pub mod frame_warp;
 pub mod frame_warp_v2;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -173,7 +200,7 @@ pub mod wl_scanout;
 #[cfg(target_vendor = "apple")]
 mod coreaudio;
 #[cfg(windows)]
-mod d3d11;
+pub(crate) mod d3d11;
 #[cfg(windows)]
 pub(crate) mod direct_planes;
 #[cfg(any(target_os = "linux", test))]
@@ -470,9 +497,10 @@ pub struct Streaming {
     /// Finds gamescope's FIFO queue holding a V-Sync stream's pictures back (Nightjar #181).
     #[cfg(target_os = "linux")]
     gamescope_fifo: present::FifoWatch,
-    /// Whether the renderer has the sync interval of Balanced's grid (`linux_interval`).
+    /// Whether the renderer has the sync interval of Balanced's grid or of frame generation
+    /// (`linux_interval`).
     #[cfg(target_os = "linux")]
-    grid_presents: bool,
+    newest_presents: bool,
     /// How long a stream that skips keeps a new place from the host (`phase::SteadyReports`), from
     /// `NIGHTJAR_PHASE_STEADY_WINDOWS` for measurement runs, 0 to send every report as it is.
     phase_steady_windows: u32,
@@ -805,6 +833,8 @@ pub struct Streaming {
     timings: VecDeque<(u32, u64)>,
     /// Frame Warp's shift for each present, while the stream runs it (`Facts::frame_warp`).
     frame_warp: Option<frame_warp::Presenter>,
+    /// Frame generation, with the setting on.
+    frame_gen: Option<frame_gen::presenting::Presenting<frame_gen::platform::Generator>>,
     /// Client-side 3D LUT color calibration state, GPU texture, and session A/B toggle.
     lut: lut::StreamLut,
     /// This stream's half of a split screen, while it shares the window (`split`).

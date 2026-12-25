@@ -1157,4 +1157,24 @@
     <string name="summary_controller_shortcut_combos">저장한 키보드 단축키를 열고 컨트롤러 조합을 설정하세요. 그러면 Select와 X, B, A 또는 방향 패드 방향을 눌러 제어 센터를 열지 않고 PC로 보낼 수 있습니다.</string>
     <string name="conn_metered_bitrate">그래서 여기서는 비트레이트가 더 낮습니다. 설정의 “%1$s”에서 바꿀 수 있습니다.</string>
     <string name="pacing_ultra">초저지연</string>
+    <string name="title_frame_generation">이 기기에서 프레임 생성</string>
+    <string name="summary_frame_generation">화면의 남는 새로 고침을 예측한 프레임으로 채웁니다. 120Hz 화면에서 60fps가 더 부드럽게 움직이며 지연은 늘지 않습니다. 빠른 장면에서는 작은 오류가 보일 수 있고 그래픽 성능과 배터리를 더 사용합니다. ‘자동’은 움직임을 가장 빨리 찾는 방법을 고릅니다. 저지연에서는 사용하지 않습니다.</string>
+    <string name="frame_generation_unavailable">이 스트림에서는 프레임 생성이 꺼져 있습니다: %1$s</string>
+    <string name="frame_generation_reason_slow">그래픽 칩이 처리하는 데 너무 오래 걸립니다</string>
+    <string name="frame_generation_reason_search">이 그래픽 칩에서 작동하는 움직임 검색이 없습니다</string>
+    <string name="frame_generation_reason_refreshes">스트림 프레임 사이에 화면의 남는 새로 고침이 없습니다</string>
+    <string name="frame_generation_reason_heat">기기가 너무 뜨겁습니다</string>
+    <string name="frame_generation_reason_split">화면이 분할되어 있습니다</string>
+    <string name="frame_generation_overlay_shown">프레임 생성: 표시 %1$sfps, PC에서 %2$sfps</string>
+    <string name="frame_generation_overlay_idle">프레임 생성: 채울 새로 고침 없음</string>
+    <string name="frame_generation_overlay_off">프레임 생성: 이 스트림에서 꺼짐</string>
+    <string name="frame_generation_choice_own">Nightjar 자체</string>
+    <string name="frame_generation_choice_chip">그래픽 칩 자체</string>
+    <string name="frame_generation_instead_own">프레임 생성에 Nightjar 자체 검색을 사용합니다. 그래픽 칩의 검색이 여기서 작동하지 않거나 너무 오래 걸립니다</string>
+    <string name="frame_generation_instead_chip">프레임 생성에 그래픽 칩의 검색을 사용합니다. Nightjar 자체 검색이 여기서 작동하지 않거나 너무 오래 걸립니다</string>
+    <string name="frame_generation_needs_pacing">이 기기에서 프레임 생성을 하려면 프레임 페이싱이 ‘%1$s’ 대신 ‘균형’이어야 합니다. 스트림 메뉴의 ‘화면’에서 바꿀 수 있습니다.</string>
+    <string name="frame_generation_pacing_message">‘%1$s’에서는 프레임 생성을 사용하지 않습니다. ‘균형’은 V-Sync를 켜고 화면을 새로 고칠 때마다 최신 프레임을 표시합니다.</string>
+    <string name="frame_generation_pacing_switch">‘균형’으로 전환</string>
+    <string name="frame_generation_pacing_switch_reconnect">‘균형’으로 전환하고 다시 연결</string>
+    <string name="frame_generation_both">PC에서도 프레임을 생성하고 있습니다. 작은 오류가 쌓이므로 보통 둘 중 하나면 충분합니다.</string>
 </resources>

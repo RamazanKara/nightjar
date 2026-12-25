@@ -32,6 +32,7 @@ import com.limelight.nvstream.av.video.HostTimingReport;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarPolicyJni;
+import com.limelight.preferences.FrameGenerationChoice;
 import com.limelight.preferences.PreferenceConfiguration;
 
 /**
@@ -61,6 +62,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile byte[] currentHdrMetadata, uncheckedHdrStaticInfo;
     volatile Boolean currentHdrMode;
     Context context;
+    /** One side of a split screen, beside another stream on the same graphics chip. */
+    public boolean splitScreen;
     Activity activity;
     volatile MediaCodec videoDecoder;
     // The previous videoDecoder was abandoned unreleased (its input worker outlived teardown):
@@ -413,7 +416,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             boolean ready = pyroWaveRenderer.setup(renderTarget, candidate, width, height, fps, displayRefreshRate,
                     topRefreshRate, pyroWavePacing, prefs.fullRange, prefs.stretchVideo,
                     prefs.upscalingMode, prefs.upscalingSharpness, context, false, false,
-                    MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true)) && !stopping;
+                    MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true),
+                    vulkanHelper.frameGenApi(true)) && !stopping;
+            if (ready) vulkanHelper.askFrameGeneration(true, pyroWaveRenderer::setFrameGenMethod);
             if (!ready) LimeLog.warning("PyroWave surface not created for format " + Integer.toHexString(candidate));
             return ready;
         });
@@ -456,6 +461,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public boolean takeVulkanHdr10PlusRefused() { return vulkanHelper.takeVulkanHdr10PlusRefused(); }
     public boolean takeVulkanBehind() { return vulkanHelper.takeVulkanBehind(); }
     public HdrFormatPolicy.DrawnLimit takeVulkanHdrLimit() { return vulkanHelper.takeVulkanHdrLimit(); }
+    /** The running stream goes over to {@code choice}, already in the preferences; false where that takes a new connection. */
+    public boolean changeFrameGeneration(FrameGenerationChoice choice) { return vulkanHelper.changeFrameGeneration(choice); }
     public boolean vulkanForFrameWarp() { return vulkanHelper.vulkanForFrameWarp; }
     public HdrFormatPolicy.DrawnLimit takePyroWaveHdrLimit() { return codecSelector.takePyroWaveHdrLimit(); }
     public boolean isPyroWaveHlgNeedingHostUpdate() { return codecSelector.isPyroWaveHlgNeedingHostUpdate(); }
@@ -993,7 +1000,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         if (vulkanHelper.frameWarp) MoonBridge.frameWarpNoteFrame(timestampUs, frameNumber);
         VulkanRendererBridge vulkan = vulkanRenderer;
         if (vulkan != null) {
-            vulkan.noteFrameReceived(timestampUs, receiveTimeUs, enqueueTimeUs, receiveTimeNs, frameHostProcessingLatency);
+            vulkan.noteFrameReceived(timestampUs, receiveTimeUs, enqueueTimeUs, receiveTimeNs, frameHostProcessingLatency,
+                    decodeUnitLength);
             if (hdr10PlusParse) {
                 noteVulkanHdr10Plus(vulkan, timestampUs, direct != null ? direct : null, decodeUnitData, decodeUnitLength);
             }

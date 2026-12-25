@@ -9,8 +9,10 @@ namespace pyrowave_renderer {
 bool Renderer::create(ANativeWindow *nativeWindow, int streamWidth, int streamHeight, int frameRate, float displayRefreshRate,
             float topRefreshRate, int pacingMode,
             bool fullChroma, bool tenBitOutput, bool fullRangeOutput, bool stretchOutput, int upscale, float sharpness,
-            bool preacquireSetting, bool requestFrontBuffer) {
+            bool preacquireSetting, bool requestFrontBuffer, const FrameGenApi *frameGenTable) {
     window = nativeWindow;
+    frameGenApi = frameGenTable;
+    if (frameGenApi != nullptr) schedule.keepShown();
     upscaleMode = upscale;
     stretch = stretchOutput;
     edgeSharpness = sharpness;
@@ -38,9 +40,10 @@ bool Renderer::create(ANativeWindow *nativeWindow, int streamWidth, int streamHe
     frontBuffer = requestFrontBuffer && pacingMode == 0;
     if (!apiVersionSupported() || !createInstanceAndSurface() || !createDevice() || !createSwapchain()) return false;
     configurePreacquire(preacquireSetting);
-    return checkDecoderLimits() && createDecoder() && createPlanes() &&
-           createPipeline() && createUpscaler() && createFrameResources() && warmUpDecoder() &&
-           startWorkers();
+    if (!checkDecoderLimits() || !createDecoder() || !createPlanes() ||
+        !createPipeline() || !createUpscaler() || !createFrameResources() || !warmUpDecoder()) return false;
+    createFrameGeneration();
+    return startWorkers();
 }
 
 bool Renderer::check(VkResult result, const char *what) {
@@ -247,6 +250,14 @@ bool Renderer::createDevice() {
     // KHR present_id + present_wait provide no timestamp, and can signal for replaced images.
     // Sampling CLOCK_MONOTONIC after a wait would invent a per-frame presentation time.
     if (tenBit && metadata) deviceExtensions.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
+    // For a driver's motion search outside Vulkan (framegen::Buffers::Drawn)
+    sharesBuffers = frameGenApi != nullptr &&
+                    hasExtension(extensions, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME) &&
+                    hasExtension(extensions, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+    if (sharesBuffers) {
+        deviceExtensions.push_back(VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME);
+        deviceExtensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+    }
     if (priorityExtension != nullptr) {
         deviceExtensions.push_back(priorityExtension);
         queueInfo.pNext = &globalPriority;
@@ -447,7 +458,7 @@ bool Renderer::createPlanes() {
     // (4:4:4) planes need no shader change; its siting offset turns itself off.
     const uint32_t chromaWidth = chroma444 ? width : width / 2;
     const uint32_t chromaHeight = chroma444 ? height : height / 2;
-    for (auto &slot : slots) {
+    for (auto &slot : used(slots)) {
         if (!createPlane(slot.planes[0], width, height) ||
             !createPlane(slot.planes[1], chromaWidth, chromaHeight) ||
             !createPlane(slot.planes[2], chromaWidth, chromaHeight)) return false;
@@ -464,6 +475,7 @@ void Renderer::destroy() {
         presentClock = nullptr;
     }
     bool deviceIdle = true;
+    if (generation) generation->engine.stop();
     if (device != VK_NULL_HANDLE) {
         const VkResult idle = vk.DeviceWaitIdle(device);
         deviceIdle = (idle == VK_SUCCESS || idle == VK_ERROR_DEVICE_LOST);
@@ -485,6 +497,7 @@ void Renderer::destroy() {
             // Drain only any uploads whose fence has already signalled; leave device/instance
             // untouched rather than freeing resources under unconfirmed GPU work.
             destroyLutResources(false);
+            generation.release();
             device = VK_NULL_HANDLE;
             instance = VK_NULL_HANDLE;
         } else {
@@ -502,6 +515,7 @@ void Renderer::destroy() {
             for (auto &slot : slots) {
                 if (slot.decodeFence != VK_NULL_HANDLE) vk.DestroyFence(device, slot.decodeFence, nullptr);
             }
+            destroyFrameGeneration();
             destroyWarpResources();
             destroyLutResources(true);
             if (commandPool != VK_NULL_HANDLE) vk.DestroyCommandPool(device, commandPool, nullptr);

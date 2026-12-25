@@ -213,6 +213,7 @@ fn input_only_through_a_small_stream_asks_for_the_smallest_stream_and_leaves_the
     settings.upscaling = config::Upscaling::Fsr1;
     settings.frame_warp = true;
     settings.motion_cover = true;
+    settings.frame_generation = config::FrameGeneration::Automatic;
     super::small_stream(&mut settings);
     assert!(
         !settings.prefer_yuv444 && !settings.sdr_10bit,
@@ -224,8 +225,8 @@ fn input_only_through_a_small_stream_asks_for_the_smallest_stream_and_leaves_the
         "nor upscaling"
     );
     assert!(
-        !settings.frame_warp && !settings.motion_cover,
-        "nor Frame Warp or Smooth over lost frames"
+        !settings.frame_warp && !settings.motion_cover && !settings.frame_generation.on(),
+        "nor Frame Warp, Smooth over lost frames or Frame generation"
     );
     assert_eq!(
         (
@@ -255,14 +256,15 @@ fn a_session_nobody_sees_needs_no_gpu_renderer() {
         codec: config::CodecPreference::PyroWave,
         frame_warp: true,
         motion_cover: true,
+        frame_generation: config::FrameGeneration::Automatic,
         ..Default::default()
     };
     assert!(settings.needs_gpu());
     super::input_only_settings(&mut settings);
     assert_eq!(settings.gpu_need(), None);
     assert!(
-        !settings.frame_warp && !settings.motion_cover,
-        "no picture to shift"
+        !settings.frame_warp && !settings.motion_cover && !settings.frame_generation.on(),
+        "no picture to shift or to predict"
     );
     assert_eq!(
         (

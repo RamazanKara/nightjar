@@ -233,6 +233,7 @@ final class MediaCodecSession {
                 r.wantVulkan = false;
                 String detail = VulkanRendererBridge.getLastError();
                 if (r.vulkanHelper.frameWarp) r.vulkanHelper.declineFrameWarp(R.string.frame_warp_reason_renderer);
+                r.vulkanHelper.declineFrameGeneration(R.string.frame_warp_reason_renderer);
                 // Frame Warp chooses Vulkan unasked; only a user who asked for it hears it is unused.
                 if (r.prefs.vulkanRender) {
                     r.vulkanHelper.notifyVulkanUnused(r.context.getString(R.string.vulkan_reason_start) +

@@ -384,7 +384,7 @@ public class HostStreamProfileTest {
         HostStreamProfile full = HostStreamProfile.deserialize("v2;res=1920x1080;refresh=6000;bitrate=20000;" +
                 "scale=150;dpi=175;codec=FORCE_AV1;virtual=true;hdr=true;full_range=true;yuv444=true;vrr=false;" +
                 "upscaling=FSR1;sharpness=60;pacing=balanced;rtx_hdr=true;rtx_video=false;hdr_format=hdr10;host_audio=true;mute_audio=false;gamepad=steam;" +
-                "sdr10=true;frame_warp=true;vulkan_render=true;osc=false;gyro_fallback=true;touch_mode=2;audio=51");
+                "sdr10=true;frame_warp=true;frame_generation=own;vulkan_render=true;osc=false;gyro_fallback=true;touch_mode=2;audio=51");
         assertEquals(HostStreamProfile.Field.values().length, full.count());
         HostStreamProfile copy = new HostStreamProfile();
         for (HostStreamProfile.Field field : HostStreamProfile.Field.values()) {

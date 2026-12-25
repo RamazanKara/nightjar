@@ -17,6 +17,7 @@ layout(set = 0, binding = 0) uniform sampler2D uVideo;
 layout(set = 1, binding = 0) uniform sampler2D uHud;
 
 #include "video_common.glsl"
+#include "frame_gen_draw.glsl"
 
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
@@ -52,6 +53,9 @@ void main() {
     vec2 uv = vUv;
     float fade = 1.0;
     vec2 borderTangent = vec2(0.0);
+#ifdef FRAME_GEN_SET
+    bool moves = true;
+#endif
     // The shift is the same for every pixel, so this branch is too: without one, no mask is read
     if (pc.warp.x != 0.0 || pc.warp.y != 0.0 || pc.warpV2.z != 0.0 || pc.warpV2.w != 0.0) {
         // 0 to 1 over the picture, which a decoder's padding can leave narrower than the crop drawn
@@ -61,6 +65,9 @@ void main() {
         if (pc.warp.z > 0.5) {
             hud = texture(uHud, picture).r > 0.5;
         }
+#ifdef FRAME_GEN_SET
+        moves = !hud;
+#endif
         if (!hud) {
             // From the picture's centre, turned in 3D via exact rotational homography
             // (nightjar_core's frame_warp::source_homography): picture - pc.warp.xy for a flat picture
@@ -88,6 +95,10 @@ void main() {
             }
         }
     }
+#ifdef FRAME_GEN_SET
+    // What moves on its own, from where the turned pixel is
+    if (moves) uv = frameGenUv(uv);
+#endif
     vec2 clampedUv = clamp(uv, pc.uvClamp.xy, pc.uvClamp.zw);
     vec3 sampled = texture(uVideo, clampedUv).rgb;
     if (borderTangent.x != 0.0 || borderTangent.y != 0.0) {

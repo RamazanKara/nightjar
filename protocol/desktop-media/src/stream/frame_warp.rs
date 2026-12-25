@@ -742,6 +742,16 @@ impl Presenter {
         }
     }
 
+    /// Whether the picture follows the input: the host's model is locked.
+    pub fn leads(&self) -> bool {
+        self.warp.warps() && self.locked
+    }
+
+    /// Whether motion cover moved the last drawn picture on.
+    pub fn covering(&self) -> bool {
+        self.warp.covering()
+    }
+
     /// A model from the host: the log line when it locked or unlocked.
     pub fn model(&mut self, model: &Model) -> Option<String> {
         let locked = model.locked();

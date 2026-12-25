@@ -92,6 +92,10 @@ float4 draw(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     // Frame Warp, in the texture's coordinates: the picture spans 0 to picture / textureSize.
     float fade;
     uv = frameWarp(uv, picture / textureSize, fade);
+#ifdef FRAME_GEN
+    // A predicted picture: what is here came from there (stream/frame_gen_d3d11/draw.rs).
+    uv = frameGenSource(uv * textureSize / picture) * picture / textureSize;
+#endif
     // Keep the bilinear taps inside the picture: the decoder's surfaces are taller than it.
     float2 lumaAt = clamp(uv, 0.5 / textureSize, (picture - 0.5) / textureSize);
     // 4:2:0 chroma sits on the left luma sample of its pair (chroma_sample_loc_type 0, which

@@ -44,6 +44,9 @@ namespace vkr {
 //   W,nowNs,presentId                the frame on screen presented again to keep the compositor
 //                                    awake while the host sends nothing (keep-alive), with the
 //                                    present that identifies it in Q, G and P lines
+//   E,nowNs,presentId,phase          frame generation presented the frame on screen again, moved on
+//                                    by that many of its periods, with the present that identifies
+//                                    it in Q, G and P lines
 //   A,nowNs,showVsyncNs,hostPtsNs,presentId,presentDelayVsyncs,presentGuardNs
 //                                    frame presented as it arrived, asking for the vsync
 //                                    presentDelayVsyncs after showVsyncNs (host frame timing
@@ -104,6 +107,7 @@ public:
                int64_t callbackLateNs, uint64_t presentId, int presentDelayVsyncs);
     void immediate(int64_t nowNs, int64_t hostPtsNs, uint64_t presentId, int64_t targetVsyncNs);
     void keepAlive(int64_t nowNs, uint64_t presentId);
+    void predicted(int64_t nowNs, uint64_t presentId, float phase);
     void ahead(int64_t nowNs, int64_t showVsyncNs, int64_t hostPtsNs, uint64_t presentId, int presentDelayVsyncs,
                const FramePacer& pacer);
     void presented(uint64_t presentId, int64_t actualNs, int64_t earliestNs, int64_t marginNs);

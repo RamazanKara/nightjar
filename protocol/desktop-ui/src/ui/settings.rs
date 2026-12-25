@@ -116,6 +116,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["native_decoders"],
         &["frame_warp"],
         &["motion_cover"],
+        &["frame_generation"],
         &["adaptive_quality"],
         &["quality_min_short_edge"],
         &["quality_min_fps"],

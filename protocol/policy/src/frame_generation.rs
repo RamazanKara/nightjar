@@ -14,7 +14,7 @@ const fn w(key: &'static str, en: &'static str) -> Words {
 }
 
 /// The switch.
-pub const TITLE: Words = w("title", "Generate frames");
+pub const TITLE: Words = w("title", "Frame generation on the PC");
 /// The base rates' heading.
 pub const BASE: Words = w("base", "Game frame rate");
 /// The base rate that follows the target, with [`half`].

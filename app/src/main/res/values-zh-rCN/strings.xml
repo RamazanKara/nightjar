@@ -1157,4 +1157,24 @@
     <string name="summary_controller_shortcut_combos">打开已保存的键盘快捷键并设置它的手柄组合键：之后按 Select 加 X、B、A 或方向键即可发送到电脑，无需打开控制中心。</string>
     <string name="conn_metered_bitrate">因此这里的码率较低。可在设置的“%1$s”中更改。</string>
     <string name="pacing_ultra">超低延迟</string>
+    <string name="title_frame_generation">在此设备上生成帧</string>
+    <string name="summary_frame_generation">用预测的帧填补屏幕空闲的刷新：60 fps 在 120 Hz 屏幕上更流畅，不增加延迟。快速场景可能出现小瑕疵，并会消耗更多图形性能和电量。“自动”会选用最快的运动检测方式。“低延迟”下不使用。</string>
+    <string name="frame_generation_unavailable">此串流已关闭帧生成：%1$s</string>
+    <string name="frame_generation_reason_slow">图形芯片处理耗时过长</string>
+    <string name="frame_generation_reason_search">此图形芯片上没有可用的运动搜索</string>
+    <string name="frame_generation_reason_refreshes">屏幕在串流的帧之间没有空闲的刷新</string>
+    <string name="frame_generation_reason_heat">此设备温度过高</string>
+    <string name="frame_generation_reason_split">正在使用分屏</string>
+    <string name="frame_generation_overlay_shown">帧生成：显示 %1$s fps，来自电脑 %2$s fps</string>
+    <string name="frame_generation_overlay_idle">帧生成：没有可填补的刷新</string>
+    <string name="frame_generation_overlay_off">帧生成：此串流已关闭</string>
+    <string name="frame_generation_choice_own">Nightjar 自带</string>
+    <string name="frame_generation_choice_chip">图形芯片自带</string>
+    <string name="frame_generation_instead_own">帧生成使用 Nightjar 自带的搜索：图形芯片自带的搜索在此无法使用或耗时过长</string>
+    <string name="frame_generation_instead_chip">帧生成使用图形芯片自带的搜索：Nightjar 自带的搜索在此无法使用或耗时过长</string>
+    <string name="frame_generation_needs_pacing">在此设备上生成帧需要将帧速调节设为“平衡”，而不是“%1$s”。可以在串流菜单的“画面”中切换。</string>
+    <string name="frame_generation_pacing_message">“%1$s”下不会生成帧。“平衡”会开启垂直同步，并在每次刷新时显示最新的帧。</string>
+    <string name="frame_generation_pacing_switch">切换到“平衡”</string>
+    <string name="frame_generation_pacing_switch_reconnect">切换到“平衡”并重新连接</string>
+    <string name="frame_generation_both">电脑也在生成帧。小瑕疵会叠加，通常只开其中一个就够了。</string>
 </resources>

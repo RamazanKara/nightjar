@@ -37,6 +37,13 @@ fn pictures_stay_with_the_renderer_where_it_has_work_on_them() {
     );
     assert_eq!(
         renderer_work(&Settings {
+            frame_generation: crate::config::FrameGeneration::Own,
+            ..Settings::default()
+        }),
+        Some("Frame generation on this device")
+    );
+    assert_eq!(
+        renderer_work(&Settings {
             prefer_yuv444: true,
             ..Settings::default()
         }),

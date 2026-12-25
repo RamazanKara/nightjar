@@ -1659,6 +1659,9 @@ impl VideoDecoder for Decoder {
         self.lost = false;
         self.last_d3d11_removal = media::D3d11Removal::None;
         self.skip_after_frame = false;
+        self.shared
+            .frame_sizes
+            .note(frame.number, frame.data().len());
         let status = self.submit_decode_step(frame);
         let decoded_now = self.shared.counters.decoded.load(Ordering::Relaxed);
         let decoded = decoded_now != self.last_seen_decoded;

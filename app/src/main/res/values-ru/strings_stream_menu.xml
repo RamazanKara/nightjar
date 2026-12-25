@@ -153,7 +153,7 @@
     <string name="stream_menu_hint_connecting">В игре: %1$s</string>
     <string name="stream_no_controller">Контроллер не подключён. Для большинства игр он нужен: подключите его кабелем или выполните сопряжение в настройках Bluetooth телевизора.</string>
     <string name="stream_controller_lost">Контроллер отключился. Проверьте заряд и включите его снова или подключите другой.</string>
-    <string name="frame_generation_title">Создавать кадры</string>
+    <string name="frame_generation_title">Генерация кадров на ПК</string>
     <string name="frame_generation_base">Частота кадров игры</string>
     <string name="frame_generation_half">Половина потока (%1$s fps)</string>
     <string name="frame_generation_base_hint">ПК удерживает игру на этой частоте кадров. Остальное добавляет Lossless Scaling.</string>

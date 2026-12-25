@@ -20,6 +20,9 @@ pub const TIMEOUT_NS: u64 = 250_000_000;
 /// Requests in flight at most; the oldest is given up beyond it.
 pub const MAX_PENDING: usize = 32;
 
+/// Stands for a generated picture (`frame_gen`) in place of a frame number of the stream's.
+pub const GENERATED: u32 = u32::MAX;
+
 /// How one presented picture went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -187,6 +190,8 @@ pub struct Glass {
     /// clock, µs).
     next: Option<(u32, u32, u64)>,
     stats: Stats,
+    /// Generated pictures shown, until they are asked for.
+    generated: u32,
     evenness: super::evenness::Evenness,
     /// The display's lowest VRR rate, read when a line first asks (`drm_vrr::vrr_floor_hz`).
     floor_hz: std::cell::OnceCell<Option<f64>>,
@@ -277,6 +282,19 @@ impl Glass {
         self.pictures += 1;
     }
 
+    /// Right before the present of a generated picture. It counts for nothing but
+    /// [`Self::take_generated`].
+    pub fn request_generated(&mut self, now_us: u64) {
+        if let Some(Ok(feedback)) = &mut self.feedback {
+            feedback.request(GENERATED, 0, now_us, now_us);
+        }
+    }
+
+    /// Generated pictures the screen showed since the last call.
+    pub fn take_generated(&mut self) -> u32 {
+        std::mem::take(&mut self.generated)
+    }
+
     fn check_feedback_setup(&mut self) {
         let transition = match &mut self.feedback {
             Some(Ok(feedback)) => feedback.take_setup_transition(),
@@ -314,6 +332,10 @@ impl Glass {
         };
         let shown = feedback.take_out(self.display_since_us);
         for answer in shown {
+            if answer.frame == GENERATED {
+                self.generated += u32::from(matches!(answer.outcome, Outcome::Presented { .. }));
+                continue;
+            }
             self.stats.add(answer.outcome);
             let loss = self.tearing.answered(answer, self.refresh_us);
             self.tearing_loss = self.tearing_loss.or(loss);

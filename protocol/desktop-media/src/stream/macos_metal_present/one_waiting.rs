@@ -126,6 +126,11 @@ impl OneWaiting {
         self.tally.presents += 1;
     }
 
+    /// The refresh of the last present, whole refreshes of `Lead` not counted.
+    pub fn shown_at_us(&self) -> Option<i64> {
+        self.shown_at_us
+    }
+
     /// The display showed present `serial` at `shown_us` (session clock), None for a picture it
     /// dropped. Returns the way to the screen when that taught a new one.
     pub fn shown(&mut self, serial: u64, shown_us: Option<i64>) -> Option<i64> {
@@ -191,7 +196,7 @@ impl OneWaiting {
 }
 
 /// The first refresh at or after `at_us`, from any refresh time and the period.
-fn refresh_at_or_after(at_us: i64, (refresh_us, period_ns): (i64, i64)) -> i64 {
+pub(super) fn refresh_at_or_after(at_us: i64, (refresh_us, period_ns): (i64, i64)) -> i64 {
     let period_ns = i128::from(period_ns.max(1));
     let past_ns = i128::from(at_us - refresh_us) * 1000;
     let refreshes = -(-past_ns).div_euclid(period_ns);

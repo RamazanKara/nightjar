@@ -869,7 +869,8 @@ final class GameVideoOutput {
      * without it (60 Hz for 60 fps on a 90 Hz screen, DisplayModeChoice).
      */
     boolean mayReduceRefreshRate() {
-        return game.prefConfig.reduceRefreshRate;
+        // Frame generation fills the refreshes that a lower rate would take away
+        return game.prefConfig.reduceRefreshRate && !game.prefConfig.generatesFrames(true);
     }
 
     boolean isTelevision() {

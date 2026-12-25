@@ -410,6 +410,11 @@ impl FrameWarp {
         self.covers() && self.cover().watches(self.us(Instant::now()))
     }
 
+    /// Whether motion cover moved the last drawn picture on.
+    pub fn covering(&self) -> bool {
+        self.covers() && self.cover().covering()
+    }
+
     /// How long after a picture motion cover can move it on ([`Cover::longest_us`]).
     pub fn longest_cover_us(&self) -> u64 {
         self.cover().longest_us()

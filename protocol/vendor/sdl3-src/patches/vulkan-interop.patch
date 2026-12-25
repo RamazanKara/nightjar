@@ -23,6 +23,10 @@
 + *   compute queue below was asked for; the queue (NULL and family -1 when
 + *   the device has none to spare), its family and its index there. SDL
 + *   itself never uses it.
++ * - `SDL_PROP_GPU_DEVICE_VULKAN_OPTICAL_FLOW_QUEUE_POINTER` and
++ *   `SDL_PROP_GPU_DEVICE_VULKAN_OPTICAL_FLOW_QUEUE_FAMILY_INDEX_NUMBER`: only
++ *   when optical flow was asked for and the device got its queue: that queue
++ *   and its family. SDL itself never uses it.
 + *
 + * The device was created with the API version, features and extensions of
 + * the SDL_GPUVulkanOptions it was given. With
@@ -34,6 +38,11 @@
 + * that has a queue left, else the next queue of the first compute family
 + * that has one left (a second queue of SDL's family), as Granite picks its
 + * async compute queue.
++ *
++ * With `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTICAL_FLOW_BOOLEAN` true (and
++ * Vulkan 1.3 and VK_NV_optical_flow among the options' extensions), it gets
++ * one queue of the first family with VK_QUEUE_OPTICAL_FLOW_BIT_NV that has no
++ * other queue here, and the feature opticalFlow.
 + */
 +#define SDL_PROP_GPU_DEVICE_VULKAN_INSTANCE_POINTER            "SDL.gpu.device.vulkan.instance"
 +#define SDL_PROP_GPU_DEVICE_VULKAN_PHYSICAL_DEVICE_POINTER     "SDL.gpu.device.vulkan.physical_device"
@@ -47,6 +56,9 @@
 +#define SDL_PROP_GPU_DEVICE_VULKAN_COMPUTE_QUEUE_FAMILY_INDEX_NUMBER "SDL.gpu.device.vulkan.compute_queue_family_index"
 +#define SDL_PROP_GPU_DEVICE_VULKAN_COMPUTE_QUEUE_INDEX_NUMBER  "SDL.gpu.device.vulkan.compute_queue_index"
 +#define SDL_PROP_GPU_DEVICE_CREATE_VULKAN_COMPUTE_QUEUE_BOOLEAN "SDL.gpu.device.create.vulkan.compute_queue"
++#define SDL_PROP_GPU_DEVICE_VULKAN_OPTICAL_FLOW_QUEUE_POINTER  "SDL.gpu.device.vulkan.optical_flow_queue"
++#define SDL_PROP_GPU_DEVICE_VULKAN_OPTICAL_FLOW_QUEUE_FAMILY_INDEX_NUMBER "SDL.gpu.device.vulkan.optical_flow_queue_family_index"
++#define SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTICAL_FLOW_BOOLEAN "SDL.gpu.device.create.vulkan.optical_flow"
 +
  
  /* State Creation */
@@ -92,6 +104,7 @@
      bool usesCustomVulkanOptions;
 +    bool videoDecodeQueues; // Nightjar patch: SDL_PROP_GPU_DEVICE_CREATE_VULKAN_VIDEO_DECODE_QUEUES_BOOLEAN
 +    bool computeQueue; // Nightjar patch: SDL_PROP_GPU_DEVICE_CREATE_VULKAN_COMPUTE_QUEUE_BOOLEAN
++    bool opticalFlow; // Nightjar patch: SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTICAL_FLOW_BOOLEAN
  
      Uint32 additionalDeviceExtensionCount;
      const char **additionalDeviceExtensionNames;
@@ -104,6 +117,8 @@
 +    Uint32 computeQueueFamily; // SDL_MAX_UINT32: none
 +    Uint32 computeQueueIndex;
 +    VkQueue computeQueue;
++    Uint32 opticalFlowQueueFamily; // Nightjar patch: the app's optical flow queue; SDL_MAX_UINT32: none
++    VkQueue opticalFlowQueue;
  
      VulkanCommandBuffer **submittedCommandBuffers;
      Uint32 submittedCommandBufferCount;
@@ -181,6 +196,7 @@
  {
 +    features->videoDecodeQueues = SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_VIDEO_DECODE_QUEUES_BOOLEAN, false);
 +    features->computeQueue = SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_COMPUTE_QUEUE_BOOLEAN, false);
++    features->opticalFlow = SDL_GetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTICAL_FLOW_BOOLEAN, false);
      if (SDL_HasProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER)) {
          SDL_GPUVulkanOptions *options = (SDL_GPUVulkanOptions *)SDL_GetPointerProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER, NULL);
          if (options) {
@@ -191,6 +207,7 @@
 +    VkDeviceQueueCreateInfo queueCreateInfos[33]; // Nightjar patch: SDL's queue, the decode queues and the compute one
 +    Uint32 queueCreateInfoCount = 1;
 +    float queuePriorities[2] = { 1.0f, 1.0f }; // Nightjar patch: a family with SDL's queue and the compute one
++    VkPhysicalDeviceOpticalFlowFeaturesNV opticalFlowFeatures; // Nightjar patch
  
      queueCreateInfo.sType =
          VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -207,7 +224,8 @@
 +    renderer->computeQueueAsked = features->computeQueue;
 +    renderer->computeQueueFamily = SDL_MAX_UINT32;
 +    renderer->computeQueueIndex = 0;
-+    if (features->videoDecodeQueues || features->computeQueue) {
++    renderer->opticalFlowQueueFamily = SDL_MAX_UINT32;
++    if (features->videoDecodeQueues || features->computeQueue || features->opticalFlow) {
 +        Uint32 familyCount = 0;
 +        Uint32 used[32];
 +        VkQueueFamilyProperties *families;
@@ -254,6 +272,15 @@
 +                queueCreateInfos[k].pQueuePriorities = queuePriorities;
 +            }
 +        }
++        for (i = 0; features->opticalFlow && VK_VERSION_MINOR(features->desiredApiVersion) > 2 && i < familyCount && i < 32; i += 1) {
++            if ((families[i].queueFlags & VK_QUEUE_OPTICAL_FLOW_BIT_NV) && families[i].queueCount > 0 && used[i] == 0 && i != renderer->computeQueueFamily) {
++                queueCreateInfos[queueCreateInfoCount] = queueCreateInfo;
++                queueCreateInfos[queueCreateInfoCount].queueFamilyIndex = i;
++                queueCreateInfoCount += 1;
++                renderer->opticalFlowQueueFamily = i;
++                break;
++            }
++        }
 +        SDL_stack_free(families);
 +    }
 +    deviceCreateInfo.queueCreateInfoCount = queueCreateInfoCount;
@@ -261,6 +288,19 @@
      deviceCreateInfo.enabledLayerCount = 0;
      deviceCreateInfo.ppEnabledLayerNames = NULL;
  
+@@ -12606,7 +12702,15 @@
+             featureList.pNext = &features->desiredVulkan11DeviceFeatures;
+             features->desiredVulkan11DeviceFeatures.pNext = &features->desiredVulkan12DeviceFeatures;
+             features->desiredVulkan12DeviceFeatures.pNext = minor > 2 ? &features->desiredVulkan13DeviceFeatures : NULL;
+             features->desiredVulkan13DeviceFeatures.pNext = NULL;
++            // Nightjar patch: optical flow for the app, with its queue.
++            if (renderer->opticalFlowQueueFamily != SDL_MAX_UINT32) {
++                SDL_zero(opticalFlowFeatures);
++                opticalFlowFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPTICAL_FLOW_FEATURES_NV;
++                opticalFlowFeatures.opticalFlow = VK_TRUE;
++                features->desiredVulkan13DeviceFeatures.pNext = &opticalFlowFeatures;
++            }
+         } else {
 @@ -12655,9 +12751,15 @@
      renderer->vkGetDeviceQueue(
          renderer->logicalDevice,
@@ -272,6 +312,10 @@
 +    renderer->computeQueue = VK_NULL_HANDLE;
 +    if (renderer->computeQueueFamily != SDL_MAX_UINT32) {
 +        renderer->vkGetDeviceQueue(renderer->logicalDevice, renderer->computeQueueFamily, renderer->computeQueueIndex, &renderer->computeQueue);
++    }
++    renderer->opticalFlowQueue = VK_NULL_HANDLE;
++    if (renderer->opticalFlowQueueFamily != SDL_MAX_UINT32) {
++        renderer->vkGetDeviceQueue(renderer->logicalDevice, renderer->opticalFlowQueueFamily, 0, &renderer->opticalFlowQueue);
 +    }
 +
      return 1;
@@ -293,6 +337,10 @@
 +        SDL_SetPointerProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_COMPUTE_QUEUE_POINTER, (void *)renderer->computeQueue);
 +        SDL_SetNumberProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_COMPUTE_QUEUE_FAMILY_INDEX_NUMBER, renderer->computeQueue ? (Sint64)renderer->computeQueueFamily : -1);
 +        SDL_SetNumberProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_COMPUTE_QUEUE_INDEX_NUMBER, renderer->computeQueueIndex);
++    }
++    if (renderer->opticalFlowQueue) {
++        SDL_SetPointerProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_OPTICAL_FLOW_QUEUE_POINTER, (void *)renderer->opticalFlowQueue);
++        SDL_SetNumberProperty(renderer->props, SDL_PROP_GPU_DEVICE_VULKAN_OPTICAL_FLOW_QUEUE_FAMILY_INDEX_NUMBER, renderer->opticalFlowQueueFamily);
 +    }
 +
      /*

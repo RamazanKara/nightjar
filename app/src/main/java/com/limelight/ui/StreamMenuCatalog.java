@@ -129,6 +129,9 @@ final class StreamMenuCatalog {
             if (o.scalingAvailable && o.localOutput) {
                 entries.add(action(Section.DISPLAY, Item.VIDEO_SCALING, R.string.video_scaling_title, R.drawable.ic_stretch));
             }
+            if (o.deviceFrameGeneration && o.role == NvApp.Role.STREAM) {
+                entries.add(action(Section.DISPLAY, Item.DEVICE_FRAME_GENERATION, R.string.title_frame_generation, R.drawable.ic_view_rows));
+            }
             if (o.picturePositionAvailable && o.localOutput) {
                 entries.add(action(Section.DISPLAY, Item.PICTURE_POSITION, R.string.picture_position_title, R.drawable.ic_picture_position));
             }

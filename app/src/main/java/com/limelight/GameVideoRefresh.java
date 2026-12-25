@@ -174,8 +174,12 @@ final class GameVideoRefresh {
             // The stream rate, seamless only: ARR's steps are seamless, and a 0 vote would leave
             // the game at Android's 60 Hz default for games (see arrVote). arrHalfRate watches for it.
             int exactRate = game.decoderRenderer == null ? 0 : game.decoderRenderer.getStreamFrameRateMilliHz();
-            float vote = DisplayFrameRatePolicy.arrVote(
-                    exactRate > 0 ? exactRate / 1000f : game.prefConfig.fps, game.panelMaxRefreshRate);
+            float streamHz = exactRate > 0 ? exactRate / 1000f : game.prefConfig.fps;
+            // Predicted frames take a refresh between two of the stream's
+            boolean pyroWave = game.decoderRenderer != null &&
+                    (game.decoderRenderer.getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0;
+            boolean twice = game.prefConfig.generatesFrames(pyroWave) && 2f * streamHz <= game.panelMaxRefreshRate + 0.5f;
+            float vote = DisplayFrameRatePolicy.arrVote(twice ? 2f * streamHz : streamHz, game.panelMaxRefreshRate);
             DisplayFrameRatePolicy.applyWindowDisplayMode(output.getVideoWindow(), 0, 0f, false);
             stopRefreshHeartbeat();
             resetRefreshRecovery();
@@ -729,9 +733,10 @@ final class GameVideoRefresh {
             // Plain words, once per PC, for what the Vulkan renderer cannot show of this screen's HDR.
             boolean forFrameWarp = game.decoderRenderer.vulkanForFrameWarp();
             int limit = Game.vulkanHdrLimitText(game.decoderRenderer.takeVulkanHdrLimit(), forFrameWarp);
-            // Motion cover brings the renderer the same way.
+            // Motion cover and frame generation bring the renderer the same way.
             if (limit != 0 && forFrameWarp && !game.prefConfig.frameWarp) {
-                limit = R.string.stream_hdr_motion_cover_no_dolby_vision;
+                limit = game.prefConfig.motionCover ? R.string.stream_hdr_motion_cover_no_dolby_vision :
+                        R.string.stream_hdr_frame_generation_no_dolby_vision;
             }
             if (limit != 0) {
                 game.overlays.hostNotice(forFrameWarp ? HostNotices.Notice.FRAME_WARP_HDR_LIMIT :

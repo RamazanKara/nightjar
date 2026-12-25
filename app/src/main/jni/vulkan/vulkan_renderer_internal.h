@@ -48,6 +48,8 @@ void recordError(int priority, const char* format, ...);
 const uint32_t* warpFragShaderCode(size_t* sizeBytes);
 const uint32_t* lutFragShaderCode(size_t* sizeBytes);
 const uint32_t* warpLutFragShaderCode(size_t* sizeBytes);
+// Frame generation's
+const uint32_t* genFragShaderCode(bool warp, bool lut, size_t* sizeBytes);
 
 namespace renderer_detail {
 
@@ -155,6 +157,9 @@ inline constexpr size_t kMaxImports = 24;
 // Images we may hold at once: the waiting queue, the ones the GPU is reading, the one on
 // screen, and one being acquired
 inline constexpr int32_t kMaxReaderImages = static_cast<int32_t>(FramePacer::kMaxQueuedFrames) + 4;
+
+// And those frame generation still reads after their draw: the GPU's, and a driver's search's two
+inline constexpr int32_t kFrameGenReaderImages = 4;
 
 inline constexpr uint64_t kFenceTimeoutNs = 1'000'000'000;
 inline constexpr uint64_t kAcquireTimeoutNs = 100'000'000;

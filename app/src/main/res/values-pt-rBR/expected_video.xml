@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">Esta tela mostra HDR só como HLG, mas recusou o HLG do PyroWave, então o PC envia HDR10 e o brilho e as cores podem parecer errados.</string>
     <string name="stream_hdr_pyrowave_hlg_lost">Esta tela aceitou HLG do PyroWave antes da transmissão, mas depois não mostrou a transmissão como HLG.</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">O Dolby Vision precisa de “Suavizar quadros perdidos” desativado, então a transmissão é em HDR10.</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">O Dolby Vision precisa de “Geração de quadros” desativado, então a transmissão é em HDR10.</string>
 </resources>

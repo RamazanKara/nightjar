@@ -22,6 +22,14 @@ pub(super) struct DirectShaders {
     pub(super) constants: ID3D11Buffer,
 }
 
+/// The direct draw's shaders for a predicted picture (`frame_gen_d3d11::draw`).
+pub(super) struct MovingShaders {
+    pub(super) planes: ID3D11PixelShader,
+    pub(super) surface: ID3D11PixelShader,
+    pub(super) surface_array: ID3D11PixelShader,
+    pub(super) inputs: crate::stream::frame_gen_d3d11::draw::Inputs,
+}
+
 /// A 4:4:4 surface ready to be drawn: read in place through `view` (a slice of the decoder's
 /// texture array), or copied into the pass's `SurfaceCopy`. `parameters` are the surface
 /// entries' (`surface_parameters`).

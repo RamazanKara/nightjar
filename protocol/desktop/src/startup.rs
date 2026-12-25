@@ -1197,6 +1197,7 @@ pub(crate) fn open_window_and_renderer(
                 window_place::apply(window, placement.as_ref());
             }
         }
+        sdl::want_optical_flow(settings.frame_generation == config::FrameGeneration::Chip);
         let renderer = sdl::create_renderer_with(window, gpu, vulkan_video);
         if renderer.is_null() {
             return Err(format!("No renderer: {}", sdl::error()));

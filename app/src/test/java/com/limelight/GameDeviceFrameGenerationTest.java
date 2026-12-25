@@ -1,0 +1,53 @@
+/** What a reconnect takes along of the choice for frame generation on this device. */
+package com.limelight;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+
+import android.app.Application;
+import android.content.Intent;
+
+import com.limelight.preferences.FrameGenerationChoice;
+import com.limelight.preferences.PreferenceConfiguration;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.annotation.Config;
+
+@RunWith(org.robolectric.RobolectricTestRunner.class)
+@Config(sdk = 28, application = Application.class,
+        shadows = com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class,
+        instrumentedPackages = "com.limelight.nvstream.jni")
+public class GameDeviceFrameGenerationTest {
+    private static PreferenceConfiguration lowLatency(FrameGenerationChoice choice) {
+        PreferenceConfiguration config = new PreferenceConfiguration();
+        config.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;
+        config.frameGeneration = choice;
+        return config;
+    }
+
+    @Test
+    public void aGamesOwnValueGivesWayToTheChoiceMadeInTheStream() {
+        PreferenceConfiguration config = lowLatency(FrameGenerationChoice.OFF);
+        GameDeviceFrameGeneration.apply(config, new Intent());
+        assertEquals(FrameGenerationChoice.OFF, config.frameGeneration);
+        GameDeviceFrameGeneration.apply(config, new Intent().putExtra(GameDeviceFrameGeneration.EXTRA_CHOICE, "own"));
+        assertEquals(FrameGenerationChoice.OWN, config.frameGeneration);
+        assertEquals("the pacing is the player's", PreferenceConfiguration.FRAME_PACING_MIN_LATENCY, config.framePacing);
+        assertEquals(R.string.pacing_latency, config.frameGenerationRestsWith());
+        GameDeviceFrameGeneration.apply(config, new Intent().putExtra(GameDeviceFrameGeneration.EXTRA_BALANCED, true));
+        assertEquals(PreferenceConfiguration.FRAME_PACING_BALANCED, config.framePacing);
+        assertEquals(0, config.frameGenerationRestsWith());
+    }
+
+    @Test
+    public void onlyALowestDelayPacingInChargeIsNamed() {
+        assertEquals(0, lowLatency(FrameGenerationChoice.OFF).frameGenerationRestsWith());
+        PreferenceConfiguration config = lowLatency(FrameGenerationChoice.AUTOMATIC);
+        assertNotEquals(0, config.frameGenerationRestsWith());
+        config.vrr = true;
+        assertEquals("Variable refresh rate is in charge", 0, config.frameGenerationRestsWith());
+        config.paceForFrameGeneration();
+        assertEquals(PreferenceConfiguration.FRAME_PACING_MIN_LATENCY, config.framePacing);
+    }
+}

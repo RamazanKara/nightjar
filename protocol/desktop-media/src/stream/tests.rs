@@ -59,7 +59,11 @@ fn a_stream_menu_change_is_kept_without_the_games_own_values() {
     use crate::config::{Settings, VideoScaling};
     use nightjar_policy::touch_modes::TouchMode;
     // This game shows on-screen controls and fills the screen; the main settings do neither.
-    let main = Settings::default();
+    let main = Settings {
+        frame_pacing: config::FramePacing::Latency,
+        vsync: false,
+        ..Settings::default()
+    };
     let mut game = main.clone();
     game.show_onscreen_controls = !main.show_onscreen_controls;
     game.video_scaling = VideoScaling::Fill;
@@ -67,8 +71,12 @@ fn a_stream_menu_change_is_kept_without_the_games_own_values() {
     game.touch_mode = main.touch_mode.next();
     game.audio_haptics = !main.audio_haptics;
     game.external_display = !main.external_display;
+    game.frame_generation = config::FrameGeneration::Own;
+    game.pace_for_frame_generation();
     let mut stored = main.clone();
     MenuSettings::of(&game).store_changes(kept, &mut stored);
+    assert_eq!(stored.frame_generation, config::FrameGeneration::Own);
+    assert!(!stored.frame_generation_rests(false) && stored.vsync);
     assert_eq!(stored.touch_mode, game.touch_mode);
     assert_ne!(stored.touch_mode, TouchMode::default());
     assert_eq!(stored.audio_haptics, game.audio_haptics);

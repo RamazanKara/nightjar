@@ -369,12 +369,13 @@ impl Streaming {
         );
         let mut issued_us = session::now_us();
         if pass.monitor {
+            let draws = self.frame_gen_draws();
             // SAFETY: a live renderer and its own target texture. Leaving the target commits what was
             // drawn, so the copy comes after it on the same queue.
             let aimed = unsafe { SDL_SetRenderTarget(renderer, texture) };
             if aimed {
                 // SAFETY: as above.
-                unsafe { self.draw_picture(renderer, fresh, true) };
+                unsafe { self.draw_stream(renderer, picture, fresh) };
             }
             // SAFETY: as above.
             let left = unsafe { SDL_SetRenderTarget(renderer, std::ptr::null_mut()) };
@@ -382,6 +383,7 @@ impl Streaming {
                 self.give_up_monitor(&crate::sdl::error());
                 return None;
             }
+            self.frame_gen_drew(draws);
             // With Frame Warp the hold came before its shift (`present`).
             if picture && self.frame_warp.is_none() {
                 // SAFETY: a live renderer.
@@ -411,6 +413,10 @@ impl Streaming {
             );
             pass.refused = picture && !shown && worth_it;
             pass.again = !picture && !shown && worth_it;
+        }
+        if self.frame_gen_fills() {
+            // A refresh that was not filled is not made up for.
+            pass.refused |= std::mem::take(&mut pass.again);
         }
         let returned_us = session::now_us();
         if pass.device || self.capture_wanted {

@@ -808,6 +808,54 @@ pub(super) fn draw_video_sections(
         ui,
         s,
         rows,
+        &["frame_generation"],
+        "Frame generation on this device",
+        "Fills the screen’s spare refreshes with predicted frames, so 60 fps moves more smoothly on a 120 Hz screen, without added delay. Fast scenes may show small errors, and it uses more graphics power and battery. Automatic picks the fastest way to find the motion. Not used with Low latency.",
+        |ui, s| {
+            let selected = s.frame_generation;
+            Combo::from_id_salt("frame-generation")
+                .selected_text(tr(selected.label()))
+                .show_ui(ui, |ui| {
+                    for each in crate::config::FrameGeneration::offered(selected) {
+                        ui.selectable_value(&mut s.frame_generation, each, tr(each.label()));
+                    }
+                })
+                .response
+        },
+    );
+    // What it needs, right under it: most computers but Windows start with Low latency.
+    let vrr_used =
+        s.vrr && vrr_capable && !crate::platform_hooks::hooks().windowed_stream(s.window_mode);
+    if s.frame_generation_rests(vrr_used) {
+        rows.note(
+            trf(
+                "Frame generation is not used with {}. Balanced turns V-Sync on and shows the newest frame at each refresh.",
+                &[&tr(s.frame_pacing.label())],
+            ),
+            *WARN,
+        );
+        rows.held = true;
+        rows.action("frame_generation_pacing");
+        setting_row(
+            ui,
+            s,
+            rows,
+            &[],
+            "Frame pacing for frame generation",
+            "",
+            |ui, s| {
+                let button = quiet_button(ui, "Switch to Balanced");
+                if button.clicked() {
+                    s.pace_for_frame_generation();
+                }
+                button
+            },
+        );
+    }
+    setting_row(
+        ui,
+        s,
+        rows,
         &["adaptive_quality"],
         "Adaptive quality",
         "Automatically lowers resolution or FPS if the network or device struggles, then restores it when stable. Requires PC support.",

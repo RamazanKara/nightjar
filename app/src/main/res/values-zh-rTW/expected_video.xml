@@ -24,4 +24,5 @@
     <string name="stream_hdr_pq_on_hlg_screen_display_refused">此螢幕只能以 HLG 顯示 HDR，但它拒絕了 PyroWave 的 HLG，因此電腦傳送的是 HDR10，亮度和顏色可能不正確。</string>
     <string name="stream_hdr_pyrowave_hlg_lost">此螢幕在串流開始前接受了 PyroWave 的 HLG，但隨後沒有以 HLG 顯示串流。</string>
     <string name="stream_hdr_motion_cover_no_dolby_vision">Dolby Vision 需要關閉「平滑銜接遺失的影格」，因此此串流為 HDR10。</string>
+    <string name="stream_hdr_frame_generation_no_dolby_vision">Dolby Vision 需要關閉「影格生成」，因此此串流為 HDR10。</string>
 </resources>

@@ -17,6 +17,7 @@ use lens::Way;
 pub(super) use monitor::MonitorOutput;
 pub use monitor::display_of_monitor;
 pub(super) use pacing::slower_games;
+pub(super) use pump::refresh_period_us;
 #[cfg(test)]
 use pump::{ModeApply, ai_in_effect, mode_to_apply, setup_size};
 pub(super) use pump::{StreamSizes, Unshown, display_wait_us, frame_shares};
@@ -114,11 +115,12 @@ impl Streaming {
             .as_ref()
             .or_else(|| probe.map(race_probe::RaceProbe::verdict));
         let interval = self.vrr.step(&mut self.pacer.mode, verdict, now);
-        // The renderer gets its interval again when Balanced's grid begins or ends (`linux_interval`).
+        // The renderer gets its interval again when Balanced's grid or frame generation begins or ends
+        // (`linux_interval`).
         #[cfg(target_os = "linux")]
         let refresh_output = {
-            let grid = self.pacer.host_grid();
-            refresh_output | (std::mem::replace(&mut self.grid_presents, grid) != grid)
+            let newest = self.pacer.host_grid() || self.frame_gen_wants_newest();
+            refresh_output | (std::mem::replace(&mut self.newest_presents, newest) != newest)
         };
         #[cfg(target_os = "linux")]
         if let Some(kms) = self.kms.as_mut().filter(|kms| kms.engaged()) {
@@ -417,7 +419,7 @@ impl Streaming {
                             let (buffer, info) = source.unwrap();
                             // A present without a new picture (an overlay redraw, a repeat) shows
                             // the last MetalFX output again, not a second pass of the same picture.
-                            let reused = if fresh {
+                            let reused = if self.texture.scales_anew() || fresh {
                                 None
                             } else {
                                 self.metalfx.as_ref().and_then(|pass| pass.output())
@@ -708,9 +710,11 @@ impl Streaming {
         if let Some(flipped) = self.monitor_flip(renderer, draw_overlay, probe, fresh) {
             return flipped;
         }
+        let draws = self.frame_gen_draws();
         // SAFETY: drawing on a live renderer.
-        unsafe { self.draw_picture(renderer, fresh, true) };
+        unsafe { self.draw_stream(renderer, probe, fresh) };
         draw_overlay(self, renderer);
+        self.frame_gen_drew(draws);
         // The display probe reads the scan line around the present (nothing without a VRR check or
         // VRR sync on the scan).
         if let (Some(topic), true, true) =
@@ -827,22 +831,43 @@ impl Streaming {
         if probe && self.frame_warp.is_none() {
             self.hold_for_turn(renderer);
         }
+        let fills = self.frame_gen_fills();
         let issued_us = session::now_us();
-        let blank = self.blank_present(renderer, probe);
+        let late = self.frame_gen_too_late(issued_us);
+        #[cfg(target_os = "linux")]
+        if fills && !late {
+            self.glass.request_generated(issued_us);
+        }
+        let blank = if late {
+            None
+        } else {
+            self.blank_present(renderer, probe || fills)
+        };
         // SAFETY: a live renderer.
         let mut latched = false;
         let (refused, present_failed) = unsafe {
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-            let done = if blank.is_some() {
+            let done = if late {
+                present::NoWait::Refused
+            } else if blank.is_some() {
                 present::NoWait::Failed
             } else {
                 self.present_one_waiting(renderer, skips)
             };
             #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
-            let done = if skips {
+            let done = if late {
+                present::NoWait::Refused
+            } else if skips {
                 present::present_without_waiting(
                     renderer,
                     self.skipped.hold(),
+                    self.plan.display.refresh_hz,
+                )
+            } else if fills && !mode_tears && blank.is_none() {
+                // Now or not at all: behind another picture it would take the next one's refresh.
+                present::present_without_waiting(
+                    renderer,
+                    Duration::ZERO,
                     self.plan.display.refresh_hz,
                 )
             } else if let Some(limit) = self
@@ -898,13 +923,17 @@ impl Streaming {
             self.texture.release_back_buffers();
             self.last_output_size = (0, 0);
         }
-        self.flip_guard.last_flip_us = Some(issued_us);
-        self.flip_guard.last_flip_latched = latched;
+        // A generated picture the display did not take left everything as it was.
+        let unfilled = fills && refused;
+        if !unfilled {
+            self.flip_guard.last_flip_us = Some(issued_us);
+            self.flip_guard.last_flip_latched = latched;
+        }
         if latched {
             self.scan_tally.latched += 1;
         }
         let returned_us = session::now_us();
-        if let Some(warp) = self.frame_warp.as_mut() {
+        if let Some(warp) = self.frame_warp.as_mut().filter(|_| !unfilled) {
             warp.presented(returned_us);
         }
         #[cfg(target_os = "linux")]
@@ -1181,6 +1210,9 @@ impl Streaming {
         self.glass
             .set_refresh_us(self.plan.display.refresh_interval_us());
         for shown in self.glass.poll(session::now_us()) {
+            if shown.frame == wl_presentation::GENERATED {
+                continue;
+            }
             if self.vrr.check
                 && self.vrr.fallback == PacingMode::Vsync
                 && self.pacer.mode == PacingMode::HostTimes
@@ -1197,10 +1229,17 @@ impl Streaming {
                 self.doctor.shown(0, shown.ready_us, glass_us);
                 self.tips.on_glass(shown.ready_us, glass_us);
                 self.held_clock.shown(shown.frame, glass_us);
+                if let Some(own) = self.frame_gen.as_mut() {
+                    own.shared.seen(shown.frame, glass_us);
+                }
                 self.capture_latency
                     .record_display(u64::from(shown.frame), glass_us, 0);
             }
             self.glass_row = answer;
+        }
+        let generated = self.glass.take_generated();
+        if let Some(own) = self.frame_gen.as_mut() {
+            own.shared.generated_seen(generated);
         }
     }
 
@@ -1262,6 +1301,7 @@ impl Streaming {
             self.maybe_release_phase_lock();
         }
         self.sync_keeper();
+        self.frame_gen_look(renderer);
         let wireless =
             self.plan.network.wifi || self.plan.network.cellular || self.plan.network.metered;
         let profile = present::select_link_profile(
@@ -1298,10 +1338,15 @@ impl Streaming {
         if has_picture && self.pacer.host_grid() {
             self.sync_host_grid(renderer);
         }
+        // With frame generation a redraw goes out with the next picture, not before it in its place.
+        let redraw =
+            self.needs_redraw && (has_picture || self.frame_gen_redraw_waits_us(now).is_none());
         // Without a picture or a redraw, the held picture may go out again: for a VRR panel
         // about to refresh by itself, or shifted anew by Frame Warp.
-        let kept = !has_picture && !self.needs_redraw && self.lfc_repeat(now);
-        if !has_picture && !self.needs_redraw && !kept && !self.warp_repeat(now) {
+        let kept = !has_picture && !redraw && self.lfc_repeat(now);
+        // Or moved on by frame generation, in a refresh no picture is expected for.
+        let fills = self.frame_gen_begins(now, !has_picture && !redraw && !kept);
+        if !has_picture && !redraw && !kept && !fills && !self.warp_repeat(now) {
             return false;
         }
         // Attach DXGI's frame-latency waitable swapchain unconditionally so `SetMaximumFrameLatency(1)`
@@ -1343,6 +1388,16 @@ impl Streaming {
                         .as_ref()
                         .is_some_and(|ws| ws.should_wait(true))
                 {
+                    // A generated picture waits for no other.
+                    if fills
+                        && !self
+                            .waitable_swapchain
+                            .as_mut()
+                            .is_some_and(|ws| ws.free_now())
+                    {
+                        self.frame_gen_refused();
+                        return false;
+                    }
                     // SAFETY: a live renderer.
                     let wait_window = unsafe { SDL_GetRenderWindow(renderer) };
                     self.direct_motion
@@ -1401,6 +1456,7 @@ impl Streaming {
             } else if self.texture.upload_take(renderer, &mut p.decoded) {
                 p.uploaded = true;
                 self.uploaded_epoch = self.texture.destroy_epoch();
+                self.frame_gen_uploaded(p.decoded.number);
                 freshly_uploaded = true;
                 self.unshown.shown();
                 self.first_frame = true;
@@ -1513,6 +1569,7 @@ impl Streaming {
                     {
                         p.uploaded = true;
                         self.uploaded_epoch = self.texture.destroy_epoch();
+                        self.frame_gen_uploaded(p.decoded.number);
                     } else {
                         if let Some(failed) = picture.take() {
                             self.handle_upload_failure(&failed);
@@ -1589,6 +1646,13 @@ impl Streaming {
                 None => keeper.redrawn(flipped.issued_us),
             }
         }
+        if fills && (flipped.refused || flipped.present_failed) {
+            // No picture of the stream's own was in it: nothing is tried again or counted. A redraw
+            // that went along waits for the next.
+            self.needs_redraw |= had_redraw;
+            self.frame_gen_refused();
+            return true;
+        }
         if flipped.refused {
             if had_redraw {
                 self.needs_redraw = true;
@@ -1639,6 +1703,13 @@ impl Streaming {
                 flipped.returned_us,
                 dropped,
                 total_replaced,
+            );
+        }
+        if !flipped.present_failed {
+            self.frame_gen_presented(
+                renderer,
+                flipped.issued_us,
+                picture.as_ref().map(|p| &p.decoded),
             );
         }
         let presented = flipped.returned_us;

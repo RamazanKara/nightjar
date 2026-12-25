@@ -270,19 +270,19 @@ public final class PyroWaveDecoderRenderer {
     /**
      * pacingMode is FramePacingPolicy.pyroWaveMode's. topRefreshRate is the display's highest refresh
      * rate, read only with the PC's frame times (Real VRR): frames are then shown no closer than one
-     * refresh at it. 0 leaves that open.
+     * refresh at it. 0 leaves that open. frameGenApi is MoonBridge.frameGenApi() with frame generation, else 0.
      */
     boolean setup(Surface surface, int format, int width, int height, int fps, float displayRefreshRate,
                   float topRefreshRate, int pacingMode, boolean fullRange, boolean stretch,
                   UpscalingPolicy.Mode upscaling, int sharpness,
-                  Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer) {
+                  Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer, long frameGenApi) {
         DecoderPerformanceHints hintsToAwait;
         boolean result;
         synchronized (nativeLock) {
             synchronized (this) {
                 hintsToAwait = cleanupLocked(null);
                 result = setupLocked(surface, format, width, height, fps, displayRefreshRate, topRefreshRate,
-                        pacingMode, fullRange, stretch, upscaling, sharpness, context, maxClocks, preacquire, frontBuffer);
+                        pacingMode, fullRange, stretch, upscaling, sharpness, context, maxClocks, preacquire, frontBuffer, frameGenApi);
             }
         }
         if (hintsToAwait != null) hintsToAwait.awaitClosed();
@@ -292,7 +292,8 @@ public final class PyroWaveDecoderRenderer {
     private boolean setupLocked(Surface surface, int format, int width, int height, int fps, float displayRefreshRate,
                                 float topRefreshRate, int pacingMode, boolean fullRange, boolean stretch,
                                 UpscalingPolicy.Mode upscaling, int sharpness,
-                                Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer) {
+                                Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer,
+                                long frameGenApi) {
         if (!LIBRARY_LOADED || surface == null || !surface.isValid()) return false;
         driverContext = context.getApplicationContext();
         customDriver = GpuDriverStore.isSupported() ? GpuDriverStore.selected(context) : null;
@@ -311,7 +312,7 @@ public final class PyroWaveDecoderRenderer {
                 handle = nativeCreate(surface, width, height, fps, displayRefreshRate, topRefreshRate, pacingMode,
                         (format & MoonBridge.VIDEO_FORMAT_MASK_YUV444) != 0,
                         (format & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0, fullRange, stretch,
-                        upscaleMode(upscaling), SgsrConstants.edgeSharpness(sharpness), preacquire, frontBuffer,
+                        upscaleMode(upscaling), SgsrConstants.edgeSharpness(sharpness), preacquire, frontBuffer, frameGenApi,
                         customDriver != null ? context.getApplicationInfo().nativeLibraryDir : null,
                         customDriver != null ? customDriver.directory.getAbsolutePath() + File.separator : null,
                         customDriver != null ? customDriver.libraryName : null);
@@ -363,6 +364,26 @@ public final class PyroWaveDecoderRenderer {
         synchronized (nativeLock) {
             frameWarp = handle != 0 && api != 0 && nativeSetFrameWarp(handle, api);
             return frameWarp;
+        }
+    }
+
+    /** Frame generation's numbers for {@link DeviceFrameGeneration#update}; false without a renderer. */
+    boolean takeFrameGen(long[] numbers) {
+        synchronized (nativeLock) {
+            return handle != 0 && nativeTakeFrameGen(handle, numbers);
+        }
+    }
+
+    void setFrameGenPaused(boolean paused) {
+        synchronized (nativeLock) {
+            if (handle != 0) nativeSetFrameGenPaused(handle, paused);
+        }
+    }
+
+    /** As {@link VulkanRendererBridge#setFrameGenMethod}. */
+    void setFrameGenMethod(int method) {
+        synchronized (nativeLock) {
+            if (handle != 0) nativeSetFrameGenMethod(handle, method);
         }
     }
 
@@ -790,7 +811,7 @@ public final class PyroWaveDecoderRenderer {
                                            float topRefreshRate, int pacingMode,
                                            boolean chroma444, boolean tenBit, boolean fullRange, boolean stretch,
                                            int upscale, float edgeSharpness, boolean preacquire, boolean frontBuffer,
-                                           String hooks, String directory, String name);
+                                           long frameGenApi, String hooks, String directory, String name);
     private static native String nativeGetDriver(long handle);
     private static native int nativeGetUpscalingReason(long handle);
     private static native boolean nativeSetGpuMaxClocks(boolean enabled);
@@ -816,6 +837,9 @@ public final class PyroWaveDecoderRenderer {
     private static native void nativeSetHdrMode(long handle, boolean enabled, byte[] metadata);
     private static native void nativeSetTransfer(long handle, boolean hlg);
     private static native boolean nativeSetFrameWarp(long handle, long api);
+    private static native boolean nativeTakeFrameGen(long handle, long[] numbers);
+    private static native void nativeSetFrameGenPaused(long handle, boolean paused);
+    private static native void nativeSetFrameGenMethod(long handle, int method);
     private static native void nativeSetLens(long handle, float x, float y, float width, float height,
                                              float spotX, float spotY, float zoom);
     private static native void nativeSetColorLut(long handle, int size, float[] domainMin, float[] domainMax,
