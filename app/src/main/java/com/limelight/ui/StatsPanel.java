@@ -25,10 +25,15 @@ public final class StatsPanel {
         panel.setPadding(panel.getPaddingLeft(), above, panel.getPaddingRight(), above);
     }
 
-    /** One line is strong; a longer layout is plain under its strong headings. {@code terminal} is Classic, in the typewriter's face. */
+    /**
+     * One line is strong; a longer layout is plain under its strong headings. {@code terminal} is Classic, in the typewriter's face.
+     * The figures keep one width, so the words stand still while the values change. The stats' own Figtree has them so, and where the
+     * system's face stands in for it, that is left to the system: with a font feature (tnum) Android keeps no shaped words and shapes
+     * the whole text anew in every pass, once a second beside the video (nightjar#7).
+     */
     public static void face(boolean line, boolean terminal, TextView... columns) {
         Context context = columns[0].getContext();
-        Typeface face = terminal ? Typeface.MONOSPACE : line ? AppTheme.strongFace(context) : AppTheme.face(context);
+        Typeface face = terminal ? Typeface.MONOSPACE : AppTheme.hudFace(context, line);
         for (TextView column : columns) if (!face.equals(column.getTypeface())) column.setTypeface(face);
     }
 

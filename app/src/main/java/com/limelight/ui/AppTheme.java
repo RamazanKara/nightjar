@@ -312,6 +312,12 @@ public final class AppTheme {
         return face(context, R.font.figtree_700, android.graphics.Typeface.DEFAULT_BOLD);
     }
 
+    /** The regular weight, or the semibold for a {@code line}, with figures of one width: the stats over a stream. */
+    static android.graphics.Typeface hudFace(Context context, boolean line) {
+        return line ? face(context, R.font.figtree_hud_600, android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL))
+                : face(context, R.font.figtree_hud, android.graphics.Typeface.DEFAULT);
+    }
+
     private static android.graphics.Typeface face(Context context, int font, android.graphics.Typeface system) {
         if (!hasFigtree(context)) return system;
         try {

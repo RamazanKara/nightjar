@@ -117,7 +117,8 @@ public class GameExternalPresentationOverlayTest {
         ReflectionHelpers.setField(game.overlays, "microPerformanceText", "● 60 · 5ms · 0%");
         ReflectionHelpers.callInstanceMethod(game.overlays, "setPerformanceOverlayMode",
                 ReflectionHelpers.ClassParameter.from(String.class, PerformanceOverlay.MODE_MICRO));
-        assertEquals("tnum", extView.getFontFeatureSettings());
+        assertNull("with a font feature Android shapes the whole text anew in every pass (nightjar#7)", extView.getFontFeatureSettings());
+        assertNull(extCol2.getFontFeatureSettings());
         assertEquals("● 60 · 5ms · 0%", extView.getText().toString());
         assertTrue(extScroll.getBackground() instanceof GlassPanelDrawable);
         int alphaAt50 = Color.alpha(ReflectionHelpers.<Integer>callInstanceMethod(extScroll.getBackground(), "fillColor"));

@@ -314,7 +314,8 @@ public class DesignShotsTest {
     }
 
     private static boolean figtree(Context context, Typeface face) {
-        for (int font : new int[] {R.font.figtree, R.font.figtree_400, R.font.figtree_600, R.font.figtree_700}) {
+        for (int font : new int[] {R.font.figtree, R.font.figtree_400, R.font.figtree_600, R.font.figtree_700,
+                R.font.figtree_hud, R.font.figtree_hud_600}) {
             Typeface known = ResourcesCompat.getFont(context, font);
             if (face == known || (known != null && known.equals(face))) return true;
         }

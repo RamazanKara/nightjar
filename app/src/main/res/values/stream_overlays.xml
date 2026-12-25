@@ -52,12 +52,11 @@
     <dimen name="stream_hud_pad_y_tight">4dp</dimen>
     <dimen name="stream_hud_text">13sp</dimen>
 
-    <!-- The stats: their figures keep one width, so the line stands still while the values change. -->
+    <!-- The stats. No fontFeatureSettings here: with any, Android shapes the whole text anew in every pass (StatsPanel.face). -->
     <style name="TextAppearance.Nightjar.Hud" parent="TextAppearance.Nightjar.Supporting">
         <item name="android:textSize">@dimen/stream_hud_text</item>
         <item name="android:fontFamily">?attr/nightjarFaceStrong</item>
         <item name="fontFamily">?attr/nightjarFaceStrong</item>
-        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <!-- A tile's state, or a shortcut's keys, under its name. -->
