@@ -125,6 +125,8 @@ final class DesktopControlsKeyBanks {
         shortcut(panel, row, R.string.keyboard_task_manager, "CTRL+SHIFT+ESC");
         shortcut(panel, row, R.string.keyboard_switch_window, "ALT+TAB");
         shortcut(panel, row, R.string.keyboard_close_window, "ALT+F4");
+        row = panel.keyRow(keys);
+        shortcut(panel, row, R.string.keyboard_security_screen, "CTRL+ALT+DELETE");
         List<KeyboardShortcuts.Shortcut> saved = KeyboardShortcuts.load(context);
         int index = 0;
         for (KeyboardShortcuts.Shortcut shortcut : saved) {

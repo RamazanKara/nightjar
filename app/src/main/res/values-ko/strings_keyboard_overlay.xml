@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">창 전환</string>
     <string name="keyboard_close_window">창 닫기</string>
     <string name="keyboard_record_that">방금 장면 녹화</string>
+    <string name="keyboard_security_screen">보안 화면</string>
 </resources>

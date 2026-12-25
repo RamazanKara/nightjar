@@ -1138,6 +1138,7 @@
 ["Show desktop", "Показать рабочий стол"]
 ["Game Bar", "Game Bar"]
 ["Record that", "Записать это"]
+["Security screen", "Экран безопасности"]
 ["Add shortcut", "Добавить сочетание"]
 ["Edit shortcuts", "Изменить сочетания"]
 ["Could not save shortcuts: {}", "Не удалось сохранить сочетания: {}"]

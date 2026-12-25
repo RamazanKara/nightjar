@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">Pencere değiştir</string>
     <string name="keyboard_close_window">Pencereyi kapat</string>
     <string name="keyboard_record_that">Bunu kaydet</string>
+    <string name="keyboard_security_screen">Güvenlik ekranı</string>
 </resources>

@@ -507,6 +507,12 @@ pub const BUILT_INS: &[BuiltIn] = &[
         id: "record_that",
         keys: &["WIN", "ALT", "G"],
     },
+    // Windows takes it from a real keyboard only, as the Rubylight driver's virtual one is to it:
+    // a PC that injects keys ignores it.
+    BuiltIn {
+        id: "security_screen",
+        keys: &["CTRL", "ALT", "DELETE"],
+    },
 ];
 
 /// Built-in chords tailored to Linux desktops (uses `Super` labels via [`key_label_for_platform`]).

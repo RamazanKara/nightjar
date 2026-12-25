@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">Alternar janela</string>
     <string name="keyboard_close_window">Fechar janela</string>
     <string name="keyboard_record_that">Gravar isso</string>
+    <string name="keyboard_security_screen">Tela de segurança</string>
 </resources>

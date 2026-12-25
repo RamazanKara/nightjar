@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">Cambiar de ventana</string>
     <string name="keyboard_close_window">Cerrar ventana</string>
     <string name="keyboard_record_that">Grabar eso</string>
+    <string name="keyboard_security_screen">Pantalla de seguridad</string>
 </resources>

@@ -132,7 +132,8 @@ fn a_saved_chord_replaces_the_built_in_with_the_same_keys() {
             "start_menu",
             "show_desktop",
             "game_bar",
-            "record_that"
+            "record_that",
+            "security_screen"
         ]
     );
     for built_in in BUILT_INS {
@@ -149,7 +150,8 @@ fn a_saved_chord_replaces_the_built_in_with_the_same_keys() {
             "start_menu",
             "show_desktop",
             "game_bar",
-            "record_that"
+            "record_that",
+            "security_screen"
         ]
     );
     let keys = |id: &str| BUILT_INS.iter().find(|b| b.id == id).unwrap().keys;

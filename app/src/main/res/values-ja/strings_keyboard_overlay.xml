@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">ウィンドウを切り替え</string>
     <string name="keyboard_close_window">ウィンドウを閉じる</string>
     <string name="keyboard_record_that">直前を録画</string>
+    <string name="keyboard_security_screen">セキュリティ画面</string>
 </resources>

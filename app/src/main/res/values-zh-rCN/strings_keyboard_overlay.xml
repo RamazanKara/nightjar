@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">切换窗口</string>
     <string name="keyboard_close_window">关闭窗口</string>
     <string name="keyboard_record_that">录制刚才</string>
+    <string name="keyboard_security_screen">安全屏幕</string>
 </resources>

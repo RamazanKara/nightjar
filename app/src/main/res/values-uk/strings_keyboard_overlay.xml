@@ -4,4 +4,5 @@
     <string name="keyboard_switch_window">Перемкнути вікно</string>
     <string name="keyboard_close_window">Закрити вікно</string>
     <string name="keyboard_record_that">Записати це</string>
+    <string name="keyboard_security_screen">Екран безпеки</string>
 </resources>

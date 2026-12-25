@@ -252,7 +252,8 @@ fn json_calls_answer_or_name_the_error() {
             "start_menu",
             "show_desktop",
             "game_bar",
-            "record_that"
+            "record_that",
+            "security_screen"
         ]
     );
     assert_eq!(answer["ok"][0]["label"], "Ctrl + Shift + Esc");

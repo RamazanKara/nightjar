@@ -1138,6 +1138,7 @@
 ["Show desktop", "Afficher le bureau"]
 ["Game Bar", "Game Bar"]
 ["Record that", "Enregistrer ça"]
+["Security screen", "Écran de sécurité"]
 ["Add shortcut", "Ajouter un raccourci"]
 ["Edit shortcuts", "Modifier les raccourcis"]
 ["Could not save shortcuts: {}", "Impossible d’enregistrer les raccourcis : {}"]

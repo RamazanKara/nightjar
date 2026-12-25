@@ -1138,6 +1138,7 @@
 ["Show desktop", "바탕 화면 표시"]
 ["Game Bar", "Game Bar"]
 ["Record that", "방금 장면 녹화"]
+["Security screen", "보안 화면"]
 ["Add shortcut", "단축키 추가"]
 ["Edit shortcuts", "단축키 편집"]
 ["Could not save shortcuts: {}", "단축키를 저장할 수 없습니다: {}"]

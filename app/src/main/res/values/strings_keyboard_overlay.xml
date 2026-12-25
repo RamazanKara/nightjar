@@ -4,4 +4,5 @@
     <string name="keyboard_close_window">Close window</string>
     <string name="keyboard_game_bar" translatable="false">Game Bar</string>
     <string name="keyboard_record_that">Record that</string>
+    <string name="keyboard_security_screen">Security screen</string>
 </resources>

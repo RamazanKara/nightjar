@@ -1138,6 +1138,7 @@
 ["Show desktop", "显示桌面"]
 ["Game Bar", "Game Bar"]
 ["Record that", "录制刚才"]
+["Security screen", "安全屏幕"]
 ["Add shortcut", "添加快捷键"]
 ["Edit shortcuts", "编辑快捷键"]
 ["Could not save shortcuts: {}", "无法保存快捷键：{}"]

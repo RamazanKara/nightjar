@@ -3,4 +3,5 @@
     <string name="keyboard_switch_window">Fenster wechseln</string>
     <string name="keyboard_close_window">Fenster schließen</string>
     <string name="keyboard_record_that">Das aufzeichnen</string>
+    <string name="keyboard_security_screen">Sicherheitsbildschirm</string>
 </resources>

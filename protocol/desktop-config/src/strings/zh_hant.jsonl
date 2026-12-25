@@ -1138,6 +1138,7 @@
 ["Show desktop", "顯示桌面"]
 ["Game Bar", "Game Bar"]
 ["Record that", "錄製剛才"]
+["Security screen", "安全性畫面"]
 ["Add shortcut", "新增快速鍵"]
 ["Edit shortcuts", "編輯快速鍵"]
 ["Could not save shortcuts: {}", "無法儲存快速鍵：{}"]

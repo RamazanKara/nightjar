@@ -374,6 +374,7 @@ pub fn built_in_label(id: &str) -> &'static str {
         "show_desktop" => tr("Show desktop"),
         "game_bar" => tr("Game Bar"),
         "record_that" => tr("Record that"),
+        "security_screen" => tr("Security screen"),
         other => unreachable!("built-in {other} without a label"),
     }
 }

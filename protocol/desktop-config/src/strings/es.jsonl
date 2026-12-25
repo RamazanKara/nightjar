@@ -1138,6 +1138,7 @@
 ["Show desktop", "Mostrar escritorio"]
 ["Game Bar", "Game Bar"]
 ["Record that", "Grabar eso"]
+["Security screen", "Pantalla de seguridad"]
 ["Add shortcut", "Añadir atajo"]
 ["Edit shortcuts", "Editar atajos"]
 ["Could not save shortcuts: {}", "No se pudieron guardar los atajos: {}"]

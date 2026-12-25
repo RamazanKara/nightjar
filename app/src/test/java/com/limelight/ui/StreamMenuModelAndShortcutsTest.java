@@ -381,6 +381,7 @@ public class StreamMenuModelAndShortcutsTest {
             assertEquals(Arrays.asList("Switch", activity.getString(R.string.keyboard_task_manager), activity.getString(R.string.keyboard_close_window),
                     activity.getString(R.string.stream_menu_start_menu), activity.getString(R.string.desktop_controls_shortcut_desktop),
                     activity.getString(R.string.keyboard_game_bar), activity.getString(R.string.keyboard_record_that),
+                    activity.getString(R.string.keyboard_security_screen),
                     activity.getString(R.string.keyboard_shortcuts_add)), labels);
             tiles.getChildAt(0).performClick();
             assertArrayEquals(KeyboardShortcuts.parseChord("ALT+TAB"), saved.sent.get(0));
