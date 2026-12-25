@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "Envia Command como Alt e Option como tecla Windows para que as teclas do Mac correspondam a um teclado Windows. Option como tecla Windows requer Enviar teclas do sistema."]
 ["Keep the mouse wheel vertical with Shift", "Manter a roda do mouse vertical com Shift"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "O macOS rola para os lados enquanto Shift está pressionado. Ative para jogos que usam Shift com a roda do mouse; os programas do PC passam a decidir o que Shift e a roda fazem."]
+["Ignore the Mac's pointer acceleration", "Ignorar a aceleração do ponteiro do Mac"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "O macOS move o ponteiro mais longe quanto mais rápido o mouse se move, o que deixa a mira irregular em um jogo. Ative para enviar o movimento do próprio mouse; a velocidade de rastreamento do Mac deixa de valer, então ajuste a velocidade no PC ou no jogo."]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

@@ -1266,6 +1266,20 @@ fn shift_wheel_vertical_defaults_off_and_overrides() {
     assert!(ov.apply(&Settings::default()).shift_wheel_vertical);
 }
 
+#[test]
+fn raw_mouse_defaults_off_and_overrides() {
+    assert!(!Settings::default().raw_mouse);
+    let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
+    assert!(!old.raw_mouse, "an older file gets it off");
+    let on: Settings = serde_json::from_str(r#"{"raw_mouse": true}"#).unwrap();
+    assert!(on.raw_mouse);
+    let saved = serde_json::to_value(&on).unwrap();
+    assert_eq!(saved["raw_mouse"], serde_json::json!(true));
+    let mut ov = Overrides::default();
+    ov.capture(&on, &["raw_mouse"]);
+    assert!(ov.apply(&Settings::default()).raw_mouse);
+}
+
 /// Android and desktop defaults for a shared boolean setting agree, except
 /// the documented divergences below (desktop on, Android off: a variable
 /// refresh rate and the touch/mouse extras stay opt-in on a phone). A new

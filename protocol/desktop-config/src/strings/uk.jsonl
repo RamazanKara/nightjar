@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "Надсилає Command як Alt, а Option як клавішу Windows, щоб клавіші Mac відповідали клавіатурі Windows. Щоб Option працював як клавіша Windows, увімкніть «Надсилати системні клавіші»."]
 ["Keep the mouse wheel vertical with Shift", "Зберігати вертикальне прокручування коліщатком із Shift"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "macOS прокручує вбік, поки утримується Shift. Увімкніть для ігор, які використовують Shift разом із коліщатком миші; тоді програми на ПК самі вирішують, що роблять Shift і коліщатко."]
+["Ignore the Mac's pointer acceleration", "Ігнорувати прискорення вказівника Mac"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "macOS зсуває вказівник тим далі, чим швидше рухається миша, і прицілювання у грі стає нерівномірним. Увімкніть, щоб надсилати власний рух миші; швидкість переміщення Mac тоді не діє, тож налаштуйте швидкість на ПК або у грі."]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

@@ -1335,3 +1335,69 @@ fn keys_wait_behind_an_alt_release_left_to_the_main_loop() {
     );
     assert_eq!(through(&shared, &mut key(SDL_SCANCODE_A, true)), SENT);
 }
+
+/// What `moves` are on the wire when nothing else is sent.
+fn relative_packets(moves: &[(i16, i16)]) -> Vec<nightjar_core::input::InputPacket> {
+    let reference = TestInput::new();
+    reference.with_input(|q| {
+        for &(x, y) in moves {
+            let _ = q.send_mouse_move(x, y);
+        }
+    });
+    reference.drain_packets(std::time::Instant::now() + std::time::Duration::from_secs(1))
+}
+
+fn drained(shared: &Shared<TestInput>) -> Vec<nightjar_core::input::InputPacket> {
+    shared
+        .input
+        .drain_packets(std::time::Instant::now() + std::time::Duration::from_secs(1))
+}
+
+/// The setting that sends the mouse's own motion: what the mouse reported goes to the PC, and
+/// SDL's motion for the same movement, which macOS has accelerated, does not.
+#[test]
+fn the_mouses_own_motion_replaces_what_macos_made_of_it() {
+    let shared = test_shared(true);
+    shared.raw.store(true, Ordering::Release);
+    shared.raw_moved(5.0, -3.0);
+    let mut accelerated = motion_event(SDL_MouseID(1), 400.0, 300.0, 20.0, -12.0);
+    // SAFETY: a complete event of its kind.
+    let kept = unsafe { route_with_now(&shared, &mut accelerated, std::time::Instant::now) };
+    assert!(!kept, "the main loop has nothing left to send");
+    assert_eq!(drained(&shared), relative_packets(&[(5, -3)]));
+}
+
+/// A click the main loop has not sent holds the mouse's own motion back like SDL's; SDL's motion
+/// event for that movement then sends it, behind the click.
+#[test]
+fn the_mouses_own_motion_waits_behind_a_click() {
+    let shared = test_shared(true);
+    shared.raw.store(true, Ordering::Release);
+    shared.ordered.store(1, Ordering::Release);
+    shared.raw_moved(4.0, 2.0);
+    shared.raw_moved(1.0, 1.0);
+    assert!(drained(&shared).is_empty(), "nothing passes the click");
+    shared.ordered.store(0, Ordering::Release);
+    let mut accelerated = motion_event(SDL_MouseID(1), 400.0, 300.0, 30.0, 18.0);
+    // SAFETY: a complete event of its kind.
+    unsafe { route_with_now(&shared, &mut accelerated, std::time::Instant::now) };
+    assert_eq!(drained(&shared), relative_packets(&[(5, 3)]));
+}
+
+/// Without the setting, without a mouse that reports its own motion, and while the pointer is
+/// not captured, SDL's motion is what counts and a raw report sends nothing.
+#[test]
+fn the_mouses_own_motion_is_left_alone_unless_it_is_wanted() {
+    let off = test_shared(true);
+    off.raw_moved(5.0, -3.0);
+    let mut sdl = motion_event(SDL_MouseID(1), 400.0, 300.0, 20.0, -12.0);
+    // SAFETY: a complete event of its kind.
+    unsafe { route_with_now(&off, &mut sdl, std::time::Instant::now) };
+    assert_eq!(drained(&off), relative_packets(&[(20, -12)]));
+
+    let released = test_shared(false);
+    released.raw.store(true, Ordering::Release);
+    released.raw_moved(5.0, -3.0);
+    assert!(drained(&released).is_empty());
+    assert_eq!(*lock(&released.raw_pending), (0.0, 0.0));
+}

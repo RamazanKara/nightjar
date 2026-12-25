@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "Command を Alt、Option を Windows キーとして送信し、Mac のキー配置を Windows キーボードに合わせます。Option を Windows キーとして使うには「システムキーを送信」が必要です。"]
 ["Keep the mouse wheel vertical with Shift", "Shift を押しながらでもホイールを縦のままにする"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "macOS は Shift を押している間、横にスクロールします。Shift とマウスホイールを一緒に使うゲームではオンにしてください。Shift とホイールの動作は PC 側のプログラムが決めます。"]
+["Ignore the Mac's pointer acceleration", "Mac のポインタ加速を無視する"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "macOS はマウスを速く動かすほどポインタを大きく動かすため、ゲームでの照準が不均一になります。オンにするとマウス自体の動きを送信します。Mac の軌跡の速さは適用されなくなるので、速度は PC またはゲームで設定してください。"]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

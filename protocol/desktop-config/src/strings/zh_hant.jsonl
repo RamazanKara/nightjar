@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "將 Command 以 Alt、Option 以 Windows 鍵傳送，讓 Mac 按鍵與 Windows 鍵盤一致。Option 作為 Windows 鍵需要啟用「傳送系統按鍵」。"]
 ["Keep the mouse wheel vertical with Shift", "按住 Shift 時保持滾輪縱向捲動"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "按住 Shift 時，macOS 會橫向捲動。對同時使用 Shift 和滑鼠滾輪的遊戲請開啟；之後由電腦上的程式決定 Shift 加滾輪的作用。"]
+["Ignore the Mac's pointer acceleration", "忽略 Mac 的指標加速"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "滑鼠移動得越快，macOS 就把指標移得越遠，這會讓遊戲中的瞄準不均勻。開啟後傳送滑鼠本身的移動；此時 Mac 的追蹤速度不再生效，請在電腦或遊戲中設定速度。"]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

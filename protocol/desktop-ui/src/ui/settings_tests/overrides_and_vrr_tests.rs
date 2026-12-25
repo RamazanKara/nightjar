@@ -92,7 +92,7 @@ fn the_section_key_table_is_what_the_page_draws() {
             target_os = "ios",
             target_os = "tvos"
         )),
-        "shift_wheel_vertical" => cfg!(target_os = "macos"),
+        "shift_wheel_vertical" | "raw_mouse" => cfg!(target_os = "macos"),
         "graphics_card" => graphics_card_here(),
         other if crate::ui::settings::ios::is_ios_only(other) => cfg!(target_os = "ios"),
         _ => true,

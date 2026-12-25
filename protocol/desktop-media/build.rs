@@ -56,6 +56,7 @@ fn main() {
             ("macos_metal_present", "src/stream/macos_metal_present.m", true),
             ("macos_activity", "src/stream/macos_activity.m", true),
             ("macos_system_keys", "src/stream/macos_system_keys.m", true),
+            ("macos_raw_mouse", "src/stream/macos_raw_mouse.m", true),
             ("vt444_presenter", "src/metal/vt444_presenter.m", false),
         ];
         let metal = std::env::var("NIGHTJAR_PYROWAVE_METAL").as_deref() == Ok("1");
@@ -114,6 +115,7 @@ fn main() {
             "CoreMedia",
             "CoreVideo",
             "Foundation",
+            "GameController",
             "IOKit",
             "IOSurface",
             "Metal",

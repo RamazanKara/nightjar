@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "Mac tuşlarının Windows klavyesiyle eşleşmesi için Command’ı Alt, Option’ı Windows tuşu olarak gönderir. Option’ın Windows tuşu olması için “Sistem tuşlarını gönder” açık olmalıdır."]
 ["Keep the mouse wheel vertical with Shift", "Shift ile fare tekerleğini dikey tut"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "macOS, Shift basılıyken yana kaydırır. Shift'i fare tekerleğiyle birlikte kullanan oyunlar için açın; Shift ve tekerleğin ne yapacağına o zaman PC'deki programlar karar verir."]
+["Ignore the Mac's pointer acceleration", "Mac’in işaretçi ivmesini yok say"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "macOS, fare ne kadar hızlı hareket ederse işaretçiyi o kadar uzağa taşır; bu da oyunda nişan almayı düzensiz yapar. Farenin kendi hareketini göndermek için açın; Mac’in izleme hızı artık uygulanmaz, bu yüzden hızı PC’de veya oyunda ayarlayın."]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

@@ -423,6 +423,17 @@ pub(super) fn draw_controls_sections(
             ),
             |ui, s| toggle(ui, &mut s.shift_wheel_vertical),
         );
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["raw_mouse"],
+            en("Ignore the Mac's pointer acceleration"),
+            en(
+                "macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.",
+            ),
+            |ui, s| toggle(ui, &mut s.raw_mouse),
+        );
     }
 
     rows.section(ui, en("Audio"));

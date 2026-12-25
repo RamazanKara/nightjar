@@ -330,6 +330,7 @@ settings_fields!(
     bool right_alt_as_meta,
     bool swap_macos_modifiers,
     bool shift_wheel_vertical,
+    bool raw_mouse,
     bool capture_system_keys,
     bool system_keys_fullscreen_only,
     bool controllers,

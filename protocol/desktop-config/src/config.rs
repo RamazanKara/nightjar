@@ -158,6 +158,9 @@ pub struct Settings {
     /// macOS only: a mouse wheel turned while Shift is held reaches the PC as the vertical turn
     /// it was, not as the sideways one macOS makes of it.
     pub shift_wheel_vertical: bool,
+    /// macOS only: a game's relative mouse motion is what the mouse itself reported, without the
+    /// tracking speed and pointer acceleration macOS applies to it.
+    pub raw_mouse: bool,
     /// Send Alt+Tab, the Windows key and similar to the host while the stream has focus.
     pub capture_system_keys: bool,
     /// With `capture_system_keys`: only while the stream's window is full screen (the Fullscreen

@@ -203,6 +203,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["pc_keyboard_navigation_keys"],
         &["swap_macos_modifiers"],
         &["shift_wheel_vertical"],
+        &["raw_mouse"],
     ],
     &[
         &["audio"],

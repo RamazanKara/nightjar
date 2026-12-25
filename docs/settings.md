@@ -664,6 +664,7 @@ Defaults are those of a fresh installation. **Main** rows show when a section op
 | Show navigation keys and arrows<br>`pc_keyboard_navigation_keys` | More | On | On, Off | Main settings only. Arrows, Home, End, Page Up, Page Down and Delete. When off, the other keys are larger. |
 | Swap Command and Option keys<br>`swap_macos_modifiers` | More | Off | On, Off | macOS only. Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys. |
 | Keep the mouse wheel vertical with Shift<br>`shift_wheel_vertical` | More | Off | On, Off | macOS only. macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do. |
+| Ignore the Mac's pointer acceleration<br>`raw_mouse` | More | Off | On, Off | macOS only. macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game. |
 
 ### Audio
 

@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "Gửi Command làm Alt và Option làm phím Windows để phím Mac khớp với bàn phím Windows. Dùng Option làm phím Windows cần bật Gửi phím hệ thống."]
 ["Keep the mouse wheel vertical with Shift", "Giữ con lăn chuột theo chiều dọc khi nhấn Shift"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "macOS cuộn ngang khi giữ Shift. Bật cho các trò chơi dùng Shift cùng con lăn chuột; khi đó các chương trình trên PC quyết định Shift và con lăn làm gì."]
+["Ignore the Mac's pointer acceleration", "Bỏ qua gia tốc con trỏ của Mac"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "macOS di chuyển con trỏ càng xa khi chuột di chuyển càng nhanh, khiến việc ngắm trong trò chơi không đều. Bật để gửi chuyển động của chính con chuột; tốc độ di chuyển của Mac khi đó không còn áp dụng, nên hãy đặt tốc độ trên PC hoặc trong trò chơi."]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

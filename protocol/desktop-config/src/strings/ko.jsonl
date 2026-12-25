@@ -1969,6 +1969,8 @@
 ["Send Command as Alt and Option as the Windows key so Mac keys match a Windows keyboard. Option as Windows key requires Send system keys.", "Command를 Alt로, Option을 Windows 키로 보내 Mac 키 배열을 Windows 키보드에 맞춥니다. Option을 Windows 키로 쓰려면 ‘시스템 키 보내기’를 켜야 합니다."]
 ["Keep the mouse wheel vertical with Shift", "Shift를 눌러도 마우스 휠을 세로로 유지"]
 ["macOS scrolls sideways while Shift is held. Turn on for games that use Shift with the mouse wheel; programs on the PC then decide what Shift and the wheel do.", "macOS는 Shift를 누르고 있는 동안 가로로 스크롤합니다. Shift와 마우스 휠을 함께 쓰는 게임에서는 켜세요. 그러면 Shift와 휠의 동작은 PC의 프로그램이 결정합니다."]
+["Ignore the Mac's pointer acceleration", "Mac의 포인터 가속 무시"]
+["macOS moves the pointer further the faster the mouse moves, which makes aiming in a game uneven. Turn on to send the mouse's own motion; the Mac's tracking speed no longer applies then, so set the speed on the PC or in the game.", "macOS는 마우스를 빠르게 움직일수록 포인터를 더 멀리 움직여 게임에서 조준이 고르지 않게 됩니다. 켜면 마우스 자체의 움직임을 보냅니다. 그러면 Mac의 이동 속도가 적용되지 않으므로 속도는 PC나 게임에서 설정하세요."]
 ["Steam Controller", "Steam Controller"]
 ["Xbox One", "Xbox One"]
 ["Xbox 360 (ViGEmBus)", "Xbox 360 (ViGEmBus)"]

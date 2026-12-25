@@ -279,6 +279,7 @@ impl Streaming {
         let direct_motion = direct_motion::DirectMotion::new(
             session.input_handle(),
             facts.touch || cfg!(target_os = "ios"),
+            cfg!(target_os = "macos") && settings.raw_mouse,
         );
         let warp_presenter = facts.frame_warp.clone().map(|warp| {
             if facts.fps > 0 {

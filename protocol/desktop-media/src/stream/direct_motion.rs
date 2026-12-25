@@ -40,6 +40,8 @@ use sdl3_sys::everything::*;
 
 #[cfg(any(target_os = "linux", test))]
 mod input_thread;
+#[cfg(target_os = "macos")]
+mod raw_mouse;
 mod waits;
 
 use super::input::{KeyInput, key_input, mouse_button_code, send_wheel};
@@ -608,6 +610,14 @@ struct Shared<I = InputHandle> {
     /// all other gamepad buttons/sticks still stream at full DirectMotion rate.
     withhold_start_for_radial: AtomicBool,
     remainder: Mutex<(f32, f32)>,
+    /// The setting that sends the mouse's own motion (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    raw_wanted: bool,
+    /// A mouse reports its own motion and the setting is on: that goes to the PC, and SDL's, which
+    /// macOS has scaled by its tracking speed and pointer acceleration, does not.
+    raw: AtomicBool,
+    /// The mouse's own motion that waits behind a click or wheel turn the main loop has not sent.
+    raw_pending: Mutex<(f32, f32)>,
     /// Clicks and wheel turns the main loop has not sent yet.
     ordered: AtomicU32,
     /// Pointer motion waits in SDL's queue for the main loop: in desktop pointer mode no position
@@ -657,6 +667,40 @@ impl<I: InputSink> Shared<I> {
             self.input.with_input(|q| {
                 let _ = q.send_mouse_move(x, y);
             });
+        }
+    }
+
+    /// The mouse's own motion goes to the PC now, in place of SDL's: the setting is on, a mouse
+    /// reports it, and this stream takes relative motion.
+    fn raw_now(&self) -> bool {
+        self.raw.load(Ordering::Acquire)
+            && self.active.load(Ordering::Acquire)
+            && !self.banner_pointer_isolated.load(Ordering::Acquire)
+    }
+
+    /// Sends the mouse's own motion that waited behind a click. SDL's motion event for the same
+    /// movement calls this, so it leaves in SDL's order.
+    fn send_raw_pending(&self) {
+        let (x, y) = std::mem::take(&mut *lock(&self.raw_pending));
+        if x != 0.0 || y != 0.0 {
+            self.send(x, y, f32::from_bits(self.speed.load(Ordering::Relaxed)));
+        }
+    }
+
+    /// The mouse reported its own motion (GameController's queue). A click the main loop has not
+    /// sent yet holds it back, as it does SDL's.
+    #[cfg(any(target_os = "macos", test))]
+    fn raw_moved(&self, dx: f32, dy: f32) {
+        if !self.raw_now() {
+            return;
+        }
+        let mut pending = lock(&self.raw_pending);
+        pending.0 += dx;
+        pending.1 += dy;
+        if self.ordered.load(Ordering::Acquire) == 0 {
+            let (x, y) = std::mem::take(&mut *pending);
+            drop(pending);
+            self.send(x, y, f32::from_bits(self.speed.load(Ordering::Relaxed)));
         }
     }
 }
@@ -972,11 +1016,15 @@ unsafe fn route_with_now<I: InputSink>(
             ) == Verdict::Sent
             {
                 shared.human_input_epoch.fetch_add(1, Ordering::Release);
-                shared.send(
-                    m.xrel,
-                    m.yrel,
-                    f32::from_bits(shared.speed.load(Ordering::Relaxed)),
-                );
+                if shared.raw.load(Ordering::Acquire) {
+                    shared.send_raw_pending();
+                } else {
+                    shared.send(
+                        m.xrel,
+                        m.yrel,
+                        f32::from_bits(shared.speed.load(Ordering::Relaxed)),
+                    );
+                }
                 shared.sent_direct.fetch_add(1, Ordering::Relaxed);
                 return false;
             }
@@ -1718,8 +1766,8 @@ pub struct DirectMotion {
 impl DirectMotion {
     /// Installs the filter, unless `NIGHTJAR_DIRECT_MOTION=0` (measurement only) keeps all input
     /// on the main loop; `NIGHTJAR_DIRECT_INPUT=0` (measurement only) keeps keys, clicks and
-    /// controllers there.
-    pub fn new(input: InputHandle, touch: bool) -> Self {
+    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS).
+    pub fn new(input: InputHandle, touch: bool, raw_mouse: bool) -> Self {
         let shared = Arc::new(Shared {
             input,
             active: AtomicBool::new(false),
@@ -1729,6 +1777,9 @@ impl DirectMotion {
             banner_pointer_isolated: AtomicBool::new(false),
             withhold_start_for_radial: AtomicBool::new(false),
             remainder: Mutex::new((0.0, 0.0)),
+            raw_wanted: raw_mouse,
+            raw: AtomicBool::new(false),
+            raw_pending: Mutex::new((0.0, 0.0)),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -1765,6 +1816,10 @@ impl DirectMotion {
             lock(served()).push(shared.clone());
             // SAFETY: the filter reads only the served list, which outlives it.
             unsafe { SDL_SetEventFilter(Some(filter), std::ptr::null_mut()) };
+            #[cfg(target_os = "macos")]
+            if shared.raw_wanted {
+                raw_mouse::start(&shared);
+            }
         } else {
             eprintln!("nightjar: mouse motion through the main loop (NIGHTJAR_DIRECT_MOTION=0)");
         }
@@ -1885,9 +1940,11 @@ impl DirectMotion {
         self.shared
             .speed
             .store(speed_factor(mouse_speed).to_bits(), Ordering::Relaxed);
-        self.shared
-            .active
-            .store(active && self.installed, Ordering::Release);
+        let active = active && self.installed;
+        if self.shared.active.swap(active, Ordering::AcqRel) != active {
+            // What the mouse reported before the change belongs to the other mode.
+            *lock(&self.shared.raw_pending) = (0.0, 0.0);
+        }
     }
 
     /// Touchpad contacts go to the PC from now on: the touchpad's pointer moves stay on the main
@@ -1907,6 +1964,10 @@ impl DirectMotion {
 
     /// Relative motion the main loop handles (the filter let it through).
     pub fn send(&self, xrel: f32, yrel: f32, mouse_speed: u32) {
+        if self.shared.raw_now() {
+            self.shared.send_raw_pending();
+            return;
+        }
         self.shared.send(xrel, yrel, speed_factor(mouse_speed));
         self.shared.sent_queued.fetch_add(1, Ordering::Relaxed);
     }
@@ -2179,6 +2240,10 @@ impl Drop for DirectMotion {
             self.input_thread = None;
         }
         if self.installed {
+            #[cfg(target_os = "macos")]
+            if self.shared.raw_wanted {
+                raw_mouse::stop();
+            }
             let empty = {
                 let mut served = lock(served());
                 served.retain(|s| !Arc::ptr_eq(s, &self.shared));
@@ -2247,6 +2312,9 @@ mod sc26_warp_echo_tests {
             banner_pointer_isolated: AtomicBool::new(false),
             withhold_start_for_radial: AtomicBool::new(false),
             remainder: Mutex::new((0.0, 0.0)),
+            raw_wanted: false,
+            raw: AtomicBool::new(false),
+            raw_pending: Mutex::new((0.0, 0.0)),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -2494,6 +2562,9 @@ mod split_screen_filter_tests {
             banner_pointer_isolated: AtomicBool::new(false),
             withhold_start_for_radial: AtomicBool::new(false),
             remainder: Mutex::new((0.0, 0.0)),
+            raw_wanted: false,
+            raw: AtomicBool::new(false),
+            raw_pending: Mutex::new((0.0, 0.0)),
             ordered: AtomicU32::new(0),
             queued: AtomicU32::new(0),
             queued_pads: Arc::new(AtomicU32::new(0)),

@@ -4906,6 +4906,14 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "raw_mouse"
+search = ["pointer acceleration", "mouse acceleration", "raw mouse", "raw input"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "capture_system_keys"
 rust_type = "bool"
 default_expr = "true"
