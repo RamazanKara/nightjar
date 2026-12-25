@@ -2,7 +2,7 @@
 members = ["core", "wire", "native-api", "client", "ffi", "cli", "android", "desktop", "desktop-config", "desktop-media", "desktop-ui", "desktop-usb", "policy", "traverse", "webos"]
 # The desktop client needs SDL3 and FFmpeg; plain `cargo test` here stays the engine's.
 default-members = ["core", "wire", "native-api", "client", "ffi", "cli", "android", "desktop-config", "desktop-ui", "policy", "traverse"]
-exclude = ["vendor/sdl3-src", "vendor/rav1d"]
+exclude = ["vendor/sdl3-src", "vendor/rav1d", "vendor/egui_glow"]
 resolver = "3"
 
 # SDL 3.4.20 with the Vulkan interop patch PyroWave GPU decoding shares the renderer's device
@@ -12,6 +12,8 @@ sdl3-src = { path = "vendor/sdl3-src" }
 # Keep the portable AV1 filter's edge reads inside the worker's own rows.
 # The desktop-media dependency still selects portable kernels on ARM64.
 rav1d = { path = "vendor/rav1d" }
+# OpenGL ES 2.0 TVs without highp or 32-bit indices (nightjar#466).
+egui_glow = { path = "vendor/egui_glow" }
 
 [workspace.package]
 version = "0.1.0"

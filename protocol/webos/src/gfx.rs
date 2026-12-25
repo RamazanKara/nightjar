@@ -489,6 +489,25 @@ pub(crate) fn is_usable_outline_face(data: &FontData) -> bool {
 mod tests {
     use super::*;
 
+    /// A Mali-470's compiler rejects an `#if` on a name it doesn't define (nightjar#466), so the
+    /// interface's shaders may only ask for the names egui_glow always writes above them.
+    #[test]
+    fn the_shaders_only_test_names_that_are_always_defined() {
+        for source in [
+            include_str!("../../vendor/egui_glow/src/shader/vertex.glsl"),
+            include_str!("../../vendor/egui_glow/src/shader/fragment.glsl"),
+        ] {
+            for line in source.lines().map(str::trim) {
+                if line.starts_with("#if ") || line.starts_with("#elif ") {
+                    assert!(
+                        matches!(line, "#if NEW_SHADER_INTERFACE" | "#if DITHERING"),
+                        "{line}"
+                    );
+                }
+            }
+        }
+    }
+
     fn sfnt_with_tables(tags: &[[u8; 4]]) -> Vec<u8> {
         let header_len = 12 + tags.len() * 16;
         let mut bytes = Vec::with_capacity(header_len + tags.len() * 4);
