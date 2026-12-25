@@ -2209,8 +2209,6 @@ pub(crate) fn draw_overlay(
         s.open_screen_keyboard(window);
     }
     overlay.menu_was_visible = s.menu_visible;
-    // Its next step, also when no picture comes to carry it, and the frame that no longer has it.
-    s.needs_redraw |= leaving;
     if s.kms_overlay_engaged() {
         // egui ran (input, layout and the pointer stay live), but the software canvas repaints
         // only when the shapes changed: an open, untouched menu keeps the plane's buffer.

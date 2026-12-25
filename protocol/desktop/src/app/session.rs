@@ -1280,6 +1280,7 @@ impl App {
         // agent banner also drive interactive local UI.
         let radial_visible = self.overlay.radial_wheel.is_overlay_visible();
         let menu_visible = streaming.menu_visible
+            || streaming.menu_closed.is_some()
             || streaming.curtain_down()
             || self.overlay.pc_keyboard.visible
             || radial_visible
@@ -1401,6 +1402,7 @@ impl App {
         // or agent banner draws when egui asks (and the disconnect countdown repaints smoothly).
         if self.overlay.radial_wheel.is_disconnect_countdown_active()
             || ((streaming.menu_visible
+                || streaming.menu_closed.is_some()
                 || streaming.curtain_down()
                 || self.overlay.pc_keyboard.visible
                 || self.overlay.radial_wheel.is_overlay_visible()
