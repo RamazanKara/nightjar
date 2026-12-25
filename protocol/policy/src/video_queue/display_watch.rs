@@ -76,7 +76,7 @@ impl DisplayQueueWatch {
     pub const MAX_MISSES: u32 = 2;
     pub const MAX_WAIT_NS: i64 = 500_000_000;
     pub const REPLACED_LOG_NS: i64 = 10 * Self::SECOND_NS;
-    /// So many drops far over the lowest level without effect, and the next waits for
+    /// So many drops far over the lowest level without an effect that lasts, and the next waits for
     /// [`Self::BACKOFF_NS`]. One of them may miss only because a picture was held meanwhile.
     pub const MAX_FAR_MISSES: u32 = 3;
     /// Part of a refresh, 0.2 ms at 60 Hz: twice the drift seen, and slow against a growing queue.
@@ -348,8 +348,8 @@ impl DisplayQueueWatch {
     }
 
     /// Whether the wait stayed down until [`Self::MIN_GAP_NS`] after the newest drop. A wait that
-    /// goes up and down by itself seems to answer to every drop, and would otherwise cost one every
-    /// ten seconds without end. In Smoothest a drop that lasted leaves the ten-minute window.
+    /// goes up and down by itself within ten seconds seems to answer to every drop, and would
+    /// otherwise cost one every ten seconds without end. In Smoothest a drop that lasted leaves the ten-minute window.
     fn judge_relief(&mut self, level: i64, now_ns: i64) {
         let Some(relief_level_ns) = self.relief_level_ns else {
             return;
@@ -410,12 +410,17 @@ impl DisplayQueueWatch {
                 self.consecutive_misses = 0;
                 self.backoff_step = 0;
                 self.rearm_at_ns = 0;
-                self.relief_level_ns = Some(level);
                 self.event = Some(format!(
                     "Display queue: three-window median wait {:.1} -> {:.1} ms after one dropped frame, down by at least half a refresh",
                     self.check_from_ns as f64 / 1e6,
                     level as f64 / 1e6
                 ));
+                // One drop gives one refresh back. A far longer wait that fell by more moved by itself.
+                if self.checking_far && level < self.check_from_ns - self.refresh_ns * 3 / 2 {
+                    self.far_miss(now_ns);
+                } else {
+                    self.relief_level_ns = Some(level);
+                }
                 if self.checking_probe {
                     self.start_from_level(level);
                     self.floor_known = false;
@@ -536,6 +541,10 @@ impl DisplayQueueWatch {
         if limited && !self.far_over(level, now_ns) {
             return;
         }
+        debug_assert!(
+            self.relief_level_ns.is_none(),
+            "judged before the next drop"
+        );
         self.drop_due = true;
         self.checking_far = limited;
         self.probe = as_probe;
@@ -1156,9 +1165,10 @@ mod tests {
 
     #[test]
     fn a_wait_that_moves_by_two_refreshes_by_itself_stays_limited() {
-        // Five seconds two refreshes longer, five seconds not, for an hour: each fall looks like
-        // help, and none lasts.
-        for relative_only in [true, false] {
+        // Five seconds two refreshes longer and five not, or eight not, for an hour: each fall looks
+        // like help. After five it doesn't last, after eight it does and is more than a drop gives.
+        for (shorter, relative_only, most) in [(300, true, 80), (300, false, 80), (480, false, 110)]
+        {
             let mut watch = DisplayQueueWatch::new();
             watch.configure_mode(true, REFRESH_NS, relative_only);
             let mut t = 100_000 * MS;
@@ -1166,10 +1176,13 @@ mod tests {
             for n in 0..216_000_i64 {
                 t += REFRESH_NS;
                 drops += usize::from(watch.take_drop(t));
-                let longer = n / 300 % 2 * 2 * REFRESH_NS;
+                let longer = i64::from(n % (300 + shorter) < 300) * 2 * REFRESH_NS;
                 watch.on_rendered(30 * MS + longer, t + longer);
             }
-            assert!(drops <= 80, "{drops} drops in an hour");
+            assert!(
+                drops <= most,
+                "{drops} drops in an hour, {shorter} pictures shorter"
+            );
         }
     }
 
