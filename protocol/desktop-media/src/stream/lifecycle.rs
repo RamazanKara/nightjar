@@ -614,6 +614,10 @@ impl Streaming {
             surface_line: render::SurfaceLine::default(),
             capture_wanted: false,
             needs_redraw: true,
+            #[cfg(target_os = "linux")]
+            pointer_refresh: Default::default(),
+            #[cfg(target_os = "linux")]
+            pointer_on_wayland: super::pointer_refresh::on_wayland(),
             overlay_redraw_at: None,
             hdr_output: hdr_stream.then(|| HdrOutput::new(true)),
             reported_on_planes: false,
@@ -741,6 +745,13 @@ impl Streaming {
         #[cfg(any(target_os = "linux", windows))]
         if let Some(line) = self.evenness_line() {
             eprintln!("nightjar: evenness: {line}");
+        }
+        #[cfg(target_os = "linux")]
+        if self.pointer_refresh.count > 0 {
+            eprintln!(
+                "nightjar: pointer: the picture was shown again {} times for its moves on this VRR screen",
+                self.pointer_refresh.count
+            );
         }
         #[cfg(target_os = "linux")]
         {

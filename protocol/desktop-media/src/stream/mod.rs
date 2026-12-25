@@ -168,6 +168,8 @@ mod clipboard_sync;
 pub mod drm_vrr;
 pub mod lfc;
 pub mod phase;
+#[cfg(any(target_os = "linux", test))]
+mod pointer_refresh;
 pub mod race_probe;
 pub mod scan_sync;
 pub mod scanline;
@@ -823,6 +825,11 @@ pub struct Streaming {
     pub capture_wanted: bool,
     /// Pictures shown at least once since the last overlay redraw.
     pub needs_redraw: bool,
+    /// The held picture again while the desktop's pointer moves over it.
+    #[cfg(target_os = "linux")]
+    pointer_refresh: pointer_refresh::PointerRefresh,
+    #[cfg(target_os = "linux")]
+    pointer_on_wayland: bool,
     /// Fallback deadline for a once-a-second overlay update when no video frame arrives first.
     overlay_redraw_at: Option<Instant>,
     /// Whether an HDR stream is shown on HDR output, as it settles (`present` follows it); None

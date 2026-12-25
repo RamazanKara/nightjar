@@ -1346,7 +1346,17 @@ impl Streaming {
         let kept = !has_picture && !redraw && self.lfc_repeat(now);
         // Or moved on by frame generation, in a refresh no picture is expected for.
         let fills = self.frame_gen_begins(now, !has_picture && !redraw && !kept);
-        if !has_picture && !redraw && !kept && !fills && !self.warp_repeat(now) {
+        let presents = has_picture || redraw || kept || fills || self.warp_repeat(now);
+        // Or for the desktop's pointer, which a VRR screen shows moved only with a present.
+        #[cfg(target_os = "linux")]
+        let for_pointer = {
+            // SAFETY: a live renderer, on the main thread.
+            self.look_at_pointer(unsafe { SDL_GetRenderWindow(renderer) });
+            !presents && self.pointer_due_us().is_some_and(|due| now >= due)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let for_pointer = false;
+        if !presents && !for_pointer {
             return false;
         }
         // Attach DXGI's frame-latency waitable swapchain unconditionally so `SetMaximumFrameLatency(1)`
@@ -1506,7 +1516,12 @@ impl Streaming {
         #[cfg(target_os = "linux")]
         let (glass_row, to_glass) = {
             self.take_glass_answers();
-            let row = std::mem::take(&mut self.glass_row);
+            // The timing file has no row for a present without a picture: the next one's takes it.
+            let row = if picture.is_some() {
+                std::mem::take(&mut self.glass_row)
+            } else {
+                crate::timing_csv::Glass::default()
+            };
             (row, self.glass.timing(session::now_us()))
         };
         #[cfg(not(target_os = "linux"))]
@@ -1653,6 +1668,13 @@ impl Streaming {
             self.frame_gen_refused();
             return true;
         }
+        #[cfg(target_os = "linux")]
+        if for_pointer && (flipped.refused || flipped.present_failed) {
+            // Nor was one in a present for the pointer: the pictures' own pacing learns nothing.
+            self.needs_redraw |= had_redraw;
+            self.pointer_refresh.refused(flipped.returned_us);
+            return true;
+        }
         if flipped.refused {
             if had_redraw {
                 self.needs_redraw = true;
@@ -1675,6 +1697,12 @@ impl Streaming {
                 );
             }
             return true;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let bytes = (picture.as_ref()).map(|p| self.shared.frame_sizes.of(p.decoded.number));
+            self.pointer_refresh.presented(flipped.issued_us, bytes);
+            self.pointer_refresh.count += u64::from(for_pointer);
         }
         // A redraw for the menu or the overlay leaves a kept picture to be shown and counted.
         self.overlay_redraw_at = None;

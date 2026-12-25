@@ -43,8 +43,8 @@ pub struct Decoded {
     pub visible: Option<(i32, i32)>,
 }
 
-/// How many bytes the last frames took, by their number, for frame generation (`frame_gen`), which
-/// knows a game's repeats by them.
+/// How many bytes the last frames took, by their number, for frame generation (`frame_gen`) and the
+/// pointer's refreshes (`pointer_refresh`), which know repeats by them.
 #[derive(Debug, Default)]
 pub struct FrameSizes([AtomicU64; 16]);
 
