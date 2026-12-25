@@ -17,6 +17,8 @@ import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
@@ -123,15 +125,26 @@ final class CoverGlide {
         float radius = radius(home) * from.width() / Math.max(1, frame.getWidth());
         if (running != null) running.end();
         gone = key;
-        carried = new Carried(key, art, from, radius, 1f, sharp, wide, covers.artKey(covers.coverHost(pc, app, game.source), app));
+        carry(new Carried(key, art, from, radius, 1f, sharp, wide, covers.artKey(covers.coverHost(pc, app, game.source), app)));
         return true;
+    }
+
+    /** For the next screen; its pictures are let go when none takes them. */
+    private static void carry(Carried cover) {
+        carried = cover;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (carried == cover) carried = null;
+        }, FRESH_MS);
     }
 
     /** What was carried to the page of {@code key}, once; null when it opens without a cover. */
     static Carried take(String key) {
         Carried mine = carried;
         carried = null;
-        return mine != null && mine.isFor(key) ? mine : null;
+        if (mine != null && mine.isFor(key)) return mine;
+        // A page no card opened gives none back, also when an earlier one of its game never did.
+        gone = null;
+        return null;
     }
 
     /** Whether the page of {@code key} was opened with its cover, which then goes back too. */
@@ -156,7 +169,7 @@ final class CoverGlide {
             return false;
         }
         if (art == null) return false;
-        carried = new Carried(key, art, from, radius, strength, sharp, null, null);
+        carry(new Carried(key, art, from, radius, strength, sharp, null, null));
         return true;
     }
 

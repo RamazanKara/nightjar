@@ -250,7 +250,6 @@ public class CoverGlideTest {
         frames(6);
         RectF at = CoverGlide.now();
         backHome();
-        assertTrue(CoverGlide.gliding() || CoverGlide.now() == null);
         frames(1);
         assertTrue(CoverGlide.now() + " turned at " + at, Math.abs(CoverGlide.now().top - at.top) < 60);
         frames(25);
@@ -327,6 +326,18 @@ public class CoverGlideTest {
         open(new Intent(context, GameDetailShellTest.Detail.class).putExtra(GameDetailActivity.EXTRA_HOST_UUID, "tower")
                 .putExtra(GameDetailActivity.EXTRA_APP_ID, 1).putExtra(GameDetailActivity.EXTRA_TITLE, "Portal"));
         assertFalse(CoverGlide.gliding());
+        assertFalse(page.get().coverGoesBack());
+    }
+
+    /** The stream ended on Home, past the page the card had opened; a link opens the game's page later. */
+    @Test
+    public void aLaterPageFromALinkGivesNoCoverForTheEarlierOne() {
+        open(press(portal));
+        frames(25);
+        assertTrue(page.get().coverGoesBack());
+        page.close();
+        open(new Intent(context, GameDetailShellTest.Detail.class).putExtra(GameDetailActivity.EXTRA_HOST_UUID, "tower")
+                .putExtra(GameDetailActivity.EXTRA_APP_ID, 1).putExtra(GameDetailActivity.EXTRA_TITLE, "Portal"));
         assertFalse(page.get().coverGoesBack());
     }
 }

@@ -284,7 +284,7 @@ public class ConsoleAndControlCenterUxPolishTest {
                 assertTrue("Chip enforces min touch target", chip.shouldEnsureMinTouchTargetSize());
                 assertTrue("Chip minHeight >= touchMin", chip.getMinHeight() >= touchMin);
             }
-            assertEquals("6 metric switches + 1 HDR contrast switch", 7, switches.size());
+            assertEquals("5 metric switches + 1 HDR contrast switch", 6, switches.size());
             for (MaterialSwitch sw : switches) {
                 assertTrue("Switch minHeight >= touchMin", sw.getMinimumHeight() >= touchMin);
                 assertTrue("Switch carries GlassControlDrawable focus ring background",

@@ -86,6 +86,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     CoverLoaders covers;
     private volatile ConsoleRepository repository;
     private boolean savedDrawn;
+    /** An automatic start closed the page: the stream comes up, no cover goes back. */
+    private boolean leftForStream;
     String hostUuid;
     int appId;
     String titleExtra;
@@ -182,7 +184,10 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         }
         ServerHelper.doStart(this, app, computer, feed.binder(), automatic ? LaunchSource.OPEN_PLAY : LaunchSource.CONSOLE_PLAY);
         // The stream's end lands on Home, not on this page.
-        if (automatic) finish();
+        if (automatic) {
+            leftForStream = true;
+            finish();
+        }
     }
 
     /** Sends the wake packets to an offline host (off the UI thread); the debug demo and tests override this. */
@@ -264,7 +269,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
      * from Android 15 on, and closes it that way.
      */
     boolean coverGoesBack() {
-        if (!shown || hostUuid == null || auto != Auto.OFF || !CoverGlide.returns(this, gameKey())) return false;
+        if (!shown || hostUuid == null || leftForStream || auto != Auto.OFF || !CoverGlide.returns(this, gameKey())) return false;
         if (android.os.Build.VERSION.SDK_INT < 35 || SystemClock.uptimeMillis() - touchedAt < TOUCH_CLOSES_MS) return true;
         androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(getWindow().getDecorView());
         return insets == null || insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemGestures()).left == 0;
