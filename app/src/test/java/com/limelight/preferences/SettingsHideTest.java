@@ -462,11 +462,33 @@ public class SettingsHideTest {
     public void pyroWaveKeepsTheUpscalingRowsWithVulkan() {
         try (ActivityController<StreamSettings> controller = start()) {
             StreamSettings screen = controller.get();
-            reset(on("checkbox_vulkan_render").andThen(set("upscaling_mode", "fsr1")));
+            reset(on("checkbox_vulkan_render"));
             assertFalse(visible(open(screen, "display")).contains("upscaling_mode"));
             reset(on("checkbox_vulkan_render").andThen(set("upscaling_mode", "fsr1")).andThen(set("video_format", "forcepyrowave")));
             List<String> shown = visible(open(screen, "display"));
             assertTrue(shown.contains("upscaling_mode") && shown.contains("upscaling_sharpness"));
+        }
+    }
+
+    /** With FSR chosen Upscaling and Sharpness stay and say why: a stream that cannot use Vulkan falls back and uses both. */
+    @Test
+    @Config(sdk = 30)
+    public void aChosenUpscalerStaysWithItsReasonWhileVulkanTakesOver() {
+        try (ActivityController<StreamSettings> controller = start()) {
+            StreamSettings screen = controller.get();
+            for (String vulkan : new String[] {"checkbox_vulkan_render", PreferenceConfiguration.FRAME_WARP_PREF_STRING}) {
+                reset(on(vulkan).andThen(set("upscaling_mode", "fsr1")));
+                StreamSettings.SettingsFragment display = open(screen, "display");
+                assertTrue(vulkan, visible(display).contains("upscaling_mode") && visible(display).contains("upscaling_sharpness"));
+                assertTrue(vulkan, String.valueOf(display.findPreference("upscaling_mode").getSummary())
+                        .contains(context().getString(com.limelight.R.string.upscaling_vulkan_short)));
+                String reason = SettingRules.whenReason(context(), "upscaling_sharpness", prefs(), devices);
+                assertNotNull(vulkan, reason);
+                assertTrue(vulkan, String.valueOf(display.findPreference("upscaling_sharpness").getSummary()).contains(reason));
+                // Without a mode that sharpens there is nothing to adjust, whatever renders.
+                reset(on(vulkan).andThen(set("upscaling_mode", "bilinear")));
+                assertFalse(vulkan, visible(open(screen, "display")).contains("upscaling_sharpness"));
+            }
         }
     }
 

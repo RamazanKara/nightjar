@@ -327,9 +327,20 @@ final class SettingRules {
         return pyroWaveChosen(prefs) || vulkanPathTitle(prefs) == 0;
     }
 
+    /**
+     * A chosen upscaler stays in the list and says that Vulkan renders: a stream that cannot use Vulkan falls back and
+     * upscales after all. Off has nothing to say there.
+     */
+    static boolean upscalingShown(SharedPreferences prefs) {
+        return upscalingApplies(prefs) || !"off".equals(prefs.getString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off"));
+    }
+
     /** Only FSR and SGSR sharpen; Off and Smooth have nothing to adjust. */
     static boolean upscalingUsesSharpness(SharedPreferences prefs) {
-        if (!upscalingApplies(prefs)) return false;
+        return upscalingApplies(prefs) && sharpeningChosen(prefs);
+    }
+
+    private static boolean sharpeningChosen(SharedPreferences prefs) {
         String mode = prefs.getString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off");
         return "fsr1".equals(mode) || "sgsr1".equals(mode);
     }
@@ -536,6 +547,8 @@ final class SettingRules {
 
     /** Whether a row that can leave the list ({@link #leavesWhenIdle}) does nothing now. */
     static boolean idle(Context context, String key, SharedPreferences prefs, SettingDevices devices) {
+        // Beside a chosen FSR or SGSR it stays and says why, as Upscaling does (upscalingShown).
+        if (PreferenceConfiguration.UPSCALING_SHARPNESS_PREF_STRING.equals(key)) return !sharpeningChosen(prefs);
         if (WHEN_ROWS.contains(key)) return !whenApplies(context, key, prefs, devices);
         if (!TAGGED_ROWS.contains(key)) return false;
         return unusedReason(context, key, prefs) != null;

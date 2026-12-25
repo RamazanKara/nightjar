@@ -301,7 +301,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         setShown("checkbox_enable_sdr_10bit", SettingRules.sdr10Applies(prefs));
         setShown(SettingRules.FRAME_PACING, SettingRules.framePacingApplies(context, prefs));
         setShown("checkbox_reduce_refresh_rate", SettingRules.reduceRefreshRateApplies(context, prefs));
-        setShown(PreferenceConfiguration.UPSCALING_PREF_STRING, SettingRules.upscalingApplies(prefs));
+        setShown(PreferenceConfiguration.UPSCALING_PREF_STRING, SettingRules.upscalingShown(prefs));
         setShown("video_alignment", SettingRules.videoAlignmentApplies(prefs));
         setShown("seekbar_virtual_display_scale", SettingRules.virtualDisplayScaleApplies(prefs));
         boolean controllers = SettingRules.controllersOn(prefs);
