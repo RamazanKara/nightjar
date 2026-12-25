@@ -1576,7 +1576,12 @@ pub(crate) fn draw_overlay(
     // Glass holds nothing while a stream plays, and draws no live blur over its video.
     gui.set_over_video(true);
     let mut shortcuts_changed = false;
-    if !s.menu_visible {
+    // The closed Control Center fades out over the game, which has its input back already.
+    if s.menu_visible || !overlay.menu_was_visible && !ui::transition::fading(&gui.ctx) {
+        ui::transition::gone(&gui.ctx);
+    }
+    let leaving = !s.menu_visible && ui::transition::leaving(&gui.ctx);
+    if !s.menu_visible && !leaving {
         // The next opening measures anew, also when nothing is drawn in between.
         overlay.center_by_touch = None;
     }
@@ -1653,6 +1658,7 @@ pub(crate) fn draw_overlay(
         && !software_badge
         && !input_only
         && !s.menu_visible
+        && !leaving
         && curtain.is_none()
         && !mic_only
         && !floating_orb_shown
@@ -1697,7 +1703,8 @@ pub(crate) fn draw_overlay(
         &s.facts.host_name,
     );
     let zoom_key = (
-        overlay.center_opened_by(s.menu_visible),
+        // It leaves at the size it had.
+        overlay.center_opened_by(s.menu_visible || leaving),
         overlay.ui_zoom,
         overlay.control_center_scale,
         strings::current(),
@@ -1749,6 +1756,7 @@ pub(crate) fn draw_overlay(
     // The menu and the screens that take input always run egui. The overlay repaints the shapes it
     // drew while what it shows is unchanged: its lines change once a second, not every present.
     let live = s.menu_visible
+        || leaving
         || overlay.split_panel_shown()
         || other_hud.is_some()
         || overlay.split_connecting.is_some()
@@ -1989,6 +1997,9 @@ pub(crate) fn draw_overlay(
                 nightjar_desktop_ui::stream_overlay_widgets::take_pending_bitrate_slider(&ctx),
             );
         }
+        if leaving {
+            ui::transition::leave(&ctx);
+        }
         // The HUD: shapes on `SURFACE_HUD_*`, no blur and no shadow, under the Control Center.
         if visible {
             let stats = hud_stats(
@@ -2198,6 +2209,8 @@ pub(crate) fn draw_overlay(
         s.open_screen_keyboard(window);
     }
     overlay.menu_was_visible = s.menu_visible;
+    // Its next step, also when no picture comes to carry it, and the frame that no longer has it.
+    s.needs_redraw |= leaving;
     if s.kms_overlay_engaged() {
         // egui ran (input, layout and the pointer stay live), but the software canvas repaints
         // only when the shapes changed: an open, untouched menu keeps the plane's buffer.

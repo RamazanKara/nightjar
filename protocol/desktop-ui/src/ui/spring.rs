@@ -147,6 +147,21 @@ pub(super) fn glide(ctx: &Context, id: Id, to: f32) -> f32 {
     value
 }
 
+/// Puts what [`glide`]s under `id` at `at`, without a way there.
+pub(super) fn place(ctx: &Context, id: Id, at: f32) {
+    let start = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            id,
+            Glide {
+                from: at,
+                to: at,
+                start,
+            },
+        );
+    });
+}
+
 /// The value of the spring `id` this frame, moving toward `target`. The first call starts at the
 /// target. Asks for the next frame only while it moves.
 pub fn animate(ctx: &Context, id: Id, target: f32, tune: Tune) -> f32 {

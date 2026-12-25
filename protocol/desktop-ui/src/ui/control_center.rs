@@ -19,7 +19,7 @@ use nightjar_policy::viewport_scale::FormFactor;
 
 use super::control_center_cards::{inks, line};
 use super::design_tokens as tokens;
-use super::{feedback_hook, glass};
+use super::{feedback_hook, glass, spring, transition};
 use crate::glyphs::{self, Piece};
 use crate::input_source::InputSource;
 use crate::strings::{en, tr};
@@ -52,6 +52,8 @@ const FOOTER_GAP: f32 = super::space::L;
 /// The least a page shows over a footer that stays put. With less (a big interface in a low window) the
 /// footer scrolls with the page, at its end.
 const LEAST_PAGE: f32 = 72.0;
+/// How far from its place the panel starts when it opens.
+const SLIDE: f32 = super::space::L;
 /// The least room a module's name keeps at each side.
 const CELL_AIR: f32 = 5.0;
 
@@ -381,9 +383,8 @@ fn triggers(style: glyphs::Style) -> (&'static str, &'static str) {
 
 /// The dimmed video and the panel on it: flat, an edge only in high contrast. In split screen the
 /// half the panel acts on (`side`) stays clear, outlined.
-fn paint_panel(ui: &Ui, g: &Geometry, side: Option<Rect>) {
-    let ctx = ui.ctx();
-    let screen = ctx.content_rect();
+fn paint_scrim(ui: &Ui, side: Option<Rect>) {
+    let screen = ui.ctx().content_rect();
     match side {
         Some(side) => {
             for rect in scrim_around(screen, side) {
@@ -400,14 +401,18 @@ fn paint_panel(ui: &Ui, g: &Geometry, side: Option<Rect>) {
             ui.painter().rect_filled(screen, 0, ob::DRAWER_SCRIM);
         }
     }
+}
+
+fn paint_panel(ui: &Ui, panel: Rect) {
+    let ctx = ui.ctx();
     let mut shapes = Vec::new();
     if high_contrast() {
-        glass::solid(&mut shapes, ctx, g.panel, RADIUS, ob::GLASS_SOLID_FILL);
-        glass::rim(&mut shapes, ctx, g.panel, RADIUS, 2.0, &|_| {
+        glass::solid(&mut shapes, ctx, panel, RADIUS, ob::GLASS_SOLID_FILL);
+        glass::rim(&mut shapes, ctx, panel, RADIUS, 2.0, &|_| {
             ob::GLASS_SOLID_RIM
         });
     } else {
-        glass::solid(&mut shapes, ctx, g.panel, RADIUS, ob::DRAWER_PANEL_FILL);
+        glass::solid(&mut shapes, ctx, panel, RADIUS, ob::DRAWER_PANEL_FILL);
     }
     ui.painter().extend(shapes);
 }
@@ -862,8 +867,14 @@ pub fn show(
     footer: impl FnOnce(&mut Ui),
 ) -> Shown {
     let screen = ctx.content_rect();
+    let (opening, turning) = (
+        Id::unique("control-center-opening"),
+        close_id().with("turn"),
+    );
     if !state.open {
         state.open = true;
+        transition::begin(ctx, opening);
+        transition::forget(ctx, turning);
         if let Some(id) = state.focus {
             ctx.memory_mut(|m| m.request_focus(id));
         }
@@ -922,6 +933,23 @@ pub fn show(
     let this_page = close_id().with((active_tab.key(), frame.sub_page));
     close_for_page(ctx, this_page);
     let g = placed(ctx);
+    // High contrast lets nothing of the video through, not even while the panel comes in.
+    let opened = if high_contrast() {
+        1.0
+    } else {
+        transition::begun(ctx, opening)
+    };
+    let turned = transition::turned(ctx, turning, this_page.with(frame.title));
+    // A dock that is as high as its page glides from one height to the next: only what is painted does.
+    let foot = if opened < 1.0 {
+        g.panel.bottom()
+    } else {
+        spring::glide(ctx, close_id().with("foot"), g.panel.bottom())
+    };
+    if opened < 1.0 {
+        spring::place(ctx, close_id().with("foot"), foot);
+    }
+    let lift = foot - g.panel.bottom();
     let horiz_key = !frame.sub_page && matches!(arrow, Some(Key::ArrowLeft | Key::ArrowRight));
     // Up and Down go by the page's rows first, scrolled out of sight or not (`vertical_target`).
     let down = match arrow {
@@ -959,7 +987,15 @@ pub fn show(
                 .interact(screen, Id::unique("control-center-scrim"), Sense::CLICK)
                 .clicked();
             ui.interact(g.panel, Id::unique("control-center-panel"), Sense::CLICK);
-            paint_panel(ui, &g, frame.side);
+            let slide = match g.placement {
+                Placement::Dock => vec2(SLIDE, 0.0),
+                Placement::Sheet => vec2(0.0, SLIDE),
+            };
+            let dimming = transition::Arrival::start(ui, opened, egui::Vec2::ZERO);
+            paint_scrim(ui, frame.side);
+            dimming.end(ui);
+            let arrival = transition::Arrival::start(ui, opened, slide);
+            paint_panel(ui, g.panel.with_max_y(foot));
 
             let mut header_bottom = header(ui, &g, frame);
             let sides_rect = frame.sides.map(|_| {
@@ -1020,6 +1056,8 @@ pub fn show(
             }
 
             let mut page_height = None;
+            let page_from = transition::Mark::here(ui);
+            let turn = transition::Arrival::start(ui, turned, vec2(0.0, transition::PAGE));
             // Paint the page before the modules so the first card claims default focus on open.
             if page_rect.height() > 8.0 {
                 let fade_fill = if high_contrast() {
@@ -1073,8 +1111,19 @@ pub fn show(
                     super::widgets::scroll_fades(ui, &list, fade_fill);
                 });
             }
+            turn.end(ui);
+            if lift < 0.0 {
+                let above = if pinned {
+                    page_rect.bottom()
+                } else {
+                    g.panel.bottom()
+                };
+                page_from.to_here(ui).cut_below(ctx, above + lift);
+            }
             if pinned {
+                let footer_from = transition::Mark::here(ui);
                 ui.scope_builder(UiBuilder::new().max_rect(footer_rect), draw_footer);
+                footer_from.to_here(ui).shift(ctx, vec2(0.0, lift));
             }
             let used = footer_area.height().max(0.0);
             if (used - footer_height).abs() > 0.5 {
@@ -1111,6 +1160,12 @@ pub fn show(
                 });
                 let allow_focus = on_switch || !horiz_key;
                 shown.side = side_switch(ui, frame, switch, rect, allow_focus, other_side);
+            }
+            arrival.end(ui);
+            if high_contrast() {
+                transition::gone(ctx);
+            } else {
+                transition::keep(ctx, ui.layer_id());
             }
         });
 

@@ -57,6 +57,7 @@ mod spring;
 mod stage;
 mod store_badges;
 pub mod stream_hud;
+pub mod transition;
 mod types;
 mod wheel_page;
 mod widgets;
@@ -828,12 +829,31 @@ impl Launcher {
         }
         let wanted = self.restore_key.clone();
         let faded = std::mem::replace(&mut ui.visuals_mut().disabled_alpha, 1.0);
+        // A stream's Control Center has gone with its stream.
+        transition::gone(&ctx);
         ui.add_enabled_ui(!blocked, |ui| {
             ui.visuals_mut().disabled_alpha = faded;
-            if let Some(pc) = self
+            let work = self
                 .destination_pc(&view)
-                .filter(|pc| self.work_host == Some(pc.id))
-            {
+                .filter(|pc| self.work_host == Some(pc.id));
+            let shown = Id::unique((drawn_screen, work.map(|pc| pc.id)));
+            let t = transition::turned(&ctx, Id::unique("launcher-page"), shown);
+            // A page with a stage goes up behind the bar, and its picture stands still.
+            let staged = work.is_none()
+                && match drawn_screen {
+                    Screen::Home | Screen::Game { .. } => true,
+                    Screen::AllGames => self.all_games_empty(&view),
+                    Screen::Apps(id) => self.library_staged(&view, id),
+                    _ => false,
+                };
+            let from = if staged {
+                egui::Vec2::ZERO
+            } else {
+                egui::vec2(0.0, transition::PAGE)
+            };
+            transition::set_arriving(&ctx, t < 1.0);
+            let arrival = transition::Arrival::start(ui, t, from);
+            if let Some(pc) = work {
                 let to_top = self.chrome_to_top();
                 self.page_scrolled = page_scroll(ui, ("work", self.screen, pc.id), to_top, |ui| {
                     if self.screen == Screen::Home
@@ -919,6 +939,8 @@ impl Launcher {
                     }
                 }
             }
+            arrival.end(ui);
+            transition::set_arriving(&ctx, false);
             // Back, once the page it leaves is drawn: the next one starts in its own scroll area.
             if std::mem::take(&mut self.back_pressed) {
                 feedback_hook::report(&ctx, nightjar_policy::ui_feedback_contract::Event::Back);

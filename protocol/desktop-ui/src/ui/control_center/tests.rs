@@ -40,6 +40,8 @@ fn everything() -> Available {
 
 /// The Control Center as the app hosts it, with stand-ins for the rows the app draws.
 struct Demo {
+    /// Seconds the next frame comes later than usual.
+    later: f64,
     state: State,
     available: Available,
     saved: Shortcuts,
@@ -100,6 +102,7 @@ impl Demo {
                 .unwrap();
         }
         Self {
+            later: 0.0,
             state: State::default(),
             available: everything(),
             saved,
@@ -179,6 +182,8 @@ impl Demo {
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, self.size)),
             events,
+            time: (self.later > 0.0)
+                .then(|| ctx.input(|i| i.time) + std::mem::take(&mut self.later)),
             ..Default::default()
         };
         input
@@ -442,9 +447,11 @@ impl Demo {
         output.shapes
     }
 
-    /// Frames until the layout rests (the footer's height is one frame late).
+    /// Frames until the layout rests (the footer's height is one frame late) and what comes in is there.
     fn settle(&mut self, ctx: &Context) -> Vec<egui::epaint::ClippedShape> {
-        for _ in 0..3 {
+        self.frame(ctx, Vec::new());
+        self.later = f64::from(spring::GLIDE_SECONDS);
+        for _ in 0..2 {
             self.frame(ctx, Vec::new());
         }
         self.frame(ctx, Vec::new())
@@ -2230,4 +2237,93 @@ fn the_scrim_leaves_the_sides_half_clear() {
         .map(|r| r.area())
         .sum();
     assert_eq!(area + left.area(), screen.area());
+}
+
+/// Where the panel's fill was painted, and how strong.
+fn panel_painted(shapes: &[egui::epaint::ClippedShape]) -> (Rect, u8) {
+    fn find(shape: &egui::Shape) -> Option<(Rect, u8)> {
+        match shape {
+            egui::Shape::Mesh(mesh) => {
+                let at = mesh.calc_bounds();
+                let fill = mesh.vertices.iter().map(|v| v.color.a()).max()?;
+                (at.width() > 300.0 && at.height() > 200.0).then_some((at, fill))
+            }
+            egui::Shape::Vec(all) => all.iter().find_map(find),
+            _ => None,
+        }
+    }
+    shapes
+        .iter()
+        .find_map(|s| find(&s.shape))
+        .expect("the panel")
+}
+
+#[test]
+fn it_opens_from_beside_its_place_and_is_all_there_in_a_fifth_of_a_second() {
+    let ctx = context();
+    let mut demo = Demo::new();
+    demo.size = egui::vec2(1280.0, 800.0);
+    // The first time of all, egui measures for a frame before it paints.
+    demo.settle(&ctx);
+    demo.state.closed();
+    let (first, weak) = panel_painted(&demo.frame(&ctx, Vec::new()));
+    let at = panel(&ctx);
+    assert!(
+        (first.left() - at.left() - SLIDE).abs() < 1.0,
+        "{first} {at}"
+    );
+    // Two hundredths more than the glide, at 60 frames a second.
+    let mut shapes = Vec::new();
+    for _ in 0..13 {
+        shapes = demo.frame(&ctx, Vec::new());
+    }
+    let (there, strong) = panel_painted(&shapes);
+    assert!((there.left() - at.left()).abs() < 1.0, "{there} {at}");
+    assert!(weak < strong, "{weak} {strong}");
+}
+
+/// A dock as high as its page: the module changes, and the panel's foot goes there in steps while the page
+/// answers in its final place.
+#[test]
+fn a_close_panels_foot_glides_to_the_next_pages_height() {
+    let ctx = context();
+    set_close(&ctx, true);
+    let mut demo = Demo::new();
+    demo.size = vec2(1920.0, 1080.0) / 0.8;
+    demo.desktop_stream(crate::strings::Lang::De);
+    demo.picture_switches = true;
+    for module in [Module::Picture, Module::Quick] {
+        demo.state.select(&ctx, module);
+        demo.settle(&ctx);
+        demo.settle(&ctx);
+    }
+    let quick = panel(&ctx).bottom();
+    demo.state.select(&ctx, Module::Picture);
+    let (now, _) = panel_painted(&demo.frame(&ctx, Vec::new()));
+    let picture = panel(&ctx).bottom();
+    assert!(
+        (quick - picture).abs() > 20.0,
+        "pages of two heights: {quick} {picture}"
+    );
+    assert!(
+        (now.bottom() - quick).abs() < 1.0,
+        "{} from {quick}",
+        now.bottom()
+    );
+    let (then, _) = panel_painted(&demo.frame(&ctx, Vec::new()));
+    let between = quick.min(picture)..quick.max(picture);
+    assert!(
+        between.contains(&then.bottom()),
+        "{} in {between:?}",
+        then.bottom()
+    );
+    for _ in 0..13 {
+        demo.frame(&ctx, Vec::new());
+    }
+    let (last, _) = panel_painted(&demo.frame(&ctx, Vec::new()));
+    assert!(
+        (last.bottom() - picture).abs() < 1.0,
+        "{} at {picture}",
+        last.bottom()
+    );
 }

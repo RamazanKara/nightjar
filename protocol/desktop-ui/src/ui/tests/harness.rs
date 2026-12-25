@@ -213,7 +213,8 @@ impl Frames {
 
     pub(super) fn settle(&mut self) -> Vec<Command> {
         let mut commands = Vec::new();
-        for _ in 0..4 {
+        // Long enough for a page to have come in, which starts with the frame after a press.
+        for _ in 0..5 {
             commands.extend(self.frame(Vec::new()));
         }
         commands
