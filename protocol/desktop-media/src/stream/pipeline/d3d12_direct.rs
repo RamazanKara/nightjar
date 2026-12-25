@@ -207,16 +207,13 @@ type Preparation = std::thread::JoinHandle<Result<SessionDevice, String>>;
 
 fn finish_preparation(worker: Preparation) -> Option<SessionDevice> {
     let reason = match worker.join() {
+        Ok(Ok(ready)) if ready.is_lost() => "the graphics driver was reset since".to_owned(),
         Ok(Ok(ready)) => return Some(ready),
         Ok(Err(message)) => message,
         Err(_) => "device worker panicked".to_owned(),
     };
     eprintln!("nightjar: D3D12 preparation failed ({reason}), retrying on the decode thread");
     None
-}
-
-fn prepare_device(device: ID3D12Device) -> Result<SessionDevice, String> {
-    SessionDevice::prepare(device).map_err(|e| format!("preparing D3D12 queues: {e}"))
 }
 
 impl D3d12Direct {
@@ -234,7 +231,7 @@ impl D3d12Direct {
                 .and_then(|adapter| {
                     std::thread::Builder::new()
                         .name("nightjar-d3d12".into())
-                        .spawn(move || prepare_device(create_device(adapter)?))
+                        .spawn(move || create_device(adapter).map(SessionDevice::prepare))
                         .ok()
                 })
         } else {
@@ -738,16 +735,8 @@ fn decode_d3d12_picture(
 mod tests {
     use super::*;
 
-    #[test]
-    fn cancelled_preparation_can_finish_after_drop() {
-        let (resume, wait) = std::sync::mpsc::channel();
-        let (finished, done) = std::sync::mpsc::channel();
-        let task: Preparation = std::thread::spawn(move || {
-            wait.recv().unwrap();
-            finished.send(()).unwrap();
-            Err("cancelled".into())
-        });
-        let setup = VideoSetup {
+    fn small_hevc() -> VideoSetup {
+        VideoSetup {
             format: nightjar_core::sdp::VIDEO_FORMAT_H265,
             width: 128,
             height: 128,
@@ -757,9 +746,23 @@ mod tests {
             logical_height: 128,
             color_space: 1,
             color_range: 0,
-        };
-        let mut driver =
-            D3d12Direct::new(setup, Shared::new(Arc::new(|| {}), 8), std::ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn cancelled_preparation_can_finish_after_drop() {
+        let (resume, wait) = std::sync::mpsc::channel();
+        let (finished, done) = std::sync::mpsc::channel();
+        let task: Preparation = std::thread::spawn(move || {
+            wait.recv().unwrap();
+            finished.send(()).unwrap();
+            Err("cancelled".into())
+        });
+        let mut driver = D3d12Direct::new(
+            small_hevc(),
+            Shared::new(Arc::new(|| {}), 8),
+            std::ptr::null_mut(),
+        );
         driver.pending_device = Some(task);
         let (dropped, observed) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -772,6 +775,42 @@ mod tests {
         resume.send(()).unwrap();
         done.recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
+    }
+
+    #[test]
+    fn a_stream_prepares_its_device_before_the_first_picture() {
+        use windows::Win32::Foundation::HMODULE;
+        use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_11_0};
+        use windows::Win32::Graphics::Direct3D11::{
+            D3D11_CREATE_DEVICE_FLAG, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+        };
+        use windows::core::Interface;
+
+        let mut presenter: Option<ID3D11Device> = None;
+        // SAFETY: a plain device of Windows' software renderer, alive until the test ends.
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_WARP,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_FLAG(0),
+                Some(&[D3D_FEATURE_LEVEL_11_0]),
+                D3D11_SDK_VERSION,
+                Some(&mut presenter),
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let presenter = presenter.unwrap();
+        let mut driver = D3d12Direct::new(
+            small_hevc(),
+            Shared::new(Arc::new(|| {}), 8),
+            presenter.as_raw(),
+        );
+        let worker = driver.pending_device.take().expect("a worker started");
+        // The software renderer decodes nothing: its device is kept, whatever it says to the queue.
+        assert!(finish_preparation(worker).is_some());
     }
 
     #[test]

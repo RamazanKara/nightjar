@@ -3468,11 +3468,19 @@ mod session_impl {
     }
 
     impl SessionDevice {
-        pub(crate) fn prepare(device: ID3D12Device) -> Result<Self> {
-            Ok(Self {
-                queues: Some(command_queues(&device)?),
+        /// A chip that decodes nothing may refuse the decode queue. The device is kept then, and
+        /// opening the session says why.
+        pub(crate) fn prepare(device: ID3D12Device) -> Self {
+            Self {
+                queues: command_queues(&device).ok(),
                 device,
-            })
+            }
+        }
+
+        /// Whether the driver was reset since: only a new device helps then.
+        pub(crate) fn is_lost(&self) -> bool {
+            // SAFETY: only asks the device for its state.
+            unsafe { self.device.GetDeviceRemovedReason() }.is_err()
         }
     }
 
@@ -5357,7 +5365,6 @@ mod session_impl {
             let ready =
                 std::thread::spawn(|| SessionDevice::prepare(adapter_zero_device().unwrap()))
                     .join()
-                    .unwrap()
                     .unwrap();
             let (decode, copy) = ready.queues.clone().unwrap();
             let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
