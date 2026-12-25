@@ -103,7 +103,7 @@ jobs:
           from pathlib import Path
 
           sys.path.insert(0, "scripts")
-          from extract_release_notes import extract_section
+          from extract_release_notes import extract_section, section_problems
 
           def has_text(section):
               # Comments, headings and empty bullets alone are a skeleton, not notes.
@@ -112,13 +112,17 @@ jobs:
 
           version = os.environ["VERSION"]
           notes = Path("RELEASE_NOTES.md")
-          if not (notes.is_file() and has_text(extract_section(notes.read_text(encoding="utf-8"), version))):
-              message = (f"RELEASE_NOTES.md has no text for {version}; "
-                         f"add a '## New in {version}' section before tagging v{version}")
-              if os.environ["PUBLISH"] == "true":
-                  print(f"::error::{message}")
-                  raise SystemExit(1)
-              print(f"::warning::{message}")
+          section = extract_section(notes.read_text(encoding="utf-8"), version) if notes.is_file() else None
+          if has_text(section):
+              problems = [f"RELEASE_NOTES.md, {version}: {problem}" for problem in section_problems(section)]
+          else:
+              problems = [f"RELEASE_NOTES.md has no text for {version}; "
+                          f"add a '## New in {version}' section before tagging v{version}"]
+          publish = os.environ["PUBLISH"] == "true"
+          for problem in problems:
+              print(f"::{'error' if publish else 'warning'}::{problem}")
+          if problems and publish:
+              raise SystemExit(1)
           PY
       - name: Check for a verified dry-run build to promote
         id: promote

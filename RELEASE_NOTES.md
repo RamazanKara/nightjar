@@ -12,11 +12,22 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 
 **The smoothest Nightjar yet on Android: Balanced gives you wonderfully even motion from the first start, and the new Ultra low latency is there when every millisecond counts.** And your next streaming PC can run Linux: [Rubylight 8.1.3](https://github.com/RamazanKara/Rubylight/releases/tag/v8.1.3) makes it happen.
 
+### Thank you!
+
+- **Lenny** (@lennybakkalian) wrote the setting that keeps the mouse wheel vertical on a Mac while Shift is held ([Rubylight #368](https://github.com/RamazanKara/Rubylight/pull/368)). A first contribution. Welcome!
+- **Karan Misra** (@kidoman) brought PyroWave's Metal decoder to Nightjar for Mac ([Rubylight #301](https://github.com/RamazanKara/Rubylight/pull/301), [#314](https://github.com/RamazanKara/Rubylight/pull/314)). Now it is the default on Apple silicon.
+- **harleybong** (@harleybong) measured Nightjar's decoder switches on the Exynos 1380 and found the one that helps ([#455](https://github.com/RamazanKara/nightjar/pull/455)).
+- **@VirtualGIT20** looked closely at the TV app and sent the photos that made the focus frame easy to fix ([#445](https://github.com/RamazanKara/nightjar/issues/445)).
+- **@what9000**, **@Dur-K** ([Rubylight #291](https://github.com/RamazanKara/Rubylight/issues/291)) and **@malcommoniz** ([#456](https://github.com/RamazanKara/nightjar/issues/456)) compared frame pacing on their own devices, over and over, and helped Balanced become as good as it is.
+- And one player had just switched from Moonlight and asked about a weak subwoofer. That question led us to the missing bass.
+
+Joar Fogler and ouryuk brought Rubylight to Linux, and [its notes](https://github.com/RamazanKara/Rubylight/releases/tag/v8.1.3) thank them. Found something yourself? [Tell us](https://github.com/RamazanKara/nightjar/issues/new/choose), the next version may well have your name in it.
+
 ### What's new
 
-- **Smooth from the first start.** Balanced is the new default frame pacing on Android and Android TV. On a Retroid Pocket 6 it cuts uneven pictures to a fifth at 120 fps and to a quarter at 60 fps, for about 4 and 6.5 ms more delay. Already using Nightjar? Your setting stays, and Nightjar asks you once if you want to switch.
-- **Ultra low latency, for those who feel every millisecond.** Nothing is held back: each picture goes off to the screen the moment it is ready, about 4 ms sooner than with Low latency at 120 fps on a Retroid Pocket 6, with motion that is less even. On Android, Android TV, Windows and Linux. What was called Lowest latency is now **Low latency** and works as before, and Lowest delay under **Stream smoothness** is now **Low delay**.
-- **PyroWave takes off on the Mac.** It now decodes on the graphics chip of every Apple silicon Mac: at 4K and 120 fps on an M6, a picture is on its way to the screen after 8 ms instead of 29. Macs that already use Nightjar switch once, and **PyroWave decoder** takes you back to the CPU.
+- **Smooth from the first start.** Balanced is the new default frame pacing on Android and Android TV. In our measurements it cut uneven pictures to a fifth at 120 fps and to a quarter at 60 fps, for about 4 and 6.5 ms more delay. Already using Nightjar? Your setting stays, and Nightjar asks you once if you want to switch.
+- **Ultra low latency, for those who feel every millisecond.** Nothing is held back: each picture goes off to the screen the moment it is ready, in our measurements on Android about 4 ms sooner than with Low latency at 120 fps, with motion that is less even. On Android, Android TV, Windows and Linux. What was called Lowest latency is now **Low latency** and works as before, and Lowest delay under **Stream smoothness** is now **Low delay**.
+- **PyroWave takes off on the Mac.** It now decodes on the graphics chip of every Apple silicon Mac: in our measurements at 4K and 120 fps, a picture was on its way to the screen after 8 ms instead of 29. Macs that already use Nightjar switch once, and **PyroWave decoder** takes you back to the CPU.
 - **No more guessing about surround.** Turn **Hide connection warnings** off, and Nightjar tells you when 5.1 or 7.1 ends up on an output that can only do stereo, and on Android also when **Audio passthrough** would bring it back.
 - **MediaTek TV showing only half the pictures?** Try **Full frame rate (TV)** under **MediaTek decoder tuning**, made for exactly that. It can add delay, so return to **Auto** if a game feels slower.
 - **Shift and scroll on a Mac.** Switch on **Keep the mouse wheel vertical with Shift**, made for games where you sprint or sneak while you scroll, for all of them or just one. Thanks to **Lenny** (@lennybakkalian, [Rubylight #368](https://github.com/RamazanKara/Rubylight/pull/368)).

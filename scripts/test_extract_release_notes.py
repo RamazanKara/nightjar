@@ -114,6 +114,65 @@ class ExtractReleaseNotesTests(unittest.TestCase):
         self.assertIsNone(ern.extract_section(notes, "8.1.0"))
         self.assertEqual(ern.extract_section(notes, "8.1.0-rc.1"), "RC notes.")
 
+    def test_the_notes_thank_people(self):
+        for thanks in ("### Thank you!\n\n- **Alex** (@alex) fixed it.\n", "#### Thank you\n\nTo all of you.\n",
+                       "### Thank You! 🎉\n\n#### Code\n\n- **Alex** (@alex) fixed it.\n", "### Thanks\n\nAlex.\n"):
+            self.assertEqual(ern.section_problems(f"Summary.\n\n{thanks}\n### Fixes\n\n- One.\n"), [])
+        for section in ("Thank you!\n\n### Fixes\n\n- One.", "### Thank you!\n\n### Fixes\n\n- One.", "### Thank you!",
+                        "### Thank you!\n\n<!-- who? -->\n-\n\n### Fixes\n\n- One.", "### Thank you!\n\n#### Code\n\n### Fixes\n\n- One."):
+            with self.subTest(section=section):
+                self.assertIn("no `Thank you!` section", " ".join(ern.section_problems(section)))
+
+    def test_the_notes_never_say_what_we_tested_with(self):
+        thanks = "### Thank you!\n\n- **Alex** (@alex) tested it on an NVIDIA Shield, 3 ms faster.\n\n### Fixes\n\n"
+        for line in (
+            "It cuts uneven pictures to 20 % on a Retroid Pocket 6",
+            "RX 9070 XT: 5.1 ms, down from 19",
+            "Hardware validation on RX 7900XT passed",
+            "On our TV it took 3 ms",
+            "The stream runs 60 s with our Radeon",
+            "On a Steam Deck a picture takes 3 ms less",
+            "TCL C6K: the delay falls by 30 %",
+            "On the 9070 XT: 5 ms",
+            "Nearly halved in our test streams on a Radeon RX 7900 XT, from 197 to 103",
+            "At 4K and 120 fps on an M6, a picture is on its way after 8 ms",
+            "Measured on a Radeon",
+            "Tested with a GeForce",
+            "On our Retroid handheld, the stream came back by itself",
+            "In our tests on an Intel laptop, it was smoother",
+            "On an RX 7000 a picture takes 0.5 ms longer",
+            "On an RTX 5080 we measured less",
+            "Measurements on a Radeon show it",
+        ):
+            with self.subTest(line=line):
+                self.assertIn("what we tested with", " ".join(ern.section_problems(f"{thanks}- One. {line}.")))
+        for line in (
+            "Late pictures nearly halved in our test streams, from 197 to 103",
+            "In our measurements on Android about 4 ms sooner than with Low latency",
+            "The fast lane is now on NVIDIA and every Radeon graphics card, until now only the RX 7000 had it",
+            "AV1 needs a Radeon RX 7000 or newer",
+            "Faster on the Exynos 1380, such as the Galaxy Tab S9 FE",
+            "For the Radeon RX 7900 XT: no more black screen",
+            "The picture no longer stays black on an M1",
+            "Retroid Pocket 6: the back buttons work",
+            "The download is verified with Rubylight's key",
+            "Read more on our website and in our TV app",
+            "On the NVIDIA Shield, the picture no longer stops for 500 ms",
+            "NVIDIA Shield no longer shows only half the picture",
+            "AV1 needs a Radeon RX 7000 or newer, and saves half the bitrate",
+            "No more standstill on TCL Google TVs",
+            "Assassin's Creed Odyssey no longer stops for 500 ms",
+            "Files from our Mac build are signed",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(ern.section_problems(f"{thanks}- One. {line}."), [])
+
+    def test_what_follows_the_thank_you_is_looked_at_too(self):
+        for rest in ("#### Fixes\n\n- Measured on a Radeon.", "**Tested.** On a Retroid it took 3 ms."):
+            with self.subTest(rest=rest):
+                problems = ern.section_problems(f"### Thank you!\n\n- **Alex** (@alex) fixed it.\n\n{rest}")
+                self.assertIn("what we tested with", " ".join(problems))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,44 @@ import sys
 VERSION_BOUNDARY_RE = r"^## (?:(?:New in )?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|Unreleased)[ \t]*$"
 
 
+# What we test and measure with never stands in the notes: people with other hardware would think the
+# release isn't for them. The figure alone is enough, such as "in our measurements". What a feature needs,
+# and the device a fix is for, may stay.
+MODEL_RE = (
+    r"\b(?:RX|RTX|GTX) ?\d{3,4}(?: ?XTX?)?\b|\b\d{4} ?XTX?\b|\b[67]\d0M\b|\bArc [AB]\d{3}\b|\bRetroid\b|\bPocket \d\b|\bFold ?\d\b"
+    r"|\bM\d\b|\biPhone \d+\b|\bGalaxy (?:Z|S|Tab|Fold)\b|\bSteam Deck\b|\bTCL\b|\bOdyssey (?:G\d|OLED|Ark)|\bNUC\b|\bIris\b"
+)
+HARDWARE_RE = MODEL_RE + r"|\b(?:Radeon|GeForce|NVIDIA|AMD|Intel|Ryzen|Snapdragon|MediaTek|Exynos)\b"
+MEASURED_RE = r"\bmeasur\w+|\btested\b|\bour (?:own )?tests?\b|\btest (?:streams?|runs?)\b|\bbenchmark\w*|\bvalidat\w+|\bverified\b"
+FIGURE_RE = r"\d ?(?:ms|milliseconds?|%|times)(?!\w)"
+OUR_DEVICE_RE = (
+    r"\b(?:on|with|to|from) our (?:own )?(?:\w+ )?"
+    r"(?:PC|handheld|card|phone|tablet|laptop|TV|monitor|Mac|MacBook|Radeon|GeForce|RX|RTX)\b(?! (?:app|build|testers?|users?)\b)"
+)
+# Up to the next heading of the same level or a higher one, so that it may have headings of its own.
+THANKS_RE = re.compile(r"(?msi)^(#{2,5}) Thank(?:s| you)\b[^\n]*\n(?P<text>.*?)(?=^(?!\1#)#{1,5} |^<details|\Z)")
+
+
+def section_problems(section: str) -> list[str]:
+    """What must be put right before a stable version's notes go out, for Rubylight and Nightjar."""
+    text = re.sub(r"(?s)<!--.*?-->", "", section.replace("\r\n", "\n"))
+    problems = []
+    if not any(re.search(r"(?m)^(?!#).*\w", thanks["text"]) for thanks in THANKS_RE.finditer(text)):
+        problems.append(
+            "no `Thank you!` section with text; thank the contributors, and the reporters and testers "
+            "who led to a change"
+        )
+    # The thank-you may say which device somebody tested on: its lines that name a person aren't looked at.
+    rest = THANKS_RE.sub(lambda thanks: "\n".join(line for line in thanks["text"].split("\n") if "@" not in line), text)
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", rest):
+        def says(pattern: str) -> bool:
+            return re.search(pattern, sentence, re.IGNORECASE) is not None
+
+        if says(OUR_DEVICE_RE) or says(HARDWARE_RE) and says(MEASURED_RE) or says(MODEL_RE) and says(FIGURE_RE):
+            problems.append(f"this says what we tested with, leave the hardware out: {sentence.strip()}")
+    return problems
+
+
 def extract_section(text: str, version: str) -> str | None:
     """Return the body of `## New in <version>` or `## <version>`, or None.
 
