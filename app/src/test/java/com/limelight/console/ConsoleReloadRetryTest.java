@@ -74,10 +74,17 @@ public class ConsoleReloadRetryTest {
     private static final class Direct extends AbstractExecutorService {
         private final AtomicBoolean interruptFirst;
         final AtomicBoolean preservedInterrupt = new AtomicBoolean();
+        /** Tasks that run undisturbed before the one that is interrupted. */
+        private int before;
         private boolean shut;
 
         Direct(boolean interruptFirst) {
+            this(interruptFirst, 0);
+        }
+
+        Direct(boolean interruptFirst, int before) {
             this.interruptFirst = new AtomicBoolean(interruptFirst);
+            this.before = before;
         }
 
         @Override public void shutdown() { shut = true; }
@@ -86,7 +93,7 @@ public class ConsoleReloadRetryTest {
         @Override public boolean isTerminated() { return shut; }
         @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return true; }
         @Override public void execute(Runnable command) {
-            boolean interrupt = interruptFirst.compareAndSet(true, false);
+            boolean interrupt = before-- <= 0 && interruptFirst.compareAndSet(true, false);
             if (!interrupt) {
                 command.run();
                 return;
@@ -264,7 +271,8 @@ public class ConsoleReloadRetryTest {
         ActivityController<TestDetail> controller = Robolectric.buildActivity(TestDetail.class, intent).create();
         try {
             TestDetail page = controller.get();
-            Direct direct = new Direct(true);
+            // The page first draws what is saved; the read of the PC comes after it.
+            Direct direct = new Direct(true, 1);
             ReflectionHelpers.setField(page, "worker", direct);
             HostFeed feed = ReflectionHelpers.getField(page, "feed");
             ReflectionHelpers.setField(feed, "binder", binder());
