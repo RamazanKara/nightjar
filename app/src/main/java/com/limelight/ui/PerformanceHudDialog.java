@@ -88,7 +88,6 @@ public final class PerformanceHudDialog {
         int[] metricFlags = {
                 PerformanceHudConfig.METRIC_FPS,
                 PerformanceHudConfig.METRIC_DECODE,
-                PerformanceHudConfig.METRIC_CAPTURE_LATENCY,
                 PerformanceHudConfig.METRIC_BITRATE,
                 PerformanceHudConfig.METRIC_RTT_LOSS,
                 PerformanceHudConfig.METRIC_HOST_HW
@@ -96,7 +95,6 @@ public final class PerformanceHudDialog {
         int[] metricLabels = {
                 R.string.hud_metric_fps,
                 R.string.hud_metric_decode,
-                R.string.hud_metric_capture_latency,
                 R.string.hud_metric_bitrate,
                 R.string.hud_metric_rtt_loss,
                 R.string.hud_metric_host_hw

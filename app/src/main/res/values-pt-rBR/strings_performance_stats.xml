@@ -22,10 +22,6 @@
     <string name="hardware_gpu_memory">VRAM: %1$s MB (%2$s%%)</string>
     <string name="hardware_gpu_encoder_summary">Codificador %1$s%%</string>
     <string name="hardware_gpu_encoder">Codificador de vídeo: %1$s%%</string>
-    <string name="stats_capture_to_display">Latência: %1$s ms (±%2$s ms) captura até exibição</string>
-    <string name="stats_capture_to_submit">Latência: %1$s ms (±%2$s ms) captura até envio</string>
-    <string name="stats_capture_to_display_short">%1$.1f ms até exibição</string>
-    <string name="stats_capture_to_submit_short">%1$.1f ms até envio</string>
     <string name="stats_video">Vídeo: %1$s Mbps</string>
     <string name="stats_video_wire">Vídeo: %1$s Mbps · %2$s na rede</string>
     <string name="stats_host_send">Host: %1$s ms · %2$s com envio</string>

@@ -40,15 +40,12 @@ public final class PerformanceHudConfig {
 
     public static final int METRIC_FPS = 1;
     public static final int METRIC_DECODE = 1 << 1;
-    public static final int METRIC_CAPTURE_LATENCY = 1 << 2;
+    // 1 << 2 was the time from capture to the screen, which only Debug shows now: loading a saved mask drops it.
     public static final int METRIC_BITRATE = 1 << 3;
     public static final int METRIC_RTT_LOSS = 1 << 4;
     public static final int METRIC_HOST_HW = 1 << 5;
-    public static final int ALL_METRICS = METRIC_FPS | METRIC_DECODE | METRIC_CAPTURE_LATENCY
+    public static final int ALL_METRICS = METRIC_FPS | METRIC_DECODE
             | METRIC_BITRATE | METRIC_RTT_LOSS | METRIC_HOST_HW;
-    // Capture timing includes the display pipeline and can fall back to submission. Keep it
-    // available in Debug and as an explicit HUD choice, separate from the network round trip.
-    private static final int DEFAULT_METRICS = ALL_METRICS & ~METRIC_CAPTURE_LATENCY;
 
     /** Four selectable Performance HUD visual/layout styles. */
     public enum Style {
@@ -98,15 +95,13 @@ public final class PerformanceHudConfig {
         public final float decodeMs;
         public final float displayMs;
         public final boolean submissionOnly;
-        public final String captureLatencyLine;
-        public final String captureLatencyShort;
         public final int decoderDrops;
 
         public Snapshot(String streamSummary, float shownFps, PerformanceOverlay.Health health,
                         float receivedFps, float panelHz, float videoMbps, float wireMbps, float frameLossPercent,
                         float networkMs, float varianceMs, float hostMs, float hostToNetworkMs,
                         float decodeMs, float displayMs, boolean submissionOnly,
-                        String captureLatencyLine, String captureLatencyShort, int decoderDrops) {
+                        int decoderDrops) {
             this.streamSummary = streamSummary;
             this.shownFps = shownFps;
             this.health = health;
@@ -122,8 +117,6 @@ public final class PerformanceHudConfig {
             this.decodeMs = decodeMs;
             this.displayMs = displayMs;
             this.submissionOnly = submissionOnly;
-            this.captureLatencyLine = captureLatencyLine;
-            this.captureLatencyShort = captureLatencyShort;
             this.decoderDrops = decoderDrops;
         }
     }
@@ -154,7 +147,7 @@ public final class PerformanceHudConfig {
     }
 
     public static PerformanceHudConfig defaults() {
-        return new PerformanceHudConfig(Style.STANDARD, false, DEFAULT_METRICS, false, false, 0f, 0f);
+        return new PerformanceHudConfig(Style.STANDARD, false, ALL_METRICS, false, false, 0f, 0f);
     }
 
     public static PerformanceHudConfig load(Context context) {
@@ -164,7 +157,7 @@ public final class PerformanceHudConfig {
     public static PerformanceHudConfig load(SharedPreferences prefs) {
         Style style = Style.parse(prefs.getString(PREF_STYLE, Style.STANDARD.key));
         boolean styleCustomized = prefs.getBoolean(PREF_STYLE_CUSTOMIZED, style != Style.STANDARD);
-        int mask = sanitizeMask(prefs.getInt(PREF_METRICS_MASK, DEFAULT_METRICS));
+        int mask = sanitizeMask(prefs.getInt(PREF_METRICS_MASK, ALL_METRICS));
         boolean hdr = prefs.getBoolean(PREF_HDR_CONTRAST, false);
         boolean customPos = prefs.getBoolean(PREF_CUSTOM_POS_ENABLED, false);
         float nx = clamp01(prefs.getFloat(PREF_CUSTOM_POS_X, 0f));
@@ -197,7 +190,7 @@ public final class PerformanceHudConfig {
     }
 
     public boolean isDefaultContentPresentation() {
-        return !styleCustomized && metricsMask == DEFAULT_METRICS;
+        return !styleCustomized && metricsMask == ALL_METRICS;
     }
 
     public PerformanceHudConfig withStyle(Style nextStyle) {
@@ -246,16 +239,6 @@ public final class PerformanceHudConfig {
         return PerformanceOverlay.textAlpha(opacityPercent, highContrastTheme || hdrContrast);
     }
 
-    /** A submitted frame can still spend several refreshes waiting to be displayed. */
-    public static String shortCaptureLatency(Context context, boolean displayConfirmed, long medianUs, long uncertaintyUs) {
-        if (medianUs < 0 || uncertaintyUs < 0) {
-            return null;
-        }
-        long medTenths = (medianUs + 50L) / 100L;
-        return context.getString(displayConfirmed
-                ? R.string.stats_capture_to_display_short : R.string.stats_capture_to_submit_short, medTenths / 10.0);
-    }
-
     /**
      * Renders telemetry according to the selected {@link Style} and active per-metric visibility
      * toggles. Returns empty string if no enabled metrics have measurements yet.
@@ -299,9 +282,6 @@ public final class PerformanceHudConfig {
         if (hasMetric(METRIC_DECODE) && available(s.decodeMs)) {
             String fmt = mini ? "%.1fms dec" : "%.1f ms dec";
             parts.add(String.format(locale, fmt, s.decodeMs));
-        }
-        if (hasMetric(METRIC_CAPTURE_LATENCY) && s.captureLatencyShort != null && !s.captureLatencyShort.isEmpty()) {
-            parts.add(s.captureLatencyShort);
         }
         if (hasMetric(METRIC_BITRATE) && available(s.videoMbps)) {
             parts.add(String.format(locale, mini ? "%.0fM" : "%.1f Mbps", s.videoMbps));
@@ -361,9 +341,6 @@ public final class PerformanceHudConfig {
                     PerformanceOverlay.measurement(locale, s.decodeMs, "%.2f"),
                     PerformanceOverlay.measurement(locale, s.displayMs, "%.2f")));
         }
-        if (hasMetric(METRIC_CAPTURE_LATENCY) && s.captureLatencyLine != null && !s.captureLatencyLine.isEmpty()) {
-            lines.add(s.captureLatencyLine);
-        }
         if (s.decoderDrops > 0 && hasMetric(METRIC_DECODE)) {
             lines.add(context.getString(R.string.perf_overlay_decoder_drops, s.decoderDrops));
         }
@@ -404,9 +381,6 @@ public final class PerformanceHudConfig {
             lines.add(String.format(locale, "DEC: %s ms | HOST: %s ms",
                     PerformanceOverlay.measurement(locale, s.decodeMs, "%.2f"),
                     PerformanceOverlay.measurement(locale, s.hostMs, "%.1f")));
-        }
-        if (hasMetric(METRIC_CAPTURE_LATENCY) && s.captureLatencyShort != null && !s.captureLatencyShort.isEmpty()) {
-            lines.add("LAT: " + s.captureLatencyShort);
         }
         if (hasMetric(METRIC_HOST_HW) && hw != null) {
             String hwSummary = compactHardwareToken(locale, hw);

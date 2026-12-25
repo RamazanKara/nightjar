@@ -317,7 +317,7 @@ public class OverlayShotsTest {
             CharSequence text = com.limelight.binding.video.PerformanceHudConfig.defaults().withStyle(style).format(activity,
                     new com.limelight.binding.video.PerformanceHudConfig.Snapshot("1920x1080 · 120 FPS · HEVC", 119.9f,
                             com.limelight.binding.video.PerformanceOverlay.Health.GOOD, 119.9f, 120, 38.4f, 41, .1f,
-                            6, 1, 2.1f, 2.6f, 1.6f, 4.1f, false, null, null, 0), null, "84%", "20:15");
+                            6, 1, 2.1f, 2.6f, 1.6f, 4.1f, false, 0), null, "84%", "20:15");
             if (state.equals("stats-graph")) {
                 line = false;
                 text = "1920x1080 · 120 FPS · HEVC\nNetwork: 6 ms\n\nFrame pacing\n▁▂▁▃▁▁▂▅▁▁.▂▁▁▃▁▁▇▁▁▂▁▁▁▂▁▁▃▁▁▁▂";

@@ -22,10 +22,6 @@
     <string name="hardware_gpu_memory">VRAM: %1$s MB(%2$s%%)</string>
     <string name="hardware_gpu_encoder_summary">인코더 %1$s%%</string>
     <string name="hardware_gpu_encoder">비디오 인코더: %1$s%%</string>
-    <string name="stats_capture_to_display">지연 시간: %1$s ms (±%2$s ms) 캡처에서 표시까지</string>
-    <string name="stats_capture_to_submit">지연 시간: %1$s ms (±%2$s ms) 캡처에서 제출까지</string>
-    <string name="stats_capture_to_display_short">표시까지 %1$.1f ms</string>
-    <string name="stats_capture_to_submit_short">제출까지 %1$.1f ms</string>
     <string name="stats_video">영상: %1$s Mbps</string>
     <string name="stats_video_wire">영상: %1$s Mbps · 회선 %2$s</string>
     <string name="stats_host_send">호스트: %1$s ms · 전송 포함 %2$s</string>

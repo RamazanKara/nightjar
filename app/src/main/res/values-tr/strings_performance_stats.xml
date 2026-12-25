@@ -22,10 +22,6 @@
     <string name="hardware_gpu_memory">VRAM: %1$s MB (%%%2$s)</string>
     <string name="hardware_gpu_encoder_summary">Kodlayıcı %1$s%%</string>
     <string name="hardware_gpu_encoder">Video kodlayıcı: %1$s%%</string>
-    <string name="stats_capture_to_display">Gecikme: %1$s ms (±%2$s ms) yakalamadan ekrana</string>
-    <string name="stats_capture_to_submit">Gecikme: %1$s ms (±%2$s ms) yakalamadan gönderime</string>
-    <string name="stats_capture_to_display_short">Ekrana %1$.1f ms</string>
-    <string name="stats_capture_to_submit_short">Gönderime %1$.1f ms</string>
     <string name="stats_video">Video: %1$s Mbps</string>
     <string name="stats_video_wire">Video: %1$s Mbps · ağda %2$s</string>
     <string name="stats_host_send">Ana bilgisayar: %1$s ms · gönderimle %2$s</string>

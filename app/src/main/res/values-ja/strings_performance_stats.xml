@@ -22,10 +22,6 @@
     <string name="hardware_gpu_memory">VRAM: %1$s MB（%2$s%%）</string>
     <string name="hardware_gpu_encoder_summary">エンコーダー %1$s%%</string>
     <string name="hardware_gpu_encoder">ビデオエンコーダー: %1$s%%</string>
-    <string name="stats_capture_to_display">遅延: %1$s ms (±%2$s ms) キャプチャから表示</string>
-    <string name="stats_capture_to_submit">遅延: %1$s ms (±%2$s ms) キャプチャから送信</string>
-    <string name="stats_capture_to_display_short">表示まで %1$.1f ms</string>
-    <string name="stats_capture_to_submit_short">送信まで %1$.1f ms</string>
     <string name="stats_video">映像: %1$s Mbps</string>
     <string name="stats_video_wire">映像: %1$s Mbps · 回線上 %2$s</string>
     <string name="stats_host_send">ホスト: %1$s ms · 送信込み %2$s</string>

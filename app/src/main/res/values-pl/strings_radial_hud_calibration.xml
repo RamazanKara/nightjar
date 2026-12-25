@@ -24,7 +24,6 @@
     <string name="hud_metrics_heading">Widoczne metryki</string>
     <string name="hud_metric_fps">FPS</string>
     <string name="hud_metric_decode">Czas dekodowania (ms)</string>
-    <string name="hud_metric_capture_latency">Opóźnienie przechwytywania</string>
     <string name="hud_metric_bitrate">Szybkość transmisji</string>
     <string name="hud_metric_rtt_loss">RTT i utrata klatek</string>
     <string name="hud_metric_host_hw">CPU i GPU komputera</string>

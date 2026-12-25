@@ -24,7 +24,6 @@
     <string name="hud_metrics_heading">Mesures affichées</string>
     <string name="hud_metric_fps">FPS</string>
     <string name="hud_metric_decode">Temps de décodage (ms)</string>
-    <string name="hud_metric_capture_latency">Latence de capture</string>
     <string name="hud_metric_bitrate">Débit</string>
     <string name="hud_metric_rtt_loss">RTT et perte d\'images</string>
     <string name="hud_metric_host_hw">CPU et GPU du PC</string>
