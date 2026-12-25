@@ -61,6 +61,7 @@ public class GameOpenerTest {
             @Override public Activity activity() { return activity; }
             @Override public ConsoleRepository repository() { return rig.repository; }
             @Override public ComputerDetails host(String uuid) { return "tower".equals(uuid) ? tower : null; }
+            @Override public CoverLoaders covers() { return null; }
             @Override public Class<? extends GameDetailActivity> detailActivity() { return GameDetailActivity.class; }
             @Override public void onAdded() { added++; }
             @Override public Set<String> adding() { return adding; }

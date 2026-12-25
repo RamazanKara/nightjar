@@ -59,6 +59,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     static final String EXTRA_QUIET = "com.limelight.console.QUIET";
 
     private static final long DEBOUNCE_MS = 250;
+    private static final long TOUCH_CLOSES_MS = 500;
     /** As long as Pair stays off on a pairing link's question ({@code nightjar_policy::play_link}). */
     static final long LINK_PRESS_GUARD_MS = 1000;
     /** A store takes a moment to start the update it was asked for; the page then reads the PC again. */
@@ -84,6 +85,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     private HostFeed feed;
     CoverLoaders covers;
     private volatile ConsoleRepository repository;
+    private boolean savedDrawn;
     String hostUuid;
     int appId;
     String titleExtra;
@@ -91,6 +93,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     private int generation;
     /** When the page first came to the front, in the time of input events; 0 before that. */
     private long shownAt;
+    /** When a finger last left the page, or 0: the button or the pull that closes it. */
+    private long touchedAt;
     /** A link opened this page, whatever has moved on it since. */
     private boolean openedByLink;
     String loadedSignature;
@@ -241,12 +245,36 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         UiHelper.notifyNewRootView(this);
         ShellBar.install(this, ShellBar.Destination.HOME);
         views.bind(this::onEnd, this::onFavourite, this::onUpdate);
+        CoverGlide.Carried cover = state == null ? CoverGlide.take(gameKey()) : null;
+        if (cover != null) views.arrive(cover);
 
         feed = new HostFeed(this, this);
         feed.bind();
         // Only the start that opened this page: a page recreated later does nothing by itself.
         if (state == null && getIntent().getBooleanExtra(EXTRA_OPEN_PLAY, false)) auto = Auto.WAITING;
         wakePressedOnHome = state == null && auto == Auto.OFF && getIntent().getBooleanExtra(EXTRA_WAKE_PLAY, false);
+    }
+
+    private String gameKey() {
+        return HomeAmbience.gameKey(hostUuid, appId, titleExtra);
+    }
+
+    /**
+     * Whether closing the page now sends its cover back to its card. The system's own back gesture shows Home behind a shrinking page
+     * from Android 15 on, and closes it that way.
+     */
+    boolean coverGoesBack() {
+        if (!shown || hostUuid == null || auto != Auto.OFF || !CoverGlide.returns(this, gameKey())) return false;
+        if (android.os.Build.VERSION.SDK_INT < 35 || SystemClock.uptimeMillis() - touchedAt < TOUCH_CLOSES_MS) return true;
+        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        return insets == null || insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemGestures()).left == 0;
+    }
+
+    @Override
+    public void finish() {
+        boolean glides = !isFinishing() && coverGoesBack() && views.leave(gameKey());
+        super.finish();
+        if (glides) overridePendingTransition(R.anim.cover_page_still, R.anim.cover_page_out);
     }
 
     void stopAutoLimit() {
@@ -274,6 +302,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         if (tooSoon(event.getDownTime())) return true;
         if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) remember(InputSource.of(event), 0);
+        // The system takes a back gesture's touch away; one that ends here was meant for the page.
+        touchedAt = event.getActionMasked() == android.view.MotionEvent.ACTION_UP ? SystemClock.uptimeMillis() : 0;
         return super.dispatchTouchEvent(event);
     }
 
@@ -324,6 +354,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     @Override
     protected void onPause() {
         shown = false;
+        CoverGlide.end(this);
         wakePressedOnHome = false;
         openPlay.onPause();
         // The feed stops polling with the screen, so a wait could not see the PC come up: it ends here.
@@ -399,7 +430,48 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     }
 
     void scheduleReload() {
+        drawSaved();
         scheduleReloadDelayed(DEBOUNCE_MS);
+    }
+
+    /**
+     * The page opens with what is saved of the game, without the wait that bundles the news of a PC: its words and buttons are there
+     * while it comes in, not a moment later. Only the first drawing; a reload drops it if that comes first.
+     */
+    private void drawSaved() {
+        if (savedDrawn || model != null || !shown || isFinishing() || isDestroyed()) return;
+        // A start or a wake under way acts on what the page shows: it waits for the reload.
+        if (auto != Auto.OFF || wakePressedOnHome || playWhenReady || isWakeWaiting()) return;
+        String uniqueId = feed.uniqueId();
+        ComputerDetails current = feed.host(hostUuid);
+        if (uniqueId == null || current == null) return;
+        savedDrawn = true;
+        loadCovers(uniqueId);
+        final ComputerDetails computer = new ComputerDetails(current);
+        final int mine = generation, starVersion = favouriteVersion, hideVersion = hiddenVersion;
+        final boolean online = computer.state == ComputerDetails.State.ONLINE;
+        final boolean nativeHost = computer.caps.has(HostCapabilities.Feature.NATIVE_API);
+        worker.execute(() -> {
+            try {
+                ConsoleRepository repo = openRepository(uniqueId);
+                ConsoleSnapshot snapshot = repo.cached(Collections.singletonList(computer));
+                Boolean starred = repo.isFavourite(hostUuid, keyIn(snapshot), appId);
+                // A game the saved library does not know waits for the PC's answer, as it did.
+                if (modelOf(snapshot, computer, online, nativeHost, false).source == null) return;
+                show(mine, computer, online, nativeHost, snapshot, false, false, false, starVersion, starred, hideVersion);
+            } catch (RuntimeException e) {
+                LimeLog.warning("Saved game detail could not load: " + e);
+            }
+        });
+    }
+
+    private void loadCovers(String uniqueId) {
+        if (covers != null) return;
+        covers = new CoverLoaders(this, uniqueId, ConsoleHomeActivity.COVER_WIDTH_DP);
+        covers.setArtListener(app -> {
+            if (app.getAppId() == appId) views.refreshPicture();
+        });
+        views.refreshPicture();
     }
 
     void scheduleReloadDelayed(long delayMs) {
@@ -430,13 +502,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         if (uniqueId == null || current == null) {
             return;
         }
-        if (covers == null) {
-            covers = new CoverLoaders(this, uniqueId, ConsoleHomeActivity.COVER_WIDTH_DP);
-            covers.setArtListener(app -> {
-                if (app.getAppId() == appId) views.refreshPicture();
-            });
-            views.refreshPicture();
-        }
+        loadCovers(uniqueId);
         final ComputerDetails computer = new ComputerDetails(current);
         drawn.set(drawnFrom(current), feed.checking(hostUuid));
         final String signature = ConsoleHomeActivity.signature(Collections.singletonList(computer));

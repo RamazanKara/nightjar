@@ -133,6 +133,7 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         @Override public Activity activity() { return AllGamesActivity.this; }
         @Override public ConsoleRepository repository() { return repository; }
         @Override public ComputerDetails host(String uuid) { return feed.host(uuid); }
+        @Override public CoverLoaders covers() { return AllGamesActivity.this.covers; }
         @Override public Class<? extends GameDetailActivity> detailActivity() { return AllGamesActivity.this.detailActivity(); }
         @Override public Set<String> adding() { return adding; }
         @Override public void onAdded() {
@@ -451,6 +452,7 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
     protected void onResume() {
         super.onResume();
         shown = true;
+        CoverGlide.arriveHome(this);
         ShellBar.refresh(this);
         feed.prune();
         feed.resume();
@@ -465,6 +467,7 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
     @Override
     protected void onPause() {
         shown = false;
+        CoverGlide.end(this);
         pausedOnce = true;
         feed.pause();
         handler.removeCallbacks(followUpRefresh);

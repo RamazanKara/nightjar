@@ -188,6 +188,7 @@ public class ConsoleHomeActivity extends NightjarActivity implements HostFeed.Li
         @Override public Activity activity() { return ConsoleHomeActivity.this; }
         @Override public ConsoleRepository repository() { return repository; }
         @Override public ComputerDetails host(String uuid) { return feed.host(uuid); }
+        @Override public CoverLoaders covers() { return ConsoleHomeActivity.this.covers; }
         @Override public Class<? extends GameDetailActivity> detailActivity() { return ConsoleHomeActivity.this.detailActivity(); }
         @Override public Set<String> adding() { return adding; }
         @Override public void onAdded() {
@@ -718,6 +719,7 @@ public class ConsoleHomeActivity extends NightjarActivity implements HostFeed.Li
     protected void onResume() {
         super.onResume();
         shown = true;
+        CoverGlide.arriveHome(this);
         // Settings may have been changed since: the card speaks for Auto only.
         showSetupCard();
         tipCard.resume();
@@ -767,6 +769,7 @@ public class ConsoleHomeActivity extends NightjarActivity implements HostFeed.Li
     @Override
     protected void onPause() {
         shown = false;
+        CoverGlide.end(this);
         pausedOnce = true;
         tipCard.pause();
         if (transfersButton != null) { transfersButton.run(); transfersButton = null; }

@@ -136,7 +136,7 @@ Work shares the frame. The PC's name and status, then its sections as neutral se
 
 ## Motion
 
-Springs with mass 1 (`motion.<name>.stiffness`, `.ratio`) settle within 250 ms and retarget on every input. Only position and alpha animate. Launching waits for no animation. When a settings row comes or goes, the others glide to their places (`RowMotion` on Android). With reduced motion everything is a short fade.
+Springs with mass 1 (`motion.<name>.stiffness`, `.ratio`) settle within 250 ms and retarget on every input. Only position and alpha animate. Launching waits for no animation. When a settings row comes or goes, the others glide to their places (`RowMotion` on Android). A game's cover glides from its card to its place on the game's page and back (`CoverGlide` on Android); it alone changes its size on the way. On the desktop a page and the Control Center fade in from a few points off their place (`ui/transition.rs`), and the Control Center fades out over the stream, which has its input back before that. High contrast skips that fade, so that the video never shows through a panel. With reduced motion everything is a short fade.
 
 ## Speed
 

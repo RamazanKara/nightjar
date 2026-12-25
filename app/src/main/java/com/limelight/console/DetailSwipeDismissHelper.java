@@ -106,7 +106,8 @@ final class DetailSwipeDismissHelper implements View.OnTouchListener {
                 boolean shouldDismiss = event.getActionMasked() == MotionEvent.ACTION_UP
                         && (target.getTranslationY() >= dismissDistancePx || vy >= dismissVelocityPx);
                 if (shouldDismiss) {
-                    if (Motion.reduced(activity)) {
+                    // With its cover on the way back the page only fades: the cover leaves from under the finger.
+                    if (Motion.reduced(activity) || activity instanceof GameDetailActivity && ((GameDetailActivity) activity).coverGoesBack()) {
                         activity.finish();
                     } else {
                         target.animate()
