@@ -191,15 +191,6 @@ impl Launcher {
                 .font(semibold(text::BODY))
                 .color(ON_SURFACE),
             );
-            ui.add_space(space::M);
-            let face = Face::new(Some(Icon::Plus), tr("Add PC"), Tone::Primary, Size::CONTROL);
-            let size = vec2(face.width(ui), Size::CONTROL.height);
-            let rect = ui.allocate_exact_size(size, Sense::hover()).0;
-            let add = button_in(ui, rect, Id::unique("split-add-pc"), face, true);
-            self.focus_item(&add, "split-add-pc", true);
-            if add.clicked() {
-                self.add_host_dialog();
-            }
             return;
         }
         for d in &mut self.split_draft.sides {

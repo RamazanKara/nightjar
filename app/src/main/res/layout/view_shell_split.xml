@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Split screen, beside the PC picker on Games and Work: there once a PC is paired (HostCapsule). -->
+<!-- Split screen, beside the PC picker on Games and Work: there once two PCs are paired (HostCapsule). -->
 <com.limelight.ui.GlassSurface xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/home_split"
     android:layout_width="@dimen/shell_item_height" android:layout_height="@dimen/shell_item_height"
     android:focusable="true" android:clickable="true" android:defaultFocusHighlightEnabled="false"

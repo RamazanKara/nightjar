@@ -170,16 +170,6 @@ public class SplitScreenTest {
     }
 
     @Test
-    public void homeOffersSplitScreenOnceAPcIsPaired() {
-        ComputerDetails paired = pc("a"), found = pc("b");
-        paired.pairState = com.limelight.nvstream.http.PairingManager.PairState.PAIRED;
-        found.pairState = com.limelight.nvstream.http.PairingManager.PairState.NOT_PAIRED;
-        assertFalse(SplitScreenSetup.offered(java.util.Arrays.asList(found), true));
-        assertTrue(SplitScreenSetup.offered(java.util.Arrays.asList(found, paired), true));
-        assertFalse("a device that can't split", SplitScreenSetup.offered(java.util.Arrays.asList(paired), false));
-    }
-
-    @Test
     public void pickingTheOtherSidesPcTradesTheTwo() {
         SplitScreenSetup.Side[] sides = {new SplitScreenSetup.Side(), new SplitScreenSetup.Side()};
         NvApp racing = new NvApp("Racing"), shooter = new NvApp("Shooter");

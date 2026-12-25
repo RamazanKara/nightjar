@@ -378,7 +378,7 @@ fn the_bars_move_with_left_and_right_and_the_bitrate_takes_a_number() {
 }
 
 #[test]
-fn home_offers_split_screen_beside_the_pc_picker() {
+fn home_offers_split_screen_beside_the_pc_picker_with_two_pcs() {
     let mut f = two_pcs();
     f.l.go(Screen::Home);
     f.settle();
@@ -399,15 +399,7 @@ fn home_offers_split_screen_beside_the_pc_picker() {
     f.settle();
     assert!(f.ctx.read_response(button).is_none());
     f.l.tv = false;
-    // With one PC the page behind it says that it takes two.
-    f.hosts.list.pop();
-    f.l.go(Screen::Home);
-    f.settle();
-    let split = f.ctx.read_response(button).expect("with one PC").rect;
-    f.click_at(split.center(), egui::PointerButton::Primary);
-    f.settle();
-    assert_eq!(f.l.screen, Screen::SplitScreen);
-    // Without a paired PC there is nothing to play yet.
+    // One PC has nothing to share the screen with.
     f.hosts.list.pop();
     f.l.go(Screen::Home);
     f.settle();
@@ -430,10 +422,6 @@ fn split_screen_needs_two_paired_pcs() {
             .any(|t| t.contains("Split screen needs two paired PCs"))
     );
     assert!(!f.drawn.iter().any(|t| t == "Start split screen"));
-    // The way to a second one, first for a controller.
-    f.press(Key::Enter);
-    f.settle();
-    assert!(matches!(f.l.dialog, Dialog::AddHost { .. }));
 }
 
 #[test]
