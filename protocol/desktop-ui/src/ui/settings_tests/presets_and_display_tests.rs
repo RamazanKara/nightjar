@@ -634,17 +634,20 @@ fn the_even_cadence_says_why_where_it_holds_nothing() {
     f.l.tearing_supported = true;
     open_folds(&mut f);
     in_section(&mut f, "Display & image");
+    // A desktop that never reports when pictures are shown (every Mac) isn't offered that row.
+    let fractional = fractional_vsync_applies(&video_driver());
     assert!(
-        shows(&f, "V-Sync") && shows(&f, "Fractional V-Sync") && shows(&f, "Display phase lock"),
+        shows(&f, "V-Sync")
+            && shows(&f, "Fractional V-Sync") == fractional
+            && shows(&f, "Display phase lock"),
         "{:?}",
         f.drawn
     );
     let keys = setting_keys(&f);
     let vsync_pos = keys.iter().position(|k| *k == "vsync").expect("vsync row");
-    let own: &[&str] = if fractional_vsync_applies(&video_driver()) {
+    let own: &[&str] = if fractional {
         &["fractional_vsync", "phase_lock"]
     } else {
-        // This desktop never reports when pictures are shown, so the row isn't offered.
         &["phase_lock"]
     };
     assert!(

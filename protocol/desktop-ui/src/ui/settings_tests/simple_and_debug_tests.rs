@@ -1056,9 +1056,12 @@ fn row_counts_at_defaults() {
 }
 
 /// The main settings' rows at their defaults, every fold open, the new "Show debug settings" included.
-/// Each platform lists only the rows its build can use, so the number is its own: macOS has none of
-/// Linux' renderer and display output rows; Windows has rows of its own in their place.
-const ROWS_AT_DEFAULTS: usize = if cfg!(any(windows, target_os = "macos")) {
+/// Each platform lists only the rows its build can use, so the number is its own: Linux has the
+/// renderer and display output, Windows the updates, and macOS two for its keyboard and wheel, but no
+/// Fractional V-Sync.
+const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
+    128
+} else if cfg!(windows) {
     129
 } else {
     130

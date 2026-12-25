@@ -72,8 +72,11 @@ fn the_section_key_table_is_what_the_page_draws() {
     };
     let only_here = |key: &str, vrr: bool| match key {
         "check_updates" => (crate::platform_hooks::hooks().self_update_checks)(),
-        // With PyroWave as the codec only, which hides the other decoder's row.
-        "pyrowave_decoder" => false,
+        // With PyroWave as the codec only, which hides the other decoder's row, or where the
+        // fixture's value is not the default (a Mac with an Intel processor).
+        "pyrowave_decoder" => {
+            Settings::default().pyrowave_decoder != crate::config::PyroWaveDecoder::Gpu
+        }
         // They need HDR, which hides Less color banding.
         "hdr_desktop_brightness" | "hdr_format" => false,
         // A PC's own settings, for a host that reports them (NvidiaEnhancements).
