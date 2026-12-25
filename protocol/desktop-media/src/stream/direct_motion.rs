@@ -618,6 +618,8 @@ struct Shared<I = InputHandle> {
     raw: AtomicBool,
     /// The mouse's own motion that waits behind a click or wheel turn the main loop has not sent.
     raw_pending: Mutex<(f32, f32)>,
+    /// SDL's motion since the mouse last reported its own, see [`OtherPointer`].
+    other_pointer: Mutex<OtherPointer>,
     /// Clicks and wheel turns the main loop has not sent yet.
     ordered: AtomicU32,
     /// Pointer motion waits in SDL's queue for the main loop: in desktop pointer mode no position
@@ -660,6 +662,34 @@ struct Shared<I = InputHandle> {
     pad_ids: Mutex<Vec<u32>>,
 }
 
+/// Tells a trackpad, or a pointer another program moves, from the mouse that reports its own
+/// motion: SDL's events name no device on a Mac, but only the mouse's come with its reports.
+#[derive(Default)]
+struct OtherPointer {
+    /// SDL's motion events in a row without a report from the mouse, and when the first came.
+    events: u32,
+    since_ns: u64,
+    moving: bool,
+}
+
+impl OtherPointer {
+    /// SDL may see a movement before its report, and the reports may be held up for a moment:
+    /// neither may send the same movement twice.
+    const EVENTS: u32 = 4;
+    const SPAN_NS: u64 = 40_000_000;
+
+    /// SDL's motion event of `at_ns`: whether it belongs to a pointer without reports.
+    fn moved(&mut self, at_ns: u64) -> bool {
+        if self.events == 0 {
+            self.since_ns = at_ns;
+        }
+        self.events = self.events.saturating_add(1);
+        self.moving =
+            self.events >= Self::EVENTS && at_ns.saturating_sub(self.since_ns) >= Self::SPAN_NS;
+        self.moving
+    }
+}
+
 impl<I: InputSink> Shared<I> {
     fn send(&self, xrel: f32, yrel: f32, speed: f32) {
         let mut remainder = self.remainder.lock().unwrap_or_else(|p| p.into_inner());
@@ -670,8 +700,8 @@ impl<I: InputSink> Shared<I> {
         }
     }
 
-    /// The mouse's own motion goes to the PC now, in place of SDL's: the setting is on, a mouse
-    /// reports it, and this stream takes relative motion.
+    /// The mouse's own motion goes to the PC now: the setting is on, a mouse reports it, and this
+    /// stream takes relative motion.
     fn raw_now(&self) -> bool {
         self.raw.load(Ordering::Acquire)
             && self.active.load(Ordering::Acquire)
@@ -694,6 +724,7 @@ impl<I: InputSink> Shared<I> {
         if !self.raw_now() {
             return;
         }
+        *lock(&self.other_pointer) = OtherPointer::default();
         let mut pending = lock(&self.raw_pending);
         pending.0 += dx;
         pending.1 += dy;
@@ -1006,6 +1037,8 @@ unsafe fn route_with_now<I: InputSink>(
             {
                 return false;
             }
+            let raw = shared.raw.load(Ordering::Acquire)
+                && !lock(&shared.other_pointer).moved(m.timestamp);
             if verdict(
                 kind,
                 m.which,
@@ -1016,7 +1049,7 @@ unsafe fn route_with_now<I: InputSink>(
             ) == Verdict::Sent
             {
                 shared.human_input_epoch.fetch_add(1, Ordering::Release);
-                if shared.raw.load(Ordering::Acquire) {
+                if raw {
                     shared.send_raw_pending();
                 } else {
                     shared.send(
@@ -1780,6 +1813,7 @@ impl DirectMotion {
             raw_wanted: raw_mouse,
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
+            other_pointer: Mutex::default(),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -1964,7 +1998,7 @@ impl DirectMotion {
 
     /// Relative motion the main loop handles (the filter let it through).
     pub fn send(&self, xrel: f32, yrel: f32, mouse_speed: u32) {
-        if self.shared.raw_now() {
+        if self.shared.raw_now() && !lock(&self.shared.other_pointer).moving {
             self.shared.send_raw_pending();
             return;
         }
@@ -2315,6 +2349,7 @@ mod sc26_warp_echo_tests {
             raw_wanted: false,
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
+            other_pointer: Mutex::default(),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -2565,6 +2600,7 @@ mod split_screen_filter_tests {
             raw_wanted: false,
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
+            other_pointer: Mutex::default(),
             ordered: AtomicU32::new(0),
             queued: AtomicU32::new(0),
             queued_pads: Arc::new(AtomicU32::new(0)),

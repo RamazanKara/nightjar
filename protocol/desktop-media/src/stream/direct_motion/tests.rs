@@ -1401,3 +1401,37 @@ fn the_mouses_own_motion_is_left_alone_unless_it_is_wanted() {
     assert!(drained(&released).is_empty());
     assert_eq!(*lock(&released.raw_pending), (0.0, 0.0));
 }
+
+/// A trackpad moves while a mouse is connected: nothing reports its own motion for it, so SDL's
+/// goes to the PC, and the mouse's own counts again as soon as the mouse moves.
+#[test]
+fn a_trackpad_beside_a_mouse_still_moves_the_pointer() {
+    let shared = test_shared(true);
+    shared.raw.store(true, Ordering::Release);
+    let sdl = |at_ms: u64| {
+        let mut event = motion_event(SDL_MouseID(1), 400.0, 300.0, 3.0, 2.0);
+        event.motion.timestamp = at_ms * 1_000_000;
+        // SAFETY: a complete event of its kind.
+        unsafe { route_with_now(&shared, &mut event, std::time::Instant::now) };
+    };
+    // The mouse, whose events SDL may see before its reports; then a long rest.
+    for at in [1_000, 1_008, 1_016] {
+        sdl(at);
+        shared.raw_moved(5.0, -3.0);
+    }
+    assert_eq!(drained(&shared), relative_packets(&[(5, -3); 3]));
+    // Reports held up for a moment: a fast mouse's movements are not sent twice.
+    for at in 0..30 {
+        sdl(9_000 + at);
+    }
+    shared.raw_moved(90.0, 60.0);
+    assert_eq!(drained(&shared), relative_packets(&[(90, 60)]));
+    // The trackpad: heard after 40 ms.
+    for at in 0..20 {
+        sdl(20_000 + at * 8);
+    }
+    assert_eq!(drained(&shared), relative_packets(&[(3, 2); 15]));
+    shared.raw_moved(1.0, 1.0);
+    sdl(20_200);
+    assert_eq!(drained(&shared), relative_packets(&[(1, 1)]));
+}
