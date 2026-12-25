@@ -22,6 +22,8 @@ use nightjar_core::frame_warp_v2::{EDGE_V2_REFLECT, MAX_HUD_GUARD, edge_v2, meta
 use nightjar_core::http::{Availability, Reason};
 
 use super::frame_warp::WarpDraw;
+use super::overlay::Wording;
+use crate::strings::en;
 
 /// Straight pieces the SDL renderer path cuts the smoothstep of the edge fill's darkening into
 /// on either side: its brightness is then within `0.75 / RAMP_CUTS²` of the strength of the
@@ -111,22 +113,18 @@ impl Fill {
 /// What the statistics line adds after a locked model's terms: the gyro's gain while the host has
 /// locked it and the gyro's packets go out, then how sure the host is that the camera moves the
 /// picture (the envelope the shift fades by).
-pub fn locked_clauses(status: &Status) -> String {
+pub(crate) fn locked_clauses(say: Wording, status: &Status) -> String {
     let v2 = status.v2;
     let mut line = String::new();
     if let Some(meta) = v2
         .meta
         .filter(|meta| meta.has(meta_flags::GYRO_LOCKED) && v2.gyro_packets > 0)
     {
-        line.push_str(&format!(
-            ", gyro {:.0} px/rad",
-            meta.gyro_gain[0].abs().max(meta.gyro_gain[1].abs())
-        ));
+        let gain = meta.gyro_gain[0].abs().max(meta.gyro_gain[1].abs());
+        line.push_str(&say.fill(en(", gyro {} px/rad"), &[&format!("{gain:.0}")]));
     }
-    line.push_str(&format!(
-        ", {:.0}% sure",
-        v2.confidence.clamp(0.0, 1.0) * 100.0
-    ));
+    let sure = format!("{:.0}", v2.confidence.clamp(0.0, 1.0) * 100.0);
+    line.push_str(&say.fill(en(", {}% sure"), &[&sure]));
     line
 }
 
@@ -155,12 +153,15 @@ impl Refusal {
     }
 
     /// The statistics overlay's Frame Warp line for a stream without it; None while it runs.
-    pub fn line(self) -> Option<String> {
+    pub(crate) fn line(self, say: Wording) -> Option<String> {
         match self {
             Self::None => None,
-            Self::NotOffered => Some(super::frame_warp::status_line(None)),
+            Self::NotOffered => Some(super::frame_warp::status_line(say, None)),
             Self::UpdateHost => Some(
-                "needs the current version of Nightjar and of the PC’s streaming app".to_owned(),
+                say.word(en(
+                    "needs the current version of Nightjar and of the PC’s streaming app",
+                ))
+                .to_owned(),
             ),
         }
     }

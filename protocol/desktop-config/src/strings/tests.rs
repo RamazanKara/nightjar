@@ -581,6 +581,20 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "Switch 2 Pro (USB/IP)",
     "DualShock 4 (ViGEmBus)",
     "Cover {}",
+    // The stream overlay's units and loanwords, as Android's translations keep them.
+    "{} ms RTT",
+    "Host:",
+    "Client",
+    "warm",
+    "{} W",
+    "{} px/s",
+    " · software",
+    "{} capture",
+    "encoder {}%",
+    "PC CPU",
+    "PC GPU",
+    "PC GPU {}",
+    "{}-bit",
 ];
 
 #[test]

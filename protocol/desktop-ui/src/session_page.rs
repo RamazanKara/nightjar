@@ -192,11 +192,14 @@ pub fn connection_lines(
         ),
         (
             en("Bitrate"),
-            if bitrate_kbps % 1000 == 0 {
-                format!("{mbps:.0} Mbps")
-            } else {
-                format!("{mbps:.1} Mbps")
-            },
+            trf(
+                "{} Mbps",
+                &[&if bitrate_kbps % 1000 == 0 {
+                    format!("{mbps:.0}")
+                } else {
+                    format!("{mbps:.1}")
+                }],
+            ),
         ),
     ];
     if !link.is_empty() {

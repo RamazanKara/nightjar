@@ -373,12 +373,13 @@ pub fn connection_lines(
     streaming: &stream::Streaming,
     session_link: &str,
 ) -> Vec<(&'static str, String)> {
+    // Once Debug has its Network line, the same figures in the chosen language.
     let network = streaming
         .overlay
         .lines
         .iter()
-        .find(|(k, _)| k == "Network")
-        .map(|(_, v)| v.as_str());
+        .any(|(k, _)| k == "Network")
+        .then(|| stream::overlay::connection_line(&streaming.last_measures));
     session_page::connection_lines(
         &streaming.facts.host_name,
         stream::codec_name(streaming.facts.format),
@@ -389,7 +390,7 @@ pub fn connection_lines(
         ),
         streaming.facts.bitrate_kbps,
         session_link,
-        network,
+        network.as_deref(),
     )
 }
 

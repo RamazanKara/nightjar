@@ -1,5 +1,6 @@
 //! The overlay's statistics: the once-a-second window of measurements and its lines.
 
+use super::overlay::Wording;
 use super::packed444::tone::Hdr10Plus;
 use super::*;
 use nightjar_policy::color_lut::StreamTransfer;
@@ -21,8 +22,8 @@ fn hdr_words(
         StreamTransfer::Hlg => Some("HLG".to_owned()),
         StreamTransfer::Pq => match (packed, peak) {
             (Some(packed), _) => Some(packed.to_owned()),
-            (None, Some(_)) => Hdr10Plus::Asked.line(peak),
-            (None, None) if static_only => Hdr10Plus::TurnedOff.line(None),
+            (None, Some(_)) => Hdr10Plus::Asked.line(Wording::English, peak),
+            (None, None) if static_only => Hdr10Plus::TurnedOff.line(Wording::English, None),
             (None, None) => Some("HDR10".to_owned()),
         },
     }
@@ -436,10 +437,13 @@ impl Streaming {
             ),
         ));
         // Packed 4:4:4 in HDR: whether the picture follows each scene (HDR10+), or why not.
-        let packed_hdr_line = self
-            .texture
-            .is_hdr()
-            .then(|| f.packed_hdr10_plus.line(self.texture.packed_peak()))
+        let hdr = self.texture.is_hdr();
+        let peak = self.texture.packed_peak();
+        let packed_hdr_line = hdr
+            .then(|| f.packed_hdr10_plus.line(Wording::English, peak))
+            .flatten();
+        let packed_hdr_shown = hdr
+            .then(|| f.packed_hdr10_plus.line(Wording::Shown, peak))
             .flatten();
         let packed = self.plan.packed_modes != 0;
         lines.push((
@@ -474,17 +478,12 @@ impl Streaming {
                 f64::from(w.shown) / secs
             ),
         ));
+        let rtt_ms = stats
+            .rtt
+            .map(|(rtt, var)| (rtt.as_secs_f64() * 1000.0, var.as_secs_f64() * 1000.0));
         lines.push((
             "Network".into(),
-            match stats.rtt {
-                Some((rtt, var)) => format!(
-                    "{:.1} ms RTT (±{:.1}), {:.1}% frames lost",
-                    rtt.as_secs_f64() * 1000.0,
-                    var.as_secs_f64() * 1000.0,
-                    loss
-                ),
-                None => format!("{loss:.1}% frames lost"),
-            },
+            overlay::network_line(Wording::English, rtt_ms, loss),
         ));
         if w.network_n > 0 && w.network_us / u64::from(w.network_n) >= 50 {
             lines.push((
@@ -508,7 +507,7 @@ impl Streaming {
         if decoder_drops > 0 {
             lines.push((
                 "Decoder drops".into(),
-                overlay::decoder_drops_line(decoder_drops),
+                overlay::decoder_drops_line(Wording::English, decoder_drops),
             ));
         }
         if self.facts.early_without_records {
@@ -601,22 +600,28 @@ impl Streaming {
         }
         // With the setting on: what the PC's model learnt and the shift, or that the PC refused it.
         let warp_status = self.frame_warp.as_ref().map(frame_warp::Presenter::status);
-        let frame_warp_line = match &warp_status {
-            Some(status) if status.warps => Some(frame_warp::status_line(Some(status))),
-            _ => self.facts.frame_warp_refused.line(),
+        let warp_line = |say| match &warp_status {
+            Some(status) if status.warps => Some(frame_warp::status_line(say, Some(status))),
+            _ => self.facts.frame_warp_refused.line(say),
         };
-        if let Some(line) = &frame_warp_line {
-            lines.push(("Frame Warp".into(), line.clone()));
+        if let Some(line) = warp_line(Wording::English) {
+            lines.push(("Frame Warp".into(), line));
         }
-        let cover_line = (self.settings.motion_cover && self.facts.role == AppRole::Stream)
-            .then(|| frame_warp::cover_line(warp_status.and_then(|status| status.cover)));
-        if let Some(line) = &cover_line {
-            lines.push(("Lost frames".into(), line.clone()));
+        let frame_warp_shown = warp_line(Wording::Shown);
+        let cover = (self.settings.motion_cover && self.facts.role == AppRole::Stream)
+            .then(|| warp_status.and_then(|status| status.cover));
+        if let Some(cover) = cover {
+            lines.push((
+                "Lost frames".into(),
+                frame_warp::cover_line(Wording::English, cover),
+            ));
         }
+        let cover_shown = cover.map(|cover| frame_warp::cover_line(Wording::Shown, cover));
         // With the Automatic mouse mode setting: the mode it is in, locked, or why it is not.
         let mouse_line = self.mouse_overlay_line();
         if let Some(line) = mouse_line {
-            lines.push(("Mouse".into(), mouse_mode::mouse_line(line).into()));
+            let words = mouse_mode::mouse_line(Wording::English, line);
+            lines.push(("Mouse".into(), words.into()));
         }
         lines.extend(host_lines(&w));
         let now_us = session::now_us();
@@ -681,7 +686,7 @@ impl Streaming {
         });
         // Packed full chroma travels as 4:2:0, but the picture shown is 4:4:4.
         let chroma = Some(if packed {
-            "4:4:4 (packed)"
+            en("4:4:4 (packed)")
         } else if f.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_YUV444 != 0 {
             "4:4:4"
         } else {
@@ -754,15 +759,22 @@ impl Streaming {
             lines.push(("Screen".into(), format!("{hz:.0} Hz")));
         }
         let mut statistics = overlay::statistics(&lines[0].1, &measures);
-        statistics.extend(frame_warp_line.map(|line| ("Frame Warp".to_owned(), line)));
-        statistics.extend(cover_line.map(|line| ("Lost frames".to_owned(), line)));
-        statistics.extend(packed_hdr_line.map(|line| ("HDR".to_owned(), line)));
+        let extra =
+            |name: &'static str, line: Option<String>| line.map(|line| (tr(name).to_owned(), line));
+        statistics.extend(extra(en("Frame Warp"), frame_warp_shown));
+        statistics.extend(extra(en("Lost frames"), cover_shown));
+        statistics.extend(extra(en("HDR"), packed_hdr_shown));
         let notable = mouse_line.filter(|line| line.notable());
-        statistics.extend(
-            notable.map(|line| ("Mouse".to_owned(), mouse_mode::mouse_line(line).to_owned())),
-        );
-        if let Some(line) = overlay::device_line(self.power.text(), heat) {
-            statistics.push(("This device".to_owned(), line.clone()));
+        let notable = notable.map(|line| mouse_mode::mouse_line(Wording::Shown, line).to_owned());
+        statistics.extend(extra(en("Mouse"), notable));
+        if let Some(line) = overlay::device_line(
+            Wording::Shown,
+            overlay::battery_words(Wording::Shown, &self.power),
+            heat,
+        ) {
+            statistics.push((tr("This device").to_owned(), line));
+        }
+        if let Some(line) = overlay::device_line(Wording::English, self.power.text(), heat) {
             lines.push(("This device".to_owned(), line));
         }
         let now_ms = self.started.elapsed().as_millis() as u64;
@@ -1321,7 +1333,7 @@ mod picture_tests {
         );
         assert_eq!(says(pq, None, false, None), "HDR10");
         assert_eq!(says(pq, None, true, None), "HDR10 (HDR10 only is chosen)");
-        let packed = Hdr10Plus::NotOffered.line(None);
+        let packed = Hdr10Plus::NotOffered.line(Wording::English, None);
         assert_eq!(
             says(pq, packed.as_deref(), false, None),
             "HDR10, this PC sends no HDR10+ with packed 4:4:4"

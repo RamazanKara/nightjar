@@ -443,6 +443,79 @@ fn the_overlay_sits_in_its_corner() {
     );
 }
 
+/// Long languages: Statistics and the Compact line stay on the screen.
+#[test]
+fn the_translated_overlay_fits_the_screen() {
+    use nightjar_desktop_config::strings::{Lang, with_lang};
+    use nightjar_desktop_media::stream::overlay::{Measures, compact, statistics};
+    use ui::stream_hud::{Stats, StatsLook, stats};
+    let measures = Measures {
+        rendered_fps: Some(60.0),
+        received_fps: Some(120.0),
+        refresh_hz: Some(60.0),
+        video_mbps: Some(198.2),
+        wire_mbps: Some(218.4),
+        loss_percent: Some(10.55),
+        network_ms: Some(118.0),
+        variance_ms: Some(12.0),
+        host_ms: Some(14.4),
+        host_to_network_ms: Some(16.8),
+        capture_ms: Some(12.1),
+        decode_ms: Some(10.15),
+        render_ms: Some(10.42),
+        decoder_sw: Some(true),
+        decoder_drops: Some(125),
+        bit_depth: Some(10),
+        chroma: Some("4:4:4"),
+        ..Measures::default()
+    };
+    for lang in [Lang::De, Lang::Ru, Lang::Pl] {
+        with_lang(lang, || {
+            let lines = statistics("3840x2160 120 fps, AV1", &measures);
+            let line = compact(&measures);
+            let title = &lines[0].1;
+            let ctx = egui::Context::default();
+            nightjar_desktop_ui::theme::apply(&ctx);
+            for (size, what) in [
+                (
+                    egui::vec2(640.0, 480.0),
+                    Stats::Lines {
+                        title,
+                        lines: &lines[1..],
+                    },
+                ),
+                (
+                    egui::vec2(1280.0, 720.0),
+                    Stats::Compact {
+                        mark: "●",
+                        health: [255; 3],
+                        text: &line.text,
+                        notice: None,
+                    },
+                ),
+            ] {
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                let mut rect = egui::Rect::NOTHING;
+                for _ in 0..3 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    };
+                    ctx.run_ui(input, |ui| {
+                        let ctx = ui.ctx().clone();
+                        let corner = egui::Align2::LEFT_TOP;
+                        let gap = egui::Vec2::splat(8.0);
+                        rect = stats(&ctx, corner, gap, what, StatsLook::default());
+                    })
+                    .textures_delta
+                    .clear();
+                }
+                assert!(screen.contains_rect(rect), "{lang:?}: {rect:?} in {size}");
+            }
+        });
+    }
+}
+
 /// The Control Center is drawn at a size of its own, with the overlay in the same pass: opening it
 /// moves the overlay by no pixel of the screen, whatever sizes are set.
 #[test]

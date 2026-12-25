@@ -36,8 +36,9 @@ use nightjar_core::frame_warp::{MIN_DEPTH, source_homography};
 use sdl3_sys::everything::SDL_FRect;
 
 use super::frame_warp_v2::Refusal;
+use super::overlay::Wording;
 use crate::config::{HostRecord, NOTICE_FRAME_WARP_UNAVAILABLE};
-use crate::strings::tr;
+use crate::strings::{en, tr};
 
 /// The HUD masks the presenter draws, the most the protocol sends (`MAX_MASK_EDGE` cells a side).
 pub const MASK_EDGE: u16 = rubylight_protocol::frame_warp::MAX_MASK_EDGE;
@@ -752,7 +753,7 @@ impl Presenter {
         Some(if locked {
             format!(
                 "nightjar: Frame Warp: locked ({}), the picture follows the input",
-                locked_text(model)
+                locked_text(Wording::English, model)
             )
         } else {
             "nightjar: Frame Warp: unlocked, learning again".to_owned()
@@ -765,36 +766,44 @@ impl Presenter {
 }
 
 /// The input a locked model follows and its gain.
-fn locked_text(model: &Model) -> String {
+fn locked_text(say: Wording, model: &Model) -> String {
     let gain = |g: [f32; 2]| g[0].abs().max(g[1].abs());
     let mut parts = Vec::new();
     if model.mouse_locked {
-        parts.push(format!("{:.2} px/count", gain(model.mouse_gain)));
+        let gain = format!("{:.2}", gain(model.mouse_gain));
+        parts.push(say.fill(en("{} px/count"), &[&gain]));
     }
     if model.stick_locked {
-        parts.push(format!("{:.0} px/s", gain(model.stick_gain)));
+        let gain = format!("{:.0}", gain(model.stick_gain));
+        parts.push(say.fill(en("{} px/s"), &[&gain]));
     }
     if let Some(degrees) = nightjar_core::frame_warp::field_of_view(model) {
-        parts.push(format!("{degrees:.0} degree lens"));
+        parts.push(say.fill(en("{} degree lens"), &[&format!("{degrees:.0}")]));
     }
     parts.join(", ")
 }
 
 /// The statistics overlay's line about motion cover, for a stream with the setting on: `None` for
 /// `status` when the PC does not offer it.
-pub fn cover_line(status: Option<nightjar_core::motion_cover::Status>) -> String {
+pub(crate) fn cover_line(
+    say: Wording,
+    status: Option<nightjar_core::motion_cover::Status>,
+) -> String {
     match status {
-        None => "not offered by the PC".to_owned(),
-        Some(status) => format!("{} covered in {} gaps", status.pictures, status.gaps),
+        None => say.word(en("not offered by the PC")).to_owned(),
+        Some(status) => say.fill(
+            en("{0} covered in {1} gaps"),
+            &[&status.pictures, &status.gaps],
+        ),
     }
 }
 
 /// The statistics overlay's Frame Warp line: what the host's model locked (with the gyro and how
 /// sure the host is, `frame_warp_v2::locked_clauses`), its lag and the shift, "learning" before
 /// it locks, or "not offered by the PC".
-pub fn status_line(status: Option<&Status>) -> String {
+pub(crate) fn status_line(say: Wording, status: Option<&Status>) -> String {
     let Some(status) = status else {
-        return "not offered by the PC".to_owned();
+        return say.word(en("not offered by the PC")).to_owned();
     };
     let gyro_locked = status
         .v2
@@ -803,26 +812,31 @@ pub fn status_line(status: Option<&Status>) -> String {
     let Some(model) = status.model.filter(|m| m.locked() || gyro_locked) else {
         return match status.model {
             Some(model) if model.confidence > 0.0 => {
-                format!("learning ({:.0}% fit)", model.confidence * 100.0)
+                let fit = format!("{:.0}", model.confidence * 100.0);
+                say.fill(en("learning ({}% fit)"), &[&fit])
             }
-            _ => "learning".to_owned(),
+            _ => say.word(en("learning")).to_owned(),
         };
     };
     let shift = status.pixels[0].hypot(status.pixels[1]);
-    let base = locked_text(&model);
-    let clauses = super::frame_warp_v2::locked_clauses(status);
+    let base = locked_text(say, &model);
+    let clauses = super::frame_warp_v2::locked_clauses(say, status);
     let summary = if base.is_empty() {
         clauses.trim_start_matches(", ").to_owned()
     } else {
         format!("{base}{clauses}")
     };
-    let mut line = format!(
-        "locked {summary}, lag {:.0} ms, shift {shift:.0} px (peak {:.0})",
-        f64::from(model.lag_us) / 1000.0,
-        status.peak
+    let mut line = say.fill(
+        en("locked {0}, lag {1} ms, shift {2} px (peak {3})"),
+        &[
+            &summary,
+            &format!("{:.0}", f64::from(model.lag_us) / 1000.0),
+            &format!("{shift:.0}"),
+            &format!("{:.0}", status.peak),
+        ],
     );
     if status.mask_cells > 0 {
-        line.push_str(&format!(", HUD {} cells", status.mask_cells));
+        line.push_str(&say.fill(en(", HUD {} cells"), &[&status.mask_cells]));
     }
     line
 }

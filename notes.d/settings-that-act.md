@@ -13,3 +13,4 @@
 - Pages and the Control Center come in softly, and the Control Center fades out when you close it. Your input never waits for it.
 - In the close layout the Control Center glides from one page's height to the next.
 - Switches move alike on every page, and notices fade out instead of vanishing.
+- The in-stream performance overlay speaks your language: Compact and Statistics, this device's battery and heat line, and the connection figures in the Control Center. Debug stays in English, as it is what gets copied into reports.

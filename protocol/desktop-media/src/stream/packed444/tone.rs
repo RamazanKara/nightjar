@@ -4,6 +4,9 @@
 //! picture with the same peak gets (`tone_map::tonemap_factors`), and the statistics overlay says
 //! what became of it.
 
+use crate::stream::overlay::Wording;
+use crate::strings::en;
+
 /// `packed444.hlsl`'s `Picture` block as the draws pass it.
 pub type Parameters = [u32; 12];
 
@@ -69,15 +72,18 @@ impl Hdr10Plus {
     }
 
     /// The overlay's HDR line while the stream shows HDR; `peak` is the last picture's.
-    pub fn line(self, peak: Option<f32>) -> Option<String> {
+    pub(crate) fn line(self, say: Wording, peak: Option<f32>) -> Option<String> {
         match (self, peak) {
             (Self::Other, _) => None,
-            (Self::TurnedOff, _) => Some("HDR10 (HDR10 only is chosen)".to_owned()),
-            (Self::NotOffered, _) => {
-                Some("HDR10, this PC sends no HDR10+ with packed 4:4:4".to_owned())
+            (Self::TurnedOff, _) => Some(say.word(en("HDR10 (HDR10 only is chosen)")).to_owned()),
+            (Self::NotOffered, _) => Some(
+                say.word(en("HDR10, this PC sends no HDR10+ with packed 4:4:4"))
+                    .to_owned(),
+            ),
+            (Self::Asked, Some(peak)) => {
+                Some(say.fill(en("HDR10+, scene peak {} nits"), &[&format!("{peak:.0}")]))
             }
-            (Self::Asked, Some(peak)) => Some(format!("HDR10+, scene peak {peak:.0} nits")),
-            (Self::Asked, None) => Some("HDR10, no HDR10+ in the stream".to_owned()),
+            (Self::Asked, None) => Some(say.word(en("HDR10, no HDR10+ in the stream")).to_owned()),
         }
     }
 }
@@ -222,7 +228,7 @@ mod tests {
         ] {
             assert_eq!(
                 Hdr10Plus::of(packed_hdr, static_only, asked)
-                    .line(peak)
+                    .line(Wording::English, peak)
                     .as_deref(),
                 line
             );
