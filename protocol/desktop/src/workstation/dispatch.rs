@@ -71,6 +71,8 @@ pub enum WorkApiRequest {
     Session(SessionRequest),
     Viewers(ViewersRequest),
     Displays(DisplaysRequest),
+    /// `match_client` without anybody's click, as the PC asks for with `match_screen`.
+    MatchScreen(DisplaysRequest),
     Apps(AppsRequest),
     Manage(ManageRequest),
     Files(FilesRequest),

@@ -671,6 +671,32 @@ public class WorkSessionControllerTest {
     }
 
     @Test
+    public void aPcThatMatchesTheScreenIsAskedForItsSizeOnceWithEachAttachment() {
+        host.context = RuntimeEnvironment.getApplication();
+        WorkSessionController controller = controller();
+        transport.reply("pc", "workstation.status", NativeApiFixtures.ok(STATUS_ACTIVE.replace(
+                "\"displays\":2", "\"capabilities\":{\"match_screen\":true},\"displays\":2")));
+        controller.refresh(true);
+        assertFalse(transport.calls.contains("pc|workstation.displays"));
+        transport.reply("pc", "workstation.session", NativeApiFixtures.ok(TICKET_JSON));
+        controller.start();
+        assertEquals(1, Collections.frequency(transport.calls, "pc|workstation.displays"));
+        // There is no usable answer. Nobody asked here, so the PC only keeps its size.
+        assertNull(controller.state().lastError());
+        controller.refresh(true);
+        assertEquals(1, Collections.frequency(transport.calls, "pc|workstation.displays"));
+
+        // Nor is a window too small for a desktop anybody's mistake.
+        host.context.getResources().getDisplayMetrics().widthPixels = 150;
+        controller.state().matchScreenOf(host.context, false);
+        assertEquals(2, Collections.frequency(transport.calls, "pc|workstation.displays"));
+        assertNull(controller.state().lastError());
+
+        controller.state().matchScreenOf(host.context, true);
+        assertNotNull(controller.state().lastError());
+    }
+
+    @Test
     public void aWindowThatKeepsFailingIsExplainedOnce() {
         Application app = RuntimeEnvironment.getApplication();
         host.context = app;

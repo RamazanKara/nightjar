@@ -510,6 +510,22 @@ impl Hosts {
         })
     }
 
+    /// Asks for Work in the size of this screen, which nobody chose here: where the PC refuses, its
+    /// size stays and nothing is said.
+    pub fn workstation_screen_async(
+        &mut self,
+        id: u64,
+        request: nightjar_core::http::native_api::workstation::DisplaysRequest,
+    ) -> bool {
+        self.run_workstation_job(id, move |client| {
+            let displays =
+                client.and_then(|c| c.workstation_displays(&request).map_err(|e| describe(&e)));
+            WorkstationEvent::ScreenMatched(displays.map_err(|reason| {
+                eprintln!("nightjar: Work keeps its size: {reason}");
+            }))
+        })
+    }
+
     /// Dispatches `POST /workstation/apps` on the PC's worker lane.
     pub fn workstation_apps_async(
         &mut self,

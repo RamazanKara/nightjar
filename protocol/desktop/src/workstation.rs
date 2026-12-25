@@ -573,6 +573,8 @@ pub struct WorkCoordinator {
     /// H3: Contact-locked ownership for native SDL3 stylus/pen strokes.
     pen_contact: Option<PenContactTarget>,
     pending_toolbar_intents: Vec<(AttachmentIdentity, WorkIntent)>,
+    /// The visit whose PC wants to know this device's screen and wasn't told yet.
+    screen_wanted: Option<AttachmentIdentity>,
     pending_dropped_uploads: Vec<(AttachmentIdentity, PathBuf)>,
     files_worker: WorkFilesWorker,
     video_sink: SdlWorkVideoSink,
@@ -703,6 +705,7 @@ impl WorkCoordinator {
             overlay_dirty: false,
             pen_contact: None,
             pending_toolbar_intents: Vec::new(),
+            screen_wanted: None,
             pending_dropped_uploads: Vec::new(),
             files_worker: WorkFilesWorker::new(),
             video_sink: SdlWorkVideoSink::new(),
@@ -1290,6 +1293,7 @@ impl WorkCoordinator {
             gui.clear_pending_input();
         }
         self.pending_toolbar_intents.clear();
+        self.screen_wanted = None;
         self.pending_dropped_uploads.clear();
         self.pending_file_ops.clear();
         self.active_browse_op_id = None;
@@ -1445,6 +1449,11 @@ impl WorkCoordinator {
                 }
             }
             changed = true;
+        }
+        if let Some(identity) = self.screen_wanted.take()
+            && self.is_current_identity(&identity)
+        {
+            self.match_screen(identity.host_id, hosts, client_display);
         }
         if !self.pending_toolbar_intents.is_empty() {
             let queued = std::mem::take(&mut self.pending_toolbar_intents);
@@ -2852,6 +2861,31 @@ impl WorkCoordinator {
         rt.sync_webauthn_policy(granted, capability);
     }
 
+    /// Tells the PC this screen's size, as it asked with `match_screen`.
+    fn match_screen(&mut self, host_id: u64, hosts: &mut Hosts, client_display: ClientDisplay) {
+        let Some(work) = hosts.get(host_id).and_then(|h| h.native.work.clone()) else {
+            return;
+        };
+        let entry = self.hosts.entry(host_id).or_default();
+        let ticket = entry.ticket.as_ref();
+        let ctx = DispatchContext {
+            work: &work,
+            attachment_token: ticket.map(|t| t.attachment_token.as_str()),
+            attachment_generation: ticket.map(|t| t.generation),
+            presentation_id: 1,
+            client_display,
+        };
+        let asked = translate_intent(
+            &mut entry.request_ids,
+            &ctx,
+            WorkIntent::MatchClientMonitors,
+        );
+        if let DispatchedWorkAction::Api(WorkApiRequest::Displays(request)) = asked {
+            let request = WorkApiRequest::MatchScreen(request);
+            let _ = self.send_api_request(host_id, request, hosts);
+        }
+    }
+
     pub fn dispatch_intent(
         &mut self,
         host_id: u64,
@@ -3048,6 +3082,7 @@ impl WorkCoordinator {
                 sent
             }
             WorkApiRequest::Displays(req) => hosts.workstation_displays_async(host_id, req),
+            WorkApiRequest::MatchScreen(req) => hosts.workstation_screen_async(host_id, req),
             WorkApiRequest::Apps(req) => hosts.workstation_apps_async(host_id, req),
             WorkApiRequest::Manage(req) => hosts.workstation_manage_async(host_id, req),
             WorkApiRequest::Files(req) => {
@@ -4546,7 +4581,9 @@ impl WorkCoordinator {
                     launcher.toast(err);
                 }
             },
-            WorkstationEvent::Displays(Ok(displays)) => {
+            WorkstationEvent::ScreenMatched(Err(())) => {}
+            WorkstationEvent::Displays(Ok(displays))
+            | WorkstationEvent::ScreenMatched(Ok(displays)) => {
                 if !self.adopt_reply_revision(
                     host_id,
                     displays.generation,
@@ -5212,6 +5249,13 @@ impl WorkCoordinator {
                 let _ = hosts.refresh_workstation_status(host_id);
                 for fetch in fetches {
                     let _ = self.send_api_request(host_id, fetch, hosts);
+                }
+                let match_screen = self
+                    .hosts
+                    .get(&host_id)
+                    .is_some_and(|entry| entry.extras.capabilities.match_screen);
+                if can_control && match_screen {
+                    self.screen_wanted.clone_from(&self.active_identity);
                 }
             }
             Err(err) => {

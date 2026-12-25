@@ -276,6 +276,10 @@ pub struct WorkstationCapabilities {
     /// video request asked for it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub window_end: bool,
+    /// The PC's owner wants Work in the size of the controlling device's screen: the device
+    /// sends `match_client` when it takes control.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub match_screen: bool,
 }
 
 impl WorkstationCapabilities {
@@ -290,6 +294,7 @@ impl WorkstationCapabilities {
             && !self.microphone
             && !self.desktop_presentation
             && !self.window_end
+            && !self.match_screen
     }
 }
 
@@ -1614,7 +1619,8 @@ mod tests {
             "multi_app": true,
             "microphone": true,
             "desktop_presentation": true,
-            "window_end": true
+            "window_end": true,
+            "match_screen": true
         });
         let full: Status = serde_json::from_value(value.clone()).unwrap();
         assert!(!full.capabilities.security_key);
@@ -1626,6 +1632,7 @@ mod tests {
         assert!(full.capabilities.microphone);
         assert!(full.capabilities.desktop_presentation);
         assert!(full.capabilities.window_end);
+        assert!(full.capabilities.match_screen);
         assert!(!full.capabilities.is_empty());
         assert_eq!(serde_json::to_value(&full).unwrap(), value);
     }

@@ -4292,6 +4292,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
         reconcilePendingTransfers(identity, ticket);
         bridge.setPresentationMode(presentationMode);
         syncBridgeCapabilities();
+        Context screen = host.context() != null ? host.context() : appContext;
+        if (state.matchesScreen() && state.grants().control && screen != null) {
+            state.matchScreenOf(screen, false);
+        }
         if (host.primarySurfaceHost() != null) {
             bindPrimarySurfaceHost(host.primarySurfaceHost());
         }

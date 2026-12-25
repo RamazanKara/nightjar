@@ -348,7 +348,7 @@ public final class WorkSubViews extends LinearLayout {
         WorkStyle.add(displaysPage, displaysList, R.dimen.nj_space_xs);
         MaterialButton matchClient = WorkStyle.button(context,
                 context.getString(R.string.ws_displays_match_client), false);
-        matchClient.setOnClickListener(v -> matchClientDisplay());
+        matchClient.setOnClickListener(v -> state.matchScreenOf(context, true));
         WorkStyle.add(displaysPage, WorkStyle.buttons(context, matchClient), R.dimen.nj_space_m);
         externalDisplayButton = WorkStyle.button(context,
                 context.getString(R.string.ws_displays_map_external), false);
@@ -1163,22 +1163,6 @@ public final class WorkSubViews extends LinearLayout {
             renderDisplaysList();
         });
         return button;
-    }
-
-    private void matchClientDisplay() {
-        DisplayMetrics metrics = getContext().getResources().getDisplayMetrics();
-        int width = Math.max(1, metrics.widthPixels);
-        int height = Math.max(1, metrics.heightPixels);
-        int refreshMillihz = 60000;
-        DisplayManager manager = (DisplayManager) getContext().getSystemService(Context.DISPLAY_SERVICE);
-        if (manager != null) {
-            Display display = manager.getDisplay(Display.DEFAULT_DISPLAY);
-            if (display != null) {
-                float refresh = display.getRefreshRate();
-                if (refresh > 0.5f && refresh < 1000f) refreshMillihz = Math.round(refresh * 1000f);
-            }
-        }
-        state.matchClientDisplay(width, height, refreshMillihz, false);
     }
 
     private void renderExternalDisplay() {

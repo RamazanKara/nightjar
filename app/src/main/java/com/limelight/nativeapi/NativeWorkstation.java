@@ -429,6 +429,8 @@ public final class NativeWorkstation {
         public final boolean desktopPresentation;
         /** Host says when it stops one of the windows, if the video request asks for it. */
         public final boolean windowEnd;
+        /** The PC's owner wants Work in the size of the controlling device's screen. */
+        public final boolean matchScreen;
 
         public Capabilities(Json.Obj raw) {
             this.securityKey = raw != null && raw.optBoolean("security_key", false);
@@ -441,6 +443,7 @@ public final class NativeWorkstation {
             this.microphone = raw != null && raw.optBoolean("microphone", false);
             this.desktopPresentation = raw != null && raw.optBoolean("desktop_presentation", false);
             this.windowEnd = raw != null && raw.optBoolean("window_end", false);
+            this.matchScreen = raw != null && raw.optBoolean("match_screen", false);
         }
 
         public static Capabilities fromJson(Json.Obj json) {

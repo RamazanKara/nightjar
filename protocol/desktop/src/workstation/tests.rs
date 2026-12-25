@@ -2344,8 +2344,29 @@ fn b1_display_geometry_change_renegotiates_video_and_rejected_video_preserves_de
         transport.close();
     });
 
+    // Work follows this device's screen, so connecting asks for its size once.
+    let mut follows = work_status(WorkPhase::Active, true);
+    follows.capabilities.match_screen = true;
+    pc.event(WorkstationEvent::Status(Ok(follows)));
     let ticket = control_ticket("b1_geom_tok", 7, "desktop", port);
     pc.ticket(1, SessionAction::Start {}, ticket);
+    assert!(
+        pc.coord
+            .screen_wanted
+            .as_ref()
+            .is_some_and(|visit| visit.host_id == pc.id)
+    );
+    pc.drain();
+    assert!(pc.coord.screen_wanted.is_none());
+    // A PC that keeps its size is no fault to report. A button's refusal is.
+    let notice = pc.work().unwrap().status_notice.clone();
+    pc.event(WorkstationEvent::ScreenMatched(Err(())));
+    assert_eq!(pc.work().unwrap().status_notice, notice);
+    pc.event(WorkstationEvent::Displays(Err("too small".into())));
+    assert_eq!(
+        pc.work().unwrap().status_notice.as_deref(),
+        Some("too small")
+    );
 
     // Wait for initial video tracks (attempt #1) to become live.
     let deadline = Instant::now() + Duration::from_secs(3);

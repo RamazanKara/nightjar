@@ -640,6 +640,8 @@ pub enum WorkstationEvent {
     },
     Viewers(Result<nightjar_core::http::native_api::workstation::Viewers, String>),
     Displays(Result<nightjar_core::http::native_api::workstation::Displays, String>),
+    /// The answer to the size this device asked for by itself.
+    ScreenMatched(Result<nightjar_core::http::native_api::workstation::Displays, ()>),
     Apps(Result<nightjar_core::http::native_api::workstation::Apps, String>),
     Manage(Result<nightjar_core::http::native_api::workstation::Manage, String>),
     Browser {

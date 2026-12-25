@@ -1,6 +1,9 @@
 /** Live state and typed native-API operations for one Nightjar Work destination. */
 package com.limelight.workstation;
 
+import android.content.Context;
+import android.hardware.display.DisplayManager;
+import android.util.DisplayMetrics;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,6 +12,7 @@ import android.os.SystemClock;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.limelight.LimeLog;
 import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeApiException;
@@ -1107,6 +1111,7 @@ public final class WorkHostState {
     public boolean supportsMicrophone() { return capabilities.microphone; }
     public boolean supportsDesktopPresentation() { return capabilities.desktopPresentation; }
     public boolean supportsWindowEnd() { return capabilities.windowEnd; }
+    public boolean matchesScreen() { return capabilities.matchScreen; }
 
     public boolean securityKeyEnabled() {
         return supportsSecurityKeys() && grants.control
@@ -3567,7 +3572,33 @@ public final class WorkHostState {
                 || "portrait_flipped".equals(orientation);
     }
 
+    /**
+     * Asks for Work in the size of the screen that {@code context} is on.
+     *
+     * @param chosen Somebody pressed the button. Without it a refusal isn't shown: the PC only
+     *     keeps the size it has.
+     */
+    public void matchScreenOf(@NonNull Context context, boolean chosen) {
+        DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        int refreshMillihz = 60000;
+        DisplayManager manager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+        android.view.Display screen = manager == null ? null
+                : manager.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        if (screen != null) {
+            float refresh = screen.getRefreshRate();
+            if (refresh > 0.5f && refresh < 1000f) refreshMillihz = Math.round(refresh * 1000f);
+        }
+        // The PC takes even widths only.
+        matchClientDisplay(Math.max(1, metrics.widthPixels) & ~1,
+                Math.max(1, metrics.heightPixels), refreshMillihz, false, chosen);
+    }
+
     public void matchClientDisplay(int width, int height, int refreshMillihz, boolean hdr) {
+        matchClientDisplay(width, height, refreshMillihz, hdr, true);
+    }
+
+    private void matchClientDisplay(int width, int height, int refreshMillihz, boolean hdr,
+                                    boolean chosen) {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         final AttachmentIdentity bound = currentIdentity;
@@ -3575,6 +3606,11 @@ public final class WorkHostState {
             failLocal("match display", text("ws_err_connect_first",
                     "Connect to the workstation first."));
             return;
+        }
+        if (!chosen) {
+            // Nobody asked for this, so a very small window is no error.
+            width = Math.max(200, Math.min(width, 8192));
+            height = Math.max(200, Math.min(height, 8192));
         }
         if (width < 200 || width > 8192 || height < 200 || height > 8192 || (width % 2) != 0) {
             failLocal("match display", text("ws_err_display_bounds",
@@ -3599,12 +3635,22 @@ public final class WorkHostState {
                         .put("height", height)
                         .put("refresh_millihz", refreshMillihz)
                         .put("hdr", false)));
-        runForAttachment("match display", bound, () -> client.workstationRoute("displays", body),
-                json -> {
-                    parseDisplays(json);
-                    lastMessage = text("ws_msg_display_matched", "Matched the client display.");
-                    notifyChanged();
-                }, null);
+        runForAttachment("match display", bound, () -> {
+            try {
+                return client.workstationRoute("displays", body);
+            } catch (NativeApiException refused) {
+                if (chosen) throw refused;
+                LimeLog.info("Work keeps its size: " + refused.getMessage());
+                return null;
+            }
+        }, json -> {
+            if (json == null) return;
+            parseDisplays(json);
+            if (chosen) {
+                lastMessage = text("ws_msg_display_matched", "Matched the client display.");
+            }
+            notifyChanged();
+        }, null);
     }
 
     public void refreshApps() {
