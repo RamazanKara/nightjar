@@ -44,6 +44,8 @@ public class DesktopControlsPanel extends LinearLayout {
         void scroll(float vertical, float horizontal);
         /** Moonlight mouse buttons: left=1, middle=2, right=3, back=4, forward=5. */
         void mouseButton(int button, boolean down);
+        /** The PC's system: windows, linux, macos, or unknown. */
+        default String hostPlatform() { return "unknown"; }
     }
 
     private final Sink sink;
@@ -344,6 +346,12 @@ public class DesktopControlsPanel extends LinearLayout {
         });
         addKeyView(row, button, weight);
         return button;
+    }
+
+    /** Ctrl+Alt+Del opens Windows' security screen. A Linux desktop logs out with it. */
+    boolean offersSecurityScreen() {
+        String platform = sink.hostPlatform();
+        return !"linux".equals(platform) && !"macos".equals(platform);
     }
 
     void sendChord(int[] keys) {

@@ -19,6 +19,7 @@ import com.limelight.binding.input.PhysicalKeyboardCapture;
 import com.limelight.binding.input.keyboard.PcKeyGroups;
 import com.limelight.binding.input.keyboard.PcKeyboardController;
 import com.limelight.nvstream.input.ControllerPacket;
+import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.DesktopControlsPanel;
 import com.limelight.ui.KeyboardOverlay;
 import com.limelight.ui.PcKeyboardOverlay;
@@ -345,6 +346,10 @@ final class GamePcKeyboardInput {
                 @Override public void move(float dx, float dy) { game.touchInput.sendDesktopMotion(dx, dy); }
                 @Override public void scroll(float vertical, float horizontal) { game.touchInput.sendDesktopScroll(vertical, horizontal); }
                 @Override public void mouseButton(int button, boolean down) { game.touchInput.sendDesktopButton(button, down); }
+                @Override public String hostPlatform() {
+                    ComputerDetails host = game.conn == null ? null : game.conn.getHostDetails();
+                    return host == null ? "unknown" : host.hostPlatform;
+                }
             }, () -> {
                 hideKeyboardOverlay();
                 game.toggleKeyboard();

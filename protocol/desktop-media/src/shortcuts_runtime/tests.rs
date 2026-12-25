@@ -54,20 +54,22 @@ fn chords_keep_held_keys_and_reject_a_full_queue_before_pressing_anything() {
 }
 
 /// The Game Bar tiles send Windows' own chords: Win down, Alt down for Record that, G down, then
-/// up in reverse.
+/// up in reverse. The security screen's tile sends Ctrl+Alt+Del the same way.
 #[test]
-fn the_game_bar_tiles_press_win_g_and_win_alt_g() {
+fn the_windows_tiles_press_their_chords_and_release_them_in_reverse() {
     use nightjar_core::input::InputEvent;
     let caps = nightjar_core::control::HostCapabilities { app_version: [7, 1, 0, -1], ..Default::default() };
     let mut queue = InputQueue::new(&caps);
     let mut packets = Vec::new();
     queue.drain(std::time::Instant::now(), false, &mut packets);
     let built_in = |id: &str| nightjar_policy::shortcuts::BUILT_INS.iter().find(|b| b.id == id).unwrap().keys;
-    let (win, alt) = (modifier::META, modifier::ALT);
+    let (win, ctrl, alt) = (modifier::META, modifier::CTRL, modifier::ALT);
     for (id, events) in [
         ("game_bar", vec![(0x5B, true, win), (0x47, true, win), (0x47, false, win), (0x5B, false, 0)]),
         ("record_that", vec![(0x5B, true, win), (0xA4, true, win | alt), (0x47, true, win | alt),
             (0x47, false, win | alt), (0xA4, false, win), (0x5B, false, 0)]),
+        ("security_screen", vec![(0xA2, true, ctrl), (0xA4, true, ctrl | alt), (0x2E, true, ctrl | alt),
+            (0x2E, false, ctrl | alt), (0xA4, false, ctrl), (0xA2, false, 0)]),
     ] {
         packets.clear();
         let keys: Vec<String> = built_in(id).iter().map(|k| k.to_string()).collect();
