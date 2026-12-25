@@ -50,6 +50,8 @@ fn each_opening_is_a_new_one_but_split_screens_handover_is_not() {
     left.turned(false, false, now);
     left.turned(true, false, now + 50 * MS);
     assert_ne!(left.opening(), first, "opened again during its fade");
+    right.turned(true, false, now);
+    assert_ne!(right.opening(), left.opening(), "another stream's");
     right.turned(false, false, now);
     right.goes_on(&mut left);
     assert_eq!(right.opening(), left.opening());

@@ -339,6 +339,7 @@ public class CoverGlideTest {
         frames(25);
         assertTrue(opened.coverGoesBack());
         ReflectionHelpers.setField(opened, "auto", GameDetailActivity.Auto.GOING);
+        assertFalse("not while it starts by itself", opened.coverGoesBack());
         // Away by now, so no stream is started here.
         ComputerDetails away = new ComputerDetails(tower);
         away.state = ComputerDetails.State.OFFLINE;
@@ -349,6 +350,19 @@ public class CoverGlideTest {
         frames(1);
         assertFalse(CoverGlide.gliding());
         assertEquals(1f, frame().getTransitionAlpha(), 0f);
+    }
+
+    /** A page that starts its game by itself keeps its cover, also when it came from a card. */
+    @Test
+    public void aPageThatStartsByItselfSendsNoCoverBack() {
+        open(press(portal).putExtra(GameDetailActivity.EXTRA_OPEN_PLAY, true));
+        assertFalse(page.get().coverGoesBack());
+        page.close();
+        open(new Intent(context, GameDetailShellTest.Detail.class).putExtra(GameDetailActivity.EXTRA_HOST_UUID, "tower")
+                .putExtra(GameDetailActivity.EXTRA_APP_ID, 1).putExtra(GameDetailActivity.EXTRA_TITLE, "Portal")
+                .putExtra(GameDetailActivity.EXTRA_OPEN_PLAY, true));
+        assertFalse(CoverGlide.gliding());
+        assertFalse(page.get().coverGoesBack());
     }
 
     /** The page never came up: the cover's pictures are let go by themselves. */

@@ -753,6 +753,18 @@ impl StreamOverlay {
         self.frame_generation.reset();
     }
 
+    /// Before each frame: a closed menu that does not fade out is gone with it, and each opening measures
+    /// anew, also when nothing was drawn since the last one.
+    fn follow_menu(&mut self, turn: &mut stream::MenuTurn, open: bool, leaving: bool) {
+        if !leaving {
+            turn.is_gone();
+        }
+        let opening = turn.opening();
+        if std::mem::replace(&mut self.center_opening, opening) != opening || !open && !leaving {
+            self.center_by_touch = None;
+        }
+    }
+
     /// Whether a finger opened the Control Center, None while it is closed (`open` false).
     fn center_opened_by(&mut self, open: bool) -> Option<bool> {
         self.center_by_touch = open.then(|| self.center_by_touch.unwrap_or(self.finger));
@@ -1580,15 +1592,7 @@ pub(crate) fn draw_overlay(
     let mut shortcuts_changed = false;
     // The closed Control Center fades out over the game, which has its input back already.
     let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
-    if !leaving {
-        s.menu_turn.is_gone();
-    }
-    // Each opening measures anew, also when nothing was drawn since the last one.
-    if std::mem::replace(&mut overlay.center_opening, s.menu_turn.opening()) != s.menu_turn.opening()
-        || !s.menu_visible && !leaving
-    {
-        overlay.center_by_touch = None;
-    }
+    overlay.follow_menu(&mut s.menu_turn, s.menu_visible, leaving);
     // While the game is paused on the PC, its line shows where a toast does.
     let toast = s
         .toast
@@ -2568,6 +2572,31 @@ mod banner_tests {
         assert_eq!(overlay.center_opened_by(true), Some(true), "the next time");
         overlay.finger = false;
         assert_eq!(overlay.center_opened_by(true), Some(true));
+    }
+
+    /// On display planes no frame may come between closing and opening again, and a fade ends with the
+    /// frame that shows nothing of it.
+    #[test]
+    fn each_opening_measures_anew_and_a_finished_fade_is_gone() {
+        let now = Instant::now();
+        let mut turn = stream::MenuTurn::default();
+        let mut overlay = StreamOverlay::default();
+        turn.turned(true, true, now);
+        overlay.follow_menu(&mut turn, true, false);
+        assert_eq!(overlay.center_opened_by(true), Some(false), "a controller");
+        turn.turned(false, true, now);
+        turn.turned(true, true, now);
+        overlay.finger = true;
+        overlay.follow_menu(&mut turn, true, false);
+        assert_eq!(overlay.center_opened_by(true), Some(true), "a finger");
+
+        turn.turned(false, false, now);
+        overlay.finger = false;
+        overlay.follow_menu(&mut turn, false, true);
+        assert_eq!(overlay.center_opened_by(true), Some(true), "as it fades");
+        assert!(turn.going());
+        overlay.follow_menu(&mut turn, false, false);
+        assert!(!turn.going() && overlay.center_by_touch.is_none());
     }
 
     #[test]

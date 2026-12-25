@@ -2,10 +2,14 @@
 //! at the open menu's pace, never on display planes, not in a picture of the screen, and never later
 //! than right after it closed.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a closed menu may still show: its fade, and the frame that begins it.
 const LEAVES: Duration = Duration::from_millis(200);
+
+/// Openings of all streams: one overlay serves the next stream and split screen's other side too.
+static OPENINGS: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Default)]
 pub struct MenuTurn {
@@ -18,9 +22,9 @@ pub struct MenuTurn {
 impl MenuTurn {
     /// The menu opened, or closed. `planes`: the overlay is a canvas on display planes that the processor
     /// paints, and a closed menu just goes.
-    pub(super) fn turned(&mut self, open: bool, planes: bool, now: Instant) {
+    pub fn turned(&mut self, open: bool, planes: bool, now: Instant) {
         if open {
-            self.opening = self.opening.wrapping_add(1);
+            self.opening = OPENINGS.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
         }
         self.closed = (!open && !planes).then_some(now);
     }

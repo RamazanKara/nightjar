@@ -742,7 +742,11 @@ fn the_closing_control_center_keeps_the_menus_pace_and_out_of_screenshots() {
     let tile = include_str!("../app/control_center/pages.rs");
     let tile = &tile[tile.find("SCREENSHOT => {").expect("the tile")..];
     let gone = tile.find("s.menu_turn.is_gone();").expect("clean");
-    assert!(gone < tile.find("screenshot_after_menu = true").expect("the picture"));
+    assert!(
+        gone < tile
+            .find("screenshot_after_menu = true")
+            .expect("the picture")
+    );
 }
 
 #[test]
