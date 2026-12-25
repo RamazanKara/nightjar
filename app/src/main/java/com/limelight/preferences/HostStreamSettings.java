@@ -613,6 +613,8 @@ public class HostStreamSettings extends NightjarActivity {
         private FoldPreference scope;
         private FoldPreference more;
         private final Map<String, HostStreamRow> advanced = new LinkedHashMap<>();
+        /** The row a link opened this page for: it shows even while it does nothing. */
+        private String opened;
 
         // Like the main settings screen, keep folded rows available to summary and capability updates.
         @Override
@@ -633,6 +635,7 @@ public class HostStreamSettings extends NightjarActivity {
             buildPreferenceScreen();
             if (focus != null && advanced.containsKey(focus)) {
                 activity.moreVideo = true;
+                opened = focus;
                 placeVideoRows();
             }
             View root = getView();
@@ -833,7 +836,14 @@ public class HostStreamSettings extends NightjarActivity {
             int hidden = 0;
             boolean foldColor = setting("yuv444").followsMain() && setting("full_range").followsMain();
             boolean foldUpscaling = setting("upscaling").followsMain() && setting("sharpness").followsMain();
+            PreferenceConfiguration config = activity.effective();
             for (HostStreamRow row : advanced.values()) {
+                // As in the main settings, a row that does nothing leaves unless a value was chosen for it.
+                if (row.followsMain() && !row.getKey().equals(opened)
+                        && !HostStreamProfileSummary.applies(activity, config, row.getKey())) {
+                    video.removePreference(row);
+                    continue;
+                }
                 boolean optional;
                 switch (row.getKey()) {
                     case "yuv444": case "full_range": optional = foldColor; break;

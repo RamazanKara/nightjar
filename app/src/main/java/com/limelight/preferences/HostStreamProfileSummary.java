@@ -151,11 +151,7 @@ final class HostStreamProfileSummary {
                 activity.getResources().getStringArray(R.array.upscaling_names)[config.upscalingMode.ordinal()],
                 upscalingNote(activity, config));
         HostStreamRow sharpness = fragment.setting("sharpness");
-        boolean vulkanDisablesUpscaling = config.vulkanRender
-                && config.videoFormat != PreferenceConfiguration.FormatOption.FORCE_PYROWAVE;
-        sharpness.setEnabled(!vulkanDisablesUpscaling
-                && (config.upscalingMode == UpscalingPolicy.Mode.FSR1 ||
-                    config.upscalingMode == UpscalingPolicy.Mode.SGSR1));
+        sharpness.setEnabled(applies(activity, config, "sharpness"));
         sharpness.setValue(Field.SHARPNESS,
                 activity.getString(R.string.upscaling_sharpness_value, config.upscalingSharpness),
                 sharpness.isEnabled() ? null : activity.getString(R.string.summary_upscaling_sharpness));
@@ -319,9 +315,42 @@ final class HostStreamProfileSummary {
         return percent == 0 ? activity.getString(R.string.virtual_display_dpi_pc_own) : percent + "%";
     }
 
+    /** Render through Vulkan needs Android 10; the main settings leave the row out before it too. */
+    private static boolean vulkanOffered() {
+        return android.os.Build.VERSION.SDK_INT >= com.limelight.binding.video.VideoRendererChoice.MIN_SDK;
+    }
+
+    /**
+     * Whether the stream is drawn through Vulkan, which has no upscaler, by the choice in effect: not before Android 10
+     * (VideoRendererChoice), and never with PyroWave, which has its own renderer.
+     */
+    private static boolean rendersThroughVulkan(PreferenceConfiguration config) {
+        return vulkanOffered() && config.vulkanRender && config.videoFormat != PreferenceConfiguration.FormatOption.FORCE_PYROWAVE;
+    }
+
+    /** Whether a video row can do something with the values in effect here. */
+    static boolean applies(HostStreamSettings activity, PreferenceConfiguration config, String key) {
+        boolean vulkan = rendersThroughVulkan(config);
+        switch (key) {
+            case "upscaling":
+                return !vulkan;
+            case "sharpness":
+                return !vulkan && (config.upscalingMode == UpscalingPolicy.Mode.FSR1
+                        || config.upscalingMode == UpscalingPolicy.Mode.SGSR1);
+            case "vulkan_render":
+                return vulkanOffered();
+            case "hdr_format":
+                return config.enableHdr;
+            case "pacing":
+                return !(config.vrr && DisplayFrameRatePolicy.vrrOffered(activity));
+            default:
+                return true;
+        }
+    }
+
     private static String upscalingNote(HostStreamSettings activity, PreferenceConfiguration config) {
         if (config.upscalingMode != UpscalingPolicy.Mode.OFF) {
-            if (config.vulkanRender && config.videoFormat != PreferenceConfiguration.FormatOption.FORCE_PYROWAVE) {
+            if (rendersThroughVulkan(config)) {
                 return activity.getString(R.string.vulkan_overrides_upscaling);
             } else if (config.enableHdr) {
                 return activity.getString(R.string.upscaling_hdr);

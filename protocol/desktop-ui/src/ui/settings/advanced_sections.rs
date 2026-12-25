@@ -97,6 +97,7 @@ pub(super) fn draw_advanced_sections(
                     .response
             },
         );
+        // A PC, game or profile can turn VRR on, and its page doesn't have this row.
         rows.unused(s.vrr, || {
             trf("Not used without {}", &[&tr("Variable refresh rate")])
         });
@@ -155,7 +156,7 @@ pub(super) fn draw_advanced_sections(
         if mcp_on && drew_mcp_toggle {
             draw_mcp_setup_card(ui, ctx.mcp_bridge_status, &mut ctx.toast, commands);
         }
-        rows.unused(mcp_on, || {
+        rows.applies(mcp_on, || {
             trf("Not used without {}", &[&tr("Enable MCP computer use")])
         });
         setting_row(
@@ -167,12 +168,9 @@ pub(super) fn draw_advanced_sections(
             en(
                 "Ask for explicit approval before an MCP agent can send input to a session. Leave on unless running in a dedicated isolated sandbox.",
             ),
-            |ui, s| {
-                ui.add_enabled_ui(mcp_on, |ui| toggle(ui, &mut s.mcp_require_session_approval))
-                    .inner
-            },
+            |ui, s| toggle(ui, &mut s.mcp_require_session_approval),
         );
-        rows.unused(mcp_on, || {
+        rows.applies(mcp_on, || {
             trf("Not used without {}", &[&tr("Enable MCP computer use")])
         });
         setting_row(
@@ -185,21 +183,18 @@ pub(super) fn draw_advanced_sections(
                 "Pause agent input after you move the mouse or press a key (500 to 60000 ms). Higher values give you more time before control can resume.",
             ),
             |ui, s| {
-                ui.add_enabled_ui(mcp_on, |ui| {
-                    slider(
-                        ui,
-                        &mut s.mcp_human_takeover_cooldown_ms,
-                        500..=60_000,
-                        500.0,
-                        |v| format!("{v} ms"),
-                        |rail| rail,
-                        |field| field.suffix(" ms"),
-                    )
-                })
-                .inner
+                slider(
+                    ui,
+                    &mut s.mcp_human_takeover_cooldown_ms,
+                    500..=60_000,
+                    500.0,
+                    |v| format!("{v} ms"),
+                    |rail| rail,
+                    |field| field.suffix(" ms"),
+                )
             },
         );
-        rows.unused(mcp_on, || {
+        rows.applies(mcp_on, || {
             trf("Not used without {}", &[&tr("Enable MCP computer use")])
         });
         setting_row(
@@ -212,18 +207,15 @@ pub(super) fn draw_advanced_sections(
                 "Cap how many mouse or keyboard actions an MCP agent can send each second (1 to 60). Lower values make runaway scripts easier to interrupt.",
             ),
             |ui, s| {
-                ui.add_enabled_ui(mcp_on, |ui| {
-                    slider(
-                        ui,
-                        &mut s.mcp_max_actions_per_sec,
-                        1..=60,
-                        1.0,
-                        |v| format!("{v}/s"),
-                        |rail| rail,
-                        |field| field.suffix("/s"),
-                    )
-                })
-                .inner
+                slider(
+                    ui,
+                    &mut s.mcp_max_actions_per_sec,
+                    1..=60,
+                    1.0,
+                    |v| format!("{v}/s"),
+                    |rail| rail,
+                    |field| field.suffix("/s"),
+                )
             },
         );
     }
@@ -343,6 +335,9 @@ pub(super) fn draw_advanced_sections(
             "Choose GPU or CPU PyroWave decoding. GPU gives lower latency; switch to CPU if GPU decoding is unavailable.",
         )
     };
+    rows.applies(s.codec.is_pyrowave(), || {
+        trf("Not used without {}", &[&"PyroWave"])
+    });
     setting_row(
         ui,
         s,
@@ -386,11 +381,7 @@ pub(super) fn draw_advanced_sections(
     );
     rows.always();
     rows.group("");
-    // Automatic draws the PC's cursor here as well, and without it (or on TV) stays Captured.
-    let mouse_mode = super::tv::effective_tv_mouse_mode(rows.tv, s.mouse_mode);
-    if mouse_mode == MouseMode::Capture {
-        unused_with(rows, mouse_name(mouse_mode));
-    }
+    // In every mouse mode: Captured draws it over the picture where the PC sends its position.
     setting_row(
         ui,
         s,

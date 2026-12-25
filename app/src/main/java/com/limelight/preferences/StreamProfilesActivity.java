@@ -237,7 +237,8 @@ public class StreamProfilesActivity extends NightjarActivity {
                 return true;
             });
             choice.addPreference(auto);
-            for (StreamLayers.Network network : RULE_NETWORKS) {
+            // The rules and the home networks belong to the switch: they come and go with it, and keep what was chosen.
+            for (StreamLayers.Network network : profiles.auto ? RULE_NETWORKS : new StreamLayers.Network[0]) {
                 // Mobile data only where there is mobile data, unless a rule set earlier still acts.
                 if (network == StreamLayers.Network.MOBILE && profiles.rule(network) == null &&
                         !SettingRules.hasMobileData(activity)) {
@@ -250,15 +251,20 @@ public class StreamProfilesActivity extends NightjarActivity {
                     summary += "\n" + getString(R.string.profiles_rule_wifi_summary);
                 }
                 choiceRow("rule:" + network.name(), StreamLayersText.network(activity, network), summary,
-                        () -> pickRule(network)).setEnabled(profiles.auto);
+                        () -> pickRule(network));
             }
             row(choice, "now", getString(R.string.profiles_now), nowSummary(profiles), null);
 
             home.removeAll();
+            PreferenceScreen page = getPreferenceScreen();
+            if (!profiles.auto) {
+                page.removePreference(home);
+                return;
+            }
+            page.addPreference(home);
             boolean access = StreamNetwork.canReadWifiName(activity);
             for (String name : new TreeSet<>(profiles.homeWifi)) {
-                row(home, "home:" + name, name, getString(R.string.profiles_home_saved), () -> confirmRemoveHome(name))
-                        .setEnabled(profiles.auto);
+                row(home, "home:" + name, name, getString(R.string.profiles_home_saved), () -> confirmRemoveHome(name));
             }
             String addSummary = getString(R.string.profiles_home_add_current_summary);
             if (!profiles.homeWifi.isEmpty() && !access) {
@@ -266,10 +272,9 @@ public class StreamProfilesActivity extends NightjarActivity {
             } else if (profiles.homeWifi.isEmpty()) {
                 addSummary += "\n" + getString(R.string.profiles_home_none);
             }
-            row(home, "home_add", getString(R.string.profiles_home_add_current), addSummary, this::addCurrentWifiAsked)
-                    .setEnabled(profiles.auto);
+            row(home, "home_add", getString(R.string.profiles_home_add_current), addSummary, this::addCurrentWifiAsked);
             row(home, "home_type", getString(R.string.profiles_home_type), getString(R.string.profiles_home_type_summary),
-                    () -> typeHomeWifi("")).setEnabled(profiles.auto);
+                    () -> typeHomeWifi(""));
         }
 
         private String profileSummary(StreamProfiles.Snapshot profiles, String id) {

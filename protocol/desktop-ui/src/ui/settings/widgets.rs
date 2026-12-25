@@ -530,6 +530,8 @@ pub(in crate::ui) fn setting_row(
         rows.reset_drawn.push(k);
     }
     let note = note.as_ref();
+    let opacity = ui.opacity();
+    ui.multiply_opacity(super::rows::arrival(ui.ctx(), rows.page(), id));
     let action_width = |text: &str, size: Size| {
         ui.painter()
             .layout_no_wrap(text.to_owned(), semibold(size.font), *ON_SURFACE)
@@ -763,6 +765,7 @@ pub(in crate::ui) fn setting_row(
             },
         ),
     };
+    ui.set_opacity(opacity);
     if auto_open_preview {
         rows.reveal_preview(id);
     }

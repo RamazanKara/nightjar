@@ -22,6 +22,11 @@ pub const FOCUS: Tune = Tune {
     stiffness: t::MOTION_FOCUS_STIFFNESS,
     ratio: t::MOTION_FOCUS_RATIO,
 };
+/// Every switch's knob: a touch past its end, then home.
+pub const SWITCH: Tune = Tune {
+    stiffness: t::MOTION_SWITCH_STIFFNESS,
+    ratio: t::MOTION_SWITCH_RATIO,
+};
 #[cfg(test)]
 pub const TAB_PILL: Tune = Tune {
     stiffness: t::MOTION_TAB_PILL_STIFFNESS,

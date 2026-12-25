@@ -951,7 +951,7 @@ fn paint_row(
             let size = vec2(design_tokens::SIZE_SWITCH_W, design_tokens::SIZE_SWITCH_H);
             let track = Rect::from_min_size(pos2(right - size.x, middle - size.y / 2.0), size);
             let mut shapes = Vec::new();
-            let along = ctx.animate_bool_responsive(response.id.with("switch"), *on);
+            let along = widgets::switch_along(ctx, response.id, *on);
             widgets::switch_shapes(&mut shapes, ctx, track, along);
             ui.painter().extend(shapes);
             right = track.left() - space::M;

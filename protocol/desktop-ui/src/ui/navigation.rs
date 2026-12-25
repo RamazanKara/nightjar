@@ -552,16 +552,33 @@ impl Launcher {
             ctx.request_repaint();
             return;
         };
-        Self::paint_toast(ctx, notice);
-        ctx.request_repaint_after(left);
+        // It fades in with its area, and out over the last moment of its time.
+        let fade = std::time::Duration::from_millis(design_tokens::MOTION_TOAST_MS.into());
+        let alpha = if spring::motion(ctx) {
+            (left.as_secs_f32() / fade.as_secs_f32()).min(1.0)
+        } else {
+            1.0
+        };
+        Self::paint_toast(ctx, notice, alpha);
+        if alpha < 1.0 {
+            ctx.request_repaint();
+        } else if !spring::motion(ctx) {
+            ctx.request_repaint_after(left);
+        } else {
+            ctx.request_repaint_after(
+                left.saturating_sub(fade)
+                    .max(std::time::Duration::from_millis(1)),
+            );
+        }
     }
 
-    pub(super) fn paint_toast(ctx: &egui::Context, notice: &str) {
+    pub(super) fn paint_toast(ctx: &egui::Context, notice: &str, alpha: f32) {
         egui::Area::new(Id::unique("launcher-toast"))
             .order(egui::Order::Tooltip)
             .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -40.0))
             .interactable(false)
             .show(ctx, |ui| {
+                ui.multiply_opacity(alpha);
                 ui.set_max_width((ctx.content_rect().width() - 24.0).max(64.0));
                 let place = ui.painter().add(egui::Shape::Noop);
                 let shown = Frame::new()

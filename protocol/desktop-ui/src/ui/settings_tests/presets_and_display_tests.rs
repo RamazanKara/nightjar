@@ -349,7 +349,11 @@ fn frame_pacing_is_one_row_when_vrr_is_off() {
         let what = format!("VRR {vrr} {pacing:?}: {:?}", f.drawn);
         assert_eq!(shows(&f, "Frame pacing"), frame_pacing_shown, "{what}");
         assert_eq!(shows(&f, "V-Sync"), vsync_shown, "{what}");
-        assert_eq!(shows(&f, "Fractional V-Sync"), vsync_shown, "{what}");
+        assert_eq!(
+            shows(&f, "Fractional V-Sync"),
+            fractional_vsync_applies(&video_driver()),
+            "{what}"
+        );
         assert!(!shows(&f, "Keep only the newest frame"), "{what}");
         if frame_pacing_shown {
             assert!(setting_keys(&f).contains(&"frame_pacing"), "{what}");
@@ -618,8 +622,8 @@ fn a_games_settings_offer_the_rtx_enhancements_its_host_reports() {
     }
 }
 
-/// V-Sync and Fractional V-Sync sit side by side and explain when VRR, V-Sync off, or a
-/// desktop without presentation feedback leaves them unused.
+/// V-Sync always stands there. Its two switches say why they do nothing with VRR, which can fall back
+/// to V-Sync once the stream runs, and leave with V-Sync off.
 #[test]
 fn the_even_cadence_says_why_where_it_holds_nothing() {
     let mut f = settings_with(Settings {
@@ -637,32 +641,24 @@ fn the_even_cadence_says_why_where_it_holds_nothing() {
     );
     let keys = setting_keys(&f);
     let vsync_pos = keys.iter().position(|k| *k == "vsync").expect("vsync row");
-    assert_eq!(
-        keys.get(vsync_pos + 1),
-        Some(&"fractional_vsync"),
-        "Fractional V-Sync sits right next to V-Sync: {keys:?}"
-    );
-    assert_eq!(
-        keys.get(vsync_pos + 2),
-        Some(&"phase_lock"),
-        "Display phase lock sits right next to V-Sync and Fractional V-Sync: {keys:?}"
-    );
-    let desktop_note = !fractional_vsync_applies(&video_driver());
-    assert_eq!(
-        shows(
-            &f,
-            "Not used: this desktop doesn’t report when pictures are shown"
-        ),
-        desktop_note,
-        "{:?}",
-        f.drawn
+    let own: &[&str] = if fractional_vsync_applies(&video_driver()) {
+        &["fractional_vsync", "phase_lock"]
+    } else {
+        // This desktop never reports when pictures are shown, so the row isn't offered.
+        &["phase_lock"]
+    };
+    assert!(
+        keys[vsync_pos + 1..].starts_with(own),
+        "its switches stand right under V-Sync: {keys:?}"
     );
     f.l.settings.vrr = true;
     f.settle();
+    // Frame pacing above them is gone.
+    let keys = setting_keys(&f);
+    let vsync_pos = keys.iter().position(|k| *k == "vsync").expect("vsync row");
     assert!(
         shows(&f, "V-Sync")
-            && shows(&f, "Fractional V-Sync")
-            && shows(&f, "Display phase lock")
+            && keys[vsync_pos + 1..].starts_with(own)
             && shows(&f, "Not used with Variable refresh rate"),
         "{:?}",
         f.drawn
@@ -671,19 +667,8 @@ fn the_even_cadence_says_why_where_it_holds_nothing() {
     f.l.settings.vsync = false;
     f.settle();
     assert!(
-        shows(&f, "V-Sync")
-            && shows(&f, "Fractional V-Sync")
-            && shows(&f, "Display phase lock")
-            && shows(&f, "Not used without V-Sync"),
-        "V-Sync off marks Fractional V-Sync and Display phase lock unused: {:?}",
-        f.drawn
-    );
-    assert!(
-        !shows(
-            &f,
-            "Not used: this desktop doesn’t report when pictures are shown"
-        ),
-        "V-Sync off: no desktop cadence note: {:?}",
+        shows(&f, "V-Sync") && !shows(&f, "Fractional V-Sync") && !shows(&f, "Display phase lock"),
+        "V-Sync off takes Fractional V-Sync and Display phase lock along: {:?}",
         f.drawn
     );
 }
@@ -795,7 +780,7 @@ fn vsync_and_fractional_vsync_are_independent_overridable_switches() {
     );
     assert!(
         shows(&f, "Not used without V-Sync"),
-        "note explains Frame pacing / Fractional V-Sync / Display phase lock are unused: {:?}",
+        "the two switches the user changed stay and say why: {:?}",
         f.drawn
     );
     click_switch(&mut f, "Fractional V-Sync");

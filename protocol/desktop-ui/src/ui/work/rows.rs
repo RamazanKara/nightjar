@@ -630,7 +630,7 @@ pub(crate) fn switch_row(
             egui::WidgetInfo::selected(egui::Role::Switch, inner.is_enabled(), on, name)
         });
         let track = Rect::from_center_size(at.center(), vec2(size.x, t::SIZE_SWITCH_H));
-        let along = inner.ctx().animate_bool_responsive(id, on);
+        let along = widgets::switch_along(inner.ctx(), id, on);
         let mut shapes = Vec::new();
         widgets::switch_shapes(&mut shapes, inner.ctx(), track, along);
         inner.painter().extend(shapes);

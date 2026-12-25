@@ -6,10 +6,6 @@ use super::*;
 /// A row's inner margin, across and down.
 const ROW_PAD: f32 = 18.0;
 const ROW_V_PAD: f32 = 11.0;
-const SWITCH_TUNE: spring::Tune = spring::Tune {
-    stiffness: t::MOTION_SWITCH_STIFFNESS,
-    ratio: t::MOTION_SWITCH_RATIO,
-};
 
 impl Launcher {
     /// The rows: stream settings and the controller, what happens on leaving, hiding, and the same game on
@@ -462,8 +458,7 @@ impl Launcher {
         let end = pos2(rect.right() - ROW_PAD, rect.center().y);
         if let Some(on) = row.switch() {
             let track = Rect::from_min_size(end - vec2(switch.x, switch.y / 2.0), switch);
-            let to = if on { 1.0 } else { 0.0 };
-            let along = spring::animate(ctx, id.with("switch"), to, SWITCH_TUNE);
+            let along = widgets::switch_along(ctx, id, on);
             switch_shapes(&mut out, ctx, track, along);
         } else if let Some(mark) = row.mark() {
             let glyph =

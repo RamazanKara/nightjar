@@ -97,6 +97,7 @@ One surface per PC, corner 18, in a grid of at least 340 wide. A 56 square at th
 ## Settings
 
 - Wide: categories in a 240 column at the start with the search field above them, the chosen category at the end side, at most `layout.settingsMaxWidth` wide. Phone: the category list, then its page.
+- A row that does nothing with the other main settings, or on this device, is not in the list. It fades in where it stands once it can act. A value changed by hand keeps its row, with the reason in one line, and search finds the rows that left this way. The rows under a switch that is off (the microphone's, the on-screen controls') come with it. A row leaves only where the pages for a PC, a game or a profile show it when they make it act; one that a running stream can make act stays with its reason. Only what is blocked for the moment (the PC is offline, a stream runs) stays disabled with its reason.
 - The page is titled by its category. Beside the title a control names who the settings are for (all PCs and games, or one of them) and changes it.
 - Rows stand on one surface per group: name, one line of help in secondary ink when the name is not enough, the control at the end. Rows are `size.rowHeight` or taller, 52 on Android TV, separators start at the text.
 - A drop-down shows its value on a control fill, a switch is ruby when on, a slider always shows its value and steps with left and right.

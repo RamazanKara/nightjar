@@ -237,7 +237,8 @@ public class ScopedStreamSettingsTest {
         assertTrue("color controls stay together", position("yuv444") >= 0);
         assertEquals(-1, position("sharpness"));
         click("more_video");
-        assertFalse(((Preference) list.getItemAtPosition(position("sharpness"))).isEnabled());
+        assertTrue(position("upscaling") >= 0);
+        assertEquals("it belongs to an upscaler that sharpens", -1, position("sharpness"));
         choose(editor("yuv444"), 2);
         click("more_video");
         bind();
@@ -272,6 +273,30 @@ public class ScopedStreamSettingsTest {
         assertNull(HostStreamProfile.load(app, PC));
     }
 
+    /** A row that does nothing with the values in effect leaves; a value chosen here keeps its row. */
+    @Test @Config(qualifiers = "en-w720dp-h812dp-port-night-mdpi")
+    public void rowsComeAndGoWithWhatTheyBelongTo() {
+        open(pc());
+        click("more_video");
+        assertEquals(-1, position("sharpness"));
+        screen.overrides = HostStreamProfile.deserialize("v2;upscaling=FSR1");
+        update();
+        assertTrue(position("sharpness") >= 0);
+        screen.overrides = HostStreamProfile.deserialize("v2;upscaling=FSR1;vulkan_render=true");
+        update();
+        assertEquals(-1, position("sharpness"));
+        assertTrue("chosen here", position("upscaling") >= 0);
+        screen.overrides = HostStreamProfile.deserialize("v2;vulkan_render=true");
+        update();
+        assertEquals(-1, position("upscaling"));
+    }
+
+    private void update() {
+        ((HostStreamSettings.SettingsFragment) screen.getFragmentManager()
+                .findFragmentById(R.id.host_profile_settings)).updateSummaries();
+        bind();
+    }
+
     @Test @Config(qualifiers = "ja-w960dp-h540dp-land-television-night-xhdpi")
     public void remoteCanUnfoldAndReturnToTheSameProfileRow() throws IOException {
         String id = StreamProfiles.create(app, "Cinema", HostStreamProfile.deserialize("v2;bitrate=20000"));
@@ -285,12 +310,12 @@ public class ScopedStreamSettingsTest {
         capture("tv-profile", null);
         TvScreensPreviewTest.key(screen, KeyEvent.KEYCODE_DPAD_CENTER);
         bind();
-        assertTrue(position("sharpness") >= 0);
+        assertTrue(position("upscaling") >= 0);
         capture("tv-expanded", null);
         assertEquals(position("more_video"), list.getSelectedItemPosition());
         TvScreensPreviewTest.key(screen, KeyEvent.KEYCODE_DPAD_CENTER);
         bind();
-        assertEquals(-1, position("sharpness"));
+        assertEquals(-1, position("upscaling"));
         assertEquals(position("more_video"), list.getSelectedItemPosition());
         list.setSelection(position("refresh"));
         bind();

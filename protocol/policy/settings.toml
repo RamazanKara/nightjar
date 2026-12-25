@@ -2365,6 +2365,7 @@ kind = "list"
 xml_default = "auto"
 scope = "layer"
 desktop_key = "hdr_format"
+shown_only = "while HDR is on"
 advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
 
 [[android_setting]]
@@ -2567,7 +2568,7 @@ kind = "bool"
 xml_default = "true"
 scope = "global"
 desktop_key = "fractional_vsync"
-advice = "On by default. On a display at 2 to 4 times the stream's frame rate (60 fps on 120 Hz), with V-Sync on and no active VRR, shows every frame for the same number of refreshes. Not used with Ultra low latency, which holds no frame for its turn. The desktop holds each picture until the refresh that opens its turn and gives its present to the swap chain just after it, with the phase lock aimed at that present lead; on Android each Low latency frame is stamped for its turn and the phase lock aims at the turn. Holding adds ~6-16 ms of presentation delay on 60 fps at 120 Hz and has zero delay or overhead on 1:1 or non-multiple streams; turn it off for lowest delay on 2x-4x streams if judder is acceptable. Desktop Linux holds frames with Wayland's presentation feedback or KMS; on X11 and macOS, which don't report when a picture was shown, the row says it is not used. With VRR chosen on Android the row says it is not used and a saved choice does nothing; on desktop it stands aside while VRR is active and engages when VRR falls back to V-Sync on a fixed-refresh or windowed display. Balanced already shows a stream at a half to a quarter of the refresh at that cadence and FPS-capped and Smoothest pacing hold a frame that comes early for its turn without it, so the row says it is not used with those, as it does with Ultra low latency, a Low-latency release method other than Standard, VRR, a screen that sets its own refresh, Render through Vulkan and Frame Warp (both show a frame at the next refresh), and a refresh that is not 2 to 4 times the frame rate at the mode the stream switches the screen to (the highest whole multiple of the frame rate the screen has, else it keeps the highest refresh); with Reduce refresh rate Android picks the refresh during the stream, so the row says nothing of it. Two cases the row can't tell: on an external display, which gives Android no refresh timing, nothing is held, and with Upscaling frames are held but the phase lock is off. The desktop row sits under V-Sync and is hidden while V-Sync is off; it says it is not used at a display refresh that is not 2 to 4 times the frame rate, on Windows in Fullscreen with VRR off at the refresh of the mode Fullscreen switches to (the one closest to the stream's size and frame rate), and says nothing of the refresh under KMS, whose video planes pick their own mode. On the main settings page both apps judge the main frame rate and resolution; a PC, game or profile with its own frame rate is judged on its own page on desktop, and can differ from the main page's note on Android."
+advice = "On by default. On a display at 2 to 4 times the stream's frame rate (60 fps on 120 Hz), with V-Sync on and no active VRR, shows every frame for the same number of refreshes. Not used with Ultra low latency, which holds no frame for its turn. The desktop holds each picture until the refresh that opens its turn and gives its present to the swap chain just after it, with the phase lock aimed at that present lead; on Android each Low latency frame is stamped for its turn and the phase lock aims at the turn. Holding adds ~6-16 ms of presentation delay on 60 fps at 120 Hz and has zero delay or overhead on 1:1 or non-multiple streams; turn it off for lowest delay on 2x-4x streams if judder is acceptable. Desktop Linux holds frames with Wayland's presentation feedback or KMS; on X11 and macOS, which don't report when a picture was shown, the row is not listed. With VRR chosen on Android the row says it is not used and a saved choice does nothing; on desktop it stands aside while VRR is active and engages when VRR falls back to V-Sync on a fixed-refresh or windowed display. Balanced already shows a stream at a half to a quarter of the refresh at that cadence and FPS-capped and Smoothest pacing hold a frame that comes early for its turn without it, so the row says it is not used with those, as it does with Ultra low latency, a Low-latency release method other than Standard, VRR, a screen that sets its own refresh, Render through Vulkan and Frame Warp (both show a frame at the next refresh), and a refresh that is not 2 to 4 times the frame rate at the mode the stream switches the screen to (the highest whole multiple of the frame rate the screen has, else it keeps the highest refresh); with Reduce refresh rate Android picks the refresh during the stream, so the row says nothing of it. Two cases the row can't tell: on an external display, which gives Android no refresh timing, nothing is held, and with Upscaling frames are held but the phase lock is off. The desktop row sits under V-Sync and is hidden while V-Sync is off; it says it is not used at a display refresh that is not 2 to 4 times the frame rate, on Windows in Fullscreen with VRR off at the refresh of the mode Fullscreen switches to (the one closest to the stream's size and frame rate), and says nothing of the refresh under KMS, whose video planes pick their own mode. On the main settings page both apps judge the main frame rate and resolution; a PC, game or profile with its own frame rate is judged on its own page on desktop, and can differ from the main page's note on Android."
 
 [[android_setting]]
 key = "checkbox_phase_lock"
@@ -2610,7 +2611,7 @@ kind = "int"
 xml_default = "50"
 scope = "layer"
 desktop_key = "upscale_sharpness"
-always_listed = "no upscaler that sharpens (FSR or SGSR) is chosen"
+shown_only = "while an upscaler that sharpens (FSR or SGSR) is chosen"
 advice = "Reduce for halos or ringing; raise for soft edges. Applies on the next stream. At 0%, FSR skips extra sharpening; SGSR still reconstructs edges."
 
 [[android_setting]]
@@ -3216,6 +3217,7 @@ tier = "more"
 kind = "list"
 xml_default = "keyboard"
 scope = "global"
+shown_only = "on a device with a touch screen"
 advice = "Choose System keyboard (default), PC keyboard, Keyboard & mouse, Middle click or Off. Works in Trackpad, Direct mouse and Local cursor modes."
 
 [[android_setting]]
@@ -3226,6 +3228,7 @@ tier = "more"
 kind = "list"
 xml_default = "none"
 scope = "global"
+shown_only = "on a device with a touch screen"
 advice = "Choose Keyboard & mouse, System keyboard, PC keyboard, Middle click or Off (default). Four fingers never also trigger the three-finger action."
 
 [[android_setting]]
@@ -3245,7 +3248,7 @@ tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "global"
-shown_only = "on a device with a touch screen"
+shown_only = "on a device with a touch screen, while a tap with three or four fingers does something"
 advice = "Off by default. Three- and four-finger taps that the system cancels, as some Oppo and ColorOS phones do, still run their action when the fingers landed together and stayed still; on Android 13 and newer only cancels the system flags count, on Android 12 and older any cancel in that window does. Turn on only if three- or four-finger taps do nothing when your fingers are close together."
 
 [[android_setting]]
@@ -3287,6 +3290,7 @@ tier = "more"
 kind = "int"
 xml_default = "50"
 scope = "global"
+shown_only = "on a device with a touch screen or a connected touchpad"
 advice = "Adjust how far two fingers scroll on a physical touchpad or in the Trackpad (touchpad gestures) touch mode; 50% is the default. Lower it if scrolling is too sensitive."
 
 [[android_setting]]
@@ -3388,6 +3392,7 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 desktop_key = "right_alt_as_meta"
+shown_only = "while a keyboard is connected"
 advice = "Enable on a Mac host so Right Alt acts as Command (the Windows key). Left Alt is unchanged; leave off if you type with AltGr."
 
 [[android_setting]]
@@ -3519,7 +3524,7 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
-advice = "Enable to map the on-screen controls apart from physical controllers, for example with a Steam layout: they are controller 1 on the PC and physical controllers, built-in ones too, count from 2. Needs Controllers On, and has no effect with Only show L3 and R3. The gamepad controls of a game's own touch layout follow it only while Show on-screen controls is on; without it they keep sharing controller 1 with the first controller. Read once at stream start."
+advice = "Enable to map the on-screen controls apart from physical controllers, for example with a Steam layout: they are controller 1 on the PC and physical controllers, built-in ones too, count from 2. Needs Controllers On, and has no effect with Only show L3 and R3, which takes the row out of the list unless it is on. The gamepad controls of a game's own touch layout follow it only while Show on-screen controls is on; without it they keep sharing controller 1 with the first controller. Read once at stream start."
 
 [[android_setting]]
 key = "checkbox_show_guide_button"
@@ -4124,6 +4129,7 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 desktop_key = "compact_overlay_device_info"
+shown_only = "while the performance overlay is on, or with Dual screen mode"
 advice = "Off by default, under Streaming's More rows. Adds this device's battery percentage and local clock time to the compact performance overlay."
 
 [[android_setting]]

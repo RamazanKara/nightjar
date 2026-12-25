@@ -1056,13 +1056,9 @@ fn row_counts_at_defaults() {
 }
 
 /// The main settings' rows at their defaults, every fold open, the new "Show debug settings" included.
-/// Each platform lists only the rows its build can use, so the number is its own: macOS has none of
-/// Linux' renderer and display output rows; Windows has rows of its own in their place.
-const ROWS_AT_DEFAULTS: usize = if cfg!(any(windows, target_os = "macos")) {
-    138
-} else {
-    139
-};
+/// Each platform lists only the rows its build can use: macOS has none of Linux' renderer and display
+/// output rows, and Windows has rows of its own in their place.
+const ROWS_AT_DEFAULTS: usize = 130;
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
 /// is open or while a search runs; its rows keep their values and search finds them.
@@ -1162,25 +1158,12 @@ fn show_debug_settings_is_an_app_row_and_its_value_is_kept() {
     assert!(shows(&f, "Show debug settings"), "{:?}", f.drawn);
 }
 
-/// The rows a PC's, game's or profile's settings or the stream menu can make act are never left
-/// out: while the main settings leave them nothing to do they say why, and they lose the note once
-/// their mode comes on.
+/// A row that belongs to a mode comes with it and goes with it. One set by hand stays and says why it
+/// does nothing, and search finds every one of them.
 #[test]
-fn rows_another_layer_can_make_act_stay_with_their_reason() {
+fn rows_of_a_mode_come_and_go_with_it() {
     type Change = fn(&mut Settings);
-    let rows: [(&str, &str, &str, Change); 5] = [
-        (
-            "Video",
-            "Minimum resolution",
-            "Not used without Adaptive quality",
-            |s| s.adaptive_quality = crate::config::QualityMode::Motion,
-        ),
-        (
-            "Video",
-            "Minimum frame rate",
-            "Not used without Adaptive quality",
-            |s| s.adaptive_quality = crate::config::QualityMode::Motion,
-        ),
+    let rows: [(&str, &str, &str, Change); 3] = [
         (
             "Display & image",
             "Upscaling sharpness",
@@ -1210,8 +1193,8 @@ fn rows_another_layer_can_make_act_stay_with_their_reason() {
         open_folds(&mut f);
         in_section(&mut f, section);
         assert!(
-            shows(&f, label) && shows(&f, reason),
-            "{label} stays, saying why: {:?}",
+            !shows(&f, label) && !shows(&f, reason),
+            "{label} does nothing yet: {:?}",
             f.drawn
         );
         on(&mut f.l.settings);
@@ -1221,7 +1204,58 @@ fn rows_another_layer_can_make_act_stay_with_their_reason() {
             "{label} acts now: {:?}",
             f.drawn
         );
+        let mut f = settings_with(Settings {
+            upscaling: crate::config::Upscaling::Bilinear,
+            ..Settings::default()
+        });
+        f.l.settings_view.query = label.to_lowercase();
+        f.settle();
+        assert!(
+            shows(&f, label) && shows(&f, reason),
+            "search finds {label}, saying why: {:?}",
+            f.drawn
+        );
     }
+}
+
+/// The Control Center turns Adaptive quality on for one stream, which then keeps to these minimums:
+/// they always stand there, and say why while the settings leave them nothing to do.
+#[test]
+fn the_quality_minimums_stay_without_adaptive_quality() {
+    let reason = "Not used without Adaptive quality";
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    in_section(&mut f, "Video");
+    for label in ["Minimum resolution", "Minimum frame rate"] {
+        assert!(
+            shows(&f, label) && shows(&f, reason),
+            "{label}: {:?}",
+            f.drawn
+        );
+    }
+    f.l.settings.adaptive_quality = crate::config::QualityMode::Motion;
+    f.settle();
+    assert!(
+        shows(&f, "Minimum resolution") && !shows(&f, reason),
+        "{:?}",
+        f.drawn
+    );
+}
+
+#[test]
+fn a_changed_row_stays_when_its_mode_goes() {
+    let mut f = settings_with(Settings {
+        overlay: false,
+        overlay_position: crate::config::OverlayCorner::BottomRight,
+        ..Settings::default()
+    });
+    open_folds(&mut f);
+    in_section(&mut f, "Streaming");
+    assert!(
+        shows(&f, "Overlay position") && shows(&f, "Not used without Performance overlay"),
+        "{:?}",
+        f.drawn
+    );
 }
 
 /// The IGDB client secret does nothing until the client ID is set: it is left out until then, comes

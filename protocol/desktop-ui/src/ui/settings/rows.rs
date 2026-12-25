@@ -28,6 +28,47 @@ fn megabits(kbps: u32) -> String {
     }
 }
 
+/// Which rows the page drew last, and since when each has been there.
+#[derive(Clone, Default)]
+struct Drawn {
+    page: Option<Id>,
+    pass: u64,
+    rows: std::collections::HashMap<&'static str, (u64, f64)>,
+}
+
+/// How far the row `id` has faded in (1 is all of it). A row that another setting brings fades in
+/// where it stands; a page, a fold or a search that opens shows its rows at once.
+pub(super) fn arrival(ctx: &egui::Context, page: Id, id: &'static str) -> f32 {
+    /// What a row starts from: never blank, not even for a frame.
+    const FROM: f32 = 0.3;
+    let (pass, now) = (ctx.cumulative_pass_nr(), ctx.input(|i| i.time));
+    let fade = f64::from(design_tokens::MOTION_AMBIENT_MS) / 1000.0;
+    let age = ctx.data_mut(|d| {
+        let drawn = d.get_temp_mut_or_default::<Drawn>(Id::unique("settings rows drawn"));
+        if drawn.page != Some(page) || drawn.pass + 1 < pass {
+            *drawn = Drawn {
+                page: Some(page),
+                ..Default::default()
+            };
+        }
+        // The first pass of a page has no row before it to compare with.
+        let opening = drawn.rows.values().all(|(seen, _)| *seen == pass);
+        drawn.pass = pass;
+        let since = match drawn.rows.get(id) {
+            Some((seen, since)) if seen + 1 >= pass => *since,
+            _ if opening => f64::NEG_INFINITY,
+            _ => now,
+        };
+        drawn.rows.insert(id, (pass, since));
+        now - since
+    });
+    if age >= fade || !spring::motion(ctx) {
+        return 1.0;
+    }
+    ctx.request_repaint();
+    egui::lerp(FROM..=1.0, (age / fade) as f32)
+}
+
 /// "When Nightjar opens" as the two keys it is kept in make it ([`StartScreen::from_saved`]).
 pub(in crate::ui) fn start_screen(s: &Settings) -> StartScreen {
     use crate::config::OpenOnStart;
@@ -754,6 +795,17 @@ pub(super) struct FoldRow {
 }
 
 impl Rows<'_> {
+    /// The list as it stands: another one opens with all its rows at once ([`arrival`]).
+    pub(super) fn page(&self) -> Id {
+        Id::unique((
+            "settings page",
+            self.screen,
+            self.open,
+            self.more,
+            self.searching(),
+        ))
+    }
+
     pub(super) fn searching(&self) -> bool {
         !self.query.is_empty()
     }
@@ -855,12 +907,15 @@ impl Rows<'_> {
     /// The next row can do something only while `applies` (its mode, the setting it belongs to, or
     /// what this device has): otherwise it is left out while it holds its default, and search
     /// finds it saying `reason`. A row holding another value stays, with the reason as its note.
+    /// The main settings alone decide, as on Android: for a PC, game or profile whose own choice
+    /// makes the row act, search opens it.
     pub(super) fn applies(&mut self, applies: bool, reason: impl FnOnce() -> String) {
         self.idle = (!applies).then(reason);
     }
 
-    /// The next row is never left out, since a PC's, game's or profile's settings or the stream
-    /// menu can make it act, but while the main settings leave it nothing to do it says `reason`.
+    /// The next row is never left out, since a running stream can make it act without its page
+    /// (the Control Center's Stream size, the mouse mode shortcut, V-Sync taking over from VRR), or a
+    /// PC's own page that doesn't have the row; but while the settings leave it nothing to do it says `reason`.
     pub(super) fn unused(&mut self, applies: bool, reason: impl FnOnce() -> String) {
         if !applies && self.note.is_none() {
             self.note = Some((reason(), *ON_SURFACE_VARIANT));
@@ -1399,5 +1454,34 @@ mod tests {
             assert!(rows.fold_at.is_none(), "no fold button should be created");
         });
         out.textures_delta.clear();
+    }
+
+    /// A row another setting brings fades in where it stands; the rows of a page that opens are there at once.
+    #[test]
+    fn a_row_that_arrives_fades_in_and_a_page_does_not() {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|style| style.animation_time = 0.1);
+        let frame = |time: f64, ids: &[&'static str]| {
+            let mut seen = Vec::new();
+            let input = egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                seen.clear();
+                for id in ids {
+                    seen.push(arrival(ui.ctx(), Id::unique("page"), id));
+                }
+            });
+            out.textures_delta.clear();
+            seen
+        };
+        assert_eq!(frame(1.0, &["a", "c"]), [1.0, 1.0], "a page opens whole");
+        let first = frame(1.02, &["a", "b", "c"]);
+        assert_eq!((first[0], first[2]), (1.0, 1.0));
+        assert!(first[1] > 0.0 && first[1] < 0.5, "{first:?}");
+        let next = frame(1.1, &["a", "b", "c"]);
+        assert!(next[1] > first[1] && next[1] < 1.0, "{next:?}");
+        assert_eq!(frame(1.3, &["a", "b", "c"]), [1.0; 3]);
     }
 }

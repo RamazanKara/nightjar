@@ -300,18 +300,15 @@ public class SettingsBatchTest {
     // Image
 
     @Test
-    public void sharpnessIsAlwaysShownAndSaysWhenOnlyTheSharpUpscalersUseIt() {
-        // A PC's, game's or profile's upscaler may sharpen with it, so it never leaves the list (SettingRules.NOTE_ROWS).
+    public void sharpnessIsShownOnlyWithTheSharpUpscalers() {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             PreferenceScreen display = section(controller, "display");
             for (String mode : new String[] {"off", "bilinear", "fsr1", "sgsr1", "off"}) {
                 prefs().edit().putString("upscaling_mode", mode).commit();
                 org.robolectric.shadows.ShadowLooper.idleMainLooper();
                 android.preference.Preference row = display.findPreference("upscaling_sharpness");
-                assertNotNull(mode, row);
                 boolean sharp = mode.startsWith("fsr") || mode.startsWith("sgsr");
-                String summary = String.valueOf(row.getSummary());
-                assertEquals(mode + ": " + summary, !sharp, summary.contains("Not used"));
+                assertEquals(mode, sharp, row != null);
             }
         }
     }
@@ -331,6 +328,7 @@ public class SettingsBatchTest {
     }
 
     @Test
+    @Config(sdk = 30)
     public void vulkanRenderingSitsInAdvancedAndFullRangeInDisplayImage() {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             PreferenceScreen display = section(controller, "display");
