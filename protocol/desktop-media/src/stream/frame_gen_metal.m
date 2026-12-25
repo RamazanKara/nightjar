@@ -282,7 +282,11 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
                 [e setTexture:inputs[k] atIndex:k];
             }
             [e setTexture:output atIndex:reads];
-            [e setSamplerState:s->linear atIndex:0];
+            // The shaders number a sampler for every texture they sample. One left out reads the texture
+            // unfiltered and always at its first level.
+            for (NSUInteger k = 0; k < NJ_FG_INPUTS; k++) {
+                [e setSamplerState:s->linear atIndex:k];
+            }
             [e setBytes:pass->constants length:sizeof(pass->constants) atIndex:0];
             [e dispatchThreadgroups:MTLSizeMake(pass->groups[0], pass->groups[1], 1)
                 threadsPerThreadgroup:pass->in_a_row ? MTLSizeMake(64, 1, 1) : MTLSizeMake(8, 8, 1)];

@@ -90,9 +90,10 @@ fn predicts_the_pan(engine: &mut Engine, search: Search, format: u32) {
     }
     assert_eq!(engine.failure(), None);
     let last = last.unwrap();
-    assert!(engine.knows(5) && !engine.knows(4));
+    // The one before stays, for the case that the newest turns out to show the same again.
+    assert!(engine.knows(5) && engine.knows(4) && !engine.knows(3));
     // SAFETY: as above.
-    let unknown = unsafe { engine.draw(4, last.as_ptr(), 0.5) };
+    let unknown = unsafe { engine.draw(3, last.as_ptr(), 0.5) };
     assert!(
         unknown.unwrap().is_none(),
         "an older picture's motion is not known"

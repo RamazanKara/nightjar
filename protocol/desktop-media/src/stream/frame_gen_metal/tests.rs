@@ -28,6 +28,18 @@ fn everything(plan: &Plan) -> Vec<Pass> {
     passes
 }
 
+/// With the first sampler alone the picture before was read unfiltered and never at a smaller level, and
+/// only the tests on a Mac could see it.
+#[test]
+fn the_list_sets_a_sampler_for_every_texture() {
+    let native = include_str!("../frame_gen_metal.m");
+    let inputs = everything(&Plan::new(1920, 1080))[0].inputs.len();
+    assert!(native.contains(&format!("#define NJ_FG_INPUTS {inputs}\n")));
+    let at = native.find("setSamplerState:s->linear atIndex:k").unwrap();
+    let before = native[..at].trim_end_matches("[e ").trim_end();
+    assert!(before.ends_with("for (NSUInteger k = 0; k < NJ_FG_INPUTS; k++) {"));
+}
+
 /// Every shader's textures are numbered in its Metal source as the engine numbers a pass's.
 #[test]
 fn passes_bind_what_their_shaders_read() {
@@ -47,6 +59,12 @@ fn passes_bind_what_their_shaders_read() {
             reads,
             "{shader:?}"
         );
+        // The list sets one for every texture a pass may read, and a shader samples none without.
+        let samplers = source.matches("[[sampler(").count();
+        assert!(samplers <= pass.inputs.len(), "{shader:?}");
+        for k in 0..samplers {
+            assert!(source.contains(&format!("[[sampler({k})]]")), "{shader:?}");
+        }
         let name = format!("{shader:?}").to_lowercase();
         assert!(source.contains(&format!("kernel void nightjar_frame_gen_{name}(")));
         seen.insert(pass.pipeline);
