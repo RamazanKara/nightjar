@@ -28,12 +28,13 @@
 //! (show-existing, film grain, frame ids). HEVC pictures with `pic_output_flag` clear
 //! are decoded and kept as references but never queued, exactly like the Vulkan rung.
 //!
-//! Opening a session creates D3D12 video objects on the adapter: that is real GPU work
-//! the opt-in switch asks for, never a side effect of merely building the pipeline.
+//! Once this native rung is selected, prepare the adapter device and command queues
+//! while waiting for the first access unit. Codec-specific objects still open lazily.
 
 use std::ffi::c_void;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use windows::Win32::Graphics::{Direct3D12::ID3D12Device, Dxgi::IDXGIAdapter};
 
 use nightjar_core::session::{self, DecodeStatus, VideoSetup};
 use nightjar_core::video::Frame;
@@ -51,7 +52,7 @@ use super::{Decoded, Shared, lock};
 use crate::media::{D3d12Meta, HELD_BEYOND_WAITING, Picture};
 use crate::native_decode::Codec;
 use crate::native_decode::d3d12_decode::{
-    D3d12DecodeError, MAX_TRANSIENT_OUTPUTS, OutputLease, Session,
+    D3d12DecodeError, MAX_TRANSIENT_OUTPUTS, OutputLease, Session, SessionDevice,
 };
 
 const LABEL: &str = "native D3D12VA";
@@ -125,21 +126,14 @@ fn d3d12_meta_format_name(chroma444: bool, ten_bit: bool) -> &'static str {
     }
 }
 
-/// A D3D12 device on the presenter D3D11 device's adapter, for
-/// [`Session::open_on_device`]: the presenter's device read through its DXGI adapter
-/// (the same adapter the shared-handle open later requires), never adapter 0 by guess.
+/// Obtain an owned reference to the presenter's adapter for same-adapter sharing.
 ///
 /// # Safety
 /// `raw` must be the presenting thread's live `ID3D11Device` (the pipeline's
 /// `Hardware::D3d11` device), kept alive by the renderer for the stream's life.
-unsafe fn d3d12_device_for_presenter(
-    raw: *mut c_void,
-) -> Result<windows::Win32::Graphics::Direct3D12::ID3D12Device, String> {
-    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
-    use windows::Win32::Graphics::Direct3D11::ID3D11Device;
-    use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device};
-    use windows::Win32::Graphics::Dxgi::{IDXGIAdapter, IDXGIDevice};
-    use windows::core::{IUnknown, Interface};
+unsafe fn presenter_adapter(raw: *mut c_void) -> Result<IDXGIAdapter, String> {
+    use windows::Win32::Graphics::{Direct3D11::ID3D11Device, Dxgi::IDXGIDevice};
+    use windows::core::Interface;
 
     // SAFETY: Caller guarantees `raw` is the renderer's live D3D11 device.
     unsafe {
@@ -151,9 +145,19 @@ unsafe fn d3d12_device_for_presenter(
         let adapter: IDXGIAdapter = dxgi
             .GetAdapter()
             .map_err(|e| format!("reading the presenter device's DXGI adapter: {e}"))?;
-        let adapter_unknown: IUnknown = adapter
-            .cast()
-            .map_err(|e| format!("querying IUnknown on the presenter adapter: {e}"))?;
+        Ok(adapter)
+    }
+}
+
+fn create_device(adapter: IDXGIAdapter) -> Result<ID3D12Device, String> {
+    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+    use windows::Win32::Graphics::Direct3D12::D3D12CreateDevice;
+    use windows::core::{IUnknown, Interface};
+    let adapter_unknown: IUnknown = adapter
+        .cast()
+        .map_err(|e| format!("querying IUnknown on the presenter adapter: {e}"))?;
+    // SAFETY: the owned adapter and output live through the call.
+    unsafe {
         let mut device: Option<ID3D12Device> = None;
         D3D12CreateDevice(&adapter_unknown, D3D_FEATURE_LEVEL_11_0, &mut device)
             .map_err(|e| format!("creating a D3D12 device on the presenter adapter: {e}"))?;
@@ -171,6 +175,9 @@ pub(super) struct D3d12Direct {
     /// beside, as a raw address so this state stays `Send` like the decoder it rides on;
     /// 0 when the renderer has none, which refuses the rung at the first frame.
     d3d11: usize,
+    /// Overlap device creation with network startup. Only the owned DXGI adapter
+    /// crosses threads, so cancellation never leaves a borrowed presenter behind.
+    pending_device: Option<Preparation>,
     codec: Codec,
     parsers: AllCodecParsers,
     session: Option<Session>,
@@ -196,6 +203,22 @@ pub(super) struct D3d12Direct {
     shapes: Vec<(u32, u32, u32, u32, bool, bool)>,
 }
 
+type Preparation = std::thread::JoinHandle<Result<SessionDevice, String>>;
+
+fn finish_preparation(worker: Preparation) -> Option<SessionDevice> {
+    let reason = match worker.join() {
+        Ok(Ok(ready)) => return Some(ready),
+        Ok(Err(message)) => message,
+        Err(_) => "device worker panicked".to_owned(),
+    };
+    eprintln!("nightjar: D3D12 preparation failed ({reason}), retrying on the decode thread");
+    None
+}
+
+fn prepare_device(device: ID3D12Device) -> Result<SessionDevice, String> {
+    SessionDevice::prepare(device).map_err(|e| format!("preparing D3D12 queues: {e}"))
+}
+
 impl D3d12Direct {
     pub(super) fn new(setup: VideoSetup, shared: Arc<Shared>, d3d11: *mut c_void) -> Self {
         let codec = native_codec_of(&setup);
@@ -204,7 +227,21 @@ impl D3d12Direct {
             shared.queue_limit,
             setup.fps,
         );
+        let pending_device = if !d3d11.is_null() {
+            // SAFETY: the renderer keeps its device alive for the stream.
+            unsafe { presenter_adapter(d3d11) }
+                .ok()
+                .and_then(|adapter| {
+                    std::thread::Builder::new()
+                        .name("nightjar-d3d12".into())
+                        .spawn(move || prepare_device(create_device(adapter)?))
+                        .ok()
+                })
+        } else {
+            None
+        };
         Self {
+            pending_device,
             setup,
             shared,
             d3d11: d3d11 as usize,
@@ -387,11 +424,18 @@ impl D3d12Direct {
                                 .into(),
                         );
                     }
-                    // SAFETY: `d3d11` is the renderer's live D3D11 device, kept alive by the
-                    // renderer for the stream's life (see `d3d12_device_for_presenter`).
-                    let device =
-                        unsafe { d3d12_device_for_presenter(self.d3d11 as *mut c_void) }
-                            .map_err(|error| format!("native D3D12VA session refused: {error}"))?;
+                    let device = match self.pending_device.take().and_then(finish_preparation) {
+                        Some(ready) => ready,
+                        None => {
+                            // SAFETY: the renderer keeps its device alive for the stream.
+                            unsafe { presenter_adapter(self.d3d11 as *mut c_void) }
+                                .and_then(create_device)
+                                .map(SessionDevice::from)
+                                .map_err(|error| {
+                                    format!("native D3D12VA session refused: {error}")
+                                })?
+                        }
+                    };
                     let (session, label) = match (&self.codec, parsed) {
                         (Codec::H264, Parsed::H264(info)) => (
                             Session::open_on_device(device, &info.params),
@@ -693,6 +737,48 @@ fn decode_d3d12_picture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelled_preparation_can_finish_after_drop() {
+        let (resume, wait) = std::sync::mpsc::channel();
+        let (finished, done) = std::sync::mpsc::channel();
+        let task: Preparation = std::thread::spawn(move || {
+            wait.recv().unwrap();
+            finished.send(()).unwrap();
+            Err("cancelled".into())
+        });
+        let setup = VideoSetup {
+            format: nightjar_core::sdp::VIDEO_FORMAT_H265,
+            width: 128,
+            height: 128,
+            fps: 60,
+            chroma_packing: 0,
+            logical_width: 128,
+            logical_height: 128,
+            color_space: 1,
+            color_range: 0,
+        };
+        let mut driver =
+            D3d12Direct::new(setup, Shared::new(Arc::new(|| {}), 8), std::ptr::null_mut());
+        driver.pending_device = Some(task);
+        let (dropped, observed) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(driver);
+            dropped.send(()).unwrap();
+        });
+        observed
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        resume.send(()).unwrap();
+        done.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+    }
+
+    #[test]
+    fn failed_preparation_allows_synchronous_retry() {
+        let task = std::thread::spawn(|| Err("device unavailable".to_owned()));
+        assert!(finish_preparation(task).is_none());
+    }
 
     #[test]
     fn rung_gate_needs_every_condition() {

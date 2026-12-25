@@ -3423,6 +3423,59 @@ mod session_impl {
         }
     }
 
+    fn command_queues(device: &ID3D12Device) -> Result<(ID3D12CommandQueue, ID3D12CommandQueue)> {
+        // SAFETY: both descriptors are initialized and live through their calls.
+        let queue: ID3D12CommandQueue = win(
+            unsafe {
+                device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
+                    Type: D3D12_COMMAND_LIST_TYPE_VIDEO_DECODE,
+                    Priority: 0,
+                    Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
+                    NodeMask: 0,
+                })
+            },
+            "CreateCommandQueue(VIDEO_DECODE)",
+        )?;
+        // SAFETY: this direct queue supports copies, which video-decode lists cannot record.
+        let copy_queue: ID3D12CommandQueue = win(
+            unsafe {
+                device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
+                    Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
+                    Priority: 0,
+                    Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
+                    NodeMask: 0,
+                })
+            },
+            "CreateCommandQueue(DIRECT)",
+        )?;
+        Ok((queue, copy_queue))
+    }
+
+    /// Objects independent of the bitstream. Keep the queues bundled
+    /// with their device so a rebuild cannot accidentally reuse the wrong adapter.
+    pub struct SessionDevice {
+        device: ID3D12Device,
+        queues: Option<(ID3D12CommandQueue, ID3D12CommandQueue)>,
+    }
+
+    impl From<ID3D12Device> for SessionDevice {
+        fn from(device: ID3D12Device) -> Self {
+            Self {
+                device,
+                queues: None,
+            }
+        }
+    }
+
+    impl SessionDevice {
+        pub(crate) fn prepare(device: ID3D12Device) -> Result<Self> {
+            Ok(Self {
+                queues: Some(command_queues(&device)?),
+                device,
+            })
+        }
+    }
+
     impl Session {
         /// Lets the presenter open the first output before any picture is submitted or leased. Some drivers
         /// refuse an NV12 texture made on D3D12, whatever the codec; the outputs are made on D3D11 then.
@@ -3471,7 +3524,10 @@ mod session_impl {
         /// Opens an H.264 session on `device` (the presenter's adapter device: QI'd to
         /// `ID3D12VideoDevice`, probed, and given a video-decode queue/decoder/heap/pools).
         /// Refuses visibly when the configuration is unsupported.
-        pub fn open_on_device(device: ID3D12Device, params: &CodecParams) -> Result<Self> {
+        pub fn open_on_device(
+            device: impl Into<SessionDevice>,
+            params: &CodecParams,
+        ) -> Result<Self> {
             let (width, height, dpb) = h264_open_params(params)?;
             let sizing = SessionSizing::from_params(params)?;
             let capacity = dpb.capacity();
@@ -3489,7 +3545,7 @@ mod session_impl {
                 D3d12DecodeError::BadParams("no D3D12 decode profile for these parameters"),
             )?;
             Self::open_with_plan(
-                device,
+                device.into(),
                 OpenPlan {
                     width,
                     height,
@@ -3507,7 +3563,10 @@ mod session_impl {
         /// GUID and heap format come from the parsed depth and chroma), with the
         /// SPS DPB bound as the pool size and the parsed SPS/PPS kept as the
         /// session identity.
-        pub fn open_on_device_hevc(device: ID3D12Device, params: &HevcParams) -> Result<Self> {
+        pub fn open_on_device_hevc(
+            device: impl Into<SessionDevice>,
+            params: &HevcParams,
+        ) -> Result<Self> {
             let capacity = hevc_capacity(params)?;
             let bit_depth = params
                 .bit_depth_luma_minus8
@@ -3520,7 +3579,7 @@ mod session_impl {
                 D3d12DecodeError::BadParams("no D3D12 decode profile for these HEVC parameters"),
             )?;
             Self::open_with_plan(
-                device,
+                device.into(),
                 OpenPlan {
                     width: params.coded_width,
                     height: params.coded_height,
@@ -3548,7 +3607,10 @@ mod session_impl {
         /// profile GUID and heap format come from the parsed depth and chroma),
         /// with the fixed 8-reference-plus-setup DPB and the sequence header kept
         /// as the session identity.
-        pub fn open_on_device_av1(device: ID3D12Device, params: &Av1SeqParams) -> Result<Self> {
+        pub fn open_on_device_av1(
+            device: impl Into<SessionDevice>,
+            params: &Av1SeqParams,
+        ) -> Result<Self> {
             let capacity = av1_capacity(params)?;
             let chroma444 = params.seq_profile == 1
                 && !params.chroma_subsampling_x
@@ -3562,7 +3624,7 @@ mod session_impl {
                     "no D3D12 decode profile for these AV1 parameters",
                 ))?;
             Self::open_with_plan(
-                device,
+                device.into(),
                 OpenPlan {
                     width: params.max_frame_width,
                     height: params.max_frame_height,
@@ -3580,7 +3642,8 @@ mod session_impl {
             )
         }
 
-        fn open_with_plan(device: ID3D12Device, plan: OpenPlan) -> Result<Self> {
+        fn open_with_plan(prepared: SessionDevice, plan: OpenPlan) -> Result<Self> {
+            let SessionDevice { device, queues } = prepared;
             let OpenPlan {
                 width,
                 height,
@@ -3617,31 +3680,10 @@ mod session_impl {
                 ));
             }
             let reference_only = reference_only_required(probe.configuration_flags.0);
-            let queue: ID3D12CommandQueue = win(
-                unsafe {
-                    device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-                        Type: D3D12_COMMAND_LIST_TYPE_VIDEO_DECODE,
-                        Priority: 0,
-                        Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
-                        NodeMask: 0,
-                    })
-                },
-                "CreateCommandQueue(VIDEO_DECODE)",
-            )?;
-            // The DPB-to-transient copy runs here: a video-decode list cannot record a
-            // texture copy, and this session's copy is submitted only after the decode
-            // fence has completed on the CPU (see `decode_picture`).
-            let copy_queue: ID3D12CommandQueue = win(
-                unsafe {
-                    device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-                        Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
-                        Priority: 0,
-                        Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
-                        NodeMask: 0,
-                    })
-                },
-                "CreateCommandQueue(DIRECT)",
-            )?;
+            let (queue, copy_queue) = match queues {
+                Some(queues) => queues,
+                None => command_queues(&device)?,
+            };
             let decoder: mf::ID3D12VideoDecoder = win(
                 unsafe {
                     video_device.CreateVideoDecoder(&mf::D3D12_VIDEO_DECODER_DESC {
@@ -5309,6 +5351,29 @@ mod session_impl {
             result
         }
 
+        #[test]
+        #[ignore = "requires D3D12VA HEVC on adapter 0"]
+        fn gpu_hevc_prepared_session_reuses_queues() {
+            let ready =
+                std::thread::spawn(|| SessionDevice::prepare(adapter_zero_device().unwrap()))
+                    .join()
+                    .unwrap()
+                    .unwrap();
+            let (decode, copy) = ready.queues.clone().unwrap();
+            let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
+            let au = &clip.samples[0];
+            let mut parser = crate::native_decode::HevcParser::new();
+            let info = parser.parse_access_unit(au).unwrap();
+            let start = std::time::Instant::now();
+            let mut session = Session::open_on_device_hevc(ready, &info.params).unwrap();
+            assert_eq!(session.queue, decode);
+            assert_eq!(session.copy_queue, copy);
+            let lease = session.decode_picture_hevc(au, &info).unwrap().unwrap();
+            session.wait(lease.fence_value()).unwrap();
+            eprintln!("prepared first decode {:?}", start.elapsed());
+            assert_lease_readback(&session, &lease);
+        }
+
         /// NEVER RUN on this host (see the H.264 gate): the HEVC equivalent for the
         /// bundled clip's first (IDR) access unit.
         #[test]
@@ -5319,6 +5384,7 @@ mod session_impl {
             let au = &clip.samples[0];
             let mut parser = crate::native_decode::HevcParser::new();
             let info = parser.parse_access_unit(au).expect("first AU parses");
+            let start = std::time::Instant::now();
             let mut session =
                 Session::open_hevc(&info.params).expect("adapter 0 D3D12VA HEVC session");
             let lease = session
@@ -5326,6 +5392,7 @@ mod session_impl {
                 .expect("decode first AU")
                 .expect("the IDR is marked for output");
             session.wait(lease.fence_value()).expect("decode fence");
+            eprintln!("synchronous first decode {:?}", start.elapsed());
             assert_lease_readback(&session, &lease);
         }
 
@@ -5913,6 +5980,8 @@ mod session_impl {
     }
 }
 
+#[cfg(windows)]
+pub use session_impl::SessionDevice;
 #[cfg(all(windows, test))]
 pub(super) use session_impl::tests::read_planes;
 #[cfg(windows)]
