@@ -409,16 +409,16 @@ impl D3d12Direct {
                     };
                     let mut session = session
                         .map_err(|error| format!("native D3D12VA session refused: {error}"))?;
-                    if matches!(self.codec, Codec::Hevc) {
+                    {
                         use windows::Win32::Graphics::Direct3D11::ID3D11Device;
                         use windows::core::Interface;
                         let raw = self.d3d11 as *mut c_void;
                         // SAFETY: the renderer owns this device throughout the stream.
                         let presenter = unsafe { ID3D11Device::from_raw_borrowed(&raw) }
                             .ok_or("missing D3D11 presenter")?;
-                        session = session
-                            .prepare_hevc_output(presenter)
-                            .map_err(|error| format!("native HEVC sharing refused: {error}"))?;
+                        session = session.prepare_output(presenter).map_err(|error| {
+                            format!("native D3D12VA output sharing refused: {error}")
+                        })?;
                     }
                     session.keep_waiting(self.waiting);
                     eprintln!("nightjar: video decoder {label}");

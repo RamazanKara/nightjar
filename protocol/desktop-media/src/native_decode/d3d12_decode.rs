@@ -2759,8 +2759,7 @@ mod session_impl {
         }
 
         fn export_fence(&self, fence: &ID3D12Fence, what: &str) -> Result<HANDLE> {
-            // SAFETY: the session owns the resource and its creating device through this call.
-        // GENERIC_ALL: the presenter needs signal/wait access to the shared fence.
+            // GENERIC_ALL: the presenter needs signal/wait access to the shared fence.
             const GENERIC_ALL: u32 = 0x1000_0000;
             win(
                 unsafe {
@@ -2810,10 +2809,10 @@ mod session_impl {
     }
 
     fn output_handle(device: &ID3D12Device, resource: &ID3D12Resource) -> Result<HANDLE> {
-        // SAFETY: the session owns the resource and its creating device through this call.
         // GENERIC_ALL: the presenter needs read/sample access to the shared texture.
         const GENERIC_ALL: u32 = 0x1000_0000;
         win(
+            // SAFETY: the session owns the resource and its creating device through this call.
             unsafe {
                 device.CreateSharedHandle(resource, None, GENERIC_ALL, windows_core::PCWSTR::null())
             },
@@ -3117,7 +3116,7 @@ mod session_impl {
         #[allow(dead_code, reason = "kept alive for COM decoder/heap lifetime")]
         video_device: mf::ID3D12VideoDevice,
         device: ID3D12Device,
-        /// Reuse one same-adapter allocator for the initial pool and any growth.
+        /// The presenter's device, once it refused an output made on D3D12: every output is made there then.
         transient_d3d11: Option<ID3D11Device>,
         queue: ID3D12CommandQueue,
         copy_queue: ID3D12CommandQueue,
@@ -3425,8 +3424,9 @@ mod session_impl {
     }
 
     impl Session {
-        /// Check the first real output before any picture is submitted or leased.
-        pub(crate) fn prepare_hevc_output(mut self, presenter: &ID3D11Device) -> Result<Self> {
+        /// Lets the presenter open the first output before any picture is submitted or leased. Some drivers
+        /// refuse an NV12 texture made on D3D12, whatever the codec; the outputs are made on D3D11 then.
+        pub(crate) fn prepare_output(mut self, presenter: &ID3D11Device) -> Result<Self> {
             if self.format != DXGI_FORMAT_NV12 {
                 return Ok(self);
             }
@@ -5341,7 +5341,7 @@ mod session_impl {
             let device = transient_d3d11_device(&session.device).unwrap();
             let first = session.resources[session.state.capacity()].clone();
             let works = check_import(&device, &session.device, &first).unwrap();
-            let mut session = session.prepare_hevc_output(&device).unwrap();
+            let mut session = session.prepare_output(&device).unwrap();
             assert_eq!(session.transient_d3d11.is_none(), works);
             assert_eq!(first == session.resources[session.state.capacity()], works);
             let presenter: ID3D11Device1 = device.cast().unwrap();
