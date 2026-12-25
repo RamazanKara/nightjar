@@ -1499,6 +1499,9 @@ impl Streaming {
             return;
         }
         self.menu_visible = !self.menu_visible;
+        let planes = self.kms_overlay_engaged();
+        self.menu_turn
+            .turned(self.menu_visible, planes, Instant::now());
         if self.menu_visible {
             // Keep the keyboard closed until the next tap, even if Start keeps focus.
             if cfg!(target_os = "ios") {

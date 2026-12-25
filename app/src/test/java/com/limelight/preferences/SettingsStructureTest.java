@@ -312,9 +312,9 @@ public class SettingsStructureTest {
             PreferenceGroup video = (PreferenceGroup) open(screen, "video").findPreference("category_basic_settings");
             assertTrue(keys(video).contains(StreamSettings.SHARP_COLOR_KEY));
             assertNull(open(screen, "display").findPreference("checkbox_yuv444"));
+            // Advanced has no main row on this Android version (AdvancedOptionsTest has a later one).
             PreferenceScreen advanced = open(screen, "advanced").getPreferenceScreen();
-            assertEquals(Arrays.asList("checkbox_phone_performance_hints"),
-                    keys((PreferenceGroup) advanced.getPreference(0)));
+            assertEquals(Arrays.asList("more_advanced"), keys((PreferenceGroup) advanced.getPreference(0)));
         }
     }
 

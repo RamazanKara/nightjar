@@ -352,7 +352,11 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                     : card.badge == HomeModel.Badge.RUNNING ? R.drawable.dot_ok : R.drawable.dot_warn, 0, 0, 0);
             itemView.setContentDescription(away ? describe(context, card, where, null) + ", " + context.getString(R.string.console_host_offline)
                     : describe(context, card, where, state));
-            itemView.setOnClickListener(v -> env.listener.onGame(card));
+            CoverGlide.mark(itemView, card);
+            itemView.setOnClickListener(v -> {
+                CoverGlide.pressed(v);
+                env.listener.onGame(card);
+            });
             itemView.setOnLongClickListener(v -> {
                 env.listener.onGameMenu(card);
                 return true;

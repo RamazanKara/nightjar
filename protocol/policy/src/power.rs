@@ -66,6 +66,15 @@ const TIME_AFTER_MS: u64 = 25_000;
 /// A time left beyond this says that the gauge is wrong.
 const LONGEST_MINUTES: u64 = 48 * 60;
 
+/// One part of [`Meter::text`]: the watts drawn, the hours and minutes left, the charge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    Draw(f64),
+    Left(u32, u32),
+    Percent(u8),
+    PluggedIn,
+}
+
 /// Turns single readings into numbers that hold still.
 #[derive(Clone, Debug, Default)]
 pub struct Meter {
@@ -114,22 +123,30 @@ impl Meter {
     }
 
     /// "9.8 W from the battery · 2 h 40 min left · 71%", with what is known of it; `None` for a
-    /// device without a battery. English, as the rest of the overlay.
+    /// device without a battery. English, for what is copied into reports.
     pub fn text(&self) -> Option<String> {
+        self.worded(|part| match part {
+            Part::Draw(watts) => format!("{watts:.1} W from the battery"),
+            Part::Left(0, minutes) => format!("{minutes} min left"),
+            Part::Left(hours, minutes) => format!("{hours} h {minutes:02} min left"),
+            Part::Percent(percent) => format!("{percent}%"),
+            Part::PluggedIn => "plugged in".to_owned(),
+        })
+    }
+
+    /// [`Meter::text`] in the caller's words, part by part.
+    pub fn worded(&self, word: impl Fn(Part) -> String) -> Option<String> {
         let mut parts = Vec::new();
         if let Some(mw) = self.draw_mw() {
-            parts.push(format!("{:.1} W from the battery", f64::from(mw) / 1000.0));
+            parts.push(word(Part::Draw(f64::from(mw) / 1000.0)));
         }
         if let Some(minutes) = self.minutes_left() {
-            parts.push(match (minutes / 60, minutes % 60) {
-                (0, minutes) => format!("{minutes} min left"),
-                (hours, minutes) => format!("{hours} h {minutes:02} min left"),
-            });
+            parts.push(word(Part::Left(minutes / 60, minutes % 60)));
         }
         if let Some(percent) = self.latest.percent {
-            parts.push(format!("{}%", percent.min(100)));
+            parts.push(word(Part::Percent(percent.min(100))));
             if !self.latest.on_battery {
-                parts.push("plugged in".to_owned());
+                parts.push(word(Part::PluggedIn));
             }
         }
         (!parts.is_empty()).then(|| parts.join(" · "))

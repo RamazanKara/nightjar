@@ -560,6 +560,7 @@ impl Streaming {
             closes_app: false,
             statistics: VecDeque::new(),
             menu_visible: false,
+            menu_turn: MenuTurn::default(),
             session_page_open: false,
             session_page_busy: false,
             close_session_page_requested: false,

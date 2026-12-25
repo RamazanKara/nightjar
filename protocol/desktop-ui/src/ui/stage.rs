@@ -508,7 +508,9 @@ impl Stage<'_> {
             top + plan.actions
         };
         let at = CoverAt::Page(foot);
-        let cover = backdrop(ui, self.id, self.game, self.picture, art, at);
+        let cover = super::transition::standing(ui, |ui| {
+            backdrop(ui, self.id, self.game, self.picture, art, at)
+        });
 
         if let (Some(line), Some(galley)) = (&self.status, status) {
             let h = galley.size().y;

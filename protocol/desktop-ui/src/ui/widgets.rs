@@ -31,12 +31,18 @@ pub(crate) fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     // A switch with its state for screen readers; the row names it (name_for_readers).
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, ui.is_enabled(), *on, ""));
-    let along = ui.ctx().animate_bool_responsive(response.id, *on);
+    let along = switch_along(ui.ctx(), response.id, *on);
     let mut shapes = Vec::new();
     switch_shapes(&mut shapes, ui.ctx(), rect, along);
     ui.painter().extend(shapes);
     focus_ring(ui, rect, &response, (rect.height() / 2.0) as u8);
     response
+}
+
+/// How far the switch `id` is on its way from off (0) to on (1), the same motion on every page.
+pub(crate) fn switch_along(ctx: &egui::Context, id: Id, on: bool) -> f32 {
+    let to = if on { 1.0 } else { 0.0 };
+    spring::animate(ctx, id.with("switch"), to, spring::SWITCH)
 }
 
 /// A switch on `rect`, `along` its way from off (0) to on (1). Off is a quiet track with a grey
@@ -48,6 +54,8 @@ pub(crate) fn switch_shapes(
     rect: Rect,
     along: f32,
 ) {
+    // The knob may swing a little past its end, within the track's margin; the colours do not.
+    let knob = along.clamp(-0.1, 1.1);
     let along = along.clamp(0.0, 1.0);
     let round = rect.height() / 2.0;
     let high = high_contrast();
@@ -64,7 +72,7 @@ pub(crate) fn switch_shapes(
             design_tokens::HC_COLOR_RIM.gamma_multiply(1.0 - along)
         });
     }
-    let knob_x = egui::lerp(rect.left() + round..=rect.right() - round, along);
+    let knob_x = egui::lerp(rect.left() + round..=rect.right() - round, knob);
     out.push(egui::Shape::circle_filled(
         Pos2::new(knob_x, rect.center().y),
         round - SWITCH_MARGIN,

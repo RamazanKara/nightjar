@@ -1279,7 +1279,10 @@ impl App {
         // The launch curtain's ring turns as the menu animates; PC keyboard, radial wheel, and MCP
         // agent banner also drive interactive local UI.
         let radial_visible = self.overlay.radial_wheel.is_overlay_visible();
+        // A minimized window drew nothing of the closing menu's fade: it ends here.
+        streaming.needs_redraw |= streaming.menu_turn.overdue(Instant::now());
         let menu_visible = streaming.menu_visible
+            || streaming.menu_turn.going()
             || streaming.curtain_down()
             || self.overlay.pc_keyboard.visible
             || radial_visible
@@ -1401,6 +1404,7 @@ impl App {
         // or agent banner draws when egui asks (and the disconnect countdown repaints smoothly).
         if self.overlay.radial_wheel.is_disconnect_countdown_active()
             || ((streaming.menu_visible
+                || streaming.menu_turn.going()
                 || streaming.curtain_down()
                 || self.overlay.pc_keyboard.visible
                 || self.overlay.radial_wheel.is_overlay_visible()
@@ -1632,6 +1636,8 @@ impl App {
             sdl::read_back_frames(renderer, false);
         } else {
             if screenshot || agent_capture {
+                // Not with a closed Control Center halfway gone.
+                streaming.menu_turn.is_gone();
                 streaming.needs_redraw = true;
             }
             sdl::read_back_frames(renderer, screenshot || agent_capture);

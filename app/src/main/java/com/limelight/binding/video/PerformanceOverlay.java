@@ -285,43 +285,27 @@ public final class PerformanceOverlay {
     }
 
     /**
-     * Formats clock-synced end-to-end capture-to-display (or capture-to-submit) latency with a
-     * conservative upward-rounded uncertainty bound matching desktop's {@code CaptureLatencyStats::format_hud}.
-     * The detailed custom HUD uses localized strings and the context's {@link Locale} decimal
-     * formatting. Debug mode ({@code includeP95}) keeps the
-     * concise diagnostic English format with p95.
+     * Debug's line for the clock-synced time from capture to the display (or to submission), with an
+     * uncertainty rounded up, as the desktop's {@code CaptureLatencyStats::format_hud} writes it. Only Debug
+     * shows it: it includes the PC's and the screen's own waits, so next to the network's round trip it reads
+     * as a fault. English, as all of Debug.
      */
-    public static String captureLatencyLine(Context context, boolean displayConfirmed, long medianUs, long p95Us,
-                                            long uncertaintyUs, boolean includeP95) {
+    public static String captureLatencyLine(boolean displayConfirmed, long medianUs, long p95Us, long uncertaintyUs) {
         if (medianUs < 0 || uncertaintyUs < 0) return null;
         long medTenths = (medianUs + 50L) / 100L;
         long boundTenths = (uncertaintyUs + 99L) / 100L;
-        if (!includeP95 && context != null) {
-            Locale locale = context.getResources().getConfiguration().locale;
-            String medStr = String.format(locale, "%.1f", medTenths / 10.0);
-            String boundStr = String.format(locale, "%.1f", boundTenths / 10.0);
-            return context.getString(
-                    displayConfirmed ? R.string.stats_capture_to_display : R.string.stats_capture_to_submit,
-                    medStr, boundStr);
-        }
         StringBuilder sb = new StringBuilder();
         sb.append("Latency: ")
                 .append(medTenths / 10L).append('.').append(medTenths % 10L)
                 .append(" ms (±")
                 .append(boundTenths / 10L).append('.').append(boundTenths % 10L)
                 .append(" ms)");
-        if (includeP95 && p95Us >= 0) {
+        if (p95Us >= 0) {
             long p95Tenths = (p95Us + 50L) / 100L;
             sb.append(" · p95 ").append(p95Tenths / 10L).append('.').append(p95Tenths % 10L).append(" ms");
         }
         sb.append(displayConfirmed ? " capture to display" : " capture to submit");
         return sb.toString();
-    }
-
-    /** English diagnostic overload matching Debug overlay formatting. */
-    public static String captureLatencyLine(boolean displayConfirmed, long medianUs, long p95Us,
-                                            long uncertaintyUs, boolean includeP95) {
-        return captureLatencyLine(null, displayConfirmed, medianUs, p95Us, uncertaintyUs, includeP95);
     }
 
     public static Health health(float shownFps, float receivedFps, float networkMs, float frameLossPercent,

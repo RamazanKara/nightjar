@@ -78,6 +78,10 @@ abstract class GameDetailOpenPlayCase {
     }
 
     protected void open(boolean online, String mac, Bundle state) throws Exception {
+        open(online, mac, state, true);
+    }
+
+    protected void open(boolean online, String mac, Bundle state, boolean play) throws Exception {
         rig = new ConsoleRig(temporary.newFolder());
         rig.transport.reply("tower", "library", ok(libraryThere));
         rig.transport.reply("tower", "session", sessionThere.startsWith("{\"error") ? sessionThere : ok(sessionThere));
@@ -89,7 +93,7 @@ abstract class GameDetailOpenPlayCase {
                 .putExtra(GameDetailActivity.EXTRA_TITLE, "Portal")
                 .putExtra(GameDetailActivity.EXTRA_HOST_NAME, "Tower")
                 .putExtra(GameDetailActivity.EXTRA_STABLE_ID, stableThere)
-                .putExtra(GameDetailActivity.EXTRA_OPEN_PLAY, true);
+                .putExtra(GameDetailActivity.EXTRA_OPEN_PLAY, play);
         controller = Robolectric.buildActivity(GameDetailWakeTest.Detail.class, intent);
         opened.add(controller);
         controller = state == null ? controller.setup() : controller.setup(state);
@@ -142,6 +146,18 @@ abstract class GameDetailOpenPlayCase {
         ReflectionHelpers.<ExecutorService>getField(screen, "worker").submit(() -> { })
                 .get(5, TimeUnit.SECONDS);
         pass(20);
+    }
+
+    /**
+     * Until {@code done}, the clock {@code step} ms on at a time and each read over before the next: on a busy machine
+     * the page's own time limit came before the answer of a read that was still running.
+     */
+    protected void awaitReads(long step, BooleanSupplier done) throws Exception {
+        for (int i = 0; i < 20 && !done.getAsBoolean(); i++) {
+            pass(step);
+            readsDone();
+        }
+        assertTrue("in time", done.getAsBoolean());
     }
 
     /** The page's first read of the PC, due 250 ms after it opens, landed. */

@@ -78,6 +78,18 @@ final class StagePicture {
         find(animate);
     }
 
+    /**
+     * The page's first frame, before the PC and its library are read: the picture Home had, under the name {@link #find} gives it, so
+     * nothing changes when the page knows the game.
+     */
+    void arrive(CoverGlide.Carried cover, String title) {
+        com.limelight.ui.ArtFit.show(stage.coverImage(), cover.art);
+        stage.coverText().setVisibility(android.view.View.GONE);
+        stage.showCover(cover.sharp);
+        if (cover.wide != null) stage.art().show(cover.key + ":wide", cover.wide, null, title, false);
+        else stage.art().show(cover.key + ":" + cover.artKey + ":cover", null, cover.art, title, false);
+    }
+
     /** A cover arrived, the PC answered, or the loaders exist now. */
     void refresh() {
         if (now != null) find(true);

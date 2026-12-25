@@ -24,7 +24,6 @@
     <string name="hud_metrics_heading">Chỉ số hiển thị</string>
     <string name="hud_metric_fps">FPS</string>
     <string name="hud_metric_decode">Thời gian giải mã (ms)</string>
-    <string name="hud_metric_capture_latency">Độ trễ từ thu hình</string>
     <string name="hud_metric_bitrate">Tốc độ bit</string>
     <string name="hud_metric_rtt_loss">RTT &amp; mất khung hình</string>
     <string name="hud_metric_host_hw">CPU &amp; GPU của PC</string>

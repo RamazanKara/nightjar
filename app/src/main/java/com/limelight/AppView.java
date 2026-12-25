@@ -960,6 +960,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
         if (computer.hasRunningGame() && !running && ordinary) {
             startInsteadOfRunning(app);
         } else {
+            com.limelight.ui.Haptics.feedback(from, com.limelight.ui.Haptics.Event.LAUNCH_START);
             ServerHelper.doStart(this, app.app, computer, managerBinder, from, LaunchSource.LIBRARY_TAP);
         }
     }

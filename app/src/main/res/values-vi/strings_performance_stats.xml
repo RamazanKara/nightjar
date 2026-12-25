@@ -22,10 +22,6 @@
     <string name="hardware_gpu_memory">VRAM: %1$s MB (%2$s%%)</string>
     <string name="hardware_gpu_encoder_summary">Bộ mã hóa %1$s%%</string>
     <string name="hardware_gpu_encoder">Bộ mã hóa video: %1$s%%</string>
-    <string name="stats_capture_to_display">Độ trễ: %1$s ms (±%2$s ms) từ thu hình đến hiển thị</string>
-    <string name="stats_capture_to_submit">Độ trễ: %1$s ms (±%2$s ms) từ thu hình đến gửi</string>
-    <string name="stats_capture_to_display_short">%1$.1f ms đến hiển thị</string>
-    <string name="stats_capture_to_submit_short">%1$.1f ms đến khi gửi</string>
     <string name="stats_video">Video: %1$s Mbps</string>
     <string name="stats_video_wire">Video: %1$s Mbps · %2$s trên đường truyền</string>
     <string name="stats_host_send">PC: %1$s ms · %2$s kèm gửi</string>

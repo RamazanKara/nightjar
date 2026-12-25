@@ -44,7 +44,7 @@ public class SettingsRowCountTest {
     }
 
     /** Settings' rows at the defaults, every More row open (+audio_output_device, +hdr_calibration, +radial_wheel, +stick_calibration, +hud_customize, +audio_haptics, +backup_and_sync, +mute_on_focus_loss, +list_during_calls, +wake_on_lan, +checkbox_auto_quick_suspend, +list_steam_haptics_target, +list_emulated_controller, +list_hevc_low_latency_mode, +list_low_latency_release_mode, +checkbox_ui_sounds, +checkbox_home_artwork, +conntest_auto, +color_lut, +checkbox_vulkan_front_buffer, +checkbox_wifi_keepawake, +list_work_shortcut_mode, +checkbox_motion_cover, +checkbox_games_outside, +stream_tips, +checkbox_spatial_sound, +controller_shortcuts_help, +controller_shortcut_combos; category_usb_controllers is hidden without USB host, list_mtk_low_latency_mode is hidden without MediaTek decoders, list_av1_low_latency_mode without an AV1 decoder, and HDR rows are hidden without HDR10; the waveform fallback counts here since it lives in Audio, not the hidden USB category). */
-    static final int ROWS_AT_DEFAULTS = 146;
+    static final int ROWS_AT_DEFAULTS = 140;
 
     @Test
     public void rowCountsAtTheDefaults() {

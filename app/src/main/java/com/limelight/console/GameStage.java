@@ -70,6 +70,8 @@ public final class GameStage extends ViewGroup {
     private int insetLeft, insetRight, windowTop, barFoot, over, follow;
     private int stageFoot, actionsFoot, scrimTop = -1;
     private boolean coverShown, low;
+    /** Where the cover stands, or would, so one that glides in has a place over wide art too ({@link #coverSlot}). */
+    private int slotHigh, slotLeft, slotTop;
     /** What a low stage has needed over its height, and for which width: it does not move with every game the keys pass. */
     private int grown, grownWidth;
 
@@ -289,12 +291,12 @@ public final class GameStage extends ViewGroup {
             stageFoot += missing;
             actionsFoot += missing;
         }
-        if (coverShown) {
+        {
             int top = phone ? barFoot + metrics.px(PHONE_COVER_TOP) : barFoot + metrics.px(COVER_UNDER_BAR);
             int wordsTop = actionsFoot - actions.getMeasuredHeight() - gap - words.getMeasuredHeight();
             int high = phone ? Math.min(metrics.px(PHONE_COVER) * 3 / 2, wordsTop - metrics.px(PHONE_COVER_TOP) - top) : actionsFoot - top;
-            high = Math.max(0, high);
-            cover.measure(MeasureSpec.makeMeasureSpec(high * 2 / 3, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY));
+            slotHigh = high = Math.max(0, high);
+            if (coverShown) cover.measure(MeasureSpec.makeMeasureSpec(high * 2 / 3, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY));
         }
         int artHeight = stageFoot + (phone ? 0 : metrics.px(low ? StageArt.BELOW_DP + LOW : StageArt.BELOW_DP));
         art.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(artHeight, MeasureSpec.EXACTLY));
@@ -394,16 +396,31 @@ public final class GameStage extends ViewGroup {
         put(actions, start, actionsTop, width);
         int wordsTop = actionsTop - metrics.px(metrics.actionsTop) - below(words);
         put(words, start, wordsTop, width);
-        if (coverShown) {
-            put(cover, width - end - cover.getMeasuredWidth(),
-                    barFoot + metrics.px(metrics.phone() ? PHONE_COVER_TOP : COVER_UNDER_BAR), width);
-        }
+        int slotWide = slotHigh * 2 / 3;
+        slotTop = barFoot + metrics.px(metrics.phone() ? PHONE_COVER_TOP : COVER_UNDER_BAR);
+        slotLeft = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? end : width - end - slotWide;
+        if (coverShown) put(cover, width - end - slotWide, slotTop, width);
         if (metrics.phone() && scrimTop != wordsTop - metrics.px(WORDS_SCRIM)) {
             scrimTop = wordsTop - metrics.px(WORDS_SCRIM);
             float height = Math.max(1, metrics.px(100));
             int[] colors = {veil(0f), veil(.14f), veil(.44f), veil(wordsStrength)};
             scrim.setShader(new LinearGradient(0, scrimTop, 0, scrimTop + height, colors, new float[] {0f, .30f, .64f, 1f}, Shader.TileMode.CLAMP));
         }
+    }
+
+    /** The cover's place on the screen, shown or not; false while the page is not laid out or has scrolled it away. */
+    boolean coverSlot(android.graphics.RectF on) {
+        if (!isAttachedToWindow() || slotHigh == 0) return false;
+        int[] at = new int[2];
+        getLocationOnScreen(at);
+        on.set(at[0] + slotLeft, at[1] + slotTop, at[0] + slotLeft + slotHigh * 2 / 3f, at[1] + slotTop + slotHigh);
+        int[] root = new int[2];
+        getRootView().getLocationOnScreen(root);
+        return on.centerY() > root[1];
+    }
+
+    boolean coverShown() {
+        return coverShown;
     }
 
     private void put(View view, int start, int top, int width) {

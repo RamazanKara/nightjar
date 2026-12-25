@@ -128,7 +128,7 @@ public class StreamSettings extends NightjarActivity {
     /** The sections whose More row is open: all their rows show. */
     final Set<String> moreOpen = new HashSet<>();
     /**
-     * Rows that do nothing now (SettingRules.WHEN_ROWS) that a search result or a link opened: they show for this
+     * Rows that do nothing now (SettingRules.leavesWhenIdle) that a search result or a link opened: they show for this
      * visit, so the value they hold can be seen and changed.
      */
     final Set<String> revealed = new HashSet<>();
@@ -428,7 +428,7 @@ public class StreamSettings extends NightjarActivity {
             if (section != null) searchResultKey = focusKey;
             else section = twoPane || focusKey != null ? SettingsEssentials.SECTION : null;
             nav.unpicked = twoPane && named == null && focusKey == null;
-            if (SettingRules.WHEN_ROWS.contains(focusKey)) revealed.add(focusKey);
+            if (SettingRules.leavesWhenIdle(focusKey)) revealed.add(focusKey);
             nav.unfoldFor(keySection, focusKey);
             nav.enterPane = focusRow = searchResultKey != null;
         }

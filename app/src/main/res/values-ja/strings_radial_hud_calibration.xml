@@ -24,7 +24,6 @@
     <string name="hud_metrics_heading">表示する指標</string>
     <string name="hud_metric_fps">FPS</string>
     <string name="hud_metric_decode">デコード時間 (ms)</string>
-    <string name="hud_metric_capture_latency">キャプチャ遅延</string>
     <string name="hud_metric_bitrate">ビットレート</string>
     <string name="hud_metric_rtt_loss">RTTとフレーム損失</string>
     <string name="hud_metric_host_hw">ホストの CPU と GPU</string>

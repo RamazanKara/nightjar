@@ -25,7 +25,6 @@
     <string name="hud_metrics_heading">Visible metrics</string>
     <string name="hud_metric_fps">FPS</string>
     <string name="hud_metric_decode">Decode time (ms)</string>
-    <string name="hud_metric_capture_latency">Capture latency</string>
     <string name="hud_metric_bitrate">Bitrate</string>
     <string name="hud_metric_rtt_loss">RTT &amp; frame loss</string>
     <string name="hud_metric_host_hw">Host CPU &amp; GPU</string>

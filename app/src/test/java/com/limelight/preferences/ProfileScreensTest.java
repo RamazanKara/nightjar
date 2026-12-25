@@ -277,6 +277,8 @@ public class ProfileScreensTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertEquals("Hot", typedAcrossARecreate(controller, "new", R.id.profiles_name_field));
             ShadowDialog.getLatestDialog().dismiss();
+            StreamProfiles.setAuto(app, true);
+            controller.pause().resume();
             assertEquals("Hot", typedAcrossARecreate(controller, "home_type", R.id.profiles_wifi_field));
         } finally {
             controller.pause().stop().destroy();
@@ -298,14 +300,16 @@ public class ProfileScreensTest {
             assertTrue(homeRow, homeRow.startsWith(app.getResources().getQuantityString(R.plurals.profiles_values_count, 2, 2)));
             assertTrue(homeRow.contains(app.getString(R.string.profiles_marker_in_use)));
             assertEquals("Home", summary(fragment, "in_use"));
-            // Network choices wait until choosing by network is on.
-            assertFalse(fragment.findPreference("rule:MOBILE").isEnabled());
+            // Network choices and the home networks come with choosing by network.
+            assertNull(fragment.findPreference("rule:MOBILE"));
+            assertNull(fragment.findPreference("home_type"));
             assertTrue(summary(fragment, "now").endsWith(app.getString(R.string.layers_part_profile, "Home")));
             assertTrue(summary(fragment, "order").startsWith(app.getString(R.string.profiles_order)));
 
             StreamProfiles.setAuto(app, true);
             controller.pause().resume();
             assertTrue(fragment.findPreference("rule:MOBILE").isEnabled());
+            assertNotNull(fragment.findPreference("home_type"));
             assertTrue(summary(fragment, "rule:MOBILE").startsWith(app.getString(R.string.profiles_rule_default)));
         } finally {
             controller.pause().stop().destroy();

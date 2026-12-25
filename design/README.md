@@ -97,6 +97,7 @@ One surface per PC, corner 18, in a grid of at least 340 wide. A 56 square at th
 ## Settings
 
 - Wide: categories in a 240 column at the start with the search field above them, the chosen category at the end side, at most `layout.settingsMaxWidth` wide. Phone: the category list, then its page.
+- A row that does nothing with the other main settings, or on this device, is not in the list. It fades in where it stands once it can act. A value changed by hand keeps its row, with the reason in one line, and search finds the rows that left this way. The rows under a switch that is off (the microphone's, the on-screen controls') come with it. A row leaves only where the pages for a PC, a game or a profile show it when they make it act; one that a running stream can make act stays with its reason. Only what is blocked for the moment (the PC is offline, a stream runs) stays disabled with its reason.
 - The page is titled by its category. Beside the title a control names who the settings are for (all PCs and games, or one of them) and changes it.
 - Rows stand on one surface per group: name, one line of help in secondary ink when the name is not enough, the control at the end. Rows are `size.rowHeight` or taller, 52 on Android TV, separators start at the text.
 - A drop-down shows its value on a control fill, a switch is ruby when on, a slider always shows its value and steps with left and right.
@@ -131,11 +132,11 @@ Work shares the frame. The PC's name and status, then its sections as neutral se
 - **Focus**: a ring in `focus.ringColor`, `focus.ringWidth` wide with a `focus.gap` gap, the same on every control and at least 3:1 against what it stands on. No halo, no scale.
 - **Hover** lifts the fill one step. **Press** scales to `press.scale`.
 - **Hints** follow the last input (`nightjar_policy::input_glyphs`): OK and Hold OK on a remote, the pad's own letters or shapes, Enter, F and Esc on a keyboard, none for touch and mouse. They stand in the page's bottom margin or inside the button they name. They never float over content.
-- Haptics follow `nightjar_policy::ui_feedback_contract` and are off while a stream is on screen.
+- Haptics follow `nightjar_policy::ui_feedback_contract` and are off while a stream is on screen. A switch, a choice in a list and a fold share one touch; pairing and a game start have their own, and a wrong PIN or a failed pairing is felt as a no.
 
 ## Motion
 
-Springs with mass 1 (`motion.<name>.stiffness`, `.ratio`) settle within 250 ms and retarget on every input. Only position and alpha animate. Launching waits for no animation. With reduced motion everything is a short fade.
+Springs with mass 1 (`motion.<name>.stiffness`, `.ratio`) settle within 250 ms and retarget on every input. Only position and alpha animate. Launching waits for no animation. When a settings row comes or goes, the others glide to their places (`RowMotion` on Android). A game's cover glides from its card to its place on the game's page and back (`CoverGlide` on Android); it alone changes its size on the way. On the desktop a page and the Control Center fade in from a few points off their place (`ui/transition.rs`), and the Control Center fades out over the stream, which has its input back before that. High contrast skips that fade, so that the video never shows through a panel. With reduced motion everything is a short fade.
 
 ## Speed
 

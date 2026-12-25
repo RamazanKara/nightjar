@@ -411,66 +411,70 @@ fn the_mouse_line_names_the_mode_and_why() {
         next_update_ms: None,
     };
     assert_eq!(
-        mouse_line(MouseLine::Automatic(Decision::FALLBACK)),
+        mouse_line(Wording::English, MouseLine::Automatic(Decision::FALLBACK)),
         "captured (waiting for the PC)"
     );
     assert_eq!(
-        mouse_line(MouseLine::Automatic(decision(
-            Mode::Absolute,
-            Source::Automatic
-        ))),
+        mouse_line(
+            Wording::English,
+            MouseLine::Automatic(decision(Mode::Absolute, Source::Automatic))
+        ),
         "automatic, desktop pointer"
     );
     assert_eq!(
-        mouse_line(MouseLine::Automatic(decision(
-            Mode::Relative,
-            Source::Automatic
-        ))),
+        mouse_line(
+            Wording::English,
+            MouseLine::Automatic(decision(Mode::Relative, Source::Automatic))
+        ),
         "automatic, captured"
     );
     assert_eq!(
-        mouse_line(MouseLine::Automatic(decision(
-            Mode::Absolute,
-            Source::Locked
-        ))),
+        mouse_line(
+            Wording::English,
+            MouseLine::Automatic(decision(Mode::Absolute, Source::Locked))
+        ),
         "desktop pointer (locked)"
     );
     assert_eq!(
-        mouse_line(MouseLine::Automatic(decision(
-            Mode::Relative,
-            Source::Locked
-        ))),
+        mouse_line(
+            Wording::English,
+            MouseLine::Automatic(decision(Mode::Relative, Source::Locked))
+        ),
         "captured (locked)"
     );
     assert_eq!(
-        mouse_line(MouseLine::Plain {
-            absolute: false,
-            why: Blocked::Pc
-        }),
+        mouse_line(
+            Wording::English,
+            MouseLine::Plain {
+                absolute: false,
+                why: Blocked::Pc
+            }
+        ),
         "captured (this PC can't switch it)"
     );
     assert_eq!(
-        mouse_line(MouseLine::Plain {
-            absolute: false,
-            why: Blocked::LocalCursorOff
-        }),
+        mouse_line(
+            Wording::English,
+            MouseLine::Plain {
+                absolute: false,
+                why: Blocked::LocalCursorOff
+            }
+        ),
         "captured (Local cursor is off)"
     );
     // Locked with the hotkey before the PC's first state: the lock, not the wait.
     assert_eq!(
-        mouse_line(MouseLine::Automatic(effective(
-            Decision::FALLBACK,
-            Some(Mode::Absolute),
-            None
-        ))),
+        mouse_line(
+            Wording::English,
+            MouseLine::Automatic(effective(Decision::FALLBACK, Some(Mode::Absolute), None))
+        ),
         "desktop pointer (locked)"
     );
     assert_eq!(
-        mouse_line(MouseLine::Automatic(effective(
-            Decision::FALLBACK,
-            Some(Mode::Relative),
-            None
-        ))),
+        mouse_line(
+            Wording::English,
+            MouseLine::Automatic(effective(Decision::FALLBACK, Some(Mode::Relative), None))
+        ),
         "captured (locked)"
     );
 }
@@ -596,7 +600,7 @@ fn a_released_desktop_pointer_comes_back_where_the_pointer_is() {
         "desktop pointer while it waits for the PC"
     );
     assert_eq!(
-        mouse_line(MouseLine::Automatic(waiting)),
+        mouse_line(Wording::English, MouseLine::Automatic(waiting)),
         "automatic, desktop pointer"
     );
     // A click on the stream elsewhere: the pointer's position goes to the PC first.

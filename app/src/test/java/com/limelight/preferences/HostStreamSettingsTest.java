@@ -452,7 +452,27 @@ public class HostStreamSettingsTest {
         }
     }
 
+    /** On an Android version without the Vulkan renderer the row is left out, and upscaling keeps acting. */
     @Test
+    public void aPcsSettingsLeaveOutVulkanBeforeAndroid10() {
+        PreferenceConfiguration.readPreferences(app);
+        String tvId = StreamProfiles.create(app, "TV", HostStreamProfile.deserialize("v2;upscaling=FSR1"));
+        try (ActivityController<HostStreamSettings> controller = Robolectric.buildActivity(HostStreamSettings.class,
+                new Intent(app, HostStreamSettings.class).putExtra(HostStreamSettings.EXTRA_MODE, "PROFILE")
+                        .putExtra(HostStreamSettings.EXTRA_PROFILE_ID, tvId)).setup()) {
+            HostStreamSettings.SettingsFragment fragment = (HostStreamSettings.SettingsFragment)
+                    controller.get().getFragmentManager().findFragmentById(R.id.host_profile_settings);
+            click(fragment.findPreference("more_video"));
+            android.preference.PreferenceScreen list = fragment.getPreferenceScreen();
+            assertNotNull("the further rows are open", list.findPreference("codec"));
+            assertNull(list.findPreference("vulkan_render"));
+            assertNotNull(list.findPreference("upscaling"));
+            assertNotNull(list.findPreference("sharpness"));
+        }
+    }
+
+    @Test
+    @Config(sdk = 30)
     public void profileAndGameSettingsOfferVulkanRenderOverrideWithInheritanceAndReset() {
         PreferenceConfiguration.readPreferences(app);
         android.content.SharedPreferences main = android.preference.PreferenceManager.getDefaultSharedPreferences(app);

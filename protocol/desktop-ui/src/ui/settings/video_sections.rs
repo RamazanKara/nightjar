@@ -766,7 +766,7 @@ pub(super) fn draw_video_sections(
             response
         },
     );
-    rows.when(!s.hdr);
+    rows.when(!s.hdr && !s.codec.is_pyrowave());
     setting_row(
         ui,
         s,
@@ -827,8 +827,6 @@ pub(super) fn draw_video_sections(
                 .response
         },
     );
-    // Never left out: the stream menu's Stream size turns Automatic quality on for one stream, and a
-    // PC's, game's or profile's settings for theirs, with these minimums (stream::mod).
     let quality = s.adaptive_quality != crate::config::QualityMode::Off;
     let without_quality = || trf("Not used without {}", &[&tr("Adaptive quality")]);
     rows.unused(quality, without_quality);
@@ -876,13 +874,7 @@ pub(super) fn draw_video_sections(
     rows.always();
     // Only a Wayland desktop's HDR description has the choice; Windows maps HDR itself.
     if cfg!(target_os = "linux") {
-        rows.when(s.hdr);
-        if !wayland {
-            rows.note(
-                tr("Not used outside a Wayland desktop").to_owned(),
-                *ON_SURFACE_VARIANT,
-            );
-        }
+        rows.when(s.hdr && wayland);
         setting_row(
             ui,
             s,
@@ -1181,11 +1173,13 @@ pub(super) fn draw_video_sections(
     );
     rows.always();
     rows.group(en("Refresh rate"));
-    // Separate switches for V-Sync and Fractional V-Sync so the user can override either one
-    // independently, with notes explaining when VRR, V-Sync off, or the display's refresh rate
-    // leaves a setting unused.
+    // V-Sync stays whatever leaves it unused, since people look for it by name; the two switches that
+    // belong to it leave with V-Sync off.
     if vrr_active {
-        unused_with(rows, tr("Variable refresh rate"));
+        rows.note(
+            not_used_with(tr("Variable refresh rate")),
+            *ON_SURFACE_VARIANT,
+        );
     }
     setting_row(
         ui,
@@ -1196,20 +1190,19 @@ pub(super) fn draw_video_sections(
         "Prevents screen tearing by syncing frames to display refreshes, adding slight latency. Turn off for lowest delay if tearing is acceptable.",
         |ui, s| toggle(ui, &mut s.vsync),
     );
-    if vrr_active {
-        unused_with(rows, tr("Variable refresh rate"));
+    // VRR can turn out unavailable once the stream runs, and V-Sync takes over then.
+    let without_vsync = || trf("Not used without {}", &[&tr("V-Sync")]);
+    let with_vrr = || not_used_with(tr("Variable refresh rate"));
+    if !fractional_vsync_applies(&video_driver()) {
+        rows.applies(false, || {
+            tr("Not used: this desktop doesn’t report when pictures are shown").to_owned()
+        });
     } else if !s.vsync {
-        rows.note(
-            trf("Not used without {}", &[&tr("V-Sync")]),
-            *ON_SURFACE_VARIANT,
-        );
+        rows.applies(false, without_vsync);
     } else if s.frame_pacing.never_holds() {
-        unused_with(rows, tr(s.frame_pacing.label()));
-    } else if !fractional_vsync_applies(&video_driver()) {
-        rows.note(
-            tr("Not used: this desktop doesn’t report when pictures are shown").to_owned(),
-            *ON_SURFACE_VARIANT,
-        );
+        rows.applies(false, || not_used_with(tr(s.frame_pacing.label())));
+    } else if vrr_active {
+        rows.unused(false, with_vrr);
     } else if let Some(reason) = fractional_vsync_display_reason(
         s,
         &display,
@@ -1228,13 +1221,10 @@ pub(super) fn draw_video_sections(
         "Holds each frame evenly on fixed-refresh displays running at 2x-4x stream FPS (such as 60 FPS on 120 Hz) to reduce stutter for slight extra delay. Has no effect or delay on 1:1, non-multiple, or VRR displays.",
         |ui, s| toggle(ui, &mut s.fractional_vsync),
     );
-    if vrr_active {
-        unused_with(rows, tr("Variable refresh rate"));
-    } else if !s.vsync {
-        rows.note(
-            trf("Not used without {}", &[&tr("V-Sync")]),
-            *ON_SURFACE_VARIANT,
-        );
+    if s.vsync {
+        rows.unused(!vrr_active, with_vrr);
+    } else {
+        rows.applies(false, without_vsync);
     }
     setting_row(
         ui,
@@ -1309,8 +1299,7 @@ pub(super) fn draw_video_sections(
         },
     );
     let upscaler = tr(s.upscaling.label());
-    // Never left out: a PC's, game's or profile's upscaler that sharpens takes this sharpness.
-    rows.unused(s.upscaling.is_shader(), || {
+    rows.applies(s.upscaling.is_shader(), || {
         trf("Not used with {}", &[&upscaler])
     });
     let mut sharpness_changed = false;

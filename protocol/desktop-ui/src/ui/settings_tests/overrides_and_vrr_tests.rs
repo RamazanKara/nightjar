@@ -62,14 +62,18 @@ fn the_section_key_table_is_what_the_page_draws() {
         gamepad_radial_wheel: true,
         microphone: true,
         overlay: true,
+        overlay_mode: crate::config::OverlayMode::Compact,
         client_roaming: true,
         dual_screen: true,
+        mcp_computer_use_enabled: true,
         pyrowave_decoder: crate::config::PyroWaveDecoder::Gpu,
         decoder: DecoderPreference::Software,
         ..Settings::default()
     };
     let only_here = |key: &str, vrr: bool| match key {
         "check_updates" => (crate::platform_hooks::hooks().self_update_checks)(),
+        // With PyroWave as the codec only, which hides the other decoder's row.
+        "pyrowave_decoder" => false,
         // They need HDR, which hides Less color banding.
         "hdr_desktop_brightness" | "hdr_format" => false,
         // A PC's own settings, for a host that reports them (NvidiaEnhancements).
@@ -77,11 +81,9 @@ fn the_section_key_table_is_what_the_page_draws() {
         // Only where a saved PC offers more than stock packets; the fixture PC has no serverinfo.
         "jumbo_frames" => false,
         "frame_pacing" => !vrr,
-        // Separate V-Sync, Fractional V-Sync, and Display phase lock switches, always shown with status notes where unused.
-        "vsync" => true,
-        "fractional_vsync" => true,
-        "phase_lock" => true,
-        "renderer" | "display_output" | "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
+        "fractional_vsync" => fractional_vsync_applies(&video_driver()),
+        "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
+        "renderer" | "display_output" => cfg!(target_os = "linux"),
         "swap_macos_modifiers" => cfg!(any(
             target_os = "macos",
             target_os = "ios",
@@ -175,17 +177,34 @@ fn a_pcs_games_and_profiles_pages_show_only_what_can_differ_there() {
     }
 }
 
+/// Each decoder's row stands there with the codecs it decodes; 10-bit SDR isn't PyroWave's.
+#[test]
+fn pyrowave_brings_its_own_decoder_and_takes_10_bit_sdr_along() {
+    for (codec, pyrowave) in [
+        (crate::config::CodecPreference::Auto, false),
+        (crate::config::CodecPreference::PyroWave, true),
+    ] {
+        let mut f = settings_with(Settings {
+            codec,
+            ..Settings::default()
+        });
+        open_folds(&mut f);
+        in_section(&mut f, "Debug");
+        let debug = setting_keys(&f);
+        assert_eq!(debug.contains(&"pyrowave_decoder"), pyrowave, "{debug:?}");
+        assert_eq!(debug.contains(&"decoder"), !pyrowave, "{debug:?}");
+        in_section(&mut f, "Video");
+        let video = setting_keys(&f);
+        assert_eq!(video.contains(&"sdr_10bit"), !pyrowave, "{video:?}");
+    }
+}
+
 /// The settings for developers and diagnosis sit in Debug, the last section, and in no other, on
 /// the main settings and a PC's own; the search still finds them there. Advanced holds the
 /// global renderer / display output / API key settings; Video position stays in Display & image.
 #[test]
 fn the_developer_rows_and_diagnostics_are_in_debug() {
-    const DEBUG: [&str; 4] = [
-        "error_correction",
-        "pyrowave_decoder",
-        "decoder",
-        "cursor_shapes",
-    ];
+    const DEBUG: [&str; 3] = ["error_correction", "decoder", "cursor_shapes"];
     assert_eq!(SETTINGS_SECTIONS.last(), Some(&"Debug"));
     let wanted = DEBUG.to_vec();
     let mut f = settings_with(Settings::default());
@@ -383,7 +402,7 @@ fn the_vrr_rows_follow_their_own_gates() {
         "{:?}",
         windowed.drawn
     );
-    // Nothing is held for Ultra low latency there either, and Fractional V-Sync says so.
+    // Nothing is held for Ultra low latency there either, so Fractional V-Sync is left out.
     #[cfg(not(target_vendor = "apple"))]
     for (vrr, window_mode) in [
         (true, crate::config::WindowMode::Windowed),
@@ -401,7 +420,7 @@ fn the_vrr_rows_follow_their_own_gates() {
             true,
         );
         assert!(
-            shows(&ultra, "Not used with Ultra low latency"),
+            shows(&ultra, vsync) && !shows(&ultra, "Fractional V-Sync"),
             "VRR {vrr}: {:?}",
             ultra.drawn
         );

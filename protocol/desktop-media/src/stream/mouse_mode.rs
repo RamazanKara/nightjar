@@ -8,6 +8,9 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
+use super::overlay::Wording;
+use crate::strings::en;
+
 use nightjar_policy::cursor_mode::{AutomaticMouse, Decision, HostState, Mode, Source};
 use rubylight_protocol::cursor_shape::{CursorPosition, CursorState};
 
@@ -469,56 +472,56 @@ impl MouseLine {
     }
 }
 
-/// The overlay's Mouse line (English, as the other overlay lines).
-pub(super) fn mouse_line(line: MouseLine) -> &'static str {
-    match line {
+/// The overlay's Mouse line for the screen or for a report.
+pub(super) fn mouse_line(say: Wording, line: MouseLine) -> &'static str {
+    say.word(match line {
         MouseLine::Automatic(Decision {
             mode: Mode::Fallback,
             ..
-        }) => "captured (waiting for the PC)",
+        }) => en("captured (waiting for the PC)"),
         MouseLine::Automatic(Decision {
             mode: Mode::Absolute,
             source: Source::Locked,
             ..
-        }) => "desktop pointer (locked)",
+        }) => en("desktop pointer (locked)"),
         MouseLine::Automatic(Decision {
             mode: Mode::Relative,
             source: Source::Locked,
             ..
-        }) => "captured (locked)",
+        }) => en("captured (locked)"),
         MouseLine::Automatic(Decision {
             mode: Mode::Absolute,
             ..
-        }) => "automatic, desktop pointer",
+        }) => en("automatic, desktop pointer"),
         MouseLine::Automatic(Decision {
             mode: Mode::Relative,
             ..
-        }) => "automatic, captured",
+        }) => en("automatic, captured"),
         MouseLine::Plain {
             absolute: false,
             why: Blocked::Pc,
-        } => "captured (this PC can't switch it)",
+        } => en("captured (this PC can't switch it)"),
         MouseLine::Plain {
             absolute: true,
             why: Blocked::Pc,
-        } => "desktop pointer (this PC can't switch it)",
+        } => en("desktop pointer (this PC can't switch it)"),
         MouseLine::Plain {
             absolute: false,
             why: Blocked::LocalCursorOff,
-        } => "captured (Local cursor is off)",
+        } => en("captured (Local cursor is off)"),
         MouseLine::Plain {
             absolute: true,
             why: Blocked::LocalCursorOff,
-        } => "desktop pointer (Local cursor is off)",
+        } => en("desktop pointer (Local cursor is off)"),
         MouseLine::Plain {
             absolute: false,
             why: Blocked::DirectScanout,
-        } => "captured (no cursor straight to the display)",
+        } => en("captured (no cursor straight to the display)"),
         MouseLine::Plain {
             absolute: true,
             why: Blocked::DirectScanout,
-        } => "desktop pointer (no cursor straight to the display)",
-    }
+        } => en("desktop pointer (no cursor straight to the display)"),
+    })
 }
 
 /// The lock of a stream that reconnects on its own ("Recover interrupted streams"), for the

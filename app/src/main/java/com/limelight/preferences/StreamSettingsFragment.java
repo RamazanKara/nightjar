@@ -57,7 +57,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     /** Settings behind Customize or their section's More row while it is closed: out of the list, still found by search. */
     final Set<String> folded = new HashSet<>();
     /**
-     * Rows of SettingRules.WHEN_ROWS that can do nothing now and hold their default: out of the list and its More
+     * Rows (SettingRules.leavesWhenIdle) that can do nothing now and hold their default: out of the list and its More
      * count, found by search with the reason.
      */
     final Set<String> idle = new HashSet<>();
@@ -112,8 +112,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                 String rowKey = SettingRules.rowKeyFor(key);
                 if (screen != null && !idle.contains(rowKey) && !folded.contains(rowKey) &&
                         !SettingRules.changed(screen, rowKey, prefs)) {
-                    boolean idleRow = SettingRules.WHEN_ROWS.contains(rowKey) &&
-                            !SettingRules.whenApplies(screen, rowKey, prefs, screen.devices());
+                    boolean idleRow = SettingRules.idle(screen, rowKey, prefs, screen.devices());
                     String rowSection = StreamSettings.sectionOfKey(screen, rowKey);
                     boolean foldedRow = rowSection != null &&
                             StreamSettings.foldsInSection(screen, rowSection, rowKey) &&
@@ -302,7 +301,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         setShown("checkbox_enable_sdr_10bit", SettingRules.sdr10Applies(prefs));
         setShown(SettingRules.FRAME_PACING, SettingRules.framePacingApplies(context, prefs));
         setShown("checkbox_reduce_refresh_rate", SettingRules.reduceRefreshRateApplies(context, prefs));
-        setShown(PreferenceConfiguration.UPSCALING_PREF_STRING, SettingRules.upscalingApplies(prefs));
+        setShown(PreferenceConfiguration.UPSCALING_PREF_STRING, SettingRules.upscalingShown(prefs));
         setShown("video_alignment", SettingRules.videoAlignmentApplies(prefs));
         setShown("seekbar_virtual_display_scale", SettingRules.virtualDisplayScaleApplies(prefs));
         boolean controllers = SettingRules.controllersOn(prefs);
@@ -321,12 +320,14 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         boolean audioHaptics = prefs.getBoolean(PreferenceConfiguration.AUDIO_HAPTICS_PREF_STRING, false);
         for (String key : SettingRules.AUDIO_HAPTICS_ROWS) setShown(key, audioHaptics);
         // The rows that do nothing in this mode or on this device leave the list but not search, and a changed value
-        // keeps its row (SettingRules.WHEN_ROWS).
+        // keeps its row (SettingRules.leavesWhenIdle).
         StreamSettings activity = (StreamSettings) getActivity();
         idle.clear();
         Map<String, ?> snapshot = null;
-        for (String key : SettingRules.WHEN_ROWS) {
-            if (activity.revealed.contains(key) || SettingRules.whenApplies(context, key, prefs, activity.devices())) {
+        List<String> canLeave = new ArrayList<>(SettingRules.WHEN_ROWS);
+        canLeave.addAll(SettingRules.TAGGED_ROWS);
+        for (String key : canLeave) {
+            if (activity.revealed.contains(key) || !SettingRules.idle(context, key, prefs, activity.devices())) {
                 continue;
             }
             if (snapshot == null && !SettingRules.IGDB_SECRET.equals(key) && prefs.contains(key)) {

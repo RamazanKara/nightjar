@@ -222,6 +222,7 @@ final class SettingsPreviews {
                 }
                 card.setStateListAnimator(Motion.press(context));
                 card.setOnClickListener(view -> {
+                    com.limelight.ui.Haptics.feedback(view, com.limelight.ui.Haptics.Event.TOGGLE);
                     onPick.picked(index);
                     if (shown[0] != null) shown[0].dismiss();
                 });

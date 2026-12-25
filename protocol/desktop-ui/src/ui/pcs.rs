@@ -74,7 +74,7 @@ impl Launcher {
             } else {
                 trf("{} is online.", &[&name])
             };
-            Self::paint_toast(ctx, &message);
+            Self::paint_toast(ctx, &message, 1.0);
         }
     }
 

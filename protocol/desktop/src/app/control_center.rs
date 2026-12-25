@@ -338,14 +338,15 @@ fn telemetry_header(s: &Streaming, mode_line: &str) -> (String, Option<[u8; 3]>)
     if let Some(codec) = m.codec {
         let mut tag = codec.to_owned();
         if let Some(depth) = m.bit_depth.filter(|&d| d > 8) {
-            tag.push_str(&format!(" {depth}-bit"));
+            tag.push(' ');
+            tag.push_str(&trf("{}-bit", &[&depth]));
         }
         if !compact.contains(&tag) {
             parts.push(tag);
         }
     }
     if let Some(chroma) = m.chroma.filter(|c| !c.is_empty() && *c != "4:2:0") {
-        parts.push(chroma.to_owned());
+        parts.push(tr(chroma).to_owned());
     }
     if s.decoder_fallback_notice().is_some() || m.decoder_sw == Some(true) {
         parts.push(tr("SW decode").to_owned());

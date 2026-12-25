@@ -20,6 +20,7 @@ mod gateway;
 mod hlg;
 pub mod host_abr;
 pub mod late_input;
+mod menu_turn;
 mod mic_dsp;
 mod microphone;
 mod mouse_mode;
@@ -281,6 +282,7 @@ mod lifecycle;
 mod state;
 mod types;
 
+pub use menu_turn::MenuTurn;
 pub use state::OverlayCaptureState;
 #[cfg(test)]
 pub(crate) use state::controller_gate;
@@ -695,6 +697,8 @@ pub struct Streaming {
     pub export_problem_report: bool,
     statistics: VecDeque<String>,
     pub menu_visible: bool,
+    /// When it opened and closed: a closed one may fade out over the game.
+    pub menu_turn: MenuTurn,
     /// Whether the UI's Session page is open (synced by the UI shell each frame).
     pub session_page_open: bool,
     /// Whether the UI's Session page has an active request in flight (keeps the page/menu open).

@@ -24,7 +24,6 @@
     <string name="hud_metrics_heading">顯示的指標</string>
     <string name="hud_metric_fps">FPS</string>
     <string name="hud_metric_decode">解碼耗時 (ms)</string>
-    <string name="hud_metric_capture_latency">擷取延遲</string>
     <string name="hud_metric_bitrate">位元速率</string>
     <string name="hud_metric_rtt_loss">RTT 與影格遺失</string>
     <string name="hud_metric_host_hw">主機 CPU 與 GPU</string>

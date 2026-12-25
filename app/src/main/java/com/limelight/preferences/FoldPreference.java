@@ -11,6 +11,9 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 
 import com.limelight.R;
+import com.limelight.ui.Haptics;
+
+import java.lang.ref.WeakReference;
 
 /**
  * A row that unfolds the rows under it and folds them again (the overview's More settings). It stores nothing. Its
@@ -19,6 +22,8 @@ import com.limelight.R;
  */
 public class FoldPreference extends Preference {
     private boolean expanded;
+    /** The row on screen, for a press's touch feedback; held weakly since the list recycles its rows. */
+    private WeakReference<View> row = new WeakReference<>(null);
 
     public FoldPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -37,9 +42,18 @@ public class FoldPreference extends Preference {
         setIcon(expanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
     }
 
+    /** Runs before the owner's click listener, which moves the rows. */
+    @Override
+    protected void onClick() {
+        super.onClick();
+        View view = row.get();
+        if (view != null) Haptics.feedback(view, Haptics.Event.TOGGLE);
+    }
+
     @Override
     protected void onBindView(View view) {
         super.onBindView(view);
+        row = new WeakReference<>(view);
         ViewCompat.setAccessibilityDelegate(view, new AccessibilityDelegateCompat() {
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfoCompat info) {

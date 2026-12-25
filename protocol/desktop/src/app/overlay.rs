@@ -581,6 +581,8 @@ pub(crate) struct StreamOverlay {
     /// Whether a finger opened the Control Center that is open. It keeps the size it opened with,
     /// whatever is used in it.
     center_by_touch: Option<bool>,
+    /// The opening it is from ([`stream::MenuTurn::opening`]).
+    center_opening: u32,
     /// Cached `(center_by_touch, ui_zoom, control_center_scale)` for `follow_overlay_zoom`.
     zoom_key: Option<(Option<bool>, u32, u32, strings::Lang)>,
     /// Set when an SDL window/display/scale event invalidates the cached overlay zoom.
@@ -749,6 +751,18 @@ impl StreamOverlay {
         self.privacy_curtain.reset();
         self.monitor_switch.reset();
         self.frame_generation.reset();
+    }
+
+    /// Before each frame: a closed menu that does not fade out is gone with it, and each opening measures
+    /// anew, also when nothing was drawn since the last one.
+    fn follow_menu(&mut self, turn: &mut stream::MenuTurn, open: bool, leaving: bool) {
+        if !leaving {
+            turn.is_gone();
+        }
+        let opening = turn.opening();
+        if std::mem::replace(&mut self.center_opening, opening) != opening || !open && !leaving {
+            self.center_by_touch = None;
+        }
     }
 
     /// Whether a finger opened the Control Center, None while it is closed (`open` false).
@@ -1576,10 +1590,9 @@ pub(crate) fn draw_overlay(
     // Glass holds nothing while a stream plays, and draws no live blur over its video.
     gui.set_over_video(true);
     let mut shortcuts_changed = false;
-    if !s.menu_visible {
-        // The next opening measures anew, also when nothing is drawn in between.
-        overlay.center_by_touch = None;
-    }
+    // The closed Control Center fades out over the game, which has its input back already.
+    let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
+    overlay.follow_menu(&mut s.menu_turn, s.menu_visible, leaving);
     // While the game is paused on the PC, its line shows where a toast does.
     let toast = s
         .toast
@@ -1653,6 +1666,7 @@ pub(crate) fn draw_overlay(
         && !software_badge
         && !input_only
         && !s.menu_visible
+        && !leaving
         && curtain.is_none()
         && !mic_only
         && !floating_orb_shown
@@ -1697,7 +1711,8 @@ pub(crate) fn draw_overlay(
         &s.facts.host_name,
     );
     let zoom_key = (
-        overlay.center_opened_by(s.menu_visible),
+        // It leaves at the size it had.
+        overlay.center_opened_by(s.menu_visible || leaving),
         overlay.ui_zoom,
         overlay.control_center_scale,
         strings::current(),
@@ -1749,6 +1764,7 @@ pub(crate) fn draw_overlay(
     // The menu and the screens that take input always run egui. The overlay repaints the shapes it
     // drew while what it shows is unchanged: its lines change once a second, not every present.
     let live = s.menu_visible
+        || leaving
         || overlay.split_panel_shown()
         || other_hud.is_some()
         || overlay.split_connecting.is_some()
@@ -1988,6 +2004,9 @@ pub(crate) fn draw_overlay(
             s.settle_bitrate_slider(
                 nightjar_desktop_ui::stream_overlay_widgets::take_pending_bitrate_slider(&ctx),
             );
+        }
+        if leaving {
+            ui::transition::leave(&ctx);
         }
         // The HUD: shapes on `SURFACE_HUD_*`, no blur and no shadow, under the Control Center.
         if visible {
@@ -2553,6 +2572,31 @@ mod banner_tests {
         assert_eq!(overlay.center_opened_by(true), Some(true), "the next time");
         overlay.finger = false;
         assert_eq!(overlay.center_opened_by(true), Some(true));
+    }
+
+    /// On display planes no frame may come between closing and opening again, and a fade ends with the
+    /// frame that shows nothing of it.
+    #[test]
+    fn each_opening_measures_anew_and_a_finished_fade_is_gone() {
+        let now = Instant::now();
+        let mut turn = stream::MenuTurn::default();
+        let mut overlay = StreamOverlay::default();
+        turn.turned(true, true, now);
+        overlay.follow_menu(&mut turn, true, false);
+        assert_eq!(overlay.center_opened_by(true), Some(false), "a controller");
+        turn.turned(false, true, now);
+        turn.turned(true, true, now);
+        overlay.finger = true;
+        overlay.follow_menu(&mut turn, true, false);
+        assert_eq!(overlay.center_opened_by(true), Some(true), "a finger");
+
+        turn.turned(false, false, now);
+        overlay.finger = false;
+        overlay.follow_menu(&mut turn, false, true);
+        assert_eq!(overlay.center_opened_by(true), Some(true), "as it fades");
+        assert!(turn.going());
+        overlay.follow_menu(&mut turn, false, false);
+        assert!(!turn.going() && overlay.center_by_touch.is_none());
     }
 
     #[test]

@@ -428,7 +428,7 @@ final class StreamSettingsNavigation {
             activity.section = defaultSection();
         }
         activity.searchResultKey = key;
-        if (SettingRules.WHEN_ROWS.contains(key)) activity.revealed.add(key);
+        if (SettingRules.leavesWhenIdle(key)) activity.revealed.add(key);
         unfoldFor(targetSection, key);
         // A result that is a row of the overview itself (the presets) shows there.
         if (targetSection == null) unfoldRailFor(key);

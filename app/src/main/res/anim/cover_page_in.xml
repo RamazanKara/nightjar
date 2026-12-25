@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A game's page over Home while the cover glides (CoverGlide): it only fades in. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android" android:fromAlpha="0" android:toAlpha="1"
+    android:duration="@integer/motion_fast" android:interpolator="@android:anim/linear_interpolator" />

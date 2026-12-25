@@ -725,6 +725,30 @@ fn a_badge_that_is_gone_no_longer_keeps_the_overlay_drawn() {
     assert_eq!(session.matches("follow_software_badge(").count(), 1);
 }
 
+/// The closed Control Center's fade asks for frames at the open one's pace, not for the next as soon as one
+/// is out: that was a hundred of them in an eighth of a second. No picture of the screen has any of it.
+#[test]
+fn the_closing_control_center_keeps_the_menus_pace_and_out_of_screenshots() {
+    let session = include_str!("../app/session.rs");
+    assert_eq!(session.matches("|| streaming.menu_turn.going()").count(), 2);
+    assert_eq!(session.matches("menu_turn.overdue(").count(), 1);
+    let capture = &session[session
+        .find("if screenshot || agent_capture {")
+        .expect("the capture")..];
+    assert!(capture[..250].contains("streaming.menu_turn.is_gone();"));
+    let overlay = include_str!("../app/overlay.rs");
+    let draw = &overlay[overlay.find("fn draw_overlay(").expect("draw_overlay")..];
+    assert!(!draw.contains("needs_redraw |= leaving"));
+    let tile = include_str!("../app/control_center/pages.rs");
+    let tile = &tile[tile.find("SCREENSHOT => {").expect("the tile")..];
+    let gone = tile.find("s.menu_turn.is_gone();").expect("clean");
+    assert!(
+        gone < tile
+            .find("screenshot_after_menu = true")
+            .expect("the picture")
+    );
+}
+
 #[test]
 fn follow_focus_scrolls_to_the_row_that_arrow_keys_reach() {
     let ctx = egui::Context::default();

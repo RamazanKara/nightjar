@@ -22,6 +22,11 @@ pub const FOCUS: Tune = Tune {
     stiffness: t::MOTION_FOCUS_STIFFNESS,
     ratio: t::MOTION_FOCUS_RATIO,
 };
+/// Every switch's knob: a touch past its end, then home.
+pub const SWITCH: Tune = Tune {
+    stiffness: t::MOTION_SWITCH_STIFFNESS,
+    ratio: t::MOTION_SWITCH_RATIO,
+};
 #[cfg(test)]
 pub const TAB_PILL: Tune = Tune {
     stiffness: t::MOTION_TAB_PILL_STIFFNESS,
@@ -140,6 +145,21 @@ pub(super) fn glide(ctx: &Context, id: Id, to: f32) -> f32 {
         ctx.request_repaint();
     }
     value
+}
+
+/// Puts what [`glide`]s under `id` at `at`, without a way there.
+pub(super) fn place(ctx: &Context, id: Id, at: f32) {
+    let start = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            id,
+            Glide {
+                from: at,
+                to: at,
+                start,
+            },
+        );
+    });
 }
 
 /// The value of the spring `id` this frame, moving toward `target`. The first call starts at the

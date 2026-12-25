@@ -1,12 +1,36 @@
 //! The performance overlay's text in its three modes, as Android's `PerformanceOverlay`: Compact's
 //! one line behind a health mark, Statistics' six lines, and Debug's every measurement, each with
-//! the host's hardware readings when it sends them. The labels stay English, as the rest of the
-//! overlay.
+//! the host's hardware readings when it sends them. Compact and Statistics speak the chosen
+//! language. Debug's lines are the ones copied into diagnostics and reports and stay English.
 
 use nightjar_core::http::{HardwareMetrics, Readings};
 use nightjar_policy::overlay::{Health, faster_than_screen, health};
-use nightjar_policy::power::Heat;
+use nightjar_policy::power::{Heat, Meter, Part};
 use rubylight_protocol::capture_latency::CaptureLatencyStats;
+use std::fmt::Display;
+
+use crate::strings::{en, fill, tr, trf};
+
+/// Whose words a line is made in: the ones on screen, in the chosen language, or English for what
+/// is copied into diagnostics and reports. Mark every text given here with `en`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wording {
+    Shown,
+    English,
+}
+
+impl Wording {
+    pub(crate) fn word(self, text: &'static str) -> &'static str {
+        match self {
+            Self::Shown => tr(text),
+            Self::English => text,
+        }
+    }
+
+    pub(crate) fn fill(self, template: &'static str, args: &[&dyn Display]) -> String {
+        fill(self.word(template), args)
+    }
+}
 
 /// One overlay window's measurements; `None` where nothing was measured.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -100,14 +124,15 @@ pub fn compact(m: &Measures) -> Compact {
     if let Some(fps) = m.rendered_fps {
         values.push(format!("{fps:.1} FPS"));
         if faster_than_screen(m.received_fps, m.refresh_hz) {
-            values.push(format!("{:.0} Hz screen", m.refresh_hz.unwrap_or_default()));
+            let hz = format!("{:.0}", m.refresh_hz.unwrap_or_default());
+            values.push(trf("{} Hz screen", &[&hz]));
         }
     }
     if let Some(ms) = m.network_ms {
-        values.push(format!("{ms:.0} ms RTT"));
+        values.push(trf("{} ms RTT", &[&format!("{ms:.0}")]));
     }
     if let Some(loss) = m.loss_percent {
-        values.push(format!("{loss:.1}% loss"));
+        values.push(trf("{}% loss", &[&format!("{loss:.1}")]));
     }
     Compact {
         health: health(
@@ -182,6 +207,12 @@ fn value(value: Option<f32>, decimals: usize) -> String {
         .map_or_else(|| "—".into(), |v| format!("{v:.decimals$}"))
 }
 
+/// A label of Statistics that ends in a colon where it is translated, to tell it apart from the
+/// same English word elsewhere ("Host" is also whoever opened a party).
+fn label(text: &'static str) -> String {
+    tr(text).trim_end_matches([':', ' ']).to_owned()
+}
+
 /// Statistics' lines, the stream's first: it is the panel's heading. What is as everybody expects it
 /// is left out and stands in Debug: 4:2:0, a decoder in hardware, a screen as fast as the stream. The
 /// frame rates, the video payload (and the stream's bandwidth on the wire once measured), the network
@@ -190,86 +221,111 @@ fn value(value: Option<f32>, decimals: usize) -> String {
 pub fn statistics(stream: &str, m: &Measures) -> Vec<(String, String)> {
     let mut stream = stream.to_owned();
     if let Some(chroma) = m.chroma.filter(|c| !c.is_empty() && *c != "4:2:0") {
-        stream.push_str(&format!(" · {chroma}"));
+        stream.push_str(&format!(" · {}", tr(chroma)));
     }
     if let Some(depth) = m.bit_depth.filter(|&d| d > 0) {
-        stream.push_str(&format!(" · {depth}-bit"));
+        stream.push_str(" · ");
+        stream.push_str(&trf("{}-bit", &[&depth]));
     }
     if faster_than_screen(m.received_fps, m.refresh_hz) {
-        stream.push_str(&format!(
-            " · {:.0} Hz screen",
-            m.refresh_hz.unwrap_or_default()
-        ));
+        let hz = format!("{:.0}", m.refresh_hz.unwrap_or_default());
+        stream.push_str(" · ");
+        stream.push_str(&trf("{} Hz screen", &[&hz]));
     }
-    let mut video = format!("{} Mbps", value(m.video_mbps, 1));
+    let mut video = trf("{} Mbps", &[&value(m.video_mbps, 1)]);
     if let Some(wire) = m.wire_mbps {
-        video.push_str(&format!(" · {} on the wire", value(Some(wire), 1)));
+        video.push_str(" · ");
+        video.push_str(&trf("{} on the wire", &[&value(Some(wire), 1)]));
     }
     let mut lines = vec![
+        // Never drawn as a label: the value heads the panel.
         ("Stream".into(), stream),
         (
             "FPS".into(),
-            format!(
-                "{} shown · {} received",
-                value(m.rendered_fps, 1),
-                value(m.received_fps, 1)
+            trf(
+                "{0} shown · {1} received",
+                &[&value(m.rendered_fps, 1), &value(m.received_fps, 1)],
             ),
         ),
-        ("Video".into(), video),
+        (tr("Video").to_owned(), video),
         (
-            "Network".into(),
-            format!(
-                "{} ms ±{} · {}% loss",
-                value(m.network_ms, 0),
-                value(m.variance_ms, 0),
-                value(m.loss_percent, 2)
+            label(en("Network:")),
+            trf(
+                "{0} ms ±{1} · {2}% loss",
+                &[
+                    &value(m.network_ms, 0),
+                    &value(m.variance_ms, 0),
+                    &value(m.loss_percent, 2),
+                ],
             ),
         ),
     ];
     // Only a PC that times its frames says it (Sunshine does; Wolf does not): no line of a dash.
     let host = one_unit([
-        (m.host_ms, 1, ""),
-        (m.host_to_network_ms, 1, " incl. send"),
-        (m.capture_ms, 1, " capture"),
+        (m.host_ms, 1, "{}"),
+        (m.host_to_network_ms, 1, en("{} incl. send")),
+        (m.capture_ms, 1, en("{} capture")),
     ]);
-    lines.extend(host.map(|host| ("Host".into(), host)));
-    let mut client = one_unit([(m.decode_ms, 2, " decode"), (m.render_ms, 2, " render")])
-        .unwrap_or_else(|| "— ms decode".into());
+    lines.extend(host.map(|host| (label(en("Host:")), host)));
+    let mut client = one_unit([
+        (m.decode_ms, 2, en("{} decode")),
+        (m.render_ms, 2, en("{} render")),
+    ])
+    .unwrap_or_else(|| trf("{} decode", &[&trf("{} ms", &[&"—"])]));
     if m.decoder_sw == Some(true) {
-        client.push_str(" · software");
+        client.push_str(tr(" · software"));
     }
-    lines.push(("Client".into(), client));
+    lines.push((tr("Client").to_owned(), client));
     if let Some(drops) = m.decoder_drops {
-        lines.push(("Decoder drops".into(), decoder_drops_line(drops)));
+        lines.push((
+            tr("Decoder drops").to_owned(),
+            decoder_drops_line(Wording::Shown, drops),
+        ));
     }
     lines
 }
 
 /// "3.2 ms · 9.5 incl. send · 2.4 capture": the times that were measured, each with its decimals and
-/// its name; the first carries the unit for all. `None` where there is none.
-fn one_unit<const N: usize>(times: [(Option<f32>, usize, &str); N]) -> Option<String> {
+/// its name (`{}` alone for none); the first carries the unit for all. `None` where there is none.
+fn one_unit<const N: usize>(times: [(Option<f32>, usize, &'static str); N]) -> Option<String> {
     let mut line = String::new();
     for (ms, decimals, name) in times {
         let Some(ms) = ms.filter(|ms| ms.is_finite() && *ms >= 0.0) else {
             continue;
         };
-        let unit = if line.is_empty() { " ms" } else { "" };
-        if !line.is_empty() {
+        let mut ms = format!("{ms:.decimals$}");
+        if line.is_empty() {
+            ms = trf("{} ms", &[&ms]);
+        } else {
             line.push_str(" · ");
         }
-        line.push_str(&format!("{ms:.decimals$}{unit}{name}"));
+        line.push_str(&fill(tr(name), &[&ms]));
     }
     (!line.is_empty()).then_some(line)
+}
+
+/// [`Meter::text`] for the screen or for a report.
+pub(super) fn battery_words(say: Wording, meter: &Meter) -> Option<String> {
+    meter.worded(|part| match part {
+        Part::Draw(watts) => say.fill(en("{} W from the battery"), &[&format!("{watts:.1}")]),
+        Part::Left(0, minutes) => say.fill(en("{} min left"), &[&minutes]),
+        Part::Left(hours, minutes) => say.fill(
+            en("{0} h {1} min left"),
+            &[&hours, &format!("{minutes:02}")],
+        ),
+        Part::Percent(percent) => format!("{percent}%"),
+        Part::PluggedIn => say.word(en("plugged in")).to_owned(),
+    })
 }
 
 /// "9.8 W from the battery · 2 h 40 min left · 71% · hot, slowing itself down": what the stream
 /// costs this device ([`nightjar_policy::power::Meter::text`]) and what heat does to it. `None`
 /// for a PC without a battery that is not hot.
-pub(super) fn device_line(battery: Option<String>, heat: Heat) -> Option<String> {
+pub(super) fn device_line(say: Wording, battery: Option<String>, heat: Heat) -> Option<String> {
     let heat = match heat {
         Heat::Normal => None,
-        Heat::Warm => Some("warm"),
-        Heat::Hot => Some("hot, slowing itself down"),
+        Heat::Warm => Some(say.word(en("warm"))),
+        Heat::Hot => Some(say.word(en("hot, slowing itself down"))),
     };
     match (battery, heat) {
         (Some(battery), Some(heat)) => Some(format!("{battery} · {heat}")),
@@ -285,11 +341,36 @@ pub(super) fn debug_capture_latency(latency: CaptureLatencyStats) -> (String, St
 
 /// "12 frames, the decoder fell behind": frames dropped over a full decode queue, apart from the
 /// network's loss.
-pub fn decoder_drops_line(drops: u64) -> String {
-    format!(
-        "{drops} frame{}, the decoder fell behind",
-        if drops == 1 { "" } else { "s" }
+pub(super) fn decoder_drops_line(say: Wording, drops: u64) -> String {
+    let template = if drops == 1 {
+        en("{} frame, the decoder fell behind")
+    } else {
+        en("{} frames, the decoder fell behind")
+    };
+    say.fill(template, &[&drops])
+}
+
+/// The Session page's "Connection": Debug's "Network" line of the last window, on screen.
+pub fn connection_line(m: &Measures) -> String {
+    network_line(
+        Wording::Shown,
+        m.network_ms
+            .zip(m.variance_ms)
+            .map(|(rtt, var)| (rtt.into(), var.into())),
+        m.loss_percent.unwrap_or_default().into(),
     )
+}
+
+/// "7.6 ms RTT (±1.2), 0.1% frames lost", the round trip and its variance once measured.
+pub(super) fn network_line(say: Wording, rtt_ms: Option<(f64, f64)>, loss: f64) -> String {
+    let loss = format!("{loss:.1}");
+    match rtt_ms {
+        Some((rtt, var)) => say.fill(
+            en("{0} ms RTT (±{1}), {2}% frames lost"),
+            &[&format!("{rtt:.1}"), &format!("{var:.1}"), &loss],
+        ),
+        None => say.fill(en("{}% frames lost"), &[&loss]),
+    }
 }
 
 /// "On the wire: 53.0 Mbps with FEC and audio", in Debug once measured; Statistics has the figure
@@ -317,8 +398,14 @@ fn reading(readings: &Readings, key: &str, decimals: usize) -> String {
 /// several; the sample time and each GPU in full in Debug.
 pub fn hardware(metrics: &HardwareMetrics, debug: bool) -> Vec<(String, String)> {
     let decimals = usize::from(debug);
+    // Debug's lines are copied into reports.
+    let say = if debug {
+        Wording::English
+    } else {
+        Wording::Shown
+    };
     let mut lines = vec![(
-        "PC CPU".into(),
+        say.word(en("PC CPU")).to_owned(),
         format!("{}%", reading(&metrics.cpu, "cpu_usage_percent", decimals)),
     )];
     if debug {
@@ -341,23 +428,24 @@ pub fn hardware(metrics: &HardwareMetrics, debug: bool) -> Vec<(String, String)>
             .map(|_| reading(r, "gpu_encoder_percent", decimals));
         if !debug {
             let mut line = format!(
-                "{}% · {} °C · {} W",
+                "{}% · {} °C · {}",
                 reading(r, "gpu_usage_percent", 0),
                 reading(r, "gpu_temperature_c", 0),
-                reading(r, "gpu_power_w", 0)
+                say.fill(en("{} W"), &[&reading(r, "gpu_power_w", 0)])
             );
             if let Some(encoder) = &encoder {
-                line.push_str(&format!(" · encoder {encoder}%"));
+                line.push_str(" · ");
+                line.push_str(&say.fill(en("encoder {}%"), &[encoder]));
             }
             let label = if metrics.gpus.len() == 1 {
-                "PC GPU".to_owned()
+                say.word(en("PC GPU")).to_owned()
             } else {
                 labels
                     .as_ref()
                     .and_then(|names| names.get(index))
                     .filter(|s| !s.is_empty())
                     .cloned()
-                    .unwrap_or_else(|| format!("PC GPU {}", index + 1))
+                    .unwrap_or_else(|| say.fill(en("PC GPU {}"), &[&(index + 1)]))
             };
             lines.push((label, line));
             continue;
@@ -440,6 +528,7 @@ pub fn encoder_load(metrics: &HardwareMetrics) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::strings::{Lang, with_lang};
 
     #[test]
     fn compact_with_device_info_appends_battery_and_clock_unless_empty() {
@@ -470,11 +559,17 @@ mod tests {
     #[test]
     fn this_devices_line_has_what_is_known() {
         let battery = || Some("9.8 W from the battery · 71%".to_owned());
-        assert_eq!(device_line(None, Heat::Normal), None);
-        assert_eq!(device_line(battery(), Heat::Normal), battery());
-        assert_eq!(device_line(None, Heat::Warm).unwrap(), "warm");
+        assert_eq!(device_line(Wording::English, None, Heat::Normal), None);
         assert_eq!(
-            device_line(battery(), Heat::Hot).unwrap(),
+            device_line(Wording::English, battery(), Heat::Normal),
+            battery()
+        );
+        assert_eq!(
+            device_line(Wording::English, None, Heat::Warm).unwrap(),
+            "warm"
+        );
+        assert_eq!(
+            device_line(Wording::English, battery(), Heat::Hot).unwrap(),
             "9.8 W from the battery · 71% · hot, slowing itself down"
         );
     }
@@ -620,7 +715,10 @@ mod tests {
             )
         );
         assert!(lines.iter().any(|(_, v)| v.ends_with("0.12% loss")));
-        assert_eq!(decoder_drops_line(1), "1 frame, the decoder fell behind");
+        assert_eq!(
+            decoder_drops_line(Wording::English, 1),
+            "1 frame, the decoder fell behind"
+        );
         assert!(
             !statistics("s", &measured())
                 .iter()
@@ -925,5 +1023,100 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["0.0%", "22.5%"]
         );
+    }
+
+    fn everything() -> Measures {
+        Measures {
+            rendered_fps: Some(60.0),
+            received_fps: Some(120.0),
+            refresh_hz: Some(60.0),
+            wire_mbps: Some(53.04),
+            host_to_network_ms: Some(9.5),
+            capture_ms: Some(2.4),
+            decoder_sw: Some(true),
+            decoder_drops: Some(5),
+            chroma: Some("4:4:4 (packed)"),
+            bit_depth: Some(10),
+            ..measured()
+        }
+    }
+
+    fn texts(lines: &[(String, String)]) -> Vec<String> {
+        lines.iter().map(|(k, v)| format!("{k}: {v}")).collect()
+    }
+
+    #[test]
+    fn english_compact_and_statistics_read_as_before() {
+        assert_eq!(
+            compact(&everything()).text,
+            "60.0 FPS · 60 Hz screen · 8 ms RTT · 0.1% loss"
+        );
+        assert_eq!(
+            texts(&statistics("s", &everything())),
+            [
+                "Stream: s · 4:4:4 (packed) · 10-bit · 60 Hz screen",
+                "FPS: 60.0 shown · 120.0 received",
+                "Video: 48.2 Mbps · 53.0 on the wire",
+                "Network: 8 ms ±1 · 0.12% loss",
+                "Host: 3.2 ms · 9.5 incl. send · 2.4 capture",
+                "Client: 1.23 ms decode · 0.50 render · software",
+                "Decoder drops: 5 frames, the decoder fell behind",
+            ]
+        );
+    }
+
+    #[test]
+    fn compact_and_statistics_speak_german() {
+        with_lang(Lang::De, || {
+            assert_eq!(
+                compact(&everything()).text,
+                "60.0 FPS · 60-Hz-Bildschirm · 8 ms RTT · 0.1 % Verlust"
+            );
+            assert_eq!(
+                texts(&statistics("s", &everything())),
+                [
+                    "Stream: s · 4:4:4 (gepackt) · 10-Bit · 60-Hz-Bildschirm",
+                    "FPS: 60.0 gezeigt · 120.0 empfangen",
+                    "Video: 48.2 Mbit/s · 53.0 auf der Leitung",
+                    "Netzwerk: 8 ms ±1 · 0.12 % Verlust",
+                    "Host: 3.2 ms · 9.5 mit Senden · 2.4 Aufnahme",
+                    "Client: 1.23 ms Dekodierung · 0.50 Rendern · Software",
+                    "Decoder-Verluste: 5 Bilder, der Decoder kam nicht hinterher",
+                ]
+            );
+            assert_eq!(
+                device_line(Wording::Shown, None, Heat::Hot).as_deref(),
+                Some("heiß, bremst sich selbst")
+            );
+        });
+    }
+
+    #[test]
+    fn what_is_copied_into_reports_stays_english() {
+        let sample = HardwareMetrics::parse(
+            r#"{"version":1,"sampled_at_unix_ms":1,"interval_ms":1000,"cpu":{},"gpus":[]}"#,
+        )
+        .unwrap();
+        with_lang(Lang::De, || {
+            assert_eq!(
+                decoder_drops_line(Wording::English, 5),
+                "5 frames, the decoder fell behind"
+            );
+            assert_eq!(
+                device_line(Wording::English, None, Heat::Warm).as_deref(),
+                Some("warm")
+            );
+            assert_eq!(
+                network_line(Wording::English, Some((7.6, 1.2)), 0.12),
+                "7.6 ms RTT (±1.2), 0.1% frames lost"
+            );
+            assert_eq!(
+                connection_line(&measured()),
+                "7.6 ms RTT (±1.2), 0.1 % Bilder verloren"
+            );
+            assert_eq!(hardware(&sample, true)[0].0, "PC CPU");
+            assert_eq!(wire(&everything()).unwrap().0, "On the wire");
+            assert_eq!(hardware(&sample, false)[0].0, "PC-CPU");
+        });
     }
 }

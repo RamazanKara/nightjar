@@ -22,10 +22,6 @@
     <string name="hardware_gpu_memory">VRAM：%1$s MB (%2$s%%)</string>
     <string name="hardware_gpu_encoder_summary">編碼器 %1$s%%</string>
     <string name="hardware_gpu_encoder">視訊編碼器：%1$s%%</string>
-    <string name="stats_capture_to_display">延遲：%1$s ms (±%2$s ms) 擷取到顯示</string>
-    <string name="stats_capture_to_submit">延遲：%1$s ms (±%2$s ms) 擷取到提交</string>
-    <string name="stats_capture_to_display_short">擷取到顯示 %1$.1f ms</string>
-    <string name="stats_capture_to_submit_short">擷取到提交 %1$.1f ms</string>
     <string name="stats_video">視訊：%1$s Mbps</string>
     <string name="stats_video_wire">視訊：%1$s Mbps · 線路 %2$s</string>
     <string name="stats_host_send">主機：%1$s ms · 含傳送 %2$s</string>

@@ -215,6 +215,17 @@ final class GameDetailView {
         focusStart();
     }
 
+    /** The cover pressed on Home comes along: its picture is on the stage from the first frame (CoverGlide). */
+    void arrive(CoverGlide.Carried cover) {
+        picture.arrive(cover, activity.titleExtra == null ? "" : activity.titleExtra);
+        CoverGlide.arrive(activity, cover, cover.sharp ? stage.cover() : null, stage::coverSlot);
+    }
+
+    /** The page leaves: its cover goes back to the card it came from. */
+    boolean leave(String key) {
+        return CoverGlide.leave(activity, key, stage.coverImage(), stage.coverShown(), stage::coverSlot);
+    }
+
     /** A cover that was still loading has arrived, or the PC has none. */
     void refreshPicture() {
         picture.refresh();

@@ -1,16 +1,19 @@
 package com.limelight.preferences;
 
 import android.content.Context;
+import android.database.DataSetObserver;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.ListAdapter;
 import android.widget.ListView;
 
 import com.google.android.material.color.MaterialColors;
@@ -38,6 +41,18 @@ public final class GroupedListView extends ListView {
     private boolean plain;
     private boolean bottomFade;
     private int ringedAt = INVALID_POSITION;
+    private final RowMotion motion = new RowMotion(this);
+    private final DataSetObserver rows = new DataSetObserver() {
+        @Override
+        public void onChanged() {
+            motion.changed();
+        }
+
+        @Override
+        public void onInvalidated() {
+            motion.reset();
+        }
+    };
 
     GroupedListView(Context context) {
         super(context);
@@ -63,6 +78,55 @@ public final class GroupedListView extends ListView {
         // Scrolled, the rows fade out at the top as they do into the page's foot, not cut off under the title (#61).
         setVerticalFadingEdgeEnabled(true);
         setFadingEdgeLength(getResources().getDimensionPixelSize(R.dimen.settings_top_fade));
+    }
+
+    /** The platform draws the press and the ring where their row was laid out: they go with it while it moves. */
+    @Override
+    public void setSelector(Drawable selector) {
+        super.setSelector(selector == null ? null : new DrawableWrapper(selector) {
+            @Override
+            public void draw(Canvas canvas) {
+                float shift = shiftAt(getBounds().centerY());
+                canvas.translate(0f, shift);
+                super.draw(canvas);
+                canvas.translate(0f, -shift);
+            }
+
+            @Override
+            public Drawable getCurrent() {
+                return selector.getCurrent();
+            }
+
+            @Override
+            public ConstantState getConstantState() {
+                return selector.getConstantState();
+            }
+        });
+    }
+
+    /** How far the row laid out at {@code y} is from there. */
+    float shiftAt(int y) {
+        for (int i = 0; i < getChildCount(); i++) {
+            View row = getChildAt(i);
+            if (y >= row.getTop() && y < row.getBottom()) return row.getTranslationY();
+        }
+        return 0f;
+    }
+
+    @Override
+    public void setAdapter(ListAdapter adapter) {
+        // The platform's constructor may come here before the fields exist.
+        if (motion != null && getAdapter() != null) getAdapter().unregisterDataSetObserver(rows);
+        super.setAdapter(adapter);
+        if (motion == null) return;
+        if (adapter != null) getAdapter().registerDataSetObserver(rows);
+        motion.reset();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        motion.stop();
+        super.onDetachedFromWindow();
     }
 
     /** Rows straight on the canvas, without surfaces and lines: the sections beside a wide page. */
@@ -198,6 +262,7 @@ public final class GroupedListView extends ListView {
             if (keyed != INVALID_POSITION) post(this::clearRing);
         }
         super.dispatchDraw(canvas);
+        motion.draw(canvas);
     }
 
     private void drawGroup(Canvas canvas, int first, int from, int to) {
@@ -205,8 +270,8 @@ public final class GroupedListView extends ListView {
         View bottom = getChildAt(to);
         // A group running past the list's edge keeps its corners out of sight.
         // A row cut at the edge, or dropped there while scrolling, never closes the card on screen.
-        float y0 = grouped(first + from - 1) ? Math.min(top.getTop(), 0) - radius * 2 : top.getTop();
-        float y1 = grouped(first + to + 1) ? Math.max(bottom.getBottom(), getHeight()) + radius * 2 : bottom.getBottom();
+        float y0 = grouped(first + from - 1) ? Math.min(top.getTop(), 0) - radius * 2 : top.getTop() + edgeShift(from - 1, from, first + from == 0);
+        float y1 = grouped(first + to + 1) ? Math.max(bottom.getBottom(), getHeight()) + radius * 2 : bottom.getBottom() + edgeShift(to + 1, to, first + to == getCount() - 1);
         box.set(top.getLeft(), y0, top.getRight(), y1);
         canvas.drawRoundRect(box, radius, radius, fill);
         if (rim.getColor() >>> 24 != 0) {
@@ -220,9 +285,20 @@ public final class GroupedListView extends ListView {
             if (first + i == hovered && row.isEnabled()) drawLift(canvas, row, placeOf(first + i));
             if (i == from) continue;
             float words = wordsStart(row);
-            canvas.drawRect(rtl ? row.getLeft() : row.getLeft() + words, row.getTop(),
-                    rtl ? row.getRight() - words : row.getRight(), row.getTop() + line, hairline);
+            canvas.drawRect(rtl ? row.getLeft() : row.getLeft() + words, row.getY(),
+                    rtl ? row.getRight() - words : row.getRight(), row.getY() + line, hairline);
         }
+    }
+
+    /**
+     * How far a group's edge is from its place while rows move: it goes with the row beyond it, so the surface grows and shrinks
+     * around the rows that come and go. At the list's own end there is none, and the edge follows what the list shows there.
+     */
+    private float edgeShift(int beyond, int own, boolean end) {
+        View neighbour = getChildAt(beyond);
+        if (neighbour != null && !motion.arriving(neighbour)) return neighbour.getTranslationY();
+        if (neighbour == null && end) return beyond > own ? motion.footShift() : 0f;
+        return getChildAt(own).getTranslationY();
     }
 
     /** From a row's start to its text: behind its icon where it has one. */
@@ -242,7 +318,8 @@ public final class GroupedListView extends ListView {
         float top = place == ON_CANVAS ? control : (place & FIRST) != 0 ? radius : 0;
         float bottom = place == ON_CANVAS ? control : (place & LAST) != 0 ? radius : 0;
         lift.setCornerRadii(new float[] {top, top, top, top, bottom, bottom, bottom, bottom});
-        lift.setBounds(row.getLeft(), row.getTop(), row.getRight(), row.getBottom());
+        int y = Math.round(row.getY());
+        lift.setBounds(row.getLeft(), y, row.getRight(), y + row.getHeight());
         lift.draw(canvas);
     }
 

@@ -37,6 +37,9 @@ final class GameOpener {
 
         ComputerDetails host(String uuid);
 
+        /** The covers the screen shows, null before it has any. */
+        CoverLoaders covers();
+
         Class<? extends GameDetailActivity> detailActivity();
 
         /** The library changed on the host: load it again. */
@@ -51,7 +54,9 @@ final class GameOpener {
 
     static void open(Screen screen, Executor worker, HomeModel.GameCard card) {
         if (!card.notAdded()) {
+            boolean glides = CoverGlide.open(screen.activity(), card, screen.host(card.hostUuid), screen.covers());
             showDetail(screen, card.hostUuid, card.appId, card.title, card.hostName, false);
+            if (glides) screen.activity().overridePendingTransition(R.anim.cover_page_in, R.anim.cover_page_still);
             return;
         }
         Activity activity = screen.activity();

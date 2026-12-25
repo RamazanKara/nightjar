@@ -1235,8 +1235,11 @@ fn the_model_logs_lock_and_unlock_once_each() {
 
 #[test]
 fn the_overlay_line_says_what_locked_and_how_far_it_shifts() {
-    assert_eq!(status_line(None), "not offered by the PC");
-    assert_eq!(status_line(Some(&Status::default())), "learning");
+    assert_eq!(status_line(Wording::English, None), "not offered by the PC");
+    assert_eq!(
+        status_line(Wording::English, Some(&Status::default())),
+        "learning"
+    );
     let fitting = Status {
         model: Some(Model {
             confidence: 0.42,
@@ -1244,7 +1247,10 @@ fn the_overlay_line_says_what_locked_and_how_far_it_shifts() {
         }),
         ..Status::default()
     };
-    assert_eq!(status_line(Some(&fitting)), "learning (42% fit)");
+    assert_eq!(
+        status_line(Wording::English, Some(&fitting)),
+        "learning (42% fit)"
+    );
     // The host sure of the camera (`frame_warp_v2::tests` has the rest of what it says).
     let v2 = nightjar_core::frame_warp_v2::Status {
         confidence: 1.0,
@@ -1261,7 +1267,7 @@ fn the_overlay_line_says_what_locked_and_how_far_it_shifts() {
         ..Status::default()
     };
     assert_eq!(
-        status_line(Some(&mouse)),
+        status_line(Wording::English, Some(&mouse)),
         "locked 0.94 px/count, 100% sure, lag 38 ms, shift 12 px (peak 41)"
     );
     let both = Status {
@@ -1277,7 +1283,7 @@ fn the_overlay_line_says_what_locked_and_how_far_it_shifts() {
         ..Status::default()
     };
     assert_eq!(
-        status_line(Some(&both)),
+        status_line(Wording::English, Some(&both)),
         "locked 0.50 px/count, 900 px/s, 100% sure, lag 38 ms, shift 5 px (peak 5), HUD 120 cells"
     );
     let lens = Status {
@@ -1289,7 +1295,7 @@ fn the_overlay_line_says_what_locked_and_how_far_it_shifts() {
         ..Status::default()
     };
     assert_eq!(
-        status_line(Some(&lens)),
+        status_line(Wording::English, Some(&lens)),
         "locked 0.50 px/count, 90 degree lens, 100% sure, lag 38 ms, shift 0 px (peak 0)"
     );
 }
@@ -1508,8 +1514,8 @@ fn a_held_picture_moves_on_while_the_next_ones_are_missing() {
     let cover = status.cover.unwrap();
     assert_eq!(cover.gaps, 1);
     assert_eq!(
-        cover_line(Some(cover)),
+        cover_line(Wording::English, Some(cover)),
         format!("{} covered in 1 gaps", cover.pictures)
     );
-    assert_eq!(cover_line(None), "not offered by the PC");
+    assert_eq!(cover_line(Wording::English, None), "not offered by the PC");
 }

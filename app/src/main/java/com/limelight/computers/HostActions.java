@@ -250,6 +250,8 @@ public final class HostActions {
         if (pairingDialog != null) pairingDialog.dismiss();
         pairingDialog = null;
         LimeLog.info(paired ? "Pairing succeeded" : "Pairing failed");
+        com.limelight.ui.Haptics.feedback(activity.getWindow().getDecorView(),
+                paired ? com.limelight.ui.Haptics.Event.CONFIRM : com.limelight.ui.Haptics.Event.REJECT);
         if (paired) {
             String name = computer.displayName();
             String confirmation = name != null && !name.isEmpty() ? activity.getString(R.string.pair_success_named, name)

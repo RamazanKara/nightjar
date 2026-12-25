@@ -25,6 +25,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.touch.TouchMode;
 import com.limelight.binding.video.PyroWaveDecoderRenderer;
+import com.limelight.binding.video.VideoRendererChoice;
 import com.limelight.outside.GamesOutside;
 import com.limelight.pin.PinGate;
 import com.limelight.ui.AppTheme;
@@ -435,7 +436,11 @@ final class StreamSettingsRowBindings {
             StreamSettingsDisplayOptions.setAutomaticBitrate(settings, (Boolean) value);
             return true;
         });
-        fragment.findPreference("checkbox_phone_performance_hints").setEnabled(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) fragment.removeSetting("checkbox_phone_performance_hints");
+        if (Build.VERSION.SDK_INT < VideoRendererChoice.MIN_SDK) {
+            fragment.removeSetting(PreferenceConfiguration.VULKAN_RENDER_PREF_STRING);
+            fragment.removeSetting(PreferenceConfiguration.VULKAN_FRONT_BUFFER_PREF_STRING);
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             fragment.removeSetting("list_decoder_cpu_warmup");
         }

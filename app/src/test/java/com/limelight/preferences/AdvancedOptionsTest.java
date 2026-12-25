@@ -41,7 +41,7 @@ import static com.limelight.preferences.SettingsStructureTest.shown;
 import static org.junit.Assert.*;
 
 @RunWith(org.robolectric.RobolectricTestRunner.class)
-@Config(sdk = 28, qualifiers = "en", application = Application.class,
+@Config(sdk = 34, qualifiers = "en", application = Application.class,
         shadows = com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class,
         instrumentedPackages = {"com.limelight.nvstream.jni", "com.limelight.binding.video"})
 public class AdvancedOptionsTest {
@@ -116,7 +116,6 @@ public class AdvancedOptionsTest {
     }
 
     @Test
-    @Config(sdk = 34)
     public void decoderWarmupStartsOffAndIsIndependentOfPerformanceHints() {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             StreamSettings screen = controller.get();
@@ -154,7 +153,22 @@ public class AdvancedOptionsTest {
         }
     }
 
+    /** Android before 10 has neither the renderer nor the hints: their rows are not shown, nor found by search. */
     @Test
+    @Config(sdk = 28)
+    public void rowsThisAndroidCanNeverUseAreLeftOut() {
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            StreamSettings.SettingsFragment advanced = open(controller.get(), "advanced");
+            for (String key : new String[] {"checkbox_phone_performance_hints", "checkbox_vulkan_render",
+                    "checkbox_vulkan_front_buffer"}) {
+                assertNull(key, advanced.getPreferenceScreen().findPreference(key));
+                assertNull(key, search(controller.get(), "Vulkan").getPreferenceScreen().findPreference(key));
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = 28)
     public void warmupIsHiddenWithoutThermalStatusSupport() {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             assertNull(open(controller.get(), "advanced").findPreference("list_decoder_cpu_warmup"));
