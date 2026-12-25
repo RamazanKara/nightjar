@@ -94,6 +94,43 @@ fn rows_longer_than_their_numbers_are_skipped_to_the_next_and_short_pictures_ref
 }
 
 #[test]
+fn halves_are_read_as_the_numbers_they_are() {
+    for (bits, value) in [
+        (0x3C00u16, 1.0f32),
+        (0xC100, -2.5),
+        (0x4A00, 12.0),
+        (0x0400, 2f32.powi(-14)),
+        (0x7BFF, 65_504.0),
+        (0x0001, 2f32.powi(-24)),
+        (0x8000, 0.0),
+    ] {
+        assert_eq!(half(bits), value, "{bits:#x}");
+    }
+    assert!(half(0x7C00).is_infinite() && half(0x7E00).is_nan());
+}
+
+/// 40 x 24 pixels, which is two and a half blocks by one and a half.
+#[test]
+fn a_block_has_the_middle_of_its_vectors() {
+    let fine: Vec<[f32; 2]> = (0..6 * 10)
+        .map(|i| match (i % 10, i / 10) {
+            // A few that found something else.
+            (1, 0..=3) => [-90.0, 70.0],
+            (0..=3, _) => [6.0, -2.0],
+            (4..=7, _) => [-14.0, 5.0],
+            _ => [24.0, -8.0],
+        })
+        .collect();
+    let row = [[6.0, -2.0], [-14.0, 5.0], [24.0, -8.0]];
+    assert_eq!(by_block(&fine, 10), ([row, row].concat(), 3));
+    // Half of a block each: one of the two motions, never a third.
+    let halves: Vec<_> = (0..16).map(|i| [[6.0, -2.0], [-14.0, 5.0]][i / 8]).collect();
+    let (one, _) = by_block(&halves, 4);
+    assert!(halves.contains(&one[0]), "{one:?}");
+    assert_eq!(by_block(&[], 0), (Vec::new(), 0));
+}
+
+#[test]
 fn a_block_without_an_answer_stands_still() {
     let bytes: Vec<u8> = [f32::NAN, 1.0]
         .iter()

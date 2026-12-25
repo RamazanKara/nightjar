@@ -100,10 +100,13 @@ impl Method {
         }
     }
 
-    /// Whether `search` is tried at all. NVIDIA's runs in the driver's own library, where a fault ends the
-    /// whole app, and nobody has run it on such a card yet: only for a person who asks for the chip's own.
+    /// Whether `search` is tried at all. Two only for a person who asks for the chip's own. NVIDIA's runs
+    /// in the driver's own library, where a fault ends the whole app, and nobody has run it on such a card
+    /// yet. VideoToolbox's finds each vector on 4 x 4 pixels: thin lines and plain areas, which the test
+    /// pictures do not have, may stand still while the rest moves.
     pub const fn tries(self, search: Search) -> bool {
-        matches!(self, Self::Chip) || !matches!(search, Search::NvidiaOpticalFlow)
+        matches!(self, Self::Chip)
+            || !matches!(search, Search::NvidiaOpticalFlow | Search::VideoToolbox)
     }
 }
 
@@ -515,10 +518,12 @@ mod tests {
     }
 
     #[test]
-    fn nvidias_search_is_tried_only_for_the_chips_own() {
+    fn two_searches_are_tried_only_for_the_chips_own() {
         let tried = |search| Method::ALL.into_iter().filter(move |m| m.tries(search));
-        assert!(tried(Search::NvidiaOpticalFlow).eq([Method::Chip]));
-        for search in [Search::Direct3D12, Search::VideoToolbox, Search::Shader] {
+        for by_hand in [Search::NvidiaOpticalFlow, Search::VideoToolbox] {
+            assert!(tried(by_hand).eq([Method::Chip]), "{by_hand:?}");
+        }
+        for search in [Search::Direct3D12, Search::Qualcomm, Search::Shader] {
             assert!(tried(search).eq(Method::ALL), "{search:?}");
         }
     }

@@ -14,6 +14,10 @@
 
 use nightjar_core::frame_gen::{BLOCK, MIN_RIGHT, Vector, score};
 
+/// The search is asked for a vector for every so many pixels. For every 16 it answers in steps of 4
+/// pixels only, too coarse to move a picture by; for every 4 to the pixel.
+const FINE: usize = 4;
+
 /// The names of the formats CoreVideo has for two numbers a pixel.
 const HALVES: u32 = u32::from_be_bytes(*b"2C0h");
 const FLOATS: u32 = u32::from_be_bytes(*b"2C0f");
@@ -50,7 +54,8 @@ pub fn half(bits: u16) -> f32 {
         0 => fraction * 2f32.powi(-24),
         31 if fraction == 0.0 => f32::INFINITY,
         31 => f32::NAN,
-        _ => (1.0 + fraction / 1024.0) * 2f32.powi(exponent - 15),
+        // The same number with a float's places: there are a hundred thousand of them a picture.
+        _ => f32::from_bits((exponent as u32 + 112) << 23 | u32::from(bits & 0x3FF) << 13),
     }
 }
 
@@ -83,6 +88,47 @@ pub fn numbers(raw: &Raw) -> Option<Vec<[f32; 2]>> {
         }));
     }
     Some(out)
+}
+
+/// One vector a block of [`BLOCK`] pixels from those for every [`FINE`], in rows of `columns`: the one
+/// nearest to the middle each way, so a few that found something else do not count, and a block of two
+/// motions gets one of them and no mixture.
+pub fn by_block(fine: &[[f32; 2]], columns: usize) -> (Vec<[f32; 2]>, usize) {
+    const EACH: usize = BLOCK / FINE;
+    if columns == 0 {
+        return (Vec::new(), 0);
+    }
+    let rows = fine.len() / columns;
+    let middle = |bx: usize, by: usize| {
+        let (mut all, mut count) = ([[0f32; 2]; EACH * EACH], 0);
+        for y in by * EACH..rows.min((by + 1) * EACH) {
+            for x in bx * EACH..columns.min((bx + 1) * EACH) {
+                all[count] = fine[y * columns + x];
+                count += 1;
+            }
+        }
+        let all = &all[..count];
+        // Most blocks move as one.
+        if all.iter().all(|v| *v == all[0]) {
+            return all[0];
+        }
+        let [x, y] = [0, 1].map(|axis| {
+            let mut one = [0f32; EACH * EACH];
+            for (to, v) in one.iter_mut().zip(all) {
+                *to = v[axis];
+            }
+            one[..count].sort_unstable_by(f32::total_cmp);
+            one[count / 2]
+        });
+        let far = |v: &[f32; 2]| (v[0] - x).abs() + (v[1] - y).abs();
+        let near = all.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        near.copied().unwrap_or([x, y])
+    };
+    let wide = columns.div_ceil(EACH);
+    let blocks = (0..rows.div_ceil(EACH))
+        .flat_map(|by| (0..wide).map(move |bx| middle(bx, by)))
+        .collect();
+    (blocks, wide)
 }
 
 /// What one unit of the system's vectors means: pixels right and down, the contract's sign in it.
@@ -175,10 +221,9 @@ pub mod native {
 
     use std::ffi::c_void;
     use std::sync::{Mutex, MutexGuard, PoisonError};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    use super::{Raw, numbers};
-    use nightjar_core::frame_gen::BLOCK;
+    use super::{FINE, Raw, by_block, numbers};
 
     unsafe extern "C" {
         fn nj_fg_vt_available() -> bool;
@@ -212,14 +257,18 @@ pub mod native {
         took_ms: f64,
     );
 
-    /// What a search answered, as the system's numbers.
+    /// What a search answered, as the system's numbers, one pair a block.
     #[derive(Clone, Debug)]
     pub struct Answer {
         pub numbers: Vec<[f32; 2]>,
         pub columns: usize,
         pub rows: usize,
         pub format: u32,
+        /// The columns and rows of the system's own picture.
+        pub told: (usize, usize),
+        /// Reading them included, which took `read_in`.
         pub took: Duration,
+        pub read_in: Duration,
     }
 
     type Tell = Box<dyn FnOnce(Result<Answer, String>) + Send>;
@@ -252,7 +301,7 @@ pub mod native {
         pub fn new(width: u32, height: u32) -> Result<Self, String> {
             let mut status = 0;
             // SAFETY: `status` is a valid out-pointer.
-            let raw = unsafe { nj_fg_vt_new(width, height, BLOCK as i32, false, &mut status) };
+            let raw = unsafe { nj_fg_vt_new(width, height, FINE as i32, false, &mut status) };
             if raw.is_null() {
                 return Err(if available() {
                     format!("no session for {width}x{height} (status {status})")
@@ -327,6 +376,7 @@ pub mod native {
         if status != 0 || base.is_null() {
             return tell(Err(format!("the search failed (status {status})")));
         }
+        let begun = Instant::now();
         // SAFETY: the picture is locked for this call and as large as it says.
         let bytes = unsafe { std::slice::from_raw_parts(base.cast::<u8>(), row_bytes * height) };
         let raw = Raw {
@@ -337,13 +387,19 @@ pub mod native {
             height,
         };
         tell(match numbers(&raw) {
-            Some(numbers) => Ok(Answer {
-                numbers,
-                columns: width,
-                rows: height,
-                format,
-                took: Duration::from_secs_f64((took_ms / 1000.0).max(0.0)),
-            }),
+            Some(fine) => {
+                let (numbers, columns) = by_block(&fine, width);
+                let read_in = begun.elapsed();
+                Ok(Answer {
+                    rows: numbers.len() / columns.max(1),
+                    numbers,
+                    columns,
+                    format,
+                    told: (width, height),
+                    took: Duration::from_secs_f64((took_ms / 1000.0).max(0.0)) + read_in,
+                    read_in,
+                })
+            }
             None => Err(format!(
                 "it answers in a format Nightjar does not read ({}, {width}x{height}, {row_bytes} bytes a row)",
                 super::format_name(format)

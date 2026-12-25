@@ -929,22 +929,23 @@ fn ask_video_toolbox(
         format!(
             "its vectors make no sense here ({}, {}x{}, {:.0} % right at best)",
             vt::format_name(answer.format),
-            answer.columns,
-            answer.rows,
+            answer.told.0,
+            answer.told.1,
             right * 100.0
         )
     })?;
     let formats: Vec<_> = session.formats().into_iter().map(vt::format_name).collect();
     eprintln!(
-        "nightjar: frame generation: VideoToolbox reads {}, answers in {} ({}x{} for {width}x{height}): {reading}",
+        "nightjar: frame generation: VideoToolbox reads {}, answers in {} ({}x{} for {width}x{height}, read in {:.2} ms): {reading}",
         if formats.is_empty() {
             "what it is given".to_owned()
         } else {
             formats.join(" ")
         },
         vt::format_name(answer.format),
-        answer.columns,
-        answer.rows,
+        answer.told.0,
+        answer.told.1,
+        answer.read_in.as_secs_f64() * 1e3,
     );
     let mut own = Vec::with_capacity(LUMAS);
     for _ in 0..LUMAS {
@@ -990,9 +991,10 @@ pub fn prepare(
         .collect();
     let trials = try_sizes(&sizes, refresh, method, |size| {
         engine.search_at(Plan { size })?;
-        let both = [Search::VideoToolbox, Search::Shader];
+        let all = [Search::VideoToolbox, Search::Shader];
         Ok::<_, String>(
-            both.into_iter()
+            all.into_iter()
+                .filter(|search| method.tries(*search))
                 .filter_map(|search| engine.try_and_say(search))
                 .collect(),
         )
