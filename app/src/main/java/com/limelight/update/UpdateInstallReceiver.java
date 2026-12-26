@@ -17,6 +17,8 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
     private static int inFront;
     /** Android's confirmation of a download that ended while the player was elsewhere. */
     private static Intent waiting;
+    /** Whether this run of the app looked for a confirmation an earlier one left unanswered. */
+    private static boolean looked;
 
     /** A screen came to the front: a confirmation that waited for one opens now. */
     public static void screenResumed(Activity screen) {
@@ -24,6 +26,8 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
         Intent confirm = waiting;
         waiting = null;
         if (confirm != null) confirm(screen, confirm);
+        else if (!looked) UpdateInstaller.askAgain(screen.getApplicationContext());
+        looked = true;
     }
 
     public static void screenPaused() {
@@ -43,6 +47,7 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         waiting = null;
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) new UpdatePrefs(context).forgetInstall();
         switch (status) {
             case PackageInstaller.STATUS_PENDING_USER_ACTION:
                 Intent confirm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

@@ -3,6 +3,7 @@ package com.limelight.update;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -11,6 +12,7 @@ import android.os.Build;
 import android.provider.Settings;
 
 import com.limelight.BuildConfig;
+import com.limelight.LimeLog;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -71,13 +73,41 @@ public final class UpdateInstaller {
                 }
                 session.fsync(out);
             }
-            Intent status = new Intent(context, UpdateInstallReceiver.class).setAction(ACTION_STATUS);
-            // The installer adds the result to this intent, so it must be mutable.
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
-            session.commit(PendingIntent.getBroadcast(context, sessionId, status, flags).getIntentSender());
+            new UpdatePrefs(context).rememberInstall(sessionId);
+            session.commit(statusReceiver(context, sessionId));
         } catch (IOException | RuntimeException e) {
+            new UpdatePrefs(context).forgetInstall();
             installer.abandonSession(sessionId);
             throw e;
+        }
+    }
+
+    private static IntentSender statusReceiver(Context context, int sessionId) {
+        Intent status = new Intent(context, UpdateInstallReceiver.class).setAction(ACTION_STATUS);
+        // The installer adds the result to this intent, so it must be mutable.
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
+        return PendingIntent.getBroadcast(context, sessionId, status, flags).getIntentSender();
+    }
+
+    /**
+     * Android ended the app before the player answered its confirmation, and the confirmation went with it. The
+     * download still lies in its install session: committed once more, Android asks again.
+     */
+    static void askAgain(Context context) {
+        UpdatePrefs prefs = new UpdatePrefs(context);
+        int sessionId = prefs.unansweredInstall();
+        if (sessionId == -1) return;
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        if (installer.getSessionInfo(sessionId) == null) {
+            // Installed, or Android gave the session up.
+            prefs.forgetInstall();
+            return;
+        }
+        try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+            session.commit(statusReceiver(context, sessionId));
+        } catch (IOException | RuntimeException e) {
+            LimeLog.warning("Waiting update could not ask again: " + e);
+            prefs.forgetInstall();
         }
     }
 }

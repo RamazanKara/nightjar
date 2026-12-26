@@ -3,6 +3,7 @@ package com.limelight.update;
 
 import android.app.Application;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.PackageInstaller;
 
 import com.limelight.ui.NightjarActivity;
@@ -15,8 +16,14 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadows.ShadowApplication;
+import org.robolectric.shadows.ShadowPackageInstaller;
 import org.robolectric.util.ReflectionHelpers;
+
+import java.io.File;
+import java.nio.file.Files;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -35,6 +42,7 @@ public class UpdateInstallReceiverTest {
     public void nothingInFront() {
         ReflectionHelpers.setStaticField(UpdateInstallReceiver.class, "inFront", 0);
         ReflectionHelpers.setStaticField(UpdateInstallReceiver.class, "waiting", null);
+        ReflectionHelpers.setStaticField(UpdateInstallReceiver.class, "looked", false);
     }
 
     private void answer(int status) {
@@ -66,6 +74,64 @@ public class UpdateInstallReceiverTest {
             assertEquals(CONFIRM, started.getNextStartedActivity().getAction());
             screen.pause().resume();
             assertNull("asked once", started.getNextStartedActivity());
+        }
+    }
+
+    /** A session Android asks the player about: committing it brings no result by itself. */
+    @Implements(PackageInstaller.Session.class)
+    public static class AskingSession extends ShadowPackageInstaller.ShadowSession {
+        static int commits;
+
+        @Implementation
+        @Override protected void commit(IntentSender status) {
+            assertNotNull(status);
+            commits++;
+        }
+    }
+
+    private int install() throws Exception {
+        AskingSession.commits = 0;
+        File apk = File.createTempFile("nightjar", ".apk", app.getCacheDir());
+        Files.write(apk.toPath(), new byte[] {1, 2, 3});
+        UpdateInstaller.install(app, apk);
+        assertEquals(1, AskingSession.commits);
+        return new UpdatePrefs(app).unansweredInstall();
+    }
+
+    /** Android ended the app before the answer, and its confirmation with it; the download was not lost. */
+    @Test
+    @Config(shadows = AskingSession.class)
+    public void aConfirmationLostWithTheAppComesBackOnceAtTheNextStart() throws Exception {
+        try (var screen = Robolectric.buildActivity(Screen.class).setup()) {
+            install();
+            screen.pause().resume();
+            assertEquals("the app still runs", 1, AskingSession.commits);
+            screen.pause();
+            answer(PackageInstaller.STATUS_PENDING_USER_ACTION);
+        }
+        nothingInFront();
+        try (var screen = Robolectric.buildActivity(Screen.class).setup()) {
+            assertEquals(2, AskingSession.commits);
+            answer(PackageInstaller.STATUS_PENDING_USER_ACTION);
+            assertEquals(CONFIRM, started.getNextStartedActivity().getAction());
+            screen.pause().resume();
+            assertEquals("asked once a start", 2, AskingSession.commits);
+            answer(PackageInstaller.STATUS_FAILURE_ABORTED);
+        }
+        nothingInFront();
+        try (var screen = Robolectric.buildActivity(Screen.class).setup()) {
+            assertEquals("the player said no", 2, AskingSession.commits);
+            assertNull(started.getNextStartedActivity());
+        }
+    }
+
+    @Test
+    @Config(shadows = AskingSession.class)
+    public void anInstallAndroidGaveUpIsForgotten() throws Exception {
+        app.getPackageManager().getPackageInstaller().abandonSession(install());
+        try (var screen = Robolectric.buildActivity(Screen.class).setup()) {
+            assertEquals(1, AskingSession.commits);
+            assertEquals(-1, new UpdatePrefs(app).unansweredInstall());
         }
     }
 
