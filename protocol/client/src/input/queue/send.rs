@@ -9,8 +9,8 @@ use rubylight_protocol::pen;
 
 use super::repeat::{TRIGGER_BITS, trigger_bits};
 use super::{
-    Entry, GFE_CONTROLLERS, InputError, InputQueue, MAX_MOTION_TYPES, PLACED_MOVES, Pending,
-    WHEEL_DELTA, is_mouse_entry,
+    Entry, GFE_CONTROLLERS, InputError, InputQueue, MAX_MOTION_TYPES, Pending, WHEEL_DELTA,
+    is_mouse_entry,
 };
 use crate::control::negotiation::feature;
 use crate::control::wire::Delivery;
@@ -70,12 +70,7 @@ impl InputQueue {
     /// The queued move a new one joins, and its motion so far: the newest entry from the mouse if
     /// that is a move. Behind a click it stays behind, or the click would land elsewhere.
     fn waiting_move(&self) -> Option<(usize, (i32, i32))> {
-        let is_move = |entry: &Entry| matches!(entry, Entry::RelativeMouse(_));
-        let crowded = self.entries.iter().filter(|e| is_move(e)).count() >= PLACED_MOVES;
-        let at = self
-            .entries
-            .iter()
-            .rposition(|e| is_move(e) || !crowded && is_mouse_entry(e))?;
+        let at = self.entries.iter().rposition(is_mouse_entry)?;
         match self.entries[at] {
             Entry::RelativeMouse(moved) => Some((at, moved)),
             _ => None,
@@ -163,6 +158,17 @@ impl InputQueue {
         self.check()?;
         if down {
             self.play.pressed();
+        }
+        // In a backlog share space without adding motion across a click. Normally keep the move
+        // separate so it can leave by UDP even while the reliable window is closed.
+        let len = self.entries.len();
+        if len >= 32
+            && let Some(entry) = self.entries.get_mut(len - 1)
+            && let Entry::RelativeMouse(moved) = *entry
+        {
+            *entry = Entry::MoveAndClick(moved, button, down);
+            self.mouse_timer_armed = false;
+            return Ok(());
         }
         self.offer_event(InputEvent::MouseButton { button, down })
     }

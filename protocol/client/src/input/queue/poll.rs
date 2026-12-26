@@ -112,7 +112,7 @@ impl InputQueue {
                         Entry::Event(Pending {
                             event: InputEvent::MouseButton { .. },
                             ..
-                        })
+                        }) | Entry::MoveAndClick(..)
                     ) && self
                         .entries
                         .iter()
@@ -143,6 +143,11 @@ impl InputQueue {
                                 index += 1;
                                 continue;
                             }
+                        }
+                        Entry::MoveAndClick(..) => {
+                            waited_for_window = true;
+                            index += 1;
+                            continue;
                         }
                         Entry::RelativeMouse(_) => {
                             let use_direct = !self.holding && self.direct_input.is_some();
@@ -261,7 +266,12 @@ impl InputQueue {
                     }
                     self.emit(state, made, contact_lost, out);
                 }
-                Entry::RelativeMouse((mut x, mut y)) => {
+                Entry::MoveAndClick((mut x, mut y), _, _)
+                | Entry::RelativeMouse((mut x, mut y)) => {
+                    if let Entry::MoveAndClick(_, button, down) = entry {
+                        let click = Pending::new(InputEvent::MouseButton { button, down });
+                        self.entries.insert(index, Entry::Event(click), since);
+                    }
                     let split = |remaining: i32| {
                         remaining.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
                     };

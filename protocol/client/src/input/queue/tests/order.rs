@@ -72,7 +72,9 @@ fn moves_between_clicks_do_not_fill_the_queue() {
         })
         .sum();
     assert_eq!(motion, 100);
-    assert_eq!(sent[..4], [moved(1), left(true), moved(1), left(false)]);
+    for (i, pair) in sent.chunks(2).enumerate() {
+        assert_eq!(pair, [moved(1), left(i % 2 == 0)], "click {i}");
+    }
 }
 
 /// A host that takes moves as datagrams but no numbers. ENet's batch leaves after the poll, so a

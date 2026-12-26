@@ -28,9 +28,6 @@ pub const MAX_QUEUED: usize = 150;
 /// Releases a full queue keeps room for above [`MAX_QUEUED`]: a key or button going up must reach
 /// the PC, so a burst of presses cannot take the room its release needs.
 const RELEASE_RESERVE: usize = 8;
-/// Queued relative moves that keep their place among the clicks around them. Past this many a
-/// move joins the newest one, or moves would take the room clicks need.
-const PLACED_MOVES: usize = 32;
 /// Mouse and pen motion closer together than this waits to be batched with the next.
 pub const MOTION_BATCHING_INTERVAL: Duration = Duration::from_millis(1);
 /// A relative motion floor that a 1 kHz mouse's reports, jitter included, stay clear of, while
@@ -173,6 +170,8 @@ enum Entry {
     },
     /// Motion gathered since the mouse event queued before it.
     RelativeMouse((i32, i32)),
+    /// One queue slot for a move and the button immediately after it, even in a long drag.
+    MoveAndClick((i32, i32), u8, bool),
     /// The latest x, y, width and height since the mouse event queued before it.
     AbsoluteMouse((i16, i16, i16, i16)),
     Motion {
@@ -586,25 +585,29 @@ impl InputQueue {
 }
 
 fn is_mouse_entry(entry: &Entry) -> bool {
-    matches!(entry, Entry::RelativeMouse(_) | Entry::AbsoluteMouse(_))
-        || matches!(
-            entry,
-            Entry::Event(Pending {
-                event: InputEvent::MouseMove { .. }
-                    | InputEvent::MousePosition { .. }
-                    | InputEvent::MouseButton { .. }
-                    | InputEvent::Scroll { .. }
-                    | InputEvent::HScroll { .. },
-                ..
-            })
-        )
+    matches!(
+        entry,
+        Entry::RelativeMouse(_) | Entry::MoveAndClick(..) | Entry::AbsoluteMouse(_)
+    ) || matches!(
+        entry,
+        Entry::Event(Pending {
+            event: InputEvent::MouseMove { .. }
+                | InputEvent::MousePosition { .. }
+                | InputEvent::MouseButton { .. }
+                | InputEvent::Scroll { .. }
+                | InputEvent::HScroll { .. },
+            ..
+        })
+    )
 }
 
 fn entry_channel(entry: &Entry) -> u8 {
     match entry {
         Entry::Event(pending) => pending.channel,
         Entry::Controller { state, .. } => state.channel,
-        Entry::RelativeMouse(_) | Entry::AbsoluteMouse(_) => channel::MOUSE,
+        Entry::RelativeMouse(_) | Entry::MoveAndClick(..) | Entry::AbsoluteMouse(_) => {
+            channel::MOUSE
+        }
         Entry::Motion { number, .. } => channel::SENSOR_BASE + *number,
         Entry::Text(_) => channel::UTF8,
     }
