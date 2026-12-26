@@ -11,7 +11,7 @@ use nightjar_desktop_ui::nav_repeat;
 use nightjar_desktop_ui::ui::{Launcher, Screen};
 use rubylight_protocol::text_input::NoticeKind;
 
-use crate::input::{self, Nav};
+use crate::input::{self, Nav, StreamKey};
 use crate::logf;
 use crate::pads::Action as PadAction;
 use crate::sdl::{self, Event as SdlEvent};
@@ -492,61 +492,21 @@ impl<'a> App<'a> {
             return;
         }
         if self.streaming_input() {
-            if self.stream_keyboard_up() {
-                // Back closes the keyboard, not the stream: the Control Center stays shut.
-                if input::is_back_key(&key) {
-                    if down && !key.repeat {
-                        self.close_stream_keyboard();
+            let keyboard_up = self.stream_keyboard_up();
+            let sends_back = self.stream_capture_system_keys;
+            match input::stream_key(&key, down, keyboard_up, sends_back, &mut self.held_keys) {
+                StreamKey::Send(vk) => {
+                    if down {
+                        self.key_device = input::key_device(&key, self.key_device);
                     }
-                    return;
+                    let modifiers = input::modifiers(key.modifiers);
+                    self.with_input(|q| {
+                        let _ = q.send_keyboard(0x8000 | vk, down, modifiers, 0);
+                    });
                 }
-                // Its text arrives as TEXTINPUT; Backspace, Enter and shortcuts stay keys.
-                if input::types_text(&key) {
-                    return;
-                }
-            }
-            if input::is_exit_key(&key) || input::is_menu_chord(&key) {
-                // Long-press Back (Exit) or Ctrl+Alt+Shift+Tab always opens the Control Center.
-                if down && !key.repeat {
-                    self.open_menu();
-                }
-                return;
-            }
-            if input::is_back_key(&key) {
-                if self.stream_capture_system_keys {
-                    // SDL-webOS delivers USB keyboard Esc and TV remote BACK identically as
-                    // SCANCODE_WEBOS_BACK / SCANCODE_AC_BACK with no device id on SDL_KeyboardEvent.
-                    // Forward as Esc when Send system keys is on; only send release if pressed
-                    // while streaming so closing the on-screen keyboard never leaks a stray Esc up.
-                    let send = if down {
-                        self.held_keys.insert(input::VK_ESCAPE);
-                        true
-                    } else {
-                        self.held_keys.remove(&input::VK_ESCAPE)
-                    };
-                    if send {
-                        let modifiers = input::modifiers(key.modifiers);
-                        self.with_input(|q| {
-                            let _ = q.send_keyboard(0x8000 | input::VK_ESCAPE, down, modifiers, 0);
-                        });
-                    }
-                } else if down && !key.repeat {
-                    // A held Back repeats; only its first press opens the Control Center.
-                    self.open_menu();
-                }
-                return;
-            }
-            if let Some(vk) = input::virtual_key_for(&key) {
-                if down {
-                    self.key_device = input::key_device(&key, self.key_device);
-                    self.held_keys.insert(vk);
-                } else {
-                    self.held_keys.remove(&vk);
-                }
-                let modifiers = input::modifiers(key.modifiers);
-                self.with_input(|q| {
-                    let _ = q.send_keyboard(0x8000 | vk, down, modifiers, 0);
-                });
+                StreamKey::CloseKeyboard => self.close_stream_keyboard(),
+                StreamKey::OpenMenu => self.open_menu(),
+                StreamKey::Nothing => {}
             }
             return;
         }
