@@ -394,6 +394,22 @@ public class RoamingNetworkTrackerTest {
                 });
     }
 
+    @Test public void switchingNetworksWithoutALossCallbackInvalidatesTheOldPacketSize() {
+        Context context = org.robolectric.RuntimeEnvironment.getApplication();
+        ConnectivityManager manager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        AtomicInteger moved = new AtomicInteger();
+        RoamingNetworkWatch watch = new RoamingNetworkWatch(manager, ShadowNetwork.newInstance(1),
+                watchListener(null, null), metered -> MoonBridge.NETWORK_ROAMED, moved::incrementAndGet);
+        try {
+            Network next = ShadowNetwork.newInstance(2);
+            watch.callback.onCapabilitiesChanged(next, notMeteredCaps());
+            watch.callback.onCapabilitiesChanged(next, notMeteredCaps());
+            assertEquals(1, moved.get());
+        } finally {
+            watch.stop();
+        }
+    }
+
     @Test public void stopBlocksUntilInFlightCallbackCompletesAndDeliversNothingAfterStopReturns() throws Exception {
         Context context = org.robolectric.RuntimeEnvironment.getApplication();
         ConnectivityManager connMgr = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);

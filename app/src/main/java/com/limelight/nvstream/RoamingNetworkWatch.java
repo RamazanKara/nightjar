@@ -36,9 +36,9 @@ final class RoamingNetworkWatch {
 
     /** {@code moved} runs when the stream's network is lost or its route moves. */
     RoamingNetworkWatch(ConnectivityManager connMgr, Network streamNetwork,
-                        NvConnectionListener listener, EngineProbe engineProbe, Runnable moved) {
+                        NvConnectionListener listener, EngineProbe probe, Runnable moved) {
         this.connMgr = connMgr;
-        this.engineProbe = noting(engineProbe, moved);
+        this.engineProbe = noting(probe, moved);
         this.trackerHandle = NightjarPolicyJni.roamingCreate(
                 streamNetwork != null, streamNetwork != null ? streamNetwork.getNetworkHandle() : 0L);
         this.reaper = HandleReaper.register(this, trackerHandle, NightjarPolicyJni::roamingDestroy);
