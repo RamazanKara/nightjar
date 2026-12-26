@@ -79,7 +79,12 @@ public class HelpActivity extends NightjarActivity {
                 if (loadingDialog == null) {
                     loadingDialog = SpinnerDialog.displayDialog(HelpActivity.this,
                             getResources().getString(R.string.help_loading_title),
-                            getResources().getString(R.string.help_loading_msg), false);
+                            getResources().getString(R.string.help_loading_msg), () -> {
+                                loadingDialog = null;
+                                if (webView == null || isFinishing() || isDestroyed()) return;
+                                webView.stopLoading();
+                                onBackPressed();
+                            });
                 }
 
                 refreshBackDispatchState();

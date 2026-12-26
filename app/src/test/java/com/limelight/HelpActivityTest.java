@@ -73,6 +73,23 @@ public class HelpActivityTest {
     }
 
     @Test
+    public void backCanLeaveHelpWhileTheFirstPageIsStillLoading() {
+        Intent intent = new Intent().setData(Uri.parse("https://example.invalid/help"));
+        try (ActivityController<HelpActivity> controller =
+                     Robolectric.buildActivity(HelpActivity.class, intent).setup().visible()) {
+            HelpActivity activity = controller.get();
+            WebView webView = ReflectionHelpers.getField(activity, "webView");
+            webView.getWebViewClient().onPageStarted(webView, intent.getDataString(), null);
+            android.app.Dialog loading = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(loading.isShowing());
+            loading.onBackPressed();
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            assertFalse(loading.isShowing());
+            assertTrue(activity.isFinishing());
+        }
+    }
+
+    @Test
     public void normalLifecycleCreatesAndDestroysWebViewAndBackCallbackCleanly() {
         Intent intent = new Intent().setData(Uri.parse("about:blank"));
         try (ActivityController<HelpActivity> controller =
