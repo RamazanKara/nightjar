@@ -460,12 +460,7 @@ public class FileTransferActivity extends NightjarActivity implements FileTransf
         boolean existedBefore = FileShareIntents.documentHasExistingContent(resolver, uri);
         Runnable discard = work.discard(uri, name, !existedBefore);
         Runnable discardEmpty = () -> {
-            try (android.os.ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "r")) {
-                if (fd == null || fd.getStatSize() != 0) return;
-            } catch (java.io.IOException | RuntimeException ignored) {
-                return;
-            }
-            discard.run();
+            if (FileShareIntents.stillEmpty(resolver, uri)) discard.run();
         };
         FileTransferController current = work.controller;
         if (current == null || (entry == null && retry < 0)) {

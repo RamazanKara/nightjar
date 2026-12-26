@@ -195,11 +195,37 @@ public final class FileShareIntents {
         editor.apply();
     }
 
-    /** Check the opened document itself before handing it to the transfer. Never truncate an existing file. */
+    /** A picker can return an existing file or one filled while a save waited. Check the same
+     * descriptor we write, without truncating. Unknown size is not proof of an empty document. */
+    public static ParcelFileDescriptor openEmptyDocument(ContentResolver resolver, Uri uri) throws IOException {
+        ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "rw");
+        if (fd == null) throw new IOException("Cannot open save destination");
+        try {
+            if (fd.getStatSize() != 0) throw new IOException("Expected an empty save destination");
+            return fd;
+        } catch (IOException | RuntimeException e) {
+            fd.close();
+            throw e;
+        }
+    }
+
+    public static ParcelFileDescriptor.AutoCloseOutputStream openEmptyOutput(ContentResolver resolver, Uri uri)
+            throws IOException {
+        return new ParcelFileDescriptor.AutoCloseOutputStream(openEmptyDocument(resolver, uri));
+    }
+
     static int openEmptyDownload(ContentResolver resolver, Uri uri) throws IOException {
-        try (ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "rw")) {
-            if (fd == null || fd.getStatSize() != 0) throw new IOException("Expected an empty download destination");
+        try (ParcelFileDescriptor fd = openEmptyDocument(resolver, uri)) {
             return fd.detachFd();
+        }
+    }
+
+    /** Recheck before cleaning up a destination we never opened for writing. */
+    public static boolean stillEmpty(ContentResolver resolver, Uri uri) {
+        try (ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "r")) {
+            return fd != null && fd.getStatSize() == 0;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
         }
     }
 

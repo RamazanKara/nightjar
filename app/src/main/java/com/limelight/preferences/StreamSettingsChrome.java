@@ -18,6 +18,7 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.limelight.files.FileShareIntents;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.touch.TouchMode;
@@ -236,10 +237,7 @@ final class StreamSettingsChrome {
             public void run() {
                 int message = R.string.latency_csv_saved;
                 try (FileInputStream input = new FileInputStream(new File(activity.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME));
-                     OutputStream output = activity.getContentResolver().openOutputStream(data.getData(), "wt")) {
-                    if (output == null) {
-                        throw new IOException("Document provider did not open the CSV");
-                    }
+                     OutputStream output = FileShareIntents.openEmptyOutput(activity.getContentResolver(), data.getData())) {
                     byte[] buffer = new byte[16384];
                     int count;
                     while ((count = input.read(buffer)) != -1) {

@@ -29,6 +29,7 @@ import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.limelight.files.FileShareIntents;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.nativeapi.HostEndpoint;
@@ -315,7 +316,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == UPLOAD) work.upload(data.getData());
         else if (request == SAVE && (folderId == null || file == null)) work.dropPicked(data.getData(), getString(R.string.folders_save_lost),
-                !FolderTransferIo.documentHasExistingContent(getContentResolver(), data.getData()));
+                !FileShareIntents.documentHasExistingContent(getContentResolver(), data.getData()));
         else if (request == SAVE) work.download(folderId, file, size, data.getData());
     }
 
@@ -482,7 +483,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
             }
             ContentResolver resolver = getApplication().getContentResolver();
             transfers.execute(() -> {
-                String left = discard(resolver, document, true);
+                String left = FolderTransferIo.discardUnopened(resolver, document);
                 main.post(() -> {
                     error = left == null ? why : text(R.string.folders_partial_left, why, left);
                     canRetry = false;
@@ -578,7 +579,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
                 deferredFile = file;
                 deferredSize = listed;
                 deferredTarget = target;
-                deferredDeleteTarget = !FolderTransferIo.documentHasExistingContent(
+                deferredDeleteTarget = !FileShareIntents.documentHasExistingContent(
                         getApplication().getContentResolver(), target);
                 return;
             }
@@ -593,13 +594,18 @@ public final class FolderBrowserActivity extends NightjarActivity {
             // A picked document that already held content is the user's file: a failed
             // download must not delete it (as FileTransferActivity guards).
             if (target != null) {
-                run.deletePicked = !FolderTransferIo.documentHasExistingContent(resolver, target);
+                run.deletePicked = !FileShareIntents.documentHasExistingContent(resolver, target);
             }
             run.job = () -> {
                 Uri uri = target;
+                boolean opened = false;
                 try {
                     if (uri == null) uri = FolderTransferIo.pendingDownload(resolver, name);
-                    try (OutputStream out = FolderTransferIo.local(FolderTransferIo.openOutput(resolver, uri), name)) {
+                    else if (!run.deletePicked) throw new SharedFolders.LocalFileException(
+                            new IOException("Expected an empty download destination"));
+                    try (OutputStream out = FolderTransferIo.local(
+                            FolderTransferIo.openOutput(resolver, uri, target != null), name)) {
+                        opened = true;
                         new SharedFolders(connector.http()).download(folderId, file, listed, out,
                                 (bytes, total) -> progress(run, bytes, total), run.cancel);
                     }
@@ -609,8 +615,12 @@ public final class FolderBrowserActivity extends NightjarActivity {
                     end(run, null, text(target == null ? R.string.folders_downloaded : R.string.folders_saved, stored),
                             false, null);
                 } catch (IOException | RuntimeException e) {
-                    end(run, e, null, false, uri == null ? null
-                            : (target == null || run.deletePicked) ? discard(resolver, uri, target != null) : null);
+                    String left = null;
+                    if (target == null && uri != null) left = discard(resolver, uri, false);
+                    else if (target != null && run.deletePicked) {
+                        left = opened ? discard(resolver, uri, true) : FolderTransferIo.discardUnopened(resolver, uri);
+                    }
+                    end(run, e, null, false, left);
                 }
             };
             enqueue(run);
@@ -688,7 +698,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
             ContentResolver resolver = getApplication().getContentResolver();
             // Its own thread: the transfer thread is busy with the one that runs, or shut down with the page.
             new Thread(() -> {
-                for (Uri document : picked) discard(resolver, document, true);
+                for (Uri document : picked) FolderTransferIo.discardUnopened(resolver, document);
             }, "Folder cleanup").start();
         }
 

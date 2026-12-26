@@ -95,6 +95,42 @@ public class FolderBrowserActivityTest {
     }
 
     @Test
+    public void cancellingAnUnopenedSaveKeepsContentAddedAfterPicking() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        java.io.File file = java.io.File.createTempFile("picked", ".sav", app.getCacheDir());
+        try {
+            Uri uri = Uri.fromFile(file);
+            byte[] save = {4, 5, 6};
+            java.nio.file.Files.write(file.toPath(), save);
+            org.junit.Assert.assertNotNull(FolderTransferIo.discardUnopened(app.getContentResolver(), uri));
+            org.junit.Assert.assertArrayEquals(save, java.nio.file.Files.readAllBytes(file.toPath()));
+        } finally {
+            file.delete();
+        }
+    }
+
+    @Test
+    public void aPickedFileFilledWhileWaitingSurvivesAFailedDownload() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        java.io.File file = java.io.File.createTempFile("picked", ".sav", app.getCacheDir());
+        Uri uri = Uri.fromFile(file);
+        try {
+            FolderBrowserActivity.FolderWork work = offlineWork();
+            work.download("games", "saves/a.sav", Uri.parse("content://com.example.nowhere/document/a"));
+            work.download("games", "saves/b.sav", uri);
+            assertEquals(1, work.waiting.size());
+            byte[] save = {1, 2, 3};
+            java.nio.file.Files.write(file.toPath(), save);
+            settle(() -> work.transfer == null && work.waiting.isEmpty());
+            assertEquals(null, work.transfer);
+            assertTrue(work.waiting.isEmpty());
+            org.junit.Assert.assertArrayEquals(save, java.nio.file.Files.readAllBytes(file.toPath()));
+        } finally {
+            file.delete();
+        }
+    }
+
+    @Test
     public void aSecondDownloadWaitsAndStartsWhenTheFirstEnds() throws Exception {
         FolderBrowserActivity.FolderWork work = offlineWork();
         List<String> running = record(work, () -> work.transfer == null ? null : work.transfer.name);

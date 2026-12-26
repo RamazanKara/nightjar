@@ -490,11 +490,16 @@ public final class ClientBackupManager {
      * deleted when that fails: empty or cut off, it would look like a backup.
      */
     void writeExport(Uri documentUri, PresetDocument export) throws IOException {
-        boolean existed = FileShareIntents.documentHasExistingContent(context.getContentResolver(), documentUri);
+        ContentResolver resolver = context.getContentResolver();
+        boolean opened = false;
         try {
-            writeUtf8ToUri(documentUri, export.consume(0));
+            String content = export.consume(0);
+            try (OutputStream out = FileShareIntents.openEmptyOutput(resolver, documentUri)) {
+                opened = true;
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+            }
         } catch (IOException | RuntimeException e) {
-            if (!existed) {
+            if (opened || FileShareIntents.stillEmpty(resolver, documentUri)) {
                 try {
                     DocumentsContract.deleteDocument(context.getContentResolver(), documentUri);
                 } catch (IOException | RuntimeException left) {

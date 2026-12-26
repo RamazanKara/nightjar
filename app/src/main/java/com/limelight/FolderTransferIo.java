@@ -7,7 +7,6 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
-import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
@@ -15,6 +14,7 @@ import android.webkit.MimeTypeMap;
 
 import androidx.annotation.StringRes;
 
+import com.limelight.files.FileShareIntents;
 import com.limelight.nvstream.http.SharedFolders;
 
 import java.io.FilterInputStream;
@@ -104,10 +104,15 @@ final class FolderTransferIo {
         return new UploadMeta(name, size);
     }
 
+    static String discardUnopened(ContentResolver resolver, Uri uri) {
+        return FileShareIntents.stillEmpty(resolver, uri)
+                ? discard(resolver, uri, true) : displayName(resolver, uri, uri.toString());
+    }
+
     /** Opening a document fails on this device, not on the network. */
-    static OutputStream openOutput(ContentResolver resolver, Uri uri) throws SharedFolders.LocalFileException {
+    static OutputStream openOutput(ContentResolver resolver, Uri uri, boolean picked) throws SharedFolders.LocalFileException {
         try {
-            return resolver.openOutputStream(uri, "wt");
+            return picked ? FileShareIntents.openEmptyOutput(resolver, uri) : resolver.openOutputStream(uri, "wt");
         } catch (IOException e) {
             throw new SharedFolders.LocalFileException(e);
         }
@@ -214,22 +219,6 @@ final class FolderTransferIo {
             }
         } catch (RuntimeException e) {
             LimeLog.warning("Pending downloads were not swept: " + e.getMessage());
-        }
-    }
-
-    /** Whether {@code uri} already holds content before a download opens it for writing. */
-    static boolean documentHasExistingContent(ContentResolver resolver, Uri uri) {
-        if (resolver == null || uri == null) return false;
-        try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getLong(0) > 0;
-            }
-        } catch (RuntimeException ignored) {
-        }
-        try (ParcelFileDescriptor pfd = resolver.openFileDescriptor(uri, "r")) {
-            return pfd != null && pfd.getStatSize() > 0;
-        } catch (IOException | RuntimeException ignored) {
-            return false;
         }
     }
 

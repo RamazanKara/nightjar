@@ -616,6 +616,12 @@ public class ClientBackupTest {
             File file = new File(context.getCacheDir(), "export.njbackup");
             Files.writeString(file.toPath(), before);
             Uri uri = android.provider.DocumentsContract.buildDocumentUri(info.authority, file.getName());
+            if (!before.isEmpty()) {
+                PresetDocument ready = PresetDocument.create(context);
+                ready.write("new backup");
+                assertThrows(java.io.IOException.class, () -> manager.writeExport(uri, ready));
+                assertEquals(before, Files.readString(file.toPath()));
+            }
             // Android cleared the cache while the document was picked.
             assertThrows(java.io.IOException.class, () -> manager.writeExport(uri, PresetDocument.create(context)));
             assertEquals(!before.isEmpty(), file.exists());

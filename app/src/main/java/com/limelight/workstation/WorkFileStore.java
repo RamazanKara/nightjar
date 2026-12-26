@@ -11,6 +11,7 @@ import android.provider.OpenableColumns;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.limelight.files.FileShareIntents;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -273,13 +274,7 @@ public final class WorkFileStore {
                                             long expectedSize) throws IOException {
         byte[] buffer = new byte[64 * 1024];
         try {
-            ParcelFileDescriptor pfd = resolver.openFileDescriptor(targetUri, "wt");
-            if (pfd == null) {
-                // Never claim success through an unverified OutputStream fallback whose provider
-                // cannot verify persisted bytes.
-                return false;
-            }
-            try (ParcelFileDescriptor owned = pfd;
+            try (ParcelFileDescriptor owned = FileShareIntents.openEmptyDocument(resolver, targetUri);
                  FileOutputStream out = new FileOutputStream(owned.getFileDescriptor())) {
                 long written = copyStream(in, out, buffer);
                 out.flush();

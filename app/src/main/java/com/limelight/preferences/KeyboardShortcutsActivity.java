@@ -16,6 +16,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
 import com.google.android.material.color.MaterialColors;
+import com.limelight.files.FileShareIntents;
 import com.limelight.ui.NightjarActivity;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.MutableLiveData;
@@ -527,8 +528,7 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
             String json = KeyboardShortcuts.encode(KeyboardShortcuts.load(getApplication()));
             busy.setValue(true);
             executor.execute(() -> {
-                try (OutputStream output = getApplication().getContentResolver().openOutputStream(uri, "wt")) {
-                    if (output == null) throw new IOException("Cannot open shortcuts");
+                try (OutputStream output = FileShareIntents.openEmptyOutput(getApplication().getContentResolver(), uri)) {
                     output.write(json.getBytes(StandardCharsets.UTF_8));
                     message.postValue(getApplication().getString(R.string.keyboard_shortcuts_exported));
                 } catch (IOException | IllegalArgumentException | SecurityException e) {
