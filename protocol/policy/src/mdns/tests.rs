@@ -109,6 +109,10 @@ fn discovery_state_dedup_generation_and_answered_replacement() {
         ProbeDecision::Duplicate
     );
     state.forget_answered();
+    assert_eq!(
+        state.begin_candidate(pc_a.clone(), gen4),
+        ProbeDecision::Probe
+    );
     let gen5 = state.reset();
     assert_eq!(state.begin_candidate(pc_a, gen5), ProbeDecision::Probe);
 }

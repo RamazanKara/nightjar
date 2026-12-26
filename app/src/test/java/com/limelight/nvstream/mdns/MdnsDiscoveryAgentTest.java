@@ -170,6 +170,9 @@ public class MdnsDiscoveryAgentTest {
             agent.forgetAnsweredComputers();
             pc.retries.get(3).run();
             assertEquals("Stale timers cannot add a PC back", 5, pc.probes.size());
+            pc.ready = true;
+            announce(agent, "PC", "127.0.0.2");
+            assertEquals("A fresh announcement can bring it back", 6, pc.probes.size());
         }
     }
 

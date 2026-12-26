@@ -145,8 +145,9 @@ impl DiscoveryState {
         }
     }
 
-    /// Clears remembered answered hosts (e.g. when a user deletes a PC).
+    /// Deleting a PC cancels pending probes too. Allow the next announcement in this session.
     pub fn forget_answered(&mut self) {
+        self.computers.clear();
         self.answered.clear();
     }
 
