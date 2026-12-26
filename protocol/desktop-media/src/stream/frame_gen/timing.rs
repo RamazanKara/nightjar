@@ -290,6 +290,9 @@ pub struct Schedule {
     before: Option<Held>,
     last: Option<Last>,
     repeats: Repeats,
+    /// Three consecutive pictures give two comparisons. After three such groups
+    /// leave one extra picture: 139 is prime and longer than the repeat history.
+    probe: bool,
     /// The PC's time between new pictures, the last at the end.
     spacings: Vec<u64>,
     /// The PC's time between the last two pictures, new or not.
@@ -341,6 +344,9 @@ impl Schedule {
             _ => self.count = 0,
         }
         let again = again && self.held.is_some();
+        // A missing size means the picture has already fallen out of the decoder's
+        // recent sixteen. Do no extra work while the presenter is that far behind.
+        self.probe = bytes != 0 && self.count % 139 % 46 >= 43;
         self.repeats.came(number, bytes, again);
         if !again {
             self.hold(false);
@@ -510,6 +516,11 @@ impl Schedule {
     /// Whether the game is slower than the stream, so that repeats are there to be moved on.
     pub fn repeats(&self) -> bool {
         self.repeats.any()
+    }
+
+    /// Look again for repeats after a stretch without any.
+    pub fn probing(&self) -> bool {
+        self.probe
     }
 
     /// The motion that led to picture `number` can be drawn from now on.

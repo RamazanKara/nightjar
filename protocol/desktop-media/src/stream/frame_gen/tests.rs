@@ -638,3 +638,45 @@ fn the_shader_keeps_the_size_metal_prepared_for_video_toolbox() {
     own.shown.predicted = 1;
     assert!(said(&mut own).contains("1280x720"));
 }
+
+#[test]
+fn a_game_that_slows_down_after_startup_is_found_on_a_full_screen() {
+    let display = screen(60., Shows::AtRefresh);
+    for stride in [2, 3, 4, 5, 6, 8, 15, 30, 46, 47] {
+        for phase in 0..stride {
+            let mut own = FrameGen::default();
+            let mut last = false;
+            let mut searched = 0;
+            let mut found = false;
+            for n in 0..=(470 + 139 * stride) {
+                let at = u64::from(n) * 16_667;
+                let again = n >= 470 && n % stride == phase;
+                // Constant bit rate: only the comparison can tell a repeat.
+                own.picture(
+                    Arrival {
+                        bytes: 42_000,
+                        ..arrival(n + 1, at)
+                    },
+                    at,
+                    &display,
+                );
+                let look = own.worth_searching(&display);
+                if look && last {
+                    searched += 1;
+                    own.compared(n + 1, if again { 0.0 } else { 0.5 }, 0.);
+                } else if look {
+                    own.unsearched();
+                }
+                last = look;
+                if n == 469 {
+                    assert_eq!(searched, 20);
+                }
+                if own.schedule.repeats() {
+                    found = true;
+                    break;
+                }
+            }
+            assert!(found, "one in {stride}, phase {phase}");
+        }
+    }
+}

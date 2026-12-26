@@ -454,7 +454,9 @@ impl FrameGen {
     /// the stream had repeats to be moved on. A search for nothing costs power, and with every refresh in
     /// use it could hold a picture up.
     pub fn worth_searching(&self, screen: &Screen) -> bool {
-        self.schedule.repeats() || (self.usual_us()).is_none_or(|usual| screen.has_room(usual))
+        self.schedule.repeats()
+            || self.schedule.probing()
+            || (self.usual_us()).is_none_or(|usual| screen.has_room(usual))
     }
 
     /// The platform says when a motion is there ([`Self::motion_found`]), and can go on at another of these
