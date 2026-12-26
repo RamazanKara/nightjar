@@ -421,6 +421,27 @@ impl InputQueue {
         active_mask: u16,
         kind: u8,
         supported_buttons: u32,
+        capabilities: u16,
+    ) -> Result<(), InputError> {
+        self.send_controller_capabilities(number, kind, supported_buttons, capabilities)?;
+        self.send_controller(
+            u16::from(number % MAX_CONTROLLERS),
+            active_mask,
+            0,
+            0,
+            0,
+            (0, 0),
+            (0, 0),
+        )
+    }
+
+    /// Announces another physical controller sharing an active player. The caller follows
+    /// with the combined state so the game never sees a release between the two reports.
+    pub fn send_controller_capabilities(
+        &mut self,
+        number: u8,
+        kind: u8,
+        supported_buttons: u32,
         mut capabilities: u16,
     ) -> Result<(), InputError> {
         self.check()?;
@@ -439,7 +460,7 @@ impl InputQueue {
                 supported_buttons,
             })?;
         }
-        self.send_controller(u16::from(number), active_mask, 0, 0, 0, (0, 0), (0, 0))
+        Ok(())
     }
 
     /// A PlayStation arrival asking for speaker PCM (0x4000) keeps it only on a stream that

@@ -10,7 +10,7 @@ use nightjar_core::input::InputQueue;
 use nightjar_policy::sc26_hid::{self, AttributesBuilder, InputReport, TrackpadTracker};
 use sdl3_sys::everything::*;
 
-use crate::gamepad_types::{BUTTON_MAP, CTYPE_PS, CTYPE_UNKNOWN, MAX_PADS};
+use crate::gamepad_types::{BUTTON_MAP, CTYPE_PS, CTYPE_UNKNOWN, MAX_PADS, Report};
 use crate::pads_view::{PadBrand, PadEntry};
 use crate::usb_arbitration::{self, PadIdentity, Registry};
 
@@ -546,7 +546,7 @@ impl Sc26Manager {
         let forced_ctype = self.forced_ctype;
         for c in &mut self.controllers {
             if c.linked && !c.refused {
-                c.announce(active_mask, motion, forced_ctype, queue);
+                c.announce(Some(active_mask), motion, forced_ctype, queue);
             }
         }
     }
@@ -555,7 +555,12 @@ impl Sc26Manager {
         let forced_ctype = self.forced_ctype;
         for c in &mut self.controllers {
             if c.linked && !c.announced && !c.refused {
-                c.announce(active_mask, motion, forced_ctype, queue);
+                c.announce(
+                    (!self.one_player).then_some(active_mask),
+                    motion,
+                    forced_ctype,
+                    queue,
+                );
             }
         }
     }
@@ -614,6 +619,23 @@ impl Sc26Manager {
         }
     }
 
+    pub(crate) fn combined(&self, sdl: Report) -> Report {
+        self.controllers
+            .iter()
+            .filter(|c| c.linked && !c.refused && c.announced)
+            .fold(sdl, |all, c| all.with(c.chord.sent))
+    }
+
+    pub(crate) fn share_report(&mut self, index: u8, report: Report, sdl: Report) -> Report {
+        if !self.one_player {
+            return report;
+        }
+        if let Some(c) = self.find_by_index_mut(index) {
+            c.chord.sent = report;
+        }
+        self.combined(sdl)
+    }
+
     /// Sends a controller's current state with an explicit Moonlight button mask (e.g. releasing
     /// a short Guide tap after `GUIDE_TAP`).
     pub(crate) fn send_buttons_override(
@@ -622,6 +644,7 @@ impl Sc26Manager {
         active_mask: u16,
         motion: bool,
         buttons_override: u32,
+        sdl: Report,
         queue: &mut InputQueue,
     ) {
         let forced_ctype = self.forced_ctype;
@@ -638,14 +661,23 @@ impl Sc26Manager {
             (buttons_override & !c.suppressed_pad_clicks) & allowed_buttons,
             queue.controller_identity(),
         );
-        let _ = queue.send_controller(
-            u16::from(c.sent_as),
-            active_mask,
+        let slot = c.sent_as;
+        let report = Report {
             buttons,
-            c.last_input.left_trigger,
-            c.last_input.right_trigger,
-            c.last_input.left_stick,
-            c.last_input.right_stick,
+            lt: c.last_input.left_trigger,
+            rt: c.last_input.right_trigger,
+            ls: c.last_input.left_stick,
+            rs: c.last_input.right_stick,
+        };
+        let report = self.share_report(index, report, sdl);
+        let _ = queue.send_controller(
+            u16::from(slot),
+            active_mask,
+            report.buttons,
+            report.lt,
+            report.rt,
+            report.ls,
+            report.rs,
         );
     }
 
@@ -655,6 +687,7 @@ impl Sc26Manager {
         self.forced_ctype = CTYPE_UNKNOWN;
         for c in &mut self.controllers {
             c.announced = false;
+            c.chord.sent = Report::default();
             c.needs_probe = c.linked;
             c.accel_rate_hz = 0;
             c.gyro_rate_hz = 0;

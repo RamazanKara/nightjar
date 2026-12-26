@@ -3283,7 +3283,7 @@ fn sc26_guide_tap_and_release_never_leak_suppressed_pad_clicks() {
         reconstructed & (RIGHT_PAD_CLICK_FLAG | LEFT_PAD_CLICK_FLAG),
         0
     );
-    mgr.send_buttons_override(0, mask, false, reconstructed, &mut q);
+    mgr.send_buttons_override(0, mask, false, reconstructed, Default::default(), &mut q);
     let rel_buttons = last_controller_buttons(&mut q);
     assert_eq!(rel_buttons & button::SPECIAL, 0);
     assert_ne!(rel_buttons & button::A, 0);
@@ -3300,6 +3300,7 @@ fn sc26_guide_tap_and_release_never_leak_suppressed_pad_clicks() {
         mask,
         false,
         button::A | RIGHT_PAD_CLICK_FLAG | LEFT_PAD_CLICK_FLAG,
+        Default::default(),
         &mut q,
     );
     let raw_override_buttons = last_controller_buttons(&mut q);
@@ -3327,7 +3328,14 @@ fn sc26_guide_tap_and_release_never_leak_suppressed_pad_clicks() {
     );
 
     let fresh_reconstructed = mgr.controllers()[0].last_input.buttons & !button::SPECIAL;
-    mgr.send_buttons_override(0, mask, false, fresh_reconstructed, &mut q);
+    mgr.send_buttons_override(
+        0,
+        mask,
+        false,
+        fresh_reconstructed,
+        Default::default(),
+        &mut q,
+    );
     assert_ne!(
         last_controller_buttons(&mut q) & RIGHT_PAD_CLICK_FLAG,
         0,

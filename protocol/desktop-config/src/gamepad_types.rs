@@ -3,6 +3,7 @@
 
 use crate::config::{GamepadMenuCombo, GamepadQuitCombo};
 use crate::strings::en;
+use nightjar_policy::controller::slots::{ContextInput, fuse_contexts};
 use nightjar_policy::controllers::Controllers;
 use nightjar_policy::gamepad_constants::{button, capability};
 use serde::{Deserialize, Serialize};
@@ -172,6 +173,30 @@ pub struct Report {
     pub rt: u8,
     pub ls: (i16, i16),
     pub rs: (i16, i16),
+}
+
+impl Report {
+    /// What the PC gets from this controller and `other` playing as one player: the buttons held on
+    /// either and, for each trigger and stick axis, the one further along, as on Android.
+    pub fn with(self, other: Self) -> Self {
+        let [a, b] = [self, other].map(|report| ContextInput {
+            buttons: report.buttons,
+            left_trigger: report.lt,
+            right_trigger: report.rt,
+            left_stick_x: report.ls.0,
+            left_stick_y: report.ls.1,
+            right_stick_x: report.rs.0,
+            right_stick_y: report.rs.1,
+        });
+        let both = fuse_contexts(&[a, b], false, 0, 0.0, false);
+        Self {
+            buttons: both.buttons,
+            lt: both.left_trigger,
+            rt: both.right_trigger,
+            ls: (both.left_stick_x, both.left_stick_y),
+            rs: (both.right_stick_x, both.right_stick_y),
+        }
+    }
 }
 
 /// Stick and trigger dead zones, in percent of their travel.

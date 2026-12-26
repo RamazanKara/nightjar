@@ -12,7 +12,7 @@ use rubylight_protocol::steam_controller::{
 
 use crate::gamepad::pad::Guide;
 use crate::gamepad_types::{
-    CTYPE_UNKNOWN, MAX_PADS, drops_motion_and_touchpad_for, effective_connect_as,
+    CTYPE_UNKNOWN, MAX_PADS, Report, drops_motion_and_touchpad_for, effective_connect_as,
 };
 
 use super::controller::{Sc26Drained, Sc26PointerEvent, Sc26QueuedEvent};
@@ -239,6 +239,26 @@ impl Sc26Manager {
         send_live: bool,
         queue: &mut InputQueue,
     ) -> Vec<u8> {
+        Self::flush_combined(
+            drained,
+            active_mask,
+            motion,
+            forced_ctype,
+            send_live,
+            queue,
+            |_, report| report,
+        )
+    }
+
+    pub(crate) fn flush_combined(
+        drained: Sc26Drained,
+        active_mask: u16,
+        motion: bool,
+        forced_ctype: u8,
+        send_live: bool,
+        queue: &mut InputQueue,
+        mut combine: impl FnMut(u8, Report) -> Report,
+    ) -> Vec<u8> {
         for (slot, ev) in drained.cancelled_touches {
             let _ = queue.send_controller_touch(
                 slot,
@@ -259,7 +279,7 @@ impl Sc26Manager {
         for ev in drained.events {
             match ev {
                 Sc26QueuedEvent::Input {
-                    index: _,
+                    index,
                     slot,
                     decoded,
                     touches,
@@ -293,14 +313,24 @@ impl Sc26Manager {
                             );
                         }
                     }
+                    let report = combine(
+                        index,
+                        Report {
+                            buttons,
+                            lt: decoded.left_trigger,
+                            rt: decoded.right_trigger,
+                            ls: decoded.left_stick,
+                            rs: decoded.right_stick,
+                        },
+                    );
                     let _ = queue.send_controller(
                         u16::from(slot),
                         active_mask,
-                        buttons,
-                        decoded.left_trigger,
-                        decoded.right_trigger,
-                        decoded.left_stick,
-                        decoded.right_stick,
+                        report.buttons,
+                        report.lt,
+                        report.rt,
+                        report.ls,
+                        report.rs,
                     );
                     if !drop_touch_motion {
                         for touch in touches
@@ -546,6 +576,7 @@ impl Sc26Manager {
     /// Releases held buttons and cancels trackpad contacts on stream pause or focus loss.
     pub fn release(&mut self, active_mask: u16, queue: &mut InputQueue) {
         for c in &mut self.controllers {
+            c.chord.sent = Report::default();
             c.chord.raw_buttons = 0;
             c.chord.back_waiting = false;
             c.chord.guide = Guide::Up;

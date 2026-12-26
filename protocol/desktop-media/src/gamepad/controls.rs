@@ -34,7 +34,7 @@ impl Gamepads {
             pad.ls = (0, 0);
             pad.rs = (0, 0);
             if pad.announced {
-                send_state(pad, mask, queue);
+                send_state(pad, None, mask, queue);
             }
         }
         self.sc26.release(mask, queue);
@@ -147,7 +147,9 @@ impl Gamepads {
             self.motion,
         );
         let mut open = false;
-        for pad in &mut self.pads {
+        for i in 0..self.pads.len() {
+            let pad = &mut self.pads[i];
+            let mut changed = false;
             match pad.guide {
                 Guide::Held(at)
                     if self
@@ -162,7 +164,7 @@ impl Gamepads {
                     pad.guide = Guide::Up;
                     if !suppress_host {
                         pad.update_with(pad_settings, forced_ctype);
-                        send_state(pad, mask, queue);
+                        changed = true;
                     }
                 }
                 _ => {}
@@ -174,7 +176,16 @@ impl Gamepads {
                 && !suppress_host
             {
                 pad.update_with(pad_settings, forced_ctype);
-                send_state(pad, mask, queue);
+                changed = true;
+            }
+            if changed {
+                let pad = &self.pads[i];
+                send_state(
+                    pad,
+                    self.peers(pad.id, queue.controller_identity()),
+                    mask,
+                    queue,
+                );
             }
         }
         let mut sc26_release: Vec<(u8, u32)> = Vec::new();
@@ -221,8 +232,9 @@ impl Gamepads {
             }
         }
         for (index, buttons) in sc26_release {
+            let sdl = self.sdl_reports(queue.controller_identity());
             self.sc26
-                .send_buttons_override(index, mask, motion, buttons, queue);
+                .send_buttons_override(index, mask, motion, buttons, sdl, queue);
         }
         open
     }

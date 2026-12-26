@@ -1024,6 +1024,7 @@ impl Gamepads {
             match kind {
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN | SDL_EVENT_GAMEPAD_BUTTON_UP => {
                     let b = event.gbutton;
+                    let peers = self.peers(b.which, queue.controller_identity());
                     let pad = self.find(b.which)?;
                     if let Some(imu) = &pad.deck_imu {
                         imu.steam_button(b.button, b.down, b.timestamp);
@@ -1034,11 +1035,11 @@ impl Gamepads {
                         if pad.c_down != b.down {
                             if b.down && pad.pass_select_on(rules, std::time::Instant::now()) {
                                 pad.update_with(pad_settings, forced_ctype);
-                                send_state(pad, mask, queue);
+                                send_state(pad, peers, mask, queue);
                             }
                             pad.c_down = b.down;
                             pad.update_with(pad_settings, forced_ctype);
-                            send_state(pad, mask, queue);
+                            send_state(pad, peers, mask, queue);
                         }
                         return None;
                     }
@@ -1063,7 +1064,7 @@ impl Gamepads {
                                 if matches!(held, Guide::Tapped(_)) {
                                     pad.raw_buttons &= !pad.guide_bit;
                                     pad.update_with(pad_settings, forced_ctype);
-                                    send_state(pad, mask, queue);
+                                    send_state(pad, peers, mask, queue);
                                 }
                                 if pad.raw_buttons != 0 {
                                     // Guide joining held buttons is a chord (a quit combo with Guide): it goes through.
@@ -1080,7 +1081,7 @@ impl Gamepads {
                                 pad.guide_bit = flag;
                                 pad.guide = Guide::Tapped(now);
                                 pad.update_with(pad_settings, forced_ctype);
-                                send_state(pad, mask, queue);
+                                send_state(pad, peers, mask, queue);
                                 return None;
                             }
                             (false, Guide::Opened | Guide::Tapped(_)) => {
@@ -1147,14 +1148,14 @@ impl Gamepads {
                         pad.touchpad.release(queue);
                         pad.cancel_touchpad_contacts_for(forced_ctype, queue);
                         pad.update_with(pad_settings, forced_ctype);
-                        send_state(pad, mask, queue);
+                        send_state(pad, peers, mask, queue);
                         return Some(action);
                     }
                     let (fired, before) =
                         pad.step_shortcuts(pad.raw_buttons, rules, std::time::Instant::now());
                     if let Some(before) = before {
                         pad.update_from(before, pad_settings, forced_ctype);
-                        send_state(pad, mask, queue);
+                        send_state(pad, peers, mask, queue);
                     }
                     pad.update_with(pad_settings, forced_ctype);
                     let action = pad.mouse.update_with_toggle(
@@ -1165,11 +1166,12 @@ impl Gamepads {
                         std::time::Instant::now(),
                         queue,
                     );
-                    send_state(pad, mask, queue);
+                    send_state(pad, peers, mask, queue);
                     return fired.map(Action::Shortcut).or(action.map(Action::Mouse));
                 }
                 SDL_EVENT_GAMEPAD_AXIS_MOTION => {
                     let a = event.gaxis;
+                    let peers = self.peers(a.which, queue.controller_identity());
                     let pad = self.find(a.which)?;
                     if let Some(imu) = &pad.deck_imu {
                         imu.steam_trigger(a.axis, a.value, a.timestamp);
@@ -1179,11 +1181,11 @@ impl Gamepads {
                         && pad.pass_select_on(rules, std::time::Instant::now())
                     {
                         pad.update_with(pad_settings, forced_ctype);
-                        send_state(pad, mask, queue);
+                        send_state(pad, peers, mask, queue);
                     }
                     pad.raw_axes[usize::from(a.axis)] = a.value;
                     pad.update_with(pad_settings, forced_ctype);
-                    send_state(pad, mask, queue);
+                    send_state(pad, peers, mask, queue);
                 }
                 SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN
                 | SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION

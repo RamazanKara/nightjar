@@ -279,7 +279,8 @@ impl<'a> App<'a> {
         let sends = running.role != AppRole::RemoteMonitor;
         let available = stream_menu::Available {
             keyboard: sends && self.sdl.has_screen_keyboard(),
-            mouse: (sends && self.pads.count() > 0).then(|| self.pads.mouse_active()),
+            mouse: (sends && self.pads.sends() && self.pads.count() > 0)
+                .then(|| self.pads.mouse_active()),
             overlay: self.stream_shows.overlay,
             shortcuts: sends,
             microphone: None,

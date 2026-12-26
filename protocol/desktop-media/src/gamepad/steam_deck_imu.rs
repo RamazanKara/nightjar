@@ -1229,7 +1229,13 @@ impl Gamepads {
             for (idx, transitions) in updates {
                 let pad = &self.pads[idx];
                 for extra in transitions {
-                    super::protocol::send_state_with_extra(pad, extra, mask, q);
+                    super::protocol::send_state_with_extra(
+                        pad,
+                        self.peers(pad.id, q.controller_identity()),
+                        extra,
+                        mask,
+                        q,
+                    );
                 }
             }
         });

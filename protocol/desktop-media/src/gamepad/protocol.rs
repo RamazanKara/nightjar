@@ -185,7 +185,14 @@ impl Gamepads {
         let forced_ctype = self.forced_ctype;
         let device_motion = self.device_motion && !self.has_gyro();
         for pad in self.pads.iter_mut().filter(|pad| !pad.refused) {
-            announce(pad, mask, self.motion, device_motion, forced_ctype, queue);
+            announce(
+                pad,
+                Some(mask),
+                self.motion,
+                device_motion,
+                forced_ctype,
+                queue,
+            );
         }
         self.sc26.announce_all(mask, self.motion, queue);
     }
@@ -194,14 +201,26 @@ impl Gamepads {
         let mask = self.active_mask();
         let forced_ctype = self.forced_ctype;
         let device_motion = self.device_motion && !self.has_gyro();
+        let mut arrived = self.sc26.has_unannounced();
         for pad in self
             .pads
             .iter_mut()
             .filter(|pad| !pad.announced && !pad.refused)
         {
-            announce(pad, mask, self.motion, device_motion, forced_ctype, queue);
+            announce(
+                pad,
+                (!self.one_player).then_some(mask),
+                self.motion,
+                device_motion,
+                forced_ctype,
+                queue,
+            );
+            arrived = true;
         }
         self.sc26.announce_new(mask, self.motion, queue);
+        if arrived && self.one_player {
+            self.send_removed(0, queue);
+        }
     }
 
     pub(crate) fn has_unannounced(&self) -> bool {
@@ -343,7 +362,7 @@ impl Gamepads {
                     if u16::from(slot) < u16::from(self.controller_limit()) {
                         let cleared_mask = mask & !(1u16 << slot);
                         if let Some(pad) = self.sent_as(u16::from(slot)).find(|pad| pad.announced) {
-                            send_state(pad, mask, q);
+                            send_state(pad, self.peers(pad.id, q.controller_identity()), mask, q);
                         } else {
                             let _ = q.send_controller(
                                 u16::from(slot),
@@ -359,15 +378,20 @@ impl Gamepads {
                 }
                 if needs_announce {
                     self.sc26.announce_new(mask, motion, q);
+                    if self.one_player {
+                        self.send_removed(0, q);
+                    }
                 }
                 if let Some(pending) = drained.take() {
-                    let poll_removed = Sc26Manager::flush_drained_mode_with(
+                    let sdl = self.sdl_reports(q.controller_identity());
+                    let poll_removed = Sc26Manager::flush_combined(
                         pending,
                         mask,
                         motion,
                         forced_ctype,
                         send_live,
                         q,
+                        |i, report| self.sc26.share_report(i, report, sdl),
                     );
                     for slot in poll_removed {
                         self.send_removed(slot, q);
@@ -750,10 +774,28 @@ impl Gamepads {
         }
         let mask = self.active_mask();
         if let Some(pad) = self.sent_as(u16::from(index)).find(|pad| pad.announced) {
-            send_state(pad, mask, queue);
+            send_state(
+                pad,
+                self.peers(pad.id, queue.controller_identity()),
+                mask,
+                queue,
+            );
             return;
         }
-        let _ = queue.send_controller(u16::from(index), mask, 0, 0, 0, (0, 0), (0, 0));
+        let report = if self.one_player {
+            self.sc26.combined(Report::default())
+        } else {
+            Report::default()
+        };
+        let _ = queue.send_controller(
+            u16::from(index),
+            mask,
+            report.buttons,
+            report.lt,
+            report.rt,
+            report.ls,
+            report.rs,
+        );
     }
 
     /// Rumble from the host for gamepad `index`, on every controller sent as it; motor speeds 0-65535.
@@ -1113,24 +1155,66 @@ fn pad_host_buttons(buttons: u32, controller_identity: bool) -> u32 {
     host_buttons(buttons, controller_identity)
 }
 
-pub(super) fn send_state(pad: &Pad, mask: u16, queue: &mut InputQueue) {
-    let deck_extra = pad.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons());
-    send_state_with_extra(pad, deck_extra, mask, queue);
+impl Gamepads {
+    /// Keep a stable order even when two sticks point opposite ways with equal force.
+    pub(super) fn peers(&self, id: SDL_JoystickID, identity: bool) -> Option<[Report; 2]> {
+        if !self.one_player {
+            return None;
+        }
+        let i = self.pads.iter().position(|p| p.id == id)?;
+        Some([
+            sdl_report(&self.pads[..i], identity),
+            self.sc26
+                .combined(sdl_report(&self.pads[i + 1..], identity)),
+        ])
+    }
+
+    pub(super) fn sdl_reports(&self, identity: bool) -> Report {
+        if !self.one_player {
+            return Report::default();
+        }
+        sdl_report(&self.pads, identity)
+    }
 }
 
-pub(super) fn send_state_with_extra(pad: &Pad, deck_extra: u32, mask: u16, queue: &mut InputQueue) {
+fn sdl_report(pads: &[Pad], identity: bool) -> Report {
+    let mut report = pads
+        .iter()
+        .filter(|p| p.announced && !p.refused && !p.mouse.active)
+        .map(Pad::report)
+        .fold(Report::default(), Report::with);
+    report.buttons = pad_host_buttons(report.buttons, identity);
+    report
+}
+
+pub(super) fn send_state(pad: &Pad, peers: Option<[Report; 2]>, mask: u16, queue: &mut InputQueue) {
+    let deck_extra = pad.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons());
+    send_state_with_extra(pad, peers, deck_extra, mask, queue);
+}
+
+pub(super) fn send_state_with_extra(
+    pad: &Pad,
+    peers: Option<[Report; 2]>,
+    deck_extra: u32,
+    mask: u16,
+    queue: &mut InputQueue,
+) {
     if pad.refused {
         return;
     }
-    let report = if pad.mouse.active {
+    let mut report = if pad.mouse.active {
         Report::default()
     } else {
         pad.report_with_extra(deck_extra)
     };
+    report.buttons = pad_host_buttons(report.buttons, queue.controller_identity());
+    if let Some([before, after]) = peers {
+        report = before.with(report).with(after);
+    }
     let _ = queue.send_controller(
         u16::from(pad.sent_as),
         mask,
-        pad_host_buttons(report.buttons, queue.controller_identity()),
+        report.buttons,
         report.lt,
         report.rt,
         report.ls,
@@ -1219,7 +1303,7 @@ pub(super) fn describe_with(pad: &Pad, forced_ctype: u8) -> (u8, u32, u16) {
 
 fn announce(
     pad: &mut Pad,
-    mask: u16,
+    mask: Option<u16>,
     motion: bool,
     device_motion: bool,
     forced_ctype: u8,
@@ -1249,7 +1333,11 @@ fn announce(
     if identity != (0, 0) {
         let _ = queue.send_controller_identity(pad.sent_as, identity.0, identity.1);
     }
-    let _ = queue.send_controller_arrival(pad.sent_as, mask, kind, supported, caps);
+    if let Some(mask) = mask {
+        let _ = queue.send_controller_arrival(pad.sent_as, mask, kind, supported, caps);
+    } else {
+        let _ = queue.send_controller_capabilities(pad.sent_as, kind, supported, caps);
+    }
     pad.announced = true;
     if caps & capability::BATTERY_STATE != 0 {
         let mut percent = -1;

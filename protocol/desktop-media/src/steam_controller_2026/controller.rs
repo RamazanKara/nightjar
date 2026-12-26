@@ -387,7 +387,7 @@ impl Sc26Controller {
     /// mutex.
     pub(super) fn announce(
         &mut self,
-        active_mask: u16,
+        active_mask: Option<u16>,
         motion: bool,
         forced_ctype: u8,
         queue: &mut InputQueue,
@@ -404,7 +404,11 @@ impl Sc26Controller {
                 let _ = queue.send_steam_attributes(attrs);
             }
         }
-        let _ = queue.send_controller_arrival(slot, active_mask, kind, supported_buttons, caps);
+        if let Some(mask) = active_mask {
+            let _ = queue.send_controller_arrival(slot, mask, kind, supported_buttons, caps);
+        } else {
+            let _ = queue.send_controller_capabilities(slot, kind, supported_buttons, caps);
+        }
         self.announced = true;
         if let Some(battery) = self.last_battery {
             let _ = queue.send_controller_battery(slot, battery.state, battery.percentage);

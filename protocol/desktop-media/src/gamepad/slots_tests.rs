@@ -250,6 +250,36 @@ fn one_player_sends_every_controller_as_player_one() {
         pads.rumble(1, 0x5555, 0x6666);
         assert_eq!(SECOND.load(Ordering::SeqCst), 0x1111_2222, "no gamepad 1");
 
+        // A stick on the second pad must not let go of A on the first, even on arrival.
+        let mut packets = Vec::new();
+        queue.drain(std::time::Instant::now(), false, &mut packets);
+        pads.pads[0].buttons = button::A;
+        pads.pads[1].announced = false;
+        pads.announce_new(&mut queue);
+        for value in [0, 30000] {
+            if value != 0 {
+                let mut event: SDL_Event = std::mem::zeroed();
+                event.gaxis.r#type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+                event.gaxis.which = ids[1];
+                event.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTX.0 as u8;
+                event.gaxis.value = value;
+                pads.handle(&event, &mut queue);
+            }
+            packets.clear();
+            queue.drain(std::time::Instant::now(), false, &mut packets);
+            assert_eq!(
+                packets.iter().filter(|p| p.data.len() >= 28).count(),
+                1,
+                "no neutral report before it"
+            );
+            let report = &packets.iter().rfind(|p| p.data.len() >= 28).unwrap().data;
+            assert_eq!(
+                u16::from_le_bytes([report[16], report[17]]),
+                button::A as u16
+            );
+            assert_eq!(i16::from_le_bytes([report[20], report[21]]) > 0, value > 0);
+        }
+
         // A player each: a gamepad per controller, and gamepad 1's rumble reaches the second alone.
         pads.configure(&each);
         assert_eq!(numbers(&pads), [(0, 0), (1, 1)]);
@@ -612,6 +642,26 @@ fn idle_sc26_puck_yields_player_one_to_real_gamepad_and_announces_on_link() {
         assert_eq!(linked_arrivals.len(), 1);
         assert_eq!(linked_arrivals[0][8], 1, "linked SC26 takes Player 2");
         assert_eq!(linked_arrivals[0][9], LI_CTYPE_STEAM);
+
+        // Both drivers contribute to Single player, even when only one changes.
+        pads.configure(&Settings {
+            multi_controller: false,
+            ..Default::default()
+        });
+        pads.pads[0].buttons = button::B;
+        let mut report = vec![0u8; INPUT_REPORT_WIRELESS_SIZE];
+        report[0] = INPUT_REPORT_WIRELESS_ID;
+        report[2..6].copy_from_slice(&sc26_btn::X.to_le_bytes());
+        puck_state.lock().unwrap().reports.push_back(report);
+        pads.poll_sc26(Some(&mut queue), true);
+        let packets = drain_pkts(&mut queue);
+        let state = packets.iter().rfind(|p| p.len() >= 28).unwrap();
+        assert_eq!(
+            u16::from_le_bytes([state[16], state[17]]),
+            (button::B | button::X) as u16
+        );
+        assert_eq!(pads.peers(pad_id, true).unwrap()[1].buttons, button::X);
+        pads.configure(&each);
 
         // 4. Wireless disconnect returns puck to idle and leaves real gamepad at Player 1 (0x1).
         puck_state

@@ -125,6 +125,8 @@ pub(crate) fn synth_removed_event(which: SDL_JoystickID) -> SDL_Event {
 /// Per-SC26 local chord state mirroring SDL `Pad`'s Guide-hold, Back-menu, and quit-combo fields.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Sc26ChordState {
+    /// Last report after local shortcuts and host capability filtering, for Single player.
+    pub(crate) sent: crate::gamepad_types::Report,
     pub(crate) raw_buttons: u32,
     pub(crate) prev_live_buttons: u32,
     pub(crate) back_waiting: bool,

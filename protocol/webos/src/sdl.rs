@@ -203,6 +203,16 @@ impl Event {
         )
     }
 
+    #[cfg(test)]
+    pub fn of_touchpad(kind: u32, which: i32, x: f32, y: f32) -> Self {
+        let mut event = Self::default();
+        event.bytes[..4].copy_from_slice(&kind.to_ne_bytes());
+        event.bytes[8..12].copy_from_slice(&which.to_ne_bytes());
+        event.bytes[20..24].copy_from_slice(&x.to_ne_bytes());
+        event.bytes[24..28].copy_from_slice(&y.to_ne_bytes());
+        event
+    }
+
     /// `SDL_ControllerSensorEvent`: (sensor, data).
     pub fn controller_sensor(&self) -> (i32, [f32; 3]) {
         (
