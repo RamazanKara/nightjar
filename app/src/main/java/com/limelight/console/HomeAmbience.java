@@ -103,6 +103,10 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
         stage.show(item.game, true, true);
     }
 
+    void setSearching(boolean searching) {
+        if (stage != null) stage.setSearching(searching);
+    }
+
     /** No card has focus (the shelves are empty). */
     void clear() {
         pending = null;

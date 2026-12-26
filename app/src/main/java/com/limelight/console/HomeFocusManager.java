@@ -83,11 +83,13 @@ final class HomeFocusManager {
     HomeSearch setUpSearch(androidx.activity.ComponentActivity activity, ShelfAdapter.Env searchEnv,
                            java.util.function.Supplier<HomeModel> model, HomeDestinations destinations) {
         HomeSearch search = new HomeSearch(activity, searchEnv, model, () -> {
+            host.ambience().setSearching(true);
             View empty = activity.findViewById(R.id.console_empty);
             if (empty.getVisibility() == View.VISIBLE) empty.setVisibility(View.INVISIBLE);
             if (host.hints() != null) host.hints().onFocus(null, null);
             host.chrome().fitSetupCard();
         }, () -> {
+            host.ambience().setSearching(false);
             View empty = activity.findViewById(R.id.console_empty);
             if (empty.getVisibility() == View.INVISIBLE) {
                 empty.setVisibility(View.VISIBLE);

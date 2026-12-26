@@ -455,6 +455,31 @@ public class HomeShellNavigationTest extends HomeShellCase {
         }
     }
 
+    @Test
+    @Config(qualifiers = "television")
+    public void aLateStageUpdateCannotOfferPlayBehindSearchOrAfterTheLibraryEmpties() throws Exception {
+        ActivityController<HomeShellTest.Home> controller = home();
+        try {
+            HomeShellTest.Home home = controller.get();
+            showHosts(home, 3, nativeHost("tower", "Tower", true));
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            HomeAmbience ambience = ReflectionHelpers.getField(home, "ambience");
+            View stage = home.findViewById(R.id.home_stage);
+            ambience.refresh(shelves.itemAt(shelves.initialFocus()));
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+            assertEquals(View.VISIBLE, stage.getVisibility());
+            home.findViewById(R.id.home_search).performClick();
+            ambience.refresh();
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+            assertEquals(View.INVISIBLE, stage.getVisibility());
+            ambience.clear();
+            home.getOnBackPressedDispatcher().onBackPressed();
+            assertEquals(View.INVISIBLE, stage.getVisibility());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
     /** A TV's lens opened All games, which has no field: it searches on the page, as every other form does, and comes back. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")

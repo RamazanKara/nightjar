@@ -46,6 +46,7 @@ final class HomeStage {
     private HomeModel.GameCard game;
     private HomeModel.HostCard host;
     private boolean destroyed;
+    private boolean searching;
 
     HomeStage(GameStage view, ConsoleHomeAdapter.Listener listener, Supplier<CoverLoaders> covers, Function<String, ComputerDetails> hosts) {
         this.view = view;
@@ -89,7 +90,7 @@ final class HomeStage {
     void show(HomeModel.GameCard card, boolean settled, boolean animate) {
         game = card;
         host = null;
-        view.setVisibility(View.VISIBLE);
+        updateVisibility();
         words();
         ComputerDetails pc = hosts.apply(card.hostUuid);
         HomeHero.bindAction(view.play(), listener, card, pc, OfflineLook.allAway(card.hostUuids, hosts));
@@ -103,7 +104,7 @@ final class HomeStage {
     void show(HomeModel.HostCard card, boolean animate) {
         game = null;
         host = card;
-        view.setVisibility(View.VISIBLE);
+        updateVisibility();
         view.setStatus(ShelfAdapter.CardHolder.hostLine(context, card), card.online ? R.attr.glassOk : R.attr.glassOffline);
         view.setTitle(card.name);
         view.setFacts(null, 0);
@@ -128,7 +129,17 @@ final class HomeStage {
         game = null;
         host = null;
         picture.clear(false);
-        view.setVisibility(View.INVISIBLE);
+        updateVisibility();
+    }
+
+    /** A delayed cover update must not put Play back into the remote's focus path behind Search. */
+    void setSearching(boolean searching) {
+        this.searching = searching;
+        updateVisibility();
+    }
+
+    private void updateVisibility() {
+        view.setVisibility(!searching && (game != null || host != null) ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void words() {

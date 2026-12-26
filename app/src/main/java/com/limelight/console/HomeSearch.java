@@ -16,7 +16,6 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
-import com.limelight.ui.GlassForm;
 import com.limelight.ui.Motion;
 import com.limelight.ui.PageMetrics;
 import com.limelight.ui.SearchField;
@@ -74,8 +73,6 @@ final class HomeSearch {
     private final RecyclerView results;
     private final View none;
     private final View list;
-    /** A TV's stage stands over its shelves and makes way too; null elsewhere, where it is a row of the list. */
-    private final View stage;
     private final Runnable onOpen;
     private final Runnable onClose;
     private final GridLayoutManager grid;
@@ -83,7 +80,6 @@ final class HomeSearch {
     private String activeQuickFilter = HomeModel.FILTER_ALL;
     private String query = "";
     private int left, right, bottom;
-    private int stageBefore = View.VISIBLE;
 
     HomeSearch(ComponentActivity activity, ShelfAdapter.Env env, Supplier<HomeModel> model, Runnable onOpen, Runnable onClose) {
         this.activity = activity;
@@ -98,7 +94,6 @@ final class HomeSearch {
         results = activity.findViewById(R.id.home_search_results);
         none = activity.findViewById(R.id.home_search_none);
         list = activity.findViewById(R.id.console_list);
-        stage = metrics.form == GlassForm.TELEVISION ? activity.findViewById(R.id.home_stage) : null;
         adapter = new ShelfAdapter(env);
         grid = new GridLayoutManager(activity, 2);
         results.setLayoutManager(grid);
@@ -152,10 +147,6 @@ final class HomeSearch {
     private void begin() {
         activeQuickFilter = HomeModel.FILTER_ALL;
         results.scrollToPosition(0);
-        if (stage != null) {
-            stageBefore = stage.getVisibility();
-            stage.setVisibility(View.INVISIBLE);
-        }
         list.setVisibility(View.INVISIBLE);
         rebuildQuickFilters();
         for (View part : new View[] {sky, results}) {
@@ -171,8 +162,6 @@ final class HomeSearch {
     private void end() {
         results.getViewTreeObserver().removeOnGlobalLayoutListener(keyboard);
         for (View part : new View[] {sky, filtersScroll, results, none}) part.setVisibility(View.GONE);
-        // Without a game to show it was not there before either.
-        if (stage != null) stage.setVisibility(stageBefore);
         list.setVisibility(View.VISIBLE);
         onClose.run();
     }
