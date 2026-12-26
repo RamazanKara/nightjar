@@ -268,9 +268,12 @@ fn a_claim_that_failed_is_tried_again_when_the_host_repeats_the_configuration() 
     fake.claim.set(Some(rusb::Error::Busy));
     assert_ne!(set_configuration(&fake, &mut state, 2, "1-1").status, 0);
     assert!(state.claimed.is_empty());
+    assert_eq!((state.active, state.configuration), (2, 0));
+    assert!(state.endpoints.is_empty());
     fake.calls();
     assert_eq!(set_configuration(&fake, &mut state, 2, "1-1").status, 0);
     assert_eq!(fake.calls(), ["claim 0"]);
+    assert!(state.endpoints.contains_key(&0x82));
     assert_eq!(&state.claimed[..], [0]);
     // With all of them held a repeat asks the device for nothing.
     assert_eq!(set_configuration(&fake, &mut state, 2, "1-1").status, 0);
