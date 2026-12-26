@@ -46,6 +46,10 @@ pub(super) fn draw_video_sections(
         };
         let pacing_pic = settings_previews::recommended_pacing_picture(s, vrr_capable, windowed);
         rows.preview_with(Preview::FramePacing, pacing_pic, smoothness_text);
+        rows.custom_reset(
+            simple_smoothness_name(simple::Smoothness::Auto),
+            smoothness_custom || smoothness != simple::Smoothness::Auto,
+        );
         rows.defer_reset();
         setting_row(
             ui,
@@ -93,6 +97,10 @@ pub(super) fn draw_video_sections(
         } else {
             tr(simple_picture_name(picture))
         };
+        rows.custom_reset(
+            simple_picture_name(simple::Picture::Auto),
+            picture_custom || picture != simple::Picture::Auto,
+        );
         rows.defer_reset();
         setting_row(
             ui,

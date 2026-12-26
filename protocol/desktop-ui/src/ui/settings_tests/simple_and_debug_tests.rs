@@ -805,6 +805,30 @@ fn cancelling_stream_reset_keeps_settings_search_and_returns_to_the_action() {
 }
 
 #[test]
+fn custom_recommended_rows_reset_independently_even_when_auto_was_last_chosen() {
+    let mut f = settings_with(Settings {
+        frame_pacing: FramePacing::CapFps,
+        bitrate_kbps: 33_000,
+        fps: 90,
+        ..Settings::default()
+    });
+    f.l.settings_view.section = "Recommended";
+    f.settle();
+    for row in ["Stream smoothness", "Picture quality"] {
+        assert!(row_words(&f, row).contains(&"Custom"));
+        assert!(row_words(&f, row).contains(&"Reset"));
+    }
+    click_value(&mut f, "Picture quality", "Reset");
+    f.settle();
+    assert_eq!(f.l.settings.bitrate_kbps, 0);
+    assert_eq!(f.l.settings.frame_pacing, FramePacing::CapFps);
+    click_value(&mut f, "Stream smoothness", "Reset");
+    f.settle();
+    assert_eq!(f.l.settings.frame_pacing, FramePacing::STANDARD);
+    assert_eq!(f.l.settings.fps, 90);
+}
+
+#[test]
 fn recommended_row_reset_reapplies_simple_profile_without_corrupting_to_custom() {
     let mut f = settings_with(Settings::default());
     f.l.tearing_supported = true;
