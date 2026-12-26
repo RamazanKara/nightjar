@@ -26,7 +26,7 @@ if [[ ${1:-} == --case ]]; then
                 cc "${flags[@]}" "${extra[@]}" -I "$tests/fake_jni" -I "$tests/fake_aaudio" \
                     "$tests/aaudio_output_test.c" -ldl -lpthread -o "$bin"
                 ;;
-            vulkan_front_buffer)
+            vulkan_front_buffer|frame_gen_vulkan)
                 # Vulkan's headers from the NDK, whose others would shadow the host's, or the system's
                 ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
                 if [ -d "$ndk/vulkan" ]; then
@@ -35,8 +35,15 @@ if [[ ${1:-} == --case ]]; then
                     ln -sfn "$ndk/vk_video" "$out/vulkan-headers/vk_video"
                     extra+=(-isystem "$out/vulkan-headers")
                 fi
+                sources=(app/src/main/jni/vulkan/tests/front_buffer_compression_test.cpp)
+                if [ "$test" = frame_gen_vulkan ]; then
+                    cc -c -I protocol/desktop-media/src/frame_gen app/src/main/jni/frame_gen/passes.S -o "$bin-passes.o"
+                    sources=("$tests/frame_gen_vulkan_test.cpp" app/src/main/jni/frame_gen/vulkan_frame_gen.cpp
+                        app/src/main/jni/frame_gen/vulkan_frame_gen_setup.cpp "$bin-passes.o")
+                    extra+=(-I "$tests/fake_ndk" -lpthread)
+                fi
                 c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Wno-missing-field-initializers "${extra[@]}" \
-                    app/src/main/jni/vulkan/tests/front_buffer_compression_test.cpp -o "$bin"
+                    "${sources[@]}" -o "$bin"
                 ;;
             *)
                 c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic "${extra[@]}" \
@@ -54,7 +61,7 @@ export TEST_NATIVE_JOBS=${TEST_NATIVE_JOBS:-$(nproc 2>/dev/null || getconf _NPRO
 printf '%s\n' vulkan_frame_pacer vulkan_present_scheduler pyrowave_schedule pyrowave_present_timing \
     pyrowave_presentation pyrowave_frame_gen_fill pyrowave_device_path pyrowave_image_hold pyrowave_present_poll \
     vulkan_front_buffer vulkan_output_format vulkan_decoder_fence vulkan_hdr10plus vulkan_ycbcr_components \
-    window_dataspace written_time frame_warp_mask frame_gen_schedule frame_gen_search_plan frame_gen_spirv_groups lens_draw aaudio_queue dualsense_usb_audio aaudio_output |
+    window_dataspace written_time frame_warp_mask frame_gen_schedule frame_gen_search_plan frame_gen_spirv_groups frame_gen_vulkan lens_draw aaudio_queue dualsense_usb_audio aaudio_output |
     xargs -P "$TEST_NATIVE_JOBS" -n 1 bash scripts/test-native.sh --case
 
 if [ "${TEST_NATIVE_SKIP_WORKSPACE_TESTS:-0}" != "1" ]; then

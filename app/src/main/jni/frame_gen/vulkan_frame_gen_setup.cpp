@@ -78,7 +78,9 @@ VulkanFrameGen::~VulkanFrameGen() {
     tearDown();
 }
 
+// The GPU has to be done with everything here.
 void VulkanFrameGen::tearDown() {
+    timer_.reset();
     qualcomm_.reset();
     held_ = {};
     if (!vk_.vkDestroyImage) return;
@@ -92,6 +94,12 @@ void VulkanFrameGen::tearDown() {
     for (Image& image : lumas_) destroy(&image);
     for (Image& image : targets_) destroy(&image);
     destroy(&constants_);
+    for (Buffer& buffer : discarded_) destroy(&buffer);
+    discarded_.clear();
+    if (settled_) vk_.vkDestroyFence(context_.device, settled_, nullptr);
+    settled_ = VK_NULL_HANDLE;
+    if (front_) vk_.vkDestroyFence(context_.device, front_, nullptr);
+    front_ = VK_NULL_HANDLE;
     for (Job& job : jobs_) {
         if (job.fence) vk_.vkDestroyFence(context_.device, job.fence, nullptr);
         destroy(&job.answer);
@@ -126,7 +134,10 @@ void VulkanFrameGen::begin(int64_t timeNs, VkDescriptorSetLayout source, Prepare
     prepare_ = std::move(prepare);
     source_ = source;
     method_ = asked_.load();
-    thread_ = std::thread([this, timeNs] { run(timeNs); });
+    thread_ = std::thread([this, timeNs] {
+        run(timeNs);
+        finish();
+    });
 }
 
 void VulkanFrameGen::follow(int64_t timeNs) {
@@ -141,6 +152,11 @@ void VulkanFrameGen::off(Off why, const char* detail) {
     search_ = FRAME_GEN_SEARCH_NONE;
     state_.store(State::Off, std::memory_order_release);
     FG_LOGW("Frame generation: off (%s)", detail);
+}
+
+// The end of the thread.
+void VulkanFrameGen::finish() {
+    if (unfinished_ && !quit_) off(Off::TooSlow, "the GPU did not finish its work in time");
 }
 
 Status VulkanFrameGen::status() const {
@@ -164,12 +180,12 @@ void VulkanFrameGen::run(int64_t timeNs) {
 
 // On through the plan until a search is fast enough, or off.
 void VulkanFrameGen::trySmaller(int64_t timeNs) {
-    while (!quit_ && state_ != State::Off && plan_.advance()) {
+    while (!stops() && state_ != State::Off && plan_.advance()) {
         tearDown();
         searchAt(plan_.size());
         if (tryAll(timeNs)) return;
     }
-    if (!quit_ && state_ != State::Off) useSearch(timeNs);
+    if (!stops() && state_ != State::Off) useSearch(timeNs);
 }
 
 // From the renderer, in the stream: it leaves everything here alone until on() again.
@@ -181,24 +197,45 @@ void VulkanFrameGen::again(Again why, int64_t timeNs) {
     if (thread_.joinable()) thread_.join();  // done since on()
     thread_ = std::thread([this, why, timeNs] {
         setpriority(PRIO_PROCESS, 0, 0);
-        settle();
-        if (quit_) return;
-        switch (why) {
-            case Again::TooSlow: runSmaller(timeNs); break;
-            case Again::DriverFailed: runNext(timeNs); break;
-            case Again::OtherMethod: runAnew(timeNs); break;
+        if (settle() && !quit_) {
+            switch (why) {
+                case Again::TooSlow: runSmaller(timeNs); break;
+                case Again::DriverFailed: runNext(timeNs); break;
+                case Again::OtherMethod: runAnew(timeNs); break;
+            }
         }
+        finish();
     });
 }
 
-// Waits until the GPU is done with the last pictures' work and the draws that read it.
-void VulkanFrameGen::settle() {
+// Whether the GPU is done with the last pictures' work, the draws that read it and what a wait here
+// gave up on before. The renderer draws no more of them since again(), so a fence behind all that is
+// on its queue now tells.
+bool VulkanFrameGen::settle() {
+    // A device without the functions was given nothing
+    if (!vk_.vkCreateFence) return true;
+    unfinished_ = true;
+    if (!settled_) {
+        const VkFenceCreateInfo fence {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        if (vk_.vkCreateFence(context_.device, &fence, nullptr, &settled_) != VK_SUCCESS) return false;
+        std::lock_guard<std::mutex> lock(*context_.queueMutex);
+        if (vk_.vkQueueSubmit(context_.queue, 0, nullptr, settled_) != VK_SUCCESS) {
+            vk_.vkDestroyFence(context_.device, settled_, nullptr);
+            settled_ = VK_NULL_HANDLE;
+            return false;
+        }
+    }
+    if (vk_.vkWaitForFences(context_.device, 1, &settled_, VK_TRUE, kWaitNs) != VK_SUCCESS) return false;
+    vk_.vkDestroyFence(context_.device, settled_, nullptr);
+    settled_ = VK_NULL_HANDLE;
+    unfinished_ = false;
+    for (Buffer& buffer : discarded_) destroy(&buffer);
+    discarded_.clear();
     for (Job& job : jobs_) {
-        if (job.busy) vk_.vkWaitForFences(context_.device, 1, &job.fence, VK_TRUE, kWaitNs);
         job.busy = false;
         job.keep.reset();
     }
-    for (int i = 0; i < 20 && !quit_; ++i) usleep(10'000);
+    return true;
 }
 
 // tearDown() leaves the renderer's own layout with it: the next set-up begins with that.
@@ -225,7 +262,7 @@ void VulkanFrameGen::runAnew(int64_t timeNs) {
 void VulkanFrameGen::runNext(int64_t timeNs) {
     qualcomm_.reset();
     if (!quit_) trySearches(timeNs);
-    if (quit_) return;
+    if (stops()) return;
     restart();
     if (plan_.chosen(timeNs) != FRAME_GEN_SEARCH_NONE) {
         useSearch(timeNs);
@@ -237,7 +274,7 @@ void VulkanFrameGen::runNext(int64_t timeNs) {
 // False when a picture of this size has no room for the test.
 bool VulkanFrameGen::trySearches(int64_t timeNs) {
     const Size size = sizes_[size_], first = sizes_[0];
-    for (int32_t search = plan_.next(); search != FRAME_GEN_SEARCH_NONE && !quit_; search = plan_.next()) {
+    for (int32_t search = plan_.next(); search != FRAME_GEN_SEARCH_NONE && !stops(); search = plan_.next()) {
         const bool driver = search == FRAME_GEN_SEARCH_QUALCOMM;
         TestPictures pictures;
         if (!(driver ? tileDriverPictures : tileTestPictures)(api_, size, first, &pictures)) return false;
@@ -250,7 +287,7 @@ bool VulkanFrameGen::trySearches(int64_t timeNs) {
 bool VulkanFrameGen::tryAll(int64_t timeNs) {
     const int64_t started = nowNs();
     if (!setUp()) {
-        if (!quit_) off(Off::Unsupported, "the device lacks what it needs");
+        if (!stops()) off(Off::Unsupported, "the device lacks what it needs");
         return false;
     }
     {
@@ -265,7 +302,7 @@ bool VulkanFrameGen::tryAll(int64_t timeNs) {
         off(Off::Unsupported, "the picture is too small to test a search with");
         return false;
     }
-    if (quit_) return false;
+    if (stops()) return false;
     FG_LOGI("Frame generation: set up in %.0f ms, tested in %.0f ms", double(made - started) / 1e6,
             double(nowNs() - made) / 1e6);
     if (plan_.chosen(timeNs) == FRAME_GEN_SEARCH_NONE) return false;
@@ -378,6 +415,13 @@ bool VulkanFrameGen::makeBuffer(Buffer* buffer, VkDeviceSize bytes, VkBufferUsag
 void VulkanFrameGen::destroy(Buffer* buffer) {
     if (buffer->buffer) vk_.vkDestroyBuffer(context_.device, buffer->buffer, nullptr);
     if (buffer->memory) vk_.vkFreeMemory(context_.device, buffer->memory, nullptr);  // unmaps it too
+    *buffer = {};
+}
+
+// One of the thread's own once its work is over; kept where the GPU may still be at that.
+void VulkanFrameGen::discard(Buffer* buffer) {
+    if (!unfinished_) return destroy(buffer);
+    discarded_.push_back(*buffer);
     *buffer = {};
 }
 
@@ -685,6 +729,11 @@ bool VulkanFrameGen::setUp() {
     queries.queryType = VK_QUERY_TYPE_TIMESTAMP;
     queries.queryCount = (kJobs + kFills) * 2;
     if (tickNs_ > 0 && vk_.vkCreateQueryPool(context_.device, &queries, nullptr, &queries_) != VK_SUCCESS) return false;
+    if (!queries_) {
+        const VkFenceCreateInfo passed {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, nullptr, VK_FENCE_CREATE_SIGNALED_BIT};
+        if (vk_.vkCreateFence(context_.device, &passed, nullptr, &front_) != VK_SUCCESS) return false;
+        timer_ = std::make_unique<WorkTimer>();
+    }
 
     // Every image stays in the general layout; the first picture's draws read some before any pass
     // wrote them
@@ -711,7 +760,8 @@ bool VulkanFrameGen::setUp() {
 
 // The thread's own work, before on(): submits and waits.
 bool VulkanFrameGen::runNow(VkCommandBuffer commands, VkFence fence) {
-    if (quit_) return false;
+    // A picture's work leaves its fence signalled
+    if (stops() || vk_.vkResetFences(context_.device, 1, &fence) != VK_SUCCESS) return false;
     VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &commands;
@@ -719,8 +769,8 @@ bool VulkanFrameGen::runNow(VkCommandBuffer commands, VkFence fence) {
         std::lock_guard<std::mutex> lock(*context_.queueMutex);
         if (vk_.vkQueueSubmit(context_.queue, 1, &submit, fence) != VK_SUCCESS) return false;
     }
-    return vk_.vkWaitForFences(context_.device, 1, &fence, VK_TRUE, kWaitNs) == VK_SUCCESS &&
-           vk_.vkResetFences(context_.device, 1, &fence) == VK_SUCCESS;
+    unfinished_ = vk_.vkWaitForFences(context_.device, 1, &fence, VK_TRUE, kWaitNs) != VK_SUCCESS;
+    return !unfinished_;
 }
 
 // The pipeline that draws the luma from pictures sampled through `layout`.
@@ -899,7 +949,7 @@ bool VulkanFrameGen::shareTestPictures(const TestPictures& pictures) {
     bool works = drawTestPictures(commands, pictures, &upload);
     for (int i = 0; works && i < 2; ++i) share(commands, i, shared_[size_t(i)]);
     works = vk_.vkEndCommandBuffer(commands) == VK_SUCCESS && works && runNow(commands, jobs_[0].fence);
-    destroy(&upload);
+    discard(&upload);
     return works;
 }
 
@@ -993,8 +1043,8 @@ FrameGenTrial VulkanFrameGen::tryShader(const TestPictures& pictures, int64_t ti
         if (round >= rounds / 2) times.push_back(took);
     }
     works = works && !quit_ && !vectors.empty();
-    destroy(&upload);
-    destroy(&back);
+    discard(&upload);
+    discard(&back);
     if (works) {
         trial.right = scoreTiled(api_, vectors, pictures);
         trial.took_ns = middleOf(times) + timeCheck();
@@ -1056,7 +1106,7 @@ FrameGenTrial VulkanFrameGen::tryQualcomm(const TestPictures& pictures) {
         take(jobs_[0].commands, answer, imported);
         works = readFound(jobs_[0].commands, jobs_[0].fence, back, &vectors);
     }
-    destroy(&back);
+    discard(&back);
     if (works) {
         trial.right = scoreTiled(api_, vectors, pictures);
         trial.took_ns = middleOf(times) + timeCheck();
@@ -1064,7 +1114,7 @@ FrameGenTrial VulkanFrameGen::tryQualcomm(const TestPictures& pictures) {
     why = qualcomm_->failure();
     FG_LOGI("Frame generation: %s at %ux%u: %.1f %% right, %.2f ms with the check%s%s", name, width_, height_,
             double(trial.right) * 100, double(trial.took_ns) / 1e6, works ? "" : " (failed) ", why.c_str());
-    if (!works) qualcomm_.reset();
+    if (!works && !unfinished_) qualcomm_.reset();
     return trial;
 }
 
@@ -1107,9 +1157,11 @@ bool VulkanFrameGen::readMotion(VkCommandBuffer commands, VkQueue, VkFence fence
     copy.imageExtent = {still.width, still.height, 1};
     vk_.vkCmdCopyImageToBuffer(commands, still.image, VK_IMAGE_LAYOUT_GENERAL, back.buffer, 1, &copy);
     const bool works = vk_.vkEndCommandBuffer(commands) == VK_SUCCESS && runNow(commands, fence);
-    halves->resize((blocks + cells) * 4);
-    memcpy(halves->data(), back.mapped, halves->size() * 2);
-    destroy(&back);
+    if (works) {
+        halves->resize((blocks + cells) * 4);
+        memcpy(halves->data(), back.mapped, halves->size() * 2);
+    }
+    discard(&back);
     return works;
 }
 #endif

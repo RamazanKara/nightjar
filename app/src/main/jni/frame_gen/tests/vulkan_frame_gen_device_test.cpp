@@ -286,6 +286,7 @@ int main(int argc, char** argv) {
     CHECK(vk.vkCreateFence(device, &fenceInfo, nullptr, &fence));
     const auto submit = [&] {
         CHECK(vk.vkEndCommandBuffer(commands));
+        CHECK(vk.vkResetFences(device, 1, &fence));
         VkSubmitInfo info {VK_STRUCTURE_TYPE_SUBMIT_INFO};
         info.commandBufferCount = 1;
         info.pCommandBuffers = &commands;
@@ -294,7 +295,6 @@ int main(int argc, char** argv) {
             CHECK(vk.vkQueueSubmit(queue, 1, &info, fence));
         }
         CHECK(vk.vkWaitForFences(device, 1, &fence, VK_TRUE, 1'000'000'000));
-        CHECK(vk.vkResetFences(device, 1, &fence));
     };
     const VkCommandBufferBeginInfo begin {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     vk.vkBeginCommandBuffer(commands, &begin);

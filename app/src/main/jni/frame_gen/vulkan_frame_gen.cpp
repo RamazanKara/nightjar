@@ -50,6 +50,16 @@ int64_t VulkanFrameGen::stamped(uint32_t first) const {
     return static_cast<int64_t>(static_cast<double>(ticksBetween(ticks[0], ticks[1], tickMask_)) * double(tickNs_));
 }
 
+// A fence behind all the queue has so far; false while the last one there still waits.
+bool VulkanFrameGen::submitFront() {
+    if (vk_.vkGetFenceStatus(context_.device, front_) != VK_SUCCESS ||
+            vk_.vkResetFences(context_.device, 1, &front_) != VK_SUCCESS) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(*context_.queueMutex);
+    return vk_.vkQueueSubmit(context_.queue, 0, nullptr, front_) == VK_SUCCESS;
+}
+
 // Level by level, each a 2x2 mean of the one before.
 void VulkanFrameGen::makeMips(VkCommandBuffer commands, int luma) {
     const Image& image = lumas_[size_t(luma)];
@@ -248,7 +258,7 @@ void VulkanFrameGen::collect(FillSchedule* schedule) {
     for (size_t i = 0; i < jobs_.size(); ++i) {
         Job& job = jobs_[i];
         if (!job.busy || vk_.vkGetFenceStatus(context_.device, job.fence) != VK_SUCCESS) continue;
-        spend(kOwnPasses, std::max<int64_t>(stamped(static_cast<uint32_t>(i) * 2), 0));
+        spend(kOwnPasses, timer_ ? timer_->lastNs() : std::max<int64_t>(stamped(static_cast<uint32_t>(i) * 2), 0));
         job.busy = false;
         job.keep.reset();
         if (job.compares == 0) continue;
@@ -306,6 +316,11 @@ void VulkanFrameGen::picture(const VulkanPicture& picture) {
             again(Again::DriverFailed, picture.searchTimeNs);
             return;
         }
+    }
+    // Without time stamps nothing counts the draws. Once all of it is too much the queue grows longer: the
+    // work for the last two pictures is not done yet
+    if (timer_ && std::count_if(jobs_.begin(), jobs_.end(), [](const Job& job) { return job.busy; }) > 1) {
+        pictureCostNs_ = std::max(pictureCostNs_, picture.searchTimeNs);
     }
     if (guard_.tooMuch(nowNs(), pictureCostNs_, picture.searchTimeNs)) {
         // Chosen for a slower refresh, or the GPU's clock fell since
@@ -395,6 +410,7 @@ void VulkanFrameGen::picture(const VulkanPicture& picture) {
         job->moved = newest_.moved;
     }
     stamp(commands, query + 1);
+    const bool timed = timer_ && spentPictures_ % kTimedEvery == 0 && timer_->idle() && submitFront();
     bool submitted = vk_.vkEndCommandBuffer(commands) == VK_SUCCESS &&
                      vk_.vkResetFences(context_.device, 1, &job->fence) == VK_SUCCESS;
     if (submitted) {
@@ -411,6 +427,13 @@ void VulkanFrameGen::picture(const VulkanPicture& picture) {
     job->busy = true;
     job->keep = picture.decoded.keep;
     job->compares = first ? 0 : newest_.id;
+    if (timed) {
+        const auto done = [this](VkFence of) {
+            return vk_.vkWaitForFences(context_.device, 1, &of, VK_TRUE, kWrittenNs) == VK_SUCCESS;
+        };
+        timer_->time([done, front = front_] { return done(front); },
+                     [done, fence = job->fence, awaited = job->awaited] { return done(fence); });
+    }
     if (shared) {
         SearchPicture drawn;
         drawn.buffer = shared->buffer.get();

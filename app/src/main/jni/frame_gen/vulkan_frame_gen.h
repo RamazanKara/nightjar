@@ -31,6 +31,7 @@
 #include "schedule.h"
 #include "search_plan.h"
 #include "self_test.h"
+#include "work_timer.h"
 
 namespace framegen {
 
@@ -235,10 +236,12 @@ private:
     void leaveSource();
     bool trySearches(int64_t timeNs);
     void trySmaller(int64_t timeNs);
-    void settle();
+    bool settle();
     bool tryAll(int64_t timeNs);
     void searchAt(size_t size);
     void tearDown();
+    void discard(Buffer* buffer);
+    void finish();
     bool setUp();
     bool setUpImages();
     bool setUpPipelines();
@@ -287,6 +290,7 @@ private:
                  VkAccessFlags reads);
     void stamp(VkCommandBuffer commands, uint32_t query);
     int64_t stamped(uint32_t first) const;  // ns between two stamps, -1 while there are none
+    bool submitFront();
 
     const VulkanContext context_;
     const FrameGenApi* const api_;
@@ -303,6 +307,12 @@ private:
     std::atomic<int32_t> method_ {FRAME_GEN_METHOD_AUTOMATIC};  // in use, or being tried
     std::thread thread_;
     std::atomic<bool> quit_ {false};
+    // The thread's: the GPU was not done in time with something it was given, so all of that stays
+    // until settle() finds it done, or for the destructor
+    bool unfinished_ = false;
+    bool stops() const { return quit_ || unfinished_; }
+    std::vector<Buffer> discarded_;
+    VkFence settled_ = VK_NULL_HANDLE;
     std::atomic<State> state_ {State::Testing};
     std::atomic<Off> why_ {Off::None};
     std::atomic<int32_t> search_ {FRAME_GEN_SEARCH_NONE};
@@ -331,6 +341,10 @@ private:
     VkRenderPass lumaPass_ = VK_NULL_HANDLE;
     VkCommandPool commandPool_ = VK_NULL_HANDLE;
     VkQueryPool queries_ = VK_NULL_HANDLE;
+    // On a queue without time stamps instead: every few pictures' passes from the fence in front of them on
+    static constexpr int64_t kTimedEvery = 4;
+    std::unique_ptr<WorkTimer> timer_;
+    VkFence front_ = VK_NULL_HANDLE;
     std::array<Job, kJobs> jobs_;
     std::array<Shared, kShared> shared_;
     std::unique_ptr<QcomMotion> qualcomm_;
