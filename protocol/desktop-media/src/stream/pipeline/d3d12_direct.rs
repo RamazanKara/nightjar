@@ -43,7 +43,7 @@ use super::chip_time::ChipClock;
 use super::native_common::{
     AllCodecParsers, Losses, ParseErrorCtx, Parsed, arm_stall_since, check_stall_unless_waiting,
     finish_rebuild, frame_pts, handle_parse_error, meta_color_range_for, meta_color_space_for,
-    meta_color_trc, native_codec_of, parsed_centred_chroma, parsed_coded_size, parsed_display_size,
+    meta_color_trc, native_codec_of, parsed_centred_chroma, parsed_display_size,
     parsed_is_keyframe, parsed_sei, parsed_transfer_characteristics, record_decode_window,
     record_pipeline_full_drop, resolve_picture_geometry, starts_with_keyframe,
     sync_confirmed_decoded,
@@ -102,16 +102,6 @@ pub(super) fn rung_eligible(
 fn output_waiting(host_times: bool, queue_limit: usize, fps: i32) -> usize {
     super::pool_waiting(host_times, queue_limit, fps.max(1) as u32)
         .min(MAX_TRANSIENT_OUTPUTS - HELD_BEYOND_WAITING - 1)
-}
-
-/// The size of the session's textures while it decodes `parsed`. AV1 pictures may be smaller
-/// than the sequence's largest, which the textures are made for. The rest is cropped away
-/// (`resolve_picture_geometry`). Pure.
-fn texture_size(parsed: &Parsed) -> (u32, u32) {
-    match parsed {
-        Parsed::Av1(info) => (info.params.max_frame_width, info.params.max_frame_height),
-        _ => parsed_coded_size(parsed),
-    }
 }
 
 /// The `D3d12Meta.format_name` for a picture's leased-resource format: the packed
@@ -200,7 +190,7 @@ pub(super) struct D3d12Direct {
     /// Pictures that may wait for the presenter, as for FFmpeg's pool ([`output_waiting`]).
     waiting: usize,
     // Validate every shape before submitting the first picture of this AU.
-    shapes: Vec<(u32, u32, u32, u32, bool, bool)>,
+    shapes: Vec<(u32, u32, bool, bool)>,
 }
 
 type Preparation = std::thread::JoinHandle<Result<SessionDevice, String>>;
@@ -336,13 +326,12 @@ impl D3d12Direct {
             // and let the session open refuse 12-bit visibly (sticky FFmpeg
             // fallback, never a downconvert). Every picture's shape is validated
             // before any of them is decoded, so a refused shape cannot leave an
-            // earlier picture of the same AU already queued. (`display_*, coded_*,
+            // earlier picture of the same AU already queued. (`display_*,
             // ten_bit, chroma444` below are per-picture; `ten_bit` is truthful from
             // the parsed depth — exactly 10 bits — and both ride `D3d12Meta`.)
             self.shapes.clear();
             for shape_parsed in &pictures {
                 let (display_w, display_h) = parsed_display_size(shape_parsed);
-                let (coded_w, coded_h) = texture_size(shape_parsed);
                 let (supported_shape, ten_bit, chroma444) = match shape_parsed {
                     Parsed::H264(info) => (
                         info.params.chroma_format_idc == 1
@@ -389,8 +378,7 @@ impl D3d12Direct {
                         _ => "native D3D12VA only decodes 8-bit 4:2:0 H.264".to_owned(),
                     });
                 }
-                self.shapes
-                    .push((display_w, display_h, coded_w, coded_h, ten_bit, chroma444));
+                self.shapes.push((display_w, display_h, ten_bit, chroma444));
             }
             // Whether any picture of this AU was already submitted in this
             // attempt: a parameter-change rebuild below re-parses and
@@ -400,8 +388,7 @@ impl D3d12Direct {
             // The end of the last picture of the AU is the AU's.
             let mut last_end = None;
             for (index, parsed) in pictures.iter().enumerate() {
-                let (display_w, display_h, coded_w, coded_h, ten_bit, chroma444) =
-                    self.shapes[index];
+                let (display_w, display_h, ten_bit, chroma444) = self.shapes[index];
                 let sei = parsed_sei(parsed);
                 // The picture's parsed transfer rides its `D3d12Meta`
                 // (`meta_color_trc`): 18 for HLG, which the presenter draws
@@ -498,6 +485,9 @@ impl D3d12Direct {
 
                         let setup = self.setup;
                         let pts = frame_pts(frame.number, frame.rtp_timestamp);
+                        // AV1 may use a smaller picture than its sequence, and the
+                        // driver may require extra rows on every surface.
+                        let (coded_w, coded_h) = (lease.width(), lease.height());
                         let (width, height, coded_width, coded_height, visible) =
                             resolve_picture_geometry(setup, display_w, display_h, coded_w, coded_h);
                         let meta = D3d12Meta {
@@ -929,8 +919,13 @@ mod tests {
         // Rendered at the full size, which scaling the small picture up gives.
         (info.frame.render_width, info.frame.render_height) = texture;
         let parsed = Parsed::Av1(Box::new(info));
-        assert_eq!(texture_size(&parsed), texture);
-        assert_eq!(parsed_display_size(&parsed), small, "none of the rest");
+        let (w, h) = parsed_display_size(&parsed);
+        assert_eq!((w, h), small, "none of the rest");
+        let padded = texture.1.next_multiple_of(32);
+        let (_, _, width, height, crop) =
+            resolve_picture_geometry(small_hevc(), w, h, texture.0, padded);
+        assert_eq!((width, height), (texture.0 as i32, padded as i32));
+        assert_eq!(crop, Some((small.0 as i32, small.1 as i32)));
     }
 
     #[test]

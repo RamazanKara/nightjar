@@ -713,6 +713,33 @@ fn reference_texture_array_is_indexed_by_dpb_slot() {
 }
 
 #[test]
+fn driver_height_alignment_applies_only_to_the_requested_surfaces() {
+    let aligned = HEIGHT_ALIGNMENT_MULTIPLE_32_REQUIRED;
+    let size = |h, flags| surface_size(1920, h, DECODE_FORMAT_NV12, flags).unwrap();
+    assert_eq!(size(1080, aligned), (1920, 1088));
+    assert_eq!(size(1088, aligned), (1920, 1088));
+    assert_eq!(
+        size(2160, aligned | REFERENCE_ONLY_ALLOCATIONS_REQUIRED),
+        (1920, 2176)
+    );
+    assert_eq!(
+        size(1080, REFERENCE_ONLY_ALLOCATIONS_REQUIRED),
+        (1920, 1080)
+    );
+    assert!(surface_size(1920, u32::MAX, DECODE_FORMAT_NV12, aligned).is_err());
+}
+
+#[test]
+fn odd_av1_sequence_sizes_get_whole_chroma_pairs_only_for_subsampled_textures() {
+    for format in [DECODE_FORMAT_NV12, DECODE_FORMAT_P010] {
+        assert_eq!(surface_size(1919, 1079, format, 0).unwrap(), (1920, 1080));
+    }
+    for format in [DECODE_FORMAT_AYUV, DECODE_FORMAT_Y410] {
+        assert_eq!(surface_size(1919, 1079, format, 0).unwrap(), (1919, 1079));
+    }
+}
+
+#[test]
 fn tier_refusal_and_reference_only_mode_selection() {
     assert!(decode_tier_refusal(0).is_some(), "tier NOT_SUPPORTED");
     assert!(decode_tier_refusal(1).is_some(), "tier 1 is below the gate");
@@ -2204,6 +2231,10 @@ fn decode_profile_guid_mappings() {
     assert_eq!(DECODE_FORMAT_P010, DXGI_FORMAT_P010.0 as u32);
     assert_eq!(DECODE_FORMAT_AYUV, DXGI_FORMAT_AYUV.0 as u32);
     assert_eq!(DECODE_FORMAT_Y410, DXGI_FORMAT_Y410.0 as u32);
+    assert_eq!(
+        mf::D3D12_VIDEO_DECODE_CONFIGURATION_FLAG_HEIGHT_ALIGNMENT_MULTIPLE_32_REQUIRED.0,
+        HEIGHT_ALIGNMENT_MULTIPLE_32_REQUIRED,
+    );
     assert_eq!(
         mf::D3D12_VIDEO_DECODE_CONFIGURATION_FLAG_REFERENCE_ONLY_ALLOCATIONS_REQUIRED.0,
         REFERENCE_ONLY_ALLOCATIONS_REQUIRED,

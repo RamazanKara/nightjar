@@ -2097,6 +2097,38 @@ impl SessionSizing {
 #[cfg(any(windows, test))]
 const REFERENCE_ONLY_ALLOCATIONS_REQUIRED: i32 = 4;
 
+#[cfg(any(windows, test))]
+const HEIGHT_ALIGNMENT_MULTIPLE_32_REQUIRED: i32 = 1;
+
+/// Only the surfaces need this padding. The heap describes the coded bitstream.
+#[cfg(any(windows, test))]
+fn surface_size(
+    width: u32,
+    height: u32,
+    format: u32,
+    configuration_flags: i32,
+) -> Result<(u32, u32)> {
+    // NV12 and P010 store a chroma pair for each 2x2 square, including a partial one.
+    let step = if matches!(format, DECODE_FORMAT_NV12 | DECODE_FORMAT_P010) {
+        2
+    } else {
+        1
+    };
+    let rows = if configuration_flags & HEIGHT_ALIGNMENT_MULTIPLE_32_REQUIRED != 0 {
+        32
+    } else {
+        step
+    };
+    Ok((
+        width
+            .checked_next_multiple_of(step)
+            .ok_or(D3d12DecodeError::Overflow)?,
+        height
+            .checked_next_multiple_of(rows)
+            .ok_or(D3d12DecodeError::Overflow)?,
+    ))
+}
+
 /// Whether a probed configuration must be refused at open for its decode tier:
 /// tier below 2 (tier 1 lacks the motion-vector/reference semantics this session
 /// submits). Capturing the probe without gating it would silently decode on a
@@ -3724,6 +3756,8 @@ mod session_impl {
             // to/from the VIDEO_DECODE_* states around each `DecodeFrame`, and the direct
             // copy list to/from COPY_SOURCE/COPY_DEST around the copy-in). Heap-flag
             // SHARED on both so leases can export NT handles for the presenter.
+            let (width, height) =
+                surface_size(width, height, format.0 as u32, probe.configuration_flags.0)?;
             let transient_count = transient_output_count(capacity);
             let count = capacity + transient_count;
             let mut resources = Vec::with_capacity(count);

@@ -600,7 +600,7 @@ pub(super) fn parsed_display_size(parsed: &Parsed) -> (u32, u32) {
 }
 
 /// Coded dimensions carried by a parsed picture.
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
+#[cfg(target_os = "linux")]
 pub(super) fn parsed_coded_size(parsed: &Parsed) -> (u32, u32) {
     match parsed {
         Parsed::H264(info) => (info.params.coded_width, info.params.coded_height),
