@@ -5,6 +5,7 @@
 //! blocks a guest. Read every 2 s while this device manages the guests, every 10 s otherwise, and
 //! never on a PC that doesn't offer them.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -51,11 +52,11 @@ pub struct Guests {
     read: Option<SessionGuests>,
     /// The requests already announced, so each is announced once.
     announced: Vec<u32>,
-    /// The name of a new join request to put on screen, until the stream takes it.
-    prompt: Option<String>,
+    /// The ID of a new join request to put on screen, until the stream takes it.
+    prompt: Option<u32>,
     busy: bool,
-    /// An action pressed while a read or another action was out: sent once that answers.
-    pending: Option<GuestAction>,
+    /// The actions pressed while a read or another action was out, sent one by one as each answers.
+    pending: VecDeque<GuestAction>,
     next: Option<Instant>,
     /// This device may make invites (`session.guest-invites` with Approve new devices or Host
     /// control).
@@ -103,18 +104,25 @@ impl Guests {
                 self.offered = Some(true);
                 self.error_streak = 0;
                 self.next = Some(now + poll_after(Some(&read)));
-                if let Some(name) = announcements(&read, &mut self.announced).into_iter().next() {
-                    self.prompt.get_or_insert(name);
+                if !read.manage || !read.waiting.iter().any(|r| Some(r.id) == self.prompt) {
+                    self.prompt = None;
+                }
+                for request in read
+                    .new_requests(&self.announced)
+                    .map(|r| r.id)
+                    .collect::<Vec<_>>()
+                {
+                    self.prompt.get_or_insert(request);
+                    self.announced.push(request);
                 }
                 // A Let in or Deny kept while this read was out answers nothing once the request
                 // is gone (the device gave up): it is dropped, not sent to fail.
-                let request = match &self.pending {
-                    Some(GuestAction::Approve { id, .. } | GuestAction::Deny(id)) => Some(*id),
-                    _ => None,
-                };
-                if request.is_some_and(|id| !read.waiting.iter().any(|r| r.id == id)) {
-                    self.pending = None;
-                }
+                self.pending.retain(|action| match action {
+                    GuestAction::Approve { id, .. } | GuestAction::Deny(id) => {
+                        read.waiting.iter().any(|r| r.id == *id)
+                    }
+                    _ => true,
+                });
                 self.read = Some(read);
                 Vec::new()
             }
@@ -136,21 +144,29 @@ impl Guests {
     fn due(&self, now: Instant) -> bool {
         self.offered != Some(false)
             && !self.busy
-            && self.pending.is_none()
+            && self.pending.is_empty()
             && self.next.is_none_or(|next| now >= next)
     }
 
     /// The name of a join request that came in since the last call: the stream opens its menu on
     /// the Guests page for it.
     pub fn take_prompt(&mut self) -> Option<String> {
-        self.prompt.take()
+        let id = self.prompt.take()?;
+        self.read
+            .as_ref()?
+            .waiting
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| r.name.clone())
     }
 
     /// `action` to send now, or None when a read or another action is out: then it is kept and
-    /// [`Self::take_pending`] hands it over once that answers. A later press replaces it.
+    /// [`Self::take_pending`] hands it over, in the order pressed. The same press twice is one.
     fn queue(&mut self, action: GuestAction) -> Option<GuestAction> {
         if self.busy {
-            self.pending = Some(action);
+            if self.pending.back() != Some(&action) {
+                self.pending.push_back(action);
+            }
             return None;
         }
         self.busy = true;
@@ -162,9 +178,13 @@ impl Guests {
         self.may_invite
     }
 
-    /// The action kept while the PC was busy, once it answered.
+    /// The next action kept while the PC was busy, once it answered.
     pub fn take_pending(&mut self) -> Option<GuestAction> {
-        if self.busy { None } else { self.pending.take() }
+        if self.busy {
+            None
+        } else {
+            self.pending.pop_front()
+        }
     }
 }
 
@@ -196,20 +216,6 @@ fn is_permanent_guests_error(err: &nightjar_core::http::Error) -> bool {
 /// invites. `guest_join` is off on a new PC, and an invited friend waits for the player there too.
 fn nothing_to_read(caps: &NativeCapabilities) -> Option<GuestsAnswer> {
     (!caps.has_guests_to_read()).then_some(GuestsAnswer::NotOffered)
-}
-
-/// The names of the join requests not announced yet; only the device that answers them sees them.
-fn announcements(read: &SessionGuests, announced: &mut Vec<u32>) -> Vec<String> {
-    let new: Vec<_> = read
-        .new_requests(announced)
-        .map(|r| (r.id, r.name.clone()))
-        .collect();
-    new.into_iter()
-        .map(|(id, name)| {
-            announced.push(id);
-            name
-        })
-        .collect()
 }
 
 impl Guests {
@@ -278,6 +284,8 @@ impl Streaming {
     /// list the menu shows next.
     pub fn guest_action(&mut self, action: GuestAction) {
         let Some(client) = self.guests_client() else {
+            // Nobody to send to: what waits behind this one must not stop the reads for good.
+            self.guests.pending.clear();
             return;
         };
         let Some(action) = self.guests.queue(action) else {
@@ -291,7 +299,6 @@ impl Streaming {
                 shared.notify(Notice::Guests(GuestsAnswer::Changed(answer)));
             })
         {
-            self.guests.busy = false;
             self.shared.notify(Notice::Guests(GuestsAnswer::Changed(
                 Err(error.to_string()),
             )));
@@ -344,6 +351,15 @@ mod tests {
                 .collect(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_split_side_only_prompts_for_requests_still_waiting() {
+        let mut guests = Guests::default();
+        for list in [&[(1, "Phone")][..], &[], &[(2, "Tablet")]] {
+            guests.answered(GuestsAnswer::Read(Ok(read(true, list))), Instant::now());
+        }
+        assert_eq!(guests.take_prompt().as_deref(), Some("Tablet"));
     }
 
     #[test]
@@ -442,6 +458,44 @@ mod tests {
             Some(GuestAction::Kick(5)),
             "not an answer to a request"
         );
+    }
+
+    /// Let in one and Deny another while a read is out: both reach the PC, in that order, and a
+    /// press made while the first is out waits behind the rest.
+    #[test]
+    fn quick_decisions_are_sent_one_after_another_in_the_order_pressed() {
+        let now = Instant::now();
+        let waiting = |ids: &[u32]| {
+            GuestsAnswer::Changed(Ok(read(
+                true,
+                &ids.iter().map(|id| (*id, "Tablet")).collect::<Vec<_>>(),
+            )))
+        };
+        let let_in = GuestAction::Approve {
+            id: 3,
+            permission: None,
+        };
+        let mut guests = Guests {
+            busy: true,
+            ..Default::default()
+        };
+        assert_eq!(guests.queue(let_in.clone()), None);
+        assert_eq!(guests.queue(GuestAction::Deny(4)), None);
+        assert_eq!(guests.queue(GuestAction::Deny(4)), None, "pressed twice");
+        guests.answered(waiting(&[3, 4]), now);
+        assert_eq!(guests.take_pending(), Some(let_in.clone()));
+        assert_eq!(guests.queue(let_in.clone()), Some(let_in.clone()));
+        assert_eq!(guests.queue(GuestAction::Kick(7)), None);
+        assert!(!guests.due(now + IDLE_POLL * 10));
+        guests.answered(waiting(&[4]), now);
+        assert_eq!(guests.take_pending(), Some(GuestAction::Deny(4)));
+        assert_eq!(
+            guests.queue(GuestAction::Deny(4)),
+            Some(GuestAction::Deny(4))
+        );
+        guests.answered(waiting(&[]), now);
+        assert_eq!(guests.take_pending(), Some(GuestAction::Kick(7)));
+        assert_eq!(guests.take_pending(), None);
     }
 
     #[test]
