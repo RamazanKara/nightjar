@@ -392,6 +392,22 @@ public class ClipboardSyncTest {
     }
 
     @Test
+    public void changedCaptionOnSameImageReachesThePcOnce() {
+        List<Runnable> work = new ArrayList<>();
+        android.net.Uri uri = android.net.Uri.parse("content://gallery/a");
+        clipboard.clip = ClipboardSync.imageClip(uri, "before");
+        ClipboardSync images = new ClipboardSync(context, bridge, clipboard, messages::add,
+                true, null, work::add, Runnable::run);
+        images.connectionStarted(true);
+        clipboard.text = "after";
+        clipboard.clip = ClipboardSync.imageClip(uri, "after");
+        clipboard.listener.run();
+        clipboard.listener.run();
+        assertEquals(java.util.Collections.singletonList("after"), bridge.sent);
+        images.stop();
+    }
+
+    @Test
     public void stableImageUriIsRetriedAfterTextAndAfterFailedRead() {
         List<Runnable> work = new ArrayList<>();
         ClipData image = ClipboardSync.imageClip(android.net.Uri.parse("content://missing/a"), null);

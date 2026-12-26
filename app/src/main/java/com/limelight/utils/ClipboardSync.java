@@ -114,6 +114,7 @@ public final class ClipboardSync {
     private long generation;
     private String writtenText;
     private Uri lastSeenImageUri;
+    private String lastSeenImageText;
     private Uri lastWrittenImageUri;
     private volatile File activeIncomingImage;
     private final Set<File> stagedIncomingImages = ConcurrentHashMap.newKeySet();
@@ -213,6 +214,7 @@ public final class ClipboardSync {
             current = snap.text;
             if (imagesEnabled && snap.clip != null && snap.clip.getItemCount() > 0) {
                 lastSeenImageUri = snap.clip.getItemAt(0).getUri();
+                lastSeenImageText = current;
             }
         } catch (SecurityException e) {
             LimeLog.warning("Clipboard sync: Android refused the read at the start: " + e.getMessage());
@@ -282,13 +284,15 @@ public final class ClipboardSync {
         }
         // A notification for our own text may arrive while its companion picture is downloading.
         if (candidate == null && writtenText != null && writtenText.equals(text)) return false;
-        if (candidate != null && (candidate.equals(lastWrittenImageUri) || candidate.equals(lastSeenImageUri))) {
+        if (candidate != null && (candidate.equals(lastWrittenImageUri)
+                || (candidate.equals(lastSeenImageUri) && java.util.Objects.equals(text, lastSeenImageText)))) {
             return false;
         }
         newCopy();
         boolean sent = text != null && !text.isEmpty() && pushLocal(text) == MoonBridge.CLIPBOARD_COPY_SENT;
         if (candidate != null) {
             lastSeenImageUri = candidate;
+            lastSeenImageText = text;
             maybePushLocalImage(clip, generation);
         }
         return sent;
@@ -296,6 +300,7 @@ public final class ClipboardSync {
 
     private void newCopy() {
         generation++;
+        lastSeenImageText = null;
         lastSeenImageUri = null;
         writtenText = null;
     }
