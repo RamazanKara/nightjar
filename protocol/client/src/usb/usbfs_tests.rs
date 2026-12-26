@@ -197,10 +197,15 @@ impl FakeKernel {
         let (head, data) = buffer.split_at_mut(8);
         let length = usize::from(u16::from_le_bytes([head[6], head[7]]));
         match (head[0], head[1], head[3]) {
-            (0x80, 6, 1) => {
-                let device = &descriptors()[..18];
-                let n = length.min(18);
-                data[..n].copy_from_slice(&device[..n]);
+            (0x80, 6, 1 | 2) | (0x81, 6, 0x22) => {
+                let raw = machine.raw.clone().unwrap_or_else(descriptors);
+                let descriptor = match head[3] {
+                    1 => &raw[..18],
+                    2 => &raw[18..],
+                    _ => &[5, 1, 9, 5],
+                };
+                let n = length.min(descriptor.len());
+                data[..n].copy_from_slice(&descriptor[..n]);
                 self.finish(machine, urb, 0, n);
             }
             (0x40, 1, _) => {

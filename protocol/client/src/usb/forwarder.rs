@@ -183,6 +183,9 @@ impl Table {
         error: Option<String>,
     ) -> Option<Cleanup> {
         let entry = self.active(request_id)?;
+        super::warn(&format!(
+            "usb request {request_id} ended: {state:?} reason={reason:?}"
+        ));
         entry.attachment.phase = Phase::Ended {
             state,
             reason,
@@ -312,7 +315,10 @@ impl Inner {
         };
         let tunnel = match (self.open)(&token) {
             Ok(tunnel) => tunnel,
-            Err(e) => return failed(self, format!("the USB tunnel did not open: {e}")),
+            Err(e) => {
+                super::warn(&format!("usb request {request_id}: tunnel open failed"));
+                return failed(self, format!("the USB tunnel did not open: {e}"));
+            }
         };
         let served_signal = Arc::new(ServedSignal::new(std::thread::current().id()));
         let device = {
@@ -331,9 +337,18 @@ impl Inner {
                 }
             }
         };
+        super::warn(&format!("usb request {request_id}: tunnel open"));
         // Closes the tunnel and the device when it returns.
         let served = serve(tunnel, device);
         served_signal.finish();
+        // Keep the stage, never the tunnel URL, token or device-supplied error text.
+        let outcome = match &served {
+            Ok(()) => "closed",
+            Err(super::ServeError::Io(_)) => "I/O failed",
+            Err(super::ServeError::Protocol(_)) => "invalid USB/IP request",
+            Err(super::ServeError::Device(_)) => "invalid device reply",
+        };
+        super::warn(&format!("usb request {request_id}: tunnel {outcome}"));
         let cleanup = {
             let mut table = self.table();
             match served {
@@ -472,7 +487,12 @@ impl Forwarder {
             });
             (request_id, message)
         };
+        super::warn(&format!(
+            "usb request {request_id}: requested {:04x}:{:04x}",
+            described.vendor, described.product
+        ));
         if let Err(e) = (self.inner.send)(message) {
+            super::warn(&format!("usb request {request_id}: send failed"));
             let removed = {
                 let mut table = self.inner.table();
                 table
@@ -500,6 +520,7 @@ impl Forwarder {
         let Some(cleanup) = cleanup else {
             return false;
         };
+        super::warn(&format!("usb request {request_id}: local detach"));
         self.inner.tell_detached(request_id);
         cleanup.run();
         (self.inner.changed)();
@@ -509,6 +530,11 @@ impl Forwarder {
     /// Handles a USB message from the host.
     pub fn on_message(&self, message: UsbMessage) {
         let request_id = message.request_id();
+        if let UsbMessage::Status { state, reason, .. } = message {
+            super::warn(&format!(
+                "usb request {request_id}: PC {state:?} reason={reason:?}"
+            ));
+        }
         let mut table = self.inner.table();
         let cleanup = match message {
             UsbMessage::TunnelReady { token, .. } => {
@@ -574,6 +600,7 @@ impl Forwarder {
                 }
             }
             UsbMessage::Detach { .. } => {
+                super::warn(&format!("usb request {request_id}: PC detach"));
                 match table.end(request_id, UsbState::Detached, UsbReason::None, None) {
                     Some(cleanup) => Some(cleanup),
                     None => return,
@@ -596,6 +623,16 @@ impl Forwarder {
             .iter()
             .map(|e| e.attachment.clone())
             .collect()
+    }
+
+    /// The PC imported this single-interface HID but has yet to read its report descriptor.
+    pub fn awaiting_hid_descriptor(&self, request_id: u32) -> bool {
+        let device = self
+            .inner
+            .table()
+            .active(request_id)
+            .map(|e| e.device.clone());
+        device.is_some_and(|d| d.awaiting_hid_descriptor())
     }
 
     /// Whether [`Self::end`] has been called (the stream ended and no new attachments are accepted).

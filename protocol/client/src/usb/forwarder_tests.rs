@@ -253,6 +253,44 @@ fn a_tunnel_that_does_not_open_fails_and_tells_the_host() {
 }
 
 #[test]
+fn diagnostics_distinguish_tunnel_import_pc_status_and_end_without_the_device_name() {
+    static LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    crate::usb::warn_with(|line| LINES.lock().unwrap().push(line.to_owned()));
+    let rig = rig(None, false);
+    let (id, _driver) = rig.attach(&FakeDevice::new("1-3"));
+    rig.forwarder.detach(id);
+    rig.forwarder.on_message(UsbMessage::Status {
+        request_id: id,
+        state: UsbState::Detached,
+        reason: UsbReason::None,
+    });
+    let next = rig
+        .forwarder
+        .attach(
+            Arc::new(Blocking::new(FakeDevice::new("1-6"))),
+            "Private device name",
+        )
+        .unwrap();
+    rig.forwarder.on_message(UsbMessage::Status {
+        request_id: next,
+        state: UsbState::Refused,
+        reason: UsbReason::Permission,
+    });
+    let text = LINES.lock().unwrap().join("\n");
+    for stage in [
+        "requested",
+        "tunnel open",
+        "import answered",
+        "PC Attached",
+        "ended: Detached",
+        "PC Refused reason=Permission",
+    ] {
+        assert!(text.contains(stage), "{text}");
+    }
+    assert!(!text.contains("Private device name"));
+}
+
+#[test]
 fn refusals_end_the_attachment_with_the_hosts_reason() {
     let rig = rig(None, false);
     let device = FakeDevice::new("1-1");

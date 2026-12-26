@@ -18,7 +18,7 @@ use nightjar_core::usb::{UsbReason, UsbState};
 
 use crate::platform;
 
-/// Bounded ring of recent USB forwarding diagnostics (non-PII usbfs open/URB failure lines)
+/// Bounded ring of recent USB forwarding diagnostics (attachment stages and usbfs errors)
 /// surfaced in Nightjar's Problem Report so Android TV users without ADB can report them (#242).
 const MAX_DIAGNOSTICS: usize = 64;
 static DIAGNOSTICS: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
@@ -124,6 +124,7 @@ fn attach_in(
             forwarder
         }
         Err(code) => {
+            record_diagnostic(&format!("usb forwarder unavailable: {code}"));
             device.close();
             return code;
         }
@@ -371,7 +372,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbList(
     }
 }
 
-/// Recent USB forwarding usbfs/URB diagnostics (newline-separated, empty when none).
+/// Recent USB forwarding diagnostics (newline-separated, empty when none).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbDiagnostics(
     env: JNIEnv,

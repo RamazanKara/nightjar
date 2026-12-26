@@ -44,6 +44,7 @@ const POLL: Duration = Duration::from_millis(100);
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 /// Cap per-device failed-URB diagnostic log lines so a misbehaving endpoint cannot spam logs.
 const MAX_ERROR_LOGS: u8 = 16;
+const HID_REPORT: u8 = 4;
 /// Keep at most one header per possible endpoint address, never its transfer buffer.
 const MAX_SPARE_URBS: usize = 32;
 
@@ -200,6 +201,8 @@ struct State {
     ep0_in_flight: bool,
     ep0_queue: VecDeque<(Transfer, Completion)>,
     error_logs: u8,
+    descriptors_seen: u8,
+    interrupt_started: bool,
     closed: bool,
     /// Unplugged: nothing submits any more.
     gone: bool,
@@ -294,6 +297,8 @@ impl<K: Kernel> UsbfsDevice<K> {
                         ep0_in_flight: false,
                         ep0_queue: VecDeque::new(),
                         error_logs: 0,
+                        descriptors_seen: 0,
+                        interrupt_started: false,
                         closed: false,
                         gone: false,
                         intercepting: 0,
@@ -587,6 +592,9 @@ impl<K: Kernel> Inner<K> {
         if value == current {
             return Ok(());
         }
+        super::warn(&format!(
+            "usb usbfs host requested configuration change: {current} -> {value}"
+        ));
         release_all(self);
         if let Err(e) = self.kernel.set_configuration(value) {
             // Still in the old one.
@@ -604,6 +612,11 @@ impl<K: Kernel> Inner<K> {
     }
 
     fn reset(&self) -> Result<(), Errno> {
+        let device = self.state().device.clone();
+        super::warn(&format!(
+            "usb usbfs host requested port reset: vid={:#06x} pid={:#06x}",
+            device.vendor, device.product
+        ));
         self.kernel.reset()?;
         // A reset unbinds usbfs from the interfaces and resets alternate settings to 0.
         let configuration = {
@@ -677,6 +690,8 @@ fn submit_built<K: Kernel>(
         urb.buffer = flight.buffer.as_mut_ptr();
         urb.usercontext = id;
     }
+    let first_poll =
+        !state.interrupt_started && endpoint & 0x80 != 0 && flight.urb.urb().kind == URB_INTERRUPT;
     // In the table first: the reaper may reap it before the submit returns, and waits for
     // this lock to find it.
     state.flights.insert(id, flight);
@@ -698,6 +713,11 @@ fn submit_built<K: Kernel>(
         if let Some(flight) = state.flights.remove(&id) {
             return Err((flight.done, status));
         }
+    } else if first_poll {
+        state.interrupt_started = true;
+        super::warn(&format!(
+            "usb usbfs first interrupt IN request: ep={endpoint:#04x}"
+        ));
     }
     Ok(())
 }
@@ -865,6 +885,21 @@ fn complete<K: Kernel>(inner: &Inner<K>, urb: *mut Urb) {
                 status,
             );
         }
+        if status == 0
+            && let Some([0x80 | 0x81, 6, _, kind, ..]) = flight.setup()
+        {
+            let bit = match kind {
+                1 => 1,
+                2 => 2,
+                0x22 => HID_REPORT,
+                _ => 0,
+            };
+            let length = flight.urb.urb().actual_length;
+            if length > 0 && bit != 0 && state.descriptors_seen & bit == 0 {
+                state.descriptors_seen |= bit;
+                super::warn(&format!("usb usbfs descriptor {kind:#04x}: {length} bytes"));
+            }
+        }
         // Keep the lock only for the plain path (a length check and a
         // truncate). Control and ISO payloads can require much larger copies.
         let recycle = (matches!(flight.shape, Shape::Plain)
@@ -890,6 +925,12 @@ fn complete<K: Kernel>(inner: &Inner<K>, urb: *mut Urb) {
 fn unplugged<K: Kernel>(inner: &Inner<K>) {
     let dones: Vec<Completion> = {
         let mut state = inner.state();
+        if !state.closed {
+            super::warn(&format!(
+                "usb usbfs device gone: vid={:#06x} pid={:#06x}",
+                state.device.vendor, state.device.product
+            ));
+        }
         state.gone = true;
         state.spare_urbs.clear();
         state.ep0_in_flight = false;
@@ -926,6 +967,18 @@ impl<K: Kernel> UsbDevice for UsbfsDevice<K> {
             .or(self.inner.descriptors.configurations.first())
             .and_then(|c| c.interfaces.first())
             .map_or(0, |i| i.class)
+    }
+
+    fn awaiting_hid_descriptor(&self) -> bool {
+        let state = self.inner.state();
+        state.device.interfaces == 1
+            && self
+                .inner
+                .descriptors
+                .configuration(state.device.configuration)
+                .is_some_and(|c| c.interfaces.first().is_some_and(|i| i.class == 3))
+            && state.descriptors_seen & HID_REPORT == 0
+            && !state.interrupt_started
     }
 
     fn submit(&self, mut transfer: Transfer, done: Completion) {

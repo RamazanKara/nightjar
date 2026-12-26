@@ -458,3 +458,66 @@ fn only_reaped_plain_urbs_are_reused_and_their_headers_are_cleared() {
     served.join().unwrap().unwrap();
     assert!(device.inner.state().spare_urbs.is_empty());
 }
+
+#[test]
+fn full_speed_hid_stalls_are_answered_and_do_not_block_the_next_descriptor_or_input() {
+    let kernel = FakeKernel::new();
+    let mut raw = descriptors()[..18].to_vec();
+    raw[17] = 1;
+    let mut body = interface(0, 0, 1, 3).to_vec();
+    body.extend([9, 0x21, 0x11, 1, 0, 1, 0x22, 4, 0]);
+    body.extend(endpoint(0x82, 3));
+    raw.extend(configuration(1, 1, &body));
+    {
+        let mut machine = kernel.machine();
+        machine.raw = Some(raw.clone());
+        machine.speed = 2;
+        machine.drivers = vec![0];
+        machine.configuration_result = Some(Err(EPIPE));
+    }
+    let device = Arc::new(UsbfsDevice::open(kernel.clone(), PATH).unwrap());
+    assert!(device.awaiting_hid_descriptor());
+    let (tunnel, mut driver) = pipe();
+    let serving = device.clone();
+    let served = std::thread::spawn(move || serve(tunnel, serving));
+    driver.import("1-5").unwrap();
+    for (value, bytes) in [(0x0100, &raw[..18]), (0x0200, &raw[18..])] {
+        let seq = driver.submit(0, wire::DIR_IN, 64, setup(0x80, 6, value, 64), &[], &[]);
+        let (header, data, _) = driver.reply(true);
+        assert_eq!((status_of(&header), data.as_slice()), ((seq, 0), bytes));
+    }
+    let get = driver.submit(0, wire::DIR_IN, 1, setup(0x80, 8, 0, 1), &[], &[]);
+    let (header, bytes, _) = driver.reply(true);
+    assert_eq!((status_of(&header), bytes), ((get, 0), vec![1]));
+    let before = kernel.log();
+    for request in [setup(0, 9, 1, 0), setup(1, 11, 0, 0)] {
+        let seq = driver.submit(0, wire::DIR_OUT, 0, request, &[], &[]);
+        assert_eq!(status_of(&driver.reply(false).0), (seq, 0));
+    }
+    assert_eq!(kernel.log(), before);
+    for request in [
+        setup(0x80, 0, 0, 2),
+        setup(0x80, 6, 0x0301, 64),
+        setup(0x80, 6, 0x0f00, 5),
+        setup(0x21, 10, 0, 0),
+        setup(0xa1, 1, 0x0100, 8),
+    ] {
+        let inbound = request[0] & 0x80 != 0;
+        let dir = if inbound { wire::DIR_IN } else { wire::DIR_OUT };
+        let seq = driver.submit(0, dir, request[6].into(), request, &[], &[]);
+        let (header, data, _) = driver.reply(inbound);
+        assert_eq!(status_of(&header), (seq, wire::EPIPE));
+        assert!(data.is_empty());
+    }
+    assert!(device.awaiting_hid_descriptor());
+    let desc = driver.submit(0, wire::DIR_IN, 4, setup(0x81, 6, 0x2200, 4), &[], &[]);
+    let (header, bytes, _) = driver.reply(true);
+    assert_eq!((status_of(&header), bytes), ((desc, 0), vec![5, 1, 9, 5]));
+    assert!(!device.awaiting_hid_descriptor());
+    let poll = driver.submit(2, wire::DIR_IN, 8, [0; 8], &[], &[]);
+    kernel.push_report(&[1, 2]);
+    let (header, bytes, _) = driver.reply(true);
+    assert_eq!((status_of(&header), bytes), ((poll, 0), vec![1, 2]));
+    drop(driver);
+    served.join().unwrap().unwrap();
+}

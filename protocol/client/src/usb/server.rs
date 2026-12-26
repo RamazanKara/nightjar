@@ -101,6 +101,10 @@ pub trait UsbDevice: Send + Sync {
     fn class(&self) -> u8 {
         self.describe().class
     }
+    /// True only for backends that can observe a HID driver starting enumeration.
+    fn awaiting_hid_descriptor(&self) -> bool {
+        false
+    }
     /// Starts `transfer`. `done` completes it from any thread, once; dropping it fails the
     /// transfer with [`wire::ESHUTDOWN`].
     fn submit(&self, transfer: Transfer, done: Completion);
@@ -599,6 +603,10 @@ fn run(
         }
         return Err(e.into());
     }
+    super::warn(&format!(
+        "usb import answered: {:04x}:{:04x}",
+        described.vendor, described.product
+    ));
     if let Some(peer) = peer {
         return relay(&shared.tunnel, peer);
     }
