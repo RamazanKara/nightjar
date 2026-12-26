@@ -12,7 +12,7 @@
 //! them in full): queueing is asynchronous. An access unit goes onto the OUTPUT queue
 //! and pictures come back in display order whenever the driver has finished them —
 //! the driver reorders internally, so each picture is attributed here to the oldest
-//! queued access unit (FIFO), and the presenter queue is never reordered beyond
+//! queued displayable access unit (FIFO), and the presenter queue is never reordered beyond
 //! `Shared`'s drop-oldest. A lease keeps its capture buffer out of the driver until
 //! the picture goes. A same-format parameter change flushes the session
 //! (`Session::flush`: STREAMOFF/STREAMON + accounting reset, dropping the FIFO);
@@ -156,6 +156,26 @@ struct Pending {
     capture_start_host_us: u64,
 }
 
+#[cfg(target_os = "linux")]
+impl Pending {
+    fn for_output(parsed: Parsed, frame: &Frame, started: u64) -> Option<Self> {
+        // The driver decodes hidden references but returns no CAPTURE picture for them.
+        if matches!(&parsed, Parsed::Hevc(info) if !info.pic_output_flag) {
+            return None;
+        }
+        Some(Self {
+            parsed,
+            number: frame.number,
+            rtp: frame.rtp_timestamp,
+            receive_us: frame.receive_time_us,
+            enqueue_us: frame.enqueue_time_us,
+            input_us: started,
+            host_latency: frame.host_processing_latency,
+            capture_start_host_us: frame.capture_start_host_us,
+        })
+    }
+}
+
 /// The (coded size, profile/level controls) a session was opened or last flushed for;
 /// compared whole per access unit against the session's opened key.
 #[cfg(target_os = "linux")]
@@ -258,19 +278,6 @@ impl V4l2Direct {
             &mut self.said_full,
             &mut self.rebuilds,
         );
-    }
-
-    fn push_pending_from_frame(&mut self, parsed: Parsed, frame: &Frame, started: u64) {
-        self.pending.push_back(Pending {
-            parsed,
-            number: frame.number,
-            rtp: frame.rtp_timestamp,
-            receive_us: frame.receive_time_us,
-            enqueue_us: frame.enqueue_time_us,
-            input_us: started,
-            host_latency: frame.host_processing_latency,
-            capture_start_host_us: frame.capture_start_host_us,
-        });
     }
 
     /// Drains ready capture pictures (polling up to `async_wait_us` when `wait_for_own` is
@@ -602,9 +609,11 @@ impl V4l2Direct {
                 // The driver gets its whole 1.5 s for the key frame that ended the wait.
                 self.stall_since_us = Some(started);
             }
-            self.push_pending_from_frame(parsed, frame, started);
+            let pending = Pending::for_output(parsed, frame, started);
+            let wait_for_own = pending.is_some();
+            self.pending.extend(pending);
             let (drained, rebuild_after_drain) =
-                self.drain_pictures(frame.number, is_keyframe, rebuilt, true)?;
+                self.drain_pictures(frame.number, is_keyframe, rebuilt, wait_for_own)?;
             decoded_any |= drained;
             if rebuild_after_drain {
                 self.reset_for_rebuild();
@@ -626,6 +635,27 @@ impl V4l2Direct {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn native_decoder_skips_hidden_hevc_references_when_matching_capture_pictures() {
+        let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
+        let mut parser = H264HevcParsers::new();
+        let mut pending = std::collections::VecDeque::new();
+        for (index, sample) in clip.samples.iter().take(3).enumerate() {
+            let mut parsed = parser.parse_access_unit(Codec::Hevc, sample).unwrap();
+            let Parsed::Hevc(info) = &mut parsed else {
+                unreachable!()
+            };
+            info.pic_output_flag = index != 1;
+            let item = Pending::for_output(parsed, &Frame::default(), index as u64);
+            assert_eq!(item.is_some(), index != 1);
+            pending.extend(item);
+        }
+        assert_eq!(pending.pop_front().unwrap().input_us, 0);
+        assert_eq!(pending.pop_front().unwrap().input_us, 2);
+        assert!(pending.is_empty());
+    }
 
     #[test]
     fn presenter_wiring_gates_the_rung_on_its_lease_contract() {
