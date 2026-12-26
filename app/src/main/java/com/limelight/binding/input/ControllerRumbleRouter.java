@@ -185,6 +185,7 @@ final class ControllerRumbleRouter {
     private boolean supportsTickPrimitive;
     private boolean supportsClickPrimitive;
     private final Runnable expireSteamHapticsRunnable = () -> expireSteamHaptics(SystemClock.uptimeMillis());
+    private final Runnable expireFallbackRunnable = () -> expireAuthoredFallbackRumble(SystemClock.uptimeMillis());
 
     ControllerRumbleRouter(ControllerHandler handler) {
         this.handler = handler;
@@ -820,11 +821,21 @@ final class ControllerRumbleRouter {
                 return;
             }
             priority.setAuthoredFallback(controllerNumber, low, high, nowMs);
+            rescheduleFallbackExpiryLocked(nowMs);
             priority.resolveInto(controllerNumber, nowMs, scratchResolved);
             if (scratchResolved.source == RumblePriorityTracker.Source.HOST) {
                 return;
             }
             applySecondaryToSlotLocked(controllerNumber, scratchResolved.low, scratchResolved.high, nowMs, false);
+        }
+    }
+
+    /** Every slot stops at its own time: another pad's effects must not put that off. */
+    private void rescheduleFallbackExpiryLocked(long nowMs) {
+        handler.backgroundThreadHandler.removeCallbacks(expireFallbackRunnable);
+        long next = priority.nextAuthoredFallbackExpiry();
+        if (next != Long.MAX_VALUE) {
+            handler.backgroundThreadHandler.postDelayed(expireFallbackRunnable, Math.max(0L, next - nowMs));
         }
     }
 
@@ -834,7 +845,9 @@ final class ControllerRumbleRouter {
             if (handler.stopped || rumblePaused) {
                 return;
             }
-            if (!priority.expireAuthoredFallbacks(nowMs)) {
+            boolean expired = priority.expireAuthoredFallbacks(nowMs);
+            rescheduleFallbackExpiryLocked(nowMs);
+            if (!expired) {
                 return;
             }
             int fastCount = collectActiveRumbleSlotsLocked();

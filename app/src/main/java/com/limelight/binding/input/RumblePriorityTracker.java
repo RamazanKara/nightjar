@@ -204,6 +204,24 @@ public final class RumblePriorityTracker {
         return expiredAny;
     }
 
+    /** When the next slot's authored fallback runs out, {@link Long#MAX_VALUE} with none running. */
+    public long nextAuthoredFallbackExpiry() {
+        long next = Long.MAX_VALUE;
+        for (int i = 0; i < FAST_SLOTS; i++) {
+            next = Math.min(next, slotFallbackExpiry(fastSlots[i]));
+        }
+        if (extraSlots != null) {
+            for (int i = 0; i < extraSlots.size(); i++) {
+                next = Math.min(next, slotFallbackExpiry(extraSlots.get(i)));
+            }
+        }
+        return next;
+    }
+
+    private static long slotFallbackExpiry(SlotState s) {
+        return s == null || s.authoredFallbackExpiresMs == Long.MIN_VALUE ? Long.MAX_VALUE : s.authoredFallbackExpiresMs;
+    }
+
     private static boolean expireSlotFallback(SlotState s, long nowMs) {
         if (s != null
                 && (s.authoredFallbackLow != 0 || s.authoredFallbackHigh != 0)

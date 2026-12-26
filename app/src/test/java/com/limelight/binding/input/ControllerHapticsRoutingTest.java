@@ -17,8 +17,10 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -109,6 +111,54 @@ public class ControllerHapticsRoutingTest {
                 assertTrue("USB pad should have received rumble commands", pad.rumbleCount > 0);
             } finally {
                 ctx.destroy();
+                handler.destroy();
+            }
+        }
+    }
+
+    /** Waveforms played on ordinary motors: each pad stops at its own time, whatever another one gets. */
+    @Test
+    public void onePadsWaveformNeverKeepsAnotherPadsMotorsRunning() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            NvConnection connection = new NvConnection(null,
+                    new ComputerDetails.AddressTuple("127.0.0.1", 47989), 47984, "test",
+                    new StreamConfiguration.Builder().build(), null, null) {
+                @Override public boolean canSendControllerInput() { return true; }
+            };
+            PreferenceConfiguration prefs = new PreferenceConfiguration();
+            prefs.waveformRumbleFallback = true;
+            ControllerHandler handler = new ControllerHandler(activity.get(), connection, null, prefs);
+            Pad first = new Pad(false), second = new Pad(false);
+            ControllerHandler.UsbDeviceContext a = register(handler, first, (short) 0);
+            ControllerHandler.UsbDeviceContext b = register(handler, second, (short) 1);
+            handler.usbDeviceContexts.put(1, a);
+            handler.usbDeviceContexts.put(2, b);
+            ShadowLooper background = Shadows.shadowOf(handler.backgroundThreadHandler.getLooper());
+            byte[] loud = new byte[192], silent = new byte[192];
+            for (int i = 1; i < loud.length; i += 2) loud[i] = 0x60;
+            try {
+                // Silence for the second pad, 5 ms after the first one's effect.
+                handler.handleControllerHaptics((short) 0, 1, loud);
+                assertTrue(first.motors != 0);
+                background.idleFor(5, TimeUnit.MILLISECONDS);
+                handler.handleControllerHaptics((short) 1, 1, silent);
+                background.idleFor(60, TimeUnit.MILLISECONDS);
+                assertEquals(0, first.motors);
+
+                // An effect for the second pad that goes on and on.
+                handler.handleControllerHaptics((short) 0, 2, loud);
+                assertTrue(first.motors != 0);
+                for (int sequence = 2; sequence < 15; sequence++) {
+                    handler.handleControllerHaptics((short) 1, sequence, loud);
+                    background.idleFor(5, TimeUnit.MILLISECONDS);
+                }
+                assertEquals(0, first.motors);
+                assertTrue("the first pad's end leaves the second one running", second.motors != 0);
+                background.idleFor(60, TimeUnit.MILLISECONDS);
+                assertEquals(0, second.motors);
+            } finally {
+                a.destroy();
+                b.destroy();
                 handler.destroy();
             }
         }
@@ -264,6 +314,7 @@ public class ControllerHapticsRoutingTest {
     private static class Pad extends AbstractController {
         int received;
         int rumbleCount;
+        volatile int motors;
         Pad(boolean ready) {
             super(0, null, 0x054c, 0x0ce6);
             capabilities = ready ? MoonBridge.LI_CCAP_HAPTICS_PCM : MoonBridge.LI_CCAP_RUMBLE;
@@ -271,7 +322,7 @@ public class ControllerHapticsRoutingTest {
         @Override public void controllerHaptics(int sequence, byte[] pcm) { received++; }
         @Override public boolean start() { return true; }
         @Override public void stop() { }
-        @Override public void rumble(short low, short high) { rumbleCount++; }
+        @Override public void rumble(short low, short high) { rumbleCount++; motors = low | high; }
         @Override public void rumbleTriggers(short left, short right) { }
     }
 }

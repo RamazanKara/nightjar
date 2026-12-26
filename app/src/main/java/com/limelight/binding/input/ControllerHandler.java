@@ -459,10 +459,6 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         rumble.submitAuthoredFallbackRumble(controllerNumber, low, high, SystemClock.uptimeMillis());
     }
 
-    public void expireAuthoredFallbackRumble() {
-        rumble.expireAuthoredFallbackRumble(SystemClock.uptimeMillis());
-    }
-
     public void setHardwareWaveformActive(short controllerNumber, boolean active) {
         rumble.setHardwareWaveformActive(controllerNumber, active, SystemClock.uptimeMillis());
     }

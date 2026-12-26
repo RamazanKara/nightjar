@@ -21,15 +21,11 @@ import java.util.List;
  * haptics, adaptive triggers, RGB LEDs, and attach/detach events for {@link ControllerHandler}.
  */
 final class ControllerUsbRouter {
-    private static final long FALLBACK_EXPIRY_POLL_MS = 65L;
-
     private final ControllerHandler handler;
     private final WaveformPcmToRumbleFallback waveformFallback = new WaveformPcmToRumbleFallback();
-    private final Runnable expireFallbackRunnable;
 
     ControllerUsbRouter(ControllerHandler handler) {
         this.handler = handler;
-        this.expireFallbackRunnable = handler::expireAuthoredFallbackRumble;
     }
 
     /**
@@ -119,17 +115,12 @@ final class ControllerUsbRouter {
             WaveformPcmToRumbleFallback.MotorLevel level = waveformFallback.process(controllerNumber, sequence, pcm);
             if (level != null) {
                 handler.submitAuthoredFallbackRumble(controllerNumber, level.low, level.high);
-                handler.backgroundThreadHandler.removeCallbacks(expireFallbackRunnable);
-                if (level.low != 0 || level.high != 0) {
-                    handler.backgroundThreadHandler.postDelayed(expireFallbackRunnable, FALLBACK_EXPIRY_POLL_MS);
-                }
             }
         }
     }
 
     void resetWaveformFallback() {
         waveformFallback.clear();
-        handler.backgroundThreadHandler.removeCallbacks(expireFallbackRunnable);
         handler.rumble.expireAuthoredFallbackRumble(Long.MAX_VALUE);
     }
 
