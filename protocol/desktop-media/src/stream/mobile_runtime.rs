@@ -208,6 +208,8 @@ pub struct MobileRuntime {
     pub controls_pane: Option<SafeInsets>,
     /// iPhone Duo: since when the stream is without the focus (`Streaming::keep_focus_on_duo`).
     pub unfocused_since: Option<std::time::Instant>,
+    /// The screen is turned all the way up for HDR (`Streaming::follow_monitor`).
+    pub brightness_boosted: bool,
     /// When the app last came back to the front (`Streaming::reconnect_plan`).
     pub resumed_at: Option<std::time::Instant>,
     /// Reusable scratch buffer for `TouchStateMachine` output actions (zero alloc per motion).
@@ -263,6 +265,7 @@ impl MobileRuntime {
             turn_lock: super::orientation::TurnLock::default(),
             controls_pane: None,
             unfocused_since: None,
+            brightness_boosted: false,
             resumed_at: None,
             touch_actions_scratch: Vec::new(),
             pending_gestures: Vec::new(),

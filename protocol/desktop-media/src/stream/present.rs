@@ -535,6 +535,11 @@ impl VideoTexture {
             .map(crate::vulkan_video::Planes::has_copy_planes)
     }
 
+    /// Whether the stream is HDR now, as far as the PC and the session say.
+    pub(super) fn hdr_on(&self) -> bool {
+        color::shows_hdr(self.hdr_mode, self.hdr_stream, 0)
+    }
+
     pub fn set_hdr_mode(
         &mut self,
         enabled: bool,

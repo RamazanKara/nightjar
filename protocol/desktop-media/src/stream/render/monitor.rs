@@ -110,6 +110,21 @@ impl Streaming {
         self.settings.flip_screen && !self.mobile.on_monitor
     }
 
+    /// Full brightness while this screen shows an HDR picture, the player's own again otherwise:
+    /// an SDR fallback or the PC switching HDR off says so only once the stream runs.
+    fn follow_brightness(&mut self, window: *mut SDL_Window) {
+        let boost = boosts_brightness(
+            self.settings.hdr && self.settings.hdr_max_brightness,
+            self.texture.hdr_on(),
+            self.on_monitor(),
+            self.shared.background_muted.load(Ordering::Relaxed),
+        );
+        if boost != self.mobile.brightness_boosted {
+            self.mobile.brightness_boosted = boost;
+            crate::ios_bridge::set_hdr_brightness(crate::ios_bridge::uikit_window(window), boost);
+        }
+    }
+
     /// Once a pass, before [`Self::follow_display`]: the picture goes to a monitor that came and
     /// returns from one that left. `device` is the device's own screen.
     pub fn follow_monitor(
@@ -121,6 +136,7 @@ impl Streaming {
         if !cfg!(target_os = "ios") {
             return;
         }
+        self.follow_brightness(window);
         let setting = self.settings.external_display;
         if !setting {
             // Switched on again, a buried monitor gets another chance.
@@ -240,9 +256,6 @@ impl Streaming {
         self.display_changed(renderer);
         // The cursor: iOS shows none on a monitor (`cursor_ask`).
         self.set_capture(window, self.captured);
-        if self.settings.hdr && self.settings.hdr_max_brightness {
-            crate::ios_bridge::set_hdr_brightness(crate::ios_bridge::uikit_window(window), !on);
-        }
         self.needs_redraw = true;
     }
 
@@ -563,5 +576,33 @@ mod tests {
             headroom: 1.0,
             ..sdr
         }));
+    }
+}
+
+/// `on_monitor`: the device shows no picture then; `away`: the app is in the background.
+fn boosts_brightness(asked: bool, hdr_shown: bool, on_monitor: bool, away: bool) -> bool {
+    asked && hdr_shown && !on_monitor && !away
+}
+
+#[cfg(test)]
+mod brightness_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_hdr_picture_on_this_screen_turns_it_all_the_way_up() {
+        let mut texture = crate::stream::present::VideoTexture::new(false, false);
+        assert!(
+            !boosts_brightness(true, texture.hdr_on(), false, false),
+            "asked for HDR, got SDR"
+        );
+        texture.set_hdr_mode(true, None);
+        assert!(boosts_brightness(true, texture.hdr_on(), false, false));
+        assert!(!boosts_brightness(true, texture.hdr_on(), true, false));
+        assert!(!boosts_brightness(true, texture.hdr_on(), false, true));
+        texture.set_hdr_mode(false, None);
+        assert!(
+            !boosts_brightness(true, texture.hdr_on(), false, false),
+            "the PC switched HDR off"
+        );
     }
 }

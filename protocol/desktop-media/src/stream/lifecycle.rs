@@ -908,10 +908,11 @@ impl Streaming {
         crate::ios_bridge::stop_haptics();
         crate::ios_bridge::set_device_motion_enabled(false);
         crate::ios_bridge::set_hdr_brightness(ui_window, false);
+        self.mobile.brightness_boosted = false;
         crate::ios_bridge::deactivate_audio_session();
     }
 
-    /// Resumes stream sensors, audio session/playback, mic, HDR brightness, and requests a fresh
+    /// Resumes stream sensors, audio session/playback and mic, and requests a fresh
     /// IDR keyframe when iOS returns to the foreground.
     pub fn resume_from_foreground(&mut self, window: *mut SDL_Window) {
         self.shared.background_muted.store(false, Ordering::Relaxed);
@@ -929,10 +930,6 @@ impl Streaming {
             .audio_devices_changed
             .fetch_add(1, Ordering::AcqRel);
         let ui_window = crate::ios_bridge::uikit_window(window);
-        // The device shows no picture while a monitor has it.
-        if self.settings.hdr && self.settings.hdr_max_brightness && !self.on_monitor() {
-            crate::ios_bridge::set_hdr_brightness(ui_window, true);
-        }
         if self.settings.gamepad_motion_fallback && self.settings.controller_motion {
             crate::ios_bridge::set_device_motion_enabled(true);
         }

@@ -251,9 +251,6 @@ impl App {
             ios_bridge::configure_audio_session(with_mic, settings.mic_allow_bluetooth);
             streaming.mobile.ios_audio_mic_state = Some((with_mic, settings.mic_allow_bluetooth));
             ios_bridge::request_orientation(ui_win, settings.stream_orientation);
-            if settings.hdr && settings.hdr_max_brightness {
-                ios_bridge::set_hdr_brightness(ui_win, true);
-            }
             if settings.gamepad_motion_fallback && settings.controller_motion {
                 ios_bridge::set_device_motion_enabled(true);
             }
