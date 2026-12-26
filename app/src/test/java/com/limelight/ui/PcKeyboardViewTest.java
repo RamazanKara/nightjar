@@ -70,4 +70,44 @@ public class PcKeyboardViewTest {
             assertEquals("detaching PcKeyboardView must release held touches", 2, ups[0]);
         }
     }
+
+    @Test
+    public void aScreenReaderFindsAndPressesSingleKeys() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setTheme(R.style.AppTheme);
+            java.util.List<Integer> sent = new java.util.ArrayList<>();
+            PcKeyboardController pcController = new PcKeyboardController(
+                    PcKeyboardLayout.byId(PcKeyboardLayout.US), (vk, down, modifiers) -> sent.add(down ? vk : -vk),
+                    new PcKeyboardController.Host() {
+                        @Override public void close() { }
+                        @Override public void changed() { }
+                    });
+            PcKeyboardView view = new PcKeyboardView(activity.get(), pcController);
+            activity.get().setContentView(view);
+            view.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY));
+            view.layout(0, 0, 900, 400);
+            assertFalse(view.isFocusable());
+            android.view.accessibility.AccessibilityNodeProvider nodes = view.getAccessibilityNodeProvider();
+            assertNotNull(nodes);
+            int esc = node(nodes, "Esc"), shift = node(nodes, "Shift"), a = node(nodes, "a");
+            int click = android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK;
+            assertTrue(nodes.performAction(esc, click, null));
+            assertEquals(java.util.Arrays.asList(0x1B, -0x1B), sent);
+            sent.clear();
+            assertTrue(nodes.performAction(shift, click, null));
+            assertTrue(nodes.createAccessibilityNodeInfo(shift).isChecked());
+            assertNotNull("the digits now read their shifted legends", nodes.createAccessibilityNodeInfo(node(nodes, "!")));
+            assertTrue(nodes.performAction(a, click, null));
+            assertEquals(java.util.Arrays.asList(0xA0, 0x41, -0x41, -0xA0), sent);
+        }
+    }
+
+    private static int node(android.view.accessibility.AccessibilityNodeProvider nodes, String label) {
+        for (int id = 0; id < 200; id++) {
+            android.view.accessibility.AccessibilityNodeInfo info = nodes.createAccessibilityNodeInfo(id);
+            if (info != null && label.equalsIgnoreCase(String.valueOf(info.getContentDescription()))) return id;
+        }
+        throw new AssertionError("no key " + label);
+    }
 }

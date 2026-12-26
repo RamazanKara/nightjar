@@ -7,12 +7,17 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityEvent;
 
+import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.customview.widget.ExploreByTouchHelper;
 
 import com.limelight.R;
 import com.limelight.binding.input.keyboard.PcKey;
@@ -50,6 +55,9 @@ public final class PcKeyboardView extends View {
     private boolean ticking, haptics = true;
     private int heightLimit = Integer.MAX_VALUE;
 
+    private static final int ACCESSIBILITY_POINTER = -1;
+    private final KeyNodes keyNodes;
+
     public PcKeyboardView(Context context, PcKeyboardController controller) {
         this(context, controller, 100);
     }
@@ -57,6 +65,7 @@ public final class PcKeyboardView extends View {
     public PcKeyboardView(Context context, PcKeyboardController controller, int opacityPercent) {
         super(context);
         this.controller = controller;
+        keyNodes = new KeyNodes();
         density = context.getResources().getDisplayMetrics().density;
         gap = Math.max(1.5f, 2 * density);
         keyOpacity = Math.max(0f, Math.min(1f, opacityPercent / 100f));
@@ -79,8 +88,10 @@ public final class PcKeyboardView extends View {
         stroke.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(AppTheme.boldFace(context));
-        setFocusable(false);
         setContentDescription(context.getString(R.string.pc_keyboard_title));
+        ViewCompat.setAccessibilityDelegate(this, keyNodes);
+        // After the delegate, which makes its view focusable: the keys never take focus from the stream.
+        setFocusable(false);
     }
 
     /** Updates key-cap fill opacity (0..100%) while keeping labels crisp. */
@@ -117,6 +128,8 @@ public final class PcKeyboardView extends View {
     /** Redraw, and keep the repeat and navigation timer running while something needs it. */
     public void changed() {
         invalidate();
+        // Legends, modifier states and the keys there are may all have changed; does nothing without a screen reader.
+        keyNodes.invalidateRoot();
         if (controller.needsTick() && !ticking) {
             ticking = true;
             postOnAnimation(ticker);
@@ -280,6 +293,87 @@ public final class PcKeyboardView extends View {
             y = rect.centerY() + size * 0.5f;
         }
         canvas.drawText(label, x, y, text);
+    }
+
+    /** Only a screen reader's exploring finger arrives here; typing goes through {@link #onTouchEvent}. */
+    @Override
+    protected boolean dispatchHoverEvent(MotionEvent event) {
+        return keyNodes.dispatchHoverEvent(event) || super.dispatchHoverEvent(event);
+    }
+
+    /** The keys as a screen reader sees them, numbered row by row. */
+    private final class KeyNodes extends ExploreByTouchHelper {
+        KeyNodes() {
+            super(PcKeyboardView.this);
+        }
+
+        @Override
+        protected int getVirtualViewAt(float x, float y) {
+            PcKey at = keyAt(x, y);
+            int id = 0;
+            for (List<PcKey> row : controller.layout().rows()) {
+                for (PcKey key : row) {
+                    if (key == at) return id;
+                    id++;
+                }
+            }
+            return INVALID_ID;
+        }
+
+        @Override
+        protected void getVisibleVirtualViews(List<Integer> ids) {
+            int id = 0;
+            for (List<PcKey> row : controller.layout().rows()) {
+                for (int i = 0; i < row.size(); i++) ids.add(id++);
+            }
+        }
+
+        @Override
+        @SuppressWarnings("deprecation") // ExploreByTouchHelper asks for the bounds in the parent.
+        protected void onPopulateNodeForVirtualView(int id, @NonNull AccessibilityNodeInfoCompat node) {
+            PcKeyboardLayout layout = controller.layout();
+            unitX = getWidth() / layout.widthUnits();
+            unitY = getHeight() / (float) layout.rowCount();
+            int row = 0, index = id;
+            while (row < layout.rowCount() - 1 && index >= layout.rows().get(row).size()) {
+                index -= layout.rows().get(row++).size();
+            }
+            List<PcKey> keys = layout.rows().get(row);
+            PcKey key = keys.get(Math.max(0, Math.min(index, keys.size() - 1)));
+            RectF at = new RectF();
+            bounds(key, row, at);
+            Rect out = new Rect();
+            at.roundOut(out);
+            if (out.isEmpty()) out.set(0, 0, 1, 1); // Not laid out yet; the helper refuses empty bounds.
+            node.setBoundsInParent(out);
+            StickyModifiers modifiers = controller.engine().modifiers();
+            node.setContentDescription(key.labelFor(modifiers.isActive(PcModifier.SHIFT),
+                    modifiers.isActive(PcModifier.ALTGR)));
+            node.setClassName(android.widget.Button.class.getName());
+            if (key.modifier != null) {
+                node.setCheckable(true);
+                node.setChecked(modifiers.isActive(key.modifier));
+            }
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
+        }
+
+        @Override
+        protected boolean onPerformActionForVirtualView(int id, int action, Bundle arguments) {
+            if (id < 0 || action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false;
+            int index = id;
+            for (List<PcKey> row : controller.layout().rows()) {
+                if (index < row.size()) {
+                    // A press and its release, under an owner no finger has.
+                    controller.touchDown(row.get(index), ACCESSIBILITY_POINTER, SystemClock.uptimeMillis());
+                    controller.touchUp(ACCESSIBILITY_POINTER);
+                    changed();
+                    sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED);
+                    return true;
+                }
+                index -= row.size();
+            }
+            return false;
+        }
     }
 
     private PcKey keyAt(float x, float y) {
