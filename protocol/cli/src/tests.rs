@@ -205,3 +205,18 @@ fn atoi_saturates_instead_of_returning_zero_or_wrapping_i32() {
     assert_eq!(atoi_i32("4294967936"), i32::MAX);
     assert_eq!(atoi_i32("-4294967936"), i32::MIN);
 }
+
+#[test]
+fn a_slow_mouse_rate_does_not_hold_the_end() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let waiter = {
+        let stop = stop.clone();
+        std::thread::spawn(move || wait_unless_stopped(Duration::from_secs(100), &stop))
+    };
+    std::thread::sleep(Duration::from_millis(20));
+    let asked = Instant::now();
+    stop.store(true, Ordering::Relaxed);
+    waiter.thread().unpark();
+    waiter.join().unwrap();
+    assert!(asked.elapsed() < Duration::from_secs(10));
+}

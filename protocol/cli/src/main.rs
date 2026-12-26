@@ -431,7 +431,7 @@ fn run() -> i32 {
                 while !stop.load(Ordering::Relaxed) {
                     sent.send(&input, step, 0);
                     step = -step;
-                    std::thread::sleep(period);
+                    wait_unless_stopped(period, &stop);
                 }
             })
         });
@@ -506,14 +506,16 @@ fn run() -> i32 {
         }
         std::thread::sleep(Duration::from_millis(if clock_sync { 50 } else { 100 }));
     }
+    // Before the input threads end: their ending is no part of the measurement.
+    let seconds = (clock::ms() - started) / 1000.0;
     mouse_stop.store(true, Ordering::Relaxed);
     if let Some(mouse) = mouse {
+        mouse.thread().unpark();
         let _ = mouse.join();
     }
     if let Some(look) = look {
         let _ = look.join();
     }
-    let seconds = (clock::ms() - started) / 1000.0;
     let premature =
         c.ended.load(Ordering::SeqCst) || (duration != 0 && seconds < duration as f64 * 0.98);
     session.stop();
@@ -708,6 +710,19 @@ fn run() -> i32 {
         && (!state.options.audio_tone || audio.peak > 0.01)
         && (env("BUTTERPOLLO_TEST_REQUIRE_PICTURE").is_none() || detailed > 0);
     i32::from(!passed)
+}
+
+/// Sleeps for `period`, or until `stop` is set and the thread unparked: a slow mouse rate leaves
+/// minutes between moves.
+fn wait_unless_stopped(period: Duration, stop: &AtomicBool) {
+    let start = Instant::now();
+    while !stop.load(Ordering::Relaxed) {
+        let left = period.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            break;
+        }
+        std::thread::park_timeout(left);
+    }
 }
 
 #[cfg(test)]
