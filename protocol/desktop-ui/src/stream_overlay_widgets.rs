@@ -75,17 +75,10 @@ fn ceiling_for(max_kbps: u32) -> u32 {
     }
 }
 
-/// How many steps a slider up to `max_kbps` has: its positions run from 0 to this.
+/// How many steps a slider up to `max_kbps` has: its positions run from 0 to this. The last one is
+/// `max_kbps` itself, also where that lies between two steps.
 pub fn positions_for(max_kbps: u32) -> u32 {
-    let mut from = MIN_KBPS;
-    segments_for(max_kbps)
-        .iter()
-        .map(|&(top, step)| {
-            let steps = (top - from) / step;
-            from = top;
-            steps
-        })
-        .sum()
+    position_for(max_kbps, max_kbps).ceil() as u32
 }
 
 #[cfg(test)]
@@ -785,6 +778,17 @@ mod tests {
             !scrub.step(false, false, false, now + Duration::from_secs(5)),
             "once"
         );
+    }
+
+    /// A stream with a limit for mobile data, or an iPhone Duo: the thumb reaches the slider's end.
+    #[test]
+    fn the_bitrate_slider_ends_at_its_ceiling() {
+        for (ceiling, positions) in [(5000, 9), (12_345, 17), (300_000, 61), (100, 0)] {
+            assert_eq!(positions_for(ceiling), positions, "{ceiling}");
+            let end = kbps_for(f64::from(positions), ceiling);
+            assert_eq!(end, ceiling.max(MIN_KBPS));
+            assert!(positions == 0 || kbps_for(f64::from(positions - 1), ceiling) < ceiling);
+        }
     }
 
     #[test]

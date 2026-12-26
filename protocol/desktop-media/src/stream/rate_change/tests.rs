@@ -134,6 +134,33 @@ fn an_older_answer_does_not_move_the_slider_back() {
     assert_eq!(rates.menu_kbps, 90_000);
 }
 
+/// The PC would take 40 Mbps: only this device knows the limit for mobile data.
+#[test]
+fn the_menu_asks_for_no_more_than_the_limit_for_mobile_data() {
+    let asked = |kbps, fps, limit| {
+        let mut rates = RateChange::new(4000, 60_000, false, limit, 0);
+        (rates.menu_kbps, rates.menu_fps) = (kbps, fps);
+        let request = rates.menu_request(0).unwrap();
+        assert!(
+            kbps == 4000 || rates.menu_kbps == request.bitrate_kbps,
+            "the slider shows it"
+        );
+        (request.bitrate_kbps, request.fps_millihz)
+    };
+    assert_eq!(asked(40_000, 60.0, 5000), (5000, 0));
+    assert_eq!(asked(40_000, 30.0, 5000), (5000, 30_000));
+    assert_eq!(asked(4500, 60.0, 5000), (4500, 0));
+    assert_eq!(asked(40_000, 60.0, 0), (40_000, 0), "no limit");
+    // The frame rate alone still leaves the bitrate as it is.
+    assert_eq!(asked(4000, 30.0, 5000), (0, 30_000));
+
+    // At the limit already, more is no change: nothing goes out.
+    let mut rates = RateChange::new(5000, 60_000, false, 5000, 0);
+    rates.menu_kbps = 40_000;
+    assert!(rates.menu_request(0).is_err());
+    assert_eq!(rates.menu_kbps, 5000);
+}
+
 /// The answer to `request`, which the PC took.
 fn applied(request: &RateChangeRequest, kbps: u32) -> RateChangeResult {
     result(request, kbps, 60_000, Outcome::APPLIED, Outcome::UNCHANGED)

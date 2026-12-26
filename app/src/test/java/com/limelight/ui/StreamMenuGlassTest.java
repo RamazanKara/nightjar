@@ -297,6 +297,23 @@ public class StreamMenuGlassTest {
     }
 
     @Test
+    public void theSliderEndsAtTheMobileDataLimitAndSaysSo() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            StreamMenu menu = open(controller.get(), o -> {
+                o.bitrateKbps = 4000;
+                o.bitrateLimitKbps = 5000;
+                o.bitrateChange = kbps -> kbps;
+            });
+            menu.reveal(BITRATE);
+            assertEquals(5000, BitrateSlider.kbps(menu.bitrateSlider().getMax()));
+            String said = controller.get().getString(R.string.title_mobile_bitrate) + ": 5 Mbps";
+            assertTrue(walk(menu.sheet().getWindow().getDecorView()).stream()
+                    .anyMatch(v -> v instanceof android.widget.TextView text && said.contentEquals(text.getText())));
+            menu.sheet().dismiss();
+        }
+    }
+
+    @Test
     public void noBitrateCallbackNoSlider() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             StreamMenu menu = open(controller.get(), o -> o.bitrateKbps = 40000);

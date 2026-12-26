@@ -1463,15 +1463,12 @@ fn only_an_automatic_bitrate_is_lower_on_a_metered_network() {
     // A lower limit counts, and is not the network's doing; a higher one changes nothing.
     assert_eq!(launch(&automatic, 12_000, true), (12_000, false));
     assert_eq!(launch(&automatic, 60_000, true), (20_000, true));
-    let capped = |mobile_bitrate_kbps, bitrate_kbps| Settings {
-        mobile_bitrate_kbps,
-        bitrate_kbps,
+    let chosen = Settings {
+        bitrate_kbps: 60_000,
         ..Default::default()
     };
-    assert_eq!(launch(&capped(10_000, 0), 0, true), (10_000, false));
-    assert_eq!(launch(&capped(50_000, 0), 0, true), (20_000, true));
-    assert_eq!(launch(&capped(0, 60_000), 0, true), (60_000, false));
-    assert_eq!(launch(&capped(30_000, 60_000), 0, true), (30_000, false));
+    assert_eq!(launch(&chosen, 0, true), (60_000, false));
+    assert_eq!(launch(&chosen, 30_000, true), (30_000, false));
     let pyrowave = launch_bitrate(&automatic, (1920, 1080, 60), true, 0, 0, true);
     assert_eq!(
         pyrowave,

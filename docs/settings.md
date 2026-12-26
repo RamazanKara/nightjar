@@ -488,7 +488,7 @@ Presets never change Radeon settings such as Anti-Lag and Chill; set those for a
 
 ### Bitrate on mobile data
 
-**Settings → Video → Bitrate on mobile data** (Off, 3, 5, 10, 15, 20, 30 or 50 Mbps) caps the bitrate of a stream that starts on mobile data or metered Wi-Fi. It is separate from the profiles, so it protects a data plan whatever profile, PC or game value applies. The cap is decided at stream start; switching networks during a stream doesn't change it.
+**Settings → Video → Bitrate on mobile data** (Off, 3, 5, 10, 15, 20, 30 or 50 Mbps) caps the bitrate of a stream that starts on mobile data or metered Wi-Fi. It is separate from the profiles, so it protects a data plan whatever profile, PC or game value applies. The cap is decided at stream start; switching networks during a stream doesn't change it. A bitrate chosen during the stream stays within it too: the slider ends there and says why.
 
 With **Automatic bitrate** on, a stream that starts there uses a quarter of its usual bitrate even without a cap, but at least 5 Mbps and never more than usual, and Nightjar says so once a day. A bitrate you chose stays as chosen, and PyroWave keeps its own.
 

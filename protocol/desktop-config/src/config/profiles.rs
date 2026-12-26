@@ -204,12 +204,17 @@ impl Profiles {
         self.entries.iter_mut().find(|p| p.id == selected)
     }
 
-    pub fn bitrate_limit(&self, network: crate::network_types::Kind) -> u32 {
-        if network == crate::network_types::Kind::Mobile {
-            self.mobile_limit_kbps
-        } else {
-            0
+    /// What a stream on `network` may use at most, 0 for no limit: on mobile data the lower of the
+    /// limit here and the stream settings' own (`mobile_bitrate_kbps`, iPhone and iPad).
+    pub fn bitrate_limit(&self, network: crate::network_types::Kind, settings: &Settings) -> u32 {
+        if network != crate::network_types::Kind::Mobile {
+            return 0;
         }
+        [self.mobile_limit_kbps, settings.mobile_bitrate_kbps]
+            .into_iter()
+            .filter(|kbps| *kbps > 0)
+            .min()
+            .unwrap_or(0)
     }
 
     pub fn check_name(&self, name: &str, except: Option<u64>) -> Result<(), &'static str> {

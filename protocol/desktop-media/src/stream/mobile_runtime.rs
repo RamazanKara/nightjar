@@ -158,19 +158,6 @@ pub fn adjust_video_rect(
     rect
 }
 
-/// Applies mobile cellular/metered bitrate capping when `mobile_bitrate_kbps > 0`.
-pub fn cap_mobile_bitrate(
-    requested_kbps: u32,
-    mobile_cap_kbps: u32,
-    is_mobile_or_metered: bool,
-) -> u32 {
-    if is_mobile_or_metered && mobile_cap_kbps > 0 {
-        requested_kbps.min(mobile_cap_kbps)
-    } else {
-        requested_kbps
-    }
-}
-
 /// Whether the phone itself plays the game's rumble: the setting is on and none of the connected
 /// controllers (`pads`: whether each can rumble) plays it.
 pub fn device_rumbles(fallback: bool, mut pads: impl Iterator<Item = bool>) -> bool {
@@ -1017,14 +1004,6 @@ mod tests {
             false,
             crate::config::VideoScaling::Fit
         ));
-    }
-
-    #[test]
-    fn mobile_bitrate_cap_applies_only_on_mobile_or_metered() {
-        assert_eq!(cap_mobile_bitrate(60_000, 15_000, true), 15_000);
-        assert_eq!(cap_mobile_bitrate(60_000, 15_000, false), 60_000);
-        assert_eq!(cap_mobile_bitrate(10_000, 15_000, true), 10_000);
-        assert_eq!(cap_mobile_bitrate(60_000, 0, true), 60_000);
     }
 
     #[test]

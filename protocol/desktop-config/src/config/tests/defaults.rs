@@ -1226,8 +1226,20 @@ fn network_choices_fall_back_and_deleted_rules_do_not_select_reused_ids() {
     assert_eq!(profiles.selected(Kind::Other), Some(active));
     network.metered = true;
     assert_eq!(network.kind(&profiles.home_wifi), Kind::Mobile);
-    assert_eq!(profiles.bitrate_limit(Kind::Mobile), 5000);
-    assert_eq!(profiles.bitrate_limit(Kind::HomeWifi), 0);
+    let mut own = Settings::default();
+    assert_eq!(profiles.bitrate_limit(Kind::Mobile, &own), 5000);
+    // The iPhone's own setting is a limit like the profiles': the lower of the two counts.
+    for (own_kbps, profiles_kbps, limit) in [
+        (3000, 5000, 3000),
+        (10_000, 5000, 5000),
+        (10_000, 0, 10_000),
+        (0, 0, 0),
+    ] {
+        own.mobile_bitrate_kbps = own_kbps;
+        profiles.mobile_limit_kbps = profiles_kbps;
+        assert_eq!(profiles.bitrate_limit(Kind::Mobile, &own), limit);
+        assert_eq!(profiles.bitrate_limit(Kind::HomeWifi, &own), 0);
+    }
     network.metered = false;
     network.ssid = None;
     assert_eq!(network.kind(&profiles.home_wifi), Kind::Wifi);

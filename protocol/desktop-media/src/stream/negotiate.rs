@@ -141,8 +141,8 @@ pub(super) fn capped_bitrate(bitrate: u32, limit: u32) -> u32 {
 }
 
 /// The bitrate a launch asks for: [`start_bitrate`], less on a metered network while nobody chose
-/// one (`nightjar_policy::metered`), within the PC's own limit and the one for mobile data. And
-/// whether that network, not a limit, set it.
+/// one (`nightjar_policy::metered`), within the limit for mobile data. And whether that network,
+/// not the limit, set it.
 pub(super) fn launch_bitrate(
     settings: &Settings,
     (w, h, fps): (u32, u32, u32),
@@ -157,11 +157,7 @@ pub(super) fn launch_bitrate(
     } else {
         usual
     };
-    let bitrate = super::mobile_runtime::cap_mobile_bitrate(
-        capped_bitrate(start, limit_kbps),
-        settings.mobile_bitrate_kbps,
-        metered,
-    );
+    let bitrate = capped_bitrate(start, limit_kbps);
     (bitrate, start < usual && bitrate == start)
 }
 

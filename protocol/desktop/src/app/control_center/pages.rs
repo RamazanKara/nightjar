@@ -628,9 +628,7 @@ impl Host<'_> {
         if !http && !rate_change {
             return false;
         }
-        let max_kbps = nightjar_policy::bitrate::max_bitrate_kbps(
-            s.facts.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_PYROWAVE != 0,
-        );
+        let max_kbps = s.most_kbps();
         self.slider_drawn = true;
         let mut apply = false;
         cards::wide(ui, Icon::Gauge, tr("Bitrate"), None, |ui| {
@@ -652,6 +650,12 @@ impl Host<'_> {
                 apply |= bitrate_slider_bar_for(ui, &mut rates.menu_kbps, ceiling, !locked);
             }
         });
+        // Why the slider ends there: more is a matter of the limit, not of this stream.
+        let limit = s.plan.bitrate_limit_kbps;
+        if limit > 0 {
+            let limit = nightjar_desktop_ui::stream_overlay_widgets::bitrate_label(limit);
+            menu_style::note(ui, &format!("{}: {limit}", tr("Mobile data bitrate cap")));
+        }
         // The row stays once pressed and says what it did, so the focus keeps its place.
         if let Some(kept) = s.start_bitrate() {
             let label = match kept {
@@ -838,6 +842,7 @@ impl Host<'_> {
         let adaptive =
             s.facts.runtime_bitrate && s.facts.role == AppRole::Stream && !s.client_hint_active();
         let rate_change = controls.rate_change && s.rate_change.is_some();
+        let most_kbps = s.most_kbps().max(500);
         let report = s.facts.role != AppRole::InputOnly;
         if adaptive || rate_change || report || controls.size_editor {
             menu_style::group(ui, |ui| {
@@ -877,7 +882,7 @@ impl Host<'_> {
                                     theme::step_value(
                                         ui,
                                         &mut rates.menu_kbps,
-                                        500..=2_000_000,
+                                        500..=most_kbps,
                                         1000.0,
                                         |d| d.speed(100).suffix(" kbps"),
                                     );

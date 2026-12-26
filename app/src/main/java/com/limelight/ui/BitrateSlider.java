@@ -165,6 +165,19 @@ public final class BitrateSlider {
         bar.setPosition(progress(kbps, pyrowave));
     }
 
+    /** Ends a slider at this device's limit for mobile data; 0 leaves it as it is. */
+    public static void limit(StepSlider bar, int limitKbps) {
+        if (limitKbps <= 0) return;
+        bar.setMax(Math.min(bar.getMax(), progress(limitKbps, bar.getMax() > MAX_PROGRESS)));
+        bar.setKeyStep(1);
+    }
+
+    /** What the bitrate's editors say about that limit; null without one. */
+    public static String limitText(Context context, int limitKbps) {
+        return limitKbps <= 0 ? null
+                : context.getString(com.limelight.R.string.title_mobile_bitrate) + ": " + text(context, limitKbps);
+    }
+
     /** A bitrate as the menu shows it, {@code 80 Mbps}. */
     public static String text(Context context, int kbps) {
         return mbpsText(kbps) + " " + context.getString(com.limelight.R.string.suffix_seekbar_bitrate_mbps);

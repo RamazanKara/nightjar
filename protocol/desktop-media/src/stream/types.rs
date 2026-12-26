@@ -99,6 +99,7 @@ pub struct LaunchPlan {
     /// The settings layer that made the "Controllers" choice, for the start's notice when it is Off.
     pub controllers_from: crate::app_types::ControllersFrom,
     pub microphone_muted: bool,
+    /// The most this stream may use, 0 for no limit (`config::Profiles::bitrate_limit`).
     pub bitrate_limit_kbps: u32,
     /// The internet connection. The route to the host decides the link speed and wireless hints
     /// and the pace calibration instead; this is the fallback when that lookup tells nothing.
@@ -165,9 +166,7 @@ impl LaunchPlan {
         let starts_with = self.bitrate_before_manual?;
         let set = self.settings.bitrate_kbps;
         let mobile = self.network.cellular || self.network.metered;
-        let limited =
-            mobile && (self.bitrate_limit_kbps > 0 || self.settings.mobile_bitrate_kbps > 0);
-        if limited
+        if (mobile && self.bitrate_limit_kbps > 0)
             || i32::try_from(set) != Ok(applied_kbps)
             || pyrowave != self.settings.codec.is_pyrowave()
         {

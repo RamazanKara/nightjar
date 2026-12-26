@@ -11,6 +11,7 @@ use rubylight_protocol::rate_change::{
     Outcome, RATE_CHANGE_MESSAGE_TYPE, RateChangeRequest, RateChangeResult, Reason, Status,
 };
 
+use super::negotiate::capped_bitrate;
 use crate::strings::{tr, trf};
 
 /// Time between two controller ticks.
@@ -109,9 +110,10 @@ pub struct RateChange {
     /// The PC answered the query with the bitrate the stream started with
     /// ([`RateChangeResult::counts_as_start`]).
     counts_as_start: bool,
-    /// The client-hint controller's cap, optional codec detail floor, and the cut a reconnect
-    /// returns it to, for its start from the PC's answer.
+    /// This client's cap on the stream's bitrate, 0 for none.
     limit_kbps: u32,
+    /// The client-hint controller's optional codec detail floor, and the cut a reconnect returns
+    /// it to, for its start from the PC's answer.
     floor_kbps: u32,
     resume_kbps: Option<u32>,
     bitrate_kbps: u32,
@@ -125,8 +127,8 @@ pub struct RateChange {
 }
 
 impl RateChange {
-    /// `hint` runs the client-hint controller from the stream's bitrate, under this client's
-    /// cap `limit_kbps` (0 for none).
+    /// `hint` runs the client-hint controller from the stream's bitrate. Neither it nor the menu
+    /// asks for more than this client's cap `limit_kbps` (0 for none).
     pub fn new(
         bitrate_kbps: u32,
         fps_millihz: u32,
@@ -402,7 +404,12 @@ impl RateChange {
             );
             self.menu_kbps = self.bitrate_kbps;
         }
-        let bitrate = if self.menu_kbps != self.unanswered_kbps().unwrap_or(self.bitrate_kbps) {
+        let running = self.unanswered_kbps().unwrap_or(self.bitrate_kbps);
+        if self.menu_kbps != running {
+            // The PC does not know this device's limit for mobile data.
+            self.menu_kbps = capped_bitrate(self.menu_kbps, self.limit_kbps);
+        }
+        let bitrate = if self.menu_kbps != running {
             self.menu_kbps
         } else {
             0

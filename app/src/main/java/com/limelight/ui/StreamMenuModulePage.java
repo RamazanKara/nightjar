@@ -506,7 +506,10 @@ final class StreamMenuModulePage {
             if (shown[0] != null) shown[0].setText(text);
             if (bitrateRow != null) bitrateRow.setValue(text);
         }, o.bitrateChange);
+        BitrateSlider.limit(bitrateSlider, o.bitrateLimitKbps);
         shown[0] = view.addSliderCard(activity.getString(R.string.stream_bitrate), BitrateSlider.text(activity, o.bitrateKbps), bitrateSlider);
+        // Why the slider ends there: more is a matter of the limit, not of this stream.
+        if (o.bitrateLimitKbps > 0) view.addNotice(R.drawable.ic_info, BitrateSlider.limitText(activity, o.bitrateLimitKbps));
         bitrateShown = shown[0];
         bitrateSlider.setEnabled(!o.bitrateWaiting);
         if (o.startBitrateText == null || o.startBitrateKeep == null) return;

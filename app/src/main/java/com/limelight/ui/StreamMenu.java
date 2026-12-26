@@ -97,6 +97,8 @@ public final class StreamMenu {
         public int bitrateKbps;
         /** Whether the active stream uses PyroWave (extends the bitrate slider up to 8 Gbps). */
         public boolean bitratePyroWave;
+        /** This device's limit for mobile data, in kbps, where the slider ends; 0 for none. */
+        public int bitrateLimitKbps;
         /**
          * Sends a bitrate the slider settled on and answers the rate the slider is to show: the one sent, or the one still applied
          * when nothing could be sent. With no way to send it the slider is left out.

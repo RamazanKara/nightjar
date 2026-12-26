@@ -426,6 +426,7 @@ final class GameMenuActions {
         options.bitrateKbps = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;
         options.bitratePyroWave = game.decoderRenderer != null
                 && (game.decoderRenderer.getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0;
+        options.bitrateLimitKbps = game.adaptation.bitrateLimitKbps();
         options.bitrateChange = game.adaptation::applyBitrateFromMenu;
         options.startBitrateText = game.adaptation::startBitrateText;
         options.startBitrateKeep = game.adaptation::keepStartBitrate;

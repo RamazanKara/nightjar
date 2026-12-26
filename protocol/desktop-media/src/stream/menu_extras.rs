@@ -17,6 +17,7 @@ use crate::gamepad::Gamepads;
 use crate::strings::{tr, trf};
 
 use super::Streaming;
+use super::negotiate::capped_bitrate;
 use super::pipeline::{Notice, lock};
 
 impl Streaming {
@@ -290,6 +291,16 @@ impl Streaming {
 }
 
 impl Streaming {
+    /// The highest bitrate the Control Center offers: the codec's, within this stream's limit for
+    /// mobile data.
+    pub fn most_kbps(&self) -> u32 {
+        let pyrowave = self.facts.format & nightjar_core::sdp::VIDEO_FORMAT_MASK_PYROWAVE != 0;
+        capped_bitrate(
+            nightjar_policy::bitrate::max_bitrate_kbps(pyrowave),
+            self.plan.bitrate_limit_kbps,
+        )
+    }
+
     /// For a frame without the menu: a slider change still waiting when the menu closed goes out
     /// now, instead of staying unsent while the menu shows it and leaving when the menu next opens.
     pub fn settle_bitrate_slider(&mut self, pending: bool) {

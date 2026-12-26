@@ -2,7 +2,6 @@ package com.limelight;
 
 import com.limelight.binding.video.LinkNoticeStatus;
 import com.limelight.nvstream.RateChangeResult;
-import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.AutoBitrateChoice;
@@ -69,6 +68,8 @@ final class GameRateChangeControl {
                 && (game.decoderRenderer.getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0;
         final AlertDialog[] opened = new AlertDialog[1];
         com.limelight.ui.StepSlider bitrateSlider = BitrateSlider.create(game, bitrateField.getEditText(), bitrateKbps, pyrowave);
+        BitrateSlider.limit(bitrateSlider, adaptation.bitrateLimitKbps());
+        bitrateField.setHelperText(BitrateSlider.limitText(game, adaptation.bitrateLimitKbps()));
         fields.addView(bitrateSlider);
         fields.addView(bitrateField);
         if (askingStream == stream) {
@@ -118,7 +119,7 @@ final class GameRateChangeControl {
             }
             bitrateField.setError(null);
             if (fpsField != null) fpsField.setError(null);
-            int mostKbps = StreamConfiguration.maxBitrateKbps(pyrowave);
+            int mostKbps = adaptation.mostKbps();
             int kbps = parseRateChange(bitrateField, bitrateText[0], 500, mostKbps,
                     game.getString(R.string.stream_bitrate_invalid, mostKbps / 1000));
             int millihz = fpsField == null ? 0 : parseRateChange(fpsField, fpsText, 10_000, 500_000,
@@ -526,9 +527,7 @@ final class GameRateChangeControl {
             return;
         }
         game.rateChanges.startAutomatic(game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate,
-                StreamRateChanges.clientLimitKbps(game.prefConfig.layers == null ? null : game.prefConfig.layers.network,
-                        game.prefConfig.mobileBitrateLimit),
-                SystemClock.uptimeMillis());
+                adaptation.bitrateLimitKbps(), SystemClock.uptimeMillis());
         if (!adaptation.clientTookBitrate && game.linkNotice != null) {
             game.rateChanges.automatic().syncHostLink(game.linkNotice.currentKbps, game.linkNotice.ceilingKbps);
         }

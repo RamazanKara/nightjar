@@ -528,6 +528,65 @@ public class GameRateChangeTest {
         assertEquals(toasts + 1, ShadowToast.shownToastCount());
     }
 
+    /** The stream started on mobile data with a limit of 5 Mbps, which the PC does not know. */
+    private void limitMobileData() {
+        h.prefs.layers = new com.limelight.preferences.StreamLayers.Result();
+        h.prefs.layers.network = com.limelight.preferences.StreamLayers.Network.MOBILE;
+        h.prefs.mobileBitrateLimit = 5_000;
+        h.prefs.bitrate = 4_000;
+        ReflectionHelpers.setField(h.game, "currentBitrate", 4_000);
+    }
+
+    @Test
+    public void theMobileDataLimitHoldsForBitratesSetDuringTheStream() {
+        limitMobileData();
+        h.startStream(h.recording());
+        assertEquals("the menu's slider shows the limit", 5_000, h.game.adaptation.applyBitrateFromMenu(40_000));
+        assertEquals(5_000, h.sent.get(0)[1]);
+        h.game.rateChange(new RateChangeResult(h.sent.get(0)[0], 5_000, 0, STATUS_APPLIED, REASON_NONE,
+                STATUS_UNCHANGED, REASON_NONE));
+        ShadowLooper.idleMainLooper();
+
+        // The dialog says so; the frame rate alone leaves the bitrate as it is.
+        AlertDialog dialog = h.openDialog();
+        List<EditText> fields = Harness.fields(dialog);
+        fields.get(0).setText("40");
+        Harness.send(dialog);
+        assertTrue("nothing goes out", dialog.isShowing());
+        assertEquals(1, h.sent.size());
+        fields.get(0).setText("5");
+        fields.get(1).setText("30");
+        Harness.send(dialog);
+        assertEquals(2, h.sent.size());
+        assertArrayEquals(new int[] {0, 30_000}, new int[] {h.sent.get(1)[1], h.sent.get(1)[2]});
+    }
+
+    @Test
+    public void theMobileDataLimitHoldsOverHttpToo() throws Exception {
+        limitMobileData();
+        List<Integer> asked = new ArrayList<>();
+        NvConnection connection = new NvConnection(null, new ComputerDetails.AddressTuple("192.0.2.1", 47989), 47984,
+                "test", new StreamConfiguration.Builder().setApp(new NvApp("Game", 73, false)).build(), null, null) {
+            @Override public void stop() {}
+            @Override public int setBitrate(int kbps) {
+                asked.add(kbps);
+                return kbps;
+            }
+        };
+        ReflectionHelpers.setField(connection, "hostDetails", TestHosts.details("rubylight-serverinfo.xml"));
+        ReflectionHelpers.setField(h.game, "conn", connection);
+        assertEquals(5_000, h.game.adaptation.applyBitrateFromMenu(40_000));
+        h.awaitHostAction();
+        assertEquals(List.of(5_000), asked);
+
+        ReflectionHelpers.callInstanceMethod(h.game.adaptation, "showBitrateDialog");
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        Harness.fields(dialog).get(0).setText("40");
+        Harness.send(dialog);
+        assertTrue(dialog.isShowing());
+        assertEquals("nothing more goes out", 1, asked.size());
+    }
+
     /** A host without the stream's rate changes takes the menu's bitrate over HTTP: the same rule for its toast. */
     @Test
     public void anAppliedLegacyBitrateFromTheOpenMenuShowsNoToastOverTheMenu() throws Exception {

@@ -476,8 +476,7 @@ final class GameStreamUiSetup {
                 .setBitrate(smallStream ? NightjarPolicyJni.INPUT_ONLY_SMALL_BITRATE_KBPS : game.prefConfig.bitrate)
                 .setProbeFirstBitrate(false)
                 .setAutomaticBitrate(!smallStream && game.prefConfig.automaticBitrate)
-                .setBitrateLimit(StreamRateChanges.clientLimitKbps(
-                        game.prefConfig.layers == null ? null : game.prefConfig.layers.network, game.prefConfig.mobileBitrateLimit))
+                .setBitrateLimit(game.adaptation.bitrateLimitKbps())
                 .setFecChoice(game.prefConfig.fecChoice).setRateChange(!smallStream)
                 .setOtherScreen(mediaStream && !smallStream ? game.videoOutput.screens.otherScreenAtLaunch() : null)
                 .setHdrStaticOnly(game.prefConfig.hdrFormat == HdrFormatChoice.HDR10)

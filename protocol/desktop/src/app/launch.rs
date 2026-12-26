@@ -979,15 +979,6 @@ impl App {
             second_screen::stream_settings(&mut settings);
         }
         self.apply_split_side(host_id, &mut settings);
-        // On cellular or metered networks apply the dedicated mobile bitrate cap when configured.
-        let metered_net = self.launcher.network.cellular || self.launcher.network.metered;
-        if settings.mobile_bitrate_kbps > 0 && metered_net {
-            settings.bitrate_kbps = stream::mobile_runtime::cap_mobile_bitrate(
-                settings.bitrate_kbps,
-                settings.mobile_bitrate_kbps,
-                true,
-            );
-        }
         // Both kinds leave the controllers to another stream or to none: nothing the player chose.
         if mic_only || second_screen::this_process() {
             controllers_from = ControllersFrom::StreamKind;
@@ -1485,6 +1476,13 @@ impl App {
             packed_modes != 0,
         );
         let pads = split::connecting_pads(self.split.as_ref(), &self.pads);
+        // Once for the stream: its start, automatic bitrate and the Control Center keep to it.
+        let bitrate_limit_kbps = self.launcher.profiles.bitrate_limit(
+            self.launcher
+                .network
+                .kind(&self.launcher.profiles.home_wifi),
+            &settings,
+        );
         let plan = LaunchPlan {
             host_id,
             record: host.connect_record(),
@@ -1527,11 +1525,7 @@ impl App {
                 .info
                 .as_ref()
                 .map_or(0, |info| info.pyrowave_host_link_mbps),
-            bitrate_limit_kbps: self.launcher.profiles.bitrate_limit(
-                self.launcher
-                    .network
-                    .kind(&self.launcher.profiles.home_wifi),
-            ),
+            bitrate_limit_kbps,
             microphone_muted: self.kept.muted,
             recovery: None,
             video_shown: false,

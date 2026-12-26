@@ -327,13 +327,14 @@ final class GameAdaptation {
         int bitrateKbps = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;
         input.setText(BigDecimal.valueOf(bitrateKbps, 3).stripTrailingZeros().toPlainString());
         input.selectAll();
-        boolean pyrowave = game.decoderRenderer != null
-                && (game.decoderRenderer.getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0;
         AlertDialog bitrateDialog = new NavigationDialogBuilder(game).setTitle(R.string.stream_bitrate)
                 .setMessage(R.string.stream_bitrate_help).setView(fields)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, null).create();
-        fields.addView(BitrateSlider.create(game, input, bitrateKbps, pyrowave));
+        com.limelight.ui.StepSlider slider = BitrateSlider.create(game, input, bitrateKbps, pyroWave());
+        BitrateSlider.limit(slider, bitrateLimitKbps());
+        field.setHelperText(BitrateSlider.limitText(game, bitrateLimitKbps()));
+        fields.addView(slider);
         fields.addView(field);
         game.menuActions.showStreamDialog(bitrateDialog);
         bitrateDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -341,11 +342,11 @@ final class GameAdaptation {
             try {
                 kbps = new BigDecimal(input.getText().toString().trim().replace(',', '.'))
                         .movePointRight(3).intValueExact();
-                if (kbps < 500 || kbps > StreamConfiguration.maxBitrateKbps(pyrowave)) {
+                if (kbps < 500 || kbps > mostKbps()) {
                     throw new NumberFormatException();
                 }
             } catch (NumberFormatException | ArithmeticException e) {
-                field.setError(game.getString(R.string.stream_bitrate_invalid, StreamConfiguration.maxBitrateKbps(pyrowave) / 1000));
+                field.setError(game.getString(R.string.stream_bitrate_invalid, mostKbps() / 1000));
                 return;
             }
             if (game.hostActionInProgress) {
@@ -360,9 +361,23 @@ final class GameAdaptation {
         });
     }
 
+    /** This device's limit on the stream's bitrate: the one for mobile data where the stream started on it, else 0 for none. */
+    int bitrateLimitKbps() {
+        return StreamRateChanges.clientLimitKbps(game.prefConfig.layers == null ? null : game.prefConfig.layers.network,
+                game.prefConfig.mobileBitrateLimit);
+    }
+
+    /** The highest bitrate the stream menu and its dialogs take: the codec's, within {@link #bitrateLimitKbps}. */
+    int mostKbps() {
+        int most = StreamConfiguration.maxBitrateKbps(pyroWave()), limit = bitrateLimitKbps();
+        return limit > 0 ? Math.min(limit, most) : most;
+    }
+
     // The stream menu's slider settled: as the matching dialog's OK, on whichever path this stream changes its bitrate.
-    // Answers the rate the slider is to show: a rate not sent snaps it back to the one applied.
+    // Answers the rate the slider is to show: a rate not sent snaps it back to the one applied. The PC does not know this
+    // device's limit for mobile data, so no more than that goes out.
     int applyBitrateFromMenu(int kbps) {
+        kbps = Math.min(kbps, mostKbps());
         if (game.rateChanges != null) {
             return rateChange.applyBitrateFromMenu(kbps);
         }

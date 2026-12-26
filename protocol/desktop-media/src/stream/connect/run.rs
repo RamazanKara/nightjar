@@ -646,7 +646,7 @@ pub(crate) fn connect(
         stream_height,
         stream_fps,
         link_mbps,
-        settings.bitrate_kbps,
+        capped_bitrate(settings.bitrate_kbps, plan.bitrate_limit_kbps),
     )
     .map(|notice| pyrowave_link_text(&notice, stream_width, stream_height, stream_fps));
     let minimum = pyrowave_minimum_notice(
