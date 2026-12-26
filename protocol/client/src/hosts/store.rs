@@ -321,12 +321,6 @@ impl HostStore {
             .find(|entry| entry.shared.unique_id == uuid)
     }
 
-    pub fn get_by_name(&self, name: &str) -> Option<HostEntry> {
-        self.all()
-            .into_iter()
-            .find(|entry| entry.shared.name == name)
-    }
-
     /// Inserts or updates a host by `shared.unique_id`. Returns `Ok(true)` and writes to disk ONLY
     /// when the entry is new or its persistent fields changed. Preserves Desktop-owned
     /// `SharedHostFields`, `pinned_endpoint`, `alias`, and `extra` when incoming leaves them empty.

@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">此设备已不再与此快捷方式对应的电脑配对。请在电脑列表中重新配对。</string>
     <string name="scut_game_gone">Nightjar 在电脑的游戏中找不到这款游戏。请打开游戏库重新选择。</string>
     <string name="scut_unreadable">无法读取此快捷方式。请改为从电脑列表启动游戏。</string>
+    <string name="scut_which_pc">哪台电脑？</string>
     <string name="pair_unverified">电脑未通过身份验证，因此没有进行配对。此网络上的另一台设备可能在冒充你的电脑：请只在可信的网络中配对。</string>
     <string name="conn_stage_finding">正在查找电脑</string>
     <string name="conn_stage_setup">正在设置串流</string>

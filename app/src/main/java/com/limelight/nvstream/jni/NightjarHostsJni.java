@@ -33,7 +33,6 @@ public final class NightjarHostsJni {
     public static native void hostStoreDestroy(long handle);
     public static native String hostStoreAll(long handle);
     public static native String hostStoreGetByUuid(long handle, String uuid);
-    public static native String hostStoreGetByName(long handle, String name);
     public static native boolean hostStoreUpsert(long handle, String hostJson);
     public static native boolean hostStoreDelete(long handle, String uuid);
     public static native boolean hostStoreHasMigrated(long handle);

@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">Bu cihaz artık bu kısayolun bilgisayarıyla eşleştirilmiş değil. Bilgisayarlar’dan yeniden eşleştirin.</string>
     <string name="scut_game_gone">Nightjar bu oyunu bilgisayarın oyunları arasında bulamıyor. Yeniden seçmek için kitaplığı açın.</string>
     <string name="scut_unreadable">Bu kısayol okunamıyor. Oyunu bunun yerine Bilgisayarlar’dan başlatın.</string>
+    <string name="scut_which_pc">Hangi bilgisayar?</string>
     <string name="pair_unverified">Bilgisayar kimlik denetimini geçemedi, bu yüzden eşleştirme yapılmadı. Bu ağdaki başka bir cihaz kendini bilgisayarınız gibi gösteriyor olabilir: yalnızca güvendiğiniz bir ağda eşleştirin.</string>
     <string name="conn_stage_finding">Bilgisayar aranıyor</string>
     <string name="conn_stage_setup">Yayın hazırlanıyor</string>

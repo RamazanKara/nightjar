@@ -19,6 +19,7 @@ import com.limelight.computers.ComputerDatabaseManager;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.HostCapabilityCache;
+import com.limelight.computers.HostNames;
 import com.limelight.computers.RelaySender;
 import com.limelight.console.HomeSettings;
 import com.limelight.console.HostWaker;
@@ -425,6 +426,25 @@ public class ShortcutTrampoline extends Activity {
                 .show();
     }
 
+    /** Several PCs go by the name in the shortcut: the player picks one, and the shortcut runs again with its UUID. */
+    private void askWhichPc(List<ComputerDetails> named) {
+        CharSequence[] labels = new CharSequence[named.size()];
+        for (int i = 0; i < labels.length; i++) {
+            ComputerDetails pc = named.get(i);
+            pc.alias = HostNames.get(this, pc.uuid);
+            List<ComputerDetails.AddressTuple> known = pc.knownAddresses();
+            labels[i] = known.isEmpty() ? pc.displayName() : pc.displayName() + " · " + known.get(0).address;
+        }
+        // The pick's start runs before the dismissal that closes this screen.
+        new NavigationDialogBuilder(this)
+                .setTitle(R.string.scut_which_pc)
+                .setItems(labels, (dialog, which) -> startActivity(new Intent(this, ShortcutTrampoline.class)
+                        .putExtras(getIntent()).putExtra(AppView.UUID_EXTRA, named.get(which).uuid)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener(dialog -> finish())
+                .show();
+    }
+
     protected boolean validateInput(String uuidString, String appIdString, String nameString) {
         // Validate PC UUID/Name
         if (uuidString == null && nameString == null) {
@@ -495,20 +515,24 @@ public class ShortcutTrampoline extends Activity {
 
         if (uuidString == null || uuidString.isEmpty()) {
             // Use nameString to find the corresponding UUID
-            ComputerDetails _computer;
+            List<ComputerDetails> named;
             ComputerDatabaseManager dbManager = new ComputerDatabaseManager(this);
             try {
-                _computer = dbManager.getComputerByName(nameString);
+                named = dbManager.getComputersByName(nameString);
             } finally {
                 dbManager.close();
             }
 
-            if (_computer == null) {
+            if (named.isEmpty()) {
                 pcGone();
                 return;
             }
+            if (named.size() > 1) {
+                askWhichPc(named);
+                return;
+            }
 
-            uuidString = _computer.uuid;
+            uuidString = named.get(0).uuid;
 
             // Set the AppView UUID intent, since it wasn't provided
             setIntent(new Intent(getIntent()).putExtra(AppView.UUID_EXTRA, uuidString));

@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">Questo dispositivo non è più accoppiato con il PC di questa scorciatoia. Accoppialo di nuovo dai tuoi PC.</string>
     <string name="scut_game_gone">Nightjar non trova questo gioco tra i giochi del PC. Apri la libreria per sceglierlo di nuovo.</string>
     <string name="scut_unreadable">Impossibile leggere questa scorciatoia. Avvia il gioco dai tuoi PC.</string>
+    <string name="scut_which_pc">Quale PC?</string>
     <string name="pair_unverified">Il PC non ha superato il controllo d’identità, quindi non è stato accoppiato nulla. Un altro dispositivo su questa rete potrebbe fingersi il tuo PC: accoppia solo su una rete di cui ti fidi.</string>
     <string name="conn_stage_finding">Ricerca del PC</string>
     <string name="conn_stage_setup">Configurazione dello stream</string>

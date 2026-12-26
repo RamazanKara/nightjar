@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">Dieses Gerät ist nicht mehr mit dem PC dieser Verknüpfung gekoppelt. Kopple es über deine PCs erneut.</string>
     <string name="scut_game_gone">Nightjar findet dieses Spiel nicht unter den Spielen des PCs. Öffne die Bibliothek, um es erneut auszuwählen.</string>
     <string name="scut_unreadable">Diese Verknüpfung kann nicht gelesen werden. Starte das Spiel stattdessen über deine PCs.</string>
+    <string name="scut_which_pc">Welcher PC?</string>
     <string name="pair_unverified">Der PC hat die Identitätsprüfung nicht bestanden, daher wurde nichts gekoppelt. Ein anderes Gerät in diesem Netzwerk gibt sich womöglich als dein PC aus: Kopple nur in einem Netzwerk, dem du vertraust.</string>
     <string name="conn_stage_finding">PC wird gesucht</string>
     <string name="conn_stage_setup">Stream wird eingerichtet</string>

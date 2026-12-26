@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">Это устройство больше не сопряжено с ПК этого ярлыка. Выполните сопряжение снова в списке ПК.</string>
     <string name="scut_game_gone">Nightjar не находит эту игру среди игр ПК. Откройте библиотеку, чтобы выбрать её снова.</string>
     <string name="scut_unreadable">Не удаётся прочитать этот ярлык. Запустите игру из списка ПК.</string>
+    <string name="scut_which_pc">Какой ПК?</string>
     <string name="pair_unverified">ПК не прошёл проверку подлинности, поэтому сопряжение не выполнено. Возможно, другое устройство в этой сети выдаёт себя за ваш ПК: выполняйте сопряжение только в доверенной сети.</string>
     <string name="conn_stage_finding">Поиск ПК</string>
     <string name="conn_stage_setup">Подготовка трансляции</string>

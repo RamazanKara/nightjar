@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">このデバイスは、このショートカットの PC とのペアリングが解除されています。PC 一覧からもう一度ペアリングしてください。</string>
     <string name="scut_game_gone">Nightjar は PC のゲームの中にこのゲームを見つけられません。ライブラリを開いて選び直してください。</string>
     <string name="scut_unreadable">このショートカットを読み取れません。代わりに PC 一覧からゲームを起動してください。</string>
+    <string name="scut_which_pc">どの PC ですか？</string>
     <string name="pair_unverified">PC が識別情報の確認に失敗したため、ペアリングは行われませんでした。このネットワーク上の別のデバイスが PC になりすましている可能性があります。信頼できるネットワークでのみペアリングしてください。</string>
     <string name="conn_stage_finding">PC を探しています</string>
     <string name="conn_stage_setup">ストリームを準備しています</string>

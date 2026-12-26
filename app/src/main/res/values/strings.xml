@@ -26,6 +26,7 @@
     <string name="scut_pc_unpaired">This device is no longer paired with the PC of this shortcut. Pair it again from your PCs.</string>
     <string name="scut_game_gone">Nightjar can’t find this game among the PC’s games. Open the library to pick it again.</string>
     <string name="scut_unreadable">This shortcut can’t be read. Start the game from your PCs instead.</string>
+    <string name="scut_which_pc">Which PC?</string>
 
     <!-- Help strings -->
     <string name="help_loading_title">Help</string>

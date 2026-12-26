@@ -10,6 +10,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
+import com.limelight.computers.ComputerDatabaseManager;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.console.HomeSettings;
@@ -37,6 +38,7 @@ import org.robolectric.util.ReflectionHelpers;
 import java.io.ByteArrayInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -336,6 +338,67 @@ public class ShortcutTrampolineLifecycleTest {
                 intent().getStringExtra(AppView.UUID_EXTRA), false);
         Intent next = asks.getParcelableExtra(PinLockActivity.EXTRA_NEXT);
         assertTrue(next.getBooleanExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY, false));
+    }
+
+    private static void saved(String uuid, String name, String address, X509Certificate cert) {
+        ComputerDetails pc = new ComputerDetails();
+        pc.uuid = uuid;
+        pc.name = name;
+        pc.localAddress = new ComputerDetails.AddressTuple(address, 47989);
+        pc.serverCert = cert;
+        ComputerDatabaseManager db = new ComputerDatabaseManager(RuntimeEnvironment.getApplication());
+        try {
+            db.updateComputer(pc);
+        } finally {
+            db.close();
+        }
+    }
+
+    /** Two PCs may call themselves the same: a shortcut that has only the name must not guess. */
+    @Test
+    public void aNameTwoPcsShareAsksWhichOneIsMeant() throws Exception {
+        String study = "11111111-1111-1111-1111-111111111111", den = "22222222-2222-2222-2222-222222222222";
+        saved(study, "Twin", "192.168.1.5", null);
+        saved(den, "Twin", "192.168.1.6", null);
+        Intent byName = new Intent().putExtra(AppView.NAME_EXTRA, "Twin").putExtra(Game.EXTRA_APP_ID, "42")
+                .putExtra(Game.EXTRA_APP_NAME, "Game").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        ActivityController<Trampoline> controller = Robolectric.buildActivity(Trampoline.class, byName)
+                .create().start().resume();
+        Trampoline activity = controller.get();
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertNull("nothing is connected to yet", activity.connection);
+        List<String> rows = new ArrayList<>();
+        for (int i = 0; i < dialog.getListView().getCount(); i++) {
+            rows.add(String.valueOf(dialog.getListView().getItemAtPosition(i)));
+        }
+        assertEquals(2, rows.size());
+        assertTrue(rows.contains("Twin · 192.168.1.5"));
+
+        int row = rows.indexOf("Twin · 192.168.1.6");
+        dialog.getListView().performItemClick(null, row, row);
+        ShadowLooper.idleMainLooper();
+        Intent again = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(ShortcutTrampoline.class.getName(), again.getComponent().getClassName());
+        assertEquals(den, again.getStringExtra(AppView.UUID_EXTRA));
+        assertEquals("42", again.getStringExtra(Game.EXTRA_APP_ID));
+        assertEquals("its own start, whatever the launcher asked for", 0, again.getFlags());
+        assertTrue(activity.isFinishing());
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void theOnePairedPcOfThatNameIsMeant() throws Exception {
+        String old = "33333333-3333-3333-3333-333333333333", paired = "44444444-4444-4444-4444-444444444444";
+        saved(old, "Reinstalled", "192.168.1.7", null);
+        saved(paired, "Reinstalled", "192.168.1.8", NativeApiFixtures.certificate());
+        ActivityController<Trampoline> controller = Robolectric.buildActivity(Trampoline.class,
+                new Intent().putExtra(AppView.NAME_EXTRA, "Reinstalled")).create();
+        Trampoline activity = controller.get();
+        assertNotNull(activity.connection);
+        assertEquals(paired, activity.getIntent().getStringExtra(AppView.UUID_EXTRA));
+        activity.finish();
+        controller.destroy();
     }
 
     private static String message(AlertDialog dialog) {

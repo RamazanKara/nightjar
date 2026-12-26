@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">Este dispositivo não está mais pareado com o PC deste atalho. Pareie-o novamente pela lista de PCs.</string>
     <string name="scut_game_gone">O Nightjar não encontra este jogo entre os jogos do PC. Abra a biblioteca para escolhê-lo de novo.</string>
     <string name="scut_unreadable">Não é possível ler este atalho. Inicie o jogo pela lista de PCs.</string>
+    <string name="scut_which_pc">Qual PC?</string>
     <string name="pair_unverified">O PC não passou na verificação de identidade, então nada foi pareado. Outro dispositivo nesta rede pode estar se passando pelo seu PC: pareie somente em uma rede confiável.</string>
     <string name="conn_stage_finding">Procurando o PC</string>
     <string name="conn_stage_setup">Configurando a transmissão</string>

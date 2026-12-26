@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">Este dispositivo ya no está vinculado con el PC de este acceso directo. Vuelve a vincularlo desde tus PC.</string>
     <string name="scut_game_gone">Nightjar no encuentra este juego entre los juegos del PC. Abre la biblioteca para volver a elegirlo.</string>
     <string name="scut_unreadable">No se puede leer este acceso directo. Inicia el juego desde tus PC.</string>
+    <string name="scut_which_pc">¿Qué PC?</string>
     <string name="pair_unverified">El PC no superó la comprobación de identidad, así que no se vinculó nada. Puede que otro dispositivo de esta red se esté haciendo pasar por tu PC: vincula solo en una red de confianza.</string>
     <string name="conn_stage_finding">Buscando el PC</string>
     <string name="conn_stage_setup">Configurando la transmisión</string>

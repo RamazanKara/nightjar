@@ -230,26 +230,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStor
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStoreGetByName(
-    mut env: JNIEnv,
-    _: JClass,
-    handle: jlong,
-    name: JString,
-) -> jstring {
-    let Some(store) = HOST_STORES.get(handle) else {
-        return std::ptr::null_mut();
-    };
-    let Some(name) = jstr(&mut env, &name) else {
-        return std::ptr::null_mut();
-    };
-    let Some(entry) = store.get_by_name(&name) else {
-        return std::ptr::null_mut();
-    };
-    let json = serde_json::to_string(&entry_to_dto(&entry)).unwrap_or_default();
-    new_jstring(&env, &json)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostStoreUpsert(
     mut env: JNIEnv,
     _: JClass,

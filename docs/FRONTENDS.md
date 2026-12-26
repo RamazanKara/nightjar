@@ -108,7 +108,7 @@ A launcher can also target the same component with these string extras instead o
 | Extra | Meaning |
 | --- | --- |
 | `UUID` | Paired host UUID. |
-| `Name` | Host name if UUID is absent. |
+| `Name` | Host name if UUID is absent. When several paired PCs share it, Nightjar asks which one. |
 | `AppUuid` | Preferred app UUID. |
 | `AppId` | Numeric application ID. |
 | `AppName` | App name to resolve from the known library. |

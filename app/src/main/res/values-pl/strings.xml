@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">To urządzenie nie jest już sparowane z komputerem z tego skrótu. Sparuj je ponownie w sekcji Komputery.</string>
     <string name="scut_game_gone">Nightjar nie może znaleźć tej gry wśród gier komputera. Otwórz bibliotekę, aby wybrać ją ponownie.</string>
     <string name="scut_unreadable">Nie można odczytać tego skrótu. Uruchom grę z sekcji Komputery.</string>
+    <string name="scut_which_pc">Który komputer?</string>
     <string name="pair_unverified">Komputer nie przeszedł weryfikacji tożsamości, więc nic nie zostało sparowane. Inne urządzenie w tej sieci może podszywać się pod twój komputer: paruj tylko w zaufanej sieci.</string>
     <string name="conn_stage_finding">Wyszukiwanie komputera</string>
     <string name="conn_stage_setup">Konfigurowanie strumienia</string>

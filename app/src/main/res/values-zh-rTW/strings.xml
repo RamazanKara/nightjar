@@ -446,6 +446,7 @@
     <string name="scut_pc_unpaired">這部裝置已不再與這個捷徑對應的電腦配對。請從電腦清單重新配對。</string>
     <string name="scut_game_gone">Nightjar 在電腦的遊戲中找不到這款遊戲。請開啟遊戲庫重新選擇。</string>
     <string name="scut_unreadable">無法讀取這個捷徑。請改從電腦清單啟動遊戲。</string>
+    <string name="scut_which_pc">哪台電腦？</string>
     <string name="pair_unverified">電腦未通過身分驗證，因此沒有進行配對。這個網路上的另一台裝置可能在冒充你的電腦：請只在可信任的網路中配對。</string>
     <string name="conn_stage_finding">正在尋找電腦</string>
     <string name="conn_stage_setup">正在設定串流</string>
