@@ -500,7 +500,7 @@ A device without one of these effects, or one that refuses to turn it on, says s
 
 ## Input-only on any PC
 
-Input-only turns the phone into a controller, keyboard or touchpad for a game shown elsewhere, for example on the PC's own screen or on another device's stream. Rubylight, Vibepollo and Apollo have a Remote Input entry of their own that starts no video or audio at all. On a Rubylight PC it is off until you turn on **Settings → Sound & controls → Input devices → Remote Input app entry** in the PC's console; on Apollo, turn on its input-only mode.
+Input-only turns the phone into a controller, keyboard or touchpad for a game shown elsewhere, for example on the PC's own screen or on another device's stream. Rubylight, Vibepollo and Apollo have a Remote Input entry of their own that starts no video or audio at all. On a Rubylight PC, turn on **Settings → Sound & controls → Input devices → Remote Input app entry** in the PC's console. Then open **Remote Input** in Nightjar's library. Nightjar keeps using this entry on Rubylight even with **Input-only on any PC** on. If the entry is disabled on the PC, no replacement appears in the PC or game menu. On Apollo, turn on its input-only mode.
 
 Other hosts (Sunshine, GameStream, Apollo with its input-only mode off) have no such mode. Turn on **Settings → Streaming → Input-only on any PC** (off by default), then long-press a game in the library and choose **Input-only**. Nightjar then starts an ordinary stream at the smallest size every host accepts and discards it on the phone:
 
