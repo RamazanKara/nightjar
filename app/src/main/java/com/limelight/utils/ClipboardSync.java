@@ -86,13 +86,7 @@ public final class ClipboardSync {
         /** false when the write failed. */
         boolean write(String text);
         /** Places an incoming PNG file on the clipboard via FileProvider; invokes {@code beforeSet} with the shared URI right before {@code setPrimaryClip} so synchronous listeners see it, returning the URI or null on failure. */
-        default Uri writeImage(File pngFile, Consumer<Uri> beforeSet) {
-            Uri uri = writeImage(pngFile);
-            if (uri != null && beforeSet != null) beforeSet.accept(uri);
-            return uri;
-        }
-        /** Places an incoming PNG file on the clipboard via FileProvider; returns the shared URI or null on failure. */
-        default Uri writeImage(File pngFile) { return null; }
+        default Uri writeImage(File pngFile, String text, Consumer<Uri> beforeSet) { return null; }
         void listen(Runnable changed);
         void stopListening();
     }
@@ -117,6 +111,8 @@ public final class ClipboardSync {
     private boolean waiting;
     private boolean running;
     private int told;
+    private long generation;
+    private String writtenText;
     private Uri lastSeenImageUri;
     private Uri lastWrittenImageUri;
     private volatile File activeIncomingImage;
@@ -254,6 +250,7 @@ public final class ClipboardSync {
      */
     public boolean sendText(String text) {
         if (!running || text == null || text.isEmpty()) return false;
+        newCopy();
         return pushLocal(text) == MoonBridge.CLIPBOARD_COPY_SENT;
     }
 
@@ -277,32 +274,35 @@ public final class ClipboardSync {
             }
             return false;
         }
-        boolean sentAny = false;
-        if (text != null && !text.isEmpty()) {
-            sentAny = pushLocal(text) == MoonBridge.CLIPBOARD_COPY_SENT;
-        }
-        if (imagesEnabled && clip != null) {
-            maybePushLocalImage(clip);
-        }
-        return sentAny;
-    }
-
-    private void maybePushLocalImage(ClipData clip) {
         Uri candidate = null;
-        for (int i = 0; i < clip.getItemCount(); i++) {
-            Uri u = clip.getItemAt(i).getUri();
-            if (u != null) {
-                candidate = u;
-                break;
+        if (imagesEnabled && clip != null) {
+            for (int i = 0; i < clip.getItemCount() && candidate == null; i++) {
+                candidate = clip.getItemAt(i).getUri();
             }
         }
-        if (candidate == null) return;
-        if (candidate.equals(lastWrittenImageUri) || candidate.equals(lastSeenImageUri)) {
-            return;
+        // A notification for our own text may arrive while its companion picture is downloading.
+        if (candidate == null && writtenText != null && writtenText.equals(text)) return false;
+        if (candidate != null && (candidate.equals(lastWrittenImageUri) || candidate.equals(lastSeenImageUri))) {
+            return false;
         }
-        lastSeenImageUri = candidate;
-        final ClipData snapshot = clip;
+        newCopy();
+        boolean sent = text != null && !text.isEmpty() && pushLocal(text) == MoonBridge.CLIPBOARD_COPY_SENT;
+        if (candidate != null) {
+            lastSeenImageUri = candidate;
+            maybePushLocalImage(clip, generation);
+        }
+        return sent;
+    }
+
+    private void newCopy() {
+        generation++;
+        lastSeenImageUri = null;
+        writtenText = null;
+    }
+
+    private void maybePushLocalImage(ClipData snapshot, long copy) {
         worker.execute(() -> {
+            boolean queued = false;
             File staged = null;
             try {
                 Uri imageUri = ClipboardImages.imageUri(snapshot, context.getContentResolver());
@@ -314,15 +314,27 @@ public final class ClipboardSync {
                 if (len <= 0) return;
                 if (len <= INLINE_PNG_LIMIT) {
                     byte[] bytes = readAllBytes(staged);
-                    bridge.localPng(bytes);
+                    uiExecutor.execute(() -> {
+                        if (running && generation == copy && bridge.localPng(bytes) == MoonBridge.CLIPBOARD_COPY_FAILED) {
+                            lastSeenImageUri = null;
+                        }
+                    });
+                    queued = true;
                 } else if (imageTransport != null) {
                     NvHTTP.ClipboardBlobRef ref = imageTransport.uploadBlob(MIME_PNG, staged);
-                    bridge.localBlobRef(ref.id, ref.mime, ref.size);
+                    uiExecutor.execute(() -> {
+                        if (running && generation == copy && bridge.localBlobRef(ref.id, ref.mime, ref.size)
+                                == MoonBridge.CLIPBOARD_COPY_FAILED) lastSeenImageUri = null;
+                    });
+                    queued = true;
                 }
             } catch (Exception e) {
                 LimeLog.warning("Clipboard sync: local image skipped: " + e.getMessage());
             } finally {
                 if (staged != null) ClipboardImages.discard(staged);
+                if (!queued) uiExecutor.execute(() -> {
+                    if (generation == copy) lastSeenImageUri = null;
+                });
             }
         });
     }
@@ -341,7 +353,10 @@ public final class ClipboardSync {
     /** A text copy from the PC. Android tells of the write as a change, which the rules then skip. */
     public void received(String text) {
         if (!running) return;
+        newCopy();
+        writtenText = text;
         if (!clipboard.write(text)) {
+            writtenText = null;
             tell(TOLD_WRITE, context.getString(R.string.clipboard_sync_write_failed));
         }
     }
@@ -349,8 +364,7 @@ public final class ClipboardSync {
     /** An inline PNG image from the PC (KIND_PNG). */
     public void receivedImage(byte[] png, String companionText) {
         if (!running || !imagesEnabled || png == null || png.length == 0) return;
-        long hash = fnv1aBytes(png);
-        bridge.recordHash(hash);
+        long copy = ++generation;
         worker.execute(() -> {
             File incoming = null;
             try {
@@ -359,9 +373,10 @@ public final class ClipboardSync {
                 try (FileOutputStream out = new FileOutputStream(incoming)) {
                     out.write(png);
                 }
+                long hash = fnv1aBytes(png);
                 final File placed = incoming;
                 incoming = null;
-                uiExecutor.execute(() -> placeIncomingImage(placed));
+                uiExecutor.execute(() -> placeIncomingImage(placed, companionText, copy, hash));
             } catch (Exception e) {
                 LimeLog.warning("Clipboard sync: could not stage incoming image: " + e.getMessage());
             } finally {
@@ -377,6 +392,7 @@ public final class ClipboardSync {
     public void receivedBlobRef(String id, String mime, long size, String companionText) {
         if (!running || !imagesEnabled || imageTransport == null) return;
         if (!MIME_PNG.equals(mime) || id == null || id.isEmpty()) return;
+        long copy = ++generation;
         worker.execute(() -> {
             File incoming = null;
             try {
@@ -389,10 +405,10 @@ public final class ClipboardSync {
                     incoming = null;
                     return;
                 }
-                bridge.recordHash(fnv1aFile(incoming));
+                long hash = fnv1aFile(incoming);
                 final File placed = incoming;
                 incoming = null;
-                uiExecutor.execute(() -> placeIncomingImage(placed));
+                uiExecutor.execute(() -> placeIncomingImage(placed, companionText, copy, hash));
             } catch (Exception e) {
                 LimeLog.warning("Clipboard sync: could not download image blob: " + e.getMessage());
             } finally {
@@ -404,8 +420,8 @@ public final class ClipboardSync {
         });
     }
 
-    private void placeIncomingImage(File file) {
-        if (!running) {
+    private void placeIncomingImage(File file, String text, long copy, long hash) {
+        if (!running || generation != copy) {
             stagedIncomingImages.remove(file);
             ClipboardImages.discard(file);
             return;
@@ -413,13 +429,15 @@ public final class ClipboardSync {
         File previousActive = activeIncomingImage;
         Uri previousWritten = lastWrittenImageUri;
         Uri previousSeen = lastSeenImageUri;
-        Uri uri = clipboard.writeImage(file, sharedUri -> {
+        Uri uri = clipboard.writeImage(file, text, sharedUri -> {
             // Set before setPrimaryClip so synchronous OnPrimaryClipChangedListener never echoes.
             activeIncomingImage = file;
             lastWrittenImageUri = sharedUri;
             lastSeenImageUri = sharedUri;
         });
         if (uri != null) {
+            bridge.recordHash(hash);
+            writtenText = null;
             activeIncomingImage = file;
             lastWrittenImageUri = uri;
             lastSeenImageUri = uri;
@@ -467,6 +485,7 @@ public final class ClipboardSync {
 
     public void stop() {
         if (running) clipboard.stopListening();
+        newCopy();
         running = false;
         waiting = false;
         if (ownedWorker != null) {
@@ -478,6 +497,11 @@ public final class ClipboardSync {
         if ((told & kind) != 0) return;
         told |= kind;
         say.accept(text);
+    }
+
+    static ClipData imageClip(Uri uri, String text) {
+        String[] types = text == null ? new String[] {MIME_PNG} : new String[] {MIME_PNG, "text/plain"};
+        return new ClipData(BuildConfig.BRAND_NAME, types, new ClipData.Item(text, null, uri));
     }
 
     static long fnv1aBytes(byte[] data) {
@@ -574,16 +598,11 @@ public final class ClipboardSync {
         }
 
         @Override
-        public Uri writeImage(File pngFile) {
-            return writeImage(pngFile, null);
-        }
-
-        @Override
-        public Uri writeImage(File pngFile, Consumer<Uri> beforeSet) {
+        public Uri writeImage(File pngFile, String text, Consumer<Uri> beforeSet) {
             if (manager == null) return null;
             try {
                 Uri uri = ClipboardImages.share(context, pngFile);
-                ClipData clip = ClipData.newUri(context.getContentResolver(), BuildConfig.BRAND_NAME, uri);
+                ClipData clip = imageClip(uri, text);
                 PcClips.mark(clip);
                 if (beforeSet != null) beforeSet.accept(uri);
                 manager.setPrimaryClip(clip);

@@ -18,8 +18,7 @@ use std::time::{Duration, Instant};
 use rand_core::{OsRng, RngCore};
 use rubylight_protocol::clipboard_sync::{
     BlobRef, FileChunkRequest, FileOffer, Frame, KIND_FILE_CHUNK_REQ, KIND_FILES, KIND_PNG,
-    KIND_REF, KIND_TEXT, MAX_PAYLOAD_BYTES, MIME_FILE_OFFER, MIME_PNG, content_hash_file_offer,
-    content_hash_text,
+    KIND_REF, KIND_TEXT, MAX_PAYLOAD_BYTES, MIME_FILE_OFFER, MIME_PNG, content_hash_text,
 };
 
 use super::ClientMessage;
@@ -75,9 +74,6 @@ impl ClipboardItem {
             }
             (Self::TextAndPng { text: ta, png: pa }, Self::TextAndPng { text: tb, png: pb }) => {
                 pa == pb && content_hash_text(ta) == content_hash_text(tb)
-            }
-            (Self::Files(a), Self::Files(b)) => {
-                content_hash_file_offer(a) == content_hash_file_offer(b)
             }
             _ => self == other,
         }
@@ -335,11 +331,6 @@ impl ClipboardSync {
         {
             return PreparedLocal::Skip;
         }
-        if let ClipboardItem::Files(offer) = &item
-            && self.is_recent_hash(content_hash_file_offer(offer), now)
-        {
-            return PreparedLocal::Skip;
-        }
         if item.len() > MAX_PAYLOAD_BYTES {
             return PreparedLocal::TooLarge(item.len());
         }
@@ -516,10 +507,8 @@ impl ClipboardSync {
         if item.is_last(&self.last) {
             return Received::Nothing;
         }
-        match &item {
-            ClipboardItem::Text(t) => self.record_content_hash(content_hash_text(t), now),
-            ClipboardItem::Files(o) => self.record_content_hash(content_hash_file_offer(o), now),
-            _ => {}
+        if let ClipboardItem::Text(t) = &item {
+            self.record_content_hash(content_hash_text(t), now);
         }
         self.last = Some(item.clone());
         Received::Apply(item)

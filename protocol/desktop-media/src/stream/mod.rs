@@ -1120,9 +1120,6 @@ impl Streaming {
             {
                 self.clipboard_async_tx = Some(tx);
             } else {
-                if let Some(sync) = self.clipboard_sync.as_mut() {
-                    sync.clear_in_flight_upload();
-                }
                 return;
             }
         }
@@ -1130,9 +1127,6 @@ impl Streaming {
             && tx.send(action).is_err()
         {
             self.clipboard_async_tx = None;
-            if let Some(sync) = self.clipboard_sync.as_mut() {
-                sync.clear_in_flight_upload();
-            }
         }
     }
 

@@ -84,11 +84,12 @@ public class ClipboardSyncTest {
             text = value;
             return true;
         }
-        @Override public android.net.Uri writeImage(java.io.File pngFile) {
+        @Override public android.net.Uri writeImage(java.io.File pngFile, String caption, java.util.function.Consumer<android.net.Uri> beforeSet) {
             if (failWrite) return null;
             writtenImages.add(pngFile);
             android.net.Uri uri = android.net.Uri.parse("content://test/clipboard/" + pngFile.getName());
-            clip = android.content.ClipData.newRawUri("img", uri);
+            beforeSet.accept(uri);
+            clip = ClipboardSync.imageClip(uri, caption);
             return uri;
         }
         @Override public void listen(Runnable changed) { listener = changed; }
@@ -299,7 +300,10 @@ public class ClipboardSyncTest {
         assertTrue(bridge.imagesRequested);
 
         // 1. Inline KIND_PNG writes file to clipboard and records hash for echo suppression.
-        imgSync.receivedImage(pngBytes, null);
+        imgSync.receivedImage(pngBytes, "inline");
+        assertEquals("inline", clipboard.clip.getItemAt(0).getText());
+        assertNotNull(clipboard.clip.getItemAt(0).getUri());
+        assertTrue(clipboard.clip.getDescription().hasMimeType("text/plain"));
         assertEquals(1, clipboard.writtenImages.size());
         assertEquals(1, bridge.recordedHashes.size());
         assertTrue(bridge.isRecentHash(ClipboardSync.fnv1aBytes(pngBytes)));
@@ -310,7 +314,9 @@ public class ClipboardSyncTest {
         assertTrue(bridge.sent.isEmpty());
 
         // 2. Out-of-band KIND_REF downloads via paired HTTPS and stages onto clipboard.
-        imgSync.receivedBlobRef("abcdef0123456789abcdef0123456789", ClipboardSync.MIME_PNG, pngBytes.length, null);
+        imgSync.receivedBlobRef("abcdef0123456789abcdef0123456789", ClipboardSync.MIME_PNG, pngBytes.length, "downloaded");
+        assertEquals("downloaded", clipboard.clip.getItemAt(0).getText());
+        assertTrue(clipboard.clip.getDescription().hasMimeType("image/png"));
         assertEquals(2, clipboard.writtenImages.size());
         assertTrue(messages.isEmpty());
 
@@ -329,16 +335,12 @@ public class ClipboardSyncTest {
                 context, bridge, clipboard, s -> {}, true, null, workerQueue::add, uiQueue::add);
         sync.connectionStarted(true);
 
-        // Two images arrive back-to-back and stage onto disk on worker.
+        // Place both images before either cleanup runs.
         sync.receivedImage(png1, null);
-        sync.receivedImage(png2, null);
-        assertEquals(2, workerQueue.size());
         workerQueue.remove(0).run();
-        workerQueue.remove(0).run();
-        assertEquals(2, uiQueue.size());
-
-        // UI places image 1 (enqueues cleanup #1), then immediately places image 2 BEFORE cleanup #1 runs!
         uiQueue.remove(0).run();
+        sync.receivedImage(png2, null);
+        workerQueue.remove(1).run();
         uiQueue.remove(0).run();
         assertEquals(2, clipboard.writtenImages.size());
         java.io.File file1 = clipboard.writtenImages.get(0);
@@ -373,5 +375,40 @@ public class ClipboardSyncTest {
         assertTrue(file4.exists());
 
         sync.stop();
+    }
+
+    @Test
+    public void newerTextSupersedesAnIncomingImage() {
+        List<Runnable> ui = new ArrayList<>();
+        ClipboardSync images = new ClipboardSync(context, bridge, clipboard, messages::add,
+                true, null, Runnable::run, ui::add);
+        images.connectionStarted(true);
+        images.receivedImage(new byte[]{1, 2, 3}, null);
+        images.received("newer");
+        ui.remove(0).run();
+        assertTrue(clipboard.writtenImages.isEmpty());
+        assertEquals("newer", clipboard.text);
+        images.stop();
+    }
+
+    @Test
+    public void stableImageUriIsRetriedAfterTextAndAfterFailedRead() {
+        List<Runnable> work = new ArrayList<>();
+        ClipData image = ClipboardSync.imageClip(android.net.Uri.parse("content://missing/a"), null);
+        clipboard.clip = image;
+        ClipboardSync images = new ClipboardSync(context, bridge, clipboard, messages::add,
+                true, null, work::add, Runnable::run);
+        images.connectionStarted(true);
+        clipboard.clip = ClipData.newPlainText("text", "B");
+        clipboard.text = "B";
+        clipboard.listener.run();
+        clipboard.clip = image;
+        clipboard.text = "";
+        clipboard.listener.run();
+        assertEquals(1, work.size());
+        work.remove(0).run();
+        clipboard.listener.run();
+        assertEquals(1, work.size());
+        images.stop();
     }
 }
