@@ -937,7 +937,8 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
             viewMenu.showAppMenu((AppObject) appGridAdapter.getItem(position), view);
             return true;
         });
-        listView.requestFocus();
+        // The PC can answer after the player has already started typing, or after search was restored.
+        if (!viewChrome.searchHasFocus()) listView.requestFocus();
     }
 
     /** A tap plays or resumes; another game running first needs the player's go-ahead. */

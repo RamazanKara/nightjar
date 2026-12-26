@@ -459,6 +459,10 @@ final class AppViewChrome {
         if (!running.app.getAppName().contentEquals(name.getText())) name.setText(running.app.getAppName());
     }
 
+    boolean searchHasFocus() {
+        return search.hasFocus();
+    }
+
     void openLibrarySearch() {
         search.open(view.findViewById(R.id.home_search), "");
     }

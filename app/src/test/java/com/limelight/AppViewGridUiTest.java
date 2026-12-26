@@ -32,6 +32,23 @@ import static org.junit.Assert.*;
         shadows = PcViewLifecycleTest.NoNativeMoonBridge.class,
         instrumentedPackages = "com.limelight.nvstream.jni")
 public class AppViewGridUiTest {
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void aLateGridDoesNotTakeFocusFromTheSearchField() {
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), Library.class)
+                .putExtra(AppView.UUID_EXTRA, "running-host").putExtra(AppView.NAME_EXTRA, "PC");
+        try (ActivityController<Library> controller = Robolectric.buildActivity(Library.class, intent).setup().visible()) {
+            Library screen = controller.get();
+            screen.openLibrarySearch();
+            TextView field = screen.findViewById(R.id.home_search_field);
+            field.setText("Desk");
+            assertTrue(field.isFocused());
+            android.widget.GridView grid = libraryWithRunningGame(screen, "sunshine-serverinfo.xml");
+            assertTrue(grid.getCount() > 0);
+            assertTrue(field.isFocused());
+        }
+    }
+
     @Test public void theGameSheetOffersNoProfileRowWithoutProfiles() {
         Intent intent = new Intent(RuntimeEnvironment.getApplication(), Library.class)
                 .putExtra(AppView.UUID_EXTRA, "running-host").putExtra(AppView.NAME_EXTRA, "PC");
