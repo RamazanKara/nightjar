@@ -85,7 +85,10 @@ fn note_wayland_placement() {
 
 /// The display whose bounds hold `point`. SDL's own query answers with the nearest display, so a
 /// monitor unplugged since the point was taken would pass for the one next to it.
-fn holding(displays: &[(SDL_DisplayID, Rect)], (x, y): (i32, i32)) -> Option<SDL_DisplayID> {
+pub(crate) fn holding(
+    displays: &[(SDL_DisplayID, Rect)],
+    (x, y): (i32, i32),
+) -> Option<SDL_DisplayID> {
     displays
         .iter()
         .find(|(_, r)| x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h)
@@ -93,7 +96,7 @@ fn holding(displays: &[(SDL_DisplayID, Rect)], (x, y): (i32, i32)) -> Option<SDL
 }
 
 /// The display that holds `point` now.
-pub fn display_at(point: (i32, i32)) -> Option<SDL_DisplayID> {
+fn display_at(point: (i32, i32)) -> Option<SDL_DisplayID> {
     holding(&display_bounds(), point)
 }
 
@@ -334,8 +337,11 @@ mod minimum_tests {
             (SDL_DisplayID(1), rect(0, 1920)),
             (SDL_DisplayID(2), rect(1920, 1920)),
         ];
-        assert_eq!(holding(&both, (2880, 540)), Some(SDL_DisplayID(2)));
-        assert_eq!(holding(&both[..1], (2880, 540)), None);
+        assert_eq!(
+            holding(&both, (2880, 540)).map(|display| display.0),
+            Some(2)
+        );
+        assert!(holding(&both[..1], (2880, 540)).is_none());
     }
 
     #[test]

@@ -571,9 +571,13 @@ impl App {
                 }),
                 joined,
             );
-            second_screen::pick_display(&window_place::display_bounds(), main)
+            let displays = window_place::display_bounds();
+            second_screen::pick_display(&displays, main)
                 .ok_or_else(|| "no second monitor".to_owned())
                 .and_then(|point| {
+                    let other = window_place::holding(&displays, point)
+                        .filter(|&id| id != main)
+                        .ok_or_else(|| "no separate second monitor".to_owned())?;
                     let (pc, game) = second_screen::target(&host.record, streaming.app(), apps, running)?;
                     // This stream got past the PIN lock: the second screen's does not ask again.
                     let hand_over = match self.launcher.pin.as_ref().map(pin_ui::PinLock::hand_over) {
@@ -586,8 +590,7 @@ impl App {
                     };
                     second_screen::Companion::start(&pc, &game, point, joined, &hand_over)
                         .map(|mut companion| {
-                            let other = window_place::display_at(point);
-                            companion.monitors = [main.0, other.map_or(0, |id| id.0)];
+                            companion.monitors = [main.0, other.0];
                             (companion, pc, game, point)
                         })
                         .map_err(|e| format!("could not start: {e}"))
