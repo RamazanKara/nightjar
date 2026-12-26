@@ -205,6 +205,24 @@ fn with_no_time_every_size_is_tried() {
     assert_eq!(Some(engine.plan.size), all.last().copied());
 }
 
+/// Check both Mac runners independently of the bridge, so a missing search on 26 fails too.
+#[cfg(target_os = "macos")]
+#[test]
+fn video_toolbox_motion_estimation_starts_with_macos_26() {
+    let version = std::process::Command::new("/usr/bin/sw_vers")
+        .arg("-productVersion")
+        .output()
+        .unwrap();
+    assert!(version.status.success());
+    let product = String::from_utf8(version.stdout).unwrap();
+    let (major, _) = product.split_once('.').unwrap();
+    assert_eq!(
+        available(),
+        major.parse::<u32>().unwrap() >= 26,
+        "{product}"
+    );
+}
+
 /// Apple documents neither sign nor unit: what this prints is what there is to know. A system with
 /// the search has to answer it in a way that passes, the cloud Mac's too.
 #[test]
