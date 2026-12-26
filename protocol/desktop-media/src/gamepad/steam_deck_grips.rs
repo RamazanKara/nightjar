@@ -5,7 +5,8 @@
 //! The Deck's report shows which buttons are really pressed. A button that goes down on Steam's
 //! gamepad right after a grip, but not on the Deck, is that grip's, and the grip itself stays
 //! here. The first press of a grip waits [`HOLD_US`] for Steam's answer; from then on the grip
-//! either goes out at once or not at all, until Steam's layout shows something else.
+//! either goes out at once or not at all, until Steam's layout shows something else. Presses that
+//! come before that is decided wait behind it, each for its own answer.
 
 use nightjar_core::input::packets::button;
 
@@ -19,7 +20,7 @@ const EARLY_US: u64 = 20_000;
 const REPORT_US: u64 = 8_000;
 /// How long a button let go on the Deck still explains the same button from Steam.
 const EXPLAINS_US: u64 = 100_000;
-/// How long a press that had to wait stays down on the PC at least.
+/// How long a press that had to wait stays down on the PC at least, and up before the next one.
 const TAP_US: u64 = 40_000;
 
 /// Buttons are `1 << SDL_GamepadButton` up to the D-pad, and these.
@@ -125,20 +126,23 @@ enum Route {
     Steam(u32),
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Grip {
     route: Route,
     held: bool,
-    /// The press whose button from Steam may still come.
+    /// Presses that wait for a button from Steam, the oldest first. All but the last were let go, and
+    /// that one too unless the grip is held.
+    waiting: Vec<u64>,
+    /// The last press that was sent, while its button from Steam may still come.
     pressed_at: Option<u64>,
     /// The PC sees it held.
     sent: bool,
-    /// Whether this press was sent already.
-    settled: bool,
     /// Until when a press that had to wait stays down at least.
     down_until: u64,
     /// When a press goes up that was let go before that.
     up_at: Option<u64>,
+    /// When it did.
+    went_up: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -187,7 +191,9 @@ impl Grips {
             }
             grip.held = held;
             if !held {
-                if grip.sent && at < grip.down_until {
+                if !grip.waiting.is_empty() {
+                    // The one let go is not sent yet.
+                } else if grip.sent && at < grip.down_until {
                     grip.up_at = Some(grip.down_until);
                 } else {
                     grip.sent = false;
@@ -197,11 +203,16 @@ impl Grips {
                     .paused_until
                     .is_none_or(|until| physical.grip_down_at[i] > until)
             {
-                grip.up_at = None;
-                grip.down_until = 0;
-                grip.pressed_at = Some(at);
-                grip.sent = matches!(grip.route, Route::Grip(_));
-                grip.settled = grip.sent;
+                let behind = !grip.waiting.is_empty()
+                    || grip.up_at.is_some()
+                    || at.abs_diff(grip.went_up) < TAP_US;
+                if behind || !matches!(grip.route, Route::Grip(_)) {
+                    grip.waiting.push(at);
+                } else {
+                    grip.down_until = 0;
+                    grip.pressed_at = Some(at);
+                    grip.sent = true;
+                }
             }
         }
     }
@@ -210,21 +221,26 @@ impl Grips {
     pub(super) fn settle(&mut self, physical: &mut Physical, now: u64) {
         // A grip known to be Steam's only needs its button down, whoever else presses it too.
         for grip in &mut self.grips {
-            let (Route::Steam(button), Some(pressed)) = (grip.route, grip.pressed_at) else {
+            let Route::Steam(button) = grip.route else {
                 continue;
             };
-            let onset = self.onsets.iter().position(|onset| {
-                onset.button == button
-                    && onset.at + EARLY_US >= pressed
-                    && onset.at <= pressed + LEARN_US
-            });
-            if onset.is_some() || self.steam_held & button != 0 {
-                grip.pressed_at = None;
-            }
-            if let Some(onset) = onset {
-                let at = self.onsets.remove(onset).at;
+            let mut answered = false;
+            self.onsets.retain(|onset| {
+                let press = (onset.button == button)
+                    .then(|| grip.waiting.iter().position(|&press| onset.answers(press)))
+                    .flatten();
+                let Some(press) = press else {
+                    return true;
+                };
+                // One each, in their order.
+                grip.waiting.drain(..=press);
+                answered = true;
                 // The Deck's own press, if there is one too, has its answer with this.
-                physical.explain(button, at);
+                physical.explain(button, onset.at);
+                false
+            });
+            if !answered && self.steam_held & button != 0 {
+                grip.waiting.clear();
             }
         }
         self.onsets
@@ -247,15 +263,15 @@ impl Grips {
             let last = grips
                 .iter_mut()
                 .filter(|grip| !matches!(grip.route, Route::Steam(_)))
-                .filter(|grip| {
-                    grip.pressed_at
-                        .is_some_and(|at| at <= onset.at + EARLY_US && onset.at <= at + LEARN_US)
+                .filter_map(|grip| {
+                    let last = grip.presses().filter(|&at| onset.answers(at)).max()?;
+                    Some((grip, last))
                 })
-                .max_by_key(|grip| (grip.pressed_at <= Some(onset.at), grip.pressed_at));
-            let Some(grip) = last else {
+                .max_by_key(|(_, last)| (*last <= onset.at, *last));
+            let Some((grip, _)) = last else {
                 return true;
             };
-            grip.pressed_at = None;
+            grip.answered(onset);
             if matches!(grip.route, Route::Grip(before) if before != Some(onset.button)) {
                 grip.route = Route::Grip(Some(onset.button));
             } else {
@@ -280,13 +296,7 @@ impl Grips {
     pub(super) fn due_at(&self) -> Option<u64> {
         self.grips
             .iter()
-            .flat_map(|grip| {
-                let hold = grip
-                    .pressed_at
-                    .filter(|_| !grip.settled)
-                    .map(|at| at + grip.hold());
-                [hold, grip.up_at]
-            })
+            .flat_map(|grip| [grip.down_at(), grip.up_at])
             .flatten()
             .min()
     }
@@ -297,7 +307,7 @@ impl Grips {
             || self
                 .grips
                 .iter()
-                .any(|grip| grip.pressed_at.is_some() || grip.up_at.is_some())
+                .any(|grip| grip.presses().next().is_some() || grip.up_at.is_some())
     }
 
     /// Nothing goes to the PC at `now` (the menu is open, the stream paused). What was learned
@@ -314,38 +324,69 @@ impl Grips {
     }
 }
 
+impl Onset {
+    /// Whether it may be what Steam made of a grip pressed at `press`.
+    fn answers(&self, press: u64) -> bool {
+        self.at + EARLY_US >= press && self.at <= press + LEARN_US
+    }
+}
+
 impl Grip {
-    fn hold(&self) -> u64 {
-        // Known to be Steam's: only a changed layout leaves the button out.
-        if matches!(self.route, Route::Steam(_)) {
-            LEARN_US
-        } else {
-            HOLD_US
+    /// The presses whose button from Steam may still come, the oldest first.
+    fn presses(&self) -> impl Iterator<Item = u64> + '_ {
+        self.pressed_at
+            .into_iter()
+            .chain(self.waiting.iter().copied())
+    }
+
+    /// `onset` belongs to one of the presses: the oldest it can be, as Steam answers them in their order.
+    fn answered(&mut self, onset: &Onset) {
+        if let Some(press) = self.pressed_at.take()
+            && onset.answers(press)
+        {
+            return;
         }
+        if let Some(press) = self.waiting.iter().position(|&press| onset.answers(press)) {
+            self.waiting.drain(..=press);
+        }
+    }
+
+    /// When the oldest press that waits goes out, unless its button from Steam comes before.
+    fn down_at(&self) -> Option<u64> {
+        let hold = match self.route {
+            Route::Unknown => HOLD_US,
+            Route::Grip(_) => 0,
+            // Only a changed layout leaves the button out.
+            Route::Steam(_) => LEARN_US,
+        };
+        let from = self.up_at.unwrap_or(self.went_up) + TAP_US;
+        self.waiting.first().map(|at| (at + hold).max(from))
     }
 
     fn settle(&mut self, onsets: &[Onset], now: u64) {
         if self.up_at.is_some_and(|up| now >= up) {
             self.up_at = None;
             self.sent = false;
+            self.went_up = now;
         }
-        let Some(pressed) = self.pressed_at else {
-            return;
-        };
-        // A button that came just now may be this grip's: its next report tells.
-        let waits = onsets
-            .iter()
-            .any(|onset| onset.at + EARLY_US >= pressed && now < onset.at + REPORT_US);
-        if !self.settled && now >= pressed + self.hold() && !waits {
-            self.settled = true;
-            self.sent = true;
-            self.down_until = now + TAP_US;
-            self.up_at = (!self.held).then_some(self.down_until);
-            if matches!(self.route, Route::Steam(_)) {
-                self.route = Route::Unknown;
+        if self.down_at().is_some_and(|down| now >= down) {
+            let pressed = self.waiting[0];
+            // A button that came just now may be this grip's: its next report tells.
+            let waits = onsets
+                .iter()
+                .any(|onset| onset.at + EARLY_US >= pressed && now < onset.at + REPORT_US);
+            if !waits {
+                self.waiting.remove(0);
+                self.pressed_at = Some(pressed);
+                self.sent = true;
+                self.down_until = now + TAP_US;
+                self.up_at = (!self.held || !self.waiting.is_empty()).then_some(self.down_until);
+                if matches!(self.route, Route::Steam(_)) {
+                    self.route = Route::Unknown;
+                }
             }
         }
-        if self.settled && now > pressed + LEARN_US + REPORT_US {
+        if (self.pressed_at).is_some_and(|pressed| now > pressed + LEARN_US + REPORT_US) {
             self.pressed_at = None;
             self.route = Route::Grip(None);
         }
@@ -389,6 +430,15 @@ mod tests {
                 seen |= self.grips.sent();
             }
             seen
+        }
+        /// Lets `ms` pass and returns how often L4 went down on the PC meanwhile.
+        fn taps(&mut self, ms: u64) -> u32 {
+            let mut taps = 0;
+            for _ in 0..ms {
+                let (before, now) = (self.grips.sent(), self.pass(1));
+                taps += u32::from(before == 0 && now == PADDLE2);
+            }
+            taps
         }
         fn grip(&mut self, flags: u32) {
             self.flags = flags;
@@ -464,6 +514,87 @@ mod tests {
         assert_eq!(deck.plain_press(15), PADDLE2);
         assert_eq!(deck.grips.sent(), 0);
         assert_eq!(deck.grips.due_at(), None);
+    }
+
+    #[test]
+    fn two_quick_first_taps_are_two_on_the_pc() {
+        // The loop looks every millisecond, or only once both are over.
+        for stalled in [false, true] {
+            let (mut deck, mut taps) = (Deck::new(), 0);
+            for flags in [PADDLE2, 0, PADDLE2, 0] {
+                deck.grip(flags);
+                let next = if flags == 0 { 18 } else { 12 };
+                if stalled {
+                    deck.now += next * MS;
+                } else {
+                    taps += deck.taps(next);
+                }
+            }
+            taps += deck.taps(300);
+            assert_eq!(taps, 2, "{stalled}");
+            assert_eq!(deck.grips.due_at(), None);
+            assert!(!deck.grips.pending());
+            // Known by now: the next goes out at once.
+            deck.grip(PADDLE2);
+            assert_eq!(deck.grips.sent(), PADDLE2);
+        }
+    }
+
+    #[test]
+    fn a_tap_behind_one_that_waited_is_not_joined_to_it() {
+        // Pressed while the first one is still held for a game to see, just after it, and held on.
+        for gap in [30, 45, 70, 82, 100] {
+            let mut deck = Deck::new();
+            deck.grip(PADDLE2);
+            deck.pass(10);
+            deck.grip(0);
+            let mut taps = deck.taps(gap);
+            deck.grip(PADDLE2);
+            taps += deck.taps(150);
+            assert_eq!(taps, 2, "{gap} ms");
+            assert_eq!(deck.grips.sent(), PADDLE2, "{gap} ms");
+            deck.grip(0);
+            assert_eq!(deck.taps(100), 0, "{gap} ms");
+        }
+    }
+
+    #[test]
+    fn two_quick_first_taps_that_steam_answers_never_reach_the_pc() {
+        for delay in [0, 8, 25, 35, 60, 90] {
+            let mut deck = Deck::new();
+            let (first, second) = ([0, 12], [30, 42]);
+            let mut seen = 0;
+            for now in 0..300 {
+                for [down, up] in [first, second] {
+                    if now == down || now == up {
+                        deck.grip(if now == down { PADDLE2 } else { 0 });
+                    }
+                    if now == down + delay || now == up + delay {
+                        deck.steam(A, now == down + delay);
+                    }
+                }
+                seen |= deck.pass(1);
+            }
+            // As with one tap: an answer after the wait takes back what went out.
+            if delay * MS < HOLD_US {
+                assert_eq!(seen, 0, "{delay} ms");
+            }
+            assert_eq!(deck.grips.sent(), 0, "{delay} ms");
+            assert_eq!(deck.l4_is(), Route::Steam(A), "{delay} ms");
+            assert!(!deck.grips.pending(), "{delay} ms");
+        }
+    }
+
+    #[test]
+    fn two_quick_taps_that_steam_lets_go_of_go_out_both() {
+        let mut deck = Deck::new();
+        assert_eq!(deck.mapped_press(A, 8), 0);
+        // Taken out of the layout.
+        for flags in [PADDLE2, 0, PADDLE2, 0] {
+            deck.grip(flags);
+            deck.pass(15);
+        }
+        assert_eq!(deck.taps(300), 2);
     }
 
     #[test]

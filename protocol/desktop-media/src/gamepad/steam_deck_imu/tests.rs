@@ -661,6 +661,16 @@ fn extra_buttons_preserve_brief_taps_wake_loop_and_cancel_gen_resets_touches() {
     assert_eq!(imu.step_extra(now_us()), vec![button::PADDLE1, 0]);
     assert!(imu.step_extra(now_us()).is_empty());
 
+    // Two first taps of another grip in one look of the loop are two for the PC as well.
+    for held in [button::PADDLE2, 0, button::PADDLE2, 0] {
+        imu.shared.update_extra_buttons(held);
+    }
+    let now = now_us();
+    let sent: Vec<u32> = (0..300)
+        .flat_map(|ms| imu.step_extra(now + ms * 1_000))
+        .collect();
+    assert_eq!(sent, [button::PADDLE2, 0, button::PADDLE2, 0]);
+
     // Touch cancel generation resets the reader's local DeckTouchTracker cleanly.
     let mut touches = DeckTouchTracker::default();
     let active = [
