@@ -306,7 +306,15 @@ fn auto_detach(handle: &impl Configure, on: bool, busid: &str) {
 /// kernel's drivers (Linux refuses the change while a driver is bound), and when the device
 /// refuses it claims them again, so the old configuration still works.
 pub fn set_configuration(handle: &impl Configure, state: &mut State, value: u8, busid: &str) -> Reply {
-    if value == state.configuration { return Reply::sent(0); }
+    if value == state.configuration {
+        // An interface that could not be claimed is tried again, not reported as ready. With
+        // every one held this claims nothing.
+        let interfaces = state.configs.get(&value).map(|c| c.interfaces.clone()).unwrap_or_default();
+        return match claim(handle, state, &interfaces) {
+            Ok(()) => Reply::sent(0),
+            Err(e) => Reply::failed(rusb_errno(e)),
+        };
+    }
     if value == 0 {
         state.configuration = 0;
         state.endpoints.clear();
@@ -1141,7 +1149,8 @@ impl Inner {
                 let mut state = self.state();
                 let prev = state.inner.configuration;
                 let reply = set_configuration(&self.handle, &mut state.inner, value, busid);
-                if reply.status == 0 && value != prev {
+                // Also after a failed claim: the new configuration's endpoints are in use.
+                if state.inner.configuration != prev {
                     state.active_alts.clear();
                 }
                 Some(reply)

@@ -209,6 +209,8 @@ fn state_changing_requests_go_to_libusb() {
 struct Fake {
     log: std::cell::RefCell<Vec<String>>,
     set: Option<rusb::Error>,
+    /// Fails the next claim, once.
+    claim: std::cell::Cell<Option<rusb::Error>>,
     reset: Option<rusb::Error>,
 }
 
@@ -223,7 +225,7 @@ impl Fake {
 }
 
 impl Configure for Fake {
-    fn claim_interface(&self, interface: u8) -> rusb::Result<()> { self.note(format!("claim {interface}"), None) }
+    fn claim_interface(&self, interface: u8) -> rusb::Result<()> { self.note(format!("claim {interface}"), self.claim.take()) }
     fn release_interface(&self, interface: u8) -> rusb::Result<()> { self.note(format!("release {interface}"), None) }
     fn set_auto_detach_kernel_driver(&self, on: bool) -> rusb::Result<()> { self.note(format!("detach {on}"), None) }
     fn set_active_configuration(&self, value: u8) -> rusb::Result<()> { self.note(format!("set {value}"), self.set) }
@@ -257,6 +259,21 @@ fn a_new_configuration_claims_its_own_interfaces() {
     assert!(state.endpoints.contains_key(&0x82) && !state.endpoints.contains_key(&0x81));
     // One the device doesn't have is refused before anything changes.
     assert_eq!(set_configuration(&fake, &mut state, 3, "1-1").status, wire::EINVAL);
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_claim_that_failed_is_tried_again_when_the_host_repeats_the_configuration() {
+    let (fake, mut state) = (Fake::default(), configured());
+    fake.claim.set(Some(rusb::Error::Busy));
+    assert_ne!(set_configuration(&fake, &mut state, 2, "1-1").status, 0);
+    assert!(state.claimed.is_empty());
+    fake.calls();
+    assert_eq!(set_configuration(&fake, &mut state, 2, "1-1").status, 0);
+    assert_eq!(fake.calls(), ["claim 0"]);
+    assert_eq!(&state.claimed[..], [0]);
+    // With all of them held a repeat asks the device for nothing.
+    assert_eq!(set_configuration(&fake, &mut state, 2, "1-1").status, 0);
     assert!(fake.calls().is_empty());
 }
 
