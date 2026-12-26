@@ -684,7 +684,7 @@ impl Pacer {
     }
 
     /// Whether each present waits for the display's answer to the one before (`glass_turn`). Kept
-    /// apart by the clock as well, pictures as fast as the display wait a whole refresh here
+    /// apart by the clock as well, pictures can wait up to a whole extra refresh here
     /// (`present_clock::Settings::min_interval_us`).
     pub fn set_turns(&mut self, turns: bool) {
         if std::mem::replace(&mut self.turns, turns) != turns {

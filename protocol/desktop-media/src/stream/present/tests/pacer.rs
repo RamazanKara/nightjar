@@ -108,16 +108,14 @@ fn host_times_bound_the_wait_for_late_frames() {
 
 #[test]
 fn presents_that_take_turns_are_not_kept_apart_here_as_well() {
-    // A PC a little faster than the 120 Hz screen: kept apart by the clock, each picture ends up
-    // waiting for a whole refresh.
-    let hold = |turns| {
+    let hold = |turns, interval_us: u64| {
         let mut pacer = Pacer::new(PacingMode::HostTimes, 8_333);
         pacer.set_turns(turns);
         // A display change keeps to it.
         pacer.set_min_interval_us(8_333);
         let mut held = 0;
         for n in 0..2_000u64 {
-            let host_us = n * 8_300;
+            let host_us = n * interval_us;
             let ready_us = 1_000_000 + host_us;
             let mut picture = decoded(ready_us);
             picture.rtp = (host_us * 9 / 100) as u32;
@@ -127,8 +125,16 @@ fn presents_that_take_turns_are_not_kept_apart_here_as_well() {
         }
         held
     };
-    assert!(hold(false) > 7_000, "{}", hold(false));
-    assert!(hold(true) < 1_500, "{}", hold(true));
+    // Outside the clock's half-percent recovery range, spacing adds a whole refresh.
+    let spaced = hold(false, 8_200);
+    assert!(spaced > 7_000, "{spaced}");
+    // Inside that range the clock gives back all but its one-eighth-refresh reserve.
+    let recovered = hold(false, 8_300);
+    assert!((1_000..1_500).contains(&recovered), "{recovered}");
+    for interval in [8_200, 8_300] {
+        let turns = hold(true, interval);
+        assert!(turns < 1_000, "{interval}: {turns}");
+    }
 }
 
 #[test]
