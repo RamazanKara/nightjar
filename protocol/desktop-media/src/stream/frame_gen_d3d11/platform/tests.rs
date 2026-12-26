@@ -281,9 +281,12 @@ fn a_driver_that_never_answers_gives_way_to_the_next_search() {
     busy.store(true, Ordering::Relaxed);
     rig.show();
     assert_eq!(rig.own.asked.unwrap().since, since);
+    // Software rendering can itself take longer than the driver's deadline.
+    // Check both sides of that deadline independently of the time spent drawing.
+    rig.own.asked.as_mut().unwrap().since = Instant::now();
     rig.look();
     assert_eq!(rig.engine().search(), Search::Direct3D12, "not yet");
-    std::thread::sleep(STUCK + Duration::from_millis(20));
+    rig.own.asked.as_mut().unwrap().since = Instant::now() - STUCK - Duration::from_millis(20);
     rig.look();
     assert!(rig.own.asked.is_none());
     rig.show();

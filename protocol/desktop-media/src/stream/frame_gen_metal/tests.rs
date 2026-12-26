@@ -34,7 +34,8 @@ fn everything(plan: &Plan) -> Vec<Pass> {
 fn the_list_sets_a_sampler_for_every_texture() {
     let native = include_str!("../frame_gen_metal.m");
     let inputs = everything(&Plan::new(1920, 1080))[0].inputs.len();
-    assert!(native.contains(&format!("#define NJ_FG_INPUTS {inputs}\n")));
+    let define = format!("#define NJ_FG_INPUTS {inputs}");
+    assert!(native.lines().any(|line| line == define));
     let at = native.find("setSamplerState:s->linear atIndex:k").unwrap();
     let before = native[..at].trim_end_matches("[e ").trim_end();
     assert!(before.ends_with("for (NSUInteger k = 0; k < NJ_FG_INPUTS; k++) {"));
