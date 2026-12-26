@@ -332,10 +332,6 @@ impl Drop for NotificationRegistration {
     }
 }
 
-fn default_client() -> windows::core::Result<IAudioClient> {
-    client_for("").map(|(client, _)| client)
-}
-
 /// The endpoint's friendly name (`PKEY_Device_FriendlyName`): the name the audio output
 /// picker shows, as SDL lists it.
 fn friendly_name(device: &IMMDevice) -> String {
@@ -405,10 +401,11 @@ fn endpoint(wanted: &str) -> windows::core::Result<(IMMDevice, Option<String>)> 
     }
 }
 
-/// The default output's mix format has 12 or more channels on the current COM-initialized thread.
-fn check_714() -> bool {
+/// The mix format of the output named `wanted` (empty: the default one) has 12 or more channels,
+/// on the current COM-initialized thread.
+fn check_714(wanted: &str) -> bool {
     let _com = Com::init();
-    let Ok(client) = default_client() else {
+    let Ok((client, _)) = client_for(wanted) else {
         return false;
     };
     // SAFETY: the mix format is read and freed once.
@@ -423,12 +420,13 @@ fn check_714() -> bool {
     usize::from(channels) >= CHANNELS
 }
 
-/// The default output's mix format has 12 or more channels. Run on a thread of its own so the
-/// caller's COM apartment is never touched.
-pub fn plays_714() -> bool {
+/// [`check_714`] for the output a stream plays on. Run on a thread of its own so the caller's
+/// COM apartment is never touched.
+pub fn plays_714(wanted: &str) -> bool {
+    let wanted = wanted.to_owned();
     let Ok(thread) = std::thread::Builder::new()
         .name("wasapi-714".into())
-        .spawn(check_714)
+        .spawn(move || check_714(&wanted))
     else {
         return false;
     };
@@ -436,29 +434,40 @@ pub fn plays_714() -> bool {
 }
 
 struct Offer {
+    /// The output the answer is about.
+    output: String,
     plays: bool,
     checked: Option<Instant>,
     probing: bool,
 }
 
+impl Offer {
+    fn plays_on(&self, wanted: &str) -> bool {
+        self.output == wanted && self.plays
+    }
+}
+
 static OFFER: Mutex<Offer> = Mutex::new(Offer {
+    output: String::new(),
     plays: false,
     checked: None,
     probing: false,
 });
 
-/// [`plays_714`] for the audio setting, which asks every frame it is shown: the last answer,
-/// probed again in the background once it is older than `OFFER_FOR`.
-pub fn offered() -> bool {
+/// [`plays_714`] for the audio setting, which asks every frame it is shown: the last answer for
+/// this output, probed again in the background once it is older than `OFFER_FOR`.
+pub fn offered(wanted: &str) -> bool {
     let mut offer = lock(&OFFER);
-    if !offer.probing && offer.checked.is_none_or(|at| at.elapsed() >= OFFER_FOR) {
+    let other = offer.output != wanted;
+    if !offer.probing && (other || offer.checked.is_none_or(|at| at.elapsed() >= OFFER_FOR)) {
         offer.probing = true;
+        let output = wanted.to_owned();
         if let Err(error) = std::thread::Builder::new()
             .name("wasapi-offer".into())
-            .spawn(|| {
-                let plays = check_714();
-                let mut offer = lock(&OFFER);
-                *offer = Offer {
+            .spawn(move || {
+                let plays = check_714(&output);
+                *lock(&OFFER) = Offer {
+                    output,
                     plays,
                     checked: Some(Instant::now()),
                     probing: false,
@@ -470,7 +479,7 @@ pub fn offered() -> bool {
             eprintln!("nightjar: could not spawn 7.1.4 audio offer check: {error}");
         }
     }
-    offer.plays
+    offer.plays_on(wanted)
 }
 
 struct Event(HANDLE);
@@ -1196,11 +1205,23 @@ mod tests {
         handle.join().unwrap();
     }
 
+    #[test]
+    fn an_answer_about_another_output_offers_nothing() {
+        let offer = Offer {
+            output: "Receiver".into(),
+            plays: true,
+            checked: Some(Instant::now()),
+            probing: false,
+        };
+        assert!(offer.plays_on("Receiver"));
+        assert!(!offer.plays_on("Headphones"));
+    }
+
     /// Opens this PC's default output with the 7.1.4 format and plays silence for a moment.
     #[test]
     #[ignore = "needs an audio output"]
     fn the_default_output_takes_the_7_1_4_format() {
-        eprintln!("plays 7.1.4: {}", plays_714());
+        eprintln!("plays 7.1.4: {}", plays_714(""));
         let output = Output::open().expect("the default output opens");
         assert!(
             output.period_frames() > 0 && output.period_frames() <= 4800,

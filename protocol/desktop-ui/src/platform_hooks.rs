@@ -64,7 +64,8 @@ pub struct PlatformHooks {
     /// supported, `Some(false)` if unavailable.
     pub enhance_probe: fn(usize) -> Option<bool>,
     pub metalfx_supported: fn() -> bool,
-    pub offers_714: fn() -> bool,
+    /// Whether the named audio output (empty: the default one) plays 7.1.4.
+    pub offers_714: fn(&str) -> bool,
     pub self_update_checks: fn() -> bool,
     /// The package manager that installed this copy and its command for an update.
     pub installed_by: fn() -> Option<(&'static str, &'static str)>,
@@ -107,7 +108,7 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     },
     enhance_probe: |_| Some(false),
     metalfx_supported: || false,
-    offers_714: || cfg!(windows),
+    offers_714: |_| cfg!(windows),
     self_update_checks: || cfg!(windows),
     installed_by: || None,
     kms_active: || false,

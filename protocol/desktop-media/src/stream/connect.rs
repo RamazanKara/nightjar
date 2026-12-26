@@ -630,18 +630,26 @@ pub(super) fn asks_replace(
     core_lifecycle::asks_replace(plan.resume, plan.confirm_replace, role, error)
 }
 
-pub fn plays_714() -> bool {
+/// Whether the output named `output` (empty: the default one) plays 7.1.4.
+pub fn plays_714(output: &str) -> bool {
     #[cfg(windows)]
-    return wasapi::plays_714();
+    return wasapi::plays_714(output);
     #[cfg(not(windows))]
-    false
+    {
+        let _ = output;
+        false
+    }
 }
 
-pub fn offers_714() -> bool {
+/// [`plays_714`] for the audio setting, which asks every frame.
+pub fn offers_714(output: &str) -> bool {
     #[cfg(windows)]
-    return wasapi::offered();
+    return wasapi::offered(output);
     #[cfg(not(windows))]
-    false
+    {
+        let _ = output;
+        false
+    }
 }
 
 pub(super) fn audio_configuration(

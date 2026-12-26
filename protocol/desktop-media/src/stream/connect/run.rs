@@ -85,7 +85,8 @@ pub(crate) fn connect(
         None => audio_configuration(
             settings.audio,
             plan.info.capabilities.has(Feature::Surround714),
-            settings.audio == AudioChannels::Surround714 && plays_714(),
+            settings.audio == AudioChannels::Surround714
+                && plays_714(&settings.audio_output_device),
         ),
     };
     let spatial_sound = spatial_sound.plays(audio.channel_count);

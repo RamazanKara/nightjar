@@ -11,7 +11,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::System::Com::CoTaskMemFree;
 
-use super::{Com, Output, default_client, lock, probe};
+use super::{Com, Output, client_for, lock, probe};
 
 const CLICKS: usize = 40;
 const CLICK: f32 = 0.004;
@@ -42,7 +42,7 @@ struct Loopback {
 
 impl Loopback {
     fn open() -> windows::core::Result<Self> {
-        let client = default_client()?;
+        let (client, _) = client_for("")?;
         // SAFETY: COM is initialised on this thread; the mix format, 32-bit float in shared mode,
         // is read before it is freed.
         unsafe {

@@ -851,21 +851,27 @@ impl Audio {
             .store(!open, Ordering::Relaxed);
     }
 
+    /// Ends the SDL output, if one is open, and its callback's hold on the playout. Another output
+    /// gets the playout only after this: two that take from it play it twice.
+    fn close_sdl_stream(&mut self) {
+        if !self.stream.is_null() {
+            // SAFETY: opened on this Audio instance; the callback cannot run after this.
+            unsafe { SDL_DestroyAudioStream(self.stream) };
+            self.stream = std::ptr::null_mut();
+        }
+        if !self.callback.is_null() {
+            // SAFETY: leaked via Arc::into_raw when that stream was opened, released once.
+            drop(unsafe { Arc::from_raw(self.callback) });
+            self.callback = std::ptr::null();
+        }
+    }
+
     /// Opens (or reopens after audio device hotplug) SDL's playback stream for `self.playout`.
     fn open_sdl_stream(&mut self, device_id: SDL_AudioDeviceID) {
         let Some(playout) = self.playout.as_ref().cloned() else {
             return;
         };
-        if !self.stream.is_null() {
-            // SAFETY: opened previously on this Audio instance; destroys callback registration first.
-            unsafe { SDL_DestroyAudioStream(self.stream) };
-            self.stream = std::ptr::null_mut();
-        }
-        if !self.callback.is_null() {
-            // SAFETY: leaked via Arc::into_raw when the previous stream was opened.
-            drop(unsafe { Arc::from_raw(self.callback) });
-            self.callback = std::ptr::null();
-        }
+        self.close_sdl_stream();
         self.opened_device_id = SDL_AudioDeviceID(0);
         let spec = SDL_AudioSpec {
             format: SDL_AUDIO_F32,
@@ -969,19 +975,36 @@ impl Audio {
             self.sample_rate = WASAPI_RATE;
         }
         #[cfg(target_vendor = "apple")]
-        {
-            self.core_audio = None;
-            if self.open_core_audio() {
-                return;
-            }
+        if self.switch_to_direct(Self::open_core_audio) {
+            return;
         }
         #[cfg(not(windows))]
         drop(playout);
         self.open_sdl();
     }
 
+    #[cfg(any(target_vendor = "apple", test))]
+    fn switch_to_direct(&mut self, open: impl FnOnce(&mut Self) -> bool) -> bool {
+        self.close_sdl_stream();
+        #[cfg(target_vendor = "apple")]
+        {
+            self.core_audio = None;
+        }
+        open(self)
+    }
+
     /// Re-evaluates SDL playback device routing when an audio device was added or removed.
     fn maybe_reopen_on_hotplug(&mut self) {
+        self.reopen_on_hotplug(
+            #[cfg(windows)]
+            Self::open_wasapi,
+        );
+    }
+
+    fn reopen_on_hotplug(
+        &mut self,
+        #[cfg(windows)] open: impl FnOnce(&mut Self, Arc<Mutex<Playout>>) -> bool,
+    ) {
         #[cfg(windows)]
         if self.wasapi.is_some() {
             // The WASAPI thread reopens on its own: a default-endpoint change, and (for a named
@@ -998,6 +1021,14 @@ impl Audio {
         }
         self.last_device_gen = current_gen;
         if self.channels == 0 || self.playout.is_none() {
+            return;
+        }
+        // 7.1.4 is WASAPI's alone (SDL stops at eight channels): try it again where it never opened.
+        #[cfg(windows)]
+        if self.channels == super::super::wasapi::CHANNELS {
+            if let Some(playout) = self.playout.clone() {
+                open(self, playout);
+            }
             return;
         }
         let named = !self.output_device.trim().is_empty();
@@ -1670,16 +1701,7 @@ impl AudioRenderer for Audio {
         // Stops its callback, which then holds no reference to the playout.
         #[cfg(target_vendor = "apple")]
         drop(self.core_audio.take());
-        if !self.stream.is_null() {
-            // SAFETY: opened in init, destroyed once; the callback cannot run after this.
-            unsafe { SDL_DestroyAudioStream(self.stream) };
-            self.stream = std::ptr::null_mut();
-        }
-        if !self.callback.is_null() {
-            // SAFETY: leaked by init with Arc::into_raw, released once.
-            drop(unsafe { Arc::from_raw(self.callback) });
-            self.callback = std::ptr::null();
-        }
+        self.close_sdl_stream();
         self.playout = None;
     }
 }
@@ -1826,6 +1848,47 @@ mod drop_tests {
             0,
             "Drop must release callback Arc::into_raw"
         );
+    }
+
+    #[test]
+    fn switching_to_direct_releases_the_sdl_callback_first() {
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        let mut audio = Audio::new(shared, 0, String::new());
+        let playout = Arc::new(Mutex::new(Playout::new(
+            AudioDecoder::Pcm { channels: 2 },
+            5,
+            0,
+        )));
+        audio.callback = Arc::into_raw(playout.clone());
+        assert!(audio.switch_to_direct(|audio| {
+            assert!(audio.callback.is_null());
+            assert_eq!(Arc::strong_count(&playout), 1);
+            true
+        }));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_device_change_tries_wasapi_again_for_7_1_4_and_never_sdl() {
+        let shared = Shared::new(Arc::new(|| {}), 4);
+        let mut audio = Audio::new(shared.clone(), 0, String::new());
+        audio.channels = crate::stream::wasapi::CHANNELS;
+        audio.sample_rate = 48_000;
+        audio.playout = Some(Arc::new(Mutex::new(Playout::new(
+            AudioDecoder::Pcm { channels: 12 },
+            5,
+            0,
+        ))));
+        for opened in [false, true] {
+            shared.audio_devices_changed.fetch_add(1, Ordering::Release);
+            let mut tried = false;
+            audio.reopen_on_hotplug(|audio, playout| {
+                assert!(Arc::ptr_eq(&playout, audio.playout.as_ref().unwrap()));
+                tried = true;
+                opened
+            });
+            assert!(tried && audio.stream.is_null());
+        }
     }
 
     /// Split screen's Control Center picks another output while the stream plays.
