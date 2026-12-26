@@ -58,6 +58,9 @@ import java.util.Map;
  * when needed, and launching {@link Game}.
  */
 public class ShortcutTrampoline extends Activity {
+    /** Opens the PC's library even while a game runs there: the widget's Library button. */
+    public static final String EXTRA_LIBRARY_ONLY = "LibraryOnly";
+
     private String uuidString;
     // A shortcut's or frontend's start, and the app that sent it: the stream logs it.
     private String launchSource = LaunchSource.SHORTCUT;
@@ -332,6 +335,7 @@ public class ShortcutTrampoline extends Activity {
 
                 // If a game is running, we'll make the stream the top level activity
                 if (details.runningGameId != 0
+                        && !getIntent().getBooleanExtra(EXTRA_LIBRARY_ONLY, false)
                         && !PinGate.needsPinForStream(ShortcutTrampoline.this, uuidString)) {
                     intentStack.add(ServerHelper.createStartIntent(ShortcutTrampoline.this,
                             new NvApp(null, details.runningGameId, false), details, managerBinder,

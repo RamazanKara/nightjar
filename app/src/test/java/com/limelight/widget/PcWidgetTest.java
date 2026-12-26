@@ -78,6 +78,7 @@ public class PcWidgetTest {
         assertEquals(withApp.computerUuid, libIntent.getStringExtra(AppView.UUID_EXTRA));
         assertEquals(withApp.computerName, libIntent.getStringExtra(AppView.NAME_EXTRA));
         assertNull(libIntent.getStringExtra(Game.EXTRA_APP_ID));
+        assertTrue(libIntent.getBooleanExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY, false));
 
         Intent launchIntent = PcWidgetProvider.buildQuickLaunchIntent(context, withApp);
         assertEquals(ShortcutTrampoline.class.getName(), launchIntent.getComponent().getClassName());
@@ -91,6 +92,8 @@ public class PcWidgetTest {
         Intent fallbackLaunch = PcWidgetProvider.buildQuickLaunchIntent(context, noApp);
         assertEquals(noApp.computerUuid, fallbackLaunch.getStringExtra(AppView.UUID_EXTRA));
         assertNull(fallbackLaunch.getStringExtra(Game.EXTRA_APP_ID));
+        assertFalse("Play goes back into the running game",
+                fallbackLaunch.hasExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY));
 
         Intent wakeIntent = PcWidgetProvider.buildWakeIntent(context, 7, withApp.computerUuid, withApp.computerName);
         assertEquals(PcWidgetProvider.ACTION_WAKE_PC, wakeIntent.getAction());

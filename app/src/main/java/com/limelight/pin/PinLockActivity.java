@@ -130,7 +130,8 @@ public class PinLockActivity extends NightjarActivity {
         if (com.limelight.grid.assets.DiskAssetLoader.isValidCacheKey(artKey)) {
             again.putExtra(Game.EXTRA_APP_ART_KEY, artKey);
         }
-        for (String key : new String[] {Game.EXTRA_APP_HDR, Game.EXTRA_MONITOR_RESUME}) {
+        for (String key : new String[] {Game.EXTRA_APP_HDR, Game.EXTRA_MONITOR_RESUME,
+                ShortcutTrampoline.EXTRA_LIBRARY_ONLY}) {
             if (incoming.hasExtra(key)) again.putExtra(key, incoming.getBooleanExtra(key, false));
         }
         String name = incoming.getStringExtra(AppView.NAME_EXTRA);

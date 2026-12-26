@@ -119,8 +119,13 @@ public class PcWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** Builds the activity intent for opening the pinned PC's game library via {@link ShortcutTrampoline}. */
+    /** Builds the activity intent for opening the pinned PC's game library, whether or not a game runs there. */
     public static Intent buildOpenLibraryIntent(Context context, WidgetConfig config) {
+        return pcIntent(context, config).putExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY, true);
+    }
+
+    /** The pinned PC through {@link ShortcutTrampoline}: its running game, else its library. */
+    private static Intent pcIntent(Context context, WidgetConfig config) {
         Intent intent = new Intent(context, ShortcutTrampoline.class);
         intent.setAction(Intent.ACTION_DEFAULT);
         intent.putExtra(AppView.UUID_EXTRA, config.computerUuid);
@@ -134,7 +139,7 @@ public class PcWidgetProvider extends AppWidgetProvider {
      * or resumes the running game / opens the PC's library otherwise.
      */
     public static Intent buildQuickLaunchIntent(Context context, WidgetConfig config) {
-        Intent intent = buildOpenLibraryIntent(context, config);
+        Intent intent = pcIntent(context, config);
         if (config.hasQuickApp()) {
             if (config.quickAppId != null && !config.quickAppId.isEmpty()) {
                 intent.putExtra(Game.EXTRA_APP_ID, config.quickAppId);

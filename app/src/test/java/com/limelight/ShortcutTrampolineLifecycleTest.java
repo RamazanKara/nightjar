@@ -19,6 +19,7 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.wol.WakeTargets;
+import com.limelight.pin.PinLockActivity;
 import com.limelight.utils.CacheHelper;
 import com.limelight.utils.FrontendEntry;
 
@@ -36,6 +37,8 @@ import org.robolectric.util.ReflectionHelpers;
 import java.io.ByteArrayInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -174,15 +177,19 @@ public class ShortcutTrampolineLifecycleTest {
 
     /** A trampoline bound to a manager whose polls the test hands in. */
     private static final class Polled {
-        final ActivityController<Trampoline> controller = Robolectric.buildActivity(Trampoline.class, new Intent()
-                .putExtra(AppView.UUID_EXTRA, "5d16bcc0-992e-4b09-a76c-9a94243015f8").putExtra(AppView.NAME_EXTRA, "PC"))
-                .create().start().resume();
-        final Trampoline activity = controller.get();
+        final ActivityController<Trampoline> controller;
+        final Trampoline activity;
         final ComputerDetails computer = new ComputerDetails();
         final List<String> invalidated = new CopyOnWriteArrayList<>();
         ComputerManagerListener listener;
 
-        Polled() throws Exception {
+        Polled() throws Exception { this(new Intent()); }
+
+        Polled(Intent extras) throws Exception {
+            controller = Robolectric.buildActivity(Trampoline.class, new Intent()
+                    .putExtra(AppView.UUID_EXTRA, "5d16bcc0-992e-4b09-a76c-9a94243015f8").putExtra(AppView.NAME_EXTRA, "PC")
+                    .putExtras(extras)).create().start().resume();
+            activity = controller.get();
             computer.uuid = "5d16bcc0-992e-4b09-a76c-9a94243015f8";
             computer.name = "PC";
             computer.macAddress = "02:7c:16:b4:13:4f";
@@ -195,6 +202,7 @@ public class ShortcutTrampolineLifecycleTest {
                 @Override public void invalidateStateForComputer(String uuid) { invalidated.add(uuid); }
                 @Override public void startPolling(ComputerManagerListener l) { listener = l; }
                 @Override public void stopPolling() { }
+                @Override public String getUniqueId() { return "unique"; }
             });
             Thread waiter = ReflectionHelpers.getField(activity, "serviceWaitThread");
             waiter.join(2000);
@@ -302,6 +310,32 @@ public class ShortcutTrampolineLifecycleTest {
         assertEquals("the packets were on their way", 2, polled.activity.wakes.size());
         assertEquals("but the stopped shortcut has the PC polled no more", 1, polled.invalidated.size());
         polled.controller.destroy();
+    }
+
+    /** The widget's Library button; every other way to a PC goes on with the game that runs there. */
+    @Test
+    public void theLibraryAloneOpensOverARunningGame() throws Exception {
+        for (boolean libraryOnly : new boolean[] {true, false}) {
+            Polled polled = new Polled(libraryOnly
+                    ? new Intent().putExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY, true) : new Intent());
+            polled.computer.activeAddress = new ComputerDetails.AddressTuple("192.168.1.5", 47989);
+            polled.computer.runningGameId = 42;
+            polled.poll(ComputerDetails.State.ONLINE);
+            List<String> opened = new ArrayList<>();
+            for (Intent intent : polled.activity.started) opened.add(intent.getComponent().getClassName());
+            assertEquals(libraryOnly ? Arrays.asList(PcView.class.getName(), AppView.class.getName())
+                    : Arrays.asList(PcView.class.getName(), AppView.class.getName(), Game.class.getName()), opened);
+            polled.controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void theLibraryAloneStaysSoBehindThePin() {
+        Intent asks = PinLockActivity.forTrampoline(RuntimeEnvironment.getApplication(),
+                intent().putExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY, true),
+                intent().getStringExtra(AppView.UUID_EXTRA), false);
+        Intent next = asks.getParcelableExtra(PinLockActivity.EXTRA_NEXT);
+        assertTrue(next.getBooleanExtra(ShortcutTrampoline.EXTRA_LIBRARY_ONLY, false));
     }
 
     private static String message(AlertDialog dialog) {
