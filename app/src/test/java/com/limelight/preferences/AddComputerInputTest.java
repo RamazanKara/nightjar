@@ -562,10 +562,16 @@ public class AddComputerInputTest {
         try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
             Screen activity = controller.get();
             java.util.concurrent.CountDownLatch asked = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
             ReflectionHelpers.setField(activity, "managerBinder", manager.new ComputerManagerBinder() {
                 @Override public com.limelight.computers.ComputerManagerService.LinkAdd addTypedComputer(
                         com.limelight.nvstream.http.ComputerDetails details) {
                     asked.countDown();
+                    try {
+                        answer.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                     return com.limelight.computers.ComputerManagerService.LinkAdd.CERTIFICATE_MISMATCH;
                 }
             });
@@ -573,8 +579,14 @@ public class AddComputerInputTest {
             activity.<TextView>findViewById(R.id.hostTextView).setText("pc.local");
             activity.findViewById(R.id.addPcButton).performClick();
             assertTrue(asked.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            controller.pause().stop().restart().resume();
+            android.app.Dialog connecting = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(connecting.isShowing());
+            answer.countDown();
             String words = activity.getString(R.string.pc_another_answers);
             awaitMessage(words);
+            assertFalse("the reply closes the replacement spinner", connecting.isShowing());
             assertFalse(activity.isFinishing());
             // Turned before it was read: the screen in its place says it again.
             android.app.Dialog first = org.robolectric.shadows.ShadowDialog.getLatestDialog();
@@ -643,6 +655,8 @@ public class AddComputerInputTest {
 
             android.app.Dialog spinner = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue(spinner.isShowing());
+            controller.pause().resume();
+            assertSame("a pause alone keeps the same spinner", spinner, org.robolectric.shadows.ShadowDialog.getLatestDialog());
             spinner.onBackPressed();
             org.robolectric.shadows.ShadowLooper.idleMainLooper();
             assertFalse(spinner.isShowing());

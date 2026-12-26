@@ -79,8 +79,9 @@ public class AddComputerManually extends NightjarActivity {
     private volatile Thread addThread;
     // The spinner an add thread shows, so coming back to the front can show it again (onStop
     // dismisses it without cancelling; the attempt itself keeps running and is still cancellable).
-    private volatile String spinnerTitle;
-    private volatile String spinnerMessage;
+    private SpinnerDialog spinner;
+    private String spinnerTitle;
+    private String spinnerMessage;
     private boolean managerServiceBound;
     private boolean started;
     private boolean foreground;
@@ -395,10 +396,7 @@ public class AddComputerManually extends NightjarActivity {
         InviteLink invite = InviteLink.parse(text);
         String name = Invites.shownName(this, invite);
         final Thread attempt = Thread.currentThread();
-        spinnerTitle = getString(R.string.invite_connecting, name);
-        spinnerMessage = getString(R.string.invite_connecting_hint);
-        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, spinnerTitle,
-                spinnerMessage, () -> cancelAdd(attempt));
+        beginConnecting(attempt, getString(R.string.invite_connecting, name), getString(R.string.invite_connecting_hint));
         ComputerDetails added = null;
         String failure = null;
         Context app = getApplicationContext();
@@ -414,8 +412,6 @@ public class AddComputerManually extends NightjarActivity {
         } catch (ExecutionException e) {
             if (!(e.getCause() instanceof InternetPlay.Unreachable)) throw new IllegalStateException(e.getCause());
             failure = Invites.errorText(this, e.getCause().getMessage());
-        } finally {
-            dialog.dismiss();
         }
         if (Thread.currentThread().isInterrupted() || isFinishing() || isDestroyed()) {
             throw new InterruptedException();
@@ -503,10 +499,7 @@ public class AddComputerManually extends NightjarActivity {
 
         // Back on the spinner stops this attempt and keeps the screen with the address, to be corrected.
         final Thread attempt = Thread.currentThread();
-        spinnerTitle = getResources().getString(R.string.title_add_pc);
-        spinnerMessage = getResources().getString(R.string.msg_add_pc);
-        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, spinnerTitle,
-            spinnerMessage, () -> cancelAdd(attempt));
+        beginConnecting(attempt, getString(R.string.title_add_pc), getString(R.string.msg_add_pc));
 
         try {
             // Check if we parsed a host address successfully
@@ -541,10 +534,6 @@ public class AddComputerManually extends NightjarActivity {
                 success = false;
                 invalidInput = true;
             }
-        } catch (InterruptedException e) {
-            // Propagate the InterruptedException to the caller for proper handling
-            dialog.dismiss();
-            throw e;
         } catch (IllegalArgumentException e) {
             // This can be thrown from OkHttp if the host fails to canonicalize to a valid name.
             // https://github.com/square/okhttp/blob/okhttp_27/okhttp/src/main/java/com/squareup/okhttp/HttpUrl.java#L705
@@ -554,7 +543,6 @@ public class AddComputerManually extends NightjarActivity {
         }
 
         if (Thread.currentThread().isInterrupted()) {
-            dialog.dismiss();
             throw new InterruptedException();
         }
 
@@ -568,8 +556,6 @@ public class AddComputerManually extends NightjarActivity {
             // Don't bother with the test if we succeeded or the IP address was bogus
             portTestResult = MoonBridge.ML_TEST_RESULT_INCONCLUSIVE;
         }
-
-        dialog.dismiss();
 
         if (Thread.currentThread().isInterrupted() || isFinishing() || isDestroyed()) {
             throw new InterruptedException();
@@ -676,6 +662,29 @@ public class AddComputerManually extends NightjarActivity {
         addThread.start();
     }
 
+    private void beginConnecting(Thread attempt, String title, String message) {
+        runOnUiThread(() -> {
+            if (addThread != attempt || isFinishing() || isDestroyed()) return;
+            spinnerTitle = title;
+            spinnerMessage = message;
+            showConnecting();
+        });
+    }
+
+    private void endConnecting() {
+        if (spinner != null) spinner.dismiss();
+        spinner = null;
+        spinnerTitle = null;
+        spinnerMessage = null;
+    }
+
+    private void showConnecting() {
+        Thread attempt = addThread;
+        if (foreground && submitting && spinner == null && spinnerTitle != null && attempt != null) {
+            spinner = SpinnerDialog.displayDialog(this, spinnerTitle, spinnerMessage, () -> cancelAdd(attempt));
+        }
+    }
+
     /** Back on the spinner: the attempt stops, a new thread takes the next address, and the form keeps its text. */
     private void cancelAdd(Thread attempt) {
         if (addThread != attempt) return;
@@ -693,7 +702,9 @@ public class AddComputerManually extends NightjarActivity {
     /** Runs {@code action} on the UI thread unless Back stopped {@code attempt} meanwhile or the screen is closing. */
     private void forAttempt(Thread attempt, Runnable action) {
         runOnUiThread(() -> {
-            if (addThread == attempt && !isFinishing() && !isDestroyed()) action.run();
+            if (addThread != attempt || isFinishing() || isDestroyed()) return;
+            endConnecting();
+            action.run();
         });
     }
 
@@ -719,12 +730,7 @@ public class AddComputerManually extends NightjarActivity {
     protected void onResume() {
         super.onResume();
         foreground = true;
-        // onStop dismissed the spinner without cancelling the attempt (the thread keeps running
-        // with the form disabled): show it again, still wired to the same cancel callback.
-        Thread attempt = addThread;
-        if (submitting && spinnerTitle != null && attempt != null && attempt.isAlive()) {
-            SpinnerDialog.displayDialog(this, spinnerTitle, spinnerMessage, () -> cancelAdd(attempt));
-        }
+        showConnecting();
         hostActions.deliverPendingResult();
         ComputerDetails added = addedInBackground;
         addedInBackground = null;
@@ -751,6 +757,7 @@ public class AddComputerManually extends NightjarActivity {
 
         Dialog.closeDialogs(AddComputerManually.this);
         SpinnerDialog.closeDialogs(this);
+        spinner = null;
     }
 
     @Override
@@ -986,8 +993,7 @@ public class AddComputerManually extends NightjarActivity {
         if (!submitting) {
             // Answered, perhaps in the background: Android makes the screen again from the state it saved before that.
             kept.text = null;
-            spinnerTitle = null;
-            spinnerMessage = null;
+            endConnecting();
         }
         hostText.setEnabled(!submitting);
         TextView button = findViewById(R.id.addPcButton);
