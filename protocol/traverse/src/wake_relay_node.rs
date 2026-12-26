@@ -619,9 +619,12 @@ impl WakeRelayPeer {
             Decision::Silent => return,
             Decision::Reply(reply) => reply,
             Decision::Wake { reply, burst } => {
-                self.shared.lan.send(&burst);
-                self.watch(&enrollment, request.tag, request.session, reply.nonce);
-                reply
+                if self.shared.lan.send(&burst) == 0 {
+                    self.shared.relay.lock().unwrap().burst_failed(reply.nonce)
+                } else {
+                    self.watch(&enrollment, request.tag, request.session, reply.nonce);
+                    reply
+                }
             }
         };
         self.shared.status.lock().unwrap().last_wake =

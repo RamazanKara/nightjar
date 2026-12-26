@@ -827,6 +827,16 @@ impl Relay {
         decision
     }
 
+    /// The LAN disappeared between planning and sending. A retry of the request
+    /// must receive the same failure even if the first answer was lost.
+    pub(crate) fn burst_failed(&mut self, nonce: [u8; 16]) -> WakeStatus {
+        let reply = WakeStatus::new(Status::TargetNotOnLan, nonce);
+        if let Some(seen) = self.seen.iter_mut().find(|seen| seen.nonce == nonce) {
+            seen.status = reply;
+        }
+        reply
+    }
+
     fn forget(&mut self, mono_now_ms: crate::Millis) {
         self.seen.retain(|seen| mono_now_ms < seen.until_ms);
         let recent = |times: &mut VecDeque<crate::Millis>| {

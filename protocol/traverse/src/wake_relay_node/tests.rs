@@ -12,6 +12,7 @@ const MAC: [u8; 6] = [0x10, 0x7b, 0x44, 0x0a, 0x0b, 0x0c];
 struct FakeLan {
     bursts: Mutex<Vec<Burst>>,
     up: AtomicBool,
+    offline: AtomicBool,
     probes: std::sync::atomic::AtomicUsize,
 }
 
@@ -24,7 +25,11 @@ impl Lan for FakeLan {
     }
     fn send(&self, burst: &Burst) -> usize {
         self.bursts.lock().unwrap().push(burst.clone());
-        burst.packets.len()
+        if self.offline.load(Ordering::Acquire) {
+            0
+        } else {
+            burst.packets.len()
+        }
     }
     fn is_up(&self, _: SocketAddr) -> bool {
         self.probes.fetch_add(1, Ordering::SeqCst);
@@ -80,6 +85,19 @@ fn request(peer: &WakeRelayPeer, epoch: u64) -> RequestConfig {
         stun_servers: Vec::new(),
         bootstrap: Vec::new(),
     }
+}
+
+#[test]
+fn a_relay_that_sent_nothing_lets_the_requester_try_another() {
+    let lan = Arc::new(FakeLan::default());
+    lan.offline.store(true, Ordering::Release);
+    lan.up.store(true, Ordering::Release);
+    let peer = relay(lan.clone());
+    let result = request_wake(request(&peer, 2), &AtomicBool::new(false), &mut |_| {});
+    peer.stop();
+    assert_eq!(result.map(|reply| reply.status), Ok(Status::TargetNotOnLan));
+    assert_eq!(lan.bursts.lock().unwrap().len(), 1);
+    assert_eq!(lan.probes.load(Ordering::SeqCst), 0);
 }
 
 #[test]
