@@ -261,6 +261,13 @@ fn a_saved_list_names_the_games_of_a_pc_that_is_away() {
         .unwrap();
     assert_eq!(saved_games(store, &pc("u1")), [game(3, "", "Three", "a")]);
 
+    let live = vec![game(3, "", "Three", "b")];
+    assert_eq!(
+        games_with_art(store, &pc("u1"), Some(live.clone())),
+        live,
+        "an older classic list cannot hide a new cover"
+    );
+
     let library = NativeLibrary::from(Library {
         revision: "r1".into(),
         games: vec![Listed {
@@ -289,9 +296,13 @@ fn a_saved_list_names_the_games_of_a_pc_that_is_away() {
         "the library, where the PC has one"
     );
     assert_eq!(
-        with_saved_art(
-            vec![game(7, "app-7", "Seven", "v1"), game(8, "", "Eight", "x")],
-            &saved_games(store, &pc("u1"))
+        games_with_art(
+            store,
+            &pc("u1"),
+            Some(vec![
+                game(7, "app-7", "Seven", "v1"),
+                game(8, "", "Eight", "x")
+            ]),
         ),
         [game(7, "app-7", "Seven", "v2"), game(8, "", "Eight", "x")]
     );
