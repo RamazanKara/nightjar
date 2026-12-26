@@ -121,4 +121,13 @@ public class GameProfilePresetTest {
         assertNull("Competitive must not stay stuck with Smoothness's vrr=false override", own.vrr);
         assertEquals(GameProfilePreset.COMPETITIVE, GameProfilePreset.of(own, QUALITY));
     }
+
+    @Test
+    public void competitiveKeepsAVrrSwitchedOffByHand() {
+        HostStreamProfile own = new HostStreamProfile();
+        own.vrr = false;
+        GameProfilePreset.COMPETITIVE.apply(own, QUALITY);
+        assertEquals("latency", own.pacing);
+        assertEquals(Boolean.FALSE, own.vrr);
+    }
 }

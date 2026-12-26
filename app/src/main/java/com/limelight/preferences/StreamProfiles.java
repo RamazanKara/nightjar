@@ -276,7 +276,10 @@ public final class StreamProfiles {
         Snapshot snapshot = load(context);
         SharedPreferences.Editor editor = prefs(context).edit();
         String before = StreamLayers.screenProfile(snapshot, screen);
-        if (before != null) editor.remove(SCREEN + before).remove(SCREEN_NAME + before);
+        // A foldable's panel may only be falling back to the built-in screen's profile, which the other panel keeps.
+        if (before != null && (id == null || snapshot.screens.get(before).id.trim().equalsIgnoreCase(screen.id.trim()))) {
+            editor.remove(SCREEN + before).remove(SCREEN_NAME + before);
+        }
         if (id != null && snapshot.exists(id)) editor.putString(SCREEN + id, screen.id).putString(SCREEN_NAME + id, screen.name);
         editor.apply();
     }

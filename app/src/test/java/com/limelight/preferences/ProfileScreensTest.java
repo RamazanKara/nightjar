@@ -385,4 +385,15 @@ public class ProfileScreensTest {
             controller.pause().stop().destroy();
         }
     }
+
+    /** A new cover gives a library's game another ID, and the old one comes back with the old cover. */
+    @Test
+    public void aResetStaysWhenAnOldCoverReturns() {
+        AppStreamSettings.save(app, "pc", "game", 4, HostStreamProfile.deserialize("v2;hdr=true"));
+        AppStreamSettings.save(app, "pc", "game", 5, new HostStreamProfile());
+        AppStreamSettings.adoptIdOnly(app, "pc", "game", 4);
+        assertNull(AppStreamSettings.raw(app, "pc", "game", 4));
+        assertNull(AppStreamSettings.raw(app, "pc", "", "game", 4));
+        assertTrue(AppStreamSettings.load(app, "pc", "game", 5).isEmpty());
+    }
 }

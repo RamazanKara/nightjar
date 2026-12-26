@@ -67,12 +67,12 @@ public enum GameProfilePreset {
     void apply(HostStreamProfile own, int qualityKbps) {
         switch (this) {
             case COMPETITIVE:
-                FramePacingChoice.save(own, FramePacingChoice.LATENCY);
-                // Switching from Smoothness leaves own.vrr = false; clear it so Competitive inherits
-                // the global VRR choice while keeping an explicit per-game VRR = true intact.
-                if (Boolean.FALSE.equals(own.vrr)) {
+                // Switching from Smoothness leaves its vrr = false; clear it so Competitive inherits the global VRR
+                // choice. A VRR switched off by hand, under another pacing, or one switched on stays.
+                if (FramePacingChoice.SMOOTHNESS.equals(own.pacing) && Boolean.FALSE.equals(own.vrr)) {
                     own.vrr = null;
                 }
+                FramePacingChoice.save(own, FramePacingChoice.LATENCY);
                 break;
             case SMOOTHNESS:
                 FramePacingChoice.save(own, FramePacingChoice.SMOOTHNESS);
@@ -89,7 +89,7 @@ public enum GameProfilePreset {
     /** The one preset whose values {@code own} holds, or Custom when none or several match. */
     static GameProfilePreset of(HostStreamProfile own, int qualityKbps) {
         boolean competitive = FramePacingChoice.LATENCY.equals(own.pacing);
-        boolean smoothness = "smoothness".equals(own.pacing) && Boolean.FALSE.equals(own.vrr);
+        boolean smoothness = FramePacingChoice.SMOOTHNESS.equals(own.pacing) && Boolean.FALSE.equals(own.vrr);
         boolean quality = own.bitrate != null && own.bitrate == qualityKbps;
         int matches = (competitive ? 1 : 0) + (smoothness ? 1 : 0) + (quality ? 1 : 0);
         if (matches != 1) {
