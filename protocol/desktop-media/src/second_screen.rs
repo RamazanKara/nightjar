@@ -158,6 +158,8 @@ pub fn stream_settings(settings: &mut Settings) {
 /// The second screen's process, seen from the first's.
 pub struct Companion {
     child: Child,
+    /// SDL's ids of the two streams' monitors. Unplug one and both would fill the other.
+    pub monitors: [u32; 2],
     /// Closed to end the second screen.
     input: Option<ChildStdin>,
     /// Windows: a job object holding the second screen, so it is killed when this
@@ -221,6 +223,7 @@ impl Companion {
         }
         Ok(Self {
             child,
+            monitors: [0; 2],
             input,
             #[cfg(windows)]
             _job: job,

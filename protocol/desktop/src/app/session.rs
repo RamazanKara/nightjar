@@ -585,7 +585,11 @@ impl App {
                         }
                     };
                     second_screen::Companion::start(&pc, &game, point, joined, &hand_over)
-                        .map(|companion| (companion, pc, game, point))
+                        .map(|mut companion| {
+                            let other = window_place::display_at(point);
+                            companion.monitors = [main.0, other.map_or(0, |id| id.0)];
+                            (companion, pc, game, point)
+                        })
                         .map_err(|e| format!("could not start: {e}"))
                 })
         };
@@ -603,6 +607,15 @@ impl App {
                     streaming.show_toast(tr("The second screen could not be opened."));
                 }
             }
+        }
+    }
+
+    /// A monitor of one of the two streams is gone: the first stays, the second ends.
+    fn second_screen_lost_monitor(&mut self, gone: u32) {
+        if let Some(companion) = self.second_screen.take_if(|c| c.monitors.contains(&gone)) {
+            eprintln!("nightjar: dual screen: a monitor is gone, the second screen ends");
+            companion.end();
+            self.second_screen_gone();
         }
     }
 
@@ -2283,6 +2296,10 @@ impl App {
                 s.handle(event, self.window, self.renderer, &mut self.pads);
             }
             return;
+        }
+        if kind == SDL_EVENT_DISPLAY_REMOVED {
+            // SAFETY: a display event's member.
+            self.second_screen_lost_monitor(unsafe { event.display.displayID.0 });
         }
         if self.streaming.is_none() {
             return;

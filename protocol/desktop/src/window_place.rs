@@ -83,19 +83,29 @@ fn note_wayland_placement() {
     }
 }
 
+/// The display whose bounds hold `point`. SDL's own query answers with the nearest display, so a
+/// monitor unplugged since the point was taken would pass for the one next to it.
+fn holding(displays: &[(SDL_DisplayID, Rect)], (x, y): (i32, i32)) -> Option<SDL_DisplayID> {
+    displays
+        .iter()
+        .find(|(_, r)| x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h)
+        .map(|(id, _)| *id)
+}
+
+/// The display that holds `point` now.
+pub fn display_at(point: (i32, i32)) -> Option<SDL_DisplayID> {
+    holding(&display_bounds(), point)
+}
+
 /// Moves the hidden new window to the middle of the display that holds `point` (the second
 /// screen's monitor). False, with the window left where it is, when no display holds it.
 pub fn move_to_display_at(window: *mut SDL_Window, point: (i32, i32)) -> bool {
     note_wayland_placement();
-    // SAFETY: a live window on the main thread; the point is plain data.
+    let Some(id) = display_at(point) else {
+        return false;
+    };
+    // SAFETY: a live window on the main thread.
     unsafe {
-        let id = SDL_GetDisplayForPoint(&SDL_Point {
-            x: point.0,
-            y: point.1,
-        });
-        if id == 0 {
-            return false;
-        }
         let centred = SDL_WINDOWPOS_CENTERED_DISPLAY(id);
         SDL_SetWindowPosition(window, centred, centred)
     }
@@ -104,10 +114,8 @@ pub fn move_to_display_at(window: *mut SDL_Window, point: (i32, i32)) -> bool {
 /// The display the new window is moved to next, by [`move_to_display_at`] (`point`) or [`apply`]
 /// (`saved`). None: it stays on the primary one.
 pub fn opens_on(point: Option<(i32, i32)>, saved: Option<&Placement>) -> Option<SDL_DisplayID> {
-    if let Some((x, y)) = point {
-        // SAFETY: a display query on the main thread; the point is plain data.
-        let id = unsafe { SDL_GetDisplayForPoint(&SDL_Point { x, y }) };
-        return (id != 0).then_some(id);
+    if let Some(point) = point {
+        return display_at(point);
     }
     let (ids, named): (Vec<_>, Vec<_>) = displays()
         .into_iter()
@@ -313,6 +321,22 @@ pub fn set_minimum_size(window: *mut SDL_Window) {
 #[cfg(test)]
 mod minimum_tests {
     use super::*;
+
+    #[test]
+    fn a_point_of_a_monitor_that_left_is_on_no_display() {
+        let rect = |x, w| Rect {
+            x,
+            y: 0,
+            w,
+            h: 1080,
+        };
+        let both = [
+            (SDL_DisplayID(1), rect(0, 1920)),
+            (SDL_DisplayID(2), rect(1920, 1920)),
+        ];
+        assert_eq!(holding(&both, (2880, 540)), Some(SDL_DisplayID(2)));
+        assert_eq!(holding(&both[..1], (2880, 540)), None);
+    }
 
     #[test]
     fn the_minimum_stays_the_same_in_points_on_any_display() {
