@@ -1107,6 +1107,14 @@ impl PadPoll {
         interval.saturating_sub(now.saturating_duration_since(last))
     }
 
+    /// One SDL poll serves both sides, at the cadence of the most recently used controller.
+    fn for_sides(main: (bool, u64), other: Option<(bool, u64)>) -> (bool, u64) {
+        match other {
+            Some((true, last)) => (true, main.1.max(last)),
+            _ => main,
+        }
+    }
+
     /// Marks that `SDL_UpdateJoysticks()` just ran.
     pub(crate) fn polled(&mut self, now: Instant) {
         self.last_poll = Some(now);
@@ -1158,14 +1166,14 @@ pub(crate) fn stream_sleep(duration: Duration, pad_wait: Option<Duration>) -> St
     }
 }
 
-pub(super) fn controllers_allowed_for(
-    s: &Streaming,
-    window: *mut SDL_Window,
-    background_controllers: bool,
-) -> bool {
+fn controllers_allowed_for(s: &Streaming, window: *mut SDL_Window) -> bool {
     // SAFETY: the window lives as long as the app.
     let focused = launcher::controllers_focused(unsafe { SDL_GetWindowFlags(window) });
-    s.sends_controllers() && !s.mic_only() && (focused || background_controllers)
+    s.sends_controllers() && !s.mic_only() && controller_focus_allows(&s.settings, focused)
+}
+
+fn controller_focus_allows(settings: &config::Settings, focused: bool) -> bool {
+    focused || settings.background_controllers
 }
 
 impl App {
@@ -1222,15 +1230,21 @@ impl App {
         }
     }
 
+    // SDL polls all open joysticks together, including those assigned to the other PC.
+    fn stream_pads_open(&self) -> bool {
+        !self.pads.pads.is_empty()
+            || self
+                .split
+                .as_ref()
+                .and_then(SplitScreen::other_with_sdl_pads)
+                .is_some()
+    }
+
     pub(super) fn stream_controllers_allowed(&self) -> bool {
         let Some((s, _)) = self.streaming.as_ref() else {
             return false;
         };
-        controllers_allowed_for(
-            s,
-            self.window,
-            self.launcher.settings.background_controllers,
-        )
+        controllers_allowed_for(s, self.window)
     }
 
     /// Local in-stream Nightjar UI (Control Center, PC keyboard, Radial Quick Wheel, Launch
@@ -1426,7 +1440,7 @@ impl App {
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
             let _ = (wait, menu_frame, menu_visible);
-            let pads_open = !self.pads.pads.is_empty();
+            let pads_open = self.stream_pads_open();
             // Input that started this pass is read in it, before the next poll is due.
             if crate::ios_main::take_pad_moved()
                 || self
@@ -1453,7 +1467,7 @@ impl App {
         // SAFETY: event calls on the main thread.
         unsafe {
             let mut event: SDL_Event = std::mem::zeroed();
-            let pads_open = !self.pads.pads.is_empty();
+            let pads_open = self.stream_pads_open();
             if self
                 .pad_poll
                 .next_in(now, pads_open, true, pad_active, true)
@@ -1486,7 +1500,7 @@ impl App {
                         if remaining.is_zero() {
                             break;
                         }
-                        let pads_open = !self.pads.pads.is_empty();
+                        let pads_open = self.stream_pads_open();
                         if self
                             .pad_poll
                             .next_in(now, pads_open, true, pad_active, true)
@@ -1531,7 +1545,7 @@ impl App {
             let after = Instant::now();
             if self
                 .pad_poll
-                .next_in(after, !self.pads.pads.is_empty(), true, pad_active, true)
+                .next_in(after, self.stream_pads_open(), true, pad_active, true)
                 .is_zero()
             {
                 SDL_UpdateJoysticks();

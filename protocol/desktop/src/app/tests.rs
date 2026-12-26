@@ -360,6 +360,42 @@ fn stream_sleep_avoids_busy_spin() {
 }
 
 #[test]
+fn background_controller_polling_follows_the_stream_override() {
+    for enabled in [true, false] {
+        let main = config::Settings {
+            background_controllers: !enabled,
+            ..Default::default()
+        };
+        let mut own = config::Overrides::default();
+        own.set("background_controllers", Some(enabled.into()));
+        let stream = own.apply(&main);
+        assert!(controller_focus_allows(&stream, true));
+        assert_eq!(controller_focus_allows(&stream, false), enabled);
+        assert_eq!(controller_focus_allows(&main, false), !enabled);
+    }
+}
+
+#[test]
+fn pad_poll_follows_a_controller_on_the_other_side_alone() {
+    let now = Instant::now();
+    let mut poll = PadPoll::default();
+    let (active, last) = PadPoll::for_sides((false, 0), Some((true, 123)));
+    poll.sync_direct(last, now);
+    assert_eq!(
+        poll.interval(now, true, true, active, true),
+        PadPoll::STREAM_ACTIVE_INTERVAL
+    );
+    assert_eq!(
+        PadPoll::for_sides((true, 456), Some((true, 123))),
+        (true, 456)
+    );
+    assert_eq!(
+        PadPoll::for_sides((false, 0), Some((false, 123))),
+        (false, 0)
+    );
+}
+
+#[test]
 fn pad_poll_relaxes_idle_controllers_and_keeps_active_gameplay_fast() {
     let start = Instant::now();
     let mut poll = PadPoll::default();

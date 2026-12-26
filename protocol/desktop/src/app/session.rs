@@ -1256,11 +1256,7 @@ impl App {
         // Under a Steam overlay they are still read, and dropped: what is pressed in it must not
         // arrive together once it closes.
         let pad_active = handheld::overlay::has_controllers()
-            || super::controllers_allowed_for(
-                streaming,
-                self.window,
-                self.launcher.settings.background_controllers,
-            );
+            || super::controllers_allowed_for(streaming, self.window);
         self.poll_mcp_bridge_streaming();
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
@@ -1389,7 +1385,20 @@ impl App {
             stream::Wait::For(d) => d,
         };
         let before_events = Instant::now();
-        self.wait_stream_events(wait, menu_frame, menu_visible, pad_active, direct_pad_us);
+        let other = self
+            .split
+            .as_ref()
+            .and_then(SplitScreen::other_with_sdl_pads);
+        let (poll_pads, direct_pad_us) = PadPoll::for_sides(
+            (pad_active, direct_pad_us),
+            other.map(|s| {
+                (
+                    super::controllers_allowed_for(s, self.window),
+                    s.direct_motion.last_pad_activity_us(),
+                )
+            }),
+        );
+        self.wait_stream_events(wait, menu_frame, menu_visible, poll_pads, direct_pad_us);
         let after_events = Instant::now();
         self.flush_due_radial_start_tap(after_events);
         self.sync_radial_overlay_isolation();

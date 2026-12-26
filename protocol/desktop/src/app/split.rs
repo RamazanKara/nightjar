@@ -196,6 +196,11 @@ impl SplitScreen {
         self.other.is_some() && self.starting.is_none()
     }
 
+    pub(super) fn other_with_sdl_pads(&self) -> Option<&Streaming> {
+        self.other()
+            .filter(|_| self.both_play() && !self.other_pads.pads.is_empty())
+    }
+
     /// The other side's stream and its controllers, once it plays.
     pub(crate) fn other_with_pads(&mut self) -> Option<(&mut Streaming, &mut Gamepads)> {
         let (other, _) = self.other.as_mut()?;
@@ -1349,10 +1354,7 @@ impl App {
         other.pump();
         other.tick_controller_mouse(other_pads);
         // As `stream_frame` does for its own: a held button or stick keeps them in use.
-        let background = self.launcher.settings.background_controllers;
-        if handheld::overlay::has_controllers()
-            || controllers_allowed_for(other, window, background)
-        {
+        if handheld::overlay::has_controllers() || controllers_allowed_for(other, window) {
             other.direct_motion.keep_pads_in_use(|| other_pads.held());
         }
         // Its statistics, drawn in its half by the side that presents.
