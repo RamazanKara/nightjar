@@ -1757,6 +1757,8 @@ static __weak UIView *g_pencil_view = nil;
 
 void nj_ios_install_pencil_interaction(void *ui_window) {
     @autoreleasepool {
+        // Taps made in the launcher since the last stream are not this PC's.
+        atomic_store(&g_pencil_taps, 0);
         UIWindow *win = nj_ios_active_window(ui_window);
         UIView *view = win.rootViewController.view;
         if (!view) {
