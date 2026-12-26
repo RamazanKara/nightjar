@@ -141,6 +141,8 @@ fn presents_that_take_turns_are_not_kept_apart_here_as_well() {
 fn pictures_take_turns_where_they_queue() {
     use FramePacing::{Balanced, CapFps, Latency, Smoothness, Ultra};
     use PacingMode::{HostTimes, Immediate, Vsync};
+    // Apple has no Balanced refresh grid and reads a saved Ultra setting as Latency.
+    let apple = cfg!(target_vendor = "apple");
     // On a 120 Hz display: turns for pictures as fast as that, and for slower ones.
     for (mode, pacing, fps, fast, slow) in [
         (HostTimes, Latency, 120, true, true),
@@ -151,15 +153,15 @@ fn pictures_take_turns_where_they_queue() {
         // Shown in turn, or timed to a refresh.
         (Vsync, CapFps, 120, false, false),
         (Vsync, Smoothness, 120, false, false),
-        (Vsync, Balanced, 120, false, false),
+        (Vsync, Balanced, 120, apple, false),
         (Vsync, Balanced, 100, true, false),
     ] {
         let pacer = Pacer::new(mode, 8_333).with_frame_pacing(pacing, fps);
         let which = format!("{mode:?} {pacing:?} {fps}");
         assert_eq!(pacer.may_take_turns(true), fast, "{which}");
         assert_eq!(pacer.may_take_turns(false), slow, "{which}, slower");
-        // A second one for an uneven network: under V-Sync, but never for Ultra low latency.
-        let bridges = mode == Vsync && pacing != Ultra;
+        // V-Sync can bridge a gap unless Ultra is active.
+        let bridges = mode == Vsync && (pacing != Ultra || apple);
         assert_eq!(pacer.bridges_gaps(), bridges, "{which}");
     }
 }
