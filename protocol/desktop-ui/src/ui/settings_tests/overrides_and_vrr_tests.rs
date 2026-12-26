@@ -1049,6 +1049,11 @@ fn ios_settings_hides_desktop_rows_and_shows_mobile_rows() {
     f.settle();
     open_folds(&mut f);
     assert!(!shows(&f, "Enable MCP computer use"), "{:?}", f.drawn);
+    assert!(
+        !shows(&f, "Let an AI assistant find stream problems"),
+        "{:?}",
+        f.drawn
+    );
     assert!(shows(&f, "SteamGridDB API key"), "{:?}", f.drawn);
 }
 
