@@ -194,7 +194,8 @@ fn modifier_bits(mods: SDL_Keymod) -> u8 {
 /// The stream hotkey a key press does: its key with exactly the chord's modifiers held.
 fn hotkey_action(scancode: SDL_Scancode, mods: SDL_Keymod) -> Option<Action> {
     let (vk, _) = crate::keymap::virtual_key(scancode, true)?;
-    let code = (modifier_bits(mods), vk);
+    // Either Enter does an Enter shortcut.
+    let code = (modifier_bits(mods), vk & 0xFF);
     hotkey_table()
         .into_iter()
         .find(|(c, _)| *c == code)
@@ -235,6 +236,7 @@ pub fn key_action(scope: Scope, scancode: SDL_Scancode, mods: SDL_Keymod) -> Opt
 /// A key pressed while a hotkey is recorded, in nightjar-policy's names.
 pub fn recorded_keys(scancode: SDL_Scancode, mods: SDL_Keymod) -> Option<Vec<String>> {
     let (vk, _) = crate::keymap::virtual_key(scancode, true)?;
+    let vk = vk & 0xFF;
     if policy::is_modifier(&policy::try_key_name(vk)?) {
         return None;
     }

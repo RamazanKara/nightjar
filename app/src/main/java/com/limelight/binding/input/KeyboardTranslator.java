@@ -310,8 +310,12 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
                 break;
                 
             case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 translated = 0x0d;
+                break;
+
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                // The keypad's own: the shared input queue sends it as Enter with the extended bit.
+                translated = 0x10d;
                 break;
 
             case KeyEvent.KEYCODE_PLUS:

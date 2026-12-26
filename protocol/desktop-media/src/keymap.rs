@@ -4,13 +4,15 @@
 //! The table is moonlight-qt's `SdlInputHandler::handleKeyEvent` (app/streaming/input/
 //! keyboard.cpp, GPL-3.0, Cameron Gutman and contributors).
 
+use nightjar_core::input::packets::KEYPAD_ENTER;
 use sdl3_sys::everything::*;
 
 /// Sunshine's `SS_KBE_FLAG_NON_NORMALIZED`: the code is not a US-layout position.
 pub const FLAG_NON_NORMALIZED: u8 = 0x01;
 
 /// The virtual-key code and the Sunshine flags for a scancode; None for keys hosts do not
-/// take. `system_keys` allows the Windows keys through.
+/// take. The keypad's Enter is [`KEYPAD_ENTER`], told apart from the ordinary one.
+/// `system_keys` allows the Windows keys through.
 pub fn virtual_key(scancode: SDL_Scancode, system_keys: bool) -> Option<(u16, u8)> {
     let s = scancode.0;
     let range = |a: SDL_Scancode, b: SDL_Scancode| (a.0..=b.0).contains(&s);
@@ -33,7 +35,8 @@ pub fn virtual_key(scancode: SDL_Scancode, system_keys: bool) -> Option<(u16, u8
         SDL_SCANCODE_BACKSPACE => 0x08,
         SDL_SCANCODE_TAB => 0x09,
         SDL_SCANCODE_CLEAR => 0x0C,
-        SDL_SCANCODE_KP_ENTER | SDL_SCANCODE_RETURN => 0x0D,
+        SDL_SCANCODE_RETURN => 0x0D,
+        SDL_SCANCODE_KP_ENTER => KEYPAD_ENTER,
         SDL_SCANCODE_PAUSE => 0x13,
         SDL_SCANCODE_CAPSLOCK => 0x14,
         SDL_SCANCODE_ESCAPE => 0x1B,

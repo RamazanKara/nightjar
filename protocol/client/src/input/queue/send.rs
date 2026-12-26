@@ -184,6 +184,11 @@ impl InputQueue {
     ) -> Result<(), InputError> {
         use crate::input::packets::modifier::*;
         self.check()?;
+        let mut key_code = key_code;
+        if key_code & 0x7FFF == crate::input::packets::KEYPAD_ENTER {
+            key_code &= !0x100;
+            modifiers |= EXTENDED;
+        }
         if !self.sunshine {
             match key_code & 0xFF {
                 // GFE drops events carrying META, but the Windows key itself works without it.

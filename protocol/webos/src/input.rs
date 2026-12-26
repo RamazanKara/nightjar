@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use nightjar_core::input::packets::{modifier, mouse_button};
+use nightjar_core::input::packets::{KEYPAD_ENTER, modifier, mouse_button};
 use nightjar_desktop_ui::input_source::InputSource;
 
 use crate::sdl::{self, Key, pad};
@@ -341,7 +341,7 @@ fn virtual_key(scancode: i32) -> Option<u16> {
         85 => 0x6A,
         86 => 0x6D,
         87 => 0x6B,
-        88 => 0x0D,
+        88 => KEYPAD_ENTER,
         89..=97 => 0x61 + (scancode - 89) as u16,
         98 => 0x60,
         99 => 0x6E,

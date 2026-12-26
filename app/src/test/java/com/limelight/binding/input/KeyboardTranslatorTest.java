@@ -19,7 +19,7 @@ public class KeyboardTranslatorTest {
 
     @Test
     public void numpadAndPrintScreenHaveWindowsVirtualKeys() {
-        assertEquals((short) 0x800D, KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_NUMPAD_ENTER));
+        assertEquals((short) 0x810D, KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_NUMPAD_ENTER));
         assertEquals((short) 0x806C, KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_NUMPAD_COMMA));
         assertEquals((short) 0x802C, KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_SYSRQ));
         assertEquals(KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_SCREENSHOT),

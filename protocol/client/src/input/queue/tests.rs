@@ -797,3 +797,19 @@ fn a_controller_in_use_plays_until_the_player_clicks() {
         assert!(!q.playing(Instant::now()));
     }
 }
+
+#[test]
+fn keypad_enter_goes_out_as_an_extended_enter_both_ways() {
+    let mut q = queue(&sunshine());
+    q.send_keyboard(0x8000 | crate::input::packets::KEYPAD_ENTER, true, 0x01, 0)
+        .unwrap();
+    q.send_keyboard(0x8000 | crate::input::packets::KEYPAD_ENTER, false, 0, 0)
+        .unwrap();
+    let key = |modifiers, down| Input::Keyboard {
+        key: 0x800D,
+        modifiers,
+        flags: 0,
+        down,
+    };
+    assert_eq!(take(&mut q, Instant::now()), [key(0x11, true), key(0x10, false)]);
+}

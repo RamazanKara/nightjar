@@ -69,6 +69,11 @@ pub mod modifier {
     pub const EXTENDED: u8 = 0x10;
 }
 
+/// The keypad's Enter as `InputQueue::send_keyboard` takes it and a client remembers it while
+/// held: `VK_RETURN` with a bit above the virtual keys, so its release never lets go of the
+/// ordinary Enter. On the wire it is `VK_RETURN` with [`modifier::EXTENDED`].
+pub const KEYPAD_ENTER: u16 = 0x10D;
+
 /// `BUTTON_*` mouse buttons.
 pub mod mouse_button {
     pub const LEFT: u8 = 0x01;

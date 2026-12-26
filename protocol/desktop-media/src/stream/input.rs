@@ -1542,6 +1542,7 @@ fn only_the_apple_tv_remote_keeps_global_keyboard_events_local() {
 #[cfg(test)]
 mod mic_only_tests {
     use super::*;
+    use nightjar_core::input::packets::KEYPAD_ENTER;
 
     #[test]
     fn microphone_only_keeps_only_the_chords_that_are_not_about_input() {
@@ -1680,6 +1681,13 @@ mod mic_only_tests {
             !synthetic_finger(SDL_TouchID(7), true),
             "a real finger beside the pen"
         );
+    }
+
+    #[test]
+    fn keypad_enter_is_a_key_of_its_own() {
+        let key = |scancode| key_input(scancode, SDL_KMOD_NONE, false, false, false).unwrap();
+        assert_eq!(key(SDL_SCANCODE_RETURN).code, 0x0D);
+        assert_eq!(key(SDL_SCANCODE_KP_ENTER).code, KEYPAD_ENTER);
     }
 
     #[test]
