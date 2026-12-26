@@ -56,6 +56,27 @@ public class MediaCodecDiagnosticsTest {
     }
 
     @Test
+    public void lastStreamToFinishPublishesOnlyItsOwnRows() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            ReflectionHelpers.setStaticField(MediaCodecHelper.class, "initialized", true);
+            MediaCodecDecoderRenderer first = new MediaCodecDecoderRenderer(activity.get(), new PreferenceConfiguration(),
+                    null, 0, false, false, "", null);
+            MediaCodecDecoderRenderer second = new MediaCodecDecoderRenderer(activity.get(), new PreferenceConfiguration(),
+                    null, 0, false, false, "", null);
+            File out = new File(activity.get().getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
+            first.telemetry.openLatencyCsv();
+            first.latencyCsv.write("first\n");
+            second.telemetry.openLatencyCsv();
+            second.latencyCsv.write("second\n");
+            first.telemetry.publishLatencyCsv();
+            assertEquals(FrameLatencyStats.CSV_HEADER + "first\n", new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8));
+            second.latencyCsv.write("last\n");
+            second.telemetry.publishLatencyCsv();
+            assertEquals(FrameLatencyStats.CSV_HEADER + "second\nlast\n", new String(Files.readAllBytes(out.toPath()), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
     public void latencyCaptureRotatesOnlyWhenNewCompletedFramesAreAvailable() throws Exception {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             ReflectionHelpers.setStaticField(MediaCodecHelper.class, "initialized", true);
@@ -64,7 +85,7 @@ public class MediaCodecDiagnosticsTest {
             prefs.videoFormat = PreferenceConfiguration.FormatOption.AUTO;
             MediaCodecDecoderRenderer renderer = new MediaCodecDecoderRenderer(activity.get(), prefs,
                     null, 0, false, false, "", null);
-            File capture = new File(activity.get().getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".tmp");
+            File capture = renderer.telemetry.recordingFile(".tmp");
             ReflectionHelpers.callInstanceMethod(renderer, "openLatencyCsv");
             BufferedWriter writer = ReflectionHelpers.getField(renderer, "latencyCsv");
             writer.flush();
@@ -136,7 +157,7 @@ public class MediaCodecDiagnosticsTest {
 
             // a rollover right before stream end with empty .tmp must preserve .prev as the final CSV.
             java.io.File files = activity.get().getFilesDir();
-            java.io.File prev = new java.io.File(files, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".prev");
+            java.io.File prev = renderer.telemetry.recordingFile(".prev");
             java.io.File out = new java.io.File(files, MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
             prev.delete();
             out.delete();
@@ -144,14 +165,7 @@ public class MediaCodecDiagnosticsTest {
             java.nio.file.Files.write(prev.toPath(),
                     (FrameLatencyStats.CSV_HEADER + "1,2,3\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             ReflectionHelpers.setField(renderer, "latencyCsvBytes", FrameLatencyStats.CSV_HEADER.length());
-            // Simulate stopLatencyThread final promotion when .tmp has only header.
-            renderer.telemetry.closeLatencyCsv();
-            java.io.File tmp = new java.io.File(files, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".tmp");
-            java.io.File source = ((Number) ReflectionHelpers.getField(renderer, "latencyCsvBytes")).longValue()
-                    <= FrameLatencyStats.CSV_HEADER.length() && prev.isFile() ? prev : tmp;
-            assertTrue(source.renameTo(out));
-            tmp.delete();
-            prev.delete();
+            renderer.telemetry.publishLatencyCsv();
             String finalCsv = new String(java.nio.file.Files.readAllBytes(out.toPath()),
                     java.nio.charset.StandardCharsets.UTF_8);
             assertTrue(finalCsv.contains("1,2,3"));
@@ -288,7 +302,7 @@ public class MediaCodecDiagnosticsTest {
                     null, 0, false, false, "", overlay);
             renderer.telemetry.thermalMonitor = new ThermalMonitor(activity.get());
             renderer.latencyHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-            File capture = new File(activity.get().getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".tmp");
+            File capture = renderer.telemetry.recordingFile(".tmp");
             try {
                 renderer.telemetry.updateLatencyCsvAndOverlay();
                 assertNull("an overlay to glance at writes no file", renderer.latencyCsv);

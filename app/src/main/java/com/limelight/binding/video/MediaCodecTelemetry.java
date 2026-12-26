@@ -278,18 +278,7 @@ final class MediaCodecTelemetry {
                         ensureLatencyCsvOpen(true);
                     }
                     flushLatencyCsv();
-                    File dir = r.context.getFilesDir();
-                    File tmp = new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".tmp");
-                    File prev = new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".prev");
-                    File out = new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
-                    if (closeLatencyCsv()) {
-                        File source = r.latencyCsvBytes <= FrameLatencyStats.CSV_HEADER.length() && prev.isFile() ? prev : tmp;
-                        if (!source.renameTo(out)) {
-                            LimeLog.warning("Unable to save completed latency CSV");
-                        }
-                    }
-                    tmp.delete();
-                    prev.delete();
+                    publishLatencyCsv();
                     latencyThread.quitSafely();
                 }
             });
@@ -308,17 +297,36 @@ final class MediaCodecTelemetry {
         }
     }
 
+    // Split streams share filesDir across processes. Only the last completed recording has a shared name.
+    private final String recording = MediaCodecDecoderRenderer.LATENCY_CSV_NAME + "." + java.util.UUID.randomUUID();
+
+    File recordingFile(String suffix) {
+        return new File(r.context.getFilesDir(), recording + suffix);
+    }
+
+    void publishLatencyCsv() {
+        File tmp = recordingFile(".tmp");
+        File prev = recordingFile(".prev");
+        if (closeLatencyCsv()) {
+            File source = r.latencyCsvBytes <= FrameLatencyStats.CSV_HEADER.length() && prev.isFile() ? prev : tmp;
+            if (!source.renameTo(new File(r.context.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME))) {
+                LimeLog.warning("Unable to save completed latency CSV");
+            }
+        }
+        tmp.delete();
+        prev.delete();
+    }
+
     void openLatencyCsv() throws IOException {
         openLatencyCsv(false);
     }
 
     private void openLatencyCsv(boolean resetPrev) throws IOException {
-        File dir = r.context.getFilesDir();
         if (resetPrev) {
-            new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".prev").delete();
+            recordingFile(".prev").delete();
         }
         r.latencyCsv = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(
-                new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".tmp")), StandardCharsets.UTF_8));
+                recordingFile(".tmp")), StandardCharsets.UTF_8));
         r.latencyCsv.write(FrameLatencyStats.CSV_HEADER);
         r.latencyCsvBytes = FrameLatencyStats.CSV_HEADER.length();
     }
@@ -328,9 +336,8 @@ final class MediaCodecTelemetry {
             try {
                 if (r.frameLatencyStats.hasCompletedFrames() && r.latencyCsvBytes >= MAX_LATENCY_CSV_BYTES) {
                     closeLatencyCsv();
-                    File dir = r.context.getFilesDir();
-                    File tmp = new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".tmp");
-                    File prev = new File(dir, MediaCodecDecoderRenderer.LATENCY_CSV_NAME + ".prev");
+                    File tmp = recordingFile(".tmp");
+                    File prev = recordingFile(".prev");
                     if (prev.exists()) prev.delete();
                     if (!tmp.renameTo(prev)) {
                         LimeLog.warning("Unable to rotate previous latency CSV");
