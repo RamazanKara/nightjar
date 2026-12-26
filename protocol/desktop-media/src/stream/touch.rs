@@ -157,7 +157,8 @@ impl Pen {
                 buttons,
                 self.position.0,
                 self.position.1,
-                if self.down {
+                // The press itself already has one (SDL reports the pressure first).
+                if self.down || event == touch_event::DOWN {
                     self.pressure
                 } else {
                     self.distance
@@ -577,6 +578,45 @@ mod tests {
         assert_eq!(packets[packets.len() - 2].data[8], touch_event::CANCEL);
         assert_eq!(packets.last().unwrap().data[8], touch_event::HOVER_LEAVE);
         assert!(touch.pen.is_none());
+    }
+
+    /// SDL reports a press's pressure before the press: it goes with it, not the hover distance.
+    #[test]
+    fn a_pen_press_carries_its_pressure() {
+        let mut touch = Touch::default();
+        let mut q = InputQueue::new(&HostCapabilities {
+            feature_flags: 1,
+            ..Default::default()
+        });
+        for (axis, value) in [(SDL_PEN_AXIS_DISTANCE, 0.2), (SDL_PEN_AXIS_PRESSURE, 0.8)] {
+            let paxis = SDL_PenAxisEvent {
+                r#type: SDL_EVENT_PEN_AXIS,
+                which: SDL_PenID(1),
+                x: 50.0,
+                y: 50.0,
+                axis,
+                value,
+                ..Default::default()
+            };
+            let rect = letterbox((100, 100), (100, 100));
+            touch.handle(&SDL_Event { paxis }, rect, (100, 100), 1.0, &mut q);
+        }
+        let ptouch = SDL_PenTouchEvent {
+            r#type: SDL_EVENT_PEN_DOWN,
+            which: SDL_PenID(1),
+            x: 50.0,
+            y: 50.0,
+            pen_state: SDL_PEN_INPUT_DOWN,
+            down: true,
+            ..Default::default()
+        };
+        let rect = letterbox((100, 100), (100, 100));
+        touch.handle(&SDL_Event { ptouch }, rect, (100, 100), 1.0, &mut q);
+        let mut packets = Vec::new();
+        q.drain(std::time::Instant::now(), false, &mut packets);
+        let down = &packets.last().unwrap().data;
+        assert_eq!(down[8], touch_event::DOWN);
+        assert_eq!(down[20..24], 0.8f32.to_le_bytes());
     }
 
     /// SDL's rotation axis is the barrel roll: it goes as 0x5500000B to a host that takes it
