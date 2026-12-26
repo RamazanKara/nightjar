@@ -1,5 +1,7 @@
 package com.limelight.binding.input;
 
+import com.limelight.nvstream.input.ControllerPacket;
+
 /**
  * The on-screen stick's geometry and mapping. The spec is the shared crate (nightjar-policy's
  * {@code stick} module); this is its Java port, the same float operations in the same order, and
@@ -205,10 +207,10 @@ public final class StickMath {
             boolean triggersIdleNegative,
             boolean leftTriggerUsed, boolean rightTriggerUsed,
             boolean hatXUsed, boolean hatYUsed,
-            int currentInputMap, int[] out) {
+            int currentInputMap, byte currentLeftTrigger, byte currentRightTrigger, int[] out) {
         int inputMap = currentInputMap;
-        int ltVal = 0;
-        int rtVal = 0;
+        int ltVal = currentLeftTrigger & 0xff;
+        int rtVal = currentRightTrigger & 0xff;
         int lx = 0;
         int ly = 0;
         int rx = 0;
@@ -233,28 +235,19 @@ public final class StickMath {
                 if (leftTriggerUsed) adjLt = (adjLt + 1.0f) / 2.0f;
                 if (rightTriggerUsed) adjRt = (adjRt + 1.0f) / 2.0f;
             }
-            ltVal = quantizeTrigger(adjLt, triggerDeadzone);
-            rtVal = quantizeTrigger(adjRt, triggerDeadzone);
+            // Key presses own each direction or trigger until its axis actually moves.
+            if (leftTriggerUsed) ltVal = quantizeTrigger(adjLt, triggerDeadzone);
+            if (rightTriggerUsed) rtVal = quantizeTrigger(adjRt, triggerDeadzone);
         }
         if (hasHat) {
-            inputMap &= ~(com.limelight.nvstream.input.ControllerPacket.LEFT_FLAG
-                    | com.limelight.nvstream.input.ControllerPacket.RIGHT_FLAG
-                    | com.limelight.nvstream.input.ControllerPacket.UP_FLAG
-                    | com.limelight.nvstream.input.ControllerPacket.DOWN_FLAG);
-            if ((double) hatX < -0.5) {
-                inputMap |= com.limelight.nvstream.input.ControllerPacket.LEFT_FLAG;
-                hatXUsed = true;
-            } else if ((double) hatX > 0.5) {
-                inputMap |= com.limelight.nvstream.input.ControllerPacket.RIGHT_FLAG;
-                hatXUsed = true;
-            }
-            if ((double) hatY < -0.5) {
-                inputMap |= com.limelight.nvstream.input.ControllerPacket.UP_FLAG;
-                hatYUsed = true;
-            } else if ((double) hatY > 0.5) {
-                inputMap |= com.limelight.nvstream.input.ControllerPacket.DOWN_FLAG;
-                hatYUsed = true;
-            }
+            hatXUsed |= Math.abs(hatX) > 0.5f;
+            hatYUsed |= Math.abs(hatY) > 0.5f;
+            if (hatXUsed) inputMap &= ~(ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG);
+            if (hatYUsed) inputMap &= ~(ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG);
+            if (hatX < -0.5f) inputMap |= ControllerPacket.LEFT_FLAG;
+            if (hatX > 0.5f) inputMap |= ControllerPacket.RIGHT_FLAG;
+            if (hatY < -0.5f) inputMap |= ControllerPacket.UP_FLAG;
+            if (hatY > 0.5f) inputMap |= ControllerPacket.DOWN_FLAG;
         }
         out[0] = inputMap;
         out[1] = ltVal;

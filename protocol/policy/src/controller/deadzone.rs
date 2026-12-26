@@ -259,20 +259,24 @@ pub fn apply_hat_axes(
     hat_x_used: &mut bool,
     hat_y_used: &mut bool,
 ) -> u32 {
-    let mut map = input_map & !(button::LEFT | button::RIGHT | button::UP | button::DOWN);
-    if f64::from(hat_x) < -0.5 {
-        map |= button::LEFT;
-        *hat_x_used = true;
-    } else if f64::from(hat_x) > 0.5 {
-        map |= button::RIGHT;
-        *hat_x_used = true;
+    let mut map = input_map;
+    *hat_x_used |= hat_x.abs() > 0.5;
+    *hat_y_used |= hat_y.abs() > 0.5;
+    if *hat_x_used {
+        map &= !(button::LEFT | button::RIGHT);
     }
-    if f64::from(hat_y) < -0.5 {
+    if *hat_y_used {
+        map &= !(button::UP | button::DOWN);
+    }
+    if hat_x < -0.5 {
+        map |= button::LEFT;
+    } else if hat_x > 0.5 {
+        map |= button::RIGHT;
+    }
+    if hat_y < -0.5 {
         map |= button::UP;
-        *hat_y_used = true;
-    } else if f64::from(hat_y) > 0.5 {
+    } else if hat_y > 0.5 {
         map |= button::DOWN;
-        *hat_y_used = true;
     }
     map
 }
@@ -336,8 +340,13 @@ pub fn normalize_axis_set_with_outer(
             &mut state.left_trigger_used,
             &mut state.right_trigger_used,
         );
-        state.left_trigger = lt_u8;
-        state.right_trigger = rt_u8;
+        // Match button_down_step: a key owns its trigger until the axis moves.
+        if state.left_trigger_used {
+            state.left_trigger = lt_u8;
+        }
+        if state.right_trigger_used {
+            state.right_trigger = rt_u8;
+        }
     }
     if has_hat {
         state.input_map = apply_hat_axes(
@@ -469,6 +478,27 @@ mod tests {
         assert_eq!(max_by_magnitude_i16(32767, -32768), -32768);
         assert_eq!(max_by_magnitude_i16(-12345, 12000), -12345);
         assert_eq!(max_by_magnitude_i16(100, -100), -100);
+    }
+
+    #[test]
+    fn unused_axes_preserve_digital_keys_while_other_axes_move() {
+        let sample = |rt, hat_x, state| {
+            normalize_axis_set_with_outer(
+                0.5, 0.0, 0.0, 0.0, 0.0, rt, hat_x, 0.0, true, true, true, true, 0.0, 0.0, 0.0,
+                0.0, false, state,
+            )
+        };
+        let held = AxisSetOutput {
+            input_map: button::UP,
+            left_trigger: 255,
+            ..Default::default()
+        };
+        let moved = sample(0.5, 1.0, held);
+        assert_eq!(moved.input_map, button::UP | button::RIGHT);
+        assert_eq!((moved.left_trigger, moved.right_trigger), (255, 127));
+        let released = sample(0.0, 0.0, moved);
+        assert_eq!(released.input_map, button::UP);
+        assert_eq!((released.left_trigger, released.right_trigger), (255, 0));
     }
 
     #[test]

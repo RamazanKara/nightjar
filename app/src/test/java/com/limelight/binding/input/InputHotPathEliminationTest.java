@@ -190,6 +190,29 @@ public class InputHotPathEliminationTest {
     }
 
     @Test
+    public void stickMathNormalizeAxisSetPreservesDigitalKeysWhileOtherAxesMove() {
+        int[] out = new int[8];
+        StickMath.normalizeAxisSet(
+                0.5f, 0f, 0f, 0f, 0f, 0.5f, 1f, 0f,
+                true, true, true, true, 0f, 0f, 0f, 0f,
+                false, false, false, false, false,
+                ControllerPacket.UP_FLAG, (byte) 255, (byte) 0, out);
+        assertEquals(ControllerPacket.UP_FLAG | ControllerPacket.RIGHT_FLAG, out[0]);
+        assertEquals(255, out[1]);
+        assertEquals(127, out[2]);
+        assertEquals(2 | 4, out[7]);
+
+        StickMath.normalizeAxisSet(
+                0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
+                true, true, true, true, 0f, 0f, 0f, 0f,
+                false, false, true, true, false,
+                out[0], (byte) out[1], (byte) out[2], out);
+        assertEquals(ControllerPacket.UP_FLAG, out[0]);
+        assertEquals(255, out[1]);
+        assertEquals(0, out[2]);
+    }
+
+    @Test
     public void stickMathNormalizeAxisSetHandlesIdleNegativeAndHatFlags() {
         int[] out = new int[8];
 
@@ -200,7 +223,7 @@ public class InputHotPathEliminationTest {
                 true, true, true, true,
                 0.1f, 0.1f, 0f, 0.05f,
                 true, false, false, false, false,
-                ControllerPacket.A_FLAG | ControllerPacket.RIGHT_FLAG, out);
+                ControllerPacket.A_FLAG | ControllerPacket.RIGHT_FLAG, (byte) 0, (byte) 0, out);
         assertEquals(ControllerPacket.A_FLAG | ControllerPacket.LEFT_FLAG | ControllerPacket.DOWN_FLAG, out[0]);
         assertEquals(0, out[1]);
         assertEquals(0, out[2]);
@@ -215,7 +238,7 @@ public class InputHotPathEliminationTest {
                 false, false, true, false,
                 0.1f, 0.1f, 0f, 0.05f,
                 true, false, false, false, false,
-                0, out);
+                0, (byte) 0, (byte) 0, out);
         assertEquals(191, out[1]); // (0.5 + 1) / 2 * 255 = 191
         assertEquals(0, out[2]);   // (-1 + 1) / 2 = 0
         assertEquals(1 | 2, out[7]);
