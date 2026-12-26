@@ -229,10 +229,12 @@ pub(crate) fn change(
         return Err("this window changes no files".into());
     }
     let pictures = ChosenPictures::open(store.dir());
-    let done = store.alone(|| {
-        pictures.read_again();
-        change(&pictures)
-    });
+    let done = store
+        .alone(|| {
+            pictures.read_again();
+            change(&pictures).map_err(std::io::Error::other)
+        })
+        .map_err(|error| error.to_string());
     hosts.set_chosen(pictures.list());
     done
 }

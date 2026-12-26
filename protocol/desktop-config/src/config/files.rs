@@ -27,8 +27,7 @@ const WAIT: Duration = Duration::from_millis(20);
 const POLL: Duration = Duration::from_millis(4);
 /// The pause before saves that did not get the lock are tried again.
 const AGAIN: Duration = Duration::from_millis(250);
-/// How long the end of Nightjar waits for another window. After it the saves are written without
-/// the lock: losing them for certain is worse than two windows writing in the same moment.
+/// How long an exclusive operation waits for another window.
 pub(super) const LAST_WAIT: Duration = Duration::from_secs(1);
 
 /// Finishes a file for writing, or says why this version must not write it.
@@ -73,6 +72,12 @@ type Tell = Box<dyn Fn() + Send + Sync>;
 /// Another window holds the lock.
 pub(super) struct Busy;
 
+impl From<Busy> for io::Error {
+    fn from(_: Busy) -> Self {
+        io::Error::new(io::ErrorKind::TimedOut, "another Nightjar window is saving")
+    }
+}
+
 /// The shared files of one folder, as one window has them.
 pub(super) struct Files {
     dir: PathBuf,
@@ -105,7 +110,7 @@ fn left_as_it_is(path: &Path) -> io::Error {
 /// save itself then says.
 ///
 /// Windows take turns: one that saves again and again would otherwise have the lock back before one
-/// that waits looks again, until [`Files::finish`] there gives up and writes without it.
+/// that waits looks again, until even [`Files::finish`] runs out of time.
 pub(super) fn turn(dir: &Path, wait: Duration) -> Result<Option<File>, Busy> {
     let until = Instant::now() + wait;
     let _next = take(&dir.join(NEXT_FILE), until)?;
@@ -207,9 +212,17 @@ impl Files {
 
     /// Writes the saves that still wait for another window, before Nightjar ends or hands over.
     pub fn finish(&self) -> io::Result<()> {
-        let idle = lock(&self.waiting).saves.is_empty();
-        let _turn = (!idle).then(|| self.turn(LAST_WAIT));
-        // With nothing waiting this still lets a write that is under way end.
+        {
+            // Let a write under way end. Never drain a newly queued save without a turn.
+            let _writing = lock(&self.writing);
+            if lock(&self.waiting).saves.is_empty() {
+                return Ok(());
+            }
+        }
+        // Give a slow disk longer on exit. On timeout the saves stay queued.
+        let _turn = self.turn(Duration::from_secs(5)).inspect_err(|_| {
+            eprintln!("nightjar: pending saves timed out waiting for another window");
+        })?;
         self.write_waiting()
     }
 

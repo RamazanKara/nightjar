@@ -497,10 +497,9 @@ impl Store {
         self.files.failed_late()
     }
 
-    /// Runs `work` while no other window writes to the folder. If one never lets go it runs all the
-    /// same. `work` must not save through this store, which would wait for itself.
-    pub fn alone<T>(&self, work: impl FnOnce() -> T) -> T {
-        let _turn = turn(&self.dir, LAST_WAIT);
+    /// Runs `work` while no other window writes to the folder. It must not save through this store.
+    pub fn alone<T>(&self, work: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+        let _turn = turn(&self.dir, LAST_WAIT)?;
         work()
     }
 

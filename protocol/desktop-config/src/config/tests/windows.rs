@@ -215,13 +215,27 @@ fn a_save_that_waits_for_another_window_is_written_later() {
     }
     assert_eq!(read(&dir, "settings.json")["overlay_panel_opacity"], 40);
 
-    // The end of Nightjar does not lose it either, even if the other window never lets go.
+    // Even a single write that takes longer than a second must not be overtaken.
     let held = hold();
+    assert_eq!(
+        stream.alone(|| Ok(())).unwrap_err().kind(),
+        std::io::ErrorKind::TimedOut
+    );
     settings.fps = 120;
     stream.save_settings(&settings).unwrap();
-    stream.finish_saves().unwrap();
-    assert_eq!(read(&dir, "settings.json")["fps"], 120);
-    drop(held);
+    std::thread::scope(|scope| {
+        let saving = scope.spawn(|| stream.finish_saves());
+        std::thread::sleep(Duration::from_millis(1200));
+        let mut file = read(&dir, "settings.json");
+        assert_eq!(file["fps"], 90);
+        file["overlay_panel_opacity"] = json!(60);
+        std::fs::write(dir.join("settings.json"), file.to_string()).unwrap();
+        drop(held);
+        saving.join().unwrap().unwrap();
+    });
+    let saved = read(&dir, "settings.json");
+    assert_eq!(saved["fps"], 120);
+    assert_eq!(saved["overlay_panel_opacity"], 60);
     std::fs::remove_dir_all(dir).ok();
 }
 
