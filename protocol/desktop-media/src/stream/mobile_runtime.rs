@@ -177,6 +177,8 @@ fn as_controller_motion(motion: crate::ios_bridge::DeviceMotion) -> ([f32; 3], [
 /// Per-stream mobile touch, virtual gamepad, and audio-to-haptics state.
 pub struct MobileRuntime {
     pub touch_sm: TouchStateMachine,
+    /// What a slow finger moved the pointer by less than a whole step: it goes with the next move.
+    touch_move_rest: (f32, f32),
     pub pad_runtime: OnScreenPadRuntime,
     pub pad_layout_landscape: PadLayout,
     pub pad_layout_portrait: PadLayout,
@@ -238,6 +240,7 @@ impl MobileRuntime {
     pub fn new() -> Self {
         Self {
             touch_sm: TouchStateMachine::new(),
+            touch_move_rest: (0.0, 0.0),
             pad_runtime: OnScreenPadRuntime::new(),
             pad_layout_landscape: PadLayout::default_landscape(),
             pad_layout_portrait: PadLayout::default_portrait(),
@@ -520,6 +523,12 @@ impl MobileRuntime {
         }
     }
 
+    /// Lets go of every finger and button (e.g. on background / menu open).
+    pub(super) fn reset_touch(&mut self, out: &mut Vec<TouchAction>) {
+        self.touch_sm.reset_contacts(out);
+        self.touch_move_rest = (0.0, 0.0);
+    }
+
     /// Dispatches a list of [`TouchAction`] values into the Moonlight [`InputQueue`].
     pub fn apply_touch_actions(
         &mut self,
@@ -530,10 +539,10 @@ impl MobileRuntime {
         for &action in actions {
             match action {
                 TouchAction::RelativeMouse { dx, dy } => {
-                    let ix = dx.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-                    let iy = dy.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-                    if ix != 0 || iy != 0 {
-                        let _ = q.send_mouse_move(ix, iy);
+                    if let Some((x, y)) =
+                        super::direct_motion::scale(&mut self.touch_move_rest, dx, dy, 1.0)
+                    {
+                        let _ = q.send_mouse_move(x, y);
                     }
                 }
                 TouchAction::AbsoluteMouse { nx, ny } => {
@@ -552,16 +561,7 @@ impl MobileRuntime {
                     let _ = q.send_mouse_button(code, pressed);
                 }
                 TouchAction::Scroll { dx, dy } => {
-                    if dy.abs() > 1e-4 {
-                        let _ = q.send_high_res_scroll(
-                            (dy * 120.0).round().clamp(-32767.0, 32767.0) as i16,
-                        );
-                    }
-                    if dx.abs() > 1e-4 {
-                        let _ = q.send_high_res_hscroll(
-                            (dx * 120.0).round().clamp(-32767.0, 32767.0) as i16,
-                        );
-                    }
+                    let _ = q.send_wheel_turn(f64::from(dx), f64::from(dy));
                 }
                 TouchAction::ZoomPan {
                     scale,
@@ -1004,6 +1004,66 @@ mod tests {
             false,
             crate::config::VideoScaling::Fit
         ));
+    }
+
+    fn rubylight_queue() -> InputQueue {
+        let mut q = InputQueue::new(&nightjar_core::control::HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            ..Default::default()
+        });
+        // The packet that opens every stream's input.
+        q.drain(std::time::Instant::now(), false, &mut Vec::new());
+        q
+    }
+
+    /// What the PC gets for touch movement of `(dx, dy)`, one entry per packet.
+    fn moves_sent(
+        mobile: &mut MobileRuntime,
+        q: &mut InputQueue,
+        d: &[(f32, f32)],
+    ) -> Vec<Vec<u8>> {
+        let mut packets = Vec::new();
+        for &(dx, dy) in d {
+            mobile.apply_touch_actions(&[TouchAction::RelativeMouse { dx, dy }], (1920, 1080), q);
+            q.drain(std::time::Instant::now(), false, &mut packets);
+        }
+        packets.into_iter().map(|p| p.data).collect()
+    }
+
+    /// At 25 percent mouse speed one point of a slow finger is a quarter of a step.
+    #[test]
+    fn slow_touch_movement_adds_up() {
+        use nightjar_core::input::packets::InputEvent::MouseMove;
+        let mut mobile = MobileRuntime::new();
+        let mut q = rubylight_queue();
+        let step = |dx, dy| MouseMove { dx, dy }.encode(true);
+        let sent = moves_sent(&mut mobile, &mut q, &[(0.25, -0.5); 40]);
+        // Every second event completes a step upwards, every fourth one to the right.
+        assert_eq!(sent, [step(0, -1), step(1, -1)].repeat(10));
+        // Back and forth ends where it began.
+        assert!(moves_sent(&mut mobile, &mut q, &[(0.75, 0.0), (-0.75, 0.0)].repeat(4)).is_empty());
+        // What was left over does not move the pointer after the menu or another app was open.
+        assert!(moves_sent(&mut mobile, &mut q, &[(0.75, 0.75)]).is_empty());
+        mobile.reset_touch(&mut Vec::new());
+        assert!(moves_sent(&mut mobile, &mut q, &[(0.5, 0.5)]).is_empty());
+    }
+
+    /// Two fingers that move slowly scroll as far as ones that move the same way fast.
+    #[test]
+    fn slow_two_finger_scrolling_adds_up() {
+        use nightjar_core::input::packets::InputEvent::Scroll;
+        let mut mobile = MobileRuntime::new();
+        let mut q = rubylight_queue();
+        let mut packets = Vec::new();
+        // A tenth of a point per event, as `TouchStateMachine` scales it: 25 points in all.
+        for _ in 0..250 {
+            let action = TouchAction::Scroll { dx: 0.0, dy: 0.004 };
+            mobile.apply_touch_actions(&[action], (1920, 1080), &mut q);
+            q.drain(std::time::Instant::now(), false, &mut packets);
+        }
+        let step = Scroll { amount: 1 }.encode(true);
+        assert_eq!(packets.len(), 120, "one click of the wheel");
+        assert!(packets.iter().all(|p| p.data == step));
     }
 
     #[test]

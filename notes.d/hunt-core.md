@@ -7,3 +7,4 @@
 
 ## desktop
 - **Two quick taps are a double click again.** On iPhone, iPad and a PC's touchscreen, the **Touchpad** touch mode clicked three times.
+- **Slow finger movements count.** With the touch modes that move the mouse pointer, a finger that moved slowly did not move it at all, and two fingers that scrolled slowly did not scroll.

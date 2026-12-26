@@ -763,7 +763,7 @@ impl Streaming {
         );
         let mut mobile_actions = std::mem::take(&mut self.mobile.touch_actions_scratch);
         mobile_actions.clear();
-        self.mobile.touch_sm.reset_contacts(&mut mobile_actions);
+        self.mobile.reset_touch(&mut mobile_actions);
         #[cfg(target_os = "ios")]
         self.text_field.cancel_tap();
         let flush_pad = self.mobile.pad_runtime.state
