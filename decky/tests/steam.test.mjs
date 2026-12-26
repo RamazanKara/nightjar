@@ -1113,3 +1113,29 @@ test("adding a removed game again ignores the old overview while Steam catches u
   assert.equal(added.appId, 102);
   assert.deepEqual(saved, [101, 102]);
 });
+
+test("covers share a pending read but retry failures and release old pictures", async () => {
+  const { registerHooks } = await import("node:module");
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (name === "./backend") {
+        const backend = `
+          const urls = [null, "first", "updated"];
+          export const getCover = async () => ({ ok: true, url: urls.shift() });
+        `;
+        return { shortCircuit: true, url: "data:text/javascript," + encodeURIComponent(backend) };
+      }
+      return next(name, context);
+    },
+  });
+  try {
+    const { cover } = await import("../src/art.ts");
+    const first = cover("box.png");
+    assert.equal(cover("box.png"), first);
+    assert.equal(await first, null);
+    assert.equal(await cover("box.png"), "first");
+    assert.equal(await cover("box.png"), "updated");
+  } finally {
+    hooks.deregister();
+  }
+});

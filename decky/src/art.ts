@@ -5,14 +5,14 @@ import type { Artwork } from "./steam";
 
 const covers = new Map<string, Promise<string | null>>();
 
-/** A cover file as a data URL, read once. */
+/** Share only pending reads. The tiles keep the data URLs for as long as they need them. */
 export function cover(path: string): Promise<string | null> {
   let known = covers.get(path);
   if (!known) {
     known = getCover(path).then(
       (answer) => (answer.ok ? answer.url : null),
       () => null,
-    );
+    ).finally(() => covers.delete(path));
     covers.set(path, known);
   }
   return known;
