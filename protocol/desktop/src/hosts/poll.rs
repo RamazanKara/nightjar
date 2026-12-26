@@ -482,6 +482,7 @@ pub enum Event {
     },
     /// Wide hero key art fetched from SteamGridDB cache or the host's hero asset endpoint.
     HeroArt {
+        retry: bool,
         id: u64,
         app: i32,
         version: String,

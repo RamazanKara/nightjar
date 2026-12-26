@@ -112,7 +112,7 @@ impl Hosts {
 
     /// Fetches wide hero key art once per app when the library advertises `artwork.hero` or
     /// SteamGridDB art is configured. Prefers local host hero cache/endpoint first, falling back
-    /// to SteamGridDB hero art (cached or fetched) when the host has none.
+    /// to SteamGridDB hero art (cached or fetched) when the host has none or cannot be asked.
     pub fn request_hero_art(&mut self, id: u64, app: i32, version: &str, store: &Store) {
         let Some(identity) = self.identity.clone() else {
             return;
@@ -164,20 +164,16 @@ impl Hosts {
         self.load_art(move || {
             if let Ok(bytes) = std::fs::read(&cache) {
                 if let Some(img) = decode_image(&bytes) {
-                    return Some(hero_event(id, app, version, Some(img)));
+                    return Some(hero_event(id, app, version, false, Some(img)));
                 }
                 let _ = std::fs::remove_file(&cache);
             }
-            if let Some((info, lookup)) = sgd_hero.as_ref()
-                && let Some(bytes) = info.kept_hero(lookup)
-                && let Some(img) = decode_image(&bytes)
-            {
-                return Some(hero_event(id, app, version, Some(img)));
-            }
-            if has_host_hero {
-                if away {
-                    return Some(Event::HeroArtAway { id, app, version });
-                }
+            // The PC's own comes first: one found on SteamGridDB earlier must not stand in for the
+            // picture the PC has since. That one only fills in while the PC cannot be asked.
+            let mut unasked = None;
+            if has_host_hero && away {
+                unasked = Some(false);
+            } else if has_host_hero {
                 match client_for(&identity, &record, &record.address)
                     .and_then(|c| c.hero_art(app).map_err(|e| e.to_string()))
                 {
@@ -192,21 +188,32 @@ impl Hosts {
                                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                                 .saved(&cache, app);
                         }
-                        return Some(hero_event(id, app, version, Some(img)));
+                        return Some(hero_event(id, app, version, false, Some(img)));
                     }
                     Err(e) if e.starts_with("not found") => {}
                     Err(e) => {
                         eprintln!("nightjar: hero art for app {app}: {e}");
-                        return Some(Event::HeroArtFailed { id, app, version });
+                        unasked = Some(true);
                     }
                 }
+            }
+            if let Some((info, lookup)) = sgd_hero.as_ref()
+                && let Some(bytes) = info.kept_hero(lookup)
+                && let Some(img) = decode_image(&bytes)
+            {
+                return Some(hero_event(id, app, version, unasked.is_some(), Some(img)));
+            }
+            match unasked {
+                Some(false) => return Some(Event::HeroArtAway { id, app, version }),
+                Some(true) => return Some(Event::HeroArtFailed { id, app, version }),
+                None => {}
             }
             if let Some((info, lookup)) = sgd_hero
                 && let Some(img) = info.hero(&lookup)
             {
-                return Some(hero_event(id, app, version, Some(color_image(img))));
+                return Some(hero_event(id, app, version, false, Some(color_image(img))));
             }
-            Some(hero_event(id, app, version, None))
+            Some(hero_event(id, app, version, false, None))
         });
     }
 
@@ -649,10 +656,17 @@ pub(super) fn decode_image(bytes: &[u8]) -> Option<egui::ColorImage> {
 }
 
 /// Wide art as it lands, None when nobody has any: sized for a screen, with the soft copy a stage puts behind it.
-fn hero_event(id: u64, app: i32, version: String, image: Option<egui::ColorImage>) -> Event {
+fn hero_event(
+    id: u64,
+    app: i32,
+    version: String,
+    retry: bool,
+    image: Option<egui::ColorImage>,
+) -> Event {
     let image = image.map(hero_sized);
     let prepared = image.as_ref().map(crate::ambient::PreparedCover::from_wide);
     Event::HeroArt {
+        retry,
         id,
         app,
         version,

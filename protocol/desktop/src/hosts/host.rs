@@ -325,6 +325,10 @@ impl Host {
 
     pub(super) fn has_hero_art(&self, app: i32) -> bool {
         match self.hero_art.get(&app) {
+            Some(Art::Ready(_)) if self.reach == Reach::Online => self
+                .hero_art_retry
+                .get(&app)
+                .is_none_or(|&at| Instant::now() < at),
             Some(Art::Missing) => self
                 .hero_art_retry
                 .get(&app)

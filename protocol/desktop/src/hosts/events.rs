@@ -388,6 +388,7 @@ impl Hosts {
                     }
                 }
                 Event::HeroArt {
+                    retry,
                     id,
                     app,
                     version,
@@ -415,6 +416,17 @@ impl Hosts {
                             }
                             None => Art::Missing,
                         };
+                        if retry {
+                            let at = Instant::now();
+                            Arc::make_mut(&mut host.hero_art_retry).insert(
+                                app,
+                                if host.reach == Reach::Online {
+                                    at + ART_RETRY_INTERVAL
+                                } else {
+                                    at
+                                },
+                            );
+                        }
                         Arc::make_mut(&mut host.hero_art).insert(app, art);
                     }
                     if let Some(texture) = landed {

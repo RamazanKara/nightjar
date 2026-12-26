@@ -1253,6 +1253,7 @@ fn hero_art_textures_are_bounded_by_lru_cap() {
         hosts
             .sender
             .send(Event::HeroArt {
+                retry: false,
                 id,
                 app,
                 version: "v1".into(),
@@ -1307,6 +1308,84 @@ fn offline_host_loads_cached_hero_art_from_disk() {
         matches!(hosts.list[0].hero_art.get(&9), Some(Art::Ready(_))),
         "cached hero art must load even when host is offline"
     );
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The banner found on SteamGridDB earlier must not hide the one the PC has since: the PC is asked
+/// first, and the found one fills in only while it cannot answer.
+#[test]
+fn a_banner_the_pc_has_since_is_asked_for_before_the_one_found_earlier() {
+    use nightjar_policy::game_info::cache::{Record, image_file, record_file};
+    use nightjar_policy::game_info::job::{Keys, Request};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Nobody;
+    impl crate::game_info::Http for Nobody {
+        fn send(&self, request: &Request) -> crate::game_info::Answer {
+            panic!("asked {}", request.url)
+        }
+    }
+
+    let (store, dir) = art_store("hero-since");
+    // A PC that hangs up on whoever asks, and counts them.
+    let pc = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = pc.local_addr().unwrap().port();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        if let Ok((_connection, _)) = pc.accept() {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let record = HostRecord {
+        address: "127.0.0.1".into(),
+        http_port: port,
+        https_port: port,
+        server_certificate: Some(
+            include_str!("../../../../client/tests/fixtures/tls/host.pem").into(),
+        ),
+        ..paired_record("uid")
+    };
+    let (waker, woken) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![record], waker);
+    hosts.set_identity(test_client_identity());
+    let mut games = library();
+    games.games[0].app_id = 7;
+    games.games[0].artwork.hero = Some("/appasset?appid=7&AssetType=3".into());
+    hosts.list[0].native.library = Some(Arc::new(games));
+    let found = Record {
+        key: "steam:570".into(),
+        hero: Some("https://cdn2.steamgriddb.com/hero/570.png".into()),
+        ..Record::default()
+    };
+    let kept = dir.join("game-info");
+    std::fs::create_dir_all(kept.join("img")).unwrap();
+    let text = serde_json::to_vec(&found).unwrap();
+    std::fs::write(kept.join(record_file(&found.key)), text).unwrap();
+    let image = kept.join("img").join(image_file(&found.hero.unwrap()));
+    std::fs::write(image, png_of([128, 72], [9, 120, 200])).unwrap();
+    let keys = Keys {
+        steamgriddb: "fixture".into(),
+        ..Keys::default()
+    };
+    let info = crate::game_info::GameInfo::new(&dir, keys, Box::new(Nobody));
+    hosts.game_info = Some(Arc::new(info));
+    let id = hosts.list[0].id;
+    let ctx = egui::Context::default();
+    for (reach, version) in [(Reach::Offline, "v1"), (Reach::Online, "v1")] {
+        hosts.list[0].reach = reach;
+        hosts.request_hero_art(id, 7, version, &store);
+        woken
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the banner job runs");
+        hosts.drain(&ctx);
+        assert!(
+            matches!(hosts.list[0].hero_art.get(&7), Some(Art::Ready(_))),
+            "the found one fills in"
+        );
+        let asked = asked.load(Ordering::SeqCst);
+        assert_eq!(asked > 0, reach == Reach::Online, "{reach:?}: {asked}");
+    }
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }
