@@ -95,6 +95,8 @@ pub fn adjust_video_rect(
     safe_insets_pt: SafeInsets,
     pixel_density: f32,
     safe_area_fit: bool,
+    // "Video at the top": the picture keeps to the safe area's upper edge.
+    top: bool,
     pic_x_permille: i32,
     pic_y_permille: i32,
     zoom_scale: f32,
@@ -121,7 +123,7 @@ pub fn adjust_video_rect(
             rect.w = nw;
             rect.h = nh;
             rect.x = sl + (avail_w - nw) * 0.5;
-            rect.y = st + (avail_h - nh) * 0.5;
+            rect.y = st + if top { 0.0 } else { (avail_h - nh) * 0.5 };
         }
     }
 
@@ -379,6 +381,7 @@ impl MobileRuntime {
                 SafeInsets::default(),
                 1.0,
                 false,
+                false,
                 0,
                 0,
                 self.zoom_scale,
@@ -407,6 +410,7 @@ impl MobileRuntime {
             safe,
             density,
             fit,
+            settings.align_video_top,
             settings.picture_position_x,
             settings.picture_position_y,
             self.zoom_scale,
@@ -994,6 +998,40 @@ mod tests {
     }
 
     #[test]
+    fn safe_area_fit_keeps_the_picture_at_the_top_when_asked() {
+        let base = SDL_FRect {
+            x: 0.0,
+            y: 0.0,
+            w: 2048.0,
+            h: 1152.0,
+        };
+        let safe = SafeInsets {
+            top: 12.0,
+            bottom: 10.0,
+            left: 0.0,
+            right: 0.0,
+        };
+        let y = |top| {
+            adjust_video_rect(
+                base,
+                (2048, 1536),
+                safe,
+                2.0,
+                true,
+                top,
+                0,
+                0,
+                1.0,
+                0.0,
+                0.0,
+            )
+            .y
+        };
+        assert_eq!(y(true), 24.0);
+        assert_eq!(y(false), 24.0 + (1536.0 - 44.0 - 1152.0) / 2.0);
+    }
+
+    #[test]
     fn adjust_video_rect_applies_safe_area_offset_and_zoom() {
         let base = SDL_FRect {
             x: 0.0,
@@ -1007,7 +1045,19 @@ mod tests {
             left: 59.0,
             right: 59.0,
         };
-        let fitted = adjust_video_rect(base, (2532, 1170), safe, 3.0, true, 0, 0, 1.0, 0.0, 0.0);
+        let fitted = adjust_video_rect(
+            base,
+            (2532, 1170),
+            safe,
+            3.0,
+            true,
+            false,
+            0,
+            0,
+            1.0,
+            0.0,
+            0.0,
+        );
         assert!(fitted.x >= 59.0 * 3.0 - 0.5);
         assert!(fitted.w <= 2532.0 - 118.0 * 3.0 + 1.0);
 
@@ -1016,6 +1066,7 @@ mod tests {
             (2532, 1170),
             SafeInsets::default(),
             3.0,
+            false,
             false,
             0,
             0,
