@@ -299,7 +299,7 @@ impl HostService {
             unix.abs_diff(record.time) <= record::CLIENT_FRESH_SECONDS
                 && record.peer_session == self.shared.session
         };
-        let found = self
+        let records: Vec<Record> = self
             .shared
             .node
             .get_concurrent(
@@ -310,7 +310,10 @@ impl HostService {
             )
             .into_iter()
             .flatten()
-            .filter(is_fresh_match)
+            .collect();
+        let found = records
+            .iter()
+            .filter(|record| is_fresh_match(record))
             .max_by_key(|record| record.time);
         let now = self.shared.node.now();
         let mut devices = self.shared.devices.lock().unwrap();
@@ -318,7 +321,20 @@ impl HostService {
             return;
         };
         state.polling = false;
-        let Some(record) = found else { return };
+        let Some(record) = found else {
+            // A record from the future means the clocks differ. An old one says nothing: it may be
+            // of an earlier try, which nodes still keep.
+            let ahead = records.iter().find(|record| {
+                record.peer_session == self.shared.session
+                    && record.time > unix + record::CLIENT_FRESH_SECONDS
+            });
+            if let Some(record) = ahead
+                && state.from_future.replace(record.session) != Some(record.session)
+            {
+                self.clock_differs(&Peer::of(state), unix, record.time);
+            }
+            return;
+        };
         state.heard = Some(now);
         if state.answered == Some(record.session) {
             return;

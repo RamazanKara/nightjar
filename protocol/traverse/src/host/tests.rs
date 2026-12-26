@@ -46,6 +46,7 @@ fn a_device_that_is_not_trying_is_looked_for_less_often() {
         polling: false,
         heard: None,
         answered: None,
+        from_future: None,
     };
     let now = 3_600_000;
     assert_eq!(poll_interval(&state, &[], &[], now), Some(POLL_IDLE));
@@ -535,11 +536,25 @@ fn stale_invalid_or_punch_ack_datagrams_are_rejected_without_active_tunnel() {
         host.shared.tunnels.read().unwrap().is_empty(),
         "stale/malformed/PunchAck packets must not spawn tunnels when replacing is None"
     );
+    let words = |host: &HostService| {
+        let errors = host.status().path_errors;
+        errors.into_iter().map(|(_, words)| words).next()
+    };
+    assert_eq!(
+        words(&host).unwrap(),
+        "the clocks of Phone and this PC are 3 minutes apart: set the right time on both, then connect again"
+    );
 
     // A fresh stamped punch still opens normally over `receive_cached`.
     let fresh = seal([5; 16], wire::Kind::Punch, &wire::punch_stamp(now));
     probe.send_to(&fresh, host_addr).unwrap();
     assert_eq!(paths(&host, 1).len(), 1);
+    assert_eq!(words(&host), None, "the clocks agree again");
+    // With that path open, an old punch is a replay and says nothing about clocks.
+    let replay = seal([6; 16], wire::Kind::Punch, &wire::punch_stamp(stale_past));
+    probe.send_to(&replay, host_addr).unwrap();
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(words(&host), None);
     host.stop();
 }
 

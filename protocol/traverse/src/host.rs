@@ -118,6 +118,9 @@ struct DeviceState {
     /// When a fresh record of the device last named this host's session.
     heard: Option<Millis>,
     answered: Option<[u8; 16]>,
+    /// The session whose record from the future was reported ([`HostService::clock_differs`]):
+    /// nodes keep that record for hours, also once the clock is right.
+    from_future: Option<[u8; 16]>,
 }
 
 /// How often a device's record is looked for: more often while it is trying to connect, or was
@@ -319,6 +322,7 @@ impl HostService {
                         polling: false,
                         heard: None,
                         answered: None,
+                        from_future: None,
                     });
                 }
             }
@@ -463,6 +467,21 @@ impl HostService {
             .lock()
             .unwrap()
             .insert(peer.tag, entry);
+    }
+
+    /// Notes that `peer` was turned away for its clock, `time` while this PC has `now`: neither side
+    /// could tell why otherwise. The limit itself stays, or a captured request could be replayed.
+    fn clock_differs(&self, peer: &Peer, now: u64, time: u64) {
+        let minutes = now.abs_diff(time).div_ceil(60);
+        let apart = match minutes {
+            0..120 => format!("{minutes} minutes"),
+            120..2880 => format!("{} hours", minutes / 60),
+            _ => format!("{} days", minutes / 1440),
+        };
+        self.path_error(peer, format!(
+            "the clocks of {} and this PC are {apart} apart: set the right time on both, then connect again",
+            peer.device.name
+        ));
     }
 
     pub(super) fn clear_receive_cache(&self) {
@@ -807,9 +826,14 @@ impl HostService {
         if !opened.payload.is_empty() && stamp.is_none() {
             return;
         }
+        let now = unix_now();
         if let Some(time) = stamp
-            && unix_now().abs_diff(time) > record::CLIENT_FRESH_SECONDS
+            && now.abs_diff(time) > record::CLIENT_FRESH_SECONDS
         {
+            // With a path open its clock was right: this one is a replay.
+            if replacing.is_none() {
+                self.clock_differs(&peer, now, time);
+            }
             return;
         }
         if let Some(current) = replacing {
