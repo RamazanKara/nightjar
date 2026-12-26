@@ -112,6 +112,7 @@ public final class ClipboardSync {
     private boolean running;
     private int told;
     private long generation;
+    private String observedPlainText;
     private String writtenText;
     private Uri lastSeenImageUri;
     private String lastSeenImageText;
@@ -212,9 +213,11 @@ public final class ClipboardSync {
         try {
             ClipSnapshot snap = clipboard.readSnapshot(imagesEnabled);
             current = snap.text;
+            observedPlainText = current;
             if (imagesEnabled && snap.clip != null && snap.clip.getItemCount() > 0) {
                 lastSeenImageUri = snap.clip.getItemAt(0).getUri();
                 lastSeenImageText = current;
+                if (lastSeenImageUri != null) observedPlainText = null;
             }
         } catch (SecurityException e) {
             LimeLog.warning("Clipboard sync: Android refused the read at the start: " + e.getMessage());
@@ -288,7 +291,11 @@ public final class ClipboardSync {
                 || (candidate.equals(lastSeenImageUri) && java.util.Objects.equals(text, lastSeenImageText)))) {
             return false;
         }
-        newCopy();
+        // Regaining focus reads the existing clip even when nobody made a new copy.
+        if (noticed || candidate != null || !java.util.Objects.equals(text, observedPlainText)) {
+            newCopy();
+        }
+        observedPlainText = candidate == null ? text : null;
         boolean sent = text != null && !text.isEmpty() && pushLocal(text) == MoonBridge.CLIPBOARD_COPY_SENT;
         if (candidate != null) {
             lastSeenImageUri = candidate;
@@ -359,6 +366,7 @@ public final class ClipboardSync {
     public void received(String text) {
         if (!running) return;
         newCopy();
+        observedPlainText = text;
         writtenText = text;
         if (!clipboard.write(text)) {
             writtenText = null;
@@ -441,6 +449,7 @@ public final class ClipboardSync {
             lastSeenImageUri = sharedUri;
         });
         if (uri != null) {
+            observedPlainText = null;
             bridge.recordHash(hash);
             writtenText = null;
             activeIncomingImage = file;

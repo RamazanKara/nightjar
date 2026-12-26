@@ -408,6 +408,20 @@ public class ClipboardSyncTest {
     }
 
     @Test
+    public void refocusingOnUnchangedTextKeepsPendingImage() {
+        List<Runnable> ui = new ArrayList<>();
+        ClipboardSync images = new ClipboardSync(context, bridge, clipboard, messages::add,
+                true, null, Runnable::run, ui::add);
+        images.connectionStarted(true);
+        images.receivedImage(new byte[]{1, 2, 3}, null);
+        images.focusChanged(false);
+        images.focusChanged(true);
+        ui.remove(0).run();
+        assertEquals(1, clipboard.writtenImages.size());
+        images.stop();
+    }
+
+    @Test
     public void stableImageUriIsRetriedAfterTextAndAfterFailedRead() {
         List<Runnable> work = new ArrayList<>();
         ClipData image = ClipboardSync.imageClip(android.net.Uri.parse("content://missing/a"), null);
