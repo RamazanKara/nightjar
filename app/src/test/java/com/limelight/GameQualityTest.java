@@ -36,6 +36,43 @@ import static org.junit.Assert.*;
 public class GameQualityTest {
     @Test
     @Config(shadows = QualityBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
+    public void combinedResizeWaitsForNewOutputThenChecksTheAppliedRate() {
+        Game game = reconfigurableGame();
+        int[] size = {1280, 720};
+        game.decoderRenderer = new TimingRenderer(game, game.prefConfig) {
+            @Override public int[] getStreamSize() { return size.clone(); }
+        };
+        game.decoderRenderer.setStreamFrameRateMilliHz(120000);
+        long now = SystemClock.uptimeMillis();
+        game.adaptiveQuality = new AdaptiveQualityController(AdaptiveQualityController.Mode.DETAIL,
+                2560, 1440, 90, 720, 30, 2, 2, now);
+        int[] query = {0};
+        game.rateChanges = new StreamRateChanges((serial, kbps, rate) -> {
+            assertEquals(0, rate);
+            assertEquals(0, kbps);
+            query[0] = serial;
+            return true;
+        });
+        try {
+            assertTrue(game.adaptation.applyAdaptiveQuality(game.adaptiveQuality.ceiling(), now));
+            assertEquals(90000, QualityBridge.lastRate);
+            game.adaptation.quality.checkConfirmation(now + 1000);
+            assertEquals(0, query[0]);
+            size[0] = 1920;
+            size[1] = 1080;
+            game.adaptation.quality.checkConfirmation(now + 2000);
+            assertNotEquals(0, query[0]);
+            assertEquals(120000, game.reconfigureRequester.fpsMillihz());
+            assertEquals(120000, game.decoderRenderer.getStreamFrameRateMilliHz());
+            game.adaptation.onRateChange(new RateChangeResult(query[0], 20000, 75000, 0, 0, 0, 0));
+            assertEquals(75000, game.decoderRenderer.getStreamFrameRateMilliHz());
+            assertTrue(game.adaptiveQuality.current().matches(1920, 1080, 75));
+            assertNull(game.pendingQualityTarget);
+        } finally { clearQualityCallbacks(game); }
+    }
+
+    @Test
+    @Config(shadows = QualityBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
     public void refusedQualityRateKeepsTheOriginalClockAndLevel() {
         Game game = reconfigurableGame();
         game.decoderRenderer.setStreamFrameRateMilliHz(120000);
