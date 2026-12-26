@@ -234,7 +234,11 @@ public class FileTransferScreenTest {
         FileTransferActivity.TransferWork work = new FileTransferActivity.TransferWork(
                 (android.app.Application) context.getApplicationContext());
         try {
+            org.junit.Assert.assertThrows(java.io.IOException.class,
+                    () -> FileShareIntents.openEmptyDownload(context.getContentResolver(), fileUri));
             work.discard(fileUri, "existing_target.bin", false).run();
+            org.junit.Assert.assertArrayEquals(new byte[]{1, 2, 3, 4},
+                    java.nio.file.Files.readAllBytes(preExisting.toPath()));
             assertTrue("pre-existing document must not be deleted on failed download", preExisting.exists());
         } finally {
             work.end();

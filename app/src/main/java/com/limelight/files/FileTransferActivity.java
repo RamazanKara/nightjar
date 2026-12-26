@@ -467,14 +467,30 @@ public class FileTransferActivity extends NightjarActivity implements FileTransf
             work.workers.execute(discard);
             return;
         }
+        if (existedBefore) {
+            work.pendingDownload = entry;
+            work.pendingRetry = retry;
+            launchCreator(name);
+            return;
+        }
         if (!work.persistPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
             work.persistPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         }
-        FileTransferController.Opener opener = () -> FileShareIntents.detach(resolver.openFileDescriptor(uri, "rwt"));
+        java.util.concurrent.atomic.AtomicBoolean mayDiscard = new java.util.concurrent.atomic.AtomicBoolean(true);
+        FileTransferController.Opener opener = () -> {
+            // The provider may have returned another file or filled this one while the job waited.
+            mayDiscard.set(false);
+            int fd = FileShareIntents.openEmptyDownload(resolver, uri);
+            mayDiscard.set(true);
+            return fd;
+        };
+        Runnable discardPartial = () -> {
+            if (mayDiscard.get()) discard.run();
+        };
         if (retry >= 0) {
-            current.retryDownload(retry, opener, discard);
+            current.retryDownload(retry, opener, discardPartial);
         } else {
-            current.download(entry.name, name, entry.size, opener, discard);
+            current.download(entry.name, name, entry.size, opener, discardPartial);
         }
     }
 

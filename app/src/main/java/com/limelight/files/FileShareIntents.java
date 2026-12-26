@@ -195,7 +195,15 @@ public final class FileShareIntents {
         editor.apply();
     }
 
-    /** Whether {@code uri} already holds content before opening {@code "rwt"} for download. */
+    /** Check the opened document itself before handing it to the transfer. Never truncate an existing file. */
+    static int openEmptyDownload(ContentResolver resolver, Uri uri) throws IOException {
+        try (ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "rw")) {
+            if (fd == null || fd.getStatSize() != 0) throw new IOException("Expected an empty download destination");
+            return fd.detachFd();
+        }
+    }
+
+    /** Whether the save dialog returned a document that already holds content. */
     public static boolean documentHasExistingContent(ContentResolver resolver, Uri uri) {
         if (resolver == null || uri == null) return false;
         try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
