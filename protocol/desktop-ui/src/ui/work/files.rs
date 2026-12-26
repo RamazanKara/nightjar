@@ -419,7 +419,9 @@ fn show_folder(ui: &mut Ui, work: &WorkHostState, share_id: u64, intents: &mut V
     if let Some(error) = browser.error.as_deref().filter(|s| !s.is_empty()) {
         rows::row(ui, "", &[Line::bad(tr(error))], &[]);
     }
-    if browser.entries.is_empty() && !browser.loading {
+    let more = browser.next_cursor.as_deref().filter(|s| !s.is_empty());
+    // A page can be empty before the last one: the PC leaves out links and other special files.
+    if browser.entries.is_empty() && more.is_none() && !browser.loading {
         rows::note_row(ui, tr("This folder is empty."));
     }
     let can_download = can_read && work.capabilities.files_download;
@@ -436,7 +438,7 @@ fn show_folder(ui: &mut Ui, work: &WorkHostState, share_id: u64, intents: &mut V
             });
         }
     }
-    if let Some(cursor) = browser.next_cursor.as_deref().filter(|s| !s.is_empty()) {
+    if let Some(cursor) = more {
         let count = browser.entries.len().to_string();
         let words = trf("Load more ({} shown)", &[&count]);
         let more =

@@ -2193,6 +2193,26 @@ fn displays_arrangement_editor_devices_mic_mute_and_files_browser_emit_typed_int
 }
 
 #[test]
+fn a_folder_page_without_entries_is_not_an_empty_folder_while_more_follow() {
+    let mut work = rich_work_preview_state();
+    work.file_browser.entries.clear();
+    let mut last = work.clone();
+    last.file_browser.next_cursor = None;
+    for (work, empty) in [(work, false), (last, true)] {
+        let mut f = work_frames(Some(work));
+        f.l.work_ui.select_tab(WorkTab::Files);
+        f.settle();
+        assert_eq!(shows(&f, "This folder is empty."), empty);
+        assert_eq!(
+            f.ctx
+                .read_response(Id::unique(FILES_LOAD_MORE_ID))
+                .is_some(),
+            !empty
+        );
+    }
+}
+
+#[test]
 fn toolbar_quick_access_mic_mute_and_desktop_sharing_confirmation_work() {
     crate::theme::own_palette();
     let ctx = egui::Context::default();

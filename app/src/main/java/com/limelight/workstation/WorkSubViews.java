@@ -1504,8 +1504,11 @@ public final class WorkSubViews extends LinearLayout {
             WorkStyle.addSection(filesPage, WorkRow.heading(context,
                     WorkStyle.sectionTitle(context, trail.toString()), up, refreshFolder));
             if (state.directoryEntries().isEmpty()) {
-                filesPage.addView(WorkStyle.supporting(context,
-                        context.getString(R.string.ws_files_empty)));
+                // A page can be empty before the last one: the PC leaves out links and the like.
+                if (state.nextDirectoryCursor() == null) {
+                    filesPage.addView(WorkStyle.supporting(context,
+                            context.getString(R.string.ws_files_empty)));
+                }
             } else {
                 LinearLayout entries = WorkStyle.group(context);
                 for (NativeWorkstation.FileEntrySummary entry : state.directoryEntries()) {

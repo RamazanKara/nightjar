@@ -1202,6 +1202,18 @@ public class WorkViewsTest {
                 assertTrue(button(views.filesPage(), "Download").isEnabled());
                 assertNotNull(button(views.filesPage(), "Upload file"));
                 assertFalse(button(views.filesPage(), "Up").isEnabled());
+
+                // A first page with nothing to show is no empty folder while more follow.
+                String empty = activity.getString(R.string.ws_files_empty);
+                String page = "{\"revision\":5,\"generation\":2,\"request_id\":5,"
+                        + "\"policy_revision\":9,\"entries\":[]";
+                transport.reply("pc", "workstation.files",
+                        NativeApiFixtures.ok(page + ",\"next_cursor\":\"c1\"}"));
+                state.refreshDirectory();
+                assertFalse(texts(views.filesPage()).contains(empty));
+                transport.reply("pc", "workstation.files", NativeApiFixtures.ok(page + "}"));
+                click(views.filesPage(), "Load more");
+                assertTrue(texts(views.filesPage()).contains(empty));
             } finally {
                 views.dispose();
             }
