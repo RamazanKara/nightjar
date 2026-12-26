@@ -547,3 +547,77 @@ fn nothing_is_searched_for_a_screen_without_free_refreshes() {
         assert!(own.worth_searching(&display), "{hz}");
     }
 }
+
+/// A VRR screen shows the desktop's pointer moved only with a present. Generated pictures are such presents
+/// while the stream moves; over a view that stands still there are none, and the pointer's own take over.
+#[test]
+fn the_pointer_has_the_refreshes_of_a_view_that_stands_still() {
+    use crate::stream::pointer_refresh::PointerRefresh;
+    /// How long the comparison with the picture before takes.
+    const COMPARES: u64 = 4_000;
+    // 60 fps leave a 120 Hz screen nothing to fill.
+    for (hz, game_us) in [(144.0, 16_667), (120.0, 20_833), (120.0, 25_000)] {
+        let display = Screen {
+            refreshed_us: None,
+            ..screen(hz, Shows::Follows)
+        };
+        let refresh = display.refresh_us;
+        // A game, the PC's pause after its last picture, and that one again at 48 fps.
+        let mut pictures: Vec<(u64, bool)> = (0..240).map(|n| (n * game_us, true)).collect();
+        let stops = pictures.last().unwrap().0;
+        pictures.extend((0..100).map(|n| (stops + 67_000 + n * 20_833, false)));
+        let mut gen_ = FrameGen::default();
+        gen_.tried(trial(Search::Shader, 0.95, 1_500));
+        gen_.choose(refresh);
+        let mut pointer = PointerRefresh::default();
+        let (mut generated, mut own, mut presents) = (0, Vec::new(), Vec::new());
+        let (mut next, mut answer) = (0, None::<(u32, bool, u64)>);
+        for now in (0..pictures.last().unwrap().0).step_by(100) {
+            pointer.look(Some((now as f32, 0.0)), now);
+            if let Some((number, new, _)) = answer.take_if(|(.., at)| now >= *at) {
+                gen_.compared(number, if new { 0.4 } else { 0.0 }, 0.0);
+            }
+            if let Some(&(at, new)) = pictures.get(next).filter(|picture| now >= picture.0) {
+                let number = next as u32;
+                let bytes = if new { 1_000 + number } else { 1_239 };
+                let came = Arrival {
+                    bytes,
+                    again: gen_.expects_again(bytes),
+                    ..arrival(number, at + 1)
+                };
+                gen_.picture(came, now, &display);
+                gen_.draw(now, &display, false);
+                gen_.presented(now, true);
+                pointer.presented(now, Some(bytes));
+                gen_.motion_asked(number);
+                answer = Some((number, new, now + COMPARES));
+                next += 1;
+            } else if gen_.fills(now, &display, None) {
+                gen_.draw(now, &display, false);
+                gen_.presented(now, false);
+                pointer.presented(now, None);
+                generated += u32::from(now < stops);
+            } else if !gen_.moves_on(now, &display)
+                && (pointer.due_us(refresh, now)).is_some_and(|due| now >= due)
+            {
+                gen_.draw(now, &display, false);
+                gen_.presented(now, false);
+                pointer.presented(now, None);
+                own.push(now);
+            } else {
+                continue;
+            }
+            presents.push(now);
+        }
+        assert!(generated > 200, "{game_us}: {generated}");
+        // The rate is not known over the first pictures: nothing is generated there yet.
+        let running = own.iter().filter(|&&at| at > 20 * game_us && at < stops);
+        assert_eq!(running.count(), 0, "{game_us}: the game has them");
+        // From the second repeat on, which tells that the desktop stands still.
+        let still = stops + 67_000 + 2 * 20_833;
+        let longest = (presents.windows(2).filter(|two| two[0] >= still))
+            .map(|two| two[1] - two[0])
+            .max();
+        assert!(longest <= Some(refresh + 100), "{game_us}: {longest:?}");
+    }
+}

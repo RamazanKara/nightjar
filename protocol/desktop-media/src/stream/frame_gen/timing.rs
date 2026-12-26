@@ -594,6 +594,16 @@ impl Schedule {
         )
     }
 
+    /// Whether a draw at `now_us` or after may still show the held picture moved on, or has to take it back.
+    /// Not over a view that stopped, once the picture itself is on the screen: until a new one comes
+    /// the refreshes are nobody's.
+    pub fn moves_on(&self, now_us: u64) -> bool {
+        let still_moves = |held: Held| {
+            held.period_us != 0 && now_us <= held.issued_us + SETTLE_PERIODS * held.period_us
+        };
+        self.shown != 0.0 || self.repeats.goes_on() && self.held.is_some_and(still_moves)
+    }
+
     /// When to look at [`Self::fills`] again; None while only a new picture changes anything.
     pub fn due_us(&self, now_us: u64, screen: &Screen, waiting: Option<u64>) -> Option<u64> {
         let held = self.held.filter(|held| held.ready && held.period_us != 0)?;

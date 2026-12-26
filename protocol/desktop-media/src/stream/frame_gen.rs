@@ -362,6 +362,12 @@ impl FrameGen {
             && (self.schedule.usual_us()).is_some_and(|usual| screen.has_room(usual))
     }
 
+    /// Whether it may use one of those refreshes for the picture on the screen ([`Schedule::moves_on`]).
+    /// Over a view that stands still something else can have them, the desktop's pointer.
+    pub fn moves_on(&self, now_us: u64, screen: &Screen) -> bool {
+        self.takes_refreshes(screen) && self.schedule.moves_on(now_us)
+    }
+
     /// The display takes the presents in another way than it did: whether there is room is open again.
     pub fn screen_changed(&mut self) {
         self.had_room = false;

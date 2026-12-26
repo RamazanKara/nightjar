@@ -20,6 +20,9 @@
 //! times between pictures, or once that picture is late by more than a doubled frame. Pictures at
 //! 60 fps on a 120 Hz screen leave no room for any. Below 30 fps none goes out: KWin refreshes for the
 //! pointer there itself, until presents of the window's take that over.
+//!
+//! Frame generation moves the pointer with the pictures it presents in between. None goes out for the
+//! pointer until that has come to rest, over a view that stands still.
 
 /// The times between pictures that tell when the next one comes at the earliest.
 const LAST: usize = 4;
@@ -186,23 +189,21 @@ mod linux {
             self.first_frame
                 && self.pointer_on_wayland
                 && self.split.is_none()
-                // It fills the time between the pictures itself.
-                && !self.frame_gen_takes_refreshes()
                 && self.plan.vrr
                 && self.vrr.display_vrr()
                 && self.pacer.mode != PacingMode::Vsync
                 && !self.kms_engaged()
         }
 
-        /// When the held picture goes out again for the pointer. A picture that waits goes first.
+        /// When the held picture goes out again for the pointer. A picture that waits goes first, and a
+        /// generated one that may still come.
         pub(in crate::stream) fn pointer_due_us(&self) -> Option<u64> {
-            if self.next_picture_us().is_some() {
+            let now_us = session::now_us();
+            if self.next_picture_us().is_some() || self.frame_gen_moves_on(now_us) {
                 return None;
             }
-            self.pointer_refresh.due_us(
-                refresh_period_us(self.active_refresh_hz()),
-                session::now_us(),
-            )
+            self.pointer_refresh
+                .due_us(refresh_period_us(self.active_refresh_hz()), now_us)
         }
     }
 

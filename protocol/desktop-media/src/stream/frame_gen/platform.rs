@@ -149,6 +149,14 @@ impl Streaming {
             .is_some_and(|own| own.shared.takes_refreshes(&own.screen))
     }
 
+    /// Whether a generated picture may still follow the one on the screen: not over a view that
+    /// stands still.
+    #[cfg(target_os = "linux")]
+    pub(in crate::stream) fn frame_gen_moves_on(&self, now_us: u64) -> bool {
+        (self.frame_gen.as_ref().filter(|_| self.split.is_none()))
+            .is_some_and(|own| own.shared.moves_on(now_us, &own.screen))
+    }
+
     /// Whether the display is to take the newest picture at each refresh, not one after the other: with
     /// every refresh in use V-Sync's queue never empties, and one generated picture that is late would
     /// put all later ones a refresh back. Steady, as the renderer makes its images anew for it.
