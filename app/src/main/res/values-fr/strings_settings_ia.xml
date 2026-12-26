@@ -5,7 +5,7 @@
     <string name="settings_display_no_upscaling">Pas de mise à l’échelle</string>
     <string name="settings_section_audio">Audio</string>
     <string name="settings_section_streaming">Streaming</string>
-    <string name="settings_section_streaming_summary">Superposition, picture-in-picture et reprise réseau</string>
+    <string name="settings_section_streaming_summary">Superposition, incrustation vidéo et reprise réseau</string>
     <string name="settings_category_refresh">Fréquence de rafraîchissement</string>
     <string name="settings_category_image">Image</string>
     <string name="settings_category_pc_display">Écran du PC</string>

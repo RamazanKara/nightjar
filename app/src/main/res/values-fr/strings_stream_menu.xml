@@ -27,7 +27,7 @@
     <string name="stream_cursor_show">Afficher le curseur de la souris</string>
     <string name="stream_cursor_hide">Masquer le curseur de la souris</string>
     <string name="stream_overlay_page">Superposition et diagnostics</string>
-    <string name="stream_picture_in_picture">Picture-in-picture</string>
+    <string name="stream_picture_in_picture">Incrustation vidéo</string>
     <string name="stream_quit_game">Quitter le jeu</string>
     <string name="stream_quit_game_confirm">Quitter le jeu sur le PC ?\nLa progression non enregistrée est perdue.</string>
     <string name="stream_end_session">Terminer la session</string>

@@ -194,7 +194,7 @@
     <string name="title_osc_opacity">Opacité</string>
     <string name="summary_osc_opacity">Opacité des commandes à l’écran. Des valeurs basses laissent voir davantage le jeu en dessous.</string>
     <string name="suffix_osc_opacity">%</string>
-    <string name="title_checkbox_enable_pip">Picture-in-picture</string>
+    <string name="title_checkbox_enable_pip">Incrustation vidéo</string>
     <string name="summary_checkbox_enable_pip">Garde le stream actif dans une petite fenêtre flottante en quittant l’application. Désactivé, quitter l’application coupe la connexion.</string>
     <string name="title_language_list">Langue</string>
     <string name="title_checkbox_small_icon_mode">Grille de jeux compacte</string>

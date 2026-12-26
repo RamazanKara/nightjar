@@ -48,9 +48,9 @@
     <string name="radial_wheel_screenshot">Captura</string>
     <string name="radial_wheel_unavailable">Indisponível</string>
     <string name="wheel_places_title">Posições da roda</string>
-    <string name="wheel_places_summary">Escolha o que fica em cada uma das oito posições: uma ação da roda, um atalho integrado como Alt+Tab, um bloco do Centro de Controle, um atalho salvo ou nada.</string>
+    <string name="wheel_places_summary">Escolha o que fica em cada uma das oito posições: uma ação da roda, um atalho integrado como Alt+Tab, um bloco da Central de controle, um atalho salvo ou nada.</string>
     <string name="wheel_places_help">Selecione uma posição e escolha o que ela executa. Desconectar e Encerrar jogo sempre fazem antes uma contagem de dois segundos, para você ainda poder cancelar.</string>
-    <string name="wheel_places_last_way_out">A roda sempre mantém uma posição para o Centro de Controle ou Desconectar.</string>
+    <string name="wheel_places_last_way_out">A roda sempre mantém uma posição para a Central de controle ou Desconectar.</string>
     <string name="wheel_places_windows">Sugestão para Windows</string>
     <string name="wheel_places_actions">Ações da roda</string>
     <string name="wheel_places_built_in">Atalhos integrados</string>

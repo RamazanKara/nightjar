@@ -5,7 +5,7 @@
     <string name="settings_display_no_upscaling">Nessun upscaling</string>
     <string name="settings_section_audio">Audio</string>
     <string name="settings_section_streaming">Streaming</string>
-    <string name="settings_section_streaming_summary">Overlay, picture-in-picture e ripristino rete</string>
+    <string name="settings_section_streaming_summary">Overlay, video in finestra e ripristino rete</string>
     <string name="settings_category_refresh">Frequenza di aggiornamento</string>
     <string name="settings_category_image">Immagine</string>
     <string name="settings_category_pc_display">Display del PC</string>

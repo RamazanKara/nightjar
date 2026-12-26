@@ -194,7 +194,7 @@
     <string name="title_osc_opacity">Opacità</string>
     <string name="summary_osc_opacity">Opacità dei controlli a schermo. Valori più bassi mostrano meglio il gioco sottostante.</string>
     <string name="suffix_osc_opacity">%</string>
-    <string name="title_checkbox_enable_pip">Picture in picture</string>
+    <string name="title_checkbox_enable_pip">Video in finestra</string>
     <string name="summary_checkbox_enable_pip">Mantiene lo stream in una piccola finestra mobile quando lasci l’app. Se disattivato, uscire dall’app disconnette.</string>
     <string name="title_language_list">Lingua</string>
     <string name="title_checkbox_small_icon_mode">Griglia giochi compatta</string>

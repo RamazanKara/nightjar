@@ -27,7 +27,7 @@
     <string name="stream_cursor_show">Mostra cursore del mouse</string>
     <string name="stream_cursor_hide">Nascondi cursore del mouse</string>
     <string name="stream_overlay_page">Overlay e diagnostica</string>
-    <string name="stream_picture_in_picture">Picture in picture</string>
+    <string name="stream_picture_in_picture">Video in finestra</string>
     <string name="stream_quit_game">Chiudi gioco</string>
     <string name="stream_quit_game_confirm">Chiudere il gioco sul PC?\nI progressi non salvati vanno persi.</string>
     <string name="stream_end_session">Termina sessione</string>

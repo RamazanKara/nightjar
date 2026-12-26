@@ -194,7 +194,7 @@
     <string name="title_osc_opacity">Opacidade</string>
     <string name="summary_osc_opacity">Opacidade dos controles na tela. Valores menores mostram mais do jogo por baixo.</string>
     <string name="suffix_osc_opacity">%</string>
-    <string name="title_checkbox_enable_pip">Picture-in-picture</string>
+    <string name="title_checkbox_enable_pip">Vídeo em janela</string>
     <string name="summary_checkbox_enable_pip">Mantém a transmissão em uma pequena janela flutuante ao sair do app. Quando desativado, sair do app desconecta.</string>
     <string name="title_language_list">Idioma</string>
     <string name="title_checkbox_small_icon_mode">Grade de jogos compacta</string>

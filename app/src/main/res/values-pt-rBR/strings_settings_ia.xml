@@ -5,7 +5,7 @@
     <string name="settings_display_no_upscaling">Sem upscaling</string>
     <string name="settings_section_audio">Áudio</string>
     <string name="settings_section_streaming">Transmissão</string>
-    <string name="settings_section_streaming_summary">Sobreposição, picture-in-picture e recuperação de rede</string>
+    <string name="settings_section_streaming_summary">Sobreposição, vídeo em janela e recuperação de rede</string>
     <string name="settings_category_refresh">Taxa de atualização</string>
     <string name="settings_category_image">Imagem</string>
     <string name="settings_category_pc_display">Tela do PC</string>
