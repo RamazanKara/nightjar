@@ -83,17 +83,16 @@ pub(super) fn keep_readable_profiles(profiles: &mut serde_json::Value) {
         let readable = |entry: &serde_json::Value| Profile::deserialize(entry).is_ok();
         for entry in entries.iter_mut() {
             // What a profile can do without goes before the profile does.
-            for key in ["resolution_scale_pct", "display_matcher"] {
-                let mut without = entry.clone();
-                if !readable(entry)
-                    && without
-                        .as_object_mut()
-                        .and_then(|o| o.remove(key))
-                        .is_some()
-                    && readable(&without)
-                {
-                    *entry = without;
-                }
+            if !readable(entry)
+                && let Some(fields) = entry.as_object_mut()
+            {
+                fields.retain(|key, value| match key.as_str() {
+                    "resolution_scale_pct" => Option::<u8>::deserialize(&*value).is_ok(),
+                    "display_matcher" => {
+                        Option::<super::DisplayMatcher>::deserialize(&*value).is_ok()
+                    }
+                    _ => true,
+                });
             }
         }
         entries.retain(readable);

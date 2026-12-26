@@ -889,7 +889,7 @@ fn one_unreadable_profile_does_not_cost_the_others() {
     let _ = std::fs::remove_dir_all(&dir);
     let store = Store::at(dir.clone()).unwrap();
     let profiles = r#"{"active":3,"mobile":2,"home":1,"entries":[
-        {"id":1,"name":"Couch","settings":{"fps":30},"resolution_scale_pct":"half"},
+        {"id":1,"name":"Couch","settings":{"fps":30},"resolution_scale_pct":"half","display_matcher":42},
         {"id":"two","name":"Broken","settings":{}},
         {"id":2,"settings":{}},
         {"id":3,"name":"Desk","settings":{"fps":60}}]}"#;
@@ -901,6 +901,7 @@ fn one_unreadable_profile_does_not_cost_the_others() {
     };
     assert_eq!(ids(&loaded), [1, 3]);
     assert_eq!(loaded.entries[0].resolution_scale_pct, None);
+    assert_eq!(loaded.entries[0].display_matcher, None);
     assert_eq!(
         (loaded.active, loaded.mobile, loaded.home),
         (Some(3), None, Some(1))
