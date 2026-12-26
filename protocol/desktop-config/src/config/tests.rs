@@ -882,3 +882,30 @@ fn a_new_install_tells_itself_from_one_with_settings_and_a_duo_starts_it_differe
     assert!(!store.is_new());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn one_unreadable_profile_does_not_cost_the_others() {
+    let dir = std::env::temp_dir().join(format!("nightjar-bad-profile-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::at(dir.clone()).unwrap();
+    let profiles = r#"{"active":3,"mobile":2,"home":1,"entries":[
+        {"id":1,"name":"Couch","settings":{"fps":30},"resolution_scale_pct":"half"},
+        {"id":"two","name":"Broken","settings":{}},
+        {"id":2,"settings":{}},
+        {"id":3,"name":"Desk","settings":{"fps":60}}]}"#;
+    std::fs::write(dir.join("profiles.json"), profiles).unwrap();
+    let loaded = store.profiles();
+    let ids = |profiles: &Profiles| {
+        let entries = &profiles.entries;
+        entries.iter().map(|p| p.id).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&loaded), [1, 3]);
+    assert_eq!(loaded.entries[0].resolution_scale_pct, None);
+    assert_eq!(
+        (loaded.active, loaded.mobile, loaded.home),
+        (Some(3), None, Some(1))
+    );
+    store.save_profiles(&loaded).unwrap();
+    assert_eq!(Store::at(dir.clone()).unwrap().profiles(), loaded);
+    std::fs::remove_dir_all(dir).ok();
+}

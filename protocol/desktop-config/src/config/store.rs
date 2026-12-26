@@ -13,7 +13,7 @@ use super::kinds::{
     COLOR_LUTS, CONTROLLERS, FAVOURITES, HDR_CALIBRATIONS, HIDDEN_GAMES, HOSTS, HOTKEYS,
     OSC_LANDSCAPE, OSC_PORTRAIT, PAD_SHORTCUTS, PROFILES, RECENTS, SETTINGS, SHORTCUTS,
 };
-use super::{HostRecord, Identity, Profiles, ScanUntrusted, Settings};
+use super::{HostRecord, Identity, Profile, Profiles, ScanUntrusted, Settings};
 use crate::notify_internet_enabled;
 pub use crate::{downloads_dir, register_internet_hook};
 pub use nightjar_policy::console::{
@@ -71,9 +71,42 @@ pub(super) fn keep_readable_settings(values: &mut serde_json::Value) {
     });
 }
 
-/// profiles.json with each profile's unreadable settings left out.
+/// profiles.json with each profile's unreadable settings left out, then the profiles that still
+/// can't be read, so one of them doesn't cost the others.
 pub(super) fn keep_readable_profiles(profiles: &mut serde_json::Value) {
     each_profiles_settings(profiles, keep_readable_settings);
+    let Some(map) = profiles.as_object_mut() else {
+        return;
+    };
+    let mut ids = Vec::new();
+    if let Some(entries) = map.get_mut("entries").and_then(|e| e.as_array_mut()) {
+        let readable = |entry: &serde_json::Value| Profile::deserialize(entry).is_ok();
+        for entry in entries.iter_mut() {
+            // What a profile can do without goes before the profile does.
+            for key in ["resolution_scale_pct", "display_matcher"] {
+                let mut without = entry.clone();
+                if !readable(entry)
+                    && without
+                        .as_object_mut()
+                        .and_then(|o| o.remove(key))
+                        .is_some()
+                    && readable(&without)
+                {
+                    *entry = without;
+                }
+            }
+        }
+        entries.retain(readable);
+        ids.extend(entries.iter().filter_map(|entry| entry["id"].as_u64()));
+    }
+    // A new profile may get a lost one's number; no rule may pick it up.
+    for key in ["active", "mobile", "home", "wifi"] {
+        if let Some(id) = map.get_mut(key)
+            && !id.as_u64().is_some_and(|id| ids.contains(&id))
+        {
+            *id = serde_json::Value::Null;
+        }
+    }
 }
 
 /// How long a `.njlut` file no list has named yet stays: another window may be importing it.
@@ -419,6 +452,20 @@ impl Store {
         back_up_copy(path, text.as_bytes())
     }
 
+    /// Copies a file the next save would replace; without the copy, that save would cost what
+    /// this version can't read, so the file is left as it is.
+    fn keep_a_copy(&self, path: &Path, suffix: &str) {
+        if !self.read_only
+            && let Err(e) = back_up(path, suffix)
+        {
+            eprintln!(
+                "nightjar: could not keep a copy of {}, so it is left as it is: {e}",
+                path.display()
+            );
+            self.leave_as_it_is(path);
+        }
+    }
+
     /// Records that `path` could not be read and must not be replaced.
     fn leave_as_it_is(&self, path: &Path) {
         self.files.leave_as_it_is(path);
@@ -525,16 +572,7 @@ impl Store {
             Err(error) => error,
         };
         eprintln!("nightjar: {} can't be read whole: {error}", path.display());
-        if !self.read_only
-            && let Err(e) = back_up(&path, "bad")
-        {
-            // Without the copy the next save would cost what this version can't read.
-            eprintln!(
-                "nightjar: could not keep a copy of {}, so it is left as it is: {e}",
-                path.display()
-            );
-            self.leave_as_it_is(&path);
-        }
+        self.keep_a_copy(&path, "bad");
         let Ok(mut value) = serde_json::from_str::<serde_json::Value>(text) else {
             return T::default();
         };
@@ -563,14 +601,7 @@ impl Store {
                         Ok(s) => s,
                         Err(error) => {
                             eprintln!("nightjar: {} can't be read whole: {error}", path.display());
-                            if !self.read_only
-                                && let Err(e) = back_up(&path, "bad")
-                            {
-                                eprintln!(
-                                    "nightjar: could not keep a copy of {}: {e}",
-                                    path.display()
-                                );
-                            }
+                            self.keep_a_copy(&path, "bad");
                             keep_readable_settings(&mut value);
                             serde_json::from_value(value).unwrap_or_else(|e| {
                                 eprintln!("nightjar: ignoring {}: {e}", path.display());
@@ -581,11 +612,7 @@ impl Store {
                 }
                 Err(error) => {
                     eprintln!("nightjar: {} can't be read whole: {error}", path.display());
-                    if !self.read_only
-                        && let Err(e) = back_up(&path, "bad")
-                    {
-                        eprintln!("nightjar: could not keep a copy of {}: {e}", path.display());
-                    }
+                    self.keep_a_copy(&path, "bad");
                     Settings::default()
                 }
             },
@@ -899,11 +926,7 @@ impl Store {
             Ok(Ok(layout)) => layout,
             Ok(Err(e)) => {
                 eprintln!("nightjar: {} can't be read: {e}", path.display());
-                if !self.read_only
-                    && let Err(e) = back_up(&path, "bad")
-                {
-                    eprintln!("nightjar: could not keep a copy of {}: {e}", path.display());
-                }
+                self.keep_a_copy(&path, "bad");
                 default()
             }
             Err(e) => {
@@ -984,14 +1007,7 @@ impl Store {
             Ok(shortcuts) => shortcuts,
             Err(e) => {
                 eprintln!("nightjar: {} can't be read whole: {e}", path.display());
-                if !self.read_only
-                    && let Err(copy_err) = back_up(&path, "bad")
-                {
-                    eprintln!(
-                        "nightjar: could not keep a copy of {}: {copy_err}",
-                        path.display()
-                    );
-                }
+                self.keep_a_copy(&path, "bad");
                 crate::shortcuts::Shortcuts::default()
             }
         }
@@ -1044,11 +1060,7 @@ impl Store {
                     path.display()
                 );
                 // The next save replaces it: a newer version may still read the copy.
-                if !self.read_only
-                    && let Err(e) = back_up(&path, "bad")
-                {
-                    eprintln!("nightjar: cannot copy {}: {e}", path.display());
-                }
+                self.keep_a_copy(&path, "bad");
                 PadShortcuts::default()
             }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => PadShortcuts::default(),
@@ -1271,11 +1283,7 @@ impl Store {
         if damaged {
             // Keep the list as it was, so a bad entry (or a file the next save would replace) is not lost.
             eprintln!("nightjar: {name} has entries that could not be read; kept as {name}.bak");
-            if !self.read_only
-                && let Err(e) = back_up(&path, "bak")
-            {
-                eprintln!("nightjar: could not keep a copy of {}: {e}", path.display());
-            }
+            self.keep_a_copy(&path, "bak");
         }
         list
     }

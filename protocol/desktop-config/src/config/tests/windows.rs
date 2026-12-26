@@ -1061,3 +1061,23 @@ fn a_window_that_was_killed_does_not_keep_the_lock() {
     assert_eq!(read(&dir, "settings.json")["fps"], 90);
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn settings_that_cannot_be_copied_are_not_replaced() {
+    // No JSON, and JSON with a value this version cannot read.
+    for text in [
+        "{ cut off",
+        r#"{"fps":90,"codec":"a newer version's codec"}"#,
+    ] {
+        let (dir, store, _) = windows("no-copy");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, text).unwrap();
+        // A folder where the copy belongs: it cannot be written.
+        std::fs::create_dir(dir.join("settings.json.bad")).unwrap();
+        let mut settings = store.settings();
+        settings.fps = 75;
+        assert!(store.save_settings(&settings).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
