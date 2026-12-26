@@ -75,6 +75,7 @@ pub enum Status {
     Connected {
         address: IpAddr,
         peer: SocketAddr,
+        ports: Ports,
     },
     Failed(String),
     Stopped,
@@ -457,6 +458,7 @@ impl ClientTunnel {
                     self.set(Status::Connected {
                         address: local,
                         peer,
+                        ports: path.target.ports,
                     });
                     // Until the path closes ([`ClientTunnel::stop`], the PC, or no more use).
                     path.tunnel.wait_closed();

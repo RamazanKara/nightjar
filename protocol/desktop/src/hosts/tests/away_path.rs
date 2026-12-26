@@ -178,7 +178,8 @@ fn a_new_path_is_asked_first_and_the_one_in_use_only_after_the_pcs_own_addresses
     // The PC listens on 127.0.0.1 alone, so its saved address refuses.
     let refusing = HostRecord {
         address: "127.0.0.2".into(),
-        ..saved(ID, port, &way)
+        // The saved LAN port can differ from the port the tunnel actually opened.
+        ..saved(ID, closed_port(), &way)
     };
     // As a poll away from home starts it, whatever network this computer is on.
     let reply = internet_reply(&refusing).unwrap();

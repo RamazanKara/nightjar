@@ -307,15 +307,26 @@ pub fn wait(tunnel: &ClientTunnel, wait: Duration) -> Result<IpAddr, String> {
 pub fn wait_while(
     tunnel: &ClientTunnel,
     wait: Duration,
-    mut cancelled: impl FnMut() -> bool,
+    cancelled: impl FnMut() -> bool,
 ) -> Result<IpAddr, String> {
+    wait_http(tunnel, wait, cancelled).map(|(http, _)| http.ip())
+}
+
+/// The live path may have replaced a saved session after the PC restarted on new ports.
+fn wait_http(
+    tunnel: &ClientTunnel,
+    wait: Duration,
+    mut cancelled: impl FnMut() -> bool,
+) -> Result<(SocketAddr, u16), String> {
     let deadline = Instant::now() + wait;
     loop {
         if cancelled() {
             return Err("cancelled".into());
         }
         match tunnel.status() {
-            Status::Connected { address, .. } => return Ok(address),
+            Status::Connected { address, ports, .. } => {
+                return Ok((SocketAddr::new(address, ports.http), ports.https));
+            }
             Status::Failed(reason) => return Err(reason),
             Status::Stopped => return Err("stopped".into()),
             Status::LookingUp | Status::Punching => {}
@@ -488,8 +499,7 @@ fn reach_with(
         (Path::Punched, _) => {
             let info = info.ok_or(Outcome::Unknown)?;
             let tunnel = tunnel_with(slot, info, &mut configure).map_err(Outcome::Failed)?;
-            let ip = wait(&tunnel, timeout).map_err(Outcome::Failed)?;
-            let at = SocketAddr::new(ip, info.ports.http);
+            let (at, _) = wait_http(&tunnel, timeout, || false).map_err(Outcome::Failed)?;
             if probe(at) {
                 Ok(at)
             } else {
@@ -575,16 +585,17 @@ pub fn punch_cancellable(
     tried: Tried,
     cancelled: impl FnMut() -> bool,
 ) -> Result<SocketAddr, String> {
-    punch_with(host_id, reply, tried, None, cancelled)
+    punch_with(host_id, reply, tried, None, cancelled).map(|(http, _)| http)
 }
 
-/// A host poll must still own its credentials when it reserves a tunnel.
+/// Returns the live HTTP endpoint and HTTPS port. A host poll must still own its
+/// credentials when it reserves a tunnel.
 pub fn punch_for_poll(
     host_id: &str,
     reply: &InternetPlay,
     tried: Tried,
     poll: Option<&PollCancel>,
-) -> Result<SocketAddr, String> {
+) -> Result<(SocketAddr, u16), String> {
     punch_with(host_id, reply, tried, poll, || {
         poll.is_some_and(PollCancel::is_cancelled)
     })
@@ -596,7 +607,7 @@ fn punch_with(
     tried: Tried,
     poll: Option<&PollCancel>,
     mut cancelled: impl FnMut() -> bool,
-) -> Result<SocketAddr, String> {
+) -> Result<(SocketAddr, u16), String> {
     if cancelled() {
         return Err("cancelled".into());
     }
@@ -611,8 +622,8 @@ fn punch_with(
                 unreachable(reply, tried, Some(reason))
             }
         })?;
-    match wait_while(&tunnel, PUNCH_WAIT, &mut cancelled) {
-        Ok(ip) => Ok(SocketAddr::new(ip, reply.ports.http)),
+    match wait_http(&tunnel, PUNCH_WAIT, &mut cancelled) {
+        Ok(endpoint) => Ok(endpoint),
         Err(reason) if reason == "cancelled" || cancelled() => {
             stop_attempt(host_id, &tunnel);
             Err("cancelled".into())

@@ -851,17 +851,18 @@ pub(super) fn poll_through_the_path(
     likely_online: bool,
     cancel: Option<&PollCancel>,
 ) -> Result<(SocketAddr, PollIpSuccess), InternetPollFailure> {
-    let addr = internet::punch_for_poll(uuid, reply, tried, cancel).map_err(|reason| {
-        InternetPollFailure {
-            reason,
-            another_certificate: false,
-        }
-    })?;
+    let (addr, https_port) =
+        internet::punch_for_poll(uuid, reply, tried, cancel).map_err(|reason| {
+            InternetPollFailure {
+                reason,
+                another_certificate: false,
+            }
+        })?;
     let candidate = ProbeCandidate {
         slot: CandidateSlot::Remote,
         address: addr.ip().to_string(),
         port: addr.port(),
-        https_port: reply.ports.https,
+        https_port,
     };
     match poll_answer(try_poll_ip_cancellable(
         pool,

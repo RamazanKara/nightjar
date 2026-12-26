@@ -256,6 +256,22 @@ pub fn client_for(
     record: &HostRecord,
     address: &str,
 ) -> Result<PooledHostClient, String> {
+    client_at_ports(
+        identity,
+        record,
+        address,
+        http_port(record.http_port),
+        record.https_port,
+    )
+}
+
+fn client_at_ports(
+    identity: &Arc<ClientIdentity>,
+    record: &HostRecord,
+    address: &str,
+    http: u16,
+    https: u16,
+) -> Result<PooledHostClient, String> {
     let der = record
         .server_certificate
         .as_deref()
@@ -266,8 +282,8 @@ pub fn client_for(
     pool.set_device_name(device_name());
     pool.borrow_with_options(
         address,
-        http_port(record.http_port),
-        record.https_port,
+        http,
+        https,
         der.as_deref(),
         crate::second_screen::this_process(),
     )

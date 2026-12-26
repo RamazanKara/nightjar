@@ -253,7 +253,8 @@ fn a_path_that_came_through_beside_the_rounds_brings_the_pc_online() {
         name: "Phone".into(),
         secret: [7; 32],
     }]);
-    let (dir, mgr) = away(id, reply(host.local_addr().unwrap(), host.session(), port));
+    let saved_reply = reply(host.local_addr().unwrap(), host.session(), port);
+    let (dir, mgr) = away(id, saved_reply.clone());
 
     // Windows takes two seconds to say that an address refuses. The path can be through by then, and
     // the first round already finds the PC on it.
@@ -280,6 +281,15 @@ fn a_path_that_came_through_beside_the_rounds_brings_the_pc_online() {
     // The PC is reached through it now: it is no longer one that runs beside.
     internet::end_beside(id);
     assert!(internet::waited_for(id));
+
+    // A caller can still have yesterday's reply after the path has learned the new ports.
+    let mut stale = crate::http::InternetPlay::parse(&saved_reply).unwrap();
+    let live_https = stale.ports.https;
+    stale.ports.http = port ^ 1;
+    stale.ports.https = live_https ^ 1;
+    let (http, https) =
+        internet::punch_for_poll(id, &stale, internet::Tried::default(), None).unwrap();
+    assert_eq!((http.port(), https), (port, live_https));
 
     // Home again, where the path in use still reads as connected: the PC's own address goes first.
     {
