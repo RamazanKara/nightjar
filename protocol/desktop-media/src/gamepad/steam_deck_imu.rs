@@ -694,7 +694,8 @@ fn event_us(event_ns: u64) -> u64 {
 }
 
 pub(super) struct DeckImu {
-    device_path: PathBuf,
+    device_path: Option<PathBuf>,
+    retry_at: Option<Instant>,
     shared: Arc<DeckImuShared>,
     worker: Option<JoinHandle<()>>,
     /// Which grips Steam already presses a button for, on the thread that has the controllers.
@@ -706,7 +707,8 @@ pub(super) struct DeckImu {
 impl DeckImu {
     pub(super) fn new(device_path: PathBuf) -> Self {
         Self {
-            device_path,
+            device_path: Some(device_path),
+            retry_at: None,
             shared: Arc::new(DeckImuShared::default()),
             worker: None,
             grips: RefCell::default(),
@@ -899,23 +901,44 @@ impl DeckImu {
     /// Starts the `nightjar-deck-imu` hidraw reader if not already running (independent of
     /// accel/gyro rates so dual trackpads and back grips work even at 0 Hz or with motion off).
     pub(super) fn ensure_started(&mut self, input: &InputHandle) {
-        if self.worker.as_ref().is_some_and(JoinHandle::is_finished)
-            && let Some(worker) = self.worker.take()
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(|worker| !worker.is_finished())
         {
-            let _ = worker.join();
+            return;
         }
-        if self.worker.is_none() {
-            self.shared.stop.store(false, Ordering::Release);
-            let (path, shared, input) =
-                (self.device_path.clone(), self.shared.clone(), input.clone());
-            match std::thread::Builder::new()
-                .name("nightjar-deck-imu".into())
-                .spawn(move || run_reader(path, shared, input))
-            {
-                Ok(handle) => self.worker = Some(handle),
-                Err(error) => eprintln!("nightjar: Steam Deck IMU thread failed: {error}"),
+        let now = Instant::now();
+        if !self.reader_due(now) {
+            return;
+        }
+        self.shared.stop.store(false, Ordering::Release);
+        let (path, shared, input) = (self.device_path.clone(), self.shared.clone(), input.clone());
+        match std::thread::Builder::new()
+            .name("nightjar-deck-imu".into())
+            .spawn(move || {
+                if let Some(path) = path.or_else(find_steam_deck_hidraw)
+                    && !shared.stop.load(Ordering::Acquire)
+                {
+                    run_reader(path, shared, input);
+                }
+            }) {
+            Ok(handle) => self.worker = Some(handle),
+            Err(error) => {
+                self.retry_at = Some(now + DECK_IMU_PROBE_BACKOFF);
+                eprintln!("nightjar: Steam Deck IMU thread failed: {error}");
             }
         }
+    }
+
+    fn reader_due(&mut self, now: Instant) -> bool {
+        if let Some(worker) = self.worker.take() {
+            // Only unexpected exits reach here. The old hidraw number can now belong to another device.
+            let _ = worker.join();
+            self.device_path = None;
+            self.retry_at = Some(now + DECK_IMU_PROBE_BACKOFF);
+        }
+        self.retry_at.is_none_or(|at| now >= at)
     }
 
     pub(super) fn set_rate(&mut self, kind: u8, rate_hz: u16, input: Option<&InputHandle>) {
@@ -938,6 +961,7 @@ impl DeckImu {
     }
 
     pub(super) fn stop(&mut self) {
+        self.retry_at = None;
         self.shared.accel_rate_hz.store(0, Ordering::Release);
         self.shared.gyro_rate_hz.store(0, Ordering::Release);
         self.shared.motion_zero_since_us.store(0, Ordering::Release);
@@ -1015,6 +1039,12 @@ impl DeckImuProbeBackoff {
 
 impl Gamepads {
     pub(super) fn refresh_deck_imu(&mut self) {
+        // A hotplug or a mapping change can make the reader available again.
+        for pad in &mut self.pads {
+            if let Some(imu) = &mut pad.deck_imu {
+                imu.retry_at = None;
+            }
+        }
         self.refresh_deck_imu_with(Instant::now(), find_steam_deck_hidraw);
     }
 

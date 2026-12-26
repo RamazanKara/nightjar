@@ -616,10 +616,7 @@ fn on_demand_attach_keeps_xbox_arrival_and_clears_on_reset() {
         let imu = pads.pads[0].deck_imu.as_ref().unwrap();
         let now = now_us();
         assert!(imu.step_extra(now).is_empty(), "waits for Steam");
-        assert_eq!(
-            imu.step_extra(now + grips::HOLD_US),
-            vec![button::PADDLE2]
-        );
+        assert_eq!(imu.step_extra(now + grips::HOLD_US), vec![button::PADDLE2]);
         assert_eq!(
             pads.pads[0].report().buttons & button::PADDLE2,
             button::PADDLE2
@@ -721,7 +718,11 @@ fn every_button_of_the_deck_explains_its_own_on_steams_gamepad() {
     }
     assert_eq!(own(0, [32767, 0]), grips::LEFT_TRIGGER);
     assert_eq!(own(0, [0, 32767]), grips::RIGHT_TRIGGER);
-    assert_eq!(own(0x8000 | 0x1_0000, [0, 0]), 0, "the grips are not among them");
+    assert_eq!(
+        own(0x8000 | 0x1_0000, [0, 0]),
+        0,
+        "the grips are not among them"
+    );
 }
 
 #[test]
@@ -877,4 +878,19 @@ fn a_switched_off_motion_sensor_is_told_after_three_seconds_of_zeros_that_the_pc
     // While the controller belongs to Nightjar's menu nothing is judged.
     shared.sending.store(false, Ordering::Release);
     assert!(!feed(&off, 26_100, 40_000));
+}
+
+#[test]
+fn a_reader_that_lost_its_device_waits_before_discovering_it_again() {
+    let mut imu = DeckImu::new(PathBuf::from("old-hidraw"));
+    imu.worker = Some(std::thread::spawn(|| {}));
+    let now = Instant::now();
+    for frame in 0..600 {
+        assert!(!imu.reader_due(now + Duration::from_micros(frame * 8333)));
+    }
+    assert!(imu.device_path.is_none());
+    assert!(imu.reader_due(now + DECK_IMU_PROBE_BACKOFF));
+    imu.retry_at = Some(now + DECK_IMU_PROBE_BACKOFF);
+    imu.stop();
+    assert!(imu.reader_due(now), "a new stream starts immediately");
 }

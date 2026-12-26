@@ -6,3 +6,4 @@
 - **The game no longer keeps turning when you open the Control Center.** If you were aiming with a controller's motion sensor, the turn went on until you closed the menu again. This also goes for the iPhone's own motion sensor and for TVs.
 - **A controller's light goes back to its own colour after a stream.** It stayed in the last colour the game had set.
 - **A controller the PC has no place for stays out of the game.** With more controllers than the PC takes, the extra one could still move the PC's mouse and send keyboard shortcuts.
+- **Steam Deck controls recover after a disconnect.** If the motion sensor disappeared, Nightjar kept trying the old device on every picture. It now looks for the controller again after a short wait.
