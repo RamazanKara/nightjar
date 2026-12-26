@@ -1,2 +1,6 @@
 ## en
+- **The game no longer keeps turning when you open the Control Center.** With the phone's or a USB controller's motion sensor aiming, a turn could go on for as long as the menu was open.
 - **Two controllers with vibration: each stops on time.** While one kept getting effects from the game, the other one's motors could go on running.
+
+## desktop
+- **The game no longer keeps turning when you open the Control Center.** If you were aiming with a controller's motion sensor, the turn went on until you closed the menu again. This also goes for the iPhone's own motion sensor and for TVs.

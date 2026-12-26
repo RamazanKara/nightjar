@@ -782,6 +782,7 @@ fn a_grip_steam_maps_to_a_button_reaches_the_pc_only_as_that_button() {
 #[test]
 fn send_hid_if_current_drops_stale_touches_after_cancel_bump() {
     let shared = DeckImuShared::default();
+    shared.sending.store(true, Ordering::Release);
     let gen_before = shared.touch_cancel_gen.load(Ordering::Acquire);
     shared.touch_cancel_gen.fetch_add(1, Ordering::AcqRel);
     let mut queue = InputQueue::new(&nightjar_core::control::HostCapabilities {
@@ -809,6 +810,41 @@ fn send_hid_if_current_drops_stale_touches_after_cancel_bump() {
     assert_eq!(shared.active_touches.load(Ordering::Acquire), 0);
     // Only the accel motion packet should be queued (no stale touch DOWN after CANCEL).
     assert_eq!(queue.len(), before + 1);
+}
+
+/// The menu opens between reading a report and sending it: the zero that ended the turn stays the
+/// last word, while a finger's lift still goes.
+#[test]
+fn a_report_read_before_a_pause_does_not_turn_the_view_again() {
+    let shared = DeckImuShared::default();
+    let current = shared.touch_cancel_gen.load(Ordering::Acquire);
+    let mut queue = InputQueue::new(&nightjar_core::control::HostCapabilities {
+        app_version: [7, 1, 431, -1],
+        feature_flags: 0x03,
+        ..Default::default()
+    });
+    let hid = |touches| ReadyHid {
+        sent_as: 0,
+        accel: Some([0.0, 9.8, 0.0]),
+        gyro: Some([0.0, 90.0, 0.0]),
+        touches,
+    };
+    let before = queue.len();
+    shared.send_hid_if_current(&mut queue, current, hid([None, None]), 0);
+    assert_eq!(queue.len(), before);
+    let up = DeckTouchEvent {
+        event: touch_event::UP,
+        touchpad: 0,
+        x: 0.5,
+        y: 0.5,
+        pressure: 0.0,
+    };
+    shared.send_hid_if_current(&mut queue, current, hid([Some(up), None]), 0);
+    assert_eq!(queue.len(), before + 1);
+
+    shared.sending.store(true, Ordering::Release);
+    shared.send_hid_if_current(&mut queue, current, hid([None, None]), 0);
+    assert_eq!(queue.len(), before + 3);
 }
 
 /// nightjar#351: Steam Input switches the sensor off while its gyro behavior is None. The reports

@@ -680,7 +680,11 @@ final class ControllerUsbRouter {
             if (GyroDiagnosticOverlay.isEnabled()) {
                 GyroDiagnosticOverlay.report("usb", context.controllerNumber, motionType, x, y, z);
             }
-            handler.conn.sendControllerMotionEvent((byte) context.controllerNumber, motionType, x, y, z);
+            synchronized (handler.motionSendLock) {
+                // Asked again under the lock: the menu may have opened since, and its zero must stay last.
+                if (handler.stopped || !handler.inputEnabled || !handler.sensorsEnabled) return;
+                handler.conn.sendControllerMotionEvent((byte) context.controllerNumber, motionType, x, y, z);
+            }
         }
     }
 

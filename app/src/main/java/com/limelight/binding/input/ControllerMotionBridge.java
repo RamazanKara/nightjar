@@ -184,7 +184,8 @@ public final class ControllerMotionBridge {
         synchronized (handler) {
             gyroStopped = stopOnscreenSensors();
         }
-        if (atRest && gyroStopped) sendGyroAtRest((short) 0);
+        // A release ends the turns of real controllers, never that of the phone's own gyro.
+        if (gyroStopped) sendGyroAtRest((short) 0);
     }
 
     // Slot assignment (including USB hotplug), registration and teardown share the handler lock.

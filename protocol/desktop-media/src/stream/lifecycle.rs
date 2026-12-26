@@ -866,6 +866,7 @@ impl Streaming {
         let onscreen_motion = crate::gamepad::device_motion(&self.settings)
             && !physical_pad_has_gyro
             && self.onscreen_pad_shown(pads);
+        let device_gyro = !physical_pad_has_gyro && !self.menu_visible;
         let host_touch = self.facts.touch;
         let rumble_allowed = self.rumble_allowed();
         let settings = &self.settings;
@@ -878,7 +879,7 @@ impl Streaming {
                 viewport,
                 ref_size,
                 host_touch,
-                physical_pad_has_gyro,
+                device_gyro,
                 rumble_allowed,
                 pads,
                 q,

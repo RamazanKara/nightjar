@@ -1,6 +1,7 @@
 //! Gamepad release, Launch Curtain chord suppression, Guide-hold timing, and controller mouse helpers.
 
 use nightjar_core::input::InputQueue;
+use nightjar_core::input::packets::motion_type;
 use sdl3_sys::everything::*;
 
 use crate::controller_mouse::TickRules;
@@ -35,6 +36,17 @@ impl Gamepads {
             pad.rs = (0, 0);
             if pad.announced {
                 send_state(pad, None, mask, queue);
+                if pad.motion_rates[1].get() != 0 {
+                    // The sensor's events stop reaching the PC as well: the game would go on
+                    // turning with the last one.
+                    let _ = queue.send_controller_motion(
+                        pad.sent_as,
+                        motion_type::GYRO,
+                        0.0,
+                        0.0,
+                        0.0,
+                    );
+                }
             }
         }
         self.sc26.release(mask, queue);

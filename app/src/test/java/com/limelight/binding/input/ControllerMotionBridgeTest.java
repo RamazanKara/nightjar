@@ -330,6 +330,58 @@ public class ControllerMotionBridgeTest {
         return pad;
     }
 
+    private static String gyro(int slot, float x) {
+        return slot + ":" + MoonBridge.LI_MOTION_TYPE_GYRO + ":" + x + ":0.0:0.0";
+    }
+
+    /** The Control Center opens while the phone itself steers: the turn must not go on in the game. */
+    @Test public void openingTheMenuEndsATurnOfThePhone() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            ControllerHandler handler = onscreenHandler(activity.get());
+            RecordingConnection connection = (RecordingConnection) handler.conn;
+            try {
+                handler.setInputEnabled(false);
+                assertEquals(Collections.singletonList(gyro(0, 0f)), connection.motions);
+                handler.setInputEnabled(true);
+                assertTrue(handler.motion.forwardingDeviceGyro());
+            } finally {
+                handler.destroy();
+            }
+        }
+    }
+
+    /** A USB pad's reading that was on its way as the menu opened must not follow the zero that ended the turn. */
+    @Test public void aUsbPadsLateReadingDoesNotTurnTheViewAgain() throws Exception {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            RecordingConnection connection = new RecordingConnection();
+            connection.ready = true;
+            PreferenceConfiguration prefs = new PreferenceConfiguration();
+            prefs.multiController = prefs.sendControllers = prefs.gamepadMotionSensors = true;
+            ControllerHandler handler = new ControllerHandler(activity.get(), connection, null, prefs);
+            UsbPad pad = new UsbPad(42, MoonBridge.LI_CTYPE_PS, (short) (MoonBridge.LI_CCAP_GYRO | MoonBridge.LI_CCAP_ACCEL));
+            try {
+                handler.deviceAdded(pad);
+                handler.reportControllerState(42, 0, 0f, 0f, 0f, 0f, 0f, 0f);
+                handler.reportControllerMotion(42, MoonBridge.LI_MOTION_TYPE_GYRO, 90f, 0f, 0f);
+                assertEquals(Collections.singletonList(gyro(0, 90f)), connection.motions);
+                Thread driver = new Thread(() ->
+                        handler.reportControllerMotion(42, MoonBridge.LI_MOTION_TYPE_GYRO, 91f, 0f, 0f));
+                synchronized (handler.motionSendLock) {
+                    driver.start();
+                    long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS);
+                    while (driver.getState() != Thread.State.BLOCKED && driver.isAlive() && System.nanoTime() < until) {
+                        Thread.yield();
+                    }
+                    handler.setInputEnabled(false);
+                }
+                driver.join(WAIT_MS);
+                assertEquals(gyro(0, 0f), connection.motions.get(connection.motions.size() - 1));
+            } finally {
+                handler.destroy();
+            }
+        }
+    }
+
     @Test public void separatePlayerReturnsDeviceSensorsWithoutLosingOnscreenDemand() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             ControllerHandler handler = onscreenHandler(activity.get(), true);

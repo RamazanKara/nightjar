@@ -340,6 +340,14 @@ fn streams_input_dual_trackpad_battery_motion_and_forwards_0x5504_0x5505() {
             .any(|p| pkt_magic(p) == magic::CONTROLLER_BATTERY && p[9] == 3 && p[10] == 88)
     );
 
+    // The Control Center opens: its reports stop, so the last turn ends with a zero.
+    mgr.release(mgr.active_mask(), &mut q);
+    assert!(drain(&mut q).iter().any(|p| {
+        pkt_magic(p) == magic::CONTROLLER_MOTION
+            && p[9] == motion_type::GYRO
+            && p[12..24].iter().all(|byte| *byte == 0)
+    }));
+
     // Forward 0x5504 haptic and 0x5505 settings back to hardware.
     let haptic = SteamHaptic::new(0, &[0x82, 0, 2, 0xFA]).unwrap();
     assert!(mgr.handle_haptic(&haptic));

@@ -224,6 +224,8 @@ pub struct MobileRuntime {
     pub ios_audio_mic_state: Option<(bool, bool)>,
     pub last_tick_ms: u64,
     pub last_motion_ms: u64,
+    /// The PC has a reading of the device's gyro that no zero has ended yet.
+    device_turning: bool,
     pub last_audio_route_gen: u64,
     /// Most recent active physical controller bitmask observed on this stream, preserved when
     /// `raise_all_keys` flushes the virtual pad without a direct `&Gamepads` handle.
@@ -273,6 +275,7 @@ impl MobileRuntime {
             ios_audio_mic_state: None,
             last_tick_ms: 0,
             last_motion_ms: 0,
+            device_turning: false,
             last_audio_route_gen: crate::ios_bridge::audio_route_generation(),
             last_active_pads_mask: 0,
         }
@@ -738,6 +741,7 @@ impl MobileRuntime {
     }
 
     /// Advances momentum, Audio-to-Haptics DSP -> CoreHaptics / controllers, and CoreMotion gyro fallback.
+    /// `device_gyro`: the device's gyro plays, for a controller without one and outside the menu.
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self,
@@ -746,7 +750,7 @@ impl MobileRuntime {
         viewport: VideoViewport,
         ref_size: (i16, i16),
         host_supports_multi_touch: bool,
-        physical_pad_has_gyro: bool,
+        device_gyro: bool,
         rumble_allowed: bool,
         pads: &crate::gamepad::Gamepads,
         q: &mut InputQueue,
@@ -864,13 +868,15 @@ impl MobileRuntime {
         }
 
         // 3. CoreMotion device gyro/accel fallback for grips without motion sensors.
-        if settings.gamepad_motion_fallback
-            && settings.controller_motion
-            && !physical_pad_has_gyro
-            && now_ms.saturating_sub(self.last_motion_ms) >= 10
-        {
+        if !(device_gyro && settings.gamepad_motion_fallback && settings.controller_motion) {
+            if std::mem::take(&mut self.device_turning) {
+                // The game would go on turning with the last reading.
+                let _ = q.send_controller_motion(0, motion_type::GYRO, 0.0, 0.0, 0.0);
+            }
+        } else if now_ms.saturating_sub(self.last_motion_ms) >= 10 {
             self.last_motion_ms = now_ms;
             if let Some(motion) = crate::ios_bridge::read_device_motion() {
+                self.device_turning = true;
                 let (gyro, accel) = as_controller_motion(motion);
                 let _ = q.send_controller_motion(0, motion_type::GYRO, gyro[0], gyro[1], gyro[2]);
                 let _ =
@@ -893,6 +899,37 @@ impl MobileRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Control Center opens while the phone itself steers: one zero ends the turn.
+    #[test]
+    fn the_phones_gyro_comes_to_rest_with_the_menu() {
+        let mut mobile = MobileRuntime::new();
+        let pads = crate::gamepad::Gamepads::default();
+        let mut q = InputQueue::new(&nightjar_core::control::HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        });
+        let empty = q.len();
+        let mut tick = |mobile: &mut MobileRuntime, now_ms, device_gyro| {
+            mobile.tick(
+                now_ms,
+                &Settings::default(),
+                VideoViewport::default(),
+                (1920, 1080),
+                false,
+                device_gyro,
+                true,
+                &pads,
+                &mut q,
+            );
+            q.len()
+        };
+        mobile.device_turning = true;
+        assert_eq!(tick(&mut mobile, 100, true), empty, "still playing");
+        assert_eq!(tick(&mut mobile, 120, false), empty + 1);
+        assert_eq!(tick(&mut mobile, 140, false), empty + 1, "said once");
+    }
 
     /// "when no rumble-capable controller is connected": a controller without motors leaves the
     /// rumble to the phone.

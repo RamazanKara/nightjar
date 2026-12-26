@@ -573,7 +573,8 @@ impl Sc26Manager {
         }
     }
 
-    /// Releases held buttons and cancels trackpad contacts on stream pause or focus loss.
+    /// Releases held buttons, cancels trackpad contacts and ends a turn of the gyro on stream pause
+    /// or focus loss.
     pub fn release(&mut self, active_mask: u16, queue: &mut InputQueue) {
         for c in &mut self.controllers {
             c.chord.sent = Report::default();
@@ -594,6 +595,10 @@ impl Sc26Manager {
                     (0, 0),
                     (0, 0),
                 );
+                if c.gyro_rate_hz != 0 {
+                    let _ =
+                        queue.send_controller_motion(c.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
+                }
             }
         }
     }

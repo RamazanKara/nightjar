@@ -596,9 +596,13 @@ impl DeckImuShared {
         &self,
         queue: &mut InputQueue,
         expected_cancel_gen: u64,
-        hid: ReadyHid,
+        mut hid: ReadyHid,
         active_mask: u8,
     ) -> bool {
+        if !self.sending.load(Ordering::Acquire) {
+            // Paused since this report was read: the zero that ended the turn is already queued.
+            (hid.accel, hid.gyro) = (None, None);
+        }
         if self.touch_cancel_gen.load(Ordering::Acquire) != expected_cancel_gen {
             send_motion(queue, (hid.sent_as, hid.accel, hid.gyro));
             return false;

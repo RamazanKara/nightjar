@@ -647,7 +647,7 @@ impl Pads {
     }
 
     /// Releases every held button, stick, trigger, controller-mouse button and touchpad contact on
-    /// the PC (when opening the Control Center or ending a stream).
+    /// the PC, and ends a turn of the gyro (when opening the Control Center or ending a stream).
     pub fn release(&mut self, queue: &mut InputQueue) {
         for pad in self.pads.values_mut() {
             pad.release_mouse_and_touch(queue);
@@ -658,8 +658,13 @@ impl Pads {
             pad.guide = Guide::Up;
             pad.report = Report::default();
         }
-        for &id in self.pads.keys() {
+        for (&id, pad) in &self.pads {
             self.send(queue, id);
+            if self.sends() && self.motion && pad.controller.gyro && !drops_motion_and_touchpad_for(pad.connect_as) {
+                // The sensor's events stop reaching the PC as well: the game would go on turning
+                // with the last one.
+                let _ = queue.send_controller_motion(pad.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
+            }
         }
     }
 
@@ -1058,7 +1063,7 @@ impl Pads {
             for pad in self.pads.values_mut().filter(|p| p.mouse.active) {
                 pad.mouse.set(false, queue);
             }
-            for &id in self.pads.keys() {
+            for (&id, pad) in &self.pads {
                 self.send(queue, id);
             }
             return false;
@@ -1395,6 +1400,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The Control Center opens in the middle of a turn: the sensor's events stop there, and the
+    /// game would go on turning with the last one. The zero that ends it must not be lost.
+    #[test]
+    fn the_control_center_ends_a_turn_of_the_gyro() {
+        let mut pads = Pads { motion: true, ..Default::default() };
+        let mut turning = test_pad(1, 0, 0);
+        turning.controller.gyro = true;
+        pads.pads.insert(1, turning);
+        let mut without = test_pad(2, 1, 0);
+        without.sent_as = 1;
+        pads.pads.insert(2, without);
+        let mut queue = InputQueue::new(&HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        });
+        let _ = queue.send_controller_motion(0, motion_type::GYRO, 0.0, 90.0, 0.0);
+        let mut out = Vec::new();
+        queue.drain(Instant::now(), false, &mut out);
+        out.clear();
+
+        pads.release(&mut queue);
+        queue.drain(Instant::now(), false, &mut out);
+        let zero = queue_zero_gyro(0);
+        let turns: Vec<_> = out.iter().filter(|packet| packet.data[4..8] == zero[4..8]).collect();
+        assert_eq!(turns.len(), 1, "only the controller with a gyro");
+        assert_eq!(turns[0].data, zero);
+        assert_eq!(turns[0].delivery, nightjar_core::control::Delivery::Reliable);
+    }
+
+    /// The packet of a gyro at rest.
+    fn queue_zero_gyro(number: u8) -> Vec<u8> {
+        nightjar_core::input::packets::InputEvent::ControllerMotion {
+            number,
+            motion_type: motion_type::GYRO,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        }
+        .encode(true)
     }
 
     #[test]

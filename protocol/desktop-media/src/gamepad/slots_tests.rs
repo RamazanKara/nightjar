@@ -165,6 +165,63 @@ fn player_one_arrives_with_the_phones_gyro() {
     }
 }
 
+/// The Control Center opens in the middle of a turn: the sensor's events stop there, and the game
+/// would go on turning with the last one. The zero that ends it must not be lost.
+#[test]
+fn letting_go_of_the_controllers_ends_a_turn_of_the_gyro() {
+    use nightjar_core::control::{Delivery, HostCapabilities};
+    use nightjar_core::input::packets::{magic, motion_type};
+    let _sdl = crate::sdl::TEST_LOCK.lock().unwrap();
+    // SAFETY: SDL calls on this test's thread; the descriptor outlives the attaches.
+    unsafe {
+        assert!(SDL_Init(SDL_INIT_GAMEPAD), "{}", crate::sdl::error());
+        let mut desc: SDL_VirtualJoystickDesc = std::mem::zeroed();
+        desc.version = std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32;
+        desc.r#type = SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT.0 as u16;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT.0 as u16;
+        desc.button_mask = (1u32 << SDL_GAMEPAD_BUTTON_COUNT.0) - 1;
+        desc.axis_mask = (1u32 << SDL_GAMEPAD_AXIS_COUNT.0) - 1;
+        desc.name = c"Nightjar test pad".as_ptr();
+        let ids = [0; 2].map(|_| SDL_AttachVirtualJoystick(&desc));
+        let mut pads = Gamepads::default();
+        for id in ids {
+            assert!(id.0 != 0, "{}", crate::sdl::error());
+            pads.added(id).unwrap();
+        }
+        let mut queue = InputQueue::new(&HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        });
+        pads.announce_all(&mut queue);
+        // The game asked the second controller alone for its gyro, and it turns.
+        pads.pads[1].motion_rates[1].set(250);
+        let _ = queue.send_controller_motion(1, motion_type::GYRO, 0.0, 90.0, 0.0);
+        queue.poll(std::time::Instant::now(), false, &mut Vec::new());
+
+        pads.release(&mut queue);
+        let mut out = Vec::new();
+        queue.poll(std::time::Instant::now(), false, &mut out);
+        let turns: Vec<_> = out
+            .iter()
+            .filter(|p| {
+                u32::from_le_bytes(p.data[4..8].try_into().unwrap()) == magic::CONTROLLER_MOTION
+            })
+            .collect();
+        assert_eq!(turns.len(), 1, "only where a turn may be running");
+        assert_eq!(turns[0].data[8..10], [1, motion_type::GYRO]);
+        assert!(turns[0].data[12..24].iter().all(|byte| *byte == 0));
+        assert_eq!(turns[0].delivery, Delivery::Reliable);
+
+        pads.close_all();
+        for id in ids {
+            SDL_DetachVirtualJoystick(id);
+        }
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    }
+}
+
 /// "Controllers" One player: every controller reaches the PC as gamepad 0 with player 1 alone
 /// in the mask, and the PC's rumble for it reaches each of them; A player each keeps a gamepad
 /// per controller, and Off tells a launch of none.
