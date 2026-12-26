@@ -222,6 +222,51 @@ fn letting_go_of_the_controllers_ends_a_turn_of_the_gyro() {
     }
 }
 
+/// SDL keeps a game's colour until the controller is opened again, so the light stayed on the
+/// launcher's controllers in the last game's colour.
+#[test]
+fn a_stream_gives_the_lights_back_that_its_game_set() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static LIGHT: AtomicU32 = AtomicU32::new(0);
+    unsafe extern "C" fn record(_: *mut std::ffi::c_void, r: u8, g: u8, b: u8) -> bool {
+        LIGHT.store(u32::from_be_bytes([0, r, g, b]), Ordering::SeqCst);
+        true
+    }
+    let _sdl = crate::sdl::TEST_LOCK.lock().unwrap();
+    // SAFETY: SDL calls on this test's thread; the descriptor outlives the attach.
+    unsafe {
+        assert!(SDL_Init(SDL_INIT_GAMEPAD), "{}", crate::sdl::error());
+        let mut desc: SDL_VirtualJoystickDesc = std::mem::zeroed();
+        desc.version = std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32;
+        desc.r#type = SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT.0 as u16;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT.0 as u16;
+        // A DualShock 4.
+        (desc.vendor_id, desc.product_id) = (0x054c, 0x09cc);
+        desc.name = c"Nightjar light pad".as_ptr();
+        desc.SetLED = Some(record);
+        let id = SDL_AttachVirtualJoystick(&desc);
+        assert!(id.0 != 0, "{}", crate::sdl::error());
+        let mut pads = Gamepads::default();
+        pads.added(id).unwrap();
+        assert!(SDL_SetGamepadPlayerIndex(pads.pads[0].handle, 1));
+
+        pads.set_led(0, 1, 2, 3);
+        assert_eq!(LIGHT.load(Ordering::SeqCst), 0x01_02_03);
+        pads.reset();
+        assert_eq!(LIGHT.load(Ordering::SeqCst), 0x40_00_00, "player 2's red");
+
+        // A stream whose game leaves the light alone does so too.
+        LIGHT.store(0x0a_0b_0c, Ordering::SeqCst);
+        pads.reset();
+        assert_eq!(LIGHT.load(Ordering::SeqCst), 0x0a_0b_0c);
+
+        pads.close_all();
+        SDL_DetachVirtualJoystick(id);
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    }
+}
+
 /// "Controllers" One player: every controller reaches the PC as gamepad 0 with player 1 alone
 /// in the mask, and the PC's rumble for it reaches each of them; A player each keeps a gamepad
 /// per controller, and Off tells a launch of none.

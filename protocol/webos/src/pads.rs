@@ -281,6 +281,8 @@ struct Pad {
     stick_nav: [i8; 2],
     motors: Motors,
     trigger_motors: Motors,
+    /// A game chose the light's colour ([`Pads::set_led`]).
+    game_light: bool,
 }
 
 /// What a controller's motors were last told. The PC says once that they run and once that they
@@ -562,6 +564,7 @@ impl Pads {
                 stick_nav: [0, 0],
                 motors: Motors::default(),
                 trigger_motors: Motors::default(),
+                game_light: false,
             },
         );
         Some((name, instance_id))
@@ -660,7 +663,11 @@ impl Pads {
         }
         for (&id, pad) in &self.pads {
             self.send(queue, id);
-            if self.sends() && self.motion && pad.controller.gyro && !drops_motion_and_touchpad_for(pad.connect_as) {
+            if self.sends()
+                && self.motion
+                && pad.controller.gyro
+                && !drops_motion_and_touchpad_for(pad.connect_as)
+            {
                 // The sensor's events stop reaching the PC as well: the game would go on turning
                 // with the last one.
                 let _ = queue.send_controller_motion(pad.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
@@ -1012,14 +1019,19 @@ impl Pads {
         }
     }
 
-    /// Stops every motion sensor (the stream ended).
-    pub fn stop_motion(&self, sdl: &Sdl) {
-        for pad in self.pads.values() {
+    /// The stream ended: stops every motion sensor and gives the lights back.
+    pub fn stream_ended(&mut self, sdl: &Sdl) {
+        for pad in self.pads.values_mut() {
             if pad.controller.accel {
                 pad.controller.set_sensor(sdl, sdl::SENSOR_ACCEL, false);
             }
             if pad.controller.gyro {
                 pad.controller.set_sensor(sdl, sdl::SENSOR_GYRO, false);
+            }
+            if std::mem::take(&mut pad.game_light) {
+                let player = pad.controller.player(sdl);
+                pad.controller
+                    .set_led(sdl, pad.brand().resting_light(player));
             }
         }
     }
@@ -1063,7 +1075,7 @@ impl Pads {
             for pad in self.pads.values_mut().filter(|p| p.mouse.active) {
                 pad.mouse.set(false, queue);
             }
-            for (&id, pad) in &self.pads {
+            for &id in self.pads.keys() {
                 self.send(queue, id);
             }
             return false;
@@ -1190,10 +1202,11 @@ impl Pads {
     }
 
     /// The colour a game gives gamepad `number`'s light.
-    pub fn set_led(&self, sdl: &Sdl, number: u16, rgb: [u8; 3]) {
-        let shown = |p: &&Pad| u16::from(p.sent_as) == number && p.controller.led;
-        for pad in self.pads.values().filter(shown) {
+    pub fn set_led(&mut self, sdl: &Sdl, number: u16, rgb: [u8; 3]) {
+        let shown = |p: &&mut Pad| u16::from(p.sent_as) == number && p.controller.led;
+        for pad in self.pads.values_mut().filter(shown) {
             pad.controller.set_led(sdl, rgb);
+            pad.game_light = true;
         }
     }
 
@@ -1268,6 +1281,7 @@ mod tests {
             stick_nav: [0, 0],
             motors: Motors::default(),
             trigger_motors: Motors::default(),
+            game_light: false,
         }
     }
 
@@ -1406,7 +1420,10 @@ mod tests {
     /// game would go on turning with the last one. The zero that ends it must not be lost.
     #[test]
     fn the_control_center_ends_a_turn_of_the_gyro() {
-        let mut pads = Pads { motion: true, ..Default::default() };
+        let mut pads = Pads {
+            motion: true,
+            ..Default::default()
+        };
         let mut turning = test_pad(1, 0, 0);
         turning.controller.gyro = true;
         pads.pads.insert(1, turning);
@@ -1426,10 +1443,16 @@ mod tests {
         pads.release(&mut queue);
         queue.drain(Instant::now(), false, &mut out);
         let zero = queue_zero_gyro(0);
-        let turns: Vec<_> = out.iter().filter(|packet| packet.data[4..8] == zero[4..8]).collect();
+        let turns: Vec<_> = out
+            .iter()
+            .filter(|packet| packet.data[4..8] == zero[4..8])
+            .collect();
         assert_eq!(turns.len(), 1, "only the controller with a gyro");
         assert_eq!(turns[0].data, zero);
-        assert_eq!(turns[0].delivery, nightjar_core::control::Delivery::Reliable);
+        assert_eq!(
+            turns[0].delivery,
+            nightjar_core::control::Delivery::Reliable
+        );
     }
 
     /// The packet of a gyro at rest.

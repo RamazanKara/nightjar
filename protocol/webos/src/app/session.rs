@@ -375,7 +375,7 @@ impl<'a> App<'a> {
         self.sync_stream_input_mode();
         self.overlay.sample = None;
         self.overlay.poor = false;
-        self.pads.stop_motion(self.sdl);
+        self.pads.stream_ended(self.sdl);
         self.restore_pads();
         let uuid = running.uuid.clone();
         let app_name = running.app_name.clone();

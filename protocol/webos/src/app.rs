@@ -788,7 +788,7 @@ impl<'a> App<'a> {
     pub fn shutdown(&mut self) {
         self.release_stream_inputs();
         if let Some(running) = self.running.take() {
-            self.pads.stop_motion(self.sdl);
+            self.pads.stream_ended(self.sdl);
             running.session.stop();
             running.media.unload();
         }

@@ -674,6 +674,7 @@ impl Gamepads {
             ls: (0, 0),
             rs: (0, 0),
             motion_rates: Default::default(),
+            game_light: Default::default(),
             announced: false,
             refused: false,
             has_touchpad_click,

@@ -921,6 +921,7 @@ impl Gamepads {
         for pad in self.sent_as(index) {
             // SAFETY: an open gamepad.
             unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+            pad.game_light.set(true);
             if let Some(audio) = &pad.audio {
                 audio.send(pad.handle);
             }
@@ -1014,7 +1015,7 @@ impl Gamepads {
         }
     }
 
-    /// Stops every motor and sensor (stream end).
+    /// Stops every motor and sensor and gives the lights back (stream end).
     pub fn reset(&mut self) {
         for pad in &self.pads {
             send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
@@ -1038,6 +1039,11 @@ impl Gamepads {
                 SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
                 SDL_SetGamepadSensorEnabled(pad.handle, SDL_SENSOR_ACCEL, false);
                 SDL_SetGamepadSensorEnabled(pad.handle, SDL_SENSOR_GYRO, false);
+                if pad.game_light.take() {
+                    let player = SDL_GetGamepadPlayerIndex(pad.handle);
+                    let [r, g, b] = pad.brand().resting_light(player);
+                    SDL_SetGamepadLED(pad.handle, r, g, b);
+                }
             }
             for rate in &pad.motion_rates {
                 rate.set(0);

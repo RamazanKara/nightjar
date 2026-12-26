@@ -318,6 +318,7 @@ sdl_api! {
         game_controller_has_rumble_triggers = b"SDL_GameControllerHasRumbleTriggers\0": fn(*mut GameController) -> c_int;
         game_controller_has_led = b"SDL_GameControllerHasLED\0": fn(*mut GameController) -> c_int;
         game_controller_set_led = b"SDL_GameControllerSetLED\0": fn(*mut GameController, u8, u8, u8) -> c_int;
+        game_controller_get_player_index = b"SDL_GameControllerGetPlayerIndex\0": fn(*mut GameController) -> c_int;
         webos_cursor_visibility = b"SDL_webOSCursorVisibility\0": fn(c_int) -> c_int;
         set_relative_mouse_mode = b"SDL_SetRelativeMouseMode\0": fn(c_int) -> c_int;
         show_cursor = b"SDL_ShowCursor\0": fn(c_int) -> c_int;
@@ -729,6 +730,13 @@ impl Controller {
             // SAFETY: an open controller handle.
             unsafe { f(self.handle.as_ptr(), r, g, b) };
         }
+    }
+
+    /// SDL's player number for it, from 0; below 0 when it has none.
+    pub fn player(&self, sdl: &Sdl) -> i32 {
+        // SAFETY: an open controller handle.
+        sdl.game_controller_get_player_index
+            .map_or(-1, |f| unsafe { f(self.handle.as_ptr()) })
     }
 }
 

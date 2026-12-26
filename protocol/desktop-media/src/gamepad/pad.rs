@@ -55,6 +55,8 @@ pub struct Pad {
     pub(super) back_waiting: bool,
     /// Physical button bitmask SDL expects `set_motion` not to churn redundantly on repeated state.
     pub(super) motion_rates: [std::cell::Cell<u16>; 2],
+    /// A game chose the light's colour ([`super::Gamepads::set_led`]).
+    pub(super) game_light: std::cell::Cell<bool>,
     /// Holding Guide opens the stream menu: where this pad's Guide press is.
     pub(super) guide: Guide,
     /// The physical button (as `1 << SDL_GamepadButton`) `guide` follows: Guide, or Back with
