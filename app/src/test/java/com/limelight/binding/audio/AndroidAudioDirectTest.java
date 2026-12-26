@@ -33,6 +33,8 @@ public class AndroidAudioDirectTest {
     }
 
     private static final class DirectHarness extends AndroidAudioRenderer {
+        int aborts;
+        @Override void abortNativeAudio() { aborts++; }
         int pendingMsCalls;
         int checkCalls;
         int directWriteCalls;
@@ -495,7 +497,8 @@ public class AndroidAudioDirectTest {
         // A write cut short by stop() drops its buffer without reopening.
         DirectHarness stopping = new DirectHarness();
         stopping.configureAAudioStereo();
-        ReflectionHelpers.setField(stopping, "stopRequested", true);
+        stopping.abortPlayback();
+        assertEquals(1, stopping.aborts);
         stopping.packedResult = pack(NATIVE_DIRECT_STOPPED, 480, 0);
         assertEquals(1, stopping.playDecodedAudioDirect(0x1234L, 480, 5));
         assertEquals(0, stopping.reopenCalls);

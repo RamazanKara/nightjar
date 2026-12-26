@@ -531,7 +531,7 @@ pub fn start(bridge: Arc<Bridge>, params: StartParams) -> i32 {
                 "Stream start finished after stop landed; stopping the just-started \
                  session instead of publishing it",
             );
-            session.stop();
+            session.stop_checked();
             crate::frame_warp::end();
             return -1;
         }
@@ -542,7 +542,7 @@ pub fn start(bridge: Arc<Bridge>, params: StartParams) -> i32 {
     };
     if let Some((old_id, old_session)) = replaced {
         crate::usb::end(old_id);
-        old_session.stop();
+        old_session.stop_checked();
     }
     crate::frame_warp::after_start();
     if events.started.load(Ordering::SeqCst) {
@@ -606,7 +606,7 @@ pub fn stop() {
     // Detaches what is attached here; the host detaches its side as the stream ends.
     if let Some((id, session)) = session {
         crate::usb::end(id);
-        session.stop();
+        session.stop_checked();
         platform::info("Stream stopped");
     }
 }

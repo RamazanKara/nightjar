@@ -311,6 +311,7 @@ public class NvConnection {
                 try {
                     synchronized (MoonBridge.class) {
                         enteredClassLock.countDown();
+                        MoonBridge.abortAudioPlayback();
                         MoonBridge.stopConnection();
                         MoonBridge.cleanupBridge();
                     }

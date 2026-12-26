@@ -531,7 +531,7 @@ fn a_sound_output_stuck_in_play_is_waited_for_unless_it_can_be_left_behind() {
             self.own
         }
     }
-    for own in [false, true] {
+    for (own, abandoned) in [(false, false), (true, false), (false, true)] {
         let (entered, playing) = std::sync::mpsc::channel();
         let (release, released) = std::sync::mpsc::channel();
         let cleaned = Arc::new(AtomicBool::new(false));
@@ -561,6 +561,10 @@ fn a_sound_output_stuck_in_play_is_waited_for_unless_it_can_be_left_behind() {
         );
         assert!(audio_shared.queue.offer(Some(vec![1])));
         playing.recv_timeout(std::time::Duration::from_secs(10)).expect("a packet plays");
+        parts
+            .shared
+            .video_abandoned
+            .store(abandoned, Ordering::Release);
         let stopping = std::thread::spawn(move || Session { parts }.stop_checked());
         let deadline = Instant::now() + std::time::Duration::from_secs(20);
         while !heard.warnings.lock().unwrap().iter().any(|line| line.contains("AudioDec")) {
@@ -575,7 +579,7 @@ fn a_sound_output_stuck_in_play_is_waited_for_unless_it_can_be_left_behind() {
             std::thread::sleep(std::time::Duration::from_millis(300));
             assert!(!stopping.is_finished(), "the stream has not ended yet");
             drop(release);
-            assert!(stopping.join().unwrap(), "it was only slow");
+            assert_eq!(stopping.join().unwrap(), !abandoned);
             assert!(cleaned.load(Ordering::SeqCst), "the output was closed");
         }
     }

@@ -587,9 +587,6 @@ impl Parts {
     /// stream start; the log names one that hangs. False when a video thread was abandoned:
     /// waiting changes nothing then.
     pub(super) fn outlast_audio(&mut self) -> bool {
-        if self.shared.video_abandoned.load(Ordering::Acquire) {
-            return false;
-        }
         let threads = std::mem::take(
             &mut *self.shared.stuck_audio.lock().unwrap_or_else(|p| p.into_inner()),
         );
@@ -602,7 +599,7 @@ impl Parts {
                 release_audio(renderer, Instant::now() + TEARDOWN_JOIN_BUDGET, &self.shared);
             }
         }
-        true
+        !self.shared.video_abandoned.load(Ordering::Acquire)
     }
 }
 

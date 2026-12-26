@@ -182,6 +182,11 @@ public class MoonBridge implements MoonBridgeConstants {
         if (renderer != null) renderer.start();
     }
 
+    public static void abortAudioPlayback() {
+        AudioRenderer renderer = audioRenderer;
+        if (renderer instanceof AndroidAudioRenderer) ((AndroidAudioRenderer) renderer).abortPlayback();
+    }
+
     public static void bridgeArStop() {
         AudioRenderer renderer = audioRenderer;
         if (renderer != null) renderer.stop();

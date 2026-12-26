@@ -1138,13 +1138,17 @@ public class AndroidAudioRenderer implements AudioRenderer {
         audioTrack.setAudioFxWanted(true);
     }
 
-    @Override
-    public void stop() {
-        // Before the monitor: a write stalled on a full output holds it for up to 100 ms.
+    /** Wake a blocked writer before the native session waits for its playback thread. */
+    public void abortPlayback() {
         stopRequested = true;
         abortNativeAudio();
         audioTrack.abortWrite();
         encodedOutput.abortWrite();
+    }
+
+    @Override
+    public void stop() {
+        abortPlayback();
         synchronized (this) {
             stopped = true;
             audioTrack.setAudioFxWanted(false);
@@ -1153,10 +1157,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void cleanup() {
-        stopRequested = true;
-        abortNativeAudio();
-        audioTrack.abortWrite();
-        encodedOutput.abortWrite();
+        abortPlayback();
         cleanupLocked();
     }
 
