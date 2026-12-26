@@ -136,3 +136,18 @@ fn a_controller_that_left_while_the_pc_was_silent_is_not_announced() {
     let state = decode(&out[1].data).unwrap();
     assert_eq!(masks(&[state]), [(0, 0b01)]);
 }
+
+#[test]
+fn fresh_finger_numbers_during_a_long_gap_keep_a_bounded_replay() {
+    let mut q = queue(&sunshine());
+    let now = Instant::now();
+    touch(&mut q, 1, touch_event::UP, 0, 7);
+    for finger in 0..1000 {
+        touch(&mut q, 0, touch_event::UP, 0, finger);
+        q.poll(now, true, &mut Vec::new());
+    }
+    let ends = touches(&take(&mut q, now));
+    assert!(ends.len() <= 9);
+    assert!(ends.contains(&(0, touch_event::CANCEL_ALL, 0, 0)));
+    assert!(ends.contains(&(1, touch_event::UP, 0, 7)));
+}

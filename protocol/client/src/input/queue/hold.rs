@@ -14,6 +14,8 @@ use crate::input::packets::{
 /// sharing the same low virtual-key byte (e.g. main Enter vs keypad Enter) never collide.
 const HELD_KEYS: usize = 512;
 const HELD_MOUSE_BUTTONS: usize = 8;
+/// Some clients allocate fresh pointer IDs for every tap, even during a long interruption.
+const HELD_FINGERS_PER_PAD: usize = 8;
 
 fn held_key_slot(key_code: u16, modifiers: u8) -> usize {
     let base = usize::from(key_code & 0xFF);
@@ -217,6 +219,25 @@ impl InputQueue {
                                 || e != touch_event::CANCEL_ALL && (t, p) == (touchpad, pointer_id))
                     )
                 });
+                let same_pad = |end: &Pending| matches!(end.event, InputEvent::ControllerTouch { number: n, .. } if n == number);
+                if held
+                    .controller_touch_ends
+                    .iter()
+                    .filter(|end| same_pad(end))
+                    .count()
+                    >= HELD_FINGERS_PER_PAD
+                {
+                    held.controller_touch_ends.retain(|end| !same_pad(end));
+                    pending.event = InputEvent::ControllerTouch {
+                        number,
+                        event: touch_event::CANCEL_ALL,
+                        touchpad: 0,
+                        pointer_id: 0,
+                        x: 0.,
+                        y: 0.,
+                        pressure: 0.,
+                    };
+                }
                 held.controller_touch_ends.push(pending);
             }
             // Contacts from the silence are cancelled once the host is back.
