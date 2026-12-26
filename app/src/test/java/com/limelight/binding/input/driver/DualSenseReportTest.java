@@ -147,9 +147,9 @@ public class DualSenseReportTest {
         byte[] report = NEUTRAL.clone();
         report[10] = 0x30;
         assertEquals(0, parse(report, true).buttons);
-        report[10] = 0x70;
+        report[10] = (byte)0xB0; // Right paddle and both Fn buttons
         assertEquals(ControllerPacket.PADDLE1_FLAG, parse(report, true).buttons);
-        report[10] = (byte)0xB0;
+        report[10] = 0x70; // Left paddle and both Fn buttons
         assertEquals(ControllerPacket.PADDLE2_FLAG, parse(report, true).buttons);
         report[10] = (byte)0xF0;
         assertEquals(ControllerPacket.PADDLE1_FLAG | ControllerPacket.PADDLE2_FLAG, parse(report, true).buttons);
