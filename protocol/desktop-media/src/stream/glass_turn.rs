@@ -29,6 +29,8 @@ struct Asked {
     at_us: u64,
     /// Since when it could have been made.
     since_us: Option<u64>,
+    /// Its picture's number in the stream.
+    number: Option<u32>,
     /// No picture waits for it ([`GlassTurn::repeats`]).
     repeat: bool,
 }
@@ -40,16 +42,19 @@ pub struct GlassTurn {
     asked: Vec<Asked>,
     /// Since when the coming one could have been made, and whether it is a repeat.
     since_us: Option<u64>,
+    number: Option<u32>,
     repeat: bool,
     /// When the last one was made, and the mean time between them.
     last_us: Option<u64>,
     apart_us: u64,
     /// When the screen last showed one.
     shown_us: Option<u64>,
+    /// The last picture with a number that it showed, and since when that one could have been.
+    shown: Option<(u32, u64)>,
     /// Presents in a row without an answer.
     silent: u32,
     /// Presents that could have been made right after a refresh began and missed the next, each
-    /// counted `MISS` times, less all others.
+    /// counted `MISS` times, less all others. Not where the pictures themselves came further apart.
     missed: u32,
     /// A refresh got no picture, and none was left out since.
     gap: bool,
@@ -84,8 +89,8 @@ const MISS: u32 = 10;
 /// one (µs).
 const VARIES_US: u64 = 150;
 const MISSED: u32 = 8 * MISS;
-/// Three do so soon after one at a time was tried again (µs): nothing has changed.
-const TRIED: u32 = 3 * MISS;
+/// Five do so soon after one at a time was tried again (µs): nothing has changed.
+const TRIED: u32 = 5 * MISS;
 const TRY_US: u64 = 5_000_000;
 /// A refresh without a picture and a picture left out may come as often as this (µs), but for so many
 /// more, or so many after such a try.
@@ -103,12 +108,19 @@ const NO_TURNS: usize = 3;
 /// for `LASTED_US` (µs).
 const REST_US: u64 = 5_000_000;
 const LASTED_US: u64 = 60_000_000;
+/// But never later than this, so one bad second does not hold a third one for half an hour (µs).
+const LONGEST_US: u64 = 300_000_000;
 
 impl GlassTurn {
     /// The coming present could have been made at `since_us`, but for its turn. None: it says nothing
     /// about how fast the desktop is.
     pub fn since(&mut self, since_us: Option<u64>) {
         self.since_us = since_us;
+    }
+
+    /// The coming present shows this picture of the stream; without a call none, but the pointer.
+    pub fn shows(&mut self, number: u32) {
+        self.number = Some(number);
     }
 
     /// The coming present shows the last picture again just for the next one to come on time
@@ -133,6 +145,7 @@ impl GlassTurn {
         self.asked.push(Asked {
             at_us,
             since_us: self.since_us.take(),
+            number: self.number.take(),
             repeat: std::mem::take(&mut self.repeat),
         });
     }
@@ -143,17 +156,33 @@ impl GlassTurn {
         self.silent = 0;
         let asked = self.asked.iter().find(|asked| asked.at_us == asked_us);
         let since = asked.and_then(|asked| asked.since_us);
+        let picture = asked.and_then(|asked| asked.number.zip(asked.since_us));
         self.asked.retain(|asked| asked.at_us > asked_us);
         let Some(glass) = glass_us else { return };
         let last = self.shown_us.replace(glass);
         if self.more > 0 && glass >= self.again_us {
-            (self.more, self.missed) = (0, 0);
+            (self.more, self.missed, self.uneven_us) = (0, 0, 0);
         }
+        // How far apart the stream brought the pictures that this one and the last shown are of: one
+        // that comes 12 ms after the last may go on the screen 12 ms after it. Those left out in
+        // between came as well.
+        let before = self.shown;
+        self.shown = picture.or(before);
+        let came_us = match (before, picture) {
+            (Some((last, last_us)), Some((number, us))) => {
+                let pictures = number.wrapping_sub(last).clamp(1, KEPT as u32);
+                us.saturating_sub(last_us) / u64::from(pictures)
+            }
+            (None, Some(_)) => refresh_us,
+            // One for the pointer: nothing waits behind it.
+            (_, None) => refresh_us + refresh_us / 2,
+        };
         let varies_us = (refresh_us / 32).max(VARIES_US);
         let missed = |last: u64| glass > last + refresh_us + varies_us;
         self.gap |= last.is_some_and(missed);
+        let slow = |last: u64| glass > last + refresh_us.max(came_us) + varies_us;
         let at_once = |last: &u64| since.is_some_and(|since| since <= last + AT_ONCE_US);
-        self.missed = if last.filter(at_once).is_some_and(missed) {
+        self.missed = if last.filter(at_once).is_some_and(slow) {
             self.missed + MISS
         } else {
             self.missed.saturating_sub(1)
@@ -174,7 +203,7 @@ impl GlassTurn {
             if now_us > self.again_us + LASTED_US {
                 self.rest_us = 0;
             }
-            self.rest_us = (self.rest_us * 4).max(REST_US);
+            self.rest_us = (self.rest_us * 4).clamp(REST_US, LONGEST_US);
             self.again_us = now_us + self.rest_us;
         }
         (self.more, self.missed) = (self.more + 1, 0);
@@ -319,6 +348,7 @@ mod tests {
             }
             if let Some((_, since)) = drawn.take_if(|(at, _)| now >= *at) {
                 turn.since(since);
+                turn.shows(next as u32 - 1);
                 turn.presented(now);
                 desktop.waiting.push_back((now, next - 1));
             }
@@ -521,6 +551,8 @@ mod tests {
         refresh_us: u64,
         /// When the screen last showed one.
         glass_us: u64,
+        /// The last picture's number, and since when it could be made; None: not known.
+        picture: (u32, Option<u64>),
     }
 
     impl Row {
@@ -529,16 +561,29 @@ mod tests {
                 turn: GlassTurn::default(),
                 refresh_us,
                 glass_us: 1_000_000,
+                picture: (0, None),
             };
             row.show(None, 0);
             row
         }
 
-        /// One that could be made `since_us` after the last was shown comes on the screen this much
-        /// later than a refresh after it.
+        /// The newest of the pictures, one a refresh, that could be made up to `since_us` after the
+        /// last was shown comes on the screen this much later than a refresh after it.
         fn show(&mut self, since_us: Option<u64>, late_us: u64) {
-            let at_us = self.glass_us + since_us.unwrap_or(0) + 300;
-            self.turn.since(since_us.map(|us| self.glass_us + us));
+            let upto_us = self.glass_us + since_us.unwrap_or(0);
+            let (number, made_us) = self.picture;
+            let refreshes = made_us.map(|us| upto_us.saturating_sub(us) / self.refresh_us);
+            let more = refreshes.unwrap_or(1).max(1);
+            let made_us = made_us.map_or(upto_us, |us| us + more * self.refresh_us);
+            let made_us = made_us.min(upto_us);
+            self.show_picture(number + more as u32, since_us.map(|_| made_us), late_us);
+        }
+
+        fn show_picture(&mut self, number: u32, made_us: Option<u64>, late_us: u64) {
+            let at_us = made_us.unwrap_or(0).max(self.glass_us) + 300;
+            self.picture = (number, made_us);
+            self.turn.since(made_us);
+            self.turn.shows(number);
             self.turn.presented(at_us);
             self.glass_us += self.refresh_us + late_us;
             (self.turn).answered(at_us, Some(self.glass_us), self.refresh_us);
@@ -569,7 +614,8 @@ mod tests {
 
         /// A picture misses its refresh, as it came late itself, and one is left out after it.
         fn uneven(&mut self) {
-            self.show(Some(5_000), self.refresh_us);
+            let made_us = self.glass_us + 5_000;
+            self.show_picture(self.picture.0 + 1, Some(made_us), self.refresh_us);
             self.turn.left_out(self.refresh_us, self.glass_us + 300);
         }
 
@@ -621,6 +667,37 @@ mod tests {
     }
 
     #[test]
+    fn pictures_that_come_further_apart_let_none() {
+        // As at a stream's launch on the TV (26 December 2026): each is there as the screen shows the
+        // last one, and is on it as long after that as it came after it.
+        for (left_out, more) in [(0, 1), (1, 2)] {
+            let mut row = Row::of(REFRESH);
+            for n in 1..100 {
+                let made_us = row.glass_us + 300;
+                row.show_picture(100 + n * (1 + left_out), Some(made_us), 4_000);
+            }
+            assert_eq!(row.turn.at_a_time().unwrap_or(4) >= 2, more == 2);
+        }
+    }
+
+    #[test]
+    fn a_present_for_the_pointer_may_take_half_a_refresh_more() {
+        for (late_us, more) in [(4_300, None), (4_600, Some(8))] {
+            let mut row = Row::of(REFRESH);
+            row.show(Some(300), 0);
+            let found = (1..=100).find(|_| {
+                let at_us = row.glass_us + 300;
+                row.turn.since(Some(at_us));
+                row.turn.presented(at_us);
+                row.glass_us += REFRESH + late_us;
+                (row.turn).answered(at_us, Some(row.glass_us), REFRESH);
+                row.turn.at_a_time() != Some(1)
+            });
+            assert_eq!(found, more, "{late_us}");
+        }
+    }
+
+    #[test]
     fn a_miss_now_and_then_lets_none() {
         for (every, more) in [(12, false), (9, true)] {
             let mut row = Row::of(REFRESH);
@@ -648,8 +725,8 @@ mod tests {
             assert_eq!(row.turn.at_a_time(), Some(1));
             row
         };
-        assert_eq!(tried(0).until_more(Some(300), REFRESH), Some(3));
-        assert_eq!(tried(7).until_more(Some(300), REFRESH), Some(3));
+        assert_eq!(tried(0).until_more(Some(300), REFRESH), Some(5));
+        assert_eq!(tried(7).until_more(Some(300), REFRESH), Some(5));
         // It goes well for a while, then not: as if for the first time.
         let mut row = tried(0);
         row.go_on(row.glass_us + 5_100_000);
@@ -664,6 +741,37 @@ mod tests {
             let rested_us = row.glass_us - from_us;
             assert!(rested_us.abs_diff(rest_us) < 2 * REFRESH, "{rested_us}");
         }
+    }
+
+    #[test]
+    fn a_desktop_that_never_gets_faster_is_asked_every_five_minutes() {
+        let mut row = Row::of(REFRESH);
+        let mut tries = Vec::new();
+        for _ in 0..30 {
+            row.until_more(Some(300), REFRESH);
+            let from_us = row.glass_us;
+            // Nothing in between, but for one that shows when the next try is due.
+            row.glass_us = row.turn.again_us - 1;
+            row.show(Some(300), 0);
+            assert_eq!(row.turn.at_a_time(), Some(1));
+            tries.push((row.turn.again_us - from_us) / 1_000_000);
+        }
+        assert_eq!(tries[..5], [5, 20, 80, 300, 300]);
+        assert!(tries[5..].iter().all(|&rest| rest == 300));
+    }
+
+    #[test]
+    fn a_new_try_counts_an_uneven_network_from_nothing() {
+        // On a 240 Hz screen, where a third one is counted for while two are on their way.
+        let mut row = Row::of(4_167);
+        row.until_more(Some(300), 4_167);
+        while row.turn.uneven_us < row.turn.again_us + 2 * PAIR_US {
+            row.go_on(row.turn.again_us - 40_000);
+            row.uneven();
+            assert_eq!(row.turn.at_a_time(), Some(2));
+        }
+        row.until_one();
+        assert_eq!(row.uneven_until_more(40_000), Some(3));
     }
 
     #[test]

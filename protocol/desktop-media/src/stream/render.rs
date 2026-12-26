@@ -1392,6 +1392,9 @@ impl Streaming {
             }
             let since = picture.as_ref().map_or(now, |p| p.present_us);
             (self.glass.turn).since((self.turns && !meets).then_some(since));
+            if let Some(p) = &picture {
+                self.glass.turn.shows(p.decoded.number);
+            }
         }
         // Attach DXGI's frame-latency waitable swapchain unconditionally so `SetMaximumFrameLatency(1)`
         // is always enforced on Windows D3D11 (preventing hidden 3-frame queuing on NoWait fallbacks),

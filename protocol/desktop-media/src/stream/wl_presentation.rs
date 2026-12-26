@@ -226,7 +226,6 @@ pub struct Glass {
     pub(super) still_tears_said: bool,
 }
 
-#[cfg(target_os = "linux")]
 /// Logs how many presents may be on their way now, if that changed (`GlassTurn::at_a_time`).
 #[cfg(target_os = "linux")]
 fn say_turns(before: Option<usize>, now: Option<usize>) {

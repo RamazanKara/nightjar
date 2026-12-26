@@ -702,8 +702,9 @@ impl Pacer {
             && !self.host_grid()
     }
 
-    /// Whether a second picture may be on its way for an uneven network (`GlassTurn::left_out`):
-    /// with V-Sync, but not where no picture is to be held for another.
+    /// Whether more than one picture may be on its way for an uneven network, a second one or on fast
+    /// screens a third (`GlassTurn::left_out`): with V-Sync, but not where no picture is to be held
+    /// for another.
     pub fn bridges_gaps(&self) -> bool {
         self.mode == PacingMode::Vsync && !self.frame_pacing.never_holds()
     }
