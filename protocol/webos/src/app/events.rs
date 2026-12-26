@@ -204,7 +204,7 @@ impl<'a> App<'a> {
                 if let Some(id) = self.id_of(&uuid)
                     && pairing_ended(&mut self.launcher, &self.hosts.pairing, id, attempt, result)
                 {
-                    self.load_apps(id);
+                    self.ensure_apps(id, true);
                 }
                 self.dirty = true;
             }

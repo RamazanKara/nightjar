@@ -472,9 +472,7 @@ impl<'a> App<'a> {
                 }
             }
             Command::OpenApps(host) => {
-                if !matches!(self.model.get(host).map(|h| &h.apps), Some(Apps::Loaded(_))) {
-                    self.load_apps(host);
-                }
+                self.ensure_apps(host, false);
                 self.launcher.open(Screen::Apps(host));
             }
             Command::RequestArt { host, app, version } => {

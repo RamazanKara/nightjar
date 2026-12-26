@@ -774,6 +774,18 @@ impl<'a> App<'a> {
         self.dirty = true;
     }
 
+    /// The online poll may already be fetching the first list by the time pairing finishes
+    /// or the player opens the library. Re-pairing still refreshes a previous pairing's list.
+    fn ensure_apps(&mut self, id: u64, paired_now: bool) {
+        if self
+            .model
+            .get(id)
+            .is_some_and(|host| needs_apps(&host.apps, paired_now))
+        {
+            self.load_apps(id);
+        }
+    }
+
     fn load_apps(&mut self, id: u64) {
         if let Some(uuid) = self.uuid_of(id) {
             if let Some(host) = self.model.get_mut(id)
@@ -812,6 +824,14 @@ impl<'a> App<'a> {
             logf!("saving settings failed: {e}");
         }
         self.hosts.shutdown();
+    }
+}
+
+fn needs_apps(apps: &Apps, paired_now: bool) -> bool {
+    match apps {
+        Apps::Loading => false,
+        Apps::Loaded(_) => paired_now,
+        Apps::NotLoaded | Apps::Failed(_) => true,
     }
 }
 

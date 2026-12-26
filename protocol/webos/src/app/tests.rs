@@ -25,6 +25,20 @@ fn loss_counts_all_frames_in_the_sample_even_when_the_tick_is_late() {
     assert_eq!(frame_loss(0, 0), None);
 }
 
+#[test]
+fn pairing_and_opening_the_library_share_the_first_read() {
+    use super::{Apps, needs_apps};
+
+    for paired_now in [true, false] {
+        assert!(!needs_apps(&Apps::Loading, paired_now));
+        assert!(needs_apps(&Apps::NotLoaded, paired_now));
+        assert!(needs_apps(&Apps::Failed("offline".into()), paired_now));
+    }
+    let previous = Apps::Loaded(std::sync::Arc::new(Vec::new()));
+    assert!(!needs_apps(&previous, false));
+    assert!(needs_apps(&previous, true));
+}
+
 /// A reconnect applies an older TV's limit again: a bitrate set in the stream with the settings on
 /// Automatic is the player's and stays, Automatic's own stays under LG's figure.
 #[test]
