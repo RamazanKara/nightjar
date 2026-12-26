@@ -1,6 +1,7 @@
 package com.limelight.console;
 
 import android.app.Activity;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -43,6 +44,16 @@ final class AllGamesFactFilter {
         this.model = model;
         this.filter = filter;
         this.bindGrid = bindGrid;
+    }
+
+    void save(Bundle out) {
+        out.putString("genreChoice", genreChoice);
+        out.putString("lengthChoice", lengthChoice);
+    }
+
+    void restore(Bundle state) {
+        genreChoice = state.getString("genreChoice");
+        lengthChoice = state.getString("lengthChoice");
     }
 
     /** Called whenever the facts there are to choose from, or the choices, changed. */

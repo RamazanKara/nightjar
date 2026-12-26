@@ -145,7 +145,7 @@ public final class HomeView {
         return sort == Sort.TITLE && order == Order.ASCENDING;
     }
 
-    private static <E extends Enum<E>> E parse(Class<E> type, String stored, E fallback) {
+    static <E extends Enum<E>> E parse(Class<E> type, String stored, E fallback) {
         if (stored == null) return fallback;
         for (E value : type.getEnumConstants()) {
             if (value.name().equalsIgnoreCase(stored)) return value;

@@ -236,6 +236,12 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         frame = new AllGamesFrame(this, list, grid, adapter, env);
         setUpHints();
         factFilter = new AllGamesFactFilter(this, () -> model, () -> filter, this::bindGrid);
+        if (state != null) {
+            factFilter.restore(state);
+            HomeView.Sort sort = HomeView.parse(HomeView.Sort.class, state.getString("unaddedSort"), null);
+            HomeView.Order order = HomeView.parse(HomeView.Order.class, state.getString("unaddedOrder"), null);
+            if (sort != null && order != null) unaddedSortOverride = view.with(sort).with(order);
+        }
         factFilter.setOnFactsBound(this::updateFactDropdowns);
         capsule = new HostCapsule(this, findViewById(R.id.glass_host), findViewById(R.id.home_pc), new HostCapsule.Screen() {
             @Override public HomeModel model() { return model; }
@@ -445,6 +451,11 @@ public class AllGamesActivity extends NightjarActivity implements HostFeed.Liste
         super.onSaveInstanceState(out);
         out.putString(EXTRA_FILTER, filter);
         out.putString(STATE_FOCUSED, focusedKey);
+        factFilter.save(out);
+        if (unaddedSortOverride != null) {
+            out.putString("unaddedSort", unaddedSortOverride.sort.name());
+            out.putString("unaddedOrder", unaddedSortOverride.order.name());
+        }
         if (isSearching()) out.putString(STATE_QUERY, search.query());
     }
 

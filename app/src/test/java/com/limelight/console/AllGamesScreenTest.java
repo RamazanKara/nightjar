@@ -205,6 +205,28 @@ public class AllGamesScreenTest {
     }
 
     @Test
+    public void aNewWindowKeepsThePagesOwnFiltersAndSort() {
+        tower(DOOM, HADES);
+        Grid grid = open(null);
+        AllGamesFactFilter facts = ReflectionHelpers.getField(grid, "factFilter");
+        facts.selectGenre("Adventure");
+        facts.selectLength("medium");
+        HomeView picked = HomeView.defaults(true).with(HomeView.Sort.TITLE).with(HomeView.Order.DESCENDING);
+        ReflectionHelpers.setField(grid, "unaddedSortOverride", picked);
+        android.os.Bundle state = new android.os.Bundle();
+        controller.saveInstanceState(state).pause().stop().destroy();
+
+        Grid restored = open(null, state);
+        AllGamesFactFilter again = ReflectionHelpers.getField(restored, "factFilter");
+        assertEquals("Adventure", again.genreTriggerLabel());
+        assertEquals(restored.getString(R.string.game_info_length_medium), again.lengthTriggerLabel());
+        HomeView order = ReflectionHelpers.getField(restored, "unaddedSortOverride");
+        assertNotNull(order);
+        assertEquals(picked.sort, order.sort);
+        assertEquals(picked.order, order.order);
+    }
+
+    @Test
     public void onATelevisionTheHeadStandsStillAndNamesTheGameTheKeysAreOn() {
         tower(DOOM, HADES, PORTAL);
         Grid grid = open(null);
