@@ -2153,6 +2153,17 @@ impl VideoTexture {
         }
         self.centred_chroma = source.frame().centred_chroma();
         if let Some(layout) = media::PlanarLayout::of(&info) {
+            #[cfg(target_vendor = "apple")]
+            if info.kind == media::FRAME_YUV420P10 && crate::sdl::renderer_is(renderer, "metal") {
+                // After a hardware failure Metal has no SDL_GPU plane pass. Use its P010 upload.
+                let mut pixels = std::mem::take(&mut self.software_p010);
+                // SAFETY: the live software frame owns all three planes through the copy.
+                let uploaded = unsafe { software_p010(&info, &mut pixels) }.is_some_and(|packed| {
+                    self.upload_nv(renderer, &packed, colorspace_for(&info, hdr), white_level)
+                });
+                self.software_p010 = pixels;
+                return uploaded;
+            }
             return self.upload_planar(renderer, &info, layout, white_level);
         }
         #[cfg(target_os = "linux")]
@@ -2949,6 +2960,97 @@ pub(crate) fn vk_linux_flags(
         | (u32::from(hlg) << 7)
         | 256
         | (u32::from(centred_chroma) << 14)
+}
+
+/// Repack low-bit planar Main10 into Metal's high-bit Y and interleaved CbCr.
+/// The three source planes must be readable for their coded size. The result borrows `pixels`.
+#[cfg(any(test, target_vendor = "apple"))]
+unsafe fn software_p010(info: &FrameInfo, pixels: &mut Vec<u16>) -> Option<FrameInfo> {
+    let w = usize::try_from(info.width).ok()?;
+    let h = usize::try_from(info.height).ok()?;
+    let cw = w.div_ceil(2);
+    let ch = h.div_ceil(2);
+    if w == 0
+        || h == 0
+        || info.data.iter().any(|p| p.is_null())
+        || info
+            .linesize
+            .iter()
+            .zip([w, cw, cw])
+            .any(|(stride, width)| (stride.unsigned_abs() as usize) < width * 2)
+    {
+        return None;
+    }
+    let y = w.checked_mul(h)?;
+    let uv = (cw * 2).checked_mul(ch)?;
+    let mut packed = *info;
+    packed.kind = media::FRAME_P010;
+    packed.linesize = [i32::try_from(w * 2).ok()?, i32::try_from(cw * 4).ok()?, 0];
+    pixels.resize(y.checked_add(uv)?, 0);
+    let (luma, chroma) = pixels.split_at_mut(y);
+    let sample = |plane: usize, row: usize, col: usize| {
+        // SAFETY: All coordinates are inside the corresponding plane, with its own signed stride.
+        unsafe {
+            info.data[plane]
+                .offset(row as isize * info.linesize[plane] as isize)
+                .cast::<u16>()
+                .add(col)
+                .read_unaligned()
+                << 6
+        }
+    };
+    for (row, line) in luma.chunks_exact_mut(w).enumerate() {
+        for (x, v) in line.iter_mut().enumerate() {
+            *v = sample(0, row, x);
+        }
+    }
+    for (row, line) in chroma.chunks_exact_mut(cw * 2).enumerate() {
+        for (x, pair) in line.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            pair[0] = sample(1, row, x);
+            pair[1] = sample(2, row, x);
+        }
+    }
+    packed.data = [
+        luma.as_mut_ptr().cast(),
+        chroma.as_mut_ptr().cast(),
+        std::ptr::null_mut(),
+    ];
+    Some(packed)
+}
+
+#[test]
+fn software_main10_for_metal_keeps_padding_out_and_transfer_intact() {
+    let mut y = [0u16, 1, 1023, 99, 4, 5, 6, 99];
+    let mut u = [512u16, 7];
+    let mut v = [64u16, 8];
+    let mut pixels = Vec::new();
+    for trc in [1, 16] {
+        let info = FrameInfo {
+            width: 3,
+            height: 2,
+            kind: media::FRAME_YUV420P10,
+            ten_bit: 1,
+            pts: 0,
+            data: [
+                y.as_mut_ptr().cast(),
+                u.as_mut_ptr().cast(),
+                v.as_mut_ptr().cast(),
+            ],
+            linesize: [8, 4, 4],
+            color_space: 9,
+            color_range: 1,
+            color_trc: trc,
+            centred_chroma: false,
+        };
+        // SAFETY: The arrays above hold both rows and the one chroma row.
+        let packed = unsafe { software_p010(&info, &mut pixels) }.unwrap();
+        assert_eq!(packed.linesize, [6, 8, 0]);
+        assert_eq!(packed.color_trc, trc);
+        assert_eq!(
+            pixels,
+            [0u16, 1, 1023, 4, 5, 6, 512, 64, 7, 8].map(|v| v << 6)
+        );
+    }
 }
 
 #[cfg(all(test, windows))]

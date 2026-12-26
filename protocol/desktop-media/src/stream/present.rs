@@ -206,6 +206,8 @@ pub struct VideoTexture {
     /// The session negotiated HDR (asked for it and got a 10-bit format), for pictures before or
     /// without the host's HDR mode; a 10-bit SDR stream is not HDR.
     hdr_stream: bool,
+    #[cfg(target_vendor = "apple")]
+    software_p010: Vec<u16>,
     /// Incremented on each `destroy()`, so callers holding a picture's epoch notice texture resets.
     destroy_epoch: u64,
     /// The texture's planes are imported DMA-BUFs (`crate::dmabuf`): its NV12 shader reads the
@@ -387,6 +389,8 @@ impl Default for VideoTexture {
             hdr_mode: None,
             hdr_metadata: None,
             hdr_stream: false,
+            #[cfg(target_vendor = "apple")]
+            software_p010: Vec::new(),
             destroy_epoch: 0,
             #[cfg(target_os = "linux")]
             imported: false,
