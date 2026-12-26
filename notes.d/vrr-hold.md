@@ -1,2 +1,2 @@
 ## en
-- When a game runs at the screen’s maximum refresh rate, one late picture could leave every following picture up to a refresh behind. Variable refresh rate now gives that time back gradually.
+- When Nightjar follows PC frame times near the screen’s refresh limit, it now gradually reduces the delay left by a late picture. During recovery, two pictures can reach the same refresh and only the newer one may appear.
