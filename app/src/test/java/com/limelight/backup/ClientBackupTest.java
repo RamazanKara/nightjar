@@ -481,6 +481,113 @@ public class ClientBackupTest {
         }
     }
 
+    /** A value of another type than the app reads it with would crash it, the theme at every start. */
+    @Test
+    public void aSettingOfTheWrongTypeRefusesTheWholeBackup() throws Exception {
+        char[] password = "pass".toCharArray();
+        SharedPreferences defaults = PreferenceManager.getDefaultSharedPreferences(context);
+        defaults.edit().putString("video_format", "hevc").commit();
+        JSONObject root = new JSONObject(new String(BackupCrypto.decrypt(
+                manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS), password), StandardCharsets.UTF_8));
+        // A key this device has no value of, one it has, a store it has nothing in, and a value that is not its type's.
+        String[][] wrong = {
+                {"defaultPreferences", null, "theme", "i", "3"},
+                {"defaultPreferences", null, "video_format", "b", "true"},
+                {"profileStores", "HostStreamProfiles", "pc-1", "i", "3"},
+                {"defaultPreferences", null, "seekbar_deadzone", "i", "\"seven\""},
+        };
+        for (String[] bad : wrong) {
+            JSONObject copy = new JSONObject(root.toString());
+            JSONObject target = copy.getJSONObject("sections").getJSONObject(bad[0]);
+            if (bad[1] != null) {
+                if (!target.has(bad[1])) target.put(bad[1], new JSONObject());
+                target = target.getJSONObject(bad[1]);
+            }
+            target.put(bad[2], new JSONObject("{\"t\":\"" + bad[3] + "\",\"v\":" + bad[4] + "}"));
+            String file = BackupCrypto.encrypt(copy.toString().getBytes(StandardCharsets.UTF_8),
+                    password, FAST_TEST_ITERATIONS);
+            assertThrows(bad[2], BackupCrypto.InvalidBackupFormatException.class,
+                    () -> manager.restoreEncrypted(file, password, false));
+            assertEquals("hevc", defaults.getString("video_format", null));
+            assertFalse(defaults.contains("theme"));
+        }
+        // A theme stored with another type by an earlier restore no longer throws.
+        defaults.edit().putInt("theme", 3).commit();
+        assertEquals("system", com.limelight.ui.AppTheme.theme(defaults));
+    }
+
+    /** A folder with just these two files; writing the backup can be made to fail after it has been truncated. */
+    public static final class Folder extends android.provider.DocumentsProvider {
+        static boolean failing;
+        File dir() { return new File(getContext().getCacheDir(), "folder"); }
+        @Override public boolean onCreate() { return true; }
+        @Override public android.database.Cursor queryRoots(String[] projection) { return null; }
+        @Override public android.database.Cursor queryDocument(String id, String[] projection) { return null; }
+        @Override public boolean isChildDocument(String parent, String id) { return true; }
+        @Override public android.database.Cursor queryChildDocuments(String parent, String[] projection, String order) {
+            android.database.MatrixCursor rows = new android.database.MatrixCursor(projection);
+            for (File file : dir().listFiles()) rows.addRow(new Object[] {file.getName(), file.getName()});
+            return rows;
+        }
+        @Override public String createDocument(String parent, String mime, String name) {
+            try {
+                new File(dir(), name).createNewFile();
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+            return name;
+        }
+        @Override public android.os.ParcelFileDescriptor openDocument(String id, String mode,
+                android.os.CancellationSignal signal) throws java.io.FileNotFoundException {
+            File file = new File(dir(), id);
+            if (failing && mode.contains("w") && ClientBackupManager.BACKUP_FILENAME.equals(id)) {
+                try (java.io.FileOutputStream cut = new java.io.FileOutputStream(file)) {
+                    cut.write('{');
+                } catch (java.io.IOException e) {
+                    throw new AssertionError(e);
+                }
+                throw new java.io.FileNotFoundException("No space left");
+            }
+            return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.parseMode(mode));
+        }
+    }
+
+    @Test
+    public void aFailedFolderWriteKeepsTheLastBackupRestorable() throws Exception {
+        Folder provider = new Folder();
+        android.content.pm.ProviderInfo info = new android.content.pm.ProviderInfo();
+        info.authority = "backup.folder";
+        info.exported = true;
+        info.grantUriPermissions = true;
+        info.readPermission = "android.permission.MANAGE_DOCUMENTS";
+        info.writePermission = "android.permission.MANAGE_DOCUMENTS";
+        provider.attachInfo(context, info);
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(info.authority, provider);
+        provider.dir().mkdirs();
+        // Robolectric does not route createDocument to the provider, so both files are there already.
+        new File(provider.dir(), ClientBackupManager.BACKUP_FILENAME).createNewFile();
+        new File(provider.dir(), ClientBackupManager.PREVIOUS_BACKUP_FILENAME).createNewFile();
+        Folder.failing = false;
+
+        char[] password = "pass".toCharArray();
+        ClientBackupManager sync = new ClientBackupManager(context, null, null, FAST_TEST_ITERATIONS);
+        sync.saveBackupFolder(android.provider.DocumentsContract.buildTreeDocumentUri(info.authority, "root"));
+        SharedPreferences defaults = PreferenceManager.getDefaultSharedPreferences(context);
+        defaults.edit().putString("video_format", "hevc").commit();
+        sync.syncBackupToConfiguredFolder(password, false);
+        String good = sync.readBackupFromConfiguredFolder();
+
+        Folder.failing = true;
+        defaults.edit().putString("video_format", "av1").commit();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThrows(java.io.IOException.class, () -> sync.syncBackupToConfiguredFolder(password, false));
+            assertEquals(good, sync.readBackupFromConfiguredFolder());
+        }
+        Folder.failing = false;
+        sync.syncBackupToConfiguredFolder(password, false);
+        assertNotEquals(good, sync.readBackupFromConfiguredFolder());
+    }
+
     /** An export that cannot be written leaves nothing that looks like a backup, and never deletes an older one. */
     @Test
     public void aFailedExportRemovesOnlyTheDocumentMadeForIt() throws Exception {

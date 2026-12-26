@@ -94,6 +94,7 @@ public class BackupSyncActivity extends NightjarActivity {
     protected void onCreate(Bundle savedInstanceState) {
         UiHelper.setLocale(this);
         super.onCreate(savedInstanceState);
+        ClientBackupManager.holdAutoSync();
         manager = new ClientBackupManager(this);
         if (savedInstanceState != null) {
             pendingExport = PresetDocument.restore(this, savedInstanceState.getString(PENDING_PRESET));
@@ -188,6 +189,7 @@ public class BackupSyncActivity extends NightjarActivity {
         if (transfer != null) transfer.close();
         if (isFinishing()) discardPendingExport();
         super.onDestroy();
+        ClientBackupManager.releaseAutoSync();
         if (pendingRestore != null && !applyingPendingRestore) {
             pendingRestore.clear();
             pendingRestore = null;

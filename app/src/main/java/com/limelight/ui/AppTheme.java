@@ -66,7 +66,13 @@ public final class AppTheme {
             if (prefs.getBoolean(RETIRED_OLED_BLACK, false)) return THEME_OLED_BLACK;
             return prefs.getBoolean(RETIRED_ALWAYS_DARK, false) ? THEME_DARK : THEME_SYSTEM;
         }
-        String theme = prefs.getString(THEME, THEME_SYSTEM);
+        // A backup restored up to 8.1.4 could leave another type here, and every screen reads this.
+        String theme;
+        try {
+            theme = prefs.getString(THEME, THEME_SYSTEM);
+        } catch (ClassCastException wrongType) {
+            return THEME_SYSTEM;
+        }
         return THEME_LIGHT.equals(theme) || THEME_DARK.equals(theme) || THEME_OLED_BLACK.equals(theme) ? theme : THEME_SYSTEM;
     }
 

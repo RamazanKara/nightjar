@@ -117,6 +117,35 @@ public class BackupVaultAndRestoreTest {
                 BackupPasswordVault.hasSealedPassphrase(context));
     }
 
+    /** Settings stops as the backup screen opens: its automatic backup must not replace the one to restore. */
+    @Test
+    public void noAutomaticBackupWhileTheBackupScreenIsThere() {
+        int[] writes = {0};
+        ClientBackupManager manager = new ClientBackupManager(context, new ClientBackupManager.AutoSyncPassphraseStore() {
+            @Override public boolean hasPassphrase(Context ctx) { return true; }
+            @Override public char[] loadPassphrase(Context ctx) { return "pass".toCharArray(); }
+            @Override public void clearPassphrase(Context ctx) { }
+        }, (tree, encrypted) -> {
+            writes[0]++;
+            return tree;
+        }, BackupCrypto.MIN_ITERATIONS);
+        manager.saveBackupFolder(android.net.Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AHeld"));
+        manager.setAutoSyncEnabled(true);
+        try (ActivityController<BackupSyncActivity> controller =
+                     Robolectric.buildActivity(BackupSyncActivity.class).setup()) {
+            assertFalse(manager.runAutoSyncIfEligible());
+            assertEquals(0, writes[0]);
+            controller.pause().stop().destroy();
+        }
+        assertTrue(manager.runAutoSyncIfEligible());
+        assertTrue("unchanged settings are not written again", manager.runAutoSyncIfEligible());
+        assertEquals(1, writes[0]);
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putString("video_format", "av1").commit();
+        assertTrue(manager.runAutoSyncIfEligible());
+        assertEquals(2, writes[0]);
+        context.getSharedPreferences(ClientBackupManager.SYNC_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
     @Test
     public void backupSyncActivityDestroyClearsPendingRestoreAndSwallowsRejectedIo() {
         try (ActivityController<BackupSyncActivity> controller =

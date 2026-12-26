@@ -27,6 +27,8 @@ import com.limelight.binding.input.GamepadStickCalibration;
 import com.limelight.files.FileShareIntents;
 import com.limelight.preferences.BalancedPacingNotice;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.AppTheme;
+import com.limelight.ui.Motion;
 import com.limelight.update.SemVer;
 import com.limelight.utils.ImportedJson;
 
@@ -46,6 +48,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import android.util.Base64;
@@ -74,6 +77,8 @@ import java.util.concurrent.TimeUnit;
 public final class ClientBackupManager {
     public static final int PAYLOAD_SCHEMA_VERSION = 1;
     public static final String BACKUP_FILENAME = "nightjar-backup.njbackup";
+    /** The folder backup before the last one, kept so that a failed or unwanted write leaves one to restore. */
+    static final String PREVIOUS_BACKUP_FILENAME = "nightjar-backup.previous.njbackup";
     public static final String BACKUP_MIME_TYPE = "application/octet-stream";
     /** Maximum accepted backup envelope size (8 MiB) to guard against OOM on huge accidental picks. */
     public static final int MAX_BACKUP_FILE_BYTES = 8 * 1024 * 1024;
@@ -83,6 +88,7 @@ public final class ClientBackupManager {
     private static final String KEY_AUTO_SYNC = "auto_sync_enabled";
     private static final String KEY_LAST_SYNC_AT = "last_sync_at";
     private static final String KEY_LAST_SYNC_ERROR = "last_sync_error";
+    private static final String KEY_LAST_SYNC_DIGEST = "last_sync_digest";
 
     private static final String IDENTITY_FILE_NAME = "identity.json";
 
@@ -125,6 +131,28 @@ public final class ClientBackupManager {
             com.limelight.binding.input.PadShortcuts.PREF
     )));
 
+    /** Default settings read before any row of them has stored a value; the other keys' types are those stored here. */
+    private static final Map<String, String> TYPES_READ_AT_START = new HashMap<>();
+    /** Stores that hold nothing but one type, also on a device that has nothing in them yet. */
+    private static final Map<String, String> STORE_TYPES = new HashMap<>();
+
+    static {
+        for (String key : new String[] {AppTheme.THEME, AppTheme.UI_SCALE, AppTheme.UI_MODE,
+                AppTheme.CONTROL_CENTER_SCALE, Motion.REDUCE_MOTION}) {
+            TYPES_READ_AT_START.put(key, "s");
+        }
+        for (String key : new String[] {AppTheme.HIGH_CONTRAST, AppTheme.HOME_ARTWORK, AppTheme.RETIRED_OLED_BLACK,
+                AppTheme.RETIRED_ALWAYS_DARK}) {
+            TYPES_READ_AT_START.put(key, "b");
+        }
+        for (String store : new String[] {"HostStreamProfiles", "AppStreamSettings", "LowerBitrate", "AdaptiveQuality",
+                "HostDisplayChoices", "ControllerButtonMaps", "ControllerAxisMaps",
+                GamepadStickCalibration.PREFS_NAME}) {
+            STORE_TYPES.put(store, "s");
+        }
+        STORE_TYPES.put("AppQuitOnLeave", "ss");
+    }
+
     private static final long AUTO_SYNC_DEBOUNCE_MS = 2000L;
 
     /** Abstraction over Keystore passphrase storage so unit tests can verify auto-sync flows. */
@@ -159,6 +187,8 @@ public final class ClientBackupManager {
     private static final Object AUTO_SYNC_LOCK = new Object();
     private static ScheduledExecutorService autoSyncExecutor;
     private static ScheduledFuture<?> pendingAutoSync;
+    private static int autoSyncHolds;
+    private static final Object FOLDER_WRITE_LOCK = new Object();
 
     private final Context context;
     private final AutoSyncPassphraseStore passphraseStore;
@@ -196,6 +226,7 @@ public final class ClientBackupManager {
             return;
         }
         synchronized (AUTO_SYNC_LOCK) {
+            if (autoSyncHolds > 0) return;
             if (autoSyncExecutor == null) {
                 autoSyncExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
                     Thread t = new Thread(r, "NightjarBackupAutoSync");
@@ -213,11 +244,31 @@ public final class ClientBackupManager {
     }
 
     /**
+     * No automatic backup while the backup screen is there: Settings stops as it opens, and its write would replace
+     * the backup the player came to restore. Every hold needs its {@link #releaseAutoSync}.
+     */
+    static void holdAutoSync() {
+        synchronized (AUTO_SYNC_LOCK) {
+            autoSyncHolds++;
+            if (pendingAutoSync != null) pendingAutoSync.cancel(false);
+        }
+    }
+
+    static void releaseAutoSync() {
+        synchronized (AUTO_SYNC_LOCK) {
+            autoSyncHolds--;
+        }
+    }
+
+    /**
      * Executes a single auto-sync pass if auto-sync is enabled, a folder is configured, the SAF
      * grant is intact, and a sealed passphrase is available. Never includes private TLS keys.
      */
     boolean runAutoSyncIfEligible() {
         FolderSyncState state = getFolderSyncState();
+        synchronized (AUTO_SYNC_LOCK) {
+            if (autoSyncHolds > 0) return false;
+        }
         if (!state.autoSyncEnabled || !state.isConfigured()) {
             return false;
         }
@@ -230,8 +281,7 @@ public final class ClientBackupManager {
             return false;
         }
         try {
-            syncBackupToConfiguredFolder(passphrase, false);
-            return true;
+            return syncBackupToConfiguredFolder(passphrase, false, true) != null;
         } catch (Exception e) {
             LimeLog.warning("Auto-sync backup failed: " + e.getMessage());
             return false;
@@ -358,7 +408,11 @@ public final class ClientBackupManager {
     /** Package-visible overload allowing faster PBKDF2 iterations in unit tests. */
     String exportEncrypted(char[] password, boolean includePairingIdentity, int iterations)
             throws GeneralSecurityException, JSONException {
-        JSONObject payload = buildPayload(includePairingIdentity);
+        return encryptPayload(password, buildPayload(includePairingIdentity), iterations);
+    }
+
+    private String encryptPayload(char[] password, JSONObject payload, int iterations)
+            throws GeneralSecurityException, JSONException {
         byte[] plaintext = payload.toString().getBytes(StandardCharsets.UTF_8);
         try {
             // The envelope is ASCII. Check it before either writer can replace a restorable backup.
@@ -469,6 +523,7 @@ public final class ClientBackupManager {
         }
         syncPrefs().edit()
                 .putString(KEY_FOLDER_URI, treeUri.toString())
+                .remove(KEY_LAST_SYNC_DIGEST)
                 .remove(KEY_LAST_SYNC_ERROR)
                 .apply();
     }
@@ -533,6 +588,11 @@ public final class ClientBackupManager {
      */
     public Uri syncBackupToConfiguredFolder(char[] password, boolean includePairingIdentity)
             throws IOException, GeneralSecurityException, JSONException {
+        return syncBackupToConfiguredFolder(password, includePairingIdentity, false);
+    }
+
+    private Uri syncBackupToConfiguredFolder(char[] password, boolean includePairingIdentity, boolean automatic)
+            throws IOException, GeneralSecurityException, JSONException {
         Uri treeUri = getConfiguredFolderUri();
         if (treeUri == null) {
             throw new FolderPermissionRevokedException("No backup folder configured");
@@ -542,9 +602,22 @@ public final class ClientBackupManager {
             throw new FolderPermissionRevokedException("Backup folder permission was revoked");
         }
         try {
-            String encrypted = exportEncrypted(password, includePairingIdentity, syncIterations);
+            JSONObject payload = buildPayload(includePairingIdentity);
+            String digest = includePairingIdentity ? null : settingsDigest(payload);
+            // Repeating a backup pushes the previous generation out of the folder.
+            if (automatic && digest != null && digest.equals(syncPrefs().getString(KEY_LAST_SYNC_DIGEST, null))) {
+                return treeUri;
+            }
+            String encrypted = encryptPayload(password, payload, syncIterations);
+            if (automatic) {
+                synchronized (AUTO_SYNC_LOCK) {
+                    if (autoSyncHolds > 0) return null;
+                }
+            }
+            syncPrefs().edit().remove(KEY_LAST_SYNC_DIGEST).apply();
             Uri target = folderWriter.writeEncrypted(treeUri, encrypted);
             syncPrefs().edit()
+                    .putString(KEY_LAST_SYNC_DIGEST, digest)
                     .putLong(KEY_LAST_SYNC_AT, System.currentTimeMillis())
                     .remove(KEY_LAST_SYNC_ERROR)
                     .apply();
@@ -558,6 +631,17 @@ public final class ClientBackupManager {
         }
     }
 
+    /** What a backup made now would hold, without its date and its random encryption. */
+    private static String settingsDigest(JSONObject payload) throws JSONException, GeneralSecurityException {
+        byte[] sections = payload.getJSONObject("sections")
+                .toString().getBytes(StandardCharsets.UTF_8);
+        try {
+            return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(sections), Base64.NO_WRAP);
+        } finally {
+            Arrays.fill(sections, (byte) 0);
+        }
+    }
+
     /**
      * Reads the encrypted backup file ({@value #BACKUP_FILENAME}) from the configured SAF folder.
      */
@@ -567,11 +651,19 @@ public final class ClientBackupManager {
             throw new FolderPermissionRevokedException("Backup folder permission was revoked");
         }
         try {
-            Uri docUri = findBackupDocument(treeUri);
-            if (docUri == null) {
+            Uri docUri = findDocument(treeUri, BACKUP_FILENAME);
+            String backup = docUri == null ? null : readUtf8FromUri(docUri);
+            if (BackupCrypto.isEncryptedEnvelope(backup)) return backup;
+            // A write that was cut off: the one before it is still whole.
+            Uri previousUri = findDocument(treeUri, PREVIOUS_BACKUP_FILENAME);
+            if (previousUri != null) {
+                String previous = readUtf8FromUri(previousUri);
+                if (BackupCrypto.isEncryptedEnvelope(previous)) return previous;
+            }
+            if (backup == null) {
                 throw new IOException(context.getString(R.string.backup_folder_file_missing));
             }
-            return readUtf8FromUri(docUri);
+            return backup;
         } catch (SecurityException e) {
             throw new FolderPermissionRevokedException("Backup folder access denied: " + e.getMessage());
         }
@@ -593,12 +685,24 @@ public final class ClientBackupManager {
     }
 
     private Uri writeEncryptedToSafTree(Uri treeUri, String encrypted) throws IOException {
-        Uri target = findOrCreateBackupDocument(treeUri);
-        writeUtf8ToUri(target, encrypted);
-        return target;
+        synchronized (FOLDER_WRITE_LOCK) {
+            Uri target = findDocument(treeUri, BACKUP_FILENAME);
+            if (target == null) {
+                target = createDocument(treeUri, BACKUP_FILENAME);
+            } else {
+                // Writing truncates first, so the last whole backup is kept aside before it.
+                String last = readUtf8FromUri(target);
+                if (BackupCrypto.isEncryptedEnvelope(last)) {
+                    Uri previous = findDocument(treeUri, PREVIOUS_BACKUP_FILENAME);
+                    writeUtf8ToUri(previous != null ? previous : createDocument(treeUri, PREVIOUS_BACKUP_FILENAME), last);
+                }
+            }
+            writeUtf8ToUri(target, encrypted);
+            return target;
+        }
     }
 
-    private Uri findBackupDocument(Uri treeUri) {
+    private Uri findDocument(Uri treeUri, String fileName) {
         ContentResolver resolver = context.getContentResolver();
         String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
@@ -611,7 +715,7 @@ public final class ClientBackupManager {
                 while (cursor.moveToNext()) {
                     String docId = cursor.getString(0);
                     String name = cursor.getString(1);
-                    if (BACKUP_FILENAME.equals(name) && docId != null) {
+                    if (fileName.equals(name) && docId != null) {
                         return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                     }
                 }
@@ -620,15 +724,11 @@ public final class ClientBackupManager {
         return null;
     }
 
-    private Uri findOrCreateBackupDocument(Uri treeUri) throws IOException {
-        Uri existing = findBackupDocument(treeUri);
-        if (existing != null) {
-            return existing;
-        }
+    private Uri createDocument(Uri treeUri, String fileName) throws IOException {
         String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId);
         Uri created = DocumentsContract.createDocument(
-                context.getContentResolver(), parentDocUri, BACKUP_MIME_TYPE, BACKUP_FILENAME);
+                context.getContentResolver(), parentDocUri, BACKUP_MIME_TYPE, fileName);
         if (created == null) {
             LimeLog.warning("Backup folder: no document created in the selected folder");
             throw new IOException(context.getString(R.string.backup_folder_create_failed));
@@ -746,6 +846,7 @@ public final class ClientBackupManager {
             sections.getJSONObject("profileStores");
             sections.getJSONObject("touchLayoutStores");
             checkStoredJson(sections);
+            checkTypes(sections);
             return root;
         } catch (JSONException e) {
             throw new BackupCrypto.InvalidBackupFormatException("Decrypted backup payload is malformed", e);
@@ -764,6 +865,70 @@ public final class ClientBackupManager {
         } else if (value instanceof JSONArray) {
             JSONArray array = (JSONArray) value;
             for (int i = 0; i < array.length(); i++) checkStoredJson(array.get(i));
+        }
+    }
+
+    /**
+     * A setting restored with another type than the app reads it with throws where it is read, for some at every start.
+     * Nothing of such a backup is applied.
+     */
+    private void checkTypes(JSONObject sections) throws JSONException, BackupCrypto.InvalidBackupFormatException {
+        checkTypes(sections.getJSONObject("defaultPreferences"),
+                PreferenceManager.getDefaultSharedPreferences(context), TYPES_READ_AT_START, null);
+        List<String> stores = new ArrayList<>(PROFILE_STORES);
+        stores.addAll(TOUCH_LAYOUT_STORES);
+        for (String store : stores) {
+            JSONObject entries = sections.getJSONObject(
+                    PROFILE_STORES.contains(store) ? "profileStores" : "touchLayoutStores").optJSONObject(store);
+            if (entries == null) continue;
+            checkTypes(entries, context.getSharedPreferences(store, Context.MODE_PRIVATE),
+                    Collections.emptyMap(), STORE_TYPES.get(store));
+        }
+    }
+
+    private static void checkTypes(JSONObject entries, SharedPreferences local, Map<String, String> byKey,
+                                   String ofStore) throws JSONException, BackupCrypto.InvalidBackupFormatException {
+        Map<String, ?> stored = local.getAll();
+        for (Iterator<String> keys = entries.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            JSONObject entry = entries.getJSONObject(key);
+            String type = entry.getString("t");
+            Object value = entry.opt("v");
+            boolean fits;
+            switch (type) {
+                case "b":
+                    fits = value instanceof Boolean;
+                    break;
+                case "i":
+                    fits = value instanceof Integer;
+                    break;
+                case "l":
+                    fits = value instanceof Integer || value instanceof Long;
+                    break;
+                case "f":
+                    fits = value instanceof Number && Float.isFinite(((Number) value).floatValue());
+                    break;
+                case "s":
+                    fits = value instanceof String;
+                    break;
+                case "ss":
+                    fits = value instanceof JSONArray;
+                    if (fits) {
+                        JSONArray items = (JSONArray) value;
+                        for (int i = 0; i < items.length(); i++) fits &= items.get(i) instanceof String;
+                    }
+                    break;
+                default:
+                    continue; // A type this version does not know is left out, as it always was.
+            }
+            String expected = byKey.containsKey(key) ? byKey.get(key) : ofStore;
+            if (expected == null) {
+                JSONObject here = encodeTypedValue(stored.get(key));
+                if (here != null) expected = here.getString("t");
+            }
+            if (!fits || expected != null && !expected.equals(type)) {
+                throw new BackupCrypto.InvalidBackupFormatException("Setting of the wrong type: " + key);
+            }
         }
     }
 
