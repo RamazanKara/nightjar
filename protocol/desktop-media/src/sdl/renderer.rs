@@ -196,7 +196,8 @@ pub unsafe fn reclaim_renderer_device(renderer: *mut SDL_Renderer) -> bool {
             if let Ok(sdl) =
                 unsafe { crate::stream::pyrowave_sdk::zero_copy::SdlVulkan::of_device(gpu) }
             {
-                return crate::native_decode::reclaim_deferred_vulkan_device(sdl.device);
+                return !crate::stream::pyrowave_sdk::device_stalled(sdl.device)
+                    && crate::native_decode::reclaim_deferred_vulkan_device(sdl.device);
             }
         }
     }

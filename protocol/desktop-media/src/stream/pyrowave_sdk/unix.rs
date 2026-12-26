@@ -749,11 +749,50 @@ impl GpuDecoder {
     }
 }
 
+// A timed-out SDK decoder and its images are intentionally never destroyed. Their
+// Vulkan device and the queue mutex SDL owns must live just as long.
+#[cfg(target_os = "linux")]
+static STALLED_DEVICES: Mutex<Vec<vk::Device>> = Mutex::new(Vec::new());
+
+#[cfg(target_os = "linux")]
+fn keep_device(device: vk::Device) {
+    let mut devices = STALLED_DEVICES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if !devices.contains(&device) {
+        devices.push(device);
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn device_stalled(device: vk::Device) -> bool {
+    STALLED_DEVICES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&device)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn a_stalled_sdk_pins_only_the_borrowed_device() {
+    use ash::vk::Handle;
+    let borrowed = vk::Device::from_raw(0x5151);
+    let other = vk::Device::from_raw(0x5252);
+    assert!(!device_stalled(borrowed));
+    keep_device(borrowed);
+    assert!(device_stalled(borrowed));
+    assert!(!device_stalled(other));
+}
+
 impl Drop for GpuDecoder {
     fn drop(&mut self) {
         // A stalled device is hung: destroying the decoder would idle it and block here for good,
         // and the stuck call is still using it. Leak both, and what a shared device points into.
         if self.stalled() {
+            #[cfg(target_os = "linux")]
+            if let Some(shared) = &self.shared {
+                keep_device(shared.info.create.device);
+            }
             std::mem::forget(self.shared.take());
             #[cfg(target_os = "macos")]
             std::mem::forget(self.own.take());
