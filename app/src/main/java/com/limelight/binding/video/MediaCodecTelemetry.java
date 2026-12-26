@@ -301,7 +301,8 @@ final class MediaCodecTelemetry {
     private final String recording = MediaCodecDecoderRenderer.LATENCY_CSV_NAME + "." + java.util.UUID.randomUUID();
 
     File recordingFile(String suffix) {
-        return new File(r.context.getFilesDir(), recording + suffix);
+        // Process death can skip publication. Keep abandoned rotations reclaimable.
+        return new File(r.context.getCacheDir(), recording + suffix);
     }
 
     void publishLatencyCsv() {
