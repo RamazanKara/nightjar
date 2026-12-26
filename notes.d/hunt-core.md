@@ -1,3 +1,4 @@
 ## en
 - **A drag stays a drag on a shaky network.** When the connection hung for a moment, the mouse's movement ran ahead of the click before it: a click could land in the wrong place, and a quick drag there and back did nothing at all.
 - **Lifted fingers are lifted on the PC too.** Take a finger off a controller's touchpad while the network is away for a moment, and it no longer stays down in the game.
+- **A controller that joins during an interruption stays connected.** The PC could unplug it again as soon as the network was back.

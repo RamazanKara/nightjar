@@ -76,6 +76,31 @@ impl Held {
             *entry = None;
         }
     }
+
+    /// Takes over the newest mask of connected controllers. The host unplugs whom a mask leaves
+    /// out, so a state from before another controller joined must not bring its old one. What was
+    /// held for controllers that are gone goes too.
+    fn set_active(&mut self, mask: u16) {
+        for slot in (0..usize::from(MAX_CONTROLLERS)).filter(|slot| mask & (1 << slot) == 0) {
+            // An identity alone is a controller's that is about to arrive.
+            if self.arrivals[slot].take().is_some() {
+                self.identities[slot] = None;
+            }
+            self.speaker_bindings[slot] = None;
+            self.steam_attributes[slot] = None;
+            self.controllers[slot] = None;
+            self.motion[slot] = Default::default();
+            self.batteries[slot] = None;
+        }
+        self.controller_touch_ends.retain(|end| {
+            matches!(end.event, InputEvent::ControllerTouch { number, .. } if mask & (1 << number) != 0)
+        });
+        for state in self.controllers.iter_mut().flatten() {
+            if let InputEvent::Controller { active_mask, .. } = &mut state.event {
+                *active_mask = mask;
+            }
+        }
+    }
 }
 
 impl InputQueue {
@@ -111,16 +136,7 @@ impl InputQueue {
                 active_mask,
                 ..
             } => {
-                for (slot, binding) in held.speaker_bindings.iter_mut().enumerate() {
-                    if active_mask & (1 << slot) == 0 {
-                        *binding = None;
-                    }
-                }
-                for (slot, attrs) in held.steam_attributes.iter_mut().enumerate() {
-                    if active_mask & (1 << slot) == 0 {
-                        *attrs = None;
-                    }
-                }
+                held.set_active(active_mask);
                 if let Some(slot) = held.controllers.get_mut(usize::from(number)) {
                     *slot = Some(pending);
                 }

@@ -73,3 +73,66 @@ fn a_cancel_for_all_fingers_is_not_replaced_by_one_fingers_end() {
         ]
     );
 }
+
+/// The masks among `sent`, each with the controller it came with.
+fn masks(sent: &[Input]) -> Vec<(u16, u16)> {
+    sent.iter()
+        .filter_map(|input| match input {
+            Input::Controller { id, active, .. } => Some((*id, *active)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The PC unplugs every controller a mask leaves out: a state from before the other one joined
+/// must not unplug it.
+#[test]
+fn a_controller_that_joined_while_the_pc_was_silent_stays_connected() {
+    let mut q = queue(&sunshine());
+    let t0 = Instant::now();
+    q.send_controller(1, 0b10, button::A, 0, 0, (0, 0), (0, 0))
+        .unwrap();
+    q.send_controller_arrival(0, 0b11, 1, 0xFFFF, 0).unwrap();
+    q.poll(t0, true, &mut Vec::new());
+    let sent = take(&mut q, t0);
+    assert!(matches!(sent[0], Input::Arrival { id: 0, .. }), "{sent:?}");
+    assert_eq!(masks(&sent), [(0, 0b11), (1, 0b11)]);
+    assert!(
+        matches!(
+            sent[2],
+            Input::Controller {
+                buttons: button::A,
+                ..
+            }
+        ),
+        "{sent:?}"
+    );
+}
+
+/// A controller that came and went in the silence leaves nothing behind, and one that only went
+/// is unplugged. What is about to arrive keeps its identity.
+#[test]
+fn a_controller_that_left_while_the_pc_was_silent_is_not_announced() {
+    let mut q = queue(&sunshine());
+    q.set_controller_identity(true);
+    let t0 = Instant::now();
+    q.send_controller_identity(1, 0x057E, 0x2069).unwrap();
+    q.send_controller_arrival(1, 0b11, 3, 0xFFFF, 0).unwrap();
+    q.send_controller_battery(1, 1, 50).unwrap();
+    q.send_controller_motion(1, 1, 1., 2., 3.).unwrap();
+    touch(&mut q, 1, touch_event::UP, 0, 0);
+    q.send_controller_identity(2, 0x057E, 0x2069).unwrap();
+    q.send_controller(1, 0b01, 0, 0, 0, (0, 0), (0, 0)).unwrap();
+    q.send_controller(0, 0b01, button::A, 0, 0, (0, 0), (0, 0))
+        .unwrap();
+    q.poll(t0, true, &mut Vec::new());
+    let mut out = Vec::new();
+    q.poll(t0, false, &mut out);
+    assert_eq!(out.len(), 2, "{out:?}");
+    // Byte 8 of an identity is the controller's number.
+    let identity = rubylight_protocol::controller_identity::CONTROLLER_IDENTITY_MAGIC;
+    assert_eq!(out[0].data[4..8], identity.to_le_bytes());
+    assert_eq!(out[0].data[8], 2);
+    let state = decode(&out[1].data).unwrap();
+    assert_eq!(masks(&[state]), [(0, 0b01)]);
+}
