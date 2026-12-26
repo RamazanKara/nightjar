@@ -318,8 +318,16 @@ impl Pad {
     }
 
     pub(super) fn report_with_extra(&self, deck_extra: u32) -> Report {
+        // The Deck reader supplies Moonlight flags after Steam's duplicate grips are removed.
+        // Map only those extra presses. SDL's buttons have already been mapped.
+        let extra = if deck_extra == 0 {
+            0
+        } else {
+            let raw = crate::steam_controller_2026::moonlight_buttons_to_sdl_mask(deck_extra);
+            self.mapping.map_buttons(raw, false)
+        };
         Report {
-            buttons: self.buttons | deck_extra,
+            buttons: self.buttons | extra,
             lt: self.lt,
             rt: self.rt,
             ls: self.ls,
@@ -406,6 +414,26 @@ impl Pad {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deck_grips_and_touchpad_follow_the_mapping_once() {
+        let mut pads = super::super::Gamepads::default();
+        pads.push_test_mouse_pad((0, 0), (0, 0));
+        let pad = &mut pads.pads[0];
+        let held = button::PADDLE1 | button::PADDLE2 | button::TOUCHPAD;
+        assert_eq!(pad.report_with_extra(held).buttons, held);
+
+        pad.mapping.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1.0 as usize] = Some(button::A);
+        pad.mapping.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1.0 as usize] = Some(0);
+        pad.mapping.buttons[SDL_GAMEPAD_BUTTON_TOUCHPAD.0 as usize] = Some(button::B);
+        pad.mapping.buttons[SDL_GAMEPAD_BUTTON_SOUTH.0 as usize] = Some(button::Y);
+        pad.buttons = button::PADDLE2;
+        assert_eq!(
+            pad.report_with_extra(held).buttons,
+            button::PADDLE2 | button::A | button::B
+        );
+        assert_eq!(pad.report_with_extra(0).buttons, button::PADDLE2);
+    }
 
     #[test]
     fn a_held_button_stick_or_trigger_counts_and_a_worn_stick_at_rest_does_not() {
