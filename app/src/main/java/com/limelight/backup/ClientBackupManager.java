@@ -702,7 +702,7 @@ public final class ClientBackupManager {
         }
     }
 
-    private Uri findDocument(Uri treeUri, String fileName) {
+    private Uri findDocument(Uri treeUri, String fileName) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
@@ -710,14 +710,18 @@ public final class ClientBackupManager {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME
         };
-        try (Cursor cursor = resolver.query(childrenUri, projection, null, null, null)) {
-            if (cursor != null) {
-                while (cursor.moveToNext()) {
-                    String docId = cursor.getString(0);
-                    String name = cursor.getString(1);
-                    if (fileName.equals(name) && docId != null) {
-                        return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
-                    }
+        try (Cursor cursor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? resolver.query(childrenUri, projection, null, null)
+                : resolver.query(childrenUri, projection, null, null, null)) {
+            if (cursor == null || cursor.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING)
+                    || cursor.getExtras().getString(DocumentsContract.EXTRA_ERROR) != null) {
+                throw new IOException(context.getString(R.string.backup_file_open_failed));
+            }
+            while (cursor.moveToNext()) {
+                String docId = cursor.getString(0);
+                String name = cursor.getString(1);
+                if (fileName.equals(name) && docId != null) {
+                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                 }
             }
         }

@@ -519,6 +519,7 @@ public class ClientBackupTest {
     /** A folder with just these two files; writing the backup can be made to fail after it has been truncated. */
     public static final class Folder extends android.provider.DocumentsProvider {
         static boolean failing;
+        boolean loading;
         File dir() { return new File(getContext().getCacheDir(), "folder"); }
         @Override public boolean onCreate() { return true; }
         @Override public android.database.Cursor queryRoots(String[] projection) { return null; }
@@ -526,6 +527,12 @@ public class ClientBackupTest {
         @Override public boolean isChildDocument(String parent, String id) { return true; }
         @Override public android.database.Cursor queryChildDocuments(String parent, String[] projection, String order) {
             android.database.MatrixCursor rows = new android.database.MatrixCursor(projection);
+            if (loading) {
+                android.os.Bundle extras = new android.os.Bundle();
+                extras.putBoolean(android.provider.DocumentsContract.EXTRA_LOADING, true);
+                rows.setExtras(extras);
+                return rows;
+            }
             for (File file : dir().listFiles()) rows.addRow(new Object[] {file.getName(), file.getName()});
             return rows;
         }
@@ -576,6 +583,11 @@ public class ClientBackupTest {
         defaults.edit().putString("video_format", "hevc").commit();
         sync.syncBackupToConfiguredFolder(password, false);
         String good = sync.readBackupFromConfiguredFolder();
+
+        provider.loading = true;
+        assertThrows(java.io.IOException.class, () -> sync.syncBackupToConfiguredFolder(password, false));
+        provider.loading = false;
+        assertEquals(good, sync.readBackupFromConfiguredFolder());
 
         Folder.failing = true;
         defaults.edit().putString("video_format", "av1").commit();
