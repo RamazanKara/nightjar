@@ -242,6 +242,11 @@ impl Bitrate {
                         self.ceiling_until_ms = Some(now_ms.saturating_add(self.probe_backoff_ms));
                     }
                     self.probed_from_kbps = None;
+                    // Only clean seconds at the highest rate end the backoff: the PC takes that
+                    // rate also when the network then loses pictures at it.
+                    if self.current_kbps >= self.max_kbps {
+                        self.probe_backoff_ms = 0;
+                    }
                 }
                 self.stable_samples = 0;
             }
@@ -281,9 +286,6 @@ impl Bitrate {
         }
         if kbps > self.current_kbps {
             self.probed_from_kbps = Some(self.current_kbps);
-            if kbps >= self.max_kbps {
-                self.probe_backoff_ms = 0;
-            }
         } else if kbps < self.current_kbps {
             self.probed_from_kbps = None;
         }
@@ -633,6 +635,49 @@ mod tests {
         assert_eq!(c.sample(&tick(reached_s + 29, 0.0)), None);
         let reprobe = ((reached_s + 30)..(reached_s + 40)).find_map(|s| c.sample(&tick(s, 0.0)));
         assert_eq!(reprobe, Some(28_560));
+    }
+
+    /// A link that carries just under the highest rate: it is tried less and less often, until it
+    /// has stayed clean there.
+    #[test]
+    fn the_backoff_grows_while_the_highest_rate_keeps_failing() {
+        const MAX: u32 = 40_000;
+        // Seconds from the last clean rate reached until a higher one is tried, for `failures`.
+        fn holds(c: &mut Bitrate, second: &mut u64, failures: usize) -> Vec<u64> {
+            let mut holds = Vec::new();
+            let (mut safe, mut safe_since) = (0, None);
+            while holds.len() < failures {
+                *second += 1;
+                let before = c.current_kbps();
+                let loss = if before == MAX { 10.0 } else { 0.0 };
+                let Some(kbps) = c.sample(&tick(*second, loss)) else {
+                    continue;
+                };
+                c.applied(kbps, *second * 1000);
+                if let Some(since) = safe_since.filter(|_| kbps > safe) {
+                    holds.push(*second - since);
+                    safe_since = None;
+                }
+                if kbps == MAX {
+                    safe = before;
+                } else if kbps == safe {
+                    safe_since = Some(*second);
+                }
+            }
+            holds
+        }
+        let mut c = Bitrate::new(MAX, 0, 0);
+        let mut second = 2;
+        // A second more each: the clean seconds are counted in fives.
+        assert_eq!(holds(&mut c, &mut second, 6), [31, 61, 121, 241, 301, 301]);
+        // The network got better: the highest rate stays clean, and a later failure starts over.
+        while c.current_kbps() < MAX || c.probe_backoff_ms > 0 {
+            second += 1;
+            if let Some(kbps) = c.sample(&tick(second, 0.0)) {
+                c.applied(kbps, second * 1000);
+            }
+        }
+        assert_eq!(holds(&mut c, &mut second, 2), [31, 61]);
     }
 
     #[test]
