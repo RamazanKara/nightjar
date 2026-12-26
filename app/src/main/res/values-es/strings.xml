@@ -1179,5 +1179,6 @@
     <string name="frame_generation_pacing_message">La generación de fotogramas no se usa con «%1$s». «Equilibrado» activa V-Sync y muestra el fotograma más reciente en cada refresco.</string>
     <string name="frame_generation_pacing_switch">Cambiar a «Equilibrado»</string>
     <string name="frame_generation_pacing_switch_reconnect">Cambiar a «Equilibrado» y reconectar</string>
+    <string name="frame_generation_reconnects">%1$s (reconecta la transmisión)</string>
     <string name="frame_generation_both">El PC también genera fotogramas. Los pequeños errores se suman, así que normalmente basta con uno de los dos.</string>
 </resources>

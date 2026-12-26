@@ -1177,5 +1177,6 @@
     <string name="frame_generation_pacing_message">Không tạo khung hình khi dùng “%1$s”. “Cân bằng” bật V-Sync và hiển thị khung hình mới nhất ở mỗi lần làm mới.</string>
     <string name="frame_generation_pacing_switch">Chuyển sang “Cân bằng”</string>
     <string name="frame_generation_pacing_switch_reconnect">Chuyển sang “Cân bằng” và kết nối lại</string>
+    <string name="frame_generation_reconnects">%1$s (stream sẽ kết nối lại)</string>
     <string name="frame_generation_both">PC cũng đang tạo khung hình. Các lỗi nhỏ cộng dồn, nên thường chỉ cần một trong hai.</string>
 </resources>

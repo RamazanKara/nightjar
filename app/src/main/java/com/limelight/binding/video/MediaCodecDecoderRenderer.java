@@ -461,6 +461,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public HdrFormatPolicy.DrawnLimit takeVulkanHdrLimit() { return vulkanHelper.takeVulkanHdrLimit(); }
     /** The running stream goes over to {@code choice}, already in the preferences; false where that takes a new connection. */
     public boolean changeFrameGeneration(FrameGenerationChoice choice) { return vulkanHelper.changeFrameGeneration(choice); }
+    /** Whether it takes one. */
+    public boolean frameGenerationReconnects(FrameGenerationChoice choice) { return vulkanHelper.frameGenerationReconnects(choice); }
     public boolean vulkanForFrameWarp() { return vulkanHelper.vulkanForFrameWarp; }
     public HdrFormatPolicy.DrawnLimit takePyroWaveHdrLimit() { return codecSelector.takePyroWaveHdrLimit(); }
     public boolean isPyroWaveHlgNeedingHostUpdate() { return codecSelector.isPyroWaveHlgNeedingHostUpdate(); }

@@ -1183,5 +1183,6 @@
     <string name="frame_generation_pacing_message">З режимом «%1$s» генерація кадрів не використовується. «Збалансовано» вмикає V-Sync і показує найновіший кадр під час кожного оновлення екрана.</string>
     <string name="frame_generation_pacing_switch">Перемкнути на «Збалансовано»</string>
     <string name="frame_generation_pacing_switch_reconnect">Перемкнути на «Збалансовано» й підключитися знову</string>
+    <string name="frame_generation_reconnects">%1$s (трансляція підключиться знову)</string>
     <string name="frame_generation_both">ПК теж генерує кадри. Дрібні помилки накопичуються, тож зазвичай достатньо чогось одного.</string>
 </resources>

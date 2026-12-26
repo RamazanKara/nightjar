@@ -1183,5 +1183,6 @@
     <string name="frame_generation_pacing_message">Z ustawieniem „%1$s” klatki nie są generowane. „Zrównoważone” włącza V-Sync i przy każdym odświeżeniu pokazuje najnowszą klatkę.</string>
     <string name="frame_generation_pacing_switch">Przełącz na „Zrównoważone”</string>
     <string name="frame_generation_pacing_switch_reconnect">Przełącz na „Zrównoważone” i połącz ponownie</string>
+    <string name="frame_generation_reconnects">%1$s (ponownie łączy strumień)</string>
     <string name="frame_generation_both">PC też generuje klatki. Drobne błędy się sumują, więc zwykle wystarczy jedno z dwojga.</string>
 </resources>

@@ -1179,5 +1179,6 @@
     <string name="frame_generation_pacing_message">Mit „%1$s“ gibt es keine Bildgenerierung. „Ausgewogen“ schaltet V-Sync ein und zeigt bei jeder Bildwiederholung das neueste Bild.</string>
     <string name="frame_generation_pacing_switch">Auf „Ausgewogen“ umstellen</string>
     <string name="frame_generation_pacing_switch_reconnect">Auf „Ausgewogen“ umstellen und neu verbinden</string>
+    <string name="frame_generation_reconnects">%1$s (verbindet Stream neu)</string>
     <string name="frame_generation_both">Der PC erzeugt ebenfalls Bilder. Kleine Fehler summieren sich, daher reicht meist eines von beiden.</string>
 </resources>

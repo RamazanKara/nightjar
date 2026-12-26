@@ -1177,5 +1177,6 @@
     <string name="frame_generation_pacing_message">‘%1$s’에서는 프레임 생성을 사용하지 않습니다. ‘균형’은 V-Sync를 켜고 화면을 새로 고칠 때마다 최신 프레임을 표시합니다.</string>
     <string name="frame_generation_pacing_switch">‘균형’으로 전환</string>
     <string name="frame_generation_pacing_switch_reconnect">‘균형’으로 전환하고 다시 연결</string>
+    <string name="frame_generation_reconnects">%1$s(스트림 다시 연결)</string>
     <string name="frame_generation_both">PC에서도 프레임을 생성하고 있습니다. 작은 오류가 쌓이므로 보통 둘 중 하나면 충분합니다.</string>
 </resources>

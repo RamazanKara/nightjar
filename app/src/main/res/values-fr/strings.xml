@@ -1179,5 +1179,6 @@
     <string name="frame_generation_pacing_message">La génération d’images n’est pas utilisée avec « %1$s ». « Équilibré » active la V-Sync et affiche l’image la plus récente à chaque rafraîchissement.</string>
     <string name="frame_generation_pacing_switch">Passer à « Équilibré »</string>
     <string name="frame_generation_pacing_switch_reconnect">Passer à « Équilibré » et reconnecter</string>
+    <string name="frame_generation_reconnects">%1$s (reconnecte le stream)</string>
     <string name="frame_generation_both">Le PC génère aussi des images. Les petites erreurs s’additionnent : une seule des deux suffit en général.</string>
 </resources>

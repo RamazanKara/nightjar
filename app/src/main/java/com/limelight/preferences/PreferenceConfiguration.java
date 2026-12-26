@@ -169,7 +169,12 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
      * two streams on one graphics chip leave each no time of its own to measure.
      */
     public boolean generatesFrames(boolean pyroWave) {
-        return frameGeneration.on() && !splitScreen && (framePacing != FRAME_PACING_MIN_LATENCY || pyroWave && vrr);
+        return frameGeneration.on() && canGenerateFrames(pyroWave);
+    }
+
+    /** Whether it would be with the choice on. */
+    public boolean canGenerateFrames(boolean pyroWave) {
+        return !splitScreen && (framePacing != FRAME_PACING_MIN_LATENCY || pyroWave && vrr);
     }
 
     /** Runtime flag: one side of a split screen. */

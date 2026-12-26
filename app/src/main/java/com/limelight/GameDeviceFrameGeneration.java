@@ -1,6 +1,7 @@
 /** Frame generation on this device in a running stream: the stream menu's row, and what a reconnect takes along. */
 package com.limelight;
 
+import android.content.Context;
 import android.content.Intent;
 import android.widget.Toast;
 
@@ -9,6 +10,7 @@ import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.NavigationDialogBuilder;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * A choice made here holds for this stream and its reconnects, also over a value of the PC's or game's own, so it travels
@@ -35,9 +37,8 @@ final class GameDeviceFrameGeneration {
     void showDialog() {
         FrameGenerationChoice now = game.prefConfig.frameGeneration;
         List<FrameGenerationChoice> offered = FrameGenerationChoice.offered(game, now);
-        String[] names = game.getResources().getStringArray(R.array.frame_generation_choice_names);
-        CharSequence[] items = new CharSequence[offered.size()];
-        for (int i = 0; i < items.length; i++) items[i] = names[offered.get(i).ordinal()];
+        CharSequence[] items = items(game, offered,
+                choice -> choice != now && game.decoderRenderer != null && game.decoderRenderer.frameGenerationReconnects(choice));
         game.menuActions.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.title_frame_generation)
                 .setSingleChoiceItems(items, offered.indexOf(now), (dialog, which) -> {
                     dialog.dismiss();
@@ -45,7 +46,22 @@ final class GameDeviceFrameGeneration {
                 }).setNegativeButton(android.R.string.cancel, null).create());
     }
 
-    /** The one chosen already asks for the pacing it needs again. Another works at once where the stream has the renderer for it. */
+    /** The choices by name, and which of them connect the stream anew. */
+    static CharSequence[] items(Context context, List<FrameGenerationChoice> offered, Predicate<FrameGenerationChoice> reconnects) {
+        String[] names = context.getResources().getStringArray(R.array.frame_generation_choice_names);
+        CharSequence[] items = new CharSequence[offered.size()];
+        for (int i = 0; i < items.length; i++) {
+            String name = names[offered.get(i).ordinal()];
+            items[i] = reconnects.test(offered.get(i)) ? context.getString(R.string.frame_generation_reconnects, name) : name;
+        }
+        return items;
+    }
+
+    /**
+     * The one chosen already asks for the pacing it needs again. Another way to find the motion works at once where the
+     * stream has the renderer for it; Off takes a new connection there, as the upscaler, the HDR format and the refresh
+     * rate the stream has without it come only with one.
+     */
     void choose(FrameGenerationChoice choice) {
         boolean changed = choice != game.prefConfig.frameGeneration;
         if (changed) {

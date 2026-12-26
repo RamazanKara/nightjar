@@ -165,6 +165,30 @@ public class FrameWarpHdrFormatTest {
     }
 
     @Test
+    public void offInAStreamMadeWithFrameGenerationBringsBackWhatItReplaced() {
+        PreferenceConfiguration prefs = prefs(false, false);
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+        prefs.upscalingMode = UpscalingPolicy.Mode.SGSR1;
+        prefs.frameGeneration = FrameGenerationChoice.AUTOMATIC;
+        MediaCodecDecoderRenderer renderer = renderer(prefs);
+        renderer.vulkanHelper.setupUpscaling();
+        assertTrue("it alone brought the Vulkan renderer, which has no upscaler", renderer.wantVulkan);
+        assertFalse(renderer.frameGenerationReconnects(FrameGenerationChoice.OWN));
+        assertTrue(renderer.frameGenerationReconnects(FrameGenerationChoice.OFF));
+
+        prefs.frameGeneration = FrameGenerationChoice.OFF;
+        assertFalse("only a new connection has the upscaler again", renderer.changeFrameGeneration(FrameGenerationChoice.OFF));
+        MediaCodecDecoderRenderer next = renderer(prefs);
+        next.initialWidth = next.renderWidth = 1920;
+        next.initialHeight = next.renderHeight = 1080;
+        next.vulkanHelper.setupUpscaling();
+        assertFalse(next.wantVulkan);
+        assertEquals("the upscaler is asked again", UpscalingPolicy.Reason.NO_UPSCALE, next.upscalingPolicy.getReason());
+        assertTrue("on takes one too, and the menu says so", next.frameGenerationReconnects(FrameGenerationChoice.OWN));
+        assertFalse(next.frameGenerationReconnects(FrameGenerationChoice.OFF));
+    }
+
+    @Test
     public void dolbyVisionStaysWhereNothingDrawsThroughVulkan() {
         assertEquals("the PC does not list Frame Warp", HdrFormatPolicy.DV_81,
                 renderer(prefs(true, false)).pickHdrFormat(OFFERED, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false));

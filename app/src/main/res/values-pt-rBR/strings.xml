@@ -1179,5 +1179,6 @@
     <string name="frame_generation_pacing_message">A geração de quadros não é usada com “%1$s”. “Equilibrado” ativa o V-Sync e mostra o quadro mais recente a cada atualização.</string>
     <string name="frame_generation_pacing_switch">Mudar para “Equilibrado”</string>
     <string name="frame_generation_pacing_switch_reconnect">Mudar para “Equilibrado” e reconectar</string>
+    <string name="frame_generation_reconnects">%1$s (reconecta a transmissão)</string>
     <string name="frame_generation_both">O PC também gera quadros. Os pequenos erros se somam, então geralmente basta uma das duas.</string>
 </resources>

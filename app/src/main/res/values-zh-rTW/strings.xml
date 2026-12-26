@@ -1177,5 +1177,6 @@
     <string name="frame_generation_pacing_message">「%1$s」下不會生成影格。「平衡」會開啟垂直同步，並在每次更新時顯示最新的影格。</string>
     <string name="frame_generation_pacing_switch">切換到「平衡」</string>
     <string name="frame_generation_pacing_switch_reconnect">切換到「平衡」並重新連線</string>
+    <string name="frame_generation_reconnects">%1$s (會重新連線串流)</string>
     <string name="frame_generation_both">電腦也在生成影格。小瑕疵會疊加，通常只開其中一個就夠了。</string>
 </resources>

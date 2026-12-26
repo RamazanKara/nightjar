@@ -1179,5 +1179,6 @@
     <string name="frame_generation_pacing_message">La generazione di fotogrammi non si usa con «%1$s». «Bilanciato» attiva il V-Sync e mostra il fotogramma più recente a ogni aggiornamento.</string>
     <string name="frame_generation_pacing_switch">Passa a «Bilanciato»</string>
     <string name="frame_generation_pacing_switch_reconnect">Passa a «Bilanciato» e riconnetti</string>
+    <string name="frame_generation_reconnects">%1$s (riconnette lo stream)</string>
     <string name="frame_generation_both">Anche il PC genera fotogrammi. I piccoli errori si sommano, quindi di solito ne basta una delle due.</string>
 </resources>

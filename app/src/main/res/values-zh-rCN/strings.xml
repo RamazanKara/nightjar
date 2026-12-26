@@ -1177,5 +1177,6 @@
     <string name="frame_generation_pacing_message">“%1$s”下不会生成帧。“平衡”会开启垂直同步，并在每次刷新时显示最新的帧。</string>
     <string name="frame_generation_pacing_switch">切换到“平衡”</string>
     <string name="frame_generation_pacing_switch_reconnect">切换到“平衡”并重新连接</string>
+    <string name="frame_generation_reconnects">%1$s（会重新连接串流）</string>
     <string name="frame_generation_both">电脑也在生成帧。小瑕疵会叠加，通常只开其中一个就够了。</string>
 </resources>

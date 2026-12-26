@@ -1179,5 +1179,6 @@
     <string name="frame_generation_pacing_message">“%1$s” ile kare üretimi kullanılmaz. “Dengeli” V-Sync’i açar ve her yenilemede en yeni kareyi gösterir.</string>
     <string name="frame_generation_pacing_switch">“Dengeli”ye geç</string>
     <string name="frame_generation_pacing_switch_reconnect">“Dengeli”ye geç ve yeniden bağlan</string>
+    <string name="frame_generation_reconnects">%1$s (yayını yeniden bağlar)</string>
     <string name="frame_generation_both">PC de kare üretiyor. Küçük hatalar birikir, bu yüzden genelde ikisinden biri yeterlidir.</string>
 </resources>

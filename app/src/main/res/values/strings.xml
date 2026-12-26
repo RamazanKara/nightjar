@@ -1235,5 +1235,6 @@
     <string name="frame_generation_pacing_message">Frame generation is not used with %1$s. Balanced turns V-Sync on and shows the newest frame at each refresh.</string>
     <string name="frame_generation_pacing_switch">Switch to Balanced</string>
     <string name="frame_generation_pacing_switch_reconnect">Switch to Balanced and reconnect</string>
+    <string name="frame_generation_reconnects">%1$s (reconnects stream)</string>
     <string name="frame_generation_both">The PC generates frames too. Small errors add up, so one of the two is usually enough.</string>
 </resources>

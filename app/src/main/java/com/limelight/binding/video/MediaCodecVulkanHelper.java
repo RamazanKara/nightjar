@@ -87,6 +87,8 @@ final class MediaCodecVulkanHelper {
     private boolean frameWarpNoticeShown;
     // Frame generation on this device; null with the setting off, and then none of its code runs.
     volatile DeviceFrameGeneration frameGeneration;
+    // This stream was set up for it: its HDR format, its renderer in place of an upscaler, its buffers and its votes.
+    private volatile boolean setUpForFrameGeneration;
     // The full-range notice, shown once a stream like the Frame Warp one.
     private boolean fullRangeNoticeShown;
     // The decoder's presentation time per output buffer index, for the GLES presenter's Frame Warp.
@@ -119,7 +121,11 @@ final class MediaCodecVulkanHelper {
     }
 
     private boolean generatesFrames() {
-        return r.prefs.generatesFrames((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0);
+        return r.prefs.generatesFrames(drawnByPyroWave());
+    }
+
+    private boolean drawnByPyroWave() {
+        return (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0;
     }
 
     /**
@@ -151,15 +157,24 @@ final class MediaCodecVulkanHelper {
     }
 
     /**
+     * Whether only a new connection brings this choice: on where the stream was made without and could have it, Off
+     * where it was made with it, so that nothing of it stays.
+     */
+    boolean frameGenerationReconnects(FrameGenerationChoice choice) {
+        if (!choice.on()) return setUpForFrameGeneration;
+        return frameGeneration == null && r.prefs.canGenerateFrames(drawnByPyroWave());
+    }
+
+    /**
      * The setting changed during the stream and stands in the preferences already. False where only a new connection
-     * brings it: this stream's renderer was made without it and could have it.
+     * brings it ({@link #frameGenerationReconnects}).
      */
     boolean changeFrameGeneration(FrameGenerationChoice choice) {
+        if (frameGenerationReconnects(choice)) return false;
         boolean on = choice.on();
         DeviceFrameGeneration generation = frameGeneration;
         if (generation == null) {
             if (!on) return true;
-            if (generatesFrames()) return false;
             frameGeneration = new DeviceFrameGeneration();
             declineUnlessGenerates();
             return true;
@@ -375,6 +390,7 @@ final class MediaCodecVulkanHelper {
         // Predicted pictures are drawn like Frame Warp's, but by the Vulkan renderers alone (PyroWave's is one).
         frameGeneration = r.prefs.frameGeneration.on() ? new DeviceFrameGeneration(frameGeneration) : null;
         boolean generates = generatesFrames();
+        setUpForFrameGeneration |= generates;
         declineUnlessGenerates();
         VideoRendererChoice choice = VideoRendererChoice.choose(r.prefs.vulkanRender, pyroWave, Build.VERSION.SDK_INT,
                 VulkanRendererBridge::isSupported, r.packing != null, choiceUpscaling,

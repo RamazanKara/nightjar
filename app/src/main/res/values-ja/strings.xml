@@ -1177,5 +1177,6 @@
     <string name="frame_generation_pacing_message">「%1$s」ではフレーム生成は使われません。「バランス」は V-Sync をオンにし、画面の更新ごとに最新のフレームを表示します。</string>
     <string name="frame_generation_pacing_switch">「バランス」に切り替える</string>
     <string name="frame_generation_pacing_switch_reconnect">「バランス」に切り替えて再接続</string>
+    <string name="frame_generation_reconnects">%1$s（ストリームに再接続します）</string>
     <string name="frame_generation_both">PC でもフレームを生成しています。小さな乱れが重なるため、通常はどちらか一方で十分です。</string>
 </resources>
