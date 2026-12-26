@@ -118,10 +118,12 @@ impl Launcher {
         if !self.tv {
             labels.extend([
                 tr("Network choices"),
-                tr("Home Wi-Fi"),
                 tr("Other Wi-Fi"),
                 tr("Choose automatically"),
             ]);
+            if self.ssid_supported || !self.profiles.home_wifi.is_empty() {
+                labels.push(tr("Home Wi-Fi"));
+            }
             if self.profiles.screen.is_some() {
                 labels.push(tr("Profile for this screen"));
             }
@@ -445,6 +447,9 @@ impl Launcher {
                 ("home-profile", en("Home Wi-Fi"), &mut self.profiles.home),
                 ("wifi-profile", en("Other Wi-Fi"), &mut self.profiles.wifi),
             ] {
+                if id == "home-profile" && !self.ssid_supported {
+                    continue;
+                }
                 let before_rule = *selected;
                 profile_control(
                     ui,
@@ -471,6 +476,8 @@ impl Launcher {
         let mut dirty = false;
         let detail = if self.ssid_supported {
             en("Home Wi-Fi names stay on this device. Names are case-sensitive.")
+        } else if self.ios {
+            en("Wi-Fi name unavailable; using the other Wi-Fi profile.")
         } else {
             en(
                 "macOS restricts Wi-Fi network names (SSIDs) without Location Services permission, so Wi-Fi connections match Other Wi-Fi instead of Home Wi-Fi.",
