@@ -532,6 +532,7 @@ public class NvHTTP implements AutoCloseable {
             throw new HostHttpResponseException(ok.optInt("status", 0), ok.optString("body", ""));
         }
         if (!ok.optBoolean("ok", false)) return false;
+        context.streamAddress = NvHttpJson.optNullString(ok, "stream_address");
         context.rtspSessionUrl = NvHttpJson.optNullString(ok, "session_url");
         // Checked and cleaned by the shared parser (launch_warning.rs); shown once after connecting.
         context.launchWarningCode = NvHttpJson.optNullString(ok, "warning_code");

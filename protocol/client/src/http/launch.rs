@@ -299,16 +299,28 @@ impl super::HostClient {
     ) -> Result<Option<Launched>, Error> {
         let query = request.query(caps, nvidia);
         let started = std::time::Instant::now();
-        let raw = self
-            .request_text(
+        let (body, peer) = self
+            .request(
                 Scheme::Https,
                 verb,
                 Some(&query),
                 LONG_CONNECT_TIMEOUT,
                 Some(read_timeout),
+                super::MAX_XML_RESPONSE_BYTES,
             )
             .map_err(|e| launch_failure(e, started.elapsed(), read_timeout))?;
-        parse_launch_reply(&raw, verb == "resume")
+        let raw = std::str::from_utf8(&body)
+            .map_err(|_| Error::Malformed("host reply is not UTF-8".into()))?;
+        let mut launched = parse_launch_reply(raw, verb == "resume")?;
+        if let Some(launch) = &mut launched {
+            launch.stream_address = peer.map(|peer| match peer {
+                std::net::SocketAddr::V6(v6) if v6.scope_id() != 0 => {
+                    format!("{}%{}", v6.ip(), v6.scope_id())
+                }
+                _ => peer.ip().to_string(),
+            });
+        }
+        Ok(launched)
     }
 
     /// Disconnects a secondary role tile (`RemoteMonitor` or `InputOnly`) via `/launch`.
@@ -607,6 +619,8 @@ impl LaunchRequest {
 /// A launch or resume the host accepted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launched {
+    /// The HTTPS peer for this attempt. Resolving the name again can switch routes before RTSP.
+    pub stream_address: Option<String>,
     /// `sessionUrl0`: the RTSP URL (rtsp:// or rtspenc://); missing on old GFE.
     pub rtsp_session_url: Option<String>,
     /// A non-fatal setup fallback to show once the stream runs ([`LaunchWarning`]).
@@ -633,6 +647,7 @@ pub fn parse_launch_reply(text: &str, resume: bool) -> Result<Option<Launched>, 
         return Ok(None);
     }
     Ok(Some(Launched {
+        stream_address: None,
         rtsp_session_url: root.find_text("sessionUrl0"),
         warning: super::launch_warning::parse(text, &root),
     }))

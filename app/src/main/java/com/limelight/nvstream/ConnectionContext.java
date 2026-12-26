@@ -34,6 +34,7 @@ public class ConnectionContext {
     public HostDisplayChoice hostDisplay = HostDisplayChoice.HOST_DEFAULT;
 
     // This is the sessionUrl0 tag from /resume and /launch
+    public String streamAddress;
     public String rtspSessionUrl;
     // The host's launch warning (<clientWarning>, <clientWarningMessage>), already cleaned; null for none.
     public String launchWarningCode;

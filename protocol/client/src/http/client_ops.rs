@@ -465,6 +465,7 @@ impl HostClient {
             Some(READ_TIMEOUT),
             MAX_BOX_ART_BYTES,
         )
+        .map(|(body, _)| body)
     }
 
     /// Wide hero artwork (PNG or JPEG bytes) when the host advertises `artwork.hero`.
@@ -477,6 +478,7 @@ impl HostClient {
             Some(READ_TIMEOUT),
             MAX_BOX_ART_BYTES,
         )
+        .map(|(body, _)| body)
     }
 
     /// The box art URL; fetching it needs this client's certificate and the pinned host's.

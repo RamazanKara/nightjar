@@ -728,7 +728,8 @@ final class NvConnectionPreflight {
                     CurtainBridge.begin(NvHTTP.asksLaunchCurtain(context));
                     Network streamNetwork = RoamingNetworkWatch.defaultNetwork(appContext);
                     int ret = MoonBridge.startConnection(
-                            context.serverAddress.address, context.serverAppVersion, context.rtspSessionUrl,
+                            context.streamAddress != null ? context.streamAddress : context.serverAddress.address,
+                            context.serverAppVersion, context.rtspSessionUrl,
                             context.serverCodecModeSupport, context.negotiatedWidth, context.negotiatedHeight,
                             context.streamConfig.getRefreshRate(), context.startBitrateKbps,
                             context.negotiatedPacketSize, context.negotiatedRemoteStreaming,

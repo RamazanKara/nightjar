@@ -540,7 +540,9 @@ pub(crate) fn connect(
         ..Default::default()
     };
     let host = HostInfo {
-        address: plan.record.address.clone(),
+        address: launched
+            .stream_address
+            .unwrap_or_else(|| plan.record.address.clone()),
         app_version: plan
             .info
             .app_version
@@ -549,7 +551,7 @@ pub(crate) fn connect(
         rtsp_session_url: launched.rtsp_session_url,
         server_codec_mode_support: if scm != 0 { scm } else { SCM_H264 },
     };
-    let watch = roam_watch(settings, &plan.record.address, &shared);
+    let watch = roam_watch(settings, &host.address, &shared);
     let roam_shared = shared.clone();
     let usb_ask_started = settings.usb_forwarding && plan.info.capabilities.has(Feature::NativeApi);
     if usb_ask_started {

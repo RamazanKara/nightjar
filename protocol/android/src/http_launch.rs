@@ -182,6 +182,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp
             Ok(Some(launched)) => ok_json(json!({
                 "ok": true,
                 "session_url": launched.rtsp_session_url,
+                "stream_address": launched.stream_address,
                 // Already checked and cleaned by the shared parser (launch_warning.rs).
                 "warning_code": launched.warning.as_ref().map(|w| w.code.as_str()),
                 "warning_message": launched.warning.as_ref().and_then(|w| w.message.as_deref()),

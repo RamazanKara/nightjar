@@ -294,7 +294,11 @@ fn keeping_host(
                         break;
                     }
                 }
-                let body = serverinfo::tests::RUBYLIGHT;
+                let body = if head.starts_with("GET /launch?") || head.starts_with("GET /resume?") {
+                    r#"<root status_code="200"><gamesession>1</gamesession><resume>1</resume></root>"#
+                } else {
+                    serverinfo::tests::RUBYLIGHT
+                };
                 let reply = format!(
                     "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n{keep_alive}\r\n{body}",
                     body.len()
@@ -322,6 +326,32 @@ fn classic(client: &HostClient, path: &str) -> Result<String, Error> {
 
 fn seen(connection: usize, path: &str, field: &str) -> Seen {
     (connection, path.into(), field.into())
+}
+
+#[test]
+fn launch_and_resume_use_the_address_that_answered_https() {
+    // dual-stack.test resolves to ::1 first, but the TLS listener is IPv4 only.
+    let (mut client, server) = keeping_host("Keep-Alive: timeout=10\r\n", &[Answers; 4]);
+    client.host = transport::Host::parse("dual-stack.test").unwrap();
+    for verb in ["launch", "resume"] {
+        if verb == "resume" {
+            classic(&client, "serverinfo").unwrap();
+            classic(&client, "serverinfo").unwrap();
+        }
+        let launched = client
+            .launch_with_capabilities(
+                verb,
+                &LaunchRequest::default(),
+                &HostCapabilities::UNKNOWN,
+                false,
+                Duration::from_secs(5),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(launched.stream_address.as_deref(), Some("127.0.0.1"));
+    }
+    let requests = server.join().unwrap();
+    assert_eq!(requests[2].0, requests[3].0, "resume reused the connection");
 }
 
 #[test]

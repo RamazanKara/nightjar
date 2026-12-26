@@ -471,7 +471,7 @@ impl HostClient {
         connect: Duration,
         read: Option<Duration>,
         body_limit: usize,
-    ) -> Result<Vec<u8>, Error> {
+    ) -> Result<(Vec<u8>, Option<std::net::SocketAddr>), Error> {
         let (port, tls) = match scheme {
             Scheme::Http => (self.http_port, None),
             Scheme::Https => (self.https_port(true)?, Some(self.tls()?)),
@@ -488,14 +488,19 @@ impl HostClient {
             timeouts,
             body_limit,
         };
-        let response = match tls {
-            None => transport::get(&request, &self.cancel)?,
-            Some(tls) => self.get_kept(&request, &tls, path)?,
+        let (response, peer) = match tls {
+            None => (transport::get(&request, &self.cancel)?, None),
+            Some(tls) => {
+                let (response, peer) = self.get_kept(&request, &tls, path)?;
+                (response, Some(peer))
+            }
         };
         match response.status {
-            200..=299 => Ok(response.body),
+            200..=299 => Ok((response.body, peer)),
             // Wolf sends the GameStream refusal with this HTTP status, Sunshine with 200.
-            401 if path == "serverinfo" && is_client_refusal(&response.body) => Ok(response.body),
+            401 if path == "serverinfo" && is_client_refusal(&response.body) => {
+                Ok((response.body, peer))
+            }
             404 => Err(Error::NotFound(format!("/{path}"))),
             code => Err(Error::Status {
                 code: code as i32,
@@ -510,7 +515,7 @@ impl HostClient {
         request: &Request<'_>,
         tls: &Arc<rustls::ClientConfig>,
         path: &str,
-    ) -> Result<transport::Response, Error> {
+    ) -> Result<(transport::Response, std::net::SocketAddr), Error> {
         let certificate = self.server_certificate_der().unwrap_or_default();
         // Only requests that read keep it. A launch goes over the same connection, but once,
         // and closes it like every launch did.
@@ -521,11 +526,11 @@ impl HostClient {
             }
             _ => After::Close,
         };
-        let response = self.kept.get(request, tls, &self.cancel, after)?;
+        let (response, peer) = self.kept.get(request, tls, &self.cancel, after)?;
         if path == "serverinfo" {
             transport::learn(request.host, request.port, &certificate, &response);
         }
-        Ok(response)
+        Ok((response, peer))
     }
 
     /// Closes the connection kept for the next request, for a client that is put away.
@@ -546,7 +551,7 @@ impl HostClient {
         } else {
             MAX_XML_RESPONSE_BYTES
         };
-        let body = self.request(scheme, path, query, connect, read, limit)?;
+        let (body, _) = self.request(scheme, path, query, connect, read, limit)?;
         String::from_utf8(body).map_err(|_| Error::Malformed("host reply is not UTF-8".into()))
     }
 }

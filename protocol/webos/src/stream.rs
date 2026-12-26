@@ -1159,7 +1159,9 @@ fn connect(
         ..Default::default()
     };
     let host = HostInfo {
-        address: request.address.clone(),
+        address: launched
+            .stream_address
+            .unwrap_or_else(|| request.address.clone()),
         app_version: info
             .app_version
             .clone()

@@ -101,6 +101,13 @@ impl Host {
                 v4 => SocketAddr::new(v4, port),
             }]);
         }
+        #[cfg(test)]
+        if self.name == "dual-stack.test" {
+            return Ok(vec![
+                SocketAddr::new(std::net::Ipv6Addr::LOCALHOST.into(), port),
+                SocketAddr::new(std::net::Ipv4Addr::LOCALHOST.into(), port),
+            ]);
+        }
         Ok((self.name.as_str(), port).to_socket_addrs()?.collect())
     }
 }

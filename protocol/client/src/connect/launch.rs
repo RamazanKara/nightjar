@@ -724,6 +724,7 @@ mod tests {
                     message: replace_prompt.into(),
                 }),
                 Ok(Some(Launched {
+                    stream_address: None,
                     rtsp_session_url: Some("rtsp://127.0.0.1".into()),
                     warning: None,
                 })),

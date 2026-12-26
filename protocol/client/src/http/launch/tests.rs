@@ -734,6 +734,7 @@ fn launch_replies() {
     assert_eq!(
         parse_launch_reply(ok, false).unwrap(),
         Some(Launched {
+            stream_address: None,
             rtsp_session_url: Some("rtspenc://10.0.0.2:48010".into()),
             warning: None,
         })
