@@ -1090,3 +1090,26 @@ test("a wake goes on past a failed ask, and ends at its limit", () => {
   assert.equal(stillWaking(wake, 1000, null), null);
   assert.equal(stillWaking(wake, 1000, away), null);
 });
+
+test("an existing game reports missing Steam launch and removal commands", async () => {
+  const { shortcuts } = fakeSteam();
+  shortcuts.set(101, shortcutOverview(101, "Hades"));
+  delete globalThis.SteamClient.Apps.RunGame;
+  delete globalThis.SteamClient.Apps.RemoveShortcut;
+  const result = await launchLibraryEntry(101);
+  assert.equal(result.launched, false);
+  assert.match(result.error, /Steam/);
+  await assert.rejects(removeFromLibrary(101), /Steam/);
+});
+
+test("adding a removed game again ignores the old overview while Steam catches up", async () => {
+  fakeSteam();
+  const saved = [];
+  const save = async (id) => void saved.push(id);
+  await addToLibrary(gameSpec("Hades"), save, {});
+  globalThis.SteamClient.Apps.RemoveShortcut = () => {};
+  await removeFromLibrary(101);
+  const added = await addToLibrary(gameSpec("Hades"), save, {});
+  assert.equal(added.appId, 102);
+  assert.deepEqual(saved, [101, 102]);
+});

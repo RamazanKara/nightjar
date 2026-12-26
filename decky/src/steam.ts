@@ -383,7 +383,11 @@ export function launchViaSteamShortcut(
 
 async function run(gameId: string): Promise<SteamLaunchResult> {
   try {
-    await Promise.resolve(steamGlobals().SteamClient?.Apps?.RunGame?.(gameId, "", -1, 100));
+    const apps = steamGlobals().SteamClient?.Apps;
+    if (!apps?.RunGame) {
+      return { launched: false, error: "Steam cannot start shortcuts here." };
+    }
+    await apps.RunGame(gameId, "", -1, 100);
     return { launched: true, error: null };
   } catch (err) {
     return { launched: false, error: err instanceof Error ? err.message : String(err) };
@@ -468,7 +472,17 @@ export function addToLibrary(
 export function removeFromLibrary(appId: number): Promise<void> {
   return oneAtATime(async () => {
     if (hasLibraryEntry(appId)) {
-      await steamGlobals().SteamClient?.Apps?.RemoveShortcut?.(appId);
+      const apps = steamGlobals().SteamClient?.Apps;
+      if (!apps?.RemoveShortcut) {
+        throw new Error("Steam cannot remove shortcuts here.");
+      }
+      await apps.RemoveShortcut(appId);
+    }
+    // Steam can still show the deleted shortcut when the player adds the game back.
+    for (const [key, slot] of slots) {
+      if (slot.saved === appId) slot.saved = null;
+      if (slot.pending === appId) slot.pending = null;
+      if (slot.saved === null && slot.pending === null) slots.delete(key);
     }
   });
 }
