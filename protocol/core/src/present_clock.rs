@@ -63,12 +63,13 @@ pub struct Settings {
     /// the lateness and a late frame's own lateness, see the module documentation) instead of
     /// `percentile`.
     pub max_spread_us: Option<i64>,
-    /// The display's shortest refresh interval, in microseconds. While the content is slower
-    /// than the display, presents are never closer. A frame is pushed at most one interval
+    /// The display's shortest refresh interval, in microseconds. For slower content this keeps
+    /// consecutive presents a refresh apart. A frame is pushed at most one interval
     /// past its own present time, though: content as fast as the display (a 60 fps stream on
     /// a panel that reports 59.97 Hz, or a host clock a little fast) would otherwise push
     /// every later frame back too, and the hold would climb to `max_hold_us` and stay there.
-    /// Such a frame comes closer, and the display shows it in place of the one before.
+    /// Within half a percent of the display rate, the same allowance lets excess spacing
+    /// fall gradually to an eighth of a refresh. A closer frame may replace the one before.
     /// [`schedule_on_grid`](PresentClock::schedule_on_grid) leaves the spacing to its vsync
     /// rule and does not apply this at all.
     pub min_interval_us: i64,
@@ -912,16 +913,20 @@ impl PresentClock {
             host + delay
         };
         if let Some(last) = self.last_present {
-            // Never before the frame before it; when spaced, also no closer than the display's
-            // shortest interval, but never more than one interval past the frame's own time
-            // (see `Settings::min_interval_us`). No interval at all (a display that reported no
-            // refresh rate) spaces nothing, and a bad one cannot overflow the sum below.
+            // A missing refresh rate adds no spacing. Limit a bad one before adding it
+            // and never push a frame more than one refresh past its own time.
             let min = if spaced {
                 self.settings.min_interval_us.clamp(0, 1_000_000)
             } else {
                 0
             };
-            present = present.max((last + min).min(present + min)).max(last);
+            let mut spaced_at = (last + min).min(present + min);
+            // At matching rates a late frame can hold every later one back. Give back 0.5%
+            // per refresh above a small reserve, except on irregular steps near that average.
+            if (self.step_us - min).abs() * 200 <= min && (step - min).abs() * 20 <= min {
+                spaced_at = spaced_at.min((last + min - min / 200).max(present + min / 8));
+            }
+            present = present.max(spaced_at).max(last);
         }
         // A frame that raised the delay was due before it did.
         let due = present - raised;

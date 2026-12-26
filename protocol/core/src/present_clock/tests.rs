@@ -1222,6 +1222,16 @@ fn spacing_after_two_minutes_at_and_below_the_display_rate() {
                 if fps * interval < 990_000 {
                     // Slower games still get the full spacing, even after a late frame.
                     assert_eq!(shown, wanted.max(last + interval));
+                } else {
+                    // A reset in one step would recover the hold by bunching two frames.
+                    assert!(shown - last >= interval - interval / 200);
+                    if i >= 15 * fps {
+                        assert!(
+                            shown - wanted <= interval / 8,
+                            "{fps} fps, {interval} us, late {late}, gap {gap}, frame {i}: {} us extra",
+                            shown - wanted
+                        );
+                    }
                 }
                 if i >= 60 * fps {
                     excess = excess.max(shown - wanted);
