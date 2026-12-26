@@ -8,44 +8,88 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
-## New in 8.1.4
+## New in 8.1.5
 
-**Nightjar can now make 60 fps look like more: frame generation right on your device, on every platform but LG TVs. And the whole app feels calmer and quicker, with settings that show only what does something and a search for split screen.** It works with the Rubylight you have; [Rubylight 8.1.4](https://github.com/RamazanKara/Rubylight/releases/tag/v8.1.4) gives the PC's console the same care.
+**Nightjar can now fill the gaps between pictures right on your device, so a 60 fps stream can look smoother on a 120 Hz screen.** Linux gets quicker, more even playback on variable refresh rate screens, and Android’s menus finally make a sound.
 
 ### Thank you!
 
-- **karsyboy** (@karsyboy) wrote the game search for split screen ([Rubylight #369](https://github.com/RamazanKara/Rubylight/pull/369)), after fixing split screen itself for 8.1.2. Great to have you back!
-- **Lenny** (@lennybakkalian) lets you aim with your mouse's own motion on a Mac ([Rubylight #371](https://github.com/RamazanKara/Rubylight/pull/371)), the second setting for the Mac after 8.1.3's.
-- **donny110** (@donny110) found out why some streams started green on Windows, and wrote the fix ([Rubylight #372](https://github.com/RamazanKara/Rubylight/pull/372)). A first contribution. Welcome!
-- **@ZeroFox5866** asked for split screen's search ([#465](https://github.com/RamazanKara/nightjar/issues/465)).
-- **@Nicodark284** reported the LG TV on which Nightjar closed right away, with the exact error that led us to the cause ([#466](https://github.com/RamazanKara/nightjar/issues/466)).
-- **@Crazycat7546** measured how delay built up on a Fire TV stick, minute by minute, until the cause was clear ([#450](https://github.com/RamazanKara/nightjar/issues/450)).
-
-Found something yourself? [Tell us](https://github.com/RamazanKara/nightjar/issues/new/choose), the next version may well have your name in it.
+- **@luchoarielramirez** reported that [H.264 was missing on older Radeon cards and Remote Input couldn’t connect](https://github.com/RamazanKara/Rubylight/issues/383).
+- With **Native decoders** on Windows, streams can start sooner and avoid a [green flash at startup](https://github.com/RamazanKara/Rubylight/pull/372). Thanks to **Don** (@donny110, [Rubylight #376](https://github.com/RamazanKara/Rubylight/pull/376)). Welcome, and thank you for your first two contributions!
+- **@ZeroFox5866** [asked for game search in split screen](https://github.com/RamazanKara/nightjar/issues/465). Thanks to **karsyboy** (@karsyboy, [Rubylight #369](https://github.com/RamazanKara/Rubylight/pull/369)).
+- You can now aim without mouse acceleration on a Mac. Thanks to **Lenny** (@lennybakkalian, [Rubylight #371](https://github.com/RamazanKara/Rubylight/pull/371)).
+- **@BalHaise** tried a second device to help us find the [missing Android sounds](https://github.com/RamazanKara/nightjar/issues/468). **@Nicodark284** sent the [error that kept older LG TVs from starting](https://github.com/RamazanKara/nightjar/issues/466).
+- **@Crazycat7546** measured [growing delay on Fire TV](https://github.com/RamazanKara/nightjar/issues/450). Recordings from **@VirtualGIT20** led us to [extra work in the statistics overlay](https://github.com/RamazanKara/nightjar/issues/7), and **@MarcAlmirallBertran** shared [timing data](https://github.com/RamazanKara/nightjar/issues/412) we used to check Linux playback.
+- **@Felitendo** asked for [more than 720p in Work on Linux](https://github.com/RamazanKara/Rubylight/issues/305#issuecomment-8076340362). **@jun182** asked for and tested the original [in-game switch for frame generation on the PC](https://github.com/RamazanKara/nightjar/issues/447).
 
 ### What's new
 
-- **Frame generation on your device.** Nightjar predicts how the picture moves on and fills your screen's spare refreshes with it, so a 60 fps game moves more smoothly on a 120 Hz screen. It never waits for the next picture, so it adds no delay of its own. Switch on **Frame generation** in the Video settings, for one PC or game, or in the stream menu, and choose how the motion is found: **Automatic**, **Nightjar's own** way or the **Graphics chip's own**. It works with **Balanced** frame pacing and is off until you want it: very fast scenes can show small errors, and it takes more of the graphics chip and the battery.
-- **Settings show only what does something.** A row that belongs to a switch comes and goes with it: in this device's settings, a PC's, a game's and a profile's. Your values are kept, and rows come and go softly instead of jumping.
-- **A game opens in one move.** On Android its cover glides from its place into the game's page, and the page is already complete when it appears.
-- **Find your game in split screen.** **Pick a game** has a search as soon as a PC has more than one game ([#465](https://github.com/RamazanKara/nightjar/issues/465)). Thanks to **karsyboy** (@karsyboy, [Rubylight #369](https://github.com/RamazanKara/Rubylight/pull/369)).
-- **Soft on computers, too.** Pages and the Control Center come in softly, the Control Center fades out when you close it, and notices fade instead of vanishing. Your input never waits for any of it.
-- **The performance overlay speaks your language** on computers: Compact and Statistics, this device's battery and heat, and the connection figures in the Control Center. Debug stays in English, as it is what gets copied into reports.
-- **Aim with your mouse's own motion on a Mac.** Switch on **Ignore the Mac's pointer acceleration**, and the same movement of your hand always turns the game's camera by the same angle, however fast you make it. For all PCs, or just one PC or game. Thanks to **Lenny** (@lennybakkalian, [Rubylight #371](https://github.com/RamazanKara/Rubylight/pull/371)).
-- **An answer you can feel.** On Android, choices, folded sections, pairing and starting a game give a short touch, if your device's touch feedback is on.
-
-### Different after updating
-
-- **Generate frames** in the stream menu, for the frames your PC makes, is now called **Frame generation on the PC**.
-- **The time from the PC's picture to your screen** is now only in the Debug overlay on Android. The other overlays show the figures that help while you play.
+- **Frame generation on this device.** Try **Automatic** with **Balanced** frame pacing in Video settings or the stream menu, for one game or all of them. You can also choose **Nightjar’s own** or, where available, **Graphics chip’s own**. With variable refresh rate, aim for more than twice the stream rate, such as 144 Hz for 60 fps. Frame generation is off by default and available on Android, Windows, Linux, Mac, iPhone, iPad and Apple TV. It uses more battery, and fast scenes can show small errors. It won’t make your controls respond sooner. The old switch is now called **Frame generation on the PC**.
+- **Smoother streams and pointer movement on variable refresh rate screens.** The pointer now moves evenly over a still desktop on Windows and on Linux with Wayland. On Wayland, motion is also smoother near the bottom of the screen’s refresh range. At 120 fps and 120 Hz, pictures reached the screen about 10 ms sooner with VRR and about 20 ms sooner with V-Sync in our measurements. On an uneven connection, a picture can occasionally stay up one refresh longer.
+- **Interface sounds on Android.** Moving through menus, choosing an item, going back and starting a game each have a sound. They follow media volume and stay quiet in silent mode and during play. Turn them off under **Settings → App → More**.
+- **Test your controller in Controller Studio.** Choose **Test controller** under **Settings → Controller**. Press buttons and move the sticks without moving through menus. Hold the button shown on screen for a second to finish.
+- **Smoother, sharper windows in Work.** On Linux, [Rubylight 8.1.5](https://github.com/RamazanKara/Rubylight/releases/tag/v8.1.5) can now draw the desktop and encode the stream on the graphics card, freeing up the processor for your apps. On Windows and Linux, **Workstations → Setup** on the PC lets you choose **Match device** or set up to 4K at 120 fps. The frame rate depends on your PC. Work now starts at 1080p and 60 fps, which uses more bandwidth. You can still pick 720p at 30 fps.
+- **Find a game in split screen.** Search in **Pick a game** when a PC has more than one game.
 
 ### Fixes
 
-- **Delay no longer builds up for minutes on some Fire TV sticks.** At 60 fps their screen shows a picture twice every 17 seconds or so, and Nightjar could stay behind. With **Smoothest video**, **Balanced** and **Low latency** it now catches up ([#450](https://github.com/RamazanKara/nightjar/issues/450)).
-- **Older graphics chips in LG TVs.** On some webOS 4 TVs Nightjar closed with an OpenGL error before showing anything ([#466](https://github.com/RamazanKara/nightjar/issues/466)). It no longer uses the two OpenGL features these chips lack. If yours still closes, please tell us there.
-- **No green flash at the start on Windows.** With **Native decoders** on, some graphics chips showed green first, and Nightjar then went on with FFmpeg. Now the native decoder stays, and the picture is right from the start. Thanks to **donny110** (@donny110, [Rubylight #372](https://github.com/RamazanKara/Rubylight/pull/372)).
-- **One press, one button on the Steam Deck's back grips.** With motion controls on, a grip that Steam's controller layout gives a button could press a second one in the game. Now the PC gets only the button you chose, and the gyro stays on.
-- **An upscaler you chose stays in the settings** with the reason while something else takes its place.
+**Picture and smoothness**
+
+- On Android and desktop, text containing commas or quotes stays in one column when you open a timing CSV in a spreadsheet.
+- On Windows, 1080p and 2160p streams now play on drivers that need extra rows of pixels during decoding.
+- On a Mac, a late picture no longer makes motion jump backwards. On Linux, some HEVC streams no longer break up or play unevenly.
+- When Nightjar follows the PC’s frame times near the screen’s refresh limit, it now cuts the delay that could linger after a late picture. Two pictures can then land on the same refresh. You may see only the newer one.
+- If you choose PyroWave and the stream uses another codec, Nightjar tells you which one once per stream, even when connection warnings are hidden.
+- On Windows and Linux, PyroWave’s automatic bitrate checks what the network can carry before streaming through a port faster than 1 Gbit/s. A slower link along the way can now lower the starting bitrate.
+
+**Sound**
+
+- On iPhone, iPad and Apple TV, sound comes back when another app lets go of the audio output. A Mac now stops playing through the old output when you switch back to the default.
+- On Windows, 7.1.4 follows your chosen output and comes back when you plug it in again.
+
+**Controllers and input**
+
+- With Rubylight 8.1.5, **Remote Input** works even when H.264 encoding is unavailable. Enable Remote Input on the PC, then open it in your library.
+- On a Mac, choose **Ignore the Mac's pointer acceleration** for consistent aim at any mouse speed. On a Windows host with Rubylight’s input driver, **Security screen** sends Ctrl+Alt+Del.
+- Two controllers sharing a player no longer release each other’s buttons. Vibration stops on each controller independently. Opening the Control Center stops motion aiming.
+- Steam Deck grips and trackpad clicks follow your mappings. A grip no longer presses two buttons with motion controls on.
+- On computers, Steam Controller (2026) profiles now apply in games over USB, Bluetooth and the wireless receiver.
+- Brief network interruptions no longer turn a drag into a misplaced click or leave a finger down on a controller touchpad. On iPhone, iPad and PC touchscreens, two taps in **Touchpad** mode click twice again.
+
+**Android**
+
+- After a network switch, Nightjar no longer reconnects with packets too large for the new connection. The mobile data limit still applies when you change bitrate while playing.
+- An interrupted drag in Samsung DeX releases the mouse button. Moving a stick no longer releases a held direction or trigger on some controllers.
+- If a download would replace a file or Nightjar can’t tell whether it’s empty, the download uses temporary space on your device. If you cancel or the transfer fails, your old file stays intact. You can still replace backups and exports you choose, including in cloud storage.
+- Opening **Backup and sync** leaves the backup you wanted to restore alone. An update waiting for your approval asks again if Android closes the app.
+- To see the time from capture on the PC to your screen, choose the **Debug** overlay. The other overlays no longer show it.
+- A game’s page opens complete as its cover moves into place. TalkBack can reach each key on the PC keyboard.
+
+**TV**
+
+- Delay no longer builds up over minutes on some Fire TV sticks at 60 fps. Nightjar now starts on older LG TVs that closed with an OpenGL error.
+- On LG TVs, clicks land where you point on wide and 4:3 pictures. Controllers set to Off stay off, and switching apps stops Nightjar taking button presses.
+- A library refresh no longer moves the remote’s focus to Play behind the search results.
+
+**Work, co-op and connecting**
+
+- If Work won’t reopen after its Linux desktop crashes, choose **Retry cleanup** in Rubylight’s console, then start Work again.
+- On a Mac, copying the same text again keeps an incoming picture from replacing it.
+- Shared folders no longer look empty when the first entries are links. Copying an edited file works even if its size hasn’t changed.
+- On computers, hold Guide on either side of split screen to open the Control Center. Both sides show requests to join, and a changing list keeps your choice on the right guest.
+- Starting by PC name works more reliably when a VPN and home network both reach it. Two open Nightjar windows no longer lose a pairing or setting when one closes during a save.
+- In dual screen mode, unplugging a monitor ends the second stream instead of putting both on one screen.
+- On computers, a saved profile keeps its other settings and rules even if Nightjar can’t read the screen match or resolution scale.
+- Turning off a setting hides the choices that depend on it and keeps their values.
+
+<details><summary>Under the hood</summary>
+
+- On Android, turning device frame generation on or off can reconnect the stream. Most video then uses Vulkan, where a picture can arrive one refresh later. Nightjar can reduce the workload or stop generating pictures if the device can’t keep up.
+- Near the lower end of the variable refresh range on Wayland, Nightjar tries repeating a picture before the screen does. It keeps doing so where it shortens waits. An early picture can wait for that repeat.
+- The Linux HEVC fixes cover picture corruption with Vulkan Video and uneven timing with V4L2.
+- The statistics overlay reuses text layouts. On computers, Compact and Statistics now show figures in your language. Debug stays in English for reports.
+
+</details>
 
 ## New in 8.1.3
 

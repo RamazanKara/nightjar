@@ -1,7 +1,6 @@
-Smoother, calmer and easier to find your way around!
-• New: frame generation on your device. 60 fps moves more smoothly on 120 Hz screens (Video settings, off by default)
-• Some Fire TV sticks: delay no longer builds up
-• Settings show only what does something
-• A game's page opens complete, its cover gliding in
-• Split screen: search for your game
-• Choices, pairing and starting a game answer with a short touch, if your device has it on
+• In Video settings, try “Frame generation on this device” with Balanced frame pacing for smoother motion on a fast screen. It’s off by default and uses more battery.
+• Interface sounds now play at media volume. Turn them off in Settings → App → More.
+• Choose “Test controller” in Settings → Controller.
+• Search for a game in split screen.
+• Work can match your screen with Rubylight 8.1.5.
+• Fixed growing delay on some Fire TV sticks and stuck buttons when sharing a player.
