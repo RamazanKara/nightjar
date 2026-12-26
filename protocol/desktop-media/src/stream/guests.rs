@@ -107,13 +107,8 @@ impl Guests {
                 if !read.manage || !read.waiting.iter().any(|r| Some(r.id) == self.prompt) {
                     self.prompt = None;
                 }
-                for request in read
-                    .new_requests(&self.announced)
-                    .map(|r| r.id)
-                    .collect::<Vec<_>>()
-                {
-                    self.prompt.get_or_insert(request);
-                    self.announced.push(request);
+                if self.prompt.is_none() {
+                    self.prompt = read.new_requests(&self.announced).next().map(|r| r.id);
                 }
                 // A Let in or Deny kept while this read was out answers nothing once the request
                 // is gone (the device gave up): it is dropped, not sent to fail.
@@ -152,6 +147,7 @@ impl Guests {
     /// the Guests page for it.
     pub fn take_prompt(&mut self) -> Option<String> {
         let id = self.prompt.take()?;
+        self.announced.push(id);
         self.read
             .as_ref()?
             .waiting
@@ -357,6 +353,15 @@ mod tests {
     fn a_split_side_only_prompts_for_requests_still_waiting() {
         let mut guests = Guests::default();
         for list in [&[(1, "Phone")][..], &[], &[(2, "Tablet")]] {
+            guests.answered(GuestsAnswer::Read(Ok(read(true, list))), Instant::now());
+        }
+        assert_eq!(guests.take_prompt().as_deref(), Some("Tablet"));
+    }
+
+    #[test]
+    fn a_second_guest_is_prompted_when_the_first_leaves_before_display() {
+        let mut guests = Guests::default();
+        for list in [&[(1, "Phone"), (2, "Tablet")][..], &[(2, "Tablet")]] {
             guests.answered(GuestsAnswer::Read(Ok(read(true, list))), Instant::now());
         }
         assert_eq!(guests.take_prompt().as_deref(), Some("Tablet"));
