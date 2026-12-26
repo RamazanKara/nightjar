@@ -29,6 +29,7 @@ fn feature_names_match_the_spec() {
         (audio::reason::STEREO_ENDPOINT, "stereo_endpoint"),
         (audio::reason::MUTED, "muted"),
         (audio::reason::NEXT_STREAM, "next_stream"),
+        (audio::reason::NEXT_GAME_START, "next_game_start"),
     ] {
         assert_eq!(reason, name);
     }

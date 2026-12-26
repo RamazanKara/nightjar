@@ -31,6 +31,9 @@ pub mod reason {
     /// Turned on mid-stream without 8-channel capture: it applies from the
     /// next stream.
     pub const NEXT_STREAM: &str = "next_stream";
+    /// The game started in stereo in a display of its own, and keeps that until it is started
+    /// again.
+    pub const NEXT_GAME_START: &str = "next_game_start";
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
