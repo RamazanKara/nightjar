@@ -387,6 +387,19 @@ mod ios_main {
         events: Mutex<Vec<queued_event::QueuedEvent>>,
     }
 
+    impl IosState {
+        fn suspend_if_pending(&self) {
+            crate::one_pass::suspend_if_pending(&self.app, &self.need_suspend, |app| {
+                let window = app.window;
+                app.ui_feedback.suspend_for_stream();
+                if let Some((streaming, _)) = app.streaming.as_mut() {
+                    streaming.suspend_for_background(window, &mut app.pads);
+                }
+                app.save_for_next_run();
+            });
+        }
+    }
+
     pub(super) fn enter() {
         LAUNCH.get_or_init(std::time::Instant::now);
         nightjar_core::http::set_app_version(VERSION);
@@ -485,17 +498,8 @@ mod ios_main {
                 PASS.close();
                 if !state.backgrounded.swap(true, Ordering::SeqCst) {
                     ios_bridge::stop_haptics();
-                    if let Ok(mut app) = state.app.try_borrow_mut() {
-                        let app = &mut *app;
-                        let window = app.window;
-                        app.ui_feedback.suspend_for_stream();
-                        if let Some((streaming, _)) = app.streaming.as_mut() {
-                            streaming.suspend_for_background(window, &mut app.pads);
-                        }
-                        app.save_for_next_run();
-                    } else {
-                        state.need_suspend.store(true, Ordering::SeqCst);
-                    }
+                    state.need_suspend.store(true, Ordering::SeqCst);
+                    state.suspend_if_pending();
                 }
                 SDL_APP_CONTINUE
             }
@@ -509,7 +513,6 @@ mod ios_main {
                     events.retain(queued_event::QueuedEvent::survives_background);
                 }
                 state.backgrounded.store(false, Ordering::SeqCst);
-                state.need_suspend.store(false, Ordering::SeqCst);
                 state.need_resume.store(true, Ordering::SeqCst);
                 SDL_APP_CONTINUE
             }
@@ -547,18 +550,8 @@ mod ios_main {
         }
         // SAFETY: `appstate` points to the live `IosState` on the UIKit main thread.
         let state = unsafe { &*(appstate as *const IosState) };
+        state.suspend_if_pending();
         if state.backgrounded.load(Ordering::SeqCst) {
-            if state.need_suspend.swap(false, Ordering::SeqCst)
-                && let Ok(mut app) = state.app.try_borrow_mut()
-            {
-                let app = &mut *app;
-                let window = app.window;
-                app.ui_feedback.suspend_for_stream();
-                if let Some((streaming, _)) = app.streaming.as_mut() {
-                    streaming.suspend_for_background(window, &mut app.pads);
-                }
-                app.save_for_next_run();
-            }
             // Never submit Metal / GPU commands while iOS has backgrounded the app.
             return SDL_APP_CONTINUE;
         }
@@ -601,18 +594,7 @@ mod ios_main {
         }
         // Drain any background suspend deferred while `app.step()` held the `RefCell` borrow,
         // since UIKit pauses `app_iterate` immediately upon entering the background.
-        if state.backgrounded.load(Ordering::SeqCst)
-            && state.need_suspend.swap(false, Ordering::SeqCst)
-            && let Ok(mut app) = state.app.try_borrow_mut()
-        {
-            let app = &mut *app;
-            let window = app.window;
-            app.ui_feedback.suspend_for_stream();
-            if let Some((streaming, _)) = app.streaming.as_mut() {
-                streaming.suspend_for_background(window, &mut app.pads);
-            }
-            app.save_for_next_run();
-        }
+        state.suspend_if_pending();
         if keep_running {
             SDL_APP_CONTINUE
         } else {

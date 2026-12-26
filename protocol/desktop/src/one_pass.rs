@@ -55,10 +55,39 @@ impl OnePass {
     }
 }
 
+/// A system dialog can run another pass before the current one releases the app. Keep the
+/// suspension pending until we can release held input, even if the app is already back in front.
+pub(crate) fn suspend_if_pending<T>(
+    app: &std::cell::RefCell<T>,
+    pending: &AtomicBool,
+    suspend: impl FnOnce(&mut T),
+) {
+    if pending.load(Ordering::SeqCst)
+        && let Ok(mut app) = app.try_borrow_mut()
+        && pending.swap(false, Ordering::SeqCst)
+    {
+        suspend(&mut app);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
+
+    #[test]
+    fn a_nested_pass_cannot_consume_the_outer_passes_suspension() {
+        let app = std::cell::RefCell::new(0);
+        let pending = AtomicBool::new(true);
+        let drain = || suspend_if_pending(&app, &pending, |count| *count += 1);
+        let outer = app.borrow_mut();
+        drain();
+        drain();
+        drop(outer);
+        drain();
+        drain();
+        assert_eq!(*app.borrow(), 1);
+    }
 
     fn streaming() -> OnePass {
         let pass = OnePass::new();
