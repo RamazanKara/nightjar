@@ -145,22 +145,6 @@ fn loading_chip(ui: &mut Ui, room: Rect, words: &str) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
 }
 
-/// A fixed button can change targets when a poll arrives in the same frame as Enter
-/// or between pointer down and release. Keep focus, but accept only the action shown.
-pub(in crate::ui) fn clicked_for(response: &Response, target: impl std::hash::Hash) -> bool {
-    let target = egui::util::hash(target);
-    let held = response.is_pointer_button_down_on();
-    let unchanged = response.ctx.data_mut(|data| {
-        let last = data.get_temp_mut_or_insert_with(response.id.with("action-target"), || target);
-        let same = *last == target;
-        if !held {
-            *last = target;
-        }
-        same
-    });
-    response.clicked() && unchanged
-}
-
 /// A game's cover as it should show now: what is known of it, and for a PC that is up and has yet to
 /// be asked, on its way. A PC that is away sends none, so its covers without art are tiles.
 pub(in crate::ui) fn shown_art<'a>(view: &'a View<'_>, host: u64, app: u32) -> Option<&'a Art> {

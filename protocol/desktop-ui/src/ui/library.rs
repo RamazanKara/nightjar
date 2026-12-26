@@ -268,7 +268,7 @@ impl Launcher {
         };
         let banner = button(ui, Some(Icon::Key), &words, Tone::Quiet, Size::CONTROL);
         self.focus_item(&banner, "pairing-banner", false);
-        if banner.clicked() {
+        if clicked_for(&banner, (host.id, &request.id, more == 0)) {
             self.dialog = if more == 0 {
                 approve_dialog(host, request)
             } else {
@@ -380,8 +380,8 @@ pub use helpers::{
     asked_start, at_sentence_start, join_target, playing_elsewhere, policy_role, running_name,
 };
 pub(super) use helpers::{
-    card_neighbour, clicked_for, entry_index_in, favourite_key, favourite_neighbour, head_refresh,
-    host_clicked, is_running_entry, length_name, library_loading, loading_covers, pc_card_clicked,
+    card_neighbour, entry_index_in, favourite_key, favourite_neighbour, head_refresh, host_clicked,
+    is_running_entry, length_name, library_loading, loading_covers, pc_card_clicked,
     policy_control, resume_target, running_app_id, running_entry, running_target, shown_art,
     shown_cover_art, small_stream_offer, summary_sources,
 };

@@ -102,9 +102,10 @@ pub use settings::{DISPLAY_CHOICES, overlay_size_list, pick_display_choice};
 use widgets::*;
 pub use widgets::{Combo, Tone};
 pub(crate) use widgets::{
-    DIALOG_MARGIN, Face, Size, ToTop, button_in, column, focus_ring, focus_ring_around,
-    glass_behind, group_row, lift_shapes, name_for_readers, page_scroll_from, pin_key, pin_slots,
-    primary_button, quiet_button, round_button, row, section, switch_shapes, toggle,
+    DIALOG_MARGIN, Face, Size, ToTop, button_in, clicked_for, column, focus_ring,
+    focus_ring_around, glass_behind, group_row, lift_shapes, name_for_readers, page_scroll_from,
+    pin_key, pin_slots, primary_button, quiet_button, round_button, row, section, switch_shapes,
+    toggle,
 };
 /// The TV's warning for a stream above what its decoder is known to keep up with.
 pub mod tv_stream {

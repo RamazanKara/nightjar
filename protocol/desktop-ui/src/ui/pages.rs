@@ -1039,7 +1039,7 @@ impl Launcher {
                     let save_btn = ui
                         .add_enabled_ui(!busy_download, |ui| quiet_button(ui, en("Save to device")))
                         .inner;
-                    if save_btn.clicked() {
+                    if clicked_for(&save_btn, ("clip-save", &clip.id)) {
                         save_target = Some(clip.clone());
                     }
                     if can_delete {
@@ -1057,14 +1057,16 @@ impl Launcher {
                                 .inner;
                             let no = text_button(ui, "Cancel");
                             name_for_item(ui, &yes, title);
+                            let asked_this = clicked_for(&yes, ("clip-confirm", &clip.id));
+                            let kept = clicked_for(&no, ("clip-keep", &clip.id));
                             if fresh {
                                 ui.data_mut(|d| d.insert_temp(asked, clip.id.clone()));
                                 if yes.has_focus() {
                                     no.request_focus();
                                 }
-                            } else if yes.clicked() && !yes.double_clicked() {
+                            } else if asked_this && !yes.double_clicked() {
                                 confirm_delete = Some(clip.id.clone());
-                            } else if no.clicked() {
+                            } else if kept {
                                 if no.has_focus() {
                                     // Delete comes back in its place.
                                     yes.request_focus();
@@ -1076,7 +1078,7 @@ impl Launcher {
                                 .add_enabled_ui(!busy_delete, |ui| text_button(ui, "Delete"))
                                 .inner;
                             name_for_item(ui, &del, title);
-                            if del.clicked() {
+                            if clicked_for(&del, ("clip-delete", &clip.id)) {
                                 ui.data_mut(|d| d.remove::<String>(asked));
                                 ask_delete = Some(clip.id.clone());
                             }

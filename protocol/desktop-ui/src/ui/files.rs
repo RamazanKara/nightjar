@@ -30,7 +30,8 @@ use nightjar_policy::http::{
 
 use super::pages::{folder_line, item_row, progress_bar};
 use super::{
-    Command, Launcher, View, primary_button, quiet_button, section, text_button, waiting_row,
+    Command, Launcher, View, clicked_for, primary_button, quiet_button, section, text_button,
+    waiting_row,
 };
 use crate::hosts::{Host, Reach, Waker};
 use crate::strings::{en, tr, trf};
@@ -896,7 +897,7 @@ impl Launcher {
                 });
                 if let Some(button) = button {
                     self.focus_item(&button, &format!("transfer-{id}"), false);
-                    if button.clicked() {
+                    if clicked_for(&button, (id, transfer.can_retry())) {
                         act = Some((id, transfer.can_retry()));
                     }
                 }
@@ -952,7 +953,7 @@ impl Launcher {
                             .inner
                     });
                     self.focus_item(&button, &format!("file-{}", file.name), false);
-                    if button.clicked() {
+                    if clicked_for(&button, &file.name) {
                         fetch = Some(file.clone());
                     }
                 }

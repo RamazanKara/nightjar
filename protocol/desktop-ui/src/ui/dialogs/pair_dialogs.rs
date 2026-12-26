@@ -227,7 +227,7 @@ impl Launcher {
                             row.request_focus();
                             focused = true;
                         }
-                        if row.clicked() {
+                        if clicked_for(&row, (host.id, &request.id)) {
                             next = Some(approve_dialog(host, request));
                         }
                     }

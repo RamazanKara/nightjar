@@ -12,7 +12,7 @@ use nightjar_policy::http::{
 
 use crate::menu_style;
 use crate::strings::{en, tr, trf};
-use crate::ui::{Combo, Tone};
+use crate::ui::{Combo, Tone, clicked_for};
 
 const MIN_KBPS: u32 = 500;
 const MAX_KBPS: u32 = nightjar_policy::bitrate::MAX_BITRATE_KBPS;
@@ -355,13 +355,14 @@ pub fn show_guests(
             if std::mem::take(&mut focus_first) {
                 let_in.request_focus();
             }
-            if let_in.clicked() {
+            if clicked_for(&let_in, ("let-in", request.id)) {
                 actions.push(GuestUiAction::Guest(GuestAction::Approve {
                     id: request.id,
                     permission: None,
                 }));
             }
-            if menu_style::button(ui, tr("Deny")).clicked() {
+            let deny = menu_style::button(ui, tr("Deny"));
+            if clicked_for(&deny, ("deny", request.id)) {
                 actions.push(GuestUiAction::Guest(GuestAction::Deny(request.id)));
             }
         });
@@ -449,19 +450,25 @@ fn guest_rows(
         }
         if guest.permission == GUEST_KEYBOARD_MOUSE && guest.streaming {
             if read.keyboard_mouse == Some(guest.id) {
-                if menu_style::button(ui, tr("Take back keyboard")).clicked() {
+                let take = menu_style::button(ui, tr("Take back keyboard"));
+                if clicked_for(&take, ("take-keyboard", guest.id)) {
                     actions.push(GuestUiAction::Guest(GuestAction::KeyboardMouse(None)));
                 }
-            } else if menu_style::button(ui, tr("Give keyboard")).clicked() {
-                actions.push(GuestUiAction::Guest(GuestAction::KeyboardMouse(Some(
-                    guest.id,
-                ))));
+            } else {
+                let give = menu_style::button(ui, tr("Give keyboard"));
+                if clicked_for(&give, ("give-keyboard", guest.id)) {
+                    actions.push(GuestUiAction::Guest(GuestAction::KeyboardMouse(Some(
+                        guest.id,
+                    ))));
+                }
             }
         }
-        if menu_style::button(ui, tr("Kick")).clicked() {
+        let kick = menu_style::button(ui, tr("Kick"));
+        if clicked_for(&kick, ("kick", guest.id)) {
             actions.push(GuestUiAction::Guest(GuestAction::Kick(guest.id)));
         }
-        if menu_style::small_button(ui, tr("Block"), Tone::Danger).clicked() {
+        let block = menu_style::small_button(ui, tr("Block"), Tone::Danger);
+        if clicked_for(&block, ("block", guest.id)) {
             actions.push(GuestUiAction::Guest(GuestAction::Revoke(guest.id)));
         }
     });
@@ -581,7 +588,8 @@ pub fn usb_show(ui: &mut egui::Ui, view: &UsbPanelView) -> Vec<UsbUiAction> {
                 menu_style::name(ui, &device.name);
                 menu_style::note(ui, &format!("{:04x}:{:04x}", device.vid, device.pid));
                 menu_style::buttons(ui, |ui| {
-                    if menu_style::button(ui, tr("Show")).clicked() {
+                    let show = menu_style::button(ui, tr("Show"));
+                    if clicked_for(&show, ("usb-show", &device.busid)) {
                         actions.push(UsbUiAction::SetIgnored(device.busid.clone(), false));
                     }
                 });
@@ -631,11 +639,17 @@ fn usb_device(ui: &mut egui::Ui, device: &UsbDeviceView, actions: &mut Vec<UsbUi
     }
     if device.can_auto {
         let mut on = device.auto_on;
-        if menu_style::switch(ui, crate::glyphs::Icon::Usb, tr("Automatic"), &mut on)
-            .on_hover_text(tr(
-                "Attach this device to the PC whenever it is plugged in during a stream.",
-            ))
-            .changed()
+        // The whole row takes the switch's press, so it is known by its device, not its place.
+        let id = egui::Id::unique(("usb-auto", &device.busid));
+        if ui
+            .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                menu_style::switch(ui, crate::glyphs::Icon::Usb, tr("Automatic"), &mut on)
+                    .on_hover_text(tr(
+                        "Attach this device to the PC whenever it is plugged in during a stream.",
+                    ))
+                    .changed()
+            })
+            .inner
         {
             actions.push(UsbUiAction::SetAuto(device.busid.clone(), on));
         }
@@ -646,32 +660,30 @@ fn usb_device(ui: &mut egui::Ui, device: &UsbDeviceView, actions: &mut Vec<UsbUi
     menu_style::buttons(ui, |ui| {
         match (&device.active, device.blocked_message.is_some()) {
             (Some((request_id, _)), _) => {
-                if menu_style::button(ui, tr("Detach")).clicked() {
+                let detach = menu_style::button(ui, tr("Detach"));
+                if clicked_for(&detach, ("usb-detach", *request_id)) {
                     actions.push(UsbUiAction::Detach(*request_id));
                 }
             }
             (None, true) if device.usbipd => {
-                if menu_style::button(ui, tr("Forward with usbipd-win"))
-                    .on_hover_text(tr("Windows keeps its own driver on the device: usbipd-win lends it to the PC while it is attached. Windows asks for administrator rights to share it, and again to stop."))
-                    .clicked()
-                {
+                let forward = menu_style::button(ui, tr("Forward with usbipd-win"))
+                    .on_hover_text(tr("Windows keeps its own driver on the device: usbipd-win lends it to the PC while it is attached. Windows asks for administrator rights to share it, and again to stop."));
+                if clicked_for(&forward, ("usb-forward", &device.busid)) {
                     actions.push(UsbUiAction::AttachUsbipd(device.busid.clone()));
                 }
             }
             (None, blocked) => {
-                if ui
+                let attach = ui
                     .add_enabled_ui(!blocked, |ui| menu_style::button(ui, tr("Attach")))
-                    .inner
-                    .clicked()
-                {
+                    .inner;
+                if clicked_for(&attach, ("usb-attach", &device.busid)) {
                     actions.push(UsbUiAction::Attach(device.busid.clone()));
                 }
             }
         }
-        if menu_style::button(ui, tr("Hide"))
-            .on_hover_text(tr("Never offer this USB device model for forwarding."))
-            .clicked()
-        {
+        let hide = menu_style::button(ui, tr("Hide"))
+            .on_hover_text(tr("Never offer this USB device model for forwarding."));
+        if clicked_for(&hide, ("usb-hide", &device.busid)) {
             actions.push(UsbUiAction::SetIgnored(device.busid.clone(), true));
         }
     });
@@ -1097,6 +1109,174 @@ mod tests {
                     "{lang:?}: expected USB devices, controls and note to render ({text_count})"
                 );
             });
+        }
+    }
+
+    /// One frame of `draw`, with where each label was painted.
+    fn frame<A>(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut draw: impl FnMut(&mut Ui) -> Vec<A>,
+    ) -> (Vec<A>, Vec<(String, egui::Pos2)>) {
+        fn labels(shape: &egui::Shape, into: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::Shape::Text(t) => into.push((
+                    t.galley.job.text.clone(),
+                    t.galley.rect.translate(t.pos.to_vec2()).center(),
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| labels(s, into)),
+                _ => {}
+            }
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 900.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let output = ctx.run_ui(input, |ui| actions = draw(ui));
+        let mut painted = Vec::new();
+        output
+            .shapes
+            .iter()
+            .for_each(|s| labels(&s.shape, &mut painted));
+        (actions, painted)
+    }
+
+    fn press(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ]
+    }
+
+    /// Presses the first `label` of `before` and lets go once `after` is drawn: what that does.
+    fn pressed_across<A>(
+        label: &str,
+        mut before: impl FnMut(&mut Ui) -> Vec<A>,
+        mut after: impl FnMut(&mut Ui) -> Vec<A>,
+    ) -> Vec<A> {
+        let ctx = egui::Context::default();
+        frame(&ctx, vec![], &mut before);
+        let (_, painted) = frame(&ctx, vec![], &mut before);
+        let at = painted
+            .iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("no {label}: {painted:?}"))
+            .1;
+        frame(&ctx, press(at, true), &mut before);
+        frame(&ctx, vec![], &mut after);
+        frame(&ctx, press(at, false), &mut after).0
+    }
+
+    fn guests(waiting: &[u32], playing: &[u32]) -> SessionGuests {
+        SessionGuests {
+            manage: true,
+            waiting: waiting
+                .iter()
+                .map(|&id| nightjar_policy::http::GuestRequest {
+                    id,
+                    name: format!("Friend {id}"),
+                    seconds_left: 40,
+                })
+                .collect(),
+            guests: playing
+                .iter()
+                .map(|&id| SessionGuest {
+                    id,
+                    name: format!("Guest {id}"),
+                    permission: GUEST_CONTROLLER.into(),
+                    streaming: true,
+                    since: 0,
+                    expires: None,
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// The PC's list changes while a button is held: the row that moved under the finger takes
+    /// nothing of the press.
+    #[test]
+    fn a_press_never_lands_on_the_guest_who_moved_into_its_place() {
+        let draw = |read: SessionGuests| {
+            move |ui: &mut Ui| show_guests(ui, &read, false, GuestsInviteView::None)
+        };
+        for (label, before, after) in [
+            ("Let in", guests(&[1, 2], &[]), guests(&[2], &[])),
+            ("Deny", guests(&[1, 2], &[]), guests(&[2], &[])),
+            ("Kick", guests(&[], &[1, 2]), guests(&[], &[2])),
+            ("Block", guests(&[], &[1, 2]), guests(&[], &[2])),
+        ] {
+            let held = pressed_across(label, draw(before.clone()), draw(before.clone()));
+            assert_eq!(held.len(), 1, "{label} on an unchanged list: {held:?}");
+            let moved = pressed_across(label, draw(before), draw(after));
+            assert!(moved.is_empty(), "{label}: {moved:?}");
+        }
+        // A controller's press in the frame the list changes: Let in has the focus by itself.
+        let ctx = egui::Context::default();
+        let both = guests(&[1, 2], &[]);
+        for _ in 0..3 {
+            frame(&ctx, vec![], draw(both.clone()));
+        }
+        let enter = vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }];
+        let (moved, _) = frame(&ctx, enter.clone(), draw(guests(&[2], &[])));
+        assert!(moved.is_empty(), "Enter: {moved:?}");
+        // Seen there, it is the player's to answer.
+        frame(&ctx, vec![], draw(guests(&[2], &[])));
+        let (next, _) = frame(&ctx, enter, draw(guests(&[2], &[])));
+        assert!(
+            matches!(
+                next[..],
+                [GuestUiAction::Guest(GuestAction::Approve { id: 2, .. })]
+            ),
+            "{next:?}"
+        );
+    }
+
+    /// A device unplugged while a button of another is held leaves that press with nobody.
+    #[test]
+    fn a_press_never_lands_on_the_usb_device_that_moved_into_its_place() {
+        let device = |busid: &str| UsbDeviceView {
+            busid: busid.into(),
+            vid: 1,
+            pid: 2,
+            name: busid.into(),
+            blocked_message: None,
+            usbipd: false,
+            can_auto: true,
+            auto_on: false,
+            ignored: false,
+            opening: false,
+            active: None,
+        };
+        let draw = |devices: Vec<UsbDeviceView>| {
+            let view = UsbPanelView {
+                devices,
+                ..Default::default()
+            };
+            move |ui: &mut Ui| usb_show(ui, &view)
+        };
+        let two = vec![device("1-1"), device("1-2")];
+        for label in ["Attach", "Hide", "Automatic"] {
+            let held = pressed_across(label, draw(two.clone()), draw(two.clone()));
+            assert_eq!(held.len(), 1, "{label} on an unchanged list: {held:?}");
+            let moved = pressed_across(label, draw(two.clone()), draw(two[1..].to_vec()));
+            assert!(moved.is_empty(), "{label}: {moved:?}");
         }
     }
 }

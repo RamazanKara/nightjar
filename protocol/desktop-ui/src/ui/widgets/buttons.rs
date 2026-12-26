@@ -419,6 +419,22 @@ pub(crate) fn primary_button(ui: &mut Ui, text: &str) -> Response {
     button(ui, None, tr(text), Tone::Primary, Size::CONTROL)
 }
 
+/// A fixed button can change targets when a poll arrives in the same frame as Enter
+/// or between pointer down and release. Keep focus, but accept only the action shown.
+pub(crate) fn clicked_for(response: &Response, target: impl std::hash::Hash) -> bool {
+    let target = egui::util::hash(target);
+    let held = response.is_pointer_button_down_on();
+    let unchanged = response.ctx.data_mut(|data| {
+        let last = data.get_temp_mut_or_insert_with(response.id.with("action-target"), || target);
+        let same = *last == target;
+        if !held {
+            *last = target;
+        }
+        same
+    });
+    response.clicked() && unchanged
+}
+
 pub(crate) fn quiet_button(ui: &mut Ui, text: &str) -> Response {
     button(ui, None, tr(text), Tone::Quiet, Size::CONTROL)
 }
