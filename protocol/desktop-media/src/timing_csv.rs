@@ -26,7 +26,7 @@
 //! doc, "Scan line and capability"): `scan_line_at_present` and `in_vblank_at_present`
 //! (`D3DKMTGetScanLine`, 1 or 0) and `race_reason` (`on`, or what rules racing out: `no tearing`,
 //! `no scanline`, `no scan seen`, `scan rows differ from the display's`, `not fullscreen`,
-//! `no VRR`, `no idle at this frame rate`, `no VRR scan restart`, `no scanline, VRR on`, the words of
+//! `no VRR`, `no idle at this frame rate`, `no VRR scan restart`, `no scanline VRR on`, the words of
 //! `stream::scanline::Reason`; empty while it is being checked); all empty when the beam race is
 //! off.
 //! Four more describe how the frame was put on the screen (docs/beam-racing.md, "Raced
@@ -484,7 +484,15 @@ fn write_extra_fields(out: &mut String, row: &Row) {
     field(out, timestamp(flip.stat_sync_us));
     field(out, row.scan.line);
     field(out, row.scan.vblank.map(u8::from));
-    field(out, Some(row.scan.reason));
+    // Readers split on commas even inside quotes. The verdict is the only free text:
+    // status is always "rendered" and presentation flags are fixed names joined by '|'.
+    out.push(',');
+    out.extend(
+        row.scan
+            .reason
+            .chars()
+            .filter(|&c| !matches!(c, ',' | '"' | '\r' | '\n')),
+    );
     field(out, timestamp(flip.issued_us));
     field(out, row.glass.frame);
     milliseconds(out, row.glass.to_glass_us.map(|us| us * 1000));

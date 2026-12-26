@@ -12,6 +12,14 @@ import com.limelight.nvstream.av.video.HostTimingReport;
 final class FrameLatencyCsv {
     private FrameLatencyCsv() {}
 
+    // Readers split on commas and line breaks even inside quotes.
+    private static void text(StringBuilder row, String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c != ',' && c != '"' && c != '\r' && c != '\n') row.append(c);
+        }
+    }
+
     static void appendRow(StringBuilder row, FrameLatencyStats.Frame frame, boolean vrr, long lost,
                           long dropped, long sampleNs, String frameRates, String clockColumns) {
         boolean rendered = "rendered".equals(frame.status);
@@ -21,7 +29,8 @@ final class FrameLatencyCsv {
         timestamp(row, frame.outputNs).append(',');
         timestamp(row, frame.renderNs).append(',');
         timestamp(row, frame.releaseNs).append(',');
-        row.append(frame.status).append(',');
+        text(row, String.valueOf(frame.status));
+        row.append(',');
         duration(row, frame.receiveNs, frame.inputNs).append(',');
         duration(row, frame.inputNs, frame.outputNs).append(',');
         if (rendered) duration(row, frame.outputNs, frame.renderNs);
@@ -82,7 +91,7 @@ final class FrameLatencyCsv {
         row.append(',');
         if (frame.inFlight >= 0) row.append(frame.inFlight);
         row.append(',');
-        if (frame.dropReason != null) row.append(frame.dropReason);
+        if (frame.dropReason != null) text(row, frame.dropReason);
         row.append(',');
         timestamp(row, frame.releaseTimestampNs).append(',');
         timestamp(row, frame.handoffNs);

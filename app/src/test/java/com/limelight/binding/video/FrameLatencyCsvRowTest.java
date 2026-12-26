@@ -19,6 +19,19 @@ import java.util.Random;
 public class FrameLatencyCsvRowTest {
     private final Locale locale = Locale.getDefault();
 
+    @Test
+    public void textCannotShiftTheFollowingColumns() {
+        FrameLatencyStats.Frame frame = new FrameLatencyStats.Frame();
+        frame.status = "dropped, late";
+        frame.dropReason = "queue, full";
+        StringBuilder row = new StringBuilder();
+        FrameLatencyStats.appendRow(row, frame, false, 0, 0, 0, ",,", ",");
+        String[] fields = row.toString().split(",", -1);
+        assertEquals(FrameLatencyStats.CSV_HEADER.split(",").length, fields.length);
+        assertEquals("dropped late", fields[7]);
+        assertEquals("queue full", fields[fields.length - 4]);
+    }
+
     @After
     public void restoreLocale() {
         Locale.setDefault(locale);

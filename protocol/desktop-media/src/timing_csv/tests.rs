@@ -224,6 +224,16 @@ fn the_scan_columns_say_where_the_beam_was_and_the_display_check_verdict() {
     assert_eq!(tail(&scan(Some(412), Some(false), "on", 2_000_000)), "412,0,on,2000000000");
     assert_eq!(tail(&scan(Some(7), Some(true), "no VRR scan restart", 0)), "7,1,no VRR scan restart,");
     assert_eq!(tail(&scan(None, None, "no scanline", 0)), ",,no scanline,", "no reading, but the reason stays");
+    let mut vrr = scan(None, None, "no scanline, VRR on", 42);
+    vrr.glass = Glass {
+        frame: Some(37),
+        to_glass_us: Some(3135),
+        flags: Some(crate::stream::wl_presentation::VSYNC | crate::stream::wl_presentation::HW_CLOCK),
+        at_us: Some(1601174),
+    };
+    let fields = extra_fields(&vrr);
+    assert_eq!(fields.split(',').count(), EXTRA_COLUMNS.len());
+    assert!(fields.ends_with(",no scanline VRR on,42000,37,3.135000,vsync|hw_clock,1601174000"));
     assert_eq!(tail(&scan(Some(90), Some(true), "", 0)), "90,1,,", "no verdict yet");
     assert_eq!(tail(&row()), ",,,", "no probe leaves the columns empty");
     let names = &EXTRA_COLUMNS[EXTRA_COLUMNS.len() - GLASS - 4..EXTRA_COLUMNS.len() - GLASS];
