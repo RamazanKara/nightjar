@@ -65,7 +65,9 @@ static class Program {
         var form = new Form { Text = "SimplySign Desktop", Width = 420, Height = 200, StartPosition = FormStartPosition.CenterScreen };
         var ok = new Button { Text = "Ok", Left = 100, Top = 110 };
         ok.Click += (_, __) => {
+            if (mode == "good") Thread.Sleep(1000); // Let the script finish before the stand-in writes.
             File.AppendAllText(sent, id.Text + "|" + token.Text + "\n");
+            File.WriteAllText(sent + ".done", "");
             if (mode == "refused") MessageBox.Show(form, "Invalid user name or token", "SimplySign Desktop"); else form.Hide();
         };
         form.Controls.AddRange(new Control[] { Say("ID:", 20), id, Say(mode == "other form" ? "Code:" : "Token:", 60), token, ok });
@@ -143,7 +145,7 @@ try {
         # Windows holds the last case's program for a moment after its end.
         for ($try = 1; $try -le 20; $try++) { try { Copy-Item "$work\stand-in.exe" $app -Force; break } catch { if ($try -eq 20) { throw }; Start-Sleep -Milliseconds 250 } }
         if ($mode -eq 'no stand-in') { Remove-Item $app }
-        $sent = "$work\sent.txt"; Remove-Item $sent -ErrorAction SilentlyContinue
+        $sent = "$work\sent.txt"; Remove-Item $sent, "$sent.done" -ErrorAction SilentlyContinue
         $env:STANDIN_MODE = $mode; $env:STANDIN_SENT = $sent
         $fill = $mode -in 'fill only', 'second window'
         if ($fill) { $env:CERTUM_USERNAME = $env:CERTUM_TOTP_SECRET = $null } else { $env:CERTUM_USERNAME = $account; $env:CERTUM_TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' }
@@ -158,6 +160,10 @@ try {
         if ($mode -eq 'covered') { Copy-Item "$work\stand-in.exe" "$work\cover.exe"; Start-Process "$work\cover.exe" }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $log = (& pwsh @arguments 2>&1 | Out-String); $code = $LASTEXITCODE
+        # The certificate already exists. The script can exit before the form handles Enter.
+        if ($times -and $code -eq 0) {
+            for ($i = 0; $i -lt 100 -and !(Test-Path "$sent.done"); $i++) { Start-Sleep -Milliseconds 50 }
+        }
         Get-Process SimplySignDesktop, cover -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 10
         $lines = @(if (Test-Path $sent) { Get-Content $sent })
         $flat = $log -replace '\x1b\[[0-9;]*m' -replace '\s*\r?\n\s*(\|\s*)?', ' '
