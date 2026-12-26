@@ -278,7 +278,9 @@ fn a_picture_that_is_sent_again_keeps_the_motion() {
             assert!(unsafe { engine.picture_at(number, shown.as_ptr()) });
             assert!(engine.settle());
             assert_eq!(engine.failure(), None);
-            let said = engine.compared(number);
+            let Poll::Ready(said) = engine.compared(number) else {
+                panic!("still busy after settling");
+            };
             eprintln!("nightjar: frame generation: picture {number} compared: {said:?}");
             if number == 1 {
                 assert_eq!(said, None, "there is none before it");

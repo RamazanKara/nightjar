@@ -4,6 +4,7 @@
 
 use std::ffi::{CString, c_char, c_void};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use super::{
@@ -714,11 +715,18 @@ impl Engine {
         self.shared.lock().found(number).is_some()
     }
 
-    /// How picture `number`, the newest, differs from the one before (`compare`'s two shares), once its
-    /// motion is known.
-    pub fn compared(&self, number: u32) -> Option<[f32; 2]> {
-        let (found, shares) = self.shared.lock().newest?;
-        (found.number == number).then_some(shares)
+    /// The first picture has no comparison. Distinguish it from work still in flight under
+    /// the same lock that publishes the result, so the next submission cannot replace it unread.
+    pub fn compared(&self, number: u32) -> Poll<Option<[f32; 2]>> {
+        let state = self.shared.lock();
+        if state.busy {
+            return Poll::Pending;
+        }
+        Poll::Ready(
+            state
+                .newest
+                .and_then(|(found, shares)| (found.number == number).then_some(shares)),
+        )
     }
 
     /// Picture `number` showed the same as the one before: that one's motion stays, and the next picture

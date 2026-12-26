@@ -5,6 +5,7 @@
 
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
+use std::task::Poll;
 use std::time::Duration;
 
 use nightjar_core::frame_gen::{Method, Trial};
@@ -17,7 +18,7 @@ use super::frame_gen::platform::Platform;
 use super::frame_gen::presenting::{Next, Shown};
 use super::frame_gen::timing::Screen as DisplayScreen;
 use super::frame_gen::{FrameGen, Off};
-use super::frame_gen_metal::native::{Engine, Screen, Took, Wake, prepare};
+use super::frame_gen_metal::native::{Engine, Screen, Wake, prepare};
 use super::macos_metal_present::{Fill, Filling};
 use super::present::PacingMode;
 use super::render::refresh_period_us;
@@ -133,10 +134,7 @@ impl Generator {
                     self.search_with(shared, next, refresh_us);
                     return;
                 }
-                if let Some(took) = self.compared(shared) {
-                    let took_us = (took.search + took.draw).as_micros() as u64;
-                    shared.cost(now_us, took_us, refresh_us);
-                }
+                self.compared(shared, now_us, refresh_us);
             }
         }
         if shared.state().is_err() {
@@ -144,19 +142,29 @@ impl Generator {
         }
     }
 
-    /// Passes on what the engine found out about the last picture, once: it can be moved on, or the PC
-    /// sent the same again and the one before still is. With what finding out took.
-    fn compared(&mut self, shared: &mut FrameGen) -> Option<Took> {
+    /// Report the motion and its cost together, whichever of poll and the next picture sees it
+    /// first. False while a submission could overwrite an unread result.
+    fn compared(&mut self, shared: &mut FrameGen, now_us: u64, refresh_us: u64) -> bool {
         let (Stage::Ready(engine), Some((number, false))) = (&mut self.stage, self.looked_at)
         else {
-            return None;
+            return true;
         };
-        let [differ, moved] = engine.compared(number)?;
+        let [differ, moved] = match engine.compared(number) {
+            Poll::Pending => return false,
+            Poll::Ready(None) => return true,
+            Poll::Ready(Some(shares)) => shares,
+        };
         self.looked_at = Some((number, true));
         if !shared.compared(number, differ, moved) {
             engine.again(number);
         }
-        Some(engine.took())
+        let took = engine.took();
+        shared.cost(
+            now_us,
+            (took.search + took.draw).as_micros() as u64,
+            refresh_us,
+        );
+        true
     }
 
     fn search_with(
@@ -183,19 +191,23 @@ impl Generator {
         &mut self,
         shared: &mut FrameGen,
         screen: &DisplayScreen,
+        now_us: u64,
         number: u32,
         buffer: *mut c_void,
         camera_is_warped: bool,
     ) {
         // The engine has to know which picture this one is compared with.
-        self.compared(shared);
+        let ready = self.compared(shared, now_us, screen.refresh_us);
+        if shared.state().is_err() {
+            self.stage = Stage::Gone;
+        }
         let Stage::Ready(engine) = &mut self.stage else {
             return;
         };
         if self.rest.resting() || self.looked_at.is_some_and(|(last, _)| last == number) {
             return;
         }
-        if !shared.worth_searching(screen) {
+        if !ready || !shared.worth_searching(screen) {
             self.left_out = true;
             return;
         }
@@ -478,7 +490,14 @@ impl Platform for Streaming {
         if let Some(generator) = made {
             // SAFETY: the picture the texture holds.
             unsafe {
-                generator.went_out(&mut own.shared, &own.screen, picture.number, buffer, leads)
+                generator.went_out(
+                    &mut own.shared,
+                    &own.screen,
+                    nightjar_core::session::now_us(),
+                    picture.number,
+                    buffer,
+                    leads,
+                )
             };
             own.shared.sleeps(generator.resting());
         }
@@ -533,6 +552,72 @@ mod tests {
         false
     }
 
+    #[test]
+    fn searches_finished_before_the_next_picture_count_once_towards_the_limit() {
+        use nightjar_core::frame_gen::Search;
+        let size = (1280, 720);
+        let engine = Engine::new(Screen::own().unwrap(), size.0, size.1).unwrap();
+        let mut generator = Generator {
+            stage: Stage::Ready(Box::new(engine)),
+            place: Place { queue: 0, size },
+            rest: HeatRest::default(),
+            looked_at: None,
+            left_out: false,
+        };
+        let mut shared = FrameGen::default();
+        shared.tried(Trial {
+            search: Search::Shader,
+            size,
+            right: 1.0,
+            took: Duration::from_micros(500),
+        });
+        assert_eq!(shared.choose(REFRESH_US), Some(Search::Shader));
+        let screen = DisplayScreen {
+            refresh_us: REFRESH_US,
+            shows: Shows::AtRefresh,
+            refreshed_us: None,
+        };
+        let pictures = test_pair(size.0, size.1).unwrap();
+        // Keep the average above budget regardless of the test GPU's speed.
+        shared.cost(0, 100_000, REFRESH_US);
+        let feed = |generator: &mut Generator, shared: &mut FrameGen, now_us, number: u32| {
+            let picture = pictures[(number as usize - 1) % 2].as_ptr();
+            // SAFETY: our pictures stay alive throughout the test.
+            unsafe { generator.went_out(shared, &screen, now_us, number, picture, false) };
+            let Stage::Ready(engine) = &generator.stage else {
+                return None;
+            };
+            assert!(engine.settle());
+            assert_eq!(engine.failure(), None);
+            let took = engine.took();
+            Some((took.search + took.draw).as_micros() as u64)
+        };
+        feed(&mut generator, &mut shared, 1, 1).unwrap();
+        let second = feed(&mut generator, &mut shared, 2, 2).unwrap();
+        // A second present consumes the comparison. Counting it again at poll would stop generation.
+        feed(&mut generator, &mut shared, 3_999_999, 2).unwrap();
+        let average = (7 * 100_000 + second) / 8;
+        assert!(
+            shared
+                .summary()
+                .contains(&format!("{average} us GPU a picture"))
+        );
+        generator.poll(&mut shared, 4_000_000, REFRESH_US);
+        assert!(shared.on());
+
+        // The next completion must stop generation before another search starts.
+        let third = feed(&mut generator, &mut shared, 4_000_001, 3).unwrap();
+        assert_eq!(feed(&mut generator, &mut shared, 4_000_002, 4), None);
+        assert_eq!(shared.state(), Err(Off::Slow));
+        let average = (7 * average + third) / 8;
+        assert!(
+            shared
+                .summary()
+                .contains(&format!("{average} us GPU a picture"))
+        );
+        assert!(!generator.awaits());
+    }
+
     /// From its thread to a picture moved on, the way a stream uses it. Without a layer and a queue it
     /// takes the system's device.
     #[test]
@@ -568,7 +653,7 @@ mod tests {
         let pictures = test_pair(size.0, size.1).unwrap();
         for (number, picture) in (1..).zip(&pictures) {
             // SAFETY: live pictures of ours.
-            unsafe { generator.went_out(&mut shared, &screen, number, picture.as_ptr(), false) };
+            unsafe { generator.went_out(&mut shared, &screen, 0, number, picture.as_ptr(), false) };
             assert!(generator.awaits());
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -581,7 +666,7 @@ mod tests {
         // The PC sends the second again: its motion stays, and the third has none of its own.
         let newest = pictures[1].as_ptr();
         // SAFETY: as above.
-        unsafe { generator.went_out(&mut shared, &screen, 3, newest, false) };
+        unsafe { generator.went_out(&mut shared, &screen, 0, 3, newest, false) };
         assert!(until(&mut generator, &mut shared, |g, _| !g.awaits()));
         assert!(generator.knows(2) && !generator.knows(3));
         // SAFETY: as above.
@@ -609,12 +694,12 @@ mod tests {
             shared.picture(new, at, &screen);
         }
         // SAFETY: as above.
-        unsafe { generator.went_out(&mut shared, &screen, 11, newest, false) };
+        unsafe { generator.went_out(&mut shared, &screen, 0, 11, newest, false) };
         assert!(generator.left_out && !generator.awaits());
         screen.refresh_us = REFRESH_US;
         screen.refreshed_us = Some(4_000);
         // SAFETY: as above.
-        unsafe { generator.went_out(&mut shared, &screen, 12, newest, false) };
+        unsafe { generator.went_out(&mut shared, &screen, 0, 12, newest, false) };
         assert!(!generator.left_out && generator.awaits());
     }
 }
