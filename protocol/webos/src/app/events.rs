@@ -966,15 +966,14 @@ impl<'a> App<'a> {
             }
             None => (0.0, 0.0),
         };
-        self.overlay.sample = Some((now, received, decoded));
         let drops = stats.video.frame_drops;
-        let frames = (rx_fps + 0.5) as u64;
-        let loss_percent = if frames > 0 {
-            (drops.saturating_sub(self.overlay.health_drops) as f32 * 100.0 / frames as f32)
-                .min(100.0)
-        } else {
-            0.0
-        };
+        let loss_percent = self.overlay.sample.and_then(|(_, previous, _)| {
+            frame_loss(
+                received.saturating_sub(previous),
+                drops.saturating_sub(self.overlay.health_drops),
+            )
+        });
+        self.overlay.sample = Some((now, received, decoded));
         self.overlay.health_drops = drops;
         // Pictures waiting inside the TV (NDL's render buffer), beside the ones in Nightjar's queue.
         let frame_ms = 1000.0 / running.fps.max(1) as f32;
@@ -996,7 +995,7 @@ impl<'a> App<'a> {
             loss_percent: self.overlay.health_loss.judge(
                 stats.video.newest_frame,
                 received,
-                Some(loss_percent),
+                loss_percent,
             ),
             jitter_ms: stats.rtt.map(|(_, var)| var.as_secs_f32() * 1000.0),
             queue_ms: Some(waiting * frame_ms),
@@ -1018,7 +1017,7 @@ impl<'a> App<'a> {
                     dec_fps,
                     frame_ms,
                     queue_ms,
-                    loss_percent,
+                    loss_percent.unwrap_or_default(),
                     submit_avg_ms,
                 )
             {
@@ -1135,6 +1134,12 @@ impl<'a> App<'a> {
         )]);
         self.dirty = true;
     }
+}
+
+/// Compare counts over the same interval, even when a busy TV samples late.
+pub(super) fn frame_loss(completed: u64, dropped: u64) -> Option<f32> {
+    let total = completed.saturating_add(dropped);
+    (total > 0).then(|| dropped as f32 * 100.0 / total as f32)
 }
 
 /// Whether a 1-second webOS stats tick shows the TV's hardware decoder falling behind the

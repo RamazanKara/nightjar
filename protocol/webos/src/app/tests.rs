@@ -15,6 +15,16 @@ use super::session::{leaving_quits, server_command_payload, stream_controls_hint
 use super::{Event, LaunchSpec, host_record_from_entry};
 use crate::stream::LaunchIntent;
 
+#[test]
+fn loss_counts_all_frames_in_the_sample_even_when_the_tick_is_late() {
+    use super::events::frame_loss;
+
+    // Two seconds at 50 fps, with one frame missing each second.
+    assert_eq!(frame_loss(98, 2), Some(2.0));
+    assert_eq!(frame_loss(0, 5), Some(100.0));
+    assert_eq!(frame_loss(0, 0), None);
+}
+
 /// A reconnect applies an older TV's limit again: a bitrate set in the stream with the settings on
 /// Automatic is the player's and stays, Automatic's own stays under LG's figure.
 #[test]
