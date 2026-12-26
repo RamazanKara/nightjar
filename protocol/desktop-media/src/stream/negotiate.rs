@@ -53,8 +53,8 @@ pub(super) fn screen_rate_x100(settings: &Settings, display: Display, kms_planes
 
 /// The bitrate a stream starts at: the chosen one, or the default for its size and frame rate. A
 /// PyroWave stream (intra-only, it breaks up at the conventional default) starts at PyroWave's own
-/// default instead, within `link_mbps` (the wired link toward the PC, 0 when unknown as in the
-/// settings), or at the chosen one raised to PyroWave's floor (`nightjar_policy::pyrowave`).
+/// default instead, within `link_mbps` (the wired link toward the PC or the slower path behind it,
+/// 0 when unknown as in the settings), or at the chosen one raised to PyroWave's floor (`nightjar_policy::pyrowave`).
 pub(super) fn start_bitrate(
     settings: &Settings,
     w: u32,

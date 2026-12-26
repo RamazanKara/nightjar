@@ -8,6 +8,7 @@ pub mod jumbo_memory;
 pub mod launch;
 pub mod lifecycle;
 pub mod negotiate;
+pub mod path_speed;
 pub mod preflight;
 
 use crate::http;

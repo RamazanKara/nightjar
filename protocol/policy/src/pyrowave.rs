@@ -170,7 +170,8 @@ pub const UNKNOWN_LINK_DEFAULT_CAP_KBPS: u32 = 900_000;
 /// clean-picture target (`pyrowave::recommended_kbps`), 5 bits per pixel per frame below 1080
 /// lines and 3.2 from 1080 up, which is about 280 Mbps at 720p60 and 400 Mbps at 1080p60, the
 /// starting points the client docs give. It stays within 90% of the client's link
-/// (`link_mbps`, its wired port speed toward the host, the `pyrowaveLinkMbps` hint) or, with the
+/// (`link_mbps`, its wired port speed toward the host, the `pyrowaveLinkMbps` hint; on the desktop
+/// less where the path behind a fast port carries less, `path_speed`) or, with the
 /// link unknown (0), [`UNKNOWN_LINK_DEFAULT_CAP_KBPS`], but never below [`minimum_kbps`]; and no
 /// more than a stream may ask for.
 pub fn default_kbps(width: u32, height: u32, fps: u32, link_mbps: u32) -> u32 {

@@ -89,8 +89,8 @@ pub use pc_power::{
 };
 pub use power::{PowerError, PowerReply, Refusal};
 pub use probe::{
-    JUMBO_PROBE_FPS, JUMBO_PROBE_KBPS, LINK_PROBE_BYTES, PROBE_FLOOR_KBPS, PROBE_START_SHARE,
-    jumbo_probe_passes, jumbo_probe_size, probe_start_kbps,
+    Bandwidth, JUMBO_PROBE_FPS, JUMBO_PROBE_KBPS, LINK_PROBE_BYTES, PROBE_FLOOR_KBPS,
+    PROBE_START_SHARE, Untested, jumbo_probe_passes, jumbo_probe_size, probe_start_kbps,
 };
 pub use remote_check::{ConnectionTestStats, REMOTE_CHECK_PROBES, RemoteCheck, RemoteOutcome};
 pub use session_guests::{

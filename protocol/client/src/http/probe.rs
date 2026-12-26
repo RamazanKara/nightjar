@@ -12,6 +12,70 @@ use std::time::{Duration, Instant};
 /// How long [`HostClient::failure_reason`] waits: a stream's end waits for it.
 const REASON_WAIT: Duration = Duration::from_secs(3);
 
+/// What a download carries while it runs: the middle one of its slices' speeds, so neither its start
+/// nor a pause on the way counts. Times count from its first bytes.
+#[derive(Debug, Default)]
+struct Steady {
+    /// The bytes of the slice that comes in now, and when it began.
+    bytes: u64,
+    from: Duration,
+    /// Mbit/s of each whole one.
+    slices: Vec<f64>,
+}
+
+impl Steady {
+    /// A slice is this long, or this much later over on a slow path.
+    const SLICE: u64 = 4 << 20;
+    const SLOW: Duration = Duration::from_millis(200);
+    /// So long a test tells enough, also where the path is slow, with so many slices at the least.
+    const ENOUGH: Duration = Duration::from_millis(800);
+    const LEAST: usize = 3;
+
+    /// So many bytes more came at `at`. Returns whether that is enough.
+    fn add(&mut self, bytes: usize, at: Duration) -> bool {
+        self.bytes += bytes as u64;
+        let took = at.saturating_sub(self.from);
+        if (self.bytes >= Self::SLICE && !took.is_zero()) || took >= Self::SLOW {
+            self.slices
+                .push(self.bytes as f64 * 8.0 / took.as_secs_f64() / 1_000_000.0);
+            (self.bytes, self.from) = (0, at);
+        }
+        at >= Self::ENOUGH && self.slices.len() >= Self::LEAST
+    }
+
+    /// Mbit/s; of two in the middle the lower one.
+    fn mbps(&self) -> Option<f64> {
+        let mut slices = self.slices.clone();
+        slices.sort_by(f64::total_cmp);
+        slices.get(slices.len().saturating_sub(1) / 2).copied()
+    }
+
+    /// The same for a test that ended early, where enough of it came.
+    fn so_far(&self) -> Option<f64> {
+        self.mbps().filter(|_| self.slices.len() >= Self::LEAST)
+    }
+}
+
+/// What a download of the PC's bandwidth test told.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bandwidth {
+    /// Mbit/s of all of it, the connection and its start included.
+    pub mbps: f64,
+    /// Mbit/s the path carried while it ran.
+    pub path_mbps: Option<f64>,
+}
+
+/// Why [`HostClient::probe_path`] tells no speed: it ended before enough had come.
+#[derive(Debug)]
+pub struct Untested {
+    pub err: Error,
+    /// The PC had agreed to the test and begun to send.
+    pub began: bool,
+}
+
+/// How long [`HostClient::probe_path`] takes at the most.
+const PATH_WAIT: Duration = Duration::from_secs(3);
+
 impl HostClient {
     /// Why the PC ended this device's latest stream (`RustHostLastFailure`), if it says so within
     /// [`REASON_WAIT`].
@@ -63,7 +127,7 @@ impl HostClient {
         }
     }
 
-    pub fn probe_bandwidth(&self, info: &ServerInfo) -> Result<f64, Error> {
+    pub fn probe_bandwidth(&self, info: &ServerInfo) -> Result<Bandwidth, Error> {
         self.probe_bandwidth_with_progress(info, &mut |_| {})
     }
 
@@ -71,7 +135,12 @@ impl HostClient {
         &self,
         info: &ServerInfo,
         progress: &mut dyn FnMut(u8),
-    ) -> Result<f64, Error> {
+    ) -> Result<Bandwidth, Error> {
+        self.timed_download(Self::advertised_probe(info)?, progress)
+    }
+
+    /// The size of the PC's bandwidth test, or that it has none.
+    fn advertised_probe(info: &ServerInfo) -> Result<usize, Error> {
         let bytes = super::capabilities::PYROWAVE_BANDWIDTH_PROBE_BYTES as usize;
         if !info.paired
             || !info.capabilities.has(Feature::PyroWaveBandwidthProbe)
@@ -81,7 +150,39 @@ impl HostClient {
                 "This paired PC does not advertise the bandwidth test.".into(),
             ));
         }
-        self.probe_bandwidth_raw_with_progress(bytes, progress)
+        Ok(bytes)
+    }
+
+    /// Mbit/s the path to the PC carries while the same download runs, cut short on a slow path
+    /// ([`Steady`]).
+    pub fn probe_path(&self, info: &ServerInfo) -> Result<f64, Untested> {
+        match Self::advertised_probe(info) {
+            Ok(bytes) => self.time_path(bytes, PATH_WAIT),
+            Err(err) => Err(Untested { err, began: false }),
+        }
+    }
+
+    pub(super) fn time_path(&self, bytes: usize, longest: Duration) -> Result<f64, Untested> {
+        let mut steady = Steady::default();
+        let (mut began, mut first) = (false, None);
+        let ended = self.download_probe(bytes, longest, &mut began, &mut |chunk| {
+            let at = first.get_or_insert_with(Instant::now).elapsed();
+            // The rest is not waited for.
+            if steady.add(chunk.len(), at) {
+                Err(Error::Cancelled)
+            } else {
+                Ok(())
+            }
+        });
+        let (found, err) = match ended {
+            Ok(()) => (
+                steady.mbps(),
+                Error::Malformed("The bandwidth test was too short.".into()),
+            ),
+            // Also one that stands still now, or that the player gave up.
+            Err(err) => (steady.so_far(), err),
+        };
+        found.ok_or(Untested { err, began })
     }
 
     pub fn probe_bandwidth_raw_with_progress(
@@ -89,10 +190,47 @@ impl HostClient {
         bytes: usize,
         progress: &mut dyn FnMut(u8),
     ) -> Result<f64, Error> {
-        let target = self.url_target("pyrowave-bandwidth-probe", None);
+        Ok(self.timed_download(bytes, progress)?.mbps)
+    }
+
+    fn timed_download(
+        &self,
+        bytes: usize,
+        progress: &mut dyn FnMut(u8),
+    ) -> Result<Bandwidth, Error> {
         let started = Instant::now();
         let mut total: usize = 0;
         let mut prev_percent: Option<u8> = None;
+        let (mut steady, mut first) = (Steady::default(), None);
+        self.download_probe(bytes, Duration::from_secs(30), &mut false, &mut |chunk| {
+            total += chunk.len();
+            steady.add(
+                chunk.len(),
+                first.get_or_insert_with(Instant::now).elapsed(),
+            );
+            let percent = ((total as u64 * 100) / bytes as u64).min(100) as u8;
+            if prev_percent != Some(percent) {
+                progress(percent);
+                prev_percent = Some(percent);
+            }
+            Ok(())
+        })?;
+        Ok(Bandwidth {
+            mbps: bytes as f64 * 8.0 / started.elapsed().as_secs_f64().max(0.000001) / 1_000_000.0,
+            path_mbps: steady.mbps(),
+        })
+    }
+
+    /// Downloads the PC's bandwidth test of `bytes`, which take `longest` at the most; `began` once
+    /// the PC agreed to it.
+    fn download_probe(
+        &self,
+        bytes: usize,
+        longest: Duration,
+        began: &mut bool,
+        on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let target = self.url_target("pyrowave-bandwidth-probe", None);
         let received = transport::probe_stream(
             &transport::Request {
                 host: &self.host,
@@ -100,13 +238,13 @@ impl HostClient {
                 target: &target,
                 tls: Some(self.tls()?),
                 timeouts: transport::Timeouts {
-                    connect: Duration::from_secs(5),
-                    read: Some(Duration::from_secs(7)),
+                    connect: Duration::from_secs(5).min(longest),
+                    read: Some(Duration::from_secs(7).min(longest)),
                 },
                 body_limit: bytes,
             },
             &self.cancel,
-            Duration::from_secs(30),
+            longest,
             &mut |status, headers, _| {
                 status_ok(status)?;
                 let get = |name: &str| {
@@ -128,24 +266,17 @@ impl HostClient {
                         "Unexpected bandwidth test type or size.".into(),
                     ));
                 }
+                *began = true;
                 Ok(())
             },
-            &mut |chunk| {
-                total += chunk.len();
-                let percent = ((total as u64 * 100) / bytes as u64).min(100) as u8;
-                if prev_percent != Some(percent) {
-                    progress(percent);
-                    prev_percent = Some(percent);
-                }
-                Ok(())
-            },
+            on_chunk,
         )?;
         if received as usize != bytes {
             return Err(Error::Malformed(
                 "Bandwidth test ended before the advertised size.".into(),
             ));
         }
-        Ok(bytes as f64 * 8.0 / started.elapsed().as_secs_f64().max(0.000001) / 1_000_000.0)
+        Ok(())
     }
 
     /// Mbit/s of one `GET /bandwidth-probe` of [`LINK_PROBE_BYTES`] (`Feature::BandwidthProbe`, every
@@ -518,6 +649,99 @@ fn parse_result(raw: &str, expected: u32) -> Result<pace::Measurement, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A download of the test over a path of `mbps` that is a tenth as fast for its first
+    /// `slow_ms`, and brings nothing for a while from a time on (ms), but all of it after that: what
+    /// it tells and how long it took.
+    fn steady(mbps: f64, slow_ms: u64, pause: (u64, u64)) -> (Option<f64>, Duration) {
+        let mut steady = Steady::default();
+        let whole = u64::from(super::super::capabilities::PYROWAVE_BANDWIDTH_PROBE_BYTES);
+        let (mut at, mut sent, mut got) = (Duration::ZERO, 0.0, 0);
+        while got < whole {
+            at += Duration::from_micros(100);
+            let ms = at.as_millis() as u64;
+            sent += mbps * 12.5 * if ms < slow_ms { 0.1 } else { 1.0 };
+            if (pause.0..pause.0 + pause.1).contains(&ms) {
+                continue;
+            }
+            // What is there comes in chunks of one TLS record each.
+            while got < (sent as u64).min(whole) {
+                let bytes = ((sent as u64).min(whole) - got).min(16_384);
+                got += bytes;
+                if steady.add(bytes as usize, at) {
+                    return (steady.mbps(), at);
+                }
+            }
+        }
+        (steady.mbps(), at)
+    }
+
+    #[test]
+    fn a_path_is_timed_without_its_start_and_its_pauses_and_not_for_long() {
+        for (mbps, slow_ms) in [(9_400.0, 3), (2_350.0, 20), (1_900.0, 30), (940.0, 60)] {
+            // Pauses of a twentieth and a fifth of the test, early and late in it.
+            let takes = 268_435.0 / mbps;
+            for (from, long) in [(0.0, 0.0), (0.2, 0.05), (0.7, 0.05), (0.2, 0.2), (0.7, 0.2)] {
+                let pause = ((takes * from) as u64, (takes * long) as u64);
+                let found = steady(mbps, slow_ms, pause).0.unwrap();
+                assert!(
+                    (found / mbps - 1.0).abs() < 0.05,
+                    "{mbps} {pause:?}: {found}"
+                );
+            }
+        }
+        // A slow path is not waited for.
+        for mbps in [90.0, 5.0] {
+            let (found, took) = steady(mbps, 100, (0, 0));
+            assert!(
+                (found.unwrap() / mbps - 1.0).abs() < 0.05,
+                "{mbps}: {found:?}"
+            );
+            assert!(took <= Duration::from_millis(1_000), "{mbps}: {took:?}");
+        }
+        assert_eq!(Steady::default().mbps(), None);
+    }
+
+    #[test]
+    fn a_path_is_as_fast_as_the_middle_slice() {
+        let ms = Duration::from_millis;
+        let whole = Steady::SLICE as usize;
+        let near = |steady: &Steady, mbps: f64| (steady.mbps().unwrap() / mbps - 1.0).abs() < 0.01;
+        let mut test = Steady::default();
+        test.add(whole - 1, ms(10));
+        assert_eq!(test.mbps(), None);
+        test.add(1, ms(10));
+        assert!(near(&test, 3_355.0));
+        // Of two the lower one, of three the middle one.
+        test.add(whole, ms(30));
+        assert!(near(&test, 1_678.0));
+        test.add(whole, ms(35));
+        assert!(near(&test, 3_355.0));
+    }
+
+    #[test]
+    fn a_test_ends_after_800_ms_with_three_slices_at_the_least() {
+        let ms = Duration::from_millis;
+        let mut test = Steady::default();
+        for at in [200, 400, 600, 799] {
+            assert!(!test.add(1, ms(at)), "{at}");
+        }
+        assert!(test.add(1, ms(800)));
+        let mut late = Steady::default();
+        for at in [799, 800, 1_000] {
+            assert!(!late.add(1, ms(at)), "{at}");
+        }
+        assert!(late.add(1, ms(1_200)));
+    }
+
+    #[test]
+    fn a_path_that_stands_still_for_most_of_the_test_counts_as_slow() {
+        // A lost packet holds everything up until later than a test takes; then it is there at once.
+        // The burst is not what the path carries.
+        let (found, took) = steady(1_900.0, 5, (20, 850));
+        assert!(found.unwrap() < 100.0, "{found:?}");
+        assert!(took < Duration::from_millis(1_100));
+    }
 
     #[test]
     fn rejects_untrusted_ports_and_invalid_measurements() {

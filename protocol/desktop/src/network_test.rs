@@ -5,10 +5,13 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use nightjar_core::connect::path_speed::PATH_SPEED;
 use nightjar_core::hosts::client_pool::PooledHostClient;
-use nightjar_core::http::{ConnectionTestStats, Family, Feature, HostClient, ServerInfo, pace};
+use nightjar_core::http::{
+    Bandwidth, ConnectionTestStats, Error, Family, Feature, HostClient, ServerInfo, pace,
+};
 use nightjar_policy::connection_test::{self as plan, Speed, SpeedStep};
 
 pub use nightjar_desktop_ui::network_test::Connection;
@@ -68,11 +71,22 @@ impl Test {
                         let _ = tx.send(Event::Progress(stage.to_owned()));
                         waker();
                     };
+                    let port = || {
+                        network
+                            .toward(crate::network::toward(&address))
+                            .wired_link_mbps()
+                    };
+                    let before = port();
+                    let path = |mbps| {
+                        let port_mbps = tested_port(before, port());
+                        PATH_SPEED.learned(&address, port_mbps, mbps, Instant::now());
+                    };
                     return Ok(Outcome::Connection(connection(
                         &worker,
                         measures_speed,
                         || stop.load(Ordering::Acquire),
                         progress,
+                        path,
                     )));
                 }
                 // Calibrate for the interface that reaches this PC, which is what the stream will use.
@@ -151,12 +165,14 @@ impl Test {
 
 /// Connection test, as Android's `PyroWaveBandwidthTest`: [`plan::PROBES`] delay probes over
 /// HTTP, then the PC's speed test where it has one. `progress` gets each stage in English (the
-/// dialog translates it). A cancel ends it early; what it returns then is never shown.
+/// dialog translates it), and `path` what a PyroWave stream may count on (`path_speed`). A cancel
+/// ends it early; what it returns then is never shown.
 fn connection(
     client: &HostClient,
     measures_speed: bool,
     cancelled: impl Fn() -> bool,
     progress: impl Fn(&str),
+    path: impl Fn(f64),
 ) -> Connection {
     progress(en("Measuring ping, jitter and loss"));
     let probe = || {
@@ -177,7 +193,8 @@ fn connection(
     let speed = match step {
         SpeedStep::Measure if !cancelled() => {
             progress(en("Receiving 32 MiB from the PC"));
-            Some(speed(client))
+            let waits = || progress(en("Waiting for the PC…"));
+            Some(speed(client, &cancelled, waits, path))
         }
         SpeedStep::Measure => None,
         step => Speed::of_step(step),
@@ -208,10 +225,21 @@ fn delay(
     stats
 }
 
+/// The port a speed test ran through, by its speed `before` and after it, 0 where that is not known:
+/// a cable that was plugged in or pulled out meanwhile did not carry it.
+fn tested_port(before: u32, after: u32) -> u32 {
+    if before == after { before } else { 0 }
+}
+
 /// The PC's speed test, or why it gave no speed.
-fn speed(client: &HostClient) -> Speed {
+fn speed(
+    client: &HostClient,
+    cancelled: impl Fn() -> bool,
+    waits: impl Fn(),
+    path: impl Fn(f64),
+) -> Speed {
     match client.server_info_https() {
-        Ok(info) => bandwidth(client, &info),
+        Ok(info) => bandwidth(client, &info, cancelled, waits, path),
         Err(e) => {
             eprintln!("nightjar: connection test: serverinfo: {e}");
             Speed::Failed
@@ -219,14 +247,57 @@ fn speed(client: &HostClient) -> Speed {
     }
 }
 
+/// How long a refused speed test waits before the next try, and how many it makes.
+const TURN: Duration = Duration::from_secs(2);
+const TURNS: usize = 31;
+
+/// The PC allows a device one speed test every 15 seconds and two a minute (429), and a PyroWave
+/// stream may have run one before it started (`path_speed`). One that comes too soon after them
+/// waits for its turn.
+fn in_turn<T>(
+    mut test: impl FnMut() -> Result<T, Error>,
+    mut pause: impl FnMut(),
+    cancelled: impl Fn() -> bool,
+) -> Result<T, Error> {
+    for _ in 0..TURNS {
+        match test() {
+            Err(Error::Status { code: 429, .. }) if !cancelled() => pause(),
+            answer => return answer,
+        }
+    }
+    test()
+}
+
+/// What that test found, for the player; `path` hears what a PyroWave stream may count on.
+fn measured(found: Bandwidth, link_mbps: u32, path: impl Fn(f64)) -> Speed {
+    if let Some(mbps) = found.path_mbps {
+        path(mbps);
+    }
+    Speed::Measured {
+        mbps: found.mbps,
+        link_mbps,
+    }
+}
+
 /// Rubylight's PyroWave bandwidth test, else Foundation Sunshine's (`/api/network/probe`, as
-/// Moonlight V+ Android runs it).
-fn bandwidth(client: &HostClient, info: &ServerInfo) -> Speed {
-    let measured = if info.capabilities.has(Feature::PyroWaveBandwidthProbe) {
-        client.probe_bandwidth(info).map(|mbps| Speed::Measured {
-            mbps,
-            link_mbps: info.pyrowave_host_link_mbps,
-        })
+/// Moonlight V+ Android runs it). `waits` while the PC makes it wait.
+fn bandwidth(
+    client: &HostClient,
+    info: &ServerInfo,
+    cancelled: impl Fn() -> bool,
+    waits: impl Fn(),
+    path: impl Fn(f64),
+) -> Speed {
+    let answer = if info.capabilities.has(Feature::PyroWaveBandwidthProbe) {
+        in_turn(
+            || client.probe_bandwidth(info),
+            || {
+                waits();
+                std::thread::sleep(TURN);
+            },
+            cancelled,
+        )
+        .map(|found| measured(found, info.pyrowave_host_link_mbps, path))
     } else if has_foundation_probe(info) {
         client
             .foundation_network_probe()
@@ -237,9 +308,9 @@ fn bandwidth(client: &HostClient, info: &ServerInfo) -> Speed {
     } else {
         return Speed::Unsupported;
     };
-    match measured {
+    match answer {
         Ok(speed) => speed,
-        Err(nightjar_core::http::Error::NotFound(_)) => Speed::Unsupported,
+        Err(Error::NotFound(_)) => Speed::Unsupported,
         Err(e) => {
             eprintln!("nightjar: connection test: speed: {e}");
             Speed::Failed
@@ -334,6 +405,61 @@ mod tests {
             )),
             "30 Mbps carries it"
         );
+    }
+
+    #[test]
+    fn a_speed_test_that_comes_too_soon_waits_for_its_turn() {
+        let refused = |code| Error::Status {
+            code,
+            message: "refused".into(),
+        };
+        // `free` tries later the PC allows it, or the player gives up at `leaves`.
+        let run = |code, free: usize, leaves: usize| {
+            let (tries, pauses) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+            let answer = in_turn(
+                || {
+                    tries.set(tries.get() + 1);
+                    if tries.get() > free {
+                        Ok(())
+                    } else {
+                        Err(refused(code))
+                    }
+                },
+                || pauses.set(pauses.get() + 1),
+                || tries.get() >= leaves,
+            );
+            (answer.is_ok(), tries.get(), pauses.get())
+        };
+        assert_eq!(run(429, 0, 99), (true, 1, 0));
+        assert_eq!(run(429, 8, 99), (true, 9, 8));
+        assert_eq!(run(429, 99, 3), (false, 3, 2));
+        // The longest the PC makes one wait is a minute.
+        assert!(TURN * TURNS as u32 > Duration::from_secs(60));
+        assert_eq!(run(429, 99, 99), (false, TURNS + 1, TURNS));
+        // A stream runs: that is no matter of seconds.
+        assert_eq!(run(409, 99, 99), (false, 1, 0));
+    }
+
+    #[test]
+    fn a_pyrowave_stream_counts_on_the_path_and_the_player_sees_all_of_it() {
+        let heard = std::cell::Cell::new(None);
+        let found = |path_mbps| Bandwidth {
+            mbps: 1_500.0,
+            path_mbps,
+        };
+        let seen = measured(found(Some(1_900.0)), 2_500, |mbps| heard.set(Some(mbps)));
+        assert_eq!(heard.take(), Some(1_900.0));
+        assert!(
+            matches!(seen, Speed::Measured { mbps, link_mbps: 2_500 } if mbps == 1_500.0),
+            "{seen:?}"
+        );
+        measured(found(None), 2_500, |mbps| heard.set(Some(mbps)));
+        assert_eq!(heard.take(), None);
+        // Of a cable plugged in or pulled out while the test ran it says nothing.
+        assert_eq!(tested_port(2_500, 2_500), 2_500);
+        for (before, after) in [(2_500, 0), (0, 2_500), (1_000, 2_500)] {
+            assert_eq!(tested_port(before, after), 0);
+        }
     }
 
     // Foundation Sunshine's test is offered to paired Sunshine PCs; Rubylight keeps its own.
@@ -552,6 +678,7 @@ mod tests {
             false,
             || false,
             |stage| stages.borrow_mut().push(stage.to_owned()),
+            |_| panic!("no speed test"),
         );
         served.join().unwrap();
         assert_eq!(found.loss_percent, Some(0.0));
@@ -570,7 +697,13 @@ mod tests {
     fn a_pc_that_never_answers_is_all_loss_and_says_why_speed_is_missing() {
         for (paired, why) in [(false, Speed::NeedsPairing), (true, Speed::NoAnswer)] {
             let (port, served) = http_pc(false, plan::PROBES as usize);
-            let found = connection(&client(port, paired), true, || false, |_| {});
+            let found = connection(
+                &client(port, paired),
+                true,
+                || false,
+                |_| {},
+                |_| panic!("{why:?}"),
+            );
             served.join().unwrap();
             assert_eq!(
                 found,

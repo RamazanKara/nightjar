@@ -2,6 +2,7 @@
 
 use super::*;
 use std::io::{Read, Write};
+use std::time::Instant;
 
 // Nightjar #88: a launch waited for the PC's answer without any limit.
 #[test]
@@ -135,6 +136,21 @@ fn https_host(
     requests: usize,
     answer: impl Fn(&str) -> (&'static str, String) + Send + 'static,
 ) -> (HostClient, std::thread::JoinHandle<()>) {
+    https_host_that_sends(requests, move |head, tls| {
+        let (status, body) = answer(head);
+        let reply = format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        tls.write_all(reply.as_bytes())
+    })
+}
+
+/// The same with an answer that `send` writes itself, for the request head it gets.
+fn https_host_that_sends(
+    requests: usize,
+    send: impl Fn(&str, &mut dyn std::io::Write) -> std::io::Result<()> + Send + 'static,
+) -> (HostClient, std::thread::JoinHandle<()>) {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
     let identity = Arc::new(identity::tests::fixture());
     let certificate = identity.certificate_der().to_vec();
@@ -163,13 +179,8 @@ fn https_host(
                 tls.read_exact(&mut byte).unwrap();
                 head.push(byte[0]);
             }
-            let (status, body) = answer(&String::from_utf8_lossy(&head));
-            let reply = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
             // A client that gave up has closed: its own result says so.
-            let _ = tls.write_all(reply.as_bytes());
+            let _ = send(&String::from_utf8_lossy(&head), &mut tls);
             tls.conn.send_close_notify();
             let _ = tls.flush();
         }
@@ -179,6 +190,66 @@ fn https_host(
         .with_https_port(port);
     client.pin_server_certificate_der(Some(certificate));
     (client, server)
+}
+
+/// The PC's bandwidth test of `bytes`: all of it, or `parts` of so many bytes with a pause (ms) after
+/// each.
+fn bandwidth_host(
+    bytes: usize,
+    parts: Vec<(usize, u64)>,
+) -> (HostClient, std::thread::JoinHandle<()>) {
+    https_host_that_sends(1, move |head, tls| {
+        assert!(head.starts_with("GET /pyrowave-bandwidth-probe"), "{head}");
+        write!(
+            tls,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n\
+             Content-Length: {bytes}\r\nConnection: close\r\n\r\n"
+        )?;
+        tls.flush()?;
+        for &(part, pause) in &parts {
+            tls.write_all(&vec![7; part])?;
+            tls.flush()?;
+            std::thread::sleep(Duration::from_millis(pause));
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn the_path_test_tells_a_speed_or_whether_the_pc_had_begun() {
+    const LONG: Duration = Duration::from_secs(20);
+    const MIB: usize = 1 << 20;
+    // All of it.
+    let (client, server) = bandwidth_host(12 * MIB, vec![(12 * MIB, 0)]);
+    assert!(client.time_path(12 * MIB, LONG).unwrap() > 1.0);
+    server.join().unwrap();
+    // Slower than that: 32 KiB every 20 ms are 13 Mbit/s at the most, and the rest is left.
+    let (client, server) = bandwidth_host(12 * MIB, vec![(32 << 10, 20); 384]);
+    let begun = Instant::now();
+    let found = client.time_path(12 * MIB, LONG).unwrap();
+    assert!((0.1..20.0).contains(&found), "{found}");
+    assert!(begun.elapsed() < Duration::from_secs(6));
+    server.join().unwrap();
+    // The PC streams already, or was asked too often.
+    let (client, server) = https_host(1, |_| ("409 Conflict", String::new()));
+    let refused = client.time_path(MIB, LONG).unwrap_err();
+    assert!(!refused.began && matches!(refused.err, Error::Status { code: 409, .. }));
+    server.join().unwrap();
+    // It begins and nothing more comes: at all, after a first part, and after enough of it.
+    let hangs = |first: usize| {
+        let (client, server) = bandwidth_host(32 * MIB, vec![(first, 5_000)]);
+        let begun = Instant::now();
+        let hung = client.time_path(32 * MIB, Duration::from_secs(2));
+        assert!(begun.elapsed() < Duration::from_secs(4), "{first}");
+        server.join().unwrap();
+        hung
+    };
+    std::thread::scope(|scope| {
+        for first in [0, MIB] {
+            scope.spawn(move || assert!(hangs(first).unwrap_err().began));
+        }
+        scope.spawn(move || assert!(hangs(14 * MIB).unwrap() > 1.0));
+    });
 }
 
 #[test]

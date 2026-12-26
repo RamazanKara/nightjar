@@ -93,7 +93,7 @@ Open **Settings → Streaming → Connection test** (with several PCs it asks wh
 
 With a paired host that supports it (Rubylight, or Vibepollo with PyroWave available), an optional 32 MiB HTTPS download measures throughput and shows the link speed the host's network adapter reports. Other hosts get the delay test only, and the test's first screen says which applies. The test uses network data and briefly competes with other traffic; cancel or leave it to stop. It never changes stream settings.
 
-On Windows and Linux, **Connection test** (**Test speed**) under **Settings → Streaming**, or in a PC's own settings, runs the same 32 MiB download, and **Play away from home → Remote access → Test this PC** in the PC's details verifies the paired PC with five small HTTPS requests.
+On Windows and Linux, **Connection test** (**Test speed**) under **Settings → Streaming**, or in a PC's own settings, runs the same 32 MiB download (a PC allows two a minute, 15 seconds apart; one that comes sooner waits for its turn), and **Play away from home → Remote access → Test this PC** in the PC's details verifies the paired PC with five small HTTPS requests. PyroWave's automatic bitrate [counts on what the download found](video-and-latency.md) for ten minutes.
 
 ## Export a problem report
 
