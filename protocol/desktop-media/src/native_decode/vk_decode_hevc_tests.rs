@@ -942,7 +942,7 @@ fn short_term_ref_set_refuses_predicted_without_mirror_flags() {
 }
 
 #[test]
-fn predicted_slice_rps_bits_and_ref_delta_count_count_from_mirror_flags() {
+fn predicted_slice_rps_uses_measured_bits_when_a_delta_shifts_to_zero() {
     let mut dpb = HevcPocDpb::new(4);
     let poc3 = poc_info(3, false, &[], &[]);
     let refs = dpb.resolve(&poc3).unwrap();
@@ -961,6 +961,7 @@ fn predicted_slice_rps_bits_and_ref_delta_count_count_from_mirror_flags() {
     info.params.num_short_term_ref_pic_sets = 1;
     info.curr_rps_idx = 1;
     info.short_term_ref_pic_set = synthetic_predicted_set();
+    info.slice_rps_bit_length = Some(11);
     let std_pic = std_picture(&info, &dpb);
     // inter(1) + ue(delta_idx 0)(1) + sign(1) + ue(abs_delta 0)(1), then
     // per ref position: unused entries cost 2 bits, the used one costs 1:
@@ -976,6 +977,16 @@ fn predicted_slice_rps_bits_and_ref_delta_count_count_from_mirror_flags() {
         "the used negative (POC 3) keeps its slot; the unused positive lists nothing"
     );
     assert_eq!(std_pic.RefPicSetStCurrAfter, [0xFF; 8]);
+
+    // The first delta (-1 + 1) vanishes with either encoding. A set used
+    // flag omits use_delta_flag, moving the rest of the header one bit earlier.
+    info.slice_rps_bit_length = Some(10);
+    assert_eq!(std_picture(&info, &dpb).NumBitsForSTRefPicSetInSlice, 10);
+    info.slice_rps_bit_length = None;
+    assert!(matches!(
+        build_std_picture_info(&info, &[]),
+        Err(VkHevcDecodeError::BadParams(_))
+    ));
 }
 
 /// The expected `RefPicSetStCurr*` array for used POCs: their DPB slots in
@@ -1661,7 +1672,7 @@ fn std_picture_info_carries_slot_indices_and_bit_count() {
         );
     } else if set.inter_ref_pic_set_prediction_flag {
         // The parser-mirrored flags count the bits (see
-        // `predicted_slice_rps_bits_and_ref_delta_count_count_from_mirror_flags`);
+        // `predicted_slice_rps_uses_measured_bits_when_a_delta_shifts_to_zero`);
         // reaching here with a predicted AU1 means the clip changed shape.
         panic!("AU1 slice RPS predicted: pin its bit count here");
     } else {
