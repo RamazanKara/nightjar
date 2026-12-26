@@ -631,6 +631,12 @@ fn wait_schedule_and_needs_frame_wake_while_in_controller_test() {
         ..idle
     };
     assert_eq!(testing.wait_ms(now), 16);
+    let hidden = WaitSchedule {
+        background: true,
+        repaint_at: Some(now),
+        ..testing
+    };
+    assert_eq!(hidden.wait_ms(now), 200);
 
     // A held direction wakes the loop for its next step.
     let held = WaitSchedule {
@@ -727,6 +733,7 @@ fn controllers_play_the_app_in_front_until_nightjar_is_back() {
     for leaves in [
         window(sdl::WINDOWEVENT_MINIMIZED),
         window(sdl::WINDOWEVENT_HIDDEN),
+        event(sdl::APP_WILL_ENTER_BACKGROUND, 0),
         event(sdl::APP_DID_ENTER_BACKGROUND, 0),
     ] {
         assert!(background_after(false, &leaves));

@@ -14,6 +14,7 @@ use super::{App, MAX_COVER_TEXTURES, MAX_WIDE_TEXTURES};
 impl<'a> App<'a> {
     fn wait_schedule(&self) -> WaitSchedule {
         WaitSchedule {
+            background: self.background,
             dirty: self.dirty,
             has_input: !self.input.is_empty(),
             has_waker: crate::sdl::has_waker(),
@@ -48,6 +49,10 @@ impl<'a> App<'a> {
     /// `repaint_at` deadline, or an active Controller Test — never redrawing an idle launcher at
     /// 60 FPS or static overlays at 10 Hz.
     pub fn needs_frame(&mut self) -> bool {
+        // Keep processing changes, but stop animating a launcher covered by another app.
+        if self.background && !self.dirty && self.input.is_empty() {
+            return false;
+        }
         let in_controller_test = self.in_controller_test();
         should_draw_frame(
             &mut self.dirty,
@@ -189,6 +194,7 @@ impl<'a> App<'a> {
 /// Inputs driving the main loop's next sleep budget (`App::wait_ms`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct WaitSchedule {
+    pub(super) background: bool,
     pub(super) dirty: bool,
     pub(super) has_input: bool,
     pub(super) has_waker: bool,
@@ -219,6 +225,9 @@ impl WaitSchedule {
         } else {
             Duration::from_millis(50)
         };
+        if self.background {
+            return duration_to_wait_ms(wait);
+        }
         let mut cap = |d: Duration| wait = wait.min(d);
         if let Some(at) = self.repaint_at {
             cap(at.saturating_duration_since(now));

@@ -178,7 +178,9 @@ impl<'a> App<'a> {
         match e.kind() {
             sdl::USEREVENT => {}
             sdl::QUIT | sdl::APP_TERMINATING => self.quit = true,
-            sdl::APP_WILL_ENTER_BACKGROUND => self.went_to_background(),
+            sdl::APP_WILL_ENTER_BACKGROUND | sdl::APP_DID_ENTER_BACKGROUND => {
+                self.went_to_background();
+            }
             sdl::APP_DID_ENTER_FOREGROUND => {
                 self.dirty = true;
                 // It may have changed in the TV's settings.
@@ -749,7 +751,7 @@ pub(super) fn controller_lost(last: bool) -> &'static str {
 /// and app events; a key or click only reaches the app in front, so it also ends the background.
 pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
     match e.kind() {
-        sdl::APP_DID_ENTER_BACKGROUND => true,
+        sdl::APP_WILL_ENTER_BACKGROUND | sdl::APP_DID_ENTER_BACKGROUND => true,
         sdl::APP_DID_ENTER_FOREGROUND | sdl::KEYDOWN | sdl::MOUSEBUTTONDOWN => false,
         sdl::WINDOWEVENT => match e.window_event() {
             sdl::WINDOWEVENT_HIDDEN | sdl::WINDOWEVENT_MINIMIZED => true,
