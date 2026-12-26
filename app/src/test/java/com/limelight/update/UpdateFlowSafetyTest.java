@@ -26,6 +26,7 @@ import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowToast;
 import org.robolectric.util.ReflectionHelpers;
 
 import static org.junit.Assert.*;
@@ -196,6 +197,37 @@ public class UpdateFlowSafetyTest {
             assertNotNull("Expected fallback error dialog after ActivityNotFoundException", fallbackError);
             assertNotSame(permissionDialog, fallbackError);
             assertTrue(fallbackError.isShowing());
+        }
+    }
+
+    @Test
+    public void settingsOpenedAgainGetsTheAnswerOfTheCheckStillRunning() throws Exception {
+        java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1);
+        UpdateFlow.Source real = UpdateFlow.source;
+        UpdateFlow.source = () -> {
+            asking.countDown();
+            answer.await();
+            throw new java.io.IOException("offline");
+        };
+        try (ActivityController<SettingsScreen> first = Robolectric.buildActivity(SettingsScreen.class).setup()) {
+            UpdateFlow.checkNow(first.get());
+            assertTrue("The update check never started", asking.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            first.pause().stop().destroy();
+            try (ActivityController<SettingsScreen> second =
+                         Robolectric.buildActivity(SettingsScreen.class).setup()) {
+                UpdateFlow.checkNow(second.get());
+                answer.countDown();
+                String failed = second.get().getString(R.string.update_check_failed);
+                for (int i = 0; i < 500 && ShadowToast.getTextOfLatestToast() == null; i++) {
+                    Thread.sleep(10);
+                    Shadows.shadowOf(Looper.getMainLooper()).idle();
+                }
+                assertEquals(failed, ShadowToast.getTextOfLatestToast());
+            }
+        } finally {
+            answer.countDown();
+            UpdateFlow.source = real;
         }
     }
 }

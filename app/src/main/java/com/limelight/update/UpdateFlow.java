@@ -34,6 +34,12 @@ public final class UpdateFlow {
     private static java.lang.ref.WeakReference<Activity> waitingManualActivity;
     /** The offer waits behind Android's install permission settings. Ends with the app. */
     private static boolean offerWaits;
+    /** Where the Settings action asks; a test answers instead. */
+    static Source source = UpdateChecker::fetchLatest;
+
+    interface Source {
+        ReleaseInfo latest() throws Exception;
+    }
 
     private UpdateFlow() {
     }
@@ -158,8 +164,9 @@ public final class UpdateFlow {
         new Thread(() -> {
             int message = 0;
             ReleaseInfo found = null;
+            Activity latest = null;
             try {
-                ReleaseInfo release = UpdateChecker.fetchLatest();
+                ReleaseInfo release = source.latest();
                 prefs.recordRelease(release, System.currentTimeMillis());
                 if (release.isUpdateFor(BuildConfig.VERSION_NAME)) {
                     found = release;
@@ -171,11 +178,13 @@ public final class UpdateFlow {
                 message = R.string.update_check_failed;
             } finally {
                 synchronized (manualWaitLock) {
+                    // Settings opened again and asked again: the answer is for the screen that waits now.
+                    latest = waitingManualActivity == null ? null : waitingManualActivity.get();
                     waitingManualActivity = null;
                     checking.set(false);
                 }
             }
-            deliverResult(activity, found, message);
+            deliverResult(latest != null ? latest : activity, found, message);
         }, "nightjar-update-check").start();
     }
 
