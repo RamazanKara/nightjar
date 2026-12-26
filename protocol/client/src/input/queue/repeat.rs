@@ -125,6 +125,7 @@ impl InputQueue {
         out: &mut S,
     ) {
         note_sent(self.frame_warp.as_deref(), event);
+        self.mouse_in_batch |= channel == channel::MOUSE;
         // A finger's move or a gyro reading that had to queue is numbered too. Without a number
         // it could reach the host after the finger's lift, which a datagram brought sooner.
         let numbered =

@@ -378,6 +378,7 @@ impl InputQueue {
         if waited_for_window {
             self.watch.waited_for_window(now);
         }
+        self.mouse_in_batch = false;
         (wake, waited_for_window)
     }
 

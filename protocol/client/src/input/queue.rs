@@ -257,6 +257,9 @@ pub struct InputQueue {
     /// subsequent high-rate mouse reports merge into the waiting entry without
     /// spuriously waking the control thread on every report.
     mouse_timer_armed: bool,
+    /// This poll put a mouse event into its batch, which leaves after the poll: a datagram sent
+    /// before that would overtake it.
+    mouse_in_batch: bool,
     last_pen: Option<Instant>,
     text_ready_at: Option<Instant>,
     holding: bool,
@@ -310,6 +313,7 @@ impl InputQueue {
             position: (0.5, 0.5),
             last_mouse: None,
             mouse_timer_armed: false,
+            mouse_in_batch: false,
             last_pen: None,
             text_ready_at: None,
             holding: false,
@@ -379,6 +383,9 @@ impl InputQueue {
         }
         if self.repeat.is_some() {
             return self.send_state(event);
+        }
+        if self.mouse_in_batch && event.channel() == channel::MOUSE {
+            return false;
         }
         let Some(direct) = &self.direct_input else {
             return false;

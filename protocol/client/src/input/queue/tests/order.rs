@@ -1,6 +1,13 @@
-//! Moves and clicks reach the PC in the order they were made.
+//! Moves and clicks reach the PC in the order they were made, over ENet and beside it.
+
+use std::net::UdpSocket;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use rubylight_protocol::direct_input::{DatagramRef, FLAG_ADDITIVE};
 
 use super::*;
+use crate::control::driver::direct_input::DirectInputSender;
 
 fn left(down: bool) -> Input {
     Input::MouseButton { button: 1, down }
@@ -66,4 +73,55 @@ fn moves_between_clicks_do_not_fill_the_queue() {
         .sum();
     assert_eq!(motion, 100);
     assert_eq!(sent[..4], [moved(1), left(true), moved(1), left(false)]);
+}
+
+/// A host that takes moves as datagrams but no numbers. ENet's batch leaves after the poll, so a
+/// datagram from the same poll would come before the click it follows.
+#[test]
+fn a_datagram_does_not_overtake_the_click_in_the_batch() {
+    let pc = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let sender = DirectInputSender::new(
+        [0x71; 16],
+        UdpSocket::bind("127.0.0.1:0").unwrap(),
+        pc.local_addr().unwrap(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    // The flags of the next datagram; loopback on macOS takes a moment to deliver one.
+    let datagram = |wait: u64| {
+        let mut wire = [0; 256];
+        pc.set_read_timeout(Some(Duration::from_millis(wait)))
+            .unwrap();
+        let len = pc.recv(&mut wire).ok()?;
+        Some(DatagramRef::parse(&wire[..len]).unwrap().header.flags)
+    };
+    let mut q = queue(&sunshine());
+    q.set_unbatched(true);
+    q.set_direct_input(Some(Arc::new(sender)));
+    let at = Input::Absolute {
+        x: 100,
+        y: 50,
+        width: 1919,
+        height: 1079,
+    };
+
+    q.send_mouse_button(1, true).unwrap();
+    q.send_mouse_move(20, 0).unwrap();
+    assert_eq!(take(&mut q, Instant::now()), [left(true), moved(20)]);
+    q.send_mouse_button(1, false).unwrap();
+    q.send_mouse_position(100, 50, 1920, 1080).unwrap();
+    assert_eq!(take(&mut q, Instant::now()), [left(false), at.clone()]);
+    assert_eq!(datagram(20), None);
+
+    // The position goes both ways, and its copy in the batch would undo a move sent beside it.
+    q.entries
+        .push_back(Entry::AbsoluteMouse((100, 50, 1920, 1080)), Instant::now());
+    q.send_mouse_move(7, 0).unwrap();
+    assert_eq!(take(&mut q, Instant::now()), [at, moved(7)]);
+    assert_eq!(datagram(500), Some(0));
+    assert_eq!(datagram(20), None);
+
+    // Alone again, a move takes the short way.
+    q.send_mouse_move(3, 0).unwrap();
+    assert!(q.is_empty());
+    assert_eq!(datagram(500), Some(FLAG_ADDITIVE));
 }
