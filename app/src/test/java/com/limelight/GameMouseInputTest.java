@@ -296,15 +296,34 @@ public class GameMouseInputTest {
         }
     }
 
+    /** DeX names no button with a press: what Android takes away mid-drag ends the click as letting go does. */
+    @Test
+    public void aDexDragThatAndroidCancelsLetsTheButtonGo() {
+        for (int end : new int[] {MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP}) {
+            RecordingConnection connection = new RecordingConnection();
+            GameMouseInput mouse = new GameMouseInput(game(connection));
+            for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, end,
+                    MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE}) {
+                mouseEvent(mouse, action, 0, 12290);
+            }
+            assertEquals(Arrays.asList(MouseButtonPacket.BUTTON_LEFT + ":down", MouseButtonPacket.BUTTON_LEFT + ":up"),
+                    connection.mouseButtons);
+        }
+    }
+
     private static void mouseEvent(GameMouseInput mouse, int action, int buttons) {
+        mouseEvent(mouse, action, buttons, InputDevice.SOURCE_MOUSE_RELATIVE);
+    }
+
+    private static void mouseEvent(GameMouseInput mouse, int action, int buttons, int source) {
         MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties()};
         props[0].id = 0;
         props[0].toolType = MotionEvent.TOOL_TYPE_MOUSE;
         MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords()};
         MotionEvent event = MotionEvent.obtain(1000, 1000, action, 1, props, coords,
-                0, buttons, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE_RELATIVE, 0);
+                0, buttons, 1, 1, 0, 0, source, 0);
         try {
-            mouse.handleMouseOrStylusEvent(null, event, InputDevice.SOURCE_MOUSE_RELATIVE, null);
+            mouse.handleMouseOrStylusEvent(null, event, source, null);
         } finally {
             event.recycle();
         }

@@ -298,7 +298,7 @@ final class GameMouseInput {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 buttonState |= MotionEvent.BUTTON_PRIMARY;
             }
-            else if (event.getAction() == MotionEvent.ACTION_UP) {
+            else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
                 buttonState &= ~MotionEvent.BUTTON_PRIMARY;
             }
             else {
