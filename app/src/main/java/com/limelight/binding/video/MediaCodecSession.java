@@ -12,7 +12,6 @@ import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.Surface;
@@ -858,19 +857,9 @@ final class MediaCodecSession {
             r.rendererThread.interrupt();
         }
 
-        // Stop any active codec recovery operations
-        if (r.hangResetPending || Looper.myLooper() == Looper.getMainLooper()) {
-            // A reset holds the monitor inside MediaCodec: for seconds (the restart an HDR change
-            // asks for, a big AV1 decoder's) or for good (one that hung, which the watchdog ends the
-            // stream for). The UI must not wait for it (#69). Waiting threads look at the type again
-            // within a second, and stop() repeats this with the wake-up on the shutdown worker.
-            r.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE);
-        } else {
-            synchronized (r.codecRecoveryMonitor) {
-                r.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE);
-                r.codecRecoveryMonitor.notifyAll();
-            }
-        }
+        // A vendor call can hold the recovery monitor indefinitely, even in an ordinary HDR restart.
+        // Waiters recheck the type within a second and the renderer thread was interrupted above.
+        r.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE);
 
         // The output surface may be about to go away, so stop presenting to it now. From the UI this
         // waits for the GPU at most 2.5 s; destroy() on the shutdown worker waits for the rest (#73).

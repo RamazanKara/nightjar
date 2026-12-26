@@ -163,6 +163,10 @@ final class MediaCodecRecovery {
                     r.inFlight.reset();
                 }
 
+                if (r.stopping) return true;
+                if (!r.hangResetPending) {
+                    watchRecovery(++r.hangResetGeneration, r.telemetry.decoderName() + " recovery", r.hangResetTimeoutMs);
+                }
                 // If we just need a flush, do so now with all threads quiesced.
                 if (r.codecRecoveryType.get() == MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH) {
                     LimeLog.warning("Flushing decoder");
@@ -263,6 +267,7 @@ final class MediaCodecRecovery {
                     }
                 }
 
+                ++r.hangResetGeneration; // A later request must never inherit this deadline.
                 // Wake all quiesced threads and allow them to begin work again
                 r.codecRecoveryThreadQuiescedFlags = 0;
                 r.codecRecoveryMonitor.notifyAll();
@@ -310,9 +315,9 @@ final class MediaCodecRecovery {
                     r.recoveryBackoff.recoveriesWithoutFrame());
             long deadlineNs = System.nanoTime() + delayMs * 1_000_000L;
             try {
-                // wait() lets prepareForStop() in; it ends the recovery.
+                // Stop cannot take the monitor while a vendor call is in progress.
                 for (long left = delayMs; left > 0 && !r.stopping; left = (deadlineNs - System.nanoTime()) / 1_000_000L) {
-                    r.codecRecoveryMonitor.wait(left);
+                    r.codecRecoveryMonitor.wait(Math.min(left, 100));
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -852,30 +857,39 @@ final class MediaCodecRecovery {
         } else {
             LimeLog.warning(r.telemetry.decoderName() + " " + hangVerb + " for " + deltaMs + " ms; resetting it");
         }
-        long timeoutMs = r.hangResetTimeoutMs;
         String recovery = dvFallback ? "its fallback to " + r.codecSelector.dolbyVisionBaseCodec() :
                 withoutKeys ? "its setup without " + MediaCodecDecoderRenderer.HungKeys.kind(askedKeys) : "its reset";
+        watchRecovery(generation, r.telemetry.decoderName() + " " + hangVerb + " for " + deltaMs +
+                " ms, and " + recovery, deltaMs);
+        return true;
+    }
+
+    private boolean recovering(int generation) {
+        return !r.stopping && r.hangResetGeneration == generation &&
+                r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE;
+    }
+
+    private void watchRecovery(int generation, String operation, long deltaMs) {
+        long timeoutMs = r.hangResetTimeoutMs;
         Thread watchdog = new Thread(() -> {
             long deadlineNs = System.nanoTime() + timeoutMs * 1_000_000L;
             try {
-                for (long left = timeoutMs; left > 0 && r.hangResetPending && r.hangResetGeneration == generation && !r.stopping;
+                for (long left = timeoutMs; left > 0 && recovering(generation);
                      left = (deadlineNs - System.nanoTime()) / 1_000_000L) {
                     Thread.sleep(Math.min(left, 100));
                 }
             } catch (InterruptedException e) {
                 return;
             }
-            if (!r.hangResetPending || r.hangResetGeneration != generation || r.stopping) return;
+            if (!recovering(generation)) return;
             // The reset may hang inside MediaCodec holding codecRecoveryMonitor: end the stream without it.
-            String reason = r.telemetry.markDecoderFailed(r.telemetry.decoderName() + " " + hangVerb + " for " + deltaMs +
-                    " ms, and " + recovery + " did not finish within " + timeoutMs + " ms");
+            String reason = r.telemetry.markDecoderFailed(operation + " did not finish within " + timeoutMs + " ms");
             if (reason != null) {
                 r.telemetry.reportDecoderFailure(reason, new MediaCodecDecoderRenderer.DecoderHungException(deltaMs));
             }
         }, "Decoder reset watchdog");
         watchdog.setDaemon(true);
         watchdog.start();
-        return true;
     }
 
     // Whether the decoder ran well since its last hang reset: CR_REFILL_FRAMES frames over CR_REFILL_MS,

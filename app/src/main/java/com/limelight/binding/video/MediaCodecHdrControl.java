@@ -128,6 +128,8 @@ final class MediaCodecHdrControl {
 
     private static boolean setRunningHdrStaticInfo(MediaCodecDecoderRenderer r, byte[] metadata) {
         MediaCodec decoder = r.videoDecoder;
+        // A flush alone never configures the new metadata. requestRestart promotes it.
+        if (r.codecRecoveryType.get() == MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH) return false;
         if (decoder == null || r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE) {
             return true;
         }

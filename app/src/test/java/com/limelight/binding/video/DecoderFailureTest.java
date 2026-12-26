@@ -398,6 +398,49 @@ public class DecoderFailureTest {
     }
 
     @Test
+    public void newHdrMetadataPromotesAnOutstandingFlush() {
+        renderer.currentHdrMode = true;
+        renderer.currentHdrMetadata = new byte[24];
+        renderer.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH);
+        byte[] replacement = new byte[24];
+        replacement[0] = 1;
+        renderer.setHdrMode(true, replacement);
+        assertEquals(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART, renderer.codecRecoveryType.get());
+        assertEquals(1, renderer.currentHdrMetadata[0]);
+    }
+
+    @Test
+    public void anOrdinaryRestartCanHangToo() throws Exception {
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        renderer.hangResetTimeoutMs = 100;
+        ReflectionHelpers.setField(renderer, "recoveryCodec", new NoOpRecovery() {
+            @Override public void configure() {
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        renderer.session.requestRestart("HDR metadata");
+        Thread restart = new Thread(() -> recoverOnTheInputThread());
+        restart.start();
+        try {
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (terminated.isEmpty() && System.nanoTime() < deadline) Thread.sleep(5);
+            assertEquals(Collections.singletonList(MoonBridge.CLIENT_ERROR_DECODER), terminated);
+            Thread stop = new Thread(renderer::prepareForStop);
+            stop.start();
+            stop.join(2000);
+            assertFalse(stop.isAlive());
+        } finally {
+            release.countDown();
+            restart.join(5000);
+        }
+        assertTrue(uncaught.toString(), uncaught.isEmpty());
+    }
+
+    @Test
     public void aResetOfAHungDecoderThatHangsItselfEndsTheStream() throws Exception {
         ReflectionHelpers.setField(renderer, "hangResetTimeoutMs", 50L);
         FailingCodec.released = false;
@@ -633,7 +676,7 @@ public class DecoderFailureTest {
         }
     }
 
-    private static final class NoOpRecovery implements CodecRecoverySteps.Codec {
+    private static class NoOpRecovery implements CodecRecoverySteps.Codec {
         final List<String> steps = new ArrayList<>();
 
         @Override public void stop() { steps.add("stop"); }
