@@ -1039,7 +1039,10 @@ mod tests {
         let step = |dx, dy| MouseMove { dx, dy }.encode(true);
         let sent = moves_sent(&mut mobile, &mut q, &[(0.25, -0.5); 40]);
         // Every second event completes a step upwards, every fourth one to the right.
-        assert_eq!(sent, [step(0, -1), step(1, -1)].repeat(10));
+        assert_eq!(sent.len(), 20);
+        for pair in sent.chunks(2) {
+            assert_eq!(pair, [step(0, -1), step(1, -1)]);
+        }
         // Back and forth ends where it began.
         assert!(moves_sent(&mut mobile, &mut q, &[(0.75, 0.0), (-0.75, 0.0)].repeat(4)).is_empty());
         // What was left over does not move the pointer after the menu or another app was open.
