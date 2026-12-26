@@ -147,14 +147,15 @@ fn wake_targets_store_persists_isolates_manual_and_imports_idempotently() {
         .unwrap();
     let b = vec!["192.168.004.255".into()];
     store
-        .store_raw("pc", Some("02:7c:16:b4:13:4f"), [("02:7c:16:b4:13:4f", b.as_slice())])
+        .store_raw(
+            "pc",
+            Some("02:7c:16:b4:13:4f"),
+            [("02:7c:16:b4:13:4f", b.as_slice())],
+        )
         .unwrap();
 
     let loaded = store.load("pc");
-    assert_eq!(
-        loaded.macs,
-        vec!["02:7c:16:b4:13:4f", "0a:00:27:00:00:05"]
-    );
+    assert_eq!(loaded.macs, vec!["02:7c:16:b4:13:4f", "0a:00:27:00:00:05"]);
     assert_eq!(loaded.broadcasts, vec!["192.168.4.255"]);
     assert!(store.has_mac("pc", None));
     assert!(store.has_mac("pc", Some("00:00:00:00:00:00")));
@@ -175,7 +176,11 @@ fn wake_targets_store_persists_isolates_manual_and_imports_idempotently() {
             broadcasts: vec!["10.1.0.255".into()],
         },
     );
-    assert!(store.import_legacy(legacy_hosts.clone(), BTreeMap::new()).unwrap());
+    assert!(
+        store
+            .import_legacy(legacy_hosts.clone(), BTreeMap::new())
+            .unwrap()
+    );
     assert!(!store.import_legacy(legacy_hosts, BTreeMap::new()).unwrap());
     assert_eq!(store.load("pc").macs[0], "02:7c:16:b4:13:4f");
     assert_eq!(store.load("legacy").macs, vec!["11:22:33:44:55:66"]);
@@ -186,4 +191,30 @@ fn wake_targets_store_persists_isolates_manual_and_imports_idempotently() {
     assert!(store.load("pc").macs.is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_unavailable_ipv4_socket_does_not_block_ipv6_wake() {
+    let receiver = UdpSocket::bind("[::1]:0").unwrap();
+    receiver
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let plan = Plan {
+        payloads: vec![magic_packet("02:01:02:03:04:05").unwrap()],
+        destinations: [
+            "255.255.255.255:9".parse().unwrap(),
+            receiver.local_addr().unwrap(),
+        ]
+        .into(),
+        best_effort: BTreeSet::new(),
+    };
+    send_bound(
+        &plan,
+        Err(io::ErrorKind::Unsupported.into()),
+        UdpSocket::bind("[::1]:0"),
+    )
+    .unwrap();
+    let mut packet = [0; 102];
+    assert_eq!(receiver.recv(&mut packet).unwrap(), packet.len());
+    assert_eq!(packet, plan.payloads[0]);
 }
