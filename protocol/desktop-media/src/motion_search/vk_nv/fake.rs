@@ -1,6 +1,6 @@
 //! A Vulkan driver that keeps the specification's rules for what `vk_nv` calls, and nothing else:
 //! usages, layouts at the time a submission runs, handles in use, the queue's lock, who waits for
-//! whom. The engine's searches end when the test says so. Every handle a driver would read through
+//! whom. The engine's searches end when the test says so, and copies do if it asks for that. Every handle a driver would read through
 //! carries its fake's number, so that tests run side by side.
 
 use std::collections::{HashMap, HashSet};
@@ -72,6 +72,9 @@ struct State {
     commands: HashMap<u64, (u32, Vec<Command>)>,
     recording: Option<u64>,
     running: Vec<Running>,
+    /// Copies take until the test ends them: what each raises then.
+    slow_copies: bool,
+    copying: Vec<(u64, u64)>,
     /// The newest and the older picture of each search, and whether it took hints.
     searches: Vec<(u32, u32, bool)>,
     locked: bool,
@@ -94,6 +97,12 @@ impl State {
     fn end_searches(&mut self) {
         for search in std::mem::take(&mut self.running) {
             let (semaphore, value) = search.signal;
+            self.semaphores.insert(semaphore, value);
+        }
+    }
+
+    fn end_copies(&mut self) {
+        for (semaphore, value) in std::mem::take(&mut self.copying) {
             self.semaphores.insert(semaphore, value);
         }
     }
@@ -352,6 +361,16 @@ impl Fake {
     /// The engine ends its searches.
     pub fn end_searches(&self) {
         self.with(State::end_searches);
+        ENDED.notify_all();
+    }
+
+    /// From here on copies end only with [`Self::end_copies`], as on a card with other work.
+    pub fn slow_copies(&self) {
+        self.with(|state| state.slow_copies = true);
+    }
+
+    pub fn end_copies(&self) {
+        self.with(State::end_copies);
         ENDED.notify_all();
     }
 
@@ -946,7 +965,7 @@ unsafe extern "system" fn submit(
         if let Some((semaphore, value)) = wait {
             let there = state.semaphores[&semaphore] >= value;
             state.rule(
-                there,
+                there || family == FLOW_FAMILY,
                 "the presenter's queue would stand still for the engine",
             );
         }
@@ -969,6 +988,8 @@ unsafe extern "system" fn submit(
                 commands,
                 images: used,
             });
+        } else if state.slow_copies {
+            state.copying.push(signal);
         } else {
             state.semaphores.insert(signal.0, value);
         }

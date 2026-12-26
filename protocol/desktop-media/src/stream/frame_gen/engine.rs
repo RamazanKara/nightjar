@@ -24,6 +24,8 @@ pub trait Engine: Send {
     /// # Safety
     /// On the thread that submitted it.
     unsafe fn feed(&mut self) -> Result<Fed, String>;
+    /// Whether [`Self::feed`] would take a picture now, and not leave it out ([`Fed::Busy`]).
+    fn takes(&self) -> Result<bool, String>;
     /// True once a search: its vectors are in the found texture for whatever is submitted now.
     fn vectors(&mut self) -> Result<bool, String>;
     /// Whether a search still runs, wanted or not.
@@ -39,6 +41,10 @@ impl Engine for Flow {
     unsafe fn feed(&mut self) -> Result<Fed, String> {
         // SAFETY: the caller's contract; SDL leaves the texture in the layout of its default use.
         unsafe { Flow::feed(self) }
+    }
+
+    fn takes(&self) -> Result<bool, String> {
+        Flow::takes(self)
     }
 
     fn vectors(&mut self) -> Result<bool, String> {

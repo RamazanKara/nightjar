@@ -1559,7 +1559,12 @@ fn prepare(
         }];
         if with_driver {
             // SAFETY: as above.
-            match unsafe { gpu.try_driver(&pictures, test, size) } {
+            let made = unsafe {
+                gpu.try_driver(&pictures, test, size, |device, size| {
+                    Driver::new(device, size)
+                })
+            };
+            match made {
                 Ok(trial) => {
                     with_driver = trial.right >= MIN_RIGHT;
                     trials.push(trial);
@@ -1625,7 +1630,7 @@ impl SdlGpu {
     }
 
     /// The driver's search on the test pictures at `test`, and its time at `size`, for which it is
-    /// kept.
+    /// kept. `make` makes one for a size.
     ///
     /// # Safety
     /// This thread's textures, of the test's size.
@@ -1634,19 +1639,21 @@ impl SdlGpu {
         pictures: &[Texture; 2],
         test: (u32, u32),
         size: (u32, u32),
+        make: impl Fn(Device, (u32, u32)) -> Result<Driver, String>,
     ) -> Result<Trial, String> {
         // SAFETY: the caller's contract.
         unsafe {
             self.search_at(test)?;
-            self.driver = Some(Driver::new(self.device, test)?);
+            self.driver = Some(make(self.device, test)?);
             for (number, &picture) in (0..).zip(pictures) {
+                self.until_driver_takes()?;
                 self.ask(number, picture, TEST_SIZE, false)?;
             }
             self.wait_driver()?;
             let right = score_at(&self.found()?, test);
             self.driver = None;
             self.search_at(size)?;
-            self.driver = Some(Driver::new(self.device, size)?);
+            self.driver = Some(make(self.device, size)?);
             Ok(Trial {
                 search: engine::SEARCH,
                 size,
@@ -1654,6 +1661,21 @@ impl SdlGpu {
                 took: self.time_driver(pictures)?,
             })
         }
+    }
+
+    /// Waits until the driver takes a picture. A stream's comes a frame later; the test's come at once, when
+    /// the card may still copy for the one before, and it would leave one out.
+    fn until_driver_takes(&mut self) -> Result<(), String> {
+        let driver = self.driver.as_mut().ok_or("no search of the driver")?;
+        let engine = driver.engine()?;
+        let begun = Instant::now();
+        while !engine.takes()? {
+            if begun.elapsed() > STUCK {
+                return Err(format!("still busy after {} ms", STUCK.as_millis()));
+            }
+            std::thread::yield_now();
+        }
+        Ok(())
     }
 
     /// Waits for the driver's answer to the newest picture and its check.
@@ -1686,6 +1708,7 @@ impl SdlGpu {
         const TIMED: u32 = 10;
         let mut least = STUCK;
         for (number, &picture) in (0..=TIMED).zip(pictures.iter().cycle()) {
+            self.until_driver_takes()?;
             let begun = Instant::now();
             // SAFETY: the caller's contract.
             unsafe {

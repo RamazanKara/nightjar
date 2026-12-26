@@ -4,6 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use super::*;
 
@@ -41,13 +42,27 @@ struct StandIn {
     held: u32,
     running: bool,
     wanted: bool,
+    /// So long its copies take, and a search, which then ends without the test's hand.
+    copies: Option<Duration>,
+    copied: Instant,
 }
 // SAFETY: as `Device`.
 unsafe impl Send for StandIn {}
 
 impl StandIn {
+    fn copying(&self) -> bool {
+        self.copies.is_some() && Instant::now() < self.copied
+    }
+
+    fn over(&self) -> bool {
+        match self.copies {
+            Some(_) => !self.copying(),
+            None => self.hand.over.load(Ordering::Acquire),
+        }
+    }
+
     fn end(&mut self) {
-        if self.hand.over.load(Ordering::Acquire) {
+        if self.over() {
             self.running = false;
         }
     }
@@ -104,10 +119,11 @@ impl StandIn {
 impl Engine for StandIn {
     unsafe fn feed(&mut self) -> Result<Fed, String> {
         self.end();
-        if self.running {
+        if !self.takes()? {
             self.forget();
             return Ok(Fed::Busy);
         }
+        self.copied = Instant::now() + self.copies.unwrap_or_default();
         self.held += 1;
         self.hand.over.store(false, Ordering::Release);
         self.running = self.held > 1;
@@ -117,6 +133,10 @@ impl Engine for StandIn {
         } else {
             Fed::First
         })
+    }
+
+    fn takes(&self) -> Result<bool, String> {
+        Ok(!self.busy()? && !self.copying())
     }
 
     fn vectors(&mut self) -> Result<bool, String> {
@@ -133,7 +153,7 @@ impl Engine for StandIn {
     }
 
     fn busy(&self) -> Result<bool, String> {
-        Ok(self.running && !self.hand.over.load(Ordering::Acquire))
+        Ok(self.running && !self.over())
     }
 
     fn again(&mut self) {
@@ -153,6 +173,20 @@ impl Engine for StandIn {
 
 /// A search that finds `vector` all over pictures of `size`, and the hand on it.
 pub fn stand_in(device: Device, size: (u32, u32), vector: [f32; 2]) -> (Driver, Arc<Hand>) {
+    stand_in_with(device, size, vector, None)
+}
+
+/// As [`stand_in`], on a card whose copies take so long, those that ready its images too.
+pub fn slow_stand_in(device: Device, size: (u32, u32), copies: Duration) -> Driver {
+    stand_in_with(device, size, [6.0, -2.0], Some(copies)).0
+}
+
+fn stand_in_with(
+    device: Device,
+    size: (u32, u32),
+    vector: [f32; 2],
+    copies: Option<Duration>,
+) -> (Driver, Arc<Hand>) {
     let reduce = Reduce::new(size, GRID, SCALE);
     let found_size = (reduce.found[0], reduce.found[1]);
     let texture = |format, usage, size| device.texture(format, usage, size, 1).unwrap();
@@ -171,6 +205,8 @@ pub fn stand_in(device: Device, size: (u32, u32), vector: [f32; 2]) -> (Driver, 
         held: 0,
         running: false,
         wanted: false,
+        copies,
+        copied: Instant::now() + copies.unwrap_or_default(),
     };
     // SAFETY: the live device of the test.
     let mut driver = unsafe { Driver::with(device, Box::new(engine), reduce, size) }.unwrap();

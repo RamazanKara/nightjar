@@ -605,3 +605,35 @@ fn a_drivers_search_still_wakes_the_loop_after_a_change_of_size() {
         assert_eq!(woken.load(Ordering::Relaxed), 2);
     });
 }
+
+/// The test of a driver's search hands over its pictures at once. On a card that still copies for the one
+/// before, or readies the search's images, it waits, or the search would leave one out and not be taken.
+#[test]
+#[ignore = "needs a Vulkan device"]
+fn a_drivers_search_is_tried_on_a_card_that_takes_its_time() {
+    use crate::stream::frame_gen::engine::tests::slow_stand_in;
+    on_device(|device| {
+        let (previous, newest) = test_pictures();
+        let pictures = [previous, newest].map(|bytes| upload(device, &bytes, TEST_SIZE).unwrap());
+        let mut gpu = SdlGpu::new(device, Pipelines::new(device).unwrap(), TEST_SIZE).unwrap();
+        let pictures = [pictures[0].1[0], pictures[1].1[0]];
+        let slow = Duration::from_millis(5);
+        // SAFETY: this thread's textures of the live device.
+        let trial = unsafe {
+            gpu.try_driver(&pictures, TEST_SIZE, TEST_SIZE, |device, size| {
+                Ok(slow_stand_in(device, size, slow))
+            })
+        }
+        .unwrap();
+        assert_eq!(trial.search, engine::SEARCH);
+        assert!(trial.right > 0.0, "{trial:?}");
+        assert!(trial.took >= slow, "a search takes that long: {trial:?}");
+        // A search that stays busy is no reason to wait for ever.
+        gpu.driver = Some(slow_stand_in(device, TEST_SIZE, STUCK * 4));
+        let begun = Instant::now();
+        // SAFETY: as above.
+        assert!(unsafe { gpu.time_driver(&pictures) }.is_err());
+        assert!(begun.elapsed() < STUCK * 2);
+        gpu.driver = None;
+    });
+}

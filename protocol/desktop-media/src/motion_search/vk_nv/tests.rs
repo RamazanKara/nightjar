@@ -79,6 +79,35 @@ fn a_picture_that_comes_too_soon_is_left_out_and_the_pair_starts_anew() {
     assert_eq!(fake.broken(), Vec::<String>::new());
 }
 
+/// A card runs its copies when it gets to them. Whoever has to have each picture searched, as the test of a
+/// search does, waits for them first.
+#[test]
+fn a_picture_that_comes_before_the_copies_are_over_is_left_out() {
+    let fake = Fake::new(Fault::None);
+    fake.slow_copies();
+    let mut flow = made(&fake).unwrap();
+    assert_eq!(flow.takes(), Ok(false), "its images are not ready yet");
+    assert_eq!(show(&fake, &mut flow, 1), Ok(Fed::Busy));
+    fake.end_copies();
+    assert_eq!(flow.takes(), Ok(true));
+    assert_eq!(show(&fake, &mut flow, 2), Ok(Fed::First));
+    assert_eq!(flow.takes(), Ok(false), "it still copies the picture");
+    fake.end_copies();
+    assert_eq!(show(&fake, &mut flow, 3), Ok(Fed::Searching));
+    fake.end_copies();
+    assert_eq!(flow.takes(), Ok(false), "it still searches");
+    fake.end_searches();
+    assert_eq!(flow.takes(), Ok(true));
+    assert_eq!(flow.vectors(), Ok(true));
+    assert_eq!(flow.takes(), Ok(false), "it still copies the vectors");
+    fake.end_copies();
+    assert_eq!(flow.takes(), Ok(true));
+    assert_eq!(fake.searches(), [(3, 2, false)]);
+    drop(flow);
+    assert_eq!(fake.broken(), Vec::<String>::new());
+    assert_eq!(fake.left_open(), 0);
+}
+
 #[test]
 fn a_card_without_it_says_why() {
     for (fault, reason) in [

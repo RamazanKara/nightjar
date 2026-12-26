@@ -609,13 +609,19 @@ impl Flow {
         Ok(())
     }
 
+    /// Whether [`Self::feed`] would take a picture now: the card is done with the last search and copy,
+    /// the first one of all too, which readies the images.
+    pub fn takes(&self) -> Result<bool, String> {
+        Ok(self.over(self.searched)? && self.over(self.copied)?)
+    }
+
     /// Takes the picture in [`Self::luma`] and starts comparing it with the one before.
     ///
     /// # Safety
     /// The presenter's work that wrote it was submitted to its queue before, and left it in
     /// SHADER_READ_ONLY_OPTIMAL.
     pub unsafe fn feed(&mut self) -> Result<Fed, String> {
-        if !self.over(self.searched)? || !self.over(self.copied)? {
+        if !self.takes()? {
             self.forget();
             return Ok(Fed::Busy);
         }
