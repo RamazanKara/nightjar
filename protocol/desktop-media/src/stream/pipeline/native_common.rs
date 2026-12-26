@@ -742,6 +742,35 @@ pub(super) fn dmabuf_rung_eligible(
         && auto_hardware
 }
 
+/// Direct VideoToolbox callbacks may overlap. Hold the sequence lock through publication.
+#[cfg(any(target_vendor = "apple", test))]
+pub(super) fn publish_newer(last: &std::sync::Mutex<u64>, seq: u64, publish: impl FnOnce()) {
+    let mut last = lock(last);
+    if seq > *last {
+        *last = seq;
+        publish();
+    }
+}
+
+#[test]
+fn direct_callbacks_publish_only_newer_pictures() {
+    let last = std::sync::Mutex::new(0);
+    let shown = std::sync::Mutex::new(Vec::new());
+    let complete = |seq| publish_newer(&last, seq, || shown.lock().unwrap().push(seq));
+    for seq in [102, 101, 103] {
+        complete(seq);
+    }
+    assert_eq!(*shown.lock().unwrap(), [102, 103]);
+    std::thread::scope(|scope| {
+        for seq in 104..120 {
+            scope.spawn(move || complete(seq));
+        }
+    });
+    let pictures = shown.into_inner().unwrap();
+    assert!(pictures.windows(2).all(|p| p[0] < p[1]));
+    assert_eq!(pictures.last(), Some(&119));
+}
+
 #[cfg(all(
     test,
     not(any(target_os = "macos", target_os = "ios", target_os = "tvos"))

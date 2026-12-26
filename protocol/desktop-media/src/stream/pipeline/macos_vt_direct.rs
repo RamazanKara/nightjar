@@ -270,6 +270,7 @@ impl VtDirect {
         let setup = self.setup;
         let pixel_format = self.pixel_format;
         let format_mismatch = Arc::clone(&self.format_mismatch);
+        let last = Mutex::new(0);
         Box::new(move |seq, buffer| {
             if !active.load(Ordering::Acquire) {
                 return;
@@ -315,41 +316,46 @@ impl VtDirect {
                 format_mismatch.store(true, Ordering::Relaxed);
                 return;
             }
-            let counters = &shared.counters;
-            counters.decoded.fetch_add(1, Ordering::Relaxed);
-            counters.record_decode_us(ready.saturating_sub(own.input_us));
-            record_decode_window(&shared, own.enqueue_us, own.input_us, ready);
-            let (raw_w, raw_h) = buffer.size();
-            let width = if raw_w > 0 { raw_w } else { setup.width };
-            let height = if raw_h > 0 { raw_h } else { setup.height };
-            let pts = frame_pts(own.number, own.rtp);
-            let mut meta = VtFrameMeta::from_buffer_or_setup(width, height, color, &setup, pts);
-            // Stamp the buffer's actual format (verified equal to the requested one above).
-            meta.pixel_format = color.pixel_format;
-            meta.hdr10_plus_peak = own.hdr10_plus_peak;
-            meta.dolby_vision = own.dolby_vision;
-            let visible = buffer
-                .clean_size()
-                .filter(|&(cw, ch)| cw < width || ch < height);
-            let decoded = Decoded {
-                picture: Picture::VtPixelBuffer { buffer, meta },
-                setup,
-                rtp: own.rtp,
-                number: own.number,
-                receive_us: own.receive_us,
-                enqueue_us: own.enqueue_us,
-                input_us: own.input_us,
-                ready_us: ready,
-                host_latency: own.host_latency,
-                capture_start_host_us: own.capture_start_host_us,
-                early: 0,
-                first_block_us: 0,
-                visible,
-            };
-            if !active.load(Ordering::Acquire) {
-                return;
-            }
-            shared.queue(decoded);
+            super::native_common::publish_newer(&last, seq, || {
+                if !active.load(Ordering::Acquire) {
+                    return;
+                }
+                let counters = &shared.counters;
+                counters.decoded.fetch_add(1, Ordering::Relaxed);
+                counters.record_decode_us(ready.saturating_sub(own.input_us));
+                record_decode_window(&shared, own.enqueue_us, own.input_us, ready);
+                let (raw_w, raw_h) = buffer.size();
+                let width = if raw_w > 0 { raw_w } else { setup.width };
+                let height = if raw_h > 0 { raw_h } else { setup.height };
+                let pts = frame_pts(own.number, own.rtp);
+                let mut meta = VtFrameMeta::from_buffer_or_setup(width, height, color, &setup, pts);
+                // Stamp the buffer's actual format (verified equal to the requested one above).
+                meta.pixel_format = color.pixel_format;
+                meta.hdr10_plus_peak = own.hdr10_plus_peak;
+                meta.dolby_vision = own.dolby_vision;
+                let visible = buffer
+                    .clean_size()
+                    .filter(|&(cw, ch)| cw < width || ch < height);
+                let decoded = Decoded {
+                    picture: Picture::VtPixelBuffer { buffer, meta },
+                    setup,
+                    rtp: own.rtp,
+                    number: own.number,
+                    receive_us: own.receive_us,
+                    enqueue_us: own.enqueue_us,
+                    input_us: own.input_us,
+                    ready_us: ready,
+                    host_latency: own.host_latency,
+                    capture_start_host_us: own.capture_start_host_us,
+                    early: 0,
+                    first_block_us: 0,
+                    visible,
+                };
+                if !active.load(Ordering::Acquire) {
+                    return;
+                }
+                shared.queue(decoded);
+            });
         })
     }
 }
