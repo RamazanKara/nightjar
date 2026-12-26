@@ -806,10 +806,20 @@ fn keypad_enter_goes_out_as_an_extended_enter_both_ways() {
     q.send_keyboard(0x8000 | crate::input::packets::KEYPAD_ENTER, false, 0, 0)
         .unwrap();
     let key = |modifiers, down| Input::Keyboard {
-        key: 0x800D,
+        key: 0x0D,
         modifiers,
         flags: 0,
         down,
     };
-    assert_eq!(take(&mut q, Instant::now()), [key(0x11, true), key(0x10, false)]);
+    let mut out = Vec::new();
+    q.poll(Instant::now(), false, &mut out);
+    let decoded: Vec<_> = out
+        .iter()
+        .map(|packet| {
+            // The decoder keeps just the virtual key, so check the full wire value here.
+            assert_eq!(&packet.data[9..11], &0x800Du16.to_le_bytes());
+            decode(&packet.data).unwrap()
+        })
+        .collect();
+    assert_eq!(decoded, [key(0x11, true), key(0x10, false)]);
 }

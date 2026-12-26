@@ -567,8 +567,8 @@ fn the_pointer_has_the_refreshes_of_a_view_that_stands_still() {
         let stops = pictures.last().unwrap().0;
         pictures.extend((0..100).map(|n| (stops + 67_000 + n * 20_833, false)));
         let mut gen_ = FrameGen::default();
-        gen_.tried(trial(Search::Shader, 0.95, 1_500));
-        gen_.choose(refresh);
+        gen_.tried(trial(Search::Shader, 0.95, 1_200));
+        assert_eq!(gen_.choose(refresh), Some(Search::Shader));
         let mut pointer = PointerRefresh::default();
         let (mut generated, mut own, mut presents) = (0, Vec::new(), Vec::new());
         let (mut next, mut answer) = (0, None::<(u32, bool, u64)>);

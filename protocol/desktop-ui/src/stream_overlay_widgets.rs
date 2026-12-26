@@ -1141,7 +1141,8 @@ mod tests {
             ..Default::default()
         };
         let mut actions = Vec::new();
-        let output = ctx.run_ui(input, |ui| actions = draw(ui));
+        let mut output = ctx.run_ui(input, |ui| actions = draw(ui));
+        output.textures_delta.clear();
         let mut painted = Vec::new();
         output
             .shapes

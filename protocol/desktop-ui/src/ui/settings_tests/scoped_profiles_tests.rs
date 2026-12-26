@@ -294,8 +294,10 @@ fn tv_profiles_offer_manual_selection_without_network_rules() {
     assert!(!shows(&f, "Network choices"));
     assert!(!shows(&f, "Mobile data bitrate limit"));
     f.l.go(Screen::Settings);
+    f.settle();
     f.l.settings_view.query = "Home Wi-Fi".into();
     f.settle();
+    assert_eq!(f.l.settings_view.query, "Home Wi-Fi");
     assert!(!shows(&f, "Manage profiles"));
 }
 

@@ -921,7 +921,10 @@ mod tests {
         let mut tick = |mobile: &mut MobileRuntime, now_ms, device_gyro| {
             mobile.tick(
                 now_ms,
-                &Settings::default(),
+                &Settings {
+                    gamepad_motion_fallback: true,
+                    ..Default::default()
+                },
                 VideoViewport::default(),
                 (1920, 1080),
                 false,
