@@ -51,6 +51,20 @@ mod touchpad;
 #[cfg(all(target_os = "macos", feature = "demo-library"))]
 pub use present::macos_video_check::run as check_metal;
 
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+mod frame_gen_apple;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
+    allow(dead_code)
+)]
+mod frame_gen_metal;
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
+    allow(dead_code)
+)]
+mod frame_gen_vt;
 pub mod lut;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 pub(crate) mod macos_activity;
@@ -71,30 +85,6 @@ pub mod macos_metal_present;
     allow(dead_code)
 )]
 pub mod macos_vt;
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "tvos",
-    test
-))]
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
-    allow(dead_code)
-)]
-mod frame_gen_metal;
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "tvos",
-    test
-))]
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
-    allow(dead_code)
-)]
-mod frame_gen_vt;
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-mod frame_gen_apple;
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 mod metalfx;
 pub mod session_lock;
@@ -638,8 +628,7 @@ pub struct Streaming {
     clipboard_sync: Option<clipboard_sync::Sync<clipboard_sync::Sdl>>,
     /// Serialized background worker channel for clipboard HTTPS/file-staging actions.
     clipboard_async_tx: Option<std::sync::mpsc::Sender<clipboard_sync::AsyncAction>>,
-    command_busy: bool,
-    last_command: Option<Instant>,
+    command: CommandGate,
     audio_status: ([u8; 16], Instant),
     controller_mouse_active: bool,
     /// When the next 250 Hz controller-mouse tick is due, so `wait()` wakes right on cadence.
@@ -1634,11 +1623,7 @@ impl Streaming {
     }
 
     pub fn server_command(&mut self, index: usize) {
-        if self.command_busy
-            || self
-                .last_command
-                .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
-        {
+        if self.command.blocked(Instant::now()) {
             self.show_toast(tr("Wait one second between PC commands."));
             return;
         }
@@ -1649,8 +1634,8 @@ impl Streaming {
             .clone()
             .expect("connected HTTP client");
         let shared = self.shared.clone();
-        self.command_busy = true;
-        self.last_command = Some(Instant::now());
+        self.command.validating = true;
+
         std::thread::spawn(move || {
             let result = client.server_info_https().map_err(|e| e.to_string()).and_then(|info| {
                 if !info.capabilities.has(Feature::ServerCommands)
@@ -1677,6 +1662,41 @@ impl Streaming {
             shared.notify(Notice::HardwareMetrics { generation, result });
         });
     }
+}
+
+#[derive(Default)]
+struct CommandGate {
+    validating: bool,
+    sent: Option<Instant>,
+}
+
+impl CommandGate {
+    fn blocked(&self, now: Instant) -> bool {
+        self.validating
+            || self
+                .sent
+                .is_some_and(|at| now.duration_since(at) < Duration::from_secs(1))
+    }
+
+    fn finished(&mut self, sent: Option<Instant>) {
+        self.validating = false;
+        if sent.is_some() {
+            self.sent = sent;
+        }
+    }
+}
+
+#[test]
+fn command_cooldown_starts_after_validation_and_send() {
+    let press = Instant::now();
+    let mut gate = CommandGate {
+        validating: true,
+        sent: None,
+    };
+    assert!(gate.blocked(press));
+    gate.finished(Some(press + Duration::from_millis(900)));
+    assert!(gate.blocked(press + Duration::from_millis(1100)));
+    assert!(!gate.blocked(press + Duration::from_millis(1900)));
 }
 
 #[cfg(test)]

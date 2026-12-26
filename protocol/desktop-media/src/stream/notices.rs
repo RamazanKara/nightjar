@@ -135,16 +135,14 @@ impl Streaming {
                 }
                 Notice::Control(event) => self.control_event(event, pads),
                 Notice::ServerCommand(result) => {
-                    self.command_busy = false;
-                    match result {
-                        Ok(payload) => {
-                            match self.session.send(ClientMessage::ServerCommand(payload)) {
-                                Ok(()) => {}
-                                Err(error) => self
-                                    .show_toast(trf("Could not send the command: {}", &[&error])),
-                            }
-                        }
-                        Err(error) => self.show_toast(error),
+                    let sent = result.and_then(|payload| {
+                        self.session
+                            .send(ClientMessage::ServerCommand(payload))
+                            .map_err(|error| trf("Could not send the command: {}", &[&error]))
+                    });
+                    self.command.finished(sent.is_ok().then(Instant::now));
+                    if let Err(error) = sent {
+                        self.show_toast(error);
                     }
                 }
                 Notice::HostMenu(result) => {
