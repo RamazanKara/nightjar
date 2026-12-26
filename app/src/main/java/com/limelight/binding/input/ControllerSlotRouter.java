@@ -112,11 +112,12 @@ final class ControllerSlotRouter {
             handler.inputDeviceContexts.remove(deviceId);
             handler.gamepad.clearTouchDevice(deviceId);
             invalidateActiveMask();
-            releaseControllerNumber(context);
+            boolean reannouncePeer = joyConPeer != null && joyConPeer.assignedControllerNumber && !handler.stopped &&
+                    handler.inputDeviceContexts.containsKey(joyConPeer.id);
+            releaseControllerNumber(context, reannouncePeer);
             context.destroy();
             handler.motion.resumeOnscreenMotion();
-            if (joyConPeer != null && joyConPeer.assignedControllerNumber && !handler.stopped &&
-                    handler.inputDeviceContexts.containsKey(joyConPeer.id)) {
+            if (reannouncePeer) {
                 // Refresh arrival identity/capabilities BEFORE sending the surviving half's live
                 // input state so switching back to a solo Joy-Con does not clear held controls.
                 if (joyConPeer.inputDevice != null) {
@@ -232,6 +233,10 @@ final class ControllerSlotRouter {
     }
 
     void releaseControllerNumber(ControllerHandler.GenericControllerContext context) {
+        releaseControllerNumber(context, false);
+    }
+
+    private void releaseControllerNumber(ControllerHandler.GenericControllerContext context, boolean reannouncePeer) {
         assignmentsInFlight.incrementAndGet();
         topologyGen.incrementAndGet();
         try {
@@ -266,11 +271,16 @@ final class ControllerSlotRouter {
             if ((released & (1 << 16)) != 0) {
                 // A cleared slot can retire a pre-launch prepared pad even before arrival.
                 // A new active shared slot waits for its capabilities, without retrying on removal.
-                handler.conn.sendControllerInput(context.controllerNumber, activeControllerMask,
-                        (short) 0,
-                        (byte) 0, (byte) 0,
-                        (short) 0, (short) 0,
-                        (short) 0, (short) 0);
+                if (stillAssigned && (activeControllerMask & (1 << context.controllerNumber)) != 0) {
+                    // A surviving Joy-Con sends its held state just after its new arrival.
+                    if (!reannouncePeer) handler.gamepad.sendInputLeftOnSlot(context);
+                } else {
+                    handler.conn.sendControllerInput(context.controllerNumber, activeControllerMask,
+                            (short) 0,
+                            (byte) 0, (byte) 0,
+                            (short) 0, (short) 0,
+                            (short) 0, (short) 0);
+                }
             }
             if ((released & (1 << 17)) != 0) {
                 handler.controllerSlotsWithInput.set(context.controllerNumber, 0);
@@ -549,6 +559,8 @@ final class ControllerSlotRouter {
         for (ControllerHandler.InputDeviceContext context : handler.inputDeviceContexts.values()) {
             if (!context.external && context.assignedControllerNumber && context.controllerNumber == slot) {
                 context.sendControllerArrival();
+                // A pad of another type begins with nothing held.
+                handler.sendControllerInputPacket(context);
                 return;
             }
         }

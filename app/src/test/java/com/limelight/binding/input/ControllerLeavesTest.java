@@ -37,7 +37,7 @@ import static org.robolectric.Shadows.shadowOf;
         shadows = ControllerPreparationTestSupport.ControllerBridge.class,
         instrumentedPackages = "com.limelight.nvstream.jni")
 public class ControllerLeavesTest {
-    private static final int A = ControllerPacket.A_FLAG, START = ControllerPacket.PLAY_FLAG;
+    private static final int A = ControllerPacket.A_FLAG, B = ControllerPacket.B_FLAG, START = ControllerPacket.PLAY_FLAG;
 
     /** Keeps each packet with its left stick. */
     private static final class Wire extends Connection {
@@ -79,6 +79,77 @@ public class ControllerLeavesTest {
         assertSame(pad, contexts(handler).get(id));
         assertEquals("they share a player", 0, pad.controllerNumber);
         return pad;
+    }
+
+    @Test
+    public void whatAnotherPadOnThePlayerHoldsStaysHeld() {
+        Wire wire = new Wire();
+        withHandler(false, (activity, handler) -> {
+            ControllerHandler.InputDeviceContext stays = join(activity, handler, 2, true);
+            ControllerHandler.InputDeviceContext leaves = join(activity, handler, 4, true);
+            stays.inputMap = A;
+            stays.leftStickX = 12000;
+            leaves.inputMap = B;
+            send(handler, leaves);
+            assertEquals("0: " + (A | B) + " 12000", wire.last());
+
+            int before = wire.sent.size();
+            handler.onInputDeviceRemoved(4);
+            assertEquals("0: " + A + " 12000", wire.last());
+            assertFalse("not even for a moment", wire.sent.subList(before, wire.sent.size()).contains("0: 0 0"));
+            assertEquals(1, wire.activeMask & 1);
+
+            // The last one leaves nothing held.
+            handler.onInputDeviceRemoved(2);
+            assertEquals("0: 0 0", wire.last());
+        }, wire);
+    }
+
+    /** One pad plays the game while the other one is the mouse. */
+    @Test
+    public void aPadThatWasTheMouseLeavesTheOthersInputAlone() {
+        Wire wire = new Wire();
+        withHandler(false, (activity, handler) -> {
+            ControllerHandler.InputDeviceContext stays = join(activity, handler, 2, true);
+            ControllerHandler.InputDeviceContext leaves = join(activity, handler, 4, true);
+            stays.inputMap = A;
+            send(handler, stays);
+            leaves.mouseEmulationActive = true;
+            handler.onInputDeviceRemoved(4);
+            assertEquals("0: " + A + " 0", wire.last());
+        }, wire);
+    }
+
+    @Test
+    public void theBuiltInControlsKeepWhatTheyHoldAsTheirPlayersPadLeaves() {
+        Wire wire = new Wire();
+        withHandler(true, (activity, handler) -> {
+            ControllerHandler.InputDeviceContext builtIn = join(activity, handler, 1, false);
+            join(activity, handler, 2, true);
+            builtIn.inputMap = A;
+            send(handler, builtIn);
+            int before = wire.sent.size();
+            handler.onInputDeviceRemoved(2);
+            List<String> after = wire.sent.subList(before, wire.sent.size());
+            assertTrue(after.toString(), after.contains("arrival 0"));
+            assertEquals("the pad that arrives begins with nothing held", "0: " + A + " 0", wire.last());
+            assertFalse(after.toString(), after.contains("0: 0 0"));
+        }, wire);
+    }
+
+    @Test
+    public void aUsbPadThatLeavesLeavesTheOtherOnesInputAlone() {
+        Wire wire = new Wire();
+        withHandler(false, (activity, handler) -> {
+            Pad stays = new Pad(42, (short) 0), leaves = new Pad(43, (short) 0);
+            handler.deviceAdded(stays);
+            handler.deviceAdded(leaves);
+            handler.reportControllerState(43, B, 0, 0, 0, 0, 0, 0);
+            handler.reportControllerState(42, A, 0, 0, 0, 0, 0, 0);
+            assertEquals("0: " + (A | B) + " 0", wire.last());
+            handler.deviceRemoved(leaves);
+            assertEquals("0: " + A + " 0", wire.last());
+        }, wire);
     }
 
     private static ControllerHandler.RadialWheelHost wheel(List<Object> gone) {

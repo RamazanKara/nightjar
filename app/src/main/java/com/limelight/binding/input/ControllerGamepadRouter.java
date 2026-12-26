@@ -299,6 +299,14 @@ final class ControllerGamepadRouter {
         }
     }
 
+    /** {@code removed} left a slot it shared: the PC goes on with what the others there hold. */
+    void sendInputLeftOnSlot(ControllerHandler.GenericControllerContext removed) {
+        // Their gamepad input, whether or not this one was the mouse
+        removed.mouseEmulationActive = false;
+        fuseAndSendControllerInput(removed, removed.controllerNumber, true, handler.usbDeviceContexts.valuesSnapshot(),
+                false, handler.slots.topologyGeneration());
+    }
+
     private boolean fuseAndSendControllerInput(ControllerHandler.GenericControllerContext originalContext,
                                                short controllerNumber,
                                                boolean physical,
