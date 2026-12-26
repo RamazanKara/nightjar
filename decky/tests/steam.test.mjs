@@ -11,6 +11,7 @@ import {
   resetSteamShortcutStateForTests,
   shortcutGameId,
 } from "../src/steam.ts";
+import { stillWaking } from "../src/wake.ts";
 
 const MANAGED_ID = 2774512345;
 const MANAGED_NAME = "Nightjar (Decky)";
@@ -1077,4 +1078,15 @@ test("a shortcut that is no non-Steam entry is never removed", async () => {
   shortcuts.set(570, { appid: 570, display_name: "Dota 2", BIsShortcut: () => false });
   await removeFromLibrary(570);
   assert.deepEqual(done, []);
+});
+
+test("a wake goes on past a failed ask, and ends at its limit", () => {
+  const wake = { id: "pc", until: 1000 };
+  const away = [{ id: "pc", state: "away" }];
+  assert.deepEqual(stillWaking(wake, 10, null), wake);
+  assert.notEqual(stillWaking(wake, 10, null), wake);
+  assert.deepEqual(stillWaking(wake, 10, away), wake);
+  assert.equal(stillWaking(wake, 10, [{ id: "pc", state: "on" }]), null);
+  assert.equal(stillWaking(wake, 1000, null), null);
+  assert.equal(stillWaking(wake, 1000, away), null);
 });

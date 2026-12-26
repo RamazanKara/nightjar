@@ -16,6 +16,7 @@ import { SettingsSection } from "./settings";
 import { StreamSection, useNightjarState } from "./stream";
 import type { Host, NightjarCopy, NightjarState, Refusal } from "./types";
 import { Button, Note, tell, useWork, wordsOf } from "./ui";
+import { stillWaking, type Waking } from "./wake";
 
 /** A PC that is starting up is asked this often, for this long. */
 const WAKE_ASK_MS = 5000;
@@ -64,7 +65,7 @@ export function stateOf(host: Host, state: NightjarState | null): string {
 function Hosts(props: { state: NightjarState | null; onOpen: (host: Host) => void }) {
   const [hosts, setHosts] = useState<Host[] | null>(null);
   const [problem, setProblem] = useState<Refusal | null>(null);
-  const [waking, setWaking] = useState<{ id: string; until: number } | null>(null);
+  const [waking, setWaking] = useState<Waking | null>(null);
   const { busy, work } = useWork();
 
   const read = useCallback(async () => {
@@ -72,14 +73,8 @@ function Hosts(props: { state: NightjarState | null; onOpen: (host: Host) => voi
     setProblem(answer.ok ? null : answer.error);
     if (answer.ok) {
       setHosts(answer.hosts);
-      setWaking((now) =>
-        now &&
-        Date.now() < now.until &&
-        answer.hosts.some((host) => host.id === now.id && host.state === "away")
-          ? { ...now }
-          : null,
-      );
     }
+    setWaking((now) => stillWaking(now, Date.now(), answer.ok ? answer.hosts : null));
   }, []);
   // Again when a stream starts or ends: its PC's state changed.
   const streaming = props.state?.stream?.host ?? null;
@@ -89,7 +84,11 @@ function Hosts(props: { state: NightjarState | null; onOpen: (host: Host) => voi
       return;
     }
     const timer = setTimeout(() => void read().catch(() => setWaking(null)), WAKE_ASK_MS);
-    return () => clearTimeout(timer);
+    const deadline = setTimeout(() => setWaking(null), Math.max(0, waking.until - Date.now()));
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(deadline);
+    };
   }, [waking, read]);
 
   const wake = (host: Host) =>
