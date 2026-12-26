@@ -816,6 +816,9 @@ impl Gamepads {
                 let Some(slot) = (0..usize::from(limit)).find(|&slot| !taken[slot]) else {
                     pad.refused = true;
                     pad.announced = false;
+                    // Nor does it play as the PC's mouse.
+                    pad.mouse = Default::default();
+                    pad.touchpad = Default::default();
                     continue;
                 };
                 pad.index = slot as u8;
@@ -1048,7 +1051,9 @@ impl Gamepads {
                         return None;
                     }
                     if touchpad_as_mouse && i32::from(b.button) == SDL_GAMEPAD_BUTTON_TOUCHPAD.0 {
-                        pad.touchpad.button(b.down, queue);
+                        if !pad.refused {
+                            pad.touchpad.button(b.down, queue);
+                        }
                         return None;
                     }
                     let flag = 1 << b.button;
@@ -1159,6 +1164,9 @@ impl Gamepads {
                         send_state(pad, peers, mask, queue);
                     }
                     pad.update_with(pad_settings, forced_ctype);
+                    if pad.refused {
+                        return None;
+                    }
                     let action = pad.mouse.update_with_toggle(
                         pad.report(),
                         mouse_emulation,
@@ -1193,16 +1201,17 @@ impl Gamepads {
                 | SDL_EVENT_GAMEPAD_TOUCHPAD_UP => {
                     let t = event.gtouchpad;
                     let pad = self.find(t.which)?;
+                    if pad.refused {
+                        return None;
+                    }
                     if touchpad_as_mouse {
                         pad.touchpad.touch(&t, queue);
                         return None;
                     }
                     // A pad pinned as Xbox told the host it has no touchpad.
-                    if pad.refused
-                        || drops_motion_and_touchpad_for(
-                            pad.mapping.effective_connect_as(forced_ctype),
-                        )
-                    {
+                    if drops_motion_and_touchpad_for(
+                        pad.mapping.effective_connect_as(forced_ctype),
+                    ) {
                         return None;
                     }
                     let contact = (t.touchpad as u8, t.finger as u32);

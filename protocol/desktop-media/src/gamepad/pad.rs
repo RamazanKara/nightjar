@@ -45,7 +45,8 @@ pub struct Pad {
     pub(super) rs: (i16, i16),
     pub(super) announced: bool,
     /// This host has no gamepad slot for it ([`super::Gamepads::set_limit`]): it still drives the
-    /// launcher and Nightjar's own menu, but its state, touch, motion and battery are not sent.
+    /// launcher and Nightjar's own menu, but its state, touch, motion and battery are not sent, nor
+    /// a mouse or keyboard shortcut of it.
     pub(super) refused: bool,
     /// SDL reports a PlayStation pad or a touchpad click button: no Select+LB stand-in.
     pub(super) has_touchpad_click: bool,
@@ -231,7 +232,7 @@ impl Pad {
         rules: ShortcutRules,
         now: std::time::Instant,
     ) -> (Option<Combo>, Option<u32>) {
-        let here = rules.here && !self.mouse.active;
+        let here = rules.here && !self.mouse.active && !self.refused;
         let Some(gate) = &mut self.shortcut_gate else {
             return (None, None);
         };
@@ -246,7 +247,7 @@ impl Pad {
     /// Something the gate has no button for is pressed: true when a waiting Select has to be sent
     /// before it.
     pub(super) fn pass_select_on(&mut self, rules: ShortcutRules, now: std::time::Instant) -> bool {
-        let here = rules.here && !self.mouse.active;
+        let here = rules.here && !self.mouse.active && !self.refused;
         match &mut self.shortcut_gate {
             Some(gate) if here => gate.pass_on(gate_ms(now)),
             Some(gate) => {

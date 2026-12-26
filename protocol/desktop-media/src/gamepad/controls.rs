@@ -39,13 +39,8 @@ impl Gamepads {
                 if pad.motion_rates[1].get() != 0 {
                     // The sensor's events stop reaching the PC as well: the game would go on
                     // turning with the last one.
-                    let _ = queue.send_controller_motion(
-                        pad.sent_as,
-                        motion_type::GYRO,
-                        0.0,
-                        0.0,
-                        0.0,
-                    );
+                    let _ =
+                        queue.send_controller_motion(pad.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
                 }
             }
         }
@@ -299,6 +294,9 @@ impl Gamepads {
             lines: self.mouse_lines,
         };
         for pad in &mut self.pads {
+            if pad.refused {
+                continue;
+            }
             active |= pad.mouse.active;
             pad.mouse
                 .tick(pad.report(), rules, pointer.as_deref_mut(), now, queue);
@@ -429,7 +427,7 @@ impl Gamepads {
     }
 
     /// The stream menu's controller mouse switch, as in V+ PC: the first controller's mouse turns
-    /// on, or every active one turns off. None without a controller.
+    /// on, or every active one turns off. None without a controller the PC takes.
     pub fn toggle_mouse(&mut self, queue: &mut InputQueue) -> Option<bool> {
         if self.mouse_active() {
             for pad in self.pads.iter_mut().filter(|pad| pad.mouse.active) {
@@ -437,7 +435,8 @@ impl Gamepads {
             }
             return Some(false);
         }
-        Some(self.pads.first_mut()?.mouse.toggle(queue))
+        let first = self.pads.iter_mut().find(|pad| !pad.refused)?;
+        Some(first.mouse.toggle(queue))
     }
 
     pub fn release_mouse(&mut self, id: SDL_JoystickID, queue: &mut InputQueue) {

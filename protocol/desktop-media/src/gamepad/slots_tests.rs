@@ -521,6 +521,145 @@ fn a_host_that_takes_four_controllers_gets_four() {
     }
 }
 
+/// A controller the PC has no slot for is not its mouse or keyboard either: neither by holding Start,
+/// nor from the Control Center, by its touchpad or a shortcut's combo.
+#[test]
+fn a_refused_controller_moves_no_mouse_and_sends_no_shortcut() {
+    use crate::config::Settings;
+    use nightjar_core::control::HostCapabilities;
+    use nightjar_policy::controller::pad_shortcut::Combo;
+    use std::time::{Duration, Instant};
+    let _sdl = crate::sdl::TEST_LOCK.lock().unwrap();
+    // SAFETY: SDL calls on this test's thread; the descriptor outlives the attaches.
+    unsafe {
+        assert!(SDL_Init(SDL_INIT_GAMEPAD), "{}", crate::sdl::error());
+        let mut desc: SDL_VirtualJoystickDesc = std::mem::zeroed();
+        desc.version = std::mem::size_of::<SDL_VirtualJoystickDesc>() as u32;
+        desc.r#type = SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT.0 as u16;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT.0 as u16;
+        desc.button_mask = (1u32 << SDL_GAMEPAD_BUTTON_COUNT.0) - 1;
+        desc.axis_mask = (1u32 << SDL_GAMEPAD_AXIS_COUNT.0) - 1;
+        desc.name = c"Nightjar test pad".as_ptr();
+        let ids: Vec<_> = (0..5).map(|_| SDL_AttachVirtualJoystick(&desc)).collect();
+        assert!(ids.iter().all(|id| id.0 != 0), "{}", crate::sdl::error());
+        let mut queue = InputQueue::new(&HostCapabilities {
+            app_version: [7, 1, 431, 0],
+            ..Default::default()
+        });
+        let mut pads = Gamepads::default();
+        pads.configure(&Settings {
+            controller_mouse: true,
+            gamepad_touchpad_as_mouse: true,
+            ..Settings::default()
+        });
+        pads.set_shortcuts(vec![(
+            Combo::X,
+            crate::shortcuts::Shortcut {
+                id: "win".into(),
+                name: "win".into(),
+                keys: vec!["WIN".into()],
+            },
+        )]);
+        for id in &ids {
+            pads.added(*id).unwrap();
+        }
+        assert_eq!(pads.set_limit(queue.max_controllers()), 1);
+        pads.announce_all(&mut queue);
+        queue.poll(Instant::now(), false, &mut Vec::new());
+
+        let fifth = ids[4];
+        let button = |button: SDL_GamepadButton, down: bool| {
+            let mut event: SDL_Event = std::mem::zeroed();
+            event.gbutton.r#type = if down {
+                SDL_EVENT_GAMEPAD_BUTTON_DOWN
+            } else {
+                SDL_EVENT_GAMEPAD_BUTTON_UP
+            };
+            event.gbutton.which = fifth;
+            event.gbutton.button = button.0 as u8;
+            event.gbutton.down = down;
+            event
+        };
+        let touch = |kind: SDL_EventType, x: f32| {
+            let mut event: SDL_Event = std::mem::zeroed();
+            event.gtouchpad.r#type = kind;
+            event.gtouchpad.which = fifth;
+            event.gtouchpad.x = x;
+            event.gtouchpad.y = 0.5;
+            event
+        };
+        let mut actions = Vec::new();
+        let mut send = |pads: &mut Gamepads, queue: &mut InputQueue, event: SDL_Event| {
+            actions.extend(pads.handle(&event, queue));
+        };
+        // Start held long enough, then A.
+        send(
+            &mut pads,
+            &mut queue,
+            button(SDL_GAMEPAD_BUTTON_START, true),
+        );
+        std::thread::sleep(Duration::from_millis(760));
+        send(
+            &mut pads,
+            &mut queue,
+            button(SDL_GAMEPAD_BUTTON_START, false),
+        );
+        for down in [true, false] {
+            send(
+                &mut pads,
+                &mut queue,
+                button(SDL_GAMEPAD_BUTTON_SOUTH, down),
+            );
+        }
+        assert!(!pads.mouse_active());
+        // Its touchpad, which is a mouse in the settings, and Select+X.
+        send(
+            &mut pads,
+            &mut queue,
+            touch(SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN, 0.2),
+        );
+        send(
+            &mut pads,
+            &mut queue,
+            touch(SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION, 0.8),
+        );
+        send(
+            &mut pads,
+            &mut queue,
+            button(SDL_GAMEPAD_BUTTON_TOUCHPAD, true),
+        );
+        send(
+            &mut pads,
+            &mut queue,
+            button(SDL_GAMEPAD_BUTTON_TOUCHPAD, false),
+        );
+        for down in [true, false] {
+            send(&mut pads, &mut queue, button(SDL_GAMEPAD_BUTTON_BACK, down));
+            send(&mut pads, &mut queue, button(SDL_GAMEPAD_BUTTON_WEST, down));
+        }
+        assert!(actions.is_empty(), "{actions:?}");
+        assert!(
+            queue.is_empty(),
+            "the PC hears nothing of the fifth controller"
+        );
+
+        // The Control Center's switch takes the first controller the PC has.
+        pads.pads.swap(0, 4);
+        assert_eq!(pads.toggle_mouse(&mut queue), Some(true));
+        assert!(!pads.pads[0].mouse.active && pads.pads[1].mouse.active);
+        // A mouse whose slot goes away is none any more.
+        pads.set_limit(1);
+        assert!(pads.pads[1].refused && !pads.mouse_active());
+
+        pads.close_all();
+        for id in ids {
+            SDL_DetachVirtualJoystick(id);
+        }
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    }
+}
+
 fn pad_slots(pads: &Gamepads) -> Vec<Option<u8>> {
     pads.pads.iter().map(Pad::slot).collect()
 }
