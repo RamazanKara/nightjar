@@ -2,6 +2,7 @@
 //! backpressure and grace-period state holding.
 
 mod devices;
+mod grace;
 mod order;
 mod speaker;
 

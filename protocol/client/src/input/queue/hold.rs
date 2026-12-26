@@ -35,6 +35,8 @@ pub(super) struct Held {
     steam_attributes: [Option<Pending>; MAX_CONTROLLERS as usize],
     motion: [[Option<Pending>; MAX_MOTION_TYPES]; MAX_CONTROLLERS as usize],
     batteries: [Option<Pending>; MAX_CONTROLLERS as usize],
+    /// Ends of controller touches, one for each finger.
+    controller_touch_ends: Vec<Pending>,
     touch: Option<Pending>,
     pen: Option<Pending>,
     touchpad: Option<Pending>,
@@ -53,6 +55,7 @@ impl Default for Held {
             steam_attributes: Default::default(),
             motion: Default::default(),
             batteries: Default::default(),
+            controller_touch_ends: Vec::new(),
             touch: None,
             pen: None,
             touchpad: None,
@@ -175,6 +178,31 @@ impl InputQueue {
                     *slot = Some(pending);
                 }
             }
+            // The host still has a finger down that was lifted meanwhile. Only that finger's end
+            // goes: after a cancel for all, one that stayed down would be dead until its next touch.
+            InputEvent::ControllerTouch {
+                number,
+                event,
+                touchpad,
+                pointer_id,
+                ..
+            } if touch_event::is_end(event) => {
+                held.controller_touch_ends.retain(|end| {
+                    !matches!(
+                        end.event,
+                        InputEvent::ControllerTouch {
+                            number: n,
+                            event: e,
+                            touchpad: t,
+                            pointer_id: p,
+                            ..
+                        } if n == number
+                            && (event == touch_event::CANCEL_ALL
+                                || e != touch_event::CANCEL_ALL && (t, p) == (touchpad, pointer_id))
+                    )
+                });
+                held.controller_touch_ends.push(pending);
+            }
             // Contacts from the silence are cancelled once the host is back.
             InputEvent::Touch { ref mut event, .. } => {
                 *event = touch_event::CANCEL_ALL;
@@ -245,7 +273,7 @@ impl InputQueue {
     }
 
     /// Sends the latest held state: identities and arrivals, then releases before presses, then controller
-    /// state, then touch and pen cancels.
+    /// state and lifted fingers, then touch and pen cancels.
     pub(super) fn release_held<S: InputSink>(&mut self, out: &mut S) {
         let held = std::mem::take(&mut self.held);
         self.holding = false;
@@ -296,6 +324,9 @@ impl InputQueue {
             send(&held.motion[number][0], out);
             send(&held.motion[number][1], out);
             send(&held.batteries[number], out);
+        }
+        for end in held.controller_touch_ends {
+            send(&Some(end), out);
         }
         send(&held.touch, out);
         send(&held.pen, out);

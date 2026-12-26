@@ -46,6 +46,11 @@ pub mod touch_event {
     pub fn is_batchable(event: u8) -> bool {
         event == HOVER || event == MOVE
     }
+
+    /// A contact, or all of them, went away.
+    pub fn is_end(event: u8) -> bool {
+        matches!(event, UP | CANCEL | HOVER_LEAVE | CANCEL_ALL)
+    }
 }
 
 /// `LI_MOTION_TYPE_*`.

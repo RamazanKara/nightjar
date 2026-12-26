@@ -191,9 +191,7 @@ fn is_release(entry: &Entry, touchpad_buttons: u8) -> bool {
             InputEvent::Touch { event, .. }
             | InputEvent::Pen { event, .. }
             | InputEvent::ControllerTouch { event, .. }
-            | InputEvent::Touchpad { event, .. } => {
-                matches!(*event, touch_event::UP | touch_event::CANCEL | touch_event::CANCEL_ALL | touch_event::HOVER_LEAVE)
-            }
+            | InputEvent::Touchpad { event, .. } => touch_event::is_end(*event),
             InputEvent::TouchpadFrame {
                 count,
                 buttons,
@@ -202,15 +200,9 @@ fn is_release(entry: &Entry, touchpad_buttons: u8) -> bool {
             } => {
                 (*buttons == 0 && touchpad_buttons != 0)
                     || *count == 0
-                    || contacts[..usize::from(*count).min(contacts.len())].iter().any(|c| {
-                        matches!(
-                            c.event,
-                            touch_event::UP
-                                | touch_event::CANCEL
-                                | touch_event::CANCEL_ALL
-                                | touch_event::HOVER_LEAVE
-                        )
-                    })
+                    || contacts[..usize::from(*count).min(contacts.len())]
+                        .iter()
+                        .any(|c| touch_event::is_end(c.event))
             }
             _ => false,
         },
