@@ -459,12 +459,20 @@ public class FileTransferActivity extends NightjarActivity implements FileTransf
         ContentResolver resolver = getApplicationContext().getContentResolver();
         boolean existedBefore = FileShareIntents.documentHasExistingContent(resolver, uri);
         Runnable discard = work.discard(uri, name, !existedBefore);
+        Runnable discardEmpty = () -> {
+            try (android.os.ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "r")) {
+                if (fd == null || fd.getStatSize() != 0) return;
+            } catch (java.io.IOException | RuntimeException ignored) {
+                return;
+            }
+            discard.run();
+        };
         FileTransferController current = work.controller;
         if (current == null || (entry == null && retry < 0)) {
             // Android closed Nightjar while the save dialog was open: the download it was for is gone, and the
             // document the dialog made would stay behind empty unless it held pre-existing content.
             Toast.makeText(this, R.string.files_save_lost, Toast.LENGTH_LONG).show();
-            work.workers.execute(discard);
+            work.workers.execute(discardEmpty);
             return;
         }
         if (existedBefore) {
@@ -476,16 +484,16 @@ public class FileTransferActivity extends NightjarActivity implements FileTransf
         if (!work.persistPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
             work.persistPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         }
-        java.util.concurrent.atomic.AtomicBoolean mayDiscard = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicBoolean opened = new java.util.concurrent.atomic.AtomicBoolean();
         FileTransferController.Opener opener = () -> {
             // The provider may have returned another file or filled this one while the job waited.
-            mayDiscard.set(false);
             int fd = FileShareIntents.openEmptyDownload(resolver, uri);
-            mayDiscard.set(true);
+            opened.set(true);
             return fd;
         };
         Runnable discardPartial = () -> {
-            if (mayDiscard.get()) discard.run();
+            if (opened.get()) discard.run();
+            else discardEmpty.run();
         };
         if (retry >= 0) {
             current.retryDownload(retry, opener, discardPartial);
