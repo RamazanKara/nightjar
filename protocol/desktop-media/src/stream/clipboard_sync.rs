@@ -492,6 +492,8 @@ impl<C: Clipboard> Sync<C> {
                 return Step::default();
             }
             self.last_change_count = Some(count);
+            // A new OS generation is a new copy even if it repeats the text we wrote.
+            self.written_text = None;
         }
         // 1. OS clipboard files: read path list quickly and walk/hash files off the main thread.
         if self
@@ -2205,6 +2207,38 @@ mod tests {
         assert_eq!(sync.local_seq, seq_before_compound + 1);
         assert!(!sync.baseline_valid);
         assert_eq!(sync.baseline_file_hash, None);
+    }
+
+    #[test]
+    fn copying_the_same_text_again_supersedes_a_pending_picture_with_a_change_count() {
+        let mut fake = Fake {
+            change_count: Some(10),
+            ..Fake::default()
+        };
+        let (mut sync, _, _) = Sync::start_with_caps(&mut fake, true, false, false);
+        let now = Instant::now();
+        sync.received(from_pc(1, "same"), now);
+        let queued = sync.received(
+            Frame {
+                kind: KIND_PNG,
+                token: 2,
+                payload: tiny_png([1, 2, 3, 255]),
+            },
+            now,
+        );
+        assert!(matches!(
+            queued.actions.as_slice(),
+            [AsyncAction::PrepareIncoming { .. }]
+        ));
+        let pending = sync.local_seq;
+        assert_eq!(sync.clipboard.change_count, Some(11));
+        assert_eq!(sync.changed(now), Step::default());
+        sync.clipboard.change_count = Some(12);
+        sync.changed(now);
+        assert_ne!(sync.local_seq, pending);
+        drain_local(&mut sync, queued, now);
+        assert_eq!(sync.clipboard.image_writes, 0);
+        assert_eq!(sync.clipboard.text, "same");
     }
 
     #[test]
