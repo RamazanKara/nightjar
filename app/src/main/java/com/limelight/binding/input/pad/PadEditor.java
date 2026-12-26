@@ -60,6 +60,8 @@ final class PadEditor extends FrameLayout {
     private boolean perGame;
     private boolean autoHideDesktop;
     private final String initialGamePresetId;
+    private final boolean initialPerGame, initialForController, initialAutoHideDesktop;
+    private String droppedPresetId, droppedPresetSnapshot;
     private final String initialDraftSnapshot;
     private String pendingGamePresetId;
     private String boundPresetSnapshot;
@@ -130,8 +132,12 @@ final class PadEditor extends FrameLayout {
         this.perGame = perGame && gameAvailable;
         this.gameAvailable = gameAvailable;
         this.autoHideDesktop = controller.isAutoHideDesktop();
+        this.initialAutoHideDesktop = this.autoHideDesktop;
+        this.initialPerGame = this.perGame;
+        this.initialForController = forController && controllerName != null;
         this.initialDraftSnapshot = draft.serialize();
-        this.initialGamePresetId = gameAvailable && !forController ? controller.boundPresetForThisGame() : null;
+        // Only the binding of the layout that shows: one a quick-switched preset lies over is not this editor's to drop.
+        this.initialGamePresetId = this.perGame && !forController ? controller.boundPresetForThisGame() : null;
         this.pendingGamePresetId = this.initialGamePresetId;
         this.boundPresetSnapshot = this.initialGamePresetId != null ? this.initialDraftSnapshot : null;
         this.controllerName = controllerName;
@@ -182,10 +188,8 @@ final class PadEditor extends FrameLayout {
 
     void setPerGame(boolean checked) {
         perGame = checked;
-        if (!checked) {
-            pendingGamePresetId = null;
-            boundPresetSnapshot = null;
-        }
+        if (!checked) dropBinding();
+        else restoreBinding();
     }
 
     boolean gameAvailable() {
@@ -316,10 +320,26 @@ final class PadEditor extends FrameLayout {
 
     void setForController(boolean checked) {
         forController = checked;
-        if (checked) {
-            pendingGamePresetId = null;
-            boundPresetSnapshot = null;
+        if (checked) dropBinding();
+        else restoreBinding();
+    }
+
+    private void dropBinding() {
+        if (pendingGamePresetId != null) {
+            droppedPresetId = pendingGamePresetId;
+            droppedPresetSnapshot = boundPresetSnapshot;
         }
+        pendingGamePresetId = null;
+        boundPresetSnapshot = null;
+    }
+
+    /** With both switches back where they were, so is the preset binding one of them took off. */
+    private void restoreBinding() {
+        if (pendingGamePresetId != null || droppedPresetId == null || perGame != initialPerGame
+                || forController() != initialForController) return;
+        pendingGamePresetId = droppedPresetId;
+        boundPresetSnapshot = droppedPresetSnapshot;
+        droppedPresetId = null;
     }
 
     PadLayout.Control selected() {
@@ -462,7 +482,14 @@ final class PadEditor extends FrameLayout {
     /** Whether closing with Cancel would discard either layout edits or a staged game-preset binding change. */
     boolean hasUnsavedChanges() {
         // Undo forgets the oldest steps: with none left the layout can still differ from the saved one.
-        return canUndo() || !initialDraftSnapshot.equals(draft.serialize()) || !java.util.Objects.equals(initialGamePresetId, pendingGamePresetId());
+        return canUndo() || hasLayoutChanges() || autoHideDesktop != initialAutoHideDesktop;
+    }
+
+    /** Whether Done has anything to say about which layout is kept where. */
+    boolean hasLayoutChanges() {
+        return !initialDraftSnapshot.equals(draft.serialize()) || perGame() != initialPerGame
+                || forController() != initialForController
+                || !java.util.Objects.equals(initialGamePresetId, pendingGamePresetId());
     }
 
     private void applySnapshot(PadLayout snapshot) {

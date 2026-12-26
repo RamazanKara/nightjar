@@ -55,13 +55,13 @@ final class PadEditorPanel {
     private final float density;
     private final PadStudioInspector inspector;
     private PadCustomInspector customInspector;
-    private final View panel, modeCapsule, tray, sizeRow, opacityRow, controlSection, pointerMode, mouseCard, cameraCard, thisGame;
-    private final MaterialSwitch thisController, autoHideDesktop, dragAimSwitch;
+    private final View panel, modeCapsule, tray, sizeRow, opacityRow, controlSection, pointerMode, mouseCard, cameraCard;
+    private final MaterialSwitch thisGame, thisController, autoHideDesktop, dragAimSwitch;
     /** The Touch area row (#172): its slider in percent of the box, and the value at its end. */
     private final View reachRow;
     private final Slider reach;
     private final TextView reachText;
-    private boolean settingReach, settingDragAim;
+    private boolean settingReach, settingDragAim, settingScope;
     private final LinearLayout layoutSection, options, addSection;
     private final TextView selection, sizeText, opacityText, hint;
     private final MaterialButton hide, split, join, hapticsButton;
@@ -166,7 +166,9 @@ final class PadEditorPanel {
         thisGame = gameSwitch;
         gameSwitch.setVisibility(gameAvailable ? View.VISIBLE : View.GONE);
         gameSwitch.setChecked(perGame);
-        gameSwitch.setOnCheckedChangeListener((button, checked) -> editor.setPerGame(checked));
+        gameSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (!settingScope) editor.setPerGame(checked);
+        });
         autoHideDesktop = panel.findViewById(R.id.pad_editor_auto_hide_desktop);
         autoHideDesktop.setChecked(editor.autoHideDesktop());
         autoHideDesktop.setOnCheckedChangeListener((button, checked) -> editor.setAutoHideDesktop(checked));
@@ -297,7 +299,9 @@ final class PadEditorPanel {
         thisController.setText(thisController.getContext().getString(R.string.pad_edit_this_controller, name));
         thisController.setVisibility(View.VISIBLE);
         thisController.setChecked(on);
-        thisController.setOnCheckedChangeListener((button, checked) -> editor.setForController(checked));
+        thisController.setOnCheckedChangeListener((button, checked) -> {
+            if (!settingScope) editor.setForController(checked);
+        });
         // The layout showing is that controller's own: it can go without touching the other layouts.
         if (!on) return;
         MaterialButton forget = panel.findViewById(R.id.pad_editor_forget_controller);
@@ -522,6 +526,11 @@ final class PadEditorPanel {
         split.setVisibility(selected != null && PadLayout.members(selected).length > 0 && !spec.hidden ? View.VISIBLE : View.GONE);
         join.setVisibility(selected != null && selected.cluster() != null ? View.VISIBLE : View.GONE);
         glyphs.setText(glyphName(context, draft.glyph()));
+        // Use for game moves the scope too: the switches show where Done will keep the layout.
+        settingScope = true;
+        thisGame.setChecked(editor.perGame());
+        thisController.setChecked(editor.forController());
+        settingScope = false;
         arrangeLayout();
     }
 

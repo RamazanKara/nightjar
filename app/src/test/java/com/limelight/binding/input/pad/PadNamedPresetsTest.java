@@ -625,4 +625,52 @@ public class PadNamedPresetsTest extends ModernControllerHarness {
         }
         prefsStore.edit().clear().commit();
     }
+
+    @Test public void doneOnAQuickSwitchedPresetLeftAloneKeepsTheGamesOwnOne() {
+        SharedPreferences prefsStore = store();
+        PadNamedPresets.Entry own = PadNamedPresets.create(prefsStore, "Own", true, scaledFace(1.20f));
+        PadNamedPresets.Entry other = PadNamedPresets.create(prefsStore, "Other", true, scaledFace(1.50f));
+        ModernController mc = controller(GAME);
+        assertTrue(mc.bindPresetForThisGame(own.id));
+        mc.refreshLayout();
+        assertTrue(mc.switchToPreset(other.id, false));
+        mc.startEditing();
+        PadEditor editor = findEditor();
+        editor.setAutoHideDesktop(true);
+        assertTrue("Back asks about a switch too", editor.hasUnsavedChanges());
+        mc.finishEditing(true);
+        assertEquals(own.id, PadNamedPresets.boundPresetForGame(prefsStore, GAME));
+        assertTrue(mc.isAutoHideDesktop());
+        mc.destroy();
+    }
+
+    @Test public void theEditorsSwitchesFollowUseForGameAndCountAsChanges() {
+        SharedPreferences prefsStore = store();
+        PadNamedPresets.Entry preset = PadNamedPresets.create(prefsStore, "Racing", true, scaledFace(1.40f));
+        ModernController mc = controller(GAME);
+        mc.startEditing();
+        PadEditor editor = findEditor();
+        com.google.android.material.materialswitch.MaterialSwitch game =
+                editor.panel().findViewById(com.limelight.R.id.pad_editor_this_game);
+        assertFalse(game.isChecked());
+        game.setChecked(true);
+        assertTrue(mc.hasUnsavedEdits());
+        game.setChecked(false);
+        assertFalse(mc.hasUnsavedEdits());
+        editor.toggleGamePresetBinding(preset.id);
+        assertTrue("Done will keep it for the game, so the switch says so", game.isChecked());
+        assertTrue(editor.perGame());
+        mc.finishEditing(false);
+
+        // A binding one switch took off comes back with it.
+        assertTrue(mc.bindPresetForThisGame(preset.id));
+        mc.refreshLayout();
+        mc.startEditing();
+        editor = findEditor();
+        game = editor.panel().findViewById(com.limelight.R.id.pad_editor_this_game);
+        game.setChecked(false);
+        game.setChecked(true);
+        assertFalse(editor.hasUnsavedChanges());
+        mc.destroy();
+    }
 }
