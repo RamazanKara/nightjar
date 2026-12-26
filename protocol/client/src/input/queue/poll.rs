@@ -144,7 +144,7 @@ impl InputQueue {
                                 continue;
                             }
                         }
-                        Entry::RelativeMouse => {
+                        Entry::RelativeMouse(_) => {
                             let use_direct = !self.holding && self.direct_input.is_some();
                             if !use_direct
                                 || self.entries.iter().take(index).any(is_mouse_entry)
@@ -197,7 +197,7 @@ impl InputQueue {
                 }
                 let entry = &self.entries[index];
                 let wait_until = match entry {
-                    Entry::RelativeMouse
+                    Entry::RelativeMouse(_)
                         if !self.entries.iter().skip(index + 1).any(is_mouse_entry) =>
                     {
                         self.last_mouse.map(|t| t + relative_interval)
@@ -220,7 +220,7 @@ impl InputQueue {
                 if let Some(at) = wait_until
                     && now < at
                 {
-                    if matches!(entry, Entry::RelativeMouse | Entry::AbsoluteMouse(_)) {
+                    if matches!(entry, Entry::RelativeMouse(_) | Entry::AbsoluteMouse(_)) {
                         self.mouse_timer_armed = true;
                     }
                     wake = Some(wake.map_or(at, |w| w.min(at)));
@@ -261,35 +261,31 @@ impl InputQueue {
                     }
                     self.emit(state, made, contact_lost, out);
                 }
-                Entry::RelativeMouse => {
-                    let split = |remaining: i32| remaining.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+                Entry::RelativeMouse((mut x, mut y)) => {
+                    let split = |remaining: i32| {
+                        remaining.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+                    };
                     let use_direct = !contact_lost && !self.holding && self.direct_input.is_some();
-                    let mut held_back = false;
-                    while self.relative != (0, 0) {
-                        let dx = split(self.relative.0);
-                        let dy = split(self.relative.1);
+                    while (x, y) != (0, 0) {
+                        let (dx, dy) = (split(x), split(y));
                         let event = InputEvent::MouseMove { dx, dy };
-                        if use_direct && self.try_send_direct(&event, FLAG_ADDITIVE) {
-                            self.relative.0 -= i32::from(dx);
-                            self.relative.1 -= i32::from(dy);
-                        } else if hold_reliable {
-                            held_back = true;
-                            waited_for_window = true;
-                            break;
-                        } else {
-                            self.relative.0 -= i32::from(dx);
-                            self.relative.1 -= i32::from(dy);
+                        if !(use_direct && self.try_send_direct(&event, FLAG_ADDITIVE)) {
+                            if hold_reliable {
+                                break;
+                            }
                             self.emit(Pending::new(event), made, contact_lost, out);
                         }
+                        x -= i32::from(dx);
+                        y -= i32::from(dy);
                     }
-                    if held_back {
-                        self.entries.insert(index, Entry::RelativeMouse, since);
+                    if (x, y) != (0, 0) {
+                        self.entries
+                            .insert(index, Entry::RelativeMouse((x, y)), since);
+                        waited_for_window = true;
                         index += 1;
                         continue;
-                    } else {
-                        self.relative_dirty = false;
-                        self.last_mouse = Some(now);
                     }
+                    self.last_mouse = Some(now);
                 }
                 Entry::AbsoluteMouse((x, y, width, height)) => {
                     // GFE's scaling cannot reach the far edge without the reference size less one.

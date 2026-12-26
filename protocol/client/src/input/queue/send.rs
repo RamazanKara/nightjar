@@ -9,8 +9,8 @@ use rubylight_protocol::pen;
 
 use super::repeat::{TRIGGER_BITS, trigger_bits};
 use super::{
-    Entry, GFE_CONTROLLERS, InputError, InputQueue, MAX_MOTION_TYPES, Pending, WHEEL_DELTA,
-    is_mouse_entry,
+    Entry, GFE_CONTROLLERS, InputError, InputQueue, MAX_MOTION_TYPES, PLACED_MOVES, Pending,
+    WHEEL_DELTA, is_mouse_entry,
 };
 use crate::control::negotiation::feature;
 use crate::control::wire::Delivery;
@@ -31,6 +31,12 @@ impl InputQueue {
         {
             let _ = self.offer_event(position);
         }
+        let waiting = self.waiting_move();
+        let (mut x, mut y) = (i32::from(dx), i32::from(dy));
+        if let Some((_, moved)) = waiting {
+            x += moved.0;
+            y += moved.1;
+        }
         if self.direct_input.is_some()
             && !self.holding
             && !self.has_mouse_barrier(true)
@@ -41,50 +47,39 @@ impl InputQueue {
                 || self
                     .last_mouse
                     .is_none_or(|last| now.saturating_duration_since(last) >= interval);
-            let total_x = if self.relative_dirty {
-                self.relative.0 + i32::from(dx)
-            } else {
-                i32::from(dx)
-            };
-            let total_y = if self.relative_dirty {
-                self.relative.1 + i32::from(dy)
-            } else {
-                i32::from(dy)
-            };
             if due
-                && let (Ok(send_dx), Ok(send_dy)) = (i16::try_from(total_x), i16::try_from(total_y))
-                && (send_dx != 0 || send_dy != 0)
-                && self.try_send_direct(
-                    &InputEvent::MouseMove {
-                        dx: send_dx,
-                        dy: send_dy,
-                    },
-                    FLAG_ADDITIVE,
-                )
+                && let (Ok(dx), Ok(dy)) = (i16::try_from(x), i16::try_from(y))
+                && (dx != 0 || dy != 0)
+                && self.try_send_direct(&InputEvent::MouseMove { dx, dy }, FLAG_ADDITIVE)
             {
-                if self.relative_dirty {
-                    if let Some(pos) = self
-                        .entries
-                        .iter()
-                        .position(|e| matches!(e, Entry::RelativeMouse))
-                    {
-                        self.entries.remove(pos);
-                    }
-                    self.relative = (0, 0);
-                    self.relative_dirty = false;
+                if let Some((at, _)) = waiting {
+                    self.entries.remove(at);
                     self.mouse_timer_armed = false;
                 }
                 self.last_mouse = Some(now);
                 return Ok(());
             }
         }
-        if !self.relative_dirty {
-            self.offer(Entry::RelativeMouse)?;
-            self.relative_dirty = true;
+        if let Some(entry) = waiting.and_then(|(at, _)| self.entries.get_mut(at)) {
+            *entry = Entry::RelativeMouse((x, y));
+            return Ok(());
         }
-        self.relative.0 += i32::from(dx);
-        self.relative.1 += i32::from(dy);
-        Ok(())
+        self.offer(Entry::RelativeMouse((x, y)))
+    }
+
+    /// The queued move a new one joins, and its motion so far: the newest entry from the mouse if
+    /// that is a move. Behind a click it stays behind, or the click would land elsewhere.
+    fn waiting_move(&self) -> Option<(usize, (i32, i32))> {
+        let is_move = |entry: &Entry| matches!(entry, Entry::RelativeMouse(_));
+        let crowded = self.entries.iter().filter(|e| is_move(e)).count() >= PLACED_MOVES;
+        let at = self
+            .entries
+            .iter()
+            .rposition(|e| is_move(e) || !crowded && is_mouse_entry(e))?;
+        match self.entries[at] {
+            Entry::RelativeMouse(moved) => Some((at, moved)),
+            _ => None,
+        }
     }
 
     /// An absolute position within a `width` x `height` reference area.

@@ -21,13 +21,16 @@ use nightjar_policy::controller::play::Play;
 
 use super::packets::{touch_event, InputEvent, MAX_CONTROLLERS};
 use crate::control::negotiation::HostCapabilities;
-use crate::control::wire::{Delivery, ptype};
+use crate::control::wire::{Delivery, channel, ptype};
 
 /// Most packets waiting to be sent (`MAX_QUEUED_INPUT_PACKETS`).
 pub const MAX_QUEUED: usize = 150;
 /// Releases a full queue keeps room for above [`MAX_QUEUED`]: a key or button going up must reach
 /// the PC, so a burst of presses cannot take the room its release needs.
 const RELEASE_RESERVE: usize = 8;
+/// Queued relative moves that keep their place among the clicks around them. Past this many a
+/// move joins the newest one, or moves would take the room clicks need.
+const PLACED_MOVES: usize = 32;
 /// Mouse and pen motion closer together than this waits to be batched with the next.
 pub const MOTION_BATCHING_INTERVAL: Duration = Duration::from_millis(1);
 /// A relative motion floor that a 1 kHz mouse's reports, jitter included, stay clear of, while
@@ -168,7 +171,8 @@ enum Entry {
         /// The player moved or let go of something. Not the neutral state that follows an arrival.
         by_player: bool,
     },
-    RelativeMouse,
+    /// Motion gathered since the mouse event queued before it.
+    RelativeMouse((i32, i32)),
     /// The latest x, y, width and height since the mouse event queued before it.
     AbsoluteMouse((i16, i16, i16, i16)),
     Motion {
@@ -238,8 +242,6 @@ pub struct InputQueue {
     watch: InputWatch,
     next_id: u64,
     controller_batch: [Option<u64>; MAX_CONTROLLERS as usize],
-    relative: (i32, i32),
-    relative_dirty: bool,
     sensors: [[SensorState; MAX_MOTION_TYPES]; MAX_CONTROLLERS as usize],
     pen_buttons: u8,
     touchpad_buttons: u8,
@@ -298,8 +300,6 @@ impl InputQueue {
             watch: InputWatch::default(),
             next_id: 0,
             controller_batch: [None; MAX_CONTROLLERS as usize],
-            relative: (0, 0),
-            relative_dirty: false,
             sensors: [[SensorState::default(); MAX_MOTION_TYPES]; MAX_CONTROLLERS as usize],
             pen_buttons: 0,
             touchpad_buttons: 0,
@@ -348,7 +348,7 @@ impl InputQueue {
     pub(super) fn has_mouse_barrier(&self, allow_relative: bool) -> bool {
         self.entries.iter().any(|entry| {
             is_mouse_entry(entry)
-                && !(allow_relative && matches!(entry, Entry::RelativeMouse))
+                && !(allow_relative && matches!(entry, Entry::RelativeMouse(_)))
                 && !(!allow_relative && matches!(entry, Entry::AbsoluteMouse(_)))
         })
     }
@@ -587,7 +587,7 @@ impl InputQueue {
 }
 
 fn is_mouse_entry(entry: &Entry) -> bool {
-    matches!(entry, Entry::RelativeMouse | Entry::AbsoluteMouse(_))
+    matches!(entry, Entry::RelativeMouse(_) | Entry::AbsoluteMouse(_))
         || matches!(
             entry,
             Entry::Event(Pending {
@@ -605,9 +605,9 @@ fn entry_channel(entry: &Entry) -> u8 {
     match entry {
         Entry::Event(pending) => pending.channel,
         Entry::Controller { state, .. } => state.channel,
-        Entry::RelativeMouse | Entry::AbsoluteMouse(_) => crate::control::wire::channel::MOUSE,
-        Entry::Motion { number, .. } => crate::control::wire::channel::SENSOR_BASE + *number,
-        Entry::Text(_) => crate::control::wire::channel::UTF8,
+        Entry::RelativeMouse(_) | Entry::AbsoluteMouse(_) => channel::MOUSE,
+        Entry::Motion { number, .. } => channel::SENSOR_BASE + *number,
+        Entry::Text(_) => channel::UTF8,
     }
 }
 

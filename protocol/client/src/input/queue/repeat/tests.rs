@@ -452,6 +452,27 @@ fn a_click_takes_the_unconfirmed_pointer_along() {
     );
 }
 
+/// Moves made while no datagram could leave wait in the queue, each where it was made.
+#[test]
+fn a_drag_keeps_its_order_in_numbers() {
+    let (mut q, mut pc) = pair(14, &caps(vec![INPUT_REPEAT_MESSAGE_TYPE]));
+    let mut out = Vec::new();
+    pc.contact_lost.store(true, Ordering::Relaxed);
+    q.send_mouse_move(20, 0).unwrap();
+    q.send_mouse_button(mouse_button::LEFT, true).unwrap();
+    q.send_mouse_move(-20, 0).unwrap();
+    q.send_mouse_button(mouse_button::LEFT, false).unwrap();
+    pc.contact_lost.store(false, Ordering::Relaxed);
+    q.poll(Instant::now(), false, &mut out);
+    let left = |down| Input::MouseButton {
+        button: mouse_button::LEFT,
+        down,
+    };
+    let moved = |x| Input::Relative { x, y: 0 };
+    let expected = [moved(20), left(true), moved(-20), left(false)];
+    assert_eq!(pc.enet(&out), expected, "with every datagram lost");
+}
+
 #[test]
 fn a_silent_host_gets_no_datagram_and_later_everything() {
     for messages_left in [true, false] {

@@ -74,7 +74,7 @@ pub(super) fn entry_kind(entry: &Entry) -> Option<InputKind> {
     match entry {
         Entry::Event(Pending { event, .. }) => event_kind(event),
         Entry::Controller { by_player, .. } => by_player.then_some(InputKind::Controller),
-        Entry::RelativeMouse | Entry::AbsoluteMouse(_) => Some(InputKind::MouseMove),
+        Entry::RelativeMouse(_) | Entry::AbsoluteMouse(_) => Some(InputKind::MouseMove),
         Entry::Motion { .. } => Some(InputKind::ControllerMotion),
         Entry::Text(_) => Some(InputKind::Text),
     }
