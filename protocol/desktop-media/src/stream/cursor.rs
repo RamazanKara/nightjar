@@ -986,6 +986,8 @@ impl Cursor {
         renderer: *mut SDL_Renderer,
         dst: &SDL_FRect,
         picture: (i32, i32),
+        // The picture is drawn turned half round ("Flip screen").
+        flipped: bool,
         render_state: *mut SDL_GPURenderState,
     ) {
         if !self.enabled
@@ -1019,11 +1021,26 @@ impl Cursor {
             if tex.is_null() {
                 return;
             }
-            let rect = sprite.draw_rect(wx, wy, factor);
+            let mut rect = sprite.draw_rect(wx, wy, factor);
+            if flipped {
+                rect = half_turned(rect, (wx, wy), dst);
+            }
             if !render_state.is_null() {
                 SDL_SetGPURenderState(renderer, render_state);
             }
-            SDL_RenderTexture(renderer, tex, std::ptr::null(), &rect);
+            if flipped {
+                SDL_RenderTextureRotated(
+                    renderer,
+                    tex,
+                    std::ptr::null(),
+                    &rect,
+                    180.0,
+                    std::ptr::null(),
+                    SDL_FLIP_NONE,
+                );
+            } else {
+                SDL_RenderTexture(renderer, tex, std::ptr::null(), &rect);
+            }
             if !render_state.is_null() {
                 SDL_SetGPURenderState(renderer, std::ptr::null_mut());
             }
@@ -1089,9 +1106,43 @@ fn scale(source: &RgbaImage, w: u32, h: u32) -> RgbaImage {
     })
 }
 
+/// Where `sprite`, drawn with its hotspot at `point`, lies once the picture in `dst` is turned
+/// half round; drawn turned in there, the hotspot stays on the same spot of the picture.
+fn half_turned(sprite: SDL_FRect, point: (f32, f32), dst: &SDL_FRect) -> SDL_FRect {
+    let turned = (2.0 * dst.x + dst.w - point.0, 2.0 * dst.y + dst.h - point.1);
+    SDL_FRect {
+        x: turned.0 - (sprite.x + sprite.w - point.0),
+        y: turned.1 - (sprite.y + sprite.h - point.1),
+        ..sprite
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turned_picture_turns_the_cursor_with_it() {
+        let dst = SDL_FRect {
+            x: 100.0,
+            y: 50.0,
+            w: 1000.0,
+            h: 500.0,
+        };
+        // Hotspot 2,3 inside a 20 by 30 sprite, at 20 % across and 30 % down.
+        let sprite = SDL_FRect {
+            x: 298.0,
+            y: 197.0,
+            w: 20.0,
+            h: 30.0,
+        };
+        let turned = half_turned(sprite, (300.0, 200.0), &dst);
+        // The hotspot, now 2,3 from the far corner, is at 80 % across and 70 % down.
+        assert_eq!(
+            (turned.x + turned.w - 2.0, turned.y + turned.h - 3.0),
+            (900.0, 400.0)
+        );
+    }
 
     #[derive(Debug, PartialEq, Eq)]
     enum Op {

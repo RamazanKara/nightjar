@@ -691,8 +691,9 @@ impl Streaming {
             } else {
                 std::ptr::null_mut()
             };
+            let flipped = cfg!(target_os = "ios") && self.flips_picture();
             self.cursor
-                .draw_overlay(renderer, &dst, input, cursor_state);
+                .draw_overlay(renderer, &dst, input, flipped, cursor_state);
         }
     }
 
