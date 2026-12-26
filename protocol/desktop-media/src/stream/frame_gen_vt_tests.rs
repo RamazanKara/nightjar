@@ -124,7 +124,9 @@ fn a_block_has_the_middle_of_its_vectors() {
     let row = [[6.0, -2.0], [-14.0, 5.0], [24.0, -8.0]];
     assert_eq!(by_block(&fine, 10), ([row, row].concat(), 3));
     // Half of a block each: one of the two motions, never a third.
-    let halves: Vec<_> = (0..16).map(|i| [[6.0, -2.0], [-14.0, 5.0]][i / 8]).collect();
+    let halves: Vec<_> = (0..16)
+        .map(|i| [[6.0, -2.0], [-14.0, 5.0]][i / 8])
+        .collect();
     let (one, _) = by_block(&halves, 4);
     assert!(halves.contains(&one[0]), "{one:?}");
     assert_eq!(by_block(&[], 0), (Vec::new(), 0));
@@ -224,4 +226,46 @@ fn a_search_that_never_answers_is_given_up_and_its_late_answer_ignored() {
     let turn = asked.begins(ms(20_000));
     assert!(!asked.stuck(ms(80_000)));
     assert!(asked.answered(turn));
+}
+
+#[test]
+fn the_network_selects_the_upper_middle_for_every_binary_input() {
+    for mask in 0..=u16::MAX {
+        let values = std::array::from_fn(|i| f32::from((mask >> i) & 1));
+        assert_eq!(
+            middle_of_16(values),
+            if mask.count_ones() >= 8 { 1.0 } else { 0.0 }
+        );
+    }
+}
+
+#[test]
+fn the_same_vector_wins_even_with_ties_and_signed_zero() {
+    let mut seed = 113u32;
+    for _ in 0..4096 {
+        let block: [[f32; 2]; 16] = std::array::from_fn(|_| {
+            std::array::from_fn(|_| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                match seed >> 28 {
+                    0 => -0.0,
+                    1 => 0.0,
+                    n => (n as f32 - 9.0) * 0.25,
+                }
+            })
+        });
+        let [x, y] = [0, 1].map(|axis| {
+            let mut values = block.map(|v| v[axis]);
+            values.sort_unstable_by(f32::total_cmp);
+            values[8]
+        });
+        let distance = |v: &[f32; 2]| (v[0] - x).abs() + (v[1] - y).abs();
+        let wanted = block
+            .iter()
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .unwrap();
+        assert_eq!(
+            by_block(&block, 4).0[0].map(f32::to_bits),
+            wanted.map(f32::to_bits)
+        );
+    }
 }

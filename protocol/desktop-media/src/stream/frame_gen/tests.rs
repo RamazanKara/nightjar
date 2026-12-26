@@ -621,3 +621,20 @@ fn the_pointer_has_the_refreshes_of_a_view_that_stands_still() {
         assert!(longest <= Some(refresh + 100), "{game_us}: {longest:?}");
     }
 }
+
+#[test]
+fn the_shader_keeps_the_size_metal_prepared_for_video_toolbox() {
+    let mut own = FrameGen::new(Method::Chip);
+    let refresh = 8_333;
+    own.tried(trial(Search::Shader, 0.95, 1_000));
+    own.tried(trial(Search::VideoToolbox, 0.95, 5_000));
+    own.tried(Trial {
+        size: (1280, 720),
+        ..trial(Search::VideoToolbox, 0.95, 900)
+    });
+    assert_eq!(own.choose(refresh), Some(Search::VideoToolbox));
+    assert_eq!(own.search_failed("lost", refresh), Some(Search::Shader));
+    assert_eq!(own.edge(), 1280);
+    own.shown.predicted = 1;
+    assert!(said(&mut own).contains("1280x720"));
+}

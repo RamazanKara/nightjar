@@ -173,7 +173,14 @@ impl FrameGen {
 
     /// All searches were tried: the one to use on a screen with this refresh, else off.
     pub fn choose(&mut self, refresh_us: u64) -> Option<Search> {
+        self.choose_at(refresh_us, None)
+    }
+
+    fn choose_at(&mut self, refresh_us: u64, fixed: Option<(u32, u32)>) -> Option<Search> {
         self.search = (self.searches).choose(self.time_us(refresh_us), self.method);
+        if let (Some(trial), Some(size)) = (&mut self.search, fixed) {
+            trial.size = size;
+        }
         match self.search {
             Some(Trial { search, size, .. }) => {
                 eprintln!(
@@ -263,11 +270,16 @@ impl FrameGen {
 
     /// The search in use failed: the next one that passed the test takes over.
     pub fn search_failed(&mut self, why: &str, refresh_us: u64) -> Option<Search> {
-        let failed = self.search.take()?.search;
+        let Trial {
+            search: failed,
+            size,
+            ..
+        } = self.search.take()?;
         eprintln!("frame generation: {} failed: {why}", failed.name());
         self.searches.failed(failed);
         self.schedule.forget();
-        self.choose(refresh_us)
+        // Metal keeps its textures when the shader takes over from VideoToolbox.
+        self.choose_at(refresh_us, (failed == Search::VideoToolbox).then_some(size))
     }
 
     /// What has to be said on the stream, once.

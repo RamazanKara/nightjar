@@ -135,6 +135,40 @@ pub fn numbers(raw: &Raw) -> Option<Vec<[f32; 2]>> {
     Some(out)
 }
 
+/// The upper middle of sixteen finite components. Sort two halves with an eight-input
+/// network. Paired in opposite order, the smallest of the eight maxima is number nine.
+fn middle_of_16(mut v: [f32; 16]) -> f32 {
+    for half in v.as_chunks_mut::<8>().0 {
+        let mut order = |a: usize, b: usize| {
+            let (x, y) = (half[a], half[b]);
+            half[a] = x.min(y);
+            half[b] = x.max(y);
+        };
+        order(0, 1);
+        order(2, 3);
+        order(4, 5);
+        order(6, 7);
+        order(0, 2);
+        order(1, 3);
+        order(4, 6);
+        order(5, 7);
+        order(1, 2);
+        order(5, 6);
+        order(0, 4);
+        order(1, 5);
+        order(2, 6);
+        order(3, 7);
+        order(2, 4);
+        order(3, 5);
+        order(1, 2);
+        order(3, 4);
+        order(5, 6);
+    }
+    (0..8)
+        .map(|i| v[i].max(v[15 - i]))
+        .fold(f32::INFINITY, f32::min)
+}
+
 /// One vector a block of [`BLOCK`] pixels from those for every [`FINE`], in rows of `columns`: the one
 /// nearest to the middle each way, so a few that found something else do not count, and a block of two
 /// motions gets one of them and no mixture.
@@ -152,22 +186,27 @@ pub fn by_block(fine: &[[f32; 2]], columns: usize) -> (Vec<[f32; 2]>, usize) {
                 count += 1;
             }
         }
-        let all = &all[..count];
         // Most blocks move as one.
-        if all.iter().all(|v| *v == all[0]) {
+        if all[..count].iter().all(|v| *v == all[0]) {
             return all[0];
         }
         let [x, y] = [0, 1].map(|axis| {
-            let mut one = [0f32; EACH * EACH];
-            for (to, v) in one.iter_mut().zip(all) {
-                *to = v[axis];
+            let mut one = all.map(|v| v[axis]);
+            if count == one.len() {
+                return middle_of_16(one);
             }
             one[..count].sort_unstable_by(f32::total_cmp);
             one[count / 2]
         });
-        let far = |v: &[f32; 2]| (v[0] - x).abs() + (v[1] - y).abs();
-        let near = all.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
-        near.copied().unwrap_or([x, y])
+        // numbers() has already replaced non-finite vectors. Keep the first on a tie.
+        let far = |v: [f32; 2]| (v[0] - x).abs() + (v[1] - y).abs();
+        let mut nearest = all[0];
+        for &v in &all[1..count] {
+            if far(v) < far(nearest) {
+                nearest = v;
+            }
+        }
+        nearest
     };
     let wide = columns.div_ceil(EACH);
     let blocks = (0..rows.div_ceil(EACH))
