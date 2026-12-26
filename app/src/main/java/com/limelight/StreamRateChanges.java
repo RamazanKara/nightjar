@@ -134,6 +134,12 @@ final class StreamRateChanges {
         return serial != 0 ? serial : lastSerial.incrementAndGet();
     }
 
+    // Quality has its own confirmation deadline and must not take over automatic bitrate.
+    int sendQualityRate(int millihz) {
+        int serial = nextSerial();
+        return sender.send(serial, 0, millihz) ? serial : 0;
+    }
+
     // A request from the menu; 0 keeps that value. False when it could not be sent.
     boolean sendManual(int bitrateKbps, int fpsMillihz, long nowMs) {
         int serial = nextSerial();

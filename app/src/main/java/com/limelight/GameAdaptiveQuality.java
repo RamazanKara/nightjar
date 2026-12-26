@@ -2,6 +2,7 @@ package com.limelight;
 
 import com.limelight.computers.HostNotices;
 import com.limelight.nvstream.AdaptiveQualityController;
+import com.limelight.nvstream.RateChangeResult;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.ui.NavigationDialogBuilder;
@@ -22,6 +23,9 @@ final class GameAdaptiveQuality {
     // What supportsAdaptiveQuality last answered, with no decoder rebuild in progress then; null until
     // it was first asked (at stream start and after each rebuild, inside the decoder's door).
     private Boolean adaptiveQualityShown;
+    private int rateSerial, requestedRate;
+    private int[] beforeResize;
+    private boolean queryAfterResize;
 
     GameAdaptiveQuality(Game game, GameAdaptation adaptation) {
         this.game = game;
@@ -63,6 +67,9 @@ final class GameAdaptiveQuality {
         game.videoOutput.dropDecoderAction("tick");
         if (game.adaptiveQuality != null) game.adaptiveQuality.close(); game.adaptiveQuality = null;
         game.pendingQualityTarget = null;
+        rateSerial = 0;
+        queryAfterResize = false;
+        beforeResize = null;
         game.qualityStatus = null;
         if (game.decoderRenderer != null) game.decoderRenderer.resetDecodeTiming();
         AdaptiveQualityController.Mode mode = qualityMode();
@@ -113,15 +120,87 @@ final class GameAdaptiveQuality {
     boolean applyAdaptiveQuality(AdaptiveQualityController.Target target, long now, int ceilingMilliHz) {
         int[] request = target.request();
         if (target.fps == Math.round(ceilingMilliHz / 1000f)) request[2] = ceilingMilliHz;
-        if (!game.videoOutput.requestStreamReconfigure(request)) {
+        beforeResize = game.decoderRenderer.getStreamSize();
+        boolean confirmRate = game.rateChanges != null && request[2] != game.reconfigureRequester.fpsMillihz();
+        boolean rateOnly = confirmRate && beforeResize[0] == request[0] && beforeResize[1] == request[1];
+        requestedRate = request[2];
+        queryAfterResize = confirmRate && !rateOnly;
+        rateSerial = rateOnly ? game.rateChanges.sendQualityRate(requestedRate) : 0;
+        if (rateOnly ? rateSerial == 0 :
+                !game.videoOutput.reconfigure.requestStreamReconfigure(request, request, queryAfterResize)) {
             stopAdaptiveQualityWithError();
             return false;
         }
         game.healthOriginalBitrate = game.healthTrialBitrate = 0;
-        game.adaptiveQuality.applied(target, now);
+        if (!confirmRate) game.adaptiveQuality.applied(target, now);
         game.pendingQualityTarget = target;
         game.qualityRequestSentAt = now;
         return true;
+    }
+
+    boolean confirmRate(RateChangeResult result) {
+        if (rateSerial == 0 || result.serial != rateSerial || game.pendingQualityTarget == null ||
+                game.adaptiveQuality == null) return false;
+        rateSerial = 0;
+        int actual = result.fpsMillihz;
+        if (actual <= 0) {
+            stopAdaptiveQualityWithError();
+            return true;
+        }
+        if (actual != game.reconfigureRequester.fpsMillihz()) {
+            game.reconfigureRequester.rateChanged(actual);
+            game.decoderRenderer.resetDecodeTiming();
+            game.videoOutput.setStreamFrameRate(actual);
+        }
+        long now = SystemClock.uptimeMillis();
+        AdaptiveQualityController.Target target = game.pendingQualityTarget;
+        if (actual == requestedRate) {
+            game.adaptiveQuality.applied(target, now);
+        } else {
+            // A refused step keeps the old level. A clamp may be between two ladder rates.
+            int fps = Math.round(actual / 1000f);
+            AdaptiveQualityController.Target match = null;
+            for (AdaptiveQualityController.Target level : game.adaptiveQuality.levels()) {
+                if (level.matches(target.width, target.height, fps)) match = level;
+            }
+            if (match == null) {
+                game.adaptiveQuality.resizeCeiling(target.width, target.height, fps, now);
+                match = game.adaptiveQuality.ceiling();
+            }
+            game.adaptiveQuality.applied(match, now);
+        }
+        game.pendingQualityTarget = null;
+        return true;
+    }
+
+    void checkConfirmation(long now) {
+        AdaptiveQualityController.Target target = game.pendingQualityTarget;
+        int[] shown = game.decoderRenderer.getStreamSize();
+        boolean matches = shown[0] == target.width && shown[1] == target.height;
+        // A capped encode keeps the requested display geometry. Require a *new* proportional
+        // output size, never the pictures still arriving from before a refused request.
+        if (!matches && beforeResize != null && target.equals(game.adaptiveQuality.ceiling()) &&
+                (shown[0] != beforeResize[0] || shown[1] != beforeResize[1]) &&
+                shown[0] > 0 && shown[1] > 0 && shown[0] < target.width && shown[1] < target.height &&
+                Math.abs((long) shown[0] * target.height - (long) shown[1] * target.width) <=
+                        2L * Math.max(target.width, target.height)) {
+            game.adaptiveQuality.resizeCeiling(shown[0], shown[1], target.fps, now);
+            game.pendingQualityTarget = game.adaptiveQuality.ceiling();
+            matches = true;
+        }
+        if (matches && rateSerial == 0) {
+            if (!queryAfterResize) {
+                game.pendingQualityTarget = null;
+                return;
+            }
+            // The new geometry proves the rebuild ran. Ask which rate it actually produced.
+            queryAfterResize = false;
+            rateSerial = game.rateChanges == null ? 0 : game.rateChanges.sendQualityRate(0);
+            if (rateSerial == 0) stopAdaptiveQualityWithError();
+            else game.qualityRequestSentAt = now;
+        } else if (now - game.qualityRequestSentAt >= 10000) {
+            stopAdaptiveQualityWithError();
+        }
     }
 
     // The player's choice in the quality dialog, now or once a decoder rebuild is done: Off returns the
@@ -140,6 +219,9 @@ final class GameAdaptiveQuality {
     void stopAdaptiveQualityWithError() {
         if (game.adaptiveQuality != null) game.adaptiveQuality.close(); game.adaptiveQuality = null;
         game.pendingQualityTarget = null;
+        rateSerial = 0;
+        queryAfterResize = false;
+        beforeResize = null;
         game.bitrateHandler.removeCallbacks(game.updateQuality);
         releaseQualityAutoBitrate();
         game.qualityStatus = game.getString(R.string.quality_request_failed);

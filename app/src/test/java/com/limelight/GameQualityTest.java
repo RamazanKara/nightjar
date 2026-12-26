@@ -12,6 +12,7 @@ import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.nvstream.AdaptiveQualityController;
 import com.limelight.nvstream.DecodeTiming;
 import com.limelight.nvstream.NvConnection;
+import com.limelight.nvstream.RateChangeResult;
 import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
@@ -33,6 +34,67 @@ import static org.junit.Assert.*;
 @RunWith(org.robolectric.RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class)
 public class GameQualityTest {
+    @Test
+    @Config(shadows = QualityBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
+    public void refusedQualityRateKeepsTheOriginalClockAndLevel() {
+        Game game = reconfigurableGame();
+        game.decoderRenderer.setStreamFrameRateMilliHz(120000);
+        game.prefConfig.adaptiveQualityMode = AdaptiveQualityController.Mode.DETAIL;
+        game.adaptation.startAdaptiveQuality();
+        int[] sent = new int[2];
+        game.rateChanges = new StreamRateChanges((serial, kbps, rate) -> {
+            sent[0] = serial;
+            sent[1] = rate;
+            return true;
+        });
+        try {
+            long now = SystemClock.uptimeMillis() + 15000;
+            AdaptiveQualityController.Target lower = pressuredTarget(game.adaptiveQuality, now);
+            assertTrue(game.adaptation.applyAdaptiveQuality(lower, now + 3000));
+            assertEquals(90000, sent[1]);
+            assertEquals(0, QualityBridge.requests);
+            qualityTick(game);
+            assertNotNull(game.pendingQualityTarget);
+            assertEquals(120000, game.decoderRenderer.getStreamFrameRateMilliHz());
+            game.adaptation.onRateChange(new RateChangeResult(sent[0], 20000, 120000, 0, 0,
+                    RateChangeResult.STATUS_REFUSED, RateChangeResult.REASON_ENCODER_FAILED));
+            assertNull(game.pendingQualityTarget);
+            assertEquals(120, game.adaptiveQuality.current().fps);
+            assertEquals(120, game.prefConfig.fps);
+            assertEquals(120000, game.reconfigureRequester.fpsMillihz());
+            assertEquals(120000, game.decoderRenderer.getStreamFrameRateMilliHz());
+        } finally { clearQualityCallbacks(game); }
+    }
+
+    @Test
+    @Config(shadows = QualityBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
+    public void aNewCappedPictureConfirmsTheResizeButTheOldOneDoesNot() {
+        for (boolean changed : new boolean[] {true, false}) {
+            Game game = reconfigurableGame();
+            int[] size = {1280, 720};
+            game.decoderRenderer = new TimingRenderer(game, game.prefConfig) {
+                @Override public int[] getStreamSize() { return size.clone(); }
+            };
+            long now = SystemClock.uptimeMillis();
+            game.adaptiveQuality = new AdaptiveQualityController(AdaptiveQualityController.Mode.DETAIL,
+                    2560, 1440, 120, 720, 30, 2, 2, now);
+            try {
+                assertTrue(game.adaptation.applyAdaptiveQuality(game.adaptiveQuality.ceiling(), now));
+                if (changed) {
+                    size[0] = 1920;
+                    size[1] = 1080;
+                }
+                game.foreground = false;
+                game.adaptation.quality.checkConfirmation(now + 11000);
+                assertNull(game.pendingQualityTarget);
+                if (changed) {
+                    assertTrue(game.adaptiveQuality.ceiling().matches(1920, 1080, 120));
+                    assertEquals(2560, game.reconfigureRequester.width());
+                } else assertNull(game.adaptiveQuality);
+            } finally { clearQualityCallbacks(game); }
+        }
+    }
+
     @Test
     @Config(shadows = QualityBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
     public void fractionalReconfigureChangesRendererOnlyAfterTheRequestIsSent() {
@@ -155,7 +217,7 @@ public class GameQualityTest {
         clearQualityCallbacks(game);
     }
 
-    private static final class TimingRenderer extends MediaCodecDecoderRenderer {
+    private static class TimingRenderer extends MediaCodecDecoderRenderer {
         int timingReads, timingResets, sampledFps;
         TimingRenderer(Game game, PreferenceConfiguration config) {
             super(game, config, null, 0, false, false, "", null);

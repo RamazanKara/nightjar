@@ -129,13 +129,8 @@ final class GameStreamLoops {
             game.decoderRenderer.resetDecodeTiming();
         } else if (game.pendingQualityTarget != null) {
             game.decoderRenderer.resetDecodeTiming();
-            int[] shown = game.decoderRenderer.getStreamSize();
-            if (shown[0] == game.pendingQualityTarget.width && shown[1] == game.pendingQualityTarget.height) {
-                game.pendingQualityTarget = null;
-            } else if (now - game.qualityRequestSentAt >= 10000) {
-                game.adaptation.stopAdaptiveQualityWithError();
-                return;
-            }
+            game.adaptation.quality.checkConfirmation(now);
+            if (game.adaptiveQuality == null) return;
         } else {
             long rtt = MoonBridge.getEstimatedRttInfo();
             AdaptiveQualityController.Target target = game.adaptiveQuality.sample(now,

@@ -196,6 +196,7 @@ final class GameRateChangeControl {
     // The host's answer to a 0x553C request, on the UI thread.
     void onRateChange(RateChangeResult result) {
         if (game.rateChanges == null || !game.connected || game.isFinishing()) return;
+        if (adaptation.quality.confirmRate(result)) return;
         StreamRateChanges.Outcome outcome = game.rateChanges.onResult(result, SystemClock.uptimeMillis());
         StreamRateChanges.Answer answer = outcome.answer;
         if (answer == StreamRateChanges.Answer.UNKNOWN) {

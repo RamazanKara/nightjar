@@ -212,6 +212,10 @@ final class GameVideoReconfigure {
     }
 
     private boolean requestStreamReconfigure(int[] request, int[] offeredBaseline) {
+        return requestStreamReconfigure(request, offeredBaseline, false);
+    }
+
+    boolean requestStreamReconfigure(int[] request, int[] offeredBaseline, boolean awaitRate) {
         LimeLog.info("Reconfigure: asking for " + request[0] + "x" + request[1] + " at " + request[2] / 1000f +
                 " fps (was " + game.reconfigureRequester.width() + "x" + game.reconfigureRequester.height() + " at " +
                 game.reconfigureRequester.fpsMillihz() / 1000f + " fps)");
@@ -235,9 +239,13 @@ final class GameVideoReconfigure {
             return false;
         }
         boolean fpsChanged = request[2] != game.reconfigureRequester.fpsMillihz();
+        if (awaitRate) {
+            request = request.clone();
+            request[2] = game.reconfigureRequester.fpsMillihz();
+        }
         game.reconfigureRequester.sent(request, offeredBaseline);
         game.decoderRenderer.resetDecodeTiming();
-        if (fpsChanged) setStreamFrameRate(request[2]);
+        if (fpsChanged && !awaitRate) setStreamFrameRate(request[2]);
         return true;
     }
 
