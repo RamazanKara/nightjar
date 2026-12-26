@@ -595,9 +595,25 @@ fn on_demand_attach_keeps_xbox_arrival_and_clears_on_reset() {
         // Host motion request attaches on demand, survives refresh_deck_imu, accepts set_motion,
         // merges extra buttons into Pad::report, and drops on stream reset so the next stream
         // starts clean.
-        assert!(pads.attach_deck_imu_on_demand_with(0, Instant::now(), || {
+        let (send, wait) = std::sync::mpsc::channel();
+        assert!(pads.request_deck_motion_with(0, 1, 200, move || {
+            wait.recv_timeout(Duration::from_secs(2)).unwrap();
             Some(PathBuf::from("test-deck-hidraw"))
         }));
+        pads.finish_deck_search();
+        assert!(!pads.pads[0].has_deck_imu());
+        assert!(pads.request_deck_motion_with(0, 0, 100, || panic!("duplicate probe")));
+        send.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while pads.deck_search.is_some() {
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+            pads.finish_deck_search();
+        }
+        assert_eq!(
+            pads.pads[0].motion_rates.each_ref().map(Cell::get),
+            [100, 200]
+        );
         assert!(pads.pads[0].has_deck_imu());
         pads.refresh_deck_imu();
         assert!(

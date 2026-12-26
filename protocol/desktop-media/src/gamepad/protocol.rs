@@ -971,8 +971,9 @@ impl Gamepads {
         for idx in pad_indices {
             let on = rate_hz != 0 && self.pads[idx].accepts_motion_request_for(forced_ctype);
             let wanted_rate = if on { rate_hz } else { 0 };
-            if on && self.pads[idx].deck_imu.is_none() {
-                let _ = self.attach_deck_imu_on_demand(idx);
+            if self.pads[idx].deck_imu.is_none() && self.request_deck_motion(idx, slot, wanted_rate)
+            {
+                continue;
             }
             let pad = &mut self.pads[idx];
             if let Some(deck_imu) = &mut pad.deck_imu {
@@ -1017,6 +1018,7 @@ impl Gamepads {
 
     /// Stops every motor and sensor and gives the lights back (stream end).
     pub fn reset(&mut self) {
+        self.deck_search = None;
         for pad in &self.pads {
             send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
         }

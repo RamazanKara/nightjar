@@ -1037,6 +1037,13 @@ impl DeckImuProbeBackoff {
     }
 }
 
+/// Only the probe runs off-thread. The main loop still owns the pad and both requested rates.
+pub(super) struct DeckSearch {
+    candidate: (SDL_JoystickID, u8),
+    rates: [u16; 2],
+    worker: JoinHandle<Option<PathBuf>>,
+}
+
 impl Gamepads {
     pub(super) fn refresh_deck_imu(&mut self) {
         // A hotplug or a mapping change can make the reader available again.
@@ -1127,49 +1134,96 @@ impl Gamepads {
         }
     }
 
-    /// Probes and attaches the Steam Deck hidraw reader on demand when the host explicitly asks
-    /// for motion (for example, after attaching a virtual Steam Deck over `usbip-win2`) on a
-    /// Game Mode `Steam Virtual Gamepad` running under `Automatic`.
-    pub(super) fn attach_deck_imu_on_demand(&mut self, pad_idx: usize) -> bool {
-        self.attach_deck_imu_on_demand_with(pad_idx, Instant::now(), find_steam_deck_hidraw)
+    pub(super) fn request_deck_motion(&mut self, idx: usize, slot: usize, rate: u16) -> bool {
+        self.request_deck_motion_with(idx, slot, rate, find_steam_deck_hidraw)
     }
 
-    pub(super) fn attach_deck_imu_on_demand_with(
+    fn request_deck_motion_with(
         &mut self,
-        pad_idx: usize,
-        now: Instant,
-        probe: impl FnOnce() -> Option<PathBuf>,
+        idx: usize,
+        slot: usize,
+        rate: u16,
+        probe: impl FnOnce() -> Option<PathBuf> + Send + 'static,
     ) -> bool {
-        let Some(pad) = self.pads.get(pad_idx) else {
-            return false;
-        };
-        if pad.deck_imu.is_some() {
-            if let Some(imu) = &pad.deck_imu {
-                imu.set_host_requested(true);
+        let pad = &self.pads[idx];
+        let effective = pad.mapping.effective_connect_as(self.forced_ctype);
+        let candidate = (pad.id, effective);
+        if let Some(search) = &mut self.deck_search {
+            if search.candidate != candidate {
+                return false;
             }
+            search.rates[slot] = rate;
             return true;
         }
-        let forced_ctype = self.forced_ctype;
-        let effective = pad.mapping.effective_connect_as(forced_ctype);
-        if drops_motion_and_touchpad_for(effective)
+        if rate == 0
+            || pad.refused
+            || drops_motion_and_touchpad_for(effective)
             || !is_deck_imu_candidate(pad.usb_id, &pad.name, pad.has_sdl_sensors())
+            || self.pads.iter().any(|p| {
+                p.deck_imu.is_some()
+                    || (p.usb_id == (VALVE_VENDOR_ID, STEAM_DECK_PRODUCT_ID) && p.has_sdl_sensors())
+            })
         {
             return false;
         }
-        if self.pads.iter().any(|p| {
-            p.deck_imu.is_some()
-                || (p.usb_id == (VALVE_VENDOR_ID, STEAM_DECK_PRODUCT_ID) && p.has_sdl_sensors())
-        }) {
-            return false;
-        }
-        let pad_ids: Vec<SDL_JoystickID> = self.pads.iter().map(|p| p.id).collect();
-        let candidate = (pad.id, effective);
+        let pad_ids = self.pads.iter().map(|p| p.id).collect::<Vec<_>>();
+        let now = Instant::now();
         if !self.deck_imu_probe.should_probe(now, &pad_ids, candidate) {
             return false;
         }
-        let Some(path) = probe() else {
+        let Ok(worker) = std::thread::Builder::new()
+            .name("nightjar-deck-search".into())
+            .spawn(probe)
+        else {
             self.deck_imu_probe.note_failed(now, pad_ids, candidate);
             return false;
+        };
+        let mut rates = [0; 2];
+        rates[slot] = rate;
+        self.deck_search = Some(DeckSearch {
+            candidate,
+            rates,
+            worker,
+        });
+        true
+    }
+
+    fn finish_deck_search(&mut self) {
+        if !self
+            .deck_search
+            .as_ref()
+            .is_some_and(|s| s.worker.is_finished())
+        {
+            return;
+        }
+        let DeckSearch {
+            candidate,
+            rates,
+            worker,
+        } = self.deck_search.take().unwrap();
+        let forced_ctype = self.forced_ctype;
+        let Some(pad_idx) = self.pads.iter().position(|p| {
+            (p.id, p.mapping.effective_connect_as(forced_ctype)) == candidate
+                && !p.refused
+                && !p.has_sdl_sensors()
+        }) else {
+            return;
+        };
+        if rates == [0; 2]
+            || self.pads.iter().any(|p| {
+                p.deck_imu.is_some()
+                    || (p.usb_id == (VALVE_VENDOR_ID, STEAM_DECK_PRODUCT_ID) && p.has_sdl_sensors())
+            })
+        {
+            return;
+        }
+        let Some(path) = worker.join().ok().flatten() else {
+            self.deck_imu_probe.note_failed(
+                Instant::now(),
+                self.pads.iter().map(|p| p.id).collect(),
+                candidate,
+            );
+            return;
         };
         self.deck_imu_probe.reset();
         let touchpad_as_mouse = self.touchpad_as_mouse;
@@ -1181,7 +1235,7 @@ impl Gamepads {
             pad.name,
             path.display()
         );
-        let imu = DeckImu::new_host_requested(path);
+        let mut imu = DeckImu::new_host_requested(path);
         imu.sync(
             pad.sent_as,
             pad.refused,
@@ -1190,8 +1244,14 @@ impl Gamepads {
             forced_ctype,
         );
         imu.set_sending(sending);
+        for (slot, kind) in [motion_type::ACCEL, motion_type::GYRO]
+            .into_iter()
+            .enumerate()
+        {
+            imu.set_rate(kind, rates[slot], None);
+            pad.motion_rates[slot].set(rates[slot]);
+        }
         pad.deck_imu = Some(imu);
-        true
     }
 
     /// Whether the PC asked for motion and the Steam Deck's sensor turned out to be switched off
@@ -1223,6 +1283,7 @@ impl Gamepads {
         input: &InputHandle,
         waker: &Arc<dyn Fn() + Send + Sync>,
     ) {
+        self.finish_deck_search();
         for pad in &mut self.pads {
             if !pad.refused
                 && pad.announced

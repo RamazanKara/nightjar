@@ -143,6 +143,7 @@ pub struct Gamepads {
     /// Backoff state for failed Steam Deck `hidraw` IMU probes so repeated `assign_slots()` calls
     /// never rescan `/sys/class/hidraw` or stall in `/dev/hidraw*` `poll()`.
     deck_imu_probe: steam_deck_imu::DeckImuProbeBackoff,
+    deck_search: Option<steam_deck_imu::DeckSearch>,
     /// Last live-sending state reported to direct Steam Deck hidraw readers so on-demand attaches
     /// inherit it immediately instead of waiting a frame.
     deck_imu_sending: bool,
@@ -1209,9 +1210,8 @@ impl Gamepads {
                         return None;
                     }
                     // A pad pinned as Xbox told the host it has no touchpad.
-                    if drops_motion_and_touchpad_for(
-                        pad.mapping.effective_connect_as(forced_ctype),
-                    ) {
+                    if drops_motion_and_touchpad_for(pad.mapping.effective_connect_as(forced_ctype))
+                    {
                         return None;
                     }
                     let contact = (t.touchpad as u8, t.finger as u32);
