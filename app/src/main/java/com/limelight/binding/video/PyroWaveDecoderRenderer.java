@@ -492,8 +492,8 @@ public final class PyroWaveDecoderRenderer {
         return false;
     }
 
-    boolean hasShownPicture() {
-        return pictureShown;
+    synchronized boolean hasShownPicture() {
+        return pictureShown || (handle != 0 && nativeHasShownPicture(handle));
     }
 
     private static boolean setSubmissionThreadPriority(int priority) {
@@ -827,6 +827,7 @@ public final class PyroWaveDecoderRenderer {
     private static native int nativePollRenderedFrames(long handle, long[] out);
     private static native int nativeGetLastGpuDecodeUs(long handle);
     private static native float[] nativeGetWaits(long handle);
+    private static native boolean nativeHasShownPicture(long handle);
     private static native boolean nativeIsFrontBufferActive(long handle);
     private static native String nativeGetPresentMode(long handle);
     private static native void nativeSubmitChunks(long handle, byte[] data, int length, boolean first);

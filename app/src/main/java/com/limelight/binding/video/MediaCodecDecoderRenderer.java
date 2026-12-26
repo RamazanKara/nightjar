@@ -260,7 +260,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             pendingRenderedFrames.addAndGet(presented);
             if (presented > 0) pictureShown = true;
         } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) {
-            pyroWaveRenderer.pollRenderedFrames(frameLatencyStats);
             if (pyroWaveRenderer.hasShownPicture()) pictureShown = true;
         }
         return pictureShown;

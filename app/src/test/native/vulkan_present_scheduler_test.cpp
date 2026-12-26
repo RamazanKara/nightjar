@@ -53,6 +53,11 @@ static void presentLate(PresentScheduler& scheduler, int count) {
 }
 
 int main() {
+    bool queued = false;
+    assert(!firstPresent(false, queued)); // Out of date, the previous picture stays.
+    assert(firstPresent(true, queued));   // Rebuilt, same picture.
+    assert(!firstPresent(true, queued));  // Lens redraw.
+
     // A report across the low-word wrap identifies the pending present, but
     // untagged and late feedback must never discard the outstanding queue.
     constexpr uint64_t wrap = 1ULL << 32;

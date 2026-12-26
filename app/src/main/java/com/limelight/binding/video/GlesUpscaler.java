@@ -295,6 +295,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                 if (callback != null) callback.onColorLutResult(revision, false);
                 return;
             }
+            boolean wasActive = colorLutActive;
             boolean ok = false;
             try {
                 ok = uploadColorLutOnGlThread(lutSize, minCopy, maxCopy, dataCopy, forHdr, enabled);
@@ -302,6 +303,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                 LimeLog.warning("GLES 3D LUT upload failed: " + e);
                 discardColorLutOnGlThread();
             }
+            if (wasActive || colorLutActive) requestStillRedraw();
             if (callback != null) callback.onColorLutResult(revision, ok);
         });
         if (!posted && callback != null) {
@@ -314,8 +316,10 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         handler.post(() -> {
             if (closed || policy.getReason() != UpscalingPolicy.Reason.NONE) return;
             if (!lutUploaded && !lutEnabled) return;
+            boolean wasActive = colorLutActive;
             lutEnabled = enabled;
             applyLutUniformState();
+            if (wasActive != colorLutActive) requestStillRedraw();
         });
     }
 
@@ -330,6 +334,7 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
                 if (callback != null) callback.onColorLutResult(revision, true);
                 return;
             }
+            if (colorLutActive) requestStillRedraw();
             discardColorLutOnGlThread();
             if (callback != null) callback.onColorLutResult(revision, true);
         });
@@ -343,10 +348,14 @@ final class GlesUpscaler implements AutoCloseable, SurfaceTexture.OnFrameAvailab
         handler.post(() -> {
             if (closed) return;
             lens = value;
-            lensChanged = true;
-            handler.removeCallbacks(lensRedraw);
-            handler.post(lensRedraw);
+            requestStillRedraw();
         });
+    }
+
+    private void requestStillRedraw() {
+        lensChanged = true;
+        handler.removeCallbacks(lensRedraw);
+        handler.post(lensRedraw);
     }
 
     /**

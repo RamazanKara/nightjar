@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from joemossjr16/artemis-android-pyrowave 387d3a5c.
+// Modified 2026-12-26 for RamazanKara/Rubylight to report the first picture without blocking submission.
 // Nightjar: packet framing, feature gates, HDR/10-bit output and completion timing.
 // PyroWave video renderer for Moonlight Android.
 //
@@ -300,6 +301,12 @@ Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeGetWaits(JNIEnv *
     jfloatArray result = env->NewFloatArray(4);
     if (result != nullptr) env->SetFloatArrayRegion(result, 0, 4, values);
     return result;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeHasShownPicture(JNIEnv *, jclass, jlong handle) {
+    auto *renderer = reinterpret_cast<Renderer *>(handle);
+    return renderer->pictureShown.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL

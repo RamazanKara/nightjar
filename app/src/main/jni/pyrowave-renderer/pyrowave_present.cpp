@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from joemossjr16/artemis-android-pyrowave 387d3a5c.
+// Modified 2026-12-26 for RamazanKara/Rubylight to report the first picture without blocking submission.
 // PyroWave frame/chunk submission, decode worker, present worker and draw command recording.
 
 #include "pyrowave_renderer_internal.h"
@@ -365,7 +366,7 @@ void Renderer::presentLoop() {
             if (index < 0 && !lutPendingOnly) continue;
         }
         if (lutPendingOnly) {
-            applyPendingLut();
+            if (applyPendingLut()) lutRedraw = true;
             continue;
         }
         const bool ok = redrawVsyncNs != 0 ? (fill.shownNs != 0 ? genFill(index, fill) : redrawSlot(index, redrawVsyncNs))
@@ -549,6 +550,7 @@ bool Renderer::presentSlot(int index) {
     }
     pushRelease(ptsUs, shown ? releasedNs : 0, shown);
     if (shown) {
+        pictureShown.store(true, std::memory_order_relaxed);
         shownSlot = index;
         shownPictureNs = nowNs();
         checkHlgWindow();
@@ -722,6 +724,7 @@ bool Renderer::recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *wa
         vk.CmdDraw(cmd, 3, 1, 0, 0);
     }
     lensDrawn = lensVersion;
+    lutRedraw = false;
     vk.CmdEndRenderPass(cmd);
     if (gen != nullptr) generation->engine.endFill(cmd);
     return check(vk.EndCommandBuffer(cmd), "vkEndCommandBuffer");
@@ -738,7 +741,7 @@ void Renderer::setLens(const LensDraw &value) {
 
 // The picture on screen shows the lens as it was. Nothing is drawn for it into a front buffer.
 bool Renderer::lensPending() const {
-    return shownSlot >= 0 && !frontBuffer && lens.changed(lensDrawn);
+    return shownSlot >= 0 && (lutRedraw || (!frontBuffer && lens.changed(lensDrawn)));
 }
 
 // How long until the picture on screen may be drawn again for the lens: not while a new one can

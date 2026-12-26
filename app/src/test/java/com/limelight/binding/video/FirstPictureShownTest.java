@@ -97,6 +97,40 @@ public class FirstPictureShownTest {
     }
 
     @Test
+    public void calibrationRedrawsAStillGlPictureOnlyWhenTheToggleChanges() {
+        GlesUpscaler gl = org.robolectric.shadow.api.Shadow.newInstanceOf(GlesUpscaler.class);
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        ReflectionHelpers.setField(gl, "handler", new android.os.Handler(main));
+        ReflectionHelpers.setField(gl, "policy", new UpscalingPolicy(60));
+        ReflectionHelpers.setField(gl, "lutUploaded", true);
+        ReflectionHelpers.setField(gl, "lutTexture", 1);
+        ReflectionHelpers.setField(gl, "lutFinalProgram", 1);
+        ReflectionHelpers.setField(gl, "lutEnabledUniform", -1);
+        int[] draws = {0};
+        ReflectionHelpers.setField(gl, "lensRedraw", (Runnable) () -> draws[0]++);
+        gl.setColorLutEnabled(true);
+        org.robolectric.Shadows.shadowOf(main).idle();
+        assertEquals(1, draws[0]);
+        gl.setColorLutEnabled(true);
+        org.robolectric.Shadows.shadowOf(main).idle();
+        assertEquals(1, draws[0]);
+        gl.setColorLutEnabled(false);
+        org.robolectric.Shadows.shadowOf(main).idle();
+        assertEquals(2, draws[0]);
+    }
+
+    @Test
+    public void reconnectDoesNotWaitForSubmission() throws Exception {
+        renderer.videoFormat = MoonBridge.VIDEO_FORMAT_PYROWAVE;
+        renderer.lastVideoFrameTimeMs = 1;
+        java.util.concurrent.FutureTask<Boolean> poll = new java.util.concurrent.FutureTask<>(renderer::hasShownVideo);
+        synchronized (ReflectionHelpers.getField(renderer.pyroWaveRenderer, "nativeLock")) {
+            new Thread(poll).start();
+            assertFalse(poll.get(2, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     public void pyroWavesFirstPictureCountsOnceItIsGivenToTheScreen() {
         long[] events = {
                 PYROWAVE_EVENT_DECODED, 1, 10, 1,

@@ -1,6 +1,7 @@
 // VulkanRenderer frame draw/present submission, VK_GOOGLE_display_timing collection,
 // and capture/present latency reporting.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-26 for RamazanKara/Rubylight to count a picture at its first successful present.
 // Modified 2026-12-21 for RamazanKara/Rubylight to share HDR10+ metadata, 2026-12-22 to draw the magnifier.
 
 #include "vulkan_renderer_internal.h"
@@ -566,8 +567,8 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
             p->queuedNs = presentCallNs;
         }
     }
-    if (shown && !frame->presentQueued) {
-        frame->presentQueued = true;
+    if (firstPresent(shown, frame->presentQueued)) {
+        presentedFrames_++;
         if (!frame->presentCounted) {
             frame->presentCounted = true;
             if (frame->originNs != 0) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from joemossjr16/artemis-android-pyrowave 387d3a5c.
+// Modified 2026-12-26 for RamazanKara/Rubylight to report the first picture without blocking submission.
 // Internal declaration of pyrowave_renderer::Renderer shared across translation units.
 #pragma once
 
@@ -93,6 +94,7 @@ public:
     bool displayTimingSupported = false;
     bool sharesBuffers = false;  // hardware buffers, for frame generation
     bool frontBuffer = false;  // Negotiated before starting workers, fixed for the render pass.
+    std::atomic<bool> pictureShown {false};
     // Filled by completion/presentation workers, drained by nativePollRenderedFrames.
     std::mutex eventsMutex;
     std::vector<jlong> completedFrames;  // (ptsUs, completionNs), published before release
@@ -510,6 +512,7 @@ private:
     LensState lens;
     uint32_t lensDrawn = 0;
     int shownSlot = -1;
+    bool lutRedraw = false;
     int64_t shownPictureNs = 0;
     int64_t lensTriedNs = 0;
     float maxViewport = 4096.0f;

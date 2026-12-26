@@ -1,6 +1,7 @@
 // VulkanRenderer image-reader callback, Choreographer vsync loop, aligned front-buffer
 // scheduling, present-ahead, keep-alive and Frame Warp redraws.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-26 for RamazanKara/Rubylight to count a picture at its first successful present.
 
 #include "vulkan_renderer_internal.h"
 
@@ -406,9 +407,7 @@ void VulkanRenderer::presentNewest(int64_t targetVsyncNs) {
         }
         trace_.immediate(now, frame->timing.hostPtsNs, presentId, targetVsyncNs);
     }
-    if (renderFrame(frame, presentId, 0, false, 0, true)) {
-        presentedFrames_++;
-    }
+    renderFrame(frame, presentId, 0, false, 0, true);
 }
 
 void VulkanRenderer::onVsync(int64_t frameTimeNanos) {
@@ -473,9 +472,7 @@ void VulkanRenderer::onVsync(int64_t frameTimeNanos) {
             alignedDraws_.clear();
             setAlignedTimer();
         }
-        if (renderFrame(frame, presentId)) {
-            presentedFrames_++;
-        }
+        renderFrame(frame, presentId);
     }
     else if (swapchainDirty_ && current_) {
         // Keep the picture up across a swapchain rebuild
@@ -712,9 +709,7 @@ void VulkanRenderer::presentAhead() {
         if (frontBufferPaced_) {
             queueAlignedDraw({std::move(frame), presentId, showVsyncNs, commitNs});
         }
-        else if (renderFrame(frame, presentId, showVsyncNs, true, commitNs)) {
-            presentedFrames_++;
-        }
+        else renderFrame(frame, presentId, showVsyncNs, true, commitNs);
     }
 }
 
@@ -739,9 +734,7 @@ void VulkanRenderer::drawDueAligned() {
         alignedDraws_.pop_front();
         found = true;
     }
-    if (found && renderFrame(draw.frame, draw.presentId, draw.vsyncNs, true, draw.commitNs)) {
-        presentedFrames_++;
-    }
+    if (found) renderFrame(draw.frame, draw.presentId, draw.vsyncNs, true, draw.commitNs);
     setAlignedTimer();
 }
 

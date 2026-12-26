@@ -5,6 +5,13 @@
 
 namespace vkr {
 
+// A redraw can be the first successful present after a swapchain rebuild.
+inline bool firstPresent(bool shown, bool& queued) {
+    if (!shown || queued) return false;
+    queued = true;
+    return true;
+}
+
 // VK_GOOGLE_display_timing gives us the low 32 bits. Pending presents span only
 // a few hundred IDs, so a backwards report is stale. Zero is always untagged,
 // including at wrap, and cannot retire earlier presents as missed.
