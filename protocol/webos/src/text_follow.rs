@@ -39,6 +39,11 @@ pub struct TextFollow {
 }
 
 impl TextFollow {
+    /// The player opened the keyboard, which makes it theirs, also where this had one up before.
+    pub fn opened_by_hand(&mut self) {
+        self.opened = false;
+    }
+
     /// `up`: the keyboard is up now. `busy`: it would be in the way, over a game played with a
     /// controller, for somebody typing on a real keyboard, or behind the Control Center.
     ///
@@ -91,9 +96,9 @@ mod tests {
         let mut follow = TextFollow::default();
         assert_eq!(follow.notice(Raise, true, false), None);
         assert_eq!(follow.notice(Lower, true, false), None);
-        // Opened here, closed by the player and opened again by hand: theirs once a notice saw it closed.
+        // Opened here, closed by the player and opened again by hand, with no notice in between.
         assert_eq!(follow.notice(Raise, false, false), Some(Step::Open));
-        assert_eq!(follow.notice(Update, false, false), None);
+        follow.opened_by_hand();
         assert_eq!(follow.notice(Lower, true, false), None);
     }
 

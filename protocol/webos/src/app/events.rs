@@ -978,6 +978,9 @@ impl<'a> App<'a> {
         self.overlay.health_drops = drops;
         // Pictures waiting inside the TV (NDL's render buffer), beside the ones in Nightjar's queue.
         let frame_ms = 1000.0 / running.fps.max(1) as f32;
+        if let Some(report) = running.media.take_query_report() {
+            logf!("{report}");
+        }
         let tv_buffer = running.media.take_render_buffer();
         let waiting =
             stats.decode_queue_len as f32 + tv_buffer.map_or(0.0, |(_, most)| most as f32);

@@ -214,8 +214,7 @@ impl<'a> App<'a> {
                             });
                         }
                     } else {
-                        let (w, h) = self.window;
-                        let (cx, cy, cw, ch) = clamp_abs_mouse(x, y, w, h);
+                        let (cx, cy, cw, ch) = self.pointer_on_picture(x, y);
                         self.with_input(|q| {
                             let _ = q.send_mouse_position(cx, cy, cw, ch);
                         });
@@ -232,7 +231,6 @@ impl<'a> App<'a> {
                 self.just_started &= !down;
                 let (b, x, y) = e.mouse_button();
                 if self.streaming_input() {
-                    let (w, h) = self.window;
                     if let Some(button) = input::mouse_button_for(b, self.stream_mouse_nav_buttons)
                     {
                         if down {
@@ -241,7 +239,7 @@ impl<'a> App<'a> {
                             self.held_mouse_buttons.remove(&button);
                         }
                         let send_abs = self.stream_mouse_mode == MouseMode::Absolute;
-                        let (cx, cy, cw, ch) = clamp_abs_mouse(x, y, w, h);
+                        let (cx, cy, cw, ch) = self.pointer_on_picture(x, y);
                         self.with_input(|q| {
                             if send_abs {
                                 let _ = q.send_mouse_position(cx, cy, cw, ch);
@@ -474,6 +472,11 @@ impl<'a> App<'a> {
         Pos2::new(x as f32 * self.points_per_pixel, y as f32 * self.points_per_pixel)
     }
 
+    fn pointer_on_picture(&self, x: i32, y: i32) -> (i16, i16, i16, i16) {
+        let area = self.running.as_ref().and_then(|r| r.media.video_area());
+        on_picture((x, y), self.window, area)
+    }
+
     pub(super) fn with_input(&self, f: impl FnOnce(&mut nightjar_core::input::InputQueue)) {
         if let Some(running) = &self.running {
             running.session.input(f);
@@ -625,6 +628,7 @@ impl<'a> App<'a> {
             self.toast(tr("This TV has no on-screen keyboard.").to_owned());
             return;
         }
+        self.text_follow.opened_by_hand();
         self.show_stream_keyboard();
         self.explain_stream_keyboard();
     }
@@ -801,6 +805,19 @@ pub(super) fn clamp_abs_mouse(x: i32, y: i32, w: i32, h: i32) -> (i16, i16, i16,
         w.clamp(1, i32::from(i16::MAX)) as i16,
         h.clamp(1, i32::from(i16::MAX)) as i16,
     )
+}
+
+/// The pointer at `x`, `y` of a `window`, measured against the picture: `area` on the 1080p plane,
+/// or the whole window. The sender clamps what falls beside it.
+pub(super) fn on_picture(
+    (x, y): (i32, i32),
+    (w, h): (i32, i32),
+    area: Option<(i32, i32, i32, i32)>,
+) -> (i16, i16, i16, i16) {
+    let (left, top, width, height) = area.unwrap_or((0, 0, 1920, 1080));
+    let across = |v: i32| (i64::from(v) * i64::from(w) / 1920) as i32;
+    let down = |v: i32| (i64::from(v) * i64::from(h) / 1080) as i32;
+    clamp_abs_mouse(x - across(left), y - down(top), across(width), down(height))
 }
 
 /// Applies an `SDL_TEXTINPUT` payload into `input`, replacing the pending `KEYDOWN` fallback slot

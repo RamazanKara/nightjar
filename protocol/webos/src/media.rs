@@ -128,6 +128,10 @@ pub struct MediaShared {
     codec: Mutex<&'static str>,
     /// The `VIDEO_FORMAT_*` the PC chose.
     pub format: AtomicU32,
+    /// Where the legacy path draws the picture on the 1080p plane; None when it fills the screen.
+    video_area: Mutex<Option<(i32, i32, i32, i32)>>,
+    /// Query durations in microseconds, bounded even if the UI stops polling.
+    queries: Mutex<Vec<u64>>,
     /// Whether the TV's player was ready for the first pictures.
     load_watch: LoadWatch,
     hdr_active: AtomicBool,
@@ -169,6 +173,8 @@ impl MediaShared {
             error_pending: AtomicBool::new(false),
             codec: Mutex::new("?"),
             format: AtomicU32::new(0),
+            video_area: Mutex::new(None),
+            queries: Mutex::new(Vec::with_capacity(120)),
             load_watch: LoadWatch::default(),
             hdr_active: AtomicBool::new(false),
             pending_hdr: Mutex::new(PendingHdr::default()),
@@ -186,6 +192,10 @@ impl MediaShared {
             render_max: AtomicI32::new(-1),
             timing: Mutex::new(Timing::default()),
         })
+    }
+
+    pub fn video_area(&self) -> Option<(i32, i32, i32, i32)> {
+        *self.video_area.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// The TV took a packet of sound, or refused it.
@@ -249,6 +259,29 @@ impl MediaShared {
         };
         let mut timing = self.timing.lock().unwrap_or_else(|p| p.into_inner());
         std::mem::swap(&mut *timing, sample);
+    }
+
+    fn queried(&self, took_us: u64) {
+        let mut q = self.queries.lock().unwrap_or_else(|p| p.into_inner());
+        if q.len() < 120 {
+            q.push(took_us);
+        }
+    }
+
+    /// A log line about the queries, once enough came together (half a minute at 4 a second).
+    /// Written by the thread that asks for it, not the decoder's.
+    pub fn take_query_report(&self) -> Option<String> {
+        let mut q = self.queries.lock().unwrap_or_else(|p| p.into_inner());
+        if q.len() < 120 {
+            return None;
+        }
+        let mut samples = std::mem::replace(&mut *q, Vec::with_capacity(120));
+        drop(q);
+        samples.sort_unstable();
+        Some(format!(
+            "video: 120 render buffer queries (us): p50 {}, p95 {}, p99 {}, max {}",
+            samples[59], samples[113], samples[118], samples[119]
+        ))
     }
 
     /// Records one submitted frame's timings and returns the running frame count.
@@ -633,11 +666,14 @@ impl NdlVideo {
                     .record_frame(frame, start, end, data.len() as u64);
                 // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) instead of every frame
                 // to avoid per-frame uMediaServer IPC overhead on the video decode thread.
-                if frame_count.is_multiple_of(30)
-                    && let Some(length) = ndl.render_buffer()
-                {
-                    self.shared.render_now.store(length, Ordering::Relaxed);
-                    self.shared.render_max.fetch_max(length, Ordering::Relaxed);
+                if frame_count.is_multiple_of(30) {
+                    let asked = nightjar_core::session::now_us();
+                    if let Some(length) = ndl.render_buffer() {
+                        let took = nightjar_core::session::now_us().saturating_sub(asked);
+                        self.shared.queried(took);
+                        self.shared.render_now.store(length, Ordering::Relaxed);
+                        self.shared.render_max.fetch_max(length, Ordering::Relaxed);
+                    }
                 }
                 self.shared.load_answer(ndl, is_idr, end)
             }
@@ -943,16 +979,22 @@ impl LegacyVideo {
         }
         *self.shared.codec.lock().unwrap_or_else(|p| p.into_inner()) = "H.264";
         let large = Mode::of(setup).filter(|mode| mode.above_safe());
+        let area = fit_area(setup.width, setup.height);
         let opened = legacy.open_video(
             crate::APP_ID,
             setup.width,
             setup.height,
-            fit_area(setup.width, setup.height),
+            area,
             large.is_some(),
         );
         match (opened, large) {
             (Ok(owner), _) => {
                 self.owner = Some(owner);
+                *self
+                    .shared
+                    .video_area
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = Some(area);
                 self.watched = large.map(|mode| (mode, PictureWatch::default()));
             }
             (Err(e), Some(mode)) if legacy.opens_1080p(crate::APP_ID) => {
@@ -1995,6 +2037,23 @@ mod tests {
         assert!(!video.stays_black(&legacy, false, 1_000_000));
         assert!(!video.stays_black(&legacy, false, 60_000_000));
         assert!(refused().is_empty());
+    }
+
+    #[test]
+    fn the_render_buffer_queries_are_reported_now_and_then() {
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        for _ in 0..119 {
+            shared.queried(1_000);
+        }
+        assert_eq!(shared.take_query_report(), None);
+        shared.queried(13_000);
+        let report = shared.take_query_report().unwrap();
+        assert!(
+            report.contains("120 ") && report.contains("p50 1000, p95 1000, p99 1000"),
+            "{report}"
+        );
+        assert!(report.contains("max 13000"), "{report}");
+        assert_eq!(shared.take_query_report(), None);
     }
 
     #[test]

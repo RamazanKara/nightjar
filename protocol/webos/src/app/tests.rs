@@ -1024,3 +1024,22 @@ fn back_leads_to_the_page_a_control_center_page_was_opened_from() {
     assert_eq!(MenuPage::Commands.back(), Some(MenuPage::Grid));
     assert_eq!(MenuPage::Grid.back(), None);
 }
+
+#[test]
+fn an_absolute_pointer_is_measured_against_the_legacy_picture() {
+    use super::input::on_picture;
+    // A 4:3 picture stands 1440 wide in the middle of the plane, a 1920x800 one 800 high.
+    let tv = (1920, 1080);
+    let narrow = Some((240, 0, 1440, 1080));
+    assert_eq!(on_picture((240, 0), tv, narrow), (0, 0, 1440, 1080));
+    assert_eq!(
+        on_picture((1679, 1079), tv, narrow),
+        (1439, 1079, 1440, 1080)
+    );
+    let wide = Some((0, 140, 1920, 800));
+    assert_eq!(on_picture((0, 140), tv, wide), (0, 0, 1920, 800));
+    assert_eq!(on_picture((1919, 939), tv, wide), (1919, 799, 1920, 800));
+    // The pointer's pixels need not be the plane's, and 16:9 fills the screen as before.
+    assert_eq!(on_picture((160, 0), (1280, 720), narrow), (0, 0, 960, 720));
+    assert_eq!(on_picture((120, 340), tv, None), (120, 340, 1920, 1080));
+}
