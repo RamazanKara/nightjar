@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Nightjar 內建"]
 ["Graphics chip’s own", "圖形晶片內建"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "影格生成使用 Nightjar 內建的搜尋：圖形晶片內建的搜尋在此無法使用或耗時過長"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "影格生成暫時使用 Nightjar 內建的搜尋：重新連線即可使用圖形晶片內建的搜尋"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "影格生成使用圖形晶片內建的搜尋：Nightjar 內建的搜尋在此無法使用或耗時過長"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "在此裝置上生成影格需要將影格節奏設為「平衡」，而不是「{}」。可以在串流選單的「畫面」中切換。"]
 ["it needs Balanced frame pacing", "需要「平衡」影格節奏"]

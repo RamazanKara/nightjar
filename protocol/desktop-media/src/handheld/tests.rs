@@ -129,7 +129,7 @@ fn a_desktop_renderer_without_pq_is_made_again_for_an_hdr_stream_once() {
     assert!(!pq_unused(true, Some(Ok(Output::Scrgb)), true, false), "gamescope kept at scRGB by default");
     assert!(scrgb_first(true, None) && scrgb_first(true, Some("0".as_ref())) && scrgb_first(true, Some("".as_ref())) && !scrgb_first(true, Some("1".as_ref())));
     assert!(!scrgb_first(false, None) && !scrgb_first(false, Some("0".as_ref())) && !scrgb_first(false, Some("1".as_ref())), "a desktop's PQ has its own switches");
-    let scrgb = RendererNow { gpu: true, hdr_swapchain: true, made_for_hdr: false, gpu_failed: false, pq_unused: true, hdr_unreachable: false };
+    let scrgb = RendererNow { gpu: true, hdr_swapchain: true, made_for_hdr: false, gpu_failed: false, pq_unused: true, hdr_unreachable: false, flow_missing: false };
     assert_eq!(renderer_switch(Renderer::Auto, scrgb, Some("HDR"), true, true, false), Some(RendererSwitch::ForHdr));
     assert_eq!(renderer_switch(Renderer::Auto, scrgb, None, false, true, false), Some(RendererSwitch::ForSdr), "an SDR stream steps back from scRGB");
     assert_eq!(RendererSwitch::ForSdr.reason(), "SDR");
@@ -147,7 +147,7 @@ fn a_desktop_renderer_without_pq_is_made_again_for_an_hdr_stream_once() {
 fn pq_that_failed_once_is_not_tried_again_this_run() {
     assert!(!pq_unused(false, Some(Ok(Output::Scrgb)), true, true), "the fallback stays");
     assert!(!pq_unused(false, Some(Err(SdrReason::PqFailed)), true, true));
-    let fallback = RendererNow { gpu: true, hdr_swapchain: true, made_for_hdr: false, gpu_failed: false, pq_unused: pq_unused(false, Some(Ok(Output::Scrgb)), true, true), hdr_unreachable: false };
+    let fallback = RendererNow { gpu: true, hdr_swapchain: true, made_for_hdr: false, gpu_failed: false, pq_unused: pq_unused(false, Some(Ok(Output::Scrgb)), true, true), hdr_unreachable: false, flow_missing: false };
     assert_eq!(renderer_switch(Renderer::Auto, fallback, Some("HDR"), true, true, false), None, "made again later, scRGB still serves HDR");
     let sdr = RendererNow { hdr_swapchain: false, ..fallback };
     assert_eq!(renderer_switch(Renderer::Auto, sdr, Some("HDR"), true, true, false), Some(RendererSwitch::ForHdr), "an SDR swapchain still needs HDR");
@@ -246,7 +246,7 @@ fn the_opengl_renderer_never_takes_hdr_and_no_other_display_helps() {
 /// the GPU renderer at the stream's start.
 #[test]
 fn a_stream_that_needs_the_gpu_renderer_switches_to_it_at_its_start() {
-    let opengl = RendererNow { gpu: false, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false };
+    let opengl = RendererNow { gpu: false, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false, flow_missing: false };
     assert_eq!(renderer_switch(Renderer::Auto, opengl, Some("HDR"), true, true, false), Some(RendererSwitch::ToGpu("HDR")));
     assert_eq!(renderer_switch(Renderer::Auto, opengl, Some("upscaling"), false, false, false), Some(RendererSwitch::ToGpu("upscaling")), "SDR needs it too");
     assert_eq!(renderer_switch(Renderer::Auto, opengl, Some("PyroWave"), true, false, false), Some(RendererSwitch::ToGpu("PyroWave")));
@@ -262,7 +262,7 @@ fn hdr_under_gamescope_switches_though_no_display_reports_it() {
     assert!(hdr_display(true, false));
     assert!(hdr_display(false, true));
     assert!(!hdr_display(false, false));
-    let opengl = RendererNow { gpu: false, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false };
+    let opengl = RendererNow { gpu: false, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false, flow_missing: false };
     assert_eq!(renderer_switch(Renderer::Auto, opengl, Some("HDR"), true, hdr_display(true, false), false), Some(RendererSwitch::ToGpu("HDR")));
     let sdr = RendererNow { gpu: true, ..opengl };
     assert_eq!(renderer_switch(Renderer::Auto, sdr, Some("HDR"), true, hdr_display(true, false), false), Some(RendererSwitch::ForHdr));
@@ -270,20 +270,95 @@ fn hdr_under_gamescope_switches_though_no_display_reports_it() {
 
 #[test]
 fn the_gpu_renderer_is_made_again_for_hdr_once_and_never_left() {
-    let sdr = RendererNow { gpu: true, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false };
+    let sdr = RendererNow { gpu: true, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false, flow_missing: false };
     assert_eq!(renderer_switch(Renderer::Auto, sdr, Some("HDR"), true, true, false), Some(RendererSwitch::ForHdr), "made for SDR at start");
     assert_eq!(RendererSwitch::ForHdr.reason(), "HDR");
     let tried = RendererNow { made_for_hdr: true, ..sdr };
     assert_eq!(renderer_switch(Renderer::Auto, tried, Some("HDR"), true, true, false), None, "made for HDR already: the refusal says why");
-    let hdr = RendererNow { gpu: true, hdr_swapchain: true, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false };
+    let hdr = RendererNow { gpu: true, hdr_swapchain: true, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false, flow_missing: false };
     assert_eq!(renderer_switch(Renderer::Auto, hdr, Some("HDR"), true, true, false), None);
     assert_eq!(renderer_switch(Renderer::Auto, sdr, Some("HDR"), true, false, false), None, "no display has HDR on");
     assert_eq!(renderer_switch(Renderer::Auto, sdr, None, false, true, false), None, "an SDR stream never goes back to OpenGL");
 }
 
+/// The graphics chip's own search chosen on a GPU renderer that is there already, which was made without it.
+#[test]
+fn the_gpu_renderer_is_made_again_for_optical_flow_last_of_all() {
+    let sdr = RendererNow {
+        gpu: true,
+        hdr_swapchain: false,
+        made_for_hdr: false,
+        gpu_failed: false,
+        pq_unused: false,
+        hdr_unreachable: false,
+        flow_missing: true,
+    };
+    for choice in [Renderer::Auto, Renderer::Gpu] {
+        assert_eq!(
+            renderer_switch(choice, sdr, None, false, false, false),
+            Some(RendererSwitch::ForFlow)
+        );
+    }
+    assert_eq!(
+        renderer_switch(Renderer::Auto, sdr, Some("HDR"), true, true, false),
+        Some(RendererSwitch::ForHdr),
+        "it comes with the one for HDR"
+    );
+    let hdr = RendererNow {
+        hdr_swapchain: true,
+        made_for_hdr: true,
+        ..sdr
+    };
+    assert_eq!(
+        renderer_switch(Renderer::Auto, hdr, Some("HDR"), true, true, false),
+        Some(RendererSwitch::ForFlow)
+    );
+    assert_eq!(
+        renderer_switch(Renderer::Auto, hdr, None, false, true, false),
+        Some(RendererSwitch::ForSdr)
+    );
+    let unreachable = RendererNow {
+        hdr_unreachable: true,
+        ..sdr
+    };
+    assert_eq!(
+        renderer_switch(Renderer::Auto, unreachable, Some("HDR"), true, true, false),
+        Some(RendererSwitch::ForFlow)
+    );
+    assert_eq!(
+        renderer_switch(Renderer::Auto, sdr, None, false, false, true),
+        None,
+        "never under a stream"
+    );
+    let made = RendererNow {
+        flow_missing: false,
+        ..sdr
+    };
+    assert_eq!(
+        renderer_switch(Renderer::Auto, made, None, false, false, false),
+        None,
+        "once"
+    );
+    let opengl = RendererNow { gpu: false, ..sdr };
+    assert_eq!(
+        renderer_switch(Renderer::Auto, opengl, None, false, false, false),
+        None,
+        "frame generation asks for the GPU renderer itself"
+    );
+    assert!(
+        !RendererSwitch::ForFlow.needed(),
+        "the stream plays without it"
+    );
+    assert!(
+        RendererSwitch::ForHdr.needed()
+            && RendererSwitch::ForSdr.needed()
+            && RendererSwitch::ToGpu("HDR").needed()
+    );
+}
+
 #[test]
 fn the_renderer_setting_decides_the_start_the_switch_and_a_change() {
-    let opengl = RendererNow { gpu: false, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false };
+    let opengl = RendererNow { gpu: false, hdr_swapchain: false, made_for_hdr: false, gpu_failed: false, pq_unused: false, hdr_unreachable: false, flow_missing: false };
     let gpu = RendererNow { gpu: true, ..opengl };
     assert!(!starts_on_gpu(Renderer::Auto, false), "OpenGL's zero-copy path for SDR");
     assert!(starts_on_gpu(Renderer::Auto, true));

@@ -278,7 +278,7 @@ Four choices:
 - **Off**.
 - **Automatic** tries the ways this device has to find the motion and takes the fastest one that is right. Leave it here unless you see errors. It leaves out two that only **Graphics chip's own** uses: NVIDIA's optical flow engine, and VideoToolbox on Apple devices.
 - **Nightjar's own** always uses Nightjar's search, which runs on any graphics chip.
-- **Graphics chip's own** uses the search built into the graphics chip or its driver. It is listed where a device may have one. With an NVIDIA card this is the choice that uses its optical flow engine; on Linux it does so after the next start of Nightjar. Patterns that repeat, such as fences, grilles or tiles, can bend with it for one refresh; if you see that, choose **Nightjar's own**. On Apple devices thin lines and plain areas may stand still with it while the rest moves.
+- **Graphics chip's own** uses the search built into the graphics chip or its driver. It is listed where a device may have one. With an NVIDIA card this is the choice that uses its optical flow engine; if you choose it during a stream on Linux, it does so from the next stream on. Patterns that repeat, such as fences, grilles or tiles, can bend with it for one refresh; if you see that, choose **Nightjar's own**. On Apple devices thin lines and plain areas may stand still with it while the rest moves.
 
 Where the graphics chip's own search doesn't work or takes too long, Nightjar uses its own and says so. The other way round it does the same, except with the two searches **Automatic** leaves out. The performance overlay and the stream menu name the one in use.
 

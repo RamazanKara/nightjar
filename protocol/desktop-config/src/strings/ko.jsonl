@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Nightjar 자체"]
 ["Graphics chip’s own", "그래픽 칩 자체"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "프레임 생성에 Nightjar 자체 검색을 사용합니다. 그래픽 칩의 검색이 여기서 작동하지 않거나 너무 오래 걸립니다"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "프레임 생성에 지금은 Nightjar 자체 검색을 사용합니다. 다시 연결하면 그래픽 칩의 검색을 사용합니다"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "프레임 생성에 그래픽 칩의 검색을 사용합니다. Nightjar 자체 검색이 여기서 작동하지 않거나 너무 오래 걸립니다"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "이 기기에서 프레임 생성을 하려면 프레임 페이싱이 ‘{}’ 대신 ‘균형’이어야 합니다. 스트림 메뉴의 ‘화면’에서 바꿀 수 있습니다."]
 ["it needs Balanced frame pacing", "프레임 페이싱 ‘균형’이 필요합니다"]

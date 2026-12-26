@@ -1089,14 +1089,18 @@ pub(crate) fn choose_renderer_gpu(
     #[cfg(target_os = "linux")]
     let vulkan_choice = vulkan_video::Choice::from_environment();
     #[cfg(target_os = "linux")]
+    let overrides = || {
+        hosts
+            .iter()
+            .flat_map(|host| host.settings.iter().chain(host.app_settings.values()))
+            .chain(profiles.entries.iter().map(|profile| &profile.settings))
+    };
+    // A renderer that has it from the start is not made again for the stream that wants it.
+    #[cfg(target_os = "linux")]
+    sdl::want_optical_flow(any_chip_search(settings, overrides()));
+    #[cfg(target_os = "linux")]
     let vulkan_video = vulkan_video_possible(
-        any_hardware_decoding(
-            settings,
-            hosts
-                .iter()
-                .flat_map(|host| host.settings.iter().chain(host.app_settings.values()))
-                .chain(profiles.entries.iter().map(|profile| &profile.settings)),
-        ),
+        any_hardware_decoding(settings, overrides()),
         vulkan_choice,
         vaapi_map_switched_on(),
     );
@@ -1197,7 +1201,6 @@ pub(crate) fn open_window_and_renderer(
                 window_place::apply(window, placement.as_ref());
             }
         }
-        sdl::want_optical_flow(settings.frame_generation == config::FrameGeneration::Chip);
         let renderer = sdl::create_renderer_with(window, gpu, vulkan_video);
         if renderer.is_null() {
             return Err(format!("No renderer: {}", sdl::error()));

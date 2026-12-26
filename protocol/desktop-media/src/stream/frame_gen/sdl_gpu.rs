@@ -567,6 +567,9 @@ pub struct SdlGpu {
     /// (`frame_gen::search_sizes`).
     edge: u32,
     pub sizes: Vec<(u32, u32)>,
+    /// The driver's search was wanted, and is missing only because the renderer was made before
+    /// (`sdl::optical_flow_missing`).
+    pub needs_reconnect: bool,
     /// The planes the last predicted picture was written into, for pictures of this shape.
     written: Option<(Shape, Planes)>,
     /// Different pictures before the newest, since the start or a gap: its place in the rings.
@@ -768,6 +771,7 @@ impl SdlGpu {
             low: false,
             edge: MAX_SEARCH_EDGE,
             sizes: Vec::new(),
+            needs_reconnect: false,
             written: None,
             pictures: 0,
             newest: None,
@@ -1588,6 +1592,7 @@ fn prepare(
     }
     gpu.edge = size.0.max(size.1);
     gpu.sizes = sizes;
+    gpu.needs_reconnect = method.tries(engine::SEARCH) && crate::sdl::optical_flow_missing();
     gpu.forget();
     Ok((gpu, trials))
 }

@@ -1,0 +1,2 @@
+## desktop
+- **Choose the graphics chip's own search for frame generation at any time** (Linux with an NVIDIA card). Nightjar only looked for it if it was already chosen at the start, and not at all without PyroWave or Vulkan video. Now the next stream has it.

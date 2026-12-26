@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Nightjar’ın kendi yöntemi"]
 ["Graphics chip’s own", "Grafik çipinin kendi yöntemi"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "Kare üretimi Nightjar’ın kendi aramasını kullanıyor: grafik çipininki burada çalışmıyor ya da çok uzun sürüyor"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "Kare üretimi şimdilik Nightjar’ın kendi aramasını kullanıyor: grafik çipininki için yeniden bağlanın"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "Kare üretimi grafik çipinin kendi aramasını kullanıyor: Nightjar’ınki burada çalışmıyor ya da çok uzun sürüyor"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "Bu cihazda kare üretimi için kare zamanlaması “{}” yerine “Dengeli” olmalı. Yayın menüsünde “Görüntü” altından değiştirebilirsin."]
 ["it needs Balanced frame pacing", "“Dengeli” kare zamanlaması gerekiyor"]

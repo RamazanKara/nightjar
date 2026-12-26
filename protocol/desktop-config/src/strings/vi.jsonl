@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Của Nightjar"]
 ["Graphics chip’s own", "Của chip đồ họa"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "Tạo khung hình dùng cách tìm của Nightjar: cách của chip đồ họa không chạy ở đây hoặc mất quá nhiều thời gian"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "Tạo khung hình tạm dùng cách tìm của Nightjar: hãy kết nối lại để dùng cách của chip đồ họa"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "Tạo khung hình dùng cách tìm của chip đồ họa: cách của Nightjar không chạy ở đây hoặc mất quá nhiều thời gian"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "Tạo khung hình trên thiết bị này cần nhịp độ khung hình “Cân bằng” thay vì “{}”. Bạn có thể đổi trong menu stream, mục “Hình ảnh”."]
 ["it needs Balanced frame pacing", "cần nhịp độ khung hình “Cân bằng”"]

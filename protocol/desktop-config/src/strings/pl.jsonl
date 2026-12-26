@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Własne Nightjar"]
 ["Graphics chip’s own", "Własne układu graficznego"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "Generowanie klatek używa wyszukiwania Nightjar: to z układu graficznego tu nie działa lub trwa zbyt długo"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "Generowanie klatek używa na razie wyszukiwania Nightjar: połącz ponownie, aby użyć tego z układu graficznego"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "Generowanie klatek używa wyszukiwania układu graficznego: to z Nightjar tu nie działa lub trwa zbyt długo"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "Generowanie klatek na tym urządzeniu wymaga tempa klatek „Zrównoważone” zamiast „{}”. Zmienisz je w menu strumienia, w części „Obraz”."]
 ["it needs Balanced frame pacing", "wymaga tempa klatek „Zrównoważone”"]

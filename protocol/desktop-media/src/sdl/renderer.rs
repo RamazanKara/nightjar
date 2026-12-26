@@ -549,11 +549,49 @@ pub fn want_optical_flow(wanted: bool) {
     OPTICAL_FLOW.store(wanted, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the last renderer was asked to have it, or would not have got it.
+// Unix (Linux, and macOS under tests): as the request in `create_renderer_for`.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+static FLOW_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the renderer that is made now is to have it.
+// Unix (Linux, and macOS under tests): as above.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+fn asks_for_flow(gpu: bool) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    let asks = gpu && OPTICAL_FLOW.load(Relaxed);
+    FLOW_ASKED.store(asks, Relaxed);
+    asks
+}
+
+/// Whether the GPU renderer has no optical flow only because it was made before that was wanted: made
+/// anew it gets it. Asks Vulkan for its cards, once a renderer.
+#[cfg(target_os = "linux")]
+pub fn optical_flow_missing() -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    let missing =
+        !FLOW_ASKED.load(Relaxed) && crate::stream::pyrowave_sdk::zero_copy::flow_devices();
+    if !missing {
+        FLOW_ASKED.store(true, Relaxed);
+    }
+    missing
+}
+
+/// The Vulkan requests a GPU renderer is tried with in turn, each with optical flow or without: none
+/// where neither a decoder (`shared`) nor frame generation (`flow`) needs anything of its device.
+#[cfg(any(target_os = "linux", test))]
+fn requests(shared: bool, flow: bool) -> impl Iterator<Item = bool> {
+    [flow.then_some(true), shared.then_some(false)]
+        .into_iter()
+        .flatten()
+}
+
 /// `create_renderer`, on Linux with `pyrowave` asking for the Vulkan features PyroWave's GPU decoder
 /// needs and, apart from them, with `vulkan_video` the video extensions and decode queues FFmpeg's
-/// Vulkan video needs, to decode on the renderer's own device (`zero_copy.rs`, `vulkan_video.rs`).
-/// When the devices lack what is asked for, or the renderer cannot be made with it, it is made as
-/// without either, and the reason is logged.
+/// Vulkan video needs, to decode on the renderer's own device (`zero_copy.rs`, `vulkan_video.rs`),
+/// and, with either or without, for optical flow (`want_optical_flow`). When the devices lack what
+/// is asked for, or the renderer cannot be made with it, it is made as without either, and the
+/// reason is logged.
 #[cfg(any(
     not(any(target_os = "macos", target_os = "ios", target_os = "tvos")),
     test
@@ -567,11 +605,8 @@ pub fn create_renderer_for(
     *GPU_FAILURE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     // Unix (Linux, and macOS under tests): Vulkan zero-copy request for PyroWave and Vulkan video.
     #[cfg(unix)]
-    for flow in [true, false] {
+    for flow in requests(gpu && (pyrowave || vulkan_video), asks_for_flow(gpu)) {
         use crate::stream::pyrowave_sdk::zero_copy;
-        if !gpu || !(pyrowave || vulkan_video) || (flow && !OPTICAL_FLOW.load(std::sync::atomic::Ordering::Relaxed)) {
-            continue;
-        }
         match zero_copy::RendererRequest::new(pyrowave, vulkan_video, flow) {
             Ok(mut request) => {
                 let video = request.video();
@@ -595,7 +630,9 @@ pub fn create_renderer_for(
                 break;
             }
             Err(why) => {
-                zero_copy::note(&format!("the GPU renderer is made without PyroWave's Vulkan features or Vulkan video, so PyroWave GPU decoding will read its planes back and Vulkan video is not used: {why}"));
+                if pyrowave || vulkan_video {
+                    zero_copy::note_without_halves(&why);
+                }
                 break;
             }
         }
@@ -745,6 +782,23 @@ fn make_renderer(
 
 #[cfg(test)]
 mod driver_tests {
+    #[test]
+    fn optical_flow_is_requested_with_the_decoders_needs_or_alone() {
+        let asked = |shared, flow| super::requests(shared, flow).collect::<Vec<_>>();
+        assert_eq!(
+            asked(false, true),
+            [true],
+            "software decoding, without PyroWave's library"
+        );
+        assert_eq!(
+            asked(true, true),
+            [true, false],
+            "without it where the renderer cannot be made so"
+        );
+        assert_eq!(asked(true, false), [false]);
+        assert!(asked(false, false).is_empty());
+    }
+
     /// The crash guard's file keeps one line: a driver's multi-line text matches itself next time.
     #[test]
     fn a_drivers_text_goes_on_one_line() {

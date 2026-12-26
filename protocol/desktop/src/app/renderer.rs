@@ -308,6 +308,18 @@ pub(crate) fn any_hardware_decoding<'a>(
             .any(|own| own.apply(settings).decoder != DecoderPreference::Software)
 }
 
+/// `settings` or an override of it (`any_hardware_decoding`) asks for the graphics chip's own search
+/// for frame generation, which on Linux a renderer has to be made for.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn any_chip_search<'a>(
+    settings: &config::Settings,
+    overrides: impl IntoIterator<Item = &'a config::Overrides>,
+) -> bool {
+    let chip =
+        |settings: &config::Settings| settings.frame_generation == config::FrameGeneration::Chip;
+    chip(settings) || overrides.into_iter().any(|own| chip(&own.apply(settings)))
+}
+
 /// `settings` or an override of it (`any_hardware_decoding`) asks for HDR.
 pub(crate) fn any_hdr_asked<'a>(
     settings: &config::Settings,
@@ -461,6 +473,8 @@ impl App {
         let state = self.renderer_state.clone();
         // A GPU renderer that failed this run: the checks that refuse the stream say why.
         self.gpu_failure.clone_from(&state.gpu_failed);
+        let flow = settings.frame_generation == config::FrameGeneration::Chip;
+        sdl::want_optical_flow(flow);
         let now = handheld::RendererNow {
             gpu,
             hdr_swapchain: sdl::swapchain_takes_hdr(self.renderer),
@@ -474,6 +488,10 @@ impl App {
                     sdl::pq_failed(),
                 ),
             hdr_unreachable: gpu && sdl::pq_failed() && !sdl::scrgb_offered(self.renderer),
+            flow_missing: gpu
+                && flow
+                && !settings.frame_generation_rests(settings.vrr)
+                && sdl::optical_flow_missing(),
         };
         let vulkan_choice = vulkan_video::Choice::from_environment();
         let vulkan_video = state.vulkan_video
@@ -496,7 +514,6 @@ impl App {
                 settings.hdr,
                 display_hdr,
             );
-        sdl::want_optical_flow(settings.frame_generation == config::FrameGeneration::Chip);
         let need = if planes { None } else { settings.gpu_need() }
             .or_else(|| {
                 (!gpu
@@ -518,7 +535,8 @@ impl App {
             });
         // A stream that still stops on the old device: wait for it before a switch this stream
         // needs, and refuse the start when it does not end in time instead of skipping the switch
-        // silently. A switch the stream does not need waits for nothing.
+        // silently. For optical flow it waits too, or a reconnect would never get it, but starts
+        // without it then.
         let teardowns_busy = self.teardowns_busy();
         let wanted = handheld::renderer_switch(
             state.choice,
@@ -528,8 +546,12 @@ impl App {
             display_hdr && !planes,
             false,
         );
-        if teardowns_busy && wanted.is_some() && !self.join_teardowns(stream::LEAVE_WAIT) {
-            self.gpu_failure = Some(teardown_switch_text().to_owned());
+        if let Some(switch) = wanted.filter(|_| teardowns_busy)
+            && !self.join_teardowns(stream::LEAVE_WAIT)
+        {
+            if switch.needed() {
+                self.gpu_failure = Some(teardown_switch_text().to_owned());
+            }
             return;
         }
         // The quit-and-start prompt's plan holds the renderer's device, and a launch's checks may
@@ -558,7 +580,10 @@ impl App {
             switch.reason(),
         ) {
             // A busy device refuses this stream only; the next one asks again.
-            self.gpu_failure = Some(self.renderer_state.rebuild_refused(&error));
+            let why = self.renderer_state.rebuild_refused(&error);
+            if switch.needed() || matches!(error, Rebuild::Failed(_)) {
+                self.gpu_failure = Some(why);
+            }
         }
     }
 

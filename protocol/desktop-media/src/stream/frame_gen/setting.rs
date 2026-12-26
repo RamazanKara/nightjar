@@ -96,11 +96,12 @@ impl Streaming {
             },
             Err(off) => Says {
                 text: off.notice(),
-                step: (off == Off::Renderer && !began_with).then_some(Step::Reconnect),
+                step: ((off == Off::Renderer && !began_with) || shared.needs_reconnect())
+                    .then_some(Step::Reconnect),
             },
             Ok(_) => Says {
                 text: shared.search_shown(),
-                step: None,
+                step: shared.needs_reconnect().then_some(Step::Reconnect),
             },
         })
     }

@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Celle de Nightjar"]
 ["Graphics chip’s own", "Celle de la puce graphique"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "La génération d’images utilise la recherche de Nightjar : celle de la puce graphique ne fonctionne pas ici ou prend trop de temps"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "La génération d’images utilise pour l’instant la recherche de Nightjar : reconnectez-vous pour utiliser celle de la puce graphique"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "La génération d’images utilise la recherche de la puce graphique : celle de Nightjar ne fonctionne pas ici ou prend trop de temps"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "La génération d’images sur cet appareil a besoin du frame pacing « Équilibré » au lieu de « {} ». Vous pouvez le changer dans le menu du stream, sous « Image »."]
 ["it needs Balanced frame pacing", "elle a besoin du frame pacing « Équilibré »"]

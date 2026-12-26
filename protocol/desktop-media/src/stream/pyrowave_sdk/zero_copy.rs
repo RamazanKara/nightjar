@@ -105,6 +105,13 @@ pub fn note(line: &str) {
     }
 }
 
+/// Logs why the renderer is made without what either decoder needs of its device.
+pub fn note_without_halves(why: &str) {
+    note(&format!(
+        "the GPU renderer is made without PyroWave's Vulkan features or Vulkan video, so PyroWave GPU decoding will read its planes back and Vulkan video is not used: {why}"
+    ));
+}
+
 // The patched SDL's device properties (vendor/sdl3-src/patches/vulkan-interop.patch).
 const INSTANCE: &CStr = c"SDL.gpu.device.vulkan.instance";
 const PHYSICAL_DEVICE: &CStr = c"SDL.gpu.device.vulkan.physical_device";
@@ -307,6 +314,20 @@ impl Features {
         )
     }
 
+    /// The ones frame generation's optical flow needs (`crate::motion_search::vk_nv`): it submits
+    /// with vkQueueSubmit2 and orders its work with timeline semaphores.
+    fn flow() -> Self {
+        Self(
+            FEATURES
+                .iter()
+                .enumerate()
+                .filter(|(_, feature)| {
+                    matches!(feature.name, "synchronization2" | "timelineSemaphore")
+                })
+                .fold(0, |bits, (bit, _)| bits | 1 << bit),
+        )
+    }
+
     pub fn and(self, other: Self) -> Self {
         Self(self.0 & other.0)
     }
@@ -450,14 +471,24 @@ pub fn plan_video_for(
     ))
 }
 
-/// Whether every device SDL could pick has the optical flow engine, so none is refused for it.
+/// Whether every device SDL could pick has the optical flow engine and what its use needs, so none is
+/// refused for it.
 fn plan_flow(devices: &[DeviceCaps]) -> bool {
     let best = devices.iter().map(|device| rank(device.kind)).max();
     best.is_some()
         && devices
             .iter()
             .filter(|device| Some(rank(device.kind)) == best)
-            .all(|device| device.flow)
+            .all(|device| {
+                device.flow
+                    && device.api >= vk::API_VERSION_1_3
+                    && Features::flow().without(device.supported).is_empty()
+            })
+}
+
+/// Whether a GPU renderer that is asked for optical flow gets it on this device's cards.
+pub fn flow_devices() -> bool {
+    query_devices().is_ok_and(|devices| plan_flow(&devices))
 }
 
 /// The video extensions the GPU renderer's request would ask for (`plan_video` of the devices the
@@ -548,9 +579,9 @@ pub unsafe fn caps_of(instance: &ash::Instance, device: vk::PhysicalDevice) -> D
     }
 }
 
-/// The Vulkan options the renderer is created with so the decoders can share its device: PyroWave's
-/// features, and the Vulkan video extensions with SDL's extra decode queues for FFmpeg
-/// (`crate::vulkan_video`).
+/// The Vulkan options the renderer is created with so the decoders and frame generation can share its
+/// device: PyroWave's features, the Vulkan video extensions with SDL's extra decode queues for FFmpeg
+/// (`crate::vulkan_video`), and NVIDIA's optical flow.
 pub struct RendererRequest {
     features: Features,
     video: crate::vulkan_video::Extensions,
@@ -564,9 +595,18 @@ impl RendererRequest {
     /// The request for the devices the loader lists, with PyroWave's half when `pyrowave` and
     /// Vulkan video's when `video`, or why the renderer should not make it. Either half is asked
     /// for without the other, the reason for a missing one in the log. With `flow`, frame
-    /// generation's optical flow comes on top where the devices have it.
+    /// generation's optical flow comes on top where the devices have it, with either half or alone.
     pub fn new(pyrowave: bool, video: bool, flow: bool) -> Result<Box<Self>, String> {
-        let devices = query_devices()?;
+        Self::of(&query_devices()?, pyrowave, video, flow)
+    }
+
+    /// [`Self::new`] for these devices.
+    fn of(
+        devices: &[DeviceCaps],
+        pyrowave: bool,
+        video: bool,
+        flow: bool,
+    ) -> Result<Box<Self>, String> {
         // The video extensions unless NIGHTJAR_VULKAN_VIDEO=0, the import ones unless VAAPI's
         // pictures are not to be mapped.
         let wanted = crate::vulkan_video::Extensions::wanted(
@@ -575,11 +615,23 @@ impl RendererRequest {
                 std::env::var_os(crate::vulkan_video::MAP_ENVIRONMENT).as_deref(),
             ),
         );
-        let (features, video) = Self::halves(
-            pyrowave.then(|| plan(&devices)),
-            video.then(|| plan_video_for(&devices, wanted)),
-        )?;
-        let flow = flow && plan_flow(&devices);
+        let flow = flow && plan_flow(devices);
+        let halves = Self::halves(
+            pyrowave.then(|| plan(devices)),
+            video.then(|| plan_video_for(devices, wanted)),
+        );
+        let (mut features, video) = match halves {
+            Err(why) if flow => {
+                if pyrowave || video {
+                    note_without_halves(&why);
+                }
+                Default::default()
+            }
+            halves => halves?,
+        };
+        if flow {
+            features.0 |= Features::flow().0;
+        }
         let mut chain = Chain::new();
         chain.enable(features);
         let extensions = video

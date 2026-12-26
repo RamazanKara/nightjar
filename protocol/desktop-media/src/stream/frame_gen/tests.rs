@@ -331,6 +331,18 @@ fn another_search_than_the_chosen_one_is_said_once() {
     assert!(own.take_notice().is_none());
 }
 
+/// Chosen on a stream whose renderer has no optical flow: the next one brings it.
+#[test]
+fn a_search_that_only_needs_a_reconnect_says_that() {
+    let mut own = FrameGen::new(Method::Chip);
+    own.tried(trial(Search::Shader, 0.95, 400));
+    own.chip_needs_reconnect(true);
+    assert_eq!(own.choose(8_333), Some(Search::Shader));
+    let said = own.take_notice().unwrap();
+    assert!(said.contains("reconnect"), "{said}");
+    assert_eq!(own.search_shown(), said);
+}
+
 #[test]
 fn it_rests_with_a_lowest_delay_pacing_and_says_so_once() {
     let mut own = FrameGen::default();

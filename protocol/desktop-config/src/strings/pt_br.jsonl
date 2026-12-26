@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Do Nightjar"]
 ["Graphics chip’s own", "Do chip gráfico"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "A geração de quadros usa a busca do Nightjar: a do chip gráfico não funciona aqui ou demora demais"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "A geração de quadros usa por enquanto a busca do Nightjar: reconecte para usar a do chip gráfico"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "A geração de quadros usa a busca do chip gráfico: a do Nightjar não funciona aqui ou demora demais"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "A geração de quadros neste dispositivo precisa do ritmo de quadros “Equilibrado” em vez de “{}”. Você pode trocar no menu da transmissão, em “Imagem”."]
 ["it needs Balanced frame pacing", "ela precisa do ritmo de quadros “Equilibrado”"]

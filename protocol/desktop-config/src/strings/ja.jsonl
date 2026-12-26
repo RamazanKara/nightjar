@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Nightjar 独自"]
 ["Graphics chip’s own", "GPU 内蔵"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "フレーム生成は Nightjar 独自の検索を使います。GPU 内蔵の検索はここでは動かないか、時間がかかりすぎます"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "フレーム生成は今のところ Nightjar 独自の検索を使います。GPU 内蔵の検索は再接続すると使えます"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "フレーム生成は GPU 内蔵の検索を使います。Nightjar 独自の検索はここでは動かないか、時間がかかりすぎます"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "このデバイスでのフレーム生成には、フレームペーシング「{}」ではなく「バランス」が必要です。ストリームメニューの「映像」で切り替えられます。"]
 ["it needs Balanced frame pacing", "フレームペーシング「バランス」が必要です"]

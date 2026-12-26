@@ -3429,6 +3429,7 @@
 ["Nightjar’s own", "Власний Nightjar"]
 ["Graphics chip’s own", "Власний графічного чипа"]
 ["Frame generation uses Nightjar’s own search: the graphics chip’s own does not work here or takes too long", "Генерація кадрів використовує пошук Nightjar: пошук графічного чипа тут не працює або триває надто довго"]
+["Frame generation uses Nightjar’s own search for now: reconnect for the graphics chip’s own", "Генерація кадрів поки що використовує пошук Nightjar: перепід’єднайтеся, щоб використовувати пошук графічного чипа"]
 ["Frame generation uses the graphics chip’s own search: Nightjar’s own does not work here or takes too long", "Генерація кадрів використовує пошук графічного чипа: пошук Nightjar тут не працює або триває надто довго"]
 ["Frame generation on this device needs Balanced frame pacing, not {}. You can switch in the stream menu under Picture.", "Для генерації кадрів на цьому пристрої потрібна рівномірність кадрів «Збалансовано», а не «{}». Перемкнути її можна в меню трансляції, у розділі «Зображення»."]
 ["it needs Balanced frame pacing", "потрібна рівномірність кадрів «Збалансовано»"]

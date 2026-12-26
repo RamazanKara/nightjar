@@ -741,6 +741,47 @@ fn optical_flow_is_asked_for_only_when_every_card_sdl_could_pick_has_it() {
     assert!(!plan_flow(&[card(own, true), card(own, false)]));
     assert!(!plan_flow(&[card(own, false), card(built_in, true)]));
     assert!(!plan_flow(&[]));
+    // Its commands need Vulkan 1.3, which the decoders' halves of a request asked about before.
+    let old = DeviceCaps {
+        api: vk::API_VERSION_1_2,
+        ..card(own, true)
+    };
+    assert!(!plan_flow(&[old]));
+    let without = DeviceCaps {
+        supported: Features::all().without(Features::flow()),
+        ..card(own, true)
+    };
+    assert!(!plan_flow(&[without]));
+}
+
+/// With software decoding and without PyroWave's library no decoder needs anything of the renderer's
+/// device, and the frame generation still does.
+#[test]
+fn optical_flow_is_asked_for_without_either_decoder() {
+    let card = |flow| DeviceCaps {
+        flow,
+        ..caps(
+            "a card",
+            vk::PhysicalDeviceType::DISCRETE_GPU,
+            Features::all(),
+        )
+    };
+    let request = RendererRequest::of(&[card(true)], false, false, true).unwrap();
+    assert!(request.flow() && !request.pyrowave() && request.video().usable().is_empty());
+    assert_eq!(request.features(), Features::flow());
+    assert_eq!(request.options.device_extension_count, 1);
+    // SAFETY: a static name.
+    let asked = unsafe { CStr::from_ptr(request.extensions[0]) };
+    assert_eq!(asked, crate::motion_search::vk_nv::EXTENSION);
+    assert!(RendererRequest::of(&[card(false)], false, false, true).is_err());
+    // PyroWave's half fails on a card without its shaders' operations: the engine is there all the same.
+    let weak = DeviceCaps {
+        subgroup_ops: vk::SubgroupFeatureFlags::empty(),
+        ..card(true)
+    };
+    let request = RendererRequest::of(std::slice::from_ref(&weak), true, false, true).unwrap();
+    assert!(request.flow() && !request.pyrowave());
+    assert!(RendererRequest::of(&[weak], true, false, false).is_err());
 }
 
 #[test]

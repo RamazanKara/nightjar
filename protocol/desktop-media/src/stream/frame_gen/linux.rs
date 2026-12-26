@@ -158,6 +158,7 @@ impl Streaming {
                 }
                 let refresh_us = own.screen.refresh_us;
                 own.shared.may_search_at(gpu.sizes.clone());
+                own.shared.chip_needs_reconnect(gpu.needs_reconnect);
                 let search = own.shared.choose(refresh_us);
                 own.generator = Generator::Ready(Ready::new(gpu));
                 own.generator
