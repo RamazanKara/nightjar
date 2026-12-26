@@ -247,7 +247,7 @@ lib_path() { ldconfig -p | sed -n "s|^[[:space:]]*${1//./\\.} (libc6,$ldconfig_a
 # where it is not installed. libva and libdrm go to lib/fallback, which AppRun puts on the library
 # path only where the system has no copy: the system's libva finds its VA-API drivers, and Mesa
 # needs the system's libdrm.
-for lib in libopus.so.0:lib libva.so.2:lib/fallback/libva libva-drm.so.2:lib/fallback/libva libdrm.so.2:lib/fallback/libdrm; do
+for lib in libopus.so.0:lib libva.so.2:lib/fallback/libva libva-drm.so.2:lib/fallback/libva-drm libdrm.so.2:lib/fallback/libdrm; do
 	path=$(lib_path "${lib%%:*}")
 	[[ -n $path ]] || { echo "error: ${lib%%:*} is not installed on this machine" >&2; exit 1; }
 	mkdir -p "$appdir/${lib#*:}"

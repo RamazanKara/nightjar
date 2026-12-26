@@ -6,14 +6,13 @@
 here=$(dirname "$(readlink -f "$0")")
 cache=$({ ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p; } 2>/dev/null)
 fallback=
-for dir in libva libdrm; do
-	for lib in "$here/lib/fallback/$dir"/*; do
-		soname=${lib##*/}
-		case $cache in
-			*"$soname (libc6,"*) ;;
-			*) fallback=$fallback${fallback:+:}$here/lib/fallback/$dir; break ;;
-		esac
-	done
+# One directory per library so a missing libva-drm never shadows an installed libva.
+for lib in "$here"/lib/fallback/*/*; do
+	soname=${lib##*/}
+	case $cache in
+		*"$soname (libc6,"*) ;;
+		*) fallback=$fallback${fallback:+:}${lib%/*} ;;
+	esac
 done
 if [ -n "$fallback" ]; then
 	LD_LIBRARY_PATH=$fallback${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
