@@ -1083,9 +1083,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     MediaCodecInfo decoderForNegotiated(int formats) { return codecSelector.decoderForNegotiated(formats); }
 
     static class DecoderHungException extends RuntimeException {
-        private final int hangTimeMs;
+        private final long hangTimeMs;
 
-        DecoderHungException(int hangTimeMs) {
+        DecoderHungException(long hangTimeMs) {
             this.hangTimeMs = hangTimeMs;
         }
 
