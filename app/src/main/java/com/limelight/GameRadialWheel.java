@@ -173,7 +173,8 @@ final class GameRadialWheel implements ControllerHandler.RadialWheelHost {
     /** Called when Start is released. */
     @Override
     public StartRadialWheelState.StartUpAction onStartUp(Object owner) {
-        cancelHoldTimer();
+        // Another controller's Start leaves the hold of the one that waits for the wheel alone.
+        if (state.isOwner(owner)) cancelHoldTimer();
         StartRadialWheelState.StartUpAction action = state.onStartUp(owner);
         if (action == StartRadialWheelState.StartUpAction.COMMIT_SECTOR) {
             int place = state.lastCommittedPlace();
@@ -255,6 +256,12 @@ final class GameRadialWheel implements ControllerHandler.RadialWheelHost {
         cancelDisconnectTimer();
         state.dismiss(keepSwallowingIfHeld);
         hideView();
+    }
+
+    /** The controller whose Start holds the wheel left: nothing lets that Start go any more. */
+    @Override
+    public void onOwnerGone(Object owner) {
+        if (state.isOwner(owner)) dismiss(false);
     }
 
     private void openWheelUi() {

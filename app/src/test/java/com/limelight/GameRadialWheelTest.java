@@ -40,11 +40,19 @@ public class GameRadialWheelTest {
         throw new AssertionError("no choice " + text);
     }
 
-    private void open() {
+    private void hold(Object owner) {
         game.prefConfig.gamepadRadialWheel = true;
         game.radialWheel.bindView(new RadialQuickWheelView(game));
-        assertEquals(StartRadialWheelState.StartDownAction.HOLD_START, game.radialWheel.onStartDown(pad, false));
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(StartRadialWheelState.HOLD_DELAY_MS));
+        assertEquals(StartRadialWheelState.StartDownAction.HOLD_START, game.radialWheel.onStartDown(owner, false));
+    }
+
+    private static void idle(long ms) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms));
+    }
+
+    private void open() {
+        hold(pad);
+        idle(StartRadialWheelState.HOLD_DELAY_MS);
         assertTrue(game.radialWheel.isWheelOpen());
     }
 
@@ -62,6 +70,37 @@ public class GameRadialWheelTest {
         assertEquals(2, connection.keys.size());
         assertEquals(0x09, connection.keys.get(1)[0] & 0xff);
         assertFalse(game.radialWheel.isOverlayVisible());
+    }
+
+    @Test public void anotherControllersStartLeavesTheHoldRunning() {
+        Object other = new Object();
+        hold(pad);
+        idle(StartRadialWheelState.HOLD_DELAY_MS / 2);
+        assertEquals(StartRadialWheelState.StartDownAction.PASS, game.radialWheel.onStartDown(other, false));
+        assertEquals(StartRadialWheelState.StartUpAction.PASS, game.radialWheel.onStartUp(other));
+        idle(StartRadialWheelState.HOLD_DELAY_MS / 2 + 1);
+        assertTrue(game.radialWheel.isWheelOpen());
+        game.radialWheel.dismiss(false);
+    }
+
+    @Test public void aControllerThatLeavesHandsTheWheelToTheNextOne() {
+        put(0, "keys:switch_window");
+        for (boolean opened : new boolean[] {false, true}) {
+            Object leaving = new Object();
+            hold(leaving);
+            if (opened) idle(StartRadialWheelState.HOLD_DELAY_MS);
+            assertEquals(opened, game.radialWheel.isWheelOpen());
+            game.radialWheel.onOwnerGone(pad);
+            assertEquals("only its own controller closes it", opened, game.radialWheel.isWheelOpen());
+            game.radialWheel.onOwnerGone(leaving);
+            idle(StartRadialWheelState.HOLD_DELAY_MS);
+            assertFalse(game.radialWheel.isWheelOpen());
+
+            connection.keys.clear();
+            open();
+            pushUpAndLetGo();
+            assertEquals(2, connection.keys.size());
+        }
     }
 
     @Test public void theUsualWheelNeverReadsPlaces() {

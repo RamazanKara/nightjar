@@ -139,6 +139,7 @@ public class ControllerHapticsRoutingTest {
                 @Override public void onHatInput(float x, float y) { }
                 @Override public boolean onButtonWhileOverlayVisible(int keyCode, boolean pressed) { return false; }
                 @Override public void dismiss(boolean keepSwallowingIfHeld) { }
+                @Override public void onOwnerGone(Object key) { }
             });
             try {
                 // Tap 1: press then release Start -> enters usbStartTapping window.
@@ -187,6 +188,7 @@ public class ControllerHapticsRoutingTest {
                 @Override public void onHatInput(float x, float y) { }
                 @Override public boolean onButtonWhileOverlayVisible(int keyCode, boolean pressed) { return false; }
                 @Override public void dismiss(boolean keepSwallowingIfHeld) { wheelState.dismiss(keepSwallowingIfHeld); }
+                @Override public void onOwnerGone(Object key) { }
             });
             try {
                 // Controller has its own Guide button so Select+Start forwards directly without Guide emulation.

@@ -305,6 +305,7 @@ public class PadShortcutsTest {
             @Override public void onHatInput(float x, float y) { }
             @Override public boolean onButtonWhileOverlayVisible(int keyCode, boolean pressed) { return false; }
             @Override public void dismiss(boolean keepSwallowingIfHeld) { }
+            @Override public void onOwnerGone(Object key) { }
         });
         down(SELECT);
         sent();
