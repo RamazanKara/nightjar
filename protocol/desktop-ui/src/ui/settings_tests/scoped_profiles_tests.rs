@@ -286,6 +286,20 @@ fn with_profiles(width: f32) -> (Frames, u64, u64) {
 }
 
 #[test]
+fn tv_profiles_offer_manual_selection_without_network_rules() {
+    let (mut f, _, _) = with_profiles(1280.0);
+    f.l.tv = true;
+    f.settle();
+    assert!(shows(&f, "Active profile"));
+    assert!(!shows(&f, "Network choices"));
+    assert!(!shows(&f, "Mobile data bitrate limit"));
+    f.l.go(Screen::Settings);
+    f.l.settings_view.query = "Home Wi-Fi".into();
+    f.settle();
+    assert!(!shows(&f, "Manage profiles"));
+}
+
+#[test]
 fn profiles_surface_the_effective_choice_and_keep_inactive_rules() {
     for width in [1280.0, 420.0] {
         let (mut f, desk, travel) = with_profiles(width);

@@ -115,7 +115,7 @@ impl Launcher {
             tr("Active profile"),
             tr("New profile"),
         ];
-        if !cfg!(target_os = "tvos") {
+        if !self.tv {
             labels.extend([
                 tr("Network choices"),
                 tr("Home Wi-Fi"),
@@ -176,7 +176,7 @@ impl Launcher {
                 let text_width = if room >= 240.0 { room } else { width };
                 ui.vertical(|ui| {
                     ui.set_width(text_width);
-                    let intro = self.profiles.entries.is_empty() && !cfg!(target_os = "tvos");
+                    let intro = self.profiles.entries.is_empty() && !self.tv;
                     if !intro && room >= 240.0 {
                         let height = ui
                             .painter()
@@ -248,8 +248,8 @@ impl Launcher {
             section(ui, "Saved profiles");
             dirty |= self.saved_profiles(ui, selected, returning, commands);
         }
-        // tvOS has a single screen and no SSID or mobile-data rules.
-        if !cfg!(target_os = "tvos") {
+        // Neither TV app reports a screen or network for automatic profile selection.
+        if !self.tv {
             if let Some(screen) = self
                 .profiles
                 .screen
