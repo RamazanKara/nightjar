@@ -180,13 +180,6 @@ int32_t nj_fg_vt_search(void *context, void *previous, void *newest, NJMotionFou
     }
 }
 
-// Waits until every search asked for has answered.
-void nj_fg_vt_wait(void *context) {
-    if (context) {
-        nj_motion_api()->complete(((__bridge NJMotionSearch *)context)->session);
-    }
-}
-
 // Not on the caller's thread: the last owner can be an answer's own thread, and the end of a session
 // waits for its answers.
 void nj_fg_vt_free(void *context) {

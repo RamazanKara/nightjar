@@ -12,11 +12,56 @@
 //! it keeps up with a stream. `VTLowLatencyFrameInterpolation` draws only between the last picture
 //! and the newest one, so the newest would have to wait: the delay frame generation must not add.
 
+use std::time::{Duration, Instant};
+
 use nightjar_core::frame_gen::{BLOCK, MIN_RIGHT, Vector, score};
 
 /// The search is asked for a vector for every so many pixels. For every 16 it answers in steps of 4
 /// pixels only, too coarse to move a picture by; for every 4 to the pixel.
 const FINE: usize = 4;
+
+/// How long the system may take over a search before it counts as stuck. One takes a few milliseconds.
+const STUCK: Duration = Duration::from_millis(500);
+/// Between two looks no more than this counts: an app that was put to sleep did not wait.
+const LOOK: Duration = Duration::from_millis(50);
+
+/// The search the system was last asked for. Its answer may never come, or long after nobody waits for
+/// it any more: then the pictures it was for are gone and other work uses its textures.
+#[derive(Debug, Default)]
+pub struct Asked {
+    turn: u64,
+    /// The last look at the one under way, and how long it was waited for until then.
+    waits: Option<(Instant, Duration)>,
+}
+
+impl Asked {
+    /// Another search begins: the number its answer has to give.
+    pub fn begins(&mut self, now: Instant) -> u64 {
+        self.turn += 1;
+        self.waits = Some((now, Duration::ZERO));
+        self.turn
+    }
+
+    /// The answer to search `turn` came: whether it is still waited for. Once.
+    pub fn answered(&mut self, turn: u64) -> bool {
+        turn == self.turn && self.give_up()
+    }
+
+    /// Nobody waits for the answer from here on. False when nobody did.
+    pub fn give_up(&mut self) -> bool {
+        self.waits.take().is_some()
+    }
+
+    /// A look at `now`. True once: when the search under way is stuck, and is given up.
+    pub fn stuck(&mut self, now: Instant) -> bool {
+        let Some((looked, waited)) = &mut self.waits else {
+            return false;
+        };
+        *waited += now.saturating_duration_since(*looked).min(LOOK);
+        *looked = now;
+        *waited >= STUCK && self.give_up()
+    }
+}
 
 /// The names of the formats CoreVideo has for two numbers a pixel.
 const HALVES: u32 = u32::from_be_bytes(*b"2C0h");
@@ -242,7 +287,6 @@ pub mod native {
             found: Found,
             answer: *mut c_void,
         ) -> i32;
-        fn nj_fg_vt_wait(context: *mut c_void);
         fn nj_fg_vt_free(context: *mut c_void);
     }
 
@@ -345,12 +389,6 @@ pub mod native {
                 return Err(format!("the search was refused (status {status})"));
             }
             Ok(())
-        }
-
-        /// Waits for every answer.
-        pub fn wait(&self) {
-            // SAFETY: a live session.
-            unsafe { nj_fg_vt_wait(self.handle().0) };
         }
     }
 

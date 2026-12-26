@@ -11,7 +11,7 @@ use super::{
     texels,
 };
 use crate::stream::frame_gen_vt::native::{Answer, Session};
-use crate::stream::frame_gen_vt::{self as vt, Reading};
+use crate::stream::frame_gen_vt::{self as vt, Asked, Reading};
 use nightjar_core::frame_gen::{
     Method, Search, TEST_HEIGHT, TEST_WIDTH, Trial, Vector, choose, test_pictures, try_sizes,
 };
@@ -255,6 +255,8 @@ struct Found {
 #[derive(Default)]
 struct State {
     busy: bool,
+    /// VideoToolbox's part of the search in work.
+    asked: Asked,
     /// The motion of the last picture that showed something new.
     held: Option<Found>,
     /// That of the one after it, which may show the same: with the shares [`Shader::Compare`] counted.
@@ -309,6 +311,21 @@ impl Shared {
         self.done.notify_all();
         if let Some(wake) = self.wake.get() {
             wake();
+        }
+    }
+
+    /// VideoToolbox's answer to search `turn` came. False for one that comes after it was given up: its
+    /// textures have other work.
+    fn answered(&self, turn: u64) -> bool {
+        self.lock().asked.answered(turn)
+    }
+
+    /// Waits no longer for an answer of VideoToolbox's: another search may begin. Work on the GPU is
+    /// always waited for.
+    fn give_up(&self) {
+        let mut state = self.lock();
+        if state.asked.give_up() {
+            state.busy = false;
         }
     }
 
@@ -515,6 +532,7 @@ impl Engine {
                 // SAFETY: a live picture of ours.
                 unsafe { self.picture_at(number as u32 + 1, picture.as_ptr()) };
                 if !self.shared.wait_idle() {
+                    self.shared.give_up();
                     return Err("no answer in time".to_owned());
                 }
             }
@@ -712,9 +730,14 @@ impl Engine {
         }
     }
 
-    /// Why the search in use stopped working, once.
+    /// Why the search in use stopped working, once. Looked at once a loop.
     pub fn failure(&self) -> Option<String> {
-        self.shared.lock().failed.take()
+        let mut state = self.shared.lock();
+        if state.asked.stuck(Instant::now()) {
+            state.busy = false;
+            state.failed = Some("it does not answer any more".to_owned());
+        }
+        state.failed.take()
     }
 
     pub fn took(&self) -> Took {
@@ -828,16 +851,22 @@ impl AfterLuma {
         let video_toolbox = self.video_toolbox.clone();
         let [newest, before] = [self.pair.lumas[0], self.pair.lumas[1]]
             .map(|slot| video_toolbox.pictures[slot].as_ptr());
+        let turn = shared.lock().asked.begins(Instant::now());
         // SAFETY: pictures of ours in the session's size, which nothing writes until this ends.
         let asked = unsafe {
-            video_toolbox
-                .session
-                .search(before, newest, move |answer| match answer {
+            video_toolbox.session.search(before, newest, move |answer| {
+                if !self.shared.answered(turn) {
+                    return;
+                }
+                match answer {
                     Ok(answer) => self.check(answer, luma_took),
                     Err(why) => self.shared.end(Err(why), luma_took),
-                })
+                }
+            })
         };
-        if let Err(why) = asked {
+        if let Err(why) = asked
+            && shared.answered(turn)
+        {
             shared.end(Err(why), luma_took);
         }
     }
@@ -961,7 +990,7 @@ fn ask_video_toolbox(
     })
 }
 
-/// One search of a pair of pictures, waited for.
+/// One search of a pair of pictures, waited for, but not for ever.
 pub fn ask(session: &Session, [previous, newest]: &[Picture; 2]) -> Result<Answer, String> {
     let (tell, hear) = std::sync::mpsc::channel();
     // SAFETY: live pictures of ours in the session's size.
@@ -970,7 +999,6 @@ pub fn ask(session: &Session, [previous, newest]: &[Picture; 2]) -> Result<Answe
             let _ = tell.send(answer);
         })
     }?;
-    session.wait();
     hear.recv_timeout(LONGEST)
         .map_err(|_| "no answer in time".to_owned())?
 }

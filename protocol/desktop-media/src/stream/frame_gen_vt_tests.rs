@@ -187,3 +187,41 @@ fn a_grid_without_the_part_block_at_the_edge_is_filled_from_beside_it() {
     // An answer shorter than it says moves nothing.
     assert_eq!(on_grid(&found, (2, 2), (1, 1), reading), [[0.0; 2]]);
 }
+
+/// The system promises an answer to each search. Without one the search in use would stay busy for the rest
+/// of the stream, and nothing would be generated any more.
+#[test]
+fn a_search_that_never_answers_is_given_up_and_its_late_answer_ignored() {
+    let begun = Instant::now();
+    let ms = |ms: u64| begun + Duration::from_millis(ms);
+    let mut asked = Asked::default();
+    assert!(
+        !asked.stuck(ms(0)) && !asked.answered(0),
+        "none was asked for"
+    );
+
+    // Answers in time, over and over: never stuck, however long the stream goes on.
+    for n in 0..200 {
+        let turn = asked.begins(ms(n * 16));
+        assert!(!asked.stuck(ms(n * 16 + 8)));
+        assert!(asked.answered(turn));
+        assert!(!asked.answered(turn), "once");
+    }
+
+    // One that does not answer.
+    let start = 10_000;
+    let lost = asked.begins(ms(start));
+    let mut looks = (1..).map(|n| start + n * 16);
+    let gone = looks.find(|&at| asked.stuck(ms(at))).unwrap();
+    assert!((start + 500..start + 520).contains(&gone), "{gone}");
+    assert!(!asked.stuck(ms(gone + 1_000)), "said once");
+    // The next search has begun when the answer comes after all.
+    let next = asked.begins(ms(gone + 16));
+    assert!(!asked.answered(lost));
+    assert!(asked.answered(next), "and is not touched by it");
+
+    // The app was put to sleep in the middle of a search: that is no wait.
+    let turn = asked.begins(ms(20_000));
+    assert!(!asked.stuck(ms(80_000)));
+    assert!(asked.answered(turn));
+}
