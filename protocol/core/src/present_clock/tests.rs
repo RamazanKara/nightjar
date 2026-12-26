@@ -1191,3 +1191,47 @@ fn extreme_clock_sync_offset_does_not_overflow_latency_and_growing_window_does_n
         clock.schedule((host_us * 9 / 100) as u32, 1_000_000 + host_us + i * 50);
     }
 }
+
+#[test]
+fn spacing_after_two_minutes_at_and_below_the_display_rate() {
+    // Largest extra wait in the second minute, in us, for clean play, one late
+    // picture and a gap. These are upper bounds so a shorter wait can pass too.
+    for (fps, interval, limits) in [
+        (60, 16_683, [16_683; 3]), // 59.94 Hz
+        (60, 16_666, [12, 4_770, 12]),
+        (60, 16_667, [2_420, 8_970, 2_220]),
+        (90, 11_111, [12, 6_270, 12]),
+        (120, 8_333, [12, 4_770, 12]),
+        (240, 4_166, [12; 3]),
+        (90, 6_944, [0; 3]),
+        (60, 6_944, [0; 3]),
+        (120, 4_167, [0; 3]),
+    ] {
+        let cases = [(0, 0), (7_000.min(900_000 / fps), 0), (0, 200_000)];
+        for ((late, gap), limit) in cases.into_iter().zip(limits) {
+            let mut clock = PresentClock::new(Settings::adaptive(interval));
+            let mut unspaced = adaptive();
+            let mut last = 0;
+            let mut excess = 0;
+            for i in 0..120 * fps {
+                let host = i * 1_000_000 / fps + if i >= 10 * fps { gap } else { 0 };
+                let ready = host + 20_000 + if i == 10 * fps { late } else { 0 };
+                let wanted = unspaced.schedule(rtp(host), ready as u64).present_us as i64;
+                let shown = clock.schedule(rtp(host), ready as u64).present_us as i64;
+                assert!(shown >= ready && shown >= last);
+                if fps * interval < 990_000 {
+                    // Slower games still get the full spacing, even after a late frame.
+                    assert_eq!(shown, wanted.max(last + interval));
+                }
+                if i >= 60 * fps {
+                    excess = excess.max(shown - wanted);
+                }
+                last = shown;
+            }
+            assert!(
+                excess <= limit,
+                "{fps} fps, {interval} us, late {late}, gap {gap}: {excess} us extra"
+            );
+        }
+    }
+}
