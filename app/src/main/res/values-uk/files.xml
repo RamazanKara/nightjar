@@ -53,6 +53,7 @@
     <string name="files_problem_busy">ПК зайнятий передаванням інших файлів; спробуйте трохи згодом.</string>
     <string name="files_problem_not_found">Файлу більше немає на ПК.</string>
     <string name="files_problem_network">Не вдалося підключитися до ПК.</string>
+    <string name="files_cache_full">Звільніть місце на цьому пристрої, щоб завантажити файл.</string>
     <string name="files_problem_local">Не вдалося прочитати або записати файл на цьому пристрої.</string>
     <string name="files_problem_host">ПК відповів помилкою.</string>
     <string name="files_save_lost">Завантаження втрачено, поки було відкрито вікно збереження, тож нічого не збережено. Торкніться «Завантажити» ще раз.</string>

@@ -53,6 +53,7 @@
     <string name="files_problem_busy">Komputer jest zajęty innymi transferami; spróbuj ponownie za chwilę.</string>
     <string name="files_problem_not_found">Pliku nie ma już na komputerze.</string>
     <string name="files_problem_network">Połączenie z komputerem nie powiodło się.</string>
+    <string name="files_cache_full">Zwolnij miejsce na tym urządzeniu, aby pobrać plik.</string>
     <string name="files_problem_local">Nie udało się odczytać ani zapisać pliku na tym urządzeniu.</string>
     <string name="files_problem_host">Komputer odpowiedział błędem.</string>
     <string name="files_save_lost">Pobieranie zostało utracone, gdy okno zapisu było otwarte, więc nic nie zapisano. Dotknij ponownie Pobierz.</string>

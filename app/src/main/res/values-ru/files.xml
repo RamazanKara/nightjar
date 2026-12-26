@@ -53,6 +53,7 @@
     <string name="files_problem_busy">ПК занят другими передачами; повторите попытку чуть позже.</string>
     <string name="files_problem_not_found">Файла больше нет на ПК.</string>
     <string name="files_problem_network">Не удалось подключиться к ПК.</string>
+    <string name="files_cache_full">Освободите место на этом устройстве, чтобы скачать файл.</string>
     <string name="files_problem_local">Не удалось прочитать или записать файл на этом устройстве.</string>
     <string name="files_problem_host">ПК вернул ошибку.</string>
     <string name="files_save_lost">Скачанный файл потерялся, пока было открыто окно сохранения, поэтому ничего не сохранено. Нажмите «Скачать» ещё раз.</string>

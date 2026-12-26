@@ -195,53 +195,32 @@ public final class FileShareIntents {
         editor.apply();
     }
 
-    /** A picker can return an existing file or one filled while a save waited. Check the same
-     * descriptor we write, without truncating. Unknown size is not proof of an empty document. */
-    public static ParcelFileDescriptor openEmptyDocument(ContentResolver resolver, Uri uri) throws IOException {
-        ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "rw");
-        if (fd == null) throw new IOException("Cannot open save destination");
-        try {
-            if (fd.getStatSize() != 0) throw new IOException("Expected an empty save destination");
-            return fd;
-        } catch (IOException | RuntimeException e) {
-            fd.close();
-            throw e;
-        }
-    }
-
-    public static ParcelFileDescriptor.AutoCloseOutputStream openEmptyOutput(ContentResolver resolver, Uri uri)
-            throws IOException {
-        return new ParcelFileDescriptor.AutoCloseOutputStream(openEmptyDocument(resolver, uri));
-    }
-
-    static int openEmptyDownload(ContentResolver resolver, Uri uri) throws IOException {
-        try (ParcelFileDescriptor fd = openEmptyDocument(resolver, uri)) {
-            return fd.detachFd();
-        }
-    }
-
-    /** Recheck before cleaning up a destination we never opened for writing. */
-    public static boolean stillEmpty(ContentResolver resolver, Uri uri) {
-        try (ParcelFileDescriptor fd = resolver.openFileDescriptor(uri, "r")) {
-            return fd != null && fd.getStatSize() == 0;
-        } catch (IOException | RuntimeException ignored) {
-            return false;
+    /** Only open the picked document once all export bytes are ready. */
+    public static void writeReady(ContentResolver resolver, Uri uri, byte[] bytes) throws IOException {
+        try (java.io.OutputStream out = resolver.openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("Cannot open save destination");
+            out.write(bytes);
+            out.flush();
         }
     }
 
     /** Whether the save dialog returned a document that already holds content. */
     public static boolean documentHasExistingContent(ContentResolver resolver, Uri uri) {
-        if (resolver == null || uri == null) return false;
+        return documentSize(resolver, uri) > 0;
+    }
+
+    static long documentSize(ContentResolver resolver, Uri uri) {
+        if (resolver == null || uri == null) return -1;
         try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getLong(0) > 0;
+                return cursor.getLong(0);
             }
         } catch (RuntimeException ignored) {
         }
         try (ParcelFileDescriptor pfd = resolver.openFileDescriptor(uri, "r")) {
-            return pfd != null && pfd.getStatSize() > 0;
+            return pfd == null ? -1 : pfd.getStatSize();
         } catch (IOException | RuntimeException ignored) {
-            return false;
+            return -1;
         }
     }
 

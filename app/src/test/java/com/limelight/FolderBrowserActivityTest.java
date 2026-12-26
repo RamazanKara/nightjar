@@ -102,7 +102,9 @@ public class FolderBrowserActivityTest {
             Uri uri = Uri.fromFile(file);
             byte[] save = {4, 5, 6};
             java.nio.file.Files.write(file.toPath(), save);
-            org.junit.Assert.assertNotNull(FolderTransferIo.discardUnopened(app.getContentResolver(), uri));
+            FolderBrowserActivity.FolderWork work = new FolderBrowserActivity.FolderWork(app);
+            work.dropPicked(uri, "Cancelled");
+            settle(() -> work.error != null);
             org.junit.Assert.assertArrayEquals(save, java.nio.file.Files.readAllBytes(file.toPath()));
         } finally {
             file.delete();

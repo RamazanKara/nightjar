@@ -1,2 +1,2 @@
 ## en
-- Android downloads and exports now check that the file you picked is empty before writing. If the storage provider cannot confirm that, choose a new file somewhere else.
+- On Android you can replace a backup or export you select, including on cloud storage. When a download would replace a file or its size is unknown, Nightjar uses temporary space on your device so a cancelled or interrupted download leaves the original intact.

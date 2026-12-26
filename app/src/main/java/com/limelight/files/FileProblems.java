@@ -21,6 +21,7 @@ public final class FileProblems {
     public static final String BUSY = "busy";
     public static final String NOT_FOUND = "not_found";
     public static final String NETWORK = "network";
+    public static final String CACHE_FULL = "cache_full";
     public static final String LOCAL = "local";
     public static final String HOST = "host";
     public static final String CANCELLED = "cancelled";
@@ -42,6 +43,7 @@ public final class FileProblems {
             case BUSY: return R.string.files_problem_busy;
             case NOT_FOUND: return R.string.files_problem_not_found;
             case NETWORK: return R.string.files_problem_network;
+            case CACHE_FULL: return R.string.files_cache_full;
             case LOCAL: return R.string.files_problem_local;
             case CANCELLED: return R.string.files_cancelled;
             default: return R.string.files_problem_host;

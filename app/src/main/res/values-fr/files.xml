@@ -52,6 +52,7 @@
     <string name="files_problem_busy">Le PC est occupé par d’autres transferts ; réessayez bientôt.</string>
     <string name="files_problem_not_found">Le fichier n’est plus sur le PC.</string>
     <string name="files_problem_network">La connexion au PC a échoué.</string>
+    <string name="files_cache_full">Libérez de l’espace sur cet appareil pour télécharger le fichier.</string>
     <string name="files_problem_local">Le fichier sur cet appareil n’a pas pu être lu ou écrit.</string>
     <string name="files_problem_host">Le PC a répondu par une erreur.</string>
     <string name="files_save_lost">Le téléchargement a été perdu pendant que la boîte de dialogue d’enregistrement était ouverte, rien n’a donc été enregistré. Appuyez à nouveau sur Télécharger.</string>

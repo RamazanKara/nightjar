@@ -50,6 +50,7 @@
     <string name="files_problem_busy">PC가 다른 전송으로 바쁩니다. 잠시 후 다시 시도하세요.</string>
     <string name="files_problem_not_found">파일이 더 이상 PC에 없습니다.</string>
     <string name="files_problem_network">PC 연결에 실패했습니다.</string>
+    <string name="files_cache_full">파일을 다운로드하려면 이 기기에서 여유 공간을 확보하세요.</string>
     <string name="files_problem_local">이 기기의 파일을 읽거나 쓸 수 없습니다.</string>
     <string name="files_problem_host">PC가 오류로 응답했습니다.</string>
     <string name="files_save_lost">저장 대화상자가 열려 있는 동안 다운로드가 사라져 아무것도 저장되지 않았습니다. 다운로드를 다시 탭하세요.</string>

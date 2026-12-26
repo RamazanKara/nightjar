@@ -120,7 +120,7 @@ public class FileTransferRecreationTest {
     }
 
     @Test
-    public void aSaveDialogThatOutlivedTheAppDeletesItsDocumentAndSaysSo() throws Exception {
+    public void aSaveDialogThatOutlivedTheAppReportsTheUntouchedDocument() throws Exception {
         ActivityController<FileTransferActivity> screen = Robolectric.buildActivity(FileTransferActivity.class,
                 FileTransferActivity.forPc(app, "tower")).setup();
         FileTransferActivity activity = screen.get();
@@ -130,7 +130,7 @@ public class FileTransferRecreationTest {
         Uri document = Uri.fromFile(empty);
         activity.onCreated(document);
         assertEquals(app.getString(R.string.files_save_lost), ShadowToast.getTextOfLatestToast());
-        // This provider cannot delete it: the screen names what is left instead of only logging it.
+        // The screen names the unopened placeholder without deleting it.
         settle(() -> !activity.work.leftovers.isEmpty());
         assertEquals(1, activity.work.leftovers.size());
         String left = app.getString(R.string.files_partial_left, activity.work.leftovers.get(0));

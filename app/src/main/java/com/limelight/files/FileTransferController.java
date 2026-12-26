@@ -2,6 +2,7 @@ package com.limelight.files;
 
 import com.limelight.LimeLog;
 import com.limelight.nativeapi.HostEndpoint;
+import com.limelight.nvstream.jni.FileTransferBridge;
 import com.limelight.nvstream.jni.Json;
 
 import java.io.IOException;
@@ -17,13 +18,14 @@ import java.util.concurrent.Executor;
  * files, hands them to workers and tells the screen. Every method runs on the main thread; {@code worker}
  * runs the blocking calls, several at once, and {@code main} brings their answers back.
  *
- * <p>A download writes straight into the document the user created. Nothing resumes (the host has no ranges),
- * so a download that did not finish deletes its document, and trying it again asks for a new one.
+ * <p>A retry starts at the first byte and asks for a new destination.
  */
 public final class FileTransferController {
     /** Opens a file and detaches its descriptor for the Rust client, which closes it. */
     public interface Opener {
         int open() throws IOException;
+
+        default void publish(long size) throws IOException {}
 
         /** Releases any pre-opened descriptor or temporary resource if the transfer never consumed it. */
         default void close() {}
@@ -43,6 +45,7 @@ public final class FileTransferController {
         final Runnable discard;
         volatile boolean started;
         volatile boolean discarded;
+        volatile boolean cacheFull;
 
         Job(boolean upload, Opener opener, Runnable discard) {
             this.upload = upload;
@@ -84,7 +87,7 @@ public final class FileTransferController {
         return add(engine.queueUpload(handle, localName, size), new Job(true, opener, null));
     }
 
-    /** Queues a download of the PC's {@code name} into a document, which {@code discard} deletes on failure. */
+    /** Queues a download of the PC's {@code name} with cleanup on failure. */
     public long download(String name, String localName, long size, Opener opener, Runnable discard) {
         return add(engine.queueDownload(handle, name, localName, size), new Job(false, opener, discard));
     }
@@ -141,7 +144,7 @@ public final class FileTransferController {
         for (Long id : jobs.keySet().toArray(new Long[0])) {
             if (!contains(id)) {
                 Job removed = jobs.remove(id);
-                if (removed != null) removed.opener.close();
+                if (removed != null && (removed.upload || !removed.started)) removed.opener.close();
             }
         }
     }
@@ -160,7 +163,7 @@ public final class FileTransferController {
         refresh();
         discardFinished();
         for (Job job : jobs.values()) {
-            job.opener.close();
+            if (job.upload || !job.started) job.opener.close();
         }
         closed = true;
         engine.destroy(handle);
@@ -174,7 +177,10 @@ public final class FileTransferController {
     }
 
     private void refresh() {
-        rows = FileRow.parse(engine.snapshot(handle));
+        rows = FileRow.parse(engine.snapshot(handle), id -> {
+            Job job = jobs.get(id);
+            return job != null && job.cacheFull;
+        });
     }
 
     private void changed() {
@@ -183,7 +189,7 @@ public final class FileTransferController {
         ui.onTransfersChanged(rows);
     }
 
-    /** Downloads that finished without running (cancelled while queued) delete their document here. */
+    /** Release queued jobs without touching unopened documents. */
     private void discardFinished() {
         for (FileRow row : rows) {
             Job job = jobs.get(row.id);
@@ -224,12 +230,32 @@ public final class FileTransferController {
             try {
                 fd = job.opener.open();
             } catch (IOException | RuntimeException e) {
+                job.cacheFull = e instanceof PickedDownload.CacheFullException;
                 // The Rust list fails the transfer as a local problem.
                 LimeLog.warning("File transfer: could not open the file: " + e.getMessage());
             }
         }
-        FileRow row = FileRow.ofRun(engine.run(handle, id, host, fd, (transfer, done, total) ->
-                main.execute(this::onProgress)));
+        FileRow row;
+        try {
+            row = FileRow.ofRun(engine.run(handle, id, host, fd, new FileTransferBridge.Progress() {
+                @Override public void onProgress(long transfer, long done, long total) {
+                    main.execute(FileTransferController.this::onProgress);
+                }
+
+                @Override public boolean publish(long size) {
+                    try {
+                        if (job == null) return false;
+                        job.opener.publish(size);
+                        return true;
+                    } catch (IOException | RuntimeException e) {
+                        LimeLog.warning("File transfer: could not save the download: " + e.getMessage());
+                        return false;
+                    }
+                }
+            }));
+        } finally {
+            if (job != null && !job.upload) job.opener.close();
+        }
         boolean landed = row != null && row.state == FileRow.State.DONE;
         if (job != null && !job.upload && !landed) {
             job.discarded = true;

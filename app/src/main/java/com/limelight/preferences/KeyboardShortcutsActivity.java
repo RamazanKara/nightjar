@@ -38,7 +38,6 @@ import com.limelight.utils.UiHelper;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
@@ -528,8 +527,9 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
             String json = KeyboardShortcuts.encode(KeyboardShortcuts.load(getApplication()));
             busy.setValue(true);
             executor.execute(() -> {
-                try (OutputStream output = FileShareIntents.openEmptyOutput(getApplication().getContentResolver(), uri)) {
-                    output.write(json.getBytes(StandardCharsets.UTF_8));
+                try {
+                    FileShareIntents.writeReady(getApplication().getContentResolver(), uri,
+                            json.getBytes(StandardCharsets.UTF_8));
                     message.postValue(getApplication().getString(R.string.keyboard_shortcuts_exported));
                 } catch (IOException | IllegalArgumentException | SecurityException e) {
                     message.postValue(getApplication().getString(R.string.keyboard_shortcuts_file_error));

@@ -52,6 +52,7 @@
     <string name="files_problem_busy">O PC está ocupado com outras transferências; tente novamente em breve.</string>
     <string name="files_problem_not_found">O arquivo não está mais no PC.</string>
     <string name="files_problem_network">A conexão com o PC falhou.</string>
+    <string name="files_cache_full">Libere espaço neste dispositivo para baixar o arquivo.</string>
     <string name="files_problem_local">Não foi possível ler ou gravar o arquivo neste dispositivo.</string>
     <string name="files_problem_host">O PC respondeu com um erro.</string>
     <string name="files_save_lost">O download se perdeu enquanto a caixa de salvar estava aberta, então nada foi salvo. Toque em Baixar de novo.</string>

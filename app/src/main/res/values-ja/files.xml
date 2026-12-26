@@ -50,6 +50,7 @@
     <string name="files_problem_busy">PC は他の転送で使用中です。少し後で再試行してください。</string>
     <string name="files_problem_not_found">ファイルはもう PC にありません。</string>
     <string name="files_problem_network">PC への接続に失敗しました。</string>
+    <string name="files_cache_full">ファイルをダウンロードするには、このデバイスの空き容量を増やしてください。</string>
     <string name="files_problem_local">このデバイスのファイルを読み書きできませんでした。</string>
     <string name="files_problem_host">PC がエラーを返しました。</string>
     <string name="files_save_lost">保存ダイアログを開いている間にダウンロードが失われたため、何も保存されませんでした。もう一度ダウンロードをタップしてください。</string>

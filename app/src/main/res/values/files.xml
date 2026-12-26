@@ -55,6 +55,7 @@
     <string name="files_problem_busy">The PC is busy with other transfers; try again shortly.</string>
     <string name="files_problem_not_found">The file is no longer on the PC.</string>
     <string name="files_problem_network">The connection to the PC failed.</string>
+    <string name="files_cache_full">Free up space on this device to download the file.</string>
     <string name="files_problem_local">The file on this device could not be read or written.</string>
     <string name="files_problem_host">The PC answered with an error.</string>
     <string name="files_save_lost">The download was lost while the save dialog was open, so nothing was saved. Tap Download again.</string>

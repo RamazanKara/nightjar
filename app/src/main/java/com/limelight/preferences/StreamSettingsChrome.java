@@ -36,10 +36,10 @@ import com.limelight.utils.UiHelper;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.List;
 
@@ -236,13 +236,12 @@ final class StreamSettingsChrome {
             @Override
             public void run() {
                 int message = R.string.latency_csv_saved;
-                try (FileInputStream input = new FileInputStream(new File(activity.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME));
-                     OutputStream output = FileShareIntents.openEmptyOutput(activity.getContentResolver(), data.getData())) {
-                    byte[] buffer = new byte[16384];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        output.write(buffer, 0, count);
-                    }
+                try (FileInputStream input = new FileInputStream(new File(activity.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME))) {
+                    long length = input.getChannel().size();
+                    if (length > Integer.MAX_VALUE) throw new IOException("Latency CSV too large");
+                    byte[] bytes = new byte[(int) length];
+                    new DataInputStream(input).readFully(bytes);
+                    FileShareIntents.writeReady(activity.getContentResolver(), data.getData(), bytes);
                 } catch (IOException | SecurityException e) {
                     LimeLog.warning("Unable to export latency CSV: " + e);
                     message = R.string.latency_csv_failed;

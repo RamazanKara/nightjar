@@ -15,6 +15,7 @@
 # Looked up by name from protocol/android/src/files.rs.
 -keepclassmembers interface com.limelight.nvstream.jni.FileTransferBridge$Progress {
     void onProgress(long, long, long);
+    boolean publish(long);
 }
 # Looked up by name from protocol/android/src/wake_relay.rs; no Java code calls it.
 -keepclassmembers interface com.limelight.nvstream.jni.NightjarJni$WakeRelayListener {

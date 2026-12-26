@@ -11,6 +11,9 @@ public final class FileTransferBridge {
     /** Reports how far a running transfer got: at 0, at most every 256 KiB and 100 ms, and at the end. */
     public interface Progress {
         void onProgress(long id, long done, long total);
+
+        /** A download is complete only if the final copy to the provider also succeeds. */
+        default boolean publish(long size) { return true; }
     }
 
     public static boolean isAvailable() {

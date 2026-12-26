@@ -14,7 +14,7 @@ import android.webkit.MimeTypeMap;
 
 import androidx.annotation.StringRes;
 
-import com.limelight.files.FileShareIntents;
+import com.limelight.files.PickedDownload;
 import com.limelight.nvstream.http.SharedFolders;
 
 import java.io.FilterInputStream;
@@ -104,15 +104,10 @@ final class FolderTransferIo {
         return new UploadMeta(name, size);
     }
 
-    static String discardUnopened(ContentResolver resolver, Uri uri) {
-        return FileShareIntents.stillEmpty(resolver, uri)
-                ? discard(resolver, uri, true) : displayName(resolver, uri, uri.toString());
-    }
-
     /** Opening a document fails on this device, not on the network. */
-    static OutputStream openOutput(ContentResolver resolver, Uri uri, boolean picked) throws SharedFolders.LocalFileException {
+    static OutputStream openOutput(ContentResolver resolver, Uri uri, PickedDownload picked) throws SharedFolders.LocalFileException {
         try {
-            return picked ? FileShareIntents.openEmptyOutput(resolver, uri) : resolver.openOutputStream(uri, "wt");
+            return picked != null ? picked.stream() : resolver.openOutputStream(uri, "wt");
         } catch (IOException e) {
             throw new SharedFolders.LocalFileException(e);
         }
@@ -250,6 +245,8 @@ final class FolderTransferIo {
         } else if (e instanceof SharedFolders.InvalidPathException) {
             error = app.getString(R.string.folders_bad_path, String.valueOf(e.getMessage()));
             canRetry = false;
+        } else if (e.getCause() instanceof PickedDownload.CacheFullException) {
+            error = app.getString(R.string.files_cache_full);
         } else if (e instanceof SharedFolders.LocalFileException || e instanceof SecurityException) {
             error = app.getString(R.string.folders_local_failed, String.valueOf(e.getMessage()));
         } else {

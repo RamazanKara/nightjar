@@ -106,7 +106,7 @@ public final class SharedFolders {
     }
 
     public static final class CancelledException extends IOException {
-        CancelledException() {
+        public CancelledException() {
             super("Transfer cancelled");
         }
     }

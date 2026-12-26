@@ -223,7 +223,7 @@ public class FileTransferScreenTest {
     }
 
     @Test
-    public void discardSkipsDeletionWhenPreExistingDocumentFlagIsFalse() throws Exception {
+    public void cancelBeforeOrAfterOpeningKeepsAnExistingDocument() throws Exception {
         java.io.File preExisting = new java.io.File(context.getFilesDir(), "existing_target.bin");
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(preExisting)) {
             out.write(new byte[] {1, 2, 3, 4});
@@ -231,17 +231,17 @@ public class FileTransferScreenTest {
         Uri fileUri = Uri.fromFile(preExisting);
         assertTrue(FileShareIntents.documentHasExistingContent(context.getContentResolver(), fileUri));
 
-        FileTransferActivity.TransferWork work = new FileTransferActivity.TransferWork(
-                (android.app.Application) context.getApplicationContext());
-        try {
-            org.junit.Assert.assertThrows(java.io.IOException.class,
-                    () -> FileShareIntents.openEmptyDownload(context.getContentResolver(), fileUri));
-            work.discard(fileUri, "existing_target.bin", false).run();
+        try (PickedDownload save = new PickedDownload(context, fileUri, 1)) {
+            Runnable cancel = save.onFailure(() -> org.junit.Assert.fail("Cannot delete the original"));
+            cancel.run();
+            try (java.io.OutputStream stream = save.stream()) {
+                stream.write(5);
+            }
+            cancel.run();
             org.junit.Assert.assertArrayEquals(new byte[]{1, 2, 3, 4},
                     java.nio.file.Files.readAllBytes(preExisting.toPath()));
             assertTrue("pre-existing document must not be deleted on failed download", preExisting.exists());
         } finally {
-            work.end();
             preExisting.delete();
         }
     }

@@ -30,6 +30,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.limelight.files.FileShareIntents;
+import com.limelight.files.PickedDownload;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.nativeapi.HostEndpoint;
@@ -350,13 +351,6 @@ public final class FolderBrowserActivity extends NightjarActivity {
         Runnable job;
         /** The folder and file of a download into Downloads, so it is not queued twice; null otherwise. */
         String key;
-        /** The document picked for a download (before Android 10): deleted when the transfer is dropped unstarted. */
-        Uri picked;
-        /**
-         * Whether {@link #picked} was empty when picked, so ours to delete on failure or cancel.
-         * A document that already held content is the user's file and is never deleted.
-         */
-        boolean deletePicked = true;
 
         Transfer(boolean upload, String name, long total) {
             this.upload = upload;
@@ -401,8 +395,8 @@ public final class FolderBrowserActivity extends NightjarActivity {
         private String deferredFolder, deferredFile;
         private long deferredSize = -1;
         private Uri deferredTarget;
-        /** Whether {@link #deferredTarget} was empty when picked; see {@link Transfer#deletePicked}. */
-        private boolean deferredDeleteTarget = true;
+        /** Whether to report a possibly empty document after a lost save. */
+        private boolean deferredReportTarget = true;
 
         public FolderWork(Application application) {
             super(application);
@@ -457,25 +451,21 @@ public final class FolderBrowserActivity extends NightjarActivity {
             }
         }
 
-        /** Deletes the document a deferred save created, as the PC it was for is not known. */
+        /** Reports a deferred save, as the PC it was for is not known. */
         void dropDeferred() {
             if (deferredTarget == null) return;
             Uri target = deferredTarget;
             deferredTarget = null;
-            dropPicked(target, error, deferredDeleteTarget);
+            dropPicked(target, error, deferredReportTarget);
         }
 
         void dropPicked(Uri document, String why) {
             dropPicked(document, why, true);
         }
 
-        /**
-         * Deletes the document the save dialog created for a download that will not run, and shows {@code why},
-         * with where the document stays when it cannot be deleted. A document that already held content
-         * ({@code delete} false) is the user's file and stays, undeleted.
-         */
-        void dropPicked(Uri document, String why, boolean delete) {
-            if (!delete) {
+        /** Name a possible placeholder, but never delete an unopened document. */
+        void dropPicked(Uri document, String why, boolean report) {
+            if (!report) {
                 error = why;
                 canRetry = false;
                 changed();
@@ -483,7 +473,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
             }
             ContentResolver resolver = getApplication().getContentResolver();
             transfers.execute(() -> {
-                String left = FolderTransferIo.discardUnopened(resolver, document);
+                String left = FolderTransferIo.displayName(resolver, document, document.toString());
                 main.post(() -> {
                     error = left == null ? why : text(R.string.folders_partial_left, why, left);
                     canRetry = false;
@@ -579,7 +569,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
                 deferredFile = file;
                 deferredSize = listed;
                 deferredTarget = target;
-                deferredDeleteTarget = !FileShareIntents.documentHasExistingContent(
+                deferredReportTarget = !FileShareIntents.documentHasExistingContent(
                         getApplication().getContentResolver(), target);
                 return;
             }
@@ -589,27 +579,27 @@ public final class FolderBrowserActivity extends NightjarActivity {
             String name = SharedFolders.fileName(file);
             Transfer run = new Transfer(false, name, -1);
             if (target == null) run.key = key(folderId, file);
-            run.picked = target;
             ContentResolver resolver = getApplication().getContentResolver();
-            // A picked document that already held content is the user's file: a failed
-            // download must not delete it (as FileTransferActivity guards).
-            if (target != null) {
-                run.deletePicked = !FileShareIntents.documentHasExistingContent(resolver, target);
-            }
             run.job = () -> {
                 Uri uri = target;
-                boolean opened = false;
-                try {
+                PickedDownload picked = target == null ? null : new PickedDownload(getApplication(), target, listed);
+                try (PickedDownload destination = picked) {
                     if (uri == null) uri = FolderTransferIo.pendingDownload(resolver, name);
-                    else if (!run.deletePicked) throw new SharedFolders.LocalFileException(
-                            new IOException("Expected an empty download destination"));
+                    long size;
                     try (OutputStream out = FolderTransferIo.local(
-                            FolderTransferIo.openOutput(resolver, uri, target != null), name)) {
-                        opened = true;
-                        new SharedFolders(connector.http()).download(folderId, file, listed, out,
+                            FolderTransferIo.openOutput(resolver, uri, destination), name)) {
+                        size = new SharedFolders(connector.http()).download(folderId, file, listed, out,
                                 (bytes, total) -> progress(run, bytes, total), run.cancel);
                     }
-                    if (target == null) FolderTransferIo.publish(resolver, uri);
+                    if (run.cancel.isCancelled()) throw new SharedFolders.CancelledException();
+                    if (destination == null) FolderTransferIo.publish(resolver, uri);
+                    else {
+                        try {
+                            destination.publish(size);
+                        } catch (IOException e) {
+                            throw new SharedFolders.LocalFileException(e);
+                        }
+                    }
                     // Downloads may have stored it under another name, as "a (1).txt" next to an "a.txt".
                     String stored = FolderTransferIo.displayName(resolver, uri, name);
                     end(run, null, text(target == null ? R.string.folders_downloaded : R.string.folders_saved, stored),
@@ -617,9 +607,7 @@ public final class FolderBrowserActivity extends NightjarActivity {
                 } catch (IOException | RuntimeException e) {
                     String left = null;
                     if (target == null && uri != null) left = discard(resolver, uri, false);
-                    else if (target != null && run.deletePicked) {
-                        left = opened ? discard(resolver, uri, true) : FolderTransferIo.discardUnopened(resolver, uri);
-                    }
+                    else if (picked != null && picked.wroteDirectly()) left = discard(resolver, uri, true);
                     end(run, e, null, false, left);
                 }
             };
@@ -680,26 +668,8 @@ public final class FolderBrowserActivity extends NightjarActivity {
 
         /** Cancel ends the transfer that runs and drops those that wait: one press leaves nothing going. */
         void cancelTransfer() {
-            dropWaiting();
-            if (transfer != null) transfer.cancel.cancel();
-        }
-
-        /**
-         * Drops the waiting transfers; a document picked for one of them that was empty when picked
-         * is deleted, never left empty. One that already held content is the user's file and stays.
-         */
-        private void dropWaiting() {
-            java.util.List<Uri> picked = new java.util.ArrayList<>();
-            for (Transfer run : waiting) {
-                if (run.picked != null && run.deletePicked) picked.add(run.picked);
-            }
             waiting.clear();
-            if (picked.isEmpty()) return;
-            ContentResolver resolver = getApplication().getContentResolver();
-            // Its own thread: the transfer thread is busy with the one that runs, or shut down with the page.
-            new Thread(() -> {
-                for (Uri document : picked) FolderTransferIo.discardUnopened(resolver, document);
-            }, "Folder cleanup").start();
+            if (transfer != null) transfer.cancel.cancel();
         }
 
         /** Starts {@code run}, or lets it wait behind the one running. */

@@ -50,6 +50,7 @@
     <string name="files_problem_busy">電腦正忙於其他傳輸；請稍後再試。</string>
     <string name="files_problem_not_found">該檔案已不在電腦上。</string>
     <string name="files_problem_network">與電腦的連線失敗。</string>
+    <string name="files_cache_full">請在此裝置上騰出空間以下載檔案。</string>
     <string name="files_problem_local">無法讀取或寫入本裝置上的檔案。</string>
     <string name="files_problem_host">電腦回應了錯誤。</string>
     <string name="files_save_lost">儲存對話方塊開啟期間下載遺失，因此沒有儲存任何內容。請再次輕觸下載。</string>

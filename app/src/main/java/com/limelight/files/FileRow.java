@@ -30,6 +30,10 @@ public final class FileRow {
     public final boolean canRetry;
 
     FileRow(Json.Obj row) {
+        this(row, false);
+    }
+
+    private FileRow(Json.Obj row, boolean cacheFull) {
         id = row.getLong("id");
         upload = "upload".equals(row.getString("direction"));
         name = row.getString("name");
@@ -39,7 +43,8 @@ public final class FileRow {
         done = row.optLong("done");
         total = row.optLong("total");
         savedName = row.optString("saved_name", null);
-        problem = row.optString("problem", null);
+        String failure = row.optString("problem", null);
+        problem = cacheFull && FileProblems.LOCAL.equals(failure) ? FileProblems.CACHE_FULL : failure;
         message = row.optString("message", null);
         cancelling = row.optBoolean("cancelling");
         canRetry = row.optBoolean("can_retry");
@@ -66,11 +71,16 @@ public final class FileRow {
 
     /** The rows of a snapshot; a reply that is not one is a bug in the bridge, so it throws. */
     public static List<FileRow> parse(String snapshot) {
+        return parse(snapshot, id -> false);
+    }
+
+    static List<FileRow> parse(String snapshot, java.util.function.LongPredicate cacheFull) {
         try {
             Json.Arr rows = Json.parseArray(snapshot);
             List<FileRow> parsed = new ArrayList<>(rows.length());
             for (int i = 0; i < rows.length(); i++) {
-                parsed.add(new FileRow(rows.getObject(i)));
+                Json.Obj row = rows.getObject(i);
+                parsed.add(new FileRow(row, cacheFull.test(row.getLong("id"))));
             }
             return Collections.unmodifiableList(parsed);
         } catch (Json.SyntaxException | IllegalArgumentException e) {

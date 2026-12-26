@@ -307,11 +307,11 @@ public class WorkFileStoreTest {
         assertEquals(new String(payload, StandardCharsets.UTF_8),
                 new String(actual, StandardCharsets.UTF_8));
 
-        // A later save must not overwrite an existing document, even with a valid source.
+        // A complete, verified save replaces the chosen document.
         byte[] previous = {1, 2, 3};
         java.nio.file.Files.write(dest.toPath(), previous);
-        assertFalse(WorkFileStore.publishDownload(app, staged, verifiedUri, payload.length));
-        org.junit.Assert.assertArrayEquals(previous, java.nio.file.Files.readAllBytes(dest.toPath()));
+        assertTrue(WorkFileStore.publishDownload(app, staged, verifiedUri, payload.length));
+        org.junit.Assert.assertArrayEquals(payload, java.nio.file.Files.readAllBytes(dest.toPath()));
 
         // Mismatched expected size fails closed even on a verified provider.
         android.os.ParcelFileDescriptor badSizePfd = android.os.ParcelFileDescriptor.open(

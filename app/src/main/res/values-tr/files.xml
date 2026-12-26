@@ -51,6 +51,7 @@
     <string name="files_problem_busy">Bilgisayar başka aktarımlarla meşgul; birazdan tekrar deneyin.</string>
     <string name="files_problem_not_found">Dosya artık bilgisayarda değil.</string>
     <string name="files_problem_network">Bilgisayar ile bağlantı başarısız oldu.</string>
+    <string name="files_cache_full">Dosyayı indirmek için bu cihazda yer açın.</string>
     <string name="files_problem_local">Bu cihazdaki dosya okunamadı veya yazılamadı.</string>
     <string name="files_problem_host">Bilgisayar bir hatayla yanıt verdi.</string>
     <string name="files_save_lost">Kaydetme penceresi açıkken indirme kayboldu, bu yüzden hiçbir şey kaydedilmedi. Yeniden İndir’e dokunun.</string>

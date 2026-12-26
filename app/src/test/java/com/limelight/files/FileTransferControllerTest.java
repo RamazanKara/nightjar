@@ -184,6 +184,9 @@ public class FileTransferControllerTest {
             t.done = t.size / 2;
             progress.onProgress(id, t.done, t.size);
             String problem = fd < 0 ? FileProblems.LOCAL : outcomes.remove(id);
+            if (!t.cancelling && !t.upload && problem == null && !progress.publish(t.size)) {
+                problem = FileProblems.LOCAL;
+            }
             if (t.cancelling) {
                 t.state = "cancelled";
                 t.cancelling = false;
@@ -239,6 +242,32 @@ public class FileTransferControllerTest {
 
     private static FileTransferController.Opener fd(int value) {
         return () -> value;
+    }
+
+    @Test
+    public void insufficientCacheSpaceNamesThisDevice() {
+        long id = controller.download("a", "a", 3, () -> {
+            throw new PickedDownload.CacheFullException();
+        }, () -> {});
+        settle();
+        assertEquals(FileProblems.CACHE_FULL, screen.row(id).problem);
+        controller.retryDownload(id, fd(10), () -> {});
+        settle();
+        assertEquals(FileRow.State.DONE, screen.row(id).state);
+    }
+
+    @Test
+    public void aFailedFinalCopyFailsTheDownloadAndClosesItsCache() {
+        AtomicInteger closes = new AtomicInteger();
+        long id = controller.download("a", "a", 3, new FileTransferController.Opener() {
+            @Override public int open() { return 11; }
+            @Override public void publish(long size) throws IOException { throw new IOException("Full"); }
+            @Override public void close() { closes.incrementAndGet(); }
+        }, () -> {});
+        settle();
+        assertEquals(FileRow.State.FAILED, screen.row(id).state);
+        assertEquals(FileProblems.LOCAL, screen.row(id).problem);
+        assertEquals(1, closes.get());
     }
 
     @Test

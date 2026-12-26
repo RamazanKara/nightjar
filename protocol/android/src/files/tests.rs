@@ -2,6 +2,62 @@ use super::*;
 use nightjar_core::http::{FileRefusal, RemoteFile};
 use std::io::{Seek, SeekFrom};
 
+fn run<H: FileHost>(
+    handle: i64,
+    id: u64,
+    host: Result<H, Error>,
+    file: std::io::Result<File>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> String {
+    run_with(handle, id, host, file, &mut |event| {
+        if let Event::Progress(done, total) = event {
+            progress(done, total);
+        }
+        true
+    })
+}
+
+#[test]
+fn a_download_finishes_only_after_publication_and_skips_it_on_cancel() {
+    for cancel_at_end in [true, false] {
+        let handle = create();
+        let id = queue_download(handle, "a", "a", 4) as u64;
+        assert_eq!(started(handle), [id]);
+        let host = Fake {
+            content: vec![1; 4],
+            ..Fake::default()
+        };
+        let mut published = false;
+        let reply = parse(&run_with(
+            handle,
+            id,
+            Ok(&host),
+            Ok(temp(b"")),
+            &mut |event| {
+                match event {
+                    Event::Progress(4, _) if cancel_at_end => {
+                        cancel(handle, id);
+                    }
+                    Event::Publish(size) => {
+                        assert_eq!(size, 4);
+                        published = true;
+                        return false;
+                    }
+                    _ => {}
+                }
+                true
+            },
+        ));
+        assert_eq!(published, !cancel_at_end);
+        if cancel_at_end {
+            assert_eq!(reply["ok"]["state"], "cancelled");
+        } else {
+            assert_eq!(reply["ok"]["problem"], "local");
+        }
+        destroy(handle);
+    }
+}
+
 /// Sends and receives in 4-byte steps, failing as told.
 #[derive(Default)]
 struct Fake {

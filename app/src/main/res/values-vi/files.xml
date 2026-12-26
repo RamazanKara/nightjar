@@ -50,6 +50,7 @@
     <string name="files_problem_busy">PC đang bận với các lần truyền khác; hãy thử lại sau ít phút.</string>
     <string name="files_problem_not_found">Tệp không còn trên PC.</string>
     <string name="files_problem_network">Kết nối tới PC thất bại.</string>
+    <string name="files_cache_full">Hãy giải phóng dung lượng trên thiết bị này để tải tệp xuống.</string>
     <string name="files_problem_local">Không thể đọc hoặc ghi tệp trên thiết bị này.</string>
     <string name="files_problem_host">PC đã trả lời bằng một lỗi.</string>
     <string name="files_save_lost">Tệp tải xuống bị mất khi hộp thoại lưu đang mở nên chưa có gì được lưu. Hãy nhấn Tải xuống lần nữa.</string>

@@ -600,9 +600,8 @@ public class ClientBackupTest {
         assertNotEquals(good, sync.readBackupFromConfiguredFolder());
     }
 
-    /** An export that cannot be written leaves nothing that looks like a backup, and never deletes an older one. */
     @Test
-    public void aFailedExportRemovesOnlyTheDocumentMadeForIt() throws Exception {
+    public void onlyAReadyExportReplacesThePickedDocument() throws Exception {
         Documents provider = new Documents();
         android.content.pm.ProviderInfo info = new android.content.pm.ProviderInfo();
         info.authority = "backup.documents";
@@ -616,16 +615,13 @@ public class ClientBackupTest {
             File file = new File(context.getCacheDir(), "export.njbackup");
             Files.writeString(file.toPath(), before);
             Uri uri = android.provider.DocumentsContract.buildDocumentUri(info.authority, file.getName());
-            if (!before.isEmpty()) {
-                PresetDocument ready = PresetDocument.create(context);
-                ready.write("new backup");
-                assertThrows(java.io.IOException.class, () -> manager.writeExport(uri, ready));
-                assertEquals(before, Files.readString(file.toPath()));
-            }
             // Android cleared the cache while the document was picked.
             assertThrows(java.io.IOException.class, () -> manager.writeExport(uri, PresetDocument.create(context)));
-            assertEquals(!before.isEmpty(), file.exists());
-            if (file.exists()) assertEquals(before, Files.readString(file.toPath()));
+            assertEquals(before, Files.readString(file.toPath()));
+            PresetDocument ready = PresetDocument.create(context);
+            ready.write("new backup");
+            manager.writeExport(uri, ready);
+            assertEquals("new backup", Files.readString(file.toPath()));
         }
     }
 

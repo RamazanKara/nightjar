@@ -39,6 +39,8 @@ public class NightjarApplication extends Application {
         com.limelight.outside.GamesOutside.install(this);
         NotPausedForSleep.install(this);
         com.limelight.workstation.WorkClipboardLeftovers.install(this);
+        AppStart.whenUsable(() -> new Thread(() -> com.limelight.files.PickedDownload.sweep(this),
+                "Download cache cleanup").start());
         AppStart.whenUsable(() -> com.limelight.binding.usb.UsbForwarding.syncPersistentPermission(this));
     }
 }

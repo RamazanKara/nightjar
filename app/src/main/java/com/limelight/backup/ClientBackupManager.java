@@ -42,7 +42,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -485,29 +484,9 @@ public final class ClientBackupManager {
         return applyPayload(payload, applyPairingIdentity);
     }
 
-    /**
-     * Moves an encrypted export to the document the user picked for it ({@code ACTION_CREATE_DOCUMENT}). A new one is
-     * deleted when that fails: empty or cut off, it would look like a backup.
-     */
+    /** Consume the complete encrypted export before replacing the selected document. */
     void writeExport(Uri documentUri, PresetDocument export) throws IOException {
-        ContentResolver resolver = context.getContentResolver();
-        boolean opened = false;
-        try {
-            String content = export.consume(0);
-            try (OutputStream out = FileShareIntents.openEmptyOutput(resolver, documentUri)) {
-                opened = true;
-                out.write(content.getBytes(StandardCharsets.UTF_8));
-            }
-        } catch (IOException | RuntimeException e) {
-            if (opened || FileShareIntents.stillEmpty(resolver, documentUri)) {
-                try {
-                    DocumentsContract.deleteDocument(context.getContentResolver(), documentUri);
-                } catch (IOException | RuntimeException left) {
-                    LimeLog.warning("Backup: the unfinished document stays: " + left.getMessage());
-                }
-            }
-            throw e;
-        }
+        writeUtf8ToUri(documentUri, export.consume(0));
     }
 
     /** Reads an encrypted backup string from a user-selected document URI ({@code ACTION_OPEN_DOCUMENT}). */
@@ -746,14 +725,7 @@ public final class ClientBackupManager {
     }
 
     void writeUtf8ToUri(Uri uri, String content) throws IOException {
-        try (OutputStream out = context.getContentResolver().openOutputStream(uri, "wt")) {
-            if (out == null) {
-                LimeLog.warning("Backup: no output stream for the backup destination");
-                throw new IOException(context.getString(R.string.backup_file_open_failed));
-            }
-            out.write(content.getBytes(StandardCharsets.UTF_8));
-            out.flush();
-        }
+        FileShareIntents.writeReady(context.getContentResolver(), uri, content.getBytes(StandardCharsets.UTF_8));
     }
 
     private String readUtf8FromUri(Uri uri) throws IOException {
