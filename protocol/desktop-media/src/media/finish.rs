@@ -32,8 +32,7 @@ pub(super) struct D3d11Finish {
 #[cfg(windows)]
 impl Finish for D3d11Finish {
     fn wait(&self, limit: Duration) -> Finished {
-        use windows::Win32::Foundation::CloseHandle;
-        use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+        use windows::Win32::System::Threading::WaitForSingleObject;
         // A lost device completes every fence at `u64::MAX`.
         let reached = |completed: u64| match completed {
             u64::MAX => Some(Finished::Unknown),
@@ -45,17 +44,17 @@ impl Finish for D3d11Finish {
             if let Some(answer) = reached(self.fence.GetCompletedValue()) {
                 return answer;
             }
-            let Ok(event) = CreateEventW(None, false, false, windows::core::PCWSTR::null()) else {
+            let Some(event) = fence_event::take() else {
                 return Finished::Unknown;
             };
-            let armed = self.fence.SetEventOnCompletion(self.value, event);
-            if armed.is_ok() {
-                WaitForSingleObject(event, limit.as_millis().min(1000) as u32);
-            }
-            let _ = CloseHandle(event);
-            if armed.is_err() {
+            let handle = fence_event::handle(&event);
+            if self.fence.SetEventOnCompletion(self.value, handle).is_err() {
                 return Finished::Unknown;
             }
+            fence_event::finish(
+                event,
+                WaitForSingleObject(handle, limit.as_millis().min(1000) as u32),
+            );
             reached(self.fence.GetCompletedValue()).unwrap_or(Finished::NotYet)
         }
     }
@@ -150,5 +149,52 @@ impl Picture {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(windows)]
+mod fence_event {
+    use std::cell::Cell;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows::Win32::Foundation::{HANDLE, WAIT_EVENT, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::CreateEventW;
+
+    thread_local! {
+        static EVENT: Cell<Option<OwnedHandle>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn take() -> Option<OwnedHandle> {
+        EVENT.take().or_else(|| {
+            // SAFETY: A new, unnamed auto-reset event, owned until thread exit or a failed wait.
+            unsafe {
+                let event = CreateEventW(None, false, false, windows::core::PCWSTR::null()).ok()?;
+                Some(OwnedHandle::from_raw_handle(event.0))
+            }
+        })
+    }
+
+    pub(super) fn handle(event: &OwnedHandle) -> HANDLE {
+        HANDLE(event.as_raw_handle())
+    }
+
+    pub(super) fn finish(event: OwnedHandle, result: WAIT_EVENT) {
+        // A timeout may leave a late signal pending. Only a consumed event is clean.
+        if result == WAIT_OBJECT_0 {
+            EVENT.set(Some(event));
+        }
+    }
+
+    #[test]
+    fn only_a_consumed_fence_event_is_reused() {
+        use windows::Win32::Foundation::{WAIT_FAILED, WAIT_TIMEOUT};
+        let event = take().unwrap();
+        let original = handle(&event);
+        finish(event, WAIT_OBJECT_0);
+        let cached = EVENT.take().unwrap();
+        assert_eq!(handle(&cached), original);
+        finish(cached, WAIT_TIMEOUT);
+        assert!(EVENT.take().is_none());
+        finish(take().unwrap(), WAIT_FAILED);
+        assert!(EVENT.take().is_none());
     }
 }

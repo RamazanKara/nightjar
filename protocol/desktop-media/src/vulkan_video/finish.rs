@@ -48,14 +48,19 @@ impl FinishDevice {
                 return None;
             }
             let now = frame_now(source);
-            let used = |index: &usize| now.sem[*index] != vk::Semaphore::null();
-            let planes: Vec<usize> = (0..now.sem.len()).filter(used).collect();
+            let mut semaphores = now.sem;
+            let mut values = now.sem_value;
+            let used = compact(&mut semaphores, &mut values);
+            if used == 0 {
+                return None;
+            }
             let frames = av_buffer_ref((*raw).hw_frames_ctx);
-            (!planes.is_empty() && !frames.is_null()).then(|| {
+            (!frames.is_null()).then(|| {
                 Box::new(FrameFinish {
                     device: self.0.clone(),
-                    semaphores: planes.iter().map(|&plane| now.sem[plane]).collect(),
-                    values: planes.iter().map(|&plane| now.sem_value[plane]).collect(),
+                    semaphores,
+                    values,
+                    used,
                     _frames: FramesRef(frames),
                 }) as Box<dyn Finish>
             })
@@ -65,16 +70,17 @@ impl FinishDevice {
 
 struct FrameFinish {
     device: Arc<ash::Device>,
-    semaphores: Vec<vk::Semaphore>,
-    values: Vec<u64>,
+    semaphores: [vk::Semaphore; 8],
+    values: [u64; 8],
+    used: usize,
     _frames: FramesRef,
 }
 
 impl Finish for FrameFinish {
     fn wait(&self, limit: Duration) -> Finished {
         let wait = vk::SemaphoreWaitInfo::default()
-            .semaphores(&self.semaphores)
-            .values(&self.values);
+            .semaphores(&self.semaphores[..self.used])
+            .values(&self.values[..self.used]);
         // SAFETY: timeline semaphores of `device`, alive with the frames context; any thread may wait.
         match unsafe { self.device.wait_semaphores(&wait, limit.as_nanos() as u64) } {
             Ok(()) => Finished::Yes,
@@ -95,4 +101,29 @@ impl Drop for FramesRef {
         // SAFETY: the one reference `finish` made.
         unsafe { av_buffer_unref(&mut self.0) };
     }
+}
+
+fn compact(semaphores: &mut [vk::Semaphore; 8], values: &mut [u64; 8]) -> usize {
+    let mut used = 0;
+    for i in 0..semaphores.len() {
+        if semaphores[i] != vk::Semaphore::null() {
+            semaphores[used] = semaphores[i];
+            values[used] = values[i];
+            used += 1;
+        }
+    }
+    used
+}
+
+#[test]
+fn sparse_planes_keep_their_own_timeline_values() {
+    use ash::vk::Handle;
+    let mut semaphores = [vk::Semaphore::null(); 8];
+    let mut values = [10, 11, 12, 13, 14, 15, 16, 17];
+    assert_eq!(compact(&mut semaphores, &mut values), 0);
+    semaphores[2] = vk::Semaphore::from_raw(9);
+    semaphores[7] = vk::Semaphore::from_raw(6);
+    assert_eq!(compact(&mut semaphores, &mut values), 2);
+    assert_eq!([semaphores[0].as_raw(), semaphores[1].as_raw()], [9, 6]);
+    assert_eq!(&values[..2], &[12, 17]);
 }
