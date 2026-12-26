@@ -46,6 +46,8 @@ mod pictures;
 mod pin_clock;
 mod play_link;
 mod power;
+#[cfg(any(target_os = "ios", target_os = "tvos", test))]
+mod queued_event;
 mod self_update;
 mod startup;
 mod tray;
@@ -326,7 +328,7 @@ struct App {
     assist_viewed: Option<Instant>,
     /// Events queued by iOS's `SDL_AppEvent` callback for the next `SDL_AppIterate` pass.
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
-    pending_ios_events: Vec<SDL_Event>,
+    pending_ios_events: Vec<queued_event::QueuedEvent>,
 }
 
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -382,7 +384,7 @@ mod ios_main {
         need_suspend: AtomicBool,
         need_resume: AtomicBool,
         need_low_mem: AtomicBool,
-        events: Mutex<Vec<SDL_Event>>,
+        events: Mutex<Vec<queued_event::QueuedEvent>>,
     }
 
     pub(super) fn enter() {
@@ -503,6 +505,9 @@ mod ios_main {
             }
             SDL_EVENT_WILL_ENTER_FOREGROUND => SDL_APP_CONTINUE,
             SDL_EVENT_DID_ENTER_FOREGROUND => {
+                if let Ok(mut events) = state.events.lock() {
+                    events.retain(queued_event::QueuedEvent::survives_background);
+                }
                 state.backgrounded.store(false, Ordering::SeqCst);
                 state.need_suspend.store(false, Ordering::SeqCst);
                 state.need_resume.store(true, Ordering::SeqCst);
@@ -528,7 +533,8 @@ mod ios_main {
             }
             _ => {
                 if let Ok(mut q) = state.events.lock() {
-                    q.push(ev);
+                    // SAFETY: SDL delivers it now; nothing has pumped since.
+                    q.push(unsafe { queued_event::QueuedEvent::new(&ev) });
                 }
                 SDL_APP_CONTINUE
             }
