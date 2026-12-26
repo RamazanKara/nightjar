@@ -74,6 +74,8 @@ pub const WINDOWEVENT_CLOSE: u8 = 14;
 pub mod pad {
     pub const A: u8 = 0;
     pub const B: u8 = 1;
+    #[cfg(test)]
+    pub const X: u8 = 2;
     pub const Y: u8 = 3;
     pub const BACK: u8 = 4;
     pub const GUIDE: u8 = 5;
@@ -88,6 +90,8 @@ pub mod pad {
 
     pub const AXIS_LEFTX: u8 = 0;
     pub const AXIS_LEFTY: u8 = 1;
+    #[cfg(test)]
+    pub const AXIS_RIGHTX: u8 = 2;
     pub const AXIS_TRIGGERLEFT: u8 = 4;
     pub const AXIS_TRIGGERRIGHT: u8 = 5;
 

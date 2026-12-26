@@ -713,7 +713,7 @@ impl Pads {
         }
     }
 
-    pub fn announce(&mut self, queue: &mut InputQueue, instance_id: i32) {
+    pub fn announce(&self, queue: &mut InputQueue, instance_id: i32) {
         if !self.sends() {
             return;
         }
