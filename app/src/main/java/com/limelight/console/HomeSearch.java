@@ -237,10 +237,16 @@ final class HomeSearch {
 
     private void rebuildQuickFilters() {
         HomeModel m = model.get();
+        View focused = quickFilters.getFocusedChild();
         if (m == null || m.filters.size() <= 1) {
+            // An empty model may still be waiting for the saved search's first library.
+            if (m != null && !m.filters.isEmpty()) activeQuickFilter = HomeModel.FILTER_ALL;
+            if (focused != null) field.focus();
             filtersScroll.setVisibility(View.GONE);
             return;
         }
+        Object focusedKey = focused == null ? null : focused.getTag();
+        View restore = null;
         quickFilters.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(activity);
         int limit = Math.min(m.filters.size(), QUICK_FILTERS);
@@ -248,6 +254,8 @@ final class HomeSearch {
         for (int i = 0; i < limit; i++) {
             HomeModel.Filter f = m.filters.get(i);
             MaterialButton chip = (MaterialButton) inflater.inflate(R.layout.view_filter_chip, quickFilters, false);
+            chip.setTag(f.key);
+            if (f.key.equals(focusedKey)) restore = chip;
             chip.setText(AllGamesActivity.labelOf(activity, f));
             chip.setSelected(f.key.equals(activeQuickFilter));
             chosen |= chip.isSelected();
@@ -268,6 +276,7 @@ final class HomeSearch {
             quickFilters.getChildAt(0).setSelected(true);
         }
         filtersScroll.setVisibility(View.VISIBLE);
+        if (focused != null) (restore != null ? restore : quickFilters.getChildAt(0)).requestFocus();
     }
 
     private void showMatches() {

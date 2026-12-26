@@ -416,6 +416,45 @@ public class HomeShellNavigationTest extends HomeShellCase {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void searchKeepsRemoteFocusAndDropsAStoreThatNoLongerExists() throws Exception {
+        ActivityController<HomeShellTest.Home> controller = home();
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try {
+            HomeShellTest.Home home = controller.get();
+            rig.transport.reply("tower", "capabilities", ok("{\"api_version\":1,\"features\":[\"library\"],"
+                    + "\"permissions\":{\"list\":true,\"view\":true,\"launch\":true}}"));
+            rig.transport.reply("tower", "library", ok(library("t", HomeLibraryRowsTest.game(1, "Portal", "steam", true, null))));
+            rig.transport.reply("tower", "session", ok(NativeApiFixtures.IDLE));
+            HomeModel games = HomeModel.of(rig.repository.refresh(Collections.singletonList(
+                    nativeHost("tower", "Tower", true))), Collections.singleton("tower"));
+            ReflectionHelpers.setField(home, "model", games);
+            home.findViewById(R.id.home_search).performClick();
+            layOut(home);
+            HomeSearch search = ReflectionHelpers.getField(home, "search");
+            ViewGroup chips = home.findViewById(R.id.home_search_quick_filters);
+            View steam = chips.getChildAt(1);
+            assertTrue(steam.requestFocusFromTouch());
+            steam.performClick();
+            search.onModel();
+            assertTrue(chips.getChildAt(1).isFocused());
+            assertTrue(chips.getChildAt(1).isSelected());
+
+            rig.classicApps.put("old", Collections.singletonList(new com.limelight.nvstream.http.NvApp("Desktop", 1, false)));
+            HomeModel plain = HomeModel.of(rig.repository.refresh(Collections.singletonList(
+                    NativeApiFixtures.classicHost("old", "Old PC"))), Collections.singleton("old"));
+            ReflectionHelpers.setField(home, "model", plain);
+            search.onModel();
+            assertTrue(home.findViewById(R.id.home_search_field).isFocused());
+            RecyclerView results = home.findViewById(R.id.home_search_results);
+            assertEquals("no invisible store filter", 1, results.getAdapter().getItemCount());
+        } finally {
+            rig.close();
+            controller.pause().stop().destroy();
+        }
+    }
+
     /** A TV's lens opened All games, which has no field: it searches on the page, as every other form does, and comes back. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
