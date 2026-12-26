@@ -47,12 +47,12 @@ public class AppLibraryReconciliationTest {
             return app.getAppUuid().isEmpty() ? Integer.toString(app.getAppId()) : app.getAppUuid();
         }
 
-        @Override public void enableAppShortcut(ComputerDetails computer, NvApp app) {
-            enabled.add(identity(app));
+        @Override public void enableAppShortcuts(ComputerDetails computer, List<NvApp> apps) {
+            for (NvApp app : apps) enabled.add(identity(app));
         }
 
-        @Override public void disableAppShortcut(ComputerDetails computer, NvApp app, CharSequence reason) {
-            enabled.remove(identity(app));
+        @Override public void disableAppShortcuts(ComputerDetails computer, List<NvApp> apps, CharSequence reason) {
+            for (NvApp app : apps) enabled.remove(identity(app));
         }
     }
 

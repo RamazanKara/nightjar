@@ -15,6 +15,7 @@ import com.limelight.grid.assets.ArtworkVersions;
 import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.nativeapi.ConsoleSnapshot;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.LimelightCryptoProvider;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.utils.ServerHelper;
@@ -70,6 +71,7 @@ final class HeroArtLoader {
 
     private final Context context;
     private final String uniqueId;
+    private LimelightCryptoProvider crypto;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, List<Consumer<Bitmap>>> inFlight = new HashMap<>();
     private final Set<String> missingHostHeroes = ConcurrentHashMap.newKeySet();
@@ -245,10 +247,16 @@ final class HeroArtLoader {
         }
     }
 
+    /** One for all pictures: each provider reads the client identity from storage again. */
+    private synchronized LimelightCryptoProvider crypto() {
+        if (crypto == null) crypto = PlatformBinding.getCryptoProvider(context);
+        return crypto;
+    }
+
     private byte[] defaultFetchHostHeroBytes(ComputerDetails host, NvApp app) throws IOException {
         try (NvHTTP http = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(host),
                 host.httpsPort, uniqueId, host.serverCert,
-                PlatformBinding.getCryptoProvider(context));
+                crypto());
              InputStream in = http.getHeroArt(app)) {
             return readBytes(in);
         }

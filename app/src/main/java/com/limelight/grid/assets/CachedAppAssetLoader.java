@@ -117,22 +117,12 @@ public class CachedAppAssetLoader {
     }
 
     public void cancelBackgroundLoads() {
-        Runnable r;
-        while ((r = cacheExecutor.getQueue().poll()) != null) {
-            cacheExecutor.remove(r);
-        }
+        cacheExecutor.getQueue().clear();
     }
 
     public void cancelForegroundLoads() {
-        Runnable r;
-
-        while ((r = foregroundExecutor.getQueue().poll()) != null) {
-            foregroundExecutor.remove(r);
-        }
-
-        while ((r = networkExecutor.getQueue().poll()) != null) {
-            networkExecutor.remove(r);
-        }
+        foregroundExecutor.getQueue().clear();
+        networkExecutor.getQueue().clear();
     }
 
     public void freeCacheMemory() {
@@ -187,8 +177,8 @@ public class CachedAppAssetLoader {
                     return null;
                 }
             }
-            if (tuple.hostHasNoCover) {
-                // HTTP 404 is definitive for this game cover; skip retry sleeps.
+            // HTTP 404 is definitive for this game cover, and after the last try there is nothing to wait for.
+            if (tuple.hostHasNoCover || i == 2) {
                 return null;
             }
 

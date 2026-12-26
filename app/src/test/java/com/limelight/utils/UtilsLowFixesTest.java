@@ -14,6 +14,8 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.graphics.Bitmap;
@@ -34,11 +36,15 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowPackageManager;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
@@ -147,8 +153,8 @@ public class UtilsLowFixesTest {
             assertFalse(shortcuts.createPinnedGameShortcut(pc, game, icon));
             shortcuts.reportGameLaunched(pc, game, "art-key");
             shortcuts.disableComputerShortcut(pc, "offline");
-            shortcuts.disableAppShortcut(pc, game, "removed");
-            shortcuts.enableAppShortcut(pc, game);
+            shortcuts.disableAppShortcuts(pc, Collections.singletonList(game), "removed");
+            shortcuts.enableAppShortcuts(pc, Collections.singletonList(game));
 
             HostDetailsDialog.show(screen, pc);
             android.app.Dialog shown = ShadowAlertDialog.getLatestDialog();
@@ -157,6 +163,39 @@ public class UtilsLowFixesTest {
             shown.dismiss();
         } finally {
             icon.recycle();
+        }
+    }
+
+    /** Counts the questions to the system's shortcut service. */
+    @Implements(ShortcutManager.class)
+    public static final class CountingShortcuts {
+        static int asked;
+
+        @Implementation
+        protected List<ShortcutInfo> getDynamicShortcuts() {
+            asked++;
+            return new ArrayList<>();
+        }
+
+        @Implementation
+        protected List<ShortcutInfo> getPinnedShortcuts() {
+            asked++;
+            return new ArrayList<>();
+        }
+    }
+
+    @Test
+    @Config(shadows = CountingShortcuts.class)
+    public void aLargeLibraryAsksForTheShortcutsOnce() {
+        ComputerDetails pc = new ComputerDetails();
+        pc.uuid = "pc-uuid";
+        List<NvApp> games = new ArrayList<>();
+        for (int i = 1; i <= 500; i++) games.add(new NvApp("Game " + i, i, false));
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
+            ShortcutHelper shortcuts = new ShortcutHelper(controller.get());
+            CountingShortcuts.asked = 0;
+            shortcuts.enableAppShortcuts(pc, games);
+            assertEquals("the dynamic and the pinned ones", 2, CountingShortcuts.asked);
         }
     }
 }

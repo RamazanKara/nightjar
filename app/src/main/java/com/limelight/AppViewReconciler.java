@@ -170,14 +170,15 @@ final class AppViewReconciler {
                     // This app must be new
                     addedApps.add(new AppView.AppObject(app));
 
-                    // We could have a leftover shortcut from last time this PC was paired
-                    // or if this app was removed then added again. Enable those shortcuts
-                    // again if present.
-                    view.shortcutHelper.enableAppShortcut(view.computer, app);
-
                     updated = true;
                 }
             }
+
+            // We could have leftover shortcuts from last time this PC was paired or if an app was removed then
+            // added again. Enable those shortcuts again if present.
+            List<NvApp> added = new ArrayList<>(addedApps.size());
+            for (AppView.AppObject app : addedApps) added.add(app.app);
+            view.shortcutHelper.enableAppShortcuts(view.computer, added);
 
             // Next handle app removals
             if (!removedApps.isEmpty()) {
@@ -197,9 +198,11 @@ final class AppViewReconciler {
                             remappedIds.add(existingApp.app.getAppId());
                         }
                     }
-                    view.shortcutHelper.disableAppShortcut(view.computer, existingApp.app, "App removed from PC");
                     updated = true;
                 }
+                List<NvApp> removed = new ArrayList<>(removedApps.size());
+                for (AppView.AppObject app : removedApps) removed.add(app.app);
+                view.shortcutHelper.disableAppShortcuts(view.computer, removed, "App removed from PC");
             }
 
             view.appGridAdapter.applyAppChanges(addedApps, removedApps, remappedIds.isEmpty() && updated);

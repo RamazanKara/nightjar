@@ -19,9 +19,12 @@ import com.limelight.outside.GamesOutside;
 
 import java.util.Collections;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -319,20 +322,27 @@ public class ShortcutHelper {
         sm.disableShortcuts(appShortcutIds, reason);
     }
 
-    public void disableAppShortcut(ComputerDetails computer, NvApp app, CharSequence reason) {
-        tvChannelHelper.deleteProgram(computer, app);
-        if (sm == null) return;
-        String id = getShortcutIdForGame(computer, app);
-        if (getInfoForId(id) != null) {
-            sm.disableShortcuts(Collections.singletonList(id), reason);
-        }
+    /** Takes the pins of games that left the PC out of use. One question to the system, however many left. */
+    public void disableAppShortcuts(ComputerDetails computer, List<NvApp> apps, CharSequence reason) {
+        for (NvApp app : apps) tvChannelHelper.deleteProgram(computer, app);
+        List<String> ids = existingShortcutIds(computer, apps);
+        if (!ids.isEmpty()) sm.disableShortcuts(ids, reason);
     }
 
-    public void enableAppShortcut(ComputerDetails computer, NvApp app) {
-        if (sm == null) return;
-        String id = getShortcutIdForGame(computer, app);
-        if (getInfoForId(id) != null) {
-            sm.enableShortcuts(Collections.singletonList(id));
+    /** Puts the pins of games that are back into use, as {@link #disableAppShortcuts}. */
+    public void enableAppShortcuts(ComputerDetails computer, List<NvApp> apps) {
+        List<String> ids = existingShortcutIds(computer, apps);
+        if (!ids.isEmpty()) sm.enableShortcuts(ids);
+    }
+
+    private List<String> existingShortcutIds(ComputerDetails computer, List<NvApp> apps) {
+        if (sm == null || apps.isEmpty()) return Collections.emptyList();
+        Set<String> wanted = new HashSet<>();
+        for (NvApp app : apps) wanted.add(getShortcutIdForGame(computer, app));
+        Set<String> found = new LinkedHashSet<>();
+        for (ShortcutInfo info : getAllShortcuts()) {
+            if (wanted.contains(info.getId())) found.add(info.getId());
         }
+        return new ArrayList<>(found);
     }
 }
