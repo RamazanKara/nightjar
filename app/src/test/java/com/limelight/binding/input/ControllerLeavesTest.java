@@ -58,6 +58,8 @@ public class ControllerLeavesTest {
 
     private static void withHandler(boolean multiController, BiConsumer<Activity, ControllerHandler> test, Wire wire) {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            shadowOf(activity.get().getApplication()).declareComponentUnbindable(
+                    new android.content.ComponentName("com.nvidia.blakepairing", "com.nvidia.blakepairing.AccessoryService"));
             PreferenceConfiguration prefs = new PreferenceConfiguration();
             prefs.multiController = multiController;
             ControllerHandler handler = new ControllerHandler(activity.get(), wire, null, prefs);
@@ -124,6 +126,7 @@ public class ControllerLeavesTest {
     public void theBuiltInControlsKeepWhatTheyHoldAsTheirPlayersPadLeaves() {
         Wire wire = new Wire();
         withHandler(true, (activity, handler) -> {
+            handler.connectionStarted = true;
             ControllerHandler.InputDeviceContext builtIn = join(activity, handler, 1, false);
             join(activity, handler, 2, true);
             builtIn.inputMap = A;

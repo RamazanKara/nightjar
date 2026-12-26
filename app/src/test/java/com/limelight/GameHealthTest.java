@@ -125,6 +125,9 @@ public class GameHealthTest {
     @Test public void aMenuRateThatCannotGoOutAnswersTheRateStillApplied() throws Exception {
         FakeConnection connection = new FakeConnection(50000);
         Game game = game(connection);
+        com.limelight.preferences.PreferenceConfiguration prefs = new com.limelight.preferences.PreferenceConfiguration();
+        prefs.bitrate = 40000;
+        ReflectionHelpers.setField(game, "prefConfig", prefs);
         ReflectionHelpers.setField(game, "hostActionInProgress", true);
         assertEquals("the host is busy", 50000, game.adaptation.applyBitrateFromMenu(30000));
         ReflectionHelpers.setField(game, "hostActionInProgress", false);
@@ -132,9 +135,6 @@ public class GameHealthTest {
         assertEquals("not connected yet", 50000, game.adaptation.applyBitrateFromMenu(30000));
         // Before the host told any rate, the one the stream started with.
         ReflectionHelpers.setField(game, "currentBitrate", 0);
-        com.limelight.preferences.PreferenceConfiguration prefs = new com.limelight.preferences.PreferenceConfiguration();
-        prefs.bitrate = 40000;
-        ReflectionHelpers.setField(game, "prefConfig", prefs);
         assertEquals(40000, game.adaptation.applyBitrateFromMenu(30000));
         assertEquals(0, connection.writes);
 

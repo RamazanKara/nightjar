@@ -301,7 +301,11 @@ public class GameMouseInputTest {
     public void aDexDragThatAndroidCancelsLetsTheButtonGo() {
         for (int end : new int[] {MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP}) {
             RecordingConnection connection = new RecordingConnection();
-            GameMouseInput mouse = new GameMouseInput(game(connection));
+            Game game = game(connection);
+            ReflectionHelpers.setField(game, "inputCaptureProvider", new InputCaptureProvider() {
+                @Override public boolean isCapturingActive() { return true; }
+            });
+            GameMouseInput mouse = new GameMouseInput(game);
             for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, end,
                     MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE}) {
                 mouseEvent(mouse, action, 0, 12290);

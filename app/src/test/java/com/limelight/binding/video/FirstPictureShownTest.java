@@ -97,8 +97,8 @@ public class FirstPictureShownTest {
     }
 
     @Test
-    public void calibrationRedrawsAStillGlPictureOnlyWhenTheToggleChanges() {
-        GlesUpscaler gl = org.robolectric.shadow.api.Shadow.newInstanceOf(GlesUpscaler.class);
+    public void calibrationRedrawsAStillGlPictureOnlyWhenTheToggleChanges() throws Exception {
+        GlesUpscaler gl = MediaCodecPhaseReportTest.unconstructed(GlesUpscaler.class);
         android.os.Looper main = android.os.Looper.getMainLooper();
         ReflectionHelpers.setField(gl, "handler", new android.os.Handler(main));
         ReflectionHelpers.setField(gl, "policy", new UpscalingPolicy(60));

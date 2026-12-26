@@ -125,6 +125,9 @@ public class StreamProfilesTest {
         assertEquals(Boolean.TRUE, AppStreamSettings.load(app, "pc2", "game", 7).hdr);
         AppStreamSettings.save(app, "pc2", "game", 7, new HostStreamProfile());
         assertNull(AppStreamSettings.raw(app, "pc2", "game", 7));
+        assertEquals(Collections.singletonMap("pc2/uuid:game", ""),
+                app.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE).getAll());
+        AppStreamSettings.forget(app, "pc2");
         assertTrue(app.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE).getAll().isEmpty());
     }
 
