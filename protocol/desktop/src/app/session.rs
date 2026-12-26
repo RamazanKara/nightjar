@@ -958,6 +958,32 @@ impl App {
         self.launcher.refocus();
     }
 
+    /// Puts a friend's request to join the game of the side that presents on screen: its Control
+    /// Center opens on the Guests page.
+    pub(crate) fn show_join_request(&mut self, name: &str) {
+        let window = self.window;
+        let Some((streaming, _)) = self.streaming.as_mut() else {
+            return;
+        };
+        if !streaming.menu_visible {
+            streaming.toggle_menu(window, &mut self.pads);
+        }
+        if streaming.menu_visible
+            && self.overlay.menu.page == stream_menu::Page::Grid
+            && self.overlay.session_page.is_none()
+            && streaming.shortcut_sheet.is_none()
+        {
+            // Who waits to join is on the Control Center's Guests page.
+            self.overlay.menu.center.select(
+                &self.gui.ctx,
+                nightjar_policy::control_center::Module::Guests,
+            );
+            streaming.needs_redraw = true;
+        } else {
+            streaming.show_toast(trf("{} wants to join your game", &[&name]));
+        }
+    }
+
     pub(crate) fn stream_frame(&mut self) {
         let turn_start = Instant::now();
         // A second screen that fails during the stream says so on it; the launcher's frames
@@ -1111,24 +1137,11 @@ impl App {
                 input_source::InputSource::Pad(nightjar_desktop_ui::glyphs::Style::Xbox);
         }
         if let Some(name) = streaming.open_guide_menu(window, &mut self.pads) {
-            if !streaming.menu_visible {
-                streaming.toggle_menu(window, &mut self.pads);
-            }
-            if streaming.menu_visible
-                && self.overlay.menu.page == stream_menu::Page::Grid
-                && self.overlay.session_page.is_none()
-                && streaming.shortcut_sheet.is_none()
-            {
-                // Who waits to join is on the Control Center's Guests page.
-                self.overlay.menu.center.select(
-                    &self.gui.ctx,
-                    nightjar_policy::control_center::Module::Guests,
-                );
-                streaming.needs_redraw = true;
-            } else {
-                streaming.show_toast(trf("{} wants to join your game", &[&name]));
-            }
+            self.show_join_request(&name);
         }
+        let Some((streaming, _)) = self.streaming.as_mut() else {
+            return;
+        };
         for event in &sc26_events {
             note_hand(streaming, &self.pads, event);
         }

@@ -291,6 +291,11 @@ fn stick_pushed(
     (dir != 0 && dir != was).then_some(dir)
 }
 
+/// Guide explicitly asks to switch sides. A join alone leaves an open panel or selector in place.
+fn other_takes_panel(guide: bool, join: bool, taken: bool) -> bool {
+    guide || (join && !taken)
+}
+
 /// The button that says yes: A, or B's place with "Swap A/B and X/Y" on, as in the launcher.
 fn confirm_button(swap: bool) -> SDL_GamepadButton {
     if swap {
@@ -1361,10 +1366,18 @@ impl App {
             other.toast = None;
             other.needs_redraw = true;
         }
-        // The other side's controller asked for the Control Center.
-        if other.menu_visible {
+        // Drain deferred Guide presses and join requests on both halves, just as stream_frame does.
+        let join = other.open_guide_menu(window, other_pads);
+        let taken = self.streaming.as_ref().is_some_and(|(s, _)| s.menu_visible) || split.selector;
+        if other_takes_panel(other.menu_visible, join.is_some(), taken) {
             self.split_open_panel_for_other();
+            if let Some(name) = join {
+                self.show_join_request(&name);
+            }
             return;
+        }
+        if let Some(name) = join {
+            other.show_toast(trf("{} wants to join your game", &[&name]));
         }
         if other.exit.is_some() {
             // It ends as the side that presents does (`finish_stream_exit`).
@@ -1444,7 +1457,9 @@ impl App {
         let Some((other, _)) = other.as_mut() else {
             return;
         };
-        other.toggle_menu(window, other_pads);
+        if other.menu_visible {
+            other.toggle_menu(window, other_pads);
+        }
         let open = self.streaming.as_ref().is_some_and(|(s, _)| s.menu_visible);
         if open {
             if self.split_show_side(asking)
@@ -2758,6 +2773,16 @@ mod tests {
             Some(-1),
             "another axis"
         );
+    }
+
+    #[test]
+    fn the_other_sides_guide_takes_the_panel_but_a_join_waits_while_it_is_taken() {
+        for taken in [true, false] {
+            assert!(other_takes_panel(true, false, taken));
+            assert!(other_takes_panel(true, true, taken));
+            assert_eq!(other_takes_panel(false, true, taken), !taken);
+            assert!(!other_takes_panel(false, false, taken));
+        }
     }
 
     #[test]
