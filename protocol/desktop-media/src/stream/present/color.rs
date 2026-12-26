@@ -20,6 +20,11 @@ pub(super) fn shows_hdr(hdr_mode: Option<bool>, hdr_stream: bool, color_trc: i32
     hdr_mode.unwrap_or(hdr_stream || color_trc == TRC_PQ || color_trc == TRC_HLG)
 }
 
+/// Until the host reports its mode, negotiation fills in only a missing transfer.
+pub(super) fn picture_hdr(mode: Option<bool>, negotiated: bool, trc: i32) -> bool {
+    shows_hdr(mode, negotiated && matches!(trc, 0 | 2), trc)
+}
+
 /// Whether `next` changes any structural plane/pipeline parameter relative to `previous`,
 /// ignoring dynamic per-frame HLG display floats (`[4]` peak, `[5]` gamma, `[7]` white / 80
 /// when HLG flag `128` is active on both) so EDR/HDR headroom changes update uniforms in place

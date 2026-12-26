@@ -491,7 +491,7 @@ impl VideoTexture {
         white_level: f32,
         vulkan: bool,
     ) -> Option<[u32; 8]> {
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         // An HDR picture needs no HDR output: a stream whose display stops showing HDR plays on in
         // SDR (`Streaming::present`). SDL's tone map brings an HDR10 picture into it from the peak
         // the host said (`hdr_properties`), and an HLG one from HLG's reference display

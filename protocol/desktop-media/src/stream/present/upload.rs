@@ -833,7 +833,7 @@ impl VideoTexture {
             self.fail(reason.to_owned(), reason.to_owned());
             return false;
         }
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         self.hdr_frame = hdr_pq_frame(hdr, &info);
         self.hlg_frame = hdr && info.color_trc == TRC_HLG;
         self.dolby_vision_frame = meta.dolby_vision.is_some();
@@ -1187,7 +1187,7 @@ impl VideoTexture {
             return false;
         };
         let route = native_picture_route(NativePictureKind::Vk, meta.color_trc);
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, meta.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, meta.color_trc);
         self.hdr_frame = hdr && !route.is_hlg();
         self.hlg_frame = route.is_hlg() && hdr;
         self.dolby_vision_frame = meta.dolby_vision.is_some();
@@ -1436,7 +1436,7 @@ impl VideoTexture {
             color_trc: meta.color_trc,
             centred_chroma: meta.centred_chroma,
         };
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         // SAFETY: The live renderer belongs to the presenting thread.
         let white_level = if hdr {
             unsafe { hdr_white_level(renderer) }
@@ -1667,7 +1667,7 @@ impl VideoTexture {
             color_trc: meta.color_trc,
             centred_chroma: meta.centred_chroma,
         };
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         // HLG takes the imported route below with `hlg_frame` set — the route
         // an FFmpeg VA-API HLG picture takes on this (OpenGL) renderer. The
         // plane-shader HLG entry (`upload_hlg`, from memory-mapped planes) is
@@ -1803,7 +1803,7 @@ impl VideoTexture {
             color_trc: meta.color_trc,
             centred_chroma: meta.centred_chroma,
         };
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         let route = native_picture_route(NativePictureKind::Vaapi, info.color_trc);
         // SAFETY: The live renderer belongs to the presenting thread.
         let white_level = if hdr {
@@ -1883,7 +1883,7 @@ impl VideoTexture {
             self.converted_current = false;
         }
         // SDL's HDR headroom and tone mapping are relative to the display's SDR white.
-        let hdr = shows_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
+        let hdr = picture_hdr(self.hdr_mode, self.hdr_stream, info.color_trc);
         let white_level = if hdr {
             // SAFETY: The live renderer belongs to the presenting thread.
             unsafe { hdr_white_level(renderer) }
@@ -2473,7 +2473,7 @@ impl VideoTexture {
         picture_transfer(
             self.format,
             self.hdr_mode,
-            self.hdr_stream,
+            false, // hdr_frame already includes negotiation for an unspecified transfer.
             self.hdr_frame,
             self.hlg_frame,
         )

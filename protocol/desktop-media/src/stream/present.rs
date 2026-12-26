@@ -627,7 +627,7 @@ impl VideoTexture {
             }
             media::Picture::GpuPlanes { .. } | media::Picture::Taken => 0,
         };
-        let is_hdr = shows_hdr(self.hdr_mode, self.hdr_stream, trc);
+        let is_hdr = picture_hdr(self.hdr_mode, self.hdr_stream, trc);
         if !is_hdr {
             return (false, StreamTransfer::Sdr);
         }
@@ -721,7 +721,7 @@ impl VideoTexture {
             .picture
             .frame()
             .map_or(0, |frame| frame.info().color_trc);
-        if !shows_hdr(self.hdr_mode, self.hdr_stream, trc) {
+        if !picture_hdr(self.hdr_mode, self.hdr_stream, trc) {
             return Ok(None);
         }
         if trc == TRC_HLG {

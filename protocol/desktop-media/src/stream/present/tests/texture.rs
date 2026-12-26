@@ -1719,3 +1719,38 @@ fn a_duo_draws_a_picture_of_the_screens_size_pixel_for_pixel_and_fits_every_othe
     let r = viewport((2670, 1808), inner, on((2670, 1808), inner), false);
     assert_eq!((r.x, r.y, r.w, r.h), (0.0, 35.0, 2670.0, 1808.0));
 }
+
+#[test]
+fn explicit_sdr_survives_hdr_negotiation_in_the_plane_shader() {
+    for trc in [0, 1, 2, 14, 16, 18] {
+        let info = FrameInfo {
+            kind: media::FRAME_YUV420P10,
+            ..frame(trc, 9, 1)
+        };
+        let hdr = picture_hdr(None, true, trc);
+        let params = planar_parameters(
+            &info,
+            media::PlanarLayout::of(&info).unwrap(),
+            hdr,
+            80.0,
+            1.0,
+        );
+        assert_eq!(params[6] & 2 != 0, !matches!(trc, 1 | 14));
+        assert_eq!(params[6] & 128 != 0, trc == 18);
+        assert!(picture_hdr(Some(true), false, trc));
+        assert!(!picture_hdr(Some(false), true, trc));
+        #[cfg(windows)]
+        {
+            let video = VideoTexture {
+                format: SDL_PIXELFORMAT_P010,
+                hdr_frame: hdr_pq_frame(hdr, &info),
+                hlg_frame: trc == 18,
+                ..VideoTexture::new(false, true)
+            };
+            assert_eq!(
+                video.transfer() == crate::stream::direct::Transfer::Sdr,
+                matches!(trc, 1 | 14)
+            );
+        }
+    }
+}
