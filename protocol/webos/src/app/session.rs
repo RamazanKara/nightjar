@@ -488,6 +488,7 @@ impl<'a> App<'a> {
     }
 
     pub(super) fn went_to_background(&mut self) {
+        self.launcher.end_controller_test();
         if self.running.is_some() {
             logf!("went to the background: stopping the stream, the game keeps running");
             self.end_stream(

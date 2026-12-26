@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Toque em um botão ou analógico para remapeá-lo</string>
     <string name="controller_live_start">Testar entradas</string>
     <string name="controller_live_end">Encerrar teste</string>
-    <string name="controller_live_capture">Navegação pausada. Segure B por um segundo ou pressione Voltar para encerrar o teste.</string>
     <string name="controller_live_tune">Ajustar zonas mortas</string>
     <string name="controller_live_tune_hint">Teste as alterações aqui. Ao salvar, elas serão aplicadas a todos os controles.</string>
     <string name="controller_live_save">Salvar</string>
+    <string name="controller_test_finish">Segure %1$s por um segundo para encerrar</string>
+    <string name="controller_test_try">Teste todos os botões sem mexer nos menus.</string>
 </resources>

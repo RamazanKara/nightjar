@@ -172,9 +172,8 @@ pub struct Launcher {
     /// orientation, on-screen controls, and haptics settings (`settings::ios`).
     pub ios: bool,
     pub controller_mapping: crate::gamepad_types::Mapping,
-    pub controller_test: bool,
-    /// Physical pad and start time for leaving input capture without a keyboard.
-    test_exit_hold: Option<(u8, f64)>,
+    /// While it runs, controllers only show in the Controller Studio (`Self::controllers_captured`).
+    controller_test: controller_studio::ControllerTest,
     /// The device in the hand: what the button hints name.
     pub input_source: crate::input_source::InputSource,
     /// A controller's button went down since the last frame, whatever it does here.
@@ -474,8 +473,7 @@ impl Launcher {
             auto_zoom: None,
             ios: cfg!(target_os = "ios"),
             controller_mapping: crate::gamepad_types::Mapping::default(),
-            controller_test: false,
-            test_exit_hold: None,
+            controller_test: Default::default(),
             input_source: crate::input_source::InputSource::None,
             pad_pressed: false,
             shortcuts,
@@ -615,6 +613,7 @@ impl Launcher {
         }
         self.sync_look(&ctx, view.hosts);
         self.drop_presses_for_the_game(&ctx, &view);
+        self.follow_controller_test(&ctx, &view);
         // What had focus before this frame: a TV's arrows go from it (`gui::tv_focus`).
         let focus_before = ctx.memory(|m| m.focused());
         // A TV never leaves nothing focused, or the remote has nothing to move from: egui drops
@@ -760,6 +759,13 @@ impl Launcher {
             self.draw_toast(&ctx);
             return commands;
         }
+        // A keyboard's Escape or a remote's Back ends the controller test, and only that.
+        let escape = if escape && self.controller_test.running() {
+            self.controller_test.finish_here();
+            false
+        } else {
+            escape
+        };
         // On a settings page and on All games, Escape leaves the search before the page.
         if escape
             && view.connecting.is_none()

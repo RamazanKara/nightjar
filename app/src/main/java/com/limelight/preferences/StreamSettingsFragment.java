@@ -218,11 +218,17 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         return studioCard != null && isResumed() && studioCard.isShown() ? studioCard : null;
     }
 
+    private com.limelight.ui.ControllerStudioCardView newStudioCard() {
+        com.limelight.ui.ControllerStudioCardView card = new com.limelight.ui.ControllerStudioCardView(getActivity());
+        card.setOnTest(() -> startActivity(ControllerTestActivity.testNow(getActivity())));
+        return card;
+    }
+
     void syncStudioCard() {
         boolean visible = wantsControllerStudio();
         ListView list = getView() == null ? null : getView().findViewById(android.R.id.list);
         if (visible && studioCard == null && list != null && getActivity() != null) {
-            studioCard = new com.limelight.ui.ControllerStudioCardView(getActivity());
+            studioCard = newStudioCard();
         }
         if (studioCard == null) return;
         if (list != null) {
@@ -746,7 +752,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         String raw = getArguments() == null ? null : getArguments().getString(ARG_SECTION);
         String normalized = StreamSettings.normalizeSection(raw);
         if (list != null && StreamSettings.CONTROLLER_SECTION.equals(normalized)) {
-            studioCard = new com.limelight.ui.ControllerStudioCardView(getActivity());
+            studioCard = newStudioCard();
             list.addHeaderView(studioCard, null, false);
             list.setItemsCanFocus(true);
             studioCardAdded = true;

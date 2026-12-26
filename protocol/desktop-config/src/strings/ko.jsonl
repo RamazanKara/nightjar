@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "남는 새로 고침 없음"]
 ["{} fps shown, {} from the PC ({})", "{0} fps 표시, PC에서 {1} ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "{0} fps 표시, PC에서 {1}, 반복 {2}개 이어 움직임 ({3})"]
+["Test controller", "컨트롤러 테스트하기"]
+["Connect a controller and press any button.", "컨트롤러를 연결하고 아무 버튼이나 누르세요."]
+["Hold {} for a second to finish", "{} 버튼을 1초간 누르면 끝납니다"]
+["Try every button without moving the menus.", "메뉴를 움직이지 않고 모든 버튼을 눌러 볼 수 있습니다."]

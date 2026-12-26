@@ -17,11 +17,14 @@
     <TextView android:id="@+id/controller_live_hint"
         style="@style/HelpTopic.Body" android:accessibilityLiveRegion="polite"
         android:text="@string/controller_test_hint" />
+    <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/controller_live_hold"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_s" android:importantForAccessibility="no" android:visibility="invisible" />
     <com.limelight.ui.GlassButton
         android:id="@+id/controller_live_toggle" style="@style/Widget.Nightjar.Glass.Control"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_l" android:layout_marginBottom="@dimen/space_l"
-        android:text="@string/controller_live_start" app:glassMoon="true" />
+        android:text="@string/controller_test_open" app:glassMoon="true" />
     <com.limelight.ui.ControllerStudioCardView
         android:id="@+id/controller_live_card"
         android:layout_marginStart="@dimen/settings_list_outset" android:layout_marginEnd="@dimen/settings_list_outset"

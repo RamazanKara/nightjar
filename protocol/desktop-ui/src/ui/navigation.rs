@@ -85,9 +85,8 @@ impl Launcher {
     }
 
     pub fn go(&mut self, screen: Screen) {
-        if self.screen == Screen::Controllers && screen != Screen::Controllers {
-            self.controller_test = false;
-            self.test_exit_hold = None;
+        if screen != self.screen && screen != Screen::Controllers {
+            self.controller_test.finish();
         }
         if matches!(
             screen,
@@ -115,6 +114,34 @@ impl Launcher {
         self.focus_screen = true;
         self.focused_key = None;
         self.restore_key = None;
+    }
+
+    /// Whether a controller test keeps the controllers from the menus: what they send is only shown.
+    /// Mouse, touch, keyboard and a remote go on as ever.
+    pub fn controllers_captured(&self) -> bool {
+        self.controller_test.captures()
+    }
+
+    /// Ends the controller test when the app goes behind another. What is held moves nothing yet.
+    pub fn end_controller_test(&mut self) {
+        self.controller_test.finish();
+    }
+
+    /// A stream begins: it has the controllers from here on, with what is held on them.
+    pub fn stream_takes_controllers(&mut self) {
+        self.controller_test.cancel();
+    }
+
+    pub(super) fn follow_controller_test(&mut self, ctx: &egui::Context, view: &View<'_>) {
+        let covered = !matches!(self.dialog, Dialog::None)
+            || view.connecting.is_some()
+            || view.waking.is_some()
+            || numpad::is_open(ctx);
+        let swap = self.settings.swap_face_buttons;
+        let held_back = self.controller_test.step(ctx, view.pads, swap, covered);
+        if held_back && self.screen == Screen::Controllers {
+            self.focus_screen = true;
+        }
     }
 
     /// Start button and the Settings link: Settings from anywhere, once.

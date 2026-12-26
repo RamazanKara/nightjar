@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Yeniden atamak için bir kontrole dokunun</string>
     <string name="controller_live_start">Girişleri test et</string>
     <string name="controller_live_end">Testi bitir</string>
-    <string name="controller_live_capture">Gezinme duraklatıldı. Testi bitirmek için B tuşunu bir saniye basılı tutun veya Geri tuşuna basın.</string>
     <string name="controller_live_tune">Ölü bölgeleri ayarla</string>
     <string name="controller_live_tune_hint">Değişiklikleri burada deneyin. Kaydettiğinizde tüm kumandalara uygulanır.</string>
     <string name="controller_live_save">Kaydet</string>
+    <string name="controller_test_finish">Bitirmek için %1$s düğmesini bir saniye basılı tutun</string>
+    <string name="controller_test_try">Menülerde gezinmeden her düğmeyi deneyin.</string>
 </resources>

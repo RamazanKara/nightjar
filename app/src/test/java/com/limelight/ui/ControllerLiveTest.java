@@ -55,7 +55,7 @@ public class ControllerLiveTest {
         pad = register(context, 7, 0x045e).getId();
     }
 
-    private static InputDevice register(Context context, int id, int vendor) {
+    public static InputDevice register(Context context, int id, int vendor) {
         InputDevice device = ShadowInputDevice.makeInputDeviceNamed("Studio gamepad");
         ReflectionHelpers.setField(device, "mId", id);
         ReflectionHelpers.setField(device, "mIsExternal", true);
@@ -307,18 +307,18 @@ public class ControllerLiveTest {
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BUTTON_A, false)));
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_DOWN, true)));
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_DOWN, false)));
-            assertEquals(activity.getString(R.string.controller_live_end), toggle.getText().toString());
+            assertEquals(activity.getString(R.string.pad_edit_done), toggle.getText().toString());
             assertTrue(toggle.hasFocus());
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BUTTON_A, true)));
             activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BUTTON_A, false)));
-            assertEquals(activity.getString(R.string.controller_live_start), toggle.getText().toString());
+            assertEquals(activity.getString(R.string.controller_test_open), toggle.getText().toString());
             toggle.performClick();
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BUTTON_B, true)));
             shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.KEYCODE_BUTTON_B, false)));
             assertFalse(activity.isFinishing());
-            assertEquals(activity.getString(R.string.controller_live_start), toggle.getText().toString());
+            assertEquals(activity.getString(R.string.controller_test_open), toggle.getText().toString());
         }
     }
 
@@ -549,10 +549,10 @@ public class ControllerLiveTest {
             ControllerTestActivity activity = screen.get();
             android.widget.Button toggle = activity.findViewById(R.id.controller_live_toggle);
             toggle.performClick();
-            assertEquals(activity.getString(R.string.controller_live_end), toggle.getText().toString());
+            assertEquals(activity.getString(R.string.pad_edit_done), toggle.getText().toString());
             activity.getOnBackPressedDispatcher().onBackPressed();
             assertFalse("first Back while testing stops test mode without finishing", activity.isFinishing());
-            assertEquals(activity.getString(R.string.controller_live_start), toggle.getText().toString());
+            assertEquals(activity.getString(R.string.controller_test_open), toggle.getText().toString());
             activity.getOnBackPressedDispatcher().onBackPressed();
             assertTrue("second Back exits after leaving test mode", activity.isFinishing());
         }

@@ -362,7 +362,9 @@ impl App {
     /// Gamepad buttons and the left stick become arrow keys, Enter and Escape for egui.
     /// Returns `true` when navigation emitted a key or updated held stick state.
     pub(crate) fn navigate(&mut self, event: &SDL_Event) -> bool {
-        if self.streaming.is_none() && !self.ui_gamepad_enabled() {
+        // Every way into the menus comes through here, so this is where the controller test has them.
+        let captured = self.launcher.controllers_captured();
+        if self.streaming.is_none() && (captured || !self.ui_gamepad_enabled()) {
             self.stick_nav.clear();
             self.trigger_nav.clear();
             self.nav_repeat.clear();
@@ -593,8 +595,7 @@ impl App {
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN
                     | SDL_EVENT_GAMEPAD_BUTTON_UP
                     | SDL_EVENT_GAMEPAD_AXIS_MOTION
-            ) && (self.launcher.screen != Screen::Controllers || !self.launcher.controller_test)
-                && self.navigate(event)
+            ) && self.navigate(event)
             {
                 self.window_changed = true;
             }
@@ -605,6 +606,7 @@ impl App {
     /// Steam overlay.
     pub(super) fn drop_launcher_pad_holds(&mut self) {
         self.pads.stop_rumble();
+        self.launcher.end_controller_test();
         self.stick_nav.clear();
         self.trigger_nav.clear();
         self.nav_repeat.clear();
@@ -642,7 +644,11 @@ impl App {
         };
         let focused = controllers_focused(flags);
         let shown = window_shown(flags);
-        let route_local = self.ui_gamepad_enabled() && focused && shown && self.pads.has_sc26();
+        let route_local = self.ui_gamepad_enabled()
+            && focused
+            && shown
+            && self.pads.has_sc26()
+            && !self.launcher.controllers_captured();
         let mut held_before = Sc26StreamPointerButtons::load(&self.gui);
         if events.is_empty() && !held_before.any_held() {
             return;
@@ -765,8 +771,7 @@ impl App {
                 return;
             }
         }
-        let controller_test =
-            self.launcher.screen == Screen::Controllers && self.launcher.controller_test;
+        let controller_test = self.launcher.controllers_captured();
         if launcher_event_wakes_frame(event, controller_test, self.stick_nav.any_held()) {
             LAUNCHER_WAKE_EVENTS.with(|n| n.set(n.get().wrapping_add(1)));
         }
@@ -902,9 +907,7 @@ impl App {
                         self.stick_nav.clear();
                         self.trigger_nav.clear();
                         self.nav_repeat.clear();
-                    } else if self.launcher.screen != Screen::Controllers
-                        || !self.launcher.controller_test
-                    {
+                    } else {
                         self.navigate(event);
                     }
                 }
@@ -1877,8 +1880,7 @@ impl App {
         let flags_now = unsafe { SDL_GetWindowFlags(self.window) };
         let shown_now = window_shown(flags_now);
         let animations_seen_now = animations_seen(flags_now);
-        let controller_test =
-            self.launcher.screen == Screen::Controllers && self.launcher.controller_test;
+        let controller_test = self.launcher.controllers_captured();
         let busy_or_animating = busy
             || self.screenshot_requested
             || self.latency_bench.timing()

@@ -625,7 +625,8 @@ fn controller_test_exits_only_after_one_continuous_physical_hold() {
     f.l.go(Screen::Controllers);
     f.l.controller_key = "pad".into();
     f.l.controller_mapping.buttons[1] = Some(0);
-    f.l.controller_test = true;
+    f.l.controller_test.start();
+    f.frame(vec![]);
     buttons.store(2, Ordering::Relaxed);
     f.frame(vec![]);
     f.time += 0.8;
@@ -635,10 +636,13 @@ fn controller_test_exits_only_after_one_continuous_physical_hold() {
     f.frame(vec![]);
     f.time += 0.65;
     f.frame(vec![]);
-    assert!(f.l.controller_test);
+    assert!(f.l.controller_test.running());
     f.time += 0.65;
     f.frame(vec![]);
-    assert!(!f.l.controller_test);
+    assert!(!f.l.controller_test.running() && f.l.controllers_captured());
+    buttons.store(0, Ordering::Relaxed);
+    f.frame(vec![]);
+    assert!(!f.l.controllers_captured());
     assert_eq!(f.l.screen, Screen::Controllers);
 }
 

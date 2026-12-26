@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "немає вільних оновлень"]
 ["{} fps shown, {} from the PC ({})", "показано {0} fps, {1} з ПК ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "показано {0} fps, {1} з ПК, {2} повторів зсунуто ({3})"]
+["Test controller", "Перевірити контролер"]
+["Connect a controller and press any button.", "Підключіть контролер і натисніть будь-яку кнопку."]
+["Hold {} for a second to finish", "Утримуйте {} одну секунду, щоб завершити"]
+["Try every button without moving the menus.", "Перевірте кожну кнопку, не рухаючись по меню."]

@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "空いたリフレッシュなし"]
 ["{} fps shown, {} from the PC ({})", "表示 {0} fps、PC から {1} ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "表示 {0} fps、PC から {1}、繰り返し {2} を補間 ({3})"]
+["Test controller", "コントローラーをテスト"]
+["Connect a controller and press any button.", "コントローラーを接続して、いずれかのボタンを押してください。"]
+["Hold {} for a second to finish", "{} を 1 秒間長押しすると終了します"]
+["Try every button without moving the menus.", "メニューを動かさずに、すべてのボタンを試せます。"]

@@ -84,7 +84,7 @@ public class ControllerMappingActivity extends NightjarActivity {
 
         com.limelight.ui.RowGroup more = rows.group(null);
         rows.action(more, getText(R.string.controller_test_open), null, rows.open(more),
-                () -> startActivity(new android.content.Intent(this, ControllerTestActivity.class)
+                () -> startActivity(ControllerTestActivity.testNow(this)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
         rows.action(more, getText(R.string.stick_calibration_title), null, rows.open(more),
                 () -> startActivity(new android.content.Intent(this, StickCalibrationActivity.class)));

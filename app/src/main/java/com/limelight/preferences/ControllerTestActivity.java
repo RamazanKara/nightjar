@@ -39,6 +39,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.ui.NightjarActivity;
 import com.limelight.ui.ControllerStudioCardView;
 import com.limelight.ui.ControllerDeadZoneTuning;
+import com.limelight.ui.InputSource;
 import com.limelight.ui.StepSlider;
 import com.limelight.ui.TopAppBar;
 import com.limelight.utils.UiHelper;
@@ -56,18 +57,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class ControllerTestActivity extends NightjarActivity implements UsbDriverListener,
         SensorEventListener, InputManager.InputDeviceListener {
-    private static final long HOLD_TO_LEAVE_MS = 1000;
+    /** Pads of some kinds are gone for a moment, and Nightjar's USB driver takes one from Android as the page starts. */
+    private static final long GONE_MS = 2000;
+
+    /** Opens the page with its test running; the end of that test leads back to {@code from}. */
+    static Intent testNow(Context from) {
+        return new Intent(from, ControllerTestActivity.class).putExtra(ControllerTestMode.EXTRA_NOW, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean testing, confirmDown;
+    /** The page was opened to test: it leads back once that test is over. */
+    private boolean opensTesting, leadsBack;
+    private ControllerTestMode mode;
     private ControllerStudioCardView studio;
     private ControllerDeadZoneTuning tuning;
     private TextView hint, testButton;
     private View remapButton;
-    private final Runnable leave = () -> {
-        if (testing) setTesting(false);
-        else if (!tuning.cancel()) finish();
-    };
+    private final Runnable endWithoutController = this::endWithoutController;
 
     private TextView deviceView, pressedView, stickValuesView, axesView, motionView, touchpadView;
     private final List<Chip> chips = new ArrayList<>();
@@ -78,6 +86,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
     private InputDevice device;
     private AbstractController usbController;
     private ControllerTestModel.Layout layout = new ControllerTestModel.Layout();
+    private boolean nonStandardDs4;
     private final Set<Integer> axes = new TreeSet<>();
     private final StringBuilder axesText = new StringBuilder();
     private int usbButtons, lastHat;
@@ -121,15 +130,14 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         }
     };
 
-    // Gamepad B / Back already requires a 1-second hold in dispatchKeyEvent; system Back (3-button nav,
+    // Gamepad B / Back already requires a 1-second hold (ControllerTestMode); system Back (3-button nav,
     // Android <14, or predictive-back gestures) exits immediately unless leaving test mode or dead-zone tuning.
     private final androidx.activity.OnBackPressedCallback holdBackCallback =
             new androidx.activity.OnBackPressedCallback(true) {
                 @Override
                 public void handleOnBackPressed() {
-                    handler.removeCallbacks(leave);
                     if (testing) {
-                        setTesting(false);
+                        endTest(false);
                     } else if (!tuning.cancel()) {
                         finish();
                     }
@@ -149,7 +157,15 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         tuning = new ControllerDeadZoneTuning(body);
         hint = body.findViewById(R.id.controller_live_hint);
         testButton = body.findViewById(R.id.controller_live_toggle);
-        testButton.setOnClickListener(v -> setTesting(!testing));
+        testButton.setOnClickListener(v -> {
+            if (testing) endTest(true);
+            else setTesting(true);
+        });
+        mode = new ControllerTestMode(handler, body.findViewById(R.id.controller_live_hold), this::axesAtRest, () -> {
+            if (testing) endTest(true);
+            else if (!tuning.cancel()) mode.leaveWhenReleased(this::finish);
+        });
+        opensTesting = leadsBack = getIntent().getBooleanExtra(ControllerTestMode.EXTRA_NOW, false);
         remapButton = body.findViewById(R.id.controller_live_remap);
         remapButton.setOnClickListener(v -> startActivity(new Intent(this, ControllerMappingActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -203,15 +219,35 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         outputs.armUsbMotion(usbController);
         outputs.registerSensors();
         outputs.resumeCompanionRumble();
+        if (opensTesting) {
+            opensTesting = false;
+            setTesting(true);
+            testButton.requestFocus();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        opensTesting = leadsBack = intent.getBooleanExtra(ControllerTestMode.EXTRA_NOW, false);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // Something stands over the page: the controller belongs to that.
+        if (!hasFocus && testing) setTesting(false);
     }
 
     @Override
     protected void onPause() {
         resumed = false;
         tuning.cancel();
+        restAxes();
         setTesting(false);
+        mode.gone();
         studio.stopRumble();
-        handler.removeCallbacks(leave);
         outputs.pause();
         super.onPause();
     }
@@ -252,10 +288,9 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
 
     private void resetReadings(boolean closeCompanion) {
         studio.clearInput();
-        handler.removeCallbacks(leave);
         confirmDown = false;
-        usbButtons = lastHat = 0;
-        leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0;
+        restAxes();
+        mode.gone();
         gyro = accel = null;
         touch = null;
         axes.clear();
@@ -278,7 +313,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
                 axes.add(range.getAxis());
             }
         }
-        boolean nonStandardDs4 = dev.getVendorId() == 0x054c && dev.hasKeys(KeyEvent.KEYCODE_BUTTON_C)[0];
+        nonStandardDs4 = dev.getVendorId() == 0x054c && dev.hasKeys(KeyEvent.KEYCODE_BUTTON_C)[0];
         layout = ControllerTestModel.layout(axes, nonStandardDs4);
         outputs.selectInputDevice(dev);
         if (resumed) {
@@ -315,30 +350,26 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (testing && (event.getKeyCode() == KeyEvent.KEYCODE_BACK || event.getKeyCode() == KeyEvent.KEYCODE_ESCAPE)) {
-            if (event.getAction() == KeyEvent.ACTION_UP) setTesting(false);
-            return true;
-        }
+        int keyCode = event.getKeyCode();
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         InputDevice dev = event.getDevice();
-        if (!isController(dev, event.getSource(), event.getKeyCode(), event.getScanCode())) {
+        if (!isController(dev, event.getSource(), keyCode, event.getScanCode())) {
+            // Back on a remote and Esc on a keyboard end the test at once, a controller's own Back is part of it.
+            if (testing && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE)) {
+                if (!down) endTest(true);
+                return true;
+            }
             return super.dispatchKeyEvent(event);
         }
         if ((event.getFlags() & KeyEvent.FLAG_FALLBACK) != 0) {
-            return testing || super.dispatchKeyEvent(event);
+            return testing || mode.leaving() || super.dispatchKeyEvent(event);
         }
-        boolean aside = turnTo(dev);
+        boolean aside = !mode.leaving() && turnTo(dev);
+        boolean takes = mode.takes(event);
+        if (isBack(keyCode) && (takes || !down)) mode.back(down);
+        if (!takes) return true;
         if (usbController == null && !aside) studio.observe(event);
-        int keyCode = event.getKeyCode();
-        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK) {
-            if (down && event.getRepeatCount() == 0) {
-                handler.postDelayed(leave, HOLD_TO_LEAVE_MS);
-            }
-            else if (!down) {
-                handler.removeCallbacks(leave);
-            }
-            return true;
-        }
+        if (isBack(keyCode)) return true;
         if (testing) return true;
         if (isDpadKey(keyCode)) {
             return super.dispatchKeyEvent(event);
@@ -363,12 +394,17 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         return true;
     }
 
+    private boolean isBack(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK ||
+                nonStandardDs4 && keyCode == KeyEvent.KEYCODE_BUTTON_C;
+    }
+
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         InputDevice dev = event.getDevice();
         if ((event.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0 && isController(dev, event.getSource()) &&
                 event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            if (turnTo(dev)) return true;
+            if (!mode.leaving() && turnTo(dev)) return true;
             if (usbController == null) studio.observe(event);
             readAxes(event);
             return true;
@@ -401,7 +437,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         int hat = ControllerTestModel.hatFlags(event.getAxisValue(MotionEvent.AXIS_HAT_X),
                 event.getAxisValue(MotionEvent.AXIS_HAT_Y));
         if (hat != lastHat) {
-            if (!testing) moveFocusForHat(hat & ~lastHat);
+            if (!testing && !mode.leaving()) moveFocusForHat(hat & ~lastHat);
             lastHat = hat;
         }
         axesText.setLength(0);
@@ -413,6 +449,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
             column++;
         }
         renderSticks();
+        mode.leaveIfReleased();
     }
 
     // A hat-only D-pad sends no keys, so it moves through the page here as a D-pad would.
@@ -501,6 +538,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
             outputs.buildActions();
             render();
             selectSingleConnectedController();
+            handler.postDelayed(endWithoutController, GONE_MS);
         }
     }
 
@@ -591,10 +629,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
                 }
             }
             if (usbController != null && usbController.getControllerId() == stateControllerId) {
-                if (testing && ((buttons ^ usbButtons) & ControllerPacket.B_FLAG) != 0) {
-                    handler.removeCallbacks(leave);
-                    if ((buttons & ControllerPacket.B_FLAG) != 0) handler.postDelayed(leave, HOLD_TO_LEAVE_MS);
-                }
+                boolean back = ((buttons ^ usbButtons) & ControllerPacket.B_FLAG) != 0;
                 usbButtons = buttons;
                 if (resumed) studio.showUsb(buttons, lx, ly, rx, ry, lt, rt);
                 leftX = lx;
@@ -604,6 +639,9 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
                 leftTrigger = lt;
                 rightTrigger = rt;
                 renderSticks();
+                // Such a controller moves nothing on the page, so only its test has a way out to hold for.
+                if (back) mode.back(testing && (buttons & ControllerPacket.B_FLAG) != 0);
+                mode.leaveIfReleased();
             }
         }
         boolean motionChanged = false;
@@ -751,6 +789,7 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
             outputs.buildActions();
             render();
             selectSingleConnectedController();
+            handler.postDelayed(endWithoutController, GONE_MS);
         });
     }
 
@@ -767,23 +806,54 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         else studio.showUsbMappings(usbController.getVendorId(), usbController.getProductId());
     }
 
-    private void setTesting(boolean active) {
-        testing = active;
-        handler.removeCallbacks(leave);
-        confirmDown = false;
+    /** The player ends the test. {@code released} waits with the way back until the controller is let go. */
+    private void endTest(boolean released) {
+        setTesting(false);
+        if (!leadsBack) return;
+        if (released) mode.leaveWhenReleased(this::finish);
+        else finish();
+    }
+
+    private void endWithoutController() {
+        if (testing && device == null && usbController == null) setTesting(false);
+    }
+
+    private boolean axesAtRest() {
+        float most = Math.max(Math.max(Math.abs(leftX), Math.abs(leftY)), Math.max(Math.abs(rightX), Math.abs(rightY)));
+        return usbButtons == 0 && lastHat == 0 && Math.max(most, Math.max(leftTrigger, rightTrigger)) <= 0.25f;
+    }
+
+    private void restAxes() {
         usbButtons = lastHat = 0;
         leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0;
+    }
+
+    private void setTesting(boolean active) {
+        testing = active;
+        confirmDown = false;
         axesText.setLength(0);
         studio.clearInput();
         renderSticks();
-        testButton.setText(active ? R.string.controller_live_end : R.string.controller_live_start);
-        hint.setText(active ? R.string.controller_live_capture : R.string.controller_test_hint);
+        // The words get shorter while the test runs: the button under them must not move away from a finger.
+        hint.setMinHeight(active ? hint.getHeight() : 0);
+        testButton.setText(active ? R.string.pad_edit_done : R.string.controller_test_open);
+        mode.turn(active);
+        renderHint();
         remapButton.setEnabled(!active && deviceKey() != null);
-        if (active) studio.requestRectangleOnScreen(new android.graphics.Rect(0, 0, studio.getWidth(), studio.getHeight()));
+        if (active) studio.post(() -> studio.requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, studio.getWidth(), studio.getHeight())));
+    }
+
+    private void renderHint() {
+        int vendor = usbController != null ? usbController.getVendorId() : device != null ? device.getVendorId() : 0;
+        String words = testing ? getString(R.string.controller_test_finish, InputSource.padBack(vendor)) :
+                getString(R.string.controller_test_hint);
+        if (!words.contentEquals(hint.getText())) hint.setText(words);
     }
 
     private void render() {
         showControllerMappings();
+        renderHint();
         remapButton.setEnabled(!testing && deviceKey() != null);
         if (usbController != null) {
             deviceView.setText(getString(R.string.controller_test_usb_device,

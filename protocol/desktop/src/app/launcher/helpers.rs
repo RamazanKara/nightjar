@@ -222,7 +222,7 @@ impl App {
             self.nav_repeat.clear();
             return false;
         }
-        if self.launcher.screen == Screen::Controllers && self.launcher.controller_test {
+        if self.launcher.controllers_captured() {
             self.nav_repeat.clear();
             return false;
         }

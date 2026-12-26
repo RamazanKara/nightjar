@@ -4,8 +4,9 @@
     <string name="controller_live_edit">컨트롤을 탭해 다시 매핑하세요</string>
     <string name="controller_live_start">입력 테스트</string>
     <string name="controller_live_end">테스트 종료</string>
-    <string name="controller_live_capture">탐색이 일시 중지되었습니다. B를 1초간 누르거나 뒤로 가기를 눌러 테스트를 종료하세요.</string>
     <string name="controller_live_tune">데드존 조정</string>
     <string name="controller_live_tune_hint">여기에서 변경 사항을 테스트하세요. 저장하면 모든 컨트롤러에 적용됩니다.</string>
     <string name="controller_live_save">저장</string>
+    <string name="controller_test_finish">%1$s 버튼을 1초간 누르면 끝납니다</string>
+    <string name="controller_test_try">메뉴를 움직이지 않고 모든 버튼을 눌러 볼 수 있습니다.</string>
 </resources>

@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "没有空闲的刷新"]
 ["{} fps shown, {} from the PC ({})", "显示 {0} fps，来自电脑 {1} ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "显示 {0} fps，来自电脑 {1}，重复帧推进 {2} ({3})"]
+["Test controller", "测试手柄"]
+["Connect a controller and press any button.", "连接手柄并按任意按键。"]
+["Hold {} for a second to finish", "按住 {} 一秒即可结束"]
+["Try every button without moving the menus.", "试按每个按键，菜单不会跟着动。"]

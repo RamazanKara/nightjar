@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Nhấn vào một nút để gán lại</string>
     <string name="controller_live_start">Kiểm tra đầu vào</string>
     <string name="controller_live_end">Kết thúc kiểm tra</string>
-    <string name="controller_live_capture">Đã tạm dừng điều hướng. Giữ B trong một giây hoặc nhấn Quay lại để kết thúc kiểm tra.</string>
     <string name="controller_live_tune">Điều chỉnh vùng chết</string>
     <string name="controller_live_tune_hint">Thử các thay đổi tại đây. Khi lưu, chúng sẽ áp dụng cho mọi tay cầm.</string>
     <string name="controller_live_save">Lưu</string>
+    <string name="controller_test_finish">Giữ %1$s trong một giây để kết thúc</string>
+    <string name="controller_test_try">Thử mọi nút mà không làm menu di chuyển.</string>
 </resources>

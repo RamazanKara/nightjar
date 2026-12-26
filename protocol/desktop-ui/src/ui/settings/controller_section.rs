@@ -32,6 +32,7 @@ pub(super) fn draw_controller_section(
     links: &mut Vec<(&'static str, Response)>,
     style: crate::glyphs::Style,
     commands: &mut Vec<Command>,
+    test: &mut crate::ui::controller_studio::ControllerTest,
     open_controllers: &mut Option<bool>,
     open_page: &mut Option<Screen>,
 ) {
@@ -43,6 +44,7 @@ pub(super) fn draw_controller_section(
             s,
             style,
             pads,
+            test,
             pad_rumble_support,
             layered,
             &studio_labels(),

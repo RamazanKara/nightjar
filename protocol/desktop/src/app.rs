@@ -1290,8 +1290,7 @@ impl App {
 
     fn poll_launcher_event(&mut self, event: &SDL_Event) -> bool {
         self.note_polled(event);
-        let controller_test =
-            self.launcher.screen == Screen::Controllers && self.launcher.controller_test;
+        let controller_test = self.launcher.controllers_captured();
         let woke = launcher_event_wakes_frame(event, controller_test, self.stick_nav.any_held());
         self.latency_input(event);
         self.handle_launcher_event(event);
@@ -1299,8 +1298,7 @@ impl App {
     }
 
     pub(crate) fn launcher_pad_poll_active(&self) -> bool {
-        self.ui_gamepad_enabled()
-            || (self.launcher.screen == Screen::Controllers && self.launcher.controller_test)
+        self.ui_gamepad_enabled() || self.launcher.controllers_captured()
     }
 
     /// Polls launcher events with adaptive joystick cadence instead of SDL's 1000 Hz wakeup.

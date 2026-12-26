@@ -4,8 +4,9 @@
     <string name="controller_live_edit">轻点控件以重新映射</string>
     <string name="controller_live_start">测试输入</string>
     <string name="controller_live_end">结束测试</string>
-    <string name="controller_live_capture">导航已暂停。按住 B 一秒或按返回键结束测试。</string>
     <string name="controller_live_tune">调整死区</string>
     <string name="controller_live_tune_hint">在此试用更改。保存后将应用于所有手柄。</string>
     <string name="controller_live_save">保存</string>
+    <string name="controller_test_finish">按住 %1$s 一秒即可结束</string>
+    <string name="controller_test_try">试按每个按键，菜单不会跟着动。</string>
 </resources>

@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "boş yenileme yok"]
 ["{} fps shown, {} from the PC ({})", "{0} fps gösterildi, {1} PC’den ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "{0} fps gösterildi, {1} PC’den, {2} tekrar ilerletildi ({3})"]
+["Test controller", "Kumandayı test et"]
+["Connect a controller and press any button.", "Bir kumanda bağlayın ve herhangi bir düğmeye basın."]
+["Hold {} for a second to finish", "Bitirmek için {} düğmesini bir saniye basılı tutun"]
+["Try every button without moving the menus.", "Menülerde gezinmeden her düğmeyi deneyin."]

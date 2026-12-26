@@ -100,10 +100,9 @@ impl<'a> App<'a> {
         InputSource::Pad(style)
     }
 
+    /// A controller test runs: what the controllers send is shown and moves nothing.
     pub(super) fn in_controller_test(&self) -> bool {
-        !self.streaming()
-            && self.launcher.screen == Screen::Controllers
-            && self.launcher.controller_test
+        !self.streaming() && self.launcher.controllers_captured()
     }
 
     /// Restores the launcher's global controller settings (undoing any per-PC/per-game override
@@ -411,16 +410,17 @@ impl<'a> App<'a> {
                             self.overlay.center.request_step(forward);
                             self.dirty = true;
                         }
-                    } else if !self.in_controller_test()
-                        && let Some(key) =
-                            self.pads.stick_nav(which, axis, value).and_then(Self::nav_key)
+                    // Asked during a test too, so that a stick let go in it counts as let go after it.
+                    } else if let Some(key) =
+                        self.pads.stick_nav(which, axis, value).and_then(Self::nav_key)
+                        && !self.in_controller_test()
                     {
                         self.set_input_source(self.pad_input_source(which));
                         self.nav(key);
                         let input = nav_repeat::Input::Axis(axis, value > 0);
                         self.hold_navigation(which, input, key);
                     }
-                    if self.launcher.screen == Screen::Controllers {
+                    if self.launcher.screen == Screen::Controllers || self.in_controller_test() {
                         self.dirty = true;
                     }
                 }

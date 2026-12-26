@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Tap a control to remap it</string>
     <string name="controller_live_start">Test inputs</string>
     <string name="controller_live_end">End test</string>
-    <string name="controller_live_capture">Navigation is paused. Hold B for one second or press Back to end the test.</string>
     <string name="controller_live_tune">Tune dead zones</string>
     <string name="controller_live_tune_hint">Try changes here. Saving applies them to all controllers.</string>
     <string name="controller_live_save">Save</string>
+    <string name="controller_test_finish">Hold %1$s for a second to finish</string>
+    <string name="controller_test_try">Try every button without moving the menus.</string>
 </resources>

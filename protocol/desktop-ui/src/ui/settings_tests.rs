@@ -2098,6 +2098,8 @@ fn graphics_card_here() -> bool {
     }
 }
 
+#[path = "settings_tests/controller_test_tests.rs"]
+mod controller_test_tests;
 #[path = "settings_tests/network_and_layout_tests.rs"]
 mod network_and_layout_tests;
 #[path = "settings_tests/overrides_and_vrr_tests.rs"]

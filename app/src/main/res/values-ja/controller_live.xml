@@ -4,8 +4,9 @@
     <string name="controller_live_edit">操作部をタップして割り当てを変更</string>
     <string name="controller_live_start">入力テスト</string>
     <string name="controller_live_end">テスト終了</string>
-    <string name="controller_live_capture">メニュー操作は一時停止中です。B を 1 秒間長押しするか、戻るを押すとテストを終了します。</string>
     <string name="controller_live_tune">デッドゾーンを調整</string>
     <string name="controller_live_tune_hint">ここで変更を試せます。保存するとすべてのコントローラーに適用されます。</string>
     <string name="controller_live_save">保存</string>
+    <string name="controller_test_finish">%1$s を 1 秒間長押しすると終了します</string>
+    <string name="controller_test_try">メニューを動かさずに、すべてのボタンを試せます。</string>
 </resources>

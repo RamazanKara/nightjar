@@ -94,6 +94,7 @@ impl App {
         // Connection can finish before the next launcher frame. A queued
         // Back press must not escape to the overlay or the returning launcher.
         self.gui.cancel_launcher_nav();
+        self.launcher.stream_takes_controllers();
         self.stick_nav.clear();
         self.trigger_nav.clear();
         self.nav_repeat.clear();

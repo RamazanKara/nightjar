@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Коснитесь элемента для переназначения</string>
     <string name="controller_live_start">Проверить ввод</string>
     <string name="controller_live_end">Завершить тест</string>
-    <string name="controller_live_capture">Навигация приостановлена. Удерживайте B одну секунду или нажмите «Назад», чтобы завершить тест.</string>
     <string name="controller_live_tune">Настроить мёртвые зоны</string>
     <string name="controller_live_tune_hint">Проверьте изменения здесь. После сохранения они применятся ко всем контроллерам.</string>
     <string name="controller_live_save">Сохранить</string>
+    <string name="controller_test_finish">Удерживайте %1$s одну секунду, чтобы завершить</string>
+    <string name="controller_test_try">Проверьте каждую кнопку, не перемещаясь по меню.</string>
 </resources>

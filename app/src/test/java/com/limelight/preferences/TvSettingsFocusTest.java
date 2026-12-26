@@ -109,6 +109,30 @@ public class TvSettingsFocusTest {
     }
 
     @Test
+    public void theStudiosTestButtonIsReachedAndOpenedWithTheDpad() {
+        StreamSettings screen = open();
+        SettingsStructureTest.open(screen, StreamSettings.CONTROLLER_SECTION);
+        settle(screen);
+        ListView rows = screen.getFragmentManager().findFragmentById(R.id.stream_settings).getView().findViewById(android.R.id.list);
+        screen.focusContentPane(rows);
+        settle(screen);
+        View test = screen.findViewById(R.id.controller_studio_test), rumble = screen.findViewById(R.id.controller_studio_rumble_test);
+        for (int i = 0; i < 3 && !test.hasFocus() && !rumble.hasFocus(); i++) press(screen, KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up from the rows reaches the card", test.hasFocus() || rumble.hasFocus());
+        if (test.hasFocus()) press(screen, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(rumble.hasFocus());
+        press(screen, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("Left stays in the card", test.hasFocus());
+        press(screen, KeyEvent.KEYCODE_DPAD_CENTER);
+        android.content.Intent opened = org.robolectric.Shadows.shadowOf(screen).getNextStartedActivity();
+        assertNotNull(opened);
+        assertEquals(ControllerTestActivity.class.getName(), opened.getComponent().getClassName());
+        assertTrue(opened.getBooleanExtra(ControllerTestMode.EXTRA_NOW, false));
+        press(screen, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("and from the left button to the sections", sections(screen).hasFocus());
+    }
+
+    @Test
     public void everyDownPressMovesTheRailOneRowPresetsIncluded() {
         StreamSettings screen = open();
         ListView list = sections(screen);

@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Zum Neubelegen ein Bedienelement antippen</string>
     <string name="controller_live_start">Eingaben testen</string>
     <string name="controller_live_end">Test beenden</string>
-    <string name="controller_live_capture">Navigation pausiert. Halte B eine Sekunde lang gedrückt oder drücke Zurück, um den Test zu beenden.</string>
     <string name="controller_live_tune">Totzonen anpassen</string>
     <string name="controller_live_tune_hint">Teste Änderungen hier. Nach dem Speichern gelten sie für alle Controller.</string>
     <string name="controller_live_save">Speichern</string>
+    <string name="controller_test_finish">Halte %1$s zum Beenden eine Sekunde lang gedrückt</string>
+    <string name="controller_test_try">Probiere jede Taste aus, ohne dass sich die Menüs bewegen.</string>
 </resources>

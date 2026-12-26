@@ -37,6 +37,7 @@ pub(super) fn draw_controls_sections(
         links,
         style,
         commands,
+        ctx.controller_test,
         &mut open_controllers,
         &mut open_page,
     );

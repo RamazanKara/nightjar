@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Tocca un comando per riassegnarlo</string>
     <string name="controller_live_start">Prova comandi</string>
     <string name="controller_live_end">Termina prova</string>
-    <string name="controller_live_capture">Navigazione in pausa. Tieni premuto B per un secondo o premi Indietro per terminare la prova.</string>
     <string name="controller_live_tune">Regola le zone morte</string>
     <string name="controller_live_tune_hint">Prova le modifiche qui. Una volta salvate, valgono per tutti i controller.</string>
     <string name="controller_live_save">Salva</string>
+    <string name="controller_test_finish">Tieni premuto %1$s per un secondo per terminare</string>
+    <string name="controller_test_try">Prova tutti i pulsanti senza spostarti nei menu.</string>
 </resources>

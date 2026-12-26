@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "nenhuma atualização livre"]
 ["{} fps shown, {} from the PC ({})", "{0} fps exibidos, {1} do PC ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "{0} fps exibidos, {1} do PC, {2} repetidos com movimento ({3})"]
+["Test controller", "Testar controle"]
+["Connect a controller and press any button.", "Conecte um controle e pressione qualquer botão."]
+["Hold {} for a second to finish", "Segure {} por um segundo para encerrar"]
+["Try every button without moving the menus.", "Teste todos os botões sem mexer nos menus."]

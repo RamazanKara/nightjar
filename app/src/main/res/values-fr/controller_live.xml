@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Appuyez sur une commande pour la réattribuer</string>
     <string name="controller_live_start">Tester les commandes</string>
     <string name="controller_live_end">Terminer le test</string>
-    <string name="controller_live_capture">Navigation en pause. Maintenez B une seconde ou appuyez sur Retour pour terminer le test.</string>
     <string name="controller_live_tune">Régler les zones mortes</string>
     <string name="controller_live_tune_hint">Essayez les réglages ici. Une fois enregistrés, ils s’appliquent à toutes les manettes.</string>
     <string name="controller_live_save">Enregistrer</string>
+    <string name="controller_test_finish">Maintenez %1$s une seconde pour terminer</string>
+    <string name="controller_test_try">Essayez chaque bouton sans faire bouger les menus.</string>
 </resources>

@@ -83,10 +83,12 @@ On desktop, each controller's **Controller buttons** page has the same axis choi
 
 ### Controller test
 
-Open **Settings → Controller → Controller test** to check inputs without navigating away.
+Open **Settings → Controller** and choose **Test controller** in the Controller Studio. While the test runs, buttons, sticks, triggers, the D-pad and paddles only show in the studio; the menus stay where they are. The press that starts the test isn't part of it, and the one that ends it does nothing in the menus.
 
-- **Android** — Choose **Test inputs** to pause menu navigation while you try the D-pad and face buttons. Select **End test**, press Back or hold B for one second to restore navigation.
-- **Desktop** — Choose **Test** to see how Nightjar maps your inputs. Select **Stop test** or hold the right face button for 1.2 seconds to restore navigation, even if you disabled that button in your map.
+To finish, hold the button that goes Back for one second: B on an Xbox controller, ○ on a PlayStation one, A on a Nintendo one. The studio names yours and shows how far the hold has come. A short press is only shown. **Done**, Esc on a keyboard and Back on a remote end the test at once. It also ends when the last controller disconnects, when another app or window comes to the front and when a stream starts. Mouse, touch, keyboard and remote keep working all the time.
+
+- **Android** opens the test page with the test running, and finishing returns you to the studio. **Settings → Controller → Controller test** opens the same page without starting the test.
+- **Desktop, iPhone, iPad, Apple TV and LG TVs** test in the studio itself. **Settings → Controller → Controller test → Test** shows every connected controller on its page, with the same way to finish, even if you disabled that button in your map. With **Nintendo button layout** on, Back is the lower face button there, as in the menus.
 
 On Android, choose **Tune dead zones** to preview stick and trigger changes. Move a stick and watch the curve while adjusting the sliders. **Cancel** restores your previous values. **Save** applies the new dead zones to all controllers.
 

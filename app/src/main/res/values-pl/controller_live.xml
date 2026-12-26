@@ -4,8 +4,9 @@
     <string name="controller_live_edit">Dotknij elementu, aby zmienić przypisanie</string>
     <string name="controller_live_start">Testuj wejścia</string>
     <string name="controller_live_end">Zakończ test</string>
-    <string name="controller_live_capture">Nawigacja wstrzymana. Przytrzymaj B przez sekundę lub naciśnij Wstecz, aby zakończyć test.</string>
     <string name="controller_live_tune">Dostosuj martwe strefy</string>
     <string name="controller_live_tune_hint">Wypróbuj zmiany tutaj. Po zapisaniu będą dotyczyć wszystkich kontrolerów.</string>
     <string name="controller_live_save">Zapisz</string>
+    <string name="controller_test_finish">Przytrzymaj %1$s przez sekundę, aby zakończyć</string>
+    <string name="controller_test_try">Wypróbuj każdy przycisk bez poruszania się po menu.</string>
 </resources>

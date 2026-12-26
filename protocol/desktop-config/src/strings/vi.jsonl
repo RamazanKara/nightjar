@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "không có lần làm mới trống"]
 ["{} fps shown, {} from the PC ({})", "hiển thị {0} fps, {1} từ PC ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "hiển thị {0} fps, {1} từ PC, {2} khung lặp được dịch tiếp ({3})"]
+["Test controller", "Kiểm tra tay cầm"]
+["Connect a controller and press any button.", "Kết nối tay cầm và nhấn nút bất kỳ."]
+["Hold {} for a second to finish", "Giữ {} trong một giây để kết thúc"]
+["Try every button without moving the menus.", "Thử mọi nút mà không làm menu di chuyển."]

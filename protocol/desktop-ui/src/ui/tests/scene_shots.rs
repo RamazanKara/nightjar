@@ -21,6 +21,7 @@
 //! `work` lets it offer Work, `moonlight` finds Moonlight on this computer. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
+//! `pad=xbox`, `pad=playstation` or `pad=nintendo` connects a controller, and the step `play` holds some of its buttons.
 //! `film` keeps every frame from the first step on, motion included, as `<name>-0000.png` and on, 20 to the second;
 //! `wait <frames>` lets time pass in it.
 
@@ -33,6 +34,7 @@ use super::*;
 use crate::config::{Language, Theme};
 use crate::cover_choice::{CoverService, CoverSource, Listing, SearchState};
 use crate::input_source::InputSource;
+use crate::pads_view::{PadBrand, PadEntry};
 use crate::ui::demo::{COVERS, GAMES, Page, Step, decoded, parse};
 use crate::ui::safe_area::{MobileContext, SafeAreaInsets, set_mobile_context};
 
@@ -54,6 +56,8 @@ struct Scene {
     has: Vec<String>,
     safe: (f32, f32),
     input: Option<InputSource>,
+    /// The controller that is connected.
+    pad: Option<PadBrand>,
     steps: Vec<Do>,
 }
 
@@ -71,6 +75,8 @@ enum Do {
     Ask(String),
     /// This many frames in which nothing is done.
     Wait(usize),
+    /// Buttons and a stick of the connected controller go down.
+    Play,
 }
 
 fn scene(line: &str) -> Result<Scene, String> {
@@ -105,6 +111,7 @@ fn scene(line: &str) -> Result<Scene, String> {
         has: Vec::new(),
         safe: (0.0, 0.0),
         input: None,
+        pad: None,
         steps: Vec::new(),
     };
     for word in words {
@@ -143,6 +150,14 @@ fn scene(line: &str) -> Result<Scene, String> {
             {
                 scene.has.push(word.to_owned());
             }
+            Some(("pad", brand)) => {
+                scene.pad = Some(match brand {
+                    "xbox" => PadBrand::Xbox,
+                    "playstation" => PadBrand::PlayStation,
+                    "nintendo" => PadBrand::Nintendo,
+                    _ => return Err(format!("{line:?}: no controller is called {brand:?}")),
+                });
+            }
             _ => return Err(format!("{line:?}: {word:?} says nothing")),
         }
     }
@@ -161,6 +176,7 @@ fn scene(line: &str) -> Result<Scene, String> {
             }
             Some(("write", text)) => Do::Write(text.trim().to_owned()),
             Some(("wait", frames)) => Do::Wait(number(frames)? as usize),
+            None if step == "play" => Do::Play,
             _ => Do::Demo(parse(step)?),
         });
     }
@@ -329,6 +345,13 @@ fn dressed(scene: &Scene) -> Frames {
     if scene.steps.iter().any(|step| matches!(step, Do::Press(_))) {
         f.ctx.enable_accesskit();
     }
+    f.pads.pads.extend(scene.pad.map(|brand| PadEntry {
+        index: 0,
+        key: "scene".into(),
+        name: "Controller".into(),
+        brand,
+        read_raw: Some(Arc::new(|| (0, [0; 6]))),
+    }));
     f.l.tv = has("tv");
     f.l.ios = has("touch") && !has("tv");
     f.l.covers = Some(DemoCovers::service(&scene.covers));
@@ -541,6 +564,15 @@ fn act(f: &mut Frames, step: &Do) {
         }
         Do::Write(text) => {
             f.frame(vec![egui::Event::Text(text.clone())]);
+            f.settle();
+            return;
+        }
+        Do::Play => {
+            // South, the right shoulder and D-pad up, the left stick and the right trigger.
+            let held = 1 | 1 << 10 | 1 << 11;
+            for pad in &mut f.pads.pads {
+                pad.read_raw = Some(Arc::new(move || (held, [21_000, -14_000, 0, 0, 0, 24_000])));
+            }
             f.settle();
             return;
         }

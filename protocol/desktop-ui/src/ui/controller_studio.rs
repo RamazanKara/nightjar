@@ -6,6 +6,7 @@
 //! live numeric telemetry, and an interactive Rumble / Haptics visual pulse test.
 
 mod input;
+mod test_mode;
 
 use std::sync::{Arc, LazyLock};
 
@@ -26,6 +27,7 @@ use egui::{
     Vec2, pos2, vec2,
 };
 use input::{ControlTarget, Geometry, Reading};
+pub(in crate::ui) use test_mode::{ControllerTest, page_line};
 
 const CARD_PAD: f32 = 18.0;
 const PANEL_H: f32 = 272.0;
@@ -345,25 +347,39 @@ fn response_curve_points(dz_anim: f32, outer_anim: f32) -> Vec<(f32, f32)> {
 }
 
 /// Renders the Visual Controller Studio card at the top of `Controls` / `Controller`.
+/// While `test` runs it shows the controller used last and says how to stop.
 /// Returns `Some(pad_key)` when the user triggers the Rumble Test button for a connected
 /// controller that supports hardware rumble.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::ui) fn show(
     ui: &mut Ui,
     s: &Settings,
     style: Style,
     pads: &PadsView,
+    test: &mut ControllerTest,
     pad_rumble_support: &std::collections::BTreeMap<String, bool>,
     layered: bool,
     labels: &Labels<'_>,
 ) -> Option<Option<String>> {
-    let pad = pads.pads.first();
+    let pad = test.shown(pads).map(|pad| test.as_read(pad));
+    let pad = pad.as_ref();
     let default = Mapping::default();
     let map = pad
         .and_then(|p| pads.mappings.get(&p.key))
         .unwrap_or(&default);
     let layout = StudioLayout::detect(pad, style);
     let rumble_supported = pad.map(|p| pad_rumble_support.get(&p.key).copied().unwrap_or(true));
-    studio(ui, s, pad, map, layout, rumble_supported, layered, labels)
+    studio(
+        ui,
+        s,
+        pad,
+        map,
+        layout,
+        rumble_supported,
+        layered,
+        labels,
+        Some((test, pads)),
+    )
 }
 
 /// The test page previews unsaved changes for the selected controller, including saved
@@ -387,42 +403,8 @@ pub(in crate::ui) fn test_pad(
         rumble_supported,
         true,
         &super::settings::controller_section::studio_labels(),
+        None,
     )
-}
-
-/// Keep all short presses visible to the test. One continuous hold on the same physical
-/// controller exits, even if the selected mapping disabled or reassigned that button.
-pub(in crate::ui) fn stop_test(ui: &mut Ui, pads: &PadsView, hold: &mut Option<(u8, f64)>) -> bool {
-    use crate::gamepad_types::sdl_button_index::EAST;
-    let held = pads.pads.iter().find(|pad| {
-        pad.read_raw
-            .as_ref()
-            .is_some_and(|read| read().0 & (1 << EAST) != 0)
-    });
-    let now = ui.input(|i| i.time);
-    let elapsed = match (held, *hold) {
-        (Some(pad), Some((id, since))) if id == pad.index => now - since,
-        _ => {
-            *hold = held.map(|p| (p.index, now));
-            0.0
-        }
-    };
-    if elapsed >= 1.2 {
-        *hold = None;
-        return true;
-    }
-    if let Some(pad) = held.or_else(|| pads.pads.first()) {
-        let east = Style::of_brands([pad.brand]).face(crate::glyphs::Face::East);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{} {}  ·  {}", tr("Hold"), east, tr("Stop test")));
-            if held.is_some() {
-                ui.add(egui::ProgressBar::new((elapsed / 1.2) as f32).desired_width(80.0));
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(16));
-            }
-        });
-    }
-    false
 }
 
 /// Pre-measured layout metrics and reusable text galleys for the response curve panel so each
@@ -507,6 +489,7 @@ fn studio(
     rumble_supported: Option<bool>,
     layered: bool,
     labels: &Labels<'_>,
+    test: Option<(&mut ControllerTest, &PadsView)>,
 ) -> Option<Option<String>> {
     let pick_id = pad.map_or_else(
         || Id::unique("controller-studio-layout"),
@@ -551,7 +534,11 @@ fn studio(
     } else {
         PANEL_H * 2.0 + space::XL
     };
-    let card_h = CARD_PAD * 2.0 + header_h + space::M + body_h;
+    let row = test
+        .as_ref()
+        .map(|(test, pads)| test_mode::Row::new(ui, inner_w, test, pads, s.swap_face_buttons));
+    let row_h = row.as_ref().map_or(0.0, |row| space::M + row.height);
+    let card_h = CARD_PAD * 2.0 + header_h + row_h + space::M + body_h;
     let (card_rect, _) = ui.allocate_exact_size(vec2(avail, card_h), Sense::hover());
 
     if ui.is_rect_visible(card_rect) {
@@ -614,7 +601,19 @@ fn studio(
         }
     }
 
-    let body_top = inner.top() + header_h + space::M;
+    if let (Some(row), Some((test, pads))) = (row, test) {
+        let at = Rect::from_min_size(
+            pos2(inner.left(), inner.top() + header_h + space::M),
+            vec2(inner.width(), row.height),
+        );
+        // The test goes on while the player can see it.
+        if ui.is_rect_visible(card_rect) {
+            test.drawn();
+        }
+        row.show(ui, at, test, pads);
+    }
+
+    let body_top = inner.top() + header_h + row_h + space::M;
     let (pad_rect, curve_rect) = if side_by_side {
         let gap = space::XL;
         let pad_w = ((inner.width() - gap) * 0.58).round();
@@ -703,9 +702,15 @@ fn paint_telemetry_strip(
 
     // Collect currently pressed short button glyphs on the stack (zero heap allocation).
     let face = layout.face_labels(s.swap_face_buttons);
-    let mut pressed_buf = [""; 16];
+    let mut pressed_buf = [""; BUTTON_MAP.len()];
     let mut pressed_len = 0usize;
-    let badge_map: [(usize, &str); 15] = [
+    // The back buttons carry their own names on a Steam Deck.
+    let paddles = if layout == StudioLayout::SteamDeck {
+        ["R4", "L4", "R5", "L5"]
+    } else {
+        ["P1", "P2", "P3", "P4"]
+    };
+    let badge_map: [(usize, &str); 20] = [
         (0, face[0]),
         (1, face[1]),
         (2, face[2]),
@@ -721,6 +726,11 @@ fn paint_telemetry_strip(
         (4, "VIEW"),
         (5, "HOME"),
         (6, "MENU"),
+        (15, "SHARE"),
+        (16, paddles[0]),
+        (17, paddles[1]),
+        (18, paddles[2]),
+        (19, paddles[3]),
     ];
     for (idx, tag) in badge_map {
         if reading.down(idx) {
@@ -1984,7 +1994,16 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let _ = show(ui, &settings, Style::Xbox, &pads, &support, false, &labels);
+                    let _ = show(
+                        ui,
+                        &settings,
+                        Style::Xbox,
+                        &pads,
+                        &mut ControllerTest::default(),
+                        &support,
+                        false,
+                        &labels,
+                    );
                 },
             );
             out.textures_delta.clear();
@@ -2014,9 +2033,16 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        if let Some(r) =
-                            show(ui, &settings, Style::Xbox, &pads, &support, false, &labels)
-                        {
+                        if let Some(r) = show(
+                            ui,
+                            &settings,
+                            Style::Xbox,
+                            &pads,
+                            &mut ControllerTest::default(),
+                            &support,
+                            false,
+                            &labels,
+                        ) {
                             req = Some(r);
                         }
                     },
@@ -2072,6 +2098,7 @@ mod tests {
                                 &Settings::default(),
                                 Style::Xbox,
                                 &PadsView::default(),
+                                &mut ControllerTest::default(),
                                 &std::collections::BTreeMap::new(),
                                 false,
                                 &test_labels(),
@@ -2117,6 +2144,7 @@ mod tests {
                         &settings,
                         Style::Xbox,
                         &pads,
+                        &mut ControllerTest::default(),
                         &std::collections::BTreeMap::new(),
                         false,
                         &labels,
@@ -2149,85 +2177,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn stop_test_requests_repaints_while_east_held_and_exits_after_hold_duration() {
-        use std::sync::{
-            Arc,
-            atomic::{AtomicU32, Ordering},
-        };
-        use std::time::Duration;
-
-        crate::theme::own_palette();
-        let ctx = egui::Context::default();
-        let buttons = Arc::new(AtomicU32::new(0));
-        let input = Arc::clone(&buttons);
-        let pads = PadsView {
-            pads: vec![PadEntry {
-                index: 0,
-                key: "pad".into(),
-                name: "Pad".into(),
-                brand: crate::pads_view::PadBrand::Xbox,
-                read_raw: Some(Arc::new(move || (input.load(Ordering::Relaxed), [0; 6]))),
-            }],
-            ..PadsView::default()
-        };
-        let mut hold = None;
-        let mut t = 1.0_f64;
-        let mut step = |time: f64| {
-            let mut exited = false;
-            let raw = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))),
-                time: Some(time),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(raw, |ui| {
-                exited = stop_test(ui, &pads, &mut hold);
-            });
-            out.textures_delta.clear();
-            let delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
-            (exited, delay)
-        };
-
-        // Settle initial egui font/layout frames with East released.
-        let mut idle_delay = Duration::ZERO;
-        for _ in 0..8 {
-            let (exited, delay) = step(t);
-            assert!(!exited);
-            idle_delay = delay;
-            t += 0.05;
-        }
-        assert!(
-            idle_delay > Duration::from_secs(1),
-            "released stop_test should stay idle: {idle_delay:?}"
-        );
-
-        // Hold East steadily with no new input events; drive frames strictly by `repaint_delay`.
-        buttons.store(
-            1 << crate::gamepad_types::sdl_button_index::EAST,
-            Ordering::Relaxed,
-        );
-        let mut exited = false;
-        let mut frames = 0;
-        for _ in 0..100 {
-            frames += 1;
-            let (done, delay) = step(t);
-            if done {
-                exited = true;
-                break;
-            }
-            assert!(
-                delay <= Duration::from_millis(20),
-                "stop_test must schedule timely repaints while East is held (frame {frames}): {delay:?}"
-            );
-            t += delay.max(Duration::from_millis(1)).as_secs_f64();
-        }
-        assert!(
-            exited,
-            "holding East must exit controller test within 1.2s without extra events"
-        );
-        assert!(hold.is_none());
-    }
-
     /// Deterministic visual review renderer for Desktop Controller Studio across themes,
     /// layouts, German localization, and live interactive states:
     /// `NIGHTJAR_STUDIO_SHOTS=/tmp/controller-studio-review cargo test -p nightjar-desktop-ui --lib controller_studio_review_shots -- --ignored`.
@@ -2254,6 +2203,9 @@ mod tests {
                       pads: PadsView,
                       rumble: bool,
                       hover_curve: bool| {
+            // Under a name that ends in "-test" the test runs, with Back held for part of its second.
+            let testing = name.ends_with("-test");
+            let mut test = ControllerTest::default();
             crate::theme::own_look(look_val);
             let ctx = egui::Context::default();
             crate::theme::apply(&ctx);
@@ -2296,6 +2248,10 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
+                        if testing && frame_idx == 0 {
+                            test.start();
+                        }
+                        test.step(ui.ctx(), &pads, settings.swap_face_buttons, false);
                         egui::CentralPanel::default()
                             .frame(
                                 egui::Frame::NONE
@@ -2308,6 +2264,7 @@ mod tests {
                                     &settings,
                                     layout_style,
                                     &pads,
+                                    &mut test,
                                     &std::collections::BTreeMap::new(),
                                     false,
                                     &labels,
@@ -2321,7 +2278,7 @@ mod tests {
                     let prims = ctx.tessellate(out.shapes, ppp);
                     canvas.paint(&prims, ppp);
                 }
-                t += 0.032;
+                t += if testing { 0.1 } else { 0.032 };
             }
             canvas.save(&dir.join(format!("{name}.png")));
             crate::strings::set(Lang::En);
@@ -2473,10 +2430,48 @@ mod tests {
             Look::Night,
             Lang::De,
             Style::Xbox,
-            base_s,
+            base_s.clone(),
             PadsView::default(),
             false,
             false,
         );
+
+        // 8. The controller test, with Back held.
+        let sizes = [("wide", 720.0, 480.0), ("narrow", 400.0, 860.0)];
+        for (shape, width, height) in sizes {
+            for (look, looks, lang) in [
+                ("night", Look::Night, Lang::En),
+                ("day-de", Look::Day, Lang::De),
+                ("hc", Look::HighContrast, Lang::En),
+            ] {
+                let calls = std::sync::atomic::AtomicU32::new(0);
+                let raw = move || match calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+                    0..8 => (0, [0; 6]),
+                    _ => ((1 << 1) | (1 << 10), [21_000, -14_000, 0, 0, 0, 24_000]),
+                };
+                let pads = PadsView {
+                    pads: vec![PadEntry {
+                        index: 0,
+                        key: "ps5".into(),
+                        name: "DualSense".into(),
+                        brand: PadBrand::PlayStation,
+                        read_raw: Some(Arc::new(raw)),
+                    }],
+                    ..PadsView::default()
+                };
+                render(
+                    &format!("{shape}-{look}-test"),
+                    width,
+                    height,
+                    looks,
+                    lang,
+                    Style::PlayStation,
+                    base_s.clone(),
+                    pads,
+                    false,
+                    false,
+                );
+            }
+        }
     }
 }

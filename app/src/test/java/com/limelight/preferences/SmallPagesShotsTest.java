@@ -20,6 +20,8 @@ import com.limelight.computers.HostCapabilityCache;
 import com.limelight.files.FileTransferActivity;
 import com.limelight.nvstream.http.TestHosts;
 import com.limelight.ui.AppTheme;
+import com.limelight.ui.ControllerLiveTest;
+import com.limelight.ui.ControllerTestFromStudioTest;
 import com.limelight.ui.ScreenShots;
 import com.limelight.ui.TvScreensPreviewTest;
 import com.limelight.widget.PcWidgetProvider;
@@ -59,6 +61,18 @@ public class SmallPagesShotsTest {
     private static final String PC = "shots-pc";
 
     @Test public void pages() throws Exception {
+        draw(false);
+    }
+
+    /** From Android 12 on Robolectric has no answer to what a connected controller's motors, lights and sensors are. */
+    @Config(sdk = 29)
+    @Test public void pagesWithAController() throws Exception {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        draw(true);
+    }
+
+    private static void draw(boolean controller) throws Exception {
         String output = System.getenv("NIGHTJAR_PREVIEW_OUTPUT");
         Assume.assumeTrue("previews are an explicitly requested local capture", output != null && !output.isBlank());
         File list = new File(output, "scenes.txt");
@@ -66,9 +80,9 @@ public class SmallPagesShotsTest {
         // The app leaves its own typeface out under Robolectric. Here it is what the picture is for.
         ReflectionHelpers.setStaticField(Build.class, "FINGERPRINT", "shots");
         int failed = 0;
-        try (java.io.PrintStream log = new java.io.PrintStream(new File(output, "pages.log"))) {
+        try (java.io.PrintStream log = new java.io.PrintStream(new File(output, controller ? "pages-controller.log" : "pages.log"))) {
             for (String line : Files.readAllLines(list.toPath())) {
-                if (!line.startsWith("#page ")) continue;
+                if (!line.startsWith("#page ") || line.contains(" page=testing") != controller) continue;
                 try {
                     shoot(line.substring(6).trim(), new File(output));
                     log.println("PAGE " + line);
@@ -111,6 +125,7 @@ public class SmallPagesShotsTest {
             Activity screen = controller.get();
             String page = keys.get("page");
             if ("widget".equals(page)) showWidget(screen);
+            if ("testing".equals(page)) ControllerTestFromStudioTest.tryButtons(screen);
             if (page.startsWith("clips-")) com.limelight.ClipPages.fill((DvrClipsActivity) screen, page.endsWith("full"));
             if (page.startsWith("folders-")) com.limelight.FolderPages.fill((FolderBrowserActivity) screen, page.endsWith("full"));
             if (page.startsWith("files-")) com.limelight.files.FilePages.fill((FileTransferActivity) screen, page.endsWith("full"));
@@ -138,6 +153,11 @@ public class SmallPagesShotsTest {
             case "mapping": return Robolectric.buildActivity(ControllerMappingActivity.class, new Intent()
                     .putExtra(ControllerMappingActivity.EXTRA_KEY, "shots").putExtra(ControllerMappingActivity.EXTRA_NAME, "Wireless Controller"));
             case "tester": return Robolectric.buildActivity(ControllerTestActivity.class);
+            case "testing":
+                ControllerLiveTest.register(app, 7, 0x054C);
+                return Robolectric.buildActivity(ControllerTestActivity.class, ControllerTestActivity.testNow(app));
+            case "studio": return Robolectric.buildActivity(StreamSettings.class,
+                    new Intent().putExtra(StreamSettings.EXTRA_SECTION, StreamSettings.CONTROLLER_SECTION));
             case "stick": return Robolectric.buildActivity(StickCalibrationActivity.class);
             case "profiles":
                 for (String old : StreamProfiles.load(app).names.keySet()) StreamProfiles.delete(app, old);

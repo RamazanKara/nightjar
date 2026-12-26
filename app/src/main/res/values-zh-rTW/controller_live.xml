@@ -4,8 +4,9 @@
     <string name="controller_live_edit">輕觸控制項以重新對應</string>
     <string name="controller_live_start">測試輸入</string>
     <string name="controller_live_end">結束測試</string>
-    <string name="controller_live_capture">導覽已暫停。按住 B 一秒或按返回鍵結束測試。</string>
     <string name="controller_live_tune">調整死區</string>
     <string name="controller_live_tune_hint">在這裡試用變更。儲存後會套用至所有控制器。</string>
     <string name="controller_live_save">儲存</string>
+    <string name="controller_test_finish">按住 %1$s 一秒即可結束</string>
+    <string name="controller_test_try">試按每個按鈕，選單不會跟著動。</string>
 </resources>

@@ -3443,3 +3443,7 @@
 ["no refreshes to fill", "sin refrescos libres"]
 ["{} fps shown, {} from the PC ({})", "{0} fps mostrados, {1} del PC ({2})"]
 ["{} fps shown, {} from the PC, {} repeats moved on ({})", "{0} fps mostrados, {1} del PC, {2} repetidos en movimiento ({3})"]
+["Test controller", "Probar mando"]
+["Connect a controller and press any button.", "Conecta un mando y pulsa cualquier botón."]
+["Hold {} for a second to finish", "Mantén {} un segundo para terminar"]
+["Try every button without moving the menus.", "Prueba todos los botones sin que se muevan los menús."]

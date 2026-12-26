@@ -16,15 +16,11 @@ impl Launcher {
             AXIS_NAMES, BUTTON_MAP, BUTTON_NAMES, CONNECT_AS, GYRO_AXIS_NAMES, MAX_GYRO_SPEED,
             MAX_TRIGGER_DEADZONE, MIN_GYRO_SPEED, Mapping,
         };
-        if self.controller_test {
-            // Navigation is suspended even when the selected pad was disconnected. Let any
-            // attached pad release capture using its physical east button, before remapping.
-            if controller_studio::stop_test(ui, pads, &mut self.test_exit_hold) {
-                self.controller_test = false;
-                self.focus_screen = true;
-            }
-        } else {
-            self.test_exit_hold = None;
+        // Any attached controller can end it, also when the one chosen here is not connected.
+        let testing = self.controller_test.running();
+        if testing {
+            let swap = self.settings.swap_face_buttons;
+            controller_studio::page_line(ui, &mut self.controller_test, pads, swap);
         }
         self.close_row_menu_on_arrival();
         let selected = if self.controller_key.is_empty() {
@@ -88,7 +84,7 @@ impl Launcher {
             chooser.response.request_focus();
         }
         if self.controller_key.is_empty() {
-            if self.controller_test
+            if testing
                 && let Some(pad_key) = controller_studio::test_pad(
                     ui,
                     &self.settings,
@@ -121,9 +117,18 @@ impl Launcher {
                 ui,
                 "Controller test",
                 "Test live button presses, stick movement, triggers, rumble, and motion sensors.",
-                |ui| toggle(ui, &mut self.controller_test),
+                |ui| {
+                    let mut on = testing;
+                    let response = toggle(ui, &mut on);
+                    if on && !testing {
+                        self.controller_test.start();
+                    } else if testing && !on {
+                        self.controller_test.finish();
+                    }
+                    response
+                },
             );
-            if self.controller_test {
+            if testing {
                 let connected: Vec<_> = pads
                     .pads
                     .iter()
@@ -140,6 +145,7 @@ impl Launcher {
                     ui.label(tr("This controller is disconnected."));
                 }
                 for pad in connected {
+                    let pad = &self.controller_test.as_read(pad);
                     if let Some(pad_key) = ui
                         .push_id(pad.index, |ui| {
                             controller_studio::test_pad(
