@@ -1737,6 +1737,53 @@ fn worker_idle_puck_links_on_input_and_unlinks_without_closing_handle() {
 }
 
 #[test]
+fn direct_profile_preserves_native_buttons_and_trigger_precision_and_maps_gyro() {
+    use crate::gamepad_types::{CTYPE_PS, CTYPE_XBOX};
+    use nightjar_core::input::packets::button;
+    use nightjar_policy::sc26_hid;
+    let state = Arc::new(Mutex::new(MockState {
+        devices: vec![sc26_info(SC26_USB_PRODUCT_ID, "1-2")],
+        ..Default::default()
+    }));
+    let mut mgr = Sc26Manager::with_backend(Arc::new(MockBackend(state)));
+    mgr.scan(&Registry::new(), &[], false, 16, true);
+    let sc = &mut mgr.controllers_mut()[0];
+    sc.mapping.connect_as = CTYPE_PS;
+    sc.mapping.gyro_axes = [-2, 1, 3];
+    sc.mapping.gyro_pitch = 150;
+    sc.mapping.buttons[0] = Some(button::TOUCHPAD);
+    sc.mapping.deadzone = 20;
+    for value in 0..=255 {
+        let mut input = sc26_hid::InputReport {
+            buttons: button::A | LEFT_GRIP_TOUCH_FLAG,
+            left_trigger: value,
+            left_stick: (100, 200),
+            gyro_dps: [1.0, 2.0, 3.0],
+            ..Default::default()
+        };
+        sc.map_input(&mut input);
+        assert_eq!(input.buttons, button::TOUCHPAD | LEFT_GRIP_TOUCH_FLAG);
+        assert_eq!(input.left_trigger, value);
+        assert_eq!(input.left_stick, (0, 0));
+        assert_eq!(input.gyro_dps, [-3.0, 1.0, 3.0]);
+    }
+    use rubylight_protocol::steam_controller::{LEFT_TRIGGER_CLICK_FLAG, RIGHT_TRIGGER_CLICK_FLAG};
+    sc.mapping.axes.swap(4, 5);
+    let mut click = sc26_hid::InputReport {
+        buttons: RIGHT_TRIGGER_CLICK_FLAG,
+        right_trigger: 255,
+        ..Default::default()
+    };
+    sc.map_input(&mut click);
+    assert_eq!(
+        (click.buttons, click.left_trigger),
+        (LEFT_TRIGGER_CLICK_FLAG, 255)
+    );
+    assert_eq!(sc.arrival_spec(CTYPE_XBOX, true).0, CTYPE_XBOX);
+    assert_eq!(mgr.launch_playstation_mask(&Default::default()), 1);
+}
+
+#[test]
 fn emulated_controller_override_retypes_sc26_and_scopes_capabilities() {
     use crate::config::Settings;
     use crate::gamepad_types::{CTYPE_UNKNOWN, CTYPE_XBOX};
@@ -2375,6 +2422,7 @@ fn sc26_flush_orders_trackpad_move_and_up_before_controller_state_and_down_after
     let make_input =
         |left_stick_x: i16, touches: [Option<sc26_hid::TrackpadEvent>; 2]| Sc26Drained {
             events: vec![Sc26QueuedEvent::Input {
+                connect_as: 0,
                 index: 0,
                 slot: 0,
                 decoded: sc26_hid::InputReport {

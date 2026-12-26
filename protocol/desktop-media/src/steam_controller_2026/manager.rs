@@ -23,7 +23,7 @@ use super::hid::{HidBackend, OpenFailureTracker};
 use super::worker::{Sc26Waker, Sc26Worker, WorkerCmd, WorkerEvent, WorkerReport};
 use super::{
     BLE_KEEPALIVE_INTERVAL, RESCAN_INTERVAL, Sc26ChordState, Sc26Controller, UNASSIGNED_SLOT,
-    sc26_arrival_spec, sc26_joystick_id, synth_removed_event,
+    sc26_joystick_id, synth_removed_event,
 };
 
 pub(super) enum Sc26Driver {
@@ -478,8 +478,6 @@ impl Sc26Manager {
             &settings.emulated_controller,
             false,
         );
-        let (kind, caps, supported_buttons) =
-            sc26_arrival_spec(forced_ctype, settings.controller_motion);
         self.controllers
             .iter()
             .filter(|c| c.linked && usize::from(c.index) < MAX_PADS)
@@ -489,6 +487,8 @@ impl Sc26Manager {
                     return None;
                 }
                 *listed |= 1 << sent;
+                let (kind, caps, supported_buttons) =
+                    c.arrival_spec(forced_ctype, settings.controller_motion);
                 Some(format!("{sent}:{kind}:{caps}:{supported_buttons}"))
             })
             .collect()
@@ -501,9 +501,6 @@ impl Sc26Manager {
             &settings.emulated_controller,
             false,
         );
-        if forced_ctype != CTYPE_PS {
-            return 0;
-        }
         let players = nightjar_policy::controllers::Controllers::from_saved(
             settings.controllers,
             settings.multi_controller,
@@ -511,6 +508,7 @@ impl Sc26Manager {
         self.controllers
             .iter()
             .filter(|c| c.linked && usize::from(c.index) < MAX_PADS)
+            .filter(|c| c.mapping.effective_connect_as(forced_ctype) == CTYPE_PS)
             .fold(0, |mask, c| match players.sent_index(c.index) {
                 Some(sent) if sent < 16 => mask | (1 << sent),
                 _ => mask,
@@ -654,20 +652,23 @@ impl Sc26Manager {
         if c.refused || !c.announced {
             return;
         }
-        let (kind, caps, allowed_buttons) = sc26_arrival_spec(forced_ctype, motion);
+        let (kind, caps, allowed_buttons) = c.arrival_spec(forced_ctype, motion);
+        let mut input = c.last_input;
+        input.buttons = buttons_override & !c.suppressed_pad_clicks;
+        c.map_input(&mut input);
         let buttons = sc26_hid::filter_button_flags(
             kind,
             caps,
-            (buttons_override & !c.suppressed_pad_clicks) & allowed_buttons,
+            input.buttons & allowed_buttons,
             queue.controller_identity(),
         );
         let slot = c.sent_as;
         let report = Report {
             buttons,
-            lt: c.last_input.left_trigger,
-            rt: c.last_input.right_trigger,
-            ls: c.last_input.left_stick,
-            rs: c.last_input.right_stick,
+            lt: input.left_trigger,
+            rt: input.right_trigger,
+            ls: input.left_stick,
+            rs: input.right_stick,
         };
         let report = self.share_report(index, report, sdl);
         let _ = queue.send_controller(

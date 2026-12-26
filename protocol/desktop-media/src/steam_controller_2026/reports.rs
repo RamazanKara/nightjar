@@ -7,7 +7,7 @@ use nightjar_core::input::InputQueue;
 use nightjar_core::input::packets::motion_type;
 use nightjar_policy::sc26_hid::{self, FEATURE_REPORT_SIZE};
 use rubylight_protocol::steam_controller::{
-    LI_CTYPE_STEAM, STEAM_SETTINGS_LOAD_DEFAULTS, SteamHaptic, SteamSettings,
+    STEAM_SETTINGS_LOAD_DEFAULTS, SteamHaptic, SteamSettings,
 };
 
 use crate::gamepad::pad::Guide;
@@ -273,23 +273,26 @@ impl Sc26Manager {
         if !send_live {
             return drained.removed_slots;
         }
-        let (kind, caps, allowed_buttons) = sc26_arrival_spec(forced_ctype, motion);
-        let drop_touch_motion = drops_motion_and_touchpad_for(kind);
         let has_identity = queue.controller_identity();
         for ev in drained.events {
             match ev {
                 Sc26QueuedEvent::Input {
                     index,
+                    connect_as,
                     slot,
                     decoded,
                     touches,
                     send_accel,
                     send_gyro,
                 } => {
+                    let (kind, caps, allowed_buttons) =
+                        sc26_arrival_spec(effective_connect_as(connect_as, forced_ctype), motion);
+                    let drop_touch_motion = drops_motion_and_touchpad_for(kind);
                     let buttons = sc26_hid::filter_button_flags(
                         kind,
                         caps,
-                        decoded.buttons & allowed_buttons,
+                        decoded.buttons
+                            & (allowed_buttons | nightjar_core::input::packets::button::TOUCHPAD),
                         has_identity,
                     );
                     // Emit trackpad MOVE/UP before send_controller so simultaneous stick/button
@@ -535,12 +538,6 @@ impl Sc26Manager {
 
     /// Applies host motion rate updates (`0x5501`) and enables/disables hardware IMU streaming.
     pub fn set_motion(&mut self, index: u16, kind: u8, rate_hz: u16, motion_enabled: bool) {
-        let allow_motion = motion_enabled
-            && !drops_motion_and_touchpad_for(effective_connect_as(
-                LI_CTYPE_STEAM,
-                self.forced_ctype,
-            ));
-        let effective = if allow_motion { rate_hz } else { 0 };
         let worker = match &self.driver {
             Sc26Driver::Async { worker, .. } => worker.as_ref(),
             Sc26Driver::Sync(_) => None,
@@ -549,6 +546,12 @@ impl Sc26Manager {
             if !c.linked || u16::from(c.sent_as) != index {
                 continue;
             }
+            let connect_as = c.mapping.effective_connect_as(self.forced_ctype);
+            let effective = if motion_enabled && !drops_motion_and_touchpad_for(connect_as) {
+                rate_hz
+            } else {
+                0
+            };
             match kind {
                 motion_type::ACCEL => {
                     c.accel_rate_hz = effective;

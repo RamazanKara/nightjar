@@ -288,6 +288,8 @@ impl Sc26Manager {
                 init_and_probe(device.as_mut(), info.pid)
             };
             let controller = Sc26Controller {
+                mapping: Default::default(),
+                settings: Default::default(),
                 info,
                 device: Some(device),
                 index,
@@ -490,6 +492,8 @@ impl Sc26Manager {
                         (UNASSIGNED_SLOT, UNASSIGNED_SLOT, false)
                     };
                     let mut controller = Sc26Controller {
+                        mapping: Default::default(),
+                        settings: Default::default(),
                         info,
                         device: None,
                         index,

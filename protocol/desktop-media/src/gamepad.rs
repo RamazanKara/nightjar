@@ -780,6 +780,11 @@ impl Gamepads {
     /// host has no slot for it. A refused pad moves into the first slot an in-limit controller
     /// leaves, so unplugging one starts a controller the host refused for the rest of the stream.
     fn assign_slots(&mut self) {
+        let settings = self.pad_settings();
+        for sc in self.sc26.controllers_mut() {
+            sc.mapping = self.mappings.get(&sc.key()).cloned().unwrap_or_default();
+            sc.settings = settings;
+        }
         #[cfg(test)]
         {
             self.assign_slots_calls += 1;

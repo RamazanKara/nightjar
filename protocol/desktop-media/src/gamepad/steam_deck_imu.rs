@@ -1342,6 +1342,11 @@ impl Gamepads {
                 pad.mapping = mapping.clone();
             }
         }
+        for sc in self.sc26.controllers_mut() {
+            if sc.key() == key {
+                sc.mapping.clone_from(mapping);
+            }
+        }
         self.mappings.insert(key.to_owned(), mapping.clone());
         self.deck_imu_probe.reset();
         self.refresh_deck_imu();

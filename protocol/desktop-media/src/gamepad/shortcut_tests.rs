@@ -529,4 +529,16 @@ fn a_steam_controller_read_directly_follows_the_same_rules() {
         sent.ends_with(&[button::BACK, button::BACK | button::X]),
         "{sent:?}"
     );
+
+    // The profile also applies to direct HID, after the physical shortcut has been checked.
+    let mut profile = Mapping::default();
+    profile.buttons[X as usize] = Some(button::A);
+    profile.axes.swap(4, 5);
+    s.pads.apply_pad_mapping("usb:28de:1302", &profile);
+    right_trigger.set(i16::MAX);
+    report(&mut s, x, true);
+    assert_eq!(s.sent_with_trigger().last(), Some(&(button::A, false)));
+    report(&mut s, 0, false);
+    report(&mut s, x, false);
+    assert_eq!(s.sent_with_trigger().last(), Some(&(button::A, false)));
 }

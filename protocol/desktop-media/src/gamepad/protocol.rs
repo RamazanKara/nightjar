@@ -501,6 +501,7 @@ impl Gamepads {
                 };
                 decoded.buttons |= tapped;
             }
+            c.map_input(decoded);
         }
     }
 
@@ -534,6 +535,7 @@ impl Gamepads {
 
         for (place, ev) in drained.events.iter_mut().enumerate() {
             let Sc26QueuedEvent::Input {
+                connect_as,
                 index,
                 slot,
                 decoded,
@@ -718,13 +720,16 @@ impl Gamepads {
                         gate.off(sdl_buttons);
                         Default::default()
                     };
+                    let visible = gate.visible(sdl_buttons);
                     if let Some(before) = passed.or(step.before) {
                         let mut first = *decoded;
                         (first.left_trigger, first.right_trigger) = old_triggers;
                         first.buttons = with_sdl_buttons(first.buttons, sdl_buttons, before);
+                        c.map_input(&mut first);
                         leading.push((
                             place,
                             Sc26QueuedEvent::Input {
+                                connect_as: *connect_as,
                                 index: *index,
                                 slot: *slot,
                                 decoded: first,
@@ -734,12 +739,12 @@ impl Gamepads {
                             },
                         ));
                     }
-                    decoded.buttons =
-                        with_sdl_buttons(decoded.buttons, sdl_buttons, gate.visible(sdl_buttons));
+                    decoded.buttons = with_sdl_buttons(decoded.buttons, sdl_buttons, visible);
                     if let Some(combo) = step.fired {
                         action = Some(Action::Shortcut(combo));
                     }
                 }
+                c.map_input(decoded);
             }
         }
         for (place, first) in leading.into_iter().rev() {

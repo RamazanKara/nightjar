@@ -77,7 +77,8 @@ pub(crate) fn sdl_button_bit_to_moonlight(sdl_bit: u32) -> u32 {
 }
 
 pub(super) fn trigger_u8_to_sdl_i16(v: u8) -> i16 {
-    ((i32::from(v) * 32767) / 255) as i16
+    // Mapping::apply rounds down on the way back to 8 bits.
+    (u32::from(v) * 32767).div_ceil(255) as i16
 }
 
 pub(super) fn synth_button_event(which: SDL_JoystickID, button: u8, down: bool) -> SDL_Event {
