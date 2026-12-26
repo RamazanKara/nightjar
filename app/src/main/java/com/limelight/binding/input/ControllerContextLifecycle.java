@@ -559,6 +559,8 @@ final class ControllerContextLifecycle {
 
     void migrateInputDeviceContext(ControllerHandler.InputDeviceContext target,
                                    ControllerHandler.InputDeviceContext oldContext) {
+        // First, as letting Start go may itself wait among the releases below
+        handler.buttons.endStartTap(oldContext);
         for (Runnable r : new ArrayList<>(oldContext.pendingButtonReleases.values())) {
             handler.mainThreadHandler.removeCallbacks(r);
             r.run();

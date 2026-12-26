@@ -2,7 +2,9 @@ package com.limelight.binding.input;
 
 import android.app.Activity;
 import android.app.Application;
+import android.os.Looper;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 
 import com.limelight.binding.input.ControllerPreparationTestSupport.Connection;
 import com.limelight.binding.input.ControllerPreparationTestSupport.Pad;
@@ -17,6 +19,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -26,14 +29,15 @@ import static com.limelight.binding.input.ControllerPreparationTestSupport.addIn
 import static com.limelight.binding.input.ControllerPreparationTestSupport.contexts;
 import static com.limelight.binding.input.ControllerPreparationTestSupport.send;
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 
-/** What a controller that leaves does to the input that goes on. */
+/** What a controller that leaves, or that Android reports as changed, does to the input that goes on. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class,
         shadows = ControllerPreparationTestSupport.ControllerBridge.class,
         instrumentedPackages = "com.limelight.nvstream.jni")
 public class ControllerLeavesTest {
-    private static final int A = ControllerPacket.A_FLAG;
+    private static final int A = ControllerPacket.A_FLAG, START = ControllerPacket.PLAY_FLAG;
 
     /** Keeps each packet with its left stick. */
     private static final class Wire extends Connection {
@@ -107,6 +111,30 @@ public class ControllerLeavesTest {
             assertNotNull(context);
             handler.deviceRemoved(usb);
             assertTrue(gone.contains(context));
+        }, wire);
+    }
+
+    /** Capturing the pointer has Android report some pads as changed, in the middle of whatever they do. */
+    @Test
+    public void aStartTapEndsWhenItsControllerChangesDuringIt() {
+        Wire wire = new Wire();
+        withHandler(true, (activity, handler) -> {
+            handler.setRadialWheelHost(wheel(new ArrayList<>()));
+            handler.defaultContext.assignedControllerNumber = true;
+            for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                KeyEvent start = new KeyEvent(1000, 1000, action, KeyEvent.KEYCODE_BUTTON_START, 0, 0, 0, 0);
+                if (action == KeyEvent.ACTION_DOWN) handler.handleButtonDown(start);
+                else handler.handleButtonUp(start);
+            }
+            assertEquals("the tap is on its way", "0: " + START + " 0", wire.last());
+
+            ControllerHandler.InputDeviceContext changed = handler.new InputDeviceContext();
+            handler.lifecycle.migrateInputDeviceContext(changed, handler.defaultContext);
+            assertEquals("0: 0 0", wire.last());
+            assertEquals("nothing would let it go later", 0, changed.inputMap & START);
+            int sent = wire.sent.size();
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200));
+            assertEquals(sent, wire.sent.size());
         }, wire);
     }
 }

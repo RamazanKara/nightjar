@@ -525,7 +525,7 @@ final class ControllerButtonRouter {
         }
     }
 
-    private void endStartTap(ControllerHandler.GenericControllerContext context) {
+    void endStartTap(ControllerHandler.GenericControllerContext context) {
         Runnable end = context.startTapEnd;
         if (end != null) {
             handler.mainThreadHandler.removeCallbacks(end);
