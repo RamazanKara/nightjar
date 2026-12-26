@@ -24,13 +24,10 @@ public class PyroWaveFrameGenerationWiringTest {
         assertTrue(read(VIDEO + "MediaCodecDecoderRenderer.java")
                 .contains("vulkanHelper.frameGenApi(true)) && !stopping;"));
         String helper = read(VIDEO + "MediaCodecVulkanHelper.java");
-        assertTrue(helper.contains("long frameGenApi(boolean pyroWave) { return generatesFrames(pyroWave) ? MoonBridge.frameGenApi() : 0; }"));
-        // Nor does either side of a split screen, which says so; both renderers ask the same method
-        assertTrue(helper.contains("return r.prefs.generatesFrames(pyroWave) && !r.splitScreen;"));
-        assertTrue(helper.contains("if (r.splitScreen) declineFrameGeneration(R.string.frame_generation_reason_split);"));
+        assertTrue(helper.contains("long frameGenApi(boolean pyroWave) { return r.prefs.generatesFrames(pyroWave) ? MoonBridge.frameGenApi() : 0; }"));
+        // Nor does either side of a split screen (FrameWarpHdrFormatTest), which says so; both renderers ask the same method
+        assertTrue(helper.contains("if (r.prefs.splitScreen) declineFrameGeneration(R.string.frame_generation_reason_split);"));
         assertTrue(helper.contains("frameWarp ? MoonBridge.frameWarpApi() : 0, frameGenApi(false));"));
-        assertTrue(read("src/main/java/com/limelight/GameStreamUiSetup.java")
-                .contains("game.decoderRenderer.splitScreen = game instanceof GameSplitSide;"));
         assertTrue(read(NATIVE + "pyrowave_frame_gen.cpp").contains(
                 "void Renderer::createFrameGeneration() {\n    if (frameGenApi == nullptr) return;"));
         // The device is made as before too: buffers to share with a driver's search are for this alone

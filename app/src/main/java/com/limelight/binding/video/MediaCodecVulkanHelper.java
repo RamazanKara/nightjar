@@ -118,24 +118,19 @@ final class MediaCodecVulkanHelper {
         pollFrameGeneration(vulkan::takeFrameGen, vulkan::setFrameGenPaused);
     }
 
-    // Two streams on one graphics chip leave each no time of its own to measure: split screen has none.
     private boolean generatesFrames() {
-        return generatesFrames((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0);
-    }
-
-    private boolean generatesFrames(boolean pyroWave) {
-        return r.prefs.generatesFrames(pyroWave) && !r.splitScreen;
+        return r.prefs.generatesFrames((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0);
     }
 
     /**
      * The engine's calls for a renderer that predicts frames, 0 for a stream without. PyroWave's renderer asks before
      * the stream has its format.
      */
-    long frameGenApi(boolean pyroWave) { return generatesFrames(pyroWave) ? MoonBridge.frameGenApi() : 0; }
+    long frameGenApi(boolean pyroWave) { return r.prefs.generatesFrames(pyroWave) ? MoonBridge.frameGenApi() : 0; }
 
     /** Tells a renderer just made how the user wants the motion found. */
     void askFrameGeneration(boolean pyroWave, IntConsumer renderer) {
-        if (generatesFrames(pyroWave)) renderer.accept(r.prefs.frameGeneration.method());
+        if (r.prefs.generatesFrames(pyroWave)) renderer.accept(r.prefs.frameGeneration.method());
     }
 
     interface FrameGenNumbers { boolean take(long[] numbers); }
@@ -186,7 +181,7 @@ final class MediaCodecVulkanHelper {
 
     /** Names what of this stream leaves no room for predicted pictures, whatever draws it. */
     private void declineUnlessGenerates() {
-        if (r.splitScreen) declineFrameGeneration(R.string.frame_generation_reason_split);
+        if (r.prefs.splitScreen) declineFrameGeneration(R.string.frame_generation_reason_split);
         else if (!generatesFrames()) declineFrameGeneration(r.prefs.vrr ? R.string.frame_generation_reason_refreshes :
                 R.string.frame_generation_needs_pacing);
     }

@@ -133,6 +133,22 @@ public class FrameWarpHdrFormatTest {
     }
 
     @Test
+    public void aSplitScreenKeepsDolbyVisionWithFrameGenerationOn() {
+        PreferenceConfiguration prefs = prefs(false, false);
+        prefs.frameGeneration = FrameGenerationChoice.AUTOMATIC;
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+        prefs.splitScreen = true;  // SplitScreen.configureSide()
+        MediaCodecDecoderRenderer renderer = renderer(prefs);
+        assertEquals("neither side has predicted pictures, so nothing draws through Vulkan", HdrFormatPolicy.DV_81,
+                renderer.pickHdrFormat(OFFERED, MoonBridge.VIDEO_FORMAT_H265_MAIN10, false, false));
+        assertFalse(renderer.vulkanForFrameWarp());
+        assertEquals("nor does the check of the screen count on it", HdrFormatPolicy.DrawnSurface.NONE,
+                MediaCodecDecoderRenderer.vulkanSurface(prefs, false));
+        assertFalse("PyroWave votes for no second refresh a picture either", prefs.generatesFrames(true));
+        assertEquals("the setting itself stays", FrameGenerationChoice.AUTOMATIC, prefs.frameGeneration);
+    }
+
+    @Test
     public void onlyAStreamThatCouldHaveFrameGenerationConnectsAnewForIt() {
         PreferenceConfiguration prefs = prefs(false, false);
         prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
@@ -140,7 +156,7 @@ public class FrameWarpHdrFormatTest {
         assertTrue("it has none", renderer.changeFrameGeneration(FrameGenerationChoice.OFF));
         prefs.frameGeneration = FrameGenerationChoice.OWN;
         assertFalse("its renderer was made without", renderer.changeFrameGeneration(FrameGenerationChoice.OWN));
-        renderer.splitScreen = true;
+        prefs.splitScreen = true;
         assertTrue("a new connection would not bring it either", renderer.changeFrameGeneration(FrameGenerationChoice.OWN));
         assertEquals(renderer.context.getString(R.string.frame_generation_overlay_off),
                 renderer.vulkanHelper.frameGeneration.overlayLine(renderer.context, 60f));

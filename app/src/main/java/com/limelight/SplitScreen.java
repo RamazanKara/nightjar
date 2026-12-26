@@ -202,6 +202,7 @@ final class SplitScreen {
         if (output != null) config.audioOutputDevice = output;
         String microphone = intent.getStringExtra(EXTRA_MICROPHONE);
         if (microphone != null) config.micInputDevice = microphone;
+        config.splitScreen = true;
         config.dualScreen = false;
         config.onscreenController = false;
         config.usbDriver = false;

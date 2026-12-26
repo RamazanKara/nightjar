@@ -358,7 +358,6 @@ final class GameStreamUiSetup {
                 },
                 game.tombstonePrefs.getInt("CrashCount", 0), connMgr.isActiveNetworkMetered(),
                 willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay());
-        game.decoderRenderer.splitScreen = game instanceof GameSplitSide;
         game.decoderRenderer.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
         if (mediaStream) game.decoderRenderer.setCoveringSize(game.videoOutput.coveringStreamSize());
         game.decoderRenderer.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {

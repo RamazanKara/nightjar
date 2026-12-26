@@ -165,11 +165,15 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /**
      * Whether the stream is set up for that. Not where every picture is shown the moment it is there, as in Low
      * latency: no refresh is known to be free then, and filling the few that are costs the real pictures their even
-     * spacing. With Variable refresh rate PyroWave alone paces them, on the PC's frame times.
+     * spacing. With Variable refresh rate PyroWave alone paces them, on the PC's frame times. Nor in split screen:
+     * two streams on one graphics chip leave each no time of its own to measure.
      */
     public boolean generatesFrames(boolean pyroWave) {
-        return frameGeneration.on() && (framePacing != FRAME_PACING_MIN_LATENCY || pyroWave && vrr);
+        return frameGeneration.on() && !splitScreen && (framePacing != FRAME_PACING_MIN_LATENCY || pyroWave && vrr);
     }
+
+    /** Runtime flag: one side of a split screen. */
+    public boolean splitScreen;
 
     public boolean bindAllUsb;
     public boolean mouseEmulation;

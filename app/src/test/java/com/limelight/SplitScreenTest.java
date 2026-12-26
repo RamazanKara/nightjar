@@ -56,6 +56,9 @@ public class SplitScreenTest {
         config.usbDriver = true;
         config.onscreenController = true;
         config.dualScreen = true;
+        config.frameGeneration = com.limelight.preferences.FrameGenerationChoice.AUTOMATIC;
+        config.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+        assertTrue(config.generatesFrames(false));
         config.hostDisplay = com.limelight.preferences.HostDisplayChoice.PHYSICAL;
         Intent intent = side(1, "top_bottom", 60, 40000)
                 .putExtra(SplitScreen.EXTRA_AUDIO_OUTPUT, "usb").putExtra(SplitScreen.EXTRA_MICROPHONE, "wired");
@@ -72,6 +75,9 @@ public class SplitScreenTest {
         assertFalse(config.usbDriver);
         assertFalse(config.dualScreen);
         assertFalse(config.onscreenController);
+        // Two streams share the graphics chip: neither is set up for predicted pictures, though the setting stays on.
+        assertFalse(config.generatesFrames(false) || config.generatesFrames(true));
+        assertTrue(config.frameGeneration.on());
         assertEquals(com.limelight.preferences.HostDisplayChoice.HOST_DEFAULT, config.hostDisplay);
     }
 

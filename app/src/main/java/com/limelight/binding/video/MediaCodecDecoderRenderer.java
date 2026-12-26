@@ -62,8 +62,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile byte[] currentHdrMetadata, uncheckedHdrStaticInfo;
     volatile Boolean currentHdrMode;
     Context context;
-    /** One side of a split screen, beside another stream on the same graphics chip. */
-    public boolean splitScreen;
     Activity activity;
     volatile MediaCodec videoDecoder;
     // The previous videoDecoder was abandoned unreleased (its input worker outlived teardown):
