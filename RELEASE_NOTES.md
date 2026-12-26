@@ -33,6 +33,13 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 
 ### Fixes
 
+**Less work for your device**
+
+- **Statistics overlay on Android.** Its text takes about two thirds less processor work in **Statistics** and almost a third less in **Compact** in our measurements. The figures look the same. Thanks to **@VirtualGIT20**, whose recordings [led us there](https://github.com/RamazanKara/nightjar/issues/7).
+- **First picture on Windows.** With **Native decoders**, it’s decoded in 23 ms instead of 151 in our measurements. Nightjar now prepares the graphics card while it waits for the video. Thanks to **Don** (@donny110, [Rubylight #376](https://github.com/RamazanKara/Rubylight/pull/376)).
+- On computers, Nightjar checks an idle controller for held buttons four times a second instead of at every picture.
+- On Android, a large library updates its home screen shortcuts in one go instead of game by game.
+
 **Picture and smoothness**
 
 - On Android and desktop, text containing commas or quotes stays in one column when you open a timing CSV in a spreadsheet.
