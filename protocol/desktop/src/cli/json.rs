@@ -599,10 +599,24 @@ fn cover_file(store: &Store, game: &Game, this: Favourite) -> Option<String> {
         Some(Choice::OwnTile) => return None,
         None => pcs,
     };
-    let bytes = std::fs::read(&path).ok()?;
-    (!nightjar_core::http::is_placeholder_box_art(&bytes))
+    let file = std::fs::File::open(&path).ok()?;
+    let meta = file.metadata().ok()?;
+    (meta.is_file() && real_cover(meta.len(), file))
         .then(|| path.into_os_string().into_string().ok())
         .flatten()
+}
+
+/// Decky asks for the whole library, even when only the first twelve covers are on screen.
+/// Only a file the size of a built-in picture needs a content check.
+fn real_cover(size: u64, mut file: impl std::io::Read) -> bool {
+    if !nightjar_policy::game_info::built_in::BUILT_IN
+        .iter()
+        .any(|picture| picture.bytes == size)
+    {
+        return true;
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).is_ok() && !nightjar_core::http::is_placeholder_box_art(&bytes)
 }
 
 /// Loads the covers that are not kept yet into the launcher's cache, a few at once.

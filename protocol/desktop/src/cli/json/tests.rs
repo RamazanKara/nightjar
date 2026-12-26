@@ -336,6 +336,19 @@ fn a_game_carries_the_players_marks_and_its_kept_cover() {
 }
 
 #[test]
+fn listing_games_reads_only_possible_placeholder_covers() {
+    let mut ordinary = &b"picture"[..];
+    assert!(real_cover(ordinary.len() as u64, &mut ordinary));
+    assert_eq!(ordinary, b"picture");
+
+    let size = nightjar_policy::game_info::built_in::BUILT_IN[0].bytes;
+    let other = vec![0; size as usize];
+    let mut candidate = other.as_slice();
+    assert!(real_cover(size, &mut candidate));
+    assert!(candidate.is_empty(), "a matching size needs a digest");
+}
+
+#[test]
 fn only_missing_covers_are_loaded_and_only_pictures_are_kept() {
     let folder = Folder::new("covers");
     let store = &folder.1;
