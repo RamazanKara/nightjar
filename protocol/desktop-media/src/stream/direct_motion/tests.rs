@@ -614,6 +614,20 @@ fn a_controller_held_still_stays_on_the_pace_in_use_until_a_second_after_its_rel
     assert_eq!(sleep(95_000_000), POLL_IDLE_NS);
 }
 
+#[test]
+fn idle_pads_are_checked_four_times_a_second_without_waking_the_poller() {
+    let shared = test_shared(true);
+    let mut scans = 0;
+    for ms in 1000..2000 {
+        shared.keep_pads_in_use(ms * 1000, || {
+            scans += 1;
+            false
+        });
+    }
+    assert_eq!(scans, 4);
+    assert_eq!(shared.last_pad_activity_us.load(Ordering::Relaxed), 0);
+}
+
 mod pad_jitter_tests {
     use super::super::*;
 

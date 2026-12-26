@@ -642,6 +642,8 @@ struct Shared<I = InputHandle> {
     /// Monotonic session timestamp (µs) of the most recent active controller input seen by the filter,
     /// or of the main loop finding a controller held ([`Shared::keep_pads_in_use`]).
     last_pad_activity_us: Arc<AtomicU64>,
+    /// Last check, including one that found every pad at rest.
+    last_pad_check_us: AtomicU64,
     /// Lock-free epoch bumped with `Release` ordering whenever real physical human input arrives.
     human_input_epoch: AtomicU64,
     /// The part of `human_input_epoch` that wasn't mouse movement, counted before it.
@@ -766,7 +768,14 @@ impl<I> Shared<I> {
     /// is old enough to matter.
     fn keep_pads_in_use(&self, now_us: u64, held: impl FnOnce() -> bool) {
         let last = self.last_pad_activity_us.load(Ordering::Relaxed);
-        if now_us.saturating_sub(last) >= POLL_ACTIVE_HOLD_US / 2 && held() {
+        let checked = self.last_pad_check_us.load(Ordering::Relaxed);
+        if now_us.saturating_sub(last) < POLL_ACTIVE_HOLD_US / 2
+            || now_us.saturating_sub(checked) < POLL_ACTIVE_HOLD_US / 4
+        {
+            return;
+        }
+        self.last_pad_check_us.store(now_us, Ordering::Relaxed);
+        if held() {
             self.last_pad_activity_us.store(now_us, Ordering::Relaxed);
         }
     }
@@ -1224,8 +1233,12 @@ unsafe fn route_with_now<I: InputSink>(
                 }
             }
             // A controller's later events wait until the main loop has opened or closed it.
-            SDL_EVENT_GAMEPAD_ADDED => mark(event, QUEUED_PAD, Some(&shared.queued_pads)),
+            SDL_EVENT_GAMEPAD_ADDED => {
+                shared.last_pad_check_us.store(0, Ordering::Relaxed);
+                mark(event, QUEUED_PAD, Some(&shared.queued_pads));
+            }
             SDL_EVENT_GAMEPAD_REMOVED => {
+                shared.last_pad_check_us.store(0, Ordering::Relaxed);
                 lock(&shared.pad_activity).remove_pad(event.gdevice.which.0);
                 mark(event, QUEUED_PAD, Some(&shared.queued_pads));
             }
@@ -1824,6 +1837,7 @@ impl DirectMotion {
             sent_direct: AtomicU64::new(0),
             sent_queued: AtomicU64::new(0),
             sent_input: AtomicU64::new(0),
+            last_pad_check_us: AtomicU64::new(0),
             last_pad_activity_us: Arc::new(AtomicU64::new(0)),
             human_input_epoch: AtomicU64::new(0),
             human_press_epoch: AtomicU64::new(0),
@@ -2360,6 +2374,7 @@ mod sc26_warp_echo_tests {
             sent_direct: AtomicU64::new(0),
             sent_queued: AtomicU64::new(0),
             sent_input: AtomicU64::new(0),
+            last_pad_check_us: AtomicU64::new(0),
             last_pad_activity_us: Arc::new(AtomicU64::new(0)),
             human_input_epoch: AtomicU64::new(0),
             human_press_epoch: AtomicU64::new(0),
@@ -2609,6 +2624,7 @@ mod split_screen_filter_tests {
             sent_direct: AtomicU64::new(0),
             sent_queued: AtomicU64::new(0),
             sent_input: AtomicU64::new(0),
+            last_pad_check_us: AtomicU64::new(0),
             last_pad_activity_us: Arc::new(AtomicU64::new(0)),
             human_input_epoch: AtomicU64::new(0),
             panic_kill_triggered: AtomicBool::new(false),
