@@ -294,7 +294,7 @@ use negotiate::*;
 pub use negotiate::{
     base_probe_formats, claimed_color_notice, codec_name, color_probe_formats, hdr_lost_notice,
     plain_formats, probes_color, pyrowave_bitrate_warning, pyrowave_minimum_notice,
-    pyrowave_notice, pyrowave_notices_if_stream, stream_mode,
+    pyrowave_notices_if_stream, stream_mode,
 };
 use pipeline::{Notice, Shared, lock};
 use present::{Pacer, PacingMode, VideoTexture, viewport};
@@ -311,6 +311,8 @@ pub use state::OverlayCaptureState;
 pub(crate) use state::controller_gate;
 use state::*;
 use types::*;
+#[cfg(feature = "test-support")]
+pub use types::joined_toast;
 pub use types::{
     Display, Exit, Facts, HostDiagnostics, LATENCY_CSV, LaunchPlan, MenuSettings, Overlay,
     OverlayChange, Sheet, SheetChord, StartBitrate, Teardown, Wait, host_client_for,

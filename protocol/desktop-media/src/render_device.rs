@@ -321,6 +321,7 @@ mod tests {
             prepared_controllers: String::new(),
             resume: false,
             reconnecting: false,
+            pyrowave_fallback_shown: false,
             join: false,
             joined: false,
             confirm_replace: false,

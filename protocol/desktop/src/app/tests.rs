@@ -1391,6 +1391,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
         },
         resume: false,
         reconnecting: false,
+        pyrowave_fallback_shown: false,
         negotiated_packet_size: 0,
         join: false,
         joined: false,

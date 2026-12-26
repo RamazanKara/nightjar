@@ -230,11 +230,7 @@ final class NvConnectionPreflight {
                     LimeLog.warning("PyroWave HDR unavailable, streaming "
                             + Integer.toHexString(context.negotiatedVideoFormats)
                             + (reason != 0 ? ": " + appContext.getString(reason) : ""));
-                    if (HostNotices.claim(appContext, details.uuid, HostNotices.Notice.PYROWAVE_HDR_UNAVAILABLE)) {
-                        context.connListener.displayTransientMessage(appContext.getString(
-                                R.string.startup_pyrowave_hdr_unavailable,
-                                appContext.getString(reason != 0 ? reason : R.string.pyrowave_check_failed)));
-                    }
+                    // GameOverlays names the active codec once the first picture arrives.
                     break;
                 case "pyrowave_hdr_accepted":
                     HostNotices.reset(appContext, details.uuid, HostNotices.Notice.PYROWAVE_HDR_UNAVAILABLE);

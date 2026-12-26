@@ -745,6 +745,34 @@ fn the_color_probe_runs_once_per_decoder() {
 }
 
 #[test]
+fn pyrowave_fallback_stays_visible_with_connection_warnings_hidden() {
+    let fallback = "This PC doesn’t offer PyroWave, so Nightjar uses HEVC Main10.";
+    let toast = |hide, hdr| {
+        stream_start_toast(
+            hide,
+            Some("Network"),
+            Some(fallback),
+            None,
+            true,
+            (hdr, Some(fallback)),
+        )
+    };
+    let hidden = toast(true, None).unwrap();
+    assert_eq!(hidden, fallback);
+    // Dual screen can fail in the same pass, before the stream's first draw.
+    let error = "The second screen could not be opened.";
+    assert_eq!(
+        nightjar_desktop_media::stream::joined_toast(Some((&hidden, std::time::Duration::ZERO)), error),
+        format!("{fallback}\n{error}")
+    );
+    assert_eq!(
+        toast(true, Some("No HDR")),
+        Some(format!("No HDR\n{fallback}"))
+    );
+    assert_eq!(toast(false, None), Some(format!("Network\n{fallback}")));
+}
+
+#[test]
 fn a_stream_starts_with_what_became_of_4_4_4_and_10_bit_next_to_the_warning() {
     shortcuts::isolate_thread_hotkeys_for_test();
     let prefix = if cfg!(any(
@@ -803,8 +831,7 @@ fn a_stream_starts_with_what_became_of_4_4_4_and_10_bit_next_to_the_warning() {
         start_toast(Some("Wi-Fi name unavailable."), None, None, true),
         "Wi-Fi name unavailable."
     );
-    // Default Settings::hide_connection_warnings == true suppresses every unsolicited
-    // stream-start hint, notice, and host-update toast while opt-in restores them.
+    // Ordinary hints and update notices are hidden by default.
     let defaults = crate::config::Settings::default();
     assert!(defaults.hide_connection_warnings);
     assert_eq!(
@@ -814,11 +841,13 @@ fn a_stream_starts_with_what_became_of_4_4_4_and_10_bit_next_to_the_warning() {
             Some("Streaming in YUV 4:4:4."),
             Some("Start+Back opens the Control Center".into()),
             true,
+            (None, None),
         ),
         None
     );
     assert_eq!(
-        stream_start_toast(false, None, Some("Streaming in YUV 4:4:4."), None, true).as_deref(),
+        stream_start_toast(false, None, Some("Streaming in YUV 4:4:4."), None, true, (None, None))
+            .as_deref(),
         Some("Streaming in YUV 4:4:4.")
     );
     assert_eq!(

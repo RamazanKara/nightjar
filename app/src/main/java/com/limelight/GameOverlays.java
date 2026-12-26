@@ -11,6 +11,8 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.OverlaySizeChoice;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.StreamMessages;
+import android.content.Intent;
 import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -1024,34 +1026,38 @@ final class GameOverlays {
         game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), notice, game.getString(text));
     }
 
-    // PyroWave was chosen and the stream runs another codec: say once for the PC why, and which.
+    // GameRecovery copies the launch intent on reconnect. A fresh launch has its own intent.
+    private static final String EXTRA_PYROWAVE_TOLD = "rubylight.pyrowaveFallbackShown";
+
     void notePyroWaveFallback() {
         if (game.decoderRenderer == null) return;
-        boolean chosen = game.prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE;
-        int format = game.decoderRenderer.getActiveVideoFormat();
-        String pc = game.getIntent().getStringExtra(Game.EXTRA_PC_UUID);
-        if (!PyroWaveFallback.fellBack(chosen, format)) {
-            if (chosen && format != 0) HostNotices.reset(game, pc, HostNotices.Notice.PYROWAVE_FALLBACK);
-            return;
-        }
+        notePyroWaveFallback(game, game.getIntent(), game.messages,
+                game.prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE,
+                game.decoderRenderer.getActiveVideoFormat(), game.decoderRenderer.getPyroWaveDropReason(),
+                game.decoderRenderer.pyroWaveHdrFailureReason());
+    }
+
+    static void notePyroWaveFallback(Context context, Intent launch, StreamMessages messages,
+                                     boolean chosen, int format, int reason, int hdrFailure) {
+        if (!PyroWaveFallback.fellBack(chosen, format)) return;
         String codec = PyroWaveFallback.codecName(format);
-        int reason = game.decoderRenderer.getPyroWaveDropReason();
-        boolean hdrLossSaid = (format & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0 &&
-                game.decoderRenderer.pyroWaveHdrFailureReason() != 0;
-        PyroWaveFallback.Notice notice = PyroWaveFallback.notice(reason, hdrLossSaid);
+        boolean hdrFailed = (format & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0 && hdrFailure != 0;
         String text;
-        switch (notice) {
-            case PC: text = game.getString(R.string.host_pyrowave_unavailable, codec); break;
-            case PC_WITHOUT_HDR: text = game.getString(R.string.stream_pyrowave_no_hdr_on_pc, codec); break;
+        switch (PyroWaveFallback.notice(reason, hdrFailed)) {
+            case PC: text = context.getString(R.string.host_pyrowave_unavailable, codec); break;
+            case PC_WITHOUT_HDR: text = context.getString(R.string.stream_pyrowave_no_hdr_on_pc, codec); break;
             case FULL_CHROMA:
-                text = game.getString(R.string.stream_pyrowave_full_chroma, codec, game.getString(R.string.title_packed_444));
+                text = context.getString(R.string.stream_pyrowave_full_chroma, codec, context.getString(R.string.title_packed_444));
                 break;
-            case DEVICE: text = game.getString(R.string.stream_pyrowave_device_unavailable, codec, game.getString(reason)); break;
-            default: text = null;
+            case DEVICE: text = context.getString(R.string.stream_pyrowave_device_unavailable, codec, context.getString(reason)); break;
+            default: text = "PyroWave → " + codec;
         }
-        LimeLog.warning("PyroWave was chosen, but the stream uses " + codec + ": " + (text != null ? text :
-                hdrLossSaid ? "PyroWave HDR failed on this device (announced)" : "no known reason"));
-        if (text != null) game.messages.notice(pc, HostNotices.Notice.PYROWAVE_FALLBACK, text);
+        LimeLog.warning("PyroWave was chosen, but the stream uses " + codec + ": " + text);
+        if (launch.getBooleanExtra(EXTRA_PYROWAVE_TOLD, false)) {
+            messages.note(text);
+        } else {
+            messages.follow(text, () -> launch.putExtra(EXTRA_PYROWAVE_TOLD, true));
+        }
     }
 
     void onPerfUpdate(final String video, final String network, final String decode, final CharSequence statisticsText,

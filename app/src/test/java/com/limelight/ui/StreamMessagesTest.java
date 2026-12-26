@@ -36,6 +36,20 @@ public class StreamMessagesTest {
     }
 
     @Test
+    public void aFollowingNoticeCountsOnlyWhenItsTurnArrivesAfterTheLastAlert() {
+        StreamMessages messages = new StreamMessages(context);
+        int[] deliveries = {0};
+        messages.alert("Metered", Toast.LENGTH_LONG);
+        messages.follow("PyroWave → HEVC", () -> deliveries[0]++);
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(500));
+        messages.alert("Input blocked", Toast.LENGTH_LONG);
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(StreamMessages.LONG_MS - 400));
+        assertEquals(0, deliveries[0]);
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(500));
+        assertEquals(1, deliveries[0]);
+    }
+
+    @Test
     public void aStreamStartShowsOneMessageAndTheRestWaitInTheStatusLine() {
         StreamMessages messages = new StreamMessages(context);
         start(messages);

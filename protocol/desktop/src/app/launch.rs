@@ -1493,6 +1493,7 @@ impl App {
             listed,
             resume,
             reconnecting: false,
+            pyrowave_fallback_shown: false,
             negotiated_packet_size: 0,
             join: kind == LaunchKind::JoinRunning,
             joined: kind == LaunchKind::JoinRunning,

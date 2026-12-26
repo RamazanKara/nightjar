@@ -852,7 +852,7 @@ pub(crate) fn status_line(say: Wording, status: Option<&Status>) -> String {
 }
 
 /// The notice that this PC doesn't offer Frame Warp, or that it needs the current version here and
-/// there (`Refusal`), once per PC like the PyroWave fallback's (`pyrowave_notice`): the first
+/// there (`Refusal`), once per PC: the first
 /// stream from it with the setting on and Frame Warp refused says it, then nothing until Frame
 /// Warp runs there again. Returns the text and whether `record` changed.
 pub fn frame_warp_notice(

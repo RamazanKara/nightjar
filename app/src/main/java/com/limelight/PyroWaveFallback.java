@@ -15,19 +15,18 @@ final class PyroWaveFallback {
         return pyroWaveChosen && activeFormat != 0 && (activeFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) == 0;
     }
 
-    enum Notice { NONE, DEVICE, PC, PC_WITHOUT_HDR, FULL_CHROMA }
+    enum Notice { CODEC_ONLY, DEVICE, PC, PC_WITHOUT_HDR, FULL_CHROMA }
 
     /**
      * Which notice a fallback gets. dropReason: the renderer's getPyroWaveDropReason().
-     * hdrLossSaid: PyroWave HDR failed on this device and HDR streams in another codec, which the
-     * connection has said already. The PC is blamed only when its codecs lack PyroWave (HDR).
+     * A failed HDR surface does not mean the device cannot decode PyroWave in SDR.
      */
-    static Notice notice(int dropReason, boolean hdrLossSaid) {
+    static Notice notice(int dropReason, boolean hdrFailed) {
         switch (dropReason) {
             case MediaCodecDecoderRenderer.PYROWAVE_NOT_OFFERED: return Notice.PC;
             case MediaCodecDecoderRenderer.PYROWAVE_NO_HDR_ON_PC: return Notice.PC_WITHOUT_HDR;
             case MediaCodecDecoderRenderer.PYROWAVE_FULL_CHROMA: return Notice.FULL_CHROMA;
-            default: return dropReason <= 0 || hdrLossSaid ? Notice.NONE : Notice.DEVICE;
+            default: return dropReason <= 0 || hdrFailed ? Notice.CODEC_ONLY : Notice.DEVICE;
         }
     }
 

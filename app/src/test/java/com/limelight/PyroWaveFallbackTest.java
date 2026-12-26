@@ -40,12 +40,12 @@ public class PyroWaveFallbackTest {
         assertEquals(PyroWaveFallback.Notice.FULL_CHROMA,
                 PyroWaveFallback.notice(MediaCodecDecoderRenderer.PYROWAVE_FULL_CHROMA, false));
         // No known reason: no notice that would guess one.
-        assertEquals(PyroWaveFallback.Notice.NONE, PyroWaveFallback.notice(0, false));
+        assertEquals(PyroWaveFallback.Notice.CODEC_ONLY, PyroWaveFallback.notice(0, false));
     }
 
     @Test
-    public void anHdrLossTheConnectionAnnouncedIsNotSaidTwice() {
-        assertEquals(PyroWaveFallback.Notice.NONE,
+    public void aFailedHdrSurfaceNamesTheCodecWithoutBlamingThePc() {
+        assertEquals(PyroWaveFallback.Notice.CODEC_ONLY,
                 PyroWaveFallback.notice(R.string.pyrowave_hdr_display_refused, true));
     }
 

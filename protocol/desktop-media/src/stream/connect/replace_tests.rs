@@ -21,6 +21,7 @@ pub(super) fn launch_plan() -> LaunchPlan {
         },
         resume: false,
         reconnecting: false,
+        pyrowave_fallback_shown: false,
         negotiated_packet_size: 0,
         join: false,
         joined: false,
@@ -1039,4 +1040,25 @@ fn a_reconnect_with_another_shape_leaves_the_old_ones_bitrate_behind() {
     plan.take_shape(set_by_the_player);
     assert_eq!(plan.settings.bitrate_kbps, 20_000);
     assert_eq!(plan.bitrate_before_manual, Some(30_000));
+}
+
+#[test]
+fn pyrowave_fallback_is_told_once_per_launch_across_reconnects() {
+    use crate::config::CodecPreference;
+    let mut launch = launch_plan();
+    launch.record.claim_notice(crate::config::NOTICE_PYROWAVE_FALLBACK);
+    for codec in [CodecPreference::Auto, CodecPreference::Hevc] {
+        launch.settings.codec = codec;
+        assert_eq!(launch.pyrowave_notice(Some("HEVC")), None);
+    }
+    launch.settings.codec = CodecPreference::PyroWave;
+    let mut first = launch.clone();
+    assert_eq!(first.pyrowave_notice(Some("HEVC")), Some("HEVC"));
+    let mut retry = rejoin(first, AppRole::Stream).unwrap();
+    assert_eq!(retry.pyrowave_notice(Some("HEVC")), None);
+    let mut next = launch.clone();
+    assert_eq!(next.pyrowave_notice(Some("AV1")), Some("AV1"));
+    assert_eq!(launch.pyrowave_notice(None), None);
+    let mut retry = rejoin(launch, AppRole::Stream).unwrap();
+    assert_eq!(retry.pyrowave_notice(Some("AV1")), Some("AV1"));
 }

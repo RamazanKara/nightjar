@@ -313,15 +313,9 @@ impl App {
             unsafe { SDL_ShowCursor() };
             self.pointer.shown();
         }
-        let (pyrowave, notices_changed) = match self.hosts.get_mut(streaming.host_id) {
-            Some(host) => stream::pyrowave_notice(
-                &mut host.record,
-                settings.codec.is_pyrowave(),
-                streaming.facts.pyrowave_fallback.as_deref(),
-                streaming.facts.format,
-            ),
-            None => (None, false),
-        };
+        let pyrowave = streaming
+            .plan
+            .pyrowave_notice(streaming.facts.pyrowave_fallback.as_deref());
         let (frame_warp, frame_warp_changed) = match self.hosts.get_mut(streaming.host_id) {
             Some(host) => stream::frame_warp_notice(
                 &mut host.record,
@@ -330,7 +324,7 @@ impl App {
             ),
             None => (None, false),
         };
-        // Color lines once per PC per kind, like PyroWave above: a reconnect from this PC
+        // Color lines once per PC per kind: a reconnect from this PC
         // does not repeat what its first stream already said.
         let (color, color_changed) = match self.hosts.get_mut(streaming.host_id) {
             Some(host) => stream::claimed_color_notice(
@@ -349,7 +343,7 @@ impl App {
             ),
             None => (streaming.facts.hdr_lost.clone(), false),
         };
-        if notices_changed || frame_warp_changed || color_changed || hdr_changed {
+        if frame_warp_changed || color_changed || hdr_changed {
             self.save_hosts();
         }
         let hdr_note = self.hdr_note.take().or(hdr_lost);
@@ -377,7 +371,7 @@ impl App {
             .chain(steamos_vrr_overlay_note.as_deref())
             .chain(dock_vrr_note.as_deref())
             .chain(decoder_notes.iter().map(String::as_str))
-            .chain(pyrowave.as_deref())
+            .chain(pyrowave)
             .chain(streaming.facts.pyrowave_link.as_deref())
             .chain(streaming.facts.pyrowave_minimum.as_deref())
             .chain(streaming.facts.codec_fallback.as_deref())
@@ -434,10 +428,8 @@ impl App {
             (!notices.is_empty()).then_some(notices.as_str()),
             pad,
             source.names_keys(),
-        )
-        // HDR was asked for and is off: said also where the start's notices are hidden.
-        .or(hdr_note)
-        {
+            (hdr_note.as_deref(), pyrowave),
+        ) {
             streaming.show_toast(toast);
         }
         // It is about the player's money: said also where the start's notices are hidden.
@@ -608,7 +600,7 @@ impl App {
             Err(why) => {
                 eprintln!("nightjar: dual screen: no second screen: {why}");
                 if let Some((streaming, _)) = self.streaming.as_mut() {
-                    streaming.show_toast(tr("The second screen could not be opened."));
+                    streaming.add_toast(tr("The second screen could not be opened."));
                 }
             }
         }
@@ -667,7 +659,7 @@ impl App {
         self.second_screen = None;
         self.second_screen_gone();
         if failed && let Some((streaming, _)) = self.streaming.as_mut() {
-            streaming.show_toast(tr("The second screen could not be opened."));
+            streaming.add_toast(tr("The second screen could not be opened."));
         }
     }
 
@@ -4705,19 +4697,21 @@ pub(crate) fn kms_no_hdr(work: Option<&'static str>, planes: bool) -> String {
     }
 }
 
-/// Stream-start toast gated on `!hide_warnings` (`Settings::hide_connection_warnings`, on by
-/// default). Returns `None` when warnings/hints are hidden or nothing would be shown.
+/// With warnings hidden, keep only the lines about losing HDR or the chosen PyroWave codec.
+/// Both are already in the full list when warnings are visible.
 pub(crate) fn stream_start_toast(
     hide_warnings: bool,
     warning: Option<&str>,
     color: Option<&str>,
     pad: Option<String>,
     keys: bool,
+    (hdr, pyrowave): (Option<&str>, Option<&str>),
 ) -> Option<String> {
-    if hide_warnings {
-        return None;
-    }
-    let text = start_toast(warning, color, pad, keys);
+    let text = if hide_warnings {
+        start_toast(hdr, pyrowave, None, false)
+    } else {
+        start_toast(warning, color, pad, keys)
+    };
     (!text.is_empty()).then_some(text)
 }
 

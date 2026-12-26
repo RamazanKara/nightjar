@@ -1915,6 +1915,7 @@ mod device_loss_tests {
             },
             resume: false,
             reconnecting: false,
+            pyrowave_fallback_shown: false,
             negotiated_packet_size: 0,
             join: false,
             joined: false,

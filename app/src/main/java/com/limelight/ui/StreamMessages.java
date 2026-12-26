@@ -1,6 +1,8 @@
 package com.limelight.ui;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.widget.Toast;
 
@@ -182,6 +184,27 @@ public final class StreamMessages {
         }
         if (text.toString().contentEquals(newest().text)) return;
         hand(text, Toast.LENGTH_LONG, newest().until, true);
+    }
+
+    /** Count a notice only when its turn starts. A reconnect can cancel a waiting toast. */
+    public void follow(String text, Runnable onShown) {
+        follow(text);
+        whenShown(text, onShown);
+    }
+
+    private void whenShown(String text, Runnable onShown) {
+        // An intervening alert can move the notice back. Check its current place again
+        // when the original slot arrives. A notice removed by dropWaiting has no slot.
+        for (int i = shown.size() - 1; i >= 0; i--) {
+            Message message = shown.get(i);
+            if (!text.contentEquals(message.text)) continue;
+            if (message.from <= SystemClock.uptimeMillis()) {
+                onShown.run();
+            } else {
+                new Handler(Looper.getMainLooper()).postAtTime(() -> whenShown(text, onShown), message.from);
+            }
+            return;
+        }
     }
 
     /**
