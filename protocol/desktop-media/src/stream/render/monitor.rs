@@ -115,7 +115,9 @@ impl Streaming {
     fn follow_brightness(&mut self, window: *mut SDL_Window) {
         let boost = boosts_brightness(
             self.settings.hdr && self.settings.hdr_max_brightness,
-            self.texture.hdr_on(),
+            self.first_frame
+                && self.texture.hdr_on()
+                && self.hdr_output.is_none_or(|output| output.shown),
             self.on_monitor(),
             self.shared.background_muted.load(Ordering::Relaxed),
         );
