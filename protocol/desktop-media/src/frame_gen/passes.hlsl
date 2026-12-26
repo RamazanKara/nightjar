@@ -26,6 +26,8 @@ Texture2D<float4> in0 : register(t0);
 Texture2D<float4> in1 : register(t1);
 Texture2D<float4> in2 : register(t2);
 Texture2D<float4> in3 : register(t3);
+Texture2D<float4> in4 : register(t4);
+Texture2D<float4> in5 : register(t5);
 SamplerState smp : register(s0);
 RWTexture2D<float4> result : register(u0);
 cbuffer FrameGen : register(b0) {
@@ -42,6 +44,9 @@ cbuffer FrameGen : register(b0) {
 static const uint FG_LAST = 1;
 // Frame Warp moves the camera: the result has only what moves differently.
 static const uint FG_LESS_CAMERA = 2;
+#ifndef VULKAN
+static const uint FG_DRIVER_GRID = 4;
+#endif
 
 static const float BLOCK = 16;
 static const float CELL = 8;
@@ -362,6 +367,27 @@ void fill(uint3 id : SV_DispatchThreadID) {
         v[4] = in0.Load(int3(min(at + int2(0, 1), end), 0)).xy;
         float2 m = float2(middleOf5(v[0].x, v[1].x, v[2].x, v[3].x, v[4].x),
                           middleOf5(v[0].y, v[1].y, v[2].y, v[3].y, v[4].y));
+#ifndef VULKAN
+        // A repeating pattern can match a whole tile away. Keep the previous
+        // motion (the camera on the first pair) where it still predicts the detail.
+        if ((flags & FG_DRIVER_GRID) != 0) {
+            float2 prior = (flags & FG_LAST) != 0 ? in5.Load(int3(at, 0)).xy : in2.Load(int3(0, 0, 0)).xy;
+            if (any(abs(m - prior) > 2)) {
+                float error = 0, low = 1, high = 0;
+                for (int j = 0; j < 5; j++) {
+                    for (int i = 0; i < 5; i++) {
+                        float2 p = (float2(at) + 0.5) * BLOCK + float2(i - 2, j - 2) * 7;
+                        float a = in3.SampleLevel(smp, (p - prior) / size, 1).r;
+                        float b = in4.SampleLevel(smp, p / size, 1).r;
+                        error += abs(a - b);
+                        low = min(low, a);
+                        high = max(high, a);
+                    }
+                }
+                if (high - low > 0.1 && error < 25 * 0.25 / 255) m = prior;
+            }
+        }
+#endif
         result[id.xy] = float4(m, 0, 0);
         return;
     }

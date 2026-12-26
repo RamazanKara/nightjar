@@ -445,7 +445,12 @@ impl Engine {
             size: [self.size.0 as f32, self.size.1 as f32],
             level,
             flags: if self.row.last { LAST } else { 0 }
-                | if self.less_camera { LESS_CAMERA } else { 0 },
+                | if self.less_camera { LESS_CAMERA } else { 0 }
+                | if self.search() == Search::Direct3D12 {
+                    passes::DRIVER_GRID
+                } else {
+                    0
+                },
         }
     }
 
@@ -514,7 +519,14 @@ impl Engine {
             (Pass::Middle, vec![found, &hud.read], &t.middle, (1, 1)),
             (
                 Pass::Fill,
-                vec![found, &hud.read, &t.middle.read],
+                vec![
+                    found,
+                    &hud.read,
+                    &t.middle.read,
+                    luma(1),
+                    luma(0),
+                    &t.filled[was].read,
+                ],
                 filled,
                 by_block,
             ),

@@ -322,6 +322,73 @@ impl DriverSearch for Slow {
     }
 }
 
+/// A whole patch tracks the next tile, so taking the middle of five still gives
+/// the wrong answer. Away from the tiles the same disagreement must survive.
+#[test]
+fn a_repeated_pattern_keeps_its_motion_even_when_the_camera_vector_jumps() {
+    let device = software();
+    let driver = Slow::new(&device);
+    driver.answers.store(true, Ordering::Relaxed);
+    let grid = blocks(SIZE, BLOCK as u32);
+    let mut vectors = vec![[0x4A00u16, 0xC600]; (grid.0 * grid.1) as usize];
+    for x in [9, 25] {
+        for y in 8..13 {
+            for dx in x - 2..=x + 2 {
+                // 76 instead of 12, one period too far.
+                vectors[y * grid.0 as usize + dx][0] = 0x54C0;
+            }
+        }
+    }
+    // SAFETY: this test owns the context and supplies the whole vector texture.
+    unsafe {
+        let field = driver.vectors.GetResource().unwrap();
+        device.GetImmediateContext().unwrap().UpdateSubresource(
+            &field,
+            0,
+            None,
+            vectors.as_ptr().cast(),
+            grid.0 * 4,
+            0,
+        );
+        let mut pass = Direct::new(&device).unwrap();
+        let mut made = Engine::new(&device, SIZE, Finder::Driver(Box::new(driver))).unwrap();
+        for n in 0..3 {
+            let mut luma = vec![0; (SIZE.0 * SIZE.1) as usize];
+            for row in luma.as_chunks_mut::<{ SIZE.0 as usize }>().0 {
+                for (x, pixel) in row.iter_mut().enumerate() {
+                    *pixel = if x < 256 {
+                        ((x + 64 - n * 12) % 64 * 4) as u8
+                    } else {
+                        // This part really does move by 76, with a different period.
+                        ((x - n * 76) % 83 * 3) as u8
+                    };
+                }
+            }
+            let texture = decoded(&device, &luma);
+            let source = pass.luma(&picture(&texture), &mut |f| f()).unwrap();
+            made.feed(n as u32, &source, false, &mut |f| f()).unwrap();
+            if n == 0 {
+                continue;
+            }
+            assert!(made.poll().unwrap());
+            let filled = read(&device, &made.textures.filled[made.row.checked].read, grid).unwrap();
+            let row = &filled[10 * grid.0 as usize..];
+            assert_eq!(row[9], V);
+            assert_eq!(row[25], [76.0, -6.0]);
+            // Now even the majority has found the next tile.
+            vectors.fill([0x54C0, 0xC600]);
+            device.GetImmediateContext().unwrap().UpdateSubresource(
+                &field,
+                0,
+                None,
+                vectors.as_ptr().cast(),
+                grid.0 * 4,
+                0,
+            );
+        }
+    }
+}
+
 #[test]
 fn a_driver_that_is_late_leaves_the_picture_as_it_came() {
     let device = software();

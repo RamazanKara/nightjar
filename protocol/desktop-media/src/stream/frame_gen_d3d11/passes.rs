@@ -14,6 +14,8 @@ const LUMA: &[u8] = include_bytes!("luma.hlsl");
 pub const LAST: u32 = 1;
 /// Frame Warp moves the camera (`FG_LESS_CAMERA`).
 pub const LESS_CAMERA: u32 = 2;
+/// Check ambiguous matches in the Direct3D 12 search.
+pub const DRIVER_GRID: u32 = 4;
 
 /// The shared passes, in the order of [`ENTRIES`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,7 +233,7 @@ impl Passes {
         written: &ID3D11UnorderedAccessView,
         groups: (u32, u32),
     ) {
-        let mut views: [Option<ID3D11ShaderResourceView>; 4] = Default::default();
+        let mut views: [Option<ID3D11ShaderResourceView>; 6] = Default::default();
         for (slot, view) in views.iter_mut().zip(read) {
             *slot = Some((*view).clone());
         }
@@ -242,7 +244,7 @@ impl Passes {
             c.CSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             // The written one first: it takes the place of the last pass's, which this one may
             // read, and Direct3D refuses to read what is still bound for writing.
-            c.CSSetShaderResources(0, Some(&[None, None, None, None]));
+            c.CSSetShaderResources(0, Some(&[None, None, None, None, None, None]));
             c.CSSetUnorderedAccessViews(0, 1, Some(&Some(written.clone())), None);
             c.CSSetShaderResources(0, Some(&views));
             c.Dispatch(groups.0, groups.1, 1);
@@ -322,6 +324,9 @@ mod tests {
         let passes = std::str::from_utf8(PASSES).unwrap();
         assert!(passes.contains("static const uint FG_LAST = 1;"));
         assert!(passes.contains("static const uint FG_LESS_CAMERA = 2;"));
+        assert!(passes.contains(&format!(
+            "static const uint FG_DRIVER_GRID = {DRIVER_GRID};"
+        )));
         assert_eq!(std::mem::size_of::<Constants>(), 16);
         assert_eq!(std::mem::size_of::<Take>(), 48);
         assert_eq!(std::mem::offset_of!(Take, size), 32);
