@@ -65,9 +65,11 @@ interface SettingDevices {
             }
 
             @Override public boolean keyboard() {
-                int gameController = InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK;
+                // Keyboards and gamepads share SOURCE_CLASS_BUTTON. Match each complete source.
                 return any(app, device -> device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
-                        device.supportsSource(InputDevice.SOURCE_KEYBOARD) && (device.getSources() & gameController) == 0);
+                        device.supportsSource(InputDevice.SOURCE_KEYBOARD) &&
+                        !device.supportsSource(InputDevice.SOURCE_GAMEPAD) &&
+                        !device.supportsSource(InputDevice.SOURCE_JOYSTICK));
             }
 
             @Override public boolean leAudioEarbuds() {

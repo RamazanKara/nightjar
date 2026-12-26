@@ -11,6 +11,7 @@ import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
 import android.preference.PreferenceScreen;
 import android.preference.TwoStatePreference;
+import android.view.InputDevice;
 
 import com.limelight.R;
 import com.limelight.binding.input.touch.TouchMode;
@@ -549,6 +550,27 @@ public class SettingsHideTest {
 
     private static BiConsumer<SharedPreferences.Editor, Devices> off(String key) {
         return (e, d) -> e.putBoolean(key, false);
+    }
+
+    @Test
+    public void aPhysicalKeyboardIsNotMistakenForAGamepad() throws Exception {
+        android.hardware.input.InputManager input =
+                (android.hardware.input.InputManager) context().getSystemService(Context.INPUT_SERVICE);
+        InputDevice keyboard = org.robolectric.shadows.ShadowInputDevice.makeInputDeviceNamed("Keyboard");
+        org.robolectric.util.ReflectionHelpers.setField(keyboard, "mId", 42);
+        org.robolectric.util.ReflectionHelpers.setField(keyboard, "mKeyboardType", InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+        org.robolectric.util.ReflectionHelpers.setField(keyboard, "mSources", InputDevice.SOURCE_KEYBOARD);
+        shadowOf(input).addInputDevice(keyboard);
+        try {
+            SettingDevices attached = SettingDevices.of(context());
+            assertTrue(attached.keyboard());
+            for (int source : new int[]{InputDevice.SOURCE_GAMEPAD, InputDevice.SOURCE_JOYSTICK}) {
+                org.robolectric.util.ReflectionHelpers.setField(keyboard, "mSources", InputDevice.SOURCE_KEYBOARD | source);
+                assertFalse(attached.keyboard());
+            }
+        } finally {
+            removeDevice(input, 42);
+        }
     }
 
     @Test
