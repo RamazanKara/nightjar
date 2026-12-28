@@ -70,19 +70,34 @@ def checkout(work):
     (work / "REVISIONS").write_text("\n".join(records) + "\n", encoding="utf-8")
 
 
-def build(work, output, android_abi):
-    def run(*args):
-        subprocess.run(args, cwd=work, check=True)
-
+def prepare(work):
     if os.getenv("NETWORK_SDK_OFFLINE") == "1":
         shutil.copytree(Path(__file__).with_name("upstream"), work, dirs_exist_ok=True)
-        run("git", "init", "--quiet")
+        subprocess.run(["git", "init", "--quiet"], cwd=work, check=True)
     else:
         checkout(work)
     # Normalize line endings for Windows checkouts of the client mirror.
     patch = Path(__file__).with_name("rubylight.patch").read_text(encoding="utf-8")
     subprocess.run(["git", "apply", "-"], cwd=work, input=patch.encode(), check=True)
 
+
+def write_notices(work, destination, notices, windows=False, extra_changes=None):
+    print(destination.name, "SHA256", hashlib.sha256(destination.read_bytes()).hexdigest(),
+          file=notices)
+    print(REPO, REVISION, file=notices)
+    print((work / "REVISIONS").read_text(encoding="utf-8"), end="", file=notices)
+    print("Rubylight changes, 2026-12-28: build flags, service teardown, Windows UTF-8 paths and socket ABI checks.",
+          file=notices)
+    if extra_changes:
+        print(extra_changes, file=notices)
+    write_licenses(work, windows, notices)
+
+
+def build(work, output, android_abi):
+    def run(*args):
+        subprocess.run(args, cwd=work, check=True)
+
+    prepare(work)
     windows = sys.platform == "win32" and not android_abi
     options = [
         "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
@@ -126,13 +141,7 @@ def build(work, output, android_abi):
     destination = output / ("libzt-shared.dll" if windows else name)
     shutil.copy2(library, destination)
     with (output / (destination.name + ".notices.txt")).open("w", encoding="utf-8") as notices:
-        print(destination.name, "SHA256", hashlib.sha256(destination.read_bytes()).hexdigest(),
-              file=notices)
-        print(REPO, REVISION, file=notices)
-        print((work / "REVISIONS").read_text(encoding="utf-8"), end="", file=notices)
-        print("Rubylight changes, 2026-12-28: build flags, service teardown, Windows UTF-8 paths and socket ABI checks.",
-              file=notices)
-        write_licenses(work, windows, notices)
+        write_notices(work, destination, notices, windows)
     print(destination)
 
 

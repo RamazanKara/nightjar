@@ -14,6 +14,11 @@ on:
       - 'app/src/main/assets/bench/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
+    inputs:
+      network_check:
+        description: Check only the embedded network SDKs and Apple TV extension
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -24,6 +29,7 @@ permissions:
 
 jobs:
   ios-device:
+    if: ${{ !inputs.network_check }}
     name: iOS device on xcode-27
     runs-on: xcode-27
     timeout-minutes: 75
@@ -83,6 +89,7 @@ jobs:
           retention-days: 7
 
   ios-simulator:
+    if: ${{ !inputs.network_check }}
     name: iOS simulator on xcode-27
     runs-on: xcode-27
     timeout-minutes: 75
@@ -151,6 +158,7 @@ jobs:
           retention-days: 7
 
   tvos:
+    if: ${{ !inputs.network_check }}
     name: Apple TV
     # The tvOS SDK comes with Xcode but is downloaded on demand; this image has room for it.
     runs-on: xcode-27
@@ -207,3 +215,52 @@ jobs:
         with:
           path: protocol/target/ios-native/appletvos-*/prefix
           key: ${{ steps.media-cache.outputs.cache-primary-key }}
+
+
+  network-sdk:
+    if: inputs.network_check
+    name: Network SDKs on ${{ matrix.device }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iphoneos
+            simulator: iphonesimulator
+            deploy: '16.0'
+          - device: appletvos
+            simulator: appletvsimulator
+            deploy: '17.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Compile and sign the Apple TV extension in an app bundle
+        if: matrix.device == 'appletvos'
+        run: |
+          python3 - <<'PY'
+          import os, runpy
+          from pathlib import Path
+          package = runpy.run_path("protocol/desktop/package-ios.py")
+          app = Path(os.environ["RUNNER_TEMP"]) / "Nightjar.app"
+          info = package["build_info_plist"]("8.1.7", "17.0", simulator=False, platform="tvos")
+          info.update(package["sdk_build_keys"]("appletvos"))
+          package["build_top_shelf"](app, info, "appletvos", "arm64")
+          PY
+          codesign --verify --strict "$RUNNER_TEMP/Nightjar.app/PlugIns/"*.appex
+      - name: Build and verify both device frameworks
+        if: "!cancelled()"
+        run: |
+          cmake --version || HOMEBREW_NO_INSTALL_UPGRADE=1 brew install cmake
+          bash scripts/check-apple-networks.sh ${{ matrix.device }} ${{ matrix.deploy }}
+      - name: Select a simulator
+        if: "!cancelled()"
+        run: bash scripts/ios-simulator-boot.sh ${{ matrix.simulator }}
+      - name: Build and call both frameworks on the simulator
+        if: "!cancelled()"
+        run: bash scripts/check-apple-networks.sh ${{ matrix.simulator }} ${{ matrix.deploy }}
