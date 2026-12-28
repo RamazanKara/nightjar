@@ -2,7 +2,7 @@
 
 [Nightjar docs](index.md) › [Controllers](index.md#controllers) · [Controls](controls.md#dualsense-and-usb) · [Settings](settings.md)
 
-Nightjar implements the DualSense waveform extension that [Vibepollo](https://github.com/Nonary/Vibepollo) and Rubylight hosts send. A USB-connected DualSense or DualSense Edge can receive the game's distinct left/right actuator samples alongside input, adaptive triggers and lights. On hosts that support it (Rubylight), controller speaker, headset and microphone audio are carried too. Older releases and Vibepollo's waveform-only extension do not provide these additional audio paths.
+Nightjar implements the DualSense waveform extension that [Vibepollo](https://github.com/Nonary/Vibepollo) and Rubylight hosts send. A USB-connected DualSense or DualSense Edge can receive the game's distinct left/right actuator samples alongside input, adaptive triggers and lights. On hosts that support it (Rubylight), controller speaker, headset and microphone audio are carried too. Vibepollo releases that send the controller speaker carry [that sound](#hosts-that-send-nonarys-speaker-format), without the headset's stream sound and the microphone. Older releases and Vibepollo's waveform-only extension do not provide these additional audio paths.
 
 ## Which settings do I need?
 
@@ -61,7 +61,7 @@ Nightjar for Windows, Linux and macOS also plays the controller speaker and wave
 
 ## Hosts that send Nonary's speaker format
 
-With a host that sends a PlayStation controller's speaker in Nonary's format (message `0x5602`, as Vibepollo does) and offers neither Rubylight's controller speaker (`0x5533`) nor Foundation Sunshine's touchpad packets, Nightjar for Windows, Linux and macOS asks for it (connection feature `0x08`) while the switch is on. Before each arrival of a DualSense that plays sound, over USB or Bluetooth, it sends a 20-byte binding (input packet `0x55000009`) with a fresh owner and capability `0x4000`, and plays only the blocks of that owner, in order. A Steam Controller's `0x4000` is left alone, and Rubylight hosts keep `0x5533`.
+With a host that sends a PlayStation controller's speaker in Nonary's format (message `0x5602`, as Vibepollo does) and offers neither Rubylight's controller speaker (`0x5533`) nor Foundation Sunshine's touchpad packets, Nightjar for Windows, Linux, macOS and Android asks for it (connection feature `0x08`) while the switch is on. Android plays it over USB only, needs **USB DualSense driver** on too, and silences it whenever the stream's sound is silent: with **Mute audio** on, muted or at 0% in the Control Center, in the background with that mute on, or during a call. Other volumes in the Control Center leave the controller speaker as loud as it is. Before each arrival of a DualSense that plays sound it sends a 20-byte binding (input packet `0x55000009`) with a fresh owner and capability `0x4000`, and plays only the blocks of that owner, in order. A DualSense that joins a player the PC already has a controller for, such as the on-screen one, keeps that controller and gets no speaker sound until all of that player's controllers have been disconnected, or until the next stream. Another controller that joins the DualSense's player ends its speaker sound in the same way. A Steam Controller's `0x4000` is left alone, and Rubylight hosts keep `0x5533`.
 
 ## Troubleshooting missing feedback
 
@@ -74,7 +74,7 @@ A pending USB controller's input waits for its type and capabilities to be queue
 ## Limitations
 
 - **USB only on Android.** Android without root lets no app send Sony's Bluetooth audio reports to a controller, so there the speaker and waveform haptics need USB; Nightjar does not work around this. This option does not convert the samples into phone vibration or ordinary rumble.
-- **Additional audio needs a host that supports it (Rubylight).** With a waveform-only host, use another audio device for sound and microphone input. Disable this option and reconnect the controller to restore Android's normal USB audio ownership.
+- **Additional audio needs a host that supports it (Rubylight; [the speaker alone](#hosts-that-send-nonarys-speaker-format) on Vibepollo).** With a waveform-only host, use another audio device for sound and microphone input. Disable this option and reconnect the controller to restore Android's normal USB audio ownership.
 - **Host and game support are required.** Advertising the extension does not generate effects on a host or in a game that does not send waveform samples.
 - **Device compatibility.** The USB backend checks the controller's descriptors and transfer support. Unsupported USB configurations retain ordinary feedback. Automated checks cover packets and sample handling; physical sound, haptics and headset switching still need validation on the target devices.
 

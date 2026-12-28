@@ -396,6 +396,7 @@ public class RustEngineJniParityTest {
         passedAs.put("codecDirectRequested", "codecDirect");
         passedAs.put("receiveDecodePriorityRequested", "receiveDecodePriority");
         passedAs.put("receiveCoalescingRequested", "receiveCoalescing");
+        passedAs.put("controllerSpeakerRequested", "psSpeakerPcm");
         List<String> jniDeclared = new ArrayList<>();
         for (String parameter : splitParameters(jniDecl.group(1))) {
             String[] words = parameter.trim().split("\\s+");

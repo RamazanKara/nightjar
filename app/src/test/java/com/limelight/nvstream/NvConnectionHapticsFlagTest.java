@@ -36,11 +36,13 @@ public class NvConnectionHapticsFlagTest {
         FakeWiredLink.wireless = false;
         rubylightHost = true;
         pyroWaveStream = false;
+        viewOnly = false;
     }
 
     private static boolean rubylightHost;
     // A Rubylight host that offers PyroWave and a phone that asks for it.
     private static boolean pyroWaveStream;
+    private static boolean viewOnly;
 
     // Haptics PCM switches a Vibepollo host's control loop to 5 ms; only a USB DualSense with
     // waveform haptics enabled can play it.
@@ -54,6 +56,25 @@ public class NvConnectionHapticsFlagTest {
             startStream();
             assertEquals(setting[0] && setting[1], CapturingBridge.hapticsPcm);
         }
+    }
+
+    // Only a stream that can play a USB DualSense's speaker asks a Vibepollo host for its sound.
+    @Test public void onlyAStreamWithUsbDualSenseAudioAsksForTheControllerSpeaker() throws Exception {
+        boolean[][] settings = {{true, true, true}, {false, true, true}, {true, false, true}, {true, true, false}};
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
+        for (boolean[] setting : settings) {
+            prefs.edit().putBoolean("checkbox_usb_dualsense", setting[0])
+                    .putBoolean("checkbox_usb_dualsense_haptics", setting[1])
+                    .putBoolean("checkbox_send_controllers", setting[2]).commit();
+            CapturingBridge.speakerRequested = null;
+            startStream();
+            assertEquals(setting[0] && setting[1] && setting[2], CapturingBridge.speakerRequested);
+        }
+        // A view-only stream plays the sound where the controllers are, not here.
+        prefs.edit().putBoolean("checkbox_send_controllers", true).commit();
+        viewOnly = true;
+        startStream();
+        assertEquals(false, CapturingBridge.speakerRequested);
     }
 
     // The wired link speed goes to the host for every codec so it can cap its pacing; only a
@@ -176,7 +197,7 @@ public class NvConnectionHapticsFlagTest {
         NvConnectionRecoveryTest.FakeHost.resumeResult = true;
         NvConnectionRecoveryTest.FakeHost.requests.clear();
         NvApp app = new NvApp("Game", 73, false);
-        app.setAppUuid("game-a");
+        app.setAppUuid(viewOnly ? "9a1c5a25-58fe-40e0-b9aa-7d3f00000005" : "game-a");
         NvConnection connection = new NvConnection(RuntimeEnvironment.getApplication(),
                 new ComputerDetails.AddressTuple("192.0.2.1", 47989), 47984, "device",
                 new StreamConfiguration.Builder().setApp(app).setResolution(1280, 720).setRefreshRate(60)
@@ -229,6 +250,13 @@ public class NvConnectionHapticsFlagTest {
         }
 
         @Implementation protected static void __staticInitializer__() {}
+
+        static Boolean speakerRequested;
+
+        @Implementation
+        public static void requestControllerSpeaker(boolean requested) {
+            speakerRequested = requested;
+        }
 
         @Implementation
         public static int getHostPacked444Modes() {

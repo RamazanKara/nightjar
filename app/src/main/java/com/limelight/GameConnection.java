@@ -887,6 +887,7 @@ final class GameConnection {
             }
             game.audioRenderer = androidAudio;
             wakeRelayStreaming(true);
+            game.lifecycle.silenceControllerSpeaker();
             game.conn.start(renderers.audio, renderers.video, game);
         }
     }

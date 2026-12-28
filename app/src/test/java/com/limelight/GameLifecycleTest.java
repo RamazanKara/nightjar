@@ -47,13 +47,51 @@ public class GameLifecycleTest {
         prefs.muteOnFocusLoss = true;
         lifecycle.followFocusForAudio(false);
         assertTrue(ReflectionHelpers.<Boolean>getField(lifecycle, "backgroundMuted"));
+        assertTrue("the controller speaker too", controllerSpeakerMuted());
         activity.onTopResumedActivityChanged(true);
         assertFalse("back in front", ReflectionHelpers.<Boolean>getField(lifecycle, "backgroundMuted"));
+        assertFalse(controllerSpeakerMuted());
         activity.onTopResumedActivityChanged(false);
         assertTrue(ReflectionHelpers.<Boolean>getField(lifecycle, "backgroundMuted"));
         prefs.muteOnFocusLoss = false;
         lifecycle.followFocusForAudio(false);
         assertFalse("turned off: the sound comes back", ReflectionHelpers.<Boolean>getField(lifecycle, "backgroundMuted"));
+    }
+
+    private static boolean controllerSpeakerMuted() {
+        return ReflectionHelpers.<Boolean>getStaticField(
+                com.limelight.binding.input.driver.DualSenseController.class, "streamMuted");
+    }
+
+    // A Vibepollo host's controller speaker plays past the audio renderer, which has these mutes.
+    @Test
+    public void theControllerSpeakerIsSilentWheneverTheStreamsSoundIs() {
+        Game activity = Robolectric.buildActivity(Game.class).get();
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        ReflectionHelpers.setField(activity, "prefConfig", prefs);
+        GameLifecycle lifecycle = ReflectionHelpers.getField(activity, "lifecycle");
+        GameMenuActions menu = new GameMenuActions(activity);
+        lifecycle.followFocusForAudio(true);
+        assertFalse(controllerSpeakerMuted());
+
+        menu.toggleLocalStreamMute();
+        assertTrue("muted in the Control Center", controllerSpeakerMuted());
+        lifecycle.followFocusForAudio(true);
+        assertTrue("coming to the front leaves that mute", controllerSpeakerMuted());
+        menu.setLocalStreamVolume(40);
+        assertFalse("a volume ends the mute", controllerSpeakerMuted());
+        menu.setLocalStreamVolume(0);
+        assertTrue(controllerSpeakerMuted());
+        menu.setLocalStreamVolume(100);
+        assertFalse(controllerSpeakerMuted());
+
+        // The stream's own setting, which a PC, game or profile can set.
+        prefs.muteAudio = true;
+        lifecycle.silenceControllerSpeaker();
+        assertTrue(controllerSpeakerMuted());
+        prefs.muteAudio = false;
+        lifecycle.silenceControllerSpeaker();
+        assertFalse(controllerSpeakerMuted());
     }
 
     @Test

@@ -159,6 +159,7 @@ final class DualSenseHaptics implements AutoCloseable {
         if (!stopped) queue.offer(sequence, pcm, System.nanoTime());
     }
 
+    void restartSpeaker() { speaker.clear(); }
     void microphone(Microphone microphone) { this.microphone = microphone; }
     void speaker(int sequence, byte[] samples) { if (!stopped) speaker.offer(sequence, samples, System.nanoTime()); }
     void speaker(int sequence, byte[] samples, int offset, int length) {

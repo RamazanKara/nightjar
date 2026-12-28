@@ -259,6 +259,12 @@ final class DualSenseReport {
             state[10] &= ~0x10;
             microphoneMuted = muted;
         }
+        /** Speaker sound from a host that says nothing about volume or mute: full volume, as over Bluetooth. */
+        byte[] speakerInto(boolean headphones, byte[] out) {
+            audioInto(headphones, false, out);
+            state[6] = 0x64;
+            return buildInto(0, 0, out);
+        }
         byte[] audioControl(byte[] packet) { return audioControlInto(packet, null); }
         byte[] audioControlInto(byte[] packet, byte[] out) {
             if (!DualSenseAudioPacket.validControl(packet) || packet[1] != 2) return null;

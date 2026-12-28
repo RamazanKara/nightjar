@@ -95,6 +95,60 @@ fn a_controller_announced_again_keeps_its_binding() {
 }
 
 #[test]
+fn a_controller_another_ones_mask_already_names_is_still_bound() {
+    let owners = Arc::new(Owners::default());
+    let mut q = queue(&sunshine());
+    q.set_ps_speaker(Some(owners.clone()));
+    // Both were connected before the stream, so the first arrival's mask has them both.
+    q.send_controller_arrival(0, 0b11, 1, 0, 0).unwrap();
+    q.send_controller(0, 0b11, 0, 1, 0, (0, 0), (0, 0)).unwrap();
+    sent(&mut q);
+    q.send_controller_arrival(1, 0b11, CTYPE_PS, 0, PS_SPEAKER_CAPABILITY)
+        .unwrap();
+    let packets = sent(&mut q);
+    assert!(
+        matches!(&packets[0], (_, Ok(b)) if b.slot == 1 && b.owner == owners.get(1)),
+        "{packets:?}"
+    );
+    assert_eq!(arrival_caps(&packets), [PS_SPEAKER_CAPABILITY]);
+    // The first one's input leaves the binding, and a state of its own marks a slot as taken.
+    let owner = owners.get(1);
+    q.send_controller(0, 0b111, 0, 0, 0, (0, 0), (0, 0))
+        .unwrap();
+    assert_eq!(owners.get(1), owner);
+    q.send_controller(2, 0b111, 0, 0, 0, (0, 0), (0, 0))
+        .unwrap();
+    sent(&mut q);
+    q.send_controller_arrival(2, 0b111, CTYPE_PS, 0, PS_SPEAKER_CAPABILITY)
+        .unwrap();
+    assert_eq!(arrival_caps(&sent(&mut q)), [0]);
+}
+
+#[test]
+fn an_arrival_a_full_queue_refused_is_bound_when_announced_again() {
+    let owners = Arc::new(Owners::default());
+    let mut q = queue(&sunshine());
+    q.set_ps_speaker(Some(owners.clone()));
+    for i in 0..MAX_QUEUED {
+        q.send_mouse_button(1, i % 2 == 0).unwrap();
+    }
+    assert_eq!(
+        q.send_controller_arrival(0, 1, CTYPE_PS, 0, PS_SPEAKER_CAPABILITY),
+        Err(InputError::QueueFull)
+    );
+    assert_eq!(owners.get(0), 0);
+    q.drain(Instant::now(), false, &mut Vec::new());
+    q.send_controller_arrival(0, 1, CTYPE_PS, 0, PS_SPEAKER_CAPABILITY)
+        .unwrap();
+    let packets = sent(&mut q);
+    assert!(
+        matches!(&packets[0], (_, Ok(b)) if b.owner == owners.get(0)),
+        "{packets:?}"
+    );
+    assert_eq!(arrival_caps(&packets), [PS_SPEAKER_CAPABILITY]);
+}
+
+#[test]
 fn without_speaker_pcm_a_playstation_arrival_drops_0x4000_and_sends_no_binding() {
     let mut q = queue(&sunshine());
     q.send_controller_arrival(0, 1, CTYPE_PS, 0, PS_SPEAKER_CAPABILITY | 0x8000)

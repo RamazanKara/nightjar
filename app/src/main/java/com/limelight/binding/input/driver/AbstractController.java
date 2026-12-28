@@ -214,6 +214,8 @@ public abstract class AbstractController {
     public void discardGameOutput() {}
 
     public void controllerHaptics(int sequence, byte[] pcm) {}
+    /** Whether the controller has a speaker this driver can play sound on. */
+    public boolean playsSpeaker() { return false; }
     public void controllerAudio(int kind, byte[] payload) {}
     public void bindAudio(com.limelight.nvstream.NvConnection connection, int number) {}
     public void setHeadphoneBufferMs(int bufferMs) {}

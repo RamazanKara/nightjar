@@ -29,7 +29,7 @@ public class DualSenseController extends AbstractController {
     private DualSenseReport.Output output;
     // Guards output and the pending output below. USB writes run on the output thread, outside it.
     private final Object outputLock = new Object();
-    private boolean rumblePending, ledPending, playerPending, waveformPending, audioPending;
+    private boolean rumblePending, ledPending, playerPending, waveformPending, audioPending, speakerPending;
     private short rumbleLow, rumbleHigh;
     private byte ledRed, ledGreen, ledBlue;
     private int playerNumber;
@@ -51,6 +51,12 @@ public class DualSenseController extends AbstractController {
     private volatile boolean headphoneAudioActive;
     private volatile int headphoneBufferMs;
     private volatile Object microphoneOwner;
+    // A host that sends only speaker PCM (0x5602) and no controller audio state (0x5535), or null.
+    private volatile com.limelight.nvstream.NvConnection speakerConnection;
+    private volatile int speakerNumber;
+    private volatile boolean speakerStarted;
+    // Whether the stream's sound is silenced on this device, for whatever reason.
+    private static volatile boolean streamMuted;
     private final java.util.ArrayDeque<byte[]> audioControls = new java.util.ArrayDeque<>();
     private int audioNumber, micSequence;
     private volatile int lastAudioFlags = -1;
@@ -280,8 +286,8 @@ public class DualSenseController extends AbstractController {
     }
 
     private boolean hasPendingOutput() {
-        return waveformPending || audioPending || triggerSides != 0 || ledPending || playerPending ||
-                rumblePending || !audioControls.isEmpty();
+        return waveformPending || audioPending || speakerPending || triggerSides != 0 || ledPending ||
+                playerPending || rumblePending || !audioControls.isEmpty();
     }
 
     // Builds the next report from what is pending, or null when that report would send nothing.
@@ -293,6 +299,10 @@ public class DualSenseController extends AbstractController {
         if (audioPending) {
             audioPending = false;
             return output.audioInto(audioHeadphones, audioMuted, out);
+        }
+        if (speakerPending) {
+            speakerPending = false;
+            return output.speakerInto(audioHeadphones, out);
         }
         byte[] control = audioControls.pollFirst();
         if (control != null) {
@@ -344,11 +354,7 @@ public class DualSenseController extends AbstractController {
                         continue;
                     }
                     calibration.apply(input);
-                    boolean hadHeadphones = headphonesConnected;
-                    headphonesConnected = input.headphones;
-                    if (hadHeadphones != input.headphones) {
-                        refreshHeadphoneAudioActive();
-                    }
+                    if (headphonesConnected != input.headphones) headphonesChanged(input.headphones);
                     com.limelight.nvstream.NvConnection audioConn = audioConnection;
                     if (audioConn != null && (input.buttons & ControllerPacket.MISC_FLAG) != 0 && (previous.buttons & ControllerPacket.MISC_FLAG) == 0) {
                         audioConn.setMicrophoneMuted(!audioConn.isMicrophoneMuted());
@@ -409,6 +415,11 @@ public class DualSenseController extends AbstractController {
     public short getCapabilities() {
         return isWaveformReady() ? capabilities :
                 (short)(capabilities & ~MoonBridge.LI_CCAP_HAPTICS_PCM);
+    }
+
+    @Override
+    public boolean playsSpeaker() {
+        return isWaveformReady();
     }
 
     private void setWaveformMode(boolean enabled) {
@@ -482,8 +493,18 @@ public class DualSenseController extends AbstractController {
     @Override
     public void bindAudio(com.limelight.nvstream.NvConnection conn, int number) {
         DualSenseHaptics playback = haptics;
-        if (stopped || !conn.canSendControllerInput() || playback == null || !playback.isReady() ||
-                !MoonBridge.hostSupportsControlMessage(DualSenseAudioPacket.CONTROL)) return;
+        if (stopped || !conn.canSendControllerInput() || playback == null || !playback.isReady()) return;
+        if (!MoonBridge.hostSupportsControlMessage(DualSenseAudioPacket.CONTROL)) {
+            if (speakerConnection != conn || speakerNumber != number) {
+                speakerStarted = false;
+                playback.restartSpeaker(); // The new stream numbers its sound from the start.
+                speakerNumber = number;
+                speakerConnection = conn;
+            }
+            return;
+        }
+        speakerConnection = null;
+        speakerStarted = false;
         if (audioConnection == conn && audioNumber == number) {
             lastAudioFlags = -1;
             updateAudioState();
@@ -595,6 +616,11 @@ public class DualSenseController extends AbstractController {
     }
     @Override
     public void controllerAudio(int kind, byte[] payload) {
+        com.limelight.nvstream.NvConnection speakerConn = speakerConnection;
+        if (speakerConn != null) {
+            speakerAudio(speakerConn, kind, payload);
+            return;
+        }
         if (stopped || audioConnection == null || !audioConnection.canSendControllerInput() || DualSenseAudioPacket.id(payload) != audioNumber) return;
         DualSenseHaptics playback = haptics;
         if (kind == DualSenseAudioPacket.SPEAKER && DualSenseAudioPacket.validPcm(payload) && playback != null) {
@@ -613,6 +639,36 @@ public class DualSenseController extends AbstractController {
                     outputLock.notifyAll();
                 }
             }
+        }
+    }
+    /** The speaker of a host that sends only its sound follows the stream's mutes: GameLifecycle.silenceControllerSpeaker. */
+    public static void muteStreamSound(boolean muted) {
+        streamMuted = muted;
+    }
+    private void speakerAudio(com.limelight.nvstream.NvConnection conn, int kind, byte[] payload) {
+        DualSenseHaptics playback = haptics;
+        if (stopped || kind != DualSenseAudioPacket.SPEAKER || playback == null || !conn.canSendControllerInput() ||
+                !DualSenseAudioPacket.validPcm(payload) || DualSenseAudioPacket.id(payload) != speakerNumber) return;
+        if (streamMuted) return;
+        if (!speakerStarted) {
+            // Only now, so the controller's audio settings stay as they are for a host that never sends sound.
+            speakerStarted = true;
+            routeSpeaker();
+            LimeLog.info("DualSense USB first speaker packet received");
+        }
+        playback.speaker(DualSenseAudioPacket.sequence(payload), payload, 12, payload.length - 12);
+    }
+    private void headphonesChanged(boolean connected) {
+        headphonesConnected = connected;
+        refreshHeadphoneAudioActive();
+        if (speakerStarted) routeSpeaker();
+    }
+    private void routeSpeaker() {
+        synchronized (outputLock) {
+            if (stopped) return;
+            audioHeadphones = headphonesConnected;
+            speakerPending = true;
+            outputLock.notifyAll();
         }
     }
     private void refreshHeadphoneAudioActive() {

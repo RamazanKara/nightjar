@@ -3716,7 +3716,7 @@ xml_default = "false"
 scope = "global"
 desktop_key = "controller_audio"
 shown_while = { parent = "checkbox_usb_dualsense", on = true }
-advice = "Enable alongside the USB DualSense driver for native waveform feedback. Hosts that support it (Rubylight) also forward controller speaker, headset and microphone audio. Microphone streaming needs its separate setting and Android permission; the controller mute button follows the stream mute. Reconnect after changing this option. USB only."
+advice = "Enable alongside the USB DualSense driver for native waveform feedback. Hosts that support it (Rubylight) also forward controller speaker, headset and microphone audio; Vibepollo forwards the speaker. Microphone streaming needs its separate setting and Android permission; the controller mute button follows the stream mute. Reconnect after changing this option. USB only."
 
 [[android_setting]]
 key = "checkbox_waveform_rumble_fallback"

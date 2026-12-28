@@ -243,6 +243,7 @@ final class GameMenuActions {
         if (clamped > 0 && game.localStreamMuted) {
             game.localStreamMuted = false;
         }
+        game.lifecycle.silenceControllerSpeaker();
         com.limelight.binding.audio.AndroidAudioRenderer audio = game.audioRenderer;
         if (audio != null) {
             audio.setLocalVolume(clamped / 100f);
@@ -253,6 +254,7 @@ final class GameMenuActions {
     /** Toggles client-side local stream mute without touching host-side volume. */
     void toggleLocalStreamMute() {
         game.localStreamMuted = !game.localStreamMuted;
+        game.lifecycle.silenceControllerSpeaker();
         com.limelight.binding.audio.AndroidAudioRenderer audio = game.audioRenderer;
         if (audio != null) {
             audio.setLocalMuted(game.localStreamMuted);

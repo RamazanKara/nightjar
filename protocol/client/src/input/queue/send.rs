@@ -254,7 +254,9 @@ impl InputQueue {
             number % u16::from(GFE_CONTROLLERS)
         };
         let left = self.speaker_slots & !active_mask;
-        self.speaker_slots = active_mask;
+        // The host adds a controller on a packet with its own number: one the mask only names
+        // has yet to arrive, and its arrival still takes a speaker binding.
+        self.speaker_slots = active_mask & (self.speaker_slots | 1 << number);
         if left != 0 {
             for slot in 0..MAX_CONTROLLERS {
                 if left & (1 << slot) != 0 {
@@ -533,7 +535,11 @@ impl InputQueue {
                 owners.set(number, owner);
                 capabilities
             }
-            None => capabilities & !PS_SPEAKER_CAPABILITY,
+            None => {
+                // The arrival most likely finds the queue full too. Announced again, it is bound then.
+                self.speaker_slots &= !(1 << number);
+                capabilities & !PS_SPEAKER_CAPABILITY
+            }
         }
     }
 

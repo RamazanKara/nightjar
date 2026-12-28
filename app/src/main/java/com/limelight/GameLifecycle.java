@@ -40,6 +40,8 @@ final class GameLifecycle {
     private boolean wasInPictureInPicture;
     // What followFocusForAudio last told the engine, for tests and the log.
     private boolean backgroundMuted;
+    // The same, also where the engine is not there to be told.
+    private boolean soundSilenced;
     // The newest stream's screen, whose state the engine's one mute follows. A reconnect's hand-off
     // destroys the old screen only after the new one started, so the old one must leave the mute alone.
     private static GameLifecycle soundOwner;
@@ -705,6 +707,8 @@ final class GameLifecycle {
         if (soundOwner != null && soundOwner != this) return;
         boolean muted = (!inFront && game.prefConfig != null && game.prefConfig.muteOnFocusLoss)
                 || awayMuted || callMuted || audioFocusMuted;
+        soundSilenced = muted;
+        silenceControllerSpeaker();
         // Every screen sets it whenever it gains or loses the front: a stream screen that takes over from another
         // (a recovery hand-off) never trusts an older screen to have cleared it.
         if (!com.limelight.nvstream.jni.NightjarJni.isAvailable()) return;
@@ -712,6 +716,17 @@ final class GameLifecycle {
         backgroundMuted = muted;
         com.limelight.nvstream.jni.NightjarJni.setBackgroundAudioMuted(muted);
         engineMuted = muted;
+    }
+
+    /**
+     * The controller speaker of a host that sends only its sound plays past the engine and the audio renderer,
+     * so everything that silences those reaches it here. Again whenever one of them changes.
+     */
+    void silenceControllerSpeaker() {
+        if (soundOwner != null && soundOwner != this) return;
+        com.limelight.binding.input.driver.DualSenseController.muteStreamSound(soundSilenced
+                || game.localStreamMuted || game.localStreamVolumePct == 0
+                || (game.prefConfig != null && game.prefConfig.muteAudio));
     }
 
     /** Whether a call on this device keeps the stream silent, which has its own words and way out. */

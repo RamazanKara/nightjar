@@ -32,6 +32,8 @@ public class MoonBridge implements MoonBridgeConstants {
     public static final short LI_CCAP_RGB_LED         = 0x80;
     public static final short LI_CCAP_DUAL_TOUCHPAD   = 0x100;
     public static final short LI_CCAP_HAPTICS_PCM     = (short)0x8000;
+    /** Plays a host's controller speaker PCM (0x5602). Only on an LI_CTYPE_PS arrival: a Steam Controller's 0x4000 is another flag. */
+    public static final short LI_CCAP_PS_SPEAKER_PCM  = 0x4000;
 
     private static volatile AudioRenderer audioRenderer;
     private static volatile VideoDecoderRenderer videoRenderer;
@@ -59,6 +61,7 @@ public class MoonBridge implements MoonBridgeConstants {
     static volatile boolean motionCoverRequested;
     static volatile boolean wifiKeepAwakeRequested;
     static volatile int screenRateX100;
+    static volatile boolean controllerSpeakerRequested;
     static volatile String gyroButtonRequested = "always";
 
     static {
@@ -573,7 +576,8 @@ public class MoonBridge implements MoonBridgeConstants {
                 remoteMonitor, unbatchedInput, networkPriority, roamingRequested, roamingMeteredRequested,
                 audioPassthroughRequested, hdrFormatRequested, videoFecRequested, pyrowaveEarlyRequested,
                 codecDirectRequested, receiveDecodePriorityRequested, frameWarpRequested,
-                receiveCoalescingRequested, decodeQueueBound, wifiKeepAwakeRequested, screenRateX100);
+                receiveCoalescingRequested, decodeQueueBound, wifiKeepAwakeRequested, screenRateX100,
+                controllerSpeakerRequested);
     }
 
     /** Call before startConnection(); 0 keeps the native 10 second control timeout. */
@@ -806,6 +810,14 @@ public class MoonBridge implements MoonBridgeConstants {
      */
     public static void requestWifiKeepAwake(boolean requested) {
         wifiKeepAwakeRequested = requested;
+    }
+
+    /**
+     * Call before startConnection(): the next stream can play a USB DualSense's speaker. The engine
+     * asks only a host that sends it as 0x5602 for it; a Rubylight host has its own controller audio.
+     */
+    public static void requestControllerSpeaker(boolean requested) {
+        controllerSpeakerRequested = requested;
     }
 
     /**

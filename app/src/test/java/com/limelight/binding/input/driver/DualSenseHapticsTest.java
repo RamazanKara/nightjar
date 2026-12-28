@@ -57,8 +57,10 @@ public class DualSenseHapticsTest {
             return false;
         }
 
+        static volatile boolean controllerAudioHost = true;
+
         @Implementation public static boolean hostSupportsControlMessage(int kind) {
-            return kind == DualSenseAudioPacket.CONTROL;
+            return controllerAudioHost && kind == DualSenseAudioPacket.CONTROL;
         }
         @Implementation public static int getMicrophoneState() { return MoonBridge.MIC_STATE_READY; }
         @Implementation public static boolean sendControllerAudio(int kind, byte[] payload) {
@@ -353,6 +355,70 @@ public class DualSenseHapticsTest {
         assertEquals(3, report[2] & 3);
         assertArrayEquals(new byte[] {(byte) hp, (byte) speaker, (byte) mic, (byte) route, (byte) led, (byte) power},
                 Arrays.copyOfRange(report, 5, 11));
+    }
+
+    @Test
+    public void aHostThatSendsOnlySpeakerSoundIsPlayedWithoutTheMicrophoneOrMuteButton() throws Exception {
+        FailingWaveformBridge.writeFails = new CountDownLatch(1);
+        FailingWaveformBridge.controllerAudioHost = false;
+        DualSenseHaptics haptics = new DualSenseHaptics(usbAudio(false), active -> { });
+        try {
+            DualSenseController controller = new DualSenseController(
+                    Shadow.newInstanceOf(UsbDevice.class), null, 42, null, null);
+            assertFalse(controller.playsSpeaker());
+            ReflectionHelpers.setField(controller, "haptics", haptics);
+            assertTrue(controller.playsSpeaker());
+            DualSenseHapticsQueue speaker = ReflectionHelpers.getField(haptics, "speaker");
+            byte[] sound = new byte[960];
+            java.util.Arrays.fill(sound, (byte) 1);
+
+            controller.controllerAudio(DualSenseAudioPacket.SPEAKER, DualSenseAudioPacket.pcm(3, 900, sound, 960));
+            assertEquals("not bound yet", 0, speaker.queuedFrames());
+
+            controller.bindAudio(new StreamingMicrophone(), 3);
+            assertNull("no mute button, microphone or headset route", ReflectionHelpers.getField(controller, "audioConnection"));
+            assertFalse("the controller is left alone until sound comes",
+                    ReflectionHelpers.<Boolean>getField(controller, "speakerPending"));
+            controller.controllerAudio(DualSenseAudioPacket.SPEAKER, DualSenseAudioPacket.pcm(2, 900, sound, 960));
+            assertEquals("another controller's", 0, speaker.queuedFrames());
+            controller.controllerAudio(DualSenseAudioPacket.SPEAKER, DualSenseAudioPacket.pcm(3, 900, sound, 960));
+            assertEquals(240, speaker.queuedFrames());
+            assertTrue(ReflectionHelpers.<Boolean>getField(controller, "speakerPending"));
+
+            // A headset plugged in takes the sound over.
+            ReflectionHelpers.setField(controller, "speakerPending", false);
+            ReflectionHelpers.callInstanceMethod(controller, "headphonesChanged", from(boolean.class, true));
+            assertTrue(ReflectionHelpers.<Boolean>getField(controller, "speakerPending"));
+            assertTrue(ReflectionHelpers.<Boolean>getField(controller, "audioHeadphones"));
+
+            // The next stream counts from the start again and sets the route anew.
+            ReflectionHelpers.setField(controller, "speakerPending", false);
+            StreamingMicrophone next = new StreamingMicrophone();
+            controller.bindAudio(next, 3);
+            assertEquals(0, speaker.queuedFrames());
+            assertFalse(ReflectionHelpers.<Boolean>getField(controller, "speakerPending"));
+
+            // Silenced with the stream's sound, and heard again after it.
+            DualSenseController.muteStreamSound(true);
+            controller.controllerAudio(DualSenseAudioPacket.SPEAKER, DualSenseAudioPacket.pcm(3, 1, sound, 960));
+            assertEquals("muted", 0, speaker.queuedFrames());
+            DualSenseController.muteStreamSound(false);
+            controller.controllerAudio(DualSenseAudioPacket.SPEAKER, DualSenseAudioPacket.pcm(3, 2, sound, 960));
+            assertEquals(240, speaker.queuedFrames());
+            assertTrue(ReflectionHelpers.<Boolean>getField(controller, "speakerPending"));
+
+            // A host with its own controller audio takes the usual path instead.
+            FailingWaveformBridge.controllerAudioHost = true;
+            controller.bindAudio(next, 3);
+            assertNull(ReflectionHelpers.getField(controller, "speakerConnection"));
+            assertFalse(ReflectionHelpers.<Boolean>getField(controller, "speakerStarted"));
+            assertSame(next, ReflectionHelpers.getField(controller, "audioConnection"));
+        } finally {
+            FailingWaveformBridge.controllerAudioHost = true;
+            DualSenseController.muteStreamSound(false);
+            FailingWaveformBridge.writeFails.countDown();
+            haptics.close();
+        }
     }
 
     /** A stream whose microphone may be used. */

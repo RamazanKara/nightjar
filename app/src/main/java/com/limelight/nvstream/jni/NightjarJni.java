@@ -121,7 +121,7 @@ public final class NightjarJni {
             boolean pyrowaveEarly, boolean codecDirect,
             boolean receiveDecodePriority, boolean frameWarpRequested,
             boolean receiveCoalescing, int decodeQueueBound,
-            boolean wifiKeepAwakeRequested, int screenRateX100);
+            boolean wifiKeepAwakeRequested, int screenRateX100, boolean psSpeakerPcm);
 
     /** {@code list_gyro_button} for the streams started from now on. */
     public static native void setGyroButton(String button);

@@ -743,6 +743,8 @@ final class NvConnectionPreflight {
                     MoonBridge.tellScreenRate(context.streamConfig.getScreenRateX100());
                     MoonBridge.requestWifiKeepAwake(hintPrefs.wifiKeepAwake && wifiRoute
                             && context.streamConfig.getApp().getRole() != NvApp.Role.INPUT_ONLY);
+                    MoonBridge.requestControllerSpeaker(hintPrefs.usbDualSenseHaptics && hintPrefs.sendControllers
+                            && context.streamConfig.getApp().getRole() != NvApp.Role.REMOTE_MONITOR);
                     // Before the handshake, whose DESCRIBE says whether the host keeps the curtain.
                     CurtainBridge.begin(NvHTTP.asksLaunchCurtain(context));
                     Network streamNetwork = RoamingNetworkWatch.defaultNetwork(appContext);

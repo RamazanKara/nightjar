@@ -159,6 +159,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_startConnecti
     decode_queue_bound: jint,
     wifi_keep_awake_requested: jboolean,
     screen_rate_x100: jint,
+    ps_speaker_pcm: jboolean,
 ) -> jint {
     let Some(bridge) = bridge::get() else {
         platform::error("RustBridge.startConnection before init");
@@ -202,6 +203,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_startConnecti
     stream.experimental_packed_444 = packed444 == JNI_TRUE;
     stream.packed444_modes = packed444_modes as u8 & rubylight_protocol::packed444::ALL_MODES;
     stream.haptics_pcm = haptics_pcm == JNI_TRUE;
+    stream.ps_speaker_pcm = ps_speaker_pcm == JNI_TRUE;
     stream.pyrowave_records_supported = host_features & 1 != 0;
     stream.pyrowave_link_mbps = pyrowave_link_mbps.max(0);
     stream.pyrowave_pace_mbps = pyrowave_pace_mbps.max(0);

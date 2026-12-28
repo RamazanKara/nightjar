@@ -85,6 +85,36 @@ public class UsbControllerArrivalTest {
     }
 
     @Test
+    public void onlyAPlayStationArrivalOffersTheControllerSpeaker() {
+        byte[] types = {MoonBridge.LI_CTYPE_PS, MoonBridge.LI_CTYPE_PS, MoonBridge.LI_CTYPE_XBOX, MoonBridge.LI_CTYPE_STEAM};
+        boolean[] speakers = {true, false, true, true};
+        for (int i = 0; i < types.length; i++) {
+            boolean speaker = speakers[i];
+            byte wanted = types[i];
+            try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+                Connection connection = new Connection();
+                connection.ready = true;
+                PreferenceConfiguration preferences = new PreferenceConfiguration();
+                preferences.multiController = true;
+                ControllerHandler handler = new ControllerHandler(activity.get(), connection, null, preferences);
+                try {
+                    handler.deviceAdded(new Pad() {
+                        { type = wanted; }
+                        @Override public boolean playsSpeaker() { return speaker; }
+                    });
+                    input(handler);
+                    assertEquals(wanted, connection.type);
+                    // On a Steam arrival the same bit means something else.
+                    assertEquals(wanted == MoonBridge.LI_CTYPE_PS && speaker,
+                            (connection.capabilities & MoonBridge.LI_CCAP_PS_SPEAKER_PCM) != 0);
+                } finally {
+                    handler.destroy();
+                }
+            }
+        }
+    }
+
+    @Test
     public void menuReleaseWaitsForArrivalAndStillClearsAnnouncedInput() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             Connection connection = new Connection();

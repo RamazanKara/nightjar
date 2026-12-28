@@ -1210,6 +1210,10 @@ final class ControllerContextLifecycle {
                 if (isSc26) {
                     arrivalCaps = com.limelight.binding.input.driver.SteamController2026Driver.scopeDriverCapabilities(type, arrivalCaps);
                 }
+                // The engine keeps this only on a stream whose host sends the speaker as 0x5602.
+                if (type == MoonBridge.LI_CTYPE_PS && context.device.playsSpeaker()) {
+                    arrivalCaps |= MoonBridge.LI_CCAP_PS_SPEAKER_PCM;
+                }
                 if (type == MoonBridge.LI_CTYPE_STEAM
                         && (arrivalCaps & com.limelight.binding.input.driver.SteamController2026Driver.LI_CCAP_STEAM_ATTRIBUTES) != 0) {
                     byte[] steamAttrs = context.device.readSteamAttributesPacket((byte) context.controllerNumber);

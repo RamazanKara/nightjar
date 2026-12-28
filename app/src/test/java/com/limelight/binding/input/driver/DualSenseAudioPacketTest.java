@@ -48,6 +48,21 @@ public class DualSenseAudioPacketTest {
         assertArrayEquals(new byte[] {5, 6, 7, 8, 1, 2, 3, 4}, Arrays.copyOfRange(usb, offset, offset + 8));
     }
 
+    @Test public void aSpeakerOnlyHostPlaysAtFullVolumeUnmutedAndFollowsTheHeadset() {
+        DualSenseReport.Output output = new DualSenseReport.Output(true);
+        byte[] report = output.speakerInto(false, null);
+        assertEquals("volumes and route are set", 0xf0, report[1] & 0xf0);
+        assertEquals(0x64, report[6]);
+        assertEquals("built-in speaker", 0x30, report[8] & 0x30);
+        assertEquals("mute light", 0, report[9]);
+        assertEquals(0, report[10] & 0x10);
+        report = output.speakerInto(true, null);
+        assertEquals("headset", 0, report[8] & 0x30);
+        assertEquals(0x64, report[6]);
+        // Rumble, lights and triggers sent later keep the sound on.
+        assertEquals(0x64, output.led((byte) 1, (byte) 2, (byte) 3)[6]);
+    }
+
     @Test public void audioControlsPreserveTriggersAndLocalMuteWins() {
         DualSenseReport.Output output = new DualSenseReport.Output(true);
         output.audio(false, true);
