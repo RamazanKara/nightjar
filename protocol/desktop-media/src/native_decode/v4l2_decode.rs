@@ -504,6 +504,7 @@ pub struct DeviceInfo {
     pub path: String,
     pub driver: String,
     pub card: String,
+    pub version: u32,
     /// Effective capabilities (`device_caps` when `V4L2_CAP_DEVICE_CAPS` says so, else
     /// `capabilities`): the probe accepts M2M-MPLANE, or capture+output MPLANE together.
     pub effective_caps: u32,
@@ -1196,6 +1197,7 @@ mod linux {
             path: path.to_owned(),
             driver: short_text(&cap.driver),
             card: short_text(&cap.card),
+            version: cap.version,
             effective_caps: caps,
             output_formats: enum_formats(fd, BUF_TYPE_OUTPUT_MPLANE),
             capture_formats: enum_formats(fd, BUF_TYPE_CAPTURE_MPLANE),

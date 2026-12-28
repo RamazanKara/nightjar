@@ -251,6 +251,8 @@ public class ShortcutTrampoline extends Activity {
     private Intent createGameStartIntent(ComputerDetails details) {
         Intent startIntent = ServerHelper.createStartIntent(ShortcutTrampoline.this, app, details,
                 managerBinder, launchSource);
+        // Preserve the saved title separately from the stream UI's placeholder for unnamed apps.
+        startIntent.putExtra(Game.EXTRA_SHORTCUT_TITLE, app.getAppName() == null ? "" : app.getAppName());
         if (appArtKey != null && !appArtKey.isEmpty()) {
             startIntent.putExtra(Game.EXTRA_APP_ART_KEY, appArtKey);
         }
@@ -283,7 +285,10 @@ public class ShortcutTrampoline extends Activity {
         if (details.state == ComputerDetails.State.ONLINE && details.pairState == PairingManager.PairState.PAIRED) {
 
             // Launch game if provided app ID, otherwise launch app view
-            if (app != null) {
+            if (app != null && !details.allowsGameShortcuts()) {
+                Dialog.displayDialog(this, getString(R.string.conn_error_title),
+                        getString(R.string.host_launch_permission_denied), true);
+            } else if (app != null) {
                 if (details.runningGameId == 0 || app.getControl() != NvApp.Control.NONE ||
                         details.caps.has(HostCapabilities.Feature.HOST_CONFIRMS_REPLACEMENT) ||
                         app.matchesRunningApp(details.runningGameId, details.runningGameUuid)) {

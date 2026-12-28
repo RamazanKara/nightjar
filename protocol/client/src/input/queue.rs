@@ -235,6 +235,7 @@ pub struct InputQueue {
     controller_batch: [Option<u64>; MAX_CONTROLLERS as usize],
     sensors: [[SensorState; MAX_MOTION_TYPES]; MAX_CONTROLLERS as usize],
     pen_buttons: u8,
+    pen_tool: u8,
     touchpad_buttons: u8,
     pen_barrel_roll: bool,
     controller_identity: bool,
@@ -296,6 +297,7 @@ impl InputQueue {
             controller_batch: [None; MAX_CONTROLLERS as usize],
             sensors: [[SensorState::default(); MAX_MOTION_TYPES]; MAX_CONTROLLERS as usize],
             pen_buttons: 0,
+            pen_tool: 0,
             touchpad_buttons: 0,
             pen_barrel_roll: false,
             controller_identity: false,
@@ -609,7 +611,7 @@ fn entry_channel(entry: &Entry) -> u8 {
             channel::MOUSE
         }
         Entry::Motion { number, .. } => channel::SENSOR_BASE + *number,
-        Entry::Text(_) => channel::UTF8,
+        Entry::Text(_) => channel::KEYBOARD,
     }
 }
 

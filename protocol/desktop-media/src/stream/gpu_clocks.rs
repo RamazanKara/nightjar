@@ -7,6 +7,9 @@
 //! files needs no rights; inside Flatpak `/sys/class` is visible, and a file that cannot be read is
 //! left out of the line.
 
+#[cfg(target_os = "linux")]
+pub(crate) mod hold;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

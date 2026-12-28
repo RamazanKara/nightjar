@@ -59,12 +59,18 @@ public class UuidLaunchTest {
     }
 
     private static Uri launch(String serverInfo) throws Exception {
-        FakeHost.serverInfo = serverInfo;
         NvApp app = new NvApp("Game", 73, false);
         app.setAppUuid(UUID);
+        start(serverInfo, app, null);
+        assertEquals(1, FakeHost.launches.size());
+        return FakeHost.launches.get(0);
+    }
+
+    private static void start(String serverInfo, NvApp app, String shortcutTitle) throws Exception {
+        FakeHost.serverInfo = serverInfo;
         NvConnection connection = new NvConnection(RuntimeEnvironment.getApplication(),
                 new ComputerDetails.AddressTuple("192.0.2.1", 47989), 47984, "device",
-                new StreamConfiguration.Builder().setApp(app).setResolution(1280, 720).setRefreshRate(60)
+                new StreamConfiguration.Builder().setApp(app).setShortcutTitle(shortcutTitle).setResolution(1280, 720).setRefreshRate(60)
                         .setSupportedVideoFormats(MoonBridge.VIDEO_FORMAT_H264).build(), CRYPTO, null);
         NvConnectionListener listener = (NvConnectionListener) Proxy.newProxyInstance(
                 NvConnectionListener.class.getClassLoader(), new Class<?>[] {NvConnectionListener.class},
@@ -76,8 +82,60 @@ public class UuidLaunchTest {
             worker.join(5000);
             fail("Connection startup did not finish");
         }
-        assertEquals(1, FakeHost.launches.size());
-        return FakeHost.launches.get(0);
+    }
+
+    @Test
+    public void legacyShortcutMustStillNameTheLiveGameBeforeAnySessionChange() throws Exception {
+        for (boolean running : new boolean[] {false, true}) {
+            String xml = serverInfo("apollo", true, running);
+            FakeHost.listed = new NvApp("Replacement", 73, false);
+            start(xml, new NvApp("Saved", 73, false), "Saved");
+            assertTrue(FakeHost.requests.toString(), FakeHost.requests.isEmpty());
+            FakeHost.listed = null;
+            start(xml, new NvApp("Saved", 73, false), "Saved");
+            assertTrue(FakeHost.requests.isEmpty());
+        }
+        FakeHost.listed = new NvApp("Saved", 73, false);
+        start(serverInfo("apollo", true, false), new NvApp("Saved", 73, false), "Saved");
+        assertEquals(List.of("launch"), FakeHost.requests);
+        assertEquals("73", FakeHost.launches.get(0).getQueryParameter("appid"));
+    }
+
+    @Test
+    public void aLauncherEntryWithOnlyANumberStartsThatGame() throws Exception {
+        // client/docs/FRONTENDS.md offers AppId as an extra of its own.
+        for (String host : new String[] {"apollo", "rubylight"}) {
+            resetHost();
+            start(serverInfo(host, true, false), new NvApp("", 73, false), "");
+            assertEquals(host, List.of("launch"), FakeHost.requests);
+            assertEquals(host, "73", FakeHost.launches.get(0).getQueryParameter("appid"));
+        }
+    }
+
+    @Test
+    public void aMissingShortcutUuidCannotFallBackToItsOldNumber() throws Exception {
+        NvApp app = new NvApp("Saved", 73, false);
+        app.setAppUuid(UUID);
+        start(serverInfo("apollo", true, true), app, "Saved");
+        assertTrue(FakeHost.requests.isEmpty());
+        start(serverInfo("apollo", false, false), app, "Saved");
+        assertTrue(FakeHost.requests.isEmpty());
+        start(serverInfo("apollo", true, true).replace("<currentgame>5</currentgame>", "<currentgame>73</currentgame>")
+                .replace("5A5A5A5A-0000-4000-8000-000000000005", ""), app, "Saved");
+        assertTrue(FakeHost.requests.isEmpty());
+        start(serverInfo("rubylight", false, false), app, "Saved");
+        assertEquals(List.of("launch"), FakeHost.requests);
+        assertEquals("0", FakeHost.launches.get(0).getQueryParameter("appid"));
+        assertEquals(UUID, FakeHost.launches.get(0).getQueryParameter("appuuid"));
+    }
+
+    @Test
+    public void shortcutChecksFreshLaunchPermissionBeforeReplacement() throws Exception {
+        FakeHost.listed = new NvApp("Saved", 73, false);
+        String denied = serverInfo("apollo", true, true).replace("<Permission>4294967295</Permission>",
+                "<Permission>" + (ComputerDetails.PERMISSION_VIEW | ComputerDetails.PERMISSION_LIST) + "</Permission>");
+        start(denied, new NvApp("Saved", 73, false), "Saved");
+        assertTrue(FakeHost.requests.isEmpty());
     }
 
     @Test
@@ -161,6 +219,7 @@ public class UuidLaunchTest {
         static final List<Uri> launches = new ArrayList<>();
 
         @Implementation public String getServerInfo(boolean likelyOnline) { return serverInfo; }
+        @Implementation public NvApp getAppById(int id) { return listed; }
         @Implementation public NvApp getAppByUuid(String uuid) { return listed; }
         @Implementation public boolean quitApp() {
             requests.add("cancel");

@@ -58,6 +58,15 @@ namespace {
         loadSymbol("ASurfaceTransaction_setGeometry", api.ASurfaceTransaction_setGeometry, false);
         loadSymbol("ASurfaceTransaction_setBufferTransparency", api.ASurfaceTransaction_setBufferTransparency, false);
         loadSymbol("ASurfaceTransaction_setBufferDataSpace", api.ASurfaceTransaction_setBufferDataSpace, false);
+        loadSymbol("ASurfaceTransaction_setDesiredPresentTime", api.ASurfaceTransaction_setDesiredPresentTime, false);
+        loadSymbol("ASurfaceTransaction_setOnComplete", api.ASurfaceTransaction_setOnComplete, false);
+        loadSymbol("ASurfaceTransaction_setHdrMetadata_smpte2086",
+                   api.ASurfaceTransaction_setHdrMetadata_smpte2086, false);
+        loadSymbol("ASurfaceTransaction_setHdrMetadata_cta861_3",
+                   api.ASurfaceTransaction_setHdrMetadata_cta861_3, false);
+        loadSymbol("ASurfaceTransactionStats_getPresentFenceFd", api.ASurfaceTransactionStats_getPresentFenceFd, false);
+        loadSymbol("ASurfaceTransactionStats_getPreviousReleaseFenceFd",
+                   api.ASurfaceTransactionStats_getPreviousReleaseFenceFd, false);
 
         ok &= loadSymbol("AImageReader_newWithUsage", api.AImageReader_newWithUsage);
         ok &= loadSymbol("AImageReader_delete", api.AImageReader_delete);

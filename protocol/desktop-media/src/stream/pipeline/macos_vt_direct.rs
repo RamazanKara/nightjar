@@ -12,7 +12,7 @@ use nightjar_core::video::{Frame, FrameType};
 
 use super::super::macos_vt::native::{RetainedPixelBuffer, VtSession};
 use super::super::macos_vt::{
-    VtCodec, VtDolbyVision, VtFrameMeta, VtPixelFormat, is_vt_session_invalidated,
+    VtAcceleration, VtCodec, VtDolbyVision, VtFrameMeta, VtPixelFormat, is_vt_session_invalidated,
     parameter_set_key, select_pixel_format, vt_actual_format_matches,
 };
 use super::ffmpeg::IN_FLIGHT_LIMIT;
@@ -97,10 +97,40 @@ impl VtDirect {
     /// Drops the active `VTDecompressionSession` (draining async callbacks) so the next keyframe
     /// recreates it cleanly.
     pub(super) fn reset_session(&mut self) {
+        self.publish_acceleration(VtAcceleration::Unknown);
         self.invalidate_and_drop_session();
         self.param_key.clear();
         self.stall_since_us = None;
         self.format_mismatch.store(false, Ordering::Relaxed);
+    }
+
+    fn publish_acceleration(&self, acceleration: VtAcceleration) {
+        super::lock(&self.shared.decoder).vt_acceleration = Some(acceleration);
+    }
+
+    fn create_session(&mut self, bitstream: &[u8]) -> Result<(), String> {
+        // Drain and invalidate any prior session before creating the replacement.
+        self.publish_acceleration(VtAcceleration::Unknown);
+        self.invalidate_and_drop_session();
+
+        // The negotiated format, 4:4:4 included: if VideoToolbox refuses it, creation
+        // errors out through `?` and the caller's fallback ladder engages visibly
+        // (fallback_from_vt_direct logs the reason) — never a silent 4:2:0 downconvert.
+        let pixel_format = self.pixel_format;
+        let sink = self.make_sink();
+        let session = VtSession::from_keyframe_with_sink(
+            self.codec,
+            self.setup.width,
+            self.setup.height,
+            bitstream,
+            pixel_format,
+            true,
+            Some(sink),
+        )?;
+        let acceleration = session.acceleration();
+        self.session = Some(session);
+        self.publish_acceleration(acceleration);
+        Ok(())
     }
 
     /// Submits one access unit to VideoToolbox. Returns `Err(reason)` when the direct hardware
@@ -175,24 +205,7 @@ impl VtDirect {
                 // Waiting for an IDR carrying VPS/SPS/PPS or AV1 sequence header.
                 return Ok(DecodeStatus::NeedIdr);
             };
-            // Drain and invalidate any prior session before creating the replacement.
-            self.invalidate_and_drop_session();
-
-            // The negotiated format, 4:4:4 included: if VideoToolbox refuses it, creation
-            // errors out through `?` and the caller's fallback ladder engages visibly
-            // (fallback_from_vt_direct logs the reason) — never a silent 4:2:0 downconvert.
-            let pixel_format = self.pixel_format;
-            let sink = self.make_sink();
-            let session = VtSession::from_keyframe_with_sink(
-                self.codec,
-                self.setup.width,
-                self.setup.height,
-                frame.data(),
-                pixel_format,
-                true,
-                Some(sink),
-            )?;
-            self.session = Some(session);
+            self.create_session(frame.data())?;
             self.param_key = key;
             self.stall_since_us = Some(now_us);
         }
@@ -370,6 +383,49 @@ impl Drop for VtDirect {
 mod tests {
     use super::super::native_common::SILENT_STALL_US;
     use super::*;
+
+    #[test]
+    fn acceleration_is_retired_before_reset_or_failed_create_and_drop_leaves_replacement_alone() {
+        let shared = Shared::new(Arc::new(|| {}), 8);
+        let name = "h264 videotoolbox (direct)";
+        let setup = VideoSetup {
+            format: nightjar_core::sdp::VIDEO_FORMAT_H264,
+            width: 192,
+            height: 96,
+            fps: 60,
+            chroma_packing: 0,
+            logical_width: 192,
+            logical_height: 96,
+            color_space: 1,
+            color_range: 0,
+        };
+        let mut direct = VtDirect::new(VtCodec::H264, setup, Arc::clone(&shared));
+
+        shared.set_decoder(name.into(), Some(VtAcceleration::Hardware));
+        direct.reset_session();
+        assert_eq!(
+            super::super::lock(&shared.decoder).vt_acceleration,
+            Some(VtAcceleration::Unknown)
+        );
+        assert_eq!(
+            direct.submit_frame(&Frame::default()).unwrap(),
+            DecodeStatus::NeedIdr
+        );
+
+        shared.set_decoder(name.into(), Some(VtAcceleration::Hardware));
+        assert!(direct.create_session(&[]).is_err());
+        assert_eq!(
+            super::super::lock(&shared.decoder).vt_acceleration,
+            Some(VtAcceleration::Unknown)
+        );
+        assert!(direct.session.is_none());
+
+        shared.set_decoder("FFmpeg".into(), None);
+        drop(direct);
+        let decoder = super::super::lock(&shared.decoder);
+        assert_eq!(decoder.name, "FFmpeg");
+        assert_eq!(decoder.vt_acceleration, None);
+    }
 
     #[test]
     fn stall_clock_is_cleared_only_on_decoded_frame_progress() {

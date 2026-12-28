@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">Звуковий буфер</string>
+    <string name="summary_list_sound_buffer">Виберіть «Автоматично», щоб тримати лише стільки звуку, скільки потрібно запізнілим пакетам, або фіксований мінімальний буфер, якщо звук усе ще тріщить у завантаженому Wi-Fi. Більший буфер покриває довші паузи, але тоді звук приходить пізніше за зображення на цю саму величину; діє з наступного стріму.</string>
+    <string name="sound_buffer_auto">Автоматично</string>
+    <string name="sound_buffer_20">20 мс</string>
+    <string name="sound_buffer_40">40 мс</string>
+    <string name="sound_buffer_60">60 мс</string>
+    <string name="sound_buffer_80">80 мс</string>
+    <string name="sound_buffer_120">120 мс</string>
+</resources>

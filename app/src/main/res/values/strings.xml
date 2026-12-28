@@ -178,6 +178,8 @@
     <string name="category_gamepad_settings">Controllers</string>
     <string name="title_checkbox_vibrate_fallback">Vibrate device for rumble</string>
     <string name="summary_checkbox_vibrate_fallback">Vibrate this device for Player 1 rumble when the controller has no rumble motors.</string>
+    <string name="title_checkbox_vibrate_always">Always vibrate this device</string>
+    <string name="summary_checkbox_vibrate_always">Feel Player 1 rumble here even when the controller vibrates. Turn this on if the controller’s motors are weak or broken.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Device vibration strength</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Intensity of device rumble fallback.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -492,7 +494,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">Off (direct output)</string>
     <string name="title_vulkan_render">Render through Vulkan</string>
-    <string name="summary_vulkan_render">Use Vulkan for compatible frame-generation overlays or to try the front buffer. It disables upscaling and can add latency.</string>
+    <string name="summary_vulkan_render">Use Vulkan for compatible frame-generation overlays or for “Fastest, may tear” under “Direct to screen”. It disables upscaling and can add latency.</string>
     <string name="vulkan_render_fallback">Vulkan rendering is not used. %1$s</string>
     <string name="vulkan_reason_pyrowave">PyroWave video does not use it.</string>
     <string name="vulkan_reason_api">It needs Android 10 or later.</string>
@@ -781,10 +783,8 @@
     <string name="decoder_cpu_warmup_balanced">Balanced</string>
     <string name="decoder_cpu_warmup_strong">Strong</string>
     <string name="decoder_cpu_warmup_sustained">Sustained (high battery use)</string>
-    <string name="title_vulkan_front_buffer">Vulkan front buffer</string>
-    <string name="summary_vulkan_front_buffer">In Low latency and Ultra low latency, PyroWave or Render through Vulkan can draw straight into the displayed image. Turn this off if you see tearing or use a frame-generation overlay.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar is using standard video output for this stream.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">GPU driver kept framebuffer compression active. Turn off Vulkan front buffer if tear-line artifacts appear.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">GPU driver kept framebuffer compression active. Set “Direct to screen” to On if tear-line artifacts appear.</string>
     <string name="title_phase_lock">Display phase lock</string>
     <string name="summary_phase_lock">Reports display refresh timing to a compatible PC so frames arrive right before scanout, lowering latency and stutter. Leave on unless display refresh timing is unstable.</string>
     <string name="title_wifi_keepawake">Keep Wi-Fi awake</string>
@@ -1246,4 +1246,13 @@
     <string name="frame_generation_pacing_switch_reconnect">Switch to Balanced and reconnect</string>
     <string name="frame_generation_reconnects">%1$s (reconnects stream)</string>
     <string name="frame_generation_both">The PC generates frames too. Small errors add up, so one of the two is usually enough.</string>
+    <string name="title_direct_to_screen">Direct to screen</string>
+    <string name="direct_to_screen_on">On (Recommended)</string>
+    <string name="direct_to_screen_fastest">Fastest, may tear</string>
+    <string name="summary_direct_to_screen">PyroWave gives each picture straight to the screen instead of putting it in Android’s queue. “Fastest, may tear” draws into the picture on screen in Low latency and Ultra low latency; H.264, HEVC and AV1 need Render through Vulkan for it. Choose Off if a frame-generation overlay stops working.</string>
+    <string name="title_checkbox_wake_relay">Remote wake relay</string>
+    <string name="summary_checkbox_wake_relay">Let your paired remote devices wake sleeping PCs on this local network through this TV without port forwarding. Runs in the background with a quiet notification and pauses while streaming.</string>
+    <string name="wake_relay_host_running">Running in the background.</string>
+    <string name="wake_relay_host_paused">Paused while streaming.</string>
+    <string name="wake_relay_host_turn_off">Turn off</string>
 </resources>

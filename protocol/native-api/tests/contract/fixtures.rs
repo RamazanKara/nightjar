@@ -651,6 +651,24 @@ fn hub_snapshot_round_trips_and_profile_write_stays_strict() {
     }))
     .unwrap();
     assert_eq!(newer.profiles[0].scope, ProfileScope::Unknown);
+    // Client commands are not part of a host's stream profiles and are dropped on the way in.
+    let hostile: HubSnapshot = serde_json::from_value(json!({
+        "profiles": [{
+            "id": "p",
+            "stream": {
+                "fps": 60,
+                "client_command_start": "calc.exe",
+                "client_command_end": "calc.exe"
+            }
+        }]
+    }))
+    .unwrap();
+    assert_eq!(hostile.profiles[0].stream.fps, Some(60));
+    assert!(
+        !serde_json::to_string(&hostile)
+            .unwrap()
+            .contains("calc.exe")
+    );
 
     // Legacy "sgsr2" reads back as "sgsr1".
     let legacy: StreamProfileSpec = serde_json::from_str(r#"{"upscaling":"sgsr2"}"#).unwrap();

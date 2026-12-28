@@ -341,8 +341,16 @@ pub const AGAIN: i32 = -libc::EAGAIN;
 #[cfg(windows)]
 pub const AGAIN: i32 = -11;
 
+/// Why VA-API is left out while its driver's identity lookup is stalled.
+#[cfg(target_os = "linux")]
+const UNANSWERED: &str = "its driver has not answered yet";
+
 /// Let FFmpeg select the device when this backend does not share one with the renderer.
 fn open_default_device(context: &mut AVCodecContext, kind: AVHWDeviceType) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if kind == AV_HWDEVICE_TYPE_VAAPI && super::hardware::vaapi_unanswered(None) {
+        return Err(UNANSWERED.into());
+    }
     // FFmpeg owns the returned reference through the codec context.
     let status = unsafe {
         av_hwdevice_ctx_create(&mut context.hw_device_ctx, kind, ptr::null(), ptr::null_mut(), 0)
@@ -585,6 +593,10 @@ impl VideoDecoder {
                     // Linux and macOS (unix): open VAAPI on the renderer's DRM render node when known.
                     #[cfg(unix)]
                     Hardware::Vaapi if pictures.vaapi_node.minor().is_some() => {
+                        #[cfg(target_os = "linux")]
+                        if super::hardware::vaapi_unanswered(pictures.vaapi_node.minor()) {
+                            return Err(UNANSWERED.into());
+                        }
                         let node = vaapi_node_path(pictures.vaapi_node.minor().unwrap_or_default());
                         let status = av_hwdevice_ctx_create(&mut context.hw_device_ctx, kind, node.as_ptr(), ptr::null_mut(), 0);
                         if status < 0 {

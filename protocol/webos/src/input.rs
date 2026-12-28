@@ -87,6 +87,10 @@ pub fn is_exit_key(key: &Key) -> bool {
     keycode_position(key) == SCANCODE_WEBOS_EXIT || key.scancode == SCANCODE_WEBOS_EXIT
 }
 
+fn is_red_key(key: &Key) -> bool {
+    keycode_position(key) == SCANCODE_WEBOS_RED || key.scancode == SCANCODE_WEBOS_RED
+}
+
 /// Nightjar's default keyboard chord to open the Control Center (`Ctrl+Alt+Shift+Tab`),
 /// matching Desktop and Android so keyboard-only TV users can always reach the menu.
 pub fn is_menu_chord(key: &Key) -> bool {
@@ -198,6 +202,8 @@ pub fn types_text(key: &Key) -> bool {
 pub enum StreamKey {
     /// This virtual key goes down or up on the PC.
     Send(u16),
+    /// This mouse button goes down or up on the PC.
+    Mouse(u8),
     CloseKeyboard,
     OpenMenu,
     Nothing,
@@ -214,6 +220,14 @@ pub fn stream_key(
     sends_back: bool,
     held: &mut BTreeSet<u16>,
 ) -> StreamKey {
+    if is_red_key(key) {
+        // The Magic Remote's pointer only has a left button.
+        return if key.repeat {
+            StreamKey::Nothing
+        } else {
+            StreamKey::Mouse(mouse_button::RIGHT)
+        };
+    }
     let back = is_back_key(key);
     // SDL-webOS delivers a USB keyboard's Esc and the remote's Back alike, with no device id.
     let vk = if back {
@@ -415,6 +429,32 @@ impl MouseSpeed {
             (hundredths / 100).clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16
         };
         (step(xrel, &mut self.rest.0), step(yrel, &mut self.rest.1))
+    }
+}
+
+pub type MouseButtons = std::collections::BTreeMap<u8, [bool; 3]>;
+
+#[derive(Clone, Copy)]
+pub enum ButtonSource {
+    Mouse,
+    Remote,
+    Controllers,
+}
+
+impl ButtonSource {
+    /// Send only the first press and the last release, even across devices.
+    pub fn changed(self, held: &mut MouseButtons, button: u8, down: bool) -> bool {
+        let was_down = held.contains_key(&button);
+        if !down && !was_down {
+            return false;
+        }
+        let sources = held.entry(button).or_default();
+        sources[self as usize] = down;
+        let is_down = sources.contains(&true);
+        if !is_down {
+            held.remove(&button);
+        }
+        was_down != is_down
     }
 }
 
@@ -644,6 +684,39 @@ mod tests {
         assert_eq!(does(back, false, true, true), StreamKey::Nothing);
         assert_eq!(does(back, true, false, true), StreamKey::Send(VK_ESCAPE));
         assert_eq!(does(back, false, false, true), StreamKey::Send(VK_ESCAPE));
+    }
+
+    #[test]
+    fn releasing_the_remote_does_not_end_a_mouse_drag() {
+        use ButtonSource::{Mouse, Remote};
+        let mut held = MouseButtons::new();
+        let right = mouse_button::RIGHT;
+        assert!(Mouse.changed(&mut held, right, true));
+        assert!(!Remote.changed(&mut held, right, false));
+        assert!(!Remote.changed(&mut held, right, true));
+        assert!(!Mouse.changed(&mut held, right, false));
+        assert!(Remote.changed(&mut held, right, false));
+        assert!(held.is_empty());
+    }
+
+    #[test]
+    fn the_red_key_is_the_right_mouse_button() {
+        let mut held = BTreeSet::new();
+        let red = key(SCANCODE_WEBOS_RED, 0);
+        let again = Key {
+            repeat: true,
+            ..red
+        };
+        let right = StreamKey::Mouse(mouse_button::RIGHT);
+        for keyboard_up in [false, true] {
+            assert_eq!(stream_key(&red, true, keyboard_up, true, &mut held), right);
+            assert_eq!(
+                stream_key(&again, true, keyboard_up, true, &mut held),
+                StreamKey::Nothing
+            );
+            assert_eq!(stream_key(&red, false, keyboard_up, true, &mut held), right);
+        }
+        assert!(held.is_empty());
     }
 
     #[test]

@@ -548,7 +548,7 @@ fn a_refused_decoder_is_replaced_and_said_on_the_frame_that_shows_it() {
     assert!(!replaced.refused(), "a new decoder, not the refused one");
     // The overlay names the decoder that now decodes (the refused one was named on the
     // frame that showed it, before the replacement opened).
-    assert_eq!(*lock(&shared.decoder_name), replaced.name);
+    assert_eq!(lock(&shared.decoder).name, replaced.name);
 }
 
 /// A packed 4:4:4 stream cannot be unpacked by the software decoder: when FFmpeg takes its

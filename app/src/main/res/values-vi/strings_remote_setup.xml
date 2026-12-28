@@ -23,4 +23,12 @@
     <string name="remote_unknown">Đường trực tiếp hay qua relay: không xác định. PC, VPN hoặc kết nối này không cung cấp phân loại tuyến hiện tại. Hãy kiểm tra trạng thái VPN; chỉ ping thấp không chứng minh được đường trực tiếp.</string>
     <string name="remote_measurements">Trung bình yêu cầu HTTPS: %1$.1f ms\nYêu cầu thất bại: %2$.0f %%\nĐây là số đo yêu cầu ứng dụng, không phải mất gói video hay độ trễ đầu vào.</string>
     <string name="remote_verify_ready">Thử từ mạng khác\n\nHãy kết nối thiết bị này với một mạng không phải mạng gia đình, chẳng hạn điểm phát sóng của điện thoại hoặc dữ liệu di động, rồi chọn “Kiểm tra PC này”. Bài kiểm tra chỉ xem PC có trả lời không và không bắt đầu stream.</string>
+    <string name="private_networks_title">Mạng riêng</string>
+    <string name="private_networks_help">Chỉ kết nối Nightjar với cùng mạng của PC. Bật tính năng chơi qua Internet trên cả hai thiết bị rồi ghép đôi tại nhà.</string>
+    <string name="private_networks_server">Máy chủ điều khiển (HTTPS, không bắt buộc)</string>
+    <string name="private_networks_id">ID mạng (16 chữ số thập lục phân)</string>
+    <string name="private_networks_routes">Chấp nhận tuyến mạng con</string>
+    <string name="private_networks_login">Đăng nhập</string>
+    <string name="private_networks_approve">Phê duyệt thiết bị này trong bảng điều khiển mạng.</string>
+    <string name="private_networks_browser">Không thể mở liên kết</string>
 </resources>

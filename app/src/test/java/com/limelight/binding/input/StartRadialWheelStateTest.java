@@ -218,6 +218,9 @@ public class StartRadialWheelStateTest {
         state.onHoldExpired(pad);
         assertTrue(state.dismiss(true));
         assertEquals(StartRadialWheelState.Phase.SWALLOW_UNTIL_UP, state.phase());
+        assertTrue(state.dismiss(true));
+        assertEquals("A second keep-swallowing dismiss still swallows the release",
+                StartRadialWheelState.Phase.SWALLOW_UNTIL_UP, state.phase());
         assertEquals(StartRadialWheelState.StartUpAction.SWALLOW, state.onStartUp(pad));
         assertEquals(StartRadialWheelState.Phase.IDLE, state.phase());
     }

@@ -7,8 +7,25 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 ## Controls
 
 - Use the Siri Remote’s clickpad to move focus. Press **Select** to open a game or text field. Hold **Select** on a game to see its options.
-- Press **Back** (Menu) to go back. Far down **Games** or **All games**, it first goes to the top of the page. During a stream, press **Play/Pause** to open the Control Center.
+- Press **Back** (Menu) to go back. Far down **Games** or **All games**, it first goes to the top of the page. On the first page the remote goes to the Home Screen and Nightjar stays open in the background. Back on a game controller or Escape on a keyboard asks before closing Nightjar. During a stream, press **Play/Pause** to open the Control Center.
 - Connect an Xbox, DualSense, DualShock 4 or MFi controller with an extended gamepad profile to play. Nightjar keeps the remote out of the PC’s controller list. Button hints follow the remote, game controller or keyboard you used last.
+
+### Siri Remote as a mouse
+
+A physical Siri Remote (1st or 2nd generation) can move the PC’s mouse during a stream. It is off unless you turn it on.
+
+- For every new stream: turn on **Settings › Controller › Remote as mouse**. The row is there with or without a controller, also with controllers off.
+- For this stream only: press **Play/Pause**, choose **More**, and turn **Remote as mouse** on or off under **Controller**. This does not change the saved setting. An automatic reconnect keeps your choice; a stream you start yourself uses the saved setting.
+
+Use the remote for quick actions like returning to a game from the desktop or dismissing a pop-up. While **Remote as mouse** is on, focusing a text field on the PC does not automatically open the full-screen Apple TV keyboard. You can still open the keyboard manually or type on a paired keyboard.
+
+When local cursor display is enabled and the PC sends cursor data, Nightjar draws the pointer over the video on Apple TV.
+
+- Slide on the clickpad to move the pointer.
+- Press the clickpad to click the left button. Hold it and slide to drag.
+- **Back** and **Play/Pause** work as before and stay on Apple TV.
+
+Nightjar adds no controller to the PC for this. Controller mouse mode pauses the remote pointer. With a Bluetooth keyboard connected, you can also press **Control+Option+Shift+Tab** to open the Control Center. There is no right click or scrolling. The switch is not offered for the Apple TV Remote in an iPhone’s Control Center or for other TV remotes.
 
 Settings lists each section separately. Apple TV leaves out Work, touch controls, microphone and clipboard sharing, USB forwarding, file pickers, PIN setup and battery and mobile data options. When a link needs a browser, Nightjar shows the address so you can open it on another device.
 
@@ -42,9 +59,42 @@ python3 desktop/tests/verify_ios_bundle.py --platform tvos --arch arm64 --max-mi
 
 The `aarch64-apple-tvos` target has no prebuilt standard library. The packager uses nightly Rust with `-Zbuild-std` and builds static media libraries for `appletvos` with `desktop-media/ios-deps.sh`. The [iOS workflow](../.github/workflows/ios.yml) and the [release workflow](../.github/workflows/release.yml) build and verify the ad-hoc-signed IPA in their `tvos` jobs. It requires re-signing before installation.
 
+## Top Shelf prototype
+
+![Continue, Games and PCs on the Apple TV Home Screen](assets/shots/tvos-top-shelf.jpg)
+
+Releases show one static Nightjar picture on the Top Shelf. A build with `--top-shelf` adds an extension with three cards for the time Nightjar is in the top row of the Home Screen:
+
+- **Continue** opens the page of the most recent visible, installed game of a paired PC, or the start page if there is none.
+- **Games** opens the library, or the start page if no game is visible.
+- **PCs** opens the list of PCs.
+
+The cards have fixed pictures and names. They show no game, cover or PC, and the extension reads nothing from Nightjar and uses no network. A card only opens a page, after Nightjar’s usual PIN check, and never starts a game. During a stream or while Nightjar reconnects, a card leaves the page as it is. If the extension has nothing to show, tvOS uses the static picture.
+
+```sh
+python3 desktop/package-ios.py --tvos --top-shelf --ipa
+python3 desktop/tests/verify_ios_bundle.py --platform tvos --top-shelf --arch arm64 --max-minos 17.0 target/aarch64-apple-tvos/release/Nightjar-*-tvos-topshelf-prototype-arm64.ipa
+```
+
+The app itself is in `target/aarch64-apple-tvos/release/topshelf-prototype/Nightjar.app`. CI and releases build without the flag, and the verifier then refuses any extension.
+
+### Sign the prototype
+
+The app and the extension are signed separately and need two tvOS provisioning profiles from the same team, each listing the Apple TV:
+
+| Bundle | Identifier |
+| --- | --- |
+| `Nightjar.app` | `io.github.ramazankara.nightjar.tvos` |
+| `PlugIns/NightjarTopShelf.appex` | `io.github.ramazankara.nightjar.tvos.topshelf` |
+
+An iOS profile does not work for either. If you sign under another identifier, the extension’s must stay the app’s followed by `.topshelf`. After re-signing, rerun the verifier with `--bundle-id <new-app-id>` if the app identifier changed. It checks embedded profiles for tvOS, expiration, team and application identifier. A successful ad-hoc check still requires device provisioning before installation. No App Group is needed.
+
+With a signing tool, keep the app extension when it asks. By hand, put each profile into its bundle as `embedded.mobileprovision`, then sign the extension first and the app last, each with the entitlements of its own profile. Do not use `codesign --deep` to sign: it gives both the same entitlements. Changing the extension afterwards breaks the app’s signature.
+
 ## Troubleshooting
 
 - If no PCs appear, use **Add PC** to enter an address. Nightjar also browses `_nvstream._tcp` over Bonjour.
 - If the signing tool asks for an iPhone profile, check that `DTPlatformName` in the IPA’s `Info.plist` is `appletvos`.
 - If the Siri Remote stops responding while a Bluetooth keyboard is connected, use **Control+Option+Shift+Tab** on the keyboard to open the Control Center. Disconnect the keyboard to return to the remote.
 - If a 4K TV stays at 1080p after waking, reopen Nightjar once the TV is ready.
+- If the prototype’s cards do not appear, move Nightjar to the top row of the Home Screen and focus it. If the static picture stays, check that the extension was kept and signed with its own tvOS profile. The verifier prints the signature, entitlement names and whether a profile is present for both bundles.

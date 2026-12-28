@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ShortcutManager;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
@@ -31,6 +32,8 @@ import com.limelight.grid.assets.ChosenPictures;
 import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.HiddenStore;
+import com.limelight.nvstream.NvConnection;
+import com.limelight.nvstream.StreamConfiguration;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.PairingManager;
@@ -258,6 +261,43 @@ public class TvChannelShortcutLaunchTest {
 
     private void namesOutside(boolean on) {
         PreferenceManager.getDefaultSharedPreferences(application).edit().putBoolean(GamesOutside.PREF, on).commit();
+    }
+
+    @Test
+    public void connectedGameUsesLivePermissionsForContinueAndTvCards() {
+        Game game = Robolectric.buildActivity(Game.class, new Intent().putExtra(Game.EXTRA_PC_UUID, PC_UUID)).get();
+        NvConnection connection = new NvConnection(application, onlineComputer().activeAddress, 47984, "device",
+                new StreamConfiguration.Builder().build(), null, null);
+        ReflectionHelpers.setField(game, "conn", connection);
+        ReflectionHelpers.setField(game, "pcName", PC_NAME);
+        ReflectionHelpers.setField(game, "appName", APP_NAME);
+        ReflectionHelpers.setField(game, "app", new NvApp(APP_NAME, APP_ID, false));
+        ComputerDetails live = connection.getHostDetails();
+        live.uuid = "server-id";
+        live.pairState = PairingManager.PairState.PAIRED;
+        live.permission = ComputerDetails.PERMISSION_VIEW;
+        ShortcutManager manager = game.getSystemService(ShortcutManager.class);
+
+        // Drive the real publication callback without starting the playback UI.
+        namesOutside(false);
+        game.connectionStarted();
+        assertTrue(manager.getDynamicShortcuts().isEmpty());
+        namesOutside(true);
+        game.connectionStarted();
+        assertTrue(tvProvider.programs.isEmpty());
+        assertTrue(tvProvider.channels.isEmpty());
+
+        live.permission = -1;
+        live.pairState = PairingManager.PairState.NOT_PAIRED;
+        game.connectionStarted();
+        assertTrue(tvProvider.programs.isEmpty());
+        live.pairState = PairingManager.PairState.PAIRED;
+        game.connectionStarted();
+        assertEquals(APP_NAME, singleProgram().getAsString(TvContract.PreviewPrograms.COLUMN_TITLE));
+        namesOutside(false);
+        game.connectionStarted();
+        assertEquals(PC_UUID + ShortcutHelper.CONTINUE_SUFFIX, manager.getDynamicShortcuts().get(0).getId());
+        assertEquals("server-id", live.uuid);
     }
 
     private void play(int appId, String title) {

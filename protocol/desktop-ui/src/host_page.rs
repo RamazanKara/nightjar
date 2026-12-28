@@ -33,7 +33,10 @@ pub fn software_label(caps: &HostCapabilities) -> String {
 /// address makes no link a browser opens. A direct path does not carry it: its address belongs to
 /// this device, where a Rubylight of its own would answer with its own console.
 pub fn web_ui_url(host: &Host) -> Option<Result<String, String>> {
-    if host.path() == Some(InternetPath::Punched) {
+    if matches!(
+        host.path(),
+        Some(InternetPath::Punched | InternetPath::Tailscale | InternetPath::ZeroTier)
+    ) {
         return None;
     }
     let info = host.info.as_ref().filter(|i| host.reach == Reach::Online && i.capabilities.has(Feature::WebUi))?;

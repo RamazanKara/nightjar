@@ -189,6 +189,7 @@ struct Shared {
     config: HostConfig,
     session: [u8; 16],
     devices: Mutex<Vec<DeviceState>>,
+    network_tags: RwLock<HashSet<[u8; 8]>>,
     /// Read for every datagram, written when a path starts or ends.
     tunnels: RwLock<Tunnels>,
     /// Incremented under `tunnels.write()` on every mutation so the single receive thread
@@ -265,6 +266,7 @@ impl HostService {
             config,
             session: crate::crypto::random(),
             devices: Mutex::new(Vec::new()),
+            network_tags: RwLock::new(HashSet::new()),
             tunnels: RwLock::new(HashMap::new()),
             tunnels_version: AtomicU64::new(0),
             outer_routes: RwLock::new(Vec::new()),
@@ -280,6 +282,33 @@ impl HostService {
         let handling = Arc::downgrade(&shared);
         node.set_handler(Box::new(move |datagram, from| {
             if let Some(shared) = handling.upgrade() {
+                if crate::overlay::is_virtual(from) && datagram.starts_with(b"RLN1") {
+                    let reply = {
+                        let devices = shared.devices.lock().unwrap();
+                        let allowed = shared.network_tags.read().unwrap();
+                        devices
+                            .iter()
+                            .filter(|device| allowed.contains(&device.tag))
+                            .find_map(|device| {
+                                crate::overlay::answer(
+                                    datagram,
+                                    &device.keys,
+                                    shared.session,
+                                    shared.config.ports,
+                                )
+                            })
+                    };
+                    if let Some(reply) = reply {
+                        shared.node.send(from, &reply);
+                    }
+                    return;
+                }
+                if crate::overlay::is_virtual(from)
+                    && !wire::tag(datagram)
+                        .is_some_and(|tag| shared.network_tags.read().unwrap().contains(&tag))
+                {
+                    return;
+                }
                 HostService { shared }.receive_cached(datagram, from);
             }
         }));
@@ -291,7 +320,12 @@ impl HostService {
         Ok(service)
     }
 
-    /// The host session nonce, which `/internet-play/v1` also hands a device on the LAN.
+    /// Admit paired tunnel packets from configured private networks.
+    pub fn listen_on_networks(&self) {
+        crate::overlay::listen(&self.shared.node);
+    }
+
+    /// The host session nonce, also supplied over paired HTTPS.
     pub fn session(&self) -> [u8; 16] {
         self.shared.session
     }
@@ -303,6 +337,12 @@ impl HostService {
 
     /// The devices that have a secret; others' paths close.
     pub fn set_devices(&self, devices: Vec<Device>) {
+        self.set_devices_with_networks(devices, &[]);
+    }
+
+    /// A subset of the rendezvous devices can use the app's own memberships.
+    /// Invites and guests never enter this list, even if they know a provider address.
+    pub fn set_devices_with_networks(&self, devices: Vec<Device>, members: &[String]) {
         let mut states = self.shared.devices.lock().unwrap();
         let mut next = Vec::with_capacity(devices.len());
         for device in devices {
@@ -327,6 +367,11 @@ impl HostService {
                 }
             }
         }
+        *self.shared.network_tags.write().unwrap() = next
+            .iter()
+            .filter(|d| members.contains(&d.device.id))
+            .map(|d| d.tag)
+            .collect();
         *states = next;
         let tags: Vec<[u8; 8]> = states.iter().map(|state| state.tag).collect();
         drop(states);

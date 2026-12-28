@@ -114,8 +114,8 @@ pub enum CalibrationError {
     NoScan,
     /// The readings do not look like a beam (too few per scan, no steady rate).
     Unsteady,
-    /// The counter's top differs from the blanking plus the monitor's height by more than 3%: the
-    /// desktop is scaled or the display rotated, so the rows are not the picture's.
+    /// The readings put the picture's end more than 3% away from the blanking plus the monitor's
+    /// height: the desktop is scaled or the display rotated, so the rows are not the picture's.
     RowsDiffer,
 }
 
@@ -183,7 +183,9 @@ fn median(values: &mut [f64]) -> f64 {
 /// rate is the median slope of the refreshes the readings cover (rising runs of at least five
 /// readings); the blanking is where the counter leaves `vblank` (the middle of the two readings
 /// either side, the median over the refreshes). `picture_rows` is the display's height in
-/// pixels; 0 takes the highest line the readings reached.
+/// pixels; 0 takes the line where the readings leave the picture. Both edges are taken from the
+/// two readings closest to them, so the readings must not keep to one point of a refresh
+/// ([`late_ns`]).
 pub fn calibrate(samples: &[Sample], picture_rows: u32) -> Result<Beam, CalibrationError> {
     let vblank = samples.iter().filter(|s| s.vblank).count();
     let vblank_fraction = if samples.is_empty() {
@@ -195,7 +197,7 @@ pub fn calibrate(samples: &[Sample], picture_rows: u32) -> Result<Beam, Calibrat
         .into_iter()
         .filter(|run| run.len() >= MIN_RUN)
         .collect();
-    let (mut rates, mut edges, mut tops) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut rates, mut edges, mut ends) = (Vec::new(), Vec::new(), Vec::new());
     let (mut edge_low, mut edge_high) = (0u32, u32::MAX);
     let mut scanned = Vec::new();
     for run in &runs {
@@ -205,8 +207,8 @@ pub fn calibrate(samples: &[Sample], picture_rows: u32) -> Result<Beam, Calibrat
         if let Some(first_active) = run.iter().find(|s| !s.vblank) {
             edge_high = edge_high.min(first_active.line);
         }
-        if let Some(max_active) = run.iter().filter(|s| !s.vblank).map(|s| s.line).max() {
-            tops.push(f64::from(max_active));
+        if let Some(last) = run.iter().rposition(|s| !s.vblank) {
+            ends.push((run[last], run.get(last + 1)));
         }
         // A refresh counts when its blanking was read (the counter begins in the blanking).
         let Some(edge) = run.windows(2).find(|w| w[0].vblank && !w[1].vblank) else {
@@ -229,12 +231,15 @@ pub fn calibrate(samples: &[Sample], picture_rows: u32) -> Result<Beam, Calibrat
     // Across refreshes with random sampling phase, `edge_low` bounds the blanking end from below
     // (highest vblank reading before active) and `edge_high` bounds it from above (lowest active
     // reading across all rising runs). Bracketing stays unbiased even with ~0.5 ms `SDL_DelayNS`.
-    let blank_rows = if edge_low <= edge_high {
-        ((f64::from(edge_low) + f64::from(edge_high)) / 2.0).round() as u32
+    let (blank_low, blank_high) = if edge_low <= edge_high {
+        (f64::from(edge_low), f64::from(edge_high))
     } else {
-        median(&mut edges).round() as u32
+        let middle = median(&mut edges);
+        (middle, middle)
     };
-    // The highest line read is short of the last one by half a reading's walk on average.
+    let blank_rows = ((blank_low + blank_high) / 2.0).round() as u32;
+    // The picture ends between the last reading in it and the next one, where that still counts up
+    // in the blanking. A scan that runs straight into the next has no such reading.
     let step = rate
         * median(
             &mut samples
@@ -242,7 +247,14 @@ pub fn calibrate(samples: &[Sample], picture_rows: u32) -> Result<Beam, Calibrat
                 .map(|w| (w[1].at_ns - w[0].at_ns) as f64)
                 .collect::<Vec<_>>(),
         );
-    let top = (median(&mut tops) + step / 2.0).round() as u32 + 1;
+    let top_low = ends.iter().map(|(last, _)| last.line + 1).max();
+    let top_low = f64::from(top_low.unwrap_or(0));
+    let top_high = ends
+        .iter()
+        .filter_map(|(_, next)| next.map(|s| s.line))
+        .min();
+    let top_high = top_high.map_or(top_low + step / 2.0, f64::from);
+    let top = ((top_low + top_high) / 2.0).round() as u32;
     let total_rows = if picture_rows > 0 {
         blank_rows + picture_rows
     } else {
@@ -252,8 +264,13 @@ pub fn calibrate(samples: &[Sample], picture_rows: u32) -> Result<Beam, Calibrat
     if rows == 0 {
         return Err(CalibrationError::Unsteady);
     }
+    let (tolerance, picture) = (
+        f64::from(total_rows) * ROWS_TOLERANCE,
+        f64::from(picture_rows),
+    );
     if picture_rows > 0
-        && (f64::from(top) - f64::from(total_rows)).abs() > f64::from(total_rows) * ROWS_TOLERANCE
+        && (blank_high + picture + tolerance < top_low.min(top_high)
+            || blank_low + picture - tolerance > top_high.max(top_low))
     {
         return Err(CalibrationError::RowsDiffer);
     }
@@ -908,8 +925,38 @@ mod win {
     }
 }
 
+#[cfg(any(windows, test))]
+/// A number that has no pattern over `n`.
+fn scattered(n: u64) -> u64 {
+    let mixed = n.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed ^ (mixed >> 31)
+}
+
+#[cfg(any(windows, test))]
+/// How long after its sleep reading `n` of [`collect`] is taken (ns): one in four waits for
+/// anything up to the 0.5 ms a sleep of `every_ns` takes on Windows. The timer that wakes the
+/// readings also wakes the presents, so even pictures would meet every reading at the same point
+/// of a refresh, and the edges between two readings would come out up to 200 rows off.
+fn late_ns(n: u64, every_ns: u64) -> u64 {
+    let any = scattered(n);
+    if any.is_multiple_of(4) {
+        (any >> 2) % (2 * every_ns)
+    } else {
+        0
+    }
+}
+
+#[cfg(any(windows, test))]
+/// From reading `n` of [`collect_precise`] to the next (ns): `every_ns` give or take a quarter,
+/// for the same reason as [`late_ns`].
+fn step_ns(n: u64, every_ns: u64) -> u64 {
+    every_ns * 3 / 4 + scattered(n) % (every_ns / 2)
+}
+
 /// Readings every `every` for `window`, from `scan`, paced with `SDL_DelayNS` so the 1.2 s
-/// calibration does not burn a full CPU core (and several watts on laptops/handhelds) spinning.
+/// calibration does not burn a full CPU core (and several watts on laptops/handhelds) spinning:
+/// only the readings that wait ([`late_ns`]) spin.
 /// On displays that refresh too fast for the OS waitable timer (>300 Hz), callers can fall back to
 /// [`collect_precise`] when [`calibrate`] sees too few readings per refresh.
 #[cfg(windows)]
@@ -932,11 +979,16 @@ pub fn collect(scan: &Scanline, window: Duration, every: Duration) -> Vec<Sample
         unsafe {
             sdl3_sys::everything::SDL_DelayNS(sleep_ns);
         }
+        let late = Duration::from_nanos(late_ns(samples.len() as u64, every_ns));
+        let woke = clock.elapsed();
+        while clock.elapsed() - woke < late {
+            std::hint::spin_loop();
+        }
     }
     samples
 }
 
-/// Collects scanline readings with [`collect`] (sleep-paced, near-0% CPU) and calibrates; only
+/// Collects scanline readings with [`collect`] (mostly asleep) and calibrates; only
 /// falls back to [`collect_precise`] when too few samples land in each refresh (e.g. >300 Hz).
 #[cfg(windows)]
 pub fn calibrate_scan(
@@ -960,6 +1012,7 @@ pub fn calibrate_scan(
 pub fn collect_precise(scan: &Scanline, window: Duration, every: Duration) -> Vec<Sample> {
     let clock = scan.clock();
     let end = clock.elapsed() + window;
+    let every_ns = every.as_nanos() as u64;
     let mut samples =
         Vec::with_capacity((window.as_nanos() / every.as_nanos().max(1)) as usize + 1);
     let mut next = clock.elapsed();
@@ -967,7 +1020,7 @@ pub fn collect_precise(scan: &Scanline, window: Duration, every: Duration) -> Ve
         if let Some(sample) = scan.sample() {
             samples.push(sample);
         }
-        next += every;
+        next += Duration::from_nanos(step_ns(samples.len() as u64, every_ns));
         while clock.elapsed() < next {
             std::hint::spin_loop();
         }

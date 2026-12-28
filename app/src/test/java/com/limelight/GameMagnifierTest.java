@@ -37,7 +37,7 @@ public class GameMagnifierTest {
 
     @Test
     public void theTileNamesTheSettingToChange() {
-        String vulkan = context.getString(R.string.title_vulkan_render), front = context.getString(R.string.title_vulkan_front_buffer);
+        String vulkan = context.getString(R.string.title_vulkan_render), front = context.getString(R.string.direct_to_screen_fastest);
         assertTrue(GameMagnifier.explanation(context, Support.DIRECT, true).contains(vulkan));
         String unavailable = GameMagnifier.explanation(context, Support.DIRECT, false);
         assertFalse("not one that is on already, or that this device lacks", unavailable.contains(vulkan));

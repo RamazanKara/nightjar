@@ -35,7 +35,7 @@ public class ControllerEditorDefaultsTest {
             {"seekbar_deadzone", "7"}, {"seekbar_trigger_deadzone", "2"}, {"list_rumble_feel", "standard"},
             {"seekbar_stick_outer_deadzone", "0"}, {"checkbox_gamepad_motion_sensors", "true"},
             {"checkbox_flip_face_buttons", "false"}, {"list_gamepad_quit_combo", "off"}, {"list_gamepad_menu_combo", "start_select_lb_rb"},
-            {"checkbox_gamepad_motion_fallback", "false"}, {"list_gyro_button", "always"}, {"checkbox_vibrate_fallback", "false"},
+            {"checkbox_gamepad_motion_fallback", "false"}, {"list_gyro_button", "always"}, {"checkbox_vibrate_fallback", "false"}, {"checkbox_vibrate_always", "false"},
             {"seekbar_vibrate_fallback_strength", "100"}, {"list_steam_haptics_target", "controller"}, {"list_emulated_controller", "auto"}, {"checkbox_mouse_emulation", "true"}, {"gamepad_radial_wheel", "false"}, {"analog_scrolling", "right"},
             {"checkbox_mouse_emulation_fixed_step", "false"}, {"seekbar_mouse_emulation_sensitivity", "100"},
             {"checkbox_gamepad_touchpad_as_mouse", "false"},

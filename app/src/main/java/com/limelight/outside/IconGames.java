@@ -7,18 +7,9 @@ package com.limelight.outside;
 import android.content.Context;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.drawable.Icon;
-import android.os.Build;
 
-import com.limelight.R;
 import com.limelight.console.KnownGames;
 import com.limelight.grid.assets.DiskAssetLoader;
-import com.limelight.grid.assets.PlaceholderArt;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
@@ -29,8 +20,6 @@ import java.util.List;
 
 final class IconGames {
     static final String PREFIX = "recent:";
-    /** An adaptive icon is 108 dp wide, which is 432 px on the sharpest screens. */
-    private static final int ICON_PX = 432;
 
     /** What this process put there last: the system counts the calls of an app in the background. */
     private static String shown;
@@ -81,7 +70,7 @@ final class IconGames {
                     .setIntent(ServerHelper.createAppShortcutIntent(context, game.pc, app, game.artKey(context)))
                     .setShortLabel(game.title())
                     .setLongLabel(game.title())
-                    .setIcon(icon(context, covers.get(rank)))
+                    .setIcon(ShortcutHelper.gameIcon(context, covers.get(rank)))
                     .setRank(rank)
                     .build());
         }
@@ -91,20 +80,5 @@ final class IconGames {
             if (!manager.addDynamicShortcuts(wanted)) return;
         }
         shown = state.toString();
-    }
-
-    /** The middle of the cover, which is taller than an icon; the app's PC icon without one. */
-    private static Icon icon(Context context, File file) {
-        Bitmap cover = PlaceholderArt.isCover(file) ? BitmapFactory.decodeFile(file.getPath()) : null;
-        if (cover == null) return Icon.createWithResource(context, R.mipmap.ic_pc_scut);
-        int side = Math.min(cover.getWidth(), cover.getHeight());
-        int left = (cover.getWidth() - side) / 2;
-        int top = (cover.getHeight() - side) / 2;
-        Bitmap square = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888);
-        new Canvas(square).drawBitmap(cover, new Rect(left, top, left + side, top + side),
-                new Rect(0, 0, ICON_PX, ICON_PX), new Paint(Paint.FILTER_BITMAP_FLAG));
-        cover.recycle();
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? Icon.createWithAdaptiveBitmap(square)
-                : Icon.createWithBitmap(square);
     }
 }

@@ -4,12 +4,12 @@
 use crate::mac_display::{DisplayLatch, DisplayTiming, DisplayTracker};
 use crate::stream::macos_metal_present::PromotionPacer;
 use crate::stream::macos_vt::{
-    VtCodec, VtColorInfo, VtDolbyVision, VtFrameMeta, VtPixelFormat, VtPresentRoute,
-    ZeroReorderQueue, annex_b_to_length_prefixed, direct_eligible, extract_av1c_config,
-    extract_dynamic_metadata, extract_h264_parameter_sets, extract_hevc_parameter_sets,
-    parameter_set_key, prepare_sample, select_pixel_format, split_annex_b, tells_av1_color,
-    vt_actual_format_matches, vt_direct_wanted, vt_present_route, vt_rung_admits,
-    vt444_kernel_parameters,
+    VtAcceleration, VtCodec, VtColorInfo, VtDolbyVision, VtFrameMeta, VtPixelFormat,
+    VtPresentRoute, ZeroReorderQueue, annex_b_to_length_prefixed, direct_eligible,
+    extract_av1c_config, extract_dynamic_metadata, extract_h264_parameter_sets,
+    extract_hevc_parameter_sets, parameter_set_key, prepare_sample, select_pixel_format,
+    split_annex_b, tells_av1_color, vt_actual_format_matches, vt_direct_wanted, vt_present_route,
+    vt_rung_admits, vt444_kernel_parameters,
 };
 use crate::stream::phase::Phase;
 
@@ -1177,4 +1177,50 @@ fn dolby_vision_rpu_extracts_l1_peak_and_marks_profile5_ipt() {
         bytes,
         annex_b_to_length_prefixed(VtCodec::Hevc, &both, true).unwrap()
     );
+}
+
+#[test]
+fn vt_acceleration_refuses_only_reported_software_when_hardware_is_required() {
+    assert_eq!(VtAcceleration::from_code(0), VtAcceleration::Unknown);
+    assert_eq!(VtAcceleration::from_code(1), VtAcceleration::Hardware);
+    assert_eq!(VtAcceleration::from_code(2), VtAcceleration::Software);
+    assert_eq!(VtAcceleration::from_code(-1), VtAcceleration::Unknown);
+    assert_eq!(VtAcceleration::from_code(3), VtAcceleration::Unknown);
+    for acceleration in [
+        VtAcceleration::Unknown,
+        VtAcceleration::Hardware,
+        VtAcceleration::Software,
+    ] {
+        assert!(acceleration.satisfies(false));
+        assert_eq!(
+            acceleration.satisfies(true),
+            acceleration != VtAcceleration::Software
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs a Mac with a hardware HEVC decoder"]
+fn required_hardware_session_decodes_hevc_and_reports_hardware() {
+    use crate::stream::macos_vt::native::VtSession;
+    use std::time::{Duration, Instant};
+
+    let picture = include_bytes!("../../tests/fixtures/hevc-420-8.bin");
+    let mut session =
+        VtSession::from_keyframe(VtCodec::Hevc, 0, 0, picture, VtPixelFormat::Nv12Video, true)
+            .expect("hardware HEVC session");
+    assert_eq!(session.acceleration(), VtAcceleration::Hardware);
+    assert_eq!(session.decode(picture, 42), Ok(true));
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some((pts_us, _)) = session.take_latest() {
+            assert_eq!(pts_us, 42);
+            break;
+        }
+        assert_eq!(session.take_last_error(), None);
+        assert!(Instant::now() < deadline, "no decoded picture within 5 s");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }

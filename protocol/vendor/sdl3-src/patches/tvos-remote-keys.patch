@@ -1,0 +1,298 @@
+Nightjar, 2026-12-27. SDL 3.4.20 (Sam Lantinga and contributors, zlib).
+Applied only to tvOS. Preserve local Siri Remote keys with a paired keyboard,
+and route captured Select and raw trackpad fingers through the SDL event queue.
+Adapted 2026-12-28 to follow tvos-back-leaves.patch and retain Back ownership.
+
+--- a/src/video/uikit/SDL_uikitview.m
++++ b/src/video/uikit/SDL_uikitview.m
+@@ -70,6 +70,21 @@
+     return slot->home ? RemoteHome : RemoteKey;
+ }
+ // End remote press policy
++
++#include "../../SDL_hints_c.h"
++#define NIGHTJAR_REMOTE_POINTER_HINT "NIGHTJAR_TVOS_REMOTE_POINTER"
++#define NIGHTJAR_REMOTE_SELECT_SOURCE ((SDL_KeyboardID)SDL_MAX_UINT32)
++
++@interface SDL_uikitview (NightjarRemotePointer)
++- (void)setRemotePointerOpen:(BOOL)open;
++@end
++
++static void SDLCALL NightjarRemotePointerChanged(void *userdata, const char *name,
++                                                 const char *oldValue, const char *newValue)
++{
++    SDL_uikitview *view = (__bridge SDL_uikitview *)userdata;
++    [view setRemotePointerOpen:SDL_GetStringBoolean(newValue, false)];
++}
+ #endif
+ 
+ @implementation SDL_uikitview
+@@ -83,6 +98,14 @@
+     SDL_TouchID indirectTouchId;
+     float pinch_scale;
+ 
++#ifdef SDL_PLATFORM_TVOS
++    NSArray<UISwipeGestureRecognizer *> *remoteSwipes;
++    BOOL remotePointerOpen;
++    NSHashTable<UIPress *> *localSelectHeld;
++    UIPress *remoteSelectHeld;
++    BOOL remoteSelectCanceled;
++#endif
++
+ #if !defined(SDL_PLATFORM_TVOS)
+     UIPointerInteraction *indirectPointerInteraction API_AVAILABLE(ios(13.4));
+ #endif
+@@ -110,6 +133,8 @@
+         UISwipeGestureRecognizer *swipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipeGesture:)];
+         swipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+         [self addGestureRecognizer:swipeRight];
++        localSelectHeld = [NSHashTable weakObjectsHashTable];
++        remoteSwipes = @[swipeUp, swipeDown, swipeLeft, swipeRight];
+ #endif
+ 
+ #if !defined(SDL_PLATFORM_TVOS)
+@@ -161,7 +186,13 @@
+ 
+ #ifdef SDL_PLATFORM_TVOS
+     [self clearRemotePresses:nil];
++    if (sdlwindow) {
++        SDL_RemoveHintCallback(NIGHTJAR_REMOTE_POINTER_HINT, NightjarRemotePointerChanged,
++                               (__bridge void *)self);
++        [self setRemotePointerOpen:NO];
++    }
+ #endif
++
+     // Remove ourself from the old window.
+     if (sdlwindow) {
+         SDL_uikitview *view = nil;
+@@ -186,6 +217,10 @@
+ 
+     // Add ourself to the new window.
+     if (window) {
++#ifdef SDL_PLATFORM_TVOS
++        SDL_AddHintCallback(NIGHTJAR_REMOTE_POINTER_HINT, NightjarRemotePointerChanged,
++                            (__bridge void *)self);
++#endif
+         data = (__bridge SDL_UIKitWindowData *)window->internal;
+ 
+         // Make sure the SDL window has a strong reference to this view.
+@@ -398,7 +433,14 @@
+         // FIXME, need to send: int clicks = (int) touch.tapCount; ?
+ 
+         CGPoint locationInView = [self touchLocation:touch shouldNormalize:YES];
+-        SDL_SendTouch(UIKit_GetEventTimestamp([event timestamp]),
++        Uint64 timestamp = UIKit_GetEventTimestamp([touch timestamp]);
++#ifdef SDL_PLATFORM_TVOS
++        if (touchType == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) {
++            // Stamp the actual enqueue boundary, so a down queued before capture cannot anchor it.
++            timestamp = SDL_GetTicksNS();
++        }
++#endif
++        SDL_SendTouch(timestamp,
+                       touchId, (SDL_FingerID)(uintptr_t)touch, sdlwindow,
+                       SDL_EVENT_FINGER_DOWN, locationInView.x, locationInView.y, pressure);
+     }
+@@ -596,12 +638,98 @@
+ }
+ 
+ #ifdef SDL_PLATFORM_TVOS
++- (void)setRemotePointerOpen:(BOOL)open
++{
++    if (remotePointerOpen == open) {
++        return;
++    }
++    remotePointerOpen = open;
++    if (!open && remoteSelectHeld) {
++        remoteSelectCanceled = YES;
++    }
++    for (UISwipeGestureRecognizer *swipe in remoteSwipes) {
++        swipe.enabled = !open;
++    }
++}
++
++// Remote and keyboard keys can overlap. Bypass SDL's shared scancode
++// state so a remote release never consumes a paired keyboard's key-up.
++- (BOOL)pushRemoteKey:(SDL_Scancode)code down:(BOOL)down source:(SDL_KeyboardID)source
++{
++    SDL_Event event;
++    SDL_zero(event);
++    event.key.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
++    event.key.timestamp = SDL_GetTicksNS();
++    event.key.windowID = SDL_GetWindowID(sdlwindow);
++    event.key.which = source;
++    event.key.scancode = code;
++    event.key.key = SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, true);
++    event.key.down = down;
++    return SDL_PushEvent(&event);
++}
++
++// Only a physical clickpad press can start a click. Gesture arrows never
++// enter this method. Keep the same owner through repeats and cancellation.
++- (BOOL)handleRemoteSelect:(UIPress *)press down:(BOOL)down
++{
++    if (press.key != nil) {
++        return NO;
++    }
++    switch ([self scancodeFromPress:press]) {
++    case SDL_SCANCODE_RETURN:
++    case SDL_SCANCODE_UP:
++    case SDL_SCANCODE_DOWN:
++    case SDL_SCANCODE_LEFT:
++    case SDL_SCANCODE_RIGHT:
++        break;
++    default:
++        return NO;
++    }
++    if (down) {
++        if (press == remoteSelectHeld || (remoteSelectHeld && !remoteSelectCanceled)) {
++            return YES;
++        }
++        if (!remotePointerOpen) {
++            [localSelectHeld addObject:press];
++            return NO;
++        }
++        if ([localSelectHeld containsObject:press]) {
++            return YES;
++        }
++        // A disconnected remote may never finish its canceled press.
++        remoteSelectHeld = press;
++        remoteSelectCanceled = NO;
++    } else if ([localSelectHeld containsObject:press]) {
++        [localSelectHeld removeObject:press];
++        return NO;
++    } else {
++        if (press != remoteSelectHeld) {
++            return remotePointerOpen;
++        }
++        remoteSelectHeld = nil;
++        if (remoteSelectCanceled) {
++            remoteSelectCanceled = NO;
++            return YES;
++        }
++    }
++    if (![self pushRemoteKey:SDL_SCANCODE_RETURN down:down source:NIGHTJAR_REMOTE_SELECT_SOURCE] && down) {
++        remoteSelectHeld = nil;
++    }
++    return YES;
++}
++
+ - (void)clearRemotePresses:(NSNotification *)notification
+ {
++    if (remoteSelectHeld && !remoteSelectCanceled) {
++        [self pushRemoteKey:SDL_SCANCODE_RETURN down:NO source:NIGHTJAR_REMOTE_SELECT_SOURCE];
++    }
++    remoteSelectHeld = nil;
++    remoteSelectCanceled = NO;
++    [localSelectHeld removeAllObjects];
+     for (int i = 0; i < SDL_SCANCODE_COUNT; ++i) {
+         RemotePress *slot = &remoteKeys[i];
+         if (slot->owner && RouteRemotePress(slot, slot->owner, false, false) == RemoteKey) {
+-            SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, (SDL_Scancode)i, false);
++            [self pushRemoteKey:(SDL_Scancode)i down:NO source:SDL_GLOBAL_KEYBOARD_ID];
+         }
+     }
+ }
+@@ -617,6 +745,9 @@
+             [keyboard addObject:press];
+             continue;
+         }
++        if (sdlwindow && [self handleRemoteSelect:press down:began]) {
++            continue;
++        }
+         SDL_Scancode code = [self scancodeFromPress:press];
+         if (!sdlwindow || code == SDL_SCANCODE_UNKNOWN) {
+             continue;
+@@ -632,7 +763,7 @@
+             slot->text = SDL_TextInputActive(sdlwindow);
+         }
+         if (route == RemoteKey) {
+-            SDL_SendKeyboardKey(UIKit_GetEventTimestamp(event.timestamp), SDL_GLOBAL_KEYBOARD_ID, 0, code, began);
++            [self pushRemoteKey:code down:began source:SDL_GLOBAL_KEYBOARD_ID];
+         }
+         if (route == RemoteHome || slot->text) {
+             // Let this one press pass through GCEventViewController synchronously.
+@@ -719,7 +850,14 @@
+ - (void)pressesChanged:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+ {
+     // This is only called when the force of a press changes.
+-    if (SDL_TextInputActive(sdlwindow)) {
++#ifdef SDL_PLATFORM_TVOS
++    if (remoteSelectHeld) {
++        presses = [presses objectsPassingTest:^BOOL(UIPress *press, BOOL *stop) {
++            return press != self->remoteSelectHeld;
++        }];
++    }
++#endif
++    if (presses.count && SDL_TextInputActive(sdlwindow)) {
+         [super pressesChanged:presses withEvent:event];
+     }
+ }
+@@ -736,16 +874,20 @@
+              * which better maps to swipe gestures. */
+             switch (gesture.direction) {
+             case UISwipeGestureRecognizerDirectionUp:
+-                SDL_SendKeyboardKeyAutoRelease(0, SDL_SCANCODE_UP);
++                [self pushRemoteKey:SDL_SCANCODE_UP down:YES source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteKey:SDL_SCANCODE_UP down:NO source:SDL_GLOBAL_KEYBOARD_ID];
+                 break;
+             case UISwipeGestureRecognizerDirectionDown:
+-                SDL_SendKeyboardKeyAutoRelease(0, SDL_SCANCODE_DOWN);
++                [self pushRemoteKey:SDL_SCANCODE_DOWN down:YES source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteKey:SDL_SCANCODE_DOWN down:NO source:SDL_GLOBAL_KEYBOARD_ID];
+                 break;
+             case UISwipeGestureRecognizerDirectionLeft:
+-                SDL_SendKeyboardKeyAutoRelease(0, SDL_SCANCODE_LEFT);
++                [self pushRemoteKey:SDL_SCANCODE_LEFT down:YES source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteKey:SDL_SCANCODE_LEFT down:NO source:SDL_GLOBAL_KEYBOARD_ID];
+                 break;
+             case UISwipeGestureRecognizerDirectionRight:
+-                SDL_SendKeyboardKeyAutoRelease(0, SDL_SCANCODE_RIGHT);
++                [self pushRemoteKey:SDL_SCANCODE_RIGHT down:YES source:SDL_GLOBAL_KEYBOARD_ID];
++                [self pushRemoteKey:SDL_SCANCODE_RIGHT down:NO source:SDL_GLOBAL_KEYBOARD_ID];
+                 break;
+             }
+         }
+--- a/src/events/SDL_touch.c
++++ b/src/events/SDL_touch.c
+@@ -362,7 +362,13 @@
+     #ifdef SDL_PLATFORM_VITA
+                 if (mouse->touch_mouse_events && ((mouse->vita_touch_mouse_device == id) || (mouse->vita_touch_mouse_device == 3))) {
+     #else
++#ifdef SDL_PLATFORM_TVOS
++                const bool trackpad = touch->type == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE
++                    && SDL_GetHintBoolean("NIGHTJAR_TVOS_REMOTE_POINTER", false);
++                if (mouse->touch_mouse_events && (!trackpad || !down)) {
++#else
+                 if (mouse->touch_mouse_events) {
++#endif
+     #endif
+                     if (window) {
+                         if (down) {
+@@ -490,7 +496,13 @@
+         // SDL_HINT_TOUCH_MOUSE_EVENTS: controlling whether touch events should generate synthetic mouse events
+         {
+             if ((id != SDL_MOUSE_TOUCHID) && (id != SDL_PEN_TOUCHID)) {
++#ifdef SDL_PLATFORM_TVOS
++                const bool trackpad = touch->type == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE
++                    && SDL_GetHintBoolean("NIGHTJAR_TVOS_REMOTE_POINTER", false);
++                if (mouse->touch_mouse_events && !trackpad) {
++#else
+                 if (mouse->touch_mouse_events) {
++#endif
+                     if (window) {
+                         if (finger_touching == true && track_touchid == id && track_fingerid == fingerid) {
+                             float pos_x = (x * (float)window->w);
+@@ -524,6 +536,13 @@
+ 
+         finger = SDL_GetFinger(touch, fingerid);
+         if (!finger) {
++#ifdef SDL_PLATFORM_TVOS
++            // An indirect motion alone must never create a new trackpad contact.
++            if (touch->type == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE) {
++                SDL_UnlockTouch();
++                return;
++            }
++#endif
+             SDL_SendTouch(timestamp, id, fingerid, window, SDL_EVENT_FINGER_DOWN, x, y, pressure);
+             SDL_UnlockTouch();
+             return;

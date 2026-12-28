@@ -241,6 +241,7 @@ fn available_now(
         mouse: s
             .controller_mouse_offered(pads)
             .then(|| pads.mouse_active()),
+        remote_pointer: s.remote_pointer_offered().then(|| s.remote_pointer_on()),
         overlay: s.overlay_visible,
         shortcuts: s.facts.role != nightjar_core::http::AppRole::RemoteMonitor,
         microphone: (nightjar_desktop_ui::device::HAS_MICROPHONE && s.microphone_available())

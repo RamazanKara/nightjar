@@ -1,0 +1,65 @@
+{
+  "h264-amf.mp4": {
+    "checksum": "0xeeac919d314cc42b",
+    "frames": 60,
+    "height": 144,
+    "source": "AMD AMF encoder (FFmpeg h264_amf on Radeon RX 7900 XT), 256x144@60, 3 IDRs, CQP",
+    "width": 256
+  },
+  "h264-host-full.mp4": {
+    "checksum": "0xd5d79572f1d50742",
+    "frames": 64,
+    "height": 144,
+    "source": "Rubylight AMF h264 full, RX 7900 XT, 256x144@120, 750 kbps, two forced LTR repairs",
+    "width": 256
+  },
+  "h264-host-wire.mp4": {
+    "checksum": "0x35c7c01ddda13dc3",
+    "frames": 56,
+    "height": 144,
+    "source": "Rubylight AMF h264 wire, RX 7900 XT, 256x144@120, 750 kbps, two forced LTR repairs",
+    "width": 256
+  },
+  "h264-slices.mp4": {
+    "checksum": "0xd15a61408165c27b",
+    "frames": 60,
+    "height": 144,
+    "source": "libx264 (host software encoder library), 256x144@60, 3 IDRs, 4 slices per picture",
+    "width": 256
+  },
+  "h264-x264.mp4": {
+    "checksum": "0x3c8fe3d0a2b978b1",
+    "frames": 60,
+    "height": 144,
+    "source": "libx264 (host software encoder library), 256x144@60, 3 IDRs, 3 refs, no B-frames",
+    "width": 256
+  },
+  "hevc-amf.mp4": {
+    "checksum": "0xd13a90ad9be848b5",
+    "frames": 60,
+    "height": 144,
+    "source": "AMD AMF encoder (FFmpeg hevc_amf on Radeon RX 7900 XT), 256x144@60, 3 IDRs, CQP",
+    "width": 256
+  },
+  "hevc-host-full.mp4": {
+    "checksum": "0xce540ab10db52f44",
+    "frames": 64,
+    "height": 144,
+    "source": "Rubylight AMF hevc full, RX 7900 XT, 256x144@120, 750 kbps, two forced LTR repairs",
+    "width": 256
+  },
+  "hevc-host-wire.mp4": {
+    "checksum": "0xd1a98886cabcc70c",
+    "frames": 56,
+    "height": 144,
+    "source": "Rubylight AMF hevc wire, RX 7900 XT, 256x144@120, 750 kbps, two forced LTR repairs",
+    "width": 256
+  },
+  "hevc-x265.mp4": {
+    "checksum": "0xed4f5f7ae3e560e0",
+    "frames": 60,
+    "height": 144,
+    "source": "libx265 (host software encoder library), 256x144@60, 3 IDRs, 3 refs, no B-frames",
+    "width": 256
+  }
+}

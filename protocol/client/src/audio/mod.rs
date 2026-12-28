@@ -209,8 +209,17 @@ impl AudioReceiver {
                 self.queue.stats.decrypt_failures += 1;
                 return;
             }
+            if self.plain.is_empty() {
+                self.queue.stats.packet_count_invalid += 1;
+                return;
+            }
             true
         } else {
+            // A zero-byte payload is not audio (moonlight-common-c 412c37d, GPL-3.0), nor a sign that it began.
+            if header.packet_type == RTP_PAYLOAD_TYPE_AUDIO && datagram.len() == 12 {
+                self.queue.stats.packet_count_invalid += 1;
+                return;
+            }
             false
         };
 
@@ -343,6 +352,10 @@ impl AudioReceiver {
         out: &mut impl FnMut(AudioOutput<'_>),
     ) {
         let payload = &packet[12..];
+        if payload.is_empty() {
+            stats.packet_count_invalid += 1;
+            return;
+        }
         let Some(mode) = decryptor.as_mut() else {
             out(AudioOutput::Packet(payload));
             return;
@@ -356,7 +369,9 @@ impl AudioReceiver {
                 plain.extend_from_slice(payload);
                 let cipher = cbc::Decryptor::<&aes::Aes128>::inner_iv_init(cipher.as_ref(), &iv.into());
                 match cipher.decrypt_padded_mut::<Pkcs7>(plain) {
-                    Ok(opus) => out(AudioOutput::Packet(opus)),
+                    Ok(opus) if !opus.is_empty() => out(AudioOutput::Packet(opus)),
+                    // Decrypted padding alone: a zero-byte packet (moonlight-common-c 4757559).
+                    Ok(_) => stats.packet_count_invalid += 1,
                     Err(_) => {
                         stats.decrypt_failures += 1;
                         out(AudioOutput::Lost);
@@ -364,7 +379,8 @@ impl AudioReceiver {
                 }
             }
             AudioDecryptor::Aead(opener) => match opener.open_rtp(packet, plain) {
-                Ok((_, _, opus)) => out(AudioOutput::Packet(opus)),
+                Ok((_, _, opus)) if !opus.is_empty() => out(AudioOutput::Packet(opus)),
+                Ok(_) => stats.packet_count_invalid += 1,
                 Err(_) => {
                     stats.decrypt_failures += 1;
                     out(AudioOutput::Lost);

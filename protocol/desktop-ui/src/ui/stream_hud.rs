@@ -408,6 +408,34 @@ pub fn toast_in(ctx: &Context, area: Rect, side: usize, text_: &str) -> Rect {
     toast_placed(ctx, Some((area, side)), text_)
 }
 
+/// A toast with a one-click button labelled `action`; true when the button was clicked.
+pub fn toast_with_action(ctx: &Context, text_: &str, action: &str) -> bool {
+    let mut clicked = false;
+    let width = ctx.content_rect().width();
+    let area = egui::Area::new(Id::unique("toast"))
+        .order(Order::Foreground)
+        .fade_in(false);
+    placed(area, None, Align2::CENTER_BOTTOM, egui::vec2(0.0, -40.0)).show(ctx, |ui| {
+        ui.set_max_width((width - 64.0).clamp(200.0, 760.0));
+        capsule(ui, Margin::symmetric(16, 12), TOAST_RADIUS, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(text_)
+                        .font(semibold(text::LABEL))
+                        .color(inks().0),
+                );
+                if ui
+                    .button(RichText::new(action).font(semibold(text::LABEL)))
+                    .clicked()
+                {
+                    clicked = true;
+                }
+            });
+        });
+    });
+    clicked
+}
+
 fn toast_placed(ctx: &Context, within: Option<(Rect, usize)>, text_: &str) -> Rect {
     let width = within.map_or_else(|| ctx.content_rect().width(), |(r, _)| r.width());
     let area = egui::Area::new(match within {

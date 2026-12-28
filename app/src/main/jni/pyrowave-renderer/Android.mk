@@ -15,6 +15,7 @@ include $(PREBUILT_SHARED_LIBRARY)
 include $(CLEAR_VARS)
 LOCAL_MODULE := pyrowave-renderer
 LOCAL_SRC_FILES := \
+    direct_screen.cpp \
     pyrowave_device.cpp \
     pyrowave_frame_gen.cpp \
     pyrowave_hdr_timing.cpp \
@@ -28,7 +29,8 @@ LOCAL_SRC_FILES := \
     ../frame_gen/qcom_motion.cpp \
     ../frame_gen/self_test.cpp \
     ../frame_gen/vulkan_frame_gen.cpp \
-    ../frame_gen/vulkan_frame_gen_setup.cpp
+    ../frame_gen/vulkan_frame_gen_setup.cpp \
+    ../vulkan/ndk_api.cpp
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../../../../protocol/desktop-media/src/frame_gen
 LOCAL_CPPFLAGS := -std=c++17 -Wall -Wextra -Wno-missing-field-initializers -fno-exceptions -fno-rtti
 LOCAL_SHARED_LIBRARIES := pyrowave-shared

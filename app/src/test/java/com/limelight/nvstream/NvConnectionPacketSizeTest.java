@@ -57,7 +57,7 @@ public class NvConnectionPacketSizeTest {
         FakeHost.probedPacketSizes.clear();
     }
 
-    private static void setActiveNetwork(int transport, boolean notVpn) {
+    static void setActiveNetwork(int transport, boolean notVpn) {
         ConnectivityManager connMgr = (ConnectivityManager) RuntimeEnvironment.getApplication()
                 .getSystemService(Context.CONNECTIVITY_SERVICE);
         ShadowConnectivityManager shadow = Shadows.shadowOf(connMgr);

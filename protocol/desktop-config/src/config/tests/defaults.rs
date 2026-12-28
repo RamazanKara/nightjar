@@ -124,11 +124,11 @@ fn native_in_a_space_stops_below_a_macbooks_notch() {
         refresh_hz: 120.0,
         refresh_reported: true,
     };
-    // Own Space: a fullscreen Space stops below the notch's 64 rows (32 points at 2x).
+    // Own Space: the 64-row camera inset excludes the gap below the camera.
     let space = below_notch(mbp, 64);
     assert_eq!(
         (space.width, space.height),
-        (3024, 1900),
+        (3024, 1890),
         "the area below the notch"
     );
     assert_eq!(
@@ -138,7 +138,7 @@ fn native_in_a_space_stops_below_a_macbooks_notch() {
     let (w, h, fps, _) = stream_mode(&Settings::default(), space);
     assert_eq!(
         (w, h, fps),
-        (3024, 1900, 120),
+        (3024, 1890, 120),
         "Native streams the window's own size"
     );
     let (w, h, _, _) = stream_mode(
@@ -150,7 +150,7 @@ fn native_in_a_space_stops_below_a_macbooks_notch() {
     );
     assert_eq!(
         (w, h),
-        (1512, 950),
+        (1512, 946),
         "a Native step scales the area below the notch"
     );
     let fixed = Settings {
@@ -164,11 +164,14 @@ fn native_in_a_space_stops_below_a_macbooks_notch() {
         "a chosen size stays as chosen"
     );
     // Borderless covers the notch, and a display without one has nothing to leave out.
+    assert_eq!(below_notch(mbp, 74).height, 1890);
+    let other = Display { width: 3200, ..mbp };
+    assert_eq!(below_notch(other, 64).height, 1900);
     let whole = below_notch(mbp, 0);
     assert_eq!((whole.width, whole.height), (3024, 1964));
     assert_eq!(
-        below_notch(mbp, 65).height,
-        1898,
+        below_notch(mbp, 75).height,
+        1888,
         "an odd count keeps the height even, inside the area"
     );
     assert_eq!(
@@ -1613,4 +1616,123 @@ fn a_list_without_ultra_low_latency_marks_low_latency_for_it() {
         assert_eq!(each.offered(), each);
     }
     assert!(FramePacing::ALL.contains(&FramePacing::Ultra.offered()));
+}
+
+/// A saved switch keeps its value. Only a missing setting gets Automatic and the Linux notice.
+#[test]
+fn the_native_decoders_switch_becomes_a_choice_and_says_once_that_the_default_changed() {
+    use super::super::NativeDecoding::{Automatic, Off, On};
+    let default_note = cfg!(target_os = "linux");
+    let dir = std::env::temp_dir().join(format!("nightjar-native-migrate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::at(dir.clone()).unwrap();
+    let file = dir.join("settings.json");
+    let choice = |s: &Settings| (s.native_decoding, s.native_decoders_note);
+    assert_eq!(
+        choice(&store.settings()),
+        (Automatic, default_note),
+        "a new install"
+    );
+    for (saved, expected) in [
+        (r#"{"native_decoders":true}"#, (On, false)),
+        (r#"{"native_decoders":false}"#, (Off, false)),
+        (r#"{"native_decoders":false,"native_decoding":"On"}"#, (On, false)),
+        (r#"{"fps":90}"#, (Automatic, default_note)),
+        (
+            r#"{"native_decoders":true,"native_decoding":"Off"}"#,
+            (Off, false),
+        ),
+        (r#"{"native_decoding":"Automatic"}"#, (Automatic, false)),
+    ] {
+        std::fs::write(&file, saved).unwrap();
+        let loaded = store.settings();
+        assert_eq!(choice(&loaded), expected, "{saved}");
+        // Saved whole, or with the note cleared: neither asks for it again.
+        store.save_settings(&loaded).unwrap();
+        assert_eq!(store.settings(), loaded, "{saved}");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains(r#""native_decoders":"#), "{text}");
+        let mut cleared = loaded.clone();
+        cleared.native_decoders_note = false;
+        store.save_settings(&cleared).unwrap();
+        assert_eq!(choice(&store.settings()), (expected.0, false), "{saved}");
+        std::fs::write(&file, saved).unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let base = |native_decoding| Settings {
+        native_decoding,
+        ..Settings::default()
+    };
+    for (saved, over_on, over_off) in [
+        ("{}", On, Off),
+        (r#"{"native_decoders":true}"#, On, On),
+        (r#"{"native_decoders":false}"#, Off, Off),
+        (r#"{"native_decoding":"Automatic"}"#, Automatic, Automatic),
+    ] {
+        let layer: Overrides = serde_json::from_str(saved).unwrap();
+        assert_eq!(layer.apply(&base(On)).native_decoding, over_on, "{saved}");
+        assert_eq!(layer.apply(&base(Off)).native_decoding, over_off, "{saved}");
+    }
+}
+
+#[test]
+fn turn_off_native_reaches_the_effective_override() {
+    for choice in [NativeDecoding::Automatic, NativeDecoding::On] {
+        for depth in 0..=3 {
+            let mut main = Settings {
+                native_decoding: choice,
+                ..Settings::default()
+            };
+            let mut own = Overrides::default();
+            own.capture(&main, &["native_decoding"]);
+            let mut profile = Profile::new(1, "Travel", Overrides::default());
+            let mut pc = HostRecord::default();
+            if depth >= 1 {
+                profile.settings = own.clone();
+            }
+            if depth >= 2 {
+                pc.settings = Some(own.clone());
+            }
+            if depth == 3 {
+                pc.save_app_settings("game", 7, own.clone());
+            }
+            let file = turn_off_native(("game", 7), Some(&mut pc), Some(&mut profile), &mut main);
+            assert_eq!(
+                file,
+                match depth {
+                    0 => None,
+                    1 => Some(DecoderOverrideFile::Profiles),
+                    _ => Some(DecoderOverrideFile::Hosts),
+                }
+            );
+            assert_eq!(main.native_decoding, NativeDecoding::Off);
+            let base = pc.settings(&profile.settings.apply(&main));
+            let next = pc
+                .app_settings("game", 7)
+                .map_or_else(|| base.clone(), |game| game.apply(&base));
+            assert_eq!(next.native_decoding, NativeDecoding::Off);
+            if depth >= 2 {
+                assert_eq!(profile.settings, own);
+            }
+            if depth == 3 {
+                assert_eq!(pc.settings, Some(own));
+            }
+        }
+    }
+}
+
+#[test]
+fn siri_remote_pointer_defaults_off_and_round_trips() {
+    assert!(!Settings::default().siri_remote_pointer);
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert!(!old.siri_remote_pointer, "an older file gets it off");
+    let on: Settings = serde_json::from_str(r#"{"siri_remote_pointer": true}"#).unwrap();
+    assert!(on.siri_remote_pointer);
+    let saved = serde_json::to_value(&on).unwrap();
+    assert_eq!(saved["siri_remote_pointer"], serde_json::json!(true));
+    assert!(
+        !DESKTOP_OVERRIDE_KEYS.contains(&"siri_remote_pointer"),
+        "global"
+    );
 }

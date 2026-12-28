@@ -8,6 +8,58 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.1.7
+
+**Pin a game to your home screen, choose which favourites appear in your launcher and play two games together on one TV.** Frame Warp responds closer to the moment you see a turn, and the sound buffer adapts to recurring Wi-Fi pauses.
+
+### Thank you!
+
+- Thanks to **Arshad** (@nisegami, [#408](https://github.com/RamazanKara/Rubylight/pull/408)). Arshad added home screen shortcuts and [favourites in launchers](https://github.com/RamazanKara/Rubylight/pull/409).
+- Thanks to **Schllek** (@Schllek, [#415](https://github.com/RamazanKara/Rubylight/pull/415)). You can now right-click with an LG remote.
+- Thanks to **eve-ai-dev** (@Heeervas, [#482](https://github.com/RamazanKara/nightjar/pull/482)). The right Joy-Con buttons now work correctly. Welcome to all three first-time contributors!
+- Thanks to **freender** (@freender, [#398](https://github.com/RamazanKara/Rubylight/pull/398)). Along with Apple TV navigation, freender improved [smooth scrolling](https://github.com/RamazanKara/Rubylight/pull/402), [swipe to go back](https://github.com/RamazanKara/Rubylight/pull/403) and [focus rings](https://github.com/RamazanKara/Rubylight/pull/404).
+- Thanks to **cliwen21** (@cliwen21, [#416](https://github.com/RamazanKara/Rubylight/pull/416)). They fixed the iPhone Duo layout and [reported extra remote clicks](https://github.com/RamazanKara/nightjar/issues/488).
+- Thanks to [@al3x1337](https://github.com/RamazanKara/nightjar/issues/483) for tracking down the decoder recovery loop, [@C1fer](https://github.com/RamazanKara/nightjar/issues/480) for requesting phone rumble, [@Zhonecage](https://github.com/RamazanKara/nightjar/issues/481) for spotting the Mac resolution error and [@Nicodark284](https://github.com/RamazanKara/nightjar/issues/472) for reporting frozen playback on webOS.
+- Thanks to [@ludipraxa](https://github.com/RamazanKara/nightjar/issues/479) for requesting commands on the client, [@yangzz05](https://github.com/RamazanKara/nightjar/issues/470) for describing audio crackling over Wi-Fi and [@YessirMiller](https://github.com/RamazanKara/nightjar/issues/474) for proposing a wake relay on Android TV.
+
+### What’s new
+
+- **Launch straight into a game.** On supported Android launchers, choose **Create shortcut** on the game page or in Options. **Only favourites in launchers** keeps exported games in sync with your stars.
+- **Two games on one TV.** Open a pair saved in Rubylight. Choose **Separate players** and assign a different controller in each game.
+- **Direct to screen** replaces **Vulkan front buffer** for PyroWave on Android 12 and newer. It’s on by default where it helps. In our measurements, Balanced cut uneven steps by about 80–90% for 4–8 ms more delay. Ultra low latency saved about 12 ms at 120 fps in one comparison, with less even motion. Low latency is unchanged.
+- **Sound buffer** adapts to repeated Wi-Fi pauses. If you still hear crackling, set a minimum of 20–120 ms in Audio. A larger buffer delays sound.
+- **Start and end commands** run on Windows, macOS and Linux for all PCs, one PC or one game. They’re unavailable in the Flatpak. You can wait up to ten seconds for the start command.
+- **Wake a PC from away.** The GitHub build on Android TV can relay a wake request to a paired PC. Turn on **Remote wake relay** under Streaming.
+
+### Private networks
+
+- On Android and Windows x64, join Tailscale or ZeroTier under Streaming → Private networks. Enable internet play on both devices, join the same network on your Windows x64 PC and pair at home. A relay can add delay.
+
+### Picture and playback
+
+- Frame Warp picks up turns closer to display time. With frame generation and **Smooth over lost frames** enabled, objects can keep moving briefly through a missing picture.
+- **Video → Native decoders** defaults to **Automatic** on new installs. Updates keep your saved On or Off choice. On Linux, Nightjar checks short clips before trying native VA-API for unpacked 8-bit 4:2:0 video. This can reduce decoding delay but slow the first launch. If the check fails, Nightjar shows a notice and uses FFmpeg.
+- On Windows, **Automatic** keeps FFmpeg because native decoding sometimes delivered more late pictures. Choose **On** to try native decoding or **Off** to keep FFmpeg. The performance overlay names the active decoder.
+- On Windows, uneven games below a VRR screen’s range can look smoother. Moving a fullscreen stream to another monitor updates the refresh rate immediately.
+- Automatic bitrate leaves room for slower wired connections at startup. This can prevent early picture loss at the cost of some detail. Manual bitrate stays unchanged.
+- Cancelling a stream during startup turns off the microphone and the gauges. The overlay now shows when the PC stops sending HDR10+.
+- On Android, a decoder that pauses after a keyframe gets another quarter second to catch up. This prevents a cycle of repeated recovery requests.
+- On webOS 4, Nightjar restarts the decoder once if the TV refuses every frame for five seconds. If it can’t recover, the stream ends so you can reconnect at the same resolution.
+
+### Controls and navigation
+
+- On Android, **Always vibrate this device** sends Player 1 rumble to your phone even when the controller supports rumble. Paired Joy-Con controllers keep X and Y in the right positions on devices that already map them correctly.
+- On iPhone and iPad, swipe from the left edge to go back. Tapping during scrolling stops the page without opening a game. The open iPhone Duo layout respects text size and the selected sidebar position.
+- On Apple TV, Back from the first page returns to the Home Screen. Touching the remote no longer sends an extra mouse click. On LG TVs, press the remote’s red button to right-click or hold it to drag.
+- On a 14-inch MacBook Pro, Native in Own Space requests 3024 × 1890 to fit below the notch.
+- Lifting one of three fingers no longer makes the pointer jump. Text and key presses reach the PC in order. A click or tap clears the focus ring while keyboard and controller navigation keep it visible.
+
+<details><summary>Under the hood</summary>
+
+PyroWave bounds memory use for damaged frames and reuses image views on Android. If a packet goes missing, the decoder can show the picture without waiting for the next one.
+
+</details>
+
 ## New in 8.1.6
 
 **Move a game between screens, switch apps on Android without losing your stream, or play from two PCs on one Android TV.** You can also use your phone or computer as speakers for another PC.

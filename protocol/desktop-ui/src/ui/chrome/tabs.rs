@@ -57,7 +57,14 @@ impl Launcher {
                     let cell = cell(n);
                     let pill = pill(cell);
                     let ink = if on { *ON_SURFACE } else { *ON_SURFACE_VARIANT };
-                    let word = tab_word(ui, tr(place_here.name()), width - 4.0, on, ink);
+                    let word = tab_word(
+                        ui,
+                        tr(place_here.name()),
+                        t::TYPE_TAB_SIZE,
+                        width - 4.0,
+                        on,
+                        ink,
+                    );
                     let response =
                         self.destination(ui, *place_here, cell, pill, on, blocked, |ui, _| {
                             let icon = Rect::from_center_size(pill.center(), Vec2::splat(ICON));
@@ -89,8 +96,9 @@ impl Launcher {
         blocked: bool,
         commands: &mut Vec<Command>,
     ) {
-        const ICON: f32 = 23.0;
-        const PAD: f32 = 4.0;
+        // The rail keeps its size on the glass, and so does all that is on it.
+        let (icon_size, pad) = (duo.fixed(23.0), duo.fixed(4.0));
+        let corner = duo.fixed(t::RADIUS_CONTROL);
         let ctx = page.ctx();
         let places = self.places();
         let place = self.place();
@@ -104,9 +112,10 @@ impl Launcher {
             .show(ctx, |ui| {
                 ui.set_min_size(rail.size());
                 let mut out = Vec::new();
-                glass::group(&mut out, ctx, rail, t::RADIUS_GROUP, group_fill());
+                let round = duo.fixed(t::RADIUS_GROUP);
+                glass::group(&mut out, ctx, rail, round, group_fill());
                 ui.painter().extend(out);
-                let inner = rail.shrink(PAD);
+                let inner = rail.shrink(pad);
                 let height = inner.height() / places.len().max(1) as f32;
                 let tab = |n: usize| {
                     Rect::from_min_size(
@@ -116,24 +125,26 @@ impl Launcher {
                 };
                 if let Some(n) = places.iter().position(|p| Some(*p) == place) {
                     let key = Id::unique(("rail-mark", places.len()));
-                    paint_mark(ui, key, tab(n), 0.0, t::RADIUS_CONTROL);
+                    paint_mark(ui, key, tab(n), 0.0, corner);
                 }
                 for (n, place_here) in places.iter().enumerate() {
                     let on = place == Some(*place_here);
                     let tab = tab(n);
                     let ink = if on { *ON_SURFACE } else { *ON_SURFACE_VARIANT };
-                    let word = tab_word(ui, tr(place_here.name()), tab.width() - 4.0, on, ink);
+                    let size = duo.fixed(t::TYPE_TAB_SIZE);
+                    let word =
+                        tab_word(ui, tr(place_here.name()), size, tab.width() - pad, on, ink);
                     let touch = safe_area::rail_touch_rect(screen, rail, tab);
                     let response =
                         self.destination(ui, *place_here, touch, tab, on, blocked, |ui, _| {
                             let icon = Rect::from_center_size(
-                                tab.center() - vec2(0.0, 9.0),
-                                Vec2::splat(ICON),
+                                tab.center() - vec2(0.0, duo.fixed(9.0)),
+                                Vec2::splat(icon_size),
                             );
                             icons::paint(ui.painter(), place_here.icon(), icon, ink);
                             let at = pos2(
                                 tab.center().x - word.size().x / 2.0,
-                                tab.bottom() - 14.0 - word.size().y / 2.0,
+                                tab.bottom() - duo.fixed(14.0) - word.size().y / 2.0,
                             );
                             ui.painter().galley(at, word, ink);
                         });
@@ -148,10 +159,12 @@ impl Launcher {
     }
 }
 
-/// A destination's word under its icon. A long one in another language gets smaller, not cut.
+/// A destination's word under its icon, `size` large. A long one in another language gets smaller, not
+/// cut.
 fn tab_word(
     ui: &Ui,
     word: &str,
+    size: f32,
     room: f32,
     on: bool,
     ink: Color32,
@@ -163,10 +176,9 @@ fn tab_word(
             semibold(size)
         }
     };
-    let size = t::TYPE_TAB_SIZE;
     let wide = measure(ui, word, font(size));
     let size = if wide > room {
-        (size * room / wide).max(8.0)
+        (size * room / wide).max(size * 2.0 / 3.0)
     } else {
         size
     };

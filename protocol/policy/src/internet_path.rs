@@ -7,6 +7,8 @@ pub enum InternetPath {
     Ipv6,
     MappedIpv4,
     Punched,
+    Tailscale,
+    ZeroTier,
 }
 
 impl InternetPath {
@@ -17,6 +19,8 @@ impl InternetPath {
             InternetPath::Ipv6 => "Internet (IPv6)",
             InternetPath::MappedIpv4 => "Internet (forwarded port)",
             InternetPath::Punched => "Internet (direct path)",
+            InternetPath::Tailscale => "Tailscale",
+            InternetPath::ZeroTier => "ZeroTier",
         }
     }
 
@@ -27,6 +31,8 @@ impl InternetPath {
             InternetPath::Ipv6 => "ipv6",
             InternetPath::MappedIpv4 => "mapped",
             InternetPath::Punched => "punched",
+            InternetPath::Tailscale => "tailscale",
+            InternetPath::ZeroTier => "zerotier",
         }
     }
 
@@ -36,6 +42,8 @@ impl InternetPath {
             InternetPath::Ipv6,
             InternetPath::MappedIpv4,
             InternetPath::Punched,
+            InternetPath::Tailscale,
+            InternetPath::ZeroTier,
         ]
         .into_iter()
         .find(|path| path.key() == key)

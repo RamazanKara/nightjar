@@ -201,7 +201,7 @@ impl Gamepads {
 
     /// Haptics or speaker audio for gamepad `pcm.controller`: the controller sent as it that plays it.
     pub fn pcm(&mut self, pcm: nightjar_core::control::haptics::Pcm, speaker: bool) {
-        if !speaker && self.disable_rumble {
+        if !speaker && (self.disable_rumble || self.feedback_suppressed.get()) {
             return;
         }
         let Some(pad) = self

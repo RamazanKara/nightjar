@@ -49,44 +49,116 @@ pub(super) fn decoder_name(codec: Codec) -> &'static str {
 /// Whether render node `node` (FFmpeg's default device for none) decodes 8-bit `codec` with a VA
 /// driver of its own: one that wraps another API is left out, as it is for FFmpeg.
 pub(super) fn device_decodes(node: Option<u32>, codec: Codec) -> bool {
+    device_decodes_with(node, codec, true)
+}
+
+/// Whether the device decodes `codec`, without logging its name: for `--check-decoders`.
+pub(super) fn device_decodes_quiet(node: Option<u32>, codec: Codec) -> bool {
+    device_decodes_with(node, codec, false)
+}
+
+fn device_decodes_with(node: Option<u32>, codec: Codec, log: bool) -> bool {
     let forced = crate::stream::env_flag(linux_video::FORCE_VAAPI_ENVIRONMENT) == Some(true);
     let name = match codec {
         Codec::H264 => "h264",
         Codec::Hevc => "hevc",
         Codec::Av1 => "av1",
     };
-    media::vaapi_device(node).is_ok_and(|device| {
+    let identity = if log {
+        media::vaapi_device(node)
+    } else {
+        media::vaapi_device_quiet(node)
+    };
+    identity.is_ok_and(|device| {
         !linux_video::vaapi_plan(Ok(&device.vendor), forced).skip && device.decodes(name)
     })
 }
 
-/// The last picture the device makes of a clip's `samples`, as tight NV12.
-fn decode_clip(node: Option<u32>, codec: Codec, samples: &[Vec<u8>]) -> Result<Vec<u8>, String> {
-    if !device_decodes(node, codec) {
-        return Err("the device has no VA driver of its own that decodes it".into());
-    }
-    let mut decoder = Standalone::new(node, codec);
-    let mut last = None;
-    for data in samples {
-        last = decoder.decode(data)?.or(last);
-    }
-    let lease = last.ok_or("it showed no picture")?;
-    read_nv12(&lease, native_check::SIZE.0, native_check::SIZE.1)
+/// The GPU, driver version and render node a check result belongs to.
+fn device_key(node: Option<u32>, codec: Codec) -> native_check::Key {
+    // iHD's vendor string identifies the driver but can be identical across generations.
+    // Bind the result to the PCI device on the node the native session will actually open.
+    let minor = node.or_else(|| {
+        let path = crate::native_decode::vaapi_decode::render_node_paths()
+            .into_iter()
+            .next()?;
+        crate::dmabuf::render_node_minor(std::path::Path::new(&path).file_name()?.to_str()?)
+    });
+    let gpu = minor
+        .and_then(|minor| {
+            let path = std::path::PathBuf::from(format!("/sys/class/drm/renderD{minor}/device"));
+            let model = std::fs::read_to_string(path.join("device")).ok()?;
+            Some(format!(
+                "{}|{}",
+                path.canonicalize().ok()?.display(),
+                model.trim()
+            ))
+        })
+        .unwrap_or_else(|| "unknown".into());
+    let device = match media::vaapi_device_quiet(node) {
+        Ok(identity) => format!("{gpu}|{}", identity.vendor),
+        Err(error) => format!("node={node:?}|unavailable:{error}"),
+    };
+    native_check::Key::new(LABEL, device, codec)
 }
 
-/// Whether the device decodes the pictures of a short clip right, or why not.
+/// Decodes the first `pictures` access units of `clip` and returns every shown picture as tight
+/// NV12, for the clip checks.
+fn decode_clips(
+    node: Option<u32>,
+    codec: Codec,
+) -> impl FnMut(&crate::mp4::Clip, usize) -> Result<Vec<Vec<u8>>, String> + Send + 'static {
+    move |clip, pictures| {
+        if !device_decodes(node, codec) {
+            return Err("the device has no VA driver of its own that decodes it".into());
+        }
+        let mut decoder = Standalone::new(node, codec);
+        let mut frames = Vec::new();
+        for data in clip.samples.iter().take(pictures) {
+            for lease in decoder.decode(data)? {
+                frames.push(read_nv12(
+                    &lease,
+                    usize::from(clip.width),
+                    usize::from(clip.height),
+                )?);
+            }
+        }
+        Ok(frames)
+    }
+}
+
+/// This key never goes to disk or needs to open the driver.
+pub(super) fn check_key(node: Option<u32>, codec: Codec) -> native_check::Key {
+    native_check::Key::new(LABEL, format!("node={node:?}"), codec)
+}
+
+fn start_check(node: Option<u32>, codec: Codec) {
+    native_check::start(
+        check_key(node, codec),
+        move || {
+            if !device_decodes(node, codec) {
+                return Err("the device has no VA driver of its own that decodes it".into());
+            }
+            Ok(device_key(node, codec))
+        },
+        decode_clips(node, codec),
+    );
+}
+
 pub(super) fn device_decodes_right(node: Option<u32>, codec: Codec) -> Result<(), String> {
-    native_check::passed((LABEL, node, codec), move |samples| {
-        decode_clip(node, codec, samples)
-    })
+    start_check(node, codec);
+    native_check::answer(check_key(node, codec), native_check::PATIENCE)
+}
+
+/// Whether the device decodes the built-in clips right now, without the remembered answer.
+pub(super) fn device_decodes_right_fresh(node: Option<u32>, codec: Codec) -> Result<(), String> {
+    native_check::check_now(&device_key(node, codec), decode_clips(node, codec))
 }
 
 /// Asks that in the background for the codecs most streams have.
 pub(super) fn check_ahead(node: Option<u32>) {
     for codec in [Codec::Hevc, Codec::H264] {
-        native_check::start((LABEL, node, codec), move |samples| {
-            decode_clip(node, codec, samples)
-        });
+        start_check(node, codec);
     }
 }
 
@@ -108,12 +180,12 @@ impl Standalone {
         }
     }
 
-    /// Decodes an access unit and returns the picture it shows once the GPU has finished it.
-    pub(super) fn decode(&mut self, data: &[u8]) -> Result<Option<VaapiOutputLease>, String> {
+    /// Decodes an access unit and returns the pictures it shows once the GPU has finished them.
+    pub(super) fn decode(&mut self, data: &[u8]) -> Result<Vec<VaapiOutputLease>, String> {
         fn text(error: impl std::fmt::Display) -> String {
             error.to_string()
         }
-        let mut shown = None;
+        let mut shown = Vec::new();
         for parsed in &self
             .parsers
             .parse_access_unit(self.codec, data)
@@ -127,7 +199,7 @@ impl Standalone {
             let lease = decode(session, data, parsed).map_err(text)?;
             lease.finish().map_err(ExportError::into_message)?;
             if is_shown(parsed) {
-                shown = Some(lease);
+                shown.push(lease);
             }
         }
         Ok(shown)
@@ -232,9 +304,12 @@ impl VaapiDirect {
         }
     }
 
-    /// Leaves the device's decoder out of the streams after this one, until Nightjar restarts.
-    pub(super) fn leave_out(&self, reason: &str) {
-        native_check::refuse((LABEL, self.node, self.codec), reason);
+    /// Leaves the device's decoder out of the streams after this one, until Nightjar restarts,
+    /// and returns the key it refused.
+    pub(super) fn leave_out(&self, reason: &str) -> native_check::Key {
+        let key = check_key(self.node, self.codec);
+        native_check::refuse(key.clone(), reason);
+        key
     }
 
     /// Drops the session and the parser state, so that decoding the same key frame again seeds

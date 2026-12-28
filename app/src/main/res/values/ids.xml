@@ -34,6 +34,7 @@
     <item name="detail_check" type="id" />
     <item name="detail_update" type="id" />
     <item name="detail_copy_link" type="id" />
+    <item name="detail_create_shortcut" type="id" />
     <item name="detail_favourite" type="id" />
     <item name="detail_options" type="id" />
     <item name="detail_end" type="id" />

@@ -509,6 +509,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_firstB
     negotiated_formats: jint,
     paired: jboolean,
     has_bandwidth_probe: jboolean,
+    wired_mbps: jint,
     host_callback: JObject,
 ) -> jint {
     let info = build_server_info(paired != 0, 0, "", true, has_bandwidth_probe != 0, false);
@@ -522,7 +523,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_firstB
         negotiated_formats as u32,
         &info,
     );
-    first_bitrate_kbps(configured_kbps.max(0) as u32, should_probe, || {
+    let first = first_bitrate_kbps(configured_kbps.max(0) as u32, should_probe, || {
         if host_callback.is_null() {
             return Err(http::Error::Cancelled);
         }
@@ -532,7 +533,8 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_firstB
         });
         let text = reply.map_err(|_| http::Error::Io(std::io::Error::other("JNI probe error")))?;
         parse_f64_envelope(&text)
-    }) as jint
+    });
+    nightjar_policy::bitrate::wired_start_kbps(first, wired_mbps.max(0) as u32) as jint
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -40,7 +40,7 @@ const KEYS: &[&str] = &[
     "fractional_vsync",
     "upscaling",
     "decoder",
-    "native_decoders",
+    "native_decoding",
 ];
 
 /// A setting of one PC that a tip changed.

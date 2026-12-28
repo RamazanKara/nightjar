@@ -58,7 +58,7 @@ pub use frame::{Frame, Picture, VkMeta};
 #[cfg(target_os = "linux")]
 pub use frame::V4l2Meta;
 #[cfg(target_os = "linux")]
-pub use hardware::vaapi_device;
+pub use hardware::{vaapi_device, vaapi_device_quiet};
 pub use picture_wait::PictureWait;
 #[cfg(test)]
 pub use picture_wait::ASYNC_POLL_US;

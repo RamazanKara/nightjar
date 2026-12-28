@@ -1,0 +1,19 @@
+Check decoder completion before copying readback planes into the player.
+Adapted 2026-12-27 for RamazanKara/Rubylight from the encoder wait fix in
+karsyboy's PyroWave 4c614063 (MIT), Copyright (c) 2025 Hans-Kristian Arntzen.
+Granite records a successful wait, so the status check normally stays local.
+
+diff --git a/pyrowave_c.cpp b/pyrowave_c.cpp
+--- a/pyrowave_c.cpp
++++ b/pyrowave_c.cpp
+@@ -2101,4 +2101,6 @@
+ 
+-	auto *device = decoder->device;
+-	context.fence->wait();
++	auto *device = decoder->device;
++	context.fence->wait();
++	if (!context.fence->wait_timeout(0))
++		return PYROWAVE_ERROR_GENERIC;
+ 
+--
+Rubylight

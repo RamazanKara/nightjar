@@ -143,6 +143,7 @@ fn a_wrong_request_is_an_error_and_never_a_window() {
         &["json", "settings", "--fps"],
         &["json", "settings", "--resolution", "0x0"],
         &["json", "settings", "--bitrate", "1"],
+        &["json", "settings", "--start-command", "calc.exe"],
         &["json", "state", "--hdr"],
         &["json", "hosts", "--kiosk"],
         // A program whose game has no name must not quit whatever runs.
@@ -539,6 +540,43 @@ fn a_setting_that_did_not_reach_the_file_is_no_success() {
     writer.join().unwrap();
     assert_eq!(refused.code, "failed");
     std::fs::remove_dir(path).unwrap();
+}
+
+#[test]
+fn settings_never_carry_or_return_client_commands() {
+    let folder = Folder::new("commands");
+    let store = &folder.1;
+    store
+        .save_settings(&crate::config::Settings {
+            client_command_start: "run-secret".into(),
+            client_command_end: "undo-secret".into(),
+            client_command_wait: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let change: SettingsChange = serde_json::from_str(
+        r#"{"fps":90,"client_command_start":"foreign","client_command_end":"foreign","client_command_wait":false}"#,
+    ).unwrap();
+    assert!(
+        !serde_json::to_string(&change)
+            .unwrap()
+            .contains("client_command")
+    );
+    let shown = settings(store, &change, || Ok(vec![Heard::Answer(Answer::Done)])).unwrap();
+    let text = shown.to_string();
+    assert!(!text.contains("run-secret") && !text.contains("undo-secret"));
+    assert!(shown["settings"].get("client_command_start").is_none());
+    assert!(shown["settings"].get("client_command_end").is_none());
+    let saved = store.settings();
+    assert_eq!(
+        (
+            saved.fps,
+            saved.client_command_start.as_str(),
+            saved.client_command_end.as_str(),
+            saved.client_command_wait
+        ),
+        (90, "run-secret", "undo-secret", true)
+    );
 }
 
 #[test]

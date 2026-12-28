@@ -210,10 +210,10 @@ impl InputQueue {
                         self.last_mouse.map(|t| t + motion_interval)
                     }
                     Entry::Event(Pending {
-                        event: InputEvent::Pen { event, buttons, .. },
+                        event: InputEvent::Pen { event, tool, buttons, .. },
                         ..
                     }) if touch_event::is_batchable(*event)
-                        && !self.has_non_collapsible_pen_after(index, *event, *buttons) =>
+                        && !self.has_non_collapsible_pen_after(index, *event, *tool, *buttons) =>
                     {
                         self.last_pen.map(|t| t + motion_interval)
                     }
@@ -237,10 +237,10 @@ impl InputQueue {
             let made = entry_kind(&entry);
             match entry {
                 Entry::Event(mut pending) => {
-                    if let InputEvent::Pen { event, buttons, .. } = pending.event
+                    if let InputEvent::Pen { event, tool, buttons, .. } = pending.event
                         && touch_event::is_batchable(event)
                     {
-                        pending = self.collapse_pen(index, pending, event, buttons);
+                        pending = self.collapse_pen(index, pending, event, tool, buttons);
                         self.last_pen = Some(now);
                     }
                     // A pointer event bypassing earlier waiting text cannot restart its timer.
@@ -392,38 +392,51 @@ impl InputQueue {
         (wake, waited_for_window)
     }
 
-    fn has_non_collapsible_pen_after(&self, index: usize, event: u8, buttons: u8) -> bool {
+    fn has_non_collapsible_pen_after(
+        &self,
+        index: usize,
+        event: u8,
+        tool: u8,
+        buttons: u8,
+    ) -> bool {
         self.entries.iter().skip(index + 1).any(|next| {
             !matches!(
                 next,
                 Entry::Event(Pending {
-                    event: InputEvent::Pen { event: next_event, buttons: next_buttons, .. },
+                    event: InputEvent::Pen {
+                        event: next_event,
+                        tool: next_tool,
+                        buttons: next_buttons,
+                        ..
+                    },
                     ..
-                }) if *next_event == event && *next_buttons == buttons
+                }) if *next_event == event && *next_tool == tool && *next_buttons == buttons
             )
         })
     }
 
     /// Replaces a pen move or hover with the newest one queued right behind it with the same
-    /// event and buttons.
+    /// event, tool and buttons (moonlight-common-c 1f82657, GPL-3.0).
     fn collapse_pen(
         &mut self,
         index: usize,
         mut pending: Pending,
         event: u8,
+        tool: u8,
         buttons: u8,
     ) -> Pending {
         while let Some(Entry::Event(Pending {
             event:
                 InputEvent::Pen {
                     event: next_event,
+                    tool: next_tool,
                     buttons: next_buttons,
                     ..
                 },
             ..
         })) = self.entries.get(index)
         {
-            if *next_event != event || *next_buttons != buttons {
+            if *next_event != event || *next_tool != tool || *next_buttons != buttons {
                 break;
             }
             let Some((Entry::Event(next), _)) = self.entries.remove(index) else {

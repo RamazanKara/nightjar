@@ -67,6 +67,35 @@ fn a_probe_ignores_the_stale_calibration_and_takes_the_new_one() {
 }
 
 #[test]
+fn a_move_the_keeper_did_not_see_happen_still_starts_its_panel_over() {
+    let calibrated = |probe: &mut RaceProbe| {
+        *probe.calibration.lock().unwrap() = Some((probe.generation, Ok(beam())));
+        probe.decide(around());
+        probe.beam().map(|beam| beam.scan_ns / 1000).unwrap()
+    };
+    let mut probe = RaceProbe::new(true, "display check");
+    let scan_us = calibrated(&mut probe);
+    let mut keeper = crate::stream::lfc::Keeper::new(scan_us);
+    keeper.on_monitor(probe.moves());
+    keeper.panel.floor_us = 14_000;
+    // The same display measured again: what its panel waits stays known.
+    probe.recheck();
+    assert!(probe.apply_recheck());
+    keeper.set_scan_us(calibrated(&mut probe));
+    keeper.on_monitor(probe.moves());
+    assert_eq!(keeper.panel.floor_us, 14_000);
+    // A move in a present between two looks of the keeper, to a monitor of the same rate that is
+    // calibrated by the time it looks again.
+    for follow in [Follow::Moved, Follow::Lost] {
+        keeper.panel.floor_us = 14_000;
+        probe.apply_follow(follow);
+        keeper.set_scan_us(calibrated(&mut probe));
+        keeper.on_monitor(probe.moves());
+        assert_eq!(keeper.panel, crate::stream::lfc::Panel::new(scan_us));
+    }
+}
+
+#[test]
 fn a_monitor_that_cannot_be_opened_says_no_scanline() {
     let mut probe = RaceProbe::new(true, "beam race");
     *probe.calibration.lock().unwrap() = Some((0, Ok(beam())));

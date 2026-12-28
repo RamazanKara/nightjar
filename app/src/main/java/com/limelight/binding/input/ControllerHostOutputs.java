@@ -130,6 +130,11 @@ final class ControllerHostOutputs {
         if (start()) handler.post(() -> run(event));
     }
 
+    /** Runs {@code event} on the outputs thread after the delay, never creating it when the stream ended. */
+    synchronized void postDelayed(Runnable event, long delayMs) {
+        if (start()) handler.postDelayed(() -> run(event), Math.max(0L, delayMs));
+    }
+
     /** Ends the thread; what still waits is dropped. */
     synchronized void quit() {
         quit = true;

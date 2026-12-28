@@ -23,4 +23,12 @@
     <string name="remote_unknown">Direkte oder weitergeleitete Verbindung: nicht verfügbar. PC, VPN oder Verbindung liefert keine aktuelle Einordnung. Prüfe den VPN-Status; niedriger Ping allein beweist keine direkte Verbindung.</string>
     <string name="remote_measurements">HTTPS-Anfragen im Mittel: %1$.1f ms\nFehlgeschlagene Anfragen: %2$.0f %%\nDies sind Anwendungsmessungen, kein Video-Paketverlust und keine Eingabelatenz.</string>
     <string name="remote_verify_ready">Aus einem anderen Netzwerk ausprobieren\n\nVerbinde dieses Gerät mit einem anderen Netzwerk als deinem Heimnetz, etwa einem Smartphone-Hotspot oder mobilen Daten, und wähle dann „Diesen PC testen“. Der Test prüft nur, ob dein PC antwortet. Er startet keinen Stream.</string>
+    <string name="private_networks_title">Private Netzwerke</string>
+    <string name="private_networks_help">Tritt nur für Nightjar dem Netzwerk deines PCs bei. Aktiviere auf beiden Geräten das Spielen über das Internet und kopple sie zu Hause.</string>
+    <string name="private_networks_server">Steuerungsserver (HTTPS, optional)</string>
+    <string name="private_networks_id">Netzwerk-ID (16 Hex-Ziffern)</string>
+    <string name="private_networks_routes">Subnetzrouten akzeptieren</string>
+    <string name="private_networks_login">Anmelden</string>
+    <string name="private_networks_approve">Bestätige dieses Gerät in der Netzwerkkonsole.</string>
+    <string name="private_networks_browser">Link konnte nicht geöffnet werden</string>
 </resources>

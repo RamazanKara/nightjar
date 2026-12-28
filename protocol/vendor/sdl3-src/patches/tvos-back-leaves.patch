@@ -1,0 +1,170 @@
+--- a/src/video/uikit/SDL_uikitview.m
++++ b/src/video/uikit/SDL_uikitview.m
+@@ -41,9 +41,43 @@
+ // This is defined in SDL_sysjoystick.m
+ extern int SDL_AppleTVRemoteOpenedAsJoystick;
+ 
++#ifdef SDL_PLATFORM_TVOS
++// Nightjar, 2026-12-28. Keep each remote key with its original owner through release
++// or cancellation. Gamepads use GameController, never the UIKit responder chain.
++// Begin remote press policy
++typedef struct {
++    UIPress *owner;
++    bool home;
++    bool text;
++} RemotePress;
++
++typedef enum { RemoteIgnore, RemoteKey, RemoteHome } RemoteRoute;
++
++static RemoteRoute RouteRemotePress(RemotePress *slot, UIPress *press, bool began, bool home)
++{
++    if (began) {
++        if (slot->owner) {
++            return RemoteIgnore;
++        }
++        slot->owner = press;
++        slot->home = home;
++    } else {
++        if (slot->owner != press) {
++            return RemoteIgnore;
++        }
++        slot->owner = nil;
++    }
++    return slot->home ? RemoteHome : RemoteKey;
++}
++// End remote press policy
++#endif
++
+ @implementation SDL_uikitview
+ {
+     SDL_Window *sdlwindow;
++#ifdef SDL_PLATFORM_TVOS
++    RemotePress remoteKeys[SDL_SCANCODE_COUNT];
++#endif
+ 
+     SDL_TouchID directTouchId;
+     SDL_TouchID indirectTouchId;
+@@ -58,6 +92,8 @@
+ {
+     if ((self = [super initWithFrame:frame])) {
+ #ifdef SDL_PLATFORM_TVOS
++        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(clearRemotePresses:)
++            name:UIApplicationWillResignActiveNotification object:nil];
+         // Apple TV Remote touchpad swipe gestures.
+         UISwipeGestureRecognizer *swipeUp = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipeGesture:)];
+         swipeUp.direction = UISwipeGestureRecognizerDirectionUp;
+@@ -123,6 +159,9 @@
+         return;
+     }
+ 
++#ifdef SDL_PLATFORM_TVOS
++    [self clearRemotePresses:nil];
++#endif
+     // Remove ourself from the old window.
+     if (sdlwindow) {
+         SDL_uikitview *view = nil;
+@@ -556,8 +595,78 @@
+     return SDL_SCANCODE_UNKNOWN;
+ }
+ 
++#ifdef SDL_PLATFORM_TVOS
++- (void)clearRemotePresses:(NSNotification *)notification
++{
++    for (int i = 0; i < SDL_SCANCODE_COUNT; ++i) {
++        RemotePress *slot = &remoteKeys[i];
++        if (slot->owner && RouteRemotePress(slot, slot->owner, false, false) == RemoteKey) {
++            SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, (SDL_Scancode)i, false);
++        }
++    }
++}
++
++// Split mixed sets by identity. Physical keyboard keys keep SDL's normal path.
++// SDL_HINT_APPLE_TV_CONTROLLER_UI_EVENTS stays off, so only the remote generates keyless presses.
++- (NSSet<UIPress *> *)routeRemote:(NSSet<UIPress *> *)presses event:(UIPressesEvent *)event phase:(UIPressPhase)phase
++{
++    NSMutableSet<UIPress *> *keyboard = [NSMutableSet set];
++    const bool began = phase == UIPressPhaseBegan;
++    for (UIPress *press in presses) {
++        if (press.key) {
++            [keyboard addObject:press];
++            continue;
++        }
++        SDL_Scancode code = [self scancodeFromPress:press];
++        if (!sdlwindow || code == SDL_SCANCODE_UNKNOWN) {
++            continue;
++        }
++        const bool home = began && press.type == UIPressTypeMenu && !SDL_TextInputActive(sdlwindow) &&
++            SDL_GetBooleanProperty(SDL_GetWindowProperties(sdlwindow), "SDL.window.uikit.back_leaves", false);
++        RemotePress *slot = &remoteKeys[code];
++        RemoteRoute route = RouteRemotePress(slot, press, began, home);
++        if (route == RemoteIgnore) {
++            continue;
++        }
++        if (began) {
++            slot->text = SDL_TextInputActive(sdlwindow);
++        }
++        if (route == RemoteKey) {
++            SDL_SendKeyboardKey(UIKit_GetEventTimestamp(event.timestamp), SDL_GLOBAL_KEYBOARD_ID, 0, code, began);
++        }
++        if (route == RemoteHome || slot->text) {
++            // Let this one press pass through GCEventViewController synchronously.
++            // Never enable gamepad UI events while waiting for the release.
++            SDL_UIKitWindowData *data = (__bridge SDL_UIKitWindowData *)sdlwindow->internal;
++            GCEventViewController *controller = data.viewcontroller;
++            NSSet *one = [NSSet setWithObject:press];
++            if (route == RemoteHome) {
++                controller.controllerUserInteractionEnabled = YES;
++            }
++            if (began) {
++                [super pressesBegan:one withEvent:event];
++            } else if (phase == UIPressPhaseCancelled) {
++                [super pressesCancelled:one withEvent:event];
++            } else {
++                [super pressesEnded:one withEvent:event];
++            }
++            if (route == RemoteHome) {
++                controller.controllerUserInteractionEnabled = NO;
++            }
++        }
++    }
++    return keyboard;
++}
++#endif
++
+ - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+ {
++#ifdef SDL_PLATFORM_TVOS
++    presses = [self routeRemote:presses event:event phase:UIPressPhaseBegan];
++    if (!presses.count) {
++        return;
++    }
++#endif
+     if (!SDL_HasKeyboard()) {
+         for (UIPress *press in presses) {
+             SDL_Scancode scancode = [self scancodeFromPress:press];
+@@ -571,6 +680,12 @@
+ 
+ - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+ {
++#ifdef SDL_PLATFORM_TVOS
++    presses = [self routeRemote:presses event:event phase:UIPressPhaseEnded];
++    if (!presses.count) {
++        return;
++    }
++#endif
+     if (!SDL_HasKeyboard()) {
+         for (UIPress *press in presses) {
+             SDL_Scancode scancode = [self scancodeFromPress:press];
+@@ -584,6 +699,12 @@
+ 
+ - (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event
+ {
++#ifdef SDL_PLATFORM_TVOS
++    presses = [self routeRemote:presses event:event phase:UIPressPhaseCancelled];
++    if (!presses.count) {
++        return;
++    }
++#endif
+     if (!SDL_HasKeyboard()) {
+         for (UIPress *press in presses) {
+             SDL_Scancode scancode = [self scancodeFromPress:press];

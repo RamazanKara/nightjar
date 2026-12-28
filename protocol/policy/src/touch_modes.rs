@@ -339,6 +339,8 @@ impl TouchStateMachine {
         self.peak_fingers = 0;
         self.gesture_moved = false;
         self.tap_drag_active = false;
+        self.last_single_tap_ms = None;
+        self.last_single_tap_pos = (0.0, 0.0);
         self.direct_button_held = false;
         self.pinch_initial_dist_pt = None;
         self.pinch_engaged = false;
@@ -1023,6 +1025,38 @@ mod tests {
             TouchMode::MultiTouch
         );
         assert!(TouchStateMachine::forwards_native_multi_touch(&cfg));
+    }
+
+    #[test]
+    fn reset_contacts_clears_the_pending_double_tap() {
+        let mut sm = TouchStateMachine::new();
+        let cfg = TouchConfig {
+            mode: TouchMode::Touchpad,
+            ..TouchConfig::default()
+        };
+        let vp = VideoViewport::default();
+        let mut out = Vec::new();
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.finger_up(1, 0.5, 0.5, 150, false, &cfg, &mut out);
+        sm.tick(200, 16, &cfg, vp, &mut out);
+        out.clear();
+        sm.reset_contacts(&mut out);
+        out.clear();
+        // Within the double-tap window, this is a fresh tap, not tap-and-a-half drag.
+        sm.finger_down(2, 0.5, 0.5, 250, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "a tap after reset starts fresh: {out:?}");
+        sm.finger_up(2, 0.5, 0.5, 280, false, &cfg, &mut out);
+        assert_eq!(
+            out,
+            vec![TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: true,
+            }]
+        );
+        assert!(
+            sm.pending_release.is_some(),
+            "the tap's delayed release is still a normal one"
+        );
     }
 
     #[test]

@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">コントローラー</string>
     <string name="title_checkbox_vibrate_fallback">振動をデバイスで再現</string>
     <string name="summary_checkbox_vibrate_fallback">コントローラーに振動モーターがない場合、プレイヤー 1 の振動をこのデバイスの振動で再現します。</string>
+    <string name="title_checkbox_vibrate_always">この端末を常に振動させる</string>
+    <string name="summary_checkbox_vibrate_always">コントローラーが振動するときも、プレイヤー1の振動をこの端末で感じられます。コントローラーの振動が弱い場合やモーターが故障した場合にオンにしてください。</string>
     <string name="title_seekbar_vibrate_fallback_strength">デバイスの振動の強さ</string>
     <string name="summary_seekbar_vibrate_fallback_strength">コントローラーの代わりにこのデバイスが振動するときの強さです。</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">オフ（直接出力）</string>
     <string name="title_vulkan_render">Vulkanで描画</string>
-    <string name="summary_vulkan_render">対応するフレーム生成オーバーレイを使う場合やフロントバッファーを試す場合に Vulkan を有効にします。アップスケーリングが無効になり、遅延が増えることがあります。</string>
+    <string name="summary_vulkan_render">対応するフレーム生成オーバーレイや、「画面へ直接表示」の「最速（ティアリングあり）」を使う場合に Vulkan を有効にします。アップスケーリングが無効になり、遅延が増えることがあります。</string>
     <string name="vulkan_render_fallback">Vulkan描画は使われません。%1$s</string>
     <string name="vulkan_reason_pyrowave">PyroWaveの映像では使われません。</string>
     <string name="vulkan_reason_api">Android 10以降が必要です。</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">バランス</string>
     <string name="decoder_cpu_warmup_strong">強</string>
     <string name="decoder_cpu_warmup_sustained">連続（バッテリー消費大）</string>
-    <string name="title_vulkan_front_buffer">Vulkan フロントバッファー</string>
-    <string name="summary_vulkan_front_buffer">「低遅延」と「超低遅延」では、PyroWave または「Vulkanで描画」で表示中の画像に直接描画します。画面のちらつきやずれが生じる場合や、フレーム生成用のオーバーレイを使う場合はオフにしてください。</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar はこのストリームに標準の映像出力を使っています。</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">GPU ドライバーがフレームバッファー圧縮を有効のままにしました。ティアリング境界に乱れが出る場合は Vulkan フロントバッファーをオフにしてください。</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">GPU ドライバーがフレームバッファー圧縮を有効のままにしました。ティアリング境界に乱れが出る場合は「画面へ直接表示」を「オン」にしてください。</string>
     <string name="title_phase_lock">ディスプレイ位相ロック</string>
     <string name="summary_phase_lock">対応PCにディスプレイのリフレッシュタイミングを通知し、走査直前にフレームを届けることで遅延とカクつきを抑えます。ディスプレイのタイミングが不安定な場合以外はオンのままにしてください。</string>
     <string name="title_wifi_keepawake">Wi-Fiをスリープさせない</string>
@@ -1182,4 +1182,13 @@
     <string name="ws_access_full">フルアクセス</string>
     <string name="ws_access_allow">許可</string>
     <string name="ws_access_confirm">この PC の「仕事」で「%1$s」を許可しますか？</string>
+    <string name="title_direct_to_screen">画面へ直接表示</string>
+    <string name="direct_to_screen_on">オン（おすすめ）</string>
+    <string name="direct_to_screen_fastest">最速（ティアリングあり）</string>
+    <string name="summary_direct_to_screen">PyroWave は各画像を Android のキューに入れず、画面へ直接表示します。「最速（ティアリングあり）」は「低遅延」と「超低遅延」で表示中の画像に描画します。H.264、HEVC、AV1 では「Vulkanで描画」が必要です。フレーム生成用のオーバーレイが動かなくなった場合は「オフ」を選んでください。</string>
+    <string name="title_checkbox_wake_relay">リモートウェイクリレー</string>
+    <string name="summary_checkbox_wake_relay">ペアリング済みのデバイスが外出先から、このテレビを経由して、このローカルネットワーク上のスリープ中の PC をウェイクできるようにします。ポート開放は不要です。バックグラウンドで通知を控えめに表示して実行し、ストリーミング中は一時停止します。</string>
+    <string name="wake_relay_host_running">バックグラウンドで実行中。</string>
+    <string name="wake_relay_host_paused">ストリーミング中は一時停止中。</string>
+    <string name="wake_relay_host_turn_off">オフにする</string>
 </resources>

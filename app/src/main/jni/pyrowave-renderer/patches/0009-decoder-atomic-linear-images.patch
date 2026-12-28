@@ -1,0 +1,197 @@
+Commit the aliased payload only after all three linear images succeed.
+Adapted 2026-12-27 for RamazanKara/Rubylight from PyroWave PR 39,
+KafuuChino657 (d4c42c1), MIT, Copyright (c) 2025 Hans-Kristian Arntzen.
+Stage the images locally and propagate allocation failure through decode.
+
+diff --git a/pyrowave_decoder.cpp b/pyrowave_decoder.cpp
+--- a/pyrowave_decoder.cpp
++++ b/pyrowave_decoder.cpp
+@@ -60,3 +60,3 @@
+ 
+-	void upload_payload(CommandBuffer &cmd);
++	bool upload_payload(CommandBuffer &cmd);
+ 
+@@ -74,3 +74,3 @@
+ 
+-void Decoder::Impl::upload_payload(CommandBuffer &cmd)
++bool Decoder::Impl::upload_payload(CommandBuffer &cmd)
+ {
+@@ -83,14 +83,16 @@
+ 
+-	if (!payload_data || required_size_padded > payload_data->get_create_info().size)
+-	{
+-		BufferCreateInfo bufinfo;
+-		bufinfo.size = std::min<VkDeviceSize>(max_payload_words * sizeof(uint32_t) + guard_bytes,
+-		                                      std::max<VkDeviceSize>(64 * 1024, required_size_padded * 2));
+-		bufinfo.usage =
+-			VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+-			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+-			VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
+-		bufinfo.domain = BufferDomain::Device;
+-		payload_data = device->create_buffer(bufinfo);
+-		device->set_name(*payload_data, "payload-data");
++	if (!payload_data || required_size_padded > payload_data->get_create_info().size)
++	{
++		BufferCreateInfo bufinfo;
++		bufinfo.size = std::min<VkDeviceSize>(max_payload_words * sizeof(uint32_t) + guard_bytes,
++		                                      std::max<VkDeviceSize>(64 * 1024, required_size_padded * 2));
++		bufinfo.usage =
++			VK_BUFFER_USAGE_TRANSFER_DST_BIT |
++			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
++			VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
++		bufinfo.domain = BufferDomain::Device;
++		payload_data = device->create_buffer(bufinfo);
++		if (!payload_data)
++			return false;
++		device->set_name(*payload_data, "payload-data");
+ 
+@@ -110,7 +112,14 @@
+ 
+-		// This shouldn't happen to demote to texel buffers if we need to deal with massive gigantic payloads.
+-		payload_r8_image.reset();
+-		payload_r16_image.reset();
+-		payload_r32_image.reset();
+-	}
++		// Growing past the alias allocation permanently switches to texel views.
++		payload_r8_image.reset();
++		payload_r16_image.reset();
++		payload_r32_image.reset();
++	}
++
++	if (use_readonly_texel_buffer && !payload_r8_image &&
++	    (!payload_u8_view || !payload_u16_view || !payload_u32_view))
++	{
++		payload_data.reset();
++		return false;
++	}
+ 
+@@ -132,4 +141,5 @@
+ 
+-	if (!payload_data_cpu.empty())
+-		memcpy(cmd.update_buffer(*payload_data, 0, required_size), payload_data_cpu.data(), required_size);
++	if (!payload_data_cpu.empty())
++		memcpy(cmd.update_buffer(*payload_data, 0, required_size), payload_data_cpu.data(), required_size);
++	return true;
+ }
+@@ -280,6 +290,7 @@
+ 
+-	info.size = block_count_32x32 * sizeof(uint32_t);
+-	dequant_offset_buffer = device->create_buffer(info);
+-	device->set_name(*dequant_offset_buffer, "meta-buffer");
+-	dequant_offset_buffer_cpu.resize(block_count_32x32);
++	info.size = block_count_32x32 * sizeof(uint32_t);
++	dequant_offset_buffer = device->create_buffer(info);
++	if (dequant_offset_buffer)
++		device->set_name(*dequant_offset_buffer, "meta-buffer");
++	dequant_offset_buffer_cpu.resize(block_count_32x32);
+ 
+@@ -904,5 +915,9 @@
+ {
+-	cmd.begin_region("Decode uploads");
+-	{
+-		upload_payload(cmd);
++	cmd.begin_region("Decode uploads");
++	{
++		if (!upload_payload(cmd))
++		{
++			cmd.end_region();
++			return false;
++		}
+ 
+@@ -973,15 +988,17 @@
+ 
+-	// Texel buffers hit LS path on at least Mali, and most likely they hit slow paths on most mobile IHVs.
+-	// Try to promote to linear 2D images instead if we can get away with it.
+-	// Texture sampling performance is what mobile IHVs tend to optimize for.
+-	const struct
+-	{
+-		VkFormat fmt;
+-		uint32_t width;
+-		ImageHandle *out_handle;
+-	} reqs[] = {
+-		{ VK_FORMAT_R8_UINT, 4096, &payload_r8_image },
+-		{ VK_FORMAT_R16_UINT, 2048, &payload_r16_image },
+-		{ VK_FORMAT_R32_UINT, 1024, &payload_r32_image }
+-	};
++	// Texel buffers hit LS path on at least Mali, and most likely they hit slow paths on most mobile IHVs.
++	// Try to promote to linear 2D images instead if we can get away with it.
++	// Texture sampling performance is what mobile IHVs tend to optimize for.
++	BufferHandle candidate;
++	ImageHandle images[3];
++	const struct
++	{
++		VkFormat fmt;
++		uint32_t width;
++		ImageHandle *out_handle;
++	} reqs[] = {
++		{ VK_FORMAT_R8_UINT, 4096, &images[0] },
++		{ VK_FORMAT_R16_UINT, 2048, &images[1] },
++		{ VK_FORMAT_R32_UINT, 1024, &images[2] }
++	};
+ 
+@@ -989,16 +1006,20 @@
+ 
+-	BufferCreateInfo bufinfo;
+-	bufinfo.size = 4 * 1024 * 1024;
+-	bufinfo.usage =
+-			VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+-			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+-			VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
+-	bufinfo.domain = BufferDomain::Device;
+-	bufinfo.allocation_requirements.alignment = 64 * 1024;
+-	bufinfo.allocation_requirements.size = 4 * 1024 * 1024;
+-	bufinfo.allocation_requirements.memoryTypeBits = UINT32_MAX;
+-	payload_data = device->create_buffer(bufinfo);
+-	device->set_name(*payload_data, "payload-data");
+-
+-	const auto *alias = &payload_data->get_allocation();
++	BufferCreateInfo bufinfo;
++	bufinfo.size = 4 * 1024 * 1024;
++	bufinfo.usage =
++			VK_BUFFER_USAGE_TRANSFER_DST_BIT |
++			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
++			VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
++	bufinfo.domain = BufferDomain::Device;
++	bufinfo.allocation_requirements.alignment = 64 * 1024;
++	bufinfo.allocation_requirements.size = 4 * 1024 * 1024;
++	bufinfo.allocation_requirements.memoryTypeBits = UINT32_MAX;
++	// Publish only a complete alias set. A non-null buffer tells the first
++	// upload it can skip allocation, including creation of the texel views.
++	candidate = device->create_buffer(bufinfo);
++	if (!candidate)
++		return;
++	device->set_name(*candidate, "payload-data");
++
++	const auto *alias = &candidate->get_allocation();
+ 
+@@ -1028,4 +1049,10 @@
+ 
+-	if (payload_r8_image && payload_r16_image && payload_r32_image)
+-		LOGI("Using linear textures instead of texel buffers.\n");
++	if (!images[0] || !images[1] || !images[2])
++		return;
++
++	payload_data = std::move(candidate);
++	payload_r8_image = std::move(images[0]);
++	payload_r16_image = std::move(images[1]);
++	payload_r32_image = std::move(images[2]);
++	LOGI("Using linear textures instead of texel buffers.\n");
+ }
+@@ -1070,7 +1097,10 @@
+ 
+-	// The R8 view spans the whole buffer, including the read guard.
+-	const auto &limits = device->get_gpu_properties().limits;
+-	VkDeviceSize limit = impl->use_readonly_texel_buffer ? limits.maxTexelBufferElements : limits.maxStorageBufferRange;
+-	impl->max_payload_words = std::min<size_t>(impl->max_payload_words, (limit - Impl::guard_bytes) / sizeof(uint32_t));
+-	impl->check_linear_texture_support();
++	if (!impl->dequant_offset_buffer)
++		return false;
++
++	// The R8 view spans the whole buffer, including the read guard.
++	const auto &limits = device->get_gpu_properties().limits;
++	VkDeviceSize limit = impl->use_readonly_texel_buffer ? limits.maxTexelBufferElements : limits.maxStorageBufferRange;
++	impl->max_payload_words = std::min<size_t>(impl->max_payload_words, (limit - Impl::guard_bytes) / sizeof(uint32_t));
++	impl->check_linear_texture_support();
+ 
+--
+Rubylight

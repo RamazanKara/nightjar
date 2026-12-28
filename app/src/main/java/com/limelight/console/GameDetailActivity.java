@@ -896,7 +896,11 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         String starTitle = model.title;
         String starHost = model.hostName;
         String starKey = model.source != null ? model.source.stableId() : "";
-        worker.execute(() -> repo.setFavourite(hostUuid, starHost, starKey, appId, starTitle, starred));
+        ComputerDetails starPc = feed.host(hostUuid);
+        worker.execute(() -> {
+            repo.setFavourite(hostUuid, starHost, starKey, appId, starTitle, starred);
+            FrontendSync.favouritesChanged(this, starPc);
+        });
     }
 
     /** Hides the game on this device or shows it again, on every PC that has it: Home shows them as one game. */

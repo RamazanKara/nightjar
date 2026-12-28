@@ -117,13 +117,14 @@ class SettingsAreReadTest(unittest.TestCase):
         hidden = set(list_of(tv, "HIDDEN"))
         hidden_sections = set(list_of(tv, "HIDDEN_SECTIONS"))
         ios_only = set(list_of(SETTINGS_UI / "settings/ios.rs", "IOS_ONLY_KEYS"))
+        apple_tv_only = set(list_of(tv, "APPLE_TV_ONLY"))
         read = reads(rust("webos").values())
         unread = set()
         for section, rows in rows_by_section().items():
             if section in hidden_sections:
                 continue
             for keys in rows:
-                if keys[0] in hidden | ios_only or keys[0].startswith("simple_"):
+                if keys[0] in hidden | ios_only | apple_tv_only or keys[0].startswith("simple_"):
                     continue
                 if not read & set(keys):
                     unread.add(keys[0])
@@ -186,6 +187,8 @@ class SettingsReferenceTest(unittest.TestCase):
         ios_only = set(list_of(SETTINGS_UI / "settings/ios.rs", "IOS_ONLY_KEYS"))
         # A computer with a touch screen has these two of an iPhone's rows.
         ios_only -= set(list_of(SETTINGS_UI / "settings/finger_tap_rows.rs", "KEYS"))
+        # An Apple TV's own rows are in docs/tvos.md.
+        ios_only |= set(list_of(SETTINGS_UI / "settings/tv.rs", "APPLE_TV_ONLY"))
         for section, rows in rows_by_section().items():
             part = text[text.index(f"\n### {section}\n"):]
             part = part[: part.index("\n### ", 5)]

@@ -349,6 +349,66 @@ fn a_pen_button_change_stays_reliable_when_a_newer_move_replaces_it() {
     assert_eq!(xs, [(0.1, Delivery::Reliable), (0.3, Delivery::Reliable)]);
 }
 
+/// A stylus tool change goes reliably and is not collapsed across tools, so the PC sees
+/// the new tool even when a move with the same event and buttons follows.
+#[test]
+fn a_pen_tool_change_goes_reliably_and_is_not_collapsed() {
+    let mut q = queue(&sunshine());
+    let t0 = Instant::now();
+    let pen = |q: &mut InputQueue, event, tool, buttons, x| {
+        q.send_pen(event, tool, buttons, x, 0.5, 0.5, 0., 0., 0, 0, pen::ROLL_UNKNOWN)
+    };
+    pen(&mut q, touch_event::DOWN, 1, 0, 0.1).unwrap();
+    pen(&mut q, touch_event::MOVE, 1, 0, 0.2).unwrap();
+    pen(&mut q, touch_event::MOVE, 1, 0, 0.3).unwrap();
+    pen(&mut q, touch_event::MOVE, 2, 0, 0.4).unwrap();
+    pen(&mut q, touch_event::MOVE, 2, 0, 0.5).unwrap();
+    let mut out = Vec::new();
+    q.poll(t0, false, &mut out);
+    q.poll(t0 + MOTION_BATCHING_INTERVAL, false, &mut out);
+    let sent: Vec<(u8, f32, Delivery)> = out
+        .iter()
+        .filter_map(|p| match decode(&p.data).unwrap() {
+            Input::Pen { tool, x, .. } => Some((tool, x, p.delivery)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            (1, 0.1, Delivery::Reliable),
+            (1, 0.3, Delivery::Unreliable),
+            (2, 0.5, Delivery::Reliable),
+        ]
+    );
+}
+
+/// A tool change in the middle of a pen move batch is a barrier: the older tool's move
+/// leaves before it, not folded into the new tool's move.
+#[test]
+fn a_pen_tool_change_ends_the_older_tools_batch() {
+    let mut q = queue(&sunshine());
+    let t0 = Instant::now();
+    let pen = |q: &mut InputQueue, event, tool, x| {
+        q.send_pen(event, tool, 0, x, 0.5, 0.5, 0., 0., 0, 0, pen::ROLL_UNKNOWN)
+    };
+    pen(&mut q, touch_event::MOVE, 1, 0.1).unwrap();
+    pen(&mut q, touch_event::MOVE, 2, 0.2).unwrap();
+    pen(&mut q, touch_event::MOVE, 2, 0.3).unwrap();
+    let mut out = Vec::new();
+    q.poll(t0, false, &mut out);
+    q.poll(t0 + MOTION_BATCHING_INTERVAL, false, &mut out);
+    let tools: Vec<u8> = out
+        .iter()
+        .filter_map(|p| match decode(&p.data).unwrap() {
+            Input::Pen { tool, .. } => Some(tool),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tools, [1, 2], "tool 1 leaves before tool 2's batch can collapse it");
+    assert_eq!(out.last().unwrap().delivery, Delivery::Reliable);
+}
+
 #[test]
 fn touchpad_silence_cancels_buttons_and_queue_full_preserves_button_state() {
     let caps = HostCapabilities {

@@ -446,7 +446,10 @@ fn gf16_alternating_frame_sizes_allocate_nothing_in_steady_state() {
             (0..ROUND)
                 .map(|n| {
                     let frame = round * ROUND + n;
-                    let payload = if frame.is_multiple_of(2) {
+                    // Fill every queue slot with a large frame once. The last frame can
+                    // return before or after the next round starts, changing which buffer
+                    // the depacketizer reuses for a large frame even after warm-up.
+                    let payload = if round == 0 || frame.is_multiple_of(2) {
                         &large
                     } else {
                         &small

@@ -474,7 +474,6 @@ pub struct App<'a> {
     /// Windows virtual keys currently held down on the PC during a stream, released on menu/end.
     held_keys: BTreeSet<u16>,
     /// Mouse buttons currently held down on the PC during a stream, released on menu/end.
-    held_mouse_buttons: BTreeSet<u8>,
     overlay: Overlay,
     /// The size the pointer's positions are measured against, as the PC is told.
     window: (i32, i32),
@@ -611,7 +610,6 @@ impl<'a> App<'a> {
             running: None,
             running_launch: None,
             held_keys: BTreeSet::new(),
-            held_mouse_buttons: BTreeSet::new(),
             overlay: Overlay::default(),
             window: (1920, 1080),
             points_per_pixel: 1.0,

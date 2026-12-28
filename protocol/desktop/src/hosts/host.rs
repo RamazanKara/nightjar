@@ -170,7 +170,12 @@ impl Host {
             .filter_map(|a| a.parse().ok())
             .collect();
         let info = internet_reply(&self.record);
-        let path = nightjar_core::internet::path_of(address, &lan, info.as_ref());
+        let path = nightjar_core::internet::path_for_host(
+            Some(&self.record.unique_id),
+            address,
+            &lan,
+            info.as_ref(),
+        );
         // An address that is neither the PC's own nor from its reply is the remote one.
         if self.via_remote.is_some() && path == nightjar_core::internet::InternetPath::Lan {
             return Some(nightjar_core::internet::InternetPath::MappedIpv4);
@@ -399,6 +404,12 @@ fn to_policy_path(
         }
         nightjar_core::internet::InternetPath::MappedIpv4 => {
             nightjar_policy::internet_path::InternetPath::MappedIpv4
+        }
+        nightjar_core::internet::InternetPath::Tailscale => {
+            nightjar_policy::internet_path::InternetPath::Tailscale
+        }
+        nightjar_core::internet::InternetPath::ZeroTier => {
+            nightjar_policy::internet_path::InternetPath::ZeroTier
         }
         nightjar_core::internet::InternetPath::Punched => {
             nightjar_policy::internet_path::InternetPath::Punched

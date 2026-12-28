@@ -1100,11 +1100,11 @@ fn row_counts_at_defaults() {
 /// SteamGridDB setup and the IGDB client ID are now shown only on request or for saved accounts.
 /// Each platform lists only the rows its build can use, so the number is its own: Linux has the
 /// renderer and display output, Windows the updates, and macOS three for its keyboard, wheel and
-/// mouse, but no Fractional V-Sync.
+/// mouse, but no Fractional V-Sync. Four came with "Sound buffer" and the commands on this computer.
 const ROWS_AT_DEFAULTS: usize = if cfg!(any(target_os = "macos", windows)) {
-    130
+    134
 } else {
-    131
+    135
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it

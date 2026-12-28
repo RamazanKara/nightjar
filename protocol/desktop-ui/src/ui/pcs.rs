@@ -276,6 +276,8 @@ pub(super) fn path_words(path: InternetPath) -> &'static str {
         InternetPath::Ipv6 => en("Internet (IPv6)"),
         InternetPath::MappedIpv4 => en("Internet (forwarded port)"),
         InternetPath::Punched => en("Internet (direct path)"),
+        InternetPath::Tailscale => "Tailscale",
+        InternetPath::ZeroTier => "ZeroTier",
     }
 }
 

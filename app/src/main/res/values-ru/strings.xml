@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Контроллеры</string>
     <string name="title_checkbox_vibrate_fallback">Вибрация устройства вместо контроллера</string>
     <string name="summary_checkbox_vibrate_fallback">Использовать вибрацию этого устройства для Игрока 1, если в контроллере нет вибромоторов.</string>
+    <string name="title_checkbox_vibrate_always">Всегда включать вибрацию на устройстве</string>
+    <string name="summary_checkbox_vibrate_always">Вибрация игрока 1 ощущается здесь, даже когда геймпад вибрирует. Включите, если моторы геймпада слабые или сломаны.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Сила вибрации устройства</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Сила резервной вибрации устройства.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">Выкл. (прямой вывод)</string>
     <string name="title_vulkan_render">Рендеринг через Vulkan</string>
-    <string name="summary_vulkan_render">Включите Vulkan для совместимых оверлеев с генерацией кадров или чтобы попробовать передний буфер. Это отключает масштабирование и может увеличить задержку.</string>
+    <string name="summary_vulkan_render">Включите Vulkan для совместимых оверлеев с генерацией кадров или для «Быстрее всего, возможны разрывы» в «Прямо на экран». Это отключает масштабирование и может увеличить задержку.</string>
     <string name="vulkan_render_fallback">Рендеринг через Vulkan не используется. %1$s</string>
     <string name="vulkan_reason_pyrowave">Видео PyroWave его не использует.</string>
     <string name="vulkan_reason_api">Требуется Android 10 или новее.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Сбалансированный</string>
     <string name="decoder_cpu_warmup_strong">Сильный</string>
     <string name="decoder_cpu_warmup_sustained">Постоянно (быстрый разряд батареи)</string>
-    <string name="title_vulkan_front_buffer">Передний буфер Vulkan</string>
-    <string name="summary_vulkan_front_buffer">В режимах «Низкая задержка» и «Сверхнизкая задержка» PyroWave и «Рендеринг через Vulkan» могут рисовать прямо в показываемое изображение. Отключите, если видите разрывы изображения или используете оверлей для генерации кадров.</string>
     <string name="vulkan_front_buffer_unavailable">Для этой трансляции Nightjar использует стандартный вывод видео.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">Драйвер ГП оставил сжатие кадрового буфера включённым. Отключите Передний буфер Vulkan, если на линии разрыва появятся артефакты.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">Драйвер ГП оставил сжатие кадрового буфера включённым. Установите для «Прямо на экран» значение «Вкл.», если на линии разрыва появятся артефакты.</string>
     <string name="title_phase_lock">Фазовая синхронизация экрана</string>
     <string name="summary_phase_lock">Передаёт совместимому ПК тайминг обновления экрана, чтобы кадры приходили прямо перед выводом: задержка и рывки уменьшаются. Оставьте включённой, если частота обновления экрана стабильна.</string>
     <string name="title_wifi_keepawake">Не давать Wi-Fi засыпать</string>
@@ -1188,4 +1188,13 @@
     <string name="ws_access_full">Полный доступ</string>
     <string name="ws_access_allow">Разрешить</string>
     <string name="ws_access_confirm">Разрешить «%1$s» для режима «Работа» на этом ПК?</string>
+    <string name="title_direct_to_screen">Прямо на экран</string>
+    <string name="direct_to_screen_on">Вкл. (Рекомендуется)</string>
+    <string name="direct_to_screen_fastest">Быстрее всего, возможны разрывы</string>
+    <string name="summary_direct_to_screen">PyroWave передаёт каждый кадр прямо на экран, а не ставит его в очередь Android. «Быстрее всего, возможны разрывы» рисует в показываемое изображение в режимах «Низкая задержка» и «Сверхнизкая задержка»; для H.264, HEVC и AV1 нужен «Рендеринг через Vulkan». Выберите «Выкл.», если перестал работать оверлей для генерации кадров.</string>
+    <string name="title_checkbox_wake_relay">Ретранслятор удалённого пробуждения</string>
+    <string name="summary_checkbox_wake_relay">Позволяет сопряжённым удалённым устройствам будить спящие ПК в этой локальной сети через этот телевизор без проброса портов. Работает в фоновом режиме с тихим уведомлением и приостанавливается во время трансляции.</string>
+    <string name="wake_relay_host_running">Работает в фоновом режиме.</string>
+    <string name="wake_relay_host_paused">Приостановлен на время трансляции.</string>
+    <string name="wake_relay_host_turn_off">Выключить</string>
 </resources>

@@ -281,7 +281,7 @@ public class SettingsStructureTest {
     }
 
     @Test
-    public void controllerRowsAreTheControllerSectionAndColourIsDisplay() {
+    public void controllerAndExpertSectionsKeepTuningBehindMore() {
         shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
                 .setSystemFeature(PackageManager.FEATURE_USB_HOST, true);
         touchscreen();
@@ -299,8 +299,10 @@ public class SettingsStructureTest {
             PreferenceScreen controller = open(screen, StreamSettings.CONTROLLER_SECTION).getPreferenceScreen();
             assertEquals(Arrays.asList("category_controller_main", "category_more_controller"), keys(controller).subList(0, 2));
             assertEquals(Arrays.asList(StreamSettings.CONTROLLERS_KEY, "controller_button_mapping", "controller_test",
-                    "seekbar_deadzone", "seekbar_trigger_deadzone", "list_rumble_feel"),
+                    "list_rumble_feel"),
                     keys((PreferenceGroup) controller.getPreference(0)));
+            assertEquals(Arrays.asList("seekbar_deadzone", "seekbar_stick_outer_deadzone", "seekbar_trigger_deadzone"),
+                    keys((PreferenceGroup) controller.findPreference("category_gamepad_settings")).subList(0, 3));
             assertEquals(Arrays.asList("category_controller_main", "category_more_controller", "category_controller_shortcuts",
                     "category_gamepad_settings", "category_stream_menu", "category_usb_controllers"),
                     Arrays.asList(StreamSettings.SECTIONS.get(StreamSettings.CONTROLLER_SECTION)));
@@ -321,14 +323,17 @@ public class SettingsStructureTest {
             // The waveform-to-rumble fallback sits with audio-to-haptics, whose output it outranks (#339).
             PreferenceGroup audio = (PreferenceGroup) open(screen, "audio").findPreference("category_audio_settings");
             assertEquals("checkbox_waveform_rumble_fallback", keys(audio).get(keys(audio).size() - 1));
-            // Expert holds all codec and pixel-format choices together.
-            PreferenceGroup expert = (PreferenceGroup) open(screen, "advanced").findPreference("category_advanced_settings");
-            assertTrue(keys(expert).contains(StreamSettings.SHARP_COLOR_KEY));
-            assertTrue(keys(expert).contains("video_format"));
-            assertNull(open(screen, "display").findPreference("checkbox_yuv444"));
+            // Expert keeps codec up front, with color choices under More.
+            StreamSettings.SettingsFragment display = open(screen, "display");
+            assertNull(display.findPreference("checkbox_yuv444"));
+            assertNull(display.getPreferenceScreen().findPreference(StreamSettings.SHARP_COLOR_KEY));
             PreferenceScreen advanced = open(screen, "advanced").getPreferenceScreen();
             assertEquals("video_format", keys((PreferenceGroup) advanced.getPreference(0)).get(0));
             assertNotNull(advanced.findPreference("more_advanced"));
+            PreferenceGroup compatibility = (PreferenceGroup) advanced.findPreference("category_advanced_compatibility");
+            assertTrue(keys(compatibility).contains(StreamSettings.SHARP_COLOR_KEY));
+            assertTrue(keys(compatibility).contains("checkbox_enable_sdr_10bit"));
+            assertTrue(StreamSettings.foldsInSection(screen, "advanced", HdrFormatChoice.PREF_KEY));
         }
     }
 

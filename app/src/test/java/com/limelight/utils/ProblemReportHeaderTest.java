@@ -1,11 +1,16 @@
 package com.limelight.utils;
 
+import android.app.Activity;
 import android.app.Application;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import com.limelight.LimeLog;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowBuild;
@@ -18,6 +23,21 @@ import static org.junit.Assert.assertTrue;
 @Config(sdk = 34, application = Application.class)
 public class ProblemReportHeaderTest {
     private static final long TIME = 1_793_962_338_750L; // 2026-11-06T...: only the format matters
+
+    @Test public void reportOmitsWakeRelayAssignments() throws Exception {
+        try (var controller = Robolectric.buildActivity(Activity.class).create()) {
+            Activity activity = controller.get();
+            Path assignment = activity.getFilesDir().toPath().resolve("wake-relay/wake-relay.json");
+            Files.createDirectories(assignment.getParent());
+            String secret = "ab".repeat(32);
+            Files.writeString(assignment, "{\"secret\":\"" + secret + "\"}");
+            ProblemReport.write(activity);
+            String report = Files.readString(activity.getCacheDir().toPath()
+                    .resolve(ProblemReport.REPORT_ROOT).resolve(ProblemReport.REPORT_NAME));
+            assertTrue(report.contains("Last decoder configuration"));
+            assertFalse(report.contains(secret));
+        }
+    }
 
     @Test public void theHeaderNamesTheDeviceAFixIsGatedOn() {
         ShadowBuild.setManufacturer("Amazon");

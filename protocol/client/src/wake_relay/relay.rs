@@ -1,45 +1,27 @@
-//! Shared LAN wake-relay helpers used by both `nightjar wake-relay` CLI and the in-process
-//! GUI wake-relay worker (`hosts/wake_relay_worker.rs`): network interfaces, LAN host address
-//! filtering, relay lock (`wake-relay.lock`), enrollment RPC, and shared Leave logic.
+//! Shared LAN wake-relay helpers for Desktop and Android: which IPv4 interfaces can send
+//! magic packets, which addresses of a paired PC are on this network, enrolling and refreshing
+//! an assignment, and leaving the PC. Everything here works over the shared `hosts.json`
+//! [`HostEntry`], so both apps decide the same way.
 
-use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 use std::sync::Arc;
 
-use nightjar_core::http::native_api::error::ErrorCode;
-use nightjar_core::http::native_api::wake_relay::RelayEnroll;
-use nightjar_core::http::{ClientIdentity, Error};
-use nightjar_core::wake_relay::driver::{self, Ask, Interface, Outcome, is_lan};
-use nightjar_core::wake_relay::saved;
-use nightjar_desktop_config::config::{HostRecord, Store};
+use super::driver::{self, Ask, Outcome};
+use crate::hosts::poll::{away_address, desktop_poll_addresses, parse_internet_reply};
+use crate::hosts::{HostEntry, HostStore};
+use crate::http::native_api::error::ErrorCode;
+#[cfg(test)]
+use crate::http::native_api::wake_relay::RelayAssignment;
+use crate::http::native_api::wake_relay::RelayEnroll;
+use crate::http::{ClientIdentity, Error, HostClient, pem_decode_certificate};
+use nightjar_policy::hosts::{DEFAULT_HTTP_PORT, SharedHostFields, server_id};
+use rubylight_traverse::wake_relay::{Interface, is_lan};
 
-/// Advisory file lock guarding `wake-relay.json` across GUI Nightjar and `nightjar wake-relay`.
-pub(crate) struct RelayProcessLock(
-    #[allow(dead_code, reason = "holds OS file lock while alive")] std::fs::File,
-);
-
-pub(crate) fn try_acquire_process_lock(dir: &Path) -> io::Result<Option<RelayProcessLock>> {
-    std::fs::create_dir_all(dir)?;
-    let path = dir.join("wake-relay.lock");
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true).write(true).create(true);
-    // OS intent: restrict wake-relay lock file to owner on POSIX systems.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let file = options.open(path)?;
-    match file.try_lock() {
-        Ok(()) => Ok(Some(RelayProcessLock(file))),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(error)) => Err(error),
-    }
-}
+use super::saved::{self, Saved};
 
 /// This device's IPv4 interfaces that are up, without loopback, for magic packets.
-pub(crate) fn interfaces() -> Vec<Interface> {
+pub fn interfaces() -> Vec<Interface> {
     match if_addrs::get_if_addrs() {
         Ok(list) => list
             .iter()
@@ -54,7 +36,7 @@ pub(crate) fn interfaces() -> Vec<Interface> {
 }
 
 /// An interface from its address and netmask; `None` for loopback, unspecified, or non-prefix masks.
-pub(crate) fn interface_of(ip: Ipv4Addr, netmask: Ipv4Addr) -> Option<Interface> {
+pub fn interface_of(ip: Ipv4Addr, netmask: Ipv4Addr) -> Option<Interface> {
     let mask = u32::from(netmask);
     let prefix = mask.leading_ones();
     if ip.is_loopback() || ip.is_unspecified() || mask.checked_shl(prefix).unwrap_or(0) != 0 {
@@ -67,7 +49,7 @@ pub(crate) fn interface_of(ip: Ipv4Addr, netmask: Ipv4Addr) -> Option<Interface>
 }
 
 /// Whether the relay asks a PC at `address`: a LAN IPv4 address or a hostname.
-pub(crate) fn on_this_network(address: &str) -> bool {
+pub fn on_this_network(address: &str) -> bool {
     let trimmed = address.trim();
     if trimmed.is_empty() {
         return false;
@@ -88,50 +70,84 @@ pub(crate) fn on_this_network(address: &str) -> bool {
 }
 
 /// The PC's addresses the relay asks it at, in the order a poll tries them.
-fn addresses(record: &HostRecord) -> Vec<String> {
-    let shared = record.to_shared_fields();
-    let reply = nightjar_core::hosts::poll::parse_internet_reply(record.internet_play.as_deref());
-    crate::hosts::poll_addresses(record)
+pub fn addresses(shared: &SharedHostFields) -> Vec<String> {
+    let reply = parse_internet_reply(shared.internet_play.as_deref());
+    desktop_poll_addresses(shared, reply.as_ref())
         .into_iter()
         .filter(|address| on_this_network(address))
-        .filter(|address| {
-            !nightjar_core::hosts::poll::away_address(&shared, reply.as_ref(), address)
+        .filter(|address| !away_address(shared, reply.as_ref(), address))
+        .collect()
+}
+
+pub fn display_name(shared: &SharedHostFields) -> String {
+    shared
+        .alias
+        .clone()
+        .filter(|alias| !alias.trim().is_empty())
+        .unwrap_or_else(|| shared.name.clone())
+}
+
+/// Saved paired PCs in `dir`, in `hosts.json`.
+pub fn paired_entries(dir: &Path, read_only: bool) -> Vec<HostEntry> {
+    HostStore::open(dir)
+        .with_read_only(read_only)
+        .all()
+        .into_iter()
+        .filter(|entry| {
+            entry.shared.server_certificate.is_some() && !entry.shared.unique_id.is_empty()
         })
         .collect()
 }
 
-pub(crate) fn display_name(record: &HostRecord) -> String {
-    record
-        .alias
-        .clone()
-        .filter(|alias| !alias.trim().is_empty())
-        .unwrap_or_else(|| record.name.clone())
+fn http_port(port: u16) -> u16 {
+    if port == 0 { DEFAULT_HTTP_PORT } else { port }
 }
 
-/// Saved paired PCs in `dir`.
-pub(crate) fn paired_in(dir: &Path, read_only: bool) -> Vec<HostRecord> {
-    nightjar_core::hosts::HostStore::open(dir)
-        .with_read_only(read_only)
-        .load_records::<HostRecord, _>(crate::config::keep_readable_settings_value)
-        .into_iter()
-        .filter(|record| record.server_certificate.is_some() && !record.unique_id.is_empty())
-        .collect()
-}
-
-pub(crate) fn paired(store: &Store) -> Vec<HostRecord> {
-    paired_in(store.dir(), store.is_read_only())
+/// A client for one paired PC, pinned to its certificate.
+pub fn client_for_entry(
+    identity: &Arc<ClientIdentity>,
+    entry: &HostEntry,
+    address: &str,
+    device_name: &str,
+    second_screen: bool,
+) -> Result<HostClient, String> {
+    let shared = &entry.shared;
+    let der = shared
+        .server_certificate
+        .as_deref()
+        .map(pem_decode_certificate)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let mut client = HostClient::new(address, http_port(shared.http_port), Arc::clone(identity))
+        .map_err(|e| e.to_string())?;
+    if shared.https_port != 0 {
+        client = client.with_https_port(shared.https_port);
+    }
+    if let Some(der) = der {
+        client.pin_server_certificate_der(Some(der));
+    }
+    if !device_name.is_empty() {
+        client = client.with_device_name(device_name);
+    }
+    if second_screen {
+        client = client.with_second_screen();
+    }
+    Ok(client)
 }
 
 /// Asks the PC; the first address that answers at all decides.
-pub(crate) fn ask(
+pub fn ask(
     identity: &Arc<ClientIdentity>,
-    record: &HostRecord,
+    entry: &HostEntry,
     asking: Ask,
     name: Option<&str>,
+    device_name: &str,
+    second_screen: bool,
 ) -> Outcome {
+    let shared = &entry.shared;
     let mut last = Outcome::Unreachable("no address of the PC on this network".into());
-    for address in addresses(record) {
-        let client = match crate::hosts::client_for(identity, record, &address) {
+    for address in addresses(shared) {
+        let client = match client_for_entry(identity, entry, &address, device_name, second_screen) {
             Ok(client) => client,
             Err(why) => {
                 last = Outcome::Unreachable(why);
@@ -141,7 +157,10 @@ pub(crate) fn ask(
         if asking == Ask::Enroll {
             let caps = client.native_capabilities();
             if let Ok(caps) = &caps
-                && let Err(why) = record.check_server_id(&caps.host.unique_id)
+                && let Err(why) = verify_server_id(
+                    server_id(&shared.unique_id, &entry.extra),
+                    &caps.host.unique_id,
+                )
             {
                 last = Outcome::Unreachable(why);
                 continue;
@@ -163,8 +182,15 @@ pub(crate) fn ask(
     last
 }
 
+fn verify_server_id(expected: &str, reported: &str) -> Result<(), String> {
+    if reported.is_empty() || reported != expected {
+        return Err("A different PC answered at this address.".into());
+    }
+    Ok(())
+}
+
 /// Whether a `leave` failed only because the PC no longer has this relay.
-pub(crate) fn left_already(error: &Error) -> bool {
+pub fn left_already(error: &Error) -> bool {
     match error {
         Error::Api { status, error } => *status == 404 || error.code == ErrorCode::NotFound,
         Error::NotFound(_) | Error::Status { code: 404, .. } => true,
@@ -173,10 +199,15 @@ pub(crate) fn left_already(error: &Error) -> bool {
 }
 
 /// Leaves one PC: whether it had this relay enrolled, or why it could not be told.
-fn leave_one(identity: &Arc<ClientIdentity>, record: &HostRecord) -> Result<bool, String> {
+fn leave_one(
+    identity: &Arc<ClientIdentity>,
+    entry: &HostEntry,
+    device_name: &str,
+    second_screen: bool,
+) -> Result<bool, String> {
     let mut last = Err("no address of the PC on this network".to_owned());
-    for address in addresses(record) {
-        let client = match crate::hosts::client_for(identity, record, &address) {
+    for address in addresses(&entry.shared) {
+        let client = match client_for_entry(identity, entry, &address, device_name, second_screen) {
             Ok(client) => client,
             Err(why) => {
                 last = Err(why);
@@ -201,39 +232,44 @@ fn leave_one(identity: &Arc<ClientIdentity>, record: &HostRecord) -> Result<bool
     last
 }
 
-pub(crate) enum LeaveStep {
+pub enum LeaveStep {
     Left { name: String },
     AlreadyGone { name: String },
     NotPaired { name: String },
     Failed { name: String, why: String },
 }
 
-pub(crate) struct LeaveReport {
-    pub(crate) steps: Vec<LeaveStep>,
-    pub(crate) remove_error: Option<String>,
-    pub(crate) had_failures: bool,
+pub struct LeaveReport {
+    pub steps: Vec<LeaveStep>,
+    pub remove_error: Option<String>,
+    pub had_failures: bool,
 }
 
-/// Shared leave routine used by both `nightjar wake-relay --leave` and GUI Leave.
-pub(crate) fn leave_saved(
-    saved: &saved::Saved,
+/// Leaves every enrolled PC and deletes the saved file when every PC confirmed the leave.
+pub fn leave_saved(
+    saved: &Saved,
     identity: &Arc<ClientIdentity>,
     dir: &Path,
     read_only: bool,
+    device_name: &str,
+    second_screen: bool,
 ) -> LeaveReport {
-    let records = paired_in(dir, read_only);
+    let records = paired_entries(dir, read_only);
     let mut steps = Vec::new();
     let mut had_failures = false;
     for host in saved.hosts.iter().filter(|host| host.assignment.is_some()) {
-        let Some(record) = records.iter().find(|record| record.unique_id == host.host) else {
+        let Some(entry) = records
+            .iter()
+            .find(|entry| entry.shared.unique_id == host.host)
+        else {
             had_failures = true;
             steps.push(LeaveStep::NotPaired {
                 name: host.name.clone(),
             });
             continue;
         };
-        let name = display_name(record);
-        match leave_one(identity, record) {
+        let name = display_name(&entry.shared);
+        match leave_one(identity, entry, device_name, second_screen) {
             Ok(true) => steps.push(LeaveStep::Left { name }),
             Ok(false) => steps.push(LeaveStep::AlreadyGone { name }),
             Err(why) => {
@@ -265,25 +301,26 @@ pub(crate) fn leave_saved(
     }
 }
 
+/// Used by tests and callers that need a valid assignment's fields without secrets.
 #[cfg(test)]
-mod leave_saved_tests {
-    use super::*;
-    use nightjar_core::http::native_api::wake_relay::RelayAssignment;
-
-    fn assignment() -> RelayAssignment {
-        RelayAssignment {
-            target_id: "PC-UNIQUE".into(),
-            target_name: "Desktop".into(),
-            epoch: 2,
-            secret: "ab".repeat(32),
-            macs: vec!["10:7B:44:00:00:01".into()],
-            broadcasts: vec!["192.168.4.255".into()],
-            address: Some("192.168.4.20".into()),
-            http_port: 47989,
-            devices: vec!["cd".repeat(32)],
-            refresh_seconds: 300,
-        }
+fn test_assignment() -> RelayAssignment {
+    RelayAssignment {
+        target_id: "PC-UNIQUE".into(),
+        target_name: "Desktop".into(),
+        epoch: 2,
+        secret: "ab".repeat(32),
+        macs: vec!["10:7B:44:00:00:01".into()],
+        broadcasts: vec!["192.168.4.255".into()],
+        address: Some("192.168.4.20".into()),
+        http_port: 47989,
+        devices: vec!["cd".repeat(32)],
+        refresh_seconds: 300,
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let nanos = std::time::SystemTime::now()
@@ -296,41 +333,86 @@ mod leave_saved_tests {
     }
 
     #[test]
+    fn interfaces_take_their_prefix_from_the_netmask() {
+        let ip = Ipv4Addr::new(192, 168, 4, 10);
+        let lan = interface_of(ip, Ipv4Addr::new(255, 255, 255, 0)).unwrap();
+        assert_eq!((lan.ip, lan.prefix), (ip, 24));
+        assert_eq!(lan.broadcast(), Some(Ipv4Addr::new(192, 168, 4, 255)));
+        assert!(interface_of(Ipv4Addr::LOCALHOST, Ipv4Addr::new(255, 0, 0, 0)).is_none());
+        assert!(interface_of(ip, Ipv4Addr::new(255, 0, 255, 0)).is_none());
+    }
+
+    #[test]
+    fn only_lan_ipv4_and_names_are_asked() {
+        for here in [
+            "192.168.4.20",
+            "10.1.2.3",
+            "172.16.0.9",
+            "169.254.1.1",
+            "desktop.local",
+        ] {
+            assert!(on_this_network(here), "{here}");
+        }
+        for away in [
+            "8.8.8.8",
+            "100.64.0.1",
+            "127.0.0.1",
+            "fe80::1%eth0",
+            "2001:db8::1",
+            "",
+        ] {
+            assert!(!on_this_network(away), "{away}");
+        }
+    }
+
+    #[test]
+    fn a_leave_the_pc_no_longer_knows_counts_as_left() {
+        let api = |status, code| Error::Api {
+            status,
+            error: Box::new(crate::http::native_api::error::ApiError::new(
+                code,
+                "That wake relay is not enrolled on this PC.",
+            )),
+        };
+        assert!(left_already(&api(404, ErrorCode::NotFound)));
+        assert!(left_already(&Error::NotFound("/wake/relay/enroll".into())));
+        assert!(!left_already(&api(403, ErrorCode::HostControlRequired)));
+        assert!(!left_already(&Error::Io(
+            std::io::ErrorKind::TimedOut.into()
+        )));
+    }
+
+    #[test]
     fn a_leave_that_could_not_be_told_keeps_the_saved_assignment() {
         let dir = temp_dir("kept");
-        let saved = saved::Saved {
+        let saved = Saved {
             hosts: vec![saved::SavedHost {
                 host: "PC-UNIQUE".into(),
                 name: "Desktop".into(),
-                assignment: Some(assignment()),
+                assignment: Some(test_assignment()),
                 refused: None,
             }],
         };
         saved::save(&dir, &saved).unwrap();
         let identity = Arc::new(ClientIdentity::generate().expect("a key"));
-        // No paired record for the PC here: it cannot be told to leave.
-        let report = leave_saved(&saved, &identity, &dir, true);
+        let report = leave_saved(&saved, &identity, &dir, true, "Nightjar", false);
         assert!(report.had_failures);
         assert!(report.remove_error.is_none());
-        assert!(
-            matches!(report.steps.first(), Some(LeaveStep::NotPaired { .. })),
-            "the unpaired PC is reported, not silently dropped: {:?}",
-            report.steps.len()
-        );
-        assert!(
-            saved::path(&dir).exists(),
-            "the saved assignment stays for a retry"
-        );
+        assert!(matches!(
+            report.steps.first(),
+            Some(LeaveStep::NotPaired { .. })
+        ));
+        assert!(saved::path(&dir).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_leave_with_nothing_to_tell_clears_the_saved_assignment() {
         let dir = temp_dir("cleared");
-        let saved = saved::Saved::default();
+        let saved = Saved::default();
         saved::save(&dir, &saved).unwrap();
         let identity = Arc::new(ClientIdentity::generate().expect("a key"));
-        let report = leave_saved(&saved, &identity, &dir, true);
+        let report = leave_saved(&saved, &identity, &dir, true, "Nightjar", false);
         assert!(!report.had_failures);
         assert!(report.remove_error.is_none());
         assert!(!saved::path(&dir).exists());

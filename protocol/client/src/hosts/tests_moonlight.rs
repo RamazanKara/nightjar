@@ -446,6 +446,26 @@ fn another_programs_file_is_not_moonlights() {
     assert!(!MoonlightSettings::from_plist("bplist00").is_moonlight());
 }
 
+/// Client commands are desktop Nightjar settings, never part of Moonlight's settings file or a
+/// PC taken over from it.
+#[test]
+fn moonlight_settings_never_carry_client_commands() {
+    let mut values = one_paired();
+    values.push((
+        "client_command_start".into(),
+        text("taskkill /im steam.exe"),
+    ));
+    values.push((
+        "hosts/1/client_command_start".into(),
+        text("taskkill /im steam.exe"),
+    ));
+    for (system, settings) in everywhere(&values) {
+        let import = settings.import(OWN_ID, true);
+        let shown = format!("{:?}", import.hosts);
+        assert!(!shown.contains("steam.exe"), "{system}: {shown}");
+    }
+}
+
 /// Whatever holds the key says nothing of it when it is printed.
 #[test]
 fn nothing_that_holds_the_key_prints_it() {

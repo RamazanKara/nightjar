@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">声音缓冲</string>
+    <string name="summary_list_sound_buffer">选择“自动”只保留延迟数据包所需的音频，若在繁忙的 Wi-Fi 上声音仍爆音，可选择固定的最小缓冲。更大的缓冲能覆盖更长的停顿，但声音会比画面晚同样多的时间；从下一次串流起生效。</string>
+    <string name="sound_buffer_auto">自动</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

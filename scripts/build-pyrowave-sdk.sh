@@ -8,7 +8,7 @@
 # <folder> gets libpyrowave-shared.so, build-info.txt (the pin, the patches, the library's SHA-256
 # and the toolchain) and licenses/. The sources and the build tree stay in <folder>/work, so a
 # second run only rebuilds what changed. Patch 0002 comes from the Rubylight host's
-# rust/codec-patches/pyrowave, 0003 to 0005 from this repo's app/src/main/jni/pyrowave-renderer/patches
+# rust/codec-patches/pyrowave, the others from this repo's app/src/main/jni/pyrowave-renderer/patches
 # (a patch both carry must be the same file). Needs git, gcc/g++, cmake 3.27 or newer, ninja and
 # the Vulkan headers (libvulkan-dev); the library loads libvulkan.so.1 at run time through volk.
 # package-linux.sh reads <folder> through its first argument.

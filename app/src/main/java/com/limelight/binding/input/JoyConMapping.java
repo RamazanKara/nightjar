@@ -1,4 +1,5 @@
 /**
+ * 2026-12-28: Nightjar respects Android layouts that already position X and Y correctly.
  * Vertical Android axis selection, Linux BTN_DPAD_* scan-code fallback, and per-half device
  * state for combined Nintendo Joy-Con (L) and Joy-Con (R) controllers.
  *
@@ -23,6 +24,10 @@ public final class JoyConMapping {
     public static final int SCAN_BTN_DPAD_DOWN = 0x221;
     public static final int SCAN_BTN_DPAD_LEFT = 0x222;
     public static final int SCAN_BTN_DPAD_RIGHT = 0x223;
+
+    /** Linux input-event-codes.h BTN_NORTH (top, 307) and BTN_WEST (left, 308). */
+    public static final int SCAN_BTN_NORTH = 0x133;
+    public static final int SCAN_BTN_WEST = 0x134;
 
     /** Combined D-pad button flags supplied by the Left Joy-Con even when InputDevice.hasKeys() misses them. */
     public static final int DPAD_BUTTON_MASK =
@@ -85,10 +90,15 @@ public final class JoyConMapping {
             }
         }
         if (side == JoyConPairing.Side.RIGHT && combineEnabled) {
-            if (keyCode == KeyEvent.KEYCODE_BUTTON_X) {
+            // hid-nintendo reports physical North (top) as BTN_NORTH (0x133) and West (left) as
+            // BTN_WEST (0x134). Android's stock Generic.kl maps 0x133 -> BUTTON_X and 0x134 ->
+            // BUTTON_Y, so X and Y arrive swapped. Patched or updated keylayouts already map
+            // 0x133 -> BUTTON_Y and 0x134 -> BUTTON_X, so avoid double-swapping when scanCode
+            // shows Android already mapped the button to its physical position.
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_X && scanCode != SCAN_BTN_WEST) {
                 return KeyEvent.KEYCODE_BUTTON_Y;
             }
-            if (keyCode == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && scanCode != SCAN_BTN_NORTH) {
                 return KeyEvent.KEYCODE_BUTTON_X;
             }
         }

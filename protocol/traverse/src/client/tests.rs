@@ -142,3 +142,112 @@ fn a_device_without_ports_for_a_path_says_what_helps() {
     };
     assert!(words.starts_with(PORTS_TAKEN), "{words}");
 }
+
+impl ClientTunnel {
+    /// Drive the same timeout as the tunnel timer without waiting through 45 seconds of silence.
+    pub(crate) fn expire_peer_for_test(&self) {
+        let tunnel = self.shared.tunnel.lock().unwrap().clone().unwrap();
+        tunnel.close(tunnel::PEER_TIMEOUT);
+    }
+}
+
+#[test]
+fn fallback_keeps_the_live_session_against_a_stale_signed_directory() {
+    let keys = Keys::new([0x5a; 32]);
+    let mut known = config(
+        "session-refresh",
+        Ports {
+            http: 47989,
+            https: 47984,
+            ..Default::default()
+        },
+    )
+    .known
+    .unwrap();
+    let native = known.endpoints.clone();
+    let old = known.session.unwrap();
+    let reply = Record {
+        role: Role::Host,
+        time: 123_456,
+        session: [0x22; 16],
+        peer_session: [9; 16],
+        nat: Nat::Unknown,
+        endpoints: vec!["[100::abcd]:47998".parse().unwrap()],
+        ports: Some(Ports {
+            http: 48001,
+            https: 48002,
+            ..known.ports
+        }),
+    };
+    let live = LiveSession::learn(&reply, Some(&mut known));
+    let target = Target::known(&known).unwrap();
+    assert_eq!(target.session, reply.session);
+    assert_eq!(target.endpoints, native);
+    assert_eq!(target.ports, reply.ports.unwrap());
+
+    let window = record::window(reply.time);
+    let entry = |session, time| Record {
+        role: Role::Host,
+        time,
+        session,
+        peer_session: [0; 16],
+        nat: Nat::None,
+        endpoints: native.clone(),
+        ports: Some(known.ports),
+    };
+    for time in [reply.time - 1, reply.time] {
+        let stale = entry(old, time);
+        for item in stale.items(&keys, window, crate::crypto::random()) {
+            assert_eq!(
+                directory_record(&keys, window, &item, None),
+                Some(stale.clone())
+            );
+            assert!(directory_record(&keys, window, &item, Some(live)).is_none());
+        }
+    }
+    // Same-session candidates remain useful. A later PC restart must win.
+    for record in [
+        entry(reply.session, reply.time - 1),
+        entry([0x33; 16], reply.time + 1),
+    ] {
+        let item = record.item(&keys, window, crate::crypto::random());
+        assert_eq!(
+            directory_record(&keys, window, &item, Some(live)),
+            Some(record)
+        );
+    }
+}
+
+#[test]
+fn authenticated_close_before_first_connected_poll_does_not_retry_native() {
+    use crate::wire::{Kind, Sealer};
+    let slot = "close-before-poll";
+    let local = tunnel::bindable_loopback(ClientConfig::loopback_for(slot));
+    let (_held, ports) = held(8);
+    let node = Node::bind("127.0.0.1:0".parse().unwrap(), vec![]).unwrap();
+    let (client, _launch) = ClientTunnel::prepare();
+    let keys = Keys::new([0x5a; 32]);
+    let session = [1; 16];
+    let peer = "[100::abcd]:47998".parse().unwrap();
+    let target = Target {
+        session: [2; 16],
+        endpoints: vec![peer],
+        nat: Nat::Unknown,
+        ports,
+    };
+    let path_keys = keys.path(&target.session, &session);
+    let sealer = Sealer::new(&path_keys.host_to_client, path_keys.tag, session);
+    let path = client
+        .open_path_retrying(&node, &keys, session, local, target)
+        .unwrap();
+    path.tunnel
+        .receive(&mut sealer.seal(Kind::PunchAck, 0, &[]), peer);
+    assert!(matches!(path.tunnel.state(), State::Connected(_)));
+    path.tunnel
+        .receive(&mut sealer.seal(Kind::Close, 0, &[]), peer);
+    assert_eq!(client.status(), Status::Punching);
+    let reason = client.wait_for_fallback(&path, local).unwrap_err();
+    assert!(reason.contains("the other side ended the connection"));
+    client.stop();
+    node.stop();
+}

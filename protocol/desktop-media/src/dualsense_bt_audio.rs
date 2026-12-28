@@ -508,6 +508,17 @@ impl Fifo {
             .is_some_and(|at| now.saturating_duration_since(at) < IDLE)
     }
 
+    fn clear(&mut self) {
+        self.frames.clear();
+        self.sequence = None;
+        self.playing = false;
+        self.heard = None;
+        self.last_pushed = None;
+        self.last_sample = [0, 0];
+        self.fade_out_start = [0, 0];
+        self.fade_out_remaining = 0;
+    }
+
     /// The next report's frames: silence until enough are held (or a short tail
     /// has waited [`TAIL_FLUSH`]), and a smooth linear fade-out when running dry.
     fn take(&mut self, now: Instant) -> [[i16; 2]; REPORT_FRAMES] {
@@ -849,6 +860,11 @@ impl BtAudio {
     /// Whether Bluetooth waveform haptics are currently active.
     pub fn active(&self) -> bool {
         self.alive() && lock(&self.mix).haptics.active(Instant::now())
+    }
+
+    /// Drops queued haptics, e.g. when feedback is stopped on focus loss or the stream menu.
+    pub fn stop_haptics(&self) {
+        lock(&self.mix).haptics.clear();
     }
 
     /// Whether the worker still runs: writes failing for [`GIVE_UP`] stop it, and only a new

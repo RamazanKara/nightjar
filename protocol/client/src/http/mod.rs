@@ -525,6 +525,7 @@ impl HostClient {
                 transport::idle_time(request.host, request.port, &certificate)
                     .map_or(After::Close, After::Keep)
             }
+            "launch" | "resume" | "launch-paused" => After::Launch,
             _ => After::Close,
         };
         let (response, peer) = self.kept.get(request, tls, &self.cancel, after)?;

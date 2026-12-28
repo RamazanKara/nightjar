@@ -1,0 +1,262 @@
+Bound compressed records and keep failed pushes out of the block table.
+
+Adapted 2026-12-27 from Punktfunk pyrowave-sys patches 0015, 0018 and 0019,
+Copyright (c) 2026 unom - Enrico Bühler (MIT). PyroWave by Hans-Kristian
+Arntzen (MIT). Nightjar keeps API 1.0, accepts unaligned records and
+uses a per-block allowance to preserve high-rate streams.
+
+diff --git a/pyrowave_c.cpp b/pyrowave_c.cpp
+--- a/pyrowave_c.cpp
++++ b/pyrowave_c.cpp
+@@ -1768,5 +1768,23 @@
+ {
+-	Util::set_thread_logging_interface(&null_logger);
+-	bool ret = decoder->decoder.push_packet(data, size);
+-	return ret ? PYROWAVE_SUCCESS : PYROWAVE_ERROR_INVALID_ARGUMENT;
++	Util::set_thread_logging_interface(&null_logger);
++	if (!data || size < 8 || size % 4)
++		return PYROWAVE_ERROR_INVALID_ARGUMENT;
++#ifdef __cpp_exceptions
++	try
++	{
++#endif
++		return decoder->decoder.push_packet(data, size) ? PYROWAVE_SUCCESS : PYROWAVE_ERROR_INVALID_ARGUMENT;
++#ifdef __cpp_exceptions
++	}
++	catch (const std::bad_alloc &)
++	{
++		decoder->decoder.clear();
++		return PYROWAVE_ERROR_OUT_OF_HOST_MEMORY;
++	}
++	catch (...)
++	{
++		decoder->decoder.clear();
++		return PYROWAVE_ERROR_INVALID_ARGUMENT;
++	}
++#endif
+ }
+diff --git a/pyrowave_decoder.cpp b/pyrowave_decoder.cpp
+--- a/pyrowave_decoder.cpp
++++ b/pyrowave_decoder.cpp
+@@ -9,2 +9,3 @@
+ #include <algorithm>
++#include <cstring>
+ 
+@@ -33,10 +34,12 @@
+ 
+-	std::vector<uint32_t> dequant_offset_buffer_cpu;
+-	std::vector<uint32_t> payload_data_cpu;
+-	uint32_t previous_lowpass_mask = 0;
+-	uint32_t lowpass_mask = 0;
+-	int decoded_blocks = 0;
+-	int total_blocks_in_sequence = 0;
+-	uint32_t last_seq = UINT32_MAX;
+-	bool decoded_frame_for_current_sequence = false;
++	std::vector<uint32_t> dequant_offset_buffer_cpu;
++	std::vector<uint8_t> payload_data_cpu;
++	size_t max_payload_words = 0;
++	static constexpr VkDeviceSize guard_bytes = 4096;
++	uint32_t previous_lowpass_mask = 0;
++	uint32_t lowpass_mask = 0;
++	int decoded_blocks = 0;
++	int total_blocks_in_sequence = 0;
++	uint32_t last_seq = UINT32_MAX;
++	bool decoded_frame_for_current_sequence = false;
+ 
+@@ -49,3 +52,3 @@
+ 
+-	bool decode_packet(const BitstreamHeader *header);
++	bool decode_packet(const BitstreamHeader *header, const uint8_t *data);
+ 
+@@ -73,18 +76,21 @@
+ {
+-	VkDeviceSize required_size = payload_data_cpu.size() * sizeof(uint32_t);
+-
+-	// Avoid edge case OOB access without robustness on the payload buffer during dequant.
+-	VkDeviceSize required_size_padded = required_size + 16;
+-
+-	if (!payload_data || required_size_padded > payload_data->get_create_info().size)
+-	{
+-		BufferCreateInfo bufinfo;
+-		bufinfo.size = std::max<VkDeviceSize>(64 * 1024, required_size_padded * 2);
+-		bufinfo.usage =
+-			VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+-			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+-			VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
+-		bufinfo.domain = BufferDomain::Device;
+-		payload_data = device->create_buffer(bufinfo);
+-		device->set_name(*payload_data, "payload-data");
++	VkDeviceSize required_size = payload_data_cpu.size();
++
++	// Avoid edge case OOB access without robustness on the payload buffer during dequant.
++	// Dequant derives reads from the ballot and codes, independently of
++	// payload_words. Even a damaged final block can read through byte 2492.
++	VkDeviceSize required_size_padded = required_size + guard_bytes;
++
++	if (!payload_data || required_size_padded > payload_data->get_create_info().size)
++	{
++		BufferCreateInfo bufinfo;
++		bufinfo.size = std::min<VkDeviceSize>(max_payload_words * sizeof(uint32_t) + guard_bytes,
++		                                      std::max<VkDeviceSize>(64 * 1024, required_size_padded * 2));
++		bufinfo.usage =
++			VK_BUFFER_USAGE_TRANSFER_DST_BIT |
++			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
++			VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT;
++		bufinfo.domain = BufferDomain::Device;
++		payload_data = device->create_buffer(bufinfo);
++		device->set_name(*payload_data, "payload-data");
+ 
+@@ -130,28 +136,18 @@
+ 
+-bool Decoder::Impl::decode_packet(const BitstreamHeader *header)
+-{
+-	auto &offset = dequant_offset_buffer_cpu[header->block_index];
+-	if (offset == UINT32_MAX)
+-	{
+-		decoded_blocks++;
+-		offset = payload_data_cpu.size();
+-	}
+-	else
+-	{
+-		return true;
+-	}
+-
+-	auto *payload_words = reinterpret_cast<const uint32_t *>(header);
+-
+-	if (sizeof(*header) / sizeof(uint32_t) > header->payload_words)
+-	{
+-		LOGE("payload_words is not large enough.\n");
+-		return false;
+-	}
+-
+-	payload_data_cpu.insert(
+-			payload_data_cpu.end(),
+-			payload_words,
+-			payload_words + header->payload_words);
+-	return true;
++bool Decoder::Impl::decode_packet(const BitstreamHeader *header, const uint8_t *data)
++{
++	auto &offset = dequant_offset_buffer_cpu[header->block_index];
++	if (offset != UINT32_MAX)
++		return true;
++
++	size_t start = payload_data_cpu.size() / sizeof(uint32_t);
++	size_t words = header->payload_words;
++	if (words > max_payload_words - start)
++		return false;
++
++	// Publish only after the allocation succeeds. Records may be unaligned.
++	payload_data_cpu.insert(payload_data_cpu.end(), data, data + words * sizeof(uint32_t));
++	offset = uint32_t(start);
++	decoded_blocks++;
++	return true;
+ }
+@@ -160,16 +156,14 @@
+ {
+-	auto *data = static_cast<const uint8_t *>(data_);
+-	while (size >= sizeof(BitstreamHeader))
+-	{
+-		auto *header = reinterpret_cast<const BitstreamHeader *>(data);
+-
+-		if (header->extended != 0)
+-		{
+-			auto *seq = reinterpret_cast<const BitstreamSequenceHeader *>(header);
+-
+-			if (sizeof(*header) > size)
+-			{
+-				LOGE("Parsing sequence header, but only %zu bytes left to parse.\n", size);
+-				return false;
+-			}
++	auto *data = static_cast<const uint8_t *>(data_);
++	while (size >= sizeof(BitstreamHeader))
++	{
++		BitstreamHeader parsed;
++		memcpy(&parsed, data, sizeof(parsed));
++		const auto *header = &parsed;
++
++		if (header->extended != 0)
++		{
++			BitstreamSequenceHeader sequence;
++			memcpy(&sequence, data, sizeof(sequence));
++			const auto *seq = &sequence;
+ 
+@@ -262,4 +256,4 @@
+ 
+-		if (!decode_packet(header))
+-			return false;
++		if (!decode_packet(header, data))
++			return false;
+ 
+@@ -291,3 +285,6 @@
+ 
+-	payload_data_cpu.reserve(1024 * 1024);
++	// Bound copied data even if every block declares the largest wire length.
++	// Allow one full dequant read per block plus 1 MiB for small pictures.
++	max_payload_words = uint64_t(block_count_32x32) * 1024 + 256 * 1024;
++	payload_data_cpu.reserve(std::min<size_t>(max_payload_words, 1024 * 1024) * sizeof(uint32_t));
+ }
+@@ -1073,3 +1070,7 @@
+ 
+-	impl->check_linear_texture_support();
++	// The R8 view spans the whole buffer, including the read guard.
++	const auto &limits = device->get_gpu_properties().limits;
++	VkDeviceSize limit = impl->use_readonly_texel_buffer ? limits.maxTexelBufferElements : limits.maxStorageBufferRange;
++	impl->max_payload_words = std::min<size_t>(impl->max_payload_words, (limit - Impl::guard_bytes) / sizeof(uint32_t));
++	impl->check_linear_texture_support();
+ 
+diff --git a/pyrowave_c_test.cpp b/pyrowave_c_test.cpp
+--- a/pyrowave_c_test.cpp
++++ b/pyrowave_c_test.cpp
+@@ -217,4 +217,42 @@
+ 
+-	pyrowave_encoder_destroy(encoder);
+-	pyrowave_device_destroy(info.device);
++	pyrowave_encoder_destroy(encoder);
++	pyrowave_device_destroy(info.device);
++}
++
++static void test_packet_bounds()
++{
++	pyrowave_decoder_create_info info = {};
++	info.width = 512;
++	info.height = 512;
++	pyrowave_decoder decoder;
++	CHECKED(pyrowave_create_default_device(&info.device));
++	CHECKED(pyrowave_decoder_create(&info, &decoder));
++
++	uint32_t block[] = { 3u << 16, 0, 0 };
++	for (size_t cut = 0; cut < sizeof(block); cut++)
++		ASSERT_THAT(pyrowave_decoder_push_packet(decoder, block, cut) == PYROWAVE_ERROR_INVALID_ARGUMENT);
++	CHECKED(pyrowave_decoder_push_packet(decoder, block, sizeof(block)));
++	block[0] = 0; // A duplicate must still advance the cursor.
++	ASSERT_THAT(pyrowave_decoder_push_packet(decoder, block, 8) == PYROWAVE_ERROR_INVALID_ARGUMENT);
++	block[0] = 2u << 16;
++	block[1] = 0xffffff00u;
++	ASSERT_THAT(pyrowave_decoder_push_packet(decoder, block, 8) == PYROWAVE_ERROR_INVALID_ARGUMENT);
++
++	pyrowave_decoder_clear(decoder);
++	std::vector<uint32_t> large(4095);
++	large[0] = 4095u << 16;
++	unsigned i = 0;
++	for (; i < 384; i++)
++	{
++		large[1] = i << 8;
++		if (pyrowave_decoder_push_packet(decoder, large.data(), large.size() * 4) != PYROWAVE_SUCCESS)
++			break;
++		CHECKED(pyrowave_decoder_push_packet(decoder, large.data(), large.size() * 4));
++	}
++	ASSERT_THAT(i > 0 && i < 384);
++	// A rejected copy must leave this block available for a smaller record.
++	block[1] = i << 8;
++	CHECKED(pyrowave_decoder_push_packet(decoder, block, 8));
++	pyrowave_decoder_destroy(decoder);
++	pyrowave_device_destroy(info.device);
+ }
+@@ -867,3 +905,4 @@
+ 
+-	test_error_correction_api();
++	test_packet_bounds();
++	test_error_correction_api();
+ 
+--
+Rubylight

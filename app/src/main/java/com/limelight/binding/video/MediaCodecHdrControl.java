@@ -256,7 +256,12 @@ final class MediaCodecHdrControl {
                 ? (direct != null ? Hdr10PlusSei.hevcIfChanged(direct, length, r.directHdr10PlusNoted, r.directHdr10PlusScratch)
                         : Hdr10PlusSei.hevcIfChanged(data, length, r.directHdr10PlusNoted, r.directHdr10PlusScratch))
                 : null;
-        if (t35 == null || t35 == r.directHdr10PlusNoted) {
+        if (t35 == r.directHdr10PlusNoted) {
+            return;
+        }
+        if (t35 == null) {
+            // The PC stopped measuring: static HDR10 from here on, and the overlay says so.
+            r.directHdr10PlusNoted = null;
             return;
         }
         if (r.directHdr10PlusNoted == null) {

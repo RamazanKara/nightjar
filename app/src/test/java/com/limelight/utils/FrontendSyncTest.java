@@ -127,6 +127,83 @@ public class FrontendSyncTest {
     }
 
     @Test
+    public void onlyFavouritesFollowsTheStarsAndTheSwitch() throws Exception {
+        com.limelight.nativeapi.ConsoleRepository stars = new com.limelight.nativeapi.ConsoleRepository(
+                context.getFilesDir(), null, null, null, System::currentTimeMillis, null);
+        try {
+            hostGames("Game", "Racing", "Chess");
+            exported();
+            assertEquals(3, entries().length);
+            stars.setFavourite(computer.uuid, "PC", "", 2, "Racing", true);
+            // A saved star for an old game whose numeric id has been reused is not a match.
+            stars.setFavourite(computer.uuid, "PC", "", 3, "Old game", true);
+            // A star on another PC is not this one's.
+            stars.setFavourite("other", "Other", "", 3, "Chess", true);
+            FrontendExportStore.setOnlyFavourites(context, computer.uuid, true);
+            assertTrue(sync().isEmpty());
+            assertArrayEquals(new String[] {"Racing.art"}, entries());
+
+            stars.setFavourite(computer.uuid, "PC", "", 1, "Game", true);
+            sync();
+            assertArrayEquals(new String[] {"Game.art", "Racing.art"}, entries());
+
+            stars.setFavourite(computer.uuid, "PC", "", 1, "Game", false);
+            stars.setFavourite(computer.uuid, "PC", "", 2, "Racing", false);
+            sync();
+            assertEquals("no favourites, no games", 0, entries().length);
+
+            FrontendExportStore.setOnlyFavourites(context, computer.uuid, false);
+            sync();
+            assertEquals(3, entries().length);
+        } finally {
+            com.limelight.nativeapi.ConsoleRepository.closeForTests(context.getFilesDir());
+        }
+    }
+
+    @Test
+    public void anUnreadableSnapshotOrDeniedPcCannotClearTheLauncher() throws Exception {
+        hostGames("Game", "Racing");
+        exported();
+        String original = store.fingerprint();
+        FrontendExportStore.setOnlyFavourites(context, computer.uuid, true);
+        File stars = new File(context.getFilesDir(), "console/console_favourites.json");
+        Files.createDirectories(stars.getParentFile().toPath());
+        try {
+            for (String invalid : new String[] {"", "[", "[{}]", "null"}) {
+                Files.write(stars.toPath(), invalid.getBytes(StandardCharsets.UTF_8));
+                sync();
+                assertEquals(original, store.fingerprint());
+                assertEquals(2, entries().length);
+            }
+            Files.delete(stars.toPath());
+            sync();
+            assertEquals(2, entries().length);
+            Files.write(stars.toPath(), "[]".getBytes(StandardCharsets.UTF_8));
+            computer.permission = ComputerDetails.PERMISSION_VIEW;
+            sync();
+            assertEquals(2, entries().length);
+            computer.permission = -1;
+            computer.pairState = com.limelight.nvstream.http.PairingManager.PairState.NOT_PAIRED;
+            sync();
+            assertEquals(2, entries().length);
+            computer.pairState = null;
+            computer.state = ComputerDetails.State.OFFLINE;
+            sync();
+            assertEquals(0, entries().length);
+        } finally {
+            com.limelight.nativeapi.ConsoleRepository.closeForTests(context.getFilesDir());
+        }
+    }
+
+    @Test
+    public void aRemovedPcForgetsTheSwitch() {
+        FrontendExportStore.setOnlyFavourites(context, computer.uuid, true);
+        assertFalse(FrontendExportStore.onlyFavourites(context, "other"));
+        FrontendExportStore.forgetHost(context, computer.uuid);
+        assertFalse(FrontendExportStore.onlyFavourites(context, computer.uuid));
+    }
+
+    @Test
     public void anUnchangedGameListExportsNothing() throws Exception {
         hostGames("Game", "Racing");
         exported();

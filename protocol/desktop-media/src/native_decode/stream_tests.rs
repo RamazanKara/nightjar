@@ -313,7 +313,7 @@ fn d3d12() -> impl FnMut(&[u8], Picture<'_>) -> Decoded {
             return Ok(None);
         };
         session.wait(lease.fence_value()).map_err(text)?;
-        let mut planes = d3d12_decode::read_planes(session, lease.resource());
+        let mut planes = d3d12_decode::read_planes(session, lease.resource()).map_err(text)?;
         both_planes(lease.height() as usize, |plane| {
             Ok(std::mem::take(&mut planes[plane]))
         })

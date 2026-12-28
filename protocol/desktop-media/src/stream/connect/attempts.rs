@@ -112,8 +112,16 @@ impl Attempts {
     /// Ends an attempt the app takes off the screen (a timeout, or a lost graphics device). Its
     /// worker is told to stop, and a stream it starts later is stopped too.
     pub fn end(&mut self, connecting: Connecting) {
+        connecting.plan().client_commands.end();
         connecting.cancel();
         self.ending.push(connecting);
+    }
+
+    /// Ends the client commands of every attempt that has not become a stream, on shutdown.
+    pub fn finish_client_commands(&self) {
+        for attempt in self.current.iter().chain(self.ending.iter()) {
+            attempt.plan().client_commands.end();
+        }
     }
 
     /// Whether the attempt on the screen has shown no progress for [`CONNECT_TIMEOUT`].

@@ -572,13 +572,17 @@ android {
         minSdk 25
         targetSdk 36
 
-        versionName "8.1.6"
-        versionCode = 463
+        versionName "8.1.7"
+        versionCode = 464
 
         resValue "string", "app_name", brandName
+        buildConfigField "boolean", "NETWORK_SDKS", project.hasProperty('overlaySdk') ? 'true' : 'false'
         buildConfigField "String", "BRAND_NAME", "\"${brandName}\""
         // Builds for a store that updates the app itself (-PgithubUpdates=false) hide the in-app updater.
         buildConfigField "boolean", "GITHUB_UPDATES", storeBuild ? 'false' : 'true'
+        // Store builds do not declare the connectedDevice wake-relay service (Play asks for a
+        // manual declaration of every service type); the setting and service are GitHub-only.
+        buildConfigField "boolean", "WAKE_RELAY_HOST", storeBuild ? 'false' : 'true'
 
         externalNativeBuild {
             ndkBuild {
@@ -936,6 +940,9 @@ abstract class CargoAndroidBuild extends DefaultTask {
     @Input
     abstract Property<String> getCargoProfile()
 
+    @Input
+    abstract Property<Boolean> getNetworkSdks()
+
     @Internal
     abstract Property<String> getNdkPath()
 
@@ -1048,6 +1055,7 @@ abstract class CargoAndroidBuild extends DefaultTask {
         def upper = triple.toUpperCase(java.util.Locale.ROOT).replace('-', '_')
         def lower = triple.replace('-', '_')
         def env = [
+                RUBYLIGHT_NETWORK_SDKS: networkSdks.get() ? '1' : '0',
                 ("CARGO_TARGET_${upper}_LINKER".toString())   : clang,
                 ("CARGO_TARGET_${upper}_RUSTFLAGS".toString()): "-C link-arg=--target=$clangTarget -C link-arg=-Wl,-z,max-page-size=16384".toString(),
                 ("CC_$lower".toString())                      : clang,
@@ -1248,6 +1256,22 @@ def rustAbis = (project.hasProperty('abiFilters') ?
         new ArrayList<String>(canonicalAbiOrder))
         .unique()
         .sort { a, b -> canonicalAbiOrder.indexOf(a) <=> canonicalAbiOrder.indexOf(b) }
+// Optional, explicitly staged by protocol/traverse/build_android.py.
+if (project.hasProperty('overlaySdk')) {
+    def sdk = rootProject.file(project.property('overlaySdk'))
+    // Keep the packaged SDK bytes identical to the SHA-256 in each ABI's notices.
+    android.packaging.jniLibs.keepDebugSymbols.addAll(['**/librltsnet.so', '**/libzt.so'])
+    rustAbis.each { abi ->
+        ['librltsnet.so', 'libzt.so'].each { name ->
+            if (!new File(sdk, "jniLibs/$abi/$name").isFile() ||
+                    !new File(sdk, "assets/overlay-notices/$abi/${name}.notices.txt").isFile()) {
+                throw new GradleException("Incomplete overlay SDK for $abi. Run protocol/traverse/build_android.py.")
+            }
+        }
+    }
+    android.sourceSets.main.jniLibs.srcDir(new File(sdk, 'jniLibs'))
+    android.sourceSets.main.assets.srcDir(new File(sdk, 'assets'))
+}
 def rustProfile = project.findProperty('rustProfile')?.toString()?.trim() ?: 'release'
 def rustAbiParallelism = (project.findProperty('rustAbiParallelism') ?:
         (rustAbis.size() > 1 && Runtime.runtime.availableProcessors() >= 4 ? '2' : '1')) as int
@@ -1275,6 +1299,7 @@ def buildRustEngine = tasks.register('buildRustEngine', CargoAndroidBuild) {
     rustcVersion.set(rustcVersionProvider)
     ndkPath.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
     cargoProfile.set(rustProfile)
+    networkSdks.set(project.hasProperty('overlaySdk'))
     abiParallelism.set(rustAbiParallelism)
     protocolDir.set(protocolRoot)
     outputDir.set(layout.buildDirectory.dir('rustJniLibs'))
@@ -1423,14 +1448,35 @@ abstract class VerifyInstallPermission extends DefaultTask {
 
     @TaskAction
     void verify() {
-        def permissions = new groovy.xml.XmlSlurper(false, false).parse(manifest.get().asFile).'uses-permission'
+        def parsed = new groovy.xml.XmlSlurper(false, false).parse(manifest.get().asFile)
+        def permissions = parsed.'uses-permission'
         def present = permissions.any { it.'@android:name'.text() == 'android.permission.REQUEST_INSTALL_PACKAGES' }
         if (present == storeRelease.get()) {
             throw new GradleException(storeRelease.get() ?
                     'The store build (-PgithubUpdates=false) still declares REQUEST_INSTALL_PACKAGES, which Google Play rejects for self-updates.' :
                     'The GitHub build lost REQUEST_INSTALL_PACKAGES, which the in-app updater needs.')
         }
-        stampFile.get().asFile.text = "REQUEST_INSTALL_PACKAGES ${present ? 'declared' : 'absent'}\n"
+        // The wake-relay service type is declared on GitHub builds only; store builds remove the
+        // service, its boot receiver and its permissions.
+        def service = parsed.application.service.findAll {
+            it.'@android:name'.text() == 'com.limelight.computers.WakeRelayService'
+        }
+        def entries = [
+            connectedDevice: permissions.any { it.'@android:name'.text() == 'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE' },
+            boot: permissions.any { it.'@android:name'.text() == 'android.permission.RECEIVE_BOOT_COMPLETED' },
+            service: service.size() > 0,
+            receiver: parsed.application.receiver.any { it.'@android:name'.text() == 'com.limelight.computers.WakeRelayBootReceiver' }
+        ]
+        entries.each { name, declared ->
+            if (declared == storeRelease.get()) {
+                throw new GradleException("Unexpected wake relay ${name} declaration (present=${declared}, store=${storeRelease.get()})")
+            }
+        }
+        if (entries.service && service.'@android:foregroundServiceType'.text() != 'connectedDevice') {
+            throw new GradleException('Wake relay must declare connectedDevice.')
+        }
+        stampFile.get().asFile.text = "REQUEST_INSTALL_PACKAGES ${present ? 'declared' : 'absent'}\n" +
+                "WAKE_RELAY_SERVICE ${entries.service ? 'declared' : 'absent'}\n"
     }
 }
 

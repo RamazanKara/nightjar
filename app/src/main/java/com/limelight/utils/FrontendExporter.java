@@ -13,6 +13,7 @@ import com.limelight.grid.assets.CachedAppAssetLoader;
 import com.limelight.grid.assets.ChosenPictures;
 import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.grid.assets.NetworkAssetLoader;
+import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.HiddenStore;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
@@ -68,6 +69,7 @@ public final class FrontendExporter {
     /** Apps from the cached host list, without the ones hidden in the app grid. */
     public List<NvApp> loadApps() {
         List<NvApp> apps = new ArrayList<>();
+        if (!computer.allowsGameShortcuts()) return apps;
         try {
             String raw = CacheHelper.readInputStreamToString(
                     CacheHelper.openCacheFileForInput(context.getCacheDir(), "applist", computer.uuid));
@@ -90,6 +92,12 @@ public final class FrontendExporter {
             LimeLog.info("No cached app list for frontend export: " + e.getMessage());
         }
         return apps;
+    }
+
+    /** Those of {@link #loadApps} the player wants in launchers; null when the favourites cannot be read. */
+    public List<NvApp> chosen(List<NvApp> apps) {
+        return FrontendExportStore.onlyFavourites(context, computer.uuid)
+                ? ConsoleRepository.starred(context, computer.uuid, apps) : apps;
     }
 
     /** Fetches covers the app grid never loaded from the PC while exporting. */
@@ -136,6 +144,7 @@ public final class FrontendExporter {
      */
     public int export(List<NvApp> apps, Uri romsTree, Uri esdeTree, Map<String, String> ownCovers)
             throws IOException {
+        if (!computer.allowsGameShortcuts()) throw new IOException("PC does not allow game shortcuts");
         Uri romsRoot = treeRoot(romsTree);
         Uri systemDir = directory(romsTree, romsRoot, FrontendEntry.ES_SYSTEM_NAME);
         Map<String, Uri> existing = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);

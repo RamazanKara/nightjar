@@ -1177,6 +1177,24 @@ fn capture_after_menu_close_stays_off_when_virtual_keyboard_is_visible() {
 }
 
 #[test]
+fn explicit_pointer_capture_waits_for_the_last_overlay_and_respects_the_curtain() {
+    for curtain in [false, true] {
+        let mut state = OverlayCaptureState::default();
+        assert_eq!(state.set_menu(true, false, curtain), Some(false));
+        state.note_explicit_capture(true);
+        assert_eq!(
+            state.set_virtual_keyboard(true, false, curtain),
+            Some(false)
+        );
+        assert_eq!(state.set_menu(false, false, curtain), Some(false));
+        assert_eq!(
+            state.set_virtual_keyboard(false, false, curtain),
+            Some(!curtain)
+        );
+    }
+}
+
+#[test]
 fn overlay_capture_state_preserves_released_input_across_nested_vk_and_menu() {
     let mut state = OverlayCaptureState::default();
 

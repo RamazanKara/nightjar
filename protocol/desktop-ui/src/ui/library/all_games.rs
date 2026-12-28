@@ -260,6 +260,7 @@ impl Launcher {
                     self.library_view_button(ui);
                 });
             });
+        crate::ui::coast::note_row(ui, &line);
         scroll_right_fade(ui, &line);
         // The rest is egui's own space.
         ui.add_space(space::L - ui.spacing().item_spacing.y);

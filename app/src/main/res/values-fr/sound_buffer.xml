@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">Tampon sonore</string>
+    <string name="summary_list_sound_buffer">Choisissez Automatique pour ne garder que le son nécessaire aux paquets en retard, ou un tampon minimal fixe si le son craque encore sur un Wi-Fi chargé. Un tampon plus grand couvre des pauses plus longues, mais le son arrive alors plus tard que l’image d’autant ; s’applique à la prochaine diffusion.</string>
+    <string name="sound_buffer_auto">Automatique</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

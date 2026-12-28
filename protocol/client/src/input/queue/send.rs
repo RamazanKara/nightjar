@@ -816,8 +816,12 @@ impl InputQueue {
         if event == touch_event::DOWN {
             self.play.pressed();
         }
-        // Moves and hovers without a button change may be dropped for a newer one.
-        let delivery = if touch_event::is_batchable(event) && buttons == self.pen_buttons {
+        // Moves and hovers without a button or tool change may be dropped for a newer one;
+        // a tool change goes reliably (moonlight-common-c 1f82657, GPL-3.0).
+        let delivery = if touch_event::is_batchable(event)
+            && buttons == self.pen_buttons
+            && tool == self.pen_tool
+        {
             Delivery::Unreliable
         } else {
             Delivery::Reliable
@@ -844,9 +848,10 @@ impl InputQueue {
             delivery,
             event,
         }))?;
-        // Only once it is queued: a refused event leaves the buttons the host last got,
-        // so the click tried again is still a change.
+        // Only once it is queued: a refused event leaves the buttons and tool the host last
+        // got, so the change tried again is still a change.
         self.pen_buttons = buttons;
+        self.pen_tool = tool;
         Ok(())
     }
 

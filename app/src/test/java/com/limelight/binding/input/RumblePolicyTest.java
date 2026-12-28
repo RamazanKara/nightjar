@@ -429,6 +429,43 @@ public class RumblePolicyTest {
         return (java.util.Map<Short, short[]>) org.robolectric.util.ReflectionHelpers.getField(handler, "rumbleLevels");
     }
 
+    @Test
+    public void deviceRumbleCanFollowAWorkingPadAndStopsWithIt() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            NvConnection connection = new NvConnection(null,
+                    new ComputerDetails.AddressTuple("127.0.0.1", 47989), 47984, "test",
+                    new StreamConfiguration.Builder().build(), null, null);
+            PreferenceConfiguration config = new PreferenceConfiguration();
+            config.vibrateFallbackToDevice = true;
+            config.vibrateFallbackToDeviceStrength = 100;
+            ControllerHandler handler = new ControllerHandler(activity.get(), connection, null, config);
+            Pad pad = new Pad();
+            ControllerHandler.UsbDeviceContext context = handler.new UsbDeviceContext();
+            context.device = pad;
+            context.assignedControllerNumber = true;
+            context.controllerNumber = 0;
+            context.sendControllerArrival();
+            usbContexts(handler).put(pad.getControllerId(), context);
+            android.os.Vibrator vibrator = (android.os.Vibrator) activity.get().getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            try {
+                handler.handleRumble((short) 0, (short) 0x7000, (short) 0);
+                assertFalse(org.robolectric.Shadows.shadowOf(vibrator).isVibrating());
+                config.vibrateAlways = true;
+                handler.handleRumble((short) 0, (short) 0x6000, (short) 0);
+                assertTrue(org.robolectric.Shadows.shadowOf(vibrator).isVibrating());
+                assertEquals(2, pad.calls);
+                handler.handleRumble((short) 0, (short) 0, (short) 0);
+                assertFalse(org.robolectric.Shadows.shadowOf(vibrator).isVibrating());
+                config.vibrateFallbackToDevice = false;
+                handler.handleRumble((short) 0, (short) 0x5000, (short) 0);
+                assertFalse(org.robolectric.Shadows.shadowOf(vibrator).isVibrating());
+            } finally {
+                context.destroy();
+                handler.destroy();
+            }
+        }
+    }
+
     private static int rumbleCalls(boolean disableRumble) {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             NvConnection connection = new NvConnection(null,

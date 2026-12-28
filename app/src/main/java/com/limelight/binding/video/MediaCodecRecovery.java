@@ -72,6 +72,11 @@ final class MediaCodecRecovery {
     private long previousInputMs;
     private int requestedAtOutput = -1;
     private long requestedAtMs = -1;
+    // The output thread records exact recovery IDRs before counting them. Two with
+    // little playback between them can mean our own requests keep emptying the
+    // decoder (#483). Give it one extra stall window to fill, then try again.
+    private int lastRepairOut = -1;
+    private volatile int repeatedRepairOut = -1;
 
     // Published before queueInputBuffer: even a synchronous output can see its own boundary.
     private static final class StallKeyframe {
@@ -593,6 +598,7 @@ final class MediaCodecRecovery {
         r.decoderDepthBase = inputsAtReset - outputsAtReset;
         requestedAtOutput = -1;
         requestedAtMs = -1;
+        lastRepairOut = repeatedRepairOut = -1;
         stallKeyframes.clear();
         firstStallKeyframe = null;
         clearStallIdrRequest();
@@ -619,6 +625,10 @@ final class MediaCodecRecovery {
         long elapsedMs = nowMs - watchStartMs;
         if (!slow && (out == outputsAtReset || elapsedMs < STALL_MIN_MS ||
                 r.numFramesIn - watchStartIn < STALL_MIN_INPUTS)) return false;
+        int repair = repeatedRepairOut;
+        if (!slow && repair >= 0 && out - repair < STALL_MIN_INPUTS && elapsedMs < 2 * STALL_MIN_MS) {
+            return false;
+        }
         // A slow display can hold up the drain thread after the codec has returned
         // a picture. Leave the existing slow watchdog in charge of a stuck renderer.
         if (!slow && (r.asyncMode.isActive() ? r.asyncMode.hasPendingDecodedOutput() : lastEmptyPollOut != out)) {
@@ -698,6 +708,11 @@ final class MediaCodecRecovery {
         int inputsBefore = r.frameLatencyStats.discardStalledInputsBefore(ptsUs);
         StallKeyframe key = takeRecoveryThrough(ptsUs, inputsBefore >= 0);
         if (key == null) return;
+        if (ptsUs == key.ptsUs) {
+            int out = r.numFramesOut + 1;
+            if (lastRepairOut >= 0 && out - lastRepairOut < STALL_MIN_INPUTS) repeatedRepairOut = out;
+            lastRepairOut = out;
+        }
         // Count through the picture that actually resumed playback. During an idle gap the
         // earlier timing records can expire, including the repair itself. Its exact timestamp
         // is the only safe fallback when the resumed picture is no longer in the history.

@@ -162,11 +162,25 @@ public class JoyConSupportTest {
         assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT,
                 JoyConMapping.remapKey(JoyConPairing.Side.LEFT, true, KeyEvent.KEYCODE_UNKNOWN, 0x223));
 
-        // Right Joy-Con swaps X <-> Y when combined, and keeps raw keys when uncombined.
+        // Right Joy-Con swaps X <-> Y when combined (with scanCode 0 or stock inverted Generic.kl),
+        // avoids double-swapping when a fixed/custom keylayout already maps BTN_WEST->X / BTN_NORTH->Y,
+        // and keeps raw keys when uncombined.
         assertEquals(KeyEvent.KEYCODE_BUTTON_Y,
                 JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_X, 0));
         assertEquals(KeyEvent.KEYCODE_BUTTON_X,
                 JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_Y, 0));
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y,
+                JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_X, JoyConMapping.SCAN_BTN_NORTH));
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X,
+                JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_Y, JoyConMapping.SCAN_BTN_WEST));
+        assertEquals(KeyEvent.KEYCODE_BUTTON_X,
+                JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_X, JoyConMapping.SCAN_BTN_WEST));
+        assertEquals(KeyEvent.KEYCODE_BUTTON_Y,
+                JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_Y, JoyConMapping.SCAN_BTN_NORTH));
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A,
+                JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_A, 0x130));
+        assertEquals(KeyEvent.KEYCODE_BUTTON_B,
+                JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, true, KeyEvent.KEYCODE_BUTTON_B, 0x131));
         assertEquals(KeyEvent.KEYCODE_BUTTON_X,
                 JoyConMapping.remapKey(JoyConPairing.Side.RIGHT, false, KeyEvent.KEYCODE_BUTTON_X, 0));
 

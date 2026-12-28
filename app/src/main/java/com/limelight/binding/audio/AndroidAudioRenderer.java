@@ -29,6 +29,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
     private volatile boolean outputPicked;
     // "Play sound as media": AudioOutputSupport.pcmAttributes.
     private final boolean asMedia;
+    // "Sound buffer" fixed floor in ms; 0 for Automatic.
+    final int soundBufferMs;
     public interface HeadphoneSink {
         boolean write(short[] pcm, int length, float volume);
         // Lets the audio thread skip AudioService volume reads while no headset route exists.
@@ -62,6 +64,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
     AudioBufferPolicy.StallWatch stallWatch;
     // What the output holds at most for jitter, in frames: the ring's reserve or the track's buffer.
     int reserveFrames;
+    // The native reserve growth limit last given to the ring's gap classifier.
+    int appliedReserveLimit;
     private boolean reserveStarvationShown;
     private int largestReserveFrames;
     // The AAudio underruns the log last showed: each new one is logged, a stall too, which leaves the reserve as it is.
@@ -151,10 +155,16 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     public AndroidAudioRenderer(Context context, boolean enableAudioFx, HeadphoneSink headphoneSink, String audioOutputDevice,
                                 boolean asMedia) {
+        this(context, enableAudioFx, headphoneSink, audioOutputDevice, asMedia, 0);
+    }
+
+    public AndroidAudioRenderer(Context context, boolean enableAudioFx, HeadphoneSink headphoneSink, String audioOutputDevice,
+                                boolean asMedia, int soundBufferMs) {
         this.context = context;
         this.enableAudioFx = enableAudioFx;
         this.audioOutputDevice = AudioOutputSupport.normalizeOutputPreference(audioOutputDevice);
         this.asMedia = asMedia;
+        this.soundBufferMs = soundBufferMs;
         this.headphoneSink = headphoneSink;
         this.audioTrack = new AudioTrackBackend(this, context, enableAudioFx);
         this.encodedOutput = new AudioEncodedOutput(this);
@@ -272,6 +282,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
         lastBufferCheckMs = 0;
         reserveStarvationShown = false;
         largestReserveFrames = 0;
+        appliedReserveLimit = 0;
         loggedUnderruns = 0;
         nativeRate = nativeOutputRate();
 
@@ -330,11 +341,15 @@ public class AndroidAudioRenderer implements AudioRenderer {
         lastBufferCheckMs = 0;
         loggedUnderruns = 0;
         bufferPolicy = new AudioBufferPolicy(stats[0], stats[8], stats[4], stats[5], now);
-        // Before the first packet: the ring has not primed, so the larger start only delays that.
-        int start = nativeAudioReserve(nativeAudio, AudioBufferPolicy.reserveStartFrames(stats[0], sampleRate));
-        reservePolicy = AudioBufferPolicy.forReserve(stats[0], stats[1], start,
-                reserveStarvations(stats), now, sampleRate);
-        nativeAudioReserveLimit(nativeAudio, reservePolicy.limit());
+        // Before the first packet: the ring has not primed, so the larger start (or Sound buffer
+        // floor) only delays that.
+        reservePolicy = AudioBufferPolicy.forReserve(stats[0], stats[1],
+                AudioBufferPolicy.reserveStartFrames(stats[0], sampleRate),
+                reserveStarvations(stats), now, sampleRate, soundBufferMs);
+        int start = nativeAudioReserve(nativeAudio, reservePolicy.frames());
+        reservePolicy.applied(start);
+        appliedReserveLimit = reservePolicy.limit();
+        nativeAudioReserveLimit(nativeAudio, appliedReserveLimit);
         stallWatch = new AudioBufferPolicy.StallWatch(stats[STAT_STALLS]);
         stats = nativeAudioStats(nativeAudio);
         setReserve(stats[2]);
@@ -975,7 +990,13 @@ public class AndroidAudioRenderer implements AudioRenderer {
     }
 
     // nativeAudioStats: gaps the reserve could still grow to cover (aaudio_output.c), and longer ones.
-    static final int STAT_JITTER_GAPS = 11, STAT_STALLS = 12, STAT_JITTER_TARGET = 13;
+    static final int STAT_JITTER_GAPS = 11, STAT_STALLS = 12, STAT_JITTER_TARGET = 13,
+            STAT_STALL_TARGET = 14, STAT_LOWEST_FILL = 15;
+
+    /** A native stats field, or 0 when an older stub returned a shorter array. */
+    static int stat(int[] stats, int index) {
+        return stats != null && index >= 0 && index < stats.length ? stats[index] : 0;
+    }
 
     /**
      * What starves the AAudio reserve for its growth: the jitter gaps only. A stall it could not grow
@@ -1049,9 +1070,17 @@ public class AndroidAudioRenderer implements AudioRenderer {
             // and gives the growth back after 30 s clean. Device xruns grow only the device buffer,
             // the callback keeps that one full of whatever it has. Only jitter grows the reserve
             // (reserveStarvations).
-            int reserve = reservePolicy.sample(reserveStarvations(stats), now, stats[STAT_JITTER_TARGET]);
+            int lowestFill = stats != null && stats.length > STAT_LOWEST_FILL
+                    ? stats[STAT_LOWEST_FILL] : -1;
+            int reserve = reservePolicy.sample(stat(stats, STAT_JITTER_GAPS), now,
+                    stat(stats, STAT_JITTER_TARGET), stat(stats, STAT_STALLS),
+                    stat(stats, STAT_STALL_TARGET), lowestFill);
             int device = bufferPolicy.sample(stats[5], now);
             boolean resized = reserve != stats[2] || device != stats[4];
+            if (reservePolicy.limit() != appliedReserveLimit) {
+                appliedReserveLimit = reservePolicy.limit();
+                nativeAudioReserveLimit(nativeAudio, appliedReserveLimit);
+            }
             if (resized) {
                 if (reserve != stats[2]) {
                     int applied = nativeAudioReserve(nativeAudio, reserve);

@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Tay cầm</string>
     <string name="title_checkbox_vibrate_fallback">Rung thiết bị thay cho rung tay cầm</string>
     <string name="summary_checkbox_vibrate_fallback">Rung thiết bị này cho Người chơi 1 khi tay cầm không có mô-tơ rung.</string>
+    <string name="title_checkbox_vibrate_always">Luôn rung thiết bị này</string>
+    <string name="summary_checkbox_vibrate_always">Cảm nhận rung của người chơi 1 trên thiết bị này ngay cả khi tay cầm rung. Bật khi động cơ tay cầm yếu hoặc bị hỏng.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Cường độ rung của thiết bị</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Cường độ rung dự phòng của thiết bị.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">Tắt (xuất trực tiếp)</string>
     <string name="title_vulkan_render">Kết xuất qua Vulkan</string>
-    <string name="summary_vulkan_render">Bật Vulkan để dùng lớp phủ tạo khung hình tương thích hoặc thử bộ đệm trước. Tùy chọn này tắt tính năng nâng độ phân giải và có thể làm tăng độ trễ.</string>
+    <string name="summary_vulkan_render">Bật Vulkan để dùng lớp phủ tạo khung hình tương thích hoặc “Nhanh nhất, có thể xé hình” trong “Thẳng lên màn hình”. Tùy chọn này tắt tính năng nâng độ phân giải và có thể làm tăng độ trễ.</string>
     <string name="vulkan_render_fallback">Không dùng kết xuất Vulkan. %1$s</string>
     <string name="vulkan_reason_pyrowave">Video PyroWave không dùng nó.</string>
     <string name="vulkan_reason_api">Cần Android 10 trở lên.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Cân bằng</string>
     <string name="decoder_cpu_warmup_strong">Mạnh</string>
     <string name="decoder_cpu_warmup_sustained">Liên tục (tốn nhiều pin)</string>
-    <string name="title_vulkan_front_buffer">Bộ đệm trước Vulkan</string>
-    <string name="summary_vulkan_front_buffer">Ở chế độ “Độ trễ thấp” và “Độ trễ cực thấp”, PyroWave hoặc “Kết xuất qua Vulkan” cho phép vẽ trực tiếp lên hình ảnh đang hiển thị. Tắt nếu thấy xé hình hoặc dùng lớp phủ tạo khung hình.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar đang dùng đầu ra video tiêu chuẩn cho luồng này.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">Trình điều khiển GPU vẫn bật nén bộ đệm khung hình. Hãy tắt Bộ đệm trước Vulkan nếu thấy lỗi hình ảnh dọc đường xé hình.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">Trình điều khiển GPU vẫn bật nén bộ đệm khung hình. Hãy đặt “Thẳng lên màn hình” thành “Bật” nếu thấy lỗi hình ảnh dọc đường xé hình.</string>
     <string name="title_phase_lock">Khóa pha màn hình</string>
     <string name="summary_phase_lock">Báo thời điểm quét của màn hình cho PC tương thích để khung hình đến ngay trước lần quét, giảm độ trễ và giật. Hãy để bật trừ khi nhịp quét của màn hình không ổn định.</string>
     <string name="title_wifi_keepawake">Giữ Wi-Fi luôn thức</string>
@@ -1182,4 +1182,13 @@
     <string name="ws_access_full">Toàn quyền</string>
     <string name="ws_access_allow">Cho phép</string>
     <string name="ws_access_confirm">Cho phép “%1$s” trong Làm việc trên PC này?</string>
+    <string name="title_direct_to_screen">Thẳng lên màn hình</string>
+    <string name="direct_to_screen_on">Bật (đề xuất)</string>
+    <string name="direct_to_screen_fastest">Nhanh nhất, có thể xé hình</string>
+    <string name="summary_direct_to_screen">PyroWave đưa từng hình thẳng lên màn hình thay vì đặt vào hàng đợi của Android. “Nhanh nhất, có thể xé hình” vẽ vào hình đang hiển thị ở chế độ “Độ trễ thấp” và “Độ trễ cực thấp”; H.264, HEVC và AV1 cần “Kết xuất qua Vulkan” để dùng tùy chọn này. Chọn “Tắt” nếu lớp phủ tạo khung hình ngừng hoạt động.</string>
+    <string name="title_checkbox_wake_relay">Chuyển tiếp đánh thức từ xa</string>
+    <string name="summary_checkbox_wake_relay">Cho phép thiết bị từ xa đã ghép đôi đánh thức các PC đang ngủ trong mạng nội bộ này qua TV này mà không cần mở cổng. Chạy nền với thông báo im lặng và tạm dừng khi đang phát.</string>
+    <string name="wake_relay_host_running">Đang chạy ở chế độ nền.</string>
+    <string name="wake_relay_host_paused">Đã tạm dừng khi đang phát.</string>
+    <string name="wake_relay_host_turn_off">Tắt</string>
 </resources>

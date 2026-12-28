@@ -51,6 +51,24 @@ pub(super) fn remote_key(apple_tv: bool, which: SDL_KeyboardID) -> bool {
     apple_tv && which == SDL_KeyboardID(0)
 }
 
+/// tvOS synthesizes these pointer events from indirect touch, even with touch input off.
+/// Keep them available to local UI and leave real SDL mouse IDs alone.
+pub(super) fn remote_touch_mouse_event(apple_tv: bool, event: &SDL_Event) -> bool {
+    if !apple_tv {
+        return false;
+    }
+    // SAFETY: union fields read by event type.
+    unsafe {
+        match SDL_EventType(event.r#type) {
+            SDL_EVENT_MOUSE_MOTION => event.motion.which == SDL_TOUCH_MOUSEID,
+            SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP => {
+                event.button.which == SDL_TOUCH_MOUSEID
+            }
+            _ => false,
+        }
+    }
+}
+
 /// What a key sends to the PC, or None for a key without a Windows code.
 pub(super) fn key_input(
     scancode: SDL_Scancode,
@@ -125,6 +143,9 @@ pub(super) fn audio_only_handles(kind: SDL_EventType) -> bool {
             | SDL_EVENT_AUDIO_DEVICE_ADDED
             | SDL_EVENT_AUDIO_DEVICE_REMOVED
             | SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED
+            // Controllers still stay on this device, but their shared list must follow hotplug.
+            | SDL_EVENT_GAMEPAD_ADDED
+            | SDL_EVENT_GAMEPAD_REMOVED
             // For Nightjar's own chords only (audio_only_chord); no key goes to the PC.
             | SDL_EVENT_KEY_DOWN
             | SDL_EVENT_KEY_UP
@@ -299,6 +320,7 @@ impl Streaming {
     /// starts the hidraw reader on Steam Deck announce independently of motion settings,
     /// and flushes any pending back-grip/pad-click button transitions.
     pub fn sync_deck_imu(&self, window: *mut SDL_Window, pads: &mut Gamepads) {
+        pads.set_feedback_allowed(self.rumble_allowed());
         let sending = self.direct_rules(window).pads && !self.quick_suspend.paused();
         pads.set_deck_imu_sending(sending);
         if sending {
@@ -343,6 +365,11 @@ impl Streaming {
         renderer: *mut SDL_Renderer,
         pads: &mut Gamepads,
     ) {
+        if self.handle_remote_pointer_event(event, window, renderer)
+            || remote_touch_mouse_event(cfg!(target_os = "tvos"), event)
+        {
+            return;
+        }
         // SAFETY: every event starts with its type; SDL is up.
         let (kind, now) = unsafe { (SDL_EventType(event.r#type), SDL_GetTicksNS()) };
         let pointer = pointer_goes_out(self.captured, self.focused) && !self.menu_visible;
@@ -452,6 +479,7 @@ impl Streaming {
                     #[cfg(target_os = "macos")]
                     self.direct_motion.set_mac_system_keys(window, false);
                     self.focused = false;
+                    self.close_remote_pointer();
                     if system_keys::masks_release(
                         !self.system_keys(),
                         self.lone_modifier,
@@ -468,8 +496,11 @@ impl Streaming {
                         self.captured = true; // recapture on focus
                     }
                 }
-                #[cfg(target_os = "macos")]
-                SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_HIDDEN => {
+                SDL_EVENT_WINDOW_MINIMIZED | SDL_EVENT_WINDOW_HIDDEN
+                    if cfg!(any(target_os = "macos", target_os = "tvos")) =>
+                {
+                    self.close_remote_pointer();
+                    #[cfg(target_os = "macos")]
                     self.direct_motion.set_mac_system_keys(window, false);
                 }
                 SDL_EVENT_WINDOW_FOCUS_GAINED => {
@@ -487,6 +518,7 @@ impl Streaming {
                 }
                 SDL_EVENT_MOUSE_MOTION => {
                     let m = event.motion;
+                    self.direct_motion.track_unfiltered_motion(m);
                     if (self.facts.touch || cfg!(target_os = "ios"))
                         && self.captured
                         && matches!(m.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID)
@@ -547,6 +579,10 @@ impl Streaming {
                                 b.down,
                                 self.direct_motion.is_sent_button_down(button),
                             );
+                            if cfg!(target_os = "tvos") && button == mouse_button::LEFT {
+                                self.physical_left_in_mouse_down =
+                                    self.mouse_down.contains(&button);
+                            }
                             self.mouse_buttons_changed(window);
                         }
                         return;
@@ -620,11 +656,18 @@ impl Streaming {
                         self.mouse_down.insert(button);
                     } else {
                         self.mouse_down.remove(&button);
-                        self.direct_motion.clear_sent_button(button);
+                        if !cfg!(target_os = "tvos") || button != mouse_button::LEFT {
+                            self.direct_motion.clear_sent_button(button);
+                        }
                     }
-                    self.session.input(|q| {
-                        let _ = q.send_mouse_button(button, b.down);
-                    });
+                    if cfg!(target_os = "tvos") && button == mouse_button::LEFT {
+                        self.physical_left_in_mouse_down = b.down;
+                        self.direct_motion.physical_click(button, b.down);
+                    } else {
+                        self.session.input(|q| {
+                            let _ = q.send_mouse_button(button, b.down);
+                        });
+                    }
                     // The release reaches the PC before any switch it allows.
                     self.mouse_buttons_changed(window);
                 }
@@ -981,6 +1024,9 @@ impl Streaming {
                     if let Err(why) = pads.added(event.gdevice.which) {
                         self.show_toast(why.message());
                     }
+                    if self.audio_only() {
+                        return;
+                    }
                     if self.controller_audio_available() {
                         pads.auto_audio();
                     }
@@ -996,8 +1042,10 @@ impl Streaming {
                 SDL_EVENT_GAMEPAD_REMOVED => {
                     // Release simulated mouse/touchpad state under the input lock, then close the
                     // gamepad outside it so joining the Deck IMU worker cannot deadlock on `input`.
-                    self.session
-                        .input(|q| pads.release_mouse(event.gdevice.which, q));
+                    if !self.audio_only() {
+                        self.session
+                            .input(|q| pads.release_mouse(event.gdevice.which, q));
+                    }
                     let removed = pads.removed(event.gdevice.which);
                     if let Some(index) = removed
                         && self.sends_controllers()
@@ -1353,6 +1401,7 @@ impl Streaming {
                     }
                     // Where it cannot, as it always has.
                     self.absolute = !self.absolute;
+                    self.pointer_starts_at_pc();
                     let on = self.captured;
                     self.set_capture(window, false);
                     self.set_capture(window, on);
@@ -1563,6 +1612,30 @@ mod mic_only_tests {
         assert!(
             audio_only_handles(SDL_EVENT_KEY_DOWN) && !audio_only_handles(SDL_EVENT_MOUSE_MOTION)
         );
+        assert!(
+            audio_only_handles(SDL_EVENT_GAMEPAD_ADDED)
+                && audio_only_handles(SDL_EVENT_GAMEPAD_REMOVED)
+                && audio_only_handles(SDL_EVENT_AUDIO_DEVICE_ADDED)
+                && audio_only_handles(SDL_EVENT_AUDIO_DEVICE_REMOVED),
+            "hotplug keeps the local controller list and audio routing current"
+        );
+    }
+
+    #[test]
+    fn audio_only_sends_no_controller_input_or_feedback_to_the_pc() {
+        let settings = crate::config::Settings {
+            controllers: true,
+            controller_audio: true,
+            ..Default::default()
+        };
+        for role in [AppRole::Stream, AppRole::InputOnly] {
+            assert!(!super::super::controls::sends_controllers_to_host(
+                true, &settings, role
+            ));
+            assert!(super::super::controls::sends_controllers_to_host(
+                false, &settings, role
+            ));
+        }
     }
 
     #[test]

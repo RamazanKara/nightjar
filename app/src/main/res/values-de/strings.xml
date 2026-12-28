@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Controller</string>
     <string name="title_checkbox_vibrate_fallback">Gerät vibrieren lassen</string>
     <string name="summary_checkbox_vibrate_fallback">Lässt dieses Gerät für Spieler 1 vibrieren, wenn der Controller keine Vibrationsmotoren hat.</string>
+    <string name="title_checkbox_vibrate_always">Dieses Gerät immer vibrieren lassen</string>
+    <string name="summary_checkbox_vibrate_always">Spüre die Vibrationen von Spieler 1 hier auch dann, wenn der Controller vibriert. Schalte dies ein, wenn seine Motoren schwach oder defekt sind.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Vibrationsstärke des Geräts</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Wie stark dieses Gerät vibriert, wenn es den Controller ersetzt.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d %%</string>
     <string name="upscaling_direct">Aus (direkte Ausgabe)</string>
     <string name="title_vulkan_render">Über Vulkan rendern</string>
-    <string name="summary_vulkan_render">Aktiviere Vulkan für kompatible Frame-Generation-Overlays oder um den Frontbuffer auszuprobieren. Das deaktiviert die Hochskalierung und kann die Latenz erhöhen.</string>
+    <string name="summary_vulkan_render">Aktiviere Vulkan für kompatible Frame-Generation-Overlays oder für „Am schnellsten, Bildrisse möglich“ unter „Direkt auf den Bildschirm“. Das deaktiviert die Hochskalierung und kann die Latenz erhöhen.</string>
     <string name="vulkan_render_fallback">Vulkan-Rendering wird nicht verwendet. %1$s</string>
     <string name="vulkan_reason_pyrowave">PyroWave-Video nutzt es nicht.</string>
     <string name="vulkan_reason_api">Es benötigt Android 10 oder neuer.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Ausgewogen</string>
     <string name="decoder_cpu_warmup_strong">Stark</string>
     <string name="decoder_cpu_warmup_sustained">Dauerbetrieb (hoher Akkuverbrauch)</string>
-    <string name="title_vulkan_front_buffer">Vulkan-Frontbuffer</string>
-    <string name="summary_vulkan_front_buffer">Mit „Niedrige Latenz“ und „Ultraniedrige Latenz“ zeichnen PyroWave oder „Über Vulkan rendern“ direkt ins angezeigte Bild. Bei Bildrissen oder einem Frame-Generation-Overlay ausschalten.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar nutzt für diesen Stream die Standard-Videoausgabe.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">GPU-Treiber hält Framebuffer-Kompression aktiv. Deaktiviere Vulkan-Frontbuffer, falls Bildfehler an der Tearing-Linie auftreten.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">GPU-Treiber hält Framebuffer-Kompression aktiv. Stelle „Direkt auf den Bildschirm“ auf „An“, falls Bildfehler an der Tearing-Linie auftreten.</string>
     <string name="title_phase_lock">Display-Phasensynchronisation</string>
     <string name="summary_phase_lock">Meldet das Bildwiederholungs-Timing des Displays an einen kompatiblen PC, sodass Bilder kurz vor der Ausgabe eintreffen und Latenz sowie Ruckeln sinken. Eingeschaltet lassen, sofern das Display-Timing stabil ist.</string>
     <string name="title_wifi_keepawake">WLAN wach halten</string>
@@ -1184,4 +1184,13 @@
     <string name="ws_access_full">Vollzugriff</string>
     <string name="ws_access_allow">Zulassen</string>
     <string name="ws_access_confirm">„%1$s“ für „Arbeit“ auf diesem PC zulassen?</string>
+    <string name="title_direct_to_screen">Direkt auf den Bildschirm</string>
+    <string name="direct_to_screen_on">An (Empfohlen)</string>
+    <string name="direct_to_screen_fastest">Am schnellsten, Bildrisse möglich</string>
+    <string name="summary_direct_to_screen">PyroWave gibt jedes Bild direkt an den Bildschirm, statt es in die Warteschlange von Android zu stellen. „Am schnellsten, Bildrisse möglich“ zeichnet bei „Niedrige Latenz“ und „Ultraniedrige Latenz“ in das angezeigte Bild; H.264, HEVC und AV1 brauchen dafür „Über Vulkan rendern“. Wähle „Aus“, wenn ein Frame-Generation-Overlay nicht mehr funktioniert.</string>
+    <string name="title_checkbox_wake_relay">Fern-Aufweck-Relay</string>
+    <string name="summary_checkbox_wake_relay">Erlaubt gekoppelten Geräten aus der Ferne, schlafende PCs in diesem lokalen Netz über diesen Fernseher ohne Portweiterleitung aufzuwecken. Läuft im Hintergrund mit einer stillen Benachrichtigung und pausiert während des Streamens.</string>
+    <string name="wake_relay_host_running">Läuft im Hintergrund.</string>
+    <string name="wake_relay_host_paused">Während des Streamens pausiert.</string>
+    <string name="wake_relay_host_turn_off">Ausschalten</string>
 </resources>

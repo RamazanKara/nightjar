@@ -1,7 +1,9 @@
 //! The overlay's statistics: the once-a-second window of measurements and its lines.
 
+use super::macos_vt::VtAcceleration;
 use super::overlay::Wording;
 use super::packed444::tone::Hdr10Plus;
+use super::pipeline::DecoderDescription;
 use super::*;
 use nightjar_policy::color_lut::StreamTransfer;
 use nightjar_policy::video_codec::picture::{self, Picture};
@@ -304,6 +306,28 @@ fn is_software_decoder_name(name: &str) -> bool {
         .any(|hw| lower.contains(hw))
 }
 
+impl DecoderDescription {
+    fn debug_label(&self) -> String {
+        let status = match self.vt_acceleration {
+            Some(VtAcceleration::Hardware) => "hardware",
+            Some(VtAcceleration::Software) => "software",
+            Some(VtAcceleration::Unknown) => "acceleration unknown",
+            None => return self.name.clone(),
+        };
+        format!("{} ({status})", self.name)
+    }
+
+    fn software(&self, fallback_notice: bool) -> Option<bool> {
+        match self.vt_acceleration {
+            Some(VtAcceleration::Hardware) => Some(false),
+            Some(VtAcceleration::Software) => Some(true),
+            Some(VtAcceleration::Unknown) => None,
+            None => (!self.name.is_empty())
+                .then(|| fallback_notice || is_software_decoder_name(&self.name)),
+        }
+    }
+}
+
 /// Local enqueue-to-input wait is useful decoder telemetry. Desktop has
 /// no measurement of network queueing above a recent minimum. The chip's own time
 /// (`Counters::chip`) is not judged here: it holds the wait behind other pictures.
@@ -318,6 +342,12 @@ fn decoder_stats(timing: &pipeline::DecodeWindow, decode_ms: Option<f32>) -> Sta
 }
 
 impl Streaming {
+    /// Whether one of Nightjar's own decoders has the stream, not FFmpeg
+    /// (`pipeline::Decoder::install_native`).
+    pub fn decodes_natively(&self) -> bool {
+        lock(&self.shared.decoder).name.ends_with("(direct)")
+    }
+
     /// Recomputes the overlay text once a second. Returns whether it changed.
     pub fn update_overlay(&mut self) -> bool {
         let started = *self.window.started.get_or_insert_with(Instant::now);
@@ -462,7 +492,14 @@ impl Streaming {
                 .as_deref(),
             }),
         ));
-        lines.push(("Decoder".into(), lock(&self.shared.decoder_name).clone()));
+        let decoder = lock(&self.shared.decoder).clone();
+        let mut label = decoder.debug_label();
+        if self.shared.native_fallback.load(Ordering::Relaxed)
+            && !matches!(decoder.name.as_str(), "openh264" | "libde265" | "rav1d")
+        {
+            label = format!("FFmpeg ({label})");
+        }
+        lines.push(("Decoder".into(), label));
         if self.settings.upscaling != config::Upscaling::Bilinear {
             lines.push(("Upscaling".into(), self.upscaling_line()));
         }
@@ -559,15 +596,8 @@ impl Streaming {
                 ));
             }
         }
-        if let Some(keeper) = self
-            .keeper
-            .as_ref()
-            .filter(|keeper| keeper.repeats > 0 || self.scan_waits.0 > 0)
-        {
-            pacing.push_str(&format!(
-                ", {} repeats, {} waited for a scan",
-                keeper.repeats, self.scan_waits.0
-            ));
+        if let Some(keeper) = self.keeper.as_ref().filter(|keeper| keeper.repeats > 0) {
+            pacing.push_str(&format!(", {} repeats", keeper.repeats));
         }
         if (self.pacer.mode == PacingMode::HostTimes || self.pacer.host_grid())
             && let Some(delay) = self.pacer.clock.delay_us()
@@ -685,10 +715,7 @@ impl Streaming {
         }
         let video_bytes = c.video_bytes.load(Ordering::Relaxed);
         let wire_bytes = self.session.wire_bytes();
-        let decoder_name = lock(&self.shared.decoder_name).clone();
-        let decoder_sw = (!decoder_name.is_empty()).then(|| {
-            self.decoder_fallback_notice().is_some() || is_software_decoder_name(&decoder_name)
-        });
+        let decoder_sw = decoder.software(self.software_decoding.notice().is_some());
         // Packed full chroma travels as 4:2:0, but the picture shown is 4:4:4.
         let chroma = Some(if packed {
             en("4:4:4 (packed)")
@@ -1523,7 +1550,7 @@ impl Streaming {
     /// Formats the selectable Stream & device diagnostics text shown in Control Center and
     /// embedded in in-stream problem reports.
     pub fn diagnostics_text(&self, client_version: &str, client_renderer: &str) -> String {
-        let decoder = lock(&self.shared.decoder_name).clone();
+        let decoder = lock(&self.shared.decoder).debug_label();
         let display = self.plan.display.reported_refresh_hz().map(|hz| {
             format!(
                 "{} × {} @ {:.2} Hz",
@@ -1584,6 +1611,45 @@ impl Streaming {
 mod audio_and_diagnostics_tests {
     use super::*;
     use rubylight_protocol::audio_ext::{CODEC_OPUS, CODEC_PCM};
+
+    #[test]
+    fn videotoolbox_status_controls_decoder_label_and_software_flag() {
+        for (name, status, suffix, software) in [
+            (
+                "h264 videotoolbox (direct)",
+                VtAcceleration::Hardware,
+                "hardware",
+                Some(false),
+            ),
+            (
+                "h264 videotoolbox (direct)",
+                VtAcceleration::Software,
+                "software",
+                Some(true),
+            ),
+            (
+                "h264 videotoolbox (direct)",
+                VtAcceleration::Unknown,
+                "acceleration unknown",
+                None,
+            ),
+            (
+                "hevc_videotoolbox",
+                VtAcceleration::Unknown,
+                "acceleration unknown",
+                None,
+            ),
+        ] {
+            let decoder = DecoderDescription {
+                name: name.into(),
+                vt_acceleration: Some(status),
+            };
+            assert_eq!(decoder.debug_label(), format!("{name} ({suffix})"));
+            assert_eq!(decoder.software(false), software);
+            assert_eq!(decoder.software(true), software);
+            assert_eq!(decoder.name, name);
+        }
+    }
 
     #[test]
     fn audio_line_surfaces_codec_bitrate_channels_sample_rate_and_bit_depth() {

@@ -78,13 +78,20 @@ pub fn normalize_native_scale(scale_percent: u32) -> u32 {
 
 /// `display` without the `notch_rows` at the top of its panel that sit beside a MacBook's camera
 /// notch: what a window in a fullscreen Space gets, since macOS keeps it below the notch (3024x1964
-/// gives 3024x1900 on a 14-inch MacBook Pro). The height stays even, as encoders want it. The
+/// gives 3024x1890 on a 14-inch MacBook Pro). The height stays even, as encoders want it. The
 /// whole display when there are no such rows.
 pub fn below_notch(display: Display, notch_rows: u32) -> Display {
     if notch_rows == 0 || notch_rows >= display.height {
         return display;
     }
-    Display { height: (display.height - notch_rows) & !1, ..display }
+    // On the 14-inch Pro, NSScreen can report just the camera inset (64 pixels).
+    // The fullscreen Space also leaves a gap below it and ends at 16:10 (Nightjar #481).
+    let height = display.height - notch_rows;
+    let height = match (display.width, display.height) {
+        (3024, 1964) => height.min(1890),
+        _ => height,
+    };
+    Display { height: height & !1, ..display }
 }
 
 /// Even-aligned stream resolution for `scale_percent` of `display`'s native size.

@@ -150,6 +150,22 @@ fn secure(props: Props) -> bool {
 const REFOCUS: Duration = Duration::from_millis(1200);
 
 impl TextField {
+    /// The Siri Remote is a mouse for the whole enabled session, including while
+    /// an overlay pauses capture. A manual keyboard can still follow field changes.
+    #[cfg(any(not(target_os = "ios"), test))]
+    pub fn notice_from_host(
+        &mut self,
+        notice: &TextInputNotice,
+        playing: bool,
+        remote_pointer: bool,
+    ) {
+        if remote_pointer && self.focused.is_none() && notice.kind != NoticeKind::Lower {
+            self.refused = Some(notice.element);
+            return;
+        }
+        self.notice(notice, playing);
+    }
+
     /// `playing`: a controller is in use for the game, see [`Self::keeps_closed`].
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice(&mut self, notice: &TextInputNotice, playing: bool) {
@@ -701,6 +717,31 @@ mod tests {
             element: 0,
             rect: None,
         }
+    }
+
+    #[test]
+    fn remote_pointer_blocks_auto_open_but_allows_manual_typing() {
+        let mut field = TextField::default();
+        let raise = notice(NoticeKind::Raise, InputType::Search);
+        let update = notice(NoticeKind::Update, InputType::Search);
+        field.notice_from_host(&raise, false, true);
+        field.notice_from_host(&update, false, true);
+        assert!(field.wanted(false, true).is_none());
+        field.notice_from_host(&update, false, false);
+        assert!(
+            !field.is_focused(),
+            "no delayed opening after switching off"
+        );
+        field.notice_from_host(&raise, false, false);
+        assert!(field.is_focused());
+        field.put_away();
+        field.notice_from_host(&raise, false, true);
+        assert!(!field.is_focused());
+        field.focus_manual();
+        field.notice_from_host(&update, false, true);
+        assert!(field.wanted(false, true).is_some());
+        field.notice_from_host(&notice(NoticeKind::Lower, InputType::Search), false, true);
+        assert!(!field.is_focused());
     }
 
     #[test]

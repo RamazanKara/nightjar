@@ -220,6 +220,12 @@ reason = "Folded into lower_bitrate choice"
 
 [[retired]]
 platform = "desktop"
+key = "native_decoders"
+replacement = "native_decoding"
+reason = "The switch became the choice native_decoding: Automatic, On or Off"
+
+[[retired]]
+platform = "desktop"
 key = "software_slices"
 replacement = ""
 reason = "Software decoding slices comparison toggle measured worse than off and was removed"
@@ -324,6 +330,13 @@ key = "checkbox_host_frame_times"
 replacement = ""
 in_android_retired_set = true
 reason = "Fixed-refresh host-frame-times grid toggle removed"
+
+[[retired]]
+platform = "android"
+key = "checkbox_vulkan_front_buffer"
+replacement = "list_direct_to_screen"
+in_android_retired_set = true
+reason = "Fastest, may tear in list_direct_to_screen"
 
 [[retired]]
 platform = "android"
@@ -1300,6 +1313,12 @@ type = "String"
 value = "checkbox_vibrate_fallback"
 
 [[android_const]]
+name = "VIBRATE_ALWAYS_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_vibrate_always"
+
+[[android_const]]
 name = "VIBRATE_FALLBACK_STRENGTH_PREF_STRING"
 vis = "package"
 type = "String"
@@ -1528,6 +1547,12 @@ type = "String"
 value = "checkbox_mute_audio"
 
 [[android_const]]
+name = "SOUND_BUFFER_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_sound_buffer"
+
+[[android_const]]
 name = "MUTE_ON_FOCUS_LOSS_PREF_STRING"
 vis = "package"
 type = "String"
@@ -1708,6 +1733,12 @@ type = "String"
 value = "checkbox_internet_play"
 
 [[android_const]]
+name = "WAKE_RELAY_PREF_STRING"
+vis = "public"
+type = "String"
+value = "checkbox_wake_relay"
+
+[[android_const]]
 name = "WAKE_ON_LAN_PREF_STRING"
 vis = "public"
 type = "String"
@@ -1774,10 +1805,10 @@ type = "String"
 value = "checkbox_vulkan_render"
 
 [[android_const]]
-name = "VULKAN_FRONT_BUFFER_PREF_STRING"
+name = "DIRECT_TO_SCREEN_PREF_STRING"
 vis = "package"
 type = "String"
-value = "checkbox_vulkan_front_buffer"
+value = "list_direct_to_screen"
 
 [[android_const]]
 name = "DEBUG_HDR_HLG_ONLY_PREF_STRING"
@@ -1991,6 +2022,12 @@ value = true
 
 [[android_const]]
 name = "DEFAULT_VIBRATE_FALLBACK"
+vis = "package"
+type = "boolean"
+value = false
+
+[[android_const]]
+name = "DEFAULT_VIBRATE_ALWAYS"
 vis = "package"
 type = "boolean"
 value = false
@@ -2306,7 +2343,7 @@ tier = "main"
 kind = "int"
 scope = "layer"
 desktop_key = "bitrate_kbps"
-advice = "Auto starts from a recent measurement for this PC and network when available, within the picture and mobile limits. Adjust sooner responds earlier to missing frames. Manual keeps the selected rate where the PC allows it. Existing combinations appear as Custom until changed. The single editor keeps the stored target, bitrate_user_set and lower_bitrate together."
+advice = "Auto and Adjust sooner use recent measurements for this PC and network when available. For new H.264, HEVC and AV1 streams, both also cap the starting bitrate at 80% of this device’s wired port speed when known. That cap goes down to 2 Mbps and respects lower picture and mobile limits. Starting lower can prevent lost frames but reduce detail. Adjust sooner responds earlier to missing frames. Manual keeps the selected rate where the PC allows it. Existing combinations appear as Custom until changed. The single editor keeps the stored target, bitrate_user_set and lower_bitrate together."
 
 [[android_setting]]
 key = "list_mobile_bitrate_kbps"
@@ -2342,8 +2379,8 @@ advice = "Enable with an HDR screen, a compatible decoder and HDR configured on 
 
 [[android_setting]]
 key = "list_hdr_format"
-category = "category_advanced_settings"
-tier = "main"
+category = "category_advanced_compatibility"
+tier = "more"
 kind = "list"
 xml_default = "auto"
 scope = "layer"
@@ -2385,13 +2422,13 @@ category = "category_more_video"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "Shows or hides the Video rows that are not main, such as automatic quality and 10-bit SDR. Settings search and links find them while it is closed."
+advice = "Shows or hides the Video rows that are not main, such as automatic quality and HDR calibration. Settings search and links find them while it is closed."
 
 [[android_setting]]
 key = "sharp_color"
 search = ["blurry text", "chroma", "yuv444", "remote desktop", "text clarity"]
-category = "category_advanced_settings"
-tier = "main"
+category = "category_advanced_compatibility"
+tier = "more"
 kind = "action"
 scope = "layer"
 desktop_key = "prefer_yuv444"
@@ -2401,8 +2438,8 @@ advice = "Off by default. On streams full color detail (4:4:4) so colored text a
 [[android_setting]]
 key = "checkbox_enable_sdr_10bit"
 search = ["banding", "gradient", "stripes in the sky", "10 bit"]
-category = "category_advanced_settings"
-tier = "main"
+category = "category_advanced_compatibility"
+tier = "more"
 kind = "bool"
 xml_default = "false"
 scope = "layer"
@@ -2766,7 +2803,7 @@ category = "category_more_controller"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "Shows or hides the Controller rows that are not main, such as the Nintendo layout, controller mouse, menu buttons and USB controllers. Settings search and links find them while it is closed."
+advice = "Shows or hides the Controller rows that are not main, such as dead zones, button shortcuts, controller mouse and USB controllers. Settings search and links find them while it is closed."
 
 [[android_setting]]
 key = "checkbox_flip_face_buttons"
@@ -2793,8 +2830,8 @@ advice = "Off by default: Start+Select+LB+RB opens the Control Center, where Dis
 [[android_setting]]
 key = "seekbar_deadzone"
 search = ["stick drift", "deadzone", "joystick"]
-category = "category_controller_main"
-tier = "main"
+category = "category_gamepad_settings"
+tier = "more"
 kind = "int"
 xml_default = "7"
 scope = "global"
@@ -2822,8 +2859,8 @@ advice = "Samples analog stick rest center and full-circle outer range per conne
 
 [[android_setting]]
 key = "seekbar_trigger_deadzone"
-category = "category_controller_main"
-tier = "main"
+category = "category_gamepad_settings"
+tier = "more"
 kind = "int"
 xml_default = "2"
 scope = "global"
@@ -2891,6 +2928,17 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 advice = "Enable to feel host rumble on this device when the controller has no rumble motors."
+
+[[android_setting]]
+key = "checkbox_vibrate_always"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_vibrate_fallback", on = true }
+shown_only = "while Vibrate device for rumble is on"
+advice = "Feel Player 1 rumble here even when the controller vibrates. Turn this on if the controller’s motors are weak or broken."
 
 [[android_setting]]
 key = "seekbar_vibrate_fallback_strength"
@@ -3864,6 +3912,18 @@ picker = { array = "@array/audio_passthrough_format_names", default_index = 0 }
 advice = "Automatic prefers PCM, then E-AC3, then AC3. Choose one Dolby format for stereo or 5.1 on the next stream. If the output or PC cannot use it, Nightjar keeps Opus."
 
 [[android_setting]]
+key = "list_sound_buffer"
+search = ["sound buffer", "crackle", "stutter", "audio delay"]
+desktop_key = "sound_buffer"
+category = "category_audio_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+picker = { array = "@array/sound_buffer_names", default_index = 0 }
+advice = "Choose Automatic to hold only the sound late packets need, or a fixed least buffer if sound still crackles on a busy Wi-Fi. A larger buffer covers longer pauses, but sound then comes later than the picture by that much; applies to the next stream."
+
+[[android_setting]]
 key = "checkbox_audio_haptics"
 desktop_key = "audio_haptics"
 category = "category_audio_settings"
@@ -3928,8 +3988,8 @@ advice = "Choose Micro, Compact, Statistics or Debug while diagnosing frame rate
 
 [[android_setting]]
 key = "performance_overlay_position"
-category = "category_streaming_main"
-tier = "main"
+category = "category_streaming"
+tier = "more"
 kind = "list"
 xml_default = "top_left"
 scope = "global"
@@ -3940,8 +4000,8 @@ advice = "Choose the corner the performance overlay starts in. It moves to a fre
 [[android_setting]]
 key = "performance_overlay_size"
 search = ["smaller overlay", "overlay too large", "text size"]
-category = "category_streaming_main"
-tier = "main"
+category = "category_streaming"
+tier = "more"
 kind = "list"
 xml_default = "auto"
 scope = "global"
@@ -3952,8 +4012,8 @@ advice = "How large the performance overlay is. Automatic is small and readable:
 [[android_setting]]
 key = "performance_overlay_panel_opacity"
 search = ["solid overlay", "transparent overlay", "game shines through"]
-category = "category_streaming_main"
-tier = "main"
+category = "category_streaming"
+tier = "more"
 kind = "int"
 xml_default = "80"
 scope = "global"
@@ -3996,7 +4056,7 @@ category = "category_more_streaming"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "Shows or hides the Streaming rows that are not main, such as picture-in-picture, network grace and client roaming. Settings search and links find them while it is closed."
+advice = "Shows or hides the Streaming rows that are not main, such as overlay appearance, network grace and client roaming. Settings search and links find them while it is closed."
 
 [[android_setting]]
 key = "checkbox_client_roaming"
@@ -4052,6 +4112,26 @@ xml_default = "true"
 scope = "global"
 desktop_key = "internet_play"
 advice = "On by default. Away from home, Nightjar reaches a PC that offers Play over the internet (Rubylight with the option on) without port forwarding: it tries the local network, the PC's IPv6 address and a forwarded port, and, if none of them answers within a second, also a direct internet path that both sides punch through their routers, found through public servers and a public peer-to-peer directory that holds only encrypted notes (see Privacy). Connect once at home or through a VPN so the PC can give this device its key. At home nothing changes: the local network answers first. The host list shows the path in use. Turn it off to never look up or punch a path."
+
+[[android_setting]]
+key = "private_networks"
+search = ["tailscale", "zerotier", "vpn", "subnet routes"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Join the same Tailscale or managed ZeroTier network as your PC for Nightjar only, on builds with the provider installed. Turn on Play over the internet on both devices and pair at home. A relay may add delay. Removing a membership here stops Nightjar using it on this device."
+
+[[android_setting]]
+key = "checkbox_wake_relay"
+search = ["relay", "wake from away"]
+category = "category_streaming_connection"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "wake_relay"
+advice = "Lets paired devices wake sleeping PCs on this local network through this TV without port forwarding. Runs in the background with a quiet notification and pauses while streaming; Android TV in the GitHub build only."
 
 [[android_setting]]
 key = "conntest_auto"
@@ -4418,13 +4498,14 @@ scope = "layer"
 advice = "Enable Vulkan for compatible overlays or front-buffer rendering with H.264, HEVC and AV1 on Android 10 or later with Vulkan 1.1. It disables upscaling and can add latency."
 
 [[android_setting]]
-key = "checkbox_vulkan_front_buffer"
+key = "list_direct_to_screen"
+search = ["front buffer", "tearing"]
 category = "category_advanced_compatibility"
 tier = "more"
-kind = "bool"
-xml_default = "false"
+kind = "list"
+xml_default = "on"
 scope = "global"
-advice = "Choose Low latency or Ultra low latency and turn off VRR to draw straight into the displayed image on supported devices. Enable Render through Vulkan unless you use PyroWave. Leave this off if you see tearing or need an overlay that relies on per-frame presents."
+advice = "On by default: from Android 12 PyroWave gives each picture straight to the screen instead of waiting in Android's queue, in Balanced and Ultra low latency with VRR off. Low latency and devices without support keep using the queue. Fastest, may tear draws into the picture on screen in Low latency and Ultra low latency; H.264, HEVC and AV1 need Render through Vulkan for it, and other frame pacing acts like On. Choose Off if a frame-generation overlay that needs Vulkan presents stops working. Applies to the next stream."
 
 [[android_setting]]
 key = "list_mtk_low_latency_mode"
@@ -4458,7 +4539,7 @@ category = "category_more_advanced"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "Shows or hides compatibility and other options in Expert. Search and direct links still find them while the group is closed."
+advice = "Shows or hides HDR format, 4:4:4 full color, 10-bit SDR and other compatibility options in Expert. Search and direct links still find them while the group is closed."
 
 [[android_setting]]
 key = "game_info_steamgriddb"
@@ -4729,6 +4810,15 @@ override_allowed = true
 android_key = "checkbox_audio_passthrough"
 
 [[desktop_setting]]
+key = "sound_buffer"
+search = ["sound buffer", "crackle", "stutter", "audio delay"]
+rust_type = "nightjar_policy::audio_reserve::SoundBuffer"
+default_expr = "nightjar_policy::audio_reserve::SoundBuffer::Automatic"
+scope = "global"
+override_allowed = false
+android_key = "list_sound_buffer"
+
+[[desktop_setting]]
 key = "window_mode"
 search = ["full screen", "borderless", "exclusive fullscreen", "windowed"]
 rust_type = "WindowMode"
@@ -4965,6 +5055,14 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "siri_remote_pointer"
+search = ["siri remote", "remote mouse", "apple tv remote", "trackpad"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "swap_face_buttons"
 rust_type = "bool"
 default_expr = "false"
@@ -5161,9 +5259,9 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
-key = "native_decoders"
-rust_type = "bool"
-default_expr = "false"
+key = "native_decoding"
+rust_type = "NativeDecoding"
+default_expr = "NativeDecoding::Automatic"
 scope = "layer"
 override_allowed = true
 
@@ -5260,6 +5358,30 @@ default_expr = "3000"
 scope = "layer"
 override_allowed = true
 android_key = "list_network_grace"
+
+[[desktop_setting]]
+key = "client_command_start"
+search = ["start command", "run before launch"]
+rust_type = "String"
+default_expr = "String::new()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "client_command_end"
+search = ["end command", "run after stream"]
+rust_type = "String"
+default_expr = "String::new()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "client_command_wait"
+search = ["wait for command"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "hide_connection_warnings"
@@ -5692,6 +5814,13 @@ scope = "ui_state"
 override_allowed = false
 
 [[desktop_setting]]
+key = "native_decoders_note"
+rust_type = "bool"
+default_expr = 'cfg!(target_os = "linux")'
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
 key = "balanced_pacing_notice"
 rust_type = "bool"
 default_expr = "false"
@@ -5784,6 +5913,7 @@ rust_type = "bool"
 default_expr = "false"
 scope = "global"
 override_allowed = false
+android_key = "checkbox_wake_relay"
 
 [[desktop_setting]]
 key = "minimize_to_tray"

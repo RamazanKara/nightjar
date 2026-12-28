@@ -137,6 +137,28 @@ public final class ConsoleRepository {
                 System::currentTimeMillis, null, null, null, "", false).cached(computers);
     }
 
+    /** Those of {@code apps}, from the PC's own list, that have a star; null when the stars cannot be read. */
+    public static List<NvApp> starred(Context context, String hostUuid, List<NvApp> apps) {
+        List<NvApp> starred = new ArrayList<>();
+        try {
+            long h = openAndMigrate(context.getApplicationContext());
+            if (h == 0L) return null;
+            Json.Arr candidates = Json.arr();
+            for (NvApp app : apps) {
+                candidates.add(Json.obj().put("host", hostUuid).put("install_id", app.getStableId())
+                        .put("app_id", app.getAppId()).put("title", app.getAppName()));
+            }
+            String raw = NightjarConsoleJni.repoStarredIndices(h, candidates.toString());
+            if (raw == null) return null;
+            Json.Arr indices = Json.parseArray(raw);
+            for (int i = 0; i < indices.length(); i++) starred.add(apps.get(indices.getInt(i)));
+        } catch (RuntimeException | UnsatisfiedLinkError e) {
+            LimeLog.warning("Console starred failed: " + e.getMessage());
+            return null;
+        }
+        return starred;
+    }
+
     private static byte[] derCert(com.limelight.nvstream.http.LimelightCryptoProvider crypto) {
         try {
             return crypto.getClientCertificate().getEncoded();

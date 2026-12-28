@@ -492,7 +492,7 @@ Artemis saves pixel positions without the screen size, so Nightjar reads them ag
 
 It stays open when the stream reconnects. Place, size and zoom are kept on the device for the next stream, which starts without it. Screenshots leave it out, and picture-in-picture hides it.
 
-On Android the magnifier draws the picture a second time on the GPU, so Nightjar has to draw the stream itself: with **Render through Vulkan**, PyroWave, upscaling, Frame Warp or a 3D color LUT. Otherwise the tile says which setting to change. It does not work with **Vulkan front buffer** in use, and is not offered while the picture is on an external display.
+On Android the magnifier draws the picture a second time on the GPU, so Nightjar has to draw the stream itself: with **Render through Vulkan**, PyroWave, upscaling, Frame Warp or a 3D color LUT. Otherwise the tile says which setting to change. It does not work with **Direct to screen** set to **Fastest, may tear**, and is not offered while the picture is on an external display.
 
 On a computer, iPhone or iPad no setting is needed. Only where Linux shows the video on a display plane of its own, without a desktop, the tile says that the picture can't be magnified. **Magnifier** can also be put on the quick wheel. Apple TV and LG TV have no magnifier.
 

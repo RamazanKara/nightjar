@@ -349,6 +349,9 @@ impl Node {
     }
 
     pub(crate) fn try_send(&self, to: SocketAddr, datagram: &[u8]) -> io::Result<usize> {
+        if crate::overlay::is_virtual(to) {
+            return crate::overlay::send(to, datagram);
+        }
         let to = self.map_destination(to);
         let result = self.shared.socket.send_to(datagram, to);
         if let Err(error) = &result {
@@ -363,6 +366,14 @@ impl Node {
         if datagrams.is_empty() {
             return;
         }
+        if crate::overlay::is_virtual(to) {
+            for data in datagrams {
+                if let Err(e) = crate::overlay::send(to, data) {
+                    self.note_send_error(&e)
+                }
+            }
+            return;
+        }
         let to = self.map_destination(to);
         let stats = udp::send_batch(&self.shared.socket, to, datagrams);
         if stats.congestion_dropped > 0 {
@@ -370,6 +381,25 @@ impl Node {
                 .congestion_drops
                 .fetch_add(stats.congestion_dropped as u64, Ordering::Relaxed);
         }
+    }
+
+    pub(crate) fn overlay_receiver(&self) -> crate::overlay::Receiver {
+        let shared = Arc::downgrade(&self.shared);
+        Arc::new(move |data, from| {
+            let Some(shared) = shared.upgrade() else {
+                return false;
+            };
+            if shared.stop.load(Ordering::Acquire) {
+                return false;
+            }
+            if !data.is_empty() {
+                let handler = shared.state.lock().unwrap().handler.clone();
+                if let Some(handler) = handler {
+                    handler(data, from);
+                }
+            }
+            true
+        })
     }
 
     pub fn set_handler(&self, handler: Handler) {
@@ -1084,6 +1114,9 @@ fn receive(shared: Arc<Shared>) {
         };
         for index in 0..count {
             let from = unmap_ipv4(batch.from(index));
+            if crate::overlay::is_virtual(from) {
+                continue;
+            }
             let datagram = batch.datagram_mut(index);
             if crate::wire::is_wire(datagram) {
                 if let Some(handler) = &handler {

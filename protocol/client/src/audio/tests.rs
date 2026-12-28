@@ -308,6 +308,80 @@ fn unchunked_packets_that_are_not_frames_are_lost_and_counted() {
 }
 
 #[test]
+fn zero_byte_audio_and_fec_packets_are_rejected() {
+    let mut rx = AudioReceiver::new(config());
+    rx.packets_to_drop = 0;
+    // RTP audio header alone and RTP FEC header with no shard bytes.
+    let data = vec![0x80, 97, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let mut fec = vec![0x80, 127];
+    fec.extend_from_slice(&0u16.to_be_bytes());
+    fec.extend_from_slice(&[0; 8]);
+    fec.extend_from_slice(&[0, 97]);
+    fec.extend_from_slice(&0u16.to_be_bytes());
+    fec.extend_from_slice(&[0; 8]);
+    assert_eq!(data.len(), 12);
+    assert_eq!(fec.len(), 24);
+    assert!(run(&mut rx, &[data, fec]).is_empty());
+    let stats = rx.stats();
+    assert_eq!(stats.packet_count_invalid, 1);
+    assert_eq!(stats.packet_count_fec_invalid, 1);
+    assert_eq!((stats.packet_count_audio, stats.packet_count_fec), (0, 0));
+
+    // As the stream starts they are counted too, and neither end nor shorten the wait for current sound.
+    let mut rx = AudioReceiver::new(config());
+    let before = rx.packets_to_drop;
+    assert!(run(&mut rx, &[vec![0x80, 97, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]).is_empty());
+    rx.receive_timeout();
+    assert_eq!(
+        (rx.stats().packet_count_invalid, rx.packets_to_drop),
+        (1, before)
+    );
+}
+
+#[test]
+fn empty_plaintext_after_decryption_is_not_delivered() {
+    // CBC PKCS7 of an empty payload is one block of padding; it decrypts to zero bytes.
+    let key = *b"zero-audio-key16";
+    let iv = [0, 0, 0x10, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let payloads: Vec<Vec<u8>> = (0..8usize)
+        .map(|seq| {
+            let mut packet_iv = [0u8; 16];
+            packet_iv[..4].copy_from_slice(&(0x1000 + seq as u32).to_be_bytes());
+            crate::crypto::cbc_encrypt(&key, &packet_iv, &[], crate::crypto::CbcPadding::Pkcs7)
+                .unwrap()
+        })
+        .collect();
+    let mut rx = AudioReceiver::new(AudioConfig {
+        packet_duration_ms: 5,
+        encryption: Some(AudioEncryption { key, iv }),
+    });
+    rx.packets_to_drop = 0;
+    assert!(run(&mut rx, &stream_of(payloads)).is_empty());
+    assert_eq!(rx.stats().packet_count_invalid, 4);
+    assert_eq!(rx.stats().decrypt_failures, 0);
+
+    // AEAD authenticated empty plaintext is rejected before queueing.
+    use rubylight_wire::aead_media::{AudioAeadSealer, MediaSuite};
+    let key = [0x55; 16];
+    let mut sealer = AudioAeadSealer::new(MediaSuite::Aes128Gcm, &key, 7);
+    let packets: Vec<Vec<u8>> = (0..8u16)
+        .map(|seq| {
+            let mut packet = Vec::new();
+            sealer
+                .seal_rtp(97, u32::from(seq) * 5, &[], &mut packet)
+                .unwrap();
+            packet
+        })
+        .collect();
+    let mut rx = AudioReceiver::new(config());
+    rx.enable_aead(MediaSuite::Aes128Gcm, key, 7);
+    rx.packets_to_drop = 0;
+    assert!(run(&mut rx, &packets).is_empty());
+    assert_eq!(rx.stats().packet_count_invalid, 8);
+    assert_eq!(rx.stats().decrypt_failures, 0);
+}
+
+#[test]
 fn opus_and_chunked_streams_keep_the_1400_byte_read() {
     // A longer datagram is cut, as in the C core, and the socket reads no more.
     let mut opus = AudioReceiver::new(config());

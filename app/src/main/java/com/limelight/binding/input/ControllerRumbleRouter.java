@@ -13,6 +13,7 @@ import android.os.VibratorManager;
 import com.limelight.binding.input.driver.AbstractController;
 import com.limelight.binding.input.haptics.SteamHapticsDecoder;
 import com.limelight.binding.input.haptics.UsbRumbleSink;
+import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarInputJni;
 import com.limelight.preferences.PreferenceConfiguration;
 
@@ -186,6 +187,7 @@ final class ControllerRumbleRouter {
     private boolean supportsClickPrimitive;
     private final Runnable expireSteamHapticsRunnable = () -> expireSteamHaptics(SystemClock.uptimeMillis());
     private final Runnable expireFallbackRunnable = () -> expireAuthoredFallbackRumble(SystemClock.uptimeMillis());
+    private final Runnable reapplyAdaptiveTriggersRunnable = this::reapplyAdaptiveTriggersOnOutputs;
 
     ControllerRumbleRouter(ControllerHandler handler) {
         this.handler = handler;
@@ -206,6 +208,7 @@ final class ControllerRumbleRouter {
             if (kind == 1) {
                 for (ControllerHandler.InputDeviceContext deviceContext : handler.inputDeviceContexts.values()) {
                     deviceContext.cancelMotors();
+                    deviceContext.vibratorThrottle.reset();
                 }
                 for (UsbRumbleSink sink : handler.companionRumbleSinks.values()) {
                     sink.rumble((short) 0, (short) 0);
@@ -274,6 +277,7 @@ final class ControllerRumbleRouter {
                     if (low != 0 || high != 0) rumble(slot, low, high);
                     if (lt != 0 || rt != 0) rumbleTriggers(slot, lt, rt);
                 }
+                reapplyAdaptiveTriggers();
             }
         }
     }
@@ -495,7 +499,8 @@ final class ControllerRumbleRouter {
 
         int route = NightjarInputJni.rumbleDeviceVibratorRoute(
                 handler.rumbleStateHandle, controllerNumber, lowFreqMotor, highFreqMotor,
-                foundMatchingDevice, vibrated, handler.prefConfig.onscreenController,
+                // Mirroring only removes the pad-success veto. Policy still owns Player 1, strength and stops.
+                foundMatchingDevice, vibrated && !handler.prefConfig.vibrateAlways, handler.prefConfig.onscreenController,
                 handler.prefConfig.onlyL3R3, handler.prefConfig.vibrateOsc,
                 handler.prefConfig.vibrateFallbackToDevice, handler.prefConfig.vibrateFallbackToDeviceStrength,
                 rumbleSingleOut);
@@ -1100,6 +1105,116 @@ final class ControllerRumbleRouter {
         }
     }
 
+    private static short strongerMotor(short first, short second) {
+        return (first & 0xFFFF) >= (second & 0xFFFF) ? first : second;
+    }
+
+    private static short effectiveLeftTrigger(ControllerHandler.InputDeviceContext deviceContext) {
+        return deviceContext.quadVibrators
+                ? strongerMotor(deviceContext.leftTriggerMotor, deviceContext.adaptiveTriggers.leftMotor())
+                : deviceContext.leftTriggerMotor;
+    }
+
+    private static short effectiveRightTrigger(ControllerHandler.InputDeviceContext deviceContext) {
+        return deviceContext.quadVibrators
+                ? strongerMotor(deviceContext.rightTriggerMotor, deviceContext.adaptiveTriggers.rightMotor())
+                : deviceContext.rightTriggerMotor;
+    }
+
+    private static boolean hasInputVibrator(ControllerHandler.InputDeviceContext deviceContext) {
+        return (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceContext.vibratorManager != null)
+                || deviceContext.vibrator != null;
+    }
+
+    private static boolean usbHasTriggerMotors(ControllerHandler.UsbDeviceContext context) {
+        return context.device != null
+                && (context.device.getCapabilities() & MoonBridge.LI_CCAP_TRIGGER_RUMBLE) != 0;
+    }
+
+    private static short effectiveUsbLeftTrigger(ControllerHandler.UsbDeviceContext context) {
+        return strongerMotor(context.leftTriggerMotor, context.adaptiveTriggers.leftMotor());
+    }
+
+    private static short effectiveUsbRightTrigger(ControllerHandler.UsbDeviceContext context) {
+        return strongerMotor(context.rightTriggerMotor, context.adaptiveTriggers.rightMotor());
+    }
+
+    /** Sends one vibration call to the pad's own InputDevice vibrator(s). */
+    private boolean driveInputDeviceVibrator(ControllerHandler.InputDeviceContext deviceContext,
+                                             short low, short high, short leftTrigger, short rightTrigger) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceContext.vibratorManager != null) {
+            if (deviceContext.quadVibrators) {
+                rumbleQuadVibrators(deviceContext.vibratorManager, low, high, leftTrigger, rightTrigger);
+            } else {
+                rumbleDualVibrators(deviceContext.vibratorManager, low, high);
+            }
+            return true;
+        }
+        if (handler.sceManager.rumble(deviceContext.inputDevice, feel(low), feel(high))) {
+            return true;
+        }
+        if (deviceContext.vibrator != null) {
+            rumbleSingleVibrator(deviceContext.vibrator, low, high);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * On TCL Android 14 TVs every InputDevice vibration can hit the InputReader race. Coalesce and pace
+     * them on the outputs thread; every other device keeps the immediate path.
+     */
+    private void requestInputDeviceVibrator(ControllerHandler.InputDeviceContext deviceContext,
+                                            short low, short high, short leftTrigger, short rightTrigger,
+                                            boolean triggersMatter) {
+        long now = SystemClock.uptimeMillis();
+        deviceContext.vibratorThrottle.offer(low, high, leftTrigger, rightTrigger, triggersMatter);
+        if (deviceContext.vibratorThrottle.readyAt(now) < 0) {
+            return;
+        }
+        armInputDeviceVibrator(deviceContext, now);
+    }
+
+    private void armInputDeviceVibrator(ControllerHandler.InputDeviceContext deviceContext, long now) {
+        if (deviceContext.vibratorFlushArmed) {
+            return;
+        }
+        long wait = deviceContext.vibratorThrottle.readyAt(now);
+        if (wait < 0) {
+            return;
+        }
+        deviceContext.vibratorFlushArmed = true;
+        handler.hostOutputs.postDelayed(() -> flushInputDeviceVibrator(deviceContext), wait);
+    }
+
+    // Runs on the outputs thread.
+    private void flushInputDeviceVibrator(ControllerHandler.InputDeviceContext deviceContext) {
+        synchronized (handler.rumbleLock) {
+            deviceContext.vibratorFlushArmed = false;
+            if (deviceContext.destroyed || handler.stopped) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            long wait = deviceContext.vibratorThrottle.readyAt(now);
+            if (wait < 0) {
+                return;
+            }
+            if (wait > 0) {
+                armInputDeviceVibrator(deviceContext, now);
+                return;
+            }
+            short low = deviceContext.vibratorThrottle.pendingLow();
+            short high = deviceContext.vibratorThrottle.pendingHigh();
+            short leftTrigger = deviceContext.vibratorThrottle.pendingLeft();
+            short rightTrigger = deviceContext.vibratorThrottle.pendingRight();
+            deviceContext.vibratorThrottle.markSent(now);
+            driveInputDeviceVibrator(deviceContext, low, high, leftTrigger, rightTrigger);
+            if (handler.stopped) {
+                deviceContext.cancelMotors();
+            }
+        }
+    }
+
     private void applyDirectMotorsToInputDevice(
             ControllerHandler.InputDeviceContext deviceContext, short low, short high) {
         UsbRumbleSink companion = deviceContext.assignedControllerNumber
@@ -1112,17 +1227,13 @@ final class ControllerRumbleRouter {
             }
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceContext.vibratorManager != null) {
-            if (deviceContext.quadVibrators) {
-                rumbleQuadVibrators(deviceContext.vibratorManager,
-                        low, high, deviceContext.leftTriggerMotor, deviceContext.rightTriggerMotor);
-            } else {
-                rumbleDualVibrators(deviceContext.vibratorManager, low, high);
-            }
-        } else if (handler.sceManager.rumble(deviceContext.inputDevice, feel(low), feel(high))) {
-            // Driven via SHIELD Controller Extensions.
-        } else if (deviceContext.vibrator != null) {
-            rumbleSingleVibrator(deviceContext.vibrator, low, high);
+        short leftTrigger = effectiveLeftTrigger(deviceContext);
+        short rightTrigger = effectiveRightTrigger(deviceContext);
+        if (handler.throttleInputRumble && hasInputVibrator(deviceContext)) {
+            requestInputDeviceVibrator(deviceContext, low, high, leftTrigger, rightTrigger,
+                    deviceContext.quadVibrators);
+        } else {
+            driveInputDeviceVibrator(deviceContext, low, high, leftTrigger, rightTrigger);
         }
         if (handler.stopped) {
             deviceContext.cancelMotors();
@@ -1140,27 +1251,16 @@ final class ControllerRumbleRouter {
             }
             return true;
         }
-        boolean applied = false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceContext.vibratorManager != null) {
-            if (deviceContext.quadVibrators) {
-                rumbleQuadVibrators(deviceContext.vibratorManager,
-                        deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
-                        deviceContext.leftTriggerMotor, deviceContext.rightTriggerMotor);
-            }
-            else {
-                rumbleDualVibrators(deviceContext.vibratorManager,
-                        deviceContext.lowFreqMotor, deviceContext.highFreqMotor);
-            }
+        short leftTrigger = effectiveLeftTrigger(deviceContext);
+        short rightTrigger = effectiveRightTrigger(deviceContext);
+        boolean applied;
+        if (handler.throttleInputRumble && hasInputVibrator(deviceContext)) {
+            requestInputDeviceVibrator(deviceContext, deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
+                    leftTrigger, rightTrigger, deviceContext.quadVibrators);
             applied = true;
-        }
-        else if (handler.sceManager.rumble(deviceContext.inputDevice,
-                feel(deviceContext.lowFreqMotor), feel(deviceContext.highFreqMotor))) {
-            applied = true;
-        }
-        else if (deviceContext.vibrator != null) {
-            rumbleSingleVibrator(deviceContext.vibrator,
-                    deviceContext.lowFreqMotor, deviceContext.highFreqMotor);
-            applied = true;
+        } else {
+            applied = driveInputDeviceVibrator(deviceContext, deviceContext.lowFreqMotor,
+                    deviceContext.highFreqMotor, leftTrigger, rightTrigger);
         }
         if (handler.stopped) deviceContext.cancelMotors();
         return applied;
@@ -1171,10 +1271,259 @@ final class ControllerRumbleRouter {
         synchronized (handler.rumbleLock) {
             if (rumblePaused || handler.stopped) return;
             if (deviceContext.lowFreqMotor != 0 || deviceContext.highFreqMotor != 0
-                    || (deviceContext.quadVibrators && (deviceContext.leftTriggerMotor != 0 || deviceContext.rightTriggerMotor != 0))) {
+                    || (deviceContext.quadVibrators && (deviceContext.leftTriggerMotor != 0 || deviceContext.rightTriggerMotor != 0
+                    || deviceContext.adaptiveTriggers.hasMotorLevels()))) {
                 applyInputDeviceRumble(deviceContext);
             }
         }
+    }
+
+    // DualSense adaptive trigger effects from the host (it emulates a DualSense), for pads that have plain
+    // vibration motors in their triggers instead: see AdaptiveTriggerEffect. Effect packets arrive from
+    // the host outputs sink on the outputs thread; trigger moves only hand the newest position to it.
+    void handleAdaptiveTriggers(short controllerNumber, byte eventFlags, byte typeLeft, byte typeRight,
+                                byte[] left, byte[] right) {
+        if (handler.stopped || !handler.rumbleAllowed) {
+            return;
+        }
+        AdaptiveTriggerEffect leftEffect = (eventFlags & AdaptiveTriggerEffect.LEFT_TRIGGER) != 0
+                ? AdaptiveTriggerEffect.parse(typeLeft, left) : null;
+        AdaptiveTriggerEffect rightEffect = (eventFlags & AdaptiveTriggerEffect.RIGHT_TRIGGER) != 0
+                ? AdaptiveTriggerEffect.parse(typeRight, right) : null;
+        for (ControllerHandler.InputDeviceContext ctx : handler.inputDeviceContexts.valuesSnapshot()) {
+            if (!ctx.assignedControllerNumber || ctx.controllerNumber != controllerNumber || !ctx.quadVibrators) {
+                continue;
+            }
+            boolean updated = false;
+            if (leftEffect != null) {
+                ctx.adaptiveTriggers.setLeftEffect(leftEffect);
+                updated = true;
+            }
+            if (rightEffect != null) {
+                ctx.adaptiveTriggers.setRightEffect(rightEffect);
+                updated = true;
+            }
+            if (updated) {
+                updateInputTriggerEffects(ctx, ctx.adaptiveTriggers.trackedLeft(), ctx.adaptiveTriggers.trackedRight());
+            }
+        }
+        for (ControllerHandler.UsbDeviceContext ctx : handler.usbDeviceContexts.valuesSnapshot()) {
+            if (!ctx.assignedControllerNumber || ctx.controllerNumber != controllerNumber
+                    || !usbHasTriggerMotors(ctx)) {
+                continue;
+            }
+            boolean updated = false;
+            if (leftEffect != null) {
+                ctx.adaptiveTriggers.setLeftEffect(leftEffect);
+                updated = true;
+            }
+            if (rightEffect != null) {
+                ctx.adaptiveTriggers.setRightEffect(rightEffect);
+                updated = true;
+            }
+            if (updated) {
+                updateUsbTriggerEffects(ctx, ctx.adaptiveTriggers.trackedLeft(), ctx.adaptiveTriggers.trackedRight());
+            }
+        }
+    }
+
+    /** Main thread: a trigger of {@code ctx} moved. No effect set means no lock and no allocation. */
+    void onInputTriggersMoved(ControllerHandler.InputDeviceContext ctx, int leftTrigger, int rightTrigger) {
+        if (handler.stopped || ctx == null || !ctx.quadVibrators) {
+            return;
+        }
+        if (ctx.adaptiveTriggers.offerTrigger(leftTrigger, rightTrigger)) {
+            handler.hostOutputs.post(() -> flushInputTriggerMoves(ctx));
+        }
+    }
+
+    /** USB report thread: a trigger of {@code ctx} changed. No effect set means no lock and no allocation. */
+    void onUsbTriggersMoved(ControllerHandler.UsbDeviceContext ctx, int leftTrigger, int rightTrigger) {
+        if (handler.stopped || ctx == null || ctx.destroyed || !usbHasTriggerMotors(ctx)) {
+            return;
+        }
+        if (ctx.adaptiveTriggers.offerTrigger(leftTrigger, rightTrigger)) {
+            handler.hostOutputs.post(() -> flushUsbTriggerMoves(ctx));
+        }
+    }
+
+    /** Input was taken from the game with a trigger pulled: for its effects both are at rest. */
+    void onTriggersReleased(ControllerHandler.GenericControllerContext ctx) {
+        if (ctx instanceof ControllerHandler.InputDeviceContext) {
+            onInputTriggersMoved((ControllerHandler.InputDeviceContext) ctx, 0, 0);
+        } else if (ctx instanceof ControllerHandler.UsbDeviceContext) {
+            onUsbTriggersMoved((ControllerHandler.UsbDeviceContext) ctx, 0, 0);
+        }
+    }
+
+    // Outputs thread: newest trigger position wins; the queued call is cleared before any new post.
+    private void flushInputTriggerMoves(ControllerHandler.InputDeviceContext ctx) {
+        AdaptiveTriggerPlayback playback = ctx.adaptiveTriggers;
+        while (true) {
+            long packed = playback.takeTriggerMove();
+            if (packed >= 0) {
+                updateInputTriggerEffects(ctx, (int) ((packed >>> 16) & 0xFFFF), (int) (packed & 0xFFFF));
+            }
+            if (!playback.finishTriggerMoves()) {
+                break;
+            }
+        }
+    }
+
+    private void flushUsbTriggerMoves(ControllerHandler.UsbDeviceContext ctx) {
+        AdaptiveTriggerPlayback playback = ctx.adaptiveTriggers;
+        while (true) {
+            long packed = playback.takeTriggerMove();
+            if (packed >= 0) {
+                updateUsbTriggerEffects(ctx, (int) ((packed >>> 16) & 0xFFFF), (int) (packed & 0xFFFF));
+            }
+            if (!playback.finishTriggerMoves()) {
+                break;
+            }
+        }
+    }
+
+    private void updateInputTriggerEffects(ControllerHandler.InputDeviceContext ctx, int leftTrigger, int rightTrigger) {
+        if (handler.stopped || ctx.destroyed) {
+            return;
+        }
+        int flags = ctx.adaptiveTriggers.update(leftTrigger, rightTrigger,
+                SystemClock.uptimeMillis(), handler.rumbleAllowed);
+        if ((flags & AdaptiveTriggerPlayback.TICK_STARTED) != 0) {
+            handler.hostOutputs.postDelayed(() -> tickInputTriggerEffects(ctx), AdaptiveTriggerEffect.TICK_MS + 5);
+        }
+        if ((flags & AdaptiveTriggerPlayback.CHANGED) != 0) {
+            driveAdaptiveInputTriggers(ctx);
+        }
+    }
+
+    private void tickInputTriggerEffects(ControllerHandler.InputDeviceContext ctx) {
+        if (handler.stopped || ctx.destroyed) {
+            return;
+        }
+        updateInputTriggerEffects(ctx, ctx.adaptiveTriggers.trackedLeft(), ctx.adaptiveTriggers.trackedRight());
+    }
+
+    private void updateUsbTriggerEffects(ControllerHandler.UsbDeviceContext ctx, int leftTrigger, int rightTrigger) {
+        if (handler.stopped || ctx.destroyed) {
+            return;
+        }
+        int flags = ctx.adaptiveTriggers.update(leftTrigger, rightTrigger,
+                SystemClock.uptimeMillis(), handler.rumbleAllowed);
+        if ((flags & AdaptiveTriggerPlayback.TICK_STARTED) != 0) {
+            handler.hostOutputs.postDelayed(() -> tickUsbTriggerEffects(ctx), AdaptiveTriggerEffect.TICK_MS + 5);
+        }
+        if ((flags & AdaptiveTriggerPlayback.CHANGED) != 0) {
+            driveAdaptiveUsbTriggers(ctx);
+        }
+    }
+
+    private void tickUsbTriggerEffects(ControllerHandler.UsbDeviceContext ctx) {
+        if (handler.stopped || ctx.destroyed) {
+            return;
+        }
+        updateUsbTriggerEffects(ctx, ctx.adaptiveTriggers.trackedLeft(), ctx.adaptiveTriggers.trackedRight());
+    }
+
+    private void driveAdaptiveInputTriggers(ControllerHandler.InputDeviceContext ctx) {
+        synchronized (handler.rumbleLock) {
+            if (handler.stopped || ctx.destroyed || rumblePaused || !handler.rumbleAllowed) {
+                return;
+            }
+            driveAdaptiveInputTriggersLocked(ctx);
+        }
+    }
+
+    private void driveAdaptiveInputTriggersLocked(ControllerHandler.InputDeviceContext ctx) {
+        if (!ctx.quadVibrators) {
+            return;
+        }
+        short left = effectiveLeftTrigger(ctx);
+        short right = effectiveRightTrigger(ctx);
+        if (handler.throttleInputRumble && hasInputVibrator(ctx)) {
+            requestInputDeviceVibrator(ctx, ctx.lowFreqMotor, ctx.highFreqMotor, left, right, true);
+        } else {
+            driveInputDeviceVibrator(ctx, ctx.lowFreqMotor, ctx.highFreqMotor, left, right);
+            if (handler.stopped) {
+                ctx.cancelMotors();
+            }
+        }
+    }
+
+    private void driveAdaptiveUsbTriggers(ControllerHandler.UsbDeviceContext ctx) {
+        synchronized (handler.rumbleLock) {
+            if (handler.stopped || ctx.destroyed || rumblePaused || !handler.rumbleAllowed) {
+                return;
+            }
+            driveAdaptiveUsbTriggersLocked(ctx);
+        }
+    }
+
+    private void driveAdaptiveUsbTriggersLocked(ControllerHandler.UsbDeviceContext ctx) {
+        if (!usbHasTriggerMotors(ctx)) {
+            return;
+        }
+        synchronized (handler.usbRumbleLock) {
+            if (handler.stopped || ctx.destroyed || ctx.device == null) {
+                return;
+            }
+            ctx.device.rumbleTriggers(feel(effectiveUsbLeftTrigger(ctx)), feel(effectiveUsbRightTrigger(ctx)));
+        }
+    }
+
+    // Focus returned: trigger effects with no host trigger level of their own have nothing to replay them.
+    // Called with rumbleLock held from pauseRumble; the work itself runs on the outputs thread.
+    private void reapplyAdaptiveTriggers() {
+        if (!handler.rumbleAllowed) {
+            return;
+        }
+        handler.hostOutputs.post(reapplyAdaptiveTriggersRunnable);
+    }
+
+    private void reapplyAdaptiveTriggersOnOutputs() {
+        if (handler.stopped || !handler.rumbleAllowed) {
+            return;
+        }
+        synchronized (handler.rumbleLock) {
+            if (rumblePaused) {
+                return;
+            }
+            for (ControllerHandler.InputDeviceContext ctx : handler.inputDeviceContexts.valuesSnapshot()) {
+                if (!ctx.assignedControllerNumber || !ctx.quadVibrators
+                        || !ctx.adaptiveTriggers.hasMotorLevels()) {
+                    continue;
+                }
+                driveAdaptiveInputTriggersLocked(ctx);
+            }
+            for (ControllerHandler.UsbDeviceContext ctx : handler.usbDeviceContexts.valuesSnapshot()) {
+                if (!ctx.assignedControllerNumber || !usbHasTriggerMotors(ctx)
+                        || !ctx.adaptiveTriggers.hasMotorLevels()) {
+                    continue;
+                }
+                driveAdaptiveUsbTriggersLocked(ctx);
+            }
+        }
+    }
+
+    /** Outputs thread: stopAllRumble and hold(true) end adaptive triggers with every other motor. */
+    void clearAdaptiveTriggers() {
+        synchronized (handler.rumbleLock) {
+            for (ControllerHandler.InputDeviceContext ctx : handler.inputDeviceContexts.valuesSnapshot()) {
+                ctx.adaptiveTriggers.clear();
+            }
+            for (ControllerHandler.UsbDeviceContext ctx : handler.usbDeviceContexts.valuesSnapshot()) {
+                ctx.adaptiveTriggers.clear();
+            }
+        }
+    }
+
+    private ControllerHandler.UsbDeviceContext usbContextForPad(short controllerNumber, AbstractController pad) {
+        for (ControllerHandler.UsbDeviceContext ctx : handler.usbDeviceContexts.valuesSnapshot()) {
+            if (ctx.assignedControllerNumber && ctx.controllerNumber == controllerNumber && ctx.device == pad) {
+                return ctx;
+            }
+        }
+        return null;
     }
 
     void handleRumbleTriggers(short controllerNumber, short leftTrigger, short rightTrigger) {
@@ -1203,9 +1552,16 @@ final class ControllerRumbleRouter {
                     if (!active) continue;
 
                     if (deviceContext.quadVibrators) {
-                        rumbleQuadVibrators(deviceContext.vibratorManager,
-                                deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
-                                deviceContext.leftTriggerMotor, deviceContext.rightTriggerMotor);
+                        short effectiveLeft = effectiveLeftTrigger(deviceContext);
+                        short effectiveRight = effectiveRightTrigger(deviceContext);
+                        if (handler.throttleInputRumble && hasInputVibrator(deviceContext)) {
+                            requestInputDeviceVibrator(deviceContext,
+                                    deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
+                                    effectiveLeft, effectiveRight, true);
+                        } else {
+                            driveInputDeviceVibrator(deviceContext, deviceContext.lowFreqMotor,
+                                    deviceContext.highFreqMotor, effectiveLeft, effectiveRight);
+                        }
                         if (handler.stopped) deviceContext.cancelMotors();
                     }
                 }
@@ -1224,7 +1580,15 @@ final class ControllerRumbleRouter {
                 return;
             }
             for (AbstractController pad : usbPads) {
-                pad.rumbleTriggers(feel(leftTrigger), feel(rightTrigger));
+                ControllerHandler.UsbDeviceContext context = usbContextForPad(controllerNumber, pad);
+                if (context == null) {
+                    pad.rumbleTriggers(feel(leftTrigger), feel(rightTrigger));
+                    continue;
+                }
+                context.leftTriggerMotor = leftTrigger;
+                context.rightTriggerMotor = rightTrigger;
+                pad.rumbleTriggers(feel(effectiveUsbLeftTrigger(context)),
+                        feel(effectiveUsbRightTrigger(context)));
             }
         }
     }

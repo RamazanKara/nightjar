@@ -74,7 +74,7 @@ final class PreferenceMigrations {
                 .remove(UNLOCK_FPS_STRING)
                 .remove(FULL_RANGE_PREF_STRING)
                 .remove(VULKAN_RENDER_PREF_STRING)
-                .remove(VULKAN_FRONT_BUFFER_PREF_STRING)
+                .remove(DIRECT_TO_SCREEN_PREF_STRING)
                 .remove(UPSCALING_PREF_STRING)
                 .remove(UPSCALING_SHARPNESS_PREF_STRING)
                 .remove(FRAME_WARP_PREF_STRING)
@@ -292,6 +292,13 @@ final class PreferenceMigrations {
             } else if (fastVsync) {
                 prefs.edit().putString(PreferenceConfiguration.LOW_LATENCY_RELEASE_MODE_PREF_STRING, "fast_vsync").apply();
             }
+        }
+    }
+
+    /** Who had the Vulkan front buffer on keeps drawing into the picture on screen; for everyone else it is On. */
+    static void migrateVulkanFrontBuffer(SharedPreferences prefs) {
+        if (prefs.getBoolean("checkbox_vulkan_front_buffer", false) && !prefs.contains(DIRECT_TO_SCREEN_PREF_STRING)) {
+            prefs.edit().putString(DIRECT_TO_SCREEN_PREF_STRING, DirectToScreen.FASTEST.value).apply();
         }
     }
 

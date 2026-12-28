@@ -315,7 +315,7 @@ public class BalancedPacingNoticeTest {
         }
         clear();
         prefs.edit().putString("frame_pacing", "latency")
-                .putBoolean(PreferenceConfiguration.VULKAN_FRONT_BUFFER_PREF_STRING, true).commit();
+                .putString(PreferenceConfiguration.DIRECT_TO_SCREEN_PREF_STRING, "fastest").commit();
         assertNull(ask());
     }
 

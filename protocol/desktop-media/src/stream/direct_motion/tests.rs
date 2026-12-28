@@ -1,5 +1,7 @@
 //! Tests for direct mouse motion, event-ordering marks and adaptive controller polling.
 
+use std::time::Instant;
+
 use super::sc26_warp_echo_tests::{TestInput, motion_event, test_shared};
 use super::*;
 
@@ -444,12 +446,13 @@ fn take_sent_down_does_not_deadlock_while_loan_pads_is_held() {
         let sent_down = Mutex::new(SentDown {
             keys: HashSet::from([0x57u16]),
             buttons: HashSet::from([1u8]),
+            ..Default::default()
         });
         let loan = Loan(frozen.clone());
         // Mirrors `draw_overlay(..., &mut pads.pads(), ...)`: `Frozen` is locked while
         // `toggle_menu` -> `raise_all_keys` -> `take_sent_down` runs on the same thread.
         let _pads = loan.pads();
-        let (keys, buttons) = take_sent_down_from(&sent_down);
+        let (keys, buttons) = take_sent_down_from(&mut lock(&sent_down));
         drop(_pads);
         let _ = loan.take_back();
         let _ = tx.send((keys, buttons));
@@ -1031,6 +1034,7 @@ fn direct_key_swaps_macos_modifiers_while_keeping_raw_stream_hotkeys() {
     let sent = Mutex::new(SentDown {
         keys: HashSet::from([0xA2, 0xA0, 0x5B, 0x5C]),
         buttons: HashSet::from([1]),
+        ..Default::default()
     });
     assert_eq!(take_sent_win_keys_from(&sent), [Some(0x5B), Some(0x5C)]);
     assert_eq!(lock(&sent).keys, HashSet::from([0xA2, 0xA0]));
@@ -1509,4 +1513,380 @@ fn a_trackpad_beside_a_mouse_still_moves_the_pointer() {
     shared.raw_moved(1.0, 1.0);
     sdl(20_200);
     assert_eq!(drained(&shared), relative_packets(&[(1, 1)]));
+}
+
+fn remote_test_rules(shared: &Shared<TestInput>, pointer: Option<PointerMap>) {
+    lock(&shared.frozen).rules = Some(Rules {
+        clicks: Some(ClickRules {
+            nav_buttons: true,
+            shift_wheel_vertical: false,
+            pointer,
+        }),
+        keys: Some(KeyRules {
+            system_keys: true,
+            right_alt_as_meta: false,
+            swap_macos_modifiers: false,
+        }),
+        ..Default::default()
+    });
+}
+
+fn remote_test_button(which: SDL_MouseID, down: bool) -> SDL_Event {
+    SDL_Event {
+        button: SDL_MouseButtonEvent {
+            r#type: if down {
+                SDL_EVENT_MOUSE_BUTTON_DOWN
+            } else {
+                SDL_EVENT_MOUSE_BUTTON_UP
+            },
+            which,
+            button: SDL_BUTTON_LEFT as u8,
+            down,
+            ..Default::default()
+        },
+    }
+}
+
+fn remote_packet_kinds(shared: &Shared<TestInput>) -> Vec<u32> {
+    shared
+        .input
+        .drain_packets(Instant::now())
+        .iter()
+        .map(|p| u32::from_le_bytes(p.data[4..8].try_into().unwrap()))
+        .collect()
+}
+
+#[test]
+fn remote_pointer_shared_left_keeps_the_first_press_and_last_release() {
+    use nightjar_core::input::packets::magic::{MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP};
+
+    for filter in [false, true] {
+        for remote_first in [false, true] {
+            for remote_releases_first in [false, true] {
+                let shared = Arc::new(test_shared(false));
+                remote_test_rules(&shared, None);
+                let physical = |down| {
+                    if filter {
+                        let mut event = remote_test_button(SDL_MouseID(7), down);
+                        // SAFETY: a valid SDL button event.
+                        assert!(unsafe {
+                            route_for_platform(&shared, &mut event, Instant::now, true)
+                        });
+                        assert!(sent(&event));
+                        assert_eq!(
+                            lock(&shared.sent_down)
+                                .buttons
+                                .contains(&mouse_button::LEFT),
+                            down
+                        );
+                    } else {
+                        shared.physical_click(true, mouse_button::LEFT, down, false);
+                    }
+                };
+                if !remote_first {
+                    physical(true);
+                }
+                let release_remote = shared.press_remote_left();
+                if remote_first {
+                    physical(true);
+                }
+                assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_DOWN]);
+                if remote_releases_first {
+                    release_remote(true);
+                    assert!(remote_packet_kinds(&shared).is_empty());
+                    physical(false);
+                } else {
+                    physical(false);
+                    assert!(remote_packet_kinds(&shared).is_empty());
+                    release_remote(true);
+                }
+                assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_UP]);
+            }
+        }
+    }
+}
+
+#[test]
+fn remote_pointer_click_drag_and_gate_close_have_ordered_packets() {
+    use crate::siri_remote::RemoteEvent;
+    use crate::stream::remote_pointer::{Dispatch, RemotePointer};
+    use nightjar_core::input::packets::magic::{
+        MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP, MOUSE_MOVE_REL,
+    };
+
+    for end in 0..5 {
+        let shared = Arc::new(test_shared(false));
+        let mut remote = RemotePointer::default();
+        let down = RemoteEvent::Button { down: true };
+        let up = RemoteEvent::Button { down: false };
+        let apply = |remote: &mut RemotePointer, open, event| {
+            remote.dispatch(open, event, || shared.press_remote_left())
+        };
+        assert_eq!(apply(&mut remote, true, up), Dispatch::Ignore);
+        assert!(remote_packet_kinds(&shared).is_empty());
+        assert_eq!(apply(&mut remote, true, down), Dispatch::Button);
+        assert_eq!(apply(&mut remote, true, down), Dispatch::Ignore);
+        assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_DOWN]);
+        if end != 0 {
+            let event = RemoteEvent::Move { dx: 4.0, dy: -3.0 };
+            let Dispatch::Move(dx, dy) = apply(&mut remote, true, event) else {
+                panic!("drag motion must pass while the button is held");
+            };
+            shared.send(dx, dy, speed_factor(100));
+            assert_eq!(remote_packet_kinds(&shared), [MOUSE_MOVE_REL]);
+        }
+        match end {
+            0 | 1 => assert_eq!(apply(&mut remote, true, up), Dispatch::Button),
+            2 => assert_eq!(apply(&mut remote, false, up), Dispatch::Stop),
+            3 => assert_eq!(apply(&mut remote, true, RemoteEvent::Lost), Dispatch::Stop),
+            _ => remote.close(),
+        }
+        assert_eq!(apply(&mut remote, false, down), Dispatch::Stop);
+        assert_eq!(
+            apply(
+                &mut remote,
+                false,
+                RemoteEvent::Move {
+                    dx: 100.0,
+                    dy: 50.0
+                }
+            ),
+            Dispatch::Stop
+        );
+        assert_eq!(apply(&mut remote, true, RemoteEvent::Lost), Dispatch::Stop);
+        assert_eq!(apply(&mut remote, true, up), Dispatch::Ignore);
+        drop(remote);
+        assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_UP]);
+        let expected_presses = if end <= 1 { 2 } else { 1 };
+        assert_eq!(
+            shared.human_press_epoch.load(Ordering::Acquire),
+            expected_presses
+        );
+    }
+}
+
+#[test]
+fn remote_touch_mouse_never_orders_or_forwards_tvos_input() {
+    for touch in [false, true] {
+        for captured in [false, true] {
+            let mut shared = test_shared(captured);
+            shared.touch = touch;
+            if captured {
+                remote_test_rules(&shared, None);
+            }
+            let mut motion = motion_event(SDL_TOUCH_MOUSEID, 20.0, 30.0, 6.0, 6.0);
+            let mut down = remote_test_button(SDL_TOUCH_MOUSEID, true);
+            let mut up = remote_test_button(SDL_TOUCH_MOUSEID, false);
+            for event in [&mut motion, &mut down, &mut up] {
+                assert!(super::super::input::remote_touch_mouse_event(true, event));
+                assert!(!super::super::input::remote_touch_mouse_event(false, event));
+                let (queued, _) =
+                    super::super::automatic_mouse::classify_pointer_event(event, touch, true);
+                assert_eq!(queued, super::super::mouse_mode::Queued::Other);
+                // SAFETY: all events were initialized with matching type and union member.
+                assert!(unsafe { route_for_platform(&shared, event, Instant::now, true) });
+                assert!(!sent(event));
+            }
+            assert!(!unsent_pointer_event(true, &motion));
+            assert_eq!(shared.ordered.load(Ordering::Acquire), 0);
+            assert!(!shared.unsent_motion.load(Ordering::Acquire));
+            assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 0);
+            assert_eq!(*lock(&shared.tracked_pointer), None);
+            assert!(remote_packet_kinds(&shared).is_empty());
+
+            let mut real = motion_event(SDL_MouseID(7), 23.0, 31.0, 3.0, 1.0);
+            assert!(unsent_pointer_event(true, &real));
+            // SAFETY: a valid motion event for a real mouse.
+            assert_eq!(
+                unsafe { route_for_platform(&shared, &mut real, Instant::now, true) },
+                !captured
+            );
+            assert_eq!(*lock(&shared.tracked_pointer), Some((23.0, 31.0)));
+            assert_eq!(
+                shared.human_input_epoch.load(Ordering::Acquire),
+                u64::from(captured)
+            );
+        }
+    }
+}
+
+#[test]
+fn delivered_remote_pause_orders_later_keyboard_input_behind_the_control_center() {
+    use nightjar_core::input::packets::magic::KEY_DOWN;
+    let shared = test_shared(true);
+    remote_test_rules(&shared, None);
+    let press = |id, scancode| SDL_Event {
+        key: SDL_KeyboardEvent {
+            r#type: SDL_EVENT_KEY_DOWN,
+            which: SDL_KeyboardID(id),
+            scancode,
+            down: true,
+            ..Default::default()
+        },
+    };
+    let mut play = press(0, SDL_SCANCODE_PAUSE);
+    let mut paired = press(9, SDL_SCANCODE_W);
+    // SAFETY: valid SDL keyboard events.
+    unsafe {
+        assert!(route_for_platform(&shared, &mut play, Instant::now, true));
+        assert!(route_for_platform(&shared, &mut paired, Instant::now, true));
+    }
+    assert!(!sent(&play));
+    assert!(!sent(&paired));
+    assert_eq!(shared.queued.load(Ordering::Acquire), 2);
+    assert_eq!(shared.human_press_epoch.load(Ordering::Acquire), 2);
+    assert!(remote_packet_kinds(&shared).is_empty());
+    for event in [&play, &paired] {
+        release(&shared.ordered, &shared.queued, &shared.queued_pads, event);
+    }
+    let mut paired = press(9, SDL_SCANCODE_W);
+    // SAFETY: a valid later SDL keyboard press.
+    assert!(unsafe { route_for_platform(&shared, &mut paired, Instant::now, true) });
+    assert!(sent(&paired));
+    assert_eq!(remote_packet_kinds(&shared), [KEY_DOWN]);
+}
+
+#[test]
+fn remote_touch_mouse_clears_stale_filter_marks_without_releasing_other_events() {
+    let shared = test_shared(true);
+    shared.ordered.store(1, Ordering::Release);
+    shared.queued.store(1, Ordering::Release);
+    shared.queued_pads.store(1, Ordering::Release);
+    for dirty in [SENT, SENT_CLICK, ORDERED, QUEUED, QUEUED_PAD, BARRIER] {
+        let motion = motion_event(SDL_TOUCH_MOUSEID, 5.0, 5.0, 1.0, 1.0);
+        let button = remote_test_button(SDL_TOUCH_MOUSEID, true);
+        for mut event in [motion, button] {
+            event.common.reserved = dirty;
+            // SAFETY: valid SDL motion and mouse button events, with SDL's common header dirtied.
+            assert!(unsafe { route_for_platform(&shared, &mut event, Instant::now, true) });
+            assert!(!sent(&event));
+            release(&shared.ordered, &shared.queued, &shared.queued_pads, &event);
+            assert_eq!(shared.ordered.load(Ordering::Acquire), 1);
+            assert_eq!(shared.queued.load(Ordering::Acquire), 1);
+            assert_eq!(shared.queued_pads.load(Ordering::Acquire), 1);
+        }
+    }
+    assert!(remote_packet_kinds(&shared).is_empty());
+}
+
+#[test]
+fn remote_warp_echo_never_consumes_later_real_mouse_motion_at_the_same_point() {
+    let shared = test_shared(true);
+    let mut echo = motion_event(SDL_MouseID(0), 44.0, 45.0, 5.0, 5.0);
+    let mut real = echo;
+    UIKIT_WARP.set(true);
+    // SAFETY: both motion events have valid matching union members.
+    assert!(!unsafe { route_for_platform(&shared, &mut echo, Instant::now, true) });
+    UIKIT_WARP.set(false);
+    assert!(remote_packet_kinds(&shared).is_empty());
+    // SAFETY: a valid later mouse motion at the same location.
+    assert!(!unsafe { route_for_platform(&shared, &mut real, Instant::now, true) });
+    assert_eq!(*lock(&shared.tracked_pointer), Some((44.0, 45.0)));
+    assert_eq!(
+        remote_packet_kinds(&shared),
+        [nightjar_core::input::packets::magic::MOUSE_MOVE_REL]
+    );
+}
+
+#[test]
+fn remote_pointer_drop_and_physical_release_all_keys_send_one_up() {
+    use crate::siri_remote::RemoteEvent;
+    use crate::stream::remote_pointer::{Dispatch, RemotePointer};
+    use nightjar_core::input::packets::magic::{MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP};
+
+    let shared = Arc::new(test_shared(true));
+    remote_test_rules(&shared, None);
+    let mut remote = RemotePointer::default();
+    assert_eq!(
+        remote.dispatch(true, RemoteEvent::Button { down: true }, || {
+            shared.press_remote_left()
+        }),
+        Dispatch::Button
+    );
+    let mut button = remote_test_button(SDL_MouseID(7), true);
+    // SAFETY: a valid SDL mouse press while the filter has click rules.
+    assert!(unsafe { route_for_platform(&shared, &mut button, Instant::now, true) });
+    assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_DOWN]);
+
+    // The same release operations used by raise_all_keys, with a disconnect still queued.
+    remote.close();
+    assert!(shared.take_sent_down().1.is_empty());
+    assert!(!lock(&shared.sent_down).physical_left);
+    assert_eq!(
+        remote.dispatch(true, RemoteEvent::Lost, || panic!("Lost cannot press")),
+        Dispatch::Stop
+    );
+    drop(remote);
+    assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_UP]);
+
+    let mut remote = RemotePointer::default();
+    remote.dispatch(true, RemoteEvent::Button { down: true }, || {
+        shared.press_remote_left()
+    });
+    drop(remote);
+    assert_eq!(
+        remote_packet_kinds(&shared),
+        [MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP]
+    );
+}
+
+#[test]
+fn remote_touch_mouse_does_not_send_absolute_position_or_block_the_real_mouse() {
+    use nightjar_core::input::packets::magic::MOUSE_MOVE_ABS;
+
+    let mut shared = test_shared(false);
+    shared.touch = false;
+    remote_test_rules(
+        &shared,
+        Some(PointerMap {
+            rect: (0.0, 0.0, 640.0, 480.0),
+            flipped: false,
+            density: 1.0,
+            window: (640.0, 480.0),
+            picture: (1920, 1080),
+        }),
+    );
+    let mut synthetic = motion_event(SDL_TOUCH_MOUSEID, 20.0, 30.0, 6.0, 6.0);
+    let mut real = motion_event(SDL_MouseID(7), 24.0, 35.0, 4.0, 5.0);
+    // SAFETY: both events contain a matching SDL motion payload.
+    unsafe {
+        assert!(route_for_platform(
+            &shared,
+            &mut synthetic,
+            Instant::now,
+            true
+        ));
+        assert!(route_for_platform(&shared, &mut real, Instant::now, true));
+    }
+    assert!(!sent(&synthetic));
+    assert!(sent(&real));
+    assert_eq!(*lock(&shared.tracked_pointer), Some((24.0, 35.0)));
+    assert_eq!(remote_packet_kinds(&shared), [MOUSE_MOVE_ABS]);
+}
+
+#[test]
+fn remote_pointer_lost_keeps_a_physical_left_press_held() {
+    use crate::siri_remote::RemoteEvent;
+    use crate::stream::remote_pointer::{Dispatch, RemotePointer};
+    use nightjar_core::input::packets::magic::{MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP};
+    let shared = Arc::new(test_shared(true));
+    remote_test_rules(&shared, None);
+    let mut remote = RemotePointer::default();
+    remote.dispatch(true, RemoteEvent::Button { down: true }, || {
+        shared.press_remote_left()
+    });
+    let mut down = remote_test_button(SDL_MouseID(7), true);
+    // SAFETY: a valid SDL mouse button event.
+    assert!(unsafe { route_for_platform(&shared, &mut down, Instant::now, true) });
+    assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_DOWN]);
+    assert_eq!(
+        remote.dispatch(true, RemoteEvent::Lost, || panic!("Lost cannot press")),
+        Dispatch::Stop
+    );
+    drop(remote);
+    assert!(remote_packet_kinds(&shared).is_empty());
+    let mut up = remote_test_button(SDL_MouseID(7), false);
+    // SAFETY: a valid SDL mouse button event.
+    assert!(unsafe { route_for_platform(&shared, &mut up, Instant::now, true) });
+    assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_UP]);
 }

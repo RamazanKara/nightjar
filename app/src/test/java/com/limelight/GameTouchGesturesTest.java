@@ -302,6 +302,113 @@ public class GameTouchGesturesTest {
     }
 
     @Test
+    public void threeFingerMiddleClickWorksWhicheverFingerLiftsFirst() {
+        for (int firstLift = 0; firstLift < 3; firstLift++) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            PreferenceConfiguration config = touchConfig(game, TouchMode.TOUCHPAD);
+            config.threeFingerTap = config.fourFingerTap = "none";
+            FrameLayout container = gestureContainer(game);
+            float[] a = point(0), b = point(1), c = point(2);
+            dispatch(container, MotionEvent.ACTION_DOWN, 0, new int[] {0}, a);
+            dispatch(container, MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, a, b);
+            dispatch(container, MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2}, a, b, c);
+            dispatchAt(container, MotionEvent.ACTION_POINTER_UP, firstLift, new int[] {0, 1, 2},
+                    1050, 0, a, b, c);
+            int[] restIds;
+            float[][] rest;
+            if (firstLift == 0) {
+                restIds = new int[] {1, 2};
+                rest = new float[][] {b, c};
+            } else if (firstLift == 1) {
+                restIds = new int[] {0, 2};
+                rest = new float[][] {a, c};
+            } else {
+                restIds = new int[] {0, 1};
+                rest = new float[][] {a, b};
+            }
+            dispatchAt(container, MotionEvent.ACTION_POINTER_UP, 0, restIds, 1070, 0, rest);
+            dispatchAt(container, MotionEvent.ACTION_UP, 0, new int[] {restIds[1]}, 1090, 0, rest[1]);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS);
+            assertEquals("first lift " + firstLift, java.util.Arrays.asList("down 2", "up 2"),
+                    connection.buttons);
+        }
+    }
+
+    /** Android 13 takes a finger back that turns out to be a palm: that is no lift. */
+    @Test @Config(sdk = 33)
+    public void aThirdFingerTakenBackAsAPalmDoesNotClickInTouchpadMode() {
+        for (int palm : new int[] {1, 2}) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            PreferenceConfiguration config = touchConfig(game, TouchMode.TOUCHPAD);
+            config.threeFingerTap = config.fourFingerTap = "none";
+            FrameLayout container = gestureContainer(game);
+            float[] a = point(0), b = point(1), c = point(2);
+            dispatch(container, MotionEvent.ACTION_DOWN, 0, new int[] {0}, a);
+            dispatch(container, MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, a, b);
+            dispatch(container, MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2}, a, b, c);
+            dispatchAt(container, MotionEvent.ACTION_POINTER_UP, palm, new int[] {0, 1, 2},
+                    1050, MotionEvent.FLAG_CANCELED, a, b, c);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS);
+            assertTrue("palm " + palm + ": " + connection.buttons, connection.buttons.isEmpty());
+        }
+    }
+
+    @Test
+    public void aBriefThirdFingerDuringTwoFingerTapDoesNotClickInTouchpadMode() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        PreferenceConfiguration config = touchConfig(game, TouchMode.TOUCHPAD);
+        config.threeFingerTap = config.fourFingerTap = "none";
+        FrameLayout container = gestureContainer(game);
+        beginTap(container, 2);
+        dispatch(container, MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2},
+                point(0), point(1), point(2));
+        dispatch(container, MotionEvent.ACTION_POINTER_UP, 2, new int[] {0, 1, 2},
+                point(0), point(1), point(2));
+        dispatchAt(container, MotionEvent.ACTION_POINTER_UP, 0, new int[] {0, 1}, 1050, 0,
+                point(0), point(1));
+        dispatchAt(container, MotionEvent.ACTION_UP, 0, new int[] {1}, 1080, 0, point(1));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS);
+        assertTrue(connection.buttons.isEmpty());
+    }
+
+    @Test
+    public void liftingAThirdFingerDoesNotJumpTheRemainingTouchpadGesture() {
+        for (int firstLift : new int[] {0, 1}) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            PreferenceConfiguration config = touchConfig(game, TouchMode.TOUCHPAD);
+            config.threeFingerTap = config.fourFingerTap = "none";
+            FrameLayout container = gestureContainer(game);
+            float[] a = {200, 150}, b = {200, 250}, c = {200, 350};
+            dispatchAt(container, MotionEvent.ACTION_DOWN, 0, new int[] {0}, 1010, 0, a);
+            dispatchAt(container, MotionEvent.ACTION_POINTER_DOWN, 1, new int[] {0, 1}, 1010, 0, a, b);
+            dispatchAt(container, MotionEvent.ACTION_POINTER_DOWN, 2, new int[] {0, 1, 2}, 1010, 0, a, b, c);
+            dispatchAt(container, MotionEvent.ACTION_POINTER_UP, firstLift, new int[] {0, 1, 2},
+                    1400, 0, a, b, c);
+            int[] restIds;
+            float[][] rest;
+            if (firstLift == 0) {
+                restIds = new int[] {1, 2};
+                rest = new float[][] {b, c};
+            } else {
+                restIds = new int[] {0, 2};
+                rest = new float[][] {a, c};
+            }
+            float[][] moved = new float[][] {
+                    {rest[0][0], rest[0][1] + 40},
+                    {rest[1][0], rest[1][1] + 40}
+            };
+            dispatchAt(container, MotionEvent.ACTION_MOVE, 0, restIds, 1420, 0, moved);
+            int total = 0;
+            for (short amount : connection.scrolls) total += Math.abs(amount);
+            assertTrue("first lift " + firstLift + " scrolled " + total, total > 0 && total <= 300);
+        }
+    }
+
+    @Test
     public void threeFingerTapSurvivesTheFirstFingerLiftingBeforeTheOthers() {
         RecordingConnection connection = new RecordingConnection();
         Game game = game(connection);

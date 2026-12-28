@@ -2031,6 +2031,7 @@ mod device_loss_tests {
             start_or_resume: false,
             resume_bitrate_kbps: None,
             resume_quality: None,
+            client_commands: Default::default(),
         };
         let mut pending = Some(Box::new(plan));
         let mut dialog = Dialog::ConfirmReplace {

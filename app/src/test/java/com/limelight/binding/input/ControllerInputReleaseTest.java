@@ -26,6 +26,9 @@ import org.robolectric.util.ReflectionHelpers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 
@@ -308,6 +311,122 @@ public class ControllerInputReleaseTest {
         }
     }
 
+    @Test
+    public void aReleasedControllerSendsNothingButLetsBackThrough() {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        RecordingConnection connection = new RecordingConnection();
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        ControllerHandler handler = new ControllerHandler(activity, connection, null, prefs);
+        ControllerHandler.InputDeviceContext context = ReflectionHelpers.getField(handler, "defaultContext");
+        context.assignedControllerNumber = true;
+        try {
+            handler.setInputEnabled(false);
+            connection.states.clear();
+            int[] keys = {KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START};
+            for (int key : keys) {
+                assertTrue(handler.handleButtonDown(new KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN, key, 0, 0, 0, 0)));
+            }
+            for (int key : keys) {
+                assertTrue(handler.handleButtonUp(new KeyEvent(1000, 1100, KeyEvent.ACTION_UP, key, 0, 0, 0, 0)));
+            }
+            assertTrue("no button or chord reaches the host", connection.states.isEmpty());
+            assertFalse(handler.handleButtonDown(new KeyEvent(1000, 1200, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_BACK, 0, 0, 0, 0)));
+            assertFalse(handler.handleButtonUp(new KeyEvent(1000, 1300, KeyEvent.ACTION_UP,
+                    KeyEvent.KEYCODE_BACK, 0, 0, 0, 0)));
+            assertTrue(connection.states.isEmpty());
+            assertEquals(0, context.inputMap);
+        } finally {
+            handler.destroy();
+        }
+    }
+
+    @Test
+    public void aReleasedHandheldBackIsAndroidsBack() {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        RecordingConnection connection = new RecordingConnection();
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.backAsGuide = true;
+        ControllerHandler handler = new ControllerHandler(activity, connection, null, prefs) {
+            @Override protected boolean[] findInternalGamepadAndSelect() { return new boolean[] {true, true, true}; }
+        };
+        handler.setInputEnabled(false);
+        try {
+            KeyEvent down = new KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK,
+                    0, 0, -1, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD);
+            KeyEvent up = new KeyEvent(1000, 1100, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK,
+                    0, 0, -1, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD);
+            assertFalse(handler.handleHandheldBackAsGuide(down));
+            assertFalse(handler.handleHandheldBackAsGuide(up));
+            assertTrue(connection.states.isEmpty());
+        } finally {
+            handler.destroy();
+        }
+    }
+
+    @Test
+    public void aReleasedControllersBackOpensTheStreamMenuOnceWithoutFinishingTheStream() {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        RecordingConnection connection = new RecordingConnection();
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        ControllerHandler handler = new ControllerHandler(activity, connection, null, prefs);
+        handler.setInputEnabled(false);
+        ReflectionHelpers.setField(activity, "controllerHandler", handler);
+        ReflectionHelpers.setField(activity, "prefConfig", prefs);
+        ReflectionHelpers.setField(activity, "conn", connection);
+        ReflectionHelpers.setField(activity, "connected", true);
+        ReflectionHelpers.setField(activity, "foreground", true);
+        ReflectionHelpers.setField(activity, "grabbedInput", false);
+        try {
+            assertFalse(activity.handleKeyDown(new KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_BACK, 0, 0, 1, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD)));
+            KeyEvent up = new KeyEvent(1000, 1100, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK,
+                    0, 0, 1, 0, KeyEvent.FLAG_TRACKING, android.view.InputDevice.SOURCE_GAMEPAD);
+            assertTrue(activity.onKeyUp(KeyEvent.KEYCODE_BACK, up));
+            assertEquals(1, activity.menuCount);
+            assertFalse(activity.isFinishing());
+            assertTrue(connection.states.isEmpty());
+        } finally {
+            handler.destroy();
+        }
+    }
+
+    @Test
+    public void releasingInputDropsAHeldGuideAndALateReleaseChangesNothing() {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        // Only an NVIDIA Shield has this service; the test's would connect without a binder.
+        org.robolectric.Shadows.shadowOf(activity.getApplication()).declareComponentUnbindable(
+                new android.content.ComponentName("com.nvidia.blakepairing", "com.nvidia.blakepairing.AccessoryService"));
+        RecordingConnection connection = new RecordingConnection();
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.guideMenuHoldMs = 1000;
+        ControllerHandler handler = new ControllerHandler(activity, connection, null, prefs);
+        ControllerHandler.InputDeviceContext context = ReflectionHelpers.getField(handler, "defaultContext");
+        context.assignedControllerNumber = true;
+        context.hasMode = context.hasSelect = true;
+        try {
+            assertTrue(handler.handleButtonDown(new KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_BUTTON_MODE, 0, 0, 0, 0)));
+            assertTrue(context.guideHold.active());
+            connection.states.clear();
+            handler.setInputEnabled(false);
+            assertEquals(0, context.inputMap);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(2000));
+            assertEquals("the cancelled Guide hold never opens the menu", 0, activity.menuCount);
+            assertTrue(handler.handleButtonUp(new KeyEvent(1000, 3100, KeyEvent.ACTION_UP,
+                    KeyEvent.KEYCODE_BUTTON_MODE, 0, 0, 0, 0)));
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(100));
+            assertEquals(0, activity.menuCount);
+            assertTrue(connection.states.isEmpty());
+        } finally {
+            handler.destroy();
+        }
+    }
+
     public static class MenuGame extends Game {
         int menuCount;
         int leaves;
@@ -384,6 +503,84 @@ public class ControllerInputReleaseTest {
             usb(handler, ControllerPacket.A_FLAG);
             assertEquals(ControllerPacket.A_FLAG, connection.states.get(connection.states.size() - 1)[0] & ControllerPacket.A_FLAG);
         } finally {
+            handler.destroy();
+        }
+    }
+
+    /** The game's effect buzzes from half way on; the trigger is let go while the keyboard has the pad. */
+    @Test
+    public void aTriggersBuzzEndsWhenTheKeyboardTakesThePad() throws Exception {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        ControllerHandler handler = new ControllerHandler(activity, new RecordingConnection(), null, new PreferenceConfiguration());
+        LinkedBlockingQueue<Integer> levels = new LinkedBlockingQueue<>();
+        usbPad(handler).device = new UsbController() {
+            { capabilities |= MoonBridge.LI_CCAP_TRIGGER_RUMBLE; }
+            @Override public void rumbleTriggers(short left, short right) { levels.add(left & 0xFFFF); }
+        };
+        try {
+            handler.reportControllerState(3, 0, 0, 0, 0, 0, 1, 0);
+            handler.hostAdaptiveTriggers((short) 0, (byte) AdaptiveTriggerEffect.LEFT_TRIGGER, (byte) 0x06, (byte) 0,
+                    new byte[] {30, (byte) 255, 127, 0, 0, 0, 0, 0, 0, 0}, new byte[10]);
+            Integer level = levels.poll(5, TimeUnit.SECONDS);
+            assertTrue("the pulled trigger buzzes", level != null && level > 0);
+            handler.setPadCapture(new ControllerHandler.PadCapture() {
+                @Override public void button(int flag, boolean down) { }
+                @Override public void stick(int controllerId, float x, float y) { }
+            });
+            assertEquals("the buzz ends though the pad reports nothing more", Integer.valueOf(0),
+                    levels.poll(5, TimeUnit.SECONDS));
+            usb(handler, 0);
+            handler.setPadCapture(null);
+            usb(handler, 0);
+            assertNull("and does not come back", levels.poll(100, TimeUnit.MILLISECONDS));
+        } finally {
+            handler.destroy();
+        }
+    }
+
+    /** The menu opens while a report has stored the pulled trigger and has not told the effects yet. */
+    @Test
+    public void aTriggerPulledAsTheMenuOpensDoesNotBuzzAfterwards() throws Exception {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        ControllerHandler handler = new ControllerHandler(activity, new RecordingConnection(), null, new PreferenceConfiguration());
+        LinkedBlockingQueue<Integer> levels = new LinkedBlockingQueue<>();
+        CountDownLatch stored = new CountDownLatch(1), menuOpen = new CountDownLatch(1);
+        ControllerHandler.UsbDeviceContext pad = usbPad(handler);
+        Thread report = new Thread(() -> handler.reportControllerState(3, 0, 0, 0, 0, 0, 1, 0));
+        pad.device = new UsbController() {
+            { capabilities |= MoonBridge.LI_CCAP_TRIGGER_RUMBLE; }
+            @Override public void rumbleTriggers(short left, short right) { levels.add(left & 0xFFFF); }
+            @Override public short getCapabilities() {
+                if (Thread.currentThread() == report && pad.leftTrigger != 0) {
+                    stored.countDown();
+                    try {
+                        menuOpen.await(500, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return super.getCapabilities();
+            }
+        };
+        try {
+            handler.hostAdaptiveTriggers((short) 0, (byte) AdaptiveTriggerEffect.LEFT_TRIGGER, (byte) 0x06, (byte) 0,
+                    new byte[] {30, (byte) 255, 127, 0, 0, 0, 0, 0, 0, 0}, new byte[10]);
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!pad.adaptiveTriggers.isActive() && System.nanoTime() < until) Thread.sleep(5);
+            assertTrue("the effect is set", pad.adaptiveTriggers.isActive());
+            report.start();
+            assertTrue("the report has stored the trigger", stored.await(5, TimeUnit.SECONDS));
+            handler.setInputEnabled(false);
+            menuOpen.countDown();
+            report.join(5000);
+            assertFalse("the report is through", report.isAlive());
+            // The menu also silences the motors, so the position left behind is what tells the order.
+            assertEquals("the triggers are at rest", 0, pad.adaptiveTriggers.trackedLeft());
+            Integer last = null, level;
+            while ((level = levels.poll(300, TimeUnit.MILLISECONDS)) != null) last = level;
+            assertTrue("no buzz stays: " + last, last == null || last == 0);
+        } finally {
+            menuOpen.countDown();
             handler.destroy();
         }
     }

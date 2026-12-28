@@ -869,10 +869,12 @@ impl Scanout {
         let rect_changed = engaged.shown_rect != Some(engaged.rect);
         let fb_changed = engaged.next_fb != engaged.shown_fb;
         let overlay_changed = engaged.overlay.change.is_some();
-        if !engaged.props_dirty && !rect_changed && !fb_changed && !overlay_changed {
+        let peer_changed = engaged.peer.as_ref().is_some_and(|peer| peer.will_change());
+        if !engaged.props_dirty && !rect_changed && !fb_changed && !overlay_changed && !peer_changed
+        {
             return false;
         }
-        let only_fb = !engaged.props_dirty && !rect_changed && !overlay_changed;
+        let only_fb = !engaged.props_dirty && !rect_changed && !overlay_changed && !peer_changed;
         let may_tear = plan::may_tear(self.wishes.tearing, engaged.vrr_on, self.wishes.tear_free);
         let video_on_primary = engaged
             .layout
@@ -895,6 +897,7 @@ impl Scanout {
             return false;
         };
         let may_tear = plan::may_tear(self.wishes.tearing, engaged.vrr_on, self.wishes.tear_free);
+        let peer_changed = engaged.peer.as_ref().is_some_and(|peer| peer.will_change());
         let video_on_primary = engaged
             .layout
             .video_on_primary(engaged.snapshot.planes.iter().map(|(p, _)| p));
@@ -902,7 +905,7 @@ impl Scanout {
             may_tear,
             self.async_cap && !self.async_failed,
             video_on_primary,
-            true,
+            !peer_changed,
         );
         should_late_commit(engaged.vrr_on, async_ok)
     }

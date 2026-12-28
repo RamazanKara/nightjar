@@ -256,7 +256,7 @@ pub fn focus_reach(ctx: &Context) -> f32 {
 
 /// A contrasting gap and a crisp outline stay legible on artwork and solid fills.
 pub fn focus(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, on_moon: bool) {
-    if !crate::ui::safe_area::shows_focus(ctx) {
+    if !crate::ui::safe_area::shows_ring(ctx) {
         return;
     }
     let r = r.min(rect.height() / 2.0).min(rect.width() / 2.0);

@@ -40,22 +40,48 @@ pub struct MobileContext {
     pub keyboard_bottom: f32,
     pub form: FormFactor,
     pub touch_device: bool,
+    /// The launcher on a touch device was last used with a finger, not with a controller or keys.
+    pub finger: bool,
+    /// The launcher was last used with a mouse's button, not with a controller or keys.
+    pub clicked: bool,
     /// Set on iPhone Duo only: every layout made for it asks this, so other devices keep theirs.
     pub duo: Option<Duo>,
 }
 
 /// iPhone Duo: what its layouts need to know beyond the safe area.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Duo {
+    /// How much larger than iOS's own points the launcher or the stream's overlay draws: Interface
+    /// scale, or on Auto the system text size. Larger text leaves fewer points on the same screen,
+    /// so what the phone itself fixes (which screen is lit, the camera's strip) goes by iOS's points.
+    pub zoom: f32,
     /// The fold's strip while the phone is half open; `None` when it is flat or closed.
     pub fold: Option<Rect>,
     /// The player wants the launcher's rail at the right edge of the inner screen.
     pub rail_right: bool,
-    /// The launcher was last used with a finger, not with a controller or keys.
-    pub finger: bool,
+}
+
+impl Default for Duo {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            fold: None,
+            rail_right: false,
+        }
+    }
 }
 
 impl Duo {
+    /// `length` in iOS's points as one of ours: the same size on the glass at every text size.
+    pub fn fixed(self, length: f32) -> f32 {
+        length / self.zoom.max(0.1)
+    }
+
+    /// Whether `screen` is the outer one, at any text size: 466 points wide, where the inner has 669.
+    pub fn on_outer_screen(self, screen: Rect) -> bool {
+        screen.width().min(screen.height()) < self.fixed(600.0)
+    }
+
     /// The pane below the fold while the phone stands half open with the fold across `screen`.
     pub fn lower_pane(self, screen: Rect) -> Option<Rect> {
         let fold = self.fold.filter(|fold| fold.width() > fold.height())?;
@@ -70,6 +96,8 @@ impl Duo {
 }
 
 /// The launcher's side rail on iPhone Duo: its width, its gap to the window's edge, and a tab's height.
+/// All in iOS's points ([`Duo::fixed`]): the camera's strip, which it fills, does not grow with the text,
+/// and neither do the tab bars of iOS.
 const RAIL_W: f32 = 64.0;
 const RAIL_GAP: f32 = 12.0;
 /// Room beside the rail for a focused cover, which grows over its edges.
@@ -85,32 +113,35 @@ const CAMERA_STRIP: f32 = 60.0;
 /// inner screen has no strip: the rail stands at the left edge by the thumb, or the right one when the
 /// player chose it (`Settings::duo_rail_right`), and below the fold while the phone stands half open.
 pub fn nav_rail_rect(screen: Rect, safe: SafeAreaInsets, duo: Duo, tabs: usize) -> Rect {
-    let outer = on_outer_screen(screen);
+    let outer = duo.on_outer_screen(screen);
+    let (strip, width) = (duo.fixed(CAMERA_STRIP), duo.fixed(RAIL_W));
+    let inside = duo.fixed(RAIL_GAP) + width / 2.0;
     let x = if !outer && duo.rail_right {
-        screen.right() - RAIL_GAP - RAIL_W / 2.0
-    } else if outer && safe.right >= CAMERA_STRIP {
+        screen.right() - inside
+    } else if outer && safe.right >= strip {
         screen.right() - safe.right / 2.0
-    } else if outer && safe.left >= CAMERA_STRIP {
+    } else if outer && safe.left >= strip {
         screen.left() + safe.left / 2.0
     } else {
-        screen.left() + RAIL_GAP + RAIL_W / 2.0
+        screen.left() + inside
     };
     let pane = duo.lower_pane(screen).unwrap_or(screen);
-    let height = RAIL_TAB_H * tabs as f32 + 8.0;
+    let height = duo.fixed(RAIL_TAB_H * tabs as f32 + 8.0);
     // Folded and held sideways the camera is above the rail or, turned around, below Back: a little
     // higher than the middle leaves both about the same room.
     let sideways = outer && screen.width() > screen.height();
-    let y = (pane.top() + pane.bottom() - safe.bottom) / 2.0 - if sideways { 4.0 } else { 0.0 };
-    Rect::from_center_size(pos2(x, y), egui::vec2(RAIL_W, height))
+    let raised = if sideways { duo.fixed(4.0) } else { 0.0 };
+    let y = (pane.top() + pane.bottom() - safe.bottom) / 2.0 - raised;
+    Rect::from_center_size(pos2(x, y), egui::vec2(width, height))
 }
 
-/// Where Back stands on iPhone Duo: a button as wide as the rail and `height` high right under it, so
-/// the rail's own tabs keep their places whether or not a page has a Back, and no page's header row
+/// Where Back stands on iPhone Duo: a button as wide as the rail and `height` of iOS's points high right
+/// under it, so the rail's own tabs keep their places whether or not a page has a Back, and no page's header row
 /// has to hold it. Not as high as it is wide: folded sideways, the camera can be right below it.
-pub fn rail_back_rect(rail: Rect, height: f32) -> Rect {
+pub fn rail_back_rect(rail: Rect, duo: Duo, height: f32) -> Rect {
     Rect::from_min_size(
-        pos2(rail.left(), rail.bottom() + RAIL_BACK_GAP),
-        egui::vec2(rail.width(), height),
+        pos2(rail.left(), rail.bottom() + duo.fixed(RAIL_BACK_GAP)),
+        egui::vec2(rail.width(), duo.fixed(height)),
     )
 }
 
@@ -127,7 +158,7 @@ pub fn rail_touch_rect(screen: Rect, rail: Rect, tab: Rect) -> Rect {
 /// How far a page's scroll bar stands from the window's right edge on iPhone Duo: just outside the
 /// page's `right` margin where the rail or the camera strip takes that side, else at the edge.
 pub fn page_bar_margin(ctx: &Context, right: f32) -> f32 {
-    if safe_area(ctx).right >= CAMERA_STRIP {
+    if safe_area(ctx).right >= duo(ctx).unwrap_or_default().fixed(CAMERA_STRIP) {
         (right - 10.0).max(0.0)
     } else {
         0.0
@@ -137,10 +168,10 @@ pub fn page_bar_margin(ctx: &Context, right: f32) -> f32 {
 /// iPhone Duo's outer screen: the corner with the camera, at one end of the strip iOS keeps free
 /// beside it. Upright and held sideways the camera is at the top; turned around, at the bottom.
 pub fn outer_camera(ctx: &Context, screen: Rect) -> Option<Rect> {
-    duo(ctx)?;
+    let duo = duo(ctx)?;
     let safe = safe_area(ctx);
     let strip = safe.left.max(safe.right);
-    if !on_outer_screen(screen) || strip < CAMERA_STRIP {
+    if !duo.on_outer_screen(screen) || strip < duo.fixed(CAMERA_STRIP) {
         return None;
     }
     let right = safe.right > safe.left;
@@ -157,23 +188,19 @@ pub fn outer_camera(ctx: &Context, screen: Rect) -> Option<Rect> {
     Some(Rect::from_min_size(pos2(x, y), Vec2::splat(strip)))
 }
 
-fn on_outer_screen(screen: Rect) -> bool {
-    screen.width().min(screen.height()) < 600.0
-}
-
 impl MobileContext {
     /// The context the launcher lays its pages out in: on iPhone Duo's inner screen the rail's room
     /// counts as the inset of the side it stands on, so the top bar and every page stand beside it.
     pub fn with_rail_room(mut self, screen: egui::Vec2, right: bool) -> Self {
         if let Some(duo) = &mut self.duo {
             duo.rail_right = right;
-            if screen.min_elem() >= 600.0 {
+            if !duo.on_outer_screen(Rect::from_min_size(egui::Pos2::ZERO, screen)) {
                 let side = if right {
                     &mut self.safe.right
                 } else {
                     &mut self.safe.left
                 };
-                *side += RAIL_GAP + RAIL_W + RAIL_CLEAR;
+                *side += duo.fixed(RAIL_GAP + RAIL_W + RAIL_CLEAR);
             }
         }
         self
@@ -224,9 +251,10 @@ pub fn page_sides(ctx: &Context, margin: f32) -> (f32, f32) {
 /// iPhone Duo's inner screen held sideways: the x range the fold takes, half open or flat, which a
 /// page in two columns leaves as the gap between them.
 pub fn duo_column_gap(ctx: &Context, screen: Rect) -> Option<egui::Rangef> {
-    duo(ctx)?;
-    (!on_outer_screen(screen) && screen.width() > screen.height())
-        .then(|| egui::Rangef::new(screen.center().x - 20.0, screen.center().x + 20.0))
+    let duo = duo(ctx)?;
+    let half = duo.fixed(20.0);
+    (!duo.on_outer_screen(screen) && screen.width() > screen.height())
+        .then(|| egui::Rangef::new(screen.center().x - half, screen.center().x + half))
 }
 
 /// On iPhone Duo's inner screen held sideways, the two columns of a row from `left` to `right`: one
@@ -268,11 +296,18 @@ pub fn duo_dialog_room(ctx: &Context, size: Vec2) -> Rect {
     }
 }
 
-/// Whether what has the focus shows it. Not on iPhone Duo while a finger works the launcher: each
-/// page gives its first control the focus for a controller to start from, which drew a ring nobody
-/// asked for around it. The first press of a controller or a key brings the ring back.
+/// Whether what has the focus shows it. Not on iPhone and iPad while a finger works the launcher:
+/// each page gives its first control the focus for a controller to start from, and a closed menu
+/// gives it back to its button, which drew a ring nobody asked for around it. The first press of a controller or a key brings the ring back.
 pub fn shows_focus(ctx: &Context) -> bool {
-    !duo(ctx).is_some_and(|duo| duo.finger)
+    !mobile_context(ctx).finger
+}
+
+/// Whether the focus has its ring: as [`shows_focus`], and not after a click either, which moves no
+/// focus but leaves it on the button of a menu it closed. A text field keeps the ring: a click puts
+/// the focus there to type.
+pub fn shows_ring(ctx: &Context) -> bool {
+    shows_focus(ctx) && (!mobile_context(ctx).clicked || ctx.text_edit_focused())
 }
 
 impl Default for MobileContext {
@@ -282,6 +317,8 @@ impl Default for MobileContext {
             keyboard_bottom: 0.0,
             form: FormFactor::Desktop,
             touch_device: false,
+            finger: false,
+            clicked: false,
             duo: None,
         }
     }
@@ -402,7 +439,7 @@ mod tests {
             rail.top() > 82.0 && rail.bottom() < 678.0 - 34.0,
             "{rail:?}"
         );
-        let back = rail_back_rect(rail, 44.0);
+        let back = rail_back_rect(rail, Duo::default(), 44.0);
         assert_eq!(
             (back.left(), back.right()),
             (rail.left(), rail.right()),
@@ -431,7 +468,7 @@ mod tests {
             );
             // Turned around, the camera's hole starts 400 points down.
             assert!(
-                rail_back_rect(rail, 44.0).bottom() <= 392.0,
+                rail_back_rect(rail, Duo::default(), 44.0).bottom() <= 392.0,
                 "Back keeps clear of the camera too"
             );
         }
@@ -461,7 +498,7 @@ mod tests {
             "{rail:?}"
         );
         assert!(
-            rail_back_rect(rail, 44.0).bottom() < 951.0 - 34.0,
+            rail_back_rect(rail, Duo::default(), 44.0).bottom() < 951.0 - 34.0,
             "Back fits under it too"
         );
         // The same at the other edge when the player wants it there.
@@ -629,12 +666,14 @@ mod tests {
     }
 
     #[test]
-    fn a_finger_on_a_duo_draws_no_focus_ring_and_a_controller_does() {
+    fn a_finger_draws_no_focus_ring_and_a_controller_does() {
         let ctx = Context::default();
-        let rings = |duo: Option<Duo>| {
+        let rings = |finger: bool, duo: Option<Duo>| {
             set_mobile_context(
                 &ctx,
                 MobileContext {
+                    touch_device: true,
+                    finger,
                     duo,
                     ..MobileContext::default()
                 },
@@ -643,12 +682,10 @@ mod tests {
             super::super::glass::focus(&mut out, &ctx, window(100.0, 40.0), 8.0, false);
             !out.is_empty()
         };
-        assert!(!rings(Some(Duo {
-            finger: true,
-            ..Duo::default()
-        })));
-        assert!(rings(Some(Duo::default())));
-        assert!(rings(None), "other devices keep theirs");
+        for duo in [None, Some(Duo::default())] {
+            assert!(!rings(true, duo), "{duo:?}");
+            assert!(rings(false, duo), "{duo:?}");
+        }
     }
 
     #[test]
@@ -670,6 +707,83 @@ mod tests {
                 ..phone
             },
         );
+    }
+
+    /// The launcher follows the system text size, and Interface scale does the same by hand. Both leave
+    /// fewer or more points on the same glass, which may not turn the open screen into the closed one:
+    /// 8.1.6 drew the rail over the pages from 112 % on, at the left whatever the player had chosen.
+    #[test]
+    fn a_duo_keeps_its_screens_rail_and_camera_at_every_text_size() {
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        // The window and the camera's strip at its left and right, in iOS's points.
+        for (w, h, left, right) in [
+            (669.0_f32, 951.0_f32, 0.0, 0.0),
+            (951.0, 669.0, 0.0, 0.0),
+            (466.0, 678.0, 0.0, CAMERA),
+            (678.0, 466.0, CAMERA, 0.0),
+            (678.0, 466.0, 0.0, CAMERA),
+        ] {
+            let open = w.min(h) > 600.0;
+            for zoom in [0.75, 0.85, 1.0, 1.12, 1.18, 1.35, 1.5, 1.8] {
+                for rail_right in [false, true] {
+                    let at = format!("{w}x{h} at {zoom}, right {rail_right}");
+                    let duo = Duo {
+                        zoom,
+                        ..Duo::default()
+                    };
+                    let screen = window(w / zoom, h / zoom);
+                    assert_eq!(duo.on_outer_screen(screen), !open, "{at}");
+                    let context = MobileContext {
+                        safe: SafeAreaInsets {
+                            bottom: 34.0 / zoom,
+                            left: left / zoom,
+                            right: right / zoom,
+                            ..SafeAreaInsets::ZERO
+                        },
+                        duo: Some(duo),
+                        ..MobileContext::default()
+                    }
+                    .with_rail_room(screen.size(), rail_right);
+                    let duo = context.duo.expect("still a Duo");
+                    let ctx = Context::default();
+                    set_mobile_context(&ctx, context);
+                    let rail = nav_rail_rect(screen, context.safe, duo, 3);
+                    let back = rail_back_rect(rail, duo, 48.0);
+                    // The same place and size on the glass as with the usual text.
+                    assert!(near(rail.width() * zoom, RAIL_W), "{at}: {rail:?}");
+                    assert!(near(back.height() * zoom, 48.0), "{at}: {back:?}");
+                    let on_the_right = if open { rail_right } else { right > 0.0 };
+                    assert_eq!(rail.center().x > screen.center().x, on_the_right, "{at}");
+                    assert!(
+                        rail.left() >= 0.0
+                            && rail.right() <= screen.right()
+                            && rail.top() > 0.0
+                            && back.bottom() < screen.bottom() - context.safe.bottom,
+                        "{at}: {rail:?} {back:?}"
+                    );
+                    // A page ends before the rail starts, and its scroll bar does too.
+                    let (page_left, page_right) = page_sides(&ctx, 0.0);
+                    if on_the_right {
+                        assert!(screen.right() - page_right <= rail.left(), "{at}");
+                        let bar = screen.right() - page_bar_margin(&ctx, page_right);
+                        assert!(bar <= rail.left(), "{at}: {bar}");
+                    } else {
+                        assert!(page_left >= rail.right(), "{at}");
+                    }
+                    let camera = outer_camera(&ctx, screen);
+                    assert_eq!(camera.is_some(), !open, "{at}");
+                    if let Some(camera) = camera {
+                        assert!(!camera.intersects(rail), "{at}: {camera:?} {rail:?}");
+                        assert!(!camera.intersects(back), "{at}: {camera:?} {back:?}");
+                    }
+                    let gap = duo_column_gap(&ctx, screen);
+                    assert_eq!(gap.is_some(), open && w > h, "{at}");
+                    if let Some(gap) = gap {
+                        assert!(near(gap.span() * zoom, 40.0), "{at}: the fold's width");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

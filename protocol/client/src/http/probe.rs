@@ -4,6 +4,7 @@ use super::{
     Error, Feature, HostClient, MAX_XML_RESPONSE_BYTES, SHORT_CONNECT_TIMEOUT, ServerInfo, pace,
     transport, xml,
 };
+pub use nightjar_policy::bitrate::{PROBE_FLOOR_KBPS, PROBE_START_SHARE, probe_start_kbps};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -508,10 +509,6 @@ fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
 /// What [`HostClient::probe_link`] asks for: the host's largest probe, so a fast link is past TCP's
 /// slow start for most of it.
 pub const LINK_PROBE_BYTES: u32 = 4 * 1024 * 1024;
-/// The share of a probed link a stream starts at: room for FEC, audio and other traffic.
-pub const PROBE_START_SHARE: f64 = 0.8;
-/// No probe starts a stream below this.
-pub const PROBE_FLOOR_KBPS: u32 = 2000;
 
 /// The pre-flight probe for jumbo video packets: 100 Mbps for two seconds, shaped as 60 frames
 /// a second. The same rate measures the 1392-byte control, so only the packet size differs.
@@ -536,16 +533,6 @@ pub fn jumbo_probe_passes(jumbo: &pace::Measurement, control: Option<&pace::Meas
         Some(control) => jumbo.loss <= control.loss + 0.5,
         None => jumbo.loss < 0.5,
     }
-}
-
-/// The first bitrate of a stream whose bitrate is automatic: `configured_kbps`, lowered to
-/// [`PROBE_START_SHARE`] of a link probed at `probe_mbps`, never below [`PROBE_FLOOR_KBPS`]. A
-/// probe never raises it.
-pub fn probe_start_kbps(configured_kbps: u32, probe_mbps: f64) -> u32 {
-    let share = (probe_mbps.max(0.0) * 1000.0 * PROBE_START_SHARE).min(f64::from(u32::MAX)) as u32;
-    configured_kbps
-        .min(share)
-        .max(PROBE_FLOOR_KBPS.min(configured_kbps))
 }
 
 fn status_ok(status: u16) -> Result<(), Error> {

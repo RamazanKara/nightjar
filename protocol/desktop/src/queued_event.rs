@@ -9,7 +9,7 @@ use sdl3_sys::everything::*;
 pub(crate) struct QueuedEvent {
     event: SDL_Event,
     // Its bytes stay where they are when this struct moves.
-    _text: Option<CString>,
+    text: Option<CString>,
 }
 
 impl QueuedEvent {
@@ -33,7 +33,7 @@ impl QueuedEvent {
             *slot = copy.as_ptr();
             Some(copy)
         });
-        Self { event, _text: text }
+        Self { event, text }
     }
 
     /// Text belongs to the field that had focus before the interruption.
@@ -45,6 +45,16 @@ impl QueuedEvent {
         )
     }
 
+    pub(crate) fn is_apple_page_link(&self) -> bool {
+        // SAFETY: every SDL event starts with its type.
+        SDL_EventType(unsafe { self.event.r#type }) == SDL_EVENT_DROP_FILE
+            && self
+                .text
+                .as_ref()
+                .and_then(|text| text.to_str().ok())
+                .is_some_and(crate::apple_page_link::is_page_link)
+    }
+
     pub(crate) fn event(&self) -> &SDL_Event {
         &self.event
     }
@@ -53,6 +63,25 @@ impl QueuedEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_apple_page_drops_are_recognizable_after_the_sdl_callback() {
+        for (url, page_link) in [
+            (c"rubylight://nightjar/pcs", true),
+            (c"rubylight://nightjar/games?extra", true),
+            (c"rubylight://pair?v=1", false),
+        ] {
+            // SAFETY: set the discriminant and payload of an SDL drop event.
+            let queued = unsafe {
+                let mut event: SDL_Event = std::mem::zeroed();
+                event.r#type = SDL_EVENT_DROP_FILE.0;
+                event.drop.data = url.as_ptr();
+                QueuedEvent::new(&event)
+            };
+            assert!(queued.survives_background());
+            assert_eq!(queued.is_apple_page_link(), page_link);
+        }
+    }
 
     #[test]
     fn queued_text_outlives_sdls_string() {
@@ -78,6 +107,7 @@ mod tests {
             buffer.copy_from_slice(b"freed\0");
             let moved = Box::new(queued);
             assert_eq!(moved.survives_background(), kind == SDL_EVENT_DROP_FILE);
+            assert!(!moved.is_apple_page_link());
             // SAFETY: the member just written for this type.
             let text = unsafe {
                 let event = moved.event();

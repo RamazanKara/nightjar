@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 231;
+pub const ANDROID_SETTING_COUNT: usize = 235;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 195;
+pub const DESKTOP_SETTING_COUNT: usize = 201;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -113,6 +113,7 @@ pub const ANDROID_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "checkbox_enable_post_stream_toast", replacement: "" },
     RetiredKey { key: "checkbox_drop_late_frames", replacement: "" },
     RetiredKey { key: "checkbox_host_frame_times", replacement: "" },
+    RetiredKey { key: "checkbox_vulkan_front_buffer", replacement: "list_direct_to_screen" },
     RetiredKey { key: "checkbox_immediate_release", replacement: "list_low_latency_release_mode" },
     RetiredKey { key: "checkbox_fast_vsync", replacement: "list_low_latency_release_mode" },
     RetiredKey { key: "checkbox_real_vrr", replacement: "checkbox_vrr" },
@@ -138,6 +139,7 @@ pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "adaptive_bitrate", replacement: "lower_bitrate" },
     RetiredKey { key: "client_hint_bitrate", replacement: "lower_bitrate" },
     RetiredKey { key: "keep_bitrate", replacement: "lower_bitrate" },
+    RetiredKey { key: "native_decoders", replacement: "native_decoding" },
     RetiredKey { key: "software_slices", replacement: "" },
     RetiredKey { key: "pyrowave_async_compute", replacement: "" },
     RetiredKey { key: "link_probe", replacement: "" },
@@ -229,7 +231,7 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "list_hdr_format",
         desktop_key: "hdr_format",
-        tier: "main",
+        tier: "more",
         scope: "layer",
     },
     SharedSetting {
@@ -241,13 +243,13 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "sharp_color",
         desktop_key: "prefer_yuv444",
-        tier: "main",
+        tier: "more",
         scope: "layer",
     },
     SharedSetting {
         android_key: "checkbox_enable_sdr_10bit",
         desktop_key: "sdr_10bit",
-        tier: "main",
+        tier: "more",
         scope: "layer",
     },
     SharedSetting {
@@ -422,7 +424,7 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "seekbar_deadzone",
         desktop_key: "deadzone",
-        tier: "main",
+        tier: "more",
         scope: "global",
     },
     SharedSetting {
@@ -434,7 +436,7 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "seekbar_trigger_deadzone",
         desktop_key: "trigger_deadzone",
-        tier: "main",
+        tier: "more",
         scope: "global",
     },
     SharedSetting {
@@ -738,6 +740,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         scope: "global",
     },
     SharedSetting {
+        android_key: "list_sound_buffer",
+        desktop_key: "sound_buffer",
+        tier: "more",
+        scope: "global",
+    },
+    SharedSetting {
         android_key: "checkbox_audio_haptics",
         desktop_key: "audio_haptics",
         tier: "more",
@@ -770,19 +778,19 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "performance_overlay_position",
         desktop_key: "overlay_position",
-        tier: "main",
+        tier: "more",
         scope: "global",
     },
     SharedSetting {
         android_key: "performance_overlay_size",
         desktop_key: "overlay_size",
-        tier: "main",
+        tier: "more",
         scope: "global",
     },
     SharedSetting {
         android_key: "performance_overlay_panel_opacity",
         desktop_key: "overlay_panel_opacity",
-        tier: "main",
+        tier: "more",
         scope: "global",
     },
     SharedSetting {
@@ -818,6 +826,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "checkbox_internet_play",
         desktop_key: "internet_play",
+        tier: "more",
+        scope: "global",
+    },
+    SharedSetting {
+        android_key: "checkbox_wake_relay",
+        desktop_key: "wake_relay",
         tier: "more",
         scope: "global",
     },
@@ -1107,6 +1121,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("checkbox_mic_noise_suppression", &["background noise", "fan noise", "keyboard noise"]),
     ("audio_output_device", &["headphones", "speakers", "wrong speaker", "bluetooth audio"]),
     ("checkbox_audio_passthrough", &["dolby", "dts", "atmos", "av receiver", "soundbar"]),
+    ("list_sound_buffer", &["sound buffer", "crackle", "stutter", "audio delay"]),
     ("checkbox_enable_perf_overlay", &["fps counter", "ping", "stats", "latency", "frame time"]),
     ("performance_overlay_size", &["smaller overlay", "overlay too large", "text size"]),
     (
@@ -1123,6 +1138,8 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
         "checkbox_internet_play",
         &["away from home", "remote access", "vpn", "port forwarding", "outside network"],
     ),
+    ("private_networks", &["tailscale", "zerotier", "vpn", "subnet routes"]),
+    ("checkbox_wake_relay", &["relay", "wake from away"]),
     (
         "checkbox_wake_on_lan",
         &["wake up pc", "turn on pc", "magic packet", "start computer", "sleeping pc"],
@@ -1140,6 +1157,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("list_ui_scale", &["small text", "font size", "text size", "bigger"]),
     ("list_reduce_motion", &["animations", "motion sickness"]),
     ("gpu_driver", &["turnip", "adreno", "mesa"]),
+    ("list_direct_to_screen", &["front buffer", "tearing"]),
     ("list_fec_choice", &["packet loss", "glitches", "artifacts", "lost packets"]),
     ("latency_benchmark", &["input lag", "measure delay"]),
 ];
@@ -1163,6 +1181,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ),
     ("play_audio_on_host", &["no sound on pc", "mute pc", "pc speakers", "sound on both"]),
     ("audio_passthrough", &["dolby", "dts", "atmos", "av receiver", "soundbar"]),
+    ("sound_buffer", &["sound buffer", "crackle", "stutter", "audio delay"]),
     ("window_mode", &["full screen", "borderless", "exclusive fullscreen", "windowed"]),
     (
         "video_scaling",
@@ -1189,6 +1208,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         "emulated_controller",
         &["ps5 controller", "ps4 controller", "xinput", "controller type", "vigem"],
     ),
+    ("siri_remote_pointer", &["siri remote", "remote mouse", "apple tv remote", "trackpad"]),
     ("swap_face_buttons", &["swap a and b", "wrong buttons", "xy swapped", "switch controller"]),
     ("controller_motion", &["gyro", "motion aim", "gyroscope", "tilt"]),
     ("controller_audio", &["ps5 controller", "adaptive triggers", "controller speaker"]),
@@ -1211,6 +1231,9 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("mic_noise_suppression", &["background noise", "fan noise", "keyboard noise"]),
     ("cursor_shapes", &["mouse lag", "invisible cursor", "two cursors"]),
     ("network_grace_ms", &["wifi drops", "connection lost", "disconnects"]),
+    ("client_command_start", &["start command", "run before launch"]),
+    ("client_command_end", &["end command", "run after stream"]),
+    ("client_command_wait", &["wait for command"]),
     ("client_roaming", &["mesh wifi", "switch wifi", "access point"]),
     ("jumbo_frames", &["mtu", "packet size"]),
     ("wifi_keepawake", &["wifi drops", "lag spikes", "power saving"]),
@@ -1250,6 +1273,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("ui_zoom", &["small text", "font size", "text size", "bigger"]),
     ("theme", &["dark mode", "light mode", "oled black", "colors"]),
     ("reduce_motion", &["animations", "motion sickness"]),
+    ("wake_relay", &["relay", "wake from away"]),
     ("minimize_to_tray", &["background", "close to tray"]),
     ("pointer_region_lock", &["mouse leaves window", "second monitor", "confine cursor"]),
     ("touch_mode", &["touchscreen", "direct touch", "trackpad"]),

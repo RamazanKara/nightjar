@@ -2,6 +2,7 @@ package com.limelight.nvstream;
 
 import android.app.Application;
 import android.content.SharedPreferences;
+import android.net.NetworkCapabilities;
 import android.preference.PreferenceManager;
 
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
@@ -10,6 +11,7 @@ import com.limelight.nvstream.http.FecChoice;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.tips.TipBook;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -36,6 +38,7 @@ public class NvConnectionFirstBitrateTest {
     private static final String FEC = "<FecControlVersion>1</FecControlVersion>";
 
     @Before public void reset() {
+        NvConnectionPacketSizeTest.setActiveNetwork(NetworkCapabilities.TRANSPORT_ETHERNET, true);
         NvConnectionHapticsFlagTest.FakeWiredLink.mbps = 0;
         NvConnectionHapticsFlagTest.FakeWiredLink.wireless = false;
         NvConnectionRecoveryTest.FakeHost.linkMbps = 0;
@@ -55,6 +58,47 @@ public class NvConnectionFirstBitrateTest {
         NvConnectionRecoveryTest.FakeHost.linkMbps = 900;
         start(NEW + PROBE, 40000, true, null);
         assertEquals(40000, NvConnectionHapticsFlagTest.CapturingBridge.bitrate);
+    }
+
+    private static StreamConfiguration.Builder auto(int kbps) {
+        return new StreamConfiguration.Builder().setBitrate(kbps).setAutomaticBitrate(true).setMeasuredStart(true);
+    }
+
+    @Test public void freshAutoUsesTheWiredPortWithoutTipsOrAProbe() throws Exception {
+        PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication())
+                .edit().putBoolean(TipBook.SETTING, false).commit();
+        NvConnectionHapticsFlagTest.FakeWiredLink.mbps = 10;
+        NvConnection connection = start(NEW + PROBE, auto(40000));
+        assertEquals(List.of("launch"), NvConnectionRecoveryTest.FakeHost.requests);
+        assertEquals(8000, NvConnectionHapticsFlagTest.CapturingBridge.bitrate);
+        assertEquals(8000, connection.getStartBitrateKbps());
+        assertEquals(5000, start(NEW, auto(5000)).getStartBitrateKbps());
+    }
+
+    @Test public void aWiredPortLeavesChosenRatesAndResumesAlone() throws Exception {
+        NvConnectionHapticsFlagTest.FakeWiredLink.mbps = 10;
+        assertEquals(40000, start(NEW, auto(40000).setMeasuredStart(false)).getStartBitrateKbps());
+        assertEquals(40000, start(NEW, auto(40000).setAutomaticBitrate(false)).getStartBitrateKbps());
+        assertEquals(40000, start(RUNNING, auto(40000)).getStartBitrateKbps());
+        assertEquals(List.of("resume"), NvConnectionRecoveryTest.FakeHost.requests);
+    }
+
+    @Test public void unknownAndWirelessSpeedsDoNotCapAuto() throws Exception {
+        assertEquals(40000, start(NEW, auto(40000)).getStartBitrateKbps());
+        NvConnectionHapticsFlagTest.FakeWiredLink.mbps = 10;
+        NvConnectionHapticsFlagTest.FakeWiredLink.wireless = true;
+        assertEquals(40000, start(NEW, auto(40000)).getStartBitrateKbps());
+    }
+
+    @Test public void aTunnelOrVpnCannotBorrowTheEthernetSpeed() throws Exception {
+        NvConnectionHapticsFlagTest.FakeWiredLink.mbps = 10;
+        // Even an explicit local override must not make the loopback end of a tunnel a wired port.
+        StreamConfiguration.Builder local = auto(40000).setRemoteConfiguration(StreamConfiguration.STREAM_CFG_LOCAL);
+        assertEquals(40000, start(NEW, local, "127.78.0.1").getStartBitrateKbps());
+        assertEquals(List.of("launch"), NvConnectionRecoveryTest.FakeHost.requests);
+        NvConnectionPacketSizeTest.setActiveNetwork(NetworkCapabilities.TRANSPORT_VPN, false);
+        assertEquals(40000, start(NEW, auto(40000)).getStartBitrateKbps());
+        assertEquals(List.of("launch"), NvConnectionRecoveryTest.FakeHost.requests);
     }
 
     @Test public void earlierMeasurementsOnlyApplyToNewAutomaticVideo() {
@@ -131,6 +175,15 @@ public class NvConnectionFirstBitrateTest {
     }
 
     private static NvConnection start(String serverInfo, int bitrate, boolean automatic, FecChoice fec) throws Exception {
+        return start(serverInfo, new StreamConfiguration.Builder().setBitrate(bitrate)
+                .setProbeFirstBitrate(automatic).setFecChoice(fec));
+    }
+
+    private static NvConnection start(String serverInfo, StreamConfiguration.Builder builder) throws Exception {
+        return start(serverInfo, builder, "192.0.2.1");
+    }
+
+    private static NvConnection start(String serverInfo, StreamConfiguration.Builder builder, String host) throws Exception {
         NvConnectionRecoveryTest.FakeHost.initial = "<root status_code=\"200\"><appversion>7.1.431.0</appversion>" +
                 "<uniqueid>test-host</uniqueid><HttpsPort>47984</HttpsPort><PairStatus>1</PairStatus>" +
                 "<RustHostVersion>3.0.0</RustHostVersion>" + serverInfo + "</root>";
@@ -141,9 +194,8 @@ public class NvConnectionFirstBitrateTest {
         NvApp app = new NvApp("Game", 73, false);
         app.setAppUuid("game-a");
         NvConnection connection = new NvConnection(RuntimeEnvironment.getApplication(),
-                new ComputerDetails.AddressTuple("192.0.2.1", 47989), 47984, "device",
-                new StreamConfiguration.Builder().setApp(app).setResolution(1280, 720).setRefreshRate(60)
-                        .setBitrate(bitrate).setProbeFirstBitrate(automatic).setFecChoice(fec)
+                new ComputerDetails.AddressTuple(host, 47989), 47984, "device",
+                builder.setApp(app).setResolution(1280, 720).setRefreshRate(60)
                         .setSupportedVideoFormats(MoonBridge.VIDEO_FORMAT_H264).build(), ConnectionStartup.crypto(), null);
         NvConnectionListener listener = (NvConnectionListener) Proxy.newProxyInstance(
                 NvConnectionListener.class.getClassLoader(), new Class<?>[] {NvConnectionListener.class},

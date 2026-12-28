@@ -9,6 +9,7 @@ import android.content.Context;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.video.SharpColor;
+import com.limelight.computers.InternetPlay;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeGuests;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -259,12 +260,17 @@ final class NvConnectionLaunch {
             }
         };
         boolean probeFirst = context.streamConfig.probesFirstBitrate();
+        // A tunnel can match the Ethernet default route. Preflight also resolves an active VPN as remote.
+        int wiredMbps = usesMeasuredStart(context) && context.linkHints != null && !context.linkHints.wireless
+                && context.serverAddress != null && !InternetPlay.isTunnelAddress(context.serverAddress.address)
+                && context.negotiatedRemoteStreaming != StreamConfiguration.STREAM_CFG_REMOTE
+                ? context.linkHints.mbps : 0;
         return NightjarSessionJni.firstBitrateKbps(
                 context.startBitrateKbps, probeFirst,
                 probeFirst, context.streamConfig.isResumeOnly(),
                 app.getControl().ordinal(), NvConnectionActions.roleOrdinal(app.getRole()),
                 app.isSmallStreamInputOnly(), context.negotiatedVideoFormats, paired,
-                context.hostCaps.has(HostCapabilities.Feature.BANDWIDTH_PROBE), jniProbe);
+                context.hostCaps.has(HostCapabilities.Feature.BANDWIDTH_PROBE), wiredMbps, jniProbe);
     }
 
     private static String targetJson(NvApp app) {

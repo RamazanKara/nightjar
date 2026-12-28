@@ -7,4 +7,21 @@
     <uses-permission
         android:name="android.permission.REQUEST_INSTALL_PACKAGES"
         tools:node="remove" />
+
+    <!-- The connectedDevice wake relay is GitHub-only (BuildConfig.WAKE_RELAY_HOST): Google Play
+         asks for a manual declaration of every foreground service type. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED"
+        tools:node="remove" />
+    <application>
+        <service
+            android:name=".computers.WakeRelayService"
+            tools:node="remove" />
+        <receiver
+            android:name=".computers.WakeRelayBootReceiver"
+            tools:node="remove" />
+    </application>
 </manifest>

@@ -78,7 +78,8 @@ Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeCreate(JNIEnv *en
                                                                       jint width, jint height, jint frameRate, jfloat displayRefreshRate,
                                                                       jfloat topRefreshRate, jint pacingMode,
                                                                       jboolean chroma444, jboolean tenBit, jboolean fullRange, jboolean stretch,
-                                                                      jint upscale, jfloat edgeSharpness, jboolean preacquire, jboolean frontBuffer,
+                                                                      jint upscale, jfloat edgeSharpness, jboolean preacquire, jint screen,
+                                                                      jboolean atOnce,
                                                                       jlong frameGenApi,
                                                                       jstring hooks, jstring directory, jstring name) {
     if (surface == nullptr || width < 64 || height < 64 || width > 16384 || height > 16384 || (!chroma444 && ((width & 1) || (height & 1)))) {
@@ -95,12 +96,12 @@ Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeCreate(JNIEnv *en
         ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
         if (window == nullptr) return 0;
         if (renderer->create(window, width, height, frameRate, displayRefreshRate, topRefreshRate, pacingMode,
-                             chroma444, tenBit, fullRange, stretch, upscale, edgeSharpness, preacquire, frontBuffer,
+                             chroma444, tenBit, fullRange, stretch, upscale, edgeSharpness, preacquire, screen, atOnce,
                              frameGenApiFrom(frameGenApi))) break;
         if (!renderer->frontBuffer) return 0;
         LOGW("Shared presentation failed, retrying queued PyroWave presentation");
         renderer = std::make_unique<Renderer>(custom);  // Releases the old window reference.
-        frontBuffer = false;
+        screen = SCREEN_DIRECT;
     }
     LOGI("PyroWave renderer ready for %dx%d %s", width, height, chroma444 ? "4:4:4" : "4:2:0");
     return reinterpret_cast<jlong>(renderer.release());
@@ -313,6 +314,12 @@ JNIEXPORT jboolean JNICALL
 Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativeIsFrontBufferActive(JNIEnv *, jclass, jlong handle) {
     auto *renderer = reinterpret_cast<Renderer *>(handle);
     return renderer != nullptr && renderer->frontBuffer ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_binding_video_PyroWaveDecoderRenderer_nativePictureInWindow(JNIEnv *, jclass, jlong handle) {
+    auto *renderer = reinterpret_cast<Renderer *>(handle);
+    return renderer == nullptr || renderer->pictureInWindow() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL

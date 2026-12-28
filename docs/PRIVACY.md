@@ -262,6 +262,16 @@ to a report yourself. If you list a home Wi-Fi for named profiles, its name is
 stored in the settings and compared on this computer when a stream starts; it
 is never sent.
 
+**Start and end commands** on this computer are stored only in this computer's
+own settings, per PC and per game as typed here. They are never taken from a
+PC, a link, a command line, a profile, a backup, another device or Hub Sync,
+and they are left out of problem reports, logs, backups and restored backups.
+The log records only that a command ran, its layer and its exit code. While a
+stream runs, a locked file in the config folder holds a fingerprint of the end command.
+After a crash, Nightjar runs only a matching command still saved on this computer. These rows are not offered
+in a Flatpak, where the sandbox would run a command against its own files, nor
+on phones, tablets or TVs.
+
 Stream content, input, clipboard text, files, shared-folder transfers, USB
 traffic and the microphone go only between this computer and the PC you
 stream from, as on Android. The one opt-in exception is **MCP Computer Use**

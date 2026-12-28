@@ -4,17 +4,19 @@
 //! [`RequestConfig`] from its [`WakeRelayBundle`]; a relay serves the PCs it enrolled with, one
 //! [`Enrollment`] per [`RelayAssignment`]. Both apps share these, so they read the PC's answer
 //! the same way and refuse the same malformed ones.
-use crate::http::native_api::wake_relay::{
-    RelayAssignment, RelayCredential, WakeRelayBundle,
-};
+use crate::http::native_api::wake_relay::{RelayAssignment, RelayCredential, WakeRelayBundle};
 use rubylight_traverse::wake_relay::{Enrollment, parse_hex, parse_mac};
 use rubylight_traverse::wake_relay_node::requester::RequestConfig;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// The relay's own side: which PCs it asks, and what it keeps of their answers.
 pub mod driver;
+/// Shared LAN helpers: interfaces, LAN-only addresses, enrolment RPC and leave.
+pub mod relay;
 /// The relay's saved assignments, `wake-relay.json`.
 pub mod saved;
+/// Shared in-process wake-relay worker (start, streaming pause, back-off, leave).
+pub mod worker;
 
 /// The enrollment a relay runs for one PC, from its assignment. `None` when the secret or a
 /// device id is malformed; MACs and addresses that do not parse, or that a relay must not
@@ -32,7 +34,11 @@ pub fn enrollment(assignment: &RelayAssignment) -> Option<Enrollment> {
             target_name: assignment.target_name.clone(),
             epoch: assignment.epoch,
             secret,
-            macs: assignment.macs.iter().filter_map(|mac| parse_mac(mac)).collect(),
+            macs: assignment
+                .macs
+                .iter()
+                .filter_map(|mac| parse_mac(mac))
+                .collect(),
             broadcasts: parse_ipv4s(&assignment.broadcasts),
             address: assignment
                 .address
@@ -103,7 +109,10 @@ mod tests {
         let enrollment = enrollment(&assignment()).unwrap();
         assert_eq!(enrollment.macs, [[0x10, 0x7b, 0x44, 0, 0, 1]]);
         assert_eq!(enrollment.broadcasts, [Ipv4Addr::new(192, 168, 4, 255)]);
-        assert_eq!(enrollment.address, Some(Ipv4Addr::new(192, 168, 4, 20).into()));
+        assert_eq!(
+            enrollment.address,
+            Some(Ipv4Addr::new(192, 168, 4, 20).into())
+        );
         assert_eq!(enrollment.devices, [device_id("phone")]);
         let mut public = assignment();
         public.address = Some("8.8.8.8".into());
@@ -155,7 +164,10 @@ mod tests {
         let bind: SocketAddr = "127.0.0.1:0".parse().unwrap();
         let config =
             request_config(&bundle, &bundle.relays[0], bind, Vec::new(), Vec::new()).unwrap();
-        assert_eq!(config.secret, enrollment_of(&assignment()).device_secret(&device));
+        assert_eq!(
+            config.secret,
+            enrollment_of(&assignment()).device_secret(&device)
+        );
         assert_eq!(config.device, device);
         let mut broken = bundle.clone();
         broken.device = "zz".into();

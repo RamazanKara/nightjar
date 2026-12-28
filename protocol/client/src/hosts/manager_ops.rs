@@ -312,6 +312,7 @@ impl HostManager {
                 }
                 let reply = parse_internet_reply(t.snapshot.entry.shared.internet_play.as_deref());
                 t.snapshot.internet_path = compute_internet_path(
+                    &t.snapshot.entry.shared.unique_id,
                     t.snapshot.active_endpoint.as_ref(),
                     t.snapshot.entry.local_endpoint.as_ref(),
                     t.snapshot.entry.manual_endpoint.as_ref(),
@@ -885,6 +886,7 @@ impl HostManager {
             }
             snap.capabilities_json = win.info.capabilities.to_versioned_json();
             snap.internet_path = compute_internet_path(
+                &snap.entry.shared.unique_id,
                 snap.active_endpoint.as_ref(),
                 snap.entry.local_endpoint.as_ref(),
                 snap.entry.manual_endpoint.as_ref(),
@@ -1070,6 +1072,7 @@ impl HostManager {
                 }
                 let reply = parse_internet_reply(t.snapshot.entry.shared.internet_play.as_deref());
                 t.snapshot.internet_path = compute_internet_path(
+                    &t.snapshot.entry.shared.unique_id,
                     t.snapshot.active_endpoint.as_ref(),
                     t.snapshot.entry.local_endpoint.as_ref(),
                     t.snapshot.entry.manual_endpoint.as_ref(),

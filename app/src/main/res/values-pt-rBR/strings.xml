@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Controles</string>
     <string name="title_checkbox_vibrate_fallback">Vibrar o dispositivo como vibração do controle</string>
     <string name="summary_checkbox_vibrate_fallback">Vibra este dispositivo para a vibração do Jogador 1 quando o controle não tem motores de vibração.</string>
+    <string name="title_checkbox_vibrate_always">Sempre vibrar neste dispositivo</string>
+    <string name="summary_checkbox_vibrate_always">Sinta aqui a vibração do jogador 1 mesmo quando o controle vibrar. Ative se os motores do controle estiverem fracos ou com defeito.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Intensidade da vibração do dispositivo</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Intensidade da vibração alternativa no dispositivo.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">Desativado (saída direta)</string>
     <string name="title_vulkan_render">Renderizar com Vulkan</string>
-    <string name="summary_vulkan_render">Use o Vulkan para sobreposições compatíveis de geração de quadros ou para testar o buffer frontal. Isso desativa o upscaling e pode aumentar a latência.</string>
+    <string name="summary_vulkan_render">Use o Vulkan para sobreposições compatíveis de geração de quadros ou para “Mais rápido, pode haver tearing” em “Direto para a tela”. Isso desativa o upscaling e pode aumentar a latência.</string>
     <string name="vulkan_render_fallback">A renderização com Vulkan não está sendo usada. %1$s</string>
     <string name="vulkan_reason_pyrowave">O vídeo PyroWave não o usa.</string>
     <string name="vulkan_reason_api">Requer Android 10 ou superior.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Equilibrado</string>
     <string name="decoder_cpu_warmup_strong">Forte</string>
     <string name="decoder_cpu_warmup_sustained">Contínuo (alto consumo de bateria)</string>
-    <string name="title_vulkan_front_buffer">Buffer frontal do Vulkan</string>
-    <string name="summary_vulkan_front_buffer">Em “Baixa latência” e “Latência ultrabaixa”, o PyroWave ou a opção “Renderizar com Vulkan” podem desenhar diretamente na imagem exibida. Desative se notar tearing ou usar uma sobreposição de geração de quadros.</string>
     <string name="vulkan_front_buffer_unavailable">O Nightjar usa a saída de vídeo padrão nesta transmissão.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">O driver de GPU manteve a compressão do framebuffer ativa. Desative Buffer frontal do Vulkan se aparecerem artefatos na linha de tearing.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">O driver de GPU manteve a compressão do framebuffer ativa. Defina “Direto para a tela” como “Ativado” se aparecerem artefatos na linha de tearing.</string>
     <string name="title_phase_lock">Sincronização de fase da tela</string>
     <string name="summary_phase_lock">Informa o tempo de atualização da tela a um PC compatível para os quadros chegarem logo antes da exibição, reduzindo latência e engasgos. Deixe ativado, a menos que a atualização da tela seja instável.</string>
     <string name="title_wifi_keepawake">Manter Wi-Fi ativo</string>
@@ -1184,4 +1184,13 @@
     <string name="ws_access_full">Acesso total</string>
     <string name="ws_access_allow">Permitir</string>
     <string name="ws_access_confirm">Permitir “%1$s” para o Trabalho neste PC?</string>
+    <string name="title_direct_to_screen">Direto para a tela</string>
+    <string name="direct_to_screen_on">Ativado (Recomendado)</string>
+    <string name="direct_to_screen_fastest">Mais rápido, pode haver tearing</string>
+    <string name="summary_direct_to_screen">O PyroWave envia cada imagem direto para a tela em vez de colocá-la na fila do Android. “Mais rápido, pode haver tearing” desenha na imagem exibida em “Baixa latência” e “Latência ultrabaixa”; H.264, HEVC e AV1 precisam de “Renderizar com Vulkan” para isso. Escolha “Desativado” se uma sobreposição de geração de quadros parar de funcionar.</string>
+    <string name="title_checkbox_wake_relay">Retransmissor de despertar remoto</string>
+    <string name="summary_checkbox_wake_relay">Permite que seus dispositivos remotos pareados despertem PCs em suspensão nesta rede local através desta TV, sem encaminhamento de portas. É executado em segundo plano com uma notificação silenciosa e pausa durante a transmissão.</string>
+    <string name="wake_relay_host_running">Em execução em segundo plano.</string>
+    <string name="wake_relay_host_paused">Pausado durante a transmissão.</string>
+    <string name="wake_relay_host_turn_off">Desativar</string>
 </resources>

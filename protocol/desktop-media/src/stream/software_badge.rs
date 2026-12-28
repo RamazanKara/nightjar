@@ -6,6 +6,7 @@
 //! asks only for the badge on show, so once it is gone nothing is drawn over the picture for its
 //! sake.
 
+use super::macos_vt::VtAcceleration;
 use super::*;
 
 /// How long the badge stays: long enough to read its sentence in every language.
@@ -66,12 +67,23 @@ impl Streaming {
     /// Why the stream is decoded in software, for as long as it runs: for the statistics and the
     /// Control Center. What is drawn over the picture goes by `software_badge`.
     pub fn decoder_fallback_notice(&self) -> Option<&str> {
-        self.software_decoding.notice()
+        self.software_decoding
+            .notice()
+            .filter(|_| self.software_notice_applies())
     }
 
     /// What the badge on the picture says, while it is up.
     pub fn software_badge(&self) -> Option<&str> {
-        self.software_decoding.badge()
+        self.software_decoding
+            .badge()
+            .filter(|_| self.software_notice_applies())
+    }
+
+    fn software_notice_applies(&self) -> bool {
+        matches!(
+            lock(&self.shared.decoder).vt_acceleration,
+            None | Some(VtAcceleration::Software)
+        )
     }
 
     /// Once a pass of the stream's loop: takes the badge down when it is due, over a still

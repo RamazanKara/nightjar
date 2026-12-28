@@ -125,6 +125,25 @@ public class SettingsTiersTest {
         assertEquals("rows hide through SettingRules instead of greying", new LinkedHashMap<>(), dependencies);
     }
 
+    @Test
+    public void turningOnTheOverlayMakesItsAppearanceReachableUnderMore() {
+        android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context());
+        prefs.edit().putBoolean("checkbox_enable_perf_overlay", true).commit();
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            StreamSettings screen = controller.get();
+            StreamSettings.SettingsFragment streaming = openFolded(screen, "streaming");
+            List<String> folded = visible(streaming);
+            assertTrue(folded.contains("checkbox_enable_perf_overlay"));
+            click(streaming.findPreference("more_streaming"));
+            settle(screen);
+            List<String> open = visible(streaming);
+            for (String key : new String[]{SettingRules.OVERLAY_POSITION, SettingRules.OVERLAY_SIZE, SettingRules.OVERLAY_OPACITY}) {
+                assertFalse(key, folded.contains(key));
+                assertTrue(key, open.contains(key));
+            }
+        }
+    }
+
     /** A row hidden because its switch is off leaves the More count, and comes back in its place when it is on. */
     @Test
     public void aHiddenDependentRowLeavesTheMoreCountAndComesBack() {

@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Kontrolery</string>
     <string name="title_checkbox_vibrate_fallback">Wibracje urządzenia zamiast kontrolera</string>
     <string name="summary_checkbox_vibrate_fallback">Użyj wibracji tego urządzenia dla Gracza 1, gdy kontroler nie ma silników wibracyjnych.</string>
+    <string name="title_checkbox_vibrate_always">Zawsze wibruj na tym urządzeniu</string>
+    <string name="summary_checkbox_vibrate_always">Poczuj tutaj wibracje gracza 1, nawet gdy kontroler wibruje. Włącz tę opcję, jeśli silniki kontrolera są słabe lub uszkodzone.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Siła wibracji urządzenia</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Siła zastępczych wibracji urządzenia.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">Wyłączone (wyjście bezpośrednie)</string>
     <string name="title_vulkan_render">Renderowanie przez Vulkan</string>
-    <string name="summary_vulkan_render">Włącz Vulkan, aby korzystać ze zgodnych nakładek generujących klatki lub wypróbować bufor przedni. Wyłącza to skalowanie w górę i może zwiększyć opóźnienie.</string>
+    <string name="summary_vulkan_render">Włącz Vulkan, aby korzystać ze zgodnych nakładek generujących klatki lub z „Najszybciej, obraz może się rozrywać” w „Prosto na ekran”. Wyłącza to skalowanie w górę i może zwiększyć opóźnienie.</string>
     <string name="vulkan_render_fallback">Renderowanie przez Vulkan nie jest używane. %1$s</string>
     <string name="vulkan_reason_pyrowave">Wideo PyroWave go nie używa.</string>
     <string name="vulkan_reason_api">Wymaga Androida 10 lub nowszego.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Zrównoważone</string>
     <string name="decoder_cpu_warmup_strong">Mocne</string>
     <string name="decoder_cpu_warmup_sustained">Ciągłe (duże zużycie baterii)</string>
-    <string name="title_vulkan_front_buffer">Przedni bufor Vulkan</string>
-    <string name="summary_vulkan_front_buffer">W trybach „Niskie opóźnienie” i „Ultraniskie opóźnienie” PyroWave lub „Renderowanie przez Vulkan” pozwalają rysować bezpośrednio na wyświetlanym obrazie. Wyłącz, jeśli obraz się rozrywa lub używasz nakładki do generowania klatek.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar używa standardowego wyjścia wideo dla tej transmisji.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">Sterownik GPU utrzymał kompresję bufora ramki. Wyłącz Przedni bufor Vulkan, jeśli na linii rozdarcia pojawią się artefakty.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">Sterownik GPU utrzymał kompresję bufora ramki. Ustaw „Prosto na ekran” na „Wł.”, jeśli na linii rozdarcia pojawią się artefakty.</string>
     <string name="title_phase_lock">Synchronizacja z fazą ekranu</string>
     <string name="summary_phase_lock">Przekazuje zgodnemu komputerowi taktowanie odświeżania ekranu, aby klatki trafiały tuż przed wyświetleniem, zmniejszając opóźnienie i zacięcia. Pozostaw włączone, chyba że taktowanie ekranu jest niestabilne.</string>
     <string name="title_wifi_keepawake">Utrzymuj Wi-Fi aktywne</string>
@@ -1188,4 +1188,13 @@
     <string name="ws_access_full">Pełny dostęp</string>
     <string name="ws_access_allow">Zezwól</string>
     <string name="ws_access_confirm">Zezwolić na „%1$s” w trybie „Praca” na tym komputerze?</string>
+    <string name="title_direct_to_screen">Prosto na ekran</string>
+    <string name="direct_to_screen_on">Wł. (Zalecane)</string>
+    <string name="direct_to_screen_fastest">Najszybciej, obraz może się rozrywać</string>
+    <string name="summary_direct_to_screen">PyroWave przekazuje każdy obraz prosto na ekran, zamiast umieszczać go w kolejce Androida. „Najszybciej, obraz może się rozrywać” rysuje na wyświetlanym obrazie w trybach „Niskie opóźnienie” i „Ultraniskie opóźnienie”; H.264, HEVC i AV1 wymagają do tego „Renderowania przez Vulkan”. Wybierz „Wył.”, jeśli nakładka do generowania klatek przestanie działać.</string>
+    <string name="title_checkbox_wake_relay">Przekaźnik zdalnego wybudzania</string>
+    <string name="summary_checkbox_wake_relay">Pozwól sparowanym zdalnym urządzeniom wybudzać uśpione komputery w tej sieci lokalnej przez ten telewizor bez przekierowania portów. Działa w tle z cichym powiadomieniem i wstrzymuje się podczas strumieniowania.</string>
+    <string name="wake_relay_host_running">Działa w tle.</string>
+    <string name="wake_relay_host_paused">Wstrzymano podczas strumieniowania.</string>
+    <string name="wake_relay_host_turn_off">Wyłącz</string>
 </resources>

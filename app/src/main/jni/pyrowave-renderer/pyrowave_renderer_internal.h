@@ -4,8 +4,14 @@
 // Internal declaration of pyrowave_renderer::Renderer shared across translation units.
 #pragma once
 
+#include "direct_screen.h"
 #include "pyrowave_diagnostics.h"
 #include "pyrowave_frame_gen.h"
+
+// Optional extension in SDK patch 0008. Old prebuilts keep the public 1.0 path.
+extern "C" pyrowave_result pyrowave_decoder_decode_renderer_slot(
+    pyrowave_decoder, unsigned, const pyrowave_gpu_sync_operation *,
+    const pyrowave_gpu_buffers *) __attribute__((weak));
 
 namespace pyrowave_renderer {
 
@@ -20,7 +26,7 @@ public:
     bool create(ANativeWindow *nativeWindow, int streamWidth, int streamHeight, int frameRate,
                 float displayRefreshRate, float topRefreshRate, int pacingMode,
                 bool fullChroma, bool tenBitOutput, bool fullRangeOutput, bool stretchOutput,
-                int upscale, float sharpness, bool preacquireSetting, bool requestFrontBuffer,
+                int upscale, float sharpness, bool preacquireSetting, int screen, bool atOnce,
                 const FrameGenApi *frameGenTable);
     int submit(const uint8_t *data, size_t length, int64_t ptsUs, int64_t hostPresentationTimeUs,
                int64_t vsyncNs, int64_t intervalNs);
@@ -42,8 +48,11 @@ public:
         warpNumbered = true;
     }
     const char *getPresentModeName() const {
-        return presentModeName(presentMode.load(std::memory_order_relaxed));
+        return directScreen.shown() ? "DIRECT" : presentModeName(presentMode.load(std::memory_order_relaxed));
     }
+    // Before Java reads the window itself: draws the picture below the layer that covers it.
+    // False when that did not work in time.
+    bool pictureInWindow();
     // Real VRR: frames are shown at the PC's frame times. Set by create(), then constant.
     bool showsHostTimes() const { return framePacingMode == HOST_TIMES_MODE; }
 
@@ -166,8 +175,17 @@ private:
     void presentLoop();
     bool presentSlot(int index);
     PyroAcquire takeDrawImage(uint32_t *imageIndex, uint64_t timeoutNs);
+    bool directPossible() const;
+    bool directAllowed() const;
+    bool directWanted() const;
+    bool holdsRefreshes() const;
+    void swapchainShown();
+    bool drawBelow(int index, bool fresh, bool *ok);
+    // Display times are still to come
+    bool timesPending() const { return !pendingPresents.empty() || directScreen.pending(); }
     bool submitDraw(Slot &slot, uint32_t imageIndex, VkPresentTimeGOOGLE &presentTime,
-                    VkResult &presented, int64_t *submittedNs = nullptr, int64_t *releasedNs = nullptr);
+                    VkResult &presented, int64_t targetNs = 0, int64_t *submittedNs = nullptr,
+                    int64_t *releasedNs = nullptr);
     bool recordDraw(int index, uint32_t imageIndex, const FrameWarpApi *warp, int32_t *warpMask,
                     float *genPhase = nullptr);
 
@@ -185,7 +203,7 @@ private:
             if (remainingNs <= 0) return vsyncNs;
             // Display times of shown frames arrive a little after their present; keep asking
             // for them meanwhile, as presentLoop() does
-            const bool polling = !pendingPresents.empty();
+            const bool polling = timesPending();
             const int64_t pollNs = polling ? presentPoll.waitNs(nowNs(), driverRefreshPeriodNs) : remainingNs;
             const int64_t waitNs = std::min<int64_t>(remainingNs, pollNs);
             if (waitNs > 0 && slotReady.wait_for(lock, std::chrono::nanoseconds(waitNs), woken)) break;
@@ -323,6 +341,21 @@ private:
     void logPresentStatsIfDue(uint64_t now);
 
     VulkanLoader vk;
+    // Pictures on a layer above the window (direct_screen.h): asked for by the setting, and shown
+    // at once instead of each at its refresh with Ultra low latency. How many the swapchain has
+    // shown since it was made, before the layer takes over.
+    DirectScreen directScreen{vk};
+    bool directAsked = false;
+    bool directAtOnce = false;
+    int swapchainPictures = 0;
+    // pictureInWindow(), under slotMutex: asked for, answered, and whether the last one was drawn.
+    // The other two are the present thread's own, while it draws one.
+    uint32_t belowAsked = 0;
+    uint32_t belowAnswered = 0;
+    bool belowDrawn = false;
+    bool belowNow = false;
+    bool belowPresented = false;
+    std::condition_variable belowCv;
     ANativeWindow *window = nullptr;
     uint32_t width = 0;
     uint32_t height = 0;
@@ -412,6 +445,7 @@ private:
     std::mutex decodeQueueMutex;
     std::mutex renderQueueMutex;
     bool fragmentPath = false;
+    bool reuseFragmentViews = false;
     PresentationDiagnostics presentationDiagnostics;
     PacingDiagnostics pacingDiagnostics;
     uint64_t lastSizeCheckUs = 0;
@@ -507,12 +541,12 @@ private:
     int64_t warpLastPresentNs = 0;
     int64_t warpDueNs = 0;
     // The magnifier (lens_draw.h). Present thread: the version the picture on screen was drawn
-    // with, that picture's slot and when it came, when a redraw for the lens was last tried, and
-    // the largest viewport side the device takes.
+    // with, that picture's slot and when it came, whether it has to be drawn again for anything
+    // else, when a redraw was last tried, and the largest viewport side the device takes.
     LensState lens;
     uint32_t lensDrawn = 0;
     int shownSlot = -1;
-    bool lutRedraw = false;
+    bool drawAgain = false;
     int64_t shownPictureNs = 0;
     int64_t lensTriedNs = 0;
     float maxViewport = 4096.0f;

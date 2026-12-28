@@ -70,11 +70,25 @@ pub(super) fn launch_plan() -> LaunchPlan {
         start_or_resume: false,
         resume_bitrate_kbps: None,
         resume_quality: None,
+        client_commands: Default::default(),
     }
 }
 
 /// A PC that asks for the controllers with the launch, and lets this device use them.
 const PREPARES_CONTROLLERS: &str = r#"<?xml version="1.0" encoding="utf-8"?><root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>7</currentgame><state>SUNSHINE_SERVER_BUSY</state><RustHostVersion>3.0.0</RustHostVersion><Permission>119480064</Permission><ControllerPreparation>1</ControllerPreparation></root>"#;
+
+#[test]
+fn client_commands_belong_to_one_launch_across_reconnects() {
+    let first = launch_plan();
+    let resized = rejoin(first.clone(), AppRole::Stream).unwrap();
+    let retry =
+        automatic_rejoin(&resized, AppRole::Stream, true, false, 60000, true, true).unwrap();
+    assert!(Arc::ptr_eq(&first.client_commands, &retry.client_commands));
+    assert!(!Arc::ptr_eq(
+        &first.client_commands,
+        &launch_plan().client_commands
+    ));
+}
 
 // The PC says on the connecting thread that it runs another game than the launch thought: what the
 // launch tells it about the controllers is that game's too, and nothing where it is not asked.
@@ -798,29 +812,54 @@ fn manual_monitor_and_input_only_rejoins_still_require_a_live_server_check() {
 fn conventional_auto_uses_measurements_only_for_a_new_picture_stream() {
     let mut plan = launch_plan();
     plan.settings.stream_tips = true;
-    let may = |plan: &LaunchPlan| run::may_use_measured_start(plan, AppRole::Stream, false);
+    let may = |plan: &LaunchPlan| run::fresh_auto_start(plan, AppRole::Stream, false);
     assert!(may(&plan));
-    assert!(!run::may_use_measured_start(&plan, AppRole::Stream, true));
+    plan.settings.stream_tips = false;
+    assert!(may(&plan), "a wired port needs no saved Stream tips");
+    assert!(!run::fresh_auto_start(&plan, AppRole::Stream, true));
     for role in [AppRole::RemoteMonitor, AppRole::InputOnly] {
-        assert!(!run::may_use_measured_start(&plan, role, false));
+        assert!(!run::fresh_auto_start(&plan, role, false));
     }
     for change in [
         |p: &mut LaunchPlan| p.settings.bitrate_kbps = 20_000,
         |p: &mut LaunchPlan| {
             p.settings.lower_bitrate = nightjar_policy::choices::LowerBitrate::Keep
         },
-        |p: &mut LaunchPlan| p.settings.stream_tips = false,
+        |p: &mut LaunchPlan| p.app.control = nightjar_core::http::AppControl::Resume,
         |p: &mut LaunchPlan| p.resume = true,
         |p: &mut LaunchPlan| p.reconnecting = true,
+        |p: &mut LaunchPlan| p.recovery = Some(recovery::Backoff::default()),
         |p: &mut LaunchPlan| p.start_or_resume = true,
         |p: &mut LaunchPlan| p.resume_bitrate_kbps = Some(8_000),
         |p: &mut LaunchPlan| p.bitrate_before_manual = Some(9_000),
         |p: &mut LaunchPlan| p.join = true,
+        |p: &mut LaunchPlan| p.joined = true,
     ] {
         let mut other = plan.clone();
         change(&mut other);
         assert!(!may(&other));
     }
+}
+
+#[test]
+fn auto_only_trusts_the_port_on_the_route_to_the_pc() {
+    use crate::network::{Fallback, Route, Toward};
+    let mut route = Route {
+        toward: Ok(Toward {
+            wireless: false,
+            link_mbps: 100,
+        }),
+        vpn: false,
+    };
+    assert_eq!(run::wired_port_mbps(&route, false), 100);
+    assert_eq!(run::wired_port_mbps(&route, true), 0);
+    route.vpn = true;
+    assert_eq!(run::wired_port_mbps(&route, false), 0);
+    route.vpn = false;
+    route.toward.as_mut().unwrap().wireless = true;
+    assert_eq!(run::wired_port_mbps(&route, false), 0);
+    route.toward = Err(Fallback::NotTelling);
+    assert_eq!(run::wired_port_mbps(&route, false), 0);
 }
 
 #[test]
@@ -1203,7 +1242,7 @@ fn confirmed_local_playback_failure_can_only_resume_once_and_never_switches_a_co
     failed.plan.settings.hdr = true;
     failed.plan.settings.bitrate_kbps = 17_000;
     failed.plan.settings.prefer_yuv444 = true;
-    failed.plan.settings.native_decoders = true;
+    failed.plan.settings.native_decoding = crate::config::NativeDecoding::On;
     failed.plan.confirm_replace = true;
     failed.plan.start_or_resume = true;
     assert!(failed.failed_video_rejoin(false).is_none());
@@ -1219,9 +1258,14 @@ fn confirmed_local_playback_failure_can_only_resume_once_and_never_switches_a_co
     assert_eq!(retry.settings.codec, failed.plan.settings.codec);
     assert_eq!(retry.settings.bitrate_kbps, 17_000);
     assert!(
-        !retry.settings.hdr && !retry.settings.prefer_yuv444 && !retry.settings.native_decoders
+        !retry.settings.hdr
+            && !retry.settings.prefer_yuv444
+            && retry.settings.native_decoding == crate::config::NativeDecoding::Off
     );
-    assert!(failed.plan.settings.hdr && failed.plan.settings.native_decoders);
+    assert!(
+        failed.plan.settings.hdr
+            && failed.plan.settings.native_decoding == crate::config::NativeDecoding::On
+    );
     let budget = retry.recovery.as_mut().unwrap();
     assert_eq!(budget.take_video_restored(), Some(true));
     assert_eq!(budget.take_video_restored(), None);

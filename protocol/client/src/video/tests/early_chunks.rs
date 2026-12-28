@@ -14,8 +14,13 @@ pub(crate) struct Blocks {
 
 impl Blocks {
     pub(crate) fn new() -> Self {
+        Self::starting_at(500)
+    }
+
+    /// The first packet carries this sequence number.
+    pub(crate) fn starting_at(seq: u16) -> Self {
         Self {
-            seq: 500,
+            seq,
             spi: 0,
             frame: 1,
         }
@@ -24,10 +29,20 @@ impl Blocks {
     /// One frame as `counts.len()` FEC blocks of that many data packets with 25% parity;
     /// returns the datagrams of each block, parity last.
     pub(crate) fn frame(&mut self, counts: &[usize], salt: u8) -> Vec<Vec<Vec<u8>>> {
+        self.frame_with_parity(counts, salt, 25)
+    }
+
+    /// As [`Self::frame`] with `percent` of parity, 0 for none, as the host leaves fine detail.
+    pub(crate) fn frame_with_parity(
+        &mut self,
+        counts: &[usize],
+        salt: u8,
+        percent: usize,
+    ) -> Vec<Vec<Vec<u8>>> {
         let last_block = counts.len() - 1;
         let mut blocks = Vec::new();
         for (block, &count) in counts.iter().enumerate() {
-            let parity = (count * 25).div_ceil(100);
+            let parity = (count * percent).div_ceil(100);
             let mut shards: Vec<Vec<u8>> = (0..count + parity)
                 .map(|i| {
                     let mut s = vec![0u8; PACKET_SIZE + 16];
@@ -50,9 +65,11 @@ impl Blocks {
                     s
                 })
                 .collect();
-            let rs = ReedSolomon::new(count, parity).unwrap();
-            let mut refs: Vec<&mut [u8]> = shards.iter_mut().map(|s| &mut s[..]).collect();
-            rs.encode(&mut refs, PACKET_SIZE + 16).unwrap();
+            if parity > 0 {
+                let rs = ReedSolomon::new(count, parity).unwrap();
+                let mut refs: Vec<&mut [u8]> = shards.iter_mut().map(|s| &mut s[..]).collect();
+                rs.encode(&mut refs, PACKET_SIZE + 16).unwrap();
+            }
             // Like the host: RTP and FEC fields are written after parity.
             for (i, s) in shards.iter_mut().enumerate() {
                 s[0] = 0x90;
@@ -60,7 +77,7 @@ impl Blocks {
                 s[4..8].copy_from_slice(&(self.frame * 1500).to_be_bytes());
                 s[20..24].copy_from_slice(&self.frame.to_le_bytes());
                 s[27] = ((block as u8) << 4) | ((last_block as u8) << 6);
-                let info = ((i as u32) << 12) | ((count as u32) << 22) | (25 << 4);
+                let info = ((i as u32) << 12) | ((count as u32) << 22) | ((percent as u32) << 4);
                 s[28..32].copy_from_slice(&info.to_le_bytes());
             }
             self.seq = self.seq.wrapping_add((count + parity) as u16);
@@ -123,7 +140,7 @@ fn without_chunks(events: &[VideoEvent]) -> Vec<String> {
 }
 
 /// Checks that the chunks before each frame add up to its envelope.
-fn assert_chunks_make_the_frames(events: &[VideoEvent]) {
+pub(crate) fn assert_chunks_make_the_frames(events: &[VideoEvent]) {
     let mut envelope: Vec<u8> = Vec::new();
     let mut started = false;
     for event in events {

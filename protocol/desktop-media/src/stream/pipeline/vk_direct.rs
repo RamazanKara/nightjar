@@ -1,5 +1,5 @@
 //! Native Vulkan Video (H.264/HEVC/AV1) pipeline driver (only when native decoders are
-//! enabled — the `native_decoders` setting, with `NIGHTJAR_NATIVE_DECODER` overriding):
+//! enabled — the `native_decoding` setting, with `NIGHTJAR_NATIVE_DECODER` overriding):
 //! the counterpart of `macos_vt_direct` — access units go through Phase 1's
 //! parser into the Phase 2 `vk_decode`/`vk_decode_hevc`/`vk_decode_av1` session (fully
 //! async submits: `decode_picture` acknowledges, the lease's timeline value is
@@ -170,7 +170,7 @@ unsafe fn shared_device(
 }
 
 /// The native rung's pure gate: native decoders on (the shared resolver's verdict:
-/// the `native_decoders` setting, overridden by `NIGHTJAR_NATIVE_DECODER`), a capable
+/// the `native_decoding` setting, overridden by `NIGHTJAR_NATIVE_DECODER`), a capable
 /// codec (H.264, HEVC or AV1,
 /// at 8 or 10 bits — the presenter samples the two-plane image of the
 /// session's chosen depth and chroma, `native_vk_sampleable`, and the
@@ -991,10 +991,13 @@ mod tests {
             );
         }
         // The environment wins over the setting both ways; silence defers to it.
-        assert!(super::super::resolve_native_decoders(Some(true), false));
-        assert!(!super::super::resolve_native_decoders(Some(false), true));
-        assert!(super::super::resolve_native_decoders(None, true));
-        assert!(!super::super::resolve_native_decoders(None, false));
+        use crate::config::NativeDecoding;
+        for setting in NativeDecoding::ALL {
+            let resolved = |env| super::super::resolve_native_decoding(env, setting);
+            assert_eq!(resolved(Some(true)), NativeDecoding::On);
+            assert_eq!(resolved(Some(false)), NativeDecoding::Off);
+            assert_eq!(resolved(None), setting);
+        }
     }
 
     #[test]

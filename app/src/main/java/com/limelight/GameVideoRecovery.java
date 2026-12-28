@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import com.limelight.binding.video.UpscalingPolicy;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.jni.NightjarPolicyJni;
+import com.limelight.preferences.DirectToScreen;
 import com.limelight.preferences.FrameGenerationChoice;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamLayers;
@@ -78,7 +79,8 @@ final class GameVideoRecovery {
             config.launchRefreshRateX100 = 0;
         }
         config.vrrRequested = config.vrr = false;
-        config.vulkanRender = config.vulkanFrontBuffer = false;
+        config.vulkanRender = false;
+        config.directToScreen = DirectToScreen.OFF;
         config.frameGeneration = FrameGenerationChoice.OFF;
         config.frameWarp = config.motionCover = false;
         config.upscalingMode = UpscalingPolicy.Mode.OFF;

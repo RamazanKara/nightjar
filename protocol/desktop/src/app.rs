@@ -301,10 +301,33 @@ impl App {
         self.window_changed = true;
     }
 
+    /// Runs the end command of every stream, launch or pending replacement this process still
+    /// holds, so a graceful exit counts as an end; a killed process leaves its note instead.
+    fn finish_client_commands(&mut self) {
+        if let Some((streaming, _)) = self.streaming.as_ref() {
+            streaming.plan.client_commands.end();
+        }
+        if let Some(split) = &self.split {
+            split.finish_client_commands();
+        }
+        #[cfg(any(windows, target_os = "linux"))]
+        if let Some(plan) = &self.recovery.pending_reconnect {
+            plan.client_commands.end();
+        }
+        if let Some(plan) = self.pending_replace.as_ref() {
+            plan.client_commands.end();
+        }
+        if let Some(commands) = self.pending_client_commands.as_ref() {
+            commands.end();
+        }
+        self.attempts.finish_client_commands();
+    }
+
     pub(crate) fn shutdown(&mut self) {
         // Remove the tray icon, stop any active controller test rumble, and release the UI
         // feedback audio stream immediately before shutdown/SDL_Quit so no orphan icon, stuck
         // rumble motor, or dangling SDL audio stream stays behind.
+        self.finish_client_commands();
         self.pads.stop_rumble();
         self.work.shutdown();
         self.tray.destroy();
@@ -534,14 +557,11 @@ impl App {
     /// Shows a link the system opened with Nightjar, once nothing else is in the way: a stream
     /// (this runs only between them), a stream being started, an open dialog or the PIN screen.
     fn open_waiting_link(&mut self) {
-        if self.launch_pending() || !self.launcher.can_open_link() {
-            return;
-        }
-        // A link to a game leaves the page, and with it what the player has under way there.
-        if self.links.waits_with(crate::play_link::opens_page) && self.busy_for_play_link() {
-            return;
-        }
-        let Some(link) = self.links.take() else {
+        let Some(link) = crate::play_link::take_waiting_link(
+            &self.links,
+            !self.launch_pending() && self.launcher.can_open_link(),
+            || self.busy_for_play_link(),
+        ) else {
             return;
         };
         // SAFETY: window calls on the main thread with a live window.
@@ -552,9 +572,9 @@ impl App {
             }
             SDL_RaiseWindow(self.window);
         }
-        #[cfg(target_os = "ios")]
-        if let Some(destination) = crate::iphone::Destination::parse(&link) {
-            self.open_widget_page(destination);
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if let Some(destination) = crate::apple_page_link::Destination::parse(&link) {
+            self.open_apple_page(destination);
             return;
         }
         if rubylight_protocol::play_uri::PlayUri::is_link(&link) {

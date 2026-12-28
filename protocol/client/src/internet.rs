@@ -219,7 +219,7 @@ fn reserve_tunnel(
         if beside && started.get(host_id).is_some_and(asked_lately) {
             return Err(NOT_TRIED_YET.into());
         }
-        let (tunnel, launch) = ClientTunnel::prepare();
+        let (tunnel, launch) = ClientTunnel::prepare_with_networks(info.networks.clone());
         if beside {
             started.insert(host_id.to_owned(), (Instant::now(), tunnel.clone()));
         }
@@ -408,8 +408,36 @@ pub fn stop_all() {
 
 /// Which path `address` is, for a host known at `lan` with internet play reply `info`.
 pub fn path_of(address: IpAddr, lan: &[IpAddr], info: Option<&InternetPlay>) -> Path {
+    path_for_host(None, address, lan, info)
+}
+
+/// Several hosts may share 127.0.0.1 on systems without per-host loopback aliases.
+pub fn path_for_host(
+    host_id: Option<&str>,
+    address: IpAddr,
+    lan: &[IpAddr],
+    info: Option<&InternetPlay>,
+) -> Path {
     if is_tunnel(address) {
-        return Path::Punched;
+        let tunnels = TUNNELS.lock().unwrap();
+        let mut matches = tunnels
+            .iter()
+            .filter(|(id, _)| host_id.is_none_or(|host| host == id.as_str()))
+            .filter_map(|(_, entry)| match entry.tunnel.status() {
+                Status::Connected {
+                    address: local,
+                    peer,
+                    ..
+                } if local == address => Some(peer),
+                _ => None,
+            });
+        let peer = matches.next();
+        if matches.next().is_some() {
+            return Path::Punched;
+        }
+        return peer
+            .and_then(rubylight_traverse::overlay::provider)
+            .unwrap_or(Path::Punched);
     }
     if lan.contains(&address) {
         return Path::Lan;
@@ -709,7 +737,9 @@ pub mod json {
                     .unwrap_or_default();
                 let reply = reply(request).ok();
                 Ok(Value::String(
-                    path_of(address, &lan, reply.as_ref()).key().into(),
+                    path_for_host(text("host"), address, &lan, reply.as_ref())
+                        .key()
+                        .into(),
                 ))
             }
             "stop" => {
@@ -766,6 +796,13 @@ pub mod json {
         }
         .to_string()
     }
+}
+
+/// Managed networks for the local Nightjar application.
+pub mod networks {
+    pub use rubylight_traverse::overlay::{
+        available, check_libraries, configure, init, remove, set_enabled, status,
+    };
 }
 
 #[cfg(test)]

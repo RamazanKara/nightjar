@@ -503,7 +503,7 @@ impl<'a> App<'a> {
                     pads.announce_all(q);
                 });
                 self.held_keys.clear();
-                self.held_mouse_buttons.clear();
+                self.pads.held_mouse_buttons.clear();
                 self.running_launch = Some(connecting.launch);
                 self.overlay = Overlay {
                     bitrate_kbps: running.bitrate_kbps,

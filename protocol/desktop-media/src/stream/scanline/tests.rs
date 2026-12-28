@@ -609,6 +609,20 @@ fn the_check_unfinished_is_checking_not_on() {
     );
 }
 
+/// The reading at `t` of the display [`counting`] describes.
+fn counted(starts: &[u64], blank: u32, rows: u32, lines_per_ms: f64, t: u64) -> Sample {
+    let line = starts
+        .iter()
+        .rev()
+        .find(|s| **s <= t)
+        .map(|s| ((t - s) as f64 * lines_per_ms / 1e6) as u32);
+    Sample {
+        at_ns: t,
+        line: line.unwrap_or(0),
+        vblank: line.is_none_or(|line| line < blank || line >= blank + rows),
+    }
+}
+
 /// A display whose counter never wraps by itself: it counts from each start in `starts` and
 /// goes on, the blanking (`vblank`) before the first row and after the last, until the next
 /// start. A long gap is a variable refresh display idling; a short one, a trailing blanking
@@ -624,21 +638,7 @@ fn counting(
     let mut samples = Vec::new();
     let mut t = 0;
     while t < until {
-        samples.push(match starts.iter().rev().find(|s| **s <= t) {
-            Some(s) => {
-                let line = ((t - s) as f64 * lines_per_ms / 1e6) as u32;
-                Sample {
-                    at_ns: t,
-                    line,
-                    vblank: line < blank || line >= blank + rows,
-                }
-            }
-            None => Sample {
-                at_ns: t,
-                line: 0,
-                vblank: true,
-            },
-        });
+        samples.push(counted(starts, blank, rows, lines_per_ms, t));
         t += every_ns;
     }
     samples
@@ -759,6 +759,65 @@ fn a_counter_whose_top_differs_from_the_monitors_height_is_refused() {
         .line(),
         "off (scan rows differ from the display's)"
     );
+}
+
+/// 1.2 s of readings as `collect` takes them on Windows: each sleep of 0.25 ms ends at the next
+/// tick of a 0.5 ms timer.
+fn asleep(starts: &[u64], blank: u32, rows: u32) -> Vec<Sample> {
+    let (mut samples, mut t): (Vec<Sample>, u64) = (Vec::new(), 0);
+    while t < 1_200_000_000 {
+        samples.push(counted(starts, blank, rows, RATE, t));
+        t = (t + 250_000).next_multiple_of(500_000) + late_ns(samples.len() as u64, 250_000);
+    }
+    samples
+}
+
+/// The same from `collect_precise`.
+fn awake(starts: &[u64], blank: u32, rows: u32) -> Vec<Sample> {
+    let (mut samples, mut t): (Vec<Sample>, u64) = (Vec::new(), 0);
+    while t < 1_200_000_000 {
+        samples.push(counted(starts, blank, rows, RATE, t));
+        t += step_ns(samples.len() as u64, 250_000);
+    }
+    samples
+}
+
+#[test]
+fn even_pictures_do_not_lock_the_readings_to_one_point_of_a_refresh() {
+    // Pictures that come at the readings' own timer, 60 and 40 fps, at every point between two
+    // ticks: without the late readings the picture's end comes out up to 197 rows off.
+    for period in [16_500_000, 25_000_000] {
+        for offset in (0..500_000).step_by(20_000) {
+            let starts: Vec<u64> = (0..1_190_000_000 / period)
+                .map(|i| 3_000_000 + offset + i * period)
+                .collect();
+            let at = format!("{period} ns apart, {offset} ns into a reading");
+            for blank in [34, 85, BLANK] {
+                let read = |rows| {
+                    let samples = asleep(&starts, blank, rows);
+                    match calibrate(&samples, rows) {
+                        Err(CalibrationError::NoScan | CalibrationError::Unsteady) => {
+                            awake(&starts, blank, rows)
+                        }
+                        _ => samples,
+                    }
+                };
+                let beam = calibrate(&read(1440), 1440)
+                    .unwrap_or_else(|why| panic!("{at}, {blank} blank rows: {why:?}"));
+                assert!(
+                    beam.blank_rows.abs_diff(blank) <= 40,
+                    "{at}, {blank} blank rows: {beam:?}"
+                );
+                for (walked, monitor) in [(1080, 1440), (1440, 1080), (1440, 1200), (1440, 1600)] {
+                    assert_eq!(
+                        calibrate(&read(walked), monitor),
+                        Err(CalibrationError::RowsDiffer),
+                        "{at}, {blank} blank rows, {walked} rows on a monitor of {monitor}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

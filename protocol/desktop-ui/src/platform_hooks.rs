@@ -60,6 +60,18 @@ pub type GameSheet = fn(u64, &str, &[(&str, bool)], &str) -> Option<crate::ui::M
 /// Factory hook that opens the persistent cryptographic PIN store under a data directory.
 pub type PinStoreHook = fn(&Path) -> Arc<dyn PinStoreBackend>;
 
+/// Only a launcher that owns a writable store can manage this device's memberships.
+pub struct PrivateNetworks {
+    pub tailscale: bool,
+    pub zerotier: bool,
+    pub configure: fn(&str, &str, bool) -> Result<(), String>,
+    pub remove: fn(&str) -> Result<(), String>,
+    pub status: fn() -> String,
+    pub sign_in: fn(&str) -> Result<(), String>,
+}
+
+pub static PRIVATE_NETWORKS: OnceLock<PrivateNetworks> = OnceLock::new();
+
 /// Callbacks provided by `nightjar-desktop` (or `nightjar-webos`) at startup for hardware/platform queries.
 #[derive(Clone, Copy)]
 pub struct PlatformHooks {

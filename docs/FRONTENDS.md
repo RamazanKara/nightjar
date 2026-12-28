@@ -14,6 +14,8 @@ Nightjar can stream a game opened from Beacon, ES-DE, Daijisho, Pegasus or anoth
 
 Nightjar remembers each successful export's folders separately for each PC and launcher, and from then on keeps that export in sync by itself: whenever it sees the PC's games change (fetched while the PC's library is open) or a game is hidden or shown, it writes the export again a few seconds later in the background. Unchanged lists write nothing. The PC's settings show **Kept in sync** with the launchers; the launcher's menu offers **Update games** to export at once, **Pick folder** to change the destination, **Setup instructions** to reopen the guide and command, and **Stop syncing** to forget the destination (the exported files stay). If folder access expires or the SD card is absent, syncing stops with a notice, the PC's settings say so, and the launcher's menu offers the folder picker again.
 
+**Only favourites in launchers**, below it in the PC's settings, exports just the games you marked as favourites. Turning it on or off, or changing a favourite, updates every launcher's folder by itself.
+
 On Android 11+, select the actual ROMs/ES-DE directories rather than a restricted storage root. The folder provider must permit creating and updating files. Devices without a system folder picker cannot export locally; Android home-screen shortcuts remain available when the home launcher supports them.
 
 ## Beacon

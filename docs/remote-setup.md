@@ -24,11 +24,11 @@ A VPN still works where this cannot: two routers that both change ports per dest
 
 ## Wake the PC from away
 
-Wake-on-LAN's magic packets don't cross the internet, so a sleeping PC can't be woken from away on its own. With a Rubylight PC that offers it, a wake relay does it for you: an always-on computer on the PC's network, such as a Linux mini PC, that runs desktop Nightjar's `nightjar wake-relay` ([how to run one](../protocol/desktop/README.md#away-wake-relay)). Set it up once:
+Wake-on-LAN's magic packets don't cross the internet, so a sleeping PC can't be woken from away on its own. With a Rubylight PC that offers it, a wake relay does it for you: an always-on device on the PC's network, such as a Linux mini PC running desktop Nightjar's `nightjar wake-relay` ([how to run one](../protocol/desktop/README.md#away-wake-relay)), or an Android TV box running Nightjar from GitHub with **Settings → Streaming → Remote wake relay** on. Set it up once:
 
-1. Pair the relay computer with the PC in Nightjar, on the PC's network.
+1. Pair the relay device with the PC in Nightjar, on the PC's network.
 2. In the Rubylight console, turn on **Host control** for the relay (**Devices**, **Settings** beside it, **Custom permissions**), and **Play over the internet** and **Remote wake relay** under **Settings → Network → Discovery and internet** ([the PC's side](https://github.com/RamazanKara/Rubylight/blob/main/docs/internet-play.md#away-wake-relay)).
-3. Keep `nightjar wake-relay` running on it.
+3. Keep `nightjar wake-relay` running on the computer, or turn on **Settings → Streaming → More → Remote wake relay** on the Android TV. The TV shows a quiet notification, pauses the relay while streaming and restarts it after a reboot. Keep the box connected to the home network in standby and test a wake before you leave. Some boxes disconnect to save power. The Google Play build does not include the relay service.
 4. Connect this device once on the home network, so the PC gives it its wake access.
 
 Away from home, waking the PC on Android asks the relay, through the same direct paths as [Play over the internet](#without-a-vpn), and says how it went: the wake signal sent, then the PC awake, or why not, for example the relay is offline or not on the PC's network, too many wake requests in a short time, a refused request (check this device's clock, or connect once at home to refresh its wake access), or a PC that did not answer within 45 seconds. When the PC offers waking from away but has no relay yet, Nightjar says that it can't be woken from outside the home network and how to set one up.

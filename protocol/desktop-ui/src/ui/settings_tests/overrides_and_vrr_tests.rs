@@ -94,6 +94,7 @@ fn the_section_key_table_is_what_the_page_draws() {
             target_os = "tvos"
         )),
         "shift_wheel_vertical" | "raw_mouse" => cfg!(target_os = "macos"),
+        "siri_remote_pointer" => cfg!(target_os = "tvos"),
         "graphics_card" => graphics_card_here(),
         other if crate::ui::settings::ios::is_ios_only(other) => cfg!(target_os = "ios"),
         _ => true,
@@ -822,8 +823,8 @@ fn the_controller_rows_open_their_page_and_controllers_is_one_choice() {
     f.settle();
     assert!(
         shows(&f, "Controller Studio")
-            && shows(&f, "Stick dead zone")
-            && shows(&f, "Trigger dead zone")
+            && !shows(&f, "Stick dead zone")
+            && !shows(&f, "Trigger dead zone")
             && shows(&f, "Vibration"),
         "its main rows: {:?}",
         f.drawn
@@ -854,7 +855,9 @@ fn the_controller_rows_open_their_page_and_controllers_is_one_choice() {
     }
     open_folds(&mut f);
     assert!(
-        shows(&f, "Nintendo button layout") && shows(&f, "Stick dead zone"),
+        shows(&f, "Nintendo button layout")
+            && shows(&f, "Stick dead zone")
+            && shows(&f, "Trigger dead zone"),
         "{:?}",
         f.drawn
     );
@@ -870,6 +873,7 @@ fn the_controller_rows_open_their_page_and_controllers_is_one_choice() {
     assert!(
         !shows(&f, "Nintendo button layout")
             && !shows(&f, "Stick dead zone")
+            && !shows(&f, "Trigger dead zone")
             && shows(&f, "Controllers"),
         "{:?}",
         f.drawn
@@ -955,8 +959,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
         [
             "controllers",
             "multi_controller",
-            "deadzone",
-            "trigger_deadzone",
+            "siri_remote_pointer",
             "disable_rumble",
             "rumble_feel",
             "gamepad_menu_combo",
@@ -972,7 +975,9 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "radial_wheel_slots",
             "stream_menu_buttons",
             "emulated_controller",
+            "deadzone",
             "stick_outer_deadzone",
+            "trigger_deadzone",
             "controller_motion",
             "gyro_button",
             "swap_face_buttons",
@@ -1032,8 +1037,9 @@ fn the_controller_editor_keeps_every_key_and_default() {
     // Controller is its own top-level section with its main rows above the fold; Mouse & keyboard has no controller_editor jump row.
     assert!(
         main_row("mouse_mode")
-            && main_row("deadzone")
-            && main_row("trigger_deadzone")
+            && main_row("disable_rumble")
+            && !main_row("deadzone")
+            && !main_row("trigger_deadzone")
             && main_row("controllers")
             && !main_row("swap_face_buttons")
     );

@@ -1838,6 +1838,7 @@ fn encrypted_gf16_feedback_pre_drops_beyond_trailing_window_and_counts_unique_sh
 }
 
 mod capture_timing;
+mod damaged_records;
 mod dolby_vision;
 pub(crate) mod early_chunks;
 mod multi_block;

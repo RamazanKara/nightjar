@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">Bufor dźwięku</string>
+    <string name="summary_list_sound_buffer">Wybierz Automatycznie, aby trzymać tylko tyle dźwięku, ile potrzebują spóźnione pakiety, lub stały minimalny bufor, jeśli dźwięk nadal trzaska w zatłoczonym Wi-Fi. Większy bufor pokrywa dłuższe przerwy, ale dźwięk dociera wtedy o tyle później niż obraz; dotyczy następnego strumienia.</string>
+    <string name="sound_buffer_auto">Automatycznie</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

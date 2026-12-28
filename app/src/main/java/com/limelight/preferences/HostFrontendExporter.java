@@ -176,8 +176,15 @@ final class HostFrontendExporter {
     }
 
     private void chooseFrontendFolder() {
-        if (new FrontendExporter(activity, activity.computer).loadApps().isEmpty()) {
-            Toast.makeText(activity, R.string.frontend_export_no_apps, Toast.LENGTH_LONG).show();
+        FrontendExporter exporter = new FrontendExporter(activity, activity.computer);
+        List<com.limelight.nvstream.http.NvApp> all = exporter.loadApps(), chosen = exporter.chosen(all);
+        if (chosen == null) {
+            Toast.makeText(activity, R.string.frontend_export_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (all.isEmpty() || chosen.isEmpty()) {
+            Toast.makeText(activity, all.isEmpty() ? R.string.frontend_export_no_apps : R.string.frontend_export_no_favourites,
+                    Toast.LENGTH_LONG).show();
             return;
         }
         exporting = true;
@@ -262,8 +269,11 @@ final class HostFrontendExporter {
             try {
                 FrontendExporter exporter = new FrontendExporter(appContext, target);
                 exporter.downloadMissingCovers(new IdentityManager(appContext).getUniqueId());
-                List<com.limelight.nvstream.http.NvApp> apps = exporter.loadApps();
-                if (apps.isEmpty()) message = appContext.getString(R.string.frontend_export_no_apps);
+                List<com.limelight.nvstream.http.NvApp> all = exporter.loadApps();
+                List<com.limelight.nvstream.http.NvApp> apps = exporter.chosen(all);
+                if (all.isEmpty()) message = appContext.getString(R.string.frontend_export_no_apps);
+                else if (apps == null) message = appContext.getString(R.string.frontend_export_failed);
+                else if (apps.isEmpty()) message = appContext.getString(R.string.frontend_export_no_favourites);
                 else {
                     int count;
                     boolean lasting = FrontendSync.hasAccess(appContext, romsTree) &&

@@ -23,4 +23,12 @@
     <string name="remote_unknown">Trasa bezpośrednia lub przekazywana: niedostępne. Ten komputer, VPN lub połączenie nie udostępnia bieżącej klasyfikacji trasy. Sprawdź stan VPN; sam niski ping nie dowodzi trasy bezpośredniej.</string>
     <string name="remote_measurements">Średni czas żądania HTTPS: %1$.1f ms\nNieudane żądania: %2$.0f %%\nTo pomiary żądań aplikacji, a nie utrata pakietów wideo ani opóźnienie sterowania.</string>
     <string name="remote_verify_ready">Wypróbuj z innej sieci\n\nPołącz to urządzenie z siecią inną niż domowa, na przykład z hotspotem w telefonie lub danymi komórkowymi, a potem wybierz „Testuj komputer”. Test sprawdza tylko, czy komputer odpowiada. Nie uruchamia strumienia.</string>
+    <string name="private_networks_title">Sieci prywatne</string>
+    <string name="private_networks_help">Połącz tylko Nightjar z siecią komputera. Włącz grę przez internet na obu urządzeniach i sparuj je w domu.</string>
+    <string name="private_networks_server">Serwer sterujący (HTTPS, opcjonalny)</string>
+    <string name="private_networks_id">Identyfikator sieci (16 cyfr szesnastkowych)</string>
+    <string name="private_networks_routes">Akceptuj trasy podsieci</string>
+    <string name="private_networks_login">Zaloguj się</string>
+    <string name="private_networks_approve">Zatwierdź to urządzenie w konsoli sieci.</string>
+    <string name="private_networks_browser">Nie udało się otworzyć linku</string>
 </resources>

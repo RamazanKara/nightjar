@@ -209,6 +209,8 @@ bool Renderer::createSwapchain(bool allowEmpty) {
     }
     swapchain = newSwapchain;
     sharedPresented = false;
+    directScreen.retire();
+    swapchainPictures = 0;
     surfaceEmpty = false;
     swapchainExtent = info.imageExtent;
     displayExtent = logicalExtent;
@@ -360,13 +362,7 @@ bool Renderer::createPipeline() {
     subpass.colorAttachmentCount = 1;
     subpass.pColorAttachments = &colorRef;
     // Order consecutive writes to the same image when drawing in place.
-    VkSubpassDependency dependency = {};
-    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
-    dependency.dstSubpass = 0;
-    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    if (frontBuffer) dependency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    const VkSubpassDependency dependency = drawDependency(frontBuffer);
     VkRenderPassCreateInfo rpInfo = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
     rpInfo.attachmentCount = 1;
     rpInfo.pAttachments = &attachment;

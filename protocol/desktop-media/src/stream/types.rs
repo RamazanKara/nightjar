@@ -139,6 +139,9 @@ pub struct LaunchPlan {
     /// An automatic reconnect's starting point for automatic quality: the step it had reached,
     /// below the stream's own mode it may climb back to.
     pub resume_quality: Option<Reconfigure>,
+    /// The desktop-only start and end commands for this stream, shared across reconnects and
+    /// automatic retries of the same start.
+    pub client_commands: Arc<crate::client_commands::ClientCommandRun>,
 }
 
 /// What the Control Center says under a bitrate the player set ([`Streaming::start_bitrate`]).
@@ -191,7 +194,7 @@ impl LaunchPlan {
         settings.hdr = false;
         settings.sdr_10bit = false;
         settings.prefer_yuv444 = false;
-        settings.native_decoders = false;
+        settings.native_decoding = crate::config::NativeDecoding::Off;
         settings.vrr = false;
         settings.frame_generation = FrameGeneration::Off;
         settings.frame_warp = false;

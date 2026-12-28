@@ -29,6 +29,15 @@ fn a_controller_identity_is_the_shared_packet_and_decodes_on_the_host() {
 }
 
 #[test]
+fn text_goes_on_the_keyboard_channel() {
+    // A PC processes keys and text in order only when both share one ENet channel.
+    assert_eq!(
+        InputEvent::Text("é".as_bytes().to_vec()).channel(),
+        channel::KEYBOARD
+    );
+}
+
+#[test]
 fn packets_decode_on_the_host() {
     assert_eq!(host(&InputEvent::EnableHaptics), Input::Haptics(true));
     assert_eq!(

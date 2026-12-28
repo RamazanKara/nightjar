@@ -23,4 +23,12 @@
     <string name="remote_unknown">直接経路かリレー経路か: 不明。この PC、VPN、または接続は現在の経路の種類を公開していません。VPN のステータスを確認してください。Ping が低いだけでは直接経路の証明にはなりません。</string>
     <string name="remote_measurements">HTTPS リクエストの平均: %1$.1f ms\n失敗したリクエスト: %2$.0f %%\nこれはアプリのリクエストの測定値であり、映像のパケット損失や入力遅延ではありません。</string>
     <string name="remote_verify_ready">別のネットワークから試す\n\nこのデバイスを、スマートフォンのテザリングやモバイルデータなど、自宅以外のネットワークに接続してから、「この PC をテスト」を選んでください。PC が応答するかどうかだけを確認し、ストリームは開始しません。</string>
+    <string name="private_networks_title">プライベートネットワーク</string>
+    <string name="private_networks_help">Nightjar だけを PC と同じネットワークに接続します。両方のデバイスでインターネットプレイを有効にし、自宅でペアリングしてください。</string>
+    <string name="private_networks_server">制御サーバー（HTTPS、任意）</string>
+    <string name="private_networks_id">ネットワーク ID（16 桁の 16 進数）</string>
+    <string name="private_networks_routes">サブネットルートを受け入れる</string>
+    <string name="private_networks_login">ログイン</string>
+    <string name="private_networks_approve">ネットワークの管理画面でこのデバイスを承認してください。</string>
+    <string name="private_networks_browser">リンクを開けませんでした</string>
 </resources>

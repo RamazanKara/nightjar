@@ -42,6 +42,32 @@ impl VtCodec {
     }
 }
 
+/// What VideoToolbox reports about the decoder behind a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VtAcceleration {
+    /// Not reported: iOS and tvOS before 17, or the property could not be read.
+    Unknown,
+    Hardware,
+    Software,
+}
+
+impl VtAcceleration {
+    /// From the bridge's `NJVT_ACCELERATION_*` code (`macos_vt.m`); any other value is unknown.
+    pub const fn from_code(code: i32) -> Self {
+        match code {
+            1 => Self::Hardware,
+            2 => Self::Software,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// Whether a session reporting this may be used. Only a reported software decoder is
+    /// refused when hardware is required.
+    pub const fn satisfies(self, require_hw: bool) -> bool {
+        !(require_hw && matches!(self, Self::Software))
+    }
+}
+
 /// Maps a Moonlight `VIDEO_FORMAT_*` bitmask to its direct VideoToolbox codec family,
 /// returning `None` for PyroWave.
 pub const fn codec_for_format(format: u32) -> Option<VtCodec> {
@@ -1206,7 +1232,7 @@ pub mod native {
     use std::sync::{Arc, Mutex};
 
     use super::{
-        VtCodec, VtColorInfo, VtDynamicMetadata, VtPixelFormat, ZeroReorderQueue,
+        VtAcceleration, VtCodec, VtColorInfo, VtDynamicMetadata, VtPixelFormat, ZeroReorderQueue,
         extract_av1c_config, extract_h264_parameter_sets, extract_hevc_parameter_sets,
         is_vt_session_invalidated, prepare_sample, tells_av1_color,
     };
@@ -1291,6 +1317,7 @@ pub mod native {
             cb_ctx: *mut c_void,
         ) -> *mut c_void;
 
+        fn nj_vt_acceleration(session: *mut c_void) -> i32;
         fn nj_vt_decode(session: *mut c_void, data: *const u8, len: usize, pts_us: u64) -> i32;
         fn nj_vt_retain_pixel_buffer(pixel_buffer: *mut c_void) -> *mut c_void;
         fn nj_vt_pixel_buffer_size(pixel_buffer: *mut c_void, width: *mut i32, height: *mut i32);
@@ -1536,6 +1563,7 @@ pub mod native {
     pub struct VtSession {
         raw: *mut c_void,
         codec: VtCodec,
+        acceleration: VtAcceleration,
         state: Arc<CallbackState>,
         scratch: Vec<u8>,
     }
@@ -1576,6 +1604,8 @@ pub mod native {
             require_hw: bool,
             sink: Option<OutputSink>,
         ) -> Result<Self, String> {
+            // Acceleration is diagnostic on mobile Apple platforms.
+            let require_hw = require_hw && cfg!(target_os = "macos");
             let state = Arc::new(CallbackState {
                 queue: Mutex::new(ZeroReorderQueue::default()),
                 last_error: Mutex::new(None),
@@ -1678,14 +1708,29 @@ pub mod native {
                 }
             };
             if raw.is_null() {
-                return Err(format!("VTDecompressionSessionCreate failed for {codec:?}"));
+                return Err(format!("VideoToolbox setup failed for {codec:?}"));
             }
-            Ok(Self {
+            // SAFETY: `raw` is the live session just created.
+            let acceleration = VtAcceleration::from_code(unsafe { nj_vt_acceleration(raw) });
+            // Owns `raw` before the check below, so a refusal destroys the session.
+            let session = Self {
                 raw,
                 codec,
+                acceleration,
                 state,
                 scratch: Vec::new(),
-            })
+            };
+            if !acceleration.satisfies(require_hw) {
+                return Err(format!(
+                    "VideoToolbox chose a software decoder for {codec:?} although hardware was required"
+                ));
+            }
+            Ok(session)
+        }
+
+        /// What VideoToolbox reported about this session's decoder when it was created.
+        pub fn acceleration(&self) -> VtAcceleration {
+            self.acceleration
         }
 
         /// Submits one Annex-B (H.264/HEVC) or OBU (AV1) access unit for real-time hardware decode.

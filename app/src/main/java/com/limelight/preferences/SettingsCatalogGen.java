@@ -122,6 +122,7 @@ public class SettingsCatalogGen {
     static final String UNLOCK_FPS_STRING = "checkbox_unlock_fps";
     static final String VIBRATE_OSC_PREF_STRING = "checkbox_vibrate_osc";
     static final String VIBRATE_FALLBACK_PREF_STRING = "checkbox_vibrate_fallback";
+    static final String VIBRATE_ALWAYS_PREF_STRING = "checkbox_vibrate_always";
     static final String VIBRATE_FALLBACK_STRENGTH_PREF_STRING = "seekbar_vibrate_fallback_strength";
     static final String FLIP_FACE_BUTTONS_PREF_STRING = "checkbox_flip_face_buttons";
     static final String TOUCHSCREEN_TRACKPAD_PREF_STRING = "checkbox_touchscreen_trackpad";
@@ -160,6 +161,7 @@ public class SettingsCatalogGen {
     static final String AUDIO_PASSTHROUGH_PREF_STRING = "checkbox_audio_passthrough";
     static final String AUDIO_PASSTHROUGH_FORMAT_PREF_STRING = "list_audio_passthrough_format";
     static final String MUTE_AUDIO_PREF_STRING = "checkbox_mute_audio";
+    static final String SOUND_BUFFER_PREF_STRING = "list_sound_buffer";
     static final String MUTE_ON_FOCUS_LOSS_PREF_STRING = "checkbox_mute_on_focus_loss";
     static final String DURING_CALLS_PREF_STRING = "list_during_calls";
     static final String DUAL_SCREEN_PREF_STRING = "checkbox_dual_screen";
@@ -190,6 +192,7 @@ public class SettingsCatalogGen {
     static final String WIFI_KEEPAWAKE_PREF_STRING = "checkbox_wifi_keepawake";
     static final int DEFAULT_DECODE_QUEUE_FRAMES = 15;
     public static final String INTERNET_PLAY_PREF_STRING = "checkbox_internet_play";
+    public static final String WAKE_RELAY_PREF_STRING = "checkbox_wake_relay";
     public static final String WAKE_ON_LAN_PREF_STRING = "checkbox_wake_on_lan";
     static final String VIRTUAL_DISPLAY_PREF_STRING = "checkbox_virtual_display";
     static final String VIRTUAL_DISPLAY_SCALE_PREF_STRING = "seekbar_virtual_display_scale";
@@ -201,7 +204,7 @@ public class SettingsCatalogGen {
     static final String UPSCALING_SHARPNESS_PREF_STRING = "upscaling_sharpness";
     static final String RETIRED_GL_RENDER_PREF_STRING = "checkbox_gl_render";
     static final String VULKAN_RENDER_PREF_STRING = "checkbox_vulkan_render";
-    static final String VULKAN_FRONT_BUFFER_PREF_STRING = "checkbox_vulkan_front_buffer";
+    static final String DIRECT_TO_SCREEN_PREF_STRING = "list_direct_to_screen";
     static final String DEBUG_HDR_HLG_ONLY_PREF_STRING = "debug_hdr_hlg_only";
     static final String DEFAULT_RESOLUTION = "1280x720";
     static final String DEFAULT_FPS = "60";
@@ -238,6 +241,7 @@ public class SettingsCatalogGen {
     static final boolean DEFAULT_UNLOCK_FPS = false;
     static final boolean DEFAULT_VIBRATE_OSC = true;
     static final boolean DEFAULT_VIBRATE_FALLBACK = false;
+    static final boolean DEFAULT_VIBRATE_ALWAYS = false;
     static final int DEFAULT_VIBRATE_FALLBACK_STRENGTH = 100;
     static final boolean DEFAULT_FLIP_FACE_BUTTONS = false;
     static final boolean DEFAULT_TOUCHSCREEN_TRACKPAD = true;
@@ -316,6 +320,7 @@ public class SettingsCatalogGen {
             "checkbox_enable_post_stream_toast",
             "checkbox_drop_late_frames",
             "checkbox_host_frame_times",
+            "checkbox_vulkan_front_buffer",
             "checkbox_immediate_release",
             "checkbox_fast_vsync",
             "checkbox_real_vrr",
@@ -448,6 +453,7 @@ public class SettingsCatalogGen {
             {"checkbox_mic_noise_suppression", "background noise", "fan noise", "keyboard noise"},
             {"audio_output_device", "headphones", "speakers", "wrong speaker", "bluetooth audio"},
             {"checkbox_audio_passthrough", "dolby", "dts", "atmos", "av receiver", "soundbar"},
+            {"list_sound_buffer", "sound buffer", "crackle", "stutter", "audio delay"},
             {"checkbox_enable_perf_overlay", "fps counter", "ping", "stats", "latency", "frame time"},
             {"performance_overlay_size", "smaller overlay", "overlay too large", "text size"},
             {"performance_overlay_panel_opacity", "solid overlay", "transparent overlay", "game shines through"},
@@ -458,6 +464,8 @@ public class SettingsCatalogGen {
             {"jumbo_frames", "mtu", "packet size"},
             {"checkbox_wifi_keepawake", "wifi drops", "lag spikes", "power saving"},
             {"checkbox_internet_play", "away from home", "remote access", "vpn", "port forwarding", "outside network"},
+            {"private_networks", "tailscale", "zerotier", "vpn", "subnet routes"},
+            {"checkbox_wake_relay", "relay", "wake from away"},
             {"checkbox_wake_on_lan", "wake up pc", "turn on pc", "magic packet", "start computer", "sleeping pc"},
             {"checkbox_dual_screen", "second monitor", "multi monitor", "two displays", "extended desktop"},
             {"checkbox_enable_pip", "small window", "pip", "multitasking"},
@@ -469,6 +477,7 @@ public class SettingsCatalogGen {
             {"list_ui_scale", "small text", "font size", "text size", "bigger"},
             {"list_reduce_motion", "animations", "motion sickness"},
             {"gpu_driver", "turnip", "adreno", "mesa"},
+            {"list_direct_to_screen", "front buffer", "tearing"},
             {"list_fec_choice", "packet loss", "glitches", "artifacts", "lost packets"},
             {"latency_benchmark", "input lag", "measure delay"},
     };

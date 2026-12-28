@@ -152,7 +152,7 @@ bool Renderer::waitAllDrawFences() {
         if (slot.drawFence != VK_NULL_HANDLE) {
             const VkResult res = vk.WaitForFences(device, 1, &slot.drawFence, VK_TRUE, FENCE_TIMEOUT_NS);
             if (res != VK_SUCCESS) {
-                LOGE("PyroWave 3D LUT: draw fence wait failed (%d)", res);
+                LOGE("PyroWave: draw fence wait failed (%d)", res);
                 if (res == VK_ERROR_DEVICE_LOST) {
                     {
                         std::lock_guard<std::mutex> lock(slotMutex);

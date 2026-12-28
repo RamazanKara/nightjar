@@ -372,7 +372,9 @@ public final class StartRadialWheelState {
      */
     public synchronized boolean dismiss(boolean keepSwallowingIfHeld) {
         boolean wasActive = phase != Phase.IDLE;
-        if (keepSwallowingIfHeld && (phase == Phase.HOLD_PENDING || phase == Phase.WHEEL_OPEN) && owner != null) {
+        if (keepSwallowingIfHeld && phase == Phase.SWALLOW_UNTIL_UP) {
+            // Already dismissed while Start is held: keep swallowing its release.
+        } else if (keepSwallowingIfHeld && (phase == Phase.HOLD_PENDING || phase == Phase.WHEEL_OPEN) && owner != null) {
             phase = Phase.SWALLOW_UNTIL_UP;
         } else {
             phase = Phase.IDLE;

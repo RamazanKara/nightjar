@@ -301,6 +301,24 @@ fn text_waits_then_goes_one_code_point_per_packet() {
 }
 
 #[test]
+fn text_leaves_on_the_keyboard_channel_and_is_numbered_with_keys() {
+    let caps = HostCapabilities {
+        control_messages: vec![rubylight_protocol::input_repeat::INPUT_REPEAT_MESSAGE_TYPE],
+        direct_input: true,
+        ..sunshine()
+    };
+    let mut q = queue(&caps);
+    let t0 = Instant::now();
+    q.send_text("a").unwrap();
+    let mut out = Vec::new();
+    assert_eq!(q.poll(t0, false, &mut out), Some(t0 + TEXT_SETTLE));
+    q.poll(t0 + TEXT_SETTLE, false, &mut out);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].channel, channel::KEYBOARD);
+    assert!(out[0].numbered);
+}
+
+#[test]
 fn silent_host_input_is_held_then_replaced_by_the_current_state() {
     let mut q = queue(&sunshine());
     let t0 = Instant::now();

@@ -119,6 +119,9 @@ pub(super) struct RtpQueue {
     rfi_retry_us: Option<u64>,
     /// Arrival time of the first over-budget gap in this block.
     gap_since_us: Option<u64>,
+    /// PyroWave records: arrival time of the packet that showed the frame's last one to be in
+    /// while others were still missing. Only a packet overtaken on the way can fill those holes.
+    tail_since_us: Option<u64>,
 
     current_frame: u32,
 
@@ -174,6 +177,7 @@ impl RtpQueue {
             rtp_unwrap: RtpTimestampUnwrapper::default(),
             rfi_retry_us: None,
             gap_since_us: None,
+            tail_since_us: None,
             current_frame: 1,
             current_block: 0,
             last_block: 0,
@@ -196,10 +200,12 @@ impl RtpQueue {
     }
 
     pub(super) fn recovery_deadline_us(&self) -> Option<u64> {
-        self.rfi_retry_us.or_else(|| {
-            self.gap_since_us
-                .map(|since| since.saturating_add(super::REORDER_GRACE_US))
-        })
+        let after_grace = |since: u64| since.saturating_add(super::REORDER_GRACE_US);
+        self.rfi_retry_us
+            .or_else(|| self.gap_since_us.map(after_grace))
+            .into_iter()
+            .chain(self.tail_since_us.map(after_grace))
+            .min()
     }
 
     /// A later block can overtake the current block's tail, or even its
@@ -226,6 +232,7 @@ impl RtpQueue {
 
     fn purge_pending<S: VideoSink>(&mut self, io: &mut Io<S>) {
         self.gap_since_us = None;
+        self.tail_since_us = None;
         for packet in self.pending.drain(..) {
             io.pools.recycle_packet(packet.buf);
         }
@@ -286,7 +293,7 @@ impl RtpQueue {
     }
 
     /// Hands the pending block's counters to the FEC report as it finishes: `unrecovered` when
-    /// the next block begins before this one completed (`FecTally::block` counts them).
+    /// it ends without completing (`FecTally::block` counts them).
     fn finish_fec_block<S: VideoSink>(&self, io: &mut Io<S>, unrecovered: bool) {
         io.sink.signal(VideoSignal::FecBlock(FecBlock {
             frame: self.current_frame,
@@ -683,6 +690,43 @@ impl RtpQueue {
         }
     }
 
+    /// Ends an incomplete PyroWave block. Every data packet of it is kept: the records survive
+    /// holes.
+    fn close_records_block<S: VideoSink>(
+        &mut self,
+        depacketizer: &mut Depacketizer,
+        io: &mut Io<S>,
+    ) {
+        self.report_fec_status(io);
+        self.finish_fec_block(io, true);
+        self.stage_complete_fec_block(depacketizer, io);
+    }
+
+    /// Passes a PyroWave frame on with the packets it has, `grace_us` after its last one arrived,
+    /// and says whether it did. Waiting for the next frame to end it cost a game at half the
+    /// stream's rate about 8 ms for every frame that lost a packet. A frame that lost its very
+    /// last packet still waits: nothing tells that from one still being sent.
+    pub(super) fn finish_overdue_records<S: VideoSink>(
+        &mut self,
+        depacketizer: &mut Depacketizer,
+        io: &mut Io<S>,
+        grace_us: u64,
+    ) -> bool {
+        if self
+            .tail_since_us
+            .is_none_or(|since| io.now_us.saturating_sub(since) < grace_us)
+        {
+            return false;
+        }
+        self.tail_since_us = None;
+        self.close_records_block(depacketizer, io);
+        self.submit_completed_frame(depacketizer, io);
+        depacketizer.finish_pyrowave_frame(io);
+        self.current_frame = self.current_frame.wrapping_add(1);
+        self.current_block = 0;
+        true
+    }
+
     /// Skip a buffer checkout and copy for packets `add_packet` would reject, including
     /// the trailing parity of a delivered PyroWave block. Feedback has already counted them.
     pub(super) fn rejects_datagram(&self, datagram: &[u8]) -> bool {
@@ -738,10 +782,7 @@ impl RtpQueue {
 
         if self.records && (frame != self.current_frame || block != self.current_block) {
             if !self.pending.is_empty() {
-                self.report_fec_status(io);
-                self.finish_fec_block(io, true);
-                // Keep every data packet of the incomplete block; the records survive holes.
-                self.stage_complete_fec_block(depacketizer, io);
+                self.close_records_block(depacketizer, io);
             }
             if frame != self.current_frame {
                 self.submit_completed_frame(depacketizer, io);
@@ -834,6 +875,7 @@ impl RtpQueue {
 
         let seq = packet.seq;
         let rtp = packet.rtp_timestamp;
+        let arrived_us = packet.receive_time_us;
         let is_parity = !is_before16(seq.into(), self.buffer_first_parity_seq.into());
         self.queue_packet(packet, is_parity)?;
         if self.pending.len() == 1 {
@@ -871,6 +913,7 @@ impl RtpQueue {
         }
         if self.reconstruct_frame(io) == 0 {
             self.gap_since_us = None;
+            self.tail_since_us = None;
             if self.rfi_retry_us.is_some() && self.wrong_prediction_us.is_none() {
                 // The prediction was wrong; stop predicting for a while.
                 self.wrong_prediction_us = Some(io.now_us);
@@ -889,6 +932,11 @@ impl RtpQueue {
                     depacketizer.finish_pyrowave_frame(io);
                 }
             }
+        } else if self.records
+            && self.current_block == self.last_block
+            && self.received_highest_seq == self.buffer_highest_seq
+        {
+            self.tail_since_us.get_or_insert(arrived_us);
         }
         Ok(())
     }

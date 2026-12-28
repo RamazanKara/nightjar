@@ -305,6 +305,12 @@ impl FavouritesStore {
         self.read_locked()
     }
 
+    /// Only a complete snapshot may remove launcher entries. A missing file is not an explicit [].
+    pub fn export_snapshot(&self) -> Option<Vec<Favourite>> {
+        let _guard = self.file.try_lock().ok()?;
+        serde_json::from_str(&self.file.read_text()?).ok()
+    }
+
     /// Keep a concurrent toggle from being overwritten by a stale repair.
     pub(super) fn for_sources(&self, sources: &[Source<'_>]) -> Vec<Favourite> {
         let Ok(_guard) = self.file.try_lock() else { return self.list() };

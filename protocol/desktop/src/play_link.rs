@@ -42,12 +42,23 @@ impl LinkPage {
 }
 
 /// Page links wait until the user finishes any action already underway.
-pub(crate) fn opens_page(text: &str) -> bool {
-    #[cfg(target_os = "ios")]
-    if crate::iphone::Destination::parse(text).is_some() {
+fn opens_page(text: &str) -> bool {
+    #[cfg(any(target_os = "ios", target_os = "tvos", test))]
+    if crate::apple_page_link::Destination::parse(text).is_some() {
         return true;
     }
     PlayUri::is_link(text)
+}
+
+pub(crate) fn take_waiting_link(
+    links: &crate::link_channel::Inbox,
+    launcher_ready: bool,
+    page_busy: impl FnOnce() -> bool,
+) -> Option<String> {
+    if !launcher_ready || (links.waits_with(opens_page) && page_busy()) {
+        return None;
+    }
+    links.take()
 }
 
 /// Whether Copy link is offered: a link needs the system's clipboard, which a display that Nightjar
@@ -215,8 +226,8 @@ impl crate::App {
         }
     }
 
-    #[cfg(target_os = "ios")]
-    pub(crate) fn open_widget_page(&mut self, destination: crate::iphone::Destination) {
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    pub(crate) fn open_apple_page(&mut self, destination: crate::apple_page_link::Destination) {
         self.leave_for_link();
         let hosts: Vec<_> = self.hosts.list.iter().map(Host::ui_view).collect();
         let sources: Vec<_> = hosts.iter().map(console::Source::of).collect();
@@ -224,7 +235,10 @@ impl crate::App {
             &sources,
             &self.launcher.recents,
             &self.launcher.hidden_games,
-            self.launcher.root(),
+            crate::apple_page_link::Destination::start_page(
+                self.launcher.settings.console_home,
+                &sources,
+            ),
         );
         self.show_link_page(page);
     }

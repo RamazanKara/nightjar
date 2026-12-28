@@ -32,4 +32,8 @@
     <string name="frontend_sync_failed_message">La cartella non è disponibile, quindi questi giochi non sono più sincronizzati. Sceglila di nuovo o interrompi la sincronizzazione.</string>
     <string name="frontend_sync_failed_summary">Sincronizzazione interrotta, cartella non disponibile: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s non può tenere sincronizzata questa cartella perché ha concesso l\'accesso solo questa volta. Scegli una cartella locale o della scheda SD per tenerla aggiornata.</string>
+    <string name="frontend_only_favourites">Solo preferiti nei launcher</string>
+    <string name="frontend_only_favourites_on">I launcher ricevono i preferiti di questo PC e si aggiornano quando ne aggiungi o rimuovi uno.</string>
+    <string name="frontend_only_favourites_off">I launcher ricevono tutti i giochi di questo PC, tranne quelli nascosti.</string>
+    <string name="frontend_export_no_favourites">Questo PC non ha ancora preferiti.\nAggiungine uno o disattiva Solo preferiti nei launcher.</string>
 </resources>

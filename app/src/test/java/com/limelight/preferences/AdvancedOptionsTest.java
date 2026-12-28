@@ -49,7 +49,7 @@ public class AdvancedOptionsTest {
     /** The controls Advanced shows with its More row open. */
     private static final String[] ADVANCED_CONTROLS = {
             "video_format", "sharp_color", "checkbox_phone_performance_hints", "checkbox_vulkan_render",
-            "checkbox_vulkan_front_buffer", "list_low_latency_release_mode"
+            "list_direct_to_screen", "list_low_latency_release_mode"
     };
 
     private static SharedPreferences prefs() {
@@ -161,7 +161,7 @@ public class AdvancedOptionsTest {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             StreamSettings.SettingsFragment advanced = open(controller.get(), "advanced");
             for (String key : new String[] {"checkbox_phone_performance_hints", "checkbox_vulkan_render",
-                    "checkbox_vulkan_front_buffer"}) {
+                    "list_direct_to_screen"}) {
                 assertNull(key, advanced.getPreferenceScreen().findPreference(key));
                 assertNull(key, search(controller.get(), "Vulkan").getPreferenceScreen().findPreference(key));
             }

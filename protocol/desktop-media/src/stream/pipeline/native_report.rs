@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::{native_check, vaapi_direct};
+use super::vaapi_direct;
 use crate::media::{self, Hardware, Pictures, Received, VideoDecoder};
 use crate::native_decode::Codec;
 
@@ -41,8 +41,10 @@ fn ffmpeg(codec: media::Codec) -> Result<Decode, String> {
 fn native(codec: Codec) -> Decode {
     let mut decoder = vaapi_direct::Standalone::new(None, codec);
     Box::new(move |data| {
-        let shown = decoder.decode(data)?;
-        shown.map(drop).ok_or_else(|| "it showed no picture".into())
+        if decoder.decode(data)?.is_empty() {
+            return Err("it showed no picture".into());
+        }
+        Ok(())
     })
 }
 
@@ -95,7 +97,7 @@ fn time_in_turn(
 fn summary(times: Result<Vec<u64>, String>) -> String {
     let mut times = match times {
         Ok(times) => times,
-        Err(why) => return format!("failed ({why})"),
+        Err(_) => return "failed".into(),
     };
     times.sort_unstable();
     let count = times.len();
@@ -106,13 +108,33 @@ fn summary(times: Result<Vec<u64>, String>) -> String {
 
 /// How both decoders do with `codec`, and whether the native one is right.
 fn check(codec: Codec) -> (String, bool) {
-    let clip = crate::mp4::read(native_check::clip_of(codec).0).expect("bundled clip");
-    let native = vaapi_direct::device_decodes_right(None, codec).map(|()| native(codec));
+    let bytes = match codec {
+        Codec::H264 => crate::latency_bench::H264_CLIP,
+        Codec::Hevc => crate::latency_bench::HEVC_CLIP,
+        Codec::Av1 => crate::latency_bench::AV1_CLIP,
+    };
+    let clip = crate::mp4::read(bytes).expect("bundled clip");
+    let checked = vaapi_direct::device_decodes_right_fresh(None, codec);
+    let native = checked.map(|()| native(codec));
     let ffmpeg = ffmpeg(crate::latency_bench::decoder_codec(clip.codec));
     let [ffmpeg, native] = time_in_turn(&clip.samples, INTERVAL, [ffmpeg, native]);
     let right = native.is_ok();
     let line = format!("native {}; FFmpeg {}", summary(native), summary(ffmpeg));
     (line, right)
+}
+
+/// Never copy driver strings or errors into a report. Even a plausible version can be an
+/// address, and a single word in a driver diagnostic can be a machine or user name.
+fn public_driver(vendor: &str) -> &'static str {
+    if vendor.contains("radeonsi") || vendor.contains("Mesa") {
+        "Mesa"
+    } else if vendor.contains("iHD") {
+        "Intel iHD"
+    } else if vendor.contains("i965") {
+        "Intel i965"
+    } else {
+        "VA-API"
+    }
 }
 
 /// Checks `codecs` and adds a line for each to `text`, which is saved before and after each one:
@@ -140,25 +162,21 @@ fn report(
 
 /// Writes the driver and a line for each codec to `path`. Returns the exit code: 0 if the native
 /// decoder gets every codec right that the device decodes, 1 if not, 2 if there was none to check.
-pub fn check_decoders(path: &Path) -> i32 {
-    let mut text = match media::vaapi_device(None) {
-        Ok(device) => format!("driver: {}\n", device.vendor),
-        Err(error) => format!("driver: none ({error})\n"),
+pub fn check_decoders(path: &Path) -> (i32, String) {
+    let text = match media::vaapi_device_quiet(None) {
+        Ok(device) => format!("driver: {}\n", public_driver(&device.vendor)),
+        Err(_) => "driver: none\n".to_owned(),
     };
-    if let Ok(flags) = std::env::var("AMD_DEBUG") {
-        text += &format!("AMD_DEBUG: {flags}\n");
-    }
     let codecs = [Codec::H264, Codec::Hevc, Codec::Av1];
     let codecs = codecs.into_iter();
-    let codecs = codecs.filter(|&codec| vaapi_direct::device_decodes(None, codec));
-    let save = |text: &str| {
-        if let Err(error) = std::fs::write(path, text) {
-            eprintln!("nightjar: cannot write {}: {error}", path.display());
-        }
-    };
-    let (code, text) = report(codecs, text, save, check);
-    eprint!("{text}");
-    code
+    let codecs = codecs.filter(|&codec| vaapi_direct::device_decodes_quiet(None, codec));
+    let saved = std::cell::Cell::new(false);
+    let save = |text: &str| saved.set(std::fs::write(path, text).is_ok());
+    let (code, mut text) = report(codecs, text, save, check);
+    if !saved.get() {
+        text.push_str("nightjar: cannot write the decoder report\n");
+    }
+    (code, text)
 }
 
 #[cfg(test)]
@@ -196,7 +214,7 @@ mod tests {
             summary(Ok(times)),
             "p50 50.00, p95 95.00, p99 99.00 ms over 100 pictures"
         );
-        assert_eq!(summary(Err("no device".into())), "failed (no device)");
+        assert_eq!(summary(Err("no device".into())), "failed");
     }
 
     #[test]
@@ -231,5 +249,32 @@ mod tests {
             |_| ("fine".into(), true),
         );
         assert_eq!(unsaved, (0, "driver: x\nH264: fine\nHevc: fine\n".into()));
+    }
+
+    #[test]
+    fn the_public_report_redacts_device_machine_and_serial_details() {
+        assert_eq!(
+            public_driver(
+                "Mesa Gallium driver 26.3.2-arch3.3 for AMD Radeon 780M Graphics \
+                 (radeonsi, phoenix, ACO, DRM 3.64, 7.3.10-1-cachyos)"
+            ),
+            "Mesa"
+        );
+        assert_eq!(
+            public_driver("Intel iHD driver for Intel(R) Gen Graphics - 25.2.3 ()"),
+            "Intel iHD"
+        );
+        assert_eq!(public_driver("AMD Radeon 780M Graphics"), "VA-API");
+        for private in [
+            "Ada",
+            "host42",
+            "/private",
+            "192.0.2.1",
+            "fe80::1",
+            "ABC123",
+        ] {
+            assert_eq!(public_driver(&format!("Mesa driver {private}")), "Mesa");
+            assert_eq!(summary(Err(private.into())), "failed");
+        }
     }
 }

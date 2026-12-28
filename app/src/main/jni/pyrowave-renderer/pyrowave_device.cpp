@@ -3,13 +3,14 @@
 // PyroWave Vulkan instance/device creation, decoder setup, Y/Cb/Cr planes and teardown.
 
 #include "pyrowave_renderer_internal.h"
+#include <cstdlib>
 
 namespace pyrowave_renderer {
 
 bool Renderer::create(ANativeWindow *nativeWindow, int streamWidth, int streamHeight, int frameRate, float displayRefreshRate,
             float topRefreshRate, int pacingMode,
             bool fullChroma, bool tenBitOutput, bool fullRangeOutput, bool stretchOutput, int upscale, float sharpness,
-            bool preacquireSetting, bool requestFrontBuffer, const FrameGenApi *frameGenTable) {
+            bool preacquireSetting, int screen, bool atOnce, const FrameGenApi *frameGenTable) {
     window = nativeWindow;
     frameGenApi = frameGenTable;
     if (frameGenApi != nullptr) schedule.keepShown();
@@ -37,7 +38,9 @@ bool Renderer::create(ANativeWindow *nativeWindow, int streamWidth, int streamHe
     submissionDiagnostics.configure();
     presentationDiagnostics.configure(submissionDiagnostics.isEnabled());
     pacingDiagnostics.configure(submissionDiagnostics.isEnabled());
-    frontBuffer = requestFrontBuffer && pacingMode == 0;
+    frontBuffer = screen == SCREEN_FRONT_BUFFER && pacingMode == 0;
+    directAsked = screen != SCREEN_QUEUED;
+    directAtOnce = atOnce;
     if (!apiVersionSupported() || !createInstanceAndSurface() || !createDevice() || !createSwapchain()) return false;
     configurePreacquire(preacquireSetting);
     if (!checkDecoderLimits() || !createDecoder() || !createPlanes() ||
@@ -251,33 +254,46 @@ bool Renderer::createDevice() {
     // Sampling CLOCK_MONOTONIC after a wait would invent a per-frame presentation time.
     if (tenBit && metadata) deviceExtensions.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
     // For a driver's motion search outside Vulkan (framegen::Buffers::Drawn)
-    sharesBuffers = frameGenApi != nullptr &&
-                    hasExtension(extensions, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME) &&
-                    hasExtension(extensions, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
-    if (sharesBuffers) {
-        deviceExtensions.push_back(VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME);
-        deviceExtensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
-    }
-    if (priorityExtension != nullptr) {
-        deviceExtensions.push_back(priorityExtension);
-        queueInfo.pNext = &globalPriority;
-    }
-    deviceInfo.enabledExtensionCount = uint32_t(deviceExtensions.size());
-    deviceInfo.ppEnabledExtensionNames = deviceExtensions.data();
-    VkResult created = vk.CreateDevice(physicalDevice, &deviceInfo, nullptr, &device);
-    if (created != VK_SUCCESS && priorityExtension != nullptr) {
-        // Drivers may refuse elevated priority to unprivileged apps; run at normal priority.
-        LOGI("High GPU queue priority refused (%d); using normal priority", created);
-        deviceExtensions.pop_back();
-        queueInfo.pNext = nullptr;
+    const bool hardwareBuffers =
+            hasExtension(extensions, VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME) &&
+            hasExtension(extensions, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+    sharesBuffers = frameGenApi != nullptr && hardwareBuffers;
+    directScreen.offer(instance, physicalDevice,
+                       directAsked && !frameGenApi && PyroWavePresentTiming::usesLayer(
+                               static_cast<PyroWavePresentTiming::Mode>(framePacingMode), directAtOnce),
+                       hardwareBuffers && hasExtension(extensions, VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME));
+    // What the picture can do without is asked for last: a driver may name an extension and still refuse it.
+    const size_t needed = deviceExtensions.size();
+    const auto makeDevice = [&](bool layer, bool priority) {
+        deviceExtensions.resize(needed);
+        if (layer) deviceExtensions.push_back(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME);
+        if (layer || sharesBuffers) {
+            deviceExtensions.push_back(VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME);
+            deviceExtensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+        }
+        if (priority) deviceExtensions.push_back(priorityExtension);
+        queueInfo.pNext = priority ? &globalPriority : nullptr;
         deviceInfo.enabledExtensionCount = uint32_t(deviceExtensions.size());
-        priorityExtension = nullptr;
-        created = vk.CreateDevice(physicalDevice, &deviceInfo, nullptr, &device);
+        deviceInfo.ppEnabledExtensionNames = deviceExtensions.data();
+        return vk.CreateDevice(physicalDevice, &deviceInfo, nullptr, &device);
+    };
+    const auto makeAtAnyPriority = [&](bool layer) {
+        highPriorityQueue = priorityExtension != nullptr;
+        const VkResult result = makeDevice(layer, highPriorityQueue);
+        if (result == VK_SUCCESS || !highPriorityQueue) return result;
+        // Drivers may refuse elevated priority to unprivileged apps; run at normal priority.
+        LOGI("High GPU queue priority refused (%d); using normal priority", result);
+        highPriorityQueue = false;
+        return makeDevice(layer, false);
+    };
+    VkResult created = makeAtAnyPriority(directScreen.offered());
+    if (created != VK_SUCCESS && directScreen.offered()) {
+        directScreen.giveUp("the GPU driver refused its extensions");
+        created = makeAtAnyPriority(false);
     }
     if (!check(created, "vkCreateDevice")) {
         return false;
     }
-    highPriorityQueue = priorityExtension != nullptr;
     if (!vk.loadDevice(device)) {
         LOGE("Vulkan device is missing required functions");
         auto destroyDevice = reinterpret_cast<PFN_vkDestroyDevice>(vk.GetDeviceProcAddr(device, "vkDestroyDevice"));
@@ -386,6 +402,14 @@ bool Renderer::createDecoder() {
         LOGE("pyrowave_decoder_create failed: %d", result);
         return false;
     }
+    // Slots never change planes during a decoder lifetime. Teardown retires
+    // both SDK objects before destroying the images, including on HDR changes.
+    static_assert(MAX_SLOTS <= 6);
+    reuseFragmentViews = fragmentPath && pyrowave_decoder_decode_renderer_slot &&
+                         !std::getenv("NIGHTJAR_PYROWAVE_DISABLE_VIEW_CACHE");
+    if (fragmentPath && !reuseFragmentViews)
+        LOGI("Wrapping fragment views per frame (%s)", pyrowave_decoder_decode_renderer_slot ?
+             "disabled by environment" : "SDK lacks renderer slot support");
     return true;
 }
 
@@ -476,6 +500,7 @@ void Renderer::destroy() {
     }
     bool deviceIdle = true;
     if (generation) generation->engine.stop();
+    directScreen.leave(0);
     if (device != VK_NULL_HANDLE) {
         const VkResult idle = vk.DeviceWaitIdle(device);
         deviceIdle = (idle == VK_SUCCESS || idle == VK_ERROR_DEVICE_LOST);
@@ -501,6 +526,7 @@ void Renderer::destroy() {
             device = VK_NULL_HANDLE;
             instance = VK_NULL_HANDLE;
         } else {
+            directScreen.retire();
             destroySwapchainResources();
             // A fence with an acquire's signal on the way must not be destroyed.
             if (acquireFence != VK_NULL_HANDLE && swapchain != VK_NULL_HANDLE &&

@@ -181,7 +181,7 @@ public final class InternetPlay {
         }
     }
 
-    /** "lan", "ipv6", "mapped" or "punched": how {@code address} reaches the PC. */
+    /** How {@code address} reaches the PC. */
     public static String path(ComputerDetails details, String reply) {
         if (details == null || details.activeAddress == null) return null;
         try {
@@ -189,7 +189,8 @@ public final class InternetPlay {
             for (ComputerDetails.AddressTuple own : new ComputerDetails.AddressTuple[] {details.localAddress, details.manualAddress}) {
                 if (own != null) lan.put(own.address);
             }
-            String key = (String) ask(new JSONObject().put("op", "path").put("address", details.activeAddress.address)
+            String key = (String) ask(new JSONObject().put("op", "path").put("host", details.uuid)
+                    .put("address", details.activeAddress.address)
                     .put("lan", lan).put("reply", reply == null ? JSONObject.NULL : reply));
             // The remote address is a forwarded port even without a reply naming it.
             if ("lan".equals(key) && details.activeAddress.equals(details.remoteAddress)) return "mapped";
@@ -206,6 +207,8 @@ public final class InternetPlay {
         switch (key) {
             case "ipv6": return context.getString(R.string.internet_path_ipv6);
             case "mapped": return context.getString(R.string.internet_path_mapped);
+            case "tailscale": return "Tailscale";
+            case "zerotier": return "ZeroTier";
             case "punched": return context.getString(R.string.internet_path_punched);
             default: return null;
         }

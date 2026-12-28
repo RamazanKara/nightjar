@@ -164,6 +164,7 @@ public class ShortcutTrampolineLifecycleTest {
             Intent game = started[started.length - 1];
             assertEquals(Game.class.getName(), game.getComponent().getClassName());
             assertEquals(7, game.getIntExtra(Game.EXTRA_APP_ID, 0));
+            assertEquals(number != null, game.hasExtra(Game.EXTRA_SHORTCUT_TITLE));
             String uuid = game.getStringExtra(Game.EXTRA_APP_UUID);
             assertTrue(uuid, uuid == null || uuid.isEmpty());
         }
@@ -251,6 +252,24 @@ public class ShortcutTrampolineLifecycleTest {
             }
             assertEquals(count, activity.wakes.size());
             assertEquals(count, invalidated.size());
+        }
+    }
+
+    @Test
+    public void wakingForAGameKeepsItsTitleForTheLiveCheckAndRejectsChangedPermissions() throws Exception {
+        for (boolean denied : new boolean[] {true, false}) {
+            Polled polled = new Polled(new Intent().putExtra(Game.EXTRA_APP_ID, "73").putExtra(Game.EXTRA_APP_NAME, "Saved"));
+            polled.poll(ComputerDetails.State.OFFLINE);
+            polled.awaitWakes(1);
+            polled.computer.activeAddress = new ComputerDetails.AddressTuple("192.0.2.1", 47989);
+            if (denied) polled.computer.permission = ComputerDetails.PERMISSION_VIEW;
+            polled.poll(ComputerDetails.State.ONLINE);
+            assertEquals(denied ? 0 : 1, polled.activity.launches);
+            if (!denied) {
+                Intent[] started = polled.activity.started;
+                assertEquals("Saved", started[started.length - 1].getStringExtra(Game.EXTRA_SHORTCUT_TITLE));
+            }
+            polled.controller.pause().stop().destroy();
         }
     }
 

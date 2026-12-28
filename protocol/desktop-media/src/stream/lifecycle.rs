@@ -222,20 +222,11 @@ impl Streaming {
                 vrr_sync.label()
             );
         }
-        // `NIGHTJAR_VRR_LFC=1` has the stream repeat pictures for a VRR panel itself
-        // (`lfc::Keeper`), `count` only counts the pictures that meet a scan under way; without
-        // it the stream reads no scan line for this. The scan line is read on Windows.
-        let lfc_mode = std::env::var("NIGHTJAR_VRR_LFC").ok();
-        let lfc_repeats = lfc_mode
-            .as_deref()
-            .is_some_and(|mode| connect::flag_value(mode) == Some(true));
-        let lfc_counts = lfc_mode
-            .as_deref()
-            .is_some_and(|mode| mode.trim().eq_ignore_ascii_case("count"));
-        let vrr_lfc = cfg!(windows)
-            && connecting.plan.vrr
-            && connecting.pacing != PacingMode::Vsync
-            && (lfc_repeats || lfc_counts);
+        // Whether the stream repeats pictures for a VRR panel itself (`lfc::Repeats`), from the
+        // scan line, which is read on Windows.
+        let repeats = lfc::Repeats::choose(std::env::var("NIGHTJAR_VRR_LFC").ok().as_deref());
+        let vrr_lfc =
+            cfg!(windows) && connecting.plan.vrr && repeats.runs(connecting.pacing, vrr_sync);
         if matches!(vrr_sync, present::VrrSync::Scan | present::VrrSync::Blank) && !vrr_check {
             eprintln!(
                 "nightjar: VRR sync {} reads the scan line; the display check's verdict changes no pacing on this stream",
@@ -292,6 +283,13 @@ impl Streaming {
                 auto.policy.locked() == Some(nightjar_policy::cursor_mode::Mode::Absolute)
             });
         let reconnect_recovery = connecting.plan.recovery.is_some();
+        let remote_pointer = remote_pointer::RemotePointer::start(
+            cfg!(target_os = "tvos"),
+            settings.siri_remote_pointer,
+            connecting.host_id,
+            connecting.plan.app.id,
+            reconnect_recovery,
+        );
         let dvr = facts.stream_dvr.then(dvr::Dvr::default);
         let spatial_sound = spatial_sound::Live::new(
             &facts.spatial_sound,
@@ -334,6 +332,7 @@ impl Streaming {
             connecting.plan.display_name.clone(),
         );
         let mut streaming = Self {
+            remote_pointer,
             usb,
             usb_refused,
             direct_motion,
@@ -435,7 +434,7 @@ impl Streaming {
             scan_settles: env_flag("NIGHTJAR_VRR_SETTLE") != Some(false),
             keeper: None,
             keeper_on: false,
-            keeper_repeats: lfc_repeats,
+            repeats,
             flip_guard: present::FlipGuard::default(),
             overlay_visible: settings.overlay,
             virtual_keyboard_visible: false,
@@ -482,7 +481,7 @@ impl Streaming {
             confined_rect: None,
             settings,
             microphone,
-            cursor: cursor::Cursor::default(),
+            cursor: cursor::Cursor::for_system(),
             cursor_warning: false,
             text_field: text_field::TextField::default(),
             ime_guard: ime_guard::StreamImeGuard::default(),
@@ -557,6 +556,7 @@ impl Streaming {
             keys_down: HashSet::new(),
             shortcut_held: None,
             mouse_down: HashSet::new(),
+            physical_left_in_mouse_down: false,
             touch: touch::Touch::default(),
             taps_kept: finger_taps::system_keeps_taps(),
             touchpad: touchpad::Touchpad::default(),
@@ -660,7 +660,9 @@ impl Streaming {
             client.cancel_pending_requests();
         }
         self.raise_all_keys_with_pad_mask(pads.active_mask());
-        self.session.input(|q| pads.release(q));
+        if !self.audio_only() {
+            self.session.input(|q| pads.release(q));
+        }
         self.text_field.stop(window);
         self.set_capture(window, false);
         self.ime_guard.restore();
@@ -679,12 +681,14 @@ impl Streaming {
         self.cursor.clear();
         crate::sdl::alt_f4_to_host(false);
         crate::sdl::keep_screen_awake(false);
-        for controller in 0..16 {
-            if self.audio_status.0[usize::from(controller)] != 0 {
-                let _ = self.session.send(ClientMessage::ControllerAudioStatus {
-                    controller,
-                    flags: 0,
-                });
+        if self.sends_controllers() {
+            for controller in 0..16 {
+                if self.audio_status.0[usize::from(controller)] != 0 {
+                    let _ = self.session.send(ClientMessage::ControllerAudioStatus {
+                        controller,
+                        flags: 0,
+                    });
+                }
             }
         }
         // SAFETY: a live window.
@@ -723,7 +727,7 @@ impl Streaming {
         self.texture.destroy();
         watch.next("reading the stream's last numbers");
         if self.facts.format & VIDEO_FORMAT_MASK_PYROWAVE != 0 {
-            eprintln!("nightjar: decoder {}", lock(&self.shared.decoder_name));
+            eprintln!("nightjar: decoder {}", lock(&self.shared.decoder).name);
         }
         if let Some(summary) = self.texture.pyrowave_stages.summary() {
             eprintln!("nightjar: PyroWave presenter stages {summary} (CPU submit time)");
@@ -863,7 +867,7 @@ impl Streaming {
         let onscreen_motion = crate::gamepad::device_motion(&self.settings)
             && !physical_pad_has_gyro
             && self.onscreen_pad_shown(pads);
-        let device_gyro = !physical_pad_has_gyro && !self.menu_visible;
+        let device_gyro = !physical_pad_has_gyro && !self.menu_visible && self.sends_controllers();
         let host_touch = self.facts.touch;
         let rumble_allowed = self.rumble_allowed();
         let settings = &self.settings;
@@ -897,11 +901,14 @@ impl Streaming {
     /// Suspends stream input, mic/audio session, and device haptics/sensors when iOS enters the
     /// background so no keys, buttons, touches, or GPU/audio resources hang while suspended.
     pub fn suspend_for_background(&mut self, window: *mut SDL_Window, pads: &mut Gamepads) {
+        self.remote_pointer.suspended = true;
         self.microphone = None;
         self.mobile.ios_audio_mic_state = None;
         pads.stop_rumble();
         self.raise_all_keys_with_pad_mask(pads.active_mask());
-        self.session.input(|q| pads.release(q));
+        if !self.audio_only() {
+            self.session.input(|q| pads.release(q));
+        }
         self.text_field.stop(window);
         self.shared.background_muted.store(true, Ordering::Relaxed);
         let ui_window = crate::ios_bridge::uikit_window(window);
@@ -915,6 +922,7 @@ impl Streaming {
     /// Resumes stream sensors, audio session/playback and mic, and requests a fresh
     /// IDR keyframe when iOS returns to the foreground.
     pub fn resume_from_foreground(&mut self, window: *mut SDL_Window) {
+        self.remote_pointer.suspended = false;
         self.shared.background_muted.store(false, Ordering::Relaxed);
         self.mobile.resumed_at = Some(Instant::now());
         #[cfg(any(target_os = "ios", target_os = "tvos"))]

@@ -30,4 +30,8 @@
     <string name="frontend_sync_failed_message">Không truy cập được thư mục nên các trò chơi này không còn được đồng bộ. Hãy chọn lại thư mục hoặc dừng đồng bộ.</string>
     <string name="frontend_sync_failed_summary">Đã dừng đồng bộ, không truy cập được thư mục: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s không thể giữ thư mục này đồng bộ vì chỉ được phép truy cập một lần này. Hãy chọn thư mục trong máy hoặc trên thẻ SD để luôn được cập nhật.</string>
+    <string name="frontend_only_favourites">Chỉ mục yêu thích trong trình khởi chạy</string>
+    <string name="frontend_only_favourites_on">Trình khởi chạy nhận các trò chơi yêu thích của PC này và cập nhật khi bạn thêm hoặc xóa một trò chơi yêu thích.</string>
+    <string name="frontend_only_favourites_off">Trình khởi chạy nhận mọi trò chơi của PC này, trừ những trò chơi đã ẩn.</string>
+    <string name="frontend_export_no_favourites">PC này chưa có trò chơi yêu thích nào.\nHãy thêm một trò chơi hoặc tắt Chỉ mục yêu thích trong trình khởi chạy.</string>
 </resources>

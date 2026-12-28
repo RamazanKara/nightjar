@@ -2,7 +2,6 @@ package com.limelight;
 
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
-import android.os.Build;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.Toast;
@@ -140,7 +139,7 @@ final class AppViewMenu {
                     selectedApp.isHidden ? R.drawable.ic_visibility : R.drawable.ic_visibility_off,
                     view.getString(selectedApp.isHidden ? R.string.applist_menu_show_app : R.string.applist_menu_hide_app));
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (view.shortcutHelper != null && view.shortcutHelper.canPinGame(view.computer)) {
             addAppAction(sheet, selectedApp, selectedView, CREATE_SHORTCUT_ID,
                     R.drawable.ic_add, view.getString(R.string.applist_menu_scut));
         }

@@ -505,7 +505,9 @@ impl InputEvent {
         match *self {
             Self::EnableHaptics => channel::GENERIC,
             Self::Keyboard { .. } => channel::KEYBOARD,
-            Self::Text(_) => channel::UTF8,
+            // Text shares the keyboard channel so a PC applies keys and text in order
+            // (moonlight-common-c 17d684d, GPL-3.0).
+            Self::Text(_) => channel::KEYBOARD,
             Self::MouseMove { .. }
             | Self::MousePosition { .. }
             | Self::MouseButton { .. }

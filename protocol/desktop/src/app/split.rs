@@ -93,6 +93,15 @@ enum EndedWhileStarting {
 }
 
 impl SplitScreen {
+    pub(super) fn finish_client_commands(&self) {
+        if let Some(other) = self.other() {
+            other.plan.client_commands.end();
+        }
+        if let Some(EndedWhileStarting::Reconnects(plan)) = &self.ended {
+            plan.client_commands.end();
+        }
+    }
+
     fn side(&self, side: Side) -> &SideSetup {
         &self.setup.sides[side.index()]
     }
@@ -602,7 +611,7 @@ impl App {
     fn split_profile_settings(&self, profile: Option<u64>) -> config::Settings {
         let profiles = &self.launcher.profiles;
         match profile.and_then(|id| profiles.entries.iter().find(|p| p.id == id)) {
-            Some(p) => p.settings.apply(&self.launcher.settings),
+            Some(p) => p.apply(&self.launcher.settings),
             None => self.launcher.settings.clone(),
         }
     }
@@ -746,6 +755,7 @@ impl App {
             (Answer::PauseAndPlay, None) => self.command(Command::PauseAndPlay),
             (Answer::Replace, None) => self.command(Command::ConfirmReplace),
             (Answer::Replace, Some((named, target))) => {
+                self.pending_replace = None;
                 let (host, app) = (split.side(side).host, split.side(side).app);
                 if self.hosts.get(host).and_then(|h| h.running_app()) == Some(named) {
                     self.pending_launch = Some((host, app));

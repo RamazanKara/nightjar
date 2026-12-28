@@ -241,6 +241,9 @@ pub(crate) fn mobile_context_with_info(
             ui::safe_area::classify_form_factor(true, is_pad, width_pt, height_pt)
         },
         touch_device: !cfg!(target_os = "tvos"),
+        // The launcher's own: it knows what the player last used.
+        finger: false,
+        clicked: false,
         duo: duo_layout(window, zoom),
     }
 }
@@ -250,12 +253,12 @@ pub(crate) fn mobile_context_with_info(
 fn duo_layout(window: *mut SDL_Window, zoom: f32) -> Option<ui::safe_area::Duo> {
     let ui_window = ios_bridge::uikit_window(window);
     ios_bridge::is_foldable(ui_window).then(|| ui::safe_area::Duo {
+        zoom,
         fold: ios_bridge::fold_division(ui_window).map(|f| {
             egui::Rect::from_min_size(egui::pos2(f.x, f.y) / zoom, egui::vec2(f.w, f.h) / zoom)
         }),
-        // Both are the launcher's: the rail's side is set with its room (`with_rail_room`).
+        // The launcher's: set with the rail's room (`with_rail_room`).
         rail_right: false,
-        finger: false,
     })
 }
 
@@ -474,7 +477,9 @@ pub(crate) fn log_display(window: *mut SDL_Window, display: Display) {
         (true, None) => ", no native mode listed".to_owned(),
     };
     // Own Space's Native stops below a MacBook's notch (`space_notch_rows`).
-    let notch = match panel_pixels(id).map(|(_, h)| space_notch_rows(window, id, h)) {
+    let notch = match panel_pixels(id)
+        .filter(|&(_, h)| space_notch_rows(window, id, h) > 0)
+        .map(|(_, h)| h.saturating_sub(display.height)) {
         Some(rows) if rows > 0 => format!(", {rows} rows beside the notch left out for Own Space"),
         _ => String::new(),
     };
@@ -937,6 +942,32 @@ pub(crate) fn clear_picked_copies(temp: &std::path::Path) {
     }
 }
 
+/// The Siri Remote already sends keys. A clickpad touch must not also move focus or click on
+/// the PC, and the remote must not occupy a gamepad slot.
+#[cfg(any(target_os = "tvos", test))]
+fn remote_hints(mut set: impl FnMut(*const std::ffi::c_char, &std::ffi::CStr)) {
+    // Keep gamepads out of UIKit. A keyless Menu press then belongs to the remote.
+    set(SDL_HINT_APPLE_TV_CONTROLLER_UI_EVENTS, c"0");
+    set(SDL_HINT_TV_REMOTE_AS_JOYSTICK, c"0");
+    set(SDL_HINT_TOUCH_MOUSE_EVENTS, c"0");
+}
+
+#[test]
+fn siri_remote_sends_keys_without_a_mouse_or_gamepad() {
+    let mut hints = Vec::new();
+    remote_hints(|key, value| {
+        // SAFETY: SDL hint names are static NUL-terminated strings.
+        hints.push((unsafe { std::ffi::CStr::from_ptr(key) }, value.to_owned()));
+    });
+    for key in [
+        c"SDL_APPLE_TV_CONTROLLER_UI_EVENTS",
+        c"SDL_TV_REMOTE_AS_JOYSTICK",
+        c"SDL_TOUCH_MOUSE_EVENTS",
+    ] {
+        assert!(hints.contains(&(key, c"0".to_owned())));
+    }
+}
+
 /// Sets SDL hints, resolves Linux KMS/desktop backend selection, and initializes SDL subsystems.
 pub(crate) fn init_sdl() -> Result<(), String> {
     sdl::set_hint(SDL_HINT_APP_NAME, c"Nightjar");
@@ -957,17 +988,20 @@ pub(crate) fn init_sdl() -> Result<(), String> {
     sdl::set_hint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, c"1");
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     {
-        sdl::set_hint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, c"2");
+        // A stream holds back the swipes from the screen's edges (`App::hold_edge_swipes`).
+        sdl::set_hint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, c"0");
         sdl::set_hint(SDL_HINT_ORIENTATIONS, ios_bridge::ANY_ORIENTATION);
         sdl::set_hint(SDL_HINT_RETURN_KEY_HIDES_IME, c"1");
         ios_bridge::start_network_monitor();
     }
     #[cfg(target_os = "ios")]
     clear_picked_copies(&std::env::temp_dir());
-    // The Siri Remote drives the launcher with its keys (arrows, Return, Escape for Menu). As a
-    // joystick it would also reach the PC as a second controller, a DualSense nobody holds.
     #[cfg(target_os = "tvos")]
-    sdl::set_hint(SDL_HINT_TV_REMOTE_AS_JOYSTICK, c"0");
+    remote_hints(|key, value| {
+        // SAFETY: the remote routing contract requires these static hints even with an
+        // environment override. SDL copies the strings before returning.
+        unsafe { SDL_SetHintWithPriority(key, value.as_ptr(), SDL_HINT_OVERRIDE) };
+    });
     // Keep Alt+Tab and the Windows key for the host while the keyboard is grabbed.
     sdl::set_hint(SDL_HINT_ALLOW_ALT_TAB_WHILE_GRABBED, c"0");
     sdl::set_hint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, c"0");

@@ -769,22 +769,27 @@ impl VideoReceiver {
             let packet = self.lookahead.pop_front().expect("checked non-empty");
             self.submit_packet(packet, now_us, sink);
         }
-        if last {
-            // Give datagrams stamped exactly at the deadline priority over the timer.
-            self.predict_loss(now_us, REORDER_GRACE_US + u64::from(!idle), sink);
-        }
-        false
+        // Give datagrams stamped exactly at the deadline priority over the timer.
+        last && self.expire_gaps(now_us, REORDER_GRACE_US + u64::from(!idle), sink)
     }
 
-    fn predict_loss(&mut self, now_us: u64, grace_us: u64, sink: &mut impl VideoSink) {
+    /// Whether a frame ended here: packets behind it no longer have to wait for it.
+    fn expire_gaps(&mut self, now_us: u64, grace_us: u64, sink: &mut impl VideoSink) -> bool {
         let mut io = Io {
             sink,
             pools: &mut self.pools,
             stats: &mut self.stats,
             now_us,
         };
+        if self
+            .queue
+            .finish_overdue_records(&mut self.depacketizer, &mut io, grace_us)
+        {
+            return true;
+        }
         self.queue
             .predict_loss(&mut self.depacketizer, &mut io, grace_us);
+        false
     }
 
     pub(crate) fn can_decrypt_in_slot(&self) -> bool {

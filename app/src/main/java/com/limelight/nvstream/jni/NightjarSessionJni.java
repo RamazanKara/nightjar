@@ -168,6 +168,7 @@ public final class NightjarSessionJni {
             int negotiatedFormats,
             boolean paired,
             boolean hasBandwidthProbe,
+            int wiredMbps,
             LinkProbe hostCallback);
 
     public static native int pyroWaveStartKbps(

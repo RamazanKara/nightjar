@@ -513,6 +513,7 @@ pub(in crate::ui) fn setting_row(
         rows.custom_reset.take(),
     );
     let id = keys.first().copied().or(action).unwrap_or_default();
+    let scope_keys = super::rows::scope_keys(keys);
     let has_reason = reason.is_some();
     let row_id = action.unwrap_or(id);
     let kept_id = egui::Id::unique(("setting row in use", row_id));
@@ -546,7 +547,7 @@ pub(in crate::ui) fn setting_row(
             || rows
                 .layer
                 .as_ref()
-                .is_some_and(|(_, overrides)| !keys.is_empty() && overrides.has(keys)));
+                .is_some_and(|(_, overrides)| !keys.is_empty() && overrides.has(scope_keys)));
     // A row whose own control had focus or was dragged when last drawn stays while that control still
     // has it, so setting it back to its default does not take the row from under the slider or the focus.
     let in_use_id = check_changed
@@ -561,7 +562,7 @@ pub(in crate::ui) fn setting_row(
     let customized = match &rows.layer {
         // Remaps have their own storage. The row checked the layer being edited.
         Some(_) if id == "controller_buttons" => held,
-        Some((_, overrides)) => !keys.is_empty() && overrides.has(keys),
+        Some((_, overrides)) => !keys.is_empty() && overrides.has(scope_keys),
         None => changed,
     };
     if rows.left_out(row_id, customized) {
@@ -639,7 +640,7 @@ pub(in crate::ui) fn setting_row(
     let response = match (rows.layer.as_mut(), first) {
         (Some((inherited, overrides)), Some(key)) => {
             let inherited = *inherited;
-            let own = overrides.has(keys);
+            let own = overrides.has(scope_keys);
             // A PC without display arrangements offers the virtual switch alone. Keeping that
             // switch should save exactly what choosing the visible option would have saved.
             let display_choice = (key == "host_display"
@@ -654,7 +655,7 @@ pub(in crate::ui) fn setting_row(
             let source = rows
                 .sources
                 .iter()
-                .find(|(layer, _)| layer.has(keys))
+                .find(|(layer, _)| layer.has(scope_keys))
                 .map_or(tr("From main settings"), |(_, from)| from.as_str());
             let state = if own {
                 LayerState::Customized {
@@ -702,7 +703,7 @@ pub(in crate::ui) fn setting_row(
                     });
                     let changed = before.is_some_and(|b| settings.keys_digest(keys) != b);
                     if changed {
-                        overrides.capture(settings, picked_keys(keys, settings));
+                        overrides.capture(settings, picked_keys(scope_keys, settings));
                     }
                     let preview_changed = preview_before.is_some_and(|b| settings.digest() != b)
                         || (preview.is_some() && value.changed());
@@ -742,12 +743,12 @@ pub(in crate::ui) fn setting_row(
                         };
                         if button.on_hover_text(tooltip).clicked() {
                             if own {
-                                overrides.clear(keys);
+                                overrides.clear(scope_keys);
                                 *settings = overrides.apply(inherited);
                             } else if !changed {
                                 // Keep the stored choice (including Auto/Native), not a widget's
                                 // clamped display value or the resolution it happens to imply.
-                                overrides.capture(choice, picked_keys(keys, choice));
+                                overrides.capture(choice, picked_keys(scope_keys, choice));
                                 if display_choice.is_some() {
                                     *settings = overrides.apply(inherited);
                                 }

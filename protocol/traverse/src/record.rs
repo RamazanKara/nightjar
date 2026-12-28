@@ -330,7 +330,11 @@ impl Record {
                 _ => return None,
             };
             let port = u16::from_be_bytes(reader.take(2)?.try_into().unwrap());
-            endpoints.push(SocketAddr::new(ip, port));
+            let endpoint = SocketAddr::new(ip, port);
+            if crate::overlay::is_virtual(endpoint) {
+                return None;
+            }
+            endpoints.push(endpoint);
         }
         let ports = match reader.byte()? {
             0 => None,

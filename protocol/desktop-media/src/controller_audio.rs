@@ -41,6 +41,9 @@ struct Queue {
     recycle: Vec<Vec<u8>>,
     sequence: Option<u32>,
     frames: usize,
+    /// The least that waits before it plays, at the start and after it ran dry: "Sound buffer" for the
+    /// headphones, else 0.
+    floor: Duration,
     nonzero: Option<Instant>,
     playing: bool,
     last_sample: [i16; 2],
@@ -122,7 +125,9 @@ impl Queue {
         if pcm.samples.iter().any(|s| *s != 0) {
             self.nonzero = Some(now);
         }
-        if !self.active(now) {
+        // With a fixed buffer silence counts as sound: left out, it would let the queue run down, and
+        // what follows would play sooner than the buffer says.
+        if !self.active(now) && self.floor.is_zero() {
             self.recycle_buf(pcm.samples);
             return;
         }
@@ -132,7 +137,7 @@ impl Queue {
             offset: 0,
             at: now,
         });
-        while self.frames > MAX_FRAMES {
+        while self.frames > MAX_FRAMES + self.floor_frames() {
             if let Some(evicted) = self.chunks.pop_front() {
                 self.frames -= (evicted.pcm.len() - evicted.offset) / 4;
                 self.recycle_buf(evicted.pcm);
@@ -143,6 +148,10 @@ impl Queue {
         }
     }
 
+    fn floor_frames(&self) -> usize {
+        self.floor.as_micros() as usize * 48 / 1_000
+    }
+
     fn active(&self, now: Instant) -> bool {
         self.nonzero
             .is_some_and(|at| now.saturating_duration_since(at) < IDLE)
@@ -150,7 +159,7 @@ impl Queue {
 
     fn render(&mut self, out: &mut [i16], offset: usize, now: Instant) {
         while let Some(chunk) = self.chunks.front() {
-            if now.saturating_duration_since(chunk.at) >= MAX_AGE {
+            if now.saturating_duration_since(chunk.at) >= MAX_AGE + self.floor {
                 self.frames -= (chunk.pcm.len() - chunk.offset) / 4;
                 if let Some(stale) = self.chunks.pop_front() {
                     self.recycle_buf(stale.pcm);
@@ -161,11 +170,10 @@ impl Queue {
         }
         let total_frames = out.len() / 4;
         if !self.playing {
-            let ready = self.frames >= START_WATERMARK_FRAMES
-                || self
-                    .chunks
-                    .front()
-                    .is_some_and(|c| now.saturating_duration_since(c.at) >= START_FLUSH_AGE);
+            let ready = self.frames >= START_WATERMARK_FRAMES.max(self.floor_frames())
+                || self.chunks.front().is_some_and(|c| {
+                    now.saturating_duration_since(c.at) >= START_FLUSH_AGE + self.floor
+                });
             if ready && !self.chunks.is_empty() {
                 self.playing = true;
                 self.fade_in_start = self.last_sample;
@@ -423,6 +431,11 @@ impl Playback {
         self.routed
     }
 
+    /// "Sound buffer" for the headphones, which the stream's own reserve does not reach.
+    pub fn set_headphone_floor_us(&mut self, floor_us: u32) {
+        self.headphones.floor = Duration::from_micros(floor_us.into());
+    }
+
     pub fn headphones(&mut self, samples: &[f32], channels: usize) -> bool {
         if !self.routed || channels == 0 {
             return false;
@@ -670,6 +683,11 @@ impl Audio {
             &mut playback.haptics
         };
         queue.offer(pcm, Instant::now());
+    }
+
+    /// Drops queued haptics, e.g. when feedback is stopped on focus loss or the stream menu.
+    pub fn stop_haptics(&self) {
+        lock(&self.playback).haptics.reset();
     }
 
     pub fn active(&self) -> bool {
@@ -997,6 +1015,94 @@ mod tests {
         let state = playback.try_lock().expect("queue lock released before SDL");
         assert_eq!(state.speaker.frames, 360);
         assert_eq!(&mixed[476..], &[500, -300, -600, 800]);
+    }
+
+    /// "Sound buffer" at 120 ms: a pause of 100 ms is not heard, and after a longer one the sound waits
+    /// until that much is there again. Without it the headphones start with 10 ms, as before.
+    #[test]
+    fn the_headphones_hold_the_sound_buffer() {
+        for floor_ms in [0, 120] {
+            let start = Instant::now();
+            let at = |ms: u64| start + Duration::from_millis(ms);
+            let mut playback = Playback::default();
+            playback.set_headphone_floor_us(floor_ms * 1_000);
+            let q = &mut playback.headphones;
+            let mut heard = Vec::new();
+            let mut sequence = 0;
+            for ms in (0..1_000).step_by(10) {
+                // Nothing for 100 ms, then all of it at once; and nothing for 200 ms.
+                let packets = match ms {
+                    300..390 | 600..790 => 0,
+                    390 => 20,
+                    790 => 40,
+                    _ => 2,
+                };
+                for _ in 0..packets {
+                    q.offer(pcm_frames(sequence, 240, [1_000, 1_000]), at(ms));
+                    sequence += 1;
+                }
+                let mut out = [0i16; 480 * 4];
+                q.render(&mut out, 0, at(ms));
+                heard.push(out[479 * 4] == 1_000);
+            }
+            let silent = |from: usize, to: usize| {
+                heard[from / 10..to / 10]
+                    .iter()
+                    .filter(|heard| !**heard)
+                    .count()
+                    * 10
+            };
+            if floor_ms == 0 {
+                assert_eq!(silent(0, 300), 0);
+                assert!(silent(300, 390) >= 80);
+            } else {
+                assert_eq!(silent(0, 300), 110);
+                assert_eq!(silent(300, 600), 0);
+                assert!((60..=90).contains(&silent(600, 1_000)), "{heard:?}");
+            }
+        }
+    }
+
+    /// Silence in between does not shorten it: a sound after 100 to 300 ms without any comes as late
+    /// as the first one.
+    #[test]
+    fn silence_does_not_shorten_the_sound_buffer_of_the_headphones() {
+        for resumes in [150, 200, 300] {
+            let start = Instant::now();
+            let at = |ms: u64| start + Duration::from_millis(ms);
+            let mut playback = Playback::default();
+            playback.set_headphone_floor_us(120_000);
+            let q = &mut playback.headphones;
+            let mut again = None;
+            for ms in (0..600).step_by(5) {
+                let level = if ms == 0 || ms >= resumes { 1_000 } else { 0 };
+                q.offer(pcm_frames((ms / 5) as u32, 240, [level, level]), at(ms));
+                if ms % 10 == 5 {
+                    let mut out = [0i16; 480 * 4];
+                    q.render(&mut out, 0, at(ms));
+                    if ms > 140 && again.is_none() && out[479 * 4] != 0 {
+                        again = Some(ms - resumes);
+                    }
+                }
+            }
+            let late = again.expect("the sound after the silence");
+            assert!((105..=135).contains(&late), "{late} ms after {resumes} ms");
+        }
+    }
+
+    /// A short sound between silence is less than the floor: it is heard after that time.
+    #[test]
+    fn a_short_sound_is_heard_with_a_long_sound_buffer() {
+        let now = Instant::now();
+        let mut playback = Playback::default();
+        playback.set_headphone_floor_us(120_000);
+        let q = &mut playback.headphones;
+        q.offer(pcm_frames(0, 240, [1_000, 1_000]), now);
+        let mut out = [0i16; 240 * 4];
+        q.render(&mut out, 0, now + Duration::from_millis(100));
+        assert!(out.iter().all(|&sample| sample == 0));
+        q.render(&mut out, 0, now + Duration::from_millis(140));
+        assert_eq!(out[239 * 4], 1_000);
     }
 
     #[test]

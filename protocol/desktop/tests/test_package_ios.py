@@ -1,9 +1,17 @@
 """Cross-platform unit tests for iOS packaging metadata, storyboard XML, icons, and verifier checks."""
+import contextlib
+import fnmatch
 import importlib.util
+import io
+import json
 from pathlib import Path
 import plistlib
+import re
+import shutil
+import sys
 import tempfile
 import unittest
+import warnings
 from unittest import mock
 import xml.etree.ElementTree as ET
 
@@ -19,6 +27,242 @@ def _load_module(name, path):
 
 package_ios = _load_module("package_ios", DESKTOP / "package-ios.py")
 verify_ios_bundle = _load_module("verify_ios_bundle", DESKTOP / "tests/verify_ios_bundle.py")
+
+
+def apple_tv_info(simulator=False):
+    info = package_ios.build_info_plist("8.1.6", "17.0", simulator=simulator, platform="tvos")
+    sdk = "appletvsimulator" if simulator else "appletvos"
+    info.update(DTPlatformName=sdk, DTPlatformVersion="27.0", DTSDKName=f"{sdk}27.0", DTSDKBuild="test-build",
+                TVTopShelfImage={"TVTopShelfPrimaryImage": "Top Shelf Image",
+                                 "TVTopShelfPrimaryImageWide": "Top Shelf Image Wide"})
+    return info
+
+
+def build_mocked_top_shelf(app, info, sdk="appletvos", arch="arm64"):
+    """Runs the packager's extension build without the Apple tools and returns the mocks."""
+    with mock.patch.object(package_ios.subprocess, "run") as run, \
+            mock.patch.object(package_ios, "output", return_value="/SDK"), \
+            mock.patch.object(package_ios, "check_binary") as check, \
+            mock.patch.object(package_ios, "check_principal_class") as principal:
+        package_ios.build_top_shelf(app, info, sdk, arch)
+    return run, check, principal
+
+
+class TopShelfTests(unittest.TestCase):
+    APPEX = "PlugIns/NightjarTopShelf.appex"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.work = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.work.cleanup)
+        cls.info = apple_tv_info()
+        cls.app = Path(cls.work.name) / "Nightjar.app"
+        cls.app.mkdir()
+        (cls.app / "Assets.car").write_bytes(b"car")
+        cls.calls = build_mocked_top_shelf(cls.app, cls.info)
+
+    def verify(self, mutate=None, *, top_shelf=True, images=("Top Shelf Image", "Top Shelf Image Wide")):
+        """The verifier's extension checks on a copy of the built bundle, after `mutate(app, appex)`."""
+        with tempfile.TemporaryDirectory() as work:
+            app = Path(work) / "Nightjar.app"
+            shutil.copytree(self.app, app)
+            if mutate:
+                mutate(app, app / self.APPEX)
+            compiled = json.dumps([{"Name": name} for name in images])
+            with mock.patch.object(verify_ios_bundle, "check_binary"), \
+                    mock.patch.object(verify_ios_bundle, "check_principal_class"), \
+                    mock.patch.object(verify_ios_bundle, "report_provisioning"), \
+                    mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=compiled):
+                info = plistlib.loads(plistlib.dumps(self.info))
+                verify_ios_bundle.check_tvos_extensions(
+                    app, info, top_shelf=top_shelf, platform="tvos", arch="arm64", max_minos="17.0")
+
+    def test_extension_build_metadata_art_strings_and_signing(self):
+        bundle = self.app / self.APPEX
+        run, check, principal = self.calls
+        command, sign = [call.args[0] for call in run.call_args_list]
+        self.assertIn("arm64-apple-tvos17.0", command)
+        self.assertIn("-application-extension", command)
+        self.assertEqual(command[command.index("-e") - 1:command.index("-e") + 3],
+                         ["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
+        self.assertEqual(sign, ["codesign", "--force", "--sign", "-", str(bundle)])
+        check.assert_called_once_with(bundle / "NightjarTopShelf", "arm64", "tvos", False, "17.0")
+        principal.assert_called_once_with(bundle / "NightjarTopShelf", "NightjarTopShelfProvider")
+        metadata = plistlib.loads((bundle / "Info.plist").read_bytes())
+        self.assertEqual(metadata["CFBundleIdentifier"], "io.github.ramazankara.nightjar.tvos.topshelf")
+        self.assertEqual(metadata["CFBundlePackageType"], "XPC!")
+        source = (DESKTOP / "packaging/tvos/NightjarTopShelf.swift").read_text(encoding="utf-8")
+        self.assertIn(f"@objc({metadata['NSExtension']['NSExtensionPrincipalClass']})", source)
+        self.assertEqual(len({(bundle / f"{card}-2x.png").read_bytes()
+                              for card in ("continue", "games", "pcs")}), 3)
+        self.assertEqual(plistlib.loads((bundle / "de.lproj/Localizable.strings").read_bytes()),
+                         {"Continue": "Weiter", "Games": "Spiele", "PCs": "PCs"})
+        self.verify()
+
+    def test_extension_targets_for_both_simulators(self):
+        for arch in ("arm64", "x86_64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as work, \
+                    mock.patch.object(package_ios, "top_shelf_png"):
+                run = build_mocked_top_shelf(Path(work), apple_tv_info(True), "appletvsimulator", arch)[0]
+                self.assertIn(f"{arch}-apple-tvos17.0-simulator", run.call_args_list[0].args[0])
+
+    def test_verifier_rejects_wrong_identity_point_class_and_metadata(self):
+        metadata = plistlib.loads((self.app / self.APPEX / "Info.plist").read_bytes())
+        point = metadata["NSExtension"]
+        wrong = {
+            "NSExtension": {**point, "NSExtensionPointIdentifier": "com.apple.widgetkit-extension"},
+            "CFBundleIdentifier": self.info["CFBundleIdentifier"] + ".widget",
+            "CFBundleExecutable": "Other", "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+            "CFBundleShortVersionString": "1", "MinimumOSVersion": "16.0", "UIDeviceFamily": [1],
+            "CFBundleSupportedPlatforms": ["iPhoneOS"], "DTPlatformName": "iphoneos",
+            "DTPlatformVersion": "1", "DTSDKName": "iphoneos1", "DTSDKBuild": "other",
+        }
+        cases = list(wrong.items()) + [("NSExtension", {**point, "NSExtensionPrincipalClass": "Other"})]
+        for key, value in cases:
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                verify_ios_bundle.check_top_shelf_info(self.info, {**metadata, key: value})
+
+    def test_verifier_requires_exactly_the_expected_plugins(self):
+        remove = lambda app, appex: shutil.rmtree(appex)
+        self.verify(remove, top_shelf=False)
+        with self.assertRaises(ValueError):
+            self.verify(remove, top_shelf=False, images=())
+        with self.assertRaises(ValueError):
+            self.verify(remove)
+        with self.assertRaises(ValueError):
+            self.verify(top_shelf=False)
+        for stray in ("PlugIns/stray.txt", "PlugIns/Other.appex/x", "Extensions/Other.appex/x"):
+            def add(app, appex):
+                (app / stray).parent.mkdir(parents=True, exist_ok=True)
+                (app / stray).write_bytes(b"x")
+            with self.subTest(stray=stray), self.assertRaises(ValueError):
+                self.verify(add)
+
+    def test_verifier_requires_art_strings_and_the_static_fallback(self):
+        for name in ("continue-1x.png", "games-2x.png", "pcs-1x.png",
+                     "en.lproj/Localizable.strings", "zh-Hant.lproj/Localizable.strings"):
+            with self.subTest(missing=name), self.assertRaises(ValueError):
+                self.verify(lambda app, appex: (appex / name).unlink())
+        with self.assertRaises(ValueError):
+            self.verify(lambda app, appex: (app / "Assets.car").unlink())
+        with self.assertRaises(ValueError):
+            self.verify(images=("Top Shelf Image",))
+        info = dict(self.info)
+        del info["TVTopShelfImage"]
+        with self.assertRaises(ValueError):
+            verify_ios_bundle.check_static_top_shelf(self.app, info)
+
+    def test_principal_class_comes_from_the_class_list(self):
+        listing = ("Contents of (__DATA_CONST,__objc_classlist) section\n"
+                   "0000000100008040 0x10000c148\n"
+                   "        name           0x100004f80 NightjarTopShelfProvider\n"
+                   "            name    0x72e8 (0x10000c0b0)\n"
+                   "            name    0x100004f81 SomeMethod\n"
+                   "Contents of (__DATA_CONST,__objc_protolist) section\n"
+                   "        name           0x100004f90 SomeProtocol\n")
+        self.assertEqual(package_ios.objc_class_names(listing), {"NightjarTopShelfProvider"})
+        with mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=listing):
+            verify_ios_bundle.check_principal_class(Path("x"), "NightjarTopShelfProvider")
+            for name in ("Nightjar", "SomeMethod", "SomeProtocol", "Other"):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    verify_ios_bundle.check_principal_class(Path("x"), name)
+        with mock.patch.object(package_ios, "output", return_value=listing), self.assertRaises(RuntimeError):
+            package_ios.check_principal_class(Path("x"), "Other")
+
+    def test_tvos_provisioning_matches_signed_identifier_and_team(self):
+        from datetime import datetime
+
+        signed = {"application-identifier": "PREFIX.tv.app.topshelf",
+                  "com.apple.developer.team-identifier": "TEAM"}
+        profile = {"Platform": ["tvOS"], "TeamIdentifier": ["TEAM"],
+                   "ExpirationDate": datetime(2099, 1, 1), "ApplicationIdentifierPrefix": ["PREFIX"],
+                   "Entitlements": {"application-identifier": "PREFIX.tv.app.*"}}
+        check = verify_ios_bundle.check_profile
+        self.assertEqual(check(profile, signed, "tv.app.topshelf"), "TEAM")
+        for change in ({"Platform": ["iOS"]}, {"TeamIdentifier": ["OTHER"]},
+                       {"ExpirationDate": datetime(2000, 1, 1)},
+                       {"Entitlements": {"application-identifier": "PREFIX.tv.app"}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check({**profile, **change}, signed, "tv.app.topshelf")
+        with self.assertRaises(ValueError):
+            check(profile, signed, "tv.app")
+
+    def test_app_groups_are_rejected(self):
+        with mock.patch.object(verify_ios_bundle, "signed_entitlements",
+                               return_value={verify_ios_bundle.APP_GROUPS: ["group.x"]}), \
+                mock.patch.object(verify_ios_bundle.subprocess, "run"), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            verify_ios_bundle.report_provisioning(self.app)
+
+    def test_swift_source_holds_only_the_three_shortcuts(self):
+        source = (DESKTOP / "packaging/tvos/NightjarTopShelf.swift").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"[a-z]+://[^\"\s]*", source),
+                         [f"rubylight://nightjar/{card}" for card in ("continue", "games", "pcs")])
+        self.assertIn("displayAction", source)
+        # A whole word: "displayAction" ends in the same letters.
+        self.assertIsNone(re.search(r"\bplayAction\b", source))
+        for banned in ("URLSession", "import Network", "UserDefaults", "appGroup",
+                       "containerURL", "FileManager", "Keychain"):
+            self.assertNotIn(banned, source)
+
+    def test_prototype_names_miss_the_release_globs_and_keep_the_normal_ones(self):
+        target = Path("target")
+        app, ipa = package_ios.output_paths(target, "8.1.6", "tvos", "arm64", False)
+        self.assertEqual((app, ipa), (target / "Nightjar.app", target / "Nightjar-8.1.6-tvos-arm64.ipa"))
+        prototype_app, prototype = package_ios.output_paths(target, "8.1.6", "tvos", "arm64", True)
+        self.assertNotEqual(prototype_app, app)
+        self.assertEqual(prototype.name, "Nightjar-8.1.6-tvos-topshelf-prototype-arm64.ipa")
+        # The glob .github/workflows/nightjar-ios.yml verifies and uploads.
+        self.assertTrue(fnmatch.fnmatchcase(ipa.name, "Nightjar-*-tvos-arm64.ipa"))
+        self.assertFalse(fnmatch.fnmatchcase(prototype.name, "Nightjar-*-tvos-arm64.ipa"))
+
+    def test_top_shelf_flags_need_apple_tv(self):
+        for module, argv in ((package_ios, ["package-ios.py", "--top-shelf"]),
+                             (verify_ios_bundle, ["verify", "Nightjar.app", "--top-shelf"])):
+            errors = io.StringIO()
+            with self.subTest(argv=argv), mock.patch.object(sys, "argv", argv), \
+                    contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+                module.main()
+            self.assertIn("--top-shelf", errors.getvalue())
+
+    @unittest.skipUnless(importlib.util.find_spec("fcntl"), "the packager locks its target with fcntl")
+    @mock.patch.object(sys, "platform", "darwin")
+    def test_packager_adds_the_extension_only_with_the_flag(self):
+        for top_shelf in (False, True):
+            with self.subTest(top_shelf=top_shelf), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                target = root / "aarch64-apple-tvos/release"
+                target.mkdir(parents=True)
+                (target / "nightjar").write_bytes(b"binary")
+
+                def run(command, **kwargs):
+                    if command[0] == "bash":
+                        kwargs["stdout"].write(f"{package_ios.IOS_PREFIX_TAG}{root}\n")
+                    if command[0] == "ditto" and command[1] == "-c":
+                        Path(command[-1]).write_bytes(b"ipa")
+                    message = {"reason": "build-script-executed", "env": [["NIGHTJAR_VERSION", "8.1.6"]]}
+                    return mock.Mock(returncode=0, stdout=json.dumps(message))
+
+                argv = ["package-ios.py", "--tvos", "--ipa"] + (["--top-shelf"] if top_shelf else [])
+                metadata = json.dumps({"target_directory": str(root)})
+                with mock.patch.object(sys, "argv", argv), \
+                        mock.patch.dict(package_ios.os.environ), \
+                        mock.patch.object(package_ios.subprocess, "run", side_effect=run), \
+                        mock.patch.object(package_ios, "output", return_value=metadata), \
+                        mock.patch.object(package_ios, "check_binary"), \
+                        mock.patch.object(package_ios, "compile_tv_brand_assets", return_value=({}, True)), \
+                        mock.patch.object(package_ios, "copy_licenses"), \
+                        mock.patch.object(package_ios, "sdk_build_keys", return_value={}), \
+                        mock.patch.object(package_ios, "build_top_shelf") as build, \
+                        contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+                    # The packager holds its lock file until the process ends.
+                    warnings.simplefilter("ignore", ResourceWarning)
+                    package_ios.main()
+                self.assertEqual(build.call_count, int(top_shelf))
+                app, ipa = package_ios.output_paths(target, "8.1.6", "tvos", "arm64", top_shelf)
+                self.assertTrue(app.is_dir() and ipa.is_file())
+                self.assertFalse((app / "PlugIns").exists())
+                self.assertEqual(sorted(path.name for path in target.glob("*.ipa")), [ipa.name])
 
 
 class IosPackagingTests(unittest.TestCase):
@@ -54,7 +298,8 @@ class IosPackagingTests(unittest.TestCase):
         self.assertNotIn("NSMicrophoneUsageDescription", info)
         self.assertNotIn("NSCameraUsageDescription", info)
         for key, wrong in (("DTPlatformName", "iphoneos"), ("UIDeviceFamily", [1, 2]),
-                           ("CFBundleSupportedPlatforms", ["iPhoneOS"]), ("GCSupportedGameControllers", [])):
+                           ("CFBundleSupportedPlatforms", ["iPhoneOS"]), ("GCSupportedGameControllers", []),
+                           ("GCSupportsMultipleMicroGamepads", False)):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify_ios_bundle.check_info_plist({**info, key: wrong}, platform="tvos")
 

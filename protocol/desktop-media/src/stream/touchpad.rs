@@ -310,28 +310,17 @@ impl super::Streaming {
             #[cfg(target_os = "linux")]
             let (events, denied_notice) = {
                 let taken = source.take();
-                if let Some(outcome) = taken.scan_outcome {
-                    match outcome {
-                        Ok(()) => {
-                            if let Some(transport) = self.touchpad.pending_transport.take() {
-                                eprintln!(
-                                    "nightjar: touchpad contacts go to the PC ({transport:?} packets)"
-                                );
-                                self.touchpad.transport = Some(transport);
-                                self.direct_motion.touchpad_contacts();
-                            }
-                        }
-                        Err(e) => {
-                            self.touchpad.pending_transport = None;
-                            self.touchpad.source = None;
-                            eprintln!("nightjar: touchpad gestures stay a mouse: {e}");
-                            self.show_toast(crate::strings::trf(
-                                "The touchpad stays a mouse: {}",
-                                &[&e],
-                            ));
-                            return;
-                        }
-                    }
+                if let Some(Err(e)) = taken.scan_outcome {
+                    eprintln!("nightjar: touchpad gestures stay a mouse: {e}");
+                    self.show_toast(crate::strings::trf("The touchpad stays a mouse: {}", &[&e]));
+                }
+                if self.touchpad.transport.is_none()
+                    && taken.arrived
+                    && let Some(transport) = self.touchpad.pending_transport.take()
+                {
+                    eprintln!("nightjar: touchpad contacts go to the PC ({transport:?} packets)");
+                    self.touchpad.transport = Some(transport);
+                    self.direct_motion.touchpad_contacts();
                 }
                 (taken.events, taken.denied_notice)
             };

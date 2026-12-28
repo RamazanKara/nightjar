@@ -10,6 +10,8 @@
 
 mod a11y;
 mod app;
+#[cfg(any(target_os = "ios", target_os = "tvos", test))]
+mod apple_page_link;
 mod assist;
 mod autostart;
 mod autostream;
@@ -139,6 +141,9 @@ struct App {
     /// The launch the PC refused until the user confirms closing the app it runs, while the
     /// launcher asks (`Dialog::ConfirmReplace`).
     pending_replace: Option<Box<LaunchPlan>>,
+    /// The client command run of a start restarted automatically after a full-chroma refusal: its
+    /// start command already ran and its end command stays with the retried stream.
+    pending_client_commands: Option<Arc<nightjar_desktop_media::client_commands::ClientCommandRun>>,
     /// The PC and game being quit because the player chose quit on leave for it.
     quitting_on_leave: Option<(u64, String)>,
     /// How many PCs had answered when the start's stream tip was last looked for (`tip_step`).
@@ -586,11 +591,23 @@ mod ios_main {
         {
             app.pending_ios_events.append(&mut q);
         }
+        // A stream can end before its event poll, and a reconnect can fail in this pass.
+        // Discard their page links before either transition can make the launcher ready.
+        if app.apple_page_link_blocked() {
+            app.pending_ios_events
+                .retain(|event| !event.is_apple_page_link());
+        }
         app.step();
+        #[cfg(target_os = "tvos")]
+        ios_bridge::back_leaves(
+            app.window,
+            app.launcher.back_leaves && app.streaming.is_none() && !app.start_waits(),
+        );
         #[cfg(target_os = "ios")]
         {
             app.phone_step();
             app.pace_display();
+            app.hold_edge_swipes();
             app.follow_monitor_want();
             let window = app.window;
             app.gui.follow_screen_reader(window);
@@ -665,6 +682,15 @@ fn default_screenshot_dir(store: &Store) -> PathBuf {
 
 #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
 fn main() {
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new("--check-private-networks"))
+    {
+        if let Err(provider) = nightjar_core::internet::networks::check_libraries() {
+            eprintln!("nightjar: could not load {provider}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // Before any thread starts and anything loads Vulkan: the loader sees the bundled driver only.
     #[cfg(target_os = "macos")]
     stream::pyrowave_sdk::own_vulkan::prepare_environment();
@@ -684,9 +710,27 @@ fn main() {
             Some("--check-pyrowave") => Some(stream::pyrowave_mode::package_check),
             #[cfg(target_os = "linux")]
             Some("--check-decoders") => Some(|report| {
-                // Before Mesa loads, as for a stream, whose decode times these are.
+                use std::io::Write;
+                use std::os::fd::{AsFd, AsRawFd};
+
+                // Driver and codec libraries can print device names and paths to either file
+                // descriptor. This one-shot command exits immediately after writing the report.
+                let output = std::io::stderr().as_fd().try_clone_to_owned();
+                let Ok(null) = std::fs::File::options().write(true).open("/dev/null") else {
+                    return 1;
+                };
+                for fd in [libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+                    // SAFETY: null stays open, before spawning workers or loading Mesa.
+                    if unsafe { libc::dup2(null.as_raw_fd(), fd) } < 0 {
+                        return 1;
+                    }
+                }
                 amd_decode::request();
-                stream::pipeline::check_decoders(report)
+                let (code, text) = stream::pipeline::check_decoders(report);
+                if let Ok(output) = output {
+                    let _ = std::fs::File::from(output).write_all(text.as_bytes());
+                }
+                code
             }),
             _ => None,
         };
@@ -955,12 +999,32 @@ fn init_app_inner(
     } else {
         store
     };
+    if !second_screen::this_process() && !store.is_read_only() && !cfg!(feature = "demo-library") {
+        nightjar_desktop_media::client_commands::run_pending_notes(&store);
+    }
     let identity_store =
         nightjar_core::hosts::IdentityStore::open(store.dir()).with_read_only(store.is_read_only());
     // Asked before anything here saves them.
     let nothing_saved = store.is_new();
     let new_install = cfg!(target_os = "ios") && nothing_saved;
     let settings = store.settings();
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    if !store.is_read_only() {
+        use nightjar_core::internet::networks;
+        if let Err(error) = networks::init(store.dir()) {
+            eprintln!("nightjar: could not open private networks: {error}");
+        } else {
+            networks::set_enabled(settings.internet_play);
+            let _ = platform_hooks::PRIVATE_NETWORKS.set(platform_hooks::PrivateNetworks {
+                tailscale: networks::available("tailscale"),
+                zerotier: networks::available("zerotier"),
+                configure: networks::configure,
+                remove: networks::remove,
+                status: networks::status,
+                sign_in: sdl::open_url,
+            });
+        }
+    }
     if !settings.stream_tips
         && let Err(error) = store.disable_tips(std::iter::empty())
     {
@@ -1096,6 +1160,7 @@ fn init_app_inner(
     });
     launcher.game_shortcuts = game_shortcut::offered();
     launcher.play_links = play_link::offered();
+    launcher.client_commands = nightjar_desktop_media::client_commands::offered();
     launcher.favourites = store.favourites();
     launcher.hidden_games = store.hidden_games();
     launcher.system_languages = sdl::preferred_languages();
@@ -1356,6 +1421,7 @@ fn init_app_inner(
         teardowns: Vec::new(),
         pending_launch: None,
         pending_replace: None,
+        pending_client_commands: None,
         quitting_on_leave: None,
         pending_end: None,
         added: None,

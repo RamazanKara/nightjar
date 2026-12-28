@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Manettes</string>
     <string name="title_checkbox_vibrate_fallback">Faire vibrer l’appareil</string>
     <string name="summary_checkbox_vibrate_fallback">Fait vibrer cet appareil pour le Joueur 1 lorsque la manette n’a pas de moteurs de vibration.</string>
+    <string name="title_checkbox_vibrate_always">Toujours faire vibrer cet appareil</string>
+    <string name="summary_checkbox_vibrate_always">Ressentez ici les vibrations du joueur 1 même si la manette vibre. Activez cette option si ses moteurs sont faibles ou défectueux.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Intensité de vibration de l’appareil</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Intensité des vibrations de secours de l’appareil.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d %%</string>
     <string name="upscaling_direct">Désactivée (sortie directe)</string>
     <string name="title_vulkan_render">Rendu via Vulkan</string>
-    <string name="summary_vulkan_render">Activez Vulkan pour les superpositions de génération d’images compatibles ou pour essayer le tampon frontal. Cela désactive la mise à l’échelle et peut augmenter la latence.</string>
+    <string name="summary_vulkan_render">Activez Vulkan pour les superpositions de génération d’images compatibles ou pour « Le plus rapide, déchirements possibles » dans « Directement à l’écran ». Cela désactive la mise à l’échelle et peut augmenter la latence.</string>
     <string name="vulkan_render_fallback">Le rendu Vulkan n’est pas utilisé. %1$s</string>
     <string name="vulkan_reason_pyrowave">La vidéo PyroWave ne l’utilise pas.</string>
     <string name="vulkan_reason_api">Il nécessite Android 10 ou version ultérieure.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Équilibré</string>
     <string name="decoder_cpu_warmup_strong">Fort</string>
     <string name="decoder_cpu_warmup_sustained">En continu (forte consommation)</string>
-    <string name="title_vulkan_front_buffer">Tampon frontal Vulkan</string>
-    <string name="summary_vulkan_front_buffer">En mode « Faible latence » ou « Latence ultra-faible », PyroWave ou « Rendu via Vulkan » peuvent dessiner directement dans l’image affichée. Désactivez cette option en cas de déchirement ou si vous utilisez une superposition de génération d’images.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar utilise la sortie vidéo standard pour ce flux.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">Le pilote GPU a laissé la compression du tampon d’image active. Désactivez Tampon frontal Vulkan si des artefacts apparaissent sur la ligne de déchirement.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">Le pilote GPU a laissé la compression du tampon d’image active. Réglez « Directement à l’écran » sur « Activé » si des artefacts apparaissent sur la ligne de déchirement.</string>
     <string name="title_phase_lock">Verrouillage de phase d\'affichage</string>
     <string name="summary_phase_lock">Communique le rythme de rafraîchissement de l\'écran à un PC compatible pour livrer les images juste avant le balayage, réduisant la latence et les saccades. Laissez activé sauf si le rafraîchissement de l\'écran est instable.</string>
     <string name="title_wifi_keepawake">Maintenir le Wi-Fi actif</string>
@@ -1184,4 +1184,13 @@
     <string name="ws_access_full">Accès complet</string>
     <string name="ws_access_allow">Autoriser</string>
     <string name="ws_access_confirm">Autoriser « %1$s » pour Travail sur ce PC ?</string>
+    <string name="title_direct_to_screen">Directement à l’écran</string>
+    <string name="direct_to_screen_on">Activé (Recommandé)</string>
+    <string name="direct_to_screen_fastest">Le plus rapide, déchirements possibles</string>
+    <string name="summary_direct_to_screen">PyroWave envoie chaque image directement à l’écran au lieu de la placer dans la file d’attente d’Android. « Le plus rapide, déchirements possibles » dessine dans l’image affichée en mode « Faible latence » ou « Latence ultra-faible » ; H.264, HEVC et AV1 ont besoin pour cela de « Rendu via Vulkan ». Choisissez « Désactivé » si une superposition de génération d’images ne fonctionne plus.</string>
+    <string name="title_checkbox_wake_relay">Relais de réveil à distance</string>
+    <string name="summary_checkbox_wake_relay">Permet à vos appareils distants associés de réveiller les PC en veille sur ce réseau local via ce téléviseur, sans redirection de ports. S’exécute en arrière-plan avec une notification discrète et se met en pause pendant le streaming.</string>
+    <string name="wake_relay_host_running">S’exécute en arrière-plan.</string>
+    <string name="wake_relay_host_paused">En pause pendant le streaming.</string>
+    <string name="wake_relay_host_turn_off">Désactiver</string>
 </resources>

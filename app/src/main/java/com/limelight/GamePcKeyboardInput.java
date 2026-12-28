@@ -307,8 +307,10 @@ final class GamePcKeyboardInput {
         int action = event.getActionMasked();
         int device = event.getDeviceId();
         if (action == MotionEvent.ACTION_CANCEL) {
-            if (device == owner.pcKeyboardAxisDevice) game.pcKeyboard.controller().stick(0, 0, event.getEventTime());
-            owner.pcKeyboardAxisDevice = -1;
+            if (device == owner.pcKeyboardAxisDevice) {
+                game.pcKeyboard.controller().stick(0, 0, event.getEventTime());
+                owner.pcKeyboardAxisDevice = -1;
+            }
             return;
         }
         if (action != MotionEvent.ACTION_MOVE) return;

@@ -147,3 +147,53 @@ fn without_a_controller_the_button_waits_for_one() {
     click_text(&mut f, "Test controller");
     assert!(!f.l.controllers_captured());
 }
+
+/// "Remote as mouse" is an Apple TV's own row: there whatever controller is or isn't connected and
+/// with controllers off, on no other device (a webOS TV included) and on no PC's page.
+#[test]
+fn only_an_apple_tv_has_the_remote_as_mouse_row() {
+    let row = "siri_remote_pointer";
+    for controllers in [true, false] {
+        let mut f = settings_read_with(Settings {
+            controllers,
+            ..Settings::default()
+        });
+        f.l.apple_tv = false;
+        for tv in [false, true] {
+            f.l.tv = tv;
+            in_section(&mut f, "Controller");
+            open_folds(&mut f);
+            assert!(!setting_keys(&f).contains(&row), "tv: {tv}");
+        }
+        f.l.apple_tv = true;
+        in_section(&mut f, "Controller");
+        open_folds(&mut f);
+        assert!(
+            setting_keys(&f).contains(&row),
+            "controllers: {controllers}: {:?}",
+            setting_keys(&f)
+        );
+        let bounds = f
+            .access
+            .as_ref()
+            .expect("AccessKit is on")
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == egui::Role::Switch && n.label() == Some("Remote as mouse"))
+            .map(|(_, n)| n.bounds().expect("laid out"))
+            .expect("the row's switch");
+        let at = egui::pos2(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        );
+        f.click_at(at, egui::PointerButton::Primary);
+        assert!(
+            f.l.settings.siri_remote_pointer,
+            "the row saves the default"
+        );
+
+        f.l.go(Screen::HostSettings(0));
+        f.settle();
+        assert!(!setting_keys(&f).contains(&row), "a global setting");
+    }
+}

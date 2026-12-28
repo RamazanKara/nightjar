@@ -23,4 +23,12 @@
     <string name="remote_unknown">直接或中繼路徑：無法取得。這部電腦、VPN 或連線未提供目前的路徑分類。請查看 VPN 的狀態；僅憑低 Ping 值無法證明使用直接路徑。</string>
     <string name="remote_measurements">HTTPS 要求平均：%1$.1f ms\n失敗的要求：%2$.0f %%\n這些是應用程式要求的測量結果，並非視訊封包遺失或輸入延遲。</string>
     <string name="remote_verify_ready">從其他網路試試看\n\n將此裝置連接到家用網路以外的網路，例如手機熱點或行動數據，然後選擇「測試這部電腦」。測試只檢查電腦是否回應，不會開始串流。</string>
+    <string name="private_networks_title">私人網路</string>
+    <string name="private_networks_help">僅讓 Nightjar 加入與電腦相同的網路。在兩台裝置上開啟網際網路遊玩功能，然後在家中配對。</string>
+    <string name="private_networks_server">控制伺服器（HTTPS，選填）</string>
+    <string name="private_networks_id">網路 ID（16 位十六進位數）</string>
+    <string name="private_networks_routes">接受子網路路由</string>
+    <string name="private_networks_login">登入</string>
+    <string name="private_networks_approve">請在網路管理介面核准這部裝置。</string>
+    <string name="private_networks_browser">無法打開連結</string>
 </resources>

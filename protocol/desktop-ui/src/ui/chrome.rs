@@ -19,7 +19,7 @@ pub(crate) const BACK_SIZE: f32 = t::SIZE_TOUCH_MIN;
 /// How far a quiet icon button reaches past what it lines up with: its glyph stands in the middle.
 pub(super) const ICON_OVERHANG: f32 = 13.0;
 /// How far a page scrolls under the bar before the bar needs a ground of its own.
-const GROUND_FROM: f32 = 8.0;
+pub(super) const GROUND_FROM: f32 = 8.0;
 /// Between the bar's groups, and between a phone's Back and its page's title: a ring around one stays clear
 /// of the next.
 const GAP: f32 = 12.0;
@@ -222,6 +222,24 @@ fn paint_mark(ui: &Ui, key: Id, rect: Rect, slid: f32, r: f32) {
     ui.painter().extend(out);
 }
 
+/// `ground` in the page's colour, so nothing beneath it shows, and a fade below it.
+pub(super) fn lay_ground(painter: &egui::Painter, ground: Rect) {
+    const FADE: f32 = 16.0;
+    let canvas = frame::canvas(painter.ctx());
+    painter.rect_filled(ground, 0.0, canvas);
+    let mut fade = egui::epaint::Mesh::default();
+    for (y, color) in [
+        (ground.bottom(), canvas),
+        (ground.bottom() + FADE, Color32::TRANSPARENT),
+    ] {
+        fade.colored_vertex(pos2(ground.left(), y), color);
+        fade.colored_vertex(pos2(ground.right(), y), color);
+    }
+    fade.add_triangle(0, 1, 2);
+    fade.add_triangle(1, 3, 2);
+    painter.add(fade);
+}
+
 impl Launcher {
     /// The destinations, start to end.
     pub(super) fn places(&self) -> Vec<Place> {
@@ -255,7 +273,6 @@ impl Launcher {
     /// status bar. It fades out below, and is drawn on the page's own layer after the page: the bar is over
     /// it, the page and its focus ring under it.
     pub(super) fn paint_ground(&self, page: &Ui) {
-        const FADE: f32 = 16.0;
         let ctx = page.ctx();
         // Nothing passes beneath a bar that goes with the page.
         if frame::bar_slides(ctx) {
@@ -270,21 +287,8 @@ impl Launcher {
             return;
         }
         let screen = ctx.content_rect();
-        let canvas = frame::canvas(ctx);
         let ground = screen.with_max_y(screen.top() + end);
-        let painter = ctx.layer_painter(page.layer_id());
-        painter.rect_filled(ground, 0.0, canvas);
-        let mut fade = egui::epaint::Mesh::default();
-        for (y, color) in [
-            (ground.bottom(), canvas),
-            (ground.bottom() + FADE, Color32::TRANSPARENT),
-        ] {
-            fade.colored_vertex(pos2(ground.left(), y), color);
-            fade.colored_vertex(pos2(ground.right(), y), color);
-        }
-        fade.add_triangle(0, 1, 2);
-        fade.add_triangle(1, 3, 2);
-        painter.add(fade);
+        lay_ground(&ctx.layer_painter(page.layer_id()), ground);
     }
 
     /// The bar, in an area above the page: the page scrolls beneath it, and the pointer and the focus

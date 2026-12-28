@@ -63,7 +63,9 @@ stage=$work/$name
 
 # The libraries the binaries link that the archive does not carry, and the newest glibc symbol.
 binaries=("$stage/nightjar")
-while IFS= read -r -d '' lib; do binaries+=("$lib"); done < <(find "$stage" -name '*.so*' -type f -print0)
+while IFS= read -r -d '' lib; do binaries+=("$lib"); done < <(
+	find "$stage" -name '*.so*' ! -name '*.so.notices.txt' -type f -print0
+)
 needed=$(for file in "${binaries[@]}"; do readelf -d "$file"; done |
 	sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\].*/\1/p' | sort -u |
 	while read -r lib; do [[ -e $stage/lib/$lib || -e $stage/$lib ]] || echo "$lib"; done)
@@ -105,7 +107,8 @@ yaml_list() { local item; for item in "$@"; do printf '    - "%s"\n' "$item"; do
 deb_depends=("libc6 (>= $glibc)")
 rpm_depends=("libc.so.6(GLIBC_$glibc)(64bit)")
 for lib in $needed; do
-	[[ $lib =~ ^(libc|libm|libdl|libpthread|librt)\.so ]] && continue
+	# tsnet also links the resolver supplied by glibc.
+	[[ $lib =~ ^(libc|libm|libdl|libpthread|librt|libresolv)\.so ]] && continue
 	[[ $lib == ld-linux* ]] && continue
 	owner=$(deb_owner "$lib")
 	[[ -n $owner ]] || { echo "error: no Debian package owns $lib, which the package links; install it on the build machine" >&2; exit 1; }

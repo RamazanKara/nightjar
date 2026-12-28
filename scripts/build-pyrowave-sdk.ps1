@@ -8,7 +8,7 @@
 # the toolchain) and licenses\. The DLL is built by the Rubylight host's rust/tools/build_pyrowave.sh
 # (MSYS2 UCRT64 with git, gcc, cmake 3.27 or newer and ninja; on an ARM64 PC CLANGARM64 with clang in
 # place of gcc, for the ARM64 package), which is copied next to the patch set
-# so it applies 0002 (from the host's rust/codec-patches/pyrowave) and 0003 to 0005 (from this
+# so it applies 0002 (from the host's rust/codec-patches/pyrowave) and the others (from this
 # repo's app/src/main/jni/pyrowave-renderer/patches). The sources and the build tree stay in
 # <Out>\work, so a second run only rebuilds what changed.
 # package-windows.ps1 reads <Out> through -PyrowaveSdkDir.

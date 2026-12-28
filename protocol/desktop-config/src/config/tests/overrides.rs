@@ -3,6 +3,89 @@
 use super::super::*;
 
 #[test]
+fn client_commands_follow_layers_as_a_whole_and_can_be_none() {
+    let global = Settings {
+        client_command_start: "all-start".into(),
+        client_command_end: "all-end".into(),
+        client_command_wait: true,
+        ..Settings::default()
+    };
+    let pc: Overrides = serde_json::from_str(r#"{"client_command_start":"pc-start"}"#).unwrap();
+    let with_pc = pc.apply(&global);
+    assert_eq!(
+        (
+            with_pc.client_command_start.as_str(),
+            with_pc.client_command_end.as_str(),
+            with_pc.client_command_wait
+        ),
+        ("pc-start", "", false),
+        "a PC's command wins as a whole"
+    );
+    let game: Overrides =
+        serde_json::from_str(r#"{"client_command_end":"game-end","client_command_wait":true}"#)
+            .unwrap();
+    let with_game = game.apply(&with_pc);
+    assert_eq!(
+        (
+            with_game.client_command_start.as_str(),
+            with_game.client_command_end.as_str(),
+            with_game.client_command_wait
+        ),
+        ("", "game-end", true),
+        "a game's command wins as a whole"
+    );
+    // A layer can say none, even over a command set below it.
+    let none: Overrides = serde_json::from_str(
+        r#"{"client_command_start":"","client_command_end":"","client_command_wait":false}"#,
+    )
+    .unwrap();
+    let cleared = none.apply(&with_game);
+    assert_eq!(
+        (
+            cleared.client_command_start.as_str(),
+            cleared.client_command_end.as_str(),
+            cleared.client_command_wait
+        ),
+        ("", "", false)
+    );
+    // A layer that only sets the wait keeps the commands from the layers below.
+    let wait: Overrides = serde_json::from_str(r#"{"client_command_wait":true}"#).unwrap();
+    let waited = wait.apply(&with_pc);
+    assert_eq!(
+        (
+            waited.client_command_start.as_str(),
+            waited.client_command_end.as_str(),
+            waited.client_command_wait
+        ),
+        ("pc-start", "", true)
+    );
+    let off: Overrides = serde_json::from_str(r#"{"client_command_end":""}"#).unwrap();
+    let cleared = off.apply(&global);
+    assert!(cleared.client_command_start.is_empty() && cleared.client_command_end.is_empty());
+    assert!(!cleared.client_command_wait);
+    // A malformed command value is skipped like any unreadable override.
+    let broken = Overrides(serde_json::Map::from_iter([(
+        "client_command_start".to_owned(),
+        serde_json::json!(7),
+    )]));
+    assert_eq!(broken.apply(&global).client_command_start, "all-start");
+    // A PC's and a game's saved layers retain their commands.
+    let mut record = HostRecord {
+        settings: Some(pc),
+        ..Default::default()
+    };
+    record.save_app_settings("uuid", 7, game);
+    let json = serde_json::to_string(&record).unwrap();
+    let read: HostRecord = serde_json::from_str(&json).unwrap();
+    assert!(read.settings.as_ref().unwrap().has_client_command_layer());
+    assert!(
+        read.app_settings("uuid", 7)
+            .unwrap()
+            .has_client_command_layer()
+    );
+}
+
+#[test]
 fn recover_interrupted_streams_turns_on_once_and_a_later_off_is_kept() {
     assert!(Settings::default().auto_reconnect);
     let dir = std::env::temp_dir().join(format!("nightjar-reconnect-{}", std::process::id()));

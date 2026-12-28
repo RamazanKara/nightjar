@@ -31,4 +31,8 @@
     <string name="frontend_sync_failed_message">Klasöre erişilemediği için bu oyunlar artık eşitlenmiyor. Klasörü yeniden seçin veya eşitlemeyi durdurun.</string>
     <string name="frontend_sync_failed_summary">Eşitleme durdu, klasöre erişilemiyor: %1$s</string>
     <string name="frontend_sync_unavailable">Bu klasör erişime yalnızca bu seferlik izin verdiği için %1$s onu eşitleyemiyor. Güncel kalması için yerel veya SD karttaki bir klasör seçin.</string>
+    <string name="frontend_only_favourites">Başlatıcılarda yalnızca favoriler</string>
+    <string name="frontend_only_favourites_on">Başlatıcılar bu bilgisayarın favorilerini alır; favori eklediğinizde veya kaldırdığınızda güncellenir.</string>
+    <string name="frontend_only_favourites_off">Başlatıcılar, gizlenenler dışında bu bilgisayarın tüm oyunlarını alır.</string>
+    <string name="frontend_export_no_favourites">Bu bilgisayarda henüz favori yok.\nBir favori ekleyin veya Başlatıcılarda yalnızca favoriler seçeneğini kapatın.</string>
 </resources>

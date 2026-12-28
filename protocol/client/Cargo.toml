@@ -28,6 +28,8 @@ webpki-roots = "1"
 zeroize = "1"
 # Rubylight native API v1 types (library, session, Radeon, errors).
 rubylight-native-api = { path = "../native-api" }
+# Active IPv4 interfaces for the wake relay's LAN magic packets.
+if-addrs = "0.15"
 serde = "1"
 serde_json = "1"
 # Internet play: the rendezvous, hole punching and the tunnel, shared with the host.

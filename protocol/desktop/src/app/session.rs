@@ -269,7 +269,8 @@ impl App {
         }
         streaming.watch_microphone_busy(self.waker.clone());
         self.pads.prepare_audio(
-            settings.controllers
+            !streaming.audio_only()
+                && settings.controllers
                 && settings.controller_audio
                 && streaming.facts.role != nightjar_core::http::AppRole::RemoteMonitor,
         );
@@ -289,7 +290,8 @@ impl App {
         ) {
             streaming.enable_adaptive_bitrate(true);
         }
-        if settings.controllers
+        if !streaming.audio_only()
+            && settings.controllers
             && streaming.facts.role != nightjar_core::http::AppRole::RemoteMonitor
         {
             self.pads.set_limit(streaming.facts.controller_limit);
@@ -532,6 +534,9 @@ impl App {
             handheld::gamescope(),
         );
         streaming.note_hand(by_hand, false);
+        // A shortcut held behind a launch dialog must not change the return page after play.
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        self.links.discard_if(crate::apple_page_link::is_page_link);
         self.streaming = Some((streaming, TimerResolution::begin()));
         self.start_second_screen(&settings);
         self.split_began();
@@ -889,7 +894,11 @@ impl App {
         let _ = self.pads.take_sc26_pointer_events();
         self.cancel_sc26_stream_pointer_buttons();
         streaming.clear_pending_warps();
+        let client_commands = streaming.plan.client_commands.clone();
         let (stop, teardown) = streaming.finish(self.window, &mut self.pads);
+        if reconnect.is_none() {
+            client_commands.end();
+        }
         if self.split.as_ref().is_some_and(|split| split.ends) {
             self.split_over();
         }
@@ -1435,6 +1444,10 @@ impl App {
         let after_events = Instant::now();
         self.flush_due_radial_start_tap(after_events);
         self.sync_radial_overlay_isolation();
+        #[cfg(target_os = "tvos")]
+        if let Some((streaming, _)) = self.streaming.as_mut() {
+            streaming.service_remote_pointer(self.window, self.renderer, crate::ios_main::wake);
+        }
         // Service due 250 Hz controller-mouse ticks immediately after event waiting, before any
         // presentation or render pass can delay packet transmission.
         if !self.overlay.pc_keyboard.visible
@@ -1675,6 +1688,9 @@ impl App {
                 "The Steam Deck’s motion sensor is off, so the PC gets no motion. In Steam’s controller layout for Nightjar, choose a gyro behavior other than None and assign it to an unused back button.",
             ));
         }
+        // A native callback may have queued motion while this pass was preparing the frame.
+        #[cfg(target_os = "tvos")]
+        streaming.service_remote_pointer(window, renderer, crate::ios_main::wake);
         let gui = &mut self.gui;
         // The input filter sends controller input while the present waits (direct_motion.rs).
         // While the built-in PC keyboard or Hold-Start radial wheel is active/pending, keep
@@ -1878,6 +1894,41 @@ impl App {
         }
         if let Some(action) = self.overlay.pending_radial_action.take() {
             self.apply_radial_pointer_action(action);
+        }
+        if std::mem::take(&mut self.overlay.turn_off_native)
+            && let Some((streaming, _)) = self.streaming.as_mut()
+        {
+            let network = self
+                .launcher
+                .network
+                .kind(&self.launcher.profiles.home_wifi);
+            let app = streaming.app();
+            let saved = match config::turn_off_native(
+                (&app.uuid, app.id),
+                self.hosts
+                    .get_mut(streaming.host_id)
+                    .map(|host| &mut host.record),
+                self.launcher.profiles.profile_mut(network),
+                &mut self.launcher.settings,
+            ) {
+                Some(config::DecoderOverrideFile::Hosts) => save_hosts(&self.store, &self.hosts),
+                Some(config::DecoderOverrideFile::Profiles) => {
+                    self.store.save_profiles(&self.launcher.profiles)
+                }
+                None => Ok(()),
+            };
+            self.overlay
+                .disk_io
+                .schedule_settings(Instant::now(), true, false);
+            streaming.settings.native_decoding = config::NativeDecoding::Off;
+            if let Err(error) = saved {
+                eprintln!("nightjar: saving the decoder override failed: {error}");
+                streaming.show_toast(save_failed_text(self.store.dir()));
+            } else {
+                streaming.show_toast(tr(
+                    "Native decoders are off. FFmpeg will decode the next stream.",
+                ));
+            }
         }
         if std::mem::take(&mut self.overlay.screenshot_after_menu) {
             self.screenshot_requested = true;
@@ -2241,6 +2292,11 @@ impl App {
             return;
         }
         self.follow_steam_overlay();
+        if self.streaming.as_mut().is_some_and(|(streaming, _)| {
+            streaming.handle_remote_pointer_event(event, self.window, self.renderer)
+        }) {
+            return;
+        }
         // Split screen: the selector takes what moves the inputs, and the other side's
         // controllers play there.
         if self.split_selector_event(event)
@@ -2894,7 +2950,9 @@ impl App {
         if visible {
             self.pads.stop_rumble();
             streaming.raise_all_keys();
-            streaming.session.input(|q| self.pads.release(q));
+            if !streaming.audio_only() {
+                streaming.session.input(|q| self.pads.release(q));
+            }
             streaming.pause_deck_imu(&mut self.pads);
             streaming.set_radial_wheel_open(self.window, true);
         } else {

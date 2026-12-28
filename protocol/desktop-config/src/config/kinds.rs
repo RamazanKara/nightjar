@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::HostRecord;
 use super::files::Kind;
 use super::merge::{IdChange, Rule};
-use super::migrate::{split_ultra, tidy_layer, tidy_settings};
+use super::migrate::{split_ultra, strip_client_commands, tidy_layer, tidy_settings};
 use super::store::{HOTKEYS_FILE, PAD_SHORTCUTS_FILE, each_profiles_settings};
 
 /// Settings that one choice writes together, which two windows' changes must not mix. The rows of
@@ -26,6 +26,11 @@ pub const SETTINGS_TOGETHER: &[&[&str]] = &[
     &["client_roaming", "roaming_metered"],
     &["second_screen_width", "second_screen_height"],
     &["open_on_start", "console_home"],
+    &[
+        "client_command_start",
+        "client_command_end",
+        "client_command_wait",
+    ],
 ];
 
 /// Settings, or a layer of them.
@@ -62,7 +67,12 @@ pub(super) static PROFILES: Kind = Kind {
     },
     tidy: Some(tidy_profiles),
     keep: None,
-    stored: Some(|profiles| each_profiles_settings(profiles, split_ultra)),
+    stored: Some(|profiles| {
+        each_profiles_settings(profiles, |settings| {
+            split_ultra(settings);
+            strip_client_commands(settings);
+        })
+    }),
     check: None,
 };
 

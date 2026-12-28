@@ -30,6 +30,7 @@ pub mod host;
 pub mod invite;
 pub mod natpmp;
 pub mod node;
+pub mod overlay;
 pub mod path;
 pub mod pcp;
 pub mod peers;

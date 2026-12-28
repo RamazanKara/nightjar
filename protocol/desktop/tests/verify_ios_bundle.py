@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify a built iOS/iPadOS or Apple TV Nightjar.app or sideloadable .ipa bundle."""
 import argparse
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 import plistlib
 import re
@@ -32,6 +34,12 @@ REQUIRED_INFO_KEYS = COMMON_KEYS + (
     "NSSupportsLiveActivities",
 )
 TVOS_KEYS = COMMON_KEYS + ("DTPlatformName", "DTPlatformVersion", "DTSDKName", "DTSDKBuild")
+WORKSPACE = Path(__file__).resolve().parents[2]
+TOP_SHELF_APPEX = "NightjarTopShelf.appex"
+TOP_SHELF_CLASS = "NightjarTopShelfProvider"
+TOP_SHELF_ART = {f"{card}-{scale}.png": size for card in ("continue", "games", "pcs")
+                 for scale, size in (("1x", 608), ("2x", 1216))}
+APP_GROUPS = "com.apple.security.application-groups"
 
 
 def parse_version_tuple(version):
@@ -49,7 +57,7 @@ def parse_version_tuple(version):
     return tuple(parts)
 
 
-def check_info_plist(info, *, platform):
+def check_info_plist(info, *, platform, bundle_id=None):
     """Validates required Info.plist keys, entitlements metadata, and platform alignment."""
     tvos = platform == "tvos"
     required = TVOS_KEYS if tvos else REQUIRED_INFO_KEYS
@@ -57,7 +65,7 @@ def check_info_plist(info, *, platform):
     if missing:
         raise ValueError(f"Info.plist is missing required keys: {', '.join(missing)}")
     suffix = "tvos" if tvos else "ios"
-    if info["CFBundleIdentifier"] != f"io.github.ramazankara.nightjar.{suffix}":
+    if info["CFBundleIdentifier"] != (bundle_id or f"io.github.ramazankara.nightjar.{suffix}"):
         raise ValueError(f"Unexpected CFBundleIdentifier: {info['CFBundleIdentifier']}")
     if not info["LSRequiresIPhoneOS"]:
         raise ValueError("LSRequiresIPhoneOS must be true")
@@ -71,6 +79,8 @@ def check_info_plist(info, *, platform):
         profiles = {controller.get("ProfileName") for controller in info["GCSupportedGameControllers"]}
         if not {"MicroGamepad", "ExtendedGamepad"} <= profiles:
             raise ValueError("Both the Siri Remote and extended gamepads must be supported")
+        if info.get("GCSupportsMultipleMicroGamepads") is not True:
+            raise ValueError("The Siri Remote must be separate from the Apple TV Remote app")
     elif info["NSSupportsLiveActivities"] is not True:
         raise ValueError("NSSupportsLiveActivities must be true")
     elif not info["CADisableMinimumFrameDurationOnPhone"]:
@@ -109,7 +119,8 @@ def check_vtool(binary, *, platform, max_minos):
     if not plat_match or not minos_match:
         raise ValueError(f"Could not parse vtool -show-build output:\n{text}")
     got_plat = plat_match.group(1).upper()
-    want_plat = {"device": "IOS", "simulator": "IOSSIMULATOR", "tvos": "TVOS"}[platform]
+    want_plat = {"device": "IOS", "simulator": "IOSSIMULATOR", "tvos": "TVOS",
+                 "tvossimulator": "TVOSSIMULATOR"}[platform]
     if got_plat != want_plat:
         raise ValueError(f"{binary.name} has Mach-O platform {got_plat}, expected {want_plat}")
     got_minos = parse_version_tuple(minos_match.group(1))
@@ -152,11 +163,160 @@ def check_binary(binary, *, platform, arch, max_minos):
         raise ValueError(f"{binary.name}: expected [{arch}], found {slices}")
     check_vtool(binary, platform=platform, max_minos=max_minos)
     check_links(binary)
-    if platform != "tvos":
+    if not platform.startswith("tvos"):
         check_activity_link(binary)
 
 
-def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0)):
+def check_top_shelf_info(info, extension):
+    expected = {
+        "CFBundleIdentifier": info["CFBundleIdentifier"] + ".topshelf",
+        "CFBundleExecutable": "NightjarTopShelf",
+        "CFBundlePackageType": "XPC!",
+        "NSExtension": {
+            "NSExtensionPointIdentifier": "com.apple.tv-top-shelf",
+            "NSExtensionPrincipalClass": TOP_SHELF_CLASS,
+        },
+    }
+    for key in ("CFBundleVersion", "CFBundleShortVersionString", "MinimumOSVersion",
+                "CFBundleSupportedPlatforms", "UIDeviceFamily", "DTPlatformName",
+                "DTPlatformVersion", "DTSDKName", "DTSDKBuild"):
+        if key not in info:
+            raise ValueError(f"Missing app {key} for the Top Shelf extension")
+        expected[key] = info[key]
+    for key, value in expected.items():
+        if extension.get(key) != value:
+            raise ValueError(f"Unexpected Top Shelf extension {key}: {extension.get(key)!r}")
+
+
+def check_principal_class(binary, name):
+    """Reads the Objective-C class list, not the symbol table, so stripping does not change the answer."""
+    listing = subprocess.check_output(["otool", "-oV", str(binary)], text=True)
+    inside, expect_name = False, False
+    for line in listing.splitlines():
+        if line.startswith("Contents of "):
+            inside = "__objc_classlist" in line
+        elif inside:
+            # Only the first name in each class record identifies the class.
+            # Nested method and property records have their own name fields.
+            if re.match(r"^[0-9a-f]{8,}\s", line):
+                expect_name = True
+            elif line.startswith("Meta Class"):
+                expect_name = False
+            elif expect_name and line.lstrip().startswith("name "):
+                expect_name = False
+                match = re.match(r"^\s+name\s+0x[0-9a-f]+\s+([^\s(]\S*)\s*$", line)
+                if match and match.group(1) == name:
+                    return
+    raise ValueError(f"{binary.name} does not define the principal class {name}")
+
+
+def check_top_shelf_resources(bundle):
+    for name, size in TOP_SHELF_ART.items():
+        path = bundle / name
+        data = path.read_bytes()[:24] if path.is_file() else b""
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError(f"Top Shelf card art {name} is missing or not a PNG")
+        got = (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
+        if got != (size, size):
+            raise ValueError(f"Top Shelf card art {name} is {got[0]}x{got[1]}, expected {size}x{size}")
+    locales = {"pt_br": "pt-BR", "zh_hans": "zh-Hans", "zh_hant": "zh-Hant"}
+    tables = (WORKSPACE / "desktop-config/src/strings").glob("*.jsonl")
+    for locale in ["en", *(locales.get(path.stem, path.stem) for path in tables)]:
+        path = bundle / f"{locale}.lproj/Localizable.strings"
+        if not path.is_file():
+            raise ValueError(f"Top Shelf extension is missing {locale} strings")
+        strings = plistlib.loads(path.read_bytes())
+        if not all(strings.get(key) for key in ("Continue", "Games", "PCs")):
+            raise ValueError(f"Top Shelf extension has incomplete {locale} strings")
+
+
+def check_static_top_shelf(app, info):
+    """tvOS shows the app's own images whenever the extension supplies nothing."""
+    images = info.get("TVTopShelfImage") or {}
+    names = [images.get(key) for key in ("TVTopShelfPrimaryImage", "TVTopShelfPrimaryImageWide")]
+    if not all(names) or not (app / "Assets.car").is_file():
+        raise ValueError("The app's static Top Shelf image is missing")
+    listing = subprocess.check_output(
+        ["xcrun", "--sdk", "appletvos", "assetutil", "--info", str(app / "Assets.car")], text=True)
+    compiled = {entry.get("Name") for entry in json.loads(listing)}
+    for name in names:
+        if name not in compiled:
+            raise ValueError(f"Assets.car has no static Top Shelf image {name!r}")
+
+
+def signed_entitlements(bundle):
+    result = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(bundle)],
+                            check=True, capture_output=True)
+    return plistlib.loads(result.stdout) if result.stdout.strip() else {}
+
+
+def check_profile(profile, entitlements, identifier):
+    """Check the decoded tvOS profile against the signed bundle, without logging device IDs."""
+    if "tvOS" not in profile.get("Platform", []):
+        raise ValueError("Expected a tvOS provisioning profile")
+    expires = profile.get("ExpirationDate")
+    if not expires or expires.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
+        raise ValueError("Missing or expired provisioning profile date")
+    team = entitlements.get("com.apple.developer.team-identifier")
+    if not team or team not in profile.get("TeamIdentifier", []):
+        raise ValueError("Provisioning team does not match the signature")
+    signed = entitlements.get("application-identifier")
+    permitted = profile.get("Entitlements", {}).get("application-identifier", "")
+    if not signed or signed not in [f"{prefix}.{identifier}" for prefix in profile.get("ApplicationIdentifierPrefix", [])]:
+        raise ValueError("Signed application identifier does not match the bundle")
+    if signed != permitted and not (permitted.endswith(".*") and signed.startswith(permitted[:-1])):
+        raise ValueError("Profile does not permit this application identifier")
+    return team
+
+
+def report_provisioning(bundle):
+    """Prints what a re-signed install is diagnosed with, and refuses app groups."""
+    entitlements = signed_entitlements(bundle)
+    details = subprocess.run(["codesign", "-d", "--verbose=2", str(bundle)],
+                             check=True, capture_output=True, text=True).stderr
+    signature = [line for line in details.splitlines()
+                 if line.startswith(("Identifier=", "TeamIdentifier=", "Signature=", "Authority="))]
+    path = bundle / "embedded.mobileprovision"
+    print(f"{bundle.name}: {', '.join(signature)}, profile present={path.is_file()}, "
+          f"entitlement keys={sorted(entitlements)}")
+    if APP_GROUPS in entitlements:
+        raise ValueError(f"{bundle.name} must not have an app group entitlement")
+    if not path.is_file():
+        if "application-identifier" in entitlements:
+            raise ValueError(f"{bundle.name} lacks a provisioning profile")
+        return None
+    profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", str(path)]))
+    identifier = plistlib.loads((bundle / "Info.plist").read_bytes())["CFBundleIdentifier"]
+    return check_profile(profile, entitlements, identifier)
+
+
+def check_tvos_extensions(app, info, *, top_shelf, platform, arch, max_minos):
+    plugins = app / "PlugIns"
+    entries = sorted(path.name for path in plugins.iterdir()) if plugins.is_dir() else []
+    wanted = [TOP_SHELF_APPEX] if top_shelf else []
+    extensions = sorted(path.relative_to(app).as_posix() for path in app.rglob("*.appex"))
+    if entries != wanted or extensions != [f"PlugIns/{name}" for name in wanted]:
+        raise ValueError(f"Expected PlugIns {wanted}, found {entries} and extensions {extensions}")
+    check_static_top_shelf(app, info)
+    team = report_provisioning(app)
+    if not top_shelf:
+        return
+    bundle = plugins / TOP_SHELF_APPEX
+    if not (bundle / "Info.plist").is_file():
+        raise ValueError(f"Missing {TOP_SHELF_APPEX}/Info.plist")
+    extension = plistlib.loads((bundle / "Info.plist").read_bytes())
+    check_top_shelf_info(info, extension)
+    binary = bundle / extension["CFBundleExecutable"]
+    check_binary(binary, platform=platform, arch=arch, max_minos=max_minos)
+    check_principal_class(binary, extension["NSExtension"]["NSExtensionPrincipalClass"])
+    check_top_shelf_resources(bundle)
+    if report_provisioning(bundle) != team:
+        raise ValueError("App and Top Shelf must be provisioned together by the same team")
+
+
+def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None):
+    if top_shelf and platform != "tvos":
+        raise ValueError("The Top Shelf extension is only for Apple TV")
     app = Path(app_path)
     if not app.is_dir():
         raise ValueError(f"{app} is not an .app directory")
@@ -169,14 +329,14 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0)):
     if not info_path.is_file():
         raise ValueError(f"{app} is missing Info.plist")
     info = plistlib.loads(info_path.read_bytes())
-    check_info_plist(info, platform=platform)
+    check_info_plist(info, platform=platform, bundle_id=bundle_id)
 
     check_binary(app / info["CFBundleExecutable"], platform=platform, arch=arch, max_minos=max_minos)
 
     bundle = app / "PlugIns/NightjarWidget.appex"
     if platform == "tvos":
-        if bundle.exists():
-            raise ValueError("The iOS widget must not be embedded on Apple TV")
+        check_tvos_extensions(app, info, top_shelf=top_shelf, platform=platform, arch=arch,
+                              max_minos=max_minos)
     else:
         if not (bundle / "Info.plist").is_file():
             raise ValueError("Missing NightjarWidget.appex or its Info.plist")
@@ -216,7 +376,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0)):
     )
 
 
-def verify_ipa(ipa_path, *, platform, arch, max_minos=(16, 0, 0)):
+def verify_ipa(ipa_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None):
     ipa = Path(ipa_path)
     if not ipa.is_file():
         raise ValueError(f"{ipa} does not exist")
@@ -232,6 +392,7 @@ def verify_ipa(ipa_path, *, platform, arch, max_minos=(16, 0, 0)):
             platform=platform,
             arch=arch,
             max_minos=max_minos,
+            top_shelf=top_shelf, bundle_id=bundle_id,
         )
 
 
@@ -246,12 +407,22 @@ def main():
     )
     parser.add_argument("--arch", choices=("arm64", "x86_64"), default="arm64")
     parser.add_argument("--max-minos", default="16.0")
+    parser.add_argument(
+        "--top-shelf", action="store_true",
+        help="with --platform tvos: require the prototype Top Shelf extension (otherwise no PlugIns)")
+    parser.add_argument("--bundle-id", help="expected Apple TV app identifier after re-signing")
     args = parser.parse_args()
+    if args.bundle_id and args.platform != "tvos":
+        parser.error("--bundle-id needs --platform tvos")
+    if args.top_shelf and args.platform != "tvos":
+        parser.error("--top-shelf needs --platform tvos")
     max_minos = parse_version_tuple(args.max_minos)
     if args.target.suffix.lower() == ".ipa":
-        verify_ipa(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos)
+        verify_ipa(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos,
+                   top_shelf=args.top_shelf, bundle_id=args.bundle_id)
     else:
-        verify_app(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos)
+        verify_app(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos,
+                   top_shelf=args.top_shelf, bundle_id=args.bundle_id)
 
 
 if __name__ == "__main__":

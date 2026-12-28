@@ -26,6 +26,7 @@ import com.limelight.R;
 import com.limelight.binding.input.touch.TouchMode;
 import com.limelight.binding.video.PyroWaveDecoderRenderer;
 import com.limelight.binding.video.VideoRendererChoice;
+import com.limelight.computers.PrivateNetworks;
 import com.limelight.outside.GamesOutside;
 import com.limelight.pin.PinGate;
 import com.limelight.ui.AppTheme;
@@ -430,7 +431,7 @@ final class StreamSettingsRowBindings {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) fragment.removeSetting("checkbox_phone_performance_hints");
         if (Build.VERSION.SDK_INT < VideoRendererChoice.MIN_SDK) {
             fragment.removeSetting(PreferenceConfiguration.VULKAN_RENDER_PREF_STRING);
-            fragment.removeSetting(PreferenceConfiguration.VULKAN_FRONT_BUFFER_PREF_STRING);
+            fragment.removeSetting(PreferenceConfiguration.DIRECT_TO_SCREEN_PREF_STRING);
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             fragment.removeSetting("list_decoder_cpu_warmup");
@@ -632,6 +633,15 @@ final class StreamSettingsRowBindings {
                 fragment.startActivity(new Intent(fragment.getActivity(), ColorLutSettings.class));
                 return true;
             });
+        }
+        Preference networks = fragment.findPreference("private_networks");
+        if (PrivateNetworks.offered()) {
+            networks.setOnPreferenceClickListener(preference -> {
+                PrivateNetworks.show(activity);
+                return true;
+            });
+        } else {
+            ((PreferenceCategory) fragment.findPreference("category_streaming_connection")).removePreference(networks);
         }
         // Set before the search descriptions are read: the tests' names find the row.
         Preference networkTests = fragment.findPreference(StreamSettings.NETWORK_TESTS_KEY);
@@ -882,6 +892,7 @@ final class StreamSettingsRowBindings {
         Vibrator vibrator = (Vibrator) activity.getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator == null || !vibrator.hasVibrator()) {
             fragment.removeSetting("checkbox_vibrate_fallback");
+            fragment.removeSetting(PreferenceConfiguration.VIBRATE_ALWAYS_PREF_STRING);
             fragment.removeSetting("seekbar_vibrate_fallback_strength");
             fragment.removeSetting(PreferenceConfiguration.STEAM_HAPTICS_TARGET_PREF_STRING);
             // The entire OSC category may have already been removed by the touchscreen check above

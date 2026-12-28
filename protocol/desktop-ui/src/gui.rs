@@ -72,8 +72,44 @@ pub fn follow_focus_under(
 ) {
     let key = egui::Id::unique(("follow-focus", area));
     let mut last = ui.data(|d| d.get_temp::<Option<egui::Id>>(key)).flatten();
+    if focus_is_apart(ui) {
+        last = ui.memory(|m| m.focused());
+    } else {
+        follow_focus_inset(ui, &mut last, top_inset);
+    }
+    ui.data_mut(|d| d.insert_temp(key, last));
+}
+
+/// The part of a page that scrolls by itself, and the frame it was last drawn in.
+#[derive(Clone, Copy)]
+struct Apart(egui::Rect, u64);
+
+/// [`follow_focus_under`] for a part of a page with a scroll of its own: the page around it leaves the
+/// focus in there alone.
+pub fn follow_focus_apart(
+    ui: &mut egui::Ui,
+    area: impl std::hash::Hash + std::fmt::Debug,
+    top_inset: f32,
+) {
+    let apart = Apart(ui.clip_rect(), ui.ctx().cumulative_frame_nr());
+    ui.data_mut(|d| d.insert_temp(egui::Id::NULL, apart));
+    let key = egui::Id::unique(("follow-focus", area));
+    let mut last = ui.data(|d| d.get_temp::<Option<egui::Id>>(key)).flatten();
     follow_focus_inset(ui, &mut last, top_inset);
     ui.data_mut(|d| d.insert_temp(key, last));
+}
+
+fn focus_is_apart(ui: &egui::Ui) -> bool {
+    let Some(Apart(area, frame)) = ui.data(|d| d.get_temp::<Apart>(egui::Id::NULL)) else {
+        return false;
+    };
+    frame + 1 >= ui.ctx().cumulative_frame_nr()
+        && ui
+            .memory(|m| m.focused())
+            .and_then(|id| ui.ctx().read_response(id))
+            .is_some_and(|r| {
+                r.layer_id == ui.layer_id() && area.x_range().contains(r.rect.center().x)
+            })
 }
 
 /// Whether Text and button size is Auto, kept in egui's memory by the launcher for the passes that

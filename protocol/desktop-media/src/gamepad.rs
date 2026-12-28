@@ -41,6 +41,35 @@ pub(crate) use protocol::{HOST_RUMBLE_MS, device_motion};
 use protocol::{describe, trigger_effect};
 use protocol::{send_battery, send_state};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct TriggerSide {
+    pub(super) mode: u8,
+    pub(super) params: [u8; 10],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct ControllerTriggers {
+    pub(super) left: Option<TriggerSide>,
+    pub(super) right: Option<TriggerSide>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TriggerMemory(pub(super) [ControllerTriggers; MAX_PADS]);
+
+impl Default for TriggerMemory {
+    fn default() -> Self {
+        Self([ControllerTriggers::default(); MAX_PADS])
+    }
+}
+
+impl TriggerMemory {
+    fn forget(&mut self, slot: u8) {
+        if let Some(triggers) = self.0.get_mut(usize::from(slot)) {
+            *triggers = ControllerTriggers::default();
+        }
+    }
+}
+
 /// Why [`Gamepads::added`] left a controller out.
 #[derive(Debug, PartialEq)]
 pub enum NotOpened {
@@ -100,6 +129,10 @@ pub struct Gamepads {
     mouse_lines: i32,
     touchpad_as_mouse: bool,
     disable_rumble: bool,
+    /// Feedback is held back while the stream menu, focus or streaming state does not allow it.
+    feedback_suppressed: std::cell::Cell<bool>,
+    /// The last adaptive trigger effect per controller number, kept while feedback is off.
+    trigger_memory: std::cell::RefCell<TriggerMemory>,
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
@@ -509,6 +542,13 @@ impl Gamepads {
         self.sc26.count() > 0
     }
 
+    /// Whether host feedback (haptic PCM and adaptive triggers) may reach the controllers now.
+    pub(crate) fn set_feedback_allowed(&self, allowed: bool) {
+        if self.feedback_suppressed.replace(!allowed) && allowed {
+            self.replay_trigger_effects();
+        }
+    }
+
     /// True while direct SC26 HID owns a linked physical Steam Controller and must suppress
     /// duplicate Steam Virtual Gamepad (`28de:11ff`) handles from local Steam Input.
     pub(crate) fn suppresses_steam_virtual_gamepad(&self) -> bool {
@@ -763,6 +803,12 @@ impl Gamepads {
         pad.deck_imu = None;
         // SAFETY: a gamepad we opened.
         unsafe { SDL_CloseGamepad(pad.handle) };
+        // The game's trigger effects were for this controller, not for the one that takes its number.
+        if let Some(slot) = slot
+            && !self.pads.iter().any(|pad| pad.slot() == Some(slot))
+        {
+            self.trigger_memory.borrow_mut().forget(slot);
+        }
         self.assign_slots();
         slot
     }

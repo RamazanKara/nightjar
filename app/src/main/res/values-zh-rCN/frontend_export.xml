@@ -30,4 +30,8 @@
     <string name="frontend_sync_failed_message">文件夹不可用，这些游戏已不再同步。请重新选择文件夹，或停止同步。</string>
     <string name="frontend_sync_failed_summary">同步已停止，文件夹不可用：%1$s</string>
     <string name="frontend_sync_unavailable">此文件夹只允许本次访问，%1$s 无法保持同步。请选择本机或 SD 卡上的文件夹，以便保持最新。</string>
+    <string name="frontend_only_favourites">启动器中仅显示收藏</string>
+    <string name="frontend_only_favourites_on">启动器只会收到此电脑的收藏游戏，并在你添加或移除收藏时更新。</string>
+    <string name="frontend_only_favourites_off">启动器会收到此电脑的所有游戏，已隐藏的除外。</string>
+    <string name="frontend_export_no_favourites">此电脑还没有收藏的游戏。\n请添加收藏，或关闭“启动器中仅显示收藏”。</string>
 </resources>

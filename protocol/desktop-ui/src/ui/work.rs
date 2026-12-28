@@ -390,6 +390,7 @@ impl WorkUiState {
                     }
                 }
             });
+        super::coast::note_row(ui, &out);
         widgets::scroll_right_fade(ui, &out);
     }
 }

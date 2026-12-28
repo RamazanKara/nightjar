@@ -31,8 +31,6 @@
         <item>controllers</item>
         <item>controller_button_mapping</item>
         <item>controller_test</item>
-        <item>seekbar_deadzone</item>
-        <item>seekbar_trigger_deadzone</item>
         <item>list_rumble_feel</item>
     </string-array>
     <string-array name="settings_tier_input" translatable="false">
@@ -50,9 +48,6 @@
     </string-array>
     <string-array name="settings_tier_streaming" translatable="false">
         <item>checkbox_enable_perf_overlay</item>
-        <item>performance_overlay_position</item>
-        <item>performance_overlay_size</item>
-        <item>performance_overlay_panel_opacity</item>
         <item>network_tests</item>
     </string-array>
     <string-array name="settings_tier_app" translatable="false">
@@ -65,9 +60,6 @@
     </string-array>
     <string-array name="settings_tier_advanced" translatable="false">
         <item>video_format</item>
-        <item>list_hdr_format</item>
-        <item>sharp_color</item>
-        <item>checkbox_enable_sdr_10bit</item>
         <item>checkbox_phone_performance_hints</item>
         <item>list_decoder_cpu_warmup</item>
         <item>gpu_driver</item>

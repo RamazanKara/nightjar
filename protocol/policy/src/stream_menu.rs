@@ -187,6 +187,8 @@ pub const TILES: &[Tile] = &[
     // One of the two, as the host's Quick Suspend state offers it (crate::quick_suspend::tile).
     grid("suspend_game", None, l("suspend_game", "Pause")),
     grid("resume_game", None, l("resume_game", "Resume game")),
+    // Apple TV's: the Siri Remote's clickpad as the PC's mouse, for this stream.
+    more("remote_pointer"),
     more("mouse_cursor"),
     more("keyboard_keys"),
     more("controls_layout"),

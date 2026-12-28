@@ -10,6 +10,8 @@ pub enum Path {
     Ipv6,
     MappedIpv4,
     Punched,
+    Tailscale,
+    ZeroTier,
 }
 
 impl Path {
@@ -20,6 +22,8 @@ impl Path {
             Path::Ipv6 => "Internet (IPv6)",
             Path::MappedIpv4 => "Internet (forwarded port)",
             Path::Punched => "Internet (direct path)",
+            Path::Tailscale => "Tailscale",
+            Path::ZeroTier => "ZeroTier",
         }
     }
     /// A stable key for settings, logs and the JNI bridge.
@@ -29,12 +33,21 @@ impl Path {
             Path::Ipv6 => "ipv6",
             Path::MappedIpv4 => "mapped",
             Path::Punched => "punched",
+            Path::Tailscale => "tailscale",
+            Path::ZeroTier => "zerotier",
         }
     }
     pub fn from_key(key: &str) -> Option<Self> {
-        [Path::Lan, Path::Ipv6, Path::MappedIpv4, Path::Punched]
-            .into_iter()
-            .find(|path| path.key() == key)
+        [
+            Path::Lan,
+            Path::Ipv6,
+            Path::MappedIpv4,
+            Path::Punched,
+            Path::Tailscale,
+            Path::ZeroTier,
+        ]
+        .into_iter()
+        .find(|path| path.key() == key)
     }
 }
 
@@ -97,6 +110,7 @@ pub fn failure_message(tried: &[(Path, Outcome)]) -> String {
             (Path::Ipv6, _) => "IPv6: the PC has no public IPv6 address known to this device".to_owned(),
             (Path::MappedIpv4, Some(Outcome::NoAnswer)) => "a forwarded port: no answer".to_owned(),
             (Path::MappedIpv4, _) => "a forwarded port: the PC reported none".to_owned(),
+            (Path::Tailscale | Path::ZeroTier, _) => continue,
             (Path::Punched, Some(Outcome::Failed(reason))) => format!("a direct internet path: {reason}"),
             (Path::Punched, Some(Outcome::NoAnswer)) => "a direct internet path: the PC did not answer".to_owned(),
             (Path::Punched, _) => {

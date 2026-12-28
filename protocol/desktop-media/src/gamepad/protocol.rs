@@ -3,6 +3,7 @@
 //! Controller types, capability flags, and arrival/rumble reporting follow moonlight-qt's
 //! `app/streaming/input/gamepad.cpp` (GPL-3.0, Cameron Gutman and contributors).
 
+use nightjar_core::control::events::{ADAPTIVE_TRIGGER_LEFT, ADAPTIVE_TRIGGER_RIGHT};
 use nightjar_core::input::InputQueue;
 use nightjar_core::input::packets::{button, capability, motion_type};
 use nightjar_core::session::InputHandle;
@@ -926,7 +927,8 @@ impl Gamepads {
     /// Rumble from the host for gamepad `index`, on every controller sent as it; motor speeds 0-65535.
     pub fn rumble(&self, index: u16, low: u16, high: u16) {
         use nightjar_policy::rumble::shape;
-        if self.disable_rumble {
+        // A zero always reaches the motors, even with vibration turned off mid-rumble.
+        if self.disable_rumble && (low != 0 || high != 0) {
             return;
         }
         self.sc26.rumble(
@@ -954,7 +956,7 @@ impl Gamepads {
 
     pub fn rumble_triggers(&self, index: u16, left: u16, right: u16) {
         use nightjar_policy::rumble::shape;
-        if self.disable_rumble {
+        if self.disable_rumble && (left != 0 || right != 0) {
             return;
         }
         for pad in self.sent_as(index) {
@@ -972,8 +974,17 @@ impl Gamepads {
 
     /// Stops local rumble and trigger rumble across every open pad (e.g. when Quick Suspend pauses).
     pub fn stop_rumble(&self) {
+        self.feedback_suppressed.set(true);
         self.sc26.rumble(None, 0, 0);
         for pad in &self.pads {
+            if let Some(audio) = &pad.audio {
+                audio.stop_haptics();
+            }
+            if let Some(bt) = &pad.bt_audio {
+                bt.stop_haptics();
+            }
+            // Adaptive trigger resistance stays on the controller until it is let go.
+            send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
             // SAFETY: open gamepads.
             unsafe {
                 SDL_RumbleGamepad(pad.handle, 0, 0, 0);
@@ -1062,8 +1073,74 @@ impl Gamepads {
         left: &[u8; 10],
         right: &[u8; 10],
     ) {
+        self.remember_trigger_effect(index, flags, type_left, type_right, left, right);
+        if self.feedback_suppressed.get() {
+            return;
+        }
         for pad in self.sent_as(index) {
             send_trigger_effect(pad, flags, type_left, type_right, left, right);
+        }
+    }
+
+    /// Keeps the last effect of each trigger separately; a message may carry only one side.
+    fn remember_trigger_effect(
+        &self,
+        index: u16,
+        flags: u8,
+        type_left: u8,
+        type_right: u8,
+        left: &[u8; 10],
+        right: &[u8; 10],
+    ) {
+        let mut memory = self.trigger_memory.borrow_mut();
+        let Some(slot) = memory.0.get_mut(usize::from(index)) else {
+            return;
+        };
+        if flags & ADAPTIVE_TRIGGER_LEFT != 0 {
+            slot.left = Some(super::TriggerSide {
+                mode: type_left,
+                params: *left,
+            });
+        }
+        if flags & ADAPTIVE_TRIGGER_RIGHT != 0 {
+            slot.right = Some(super::TriggerSide {
+                mode: type_right,
+                params: *right,
+            });
+        }
+    }
+
+    /// Sends the remembered trigger effects again when feedback is allowed once more.
+    pub(super) fn replay_trigger_effects(&self) {
+        let memory = self.trigger_memory.borrow();
+        let empty = [0u8; 10];
+        for (index, triggers) in memory.0.iter().enumerate() {
+            let flags = (if triggers.left.is_some() {
+                ADAPTIVE_TRIGGER_LEFT
+            } else {
+                0
+            }) | (if triggers.right.is_some() {
+                ADAPTIVE_TRIGGER_RIGHT
+            } else {
+                0
+            });
+            if flags == 0 {
+                continue;
+            }
+            let (type_left, left) = match &triggers.left {
+                Some(side) => (side.mode, &side.params),
+                None => (0x05, &empty),
+            };
+            let (type_right, right) = match &triggers.right {
+                Some(side) => (side.mode, &side.params),
+                None => (0x05, &empty),
+            };
+            let Ok(index) = u16::try_from(index) else {
+                continue;
+            };
+            for pad in self.sent_as(index) {
+                send_trigger_effect(pad, flags, type_left, type_right, left, right);
+            }
         }
     }
 
@@ -1196,6 +1273,8 @@ impl Gamepads {
         self.limit = None;
         self.forced_ctype = CTYPE_UNKNOWN;
         self.refused_notice_shown = false;
+        self.feedback_suppressed.set(false);
+        *self.trigger_memory.borrow_mut() = super::TriggerMemory::default();
         #[cfg(windows)]
         for sp in &mut self.suspended_pads {
             sp.reset_stream_state();
@@ -2412,5 +2491,84 @@ mod tests {
             Some(Action::Quit),
             "genuine LB+RB+Back+Start hold with back_as_guide=true must still trigger Quit"
         );
+    }
+
+    #[test]
+    fn zero_rumble_reaches_sc26_with_vibration_off() {
+        use crate::steam_controller_2026::{HidBackend, HidDevice, HidDeviceInfo, Sc26Manager};
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+
+        #[derive(Default)]
+        struct St {
+            outputs: Vec<Vec<u8>>,
+        }
+        struct Dev(Arc<Mutex<St>>);
+        impl HidDevice for Dev {
+            fn read_timeout(&mut self, _: &mut [u8], _: i32) -> Result<usize, String> {
+                Ok(0)
+            }
+            fn write_output(&mut self, report: &[u8]) -> Result<usize, String> {
+                self.0.lock().unwrap().outputs.push(report.to_vec());
+                Ok(report.len())
+            }
+            fn send_feature_report(&mut self, report: &[u8]) -> Result<usize, String> {
+                Ok(report.len())
+            }
+            fn get_feature_report(&mut self, _: &mut [u8]) -> Result<usize, String> {
+                Ok(0)
+            }
+        }
+        struct Backend(Arc<Mutex<St>>);
+        impl HidBackend for Backend {
+            fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
+                vec![HidDeviceInfo {
+                    path: "sc26-stop-0".into(),
+                    vid: 0x28DE,
+                    pid: 0x1302,
+                    usage_page: 0xFF00,
+                    interface_number: 2,
+                    busid: None,
+                }]
+            }
+            fn open(&self, _: &str) -> Result<Box<dyn HidDevice>, String> {
+                Ok(crate::steam_controller_2026::reporting_for_test(Dev(
+                    Arc::clone(&self.0),
+                )))
+            }
+        }
+
+        let state = Arc::new(Mutex::new(St::default()));
+        let mut pads = Gamepads {
+            sc26: Sc26Manager::with_worker_backend(Arc::new(Backend(Arc::clone(&state)))),
+            ..Default::default()
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while pads.sc26.count() == 0 {
+            assert!(Instant::now() < deadline, "the SC26 worker did not link");
+            let _ = pads.poll_sc26(None, false);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = pads.poll_sc26(None, false);
+
+        let on = [0x80, 0, 0xFF, 0xFF, 0x34, 0x12, 0, 0xCD, 0xAB, 0];
+        let off = [0x80, 0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0];
+        pads.rumble(0, 0x1234, 0xABCD);
+        let wait_for = |what: &str, done: &mut dyn FnMut() -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !done() {
+                assert!(Instant::now() < deadline, "timed out: {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        wait_for("rumble on", &mut || {
+            state.lock().unwrap().outputs.iter().any(|o| o == &on)
+        });
+        pads.disable_rumble = true;
+        pads.rumble(0, 0, 0);
+        wait_for("rumble off despite vibration off", &mut || {
+            state.lock().unwrap().outputs.iter().any(|o| o == &off)
+        });
+        pads.sc26.shutdown();
     }
 }

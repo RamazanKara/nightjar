@@ -168,6 +168,7 @@ fn a_continue_wait_cuts_only_reads_while_armed() {
         write_timeout: None,
         continue_by: Some(continue_by.clone()),
         capped: false,
+        launch_response: false,
     };
     continue_by.set(Some(std::time::Instant::now() + Duration::from_millis(200)));
     let started = std::time::Instant::now();
@@ -354,6 +355,7 @@ fn a_cancel_also_ends_a_write_that_reaches_the_socket_after_it() {
         write_timeout: None,
         continue_by: None,
         capped: false,
+        launch_response: false,
     };
     let cancel = Arc::new(Cancel::default());
     cancel.register(&abort).unwrap();
@@ -481,6 +483,7 @@ fn only_whole_writes_and_any_read_move_the_idle_deadline() {
         write_timeout: None,
         continue_by: None,
         capped: false,
+        launch_response: false,
     };
     // What Linux returns for a write whose timeout ran out with part of it sent.
     tcp.moved(Ok(7876), 16406).unwrap();

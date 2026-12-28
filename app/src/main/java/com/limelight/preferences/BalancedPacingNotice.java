@@ -89,7 +89,7 @@ public final class BalancedPacingNotice {
         if (!FramePacingChoice.LATENCY.equals(PreferenceResolution.storedFramePacing(context))) return false;
         // Both work with Low latency only: who set one wants it.
         if (PreferenceConfiguration.readLowLatencyReleaseMode(prefs) != PreferenceConfiguration.LOW_LATENCY_RELEASE_STANDARD
-                || prefs.getBoolean(PreferenceConfiguration.VULKAN_FRONT_BUFFER_PREF_STRING, false)) return false;
+                || PreferenceConfiguration.readDirectToScreen(prefs) == DirectToScreen.FASTEST) return false;
         return "auto".equals(prefs.getString(SimpleProfile.SMOOTHNESS, "auto"));
     }
 

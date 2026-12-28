@@ -193,7 +193,7 @@ bool Renderer::presentAgain(int index, const FrameWarpApi *warp, int64_t fillNs,
         if (genPhase > 0.0f && fillNs != 0) generation->predicted++;
     }
     if (presented == VK_ERROR_OUT_OF_DATE_KHR) return outdatedAgain(stale);
-    if (shown && preacquireImages) {
+    if (shown && preacquireImages && !directScreen.shown()) {
         imageHold.preacquire([this](uint32_t *image) { return acquireImage(image, 0); });
     }
     return shown || check(presented, "vkQueuePresentKHR(redraw)");

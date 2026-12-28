@@ -108,6 +108,12 @@ impl PeerPlane {
         self.next_fb != 0 && (self.next_fb != self.shown_fb || self.shown_rect != Some(self.rect))
     }
 
+    /// Whether the next commit changes the second plane at all: its picture, place or colour
+    /// properties, which `peer_sets` puts in the same commit as this side's.
+    pub(super) fn will_change(&self) -> bool {
+        self.changed() || (self.props_dirty && self.next_fb != 0)
+    }
+
     /// After a commit that showed `next_fb`: the picture it shows is kept, the one it replaced goes
     /// back to its pool, and framebuffers put out of the cache since are removed (the commit
     /// waited for the refresh).
@@ -330,6 +336,7 @@ mod tests {
     fn the_second_plane_changes_only_with_a_picture_or_a_new_place() {
         let mut peer = PeerPlane::new();
         assert!(!peer.changed(), "nothing to show before its first picture");
+        assert!(!peer.will_change(), "no picture to put its properties on");
         peer.next_fb = 7;
         assert!(peer.changed());
         peer.shown_fb = 7;
@@ -340,5 +347,19 @@ mod tests {
         peer.shown_rect = Some(peer.rect);
         peer.next_fb = 9;
         assert!(peer.changed(), "a new picture");
+    }
+
+    #[test]
+    fn the_second_planes_colour_changes_also_block_the_commit() {
+        let mut peer = PeerPlane::new();
+        peer.next_fb = 7;
+        peer.shown_fb = 7;
+        peer.shown_rect = Some(peer.rect);
+        assert!(!peer.changed());
+        peer.props_dirty = true;
+        assert!(
+            peer.will_change(),
+            "colour properties go in the same commit"
+        );
     }
 }

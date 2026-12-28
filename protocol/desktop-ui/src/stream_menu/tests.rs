@@ -976,3 +976,35 @@ fn tile_buttons_follow_the_controller_in_hand() {
         "a remote or a keyboard can't press them"
     );
 }
+
+/// Offered only with a Siri Remote, as a row the model keeps under Controller and never gives a button.
+#[test]
+fn the_siri_remote_switch_is_offered_only_with_its_state() {
+    let offered = |on| {
+        offers(&Available {
+            remote_pointer: on,
+            ..everything()
+        })
+        .into_iter()
+        .find(|offer| offer.id == "remote_pointer")
+    };
+    assert_eq!(offered(None), None);
+    assert_eq!(offered(Some(false)).and_then(|o| o.on), Some(false));
+    assert_eq!(offered(Some(true)).and_then(|o| o.on), Some(true));
+    let d = test_dock(
+        &Available {
+            remote_pointer: Some(false),
+            ..everything()
+        },
+        1,
+    );
+    assert!(
+        d.page(Module::Controller)
+            .unwrap()
+            .rows
+            .contains(&"remote_pointer")
+    );
+    assert!(ASSIGNABLE.iter().all(|(id, _)| *id != "remote_pointer"));
+    let tile = remote_pointer_tile(true);
+    assert_eq!((tile.id, tile.on), ("remote_pointer", Some(true)));
+}

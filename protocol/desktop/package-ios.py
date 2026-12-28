@@ -2,6 +2,7 @@
 """Build a relocatable, ad-hoc-signed Nightjar.app (and optional sideloadable .ipa) for iOS / iPadOS or tvOS."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import plistlib
@@ -46,6 +47,15 @@ PLATFORMS = {
 TVOS_TOOLCHAIN = os.environ.get("NIGHTJAR_TVOS_TOOLCHAIN", "nightly")
 # Obsidian Ruby, the launch screen's colour, behind the Apple TV icon and Top Shelf art.
 BACKGROUND_RGB = (0x0B, 0x0A, 0x0E)
+# The --top-shelf prototype's cards, square sectioned items at the sizes of Apple's Top Shelf guidelines.
+TOP_SHELF_CARDS = ("continue", "games", "pcs")
+TOP_SHELF_ART_SIZES = {"1x": 608, "2x": 1216}
+TOP_SHELF_NAME = "NightjarTopShelf"
+TOP_SHELF_CLASS = "NightjarTopShelfProvider"
+# The widget's ruby and backdrop colours, and the launch screen's.
+RUBY_RGB = (0xF5, 0x36, 0x57)
+RUBY_DARK_RGB = (0x36, 0x0F, 0x1F)
+OBSIDIAN_RGB = (0x14, 0x16, 0x1F)
 
 
 def parse_version_tuple(version):
@@ -175,6 +185,8 @@ def build_info_plist(
                 {"ProfileName": "MicroGamepad"},
             ],
             "GCSupportsControllerUserInteraction": True,
+            # Keep the physical Siri Remote distinct from the Apple TV Remote app.
+            "GCSupportsMultipleMicroGamepads": True,
             "NSLocalNetworkUsageDescription": (
                 "Discover and stream from the gaming PCs you pair with Nightjar."
             ),
@@ -340,10 +352,9 @@ def compile_assets_and_storyboard(app, work, deploy, sdk):
     return extra_plist, has_asset_catalog
 
 
-def solid_png(path, width, height, rgb):
-    """Writes an opaque single-colour PNG (the back layer of the parallax icon)."""
-    row = b"\x00" + bytes(rgb) * width
-    raw = zlib.compress(row * height, 9)
+def write_png(path, width, height, scanlines):
+    """Writes an opaque RGB PNG from `scanlines`, each row led by its filter byte 0."""
+    raw = zlib.compress(scanlines, 9)
 
     def chunk(kind, data):
         body = kind + data
@@ -351,6 +362,67 @@ def solid_png(path, width, height, rgb):
 
     header = width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00"
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+
+def solid_png(path, width, height, rgb):
+    """Writes an opaque single-colour PNG (the back layer of the parallax icon)."""
+    row = b"\x00" + bytes(rgb) * width
+    write_png(path, width, height, row * height)
+
+
+def fill_span(row, start, end, colour):
+    """Paints the pixels from `start` to `end` in an RGB row, blending the partly covered edge pixels."""
+    first, last = math.ceil(start), math.floor(end)
+    if last >= first:
+        row[3 * first:3 * last] = bytes(colour) * (last - first)
+        edges = ((first - 1, first - start), (last, end - last))
+    else:
+        edges = ((last, end - start),)
+    for pixel, cover in edges:
+        if cover > 0:
+            for channel, value in enumerate(colour):
+                index = 3 * pixel + channel
+                row[index] = round(row[index] + (value - row[index]) * cover)
+
+
+def top_shelf_art(card):
+    """`(background, shapes)` of a card: a play mark, a grid of tiles or a monitor. A shape is a colour
+    and a function from a height to the `(left, right)` it covers there, all in fractions of the card."""
+    def box(left, top, right, bottom):
+        return lambda y: (left, right) if top <= y < bottom else None
+
+    def play(y):
+        reach = 1 - abs(y - 0.5) / 0.2
+        return (0.36, 0.36 + 0.34 * reach) if reach > 0 else None
+
+    if card == "continue":
+        return RUBY_DARK_RGB, [(RUBY_RGB, play)]
+    if card == "games":
+        return OBSIDIAN_RGB, [(RUBY_RGB, box(x, y, x + 0.19, y + 0.19))
+                              for x in (0.28, 0.53) for y in (0.28, 0.53)]
+    if card == "pcs":
+        return BACKGROUND_RGB, [
+            (RUBY_RGB, box(0.24, 0.28, 0.76, 0.62)),
+            (RUBY_DARK_RGB, box(0.27, 0.31, 0.73, 0.59)),
+            (RUBY_RGB, box(0.46, 0.62, 0.54, 0.69)),
+            (RUBY_RGB, box(0.36, 0.69, 0.64, 0.73)),
+        ]
+    raise ValueError(f"Unknown Top Shelf card {card!r}")
+
+
+def top_shelf_png(path, card, size):
+    """Draws one `size` pixel square card. The art is generated, so it is the same in every build."""
+    background, shapes = top_shelf_art(card)
+    plain = bytes(background) * size
+    rows = []
+    for line in range(size):
+        row = bytearray(plain)
+        for colour, span in shapes:
+            covered = span((line + 0.5) / size)
+            if covered:
+                fill_span(row, covered[0] * size, covered[1] * size, colour)
+        rows.append(b"\x00" + row)
+    write_png(path, size, size, b"".join(rows))
 
 
 def centered_icon_png(source, path, width, height, icon_height):
@@ -472,25 +544,36 @@ def check_binary(binary, arch, platform, simulator, deploy):
             raise RuntimeError(f"{binary.name} dynamically links non-system library: {dep}")
 
 
-def widget_info_plist(info):
+def extension_info_plist(info, name, suffix, extension):
     # Sideloaders issue a separate profile for the extension, under the parent identifier.
     keys = ("CFBundleInfoDictionaryVersion", "CFBundleShortVersionString", "CFBundleVersion",
             "CFBundleSupportedPlatforms", "MinimumOSVersion", "UIDeviceFamily")
     return {
         **{k: v for k, v in info.items() if k in keys or k.startswith("DT")},
-        "CFBundleName": "NightjarWidget",
+        "CFBundleName": name,
         "CFBundleDisplayName": "Nightjar",
-        "CFBundleExecutable": "NightjarWidget",
-        "CFBundleIdentifier": info["CFBundleIdentifier"] + ".widget",
+        "CFBundleExecutable": name,
+        "CFBundleIdentifier": f"{info['CFBundleIdentifier']}.{suffix}",
         "CFBundlePackageType": "XPC!",
         "CFBundleDevelopmentRegion": "en",
-        "NSExtension": {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"},
+        "NSExtension": extension,
     }
 
 
-def widget_strings(bundle):
-    keys = ("Continue", "Games", "PCs", "Recently played", "Streaming",
-            "Reconnecting…", "Open", "Return to stream")
+def widget_info_plist(info):
+    return extension_info_plist(
+        info, "NightjarWidget", "widget", {"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"})
+
+
+def top_shelf_info_plist(info):
+    return extension_info_plist(info, TOP_SHELF_NAME, "topshelf", {
+        "NSExtensionPointIdentifier": "com.apple.tv-top-shelf",
+        "NSExtensionPrincipalClass": TOP_SHELF_CLASS,
+    })
+
+
+def localized_strings(bundle, keys):
+    """Writes `keys` from the desktop string tables into `bundle`, one .lproj per language."""
     locales = {"pt_br": "pt-BR", "zh_hans": "zh-Hans", "zh_hant": "zh-Hant"}
 
     def write(locale, strings):
@@ -503,6 +586,11 @@ def widget_strings(bundle):
     for path in (WORKSPACE / "desktop-config/src/strings").glob("*.jsonl"):
         lines = path.read_text(encoding="utf-8").splitlines()
         write(locales.get(path.stem, path.stem), dict(json.loads(line) for line in lines if line.startswith("[")))
+
+
+def widget_strings(bundle):
+    localized_strings(bundle, ("Continue", "Games", "PCs", "Recently played", "Streaming",
+                               "Reconnecting…", "Open", "Return to stream"))
 
 
 def build_widget(app, info, sdk, arch):
@@ -527,6 +615,68 @@ def build_widget(app, info, sdk, arch):
     ], check=True)
     check_binary(binary, arch, "ios", simulator, deploy)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+
+
+def build_top_shelf(app, info, sdk, arch):
+    """Build and sign the Apple TV Top Shelf extension before signing its enclosing app."""
+    bundle = app / f"PlugIns/{TOP_SHELF_NAME}.appex"
+    bundle.mkdir(parents=True)
+    metadata = top_shelf_info_plist(info)
+    (bundle / "Info.plist").write_bytes(plistlib.dumps(metadata, fmt=plistlib.FMT_BINARY))
+    localized_strings(bundle, ("Continue", "Games", "PCs"))
+    for card in TOP_SHELF_CARDS:
+        for scale, size in TOP_SHELF_ART_SIZES.items():
+            top_shelf_png(bundle / f"{card}-{scale}.png", card, size)
+    binary = bundle / metadata["CFBundleExecutable"]
+    deploy = info["MinimumOSVersion"]
+    simulator = sdk == "appletvsimulator"
+    target = f"{arch}-apple-tvos{deploy}" + ("-simulator" if simulator else "")
+    subprocess.run([
+        "xcrun", "--sdk", sdk, "swiftc", "-sdk", output("xcrun", "--sdk", sdk, "--show-sdk-path"),
+        "-target", target, "-application-extension", "-parse-as-library", "-O", "-swift-version", "5",
+        "-module-name", TOP_SHELF_NAME,
+        # An extension has no main of its own: the system's entry point loads the principal class.
+        "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
+        str(DESKTOP / "packaging/tvos/NightjarTopShelf.swift"), "-o", str(binary),
+    ], check=True)
+    check_binary(binary, arch, "tvos", simulator, deploy)
+    check_principal_class(binary, TOP_SHELF_CLASS)
+    subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+
+
+def objc_class_names(listing):
+    """Names of the classes a binary defines, from the text of `otool -oV`."""
+    names, inside, expect_name = set(), False, False
+    for line in listing.splitlines():
+        if line.startswith("Contents of "):
+            inside = "__objc_classlist" in line
+        elif inside:
+            # Only the first name in each class record identifies the class.
+            # Nested method and property records have their own name fields.
+            if re.match(r"^[0-9a-f]{8,}\s", line):
+                expect_name = True
+            elif line.startswith("Meta Class"):
+                expect_name = False
+            elif expect_name and line.lstrip().startswith("name "):
+                expect_name = False
+                match = re.match(r"^\s+name\s+0x[0-9a-f]+\s+([^\s(]\S*)\s*$", line)
+                if match:
+                    names.add(match.group(1))
+    return names
+
+
+def check_principal_class(binary, name):
+    """The class Info.plist names has to be in the Objective-C metadata, which stripping leaves alone."""
+    if name not in objc_class_names(output("otool", "-oV", binary)):
+        raise RuntimeError(f"{binary.name} does not define the principal class {name}")
+
+
+def output_paths(target, version, platform, arch, top_shelf):
+    """Where the app and the .ipa go. The prototype has its own places, which the release names never match."""
+    if top_shelf:
+        return (target / "topshelf-prototype/Nightjar.app",
+                target / f"Nightjar-{version}-{platform}-topshelf-prototype-{arch}.ipa")
+    return target / "Nightjar.app", target / f"Nightjar-{version}-{platform}-{arch}.ipa"
 
 
 def copy_licenses(notices, prefix):
@@ -582,7 +732,14 @@ def main():
         help="minimum OS version (default: $IPHONEOS_DEPLOYMENT_TARGET or 16.0 for iOS, "
         "$TVOS_DEPLOYMENT_TARGET or 17.0 for tvOS)",
     )
+    parser.add_argument(
+        "--top-shelf",
+        action="store_true",
+        help="with --tvos: add the prototype Top Shelf extension with three generic shortcuts",
+    )
     args = parser.parse_args()
+    if args.top_shelf and not args.tvos:
+        parser.error("--top-shelf is for the Apple TV app: add --tvos")
 
     platform = "tvos" if args.tvos else "ios"
     spec = PLATFORMS[platform]
@@ -713,12 +870,18 @@ def main():
 
         if platform == "ios":
             build_widget(app, info, sdk, args.arch)
+        elif args.top_shelf:
+            # Without the asset catalog there is no static image to fall back on.
+            if not has_asset_catalog:
+                raise RuntimeError("--top-shelf needs the compiled Top Shelf image: actool failed")
+            build_top_shelf(app, info, sdk, args.arch)
 
         # Ad-hoc sign Nightjar.app (required for Apple Silicon Simulator; sideloaders re-sign .ipa).
         subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
 
-        ipa_path = work / f"Nightjar-{version}-{platform}-{args.arch}.ipa"
+        final, final_ipa = output_paths(target, version, platform, args.arch, args.top_shelf)
+        ipa_path = work / final_ipa.name
         if args.ipa:
             payload = work / "Payload"
             payload.mkdir()
@@ -728,7 +891,7 @@ def main():
                 check=True,
             )
 
-        final = target / app.name
+        final.parent.mkdir(exist_ok=True)
         previous = work / "previous.app"
         if final.exists():
             final.rename(previous)
@@ -740,7 +903,6 @@ def main():
             raise
         print(final)
         if args.ipa:
-            final_ipa = target / ipa_path.name
             ipa_path.replace(final_ipa)
             print(final_ipa)
 

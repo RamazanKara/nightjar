@@ -753,7 +753,7 @@ impl Streaming {
             || (probe
                 && self.pacer.mode == PacingMode::HostTimes
                 && self.keeper_on
-                && self.keeper_repeats);
+                && self.repeats.by_stream());
         if holds {
             // SAFETY: a live renderer.
             self.direct_motion.presenting(Some(
@@ -1269,6 +1269,7 @@ impl Streaming {
         {
             return false;
         }
+        self.follow_pointer_with_sprite(renderer);
         // The planes gave up, or a color LUT took the pictures from them: the renderer shows them.
         if self.reported_on_planes != self.kms_usable() {
             self.send_display_caps(renderer);
@@ -1699,17 +1700,14 @@ impl Streaming {
             }
         }
         // Every present starts a scan on a display that refreshes on present.
-        if let Some(keeper) = self
-            .keeper
-            .as_mut()
-            .filter(|_| self.keeper_on && !flipped.refused && !flipped.present_failed)
+        let failed = flipped.refused || flipped.present_failed;
+        if let Some(keeper) = (self.keeper.as_mut()).filter(|_| self.keeper_on && (!failed || kept))
         {
             match &picture {
-                Some(p) => keeper.picture(
-                    flipped.issued_us,
-                    (p.decoded.number, p.decoded.rtp),
-                    p.present_us,
-                ),
+                _ if failed => keeper.redrawn(flipped.returned_us),
+                Some(p) => {
+                    keeper.picture(flipped.issued_us, (p.decoded.number, p.decoded.rtp));
+                }
                 None if kept => keeper.repeated(flipped.issued_us),
                 None => keeper.redrawn(flipped.issued_us),
             }

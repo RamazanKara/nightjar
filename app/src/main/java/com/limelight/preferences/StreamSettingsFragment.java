@@ -307,6 +307,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     /** The setting rules and groups only; callers call {@link #refreshState} or summary helpers explicitly. */
     void applySettingRules(SharedPreferences prefs, boolean attachGroups) {
         Context context = getActivity();
+        setShown(SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
+                com.limelight.computers.WakeRelayHost.supported(context));
         followCodec(prefs);
         setShown(StreamSettings.SHARP_COLOR_KEY, SettingRules.sharpColorApplies(prefs));
         setShown("checkbox_enable_sdr_10bit", SettingRules.sdr10Applies(prefs));

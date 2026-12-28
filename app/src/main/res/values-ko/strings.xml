@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">컨트롤러</string>
     <string name="title_checkbox_vibrate_fallback">컨트롤러 진동을 기기 진동으로 대체</string>
     <string name="summary_checkbox_vibrate_fallback">컨트롤러에 진동 모터가 없을 때 플레이어 1 진동을 이 기기의 진동으로 대체합니다.</string>
+    <string name="title_checkbox_vibrate_always">이 기기에서 항상 진동</string>
+    <string name="summary_checkbox_vibrate_always">컨트롤러가 진동할 때도 이 기기에서 플레이어 1의 진동을 느낄 수 있습니다. 컨트롤러 모터가 약하거나 고장 났을 때 켜세요.</string>
     <string name="title_seekbar_vibrate_fallback_strength">기기 진동 세기</string>
     <string name="summary_seekbar_vibrate_fallback_strength">기기 대체 진동의 강도입니다.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">사용 안함(직접 출력)</string>
     <string name="title_vulkan_render">Vulkan으로 렌더링</string>
-    <string name="summary_vulkan_render">호환되는 프레임 생성 오버레이를 사용하거나 전면 버퍼를 시험하려면 Vulkan을 켜세요. 업스케일링이 꺼지고 지연 시간이 늘어날 수 있습니다.</string>
+    <string name="summary_vulkan_render">호환되는 프레임 생성 오버레이나 ‘화면에 직접 표시’의 ‘가장 빠름, 화면 찢어짐 가능’을 사용하려면 Vulkan을 켜세요. 업스케일링이 꺼지고 지연 시간이 늘어날 수 있습니다.</string>
     <string name="vulkan_render_fallback">Vulkan 렌더링을 사용하지 않습니다. %1$s</string>
     <string name="vulkan_reason_pyrowave">PyroWave 영상에서는 사용되지 않습니다.</string>
     <string name="vulkan_reason_api">Android 10 이상이 필요합니다.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">균형</string>
     <string name="decoder_cpu_warmup_strong">강하게</string>
     <string name="decoder_cpu_warmup_sustained">지속 실행(배터리 소모 높음)</string>
-    <string name="title_vulkan_front_buffer">Vulkan 전면 버퍼</string>
-    <string name="summary_vulkan_front_buffer">‘저지연’과 ‘초저지연’에서 PyroWave 또는 ‘Vulkan으로 렌더링’을 사용하면 표시 중인 이미지에 직접 그립니다. 화면이 찢어지거나 프레임 생성 오버레이를 사용한다면 끄세요.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar가 이 스트림에 표준 영상 출력을 사용하고 있습니다.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">GPU 드라이버가 프레임버퍼 압축을 유지했습니다. 티어링 경계에 화면 깨짐이 보이면 Vulkan 전면 버퍼를 끄세요.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">GPU 드라이버가 프레임버퍼 압축을 유지했습니다. 티어링 경계에 화면 깨짐이 보이면 ‘화면에 직접 표시’를 ‘사용’으로 바꾸세요.</string>
     <string name="title_phase_lock">디스플레이 위상 고정</string>
     <string name="summary_phase_lock">호환 PC에 디스플레이 주사 타이밍을 전달해 스캔아웃 직전에 프레임이 도착하도록 하여 지연 시간과 끊김을 줄입니다. 디스플레이 주사 타이밍이 불안정한 경우가 아니면 켜 두세요.</string>
     <string name="title_wifi_keepawake">Wi-Fi 절전 방지</string>
@@ -1182,4 +1182,13 @@
     <string name="ws_access_full">전체 액세스</string>
     <string name="ws_access_allow">허용</string>
     <string name="ws_access_confirm">이 PC의 ‘업무’에서 ‘%1$s’을 허용할까요?</string>
+    <string name="title_direct_to_screen">화면에 직접 표시</string>
+    <string name="direct_to_screen_on">사용(추천)</string>
+    <string name="direct_to_screen_fastest">가장 빠름, 화면 찢어짐 가능</string>
+    <string name="summary_direct_to_screen">PyroWave가 각 화면을 Android 대기열에 넣지 않고 화면에 바로 표시합니다. ‘가장 빠름, 화면 찢어짐 가능’은 ‘저지연’과 ‘초저지연’에서 표시 중인 이미지에 그립니다. H.264, HEVC, AV1에서는 ‘Vulkan으로 렌더링’이 필요합니다. 프레임 생성 오버레이가 작동하지 않으면 ‘사용 안 함’을 선택하세요.</string>
+    <string name="title_checkbox_wake_relay">원격 깨우기 릴레이</string>
+    <string name="summary_checkbox_wake_relay">포트 포워딩 없이 이 TV를 통해 페어링된 원격 기기가 같은 로컬 네트워크의 절전 PC를 깨울 수 있게 합니다. 조용한 알림과 함께 백그라운드에서 실행되며 스트리밍 중에는 일시 중지됩니다.</string>
+    <string name="wake_relay_host_running">백그라운드에서 실행 중.</string>
+    <string name="wake_relay_host_paused">스트리밍 중 일시 중지됨.</string>
+    <string name="wake_relay_host_turn_off">끄기</string>
 </resources>

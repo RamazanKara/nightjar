@@ -618,6 +618,7 @@ impl HostManager {
                     let reply =
                         parse_internet_reply(t.snapshot.entry.shared.internet_play.as_deref());
                     t.snapshot.internet_path = compute_internet_path(
+                        &t.snapshot.entry.shared.unique_id,
                         t.snapshot.active_endpoint.as_ref(),
                         t.snapshot.entry.local_endpoint.as_ref(),
                         t.snapshot.entry.manual_endpoint.as_ref(),
@@ -635,6 +636,7 @@ impl HostManager {
             let active_endpoint = pinned.clone().or_else(|| entry.local_endpoint.clone());
             let reply = parse_internet_reply(entry.shared.internet_play.as_deref());
             let internet_path = compute_internet_path(
+                &entry.shared.unique_id,
                 active_endpoint.as_ref(),
                 entry.local_endpoint.as_ref(),
                 entry.manual_endpoint.as_ref(),

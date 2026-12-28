@@ -1,5 +1,6 @@
 package com.limelight.binding.video;
 
+import com.limelight.preferences.DirectToScreen;
 import com.limelight.preferences.PreferenceConfiguration;
 
 import org.junit.Test;
@@ -14,7 +15,7 @@ public class MediaCodecVulkanHelperTest {
         prefs.vulkanRender = true;
         assertFalse(MediaCodecVulkanHelper.wantsFrontBuffer(prefs, false));
         assertFalse(MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true));
-        prefs.vulkanFrontBuffer = true;
+        prefs.directToScreen = DirectToScreen.FASTEST;
         assertTrue(MediaCodecVulkanHelper.wantsFrontBuffer(prefs, false));
         prefs.vulkanRender = false;
         assertTrue(MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true));
@@ -30,6 +31,20 @@ public class MediaCodecVulkanHelperTest {
             assertFalse(MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true));
             assertFalse(MediaCodecVulkanHelper.wantsFrontBuffer(prefs, false));
         }
+    }
+
+    @Test
+    public void pyroWaveGoesStraightToTheScreenUnlessTheSettingSaysOtherwise() {
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
+        assertEquals(PyroWaveDecoderRenderer.SCREEN_DIRECT, MediaCodecVulkanHelper.pyroWaveScreen(prefs));
+        // Drawing into the picture on screen needs the lowest delay; the other pacings go straight to the screen.
+        prefs.directToScreen = DirectToScreen.FASTEST;
+        assertEquals(PyroWaveDecoderRenderer.SCREEN_DIRECT, MediaCodecVulkanHelper.pyroWaveScreen(prefs));
+        prefs.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;
+        assertEquals(PyroWaveDecoderRenderer.SCREEN_FRONT_BUFFER, MediaCodecVulkanHelper.pyroWaveScreen(prefs));
+        prefs.directToScreen = DirectToScreen.OFF;
+        assertEquals(PyroWaveDecoderRenderer.SCREEN_QUEUED, MediaCodecVulkanHelper.pyroWaveScreen(prefs));
     }
 
     @Test

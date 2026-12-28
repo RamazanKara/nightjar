@@ -1,5 +1,5 @@
 //! Native D3D12VA (H.264/HEVC/AV1) pipeline driver (only when native decoders are
-//! enabled — the `native_decoders` setting, with `NIGHTJAR_NATIVE_DECODER` overriding;
+//! enabled — the `native_decoding` setting, with `NIGHTJAR_NATIVE_DECODER` overriding;
 //! Windows): the synchronous counterpart of `vk_direct` — access units go through Phase
 //! 1's parser into the Phase 3 `d3d12_decode` session, and each decoded picture is queued
 //! as [`Picture::D3d12Video`] with its output lease. The session opens lazily on the
@@ -40,6 +40,8 @@ use nightjar_core::session::{self, DecodeStatus, VideoSetup};
 use nightjar_core::video::Frame;
 
 use super::chip_time::ChipClock;
+#[cfg(test)]
+use super::native_check;
 use super::native_common::{
     AllCodecParsers, Losses, ParseErrorCtx, Parsed, arm_stall_since, check_stall_unless_waiting,
     finish_rebuild, frame_pts, handle_parse_error, meta_color_range_for, meta_color_space_for,
@@ -48,7 +50,7 @@ use super::native_common::{
     record_pipeline_full_drop, resolve_picture_geometry, starts_with_keyframe,
     sync_confirmed_decoded,
 };
-use super::{Decoded, Shared, lock};
+use super::{Decoded, Shared};
 use crate::media::{D3d12Meta, HELD_BEYOND_WAITING, Picture};
 use crate::native_decode::Codec;
 use crate::native_decode::d3d12_decode::{
@@ -67,17 +69,15 @@ pub(super) fn d3d12_presenter_wired() -> bool {
     cfg!(windows) && UPLOAD_D3D12_WIRED
 }
 
-/// The native rung's pure gate: native decoders on (the shared resolver,
-/// `pipeline::native_decoders_enabled`: the `native_decoders` setting, overridden by
-/// `NIGHTJAR_NATIVE_DECODER`), one of the codecs the session opens, a depth the session
-/// presents (8-bit for every codec; 10-bit only for HEVC/AV1, whose P010 pictures the
-/// presenter shows — 10-bit H.264 and any 12-bit stream the setup flags as 10-bit are
-/// refused at the session open below and fall back stickily), either plain 4:2:0
-/// unpacked or packed 4:4:4 (`chroma_packing == 1`) for HEVC/AV1 (the packed AYUV/Y410
-/// surface the presenter draws through the 4:4:4 surface entry; unpacked planar
-/// 4:4:4 has no surface format and stays refused, as does any H.264 4:4:4), not
-/// refused this stream, and a presenter that can show the session's pictures on a
-/// presenter D3D11 device.
+/// The presenter accepts unpacked 4:2:0 or packed AYUV/Y410. Only HEVC and
+/// AV1 support packed output or 10-bit depth.
+fn shape_eligible(codec: Codec, ten_bit: bool, chroma444: bool, chroma_packing: u8) -> bool {
+    let packed444 = chroma444 && chroma_packing == 1 && matches!(codec, Codec::Hevc | Codec::Av1);
+    matches!(codec, Codec::H264 | Codec::Hevc | Codec::Av1)
+        && (!ten_bit || matches!(codec, Codec::Hevc | Codec::Av1))
+        && ((!chroma444 && chroma_packing == 0) || packed444)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn rung_eligible(
     native_on: bool,
@@ -88,13 +88,87 @@ pub(super) fn rung_eligible(
     refused: bool,
     presenter_ready: bool,
 ) -> bool {
-    let packed444 = chroma444 && chroma_packing == 1 && matches!(codec, Codec::Hevc | Codec::Av1);
     native_on
-        && matches!(codec, Codec::H264 | Codec::Hevc | Codec::Av1)
-        && (!ten_bit || matches!(codec, Codec::Hevc | Codec::Av1))
-        && ((!chroma444 && chroma_packing == 0) || packed444)
+        && shape_eligible(codec, ten_bit, chroma444, chroma_packing)
         && !refused
         && presenter_ready
+}
+
+/// Read back test clips on adapter zero for hardware conformance checks.
+#[cfg(test)]
+fn decode_clips(
+    codec: Codec,
+) -> impl FnMut(&crate::mp4::Clip, usize) -> Result<Vec<Vec<u8>>, String> + Send + 'static {
+    move |clip, pictures| {
+        let mut parsers = AllCodecParsers::new();
+        let mut session: Option<Session> = None;
+        let mut frames = Vec::new();
+        for au in clip.samples.iter().take(pictures) {
+            let parsed_pictures = parsers
+                .parse_access_unit(codec, au)
+                .map_err(|error| format!("parsing: {error}"))?;
+            for parsed in &parsed_pictures {
+                if session.is_none() {
+                    let opened = match parsed {
+                        Parsed::H264(info) => Session::open(&info.params),
+                        Parsed::Hevc(info) => Session::open_hevc(&info.params),
+                        Parsed::Av1(info) => Session::open_av1(&info.params),
+                    };
+                    session = Some(
+                        opened
+                            .map_err(|error| format!("native D3D12VA session refused: {error}"))?,
+                    );
+                }
+                let current = session.as_mut().expect("opened above");
+                let lease =
+                    decode_d3d12_picture(current, au, parsed).map_err(|failure| match failure {
+                        DecodeFail::Fatal(why)
+                        | DecodeFail::ParameterChange(why)
+                        | DecodeFail::StaleDpb { why, .. } => why,
+                        DecodeFail::Full => "output ring full".into(),
+                        DecodeFail::NeedIdr => "session waits for a key frame".into(),
+                    })?;
+                let Some(lease) = lease else {
+                    continue;
+                };
+                current
+                    .wait(lease.fence_value())
+                    .map_err(|error| error.to_string())?;
+                let planes =
+                    crate::native_decode::d3d12_decode::read_planes(current, lease.resource())
+                        .map_err(|error| error.to_string())?;
+                if planes.len() < 2 {
+                    return Err("the picture has no NV12 planes".into());
+                }
+                let (width, height) = (usize::from(clip.width), usize::from(clip.height));
+                let (coded_w, coded_h) = (lease.width() as usize, lease.height() as usize);
+                let luma_stride = planes[0].len() / coded_h.max(1);
+                let chroma_stride = planes[1].len() / (coded_h / 2).max(1);
+                if width > coded_w || height > coded_h {
+                    return Err(format!(
+                        "picture {coded_w}x{coded_h} is smaller than {width}x{height}"
+                    ));
+                }
+                let mut nv12 = Vec::with_capacity(width * height * 3 / 2);
+                for y in 0..height {
+                    let start = y * luma_stride;
+                    let row = planes[0]
+                        .get(start..start + width)
+                        .ok_or("luma plane is too small")?;
+                    nv12.extend_from_slice(row);
+                }
+                for y in 0..height / 2 {
+                    let start = y * chroma_stride;
+                    let row = planes[1]
+                        .get(start..start + width)
+                        .ok_or("chroma plane is too small")?;
+                    nv12.extend_from_slice(row);
+                }
+                frames.push(nv12);
+            }
+        }
+        Ok(frames)
+    }
 }
 
 /// How many pictures may wait for the presenter: what the pacer and the queue can hold
@@ -450,7 +524,7 @@ impl D3d12Direct {
                     }
                     session.keep_waiting(self.waiting);
                     eprintln!("nightjar: video decoder {label}");
-                    *lock(&self.shared.decoder_name) = label.to_owned();
+                    self.shared.set_decoder(label.to_owned(), None);
                     arm_stall_since(&mut self.stall_since_us, started);
                     self.session = Some(session);
                 }
@@ -736,6 +810,53 @@ mod tests {
             logical_height: 128,
             color_space: 1,
             color_range: 0,
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a Direct3D 12 video device on adapter 0"]
+    fn d3d12_loss_patterns_host_repairs_match_full_decode() {
+        use super::super::loss_clips;
+        for (codec, full, wire) in loss_clips::host_pairs() {
+            let full = crate::mp4::read(full).unwrap();
+            let wire = crate::mp4::read(wire).unwrap();
+            assert_eq!((full.samples.len(), wire.samples.len()), (64, 56));
+            let expected = native_check::tests::software(codec, &full, 64);
+            let codec = match codec {
+                crate::media::Codec::H264 => Codec::H264,
+                crate::media::Codec::Hevc => Codec::Hevc,
+                crate::media::Codec::Av1 => unreachable!(),
+            };
+            let actual = decode_clips(codec)(&wire, 56).unwrap();
+            assert_eq!(actual.len(), 56);
+            for (pixels, index) in actual.iter().zip(loss_clips::survivors()) {
+                assert!(pixels == &expected[index], "{codec:?} host frame {index}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a Direct3D 12 video device on adapter 0"]
+    fn d3d12_loss_patterns_match_full_software_decode() {
+        use super::super::loss_clips;
+        for (name, codec, bytes) in loss_clips::clips() {
+            let full = crate::mp4::read(bytes).unwrap();
+            let expected = native_check::tests::software(codec, &full, 60);
+            assert_eq!(expected.len(), 60);
+            let codec = match codec {
+                crate::media::Codec::H264 => Codec::H264,
+                crate::media::Codec::Hevc => Codec::Hevc,
+                crate::media::Codec::Av1 => unreachable!(),
+            };
+            for (case, kept) in loss_clips::patterns() {
+                let mut clip = full.clone();
+                clip.samples = kept.iter().map(|&i| full.samples[i].clone()).collect();
+                let actual = decode_clips(codec)(&clip, kept.len()).unwrap();
+                assert_eq!(actual.len(), kept.len(), "{name} {case}");
+                for (pixels, index) in actual.iter().zip(kept) {
+                    assert!(pixels == &expected[index], "{name} {case} frame {index}");
+                }
+            }
         }
     }
 
@@ -1038,5 +1159,20 @@ mod tests {
             map_d3d12_error(D3d12DecodeError::Timeout),
             DecodeFail::Fatal(_)
         ));
+    }
+
+    #[test]
+    #[ignore = "requires a Direct3D 12 video device on adapter 0"]
+    fn built_in_check_clips_pass_on_adapter_zero() {
+        for codec in [Codec::H264, Codec::Hevc, Codec::Av1] {
+            assert_eq!(
+                native_check::passed(
+                    native_check::Key::new(LABEL, "adapter0", codec),
+                    decode_clips(codec)
+                ),
+                Ok(()),
+                "{codec:?}"
+            );
+        }
     }
 }

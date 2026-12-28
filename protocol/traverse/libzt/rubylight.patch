@@ -1,0 +1,37 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 24b1d79..ce72c9e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -194,4 +194,7 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Android")
+     set(ALLOW_INSTALL_TARGET   FALSE)
+-    set(LANG_WRAPPER_FILE ${LIBZT_SRC_DIR}/bindings/java/*.cxx)
+-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DZTS_ENABLE_JAVA=1")
++    # Rubylight, 2026-12-28. Keep the NDK-only library free of Java callbacks.
++    if(NOT ZTS_NDK_ONLY)
++        set(LANG_WRAPPER_FILE ${LIBZT_SRC_DIR}/bindings/java/*.cxx)
++        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DZTS_ENABLE_JAVA=1")
++    endif()
+ endif()
+@@ -432,5 +435,6 @@ if(BUILD_WIN)
+     # find_library (shlwapi_LIBRARY_PATH NAMES ShLwApi HINTS ${WINLIBDIR})
+-    set(ws2_32_LIBRARY_PATH "${WINLIBDIR}/WS2_32.Lib")
+-    set(shlwapi_LIBRARY_PATH "${WINLIBDIR}/ShLwApi.Lib")
+-    set(iphlpapi_LIBRARY_PATH "${WINLIBDIR}/iphlpapi.Lib")
++    # Rubylight, 2026-12-28. Link against the selected Windows SDK.
++    set(ws2_32_LIBRARY_PATH ws2_32)
++    set(shlwapi_LIBRARY_PATH shlwapi)
++    set(iphlpapi_LIBRARY_PATH iphlpapi)
+     message(STATUS ${WINLIBDIR})
+diff --git a/src/Controls.cpp b/src/Controls.cpp
+index 8aa0a72..05d9382 100644
+--- a/src/Controls.cpp
++++ b/src/Controls.cpp
+@@ -748,2 +748,8 @@ int zts_stats_get_all(zts_stats_counter_t* dst)
+
++// Rubylight, 2026-12-28. Observe asynchronous teardown under the node service lock.
++extern "C" ZTS_API int ZTCALL rubylight_zt_idle() {
++    Mutex::Lock lock(service_m);
++    return zts_service == nullptr;
++}
++
+ }   // namespace ZeroTier

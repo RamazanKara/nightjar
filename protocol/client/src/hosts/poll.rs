@@ -884,9 +884,10 @@ pub(super) fn poll_through_the_path(
     }
 }
 
-/// Computes `"lan"`, `"ipv6"`, `"mapped"`, or `"punched"` for an active endpoint given
+/// Computes the path key for an active endpoint given
 /// local/manual LAN endpoints and stored `/internet-play/v1` reply.
 pub fn compute_internet_path(
+    host_id: &str,
     active: Option<&nightjar_policy::hosts::EndpointSlot>,
     local: Option<&nightjar_policy::hosts::EndpointSlot>,
     manual: Option<&nightjar_policy::hosts::EndpointSlot>,
@@ -898,7 +899,7 @@ pub fn compute_internet_path(
         .chain(manual)
         .filter_map(|ep| ep.address.parse::<IpAddr>().ok())
         .collect();
-    Some(internet::path_of(active_addr, &lan, reply).key().to_owned())
+    Some(internet::path_for_host(Some(host_id), active_addr, &lan, reply).key().to_owned())
 }
 
 /// Fetches a fresh `/internet-play/v1` reply from the host over HTTPS.

@@ -119,6 +119,12 @@ class PackageMacosUniversalTest(unittest.TestCase):
     def test_merge_bundles_combines_shared_macho_and_preserves_arm64_kosmickrisp(self):
         arm = _make_bundle(self.root, "arm64", min_os="13.0", with_kosmickrisp=True)
         intel = _make_bundle(self.root, "x86_64", min_os="13.2", with_kosmickrisp=False)
+        networks = ("librltsnet.dylib", "libzt.dylib")
+        for app, arch in ((arm, "arm64"), (intel, "x86_64")):
+            for name in networks:
+                (app / "Contents/Frameworks" / name).write_bytes(MACHO_64_LE + arch.encode())
+                notice = app / "Contents/Resources/Licenses" / f"{name}.notices.txt"
+                notice.write_text(f"{arch} inventory", encoding="utf-8")
         out_app = self.root / "out" / "Nightjar.app"
         commands: list[list[str]] = []
 
@@ -148,7 +154,8 @@ class PackageMacosUniversalTest(unittest.TestCase):
         self.assertEqual(summary["version"], "7.4.0")
         self.assertEqual(
             sorted(summary["universal_macho"]),
-            ["Contents/Frameworks/libSDL3.0.dylib", "Contents/MacOS/nightjar", "Contents/MacOS/nightjar-usb-helper"],
+            ["Contents/Frameworks/libSDL3.0.dylib", "Contents/Frameworks/librltsnet.dylib",
+             "Contents/Frameworks/libzt.dylib", "Contents/MacOS/nightjar", "Contents/MacOS/nightjar-usb-helper"],
         )
         self.assertEqual(
             sorted(summary["arm64_only_macho"]),
@@ -165,6 +172,14 @@ class PackageMacosUniversalTest(unittest.TestCase):
 
         # Verify nested dylibs are signed before the bundle and strict verification runs last.
         sign_cmds = [c for c in commands if c[0] == "codesign" and "--force" in c]
+        refresh = next(i for i, cmd in enumerate(commands) if cmd[-2:] == ["universal", "--refresh"])
+        self.assertLess(refresh, commands.index(sign_cmds[-1]))
+        for name in networks:
+            signed = next(c for c in sign_cmds if c[-1].endswith(name))
+            self.assertLess(commands.index(signed), refresh)
+            notice = out_app / "Contents/Resources/Licenses" / f"{name}.notices.txt"
+            for arch in ("arm64", "x86_64"):
+                self.assertIn(f"{arch} inventory", notice.read_text(encoding="utf-8"))
         self.assertTrue(any(c[-1].endswith("libSDL3.0.dylib") for c in sign_cmds))
         self.assertTrue(any(c[-1].endswith("libvulkan_kosmickrisp.dylib") for c in sign_cmds))
         # The USB helper is signed under its own name, the last thing before the bundle.

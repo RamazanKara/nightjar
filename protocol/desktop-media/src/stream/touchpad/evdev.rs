@@ -438,12 +438,14 @@ fn scan_loop(dir: &std::path::Path, shared: &(Mutex<ScanShared>, Condvar)) {
         } else {
             "no touchpad found".into()
         }));
-        return;
-    }
-    guard.initial_outcome = Some(Ok(()));
-    for pad in found {
-        if guard.open_paths.insert(pad.path.clone()) {
-            guard.pending.push(pad);
+        // That notice has been given; keep looking for one attached later.
+        guard.denied_noted = denied;
+    } else {
+        guard.initial_outcome = Some(Ok(()));
+        for pad in found {
+            if guard.open_paths.insert(pad.path.clone()) {
+                guard.pending.push(pad);
+            }
         }
     }
     while !guard.stop {
@@ -471,11 +473,13 @@ fn scan_loop(dir: &std::path::Path, shared: &(Mutex<ScanShared>, Condvar)) {
     }
 }
 
-/// Result of polling [`Evdev::take`]: pending events, one-shot initial-scan outcome, and one-shot
-/// hotplug permission-denied notice.
+/// Result of polling [`Evdev::take`]: pending events, whether touchpads were just opened, one-shot
+/// initial-scan outcome, and one-shot hotplug permission-denied notice.
 #[derive(Default)]
 pub struct Take {
     pub events: Vec<Event>,
+    /// One or more touchpads were added to `pads` by this call.
+    pub arrived: bool,
     pub scan_outcome: Option<Result<(), String>>,
     pub denied_notice: Option<&'static str>,
 }
@@ -530,7 +534,9 @@ impl Evdev {
             };
             (arrived, scan_outcome, denied_notice)
         };
+        let mut any_arrived = false;
         for mut pad in arrived {
+            any_arrived = true;
             pad.state.device = self.next_device;
             self.next_device += 1;
             eprintln!(
@@ -559,6 +565,7 @@ impl Evdev {
         }
         Take {
             events,
+            arrived: any_arrived,
             scan_outcome,
             denied_notice,
         }
@@ -741,6 +748,16 @@ mod tests {
         }
         assert_eq!(outcome, Some(Err("no touchpad found".to_string())));
 
+        // The scanner keeps looking for a touchpad attached after the stream began.
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(
+            evdev
+                .scanner
+                .as_ref()
+                .is_some_and(|thread| !thread.is_finished()),
+            "the scanner thread stays alive after an empty initial scan"
+        );
+
         // Flagging denied_pending surfaces once alongside any pending events in a single `take()`.
         {
             let mut guard = evdev
@@ -757,5 +774,33 @@ mod tests {
 
         drop(evdev);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn take_reports_a_touchpad_that_arrived_later() {
+        let shared = Arc::new((
+            Mutex::new(ScanShared {
+                pending: vec![Pad {
+                    file: File::open("/dev/null").unwrap(),
+                    path: PathBuf::from("/dev/null"),
+                    state: State::new(0, 5, (0, 1000), (0, 500), None, (100, 50)),
+                }],
+                ..Default::default()
+            }),
+            Condvar::new(),
+        ));
+        let mut evdev = Evdev {
+            pads: Vec::new(),
+            next_device: 1,
+            shared,
+            scanner: None,
+        };
+        let taken = evdev.take();
+        assert!(taken.arrived, "the later arrival is reported to the pump");
+        assert_eq!(taken.events.len(), 1);
+        let Event::Removed(device) = &taken.events[0] else {
+            panic!("the opened device is reported as removed again");
+        };
+        assert_eq!(*device, 1);
     }
 }

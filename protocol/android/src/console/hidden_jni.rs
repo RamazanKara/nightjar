@@ -71,6 +71,44 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoIs
     jbool(entry.repo.is_favourite(&hid, &iid, app))
 }
 
+/// Match every listed candidate against one strict snapshot. Null aborts the export.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoStarredIndices(
+    mut env: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    candidates: JString,
+) -> jstring {
+    let Some(stars) = REPOS
+        .get(handle)
+        .and_then(|entry| entry.repo.favourites_store().export_snapshot())
+    else {
+        return std::ptr::null_mut();
+    };
+    let Some(games) = jstr(&mut env, &candidates)
+        .and_then(|json| serde_json::from_str::<Vec<Favourite>>(&json).ok())
+    else {
+        return std::ptr::null_mut();
+    };
+    let indices: Vec<_> = games
+        .iter()
+        .enumerate()
+        .filter(|(_, game)| {
+            stars.iter().any(|star| {
+                // Older hosts can reuse a numeric id. Require the title as well without two stable ids.
+                star.same_game_or_bare(game)
+                    && ((!star.install_id.is_empty() && !game.install_id.is_empty())
+                        || star.title == game.title)
+            })
+        })
+        .map(|(index, _)| index)
+        .collect();
+    match serde_json::to_string(&indices) {
+        Ok(json) => new_jstring(&env, &json),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoHiddenOf(
     mut env: JNIEnv,

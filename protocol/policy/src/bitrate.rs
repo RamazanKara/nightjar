@@ -56,6 +56,25 @@ pub fn default_kbps(width: u32, height: u32, fps: u32) -> u32 {
     (kbps.round() as u32).clamp(2_000, 150_000)
 }
 
+/// Leave room for FEC, audio and other traffic on the link.
+pub const PROBE_START_SHARE: f64 = 0.8;
+pub const PROBE_FLOOR_KBPS: u32 = DEFAULT_FLOOR_KBPS;
+
+/// A completed bandwidth probe can only lower the first bitrate, never raise a smaller cap.
+pub fn probe_start_kbps(configured_kbps: u32, probe_mbps: f64) -> u32 {
+    let share = (probe_mbps.max(0.0) * 1000.0 * PROBE_START_SHARE) as u32;
+    configured_kbps.min(share.max(PROBE_FLOOR_KBPS))
+}
+
+/// A fresh conventional Auto stream uses the same budget for the wired port toward this PC.
+/// A missing port speed is not a measurement.
+pub fn wired_start_kbps(usual: u32, wired_mbps: u32) -> u32 {
+    if wired_mbps == 0 {
+        return usual;
+    }
+    probe_start_kbps(usual, f64::from(wired_mbps))
+}
+
 /// Video codec of the stream; a newer codec needs fewer bits per pixel for a watchable picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
@@ -692,6 +711,16 @@ impl Subject for Traced {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_known_wired_speed_can_only_lower_the_start() {
+        assert_eq!(wired_start_kbps(120_000, 100), 80_000);
+        assert_eq!(wired_start_kbps(120_000, 0), 120_000);
+        assert_eq!(wired_start_kbps(120_000, 1000), 120_000);
+        assert_eq!(wired_start_kbps(15_000, 100), 15_000);
+        assert_eq!(wired_start_kbps(15_000, 1), 2_000);
+        assert_eq!(wired_start_kbps(1_500, 1), 1_500);
+    }
 
     #[test]
     fn measurements_reach_the_controller_as_java_passes_them() {

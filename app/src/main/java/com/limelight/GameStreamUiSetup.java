@@ -45,6 +45,7 @@ import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.binding.video.PackedFallback;
 import com.limelight.binding.video.PerformanceOverlay;
 import com.limelight.binding.video.Sdr10Policy;
+import com.limelight.binding.video.TclTvPolicy;
 import com.limelight.binding.video.VulkanRendererBridge;
 import com.limelight.computers.HostCapabilityCache;
 import com.limelight.computers.HostNotices;
@@ -135,6 +136,14 @@ final class GameStreamUiSetup {
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         game.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && TclTvPolicy.disablesMinimalPostProcessing(TclTvPolicy.readSoftwareVersion(),
+                        Build.HARDWARE, Build.BOARD)) {
+            // The stream window asks the TV for minimal post-processing (ALLM / game mode) in the
+            // manifest. TCL's G15 firmware before V048.000462 corrupts pictures above 1080p with it.
+            game.getWindow().setPreferMinimalPostProcessing(false);
+            LimeLog.info("TV game mode left off: this TCL G15 firmware corrupts video above 1080p");
+        }
         game.getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(game);
         game.setVolumeControlStream(AudioManager.STREAM_MUSIC);
         game.setContentView(R.layout.activity_game);
@@ -466,6 +475,7 @@ final class GameStreamUiSetup {
                 .setLaunchRefreshRateX100(launchRefreshRateX100)
                 .setRefreshRate(streamRefreshRate)
                 .setApp(game.app)
+                .setShortcutTitle(game.getIntent().getStringExtra(Game.EXTRA_SHORTCUT_TITLE))
                 .setPauseAndPlay(game.getIntent().getStringExtra(Game.EXTRA_PAUSE_AND_PLAY))
                 .setResumeOnly(game.streamRecovery.isResumeOnlyStream())
                 .setAutomaticReconnect(game.streamRecovery.isRecoveryAttempt())

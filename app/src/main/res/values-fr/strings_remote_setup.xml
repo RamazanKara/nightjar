@@ -23,4 +23,12 @@
     <string name="remote_unknown">Chemin direct ou relayé : indisponible. Ce PC, ce VPN ou cette connexion n’indique pas la classification actuelle de l’itinéraire. Vérifiez l’état de votre VPN ; un ping faible ne prouve pas à lui seul un chemin direct.</string>
     <string name="remote_measurements">Moyenne des requêtes HTTPS : %1$.1f ms\nRequêtes échouées : %2$.0f %%\nCe sont des mesures de requêtes applicatives, pas de la perte de paquets vidéo ni de la latence de saisie.</string>
     <string name="remote_verify_ready">Essayer depuis un autre réseau\n\nConnectez cet appareil à un autre réseau que celui de votre domicile, comme le partage de connexion d’un téléphone ou les données mobiles, puis choisissez « Tester ce PC ». Le test vérifie seulement que votre PC répond. Il ne lance aucun stream.</string>
+    <string name="private_networks_title">Réseaux privés</string>
+    <string name="private_networks_help">Rejoignez le réseau du PC pour Nightjar uniquement. Activez le jeu par Internet sur les deux appareils et associez-les chez vous.</string>
+    <string name="private_networks_server">Serveur de contrôle (HTTPS, facultatif)</string>
+    <string name="private_networks_id">ID du réseau (16 chiffres hexadécimaux)</string>
+    <string name="private_networks_routes">Accepter les routes de sous-réseau</string>
+    <string name="private_networks_login">Se connecter</string>
+    <string name="private_networks_approve">Autorisez cet appareil dans la console du réseau.</string>
+    <string name="private_networks_browser">Impossible d’ouvrir le lien</string>
 </resources>

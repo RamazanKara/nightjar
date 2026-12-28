@@ -130,6 +130,7 @@ public final class ClientBackupManager {
     /** Keys excluded from default SharedPreferences export (transient/device-only). */
     private static final Set<String> EXCLUDED_DEFAULT_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "settings_last_section",
+            com.limelight.preferences.SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
             com.limelight.binding.input.PadShortcuts.PREF
     )));
 

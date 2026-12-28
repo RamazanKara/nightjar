@@ -9,8 +9,11 @@ publish = false
 
 # The host builds this by path as well (rust/host), so it stays std plus the crates both
 # workspaces already lock: ring for the keys, seals and DHT signatures, socket2 for a TCP
-# connect from a chosen loopback address.
+# connect from a chosen loopback address, libloading for the opt-in networking SDKs and
+# serde_json for membership profiles.
 [dependencies]
+libloading = "0.8"
+serde_json = "1"
 ring = "0.17"
 socket2 = { version = "0.6", features = ["all"] }
 

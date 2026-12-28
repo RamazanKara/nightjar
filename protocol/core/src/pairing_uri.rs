@@ -369,7 +369,9 @@ mod tests {
     #[test]
     fn optional_keys_may_be_missing_and_unknown_ones_are_ignored() {
         let fp = "AB".repeat(32);
-        let uri = format!("rubylight://pair?v=1&host=pc&port=1&otp=1234&fp={fp}&extra=x");
+        let uri = format!(
+            "rubylight://pair?v=1&host=pc&port=1&otp=1234&fp={fp}&extra=x&client_command_start=calc.exe&client_command_end=calc.exe"
+        );
         let parsed = PairingUri::parse(&uri).unwrap();
         assert_eq!(parsed.cert_sha256, [0xAB; 32]);
         assert_eq!(

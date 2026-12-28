@@ -31,4 +31,8 @@
     <string name="frontend_sync_failed_message">The folder is unavailable, so these games are no longer kept in sync. Pick it again, or stop syncing.</string>
     <string name="frontend_sync_failed_summary">Syncing stopped, folder unavailable: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s can’t keep this folder in sync because it only allowed access this once. Pick a local or SD card folder to keep it up to date.</string>
+    <string name="frontend_only_favourites">Only favourites in launchers</string>
+    <string name="frontend_only_favourites_on">Launchers get this PC’s favourites, and follow when you add or remove one.</string>
+    <string name="frontend_only_favourites_off">Launchers get all of this PC’s games, except hidden ones.</string>
+    <string name="frontend_export_no_favourites">This PC has no favourites yet.\nAdd one, or turn off Only favourites in launchers.</string>
 </resources>

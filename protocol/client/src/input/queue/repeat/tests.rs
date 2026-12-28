@@ -757,15 +757,7 @@ fn touch_pen_and_haptics_keep_their_messages() {
     ] {
         assert!(!is_numbered(channel), "{channel:#x}");
     }
-    for channel in [
-        channel::KEYBOARD,
-        channel::MOUSE,
-        channel::UTF8,
-        0x10,
-        0x1F,
-        0x20,
-        0x2F,
-    ] {
+    for channel in [channel::KEYBOARD, channel::MOUSE, 0x10, 0x1F, 0x20, 0x2F] {
         assert!(is_numbered(channel), "{channel:#x}");
         assert!(usize::from(channel) < rubylight_protocol::input_repeat::CHANNELS);
     }

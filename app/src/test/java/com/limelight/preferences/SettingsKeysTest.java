@@ -68,7 +68,7 @@ public class SettingsKeysTest {
             "pin_lock",
             "backup_and_sync",
             "game_info_steamgriddb", "game_info_igdb_client_id", "game_info_igdb_client_secret",
-            "network_tests",
+            "network_tests", "private_networks",
             StreamSettings.PACE_CALIBRATION_KEY,
             StreamSettings.HDR_CALIBRATION_KEY,
             StreamSettings.SHARP_COLOR_KEY, StreamSettings.CONTROLLERS_KEY,
@@ -110,6 +110,7 @@ public class SettingsKeysTest {
             com.limelight.ui.AppTheme.UI_MODE,
             com.limelight.ui.Motion.REDUCE_MOTION,
             com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING,
+            SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
             SettingRules.SHOW_DEBUG,
             HostDisplayChoice.MAIN_PREF,
             com.limelight.console.HomeSettings.PREF_KEY));
@@ -153,6 +154,7 @@ public class SettingsKeysTest {
             "receive_decode_priority_default_on",
             "submit_hint_default_on",
             "codec_low_latency_corruption_off",
+            "checkbox_vulkan_front_buffer",
             "checkbox_immediate_release",
             "checkbox_fast_vsync"));
 
@@ -199,6 +201,19 @@ public class SettingsKeysTest {
         }
         prefs().edit().putString("performance_overlay_position", "middle").commit();
         assertEquals("top_left", PreferenceConfiguration.readPreferences(RuntimeEnvironment.getApplication()).overlayPosition);
+    }
+
+    @Test
+    public void soundBufferChoicesDefaultToAutomaticAndAcceptEveryFixedValue() {
+        Application app = RuntimeEnvironment.getApplication();
+        assertEquals(0, PreferenceConfiguration.readPreferences(app).soundBufferMs);
+        for (String value : app.getResources().getStringArray(R.array.sound_buffer_values)) {
+            prefs().edit().putString(PreferenceConfiguration.SOUND_BUFFER_PREF_STRING, value).commit();
+            int expected = "auto".equals(value) ? 0 : Integer.parseInt(value);
+            assertEquals(value, expected, PreferenceConfiguration.readPreferences(app).soundBufferMs);
+        }
+        prefs().edit().putString(PreferenceConfiguration.SOUND_BUFFER_PREF_STRING, "future").commit();
+        assertEquals(0, PreferenceConfiguration.readPreferences(app).soundBufferMs);
     }
 
     @Test public void tapGestureActionsPersistIndependentlyAndMatchThePickerValues() {
@@ -332,6 +347,7 @@ public class SettingsKeysTest {
         reads.put("list_gyro_button", new Read("always", "hold_l2", c -> c.gyroButton));
         reads.put("checkbox_report_device_battery", new Read(false, true, c -> c.reportDeviceBattery));
         reads.put("checkbox_vibrate_fallback", new Read(false, true, c -> c.vibrateFallbackToDevice));
+        reads.put("checkbox_vibrate_always", new Read(false, true, c -> c.vibrateAlways));
         reads.put("seekbar_vibrate_fallback_strength", new Read(100, 150, c -> c.vibrateFallbackToDeviceStrength));
         reads.put("list_steam_haptics_target", new Read("controller", "device", c -> c.steamHapticsTarget));
         reads.put("list_emulated_controller", new Read("auto", "steam", c -> c.emulatedController));
@@ -410,6 +426,7 @@ public class SettingsKeysTest {
         reads.put("seekbar_audio_haptics_intensity", new Read(100, 150, c -> c.audioHapticsIntensity));
         reads.put("seekbar_audio_haptics_noise_gate", new Read(15, 40, c -> c.audioHapticsNoiseGate));
         reads.put("audio_output_device", new Read("auto", "hdmi", c -> c.audioOutputDevice));
+        reads.put("list_sound_buffer", new Read("auto", "20", c -> c.soundBufferMs));
         reads.put("checkbox_mute_audio", new Read(false, true, c -> c.muteAudio));
         reads.put("checkbox_mute_on_focus_loss", new Read(false, true, c -> c.muteOnFocusLoss));
         reads.put("list_during_calls", new Read("pause", "keep", c -> c.keepPlayingDuringCalls));
@@ -440,7 +457,7 @@ public class SettingsKeysTest {
         reads.put("checkbox_fractional_vsync", new Read(true, false, c -> c.fractionalVsync));
         reads.put("checkbox_phase_lock", new Read(true, false, c -> c.phaseLock));
         reads.put("checkbox_vulkan_render", new Read(false, true, c -> c.vulkanRender));
-        reads.put("checkbox_vulkan_front_buffer", new Read(false, true, c -> c.vulkanFrontBuffer));
+        reads.put("list_direct_to_screen", new Read("on", "off", c -> c.directToScreen));
         reads.put("checkbox_unlock_fps", new Read(false, true, c -> c.unlockFps));
         reads.put("checkbox_client_roaming", new Read(true, false, c -> c.clientRoaming));
         reads.put("checkbox_roaming_metered", new Read(false, true, c -> c.roamingMetered));

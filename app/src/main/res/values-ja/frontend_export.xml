@@ -30,4 +30,8 @@
     <string name="frontend_sync_failed_message">フォルダーを利用できないため、これらのゲームは同期されなくなりました。フォルダーを選び直すか、同期を停止してください。</string>
     <string name="frontend_sync_failed_summary">同期停止（フォルダーを利用できません）: %1$s</string>
     <string name="frontend_sync_unavailable">このフォルダーへのアクセスが今回限りの許可のため、%1$s は同期を続けられません。最新の状態に保つには、内部ストレージまたは SD カードのフォルダーを選択してください。</string>
+    <string name="frontend_only_favourites">ランチャーにはお気に入りのみ</string>
+    <string name="frontend_only_favourites_on">ランチャーにはこの PC のお気に入りだけを追加し、お気に入りの追加や削除に合わせて更新します。</string>
+    <string name="frontend_only_favourites_off">ランチャーには、非表示のものを除くこの PC のすべてのゲームを追加します。</string>
+    <string name="frontend_export_no_favourites">この PC にはまだお気に入りがありません。\nお気に入りを追加するか、「ランチャーにはお気に入りのみ」をオフにしてください。</string>
 </resources>

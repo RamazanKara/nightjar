@@ -684,6 +684,7 @@ fn menu_list(ui: &mut Ui, id: Id, room: f32, add: impl FnOnce(&mut Ui)) {
             ui.ctx().data_mut(|d| d.insert_temp(follow, last));
             add(ui);
         });
+    crate::ui::coast::note(ui, &list);
     scroll_fades(ui, &list, menu_fill());
 }
 

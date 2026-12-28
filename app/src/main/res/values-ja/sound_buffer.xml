@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">サウンドバッファ</string>
+    <string name="summary_list_sound_buffer">遅れたパケットに必要な分だけ音を保持するには「自動」を、混雑した Wi-Fi で音がまだ途切れる場合は固定の最小バッファを選びます。バッファを大きくするとより長い間隔を補えますが、その分だけ音が映像より遅れて届きます；次回のストリームから適用されます。</string>
+    <string name="sound_buffer_auto">自動</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

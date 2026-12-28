@@ -98,6 +98,16 @@ fn without_assistants(value: &mut Value) -> bool {
     }
 }
 
+/// No executable settings cross the backup boundary, even in nested layers.
+fn without_client_commands(value: &mut Value) {
+    super::migrate::strip_client_commands(value);
+    match value {
+        Value::Object(fields) => fields.values_mut().for_each(without_client_commands),
+        Value::Array(list) => list.iter_mut().for_each(without_client_commands),
+        _ => {}
+    }
+}
+
 /// A backup that was opened, until the player says yes or no.
 pub struct Contents {
     files: Map<String, Value>,
@@ -198,7 +208,8 @@ pub fn collect(
 ) -> std::io::Result<Vec<u8>> {
     let mut files = Map::new();
     for name in FILES {
-        if let Some(value) = read(dir, name)? {
+        if let Some(mut value) = read(dir, name)? {
+            without_client_commands(&mut value);
             if !usable(name, &value) {
                 return Err(std::io::Error::other(format!("{name}: damaged")));
             }
@@ -233,6 +244,9 @@ impl Contents {
             .ok_or(ContentsError::OtherApp)?;
         // Only names this list has: a file name in a backup never says where to write.
         files.retain(|name, _| FILES.contains(&name.as_str()));
+        for (_, value) in &mut files {
+            without_client_commands(value);
+        }
         if files.is_empty() || !files.iter().all(|(name, value)| usable(name, value)) {
             return Err(ContentsError::Damaged);
         }
@@ -373,7 +387,12 @@ fn replace(
     put: impl Fn(&Path, &Path) -> std::io::Result<()>,
 ) -> Result<(), RestoreError> {
     files.retain(|name, _| name == IDENTITY || FILES.contains(&name.as_str()));
-    keep_assistants(dir, &mut files);
+    for (name, value) in &mut files {
+        if *name != IDENTITY {
+            without_client_commands(value);
+        }
+    }
+    keep_local_settings(dir, &mut files);
     let cut_off = files.iter().any(|(name, value)| {
         let bytes = serde_json::to_vec_pretty(value);
         bytes.is_ok_and(|bytes| std::fs::read(dir.join(name)).is_ok_and(|had| had == bytes))
@@ -401,13 +420,16 @@ fn replace(
     Ok(())
 }
 
-/// Puts this device's own answers on AI assistants into the restored settings.
-fn keep_assistants(dir: &Path, files: &mut Map<String, Value>) {
+/// Preserve local assistant permissions and global commands. Restored PCs may be different.
+fn keep_local_settings(dir: &Path, files: &mut Map<String, Value>) {
     let Some(settings) = files.get_mut(SETTINGS).and_then(Value::as_object_mut) else {
         return;
     };
     let here = read(dir, SETTINGS).ok().flatten().unwrap_or_default();
-    for key in ASSISTANT_KEYS {
+    for key in ASSISTANT_KEYS
+        .into_iter()
+        .chain(nightjar_policy::client_commands::KEYS)
+    {
         match here.get(key) {
             Some(value) => settings.insert(key.to_owned(), value.clone()),
             None => settings.remove(key),
@@ -881,6 +903,75 @@ mod tests {
         for name in ["pin_lock.json", "open_play.json"] {
             assert!(!FILES.contains(&name));
         }
+    }
+
+    #[test]
+    fn a_backup_never_carries_client_commands_in_or_out() {
+        let old = Folder::new("commands-out");
+        old.put(
+            SETTINGS,
+            r#"{"fps":90,"client_command_start":"run-secret","client_command_end":"undo-secret","client_command_wait":true}"#,
+        );
+        old.put(
+            HOSTS,
+            r#"[{"unique_id":"A","name":"Den","settings":{"client_command_start":"pc-secret"},"app_settings":{"id:7":{"client_command_end":"game-secret"}}}]"#,
+        );
+        old.put(
+            "profiles.json",
+            r#"{"entries":[{"id":1,"name":"Travel","settings":{"fps":60,"client_command_start":"profile-secret"}}]}"#,
+        );
+        let plain = collect(&old.0, false, "8.1.0", 1).unwrap();
+        let text = String::from_utf8(plain).unwrap();
+        for secret in [
+            "run-secret",
+            "undo-secret",
+            "pc-secret",
+            "game-secret",
+            "profile-secret",
+            "client_command",
+        ] {
+            assert!(!text.contains(secret), "{secret} left in the backup");
+        }
+
+        // A crafted backup with commands restores none of them.
+        let crafted = r#"{"schemaVersion":1,"sections":{"desktopFiles":{
+            "settings.json":{"fps":90,"client_command_start":"run-secret","client_command_end":"undo-secret","client_command_wait":true},
+            "hosts.json":[{"unique_id":"A","name":"Den","settings":{"client_command_start":"pc-secret"},"app_settings":{"id:7":{"client_command_end":"game-secret"}}}],
+            "profiles.json":{"entries":[{"id":1,"name":"Travel","settings":{"fps":60,"client_command_start":"profile-secret"}}]}
+        }}}"#;
+        let contents = Contents::parse(crafted.as_bytes(), |_| true).unwrap();
+        let new = Folder::new("commands-in");
+        contents.stage(&new.0, false).unwrap();
+        assert!(apply_pending(&new.0).unwrap());
+        let settings = new.json(SETTINGS);
+        assert_eq!(settings["fps"], 90);
+        assert!(settings.get("client_command_start").is_none());
+        assert!(settings.get("client_command_end").is_none());
+        assert!(settings.get("client_command_wait").is_none());
+        let hosts = new.json(HOSTS);
+        assert!(hosts[0]["settings"].get("client_command_start").is_none());
+        assert!(
+            hosts[0]["app_settings"]["id:7"]
+                .get("client_command_end")
+                .is_none()
+        );
+        let profiles = new.json("profiles.json");
+        assert!(
+            profiles["entries"][0]["settings"]
+                .get("client_command_start")
+                .is_none()
+        );
+        assert_eq!(profiles["entries"][0]["settings"]["fps"], 60);
+        new.put(SETTINGS,r#"{"client_command_start":"local","client_command_end":"here","client_command_wait":true}"#);
+        Contents::parse(crafted.as_bytes(), |_| true)
+            .unwrap()
+            .stage(&new.0, false)
+            .unwrap();
+        assert!(apply_pending(&new.0).unwrap());
+        let kept = new.json(SETTINGS);
+        assert_eq!(kept["client_command_start"], "local");
+        assert_eq!(kept["client_command_end"], "here");
+        assert_eq!(kept["client_command_wait"], true);
     }
 
     #[test]

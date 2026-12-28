@@ -1081,7 +1081,7 @@ impl LegacyNdl {
         if RESOURCE_RELEASED.load(Ordering::Acquire) {
             return Ok(None);
         }
-        // After plain play has stalled, prefer the callback feed SS4S uses even at 1080p.
+        // Register the callback again for the new plane, even if the first registration failed.
         self.open_locked(&mut state, app_id, picture, true)
             .map(Some)
     }
@@ -1894,7 +1894,7 @@ mod tests {
         legacy.close_video_if_owner(second);
         assert_eq!(CLOSE_CALLS.load(Ordering::SeqCst), 2);
 
-        // Up to 1080p60 the plain play is used; a stream that asks for reports gets its own only.
+        // A stream that asks for reports gets its own only.
         assert_eq!(REPORTED_PLAY_CALLS.load(Ordering::SeqCst), 0);
         let third = legacy
             .open_video("app", 3840, 2160, (0, 0, 1920, 1080), true)

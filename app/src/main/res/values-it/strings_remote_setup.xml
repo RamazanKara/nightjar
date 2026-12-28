@@ -23,4 +23,12 @@
     <string name="remote_unknown">Percorso diretto o tramite relay: non disponibile. Questo PC, la VPN o la connessione non espone una classificazione del percorso attuale. Controlla lo stato della VPN; un ping basso da solo non dimostra un percorso diretto.</string>
     <string name="remote_measurements">Media delle richieste HTTPS: %1$.1f ms\nRichieste non riuscite: %2$.0f %%\nSono misurazioni di richieste dell’applicazione, non perdita di pacchetti video o latenza dell’input.</string>
     <string name="remote_verify_ready">Prova da un’altra rete\n\nCollega questo dispositivo a una rete diversa da quella di casa, come l’hotspot di un telefono o i dati mobili, poi scegli «Testa questo PC». Il test verifica solo che il PC risponda. Non avvia uno streaming.</string>
+    <string name="private_networks_title">Reti private</string>
+    <string name="private_networks_help">Usa la rete del PC solo per Nightjar. Attiva il gioco via Internet su entrambi i dispositivi e associali a casa.</string>
+    <string name="private_networks_server">Server di controllo (HTTPS, facoltativo)</string>
+    <string name="private_networks_id">ID rete (16 cifre esadecimali)</string>
+    <string name="private_networks_routes">Accetta percorsi di sottorete</string>
+    <string name="private_networks_login">Accedi</string>
+    <string name="private_networks_approve">Approva questo dispositivo nella console di rete.</string>
+    <string name="private_networks_browser">Impossibile aprire il link</string>
 </resources>

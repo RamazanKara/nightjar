@@ -45,6 +45,9 @@ pub(super) struct CursorAsk {
     pub host_position: bool,
     /// SDL's cursor reaches the display (not KMS straight to a display without one).
     pub sdl_cursor_shows: bool,
+    /// The system draws no pointer (Apple TV): the sprite is this device's cursor in absolute
+    /// input too. Not the same as `sdl_cursor_shows` off, which ends automatic mouse mode.
+    pub overlay_only: bool,
     /// The pictures go straight to a display plane, past the sprite's drawing.
     pub kms_engaged: bool,
     /// Automatic mouse mode is the setting and the PC reports its cursor's state
@@ -56,7 +59,8 @@ pub(super) struct CursorAsk {
 /// while this device can draw both of its cursors; otherwise an OS cursor in Desktop pointer mode
 /// (when SDL's cursor can reach the display), or an overlay sprite in Captured mouse mode when the
 /// host also streams cursor positions (`0x5542`) and KMS direct scanout is not bypassing the
-/// renderer. Otherwise the host keeps the cursor in the video.
+/// renderer. Where the system draws no pointer, the sprite serves Desktop pointer mode too, on the
+/// same terms. Otherwise the host keeps the cursor in the video.
 pub(super) fn cursor_mode_asked(ask: CursorAsk) -> CursorMode {
     if !ask.captured || !ask.setting || !ask.host_shapes {
         return CursorMode::Off;
@@ -64,7 +68,7 @@ pub(super) fn cursor_mode_asked(ask: CursorAsk) -> CursorMode {
     if automatic_blocked(ask).is_none() {
         return CursorMode::Automatic;
     }
-    if ask.absolute {
+    if ask.absolute && !ask.overlay_only {
         if ask.sdl_cursor_shows {
             CursorMode::OsCursor
         } else {

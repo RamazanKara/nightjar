@@ -960,8 +960,9 @@ fn stale_pre_roam_stun_rejected_across_reset_network_state() {
     let poller_mgr = mgr.clone();
     let poller = std::thread::spawn(move || poller_mgr.poll_host("pc-roam-stun", true));
 
+    // The poll writes hosts.json first, which took seven seconds on a PC that was building.
     stun_entered_rx
-        .recv_timeout(Duration::from_secs(3))
+        .recv_timeout(Duration::from_secs(30))
         .expect("poll entered STUN resolution outside network_lock");
 
     // Simulate OS network roam while pre-roam STUN is still in flight.

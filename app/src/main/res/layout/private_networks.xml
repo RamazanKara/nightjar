@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.limelight.ui.PageScroll xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
+        android:paddingTop="@dimen/space_s" android:paddingBottom="@dimen/space_s">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.Nightjar.Body" android:text="@string/private_networks_help" />
+        <LinearLayout android:id="@+id/network_form" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <RadioGroup android:id="@+id/network_provider" android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <RadioButton android:id="@+id/network_tailscale" android:minHeight="@dimen/touch_target"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <RadioButton android:id="@+id/network_zerotier" android:minHeight="@dimen/touch_target"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+            </RadioGroup>
+            <TextView android:id="@+id/network_label" android:labelFor="@+id/network_value"
+                android:textAppearance="@style/TextAppearance.Nightjar.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <EditText android:id="@id/network_value" android:minHeight="@dimen/touch_target"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:inputType="textUri|textNoSuggestions" android:maxLines="1" android:imeOptions="actionDone" />
+            <CheckBox android:id="@+id/network_routes" android:minHeight="@dimen/touch_target"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/private_networks_routes" />
+            <com.limelight.ui.GlassButton android:id="@+id/network_add" style="@style/Widget.Nightjar.Glass.Control.Big"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/addpc_button" app:glassMoon="true" />
+        </LinearLayout>
+        <TextView android:id="@+id/network_problem" android:accessibilityLiveRegion="polite"
+            android:textAppearance="@style/TextAppearance.Nightjar.Body" android:visibility="gone"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <LinearLayout android:id="@+id/network_memberships" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</com.limelight.ui.PageScroll>

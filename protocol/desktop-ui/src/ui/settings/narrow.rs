@@ -1,7 +1,67 @@
 //! Settings where the list of sections has no room beside the rows: the list first, then a page per
-//! section with a way back to it. Escape and B go the same way (`escape_search`).
+//! section with a way back to it. Escape and B go the same way (`escape_search`). An open iPhone Duo has
+//! both beside each other, each with a scroll of its own.
 
 use super::*;
+
+/// The side list of an open iPhone Duo in a scroll area of its own, `list` from its first row on. It
+/// lies on the page, which scrolls beside it, and passes beneath the bar as the page does.
+pub(super) fn own_scroll<R>(
+    page: &mut Ui,
+    screen: Screen,
+    list: Rect,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    /// Room at the sides for a focus ring, which the area would cut.
+    const RING: f32 = 6.0;
+    let window = page.clip_rect();
+    // Under a page's own name the list starts below that. Once the name has gone, it runs up to the window's edge.
+    let under_bar = list.top() <= window.top() + frame::page_top(page.ctx()) + 0.5;
+    let top = if under_bar { window.top() } else { list.top() };
+    let area = Rect::from_min_max(
+        Pos2::new(list.left() - RING, top),
+        Pos2::new(list.right() + RING, window.bottom()),
+    );
+    // A finger on this half never moves the rows, not even where the list has nothing to scroll.
+    page.interact(area, Id::unique("settings-side-half"), Sense::drag());
+    let id = ("settings-side", screen);
+    let scrolled = page.scope_builder(UiBuilder::new().max_rect(area), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(id)
+            .auto_shrink(false)
+            .scroll_source(egui::scroll_area::ScrollSource {
+                scroll_bar: false,
+                ..Default::default()
+            })
+            .show(ui, |ui| {
+                crate::gui::follow_focus_apart(ui, id, list.top() - top);
+                let room = ui.available_rect_before_wrap();
+                let inside = Rect::from_min_max(
+                    Pos2::new(list.left(), room.top()),
+                    Pos2::new(list.right(), room.bottom()),
+                );
+                ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
+                    ui.add_space(list.top() - top);
+                    let added = add(ui);
+                    ui.add_space(space::XXL + safe_area::safe_area(ui.ctx()).bottom);
+                    added
+                })
+                .inner
+            })
+    });
+    // The page draws the bar's ground only once it has scrolled itself.
+    let scrolled = scrolled.inner;
+    crate::ui::coast::note(page, &scrolled);
+    if scrolled.state.clamped_offset().y > chrome::GROUND_FROM {
+        let end = if under_bar {
+            window.top() + frame::bar_end(page.ctx())
+        } else {
+            top
+        };
+        chrome::lay_ground(page.painter(), area.with_max_y(end));
+    }
+    scrolled.inner
+}
 
 impl Launcher {
     /// The list of sections as a page: its title with who the settings are for, the search and the
@@ -51,6 +111,16 @@ impl Launcher {
         layered: bool,
         commands: &mut Vec<Command>,
     ) {
+        // iPhone Duo has the way back under its rail, as every other page there (`rail_back`), and who
+        // the settings are for beside the title (`section_title`).
+        if safe_area::duo(ui.ctx()).is_some() {
+            let back = self.rail_back(ui, Id::unique("back"), tr("Back"));
+            self.focus_item(&back, "back", false);
+            if back.clicked() {
+                self.back_from_section();
+            }
+            return;
+        }
         /// How far the words' button reaches past the page's edge: its icon lines up with the title.
         const REACH: f32 = 14.0;
         let width = ui.available_width();
@@ -83,11 +153,7 @@ impl Launcher {
         let back = button_in(ui, at, Id::unique("back"), face, true);
         self.focus_item(&back, "back", false);
         if back.clicked() {
-            if self.settings_view.page_linked {
-                self.back_pressed = true;
-            } else {
-                self.leave_section();
-            }
+            self.back_from_section();
         }
         let room = Rect::from_min_max(Pos2::new(at.right() + space::S, row.top()), row.max);
         ui.scope_builder(
@@ -97,6 +163,27 @@ impl Launcher {
             |ui| self.scope_control(ui, view, room.width(), commands),
         );
         ui.add_space(space::S);
+    }
+
+    /// Where a section's Back leads: the list, or the game's page that linked to the section.
+    fn back_from_section(&mut self) {
+        if self.settings_view.page_linked {
+            self.back_pressed = true;
+        } else {
+            self.leave_section();
+        }
+    }
+
+    /// Whether a section's page stands in place of the list, which is then the page above it.
+    pub(in crate::ui) fn section_over_list(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Settings
+                | Screen::HostSettings(_)
+                | Screen::AppSettings(_)
+                | Screen::ProfileSettings(_)
+        ) && self.settings_view.stacked
+            && self.settings_view.page_open
     }
 
     /// Back to the list, on the entry of the section it leaves.

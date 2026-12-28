@@ -5117,6 +5117,173 @@ mod session_impl {
         }
     }
 
+    /// The picture's planes as tight rows of the whole texture.
+    #[cfg(test)]
+    pub(crate) fn read_planes(session: &Session, source: &ID3D12Resource) -> Result<Vec<Vec<u8>>> {
+        use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_FORMAT_P010};
+
+        let desc = unsafe { source.GetDesc() };
+        let planes = match desc.Format {
+            DXGI_FORMAT_NV12 | DXGI_FORMAT_P010 => 2,
+            _ => 1,
+        };
+        let mut footprints = [D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default(); 2];
+        let mut rows = [0u32; 2];
+        let mut row_bytes = [0u64; 2];
+        let mut total: u64 = 0;
+        unsafe {
+            session.device.GetCopyableFootprints(
+                &desc,
+                0,
+                planes as u32,
+                0,
+                Some(footprints.as_mut_ptr()),
+                Some(rows.as_mut_ptr()),
+                Some(row_bytes.as_mut_ptr()),
+                Some(&mut total),
+            )
+        };
+        let mut readback: Option<ID3D12Resource> = None;
+        win(
+            unsafe {
+                session.device.CreateCommittedResource(
+                    &D3D12_HEAP_PROPERTIES {
+                        Type: D3D12_HEAP_TYPE_READBACK,
+                        ..default_heap()
+                    },
+                    D3D12_HEAP_FLAG_NONE,
+                    &D3D12_RESOURCE_DESC {
+                        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                        Alignment: 0,
+                        Width: total,
+                        Height: 1,
+                        DepthOrArraySize: 1,
+                        MipLevels: 1,
+                        Format: DXGI_FORMAT_UNKNOWN,
+                        SampleDesc: DXGI_SAMPLE_DESC {
+                            Count: 1,
+                            Quality: 0,
+                        },
+                        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                        Flags: D3D12_RESOURCE_FLAG_NONE,
+                    },
+                    D3D12_RESOURCE_STATE_COPY_DEST,
+                    None,
+                    &mut readback,
+                )
+            },
+            "CreateCommittedResource(readback)",
+        )?;
+        let readback =
+            readback.ok_or_else(|| D3d12DecodeError::Windows("no readback resource".into()))?;
+        let copy_queue: ID3D12CommandQueue = win(
+            unsafe {
+                session
+                    .device
+                    .CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
+                        Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
+                        Priority: 0,
+                        Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
+                        NodeMask: 0,
+                    })
+            },
+            "CreateCommandQueue(DIRECT)",
+        )?;
+        let allocator: ID3D12CommandAllocator = win(
+            unsafe {
+                session
+                    .device
+                    .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
+            },
+            "CreateCommandAllocator(DIRECT)",
+        )?;
+        let list: ID3D12GraphicsCommandList = win(
+            unsafe {
+                session.device.CreateCommandList(
+                    0,
+                    D3D12_COMMAND_LIST_TYPE_DIRECT,
+                    &allocator,
+                    None::<&ID3D12PipelineState>,
+                )
+            },
+            "CreateCommandList(DIRECT)",
+        )?;
+        let mut barriers = Vec::new();
+        Session::transition(
+            &mut barriers,
+            source,
+            ResourceState::Common,
+            ResourceState::CopySource,
+        );
+        unsafe { list.ResourceBarrier(&barriers) };
+        let mut src = D3D12_TEXTURE_COPY_LOCATION {
+            pResource: std::mem::ManuallyDrop::new(Some(source.clone())),
+            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            ..Default::default()
+        };
+        let mut dst = D3D12_TEXTURE_COPY_LOCATION {
+            pResource: std::mem::ManuallyDrop::new(Some(readback.clone())),
+            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+            ..Default::default()
+        };
+        for (plane, footprint) in footprints[..planes].iter().enumerate() {
+            src.Anonymous.SubresourceIndex = plane as u32;
+            dst.Anonymous.PlacedFootprint = *footprint;
+            unsafe { list.CopyTextureRegion(&dst, 0, 0, 0, &src, None) };
+        }
+        Session::reverse_barriers(&mut barriers);
+        unsafe { list.ResourceBarrier(&barriers) };
+        Session::release_barriers(&mut barriers);
+        drop(src.pResource.take());
+        drop(dst.pResource.take());
+        win(unsafe { list.Close() }, "copy list Close")?;
+        let list_any: ID3D12CommandList = win(list.cast(), "cast copy list")?;
+        let readback_fence: ID3D12Fence = win(
+            unsafe { session.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) },
+            "readback fence",
+        )?;
+        unsafe { copy_queue.ExecuteCommandLists(&[Some(list_any)]) };
+        let ready = win(
+            unsafe { copy_queue.Signal(&readback_fence, 1) },
+            "signal copy fence",
+        )
+        .and_then(|()| Session::wait_fence(&readback_fence, 1));
+        if let Err(error) = ready {
+            // A failed signal or wait does not stop a live GPU from
+            // using the submitted list and either end of the copy.
+            if unsafe { session.device.GetDeviceRemovedReason().is_ok() } {
+                std::mem::forget((
+                    copy_queue,
+                    allocator,
+                    list,
+                    readback_fence,
+                    readback,
+                    source.clone(),
+                ));
+            }
+            return Err(error);
+        }
+        let mut mapped: *mut std::ffi::c_void = ptr::null_mut();
+        win(
+            unsafe { readback.Map(0, None, Some(&mut mapped)) },
+            "Map(readback)",
+        )?;
+        let bytes = unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), total as usize) };
+        let mut result = Vec::new();
+        for (plane, footprint) in footprints[..planes].iter().enumerate() {
+            let pitch = footprint.Footprint.RowPitch as usize;
+            let width = row_bytes[plane] as usize;
+            let mut pixels = Vec::with_capacity(width * rows[plane] as usize);
+            for row in 0..rows[plane] as usize {
+                let start = footprint.Offset as usize + row * pitch;
+                pixels.extend_from_slice(&bytes[start..start + width]);
+            }
+            result.push(pixels);
+        }
+        unsafe { readback.Unmap(0, None) };
+        Ok(result)
+    }
+
     #[cfg(test)]
     pub(in crate::native_decode) mod tests {
         use super::*;
@@ -5212,185 +5379,13 @@ mod session_impl {
         /// These gates read the first picture before any slot reuse. Verify
         /// both decoded planes and the copy the presenter would receive.
         fn assert_lease_readback(session: &Session, lease: &OutputLease) {
-            let original = read_planes(session, &session.resources[lease.source_index]);
-            let copied = read_planes(session, lease.resource());
+            let original = read_planes(session, &session.resources[lease.source_index]).unwrap();
+            let copied = read_planes(session, lease.resource()).unwrap();
             assert_eq!(copied.len(), original.len());
             for (plane, (src, dst)) in original.iter().zip(&copied).enumerate() {
                 assert!(src.iter().any(|&b| b != 0), "empty decoded plane {plane}");
                 assert!(src == dst, "copy differs from decoded plane {plane}");
             }
-        }
-
-        /// The picture's planes as tight rows of the whole texture.
-        pub(in crate::native_decode) fn read_planes(
-            session: &Session,
-            source: &ID3D12Resource,
-        ) -> Vec<Vec<u8>> {
-            use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_FORMAT_P010};
-
-            let desc = unsafe { source.GetDesc() };
-            let planes = match desc.Format {
-                DXGI_FORMAT_NV12 | DXGI_FORMAT_P010 => 2,
-                _ => 1,
-            };
-            let mut footprints = [D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default(); 2];
-            let mut rows = [0u32; 2];
-            let mut row_bytes = [0u64; 2];
-            let mut total: u64 = 0;
-            unsafe {
-                session.device.GetCopyableFootprints(
-                    &desc,
-                    0,
-                    planes as u32,
-                    0,
-                    Some(footprints.as_mut_ptr()),
-                    Some(rows.as_mut_ptr()),
-                    Some(row_bytes.as_mut_ptr()),
-                    Some(&mut total),
-                )
-            };
-            let mut readback: Option<ID3D12Resource> = None;
-            win(
-                unsafe {
-                    session.device.CreateCommittedResource(
-                        &D3D12_HEAP_PROPERTIES {
-                            Type: D3D12_HEAP_TYPE_READBACK,
-                            ..default_heap()
-                        },
-                        D3D12_HEAP_FLAG_NONE,
-                        &D3D12_RESOURCE_DESC {
-                            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-                            Alignment: 0,
-                            Width: total,
-                            Height: 1,
-                            DepthOrArraySize: 1,
-                            MipLevels: 1,
-                            Format: DXGI_FORMAT_UNKNOWN,
-                            SampleDesc: DXGI_SAMPLE_DESC {
-                                Count: 1,
-                                Quality: 0,
-                            },
-                            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-                            Flags: D3D12_RESOURCE_FLAG_NONE,
-                        },
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                        None,
-                        &mut readback,
-                    )
-                },
-                "CreateCommittedResource(readback)",
-            )
-            .expect("readback buffer");
-            let readback = readback.expect("readback resource");
-            let copy_queue: ID3D12CommandQueue = win(
-                unsafe {
-                    session
-                        .device
-                        .CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-                            Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
-                            Priority: 0,
-                            Flags: D3D12_COMMAND_QUEUE_FLAG_NONE,
-                            NodeMask: 0,
-                        })
-                },
-                "CreateCommandQueue(DIRECT)",
-            )
-            .expect("copy queue");
-            let allocator: ID3D12CommandAllocator = win(
-                unsafe {
-                    session
-                        .device
-                        .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
-                },
-                "CreateCommandAllocator(DIRECT)",
-            )
-            .expect("copy allocator");
-            let list: ID3D12GraphicsCommandList = win(
-                unsafe {
-                    session.device.CreateCommandList(
-                        0,
-                        D3D12_COMMAND_LIST_TYPE_DIRECT,
-                        &allocator,
-                        None::<&ID3D12PipelineState>,
-                    )
-                },
-                "CreateCommandList(DIRECT)",
-            )
-            .expect("copy list");
-            let mut barriers = Vec::new();
-            Session::transition(
-                &mut barriers,
-                source,
-                ResourceState::Common,
-                ResourceState::CopySource,
-            );
-            unsafe { list.ResourceBarrier(&barriers) };
-            let mut src = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::ManuallyDrop::new(Some(source.clone())),
-                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                ..Default::default()
-            };
-            let mut dst = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::ManuallyDrop::new(Some(readback.clone())),
-                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                ..Default::default()
-            };
-            for (plane, footprint) in footprints[..planes].iter().enumerate() {
-                src.Anonymous.SubresourceIndex = plane as u32;
-                dst.Anonymous.PlacedFootprint = *footprint;
-                unsafe { list.CopyTextureRegion(&dst, 0, 0, 0, &src, None) };
-            }
-            Session::reverse_barriers(&mut barriers);
-            unsafe { list.ResourceBarrier(&barriers) };
-            Session::release_barriers(&mut barriers);
-            drop(src.pResource.take());
-            drop(dst.pResource.take());
-            win(unsafe { list.Close() }, "copy list Close").expect("close copy list");
-            let list_any: ID3D12CommandList = win(list.cast(), "cast copy list").expect("cast");
-            let readback_fence: ID3D12Fence =
-                unsafe { session.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }
-                    .expect("readback fence");
-            unsafe { copy_queue.ExecuteCommandLists(&[Some(list_any)]) };
-            let ready = win(
-                unsafe { copy_queue.Signal(&readback_fence, 1) },
-                "signal copy fence",
-            )
-            .and_then(|()| Session::wait_fence(&readback_fence, 1));
-            if let Err(error) = ready {
-                // A failed signal or wait does not stop a live GPU from
-                // using the submitted list and either end of the copy.
-                if unsafe { session.device.GetDeviceRemovedReason().is_ok() } {
-                    std::mem::forget((
-                        copy_queue,
-                        allocator,
-                        list,
-                        readback_fence,
-                        readback,
-                        source.clone(),
-                    ));
-                }
-                panic!("readback fence: {error}");
-            }
-            let mut mapped: *mut std::ffi::c_void = ptr::null_mut();
-            win(
-                unsafe { readback.Map(0, None, Some(&mut mapped)) },
-                "Map(readback)",
-            )
-            .expect("map readback");
-            let bytes = unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), total as usize) };
-            let mut result = Vec::new();
-            for (plane, footprint) in footprints[..planes].iter().enumerate() {
-                let pitch = footprint.Footprint.RowPitch as usize;
-                let width = row_bytes[plane] as usize;
-                let mut pixels = Vec::with_capacity(width * rows[plane] as usize);
-                for row in 0..rows[plane] as usize {
-                    let start = footprint.Offset as usize + row * pitch;
-                    pixels.extend_from_slice(&bytes[start..start + width]);
-                }
-                result.push(pixels);
-            }
-            unsafe { readback.Unmap(0, None) };
-            result
         }
 
         #[test]
@@ -5700,7 +5695,7 @@ mod session_impl {
                     let mut present = |session: &Session, lease: OutputLease| {
                         lease.wait().unwrap();
                         if pass == 0 {
-                            let planes = read_planes(session, lease.resource());
+                            let planes = read_planes(session, lease.resource()).unwrap();
                             assert_eq!(planes.len(), 2);
                             for (plane, rows) in planes.iter().zip([1080, 540]) {
                                 let stride = lease.width() as usize * sample_size;
@@ -6024,7 +6019,7 @@ mod session_impl {
 #[cfg(windows)]
 pub use session_impl::SessionDevice;
 #[cfg(all(windows, test))]
-pub(super) use session_impl::tests::read_planes;
+pub(crate) use session_impl::read_planes;
 #[cfg(windows)]
 pub use session_impl::{OutputLease, Probe, Session, probe_support};
 

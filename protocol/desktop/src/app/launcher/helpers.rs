@@ -352,10 +352,10 @@ impl App {
             if let Ok(url) = std::ffi::CStr::from_ptr(event.drop.data).to_str()
                 && cli::is_link(url)
             {
-                #[cfg(target_os = "ios")]
-                if crate::iphone::take_widget_link(
+                #[cfg(any(target_os = "ios", target_os = "tvos"))]
+                if crate::apple_page_link::take_page_link(
                     url,
-                    self.iphone.in_stream || self.streaming.is_some(),
+                    self.apple_page_link_blocked(),
                     &self.links,
                     &mut self.open_play,
                     &mut self.launcher.dialog,

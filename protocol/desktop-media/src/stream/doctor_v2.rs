@@ -191,7 +191,10 @@ impl Streaming {
     /// stays. Vibration through a controller's own speaker or haptics is agreed at a stream's
     /// start, so it joins with the next one.
     pub fn turn_on_controllers(&mut self, pads: &mut Gamepads) {
-        if self.settings.controllers || self.facts.role == AppRole::RemoteMonitor {
+        if self.audio_only()
+            || self.settings.controllers
+            || self.facts.role == AppRole::RemoteMonitor
+        {
             return;
         }
         eprintln!("nightjar: controllers turned on for this stream");

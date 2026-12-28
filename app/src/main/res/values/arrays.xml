@@ -226,6 +226,22 @@
         <item>bluetooth</item>
         <item>usb</item>
     </string-array>
+    <string-array name="sound_buffer_names">
+        <item>@string/sound_buffer_auto</item>
+        <item>@string/sound_buffer_20</item>
+        <item>@string/sound_buffer_40</item>
+        <item>@string/sound_buffer_60</item>
+        <item>@string/sound_buffer_80</item>
+        <item>@string/sound_buffer_120</item>
+    </string-array>
+    <string-array name="sound_buffer_values" translatable="false">
+        <item>auto</item>
+        <item>20</item>
+        <item>40</item>
+        <item>60</item>
+        <item>80</item>
+        <item>120</item>
+    </string-array>
     <string-array name="stylus_button_action_names">
         <item>@string/stylus_action_default</item>
         <item>@string/stylus_action_mouse_right</item>
@@ -317,6 +333,16 @@
         <item>boost</item>
         <item>off</item>
         <item>tv_full_rate</item>
+    </string-array>
+    <string-array name="direct_to_screen_names">
+        <item>@string/direct_to_screen_on</item>
+        <item>@string/direct_to_screen_fastest</item>
+        <item>@string/hevc_low_latency_off</item>
+    </string-array>
+    <string-array name="direct_to_screen_values" translatable="false">
+        <item>on</item>
+        <item>fastest</item>
+        <item>off</item>
     </string-array>
     <string-array name="low_latency_release_mode_names">
         <item>@string/low_latency_release_standard</item>

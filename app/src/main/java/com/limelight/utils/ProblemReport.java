@@ -340,7 +340,7 @@ public final class ProblemReport {
     }
 
     /** Writes the report to the reports provider's folder and returns its content URI. */
-    private static Uri write(Activity activity) throws IOException {
+    static Uri write(Activity activity) throws IOException {
         File report = reportFile(activity);
         File directory = report.getParentFile();
         if (!directory.isDirectory() && !directory.mkdirs()) {

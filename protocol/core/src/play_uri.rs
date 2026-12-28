@@ -242,6 +242,8 @@ mod tests {
             "&k=a5a5",
             "&start=1",
             "&cmd=calc.exe",
+            "&client_command_start=calc.exe",
+            "&client_command_end=calc.exe",
             "&otp=1234&pass=x",
             "&host=1.2.3.4",
         ] {

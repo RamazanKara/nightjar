@@ -270,6 +270,10 @@ impl H264Parser {
             }
         }
         let first = first.ok_or(ParseError::NoVclNal)?;
+        // A complete picture must cover macroblock zero, even with arbitrary slice order.
+        if first.first_mb_in_slice != 0 {
+            return Err(ParseError::Malformed("missing initial H.264 slice".into()));
+        }
         let params = self.active_params(first.pic_parameter_set_id)?;
         let is_reference = first.nal_ref_idc != 0;
         let current_has_mmco_5 = first.ref_marking.ops.iter().any(|op| op.operation == 5);

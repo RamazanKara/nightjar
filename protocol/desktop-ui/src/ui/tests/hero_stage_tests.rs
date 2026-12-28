@@ -222,6 +222,73 @@ fn duo_keeps_the_stages_buttons_clear_of_the_fold() {
     }
 }
 
+/// A closed menu gives the focus back to its button, and no ring shows it to a finger or a mouse. The
+/// first press of a controller or a key brings the ring.
+#[test]
+fn a_menu_closed_with_a_finger_or_a_mouse_leaves_no_ring_on_its_button() {
+    use super::super::safe_area::{MobileContext, set_mobile_context};
+    use nightjar_policy::viewport_scale::FormFactor;
+
+    let phone = MobileContext {
+        touch_device: true,
+        form: FormFactor::Phone,
+        ..Default::default()
+    };
+    let finger = MobileContext {
+        finger: true,
+        ..phone
+    };
+    let mouse = MobileContext {
+        clicked: true,
+        ..Default::default()
+    };
+    for (size, pointer, keys) in [
+        (vec2(430.0, 932.0), finger, phone),
+        (vec2(1280.0, 800.0), mouse, MobileContext::default()),
+    ] {
+        let mut f = demo_frames(size);
+        set_mobile_context(&f.ctx, pointer);
+        let id = Id::unique("home-view");
+        // The focus brings the button into view.
+        f.ctx.memory_mut(|m| m.request_focus(id));
+        (0..8).for_each(|_| drop(f.settle()));
+        let at = rect_of(&f, id);
+        f.click_at(at.center(), egui::PointerButton::Primary);
+        assert!(matches!(f.l.dialog, Dialog::HomeView));
+        f.click_at(pos2(8.0, 8.0), egui::PointerButton::Primary);
+        f.settle();
+        assert!(matches!(f.l.dialog, Dialog::None));
+        assert_eq!(focused(&f), Some(id));
+        let rings = |f: &Frames| meshes_holding(&f.shapes, shade::FOCUS_RING_COLOR.get()).len();
+        assert_eq!(rings(&f), 0);
+        set_mobile_context(&f.ctx, keys);
+        f.settle();
+        assert!(rings(&f) > 0);
+    }
+}
+
+/// A text field clicked with the mouse shows that the keys go to it.
+#[test]
+fn a_clicked_text_field_keeps_its_ring() {
+    use super::super::safe_area::{MobileContext, set_mobile_context, shows_ring};
+
+    let ctx = egui::Context::default();
+    set_mobile_context(
+        &ctx,
+        MobileContext {
+            clicked: true,
+            ..Default::default()
+        },
+    );
+    let mut words = String::new();
+    let mut out = ctx.run_ui(Default::default(), |ui| {
+        assert!(!shows_ring(ui.ctx()));
+        ui.text_edit_singleline(&mut words).request_focus();
+        assert!(shows_ring(ui.ctx()));
+    });
+    out.textures_delta.clear();
+}
+
 /// An app's own picture stays whole on its PC's card, label and all.
 #[test]
 fn a_pcs_own_app_picture_stays_whole() {
@@ -753,8 +820,7 @@ fn on_an_apple_tv() -> Frames {
             safe,
             keyboard_bottom: 0.0,
             form: nightjar_policy::viewport_scale::FormFactor::Tv,
-            touch_device: false,
-            duo: None,
+            ..MobileContext::default()
         },
     );
     f

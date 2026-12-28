@@ -129,7 +129,8 @@ impl Pair {
             return None;
         }
         let shared = Shared::new(Arc::new(|| {}), 8);
-        let mut native = Decoder::new(shared.clone(), Hardware::None);
+        let mut native = Decoder::new(shared.clone(), Hardware::None)
+            .with_native_decoding(crate::config::NativeDecoding::Automatic);
         native.setup = Some(setup);
         native.vaapi_direct = Some(vaapi_direct::VaapiDirect::new(
             setup,
@@ -515,5 +516,551 @@ fn native_pictures_are_shown_as_ffmpegs_vaapi_pictures() {
             assert!(last.iter().zip(last_reference).all(close), "last rows");
         }
         eprintln!("{codec:?}: shown as FFmpeg's VA-API pictures, pixel for pixel");
+    }
+}
+
+// ---- Evidence clips and loss patterns ----
+
+use super::loss_clips::*;
+
+fn evidence_idrs(codec: media::Codec, clip: &crate::mp4::Clip) -> Vec<bool> {
+    use crate::native_decode::{Codec as NativeCodec, HevcParser, Parser};
+    match codec {
+        media::Codec::H264 => {
+            let mut parser = Parser::new();
+            clip.samples
+                .iter()
+                .map(|sample| {
+                    parser
+                        .parse_access_unit(NativeCodec::H264, sample)
+                        .unwrap()
+                        .is_idr
+                })
+                .collect()
+        }
+        media::Codec::Hevc => {
+            let mut parser = HevcParser::new();
+            clip.samples
+                .iter()
+                .map(|sample| parser.parse_access_unit(sample).unwrap().is_idr)
+                .collect()
+        }
+        media::Codec::Av1 => vec![false; clip.samples.len()],
+    }
+}
+
+fn evidence_frames(codec: media::Codec, clip: &crate::mp4::Clip) -> Vec<Frame> {
+    let idrs = evidence_idrs(codec, clip);
+    let samples = clip.samples.iter().collect::<Vec<_>>();
+    stream_frames(format_of(codec), &samples, |index| idrs[index])
+}
+
+struct LossRun {
+    shown: Vec<u32>,
+    need_idr: usize,
+    errors: u64,
+    fallback: bool,
+    notices: Vec<Notice>,
+}
+
+/// Runs one loss pattern through the VA-API pipeline and checks every shown picture against
+/// FFmpeg's software decode of the full stream. Panics on any wrong or unexpected picture.
+fn run_loss_pattern(codec: media::Codec, bytes: &[u8], keep: impl Fn(usize) -> bool) -> LossRun {
+    let clip = crate::mp4::read(bytes).unwrap();
+    let size = (usize::from(clip.width), usize::from(clip.height));
+    let mut pair = Pair::new(codec, size).expect("VA-API decode required");
+    let full = evidence_frames(codec, &clip);
+    for frame in &full {
+        pair.decode_in_software(frame);
+    }
+    assert_eq!(pair.software.drain(), 0);
+    pair.receive();
+    assert!(!pair.pictures.is_empty());
+
+    // Loss is applied after packet assembly. Otherwise the receiver flushes all the
+    // previously queued frames, and the missing-reference case never reaches the decoder.
+    let frames = full
+        .into_iter()
+        .filter(|frame| keep(frame.number as usize - 1));
+    let mut shown = Vec::new();
+    let mut need_idr = 0;
+    let mut generation = None;
+    for frame in frames {
+        if pair.native.vaapi_direct.is_none() {
+            break;
+        }
+        match pair.native.submit(&frame) {
+            DecodeStatus::Ok => {}
+            DecodeStatus::NeedIdr => need_idr += 1,
+        }
+        loop {
+            let number = lock(&pair.shared.frames)
+                .front()
+                .map(|decoded| decoded.number);
+            let Some(number) = number else { break };
+            let lease = pair
+                .compare_picture(number)
+                .unwrap_or_else(|why| panic!("wrong picture shown for frame {number}: {why}"));
+            let current = lease.generation();
+            if let Some(first) = generation {
+                assert_eq!(first, current, "the session restarted during a loss");
+            } else {
+                generation = Some(current);
+            }
+            shown.push(number);
+        }
+    }
+    let errors = pair.errors();
+    let fallback = pair.native.vaapi_direct.is_none();
+    let notices = std::mem::take(&mut *lock(&pair.shared.notices));
+    LossRun {
+        shown,
+        need_idr,
+        errors,
+        fallback,
+        notices,
+    }
+}
+
+#[test]
+#[ignore = "requires a VA-API device and libva (Linux host/NUC)"]
+fn vaapi_loss_patterns_h264_and_hevc_match_software() {
+    for (name, codec, bytes) in clips() {
+        for (case, expected) in patterns() {
+            let run = run_loss_pattern(codec, bytes, |index| expected.contains(&index));
+            let numbers: Vec<_> = expected.iter().map(|&index| index as u32 + 1).collect();
+            assert_eq!(run.shown, numbers, "{name} {case}");
+            assert_eq!((run.need_idr, run.errors), (0, 0), "{name} {case}");
+            assert!(!run.fallback && run.notices.is_empty(), "{name} {case}");
+        }
+    }
+}
+
+/// Removes one of the four H.264 slices from an access unit.
+fn without_h264_slice(au: &[u8], which: usize) -> Vec<u8> {
+    use crate::native_decode::framing::nal_units;
+    let mut slices = 0;
+    let mut out = Vec::new();
+    for unit in nal_units(au) {
+        let kind = unit.payload.first().map(|byte| byte & 0x1f);
+        let slice = matches!(kind, Some(1..=5));
+        let start = unit.range.start - unit.start_code_len;
+        let keep = if slice {
+            let keep = slices != which;
+            slices += 1;
+            keep
+        } else {
+            true
+        };
+        if keep {
+            out.extend_from_slice(&au[start..unit.range.end]);
+        }
+    }
+    assert_eq!(slices, 4);
+    assert!(which < slices);
+    out
+}
+
+#[test]
+fn vaapi_submit_rejects_a_picture_missing_its_initial_macroblocks() {
+    use crate::native_decode::{Codec, ParseError, Parser};
+    let clip = crate::mp4::read(H264_SLICES).unwrap();
+    let mut parser = Parser::new();
+    for sample in &clip.samples[..5] {
+        assert_eq!(
+            parser
+                .parse_access_unit(Codec::H264, sample)
+                .unwrap()
+                .slices
+                .len(),
+            4
+        );
+    }
+    let damaged = without_h264_slice(&clip.samples[5], 0);
+    assert!(matches!(
+        parser.parse_access_unit(Codec::H264, &damaged),
+        Err(ParseError::Malformed(reason)) if reason.contains("missing initial")
+    ));
+}
+
+#[test]
+#[ignore = "requires a VA-API device and libva (Linux host/NUC)"]
+fn vaapi_fallback_keeps_a_new_decoder_on_ffmpeg() {
+    let run = run_loss_pattern(media::Codec::Hevc, HEVC_X265, |index| {
+        index != 5 && index != 25 && index != 45
+    });
+    assert!(run.fallback, "the stream should have left VA-API");
+    assert_eq!(run.errors, 3);
+    assert_eq!(run.need_idr, 14 + 14 + 1);
+    assert!(matches!(
+        run.notices.as_slice(),
+        [Notice::NativeFallback(_)]
+    ));
+    assert_eq!(
+        run.shown,
+        (1..=5).chain(21..=25).chain(41..=45).collect::<Vec<_>>()
+    );
+    let setup = VideoSetup {
+        format: VIDEO_FORMAT_H265,
+        width: 256,
+        height: 144,
+        logical_width: 256,
+        logical_height: 144,
+        fps: 60,
+        chroma_packing: 0,
+        color_space: COLORSPACE_REC_709,
+        color_range: 0,
+    };
+    let shared = Shared::new(Arc::new(|| {}), 8);
+    let mut fresh = Decoder::new(shared.clone(), Hardware::Vaapi)
+        .with_native_decoding(NativeDecoding::Automatic);
+    fresh.dmabuf = true;
+    fresh
+        .setup_with_notice(&setup, true)
+        .expect("FFmpeg opens for the next stream");
+    assert!(
+        fresh.vaapi_direct.is_none(),
+        "the refused decoder must not come back"
+    );
+    assert!(fresh.decoder.is_some(), "FFmpeg decodes the next stream");
+    let notices = std::mem::take(&mut *lock(&shared.notices));
+    assert!(
+        !notices
+            .iter()
+            .any(|notice| matches!(notice, Notice::NativeFallback(_))),
+        "the next stream should not repeat the fallback notice"
+    );
+}
+
+/// FFmpeg VA-API with memory output so we can inspect the exact samples queued for display.
+fn ffmpeg_picture(shared: &Shared, number: u32, size: (usize, usize)) -> Option<Vec<u8>> {
+    let mut frames = lock(&shared.frames);
+    let decoded = frames.pop_front()?;
+    assert!(frames.is_empty());
+    assert_eq!(decoded.number, number);
+    let info = decoded.picture.frame().unwrap().info();
+    assert_eq!(info.kind, media::FRAME_NV12);
+    let (width, height) = size;
+    assert_eq!((info.width as usize, info.height as usize), size);
+    let mut pixels = Vec::with_capacity(width * height * 3 / 2);
+    for (plane, rows) in [(0, height), (1, height / 2)] {
+        let stride = usize::try_from(info.linesize[plane]).unwrap();
+        assert!(stride >= width);
+        for row in 0..rows {
+            // SAFETY: decoded owns the mapped NV12 planes for all visible rows.
+            pixels.extend_from_slice(unsafe {
+                std::slice::from_raw_parts(info.data[plane].add(row * stride), width)
+            });
+        }
+    }
+    Some(pixels)
+}
+
+#[test]
+#[ignore = "known failure on Mesa 26.3.2: native and FFmpeg VA-API silently show damaged pictures without recovery"]
+fn vaapi_damaged_frames_do_not_panic_or_show_wrong_pictures() {
+    damaged_frames(true);
+}
+
+#[test]
+#[ignore = "requires VA-API H.264 and HEVC"]
+fn vaapi_damaged_frames_compare_with_ffmpeg() {
+    damaged_frames(false);
+}
+
+fn damaged_frames(strict: bool) {
+    let mut failures = Vec::new();
+    for (name, codec, bytes) in clips() {
+        let clip = crate::mp4::read(bytes).unwrap();
+        let size = (usize::from(clip.width), usize::from(clip.height));
+        let variants = if name == "h264-slices" {
+            &[None, Some(0), Some(2), Some(3)][..]
+        } else {
+            &[None][..]
+        };
+        for &slice in variants {
+            let mut damaged = clip.clone();
+            let au = &mut damaged.samples[5];
+            if let Some(which) = slice {
+                *au = without_h264_slice(au, which);
+            } else {
+                au.truncate(au.len() * 2 / 3);
+            }
+            let mut pair = Pair::new(codec, size).expect("VA-API decode required");
+            for frame in evidence_frames(codec, &clip) {
+                pair.decode_in_software(&frame);
+            }
+            assert_eq!(pair.software.drain(), 0);
+            pair.receive();
+            let samples = damaged.samples.iter().collect::<Vec<_>>();
+            let frames = stream_frames(format_of(codec), &samples, |index| index % 20 == 0);
+            assert_eq!(frames.len(), samples.len());
+            if strict {
+                let mut requested = false;
+                for frame in frames {
+                    requested |= pair.native.submit(&frame) == DecodeStatus::NeedIdr;
+                    if pair.native.vaapi_direct.is_none() {
+                        break;
+                    }
+                    if !lock(&pair.shared.frames).is_empty()
+                        && let Err(why) = pair.compare_picture(frame.number)
+                    {
+                        failures.push(format!("{name} removed slice {slice:?}: {why}"));
+                        break;
+                    }
+                }
+                if !requested && pair.native.vaapi_direct.is_some() {
+                    failures.push(format!("{name} removed slice {slice:?}: no recovery"));
+                }
+                continue;
+            }
+            let shared = Shared::new(Arc::new(|| {}), 8);
+            let mut ffmpeg = Decoder::new(shared.clone(), Hardware::Vaapi)
+                .with_native_decoding(NativeDecoding::Off);
+            ffmpeg
+                .setup_with_notice(&pair.native.setup.unwrap(), true)
+                .unwrap();
+            pair.native.hardware = Hardware::Vaapi;
+            let mut requests = [0; 2];
+            let mut wrong = [0; 2];
+            for frame in frames {
+                let number = frame.number;
+                let label = format!("{name} removed slice {slice:?} frame {number}");
+                let reference = ffmpeg.submit(&frame);
+                let native = pair.native.submit(&frame);
+                assert!(matches!(
+                    ffmpeg.decoder.as_ref().unwrap().hardware,
+                    Hardware::Vaapi
+                ));
+                requests[0] += usize::from(reference == DecodeStatus::NeedIdr);
+                requests[1] += usize::from(native == DecodeStatus::NeedIdr);
+                let baseline = ffmpeg_picture(&shared, number, size);
+                let expected = &pair.pictures[&i64::from(number)];
+                let clean = baseline.as_ref() == Some(expected);
+                wrong[0] += usize::from(baseline.is_some() && !clean);
+                if reference == DecodeStatus::NeedIdr && native != DecodeStatus::NeedIdr {
+                    failures.push(format!("{label}: missed recovery request"));
+                }
+                if pair.native.vaapi_direct.is_none() {
+                    // A missing first slice is provably malformed. The parser refuses it
+                    // before submission and the replacement decoder must resume at the IDR.
+                    assert_eq!(slice, Some(0), "{label}: unexpected fallback");
+                    assert!(matches!(
+                        pair.native.decoder.as_ref().unwrap().hardware,
+                        Hardware::Vaapi
+                    ));
+                    let shown = ffmpeg_picture(&pair.shared, number, size);
+                    if number == 6 {
+                        assert!(
+                            native == DecodeStatus::NeedIdr && shown.is_none(),
+                            "{label}"
+                        );
+                    }
+                    if number >= 21 || shown.is_some() {
+                        assert!(shown.as_ref() == Some(expected), "{label}: failed recovery");
+                    }
+                    continue;
+                }
+                let mut queue = lock(&pair.shared.frames);
+                let Some(decoded) = queue.pop_front() else {
+                    if clean || (baseline.is_some() && native != DecodeStatus::NeedIdr) {
+                        failures.push(format!("{label}: missing picture"));
+                    }
+                    continue;
+                };
+                assert!(queue.is_empty());
+                drop(queue);
+                assert_eq!(decoded.number, number);
+                let lease = decoded.picture.vaapi_lease().unwrap();
+                let pixels = read_nv12(lease, size.0, size.1).unwrap();
+                // Report every mismatch, even when both hardware paths show identical damage.
+                if &pixels != expected {
+                    wrong[1] += 1;
+                    eprintln!("{label}: wrong native picture");
+                    if baseline.as_ref() != Some(&pixels) {
+                        failures.push(format!("{label}: wrong picture differs from FFmpeg"));
+                    }
+                }
+            }
+            eprintln!("{name} {slice:?} [FFmpeg, native] wrong={wrong:?} requests={requests:?}");
+            ffmpeg.cleanup();
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+#[ignore = "requires a VA-API device and libva (Linux host/NUC)"]
+fn vaapi_built_in_check_clips_match_software_on_real_hardware() {
+    for codec in [
+        crate::native_decode::Codec::H264,
+        crate::native_decode::Codec::Hevc,
+        crate::native_decode::Codec::Av1,
+    ] {
+        let supported = vaapi_direct::device_decodes(None, codec);
+        assert!(
+            supported || codec == crate::native_decode::Codec::Av1,
+            "{codec:?}"
+        );
+        if supported {
+            assert_eq!(
+                vaapi_direct::device_decodes_right_fresh(None, codec),
+                Ok(()),
+                "{codec:?}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires VA-API H.264 and HEVC"]
+fn vaapi_loss_patterns_resize_while_the_presenter_holds_old_pictures() {
+    for (codec, small, large) in [
+        (
+            media::Codec::H264,
+            H264_AMF,
+            crate::latency_bench::H264_CLIP,
+        ),
+        (
+            media::Codec::Hevc,
+            HEVC_AMF,
+            crate::latency_bench::HEVC_CLIP,
+        ),
+    ] {
+        let mut pair = Pair::new(codec, (256, 144)).expect("VA-API decode required");
+        let mut held = Vec::new();
+        let mut number = 0;
+        for bytes in [small, large, small] {
+            let clip = crate::mp4::read(bytes).unwrap();
+            pair.size = (clip.width.into(), clip.height.into());
+            let mut frames = evidence_frames(codec, &clip);
+            for frame in frames.iter_mut().take(5) {
+                number += 1;
+                frame.number = number;
+                frame.rtp_timestamp = number * 1500;
+                pair.decode_in_software(frame);
+                assert_eq!(pair.native.submit(frame), DecodeStatus::Ok);
+                let lease = pair.check_picture(number);
+                if frame.frame_type == FrameType::Idr {
+                    let generation = lease.generation();
+                    let pixels = read_nv12(&lease, pair.size.0, pair.size.1).unwrap();
+                    held.push((generation, lease, pair.size, pixels));
+                }
+            }
+        }
+        assert_eq!(held.len(), 3);
+        assert!(held.windows(2).all(|pair| pair[0].0 != pair[1].0));
+        for (_, lease, (width, height), expected) in held {
+            assert!(read_nv12(&lease, width, height).unwrap() == expected);
+        }
+        assert_eq!(pair.errors(), 0);
+        assert!(pair.native.vaapi_direct.is_some());
+    }
+}
+
+#[test]
+#[ignore = "requires VA-API HEVC"]
+fn vaapi_loss_patterns_resize_after_missing_reference_and_lost_idr() {
+    let codec = media::Codec::Hevc;
+    let mut pair = Pair::new(codec, (256, 144)).expect("VA-API decode required");
+    let small = crate::mp4::read(HEVC_X265).unwrap();
+    let frames = evidence_frames(codec, &small);
+    for frame in &frames[..5] {
+        pair.decode_in_software(frame);
+        assert_eq!(pair.native.submit(frame), DecodeStatus::Ok);
+        pair.check_picture(frame.number);
+    }
+    // Picture 6 went missing. Picture 7 references it. The first large GOP also
+    // lost its IDR, so the receiver holds that entire GOP back.
+    assert_eq!(pair.native.submit(&frames[6]), DecodeStatus::NeedIdr);
+    assert!(lock(&pair.shared.frames).is_empty());
+    assert_eq!(pair.errors(), 1);
+    let large = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
+    pair.size = (large.width.into(), large.height.into());
+    let mut number = 7 + large.samples.len() as u32;
+    for mut frame in evidence_frames(codec, &large) {
+        number += 1;
+        frame.number = number;
+        frame.rtp_timestamp = number * 1500;
+        pair.decode_in_software(&frame);
+        assert_eq!(pair.native.submit(&frame), DecodeStatus::Ok);
+        pair.check_picture(number);
+    }
+    assert_eq!(pair.errors(), 1);
+    assert!(pair.native.vaapi_direct.is_some());
+}
+
+#[test]
+#[ignore = "requires VA-API H.264 and HEVC"]
+fn vaapi_loss_patterns_exhausted_surfaces_resume_at_the_next_idr() {
+    for (codec, bytes) in [
+        (media::Codec::H264, H264_AMF),
+        (media::Codec::Hevc, HEVC_AMF),
+    ] {
+        let mut pair = Pair::new(codec, (256, 144)).expect("VA-API decode required");
+        let frames = evidence_frames(codec, &crate::mp4::read(bytes).unwrap());
+        for frame in &frames {
+            pair.decode_in_software(frame);
+        }
+        let mut held = Vec::new();
+        let mut dropped = false;
+        let mut resumed = false;
+        for frame in &frames {
+            if dropped && frame.frame_type != FrameType::Idr {
+                continue;
+            }
+            let status = pair.native.submit(frame);
+            if status == DecodeStatus::NeedIdr {
+                assert!(!dropped && !held.is_empty());
+                assert!(lock(&pair.shared.frames).is_empty());
+                held.clear();
+                dropped = true;
+            } else {
+                let lease = pair.check_picture(frame.number);
+                if dropped {
+                    resumed = true;
+                    break;
+                }
+                held.push(lease);
+            }
+        }
+        assert!(resumed && pair.native.vaapi_direct.is_some());
+        assert_eq!(pair.shared.counters.replaced.load(Ordering::Relaxed), 1);
+        assert_eq!(pair.errors(), 0);
+    }
+}
+
+#[test]
+#[ignore = "requires VA-API H.264 and HEVC"]
+fn vaapi_loss_patterns_host_repairs_match_full_decode() {
+    for (codec, full, wire) in host_pairs() {
+        let mut pair = Pair::new(codec, (256, 144)).expect("VA-API decode required");
+        let full = crate::mp4::read(full).unwrap();
+        let wire = crate::mp4::read(wire).unwrap();
+        assert_eq!((full.samples.len(), wire.samples.len()), (64, 56));
+        for frame in evidence_frames(codec, &full) {
+            pair.decode_in_software(&frame);
+        }
+        assert_eq!(pair.software.drain(), 0);
+        pair.receive();
+        let mut generation = None;
+        for (mut frame, index) in evidence_frames(codec, &wire).into_iter().zip(survivors()) {
+            frame.number = index as u32 + 1;
+            frame.rtp_timestamp = frame.number * 1500;
+            frame.after_invalidation = matches!(index, 9 | 21);
+            assert_eq!(
+                pair.native.submit(&frame),
+                DecodeStatus::Ok,
+                "{codec:?} {index}"
+            );
+            let lease = pair.check_picture(frame.number);
+            assert_eq!(
+                *generation.get_or_insert(lease.generation()),
+                lease.generation()
+            );
+        }
+        assert_eq!(pair.pictures.len(), 8);
+        assert!(pair.native.vaapi_direct.is_some());
+        assert_eq!(pair.errors(), 0);
     }
 }

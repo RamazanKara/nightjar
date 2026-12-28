@@ -87,7 +87,7 @@ pub(super) fn trigger_bits(before: u8, left: u8, right: u8) -> u8 {
 /// their moves are many and travel over ENet, and an event must not overtake them.
 fn is_numbered(channel: u8) -> bool {
     const PADS: u8 = MAX_CONTROLLERS;
-    matches!(channel, channel::KEYBOARD | channel::MOUSE | channel::UTF8)
+    matches!(channel, channel::KEYBOARD | channel::MOUSE)
         || (channel::GAMEPAD_BASE..channel::GAMEPAD_BASE + PADS).contains(&channel)
         || (channel::SENSOR_BASE..channel::SENSOR_BASE + PADS).contains(&channel)
 }

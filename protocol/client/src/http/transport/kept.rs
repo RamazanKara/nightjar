@@ -106,6 +106,8 @@ pub(crate) enum After {
     Keep(Duration),
     /// The host closes it after the answer. The request goes once, whatever happens.
     Close,
+    /// Like Close, but wait out early socket timeouts while reading the launch reply.
+    Launch,
 }
 
 impl Kept {
@@ -140,12 +142,14 @@ impl Kept {
             kept.stream.sock.start(request, deadline)?;
             let answered = match after {
                 After::Keep(_) => patient(kept, request, tls, cancel, after, deadline),
-                After::Close => exchange(&mut kept.stream, request, &[cancel], after)
-                    .map(|(response, reusable)| (response, kept.peer, reusable.then_some(kept))),
+                After::Close | After::Launch => {
+                    exchange(&mut kept.stream, request, &[cancel], after)
+                        .map(|(response, reusable)| (response, kept.peer, reusable.then_some(kept)))
+                }
             };
             match answered {
                 Err(_) if cancel.is_cancelled() => return Err(Error::Cancelled),
-                Err(_) if after != After::Close => {}
+                Err(_) if matches!(after, After::Keep(_)) => {}
                 answered => return self.answered(answered?, after),
             }
         }
@@ -277,6 +281,7 @@ fn exchange(
 ) -> Result<(Response, bool), Error> {
     abortable(&stream.sock.abort.clone(), cancels, || {
         ask(stream, request, after)?;
+        stream.sock.launch_response = after == After::Launch;
         answer(stream, request)
     })
 }
@@ -284,7 +289,7 @@ fn exchange(
 fn ask(stream: &mut TlsStream, request: &Request<'_>, after: After) -> Result<(), Error> {
     let connection = match after {
         After::Keep(_) => "keep-alive",
-        After::Close => "close",
+        After::Close | After::Launch => "close",
     };
     let head = head_on(connection, "GET", request, &[], None)?;
     stream.write_all(head.as_bytes()).map_err(io_tls_error)?;

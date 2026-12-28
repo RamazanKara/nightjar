@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">Búfer de sonido</string>
+    <string name="summary_list_sound_buffer">Elige Automático para retener solo el sonido que necesitan los paquetes tardíos, o un búfer mínimo fijo si el sonido aún chasquea en una Wi-Fi ocupada. Un búfer mayor cubre pausas más largas, pero el sonido llega entonces más tarde que la imagen por ese tiempo; se aplica a la siguiente transmisión.</string>
+    <string name="sound_buffer_auto">Automático</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

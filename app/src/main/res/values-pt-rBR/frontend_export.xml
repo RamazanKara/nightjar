@@ -32,4 +32,8 @@
     <string name="frontend_sync_failed_message">A pasta não está disponível, então estes jogos não são mais sincronizados. Escolha-a de novo ou pare de sincronizar.</string>
     <string name="frontend_sync_failed_summary">Sincronização parada, pasta indisponível: %1$s</string>
     <string name="frontend_sync_unavailable">O %1$s não consegue manter esta pasta sincronizada porque ela só permitiu o acesso desta vez. Escolha uma pasta local ou do cartão SD para mantê-la atualizada.</string>
+    <string name="frontend_only_favourites">Somente favoritos nos launchers</string>
+    <string name="frontend_only_favourites_on">Os launchers recebem os favoritos deste PC e são atualizados quando você adiciona ou remove um.</string>
+    <string name="frontend_only_favourites_off">Os launchers recebem todos os jogos deste PC, exceto os ocultos.</string>
+    <string name="frontend_export_no_favourites">Este PC ainda não tem favoritos.\nAdicione um ou desative Somente favoritos nos launchers.</string>
 </resources>

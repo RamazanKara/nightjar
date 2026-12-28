@@ -191,6 +191,9 @@ fn main() {
             println!("cargo:rerun-if-changed=src/ios_bridge/edge_swipe.h");
             objc_sources.push(("ios_launcher", "src/ios_bridge/launcher.m", true));
         }
+        if tvos {
+            objc_sources.push(("ios_siri_remote", "src/ios_bridge/siri_remote.m", true));
+        }
         let mut objects = Vec::with_capacity(objc_sources.len());
         for (name, rel, strict) in objc_sources {
             let path = manifest_dir.join(rel);

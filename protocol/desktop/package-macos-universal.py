@@ -263,6 +263,12 @@ def merge_bundles(
                         universal_macho.append(rel.as_posix())
                     elif rel == Path("Contents/Info.plist"):
                         dest.write_bytes(merge_info_plist(a.read_bytes(), b.read_bytes()))
+                    elif rel in (
+                        Path("Contents/Resources/Licenses/librltsnet.dylib.notices.txt"),
+                        Path("Contents/Resources/Licenses/libzt.dylib.notices.txt"),
+                    ):
+                        # The SDK inventories and checksums describe each thin library.
+                        dest.write_bytes(b"arm64\n" + a.read_bytes() + b"\nx86_64\n" + b.read_bytes())
                     else:
                         if not filecmp.cmp(a, b, shallow=False):
                             raise ValueError(
@@ -300,6 +306,9 @@ def merge_bundles(
             if frameworks.is_dir():
                 for dylib in sorted(frameworks.glob("*.dylib")):
                     run_cmd(["codesign", "--force", "--sign", sign_identity, str(dylib)])
+            if (frameworks / "librltsnet.dylib").exists() or (frameworks / "libzt.dylib").exists():
+                verifier = Path(__file__).resolve().parents[1] / "traverse/macos_networks.py"
+                run_cmd([sys.executable, str(verifier), str(staged), "universal", "--refresh"])
             # The USB helper is code of its own beside Nightjar, signed before the bundle as
             # package-macos.py signs it: its installed copy runs as root on this signature.
             helper = staged / "Contents" / "MacOS" / USB_HELPER

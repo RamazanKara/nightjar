@@ -371,13 +371,49 @@ public class GameTvDisplayCompatibilityTest {
                     assertNull(game.videoOutput.compositorHeartbeat);
                     game.onResume();
                     assertNotNull("back with the picture", game.videoOutput.compositorHeartbeat);
+                    // Set where the video surface comes up, which this screen never gets to.
+                    game.attemptedConnection = true;
                     ReflectionHelpers.callInstanceMethod(game.streamConnection, "stopConnection");
+                    assertTrue("frames stop before the TCL layer goes",
+                            (boolean) ReflectionHelpers.getField(game.decoderRenderer, "stopping"));
                     assertNull(game.videoOutput.compositorHeartbeat);
                 }
             }
         } finally {
             org.robolectric.shadows.ShadowBuild.setHardware(hardware);
             org.robolectric.shadows.ShadowBuild.setManufacturer(maker);
+        }
+    }
+
+    @Test
+    public void fixedTclFirmwareLeavesTheStartupLayerOffAndUnreadableKeepsIt() {
+        String hardware = android.os.Build.HARDWARE, maker = android.os.Build.MANUFACTURER;
+        try {
+            org.robolectric.shadows.ShadowBuild.setHardware("mt5896");
+            org.robolectric.shadows.ShadowBuild.setManufacturer("TCL");
+            shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                    .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
+            String[][] cases = {
+                    {"V8-T653T01-LF1V655", "false"},
+                    {"V8-T653T02-LF1V339", "false"},
+                    {"V8-T653T01-LF1V643", "true"},
+                    {"V8-T653T02-LF1V333", "true"},
+                    {"", "true"},
+                    {"V8-T653T01-unknown", "true"},
+            };
+            for (String[] c : cases) {
+                org.robolectric.shadows.ShadowSystemProperties.override("persist.software.version_id", c[0]);
+                Game game = connecting();
+                start(game);
+                boolean kept = Boolean.parseBoolean(c[1]);
+                assertEquals("firmware '" + c[0] + "'", kept, game.videoOutput.keepsLayerOverVideo());
+                assertEquals("firmware '" + c[0] + "'", kept, game.videoOutput.compositorHeartbeat != null);
+                assertEquals("firmware '" + c[0] + "'", kept, !game.videoOutput.steadyLayerSummary().isEmpty());
+            }
+        } finally {
+            org.robolectric.shadows.ShadowBuild.setHardware(hardware);
+            org.robolectric.shadows.ShadowBuild.setManufacturer(maker);
+            org.robolectric.shadows.ShadowSystemProperties.reset();
         }
     }
 

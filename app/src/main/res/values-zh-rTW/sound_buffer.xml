@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">聲音緩衝</string>
+    <string name="summary_list_sound_buffer">選擇「自動」只保留延遲封包所需的音訊；若在繁忙的 Wi-Fi 上聲音仍會爆音，可選擇固定的最小緩衝。較大的緩衝能涵蓋更長的停頓，但聲音會比畫面晚同樣的時間；從下一次串流起生效。</string>
+    <string name="sound_buffer_auto">自動</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

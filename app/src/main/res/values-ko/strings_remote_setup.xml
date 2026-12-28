@@ -23,4 +23,12 @@
     <string name="remote_unknown">직접 또는 릴레이 경로: 알 수 없음. 이 PC, VPN 또는 연결이 현재 경로 유형을 제공하지 않습니다. VPN 상태를 확인하세요. 핑이 낮다고 해서 직접 경로라는 보장은 없습니다.</string>
     <string name="remote_measurements">HTTPS 요청 평균: %1$.1f ms\n실패한 요청: %2$.0f %%\n이 값은 애플리케이션 요청 측정값이며, 영상 패킷 손실이나 입력 지연 시간이 아닙니다.</string>
     <string name="remote_verify_ready">다른 네트워크에서 시험하기\n\n이 기기를 휴대폰 핫스팟이나 모바일 데이터처럼 집이 아닌 네트워크에 연결한 다음 \'이 PC 테스트\'를 선택하세요. PC가 응답하는지만 확인하며 스트림은 시작하지 않습니다.</string>
+    <string name="private_networks_title">사설 네트워크</string>
+    <string name="private_networks_help">Nightjar만 PC와 같은 네트워크에 연결합니다. 두 기기에서 인터넷 플레이를 켜고 집에서 페어링하세요.</string>
+    <string name="private_networks_server">제어 서버(HTTPS, 선택 사항)</string>
+    <string name="private_networks_id">네트워크 ID(16진수 16자리)</string>
+    <string name="private_networks_routes">서브넷 경로 허용</string>
+    <string name="private_networks_login">로그인</string>
+    <string name="private_networks_approve">네트워크 콘솔에서 이 기기를 승인하세요.</string>
+    <string name="private_networks_browser">링크를 열 수 없습니다</string>
 </resources>

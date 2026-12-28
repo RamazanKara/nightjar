@@ -106,7 +106,6 @@ pub mod channel {
     pub const MOUSE: u8 = 0x03;
     pub const PEN: u8 = 0x04;
     pub const TOUCH: u8 = 0x05;
-    pub const UTF8: u8 = 0x06;
     /// Apollo's server commands and controller audio and haptics.
     pub const EXTENSION: u8 = 0x08;
     /// 0x10 to 0x1F by controller number.

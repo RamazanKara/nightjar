@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_list_sound_buffer">Bộ đệm âm thanh</string>
+    <string name="summary_list_sound_buffer">Chọn Tự động để giữ đúng lượng âm thanh các gói đến muộn cần, hoặc bộ đệm tối thiểu cố định nếu âm thanh vẫn rè khi Wi-Fi đông. Bộ đệm lớn hơn che các khoảng dừng dài hơn, nhưng khi đó âm thanh đến muộn hơn hình ảnh đúng bằng khoảng đó; áp dụng từ phiên stream sau.</string>
+    <string name="sound_buffer_auto">Tự động</string>
+    <string name="sound_buffer_20">20 ms</string>
+    <string name="sound_buffer_40">40 ms</string>
+    <string name="sound_buffer_60">60 ms</string>
+    <string name="sound_buffer_80">80 ms</string>
+    <string name="sound_buffer_120">120 ms</string>
+</resources>

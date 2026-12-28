@@ -244,8 +244,10 @@ final class GamePhysicalTouchpad {
                 break;
             case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_UP:
+                boolean palm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
                 if (context != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
+                    if (palm) {
                         context.cancelTouch();
                     }
                     else {
@@ -258,12 +260,19 @@ final class GamePhysicalTouchpad {
                 if (pointerCount <= 1) {
                     activeFallbackTouchpad = false;
                 }
+                if (actionIndex > 0 && pointerCount == 3 && !palm) {
+                    touchpadContextMap[0].middleTapAfterLift(event.getEventTime());
+                }
                 if (context == null) {
                     return false;
                 }
                 if (actionIndex == 0 && pointerCount > 1 && !context.isCancelled()) {
                     // The original secondary touch now becomes primary
                     context.touchDownEvent((int) event.getX(1), (int) event.getY(1), event.getEventTime(), false);
+                }
+                if (actionIndex < touchpadContextMap.length && pointerCount > 2) {
+                    // The third finger shifts into index 1; its next move must not jump from the old finger's position.
+                    touchpadContextMap[1].handOffPointer((int) event.getX(2), (int) event.getY(2), event.getEventTime());
                 }
                 break;
             case MotionEvent.ACTION_MOVE:

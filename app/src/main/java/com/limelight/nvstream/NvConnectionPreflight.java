@@ -482,8 +482,28 @@ final class NvConnectionPreflight {
             conn.reportStartupFailure(R.string.stream_recovery_session_changed);
             return false;
         }
-        if (!join && !app.getAppUuid().isEmpty()) {
-            if (details.runningGameId != 0 && app.matchesRunningApp(details.runningGameId, details.runningGameUuid)) {
+        // A shortcut can outlive the host's numbering. Verify after wake, before the launch
+        // planner can resume, cancel or replace anything. PC-only shortcuts have no saved game.
+        String shortcutTitle = context.streamConfig.shortcutTitle;
+        boolean shortcut = !join && shortcutTitle != null;
+        if (shortcut && !details.hasPermission(ComputerDetails.PERMISSION_LAUNCH)) {
+            conn.reportStartupFailure(R.string.host_launch_permission_denied);
+            return false;
+        }
+        // A launcher entry someone wrote by hand may hold nothing but the number: that starts as it is.
+        boolean numberOnly = shortcut && app.isInitialized() && shortcutTitle.trim().isEmpty();
+        if (shortcut && app.getAppUuid().isEmpty() && !numberOnly) {
+            currentApp = details.hasPermission(ComputerDetails.PERMISSION_LIST) ? h.getAppById(app.getAppId()) : null;
+            if (currentApp == null || currentApp.getAppId() != app.getAppId() || shortcutTitle.trim().isEmpty()
+                    || !shortcutTitle.equals(currentApp.getAppName())) {
+                conn.reportStartupFailure(R.string.startup_app_missing);
+                return false;
+            }
+            app.setAppUuid(currentApp.getAppUuid());
+            app.setMonitorResume(currentApp.getRole() == NvApp.Role.REMOTE_MONITOR);
+        } else if (!join && !app.getAppUuid().isEmpty()) {
+            if (details.runningGameId != 0 && app.matchesRunningApp(details.runningGameId, details.runningGameUuid)
+                    && (!shortcut || app.getAppUuid().equals(details.runningGameUuid))) {
                 app.setAppId(details.runningGameId);
             } else {
                 currentApp = details.hasPermission(ComputerDetails.PERMISSION_LIST) ? h.getAppByUuid(app.getAppUuid()) : null;
@@ -492,6 +512,9 @@ final class NvConnectionPreflight {
                     app.setMonitorResume(currentApp.getRole() == NvApp.Role.REMOTE_MONITOR);
                 } else if (details.caps.has(HostCapabilities.Feature.LAUNCH_BY_UUID)) {
                     app.setAppId(0);
+                } else if (shortcut) {
+                    conn.reportStartupFailure(R.string.startup_app_missing);
+                    return false;
                 }
             }
         }

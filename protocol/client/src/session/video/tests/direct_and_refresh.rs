@@ -152,6 +152,67 @@ fn a_reordered_idr_rejected_by_the_direct_decoder_stops_dependent_submissions() 
     assert_eq!(lock(&shared.receiver).reorder_deadline_us(), None);
 }
 
+/// The receive loop's timer, a call without datagrams, hands on a PyroWave frame whose last
+/// packet is in and whose holes nothing fills.
+#[test]
+fn the_reorder_timer_hands_on_a_damaged_pyrowave_frame() {
+    for (early, submits) in [(false, false), (true, false), (false, true)] {
+        let shared = Arc::new(VideoShared::new(records(early)));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut direct = submits.then(|| {
+            Direct::new(
+                Box::new(DirectFake {
+                    shared: shared.clone(),
+                    log: log.clone(),
+                    status: DecodeStatus::Ok,
+                }),
+                KeyFrameRequests::new(60),
+            )
+        });
+        let mut packets = flat(Blocks::new().frame_with_parity(&[8], 1, 0));
+        packets.remove(3);
+        let mut staged = StagedChunks::default();
+        let mut signals = Vec::new();
+        let mut unrecovered = 0;
+        let mut receive = |count: usize, start_us: u64| {
+            receive_batch_stamped(
+                &shared,
+                direct.as_mut(),
+                &mut signals,
+                count,
+                |i| packets[i].as_slice(),
+                |i| Some(start_us + i as u64),
+                &mut None,
+                &mut staged,
+                |signals| {
+                    unrecovered += signals
+                        .drain(..)
+                        .filter(|s| matches!(s, VideoSignal::FecBlock(block) if block.unrecovered))
+                        .count();
+                },
+            )
+        };
+        let handed_on = || {
+            let submitted = lock(&log)
+                .iter()
+                .filter(|s| matches!(s, Step::Submit { .. }))
+                .count();
+            lock(&shared.receiver).stats().frames_completed as usize + submitted
+        };
+        // The timer reads the session clock, so the packets carry it too.
+        let start_us = now_us();
+        let deadline = receive(packets.len(), start_us).expect("a deadline");
+        assert_eq!(deadline, start_us + packets.len() as u64 - 1 + 1_000);
+        assert_eq!(handed_on(), 0);
+        while now_us() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(receive(0, 0), None);
+        assert_eq!(handed_on(), 1 + usize::from(submits));
+        assert_eq!(unrecovered, 1);
+    }
+}
+
 /// A decoder replaced mid-stream by one that never asked for reference frame invalidation
 /// has the rest of the stream recover with key frames; one that did keeps RFI.
 #[test]

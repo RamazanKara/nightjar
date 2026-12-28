@@ -39,6 +39,7 @@ pub struct InternetPlay {
     /// The host's rendezvous session and public endpoints when it answered.
     pub session: Option<[u8; 16]>,
     pub endpoints: Vec<SocketAddr>,
+    pub networks: Vec<rubylight_traverse::overlay::Destination>,
     pub nat: Nat,
 }
 
@@ -135,6 +136,10 @@ impl InternetPlay {
                 .collect(),
             ports,
             secret: text("secret").and_then(hex::<32>),
+            networks: root
+                .get("networks")
+                .map(rubylight_traverse::overlay::Destination::parse)
+                .unwrap_or_default(),
             session: text("session").and_then(hex::<16>),
             endpoints: strings("endpoints")
                 .iter()
@@ -214,6 +219,21 @@ mod tests {
         "ports":{"http":47989,"https":47984,"rtsp":48010,"video":47998,"audio":48000,"control":47999,"mic":48002},
         "secret":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
         "session":"f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff","endpoints":["203.0.113.5:40000"],"nat":"cone"}"#;
+
+    #[test]
+    fn private_endpoints_are_optional_and_never_used_as_native_candidates() {
+        let mut reply: Value = serde_json::from_str(REPLY).unwrap();
+        let old = InternetPlay::parse(REPLY).unwrap();
+        assert!(old.networks.is_empty());
+        reply["networks"] = serde_json::json!([
+            {"id":"1234567890abcdef1234567890abcdef","address":"192.0.2.1:47998"},
+            {"id":"1234567890abcdef1234567890abcdef","address":"127.0.0.1:47998"}
+        ]);
+        let parsed = InternetPlay::parse(&reply.to_string()).unwrap();
+        assert_eq!(parsed.networks.len(), 1);
+        assert_eq!(parsed.host_info().endpoints, old.endpoints);
+        assert_eq!(parsed.known(&[], true), old.known(&[], true));
+    }
 
     #[test]
     fn the_reply_gives_the_rendezvous_secret_endpoints_and_the_direct_paths_in_order() {

@@ -7,7 +7,8 @@
 //! - **The scan line** before each present of a VRR stream (`race_probe`), once the display was seen
 //!   to follow its presents. The reading before the next present says when the last scan began, and
 //!   with the scan's length whether that is the first scan after this picture's present. No scan
-//!   since then means that the picture had none of its own.
+//!   since then means that the picture had none of its own. A picture the stream repeats itself
+//!   (`lfc`) is told by the reading before its first repeat.
 //! - **DXGI's statistics**, where a V-Sync stream reads them for its misses (`present::MissWatch`).
 //!
 //! Anything else is said to be unknown, and the line then gives the present calls, by that name. What
@@ -154,17 +155,29 @@ impl ScreenTimes {
     }
 
     fn scan(&mut self, rtp: u32, issued_us: u64, reading: Reading) {
-        let began_us = issued_us.saturating_sub(reading.since_scan_us);
-        if let Some((before, free_us)) = self.waiting.replace((rtp, issued_us + reading.left_us)) {
-            match scanned(free_us, began_us, reading.scan_us) {
-                Scanned::At(at_us) => {
-                    self.by_scan += 1;
-                    self.even.screen.at(before, at_us, reading.scan_us);
-                }
-                Scanned::Never => self.never += 1,
-                Scanned::Unknown => {}
-            }
+        if self.told_by(issued_us, reading) == Some(Scanned::Never) {
+            self.never += 1;
         }
+        self.waiting = Some((rtp, issued_us + reading.left_us));
+    }
+
+    /// The scan line at `now_us`, before the stream shows the picture on the display again: the
+    /// repeat's own scan would leave that picture without a time ([`ScreenTimes::redrawn`]). One
+    /// whose scan has not begun yet stays without: it may still be on its way.
+    pub fn before_repeat(&mut self, now_us: u64, reading: Reading) {
+        self.told_by(now_us, reading);
+    }
+
+    /// What a reading at `now_us` says of the picture that waits for one.
+    fn told_by(&mut self, now_us: u64, reading: Reading) -> Option<Scanned> {
+        let (before, free_us) = self.waiting.take()?;
+        let began_us = now_us.saturating_sub(reading.since_scan_us);
+        let said = scanned(free_us, began_us, reading.scan_us);
+        if let Scanned::At(at_us) = said {
+            self.by_scan += 1;
+            self.even.screen.at(before, at_us, reading.scan_us);
+        }
+        Some(said)
     }
 
     fn refresh(&mut self, rtp: u32, refresh_us: u64, flip: Flip) {

@@ -37,6 +37,16 @@ public class GameConnectionRenderersTest {
         }
     }
 
+    @Test public void soundBufferReachesTheRenderer() throws Exception {
+        Field soundBuffer = AndroidAudioRenderer.class.getDeclaredField("soundBufferMs");
+        soundBuffer.setAccessible(true);
+        for (int ms : new int[] {0, 20, 40, 60, 80, 120}) {
+            GameConnection.Renderers renderers = GameConnection.renderers(
+                    false, false, decoder, null, false, null, "auto", false, ms);
+            assertEquals(ms, soundBuffer.getInt(renderers.audio));
+        }
+    }
+
     @Test public void inputOnlyShowsAndPlaysNothingMutedOrNot() {
         for (boolean mute : new boolean[] {false, true}) {
             GameConnection.Renderers renderers = GameConnection.renderers(true, mute, decoder, null, false, null);

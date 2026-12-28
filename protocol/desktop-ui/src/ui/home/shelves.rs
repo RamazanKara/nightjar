@@ -104,6 +104,7 @@ pub(super) fn row_of_covers(
                 }
             }
         });
+    crate::ui::coast::note_row(ui, &out);
     ui.advance_cursor_after_rect(Rect::from_min_max(
         page.min,
         pos2(page.right(), row.bottom()),

@@ -506,6 +506,17 @@ pub(super) fn save_stream_settings(
         settings.control_center_opened = true;
         discrete_changed = true;
     }
+    // Give new and returning players a way back when Automatic first chooses native decoding.
+    let native_note = settings.native_decoders_note
+        && settings.native_decoding == config::NativeDecoding::Automatic
+        && streaming.settings.native_decoding == config::NativeDecoding::Automatic
+        && streaming.toast.is_none()
+        && streaming.split_view().is_none()
+        && streaming.decodes_natively();
+    if native_note {
+        settings.native_decoders_note = false;
+        discrete_changed = true;
+    }
     let opacity = streaming.take_overlay_opacity_change();
     // Keep my bitrate turned on or off in the stream menu: Lower bitrate's choice in the main
     // settings, stored as Settings stores Never or The PC decides.
@@ -532,6 +543,9 @@ pub(super) fn save_stream_settings(
     }
     if !discrete_changed && opacity.is_none() && !disk_io.has_pending_saves() {
         return;
+    }
+    if native_note {
+        streaming.show_toast(tr(super::super::overlay::NATIVE_NOTE));
     }
     let pointer_dragging = pointer_dragging();
     if let Some(opacity) = opacity {

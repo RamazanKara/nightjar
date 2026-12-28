@@ -20,6 +20,8 @@ import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.nvstream.wol.WakeTargets;
 import com.limelight.preferences.HostStreamProfile.Field;
 import com.limelight.ui.HostFeatureGate;
+import com.limelight.utils.FrontendExportStore;
+import com.limelight.utils.FrontendSync;
 import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.HostDetailsDialog;
 import com.limelight.utils.PyroWavePaceStore;
@@ -83,8 +85,11 @@ final class HostStreamProfileSummary {
                 actionRow(screen, host, "set_on_pc", R.string.hub_sync_sheet_title, () -> com.limelight.ui.HubProfileSheet.show(screen, pc))
                         .setSummary(R.string.hub_sync_sheet_summary);
             }
-            actionRow(screen, host, "frontend_export", R.string.frontend_export_menu, screen::startFrontendExport)
-                    .setSummary(HostFrontendExporter.exportSummary(screen, pc));
+            if (pc.allowsGameShortcuts()) {
+                actionRow(screen, host, "frontend_export", R.string.frontend_export_menu, screen::startFrontendExport)
+                        .setSummary(HostFrontendExporter.exportSummary(screen, pc));
+                host.addPreference(onlyFavouritesRow(screen, pc));
+            }
             if (screen.canPinShortcuts()) {
                 actionRow(screen, host, "shortcut", R.string.pc_settings_shortcut, screen::pinShortcut)
                         .setSummary(R.string.pc_settings_shortcut_summary);
@@ -98,6 +103,23 @@ final class HostStreamProfileSummary {
             actionRow(screen, host, "unpair", R.string.pcview_menu_unpair_pc, () -> screen.hostActions.confirmUnpair(screen.computer));
         }
         actionRow(screen, host, "remove", R.string.pcview_menu_delete_pc, () -> screen.hostActions.confirmRemove(screen.computer));
+    }
+
+    private static Preference onlyFavouritesRow(HostStreamSettings screen, ComputerDetails pc) {
+        MaterialSwitchPreference row = new MaterialSwitchPreference(screen, null);
+        row.setKey("frontend_favourites");
+        row.setLayoutResource(R.layout.settings_preference);
+        row.setPersistent(false);
+        row.setTitle(R.string.frontend_only_favourites);
+        row.setSummaryOn(R.string.frontend_only_favourites_on);
+        row.setSummaryOff(R.string.frontend_only_favourites_off);
+        row.setChecked(FrontendExportStore.onlyFavourites(screen, pc.uuid));
+        row.setOnPreferenceChangeListener((preference, on) -> {
+            FrontendExportStore.setOnlyFavourites(screen, pc.uuid, (Boolean) on);
+            FrontendSync.appListChanged(screen, pc);
+            return true;
+        });
+        return row;
     }
 
     /** Whether {@code pc} has set something for this device or a game: it may do so, or take it back, with each sync. */

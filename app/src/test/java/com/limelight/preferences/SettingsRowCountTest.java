@@ -46,7 +46,17 @@ public class SettingsRowCountTest {
     }
 
     /** Count a shared quick control once. SteamGridDB setup and the IGDB ID no longer show on a first visit. */
-    static final int ROWS_AT_DEFAULTS = 134;
+    static final int ROWS_AT_DEFAULTS = 135;
+
+    @Test
+    @Config(qualifiers = "en-television")
+    public void tvShowsWakeRelayOnlyInTheGitHubBuild() {
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            PreferenceScreen screen = open(controller.get(), "streaming").getPreferenceScreen();
+            org.junit.Assert.assertEquals(com.limelight.BuildConfig.WAKE_RELAY_HOST,
+                    screen.findPreference(SettingsCatalogGen.WAKE_RELAY_PREF_STRING) != null);
+        }
+    }
 
     @Test
     public void rowCountsAtTheDefaults() {
@@ -73,6 +83,7 @@ public class SettingsRowCountTest {
                 unique.addAll(rows);
                 if (print) System.out.println("ROWS " + section + " " + rows.size() + " " + rows);
             }
+            org.junit.Assert.assertFalse(unique.contains(SettingsCatalogGen.WAKE_RELAY_PREF_STRING));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.STEAMGRIDDB));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.IGDB_ID));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.IGDB_SECRET));

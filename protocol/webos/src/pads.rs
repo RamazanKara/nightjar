@@ -80,19 +80,14 @@ fn movement(stick: (i16, i16), percent: i32) -> (i16, i16) {
 }
 
 impl Mouse {
-    fn release(&mut self, queue: &mut InputQueue) {
-        for (flag, b) in [(button::A, mouse_button::LEFT), (button::B, mouse_button::RIGHT)] {
-            if self.buttons & flag != 0 {
-                let _ = queue.send_mouse_button(b, false);
-            }
-        }
+    fn release(&mut self) {
         self.buttons = 0;
         self.start = None;
         self.last_tick = None;
     }
 
-    fn set(&mut self, on: bool, queue: &mut InputQueue) {
-        self.release(queue);
+    fn set(&mut self, on: bool) {
+        self.release();
         self.active = on;
         self.from_menu = on;
     }
@@ -103,13 +98,13 @@ impl Mouse {
             if report.buttons & button::PLAY != 0 {
                 self.start.get_or_insert(now);
             } else if self.start.take().is_some_and(|at| now.duration_since(at) >= MOUSE_HOLD) {
-                self.release(queue);
+                self.release();
                 self.active = !self.active;
                 self.from_menu = false;
                 changed = Some(self.active);
             }
         } else if self.active && !self.from_menu {
-            self.release(queue);
+            self.release();
             self.active = false;
             changed = Some(false);
         }
@@ -117,12 +112,6 @@ impl Mouse {
             return changed;
         }
         let pressed = report.buttons & !self.buttons;
-        let released = self.buttons & !report.buttons;
-        for (flag, b) in [(button::A, mouse_button::LEFT), (button::B, mouse_button::RIGHT)] {
-            if (pressed | released) & flag != 0 {
-                let _ = queue.send_mouse_button(b, pressed & flag != 0);
-            }
-        }
         if precision && pressed & button::Y != 0 {
             self.step = if self.step >= 128 { 1 } else { self.step.max(1) * 2 };
         }
@@ -199,22 +188,17 @@ struct Touchpad {
 }
 
 impl Touchpad {
-    fn release(&mut self, queue: &mut InputQueue) {
-        if let Some(b) = self.button.take() {
-            let _ = queue.send_mouse_button(b, false);
-        }
+    fn release(&mut self) {
+        self.button = None;
         self.contacts.clear();
         self.remainder = (0.0, 0.0);
     }
 
-    fn button(&mut self, down: bool, queue: &mut InputQueue) {
+    fn button(&mut self, down: bool) {
         if down && self.button.is_none() {
-            let b = if self.contacts.len() > 1 { mouse_button::RIGHT } else { mouse_button::LEFT };
-            if queue.send_mouse_button(b, true).is_ok() {
-                self.button = Some(b);
-            }
-        } else if !down && let Some(b) = self.button.take() {
-            let _ = queue.send_mouse_button(b, false);
+            self.button = Some(if self.contacts.len() > 1 { mouse_button::RIGHT } else { mouse_button::LEFT });
+        } else if !down {
+            self.button = None;
         }
     }
 
@@ -369,15 +353,15 @@ impl Pad {
         }
     }
 
-    fn mouse_off(&mut self, queue: &mut InputQueue) {
-        self.mouse.release(queue);
+    fn mouse_off(&mut self) {
+        self.mouse.release();
         self.mouse.active = false;
         self.mouse.from_menu = false;
     }
 
     fn release_mouse_and_touch(&mut self, queue: &mut InputQueue) {
-        self.mouse.release(queue);
-        self.touchpad.release(queue);
+        self.mouse.release();
+        self.touchpad.release();
         for &(touchpad, finger) in &self.contacts {
             let _ = queue.send_controller_touch(
                 self.sent_as,
@@ -395,6 +379,7 @@ impl Pad {
 
 /// The game controllers plugged into the TV, each in a player slot.
 pub struct Pads {
+    pub held_mouse_buttons: crate::input::MouseButtons,
     pads: BTreeMap<i32, Pad>,
     /// The Controller buttons page's mappings, by controller model.
     pub mappings: BTreeMap<String, Mapping>,
@@ -428,6 +413,7 @@ pub struct Pads {
 impl Default for Pads {
     fn default() -> Self {
         Self {
+            held_mouse_buttons: Default::default(),
             pads: BTreeMap::new(),
             mappings: BTreeMap::new(),
             layers: MappingLayers::default(),
@@ -585,11 +571,25 @@ impl Pads {
         Some((name, instance_id))
     }
 
+    /// One PC button can be held by any number of controllers and touchpads at once.
+    /// Keep each pad's existing state as the authority, including on removal or mode changes.
+    fn sync_mouse_buttons(&mut self, queue: &mut InputQueue) {
+        for (flag, button) in [(button::A, mouse_button::LEFT), (button::B, mouse_button::RIGHT)] {
+            let down = self.pads.values().any(|pad| {
+                pad.mouse.buttons & flag != 0 || pad.touchpad.button == Some(button)
+            });
+            if crate::input::ButtonSource::Controllers.changed(&mut self.held_mouse_buttons, button, down) {
+                let _ = queue.send_mouse_button(button, down);
+            }
+        }
+    }
+
     /// Releases held controller-mouse buttons, touchpad-as-mouse buttons, and active controller
     /// touchpad contacts for `instance_id` before removing the controller.
     pub fn release_mouse(&mut self, queue: &mut InputQueue, instance_id: i32) {
         if let Some(pad) = self.pads.get_mut(&instance_id) {
             pad.release_mouse_and_touch(queue);
+            self.sync_mouse_buttons(queue);
         }
     }
 
@@ -664,7 +664,7 @@ impl Pads {
         held
     }
 
-    /// Releases every held button, stick, trigger, controller-mouse button and touchpad contact on
+    /// Releases every held button, stick, trigger, mouse button and touchpad contact on
     /// the PC, and ends a turn of the gyro (when opening the Control Center or ending a stream).
     pub fn release(&mut self, queue: &mut InputQueue) {
         for pad in self.pads.values_mut() {
@@ -675,6 +675,10 @@ impl Pads {
             pad.back_waiting = false;
             pad.guide = Guide::Up;
             pad.report = Report::default();
+        }
+        // Cancel all sources together so each held button goes up exactly once.
+        for button in std::mem::take(&mut self.held_mouse_buttons).into_keys() {
+            let _ = queue.send_mouse_button(button, false);
         }
         for (&id, pad) in &self.pads {
             self.send(queue, id);
@@ -850,7 +854,8 @@ impl Pads {
             return None;
         }
         if self.touchpad_as_mouse && b == pad::TOUCHPAD {
-            pad.touchpad.button(down && sends, queue);
+            pad.touchpad.button(down && sends);
+            self.sync_mouse_buttons(queue);
             return None;
         }
         let flag = 1u32 << b;
@@ -920,19 +925,22 @@ impl Pads {
             pad.raw_buttons = 0;
             pad.back_waiting = false;
             pad.raw_axes = [0; 6];
-            pad.mouse.release(queue);
-            pad.touchpad.release(queue);
+            pad.mouse.release();
+            pad.touchpad.release();
             pad.update(settings);
+            self.sync_mouse_buttons(queue);
             self.send(queue, instance_id);
             return Some(action);
         }
         pad.update(settings);
         if !sends {
             // Controllers Off keeps the controller mouse here too; the buttons above stay Nightjar's.
-            pad.mouse_off(queue);
+            pad.mouse_off();
+            self.sync_mouse_buttons(queue);
             return None;
         }
         let action = pad.mouse.update(pad.report, mouse_emulation, precision, Instant::now(), queue);
+        self.sync_mouse_buttons(queue);
         self.send(queue, instance_id);
         action.map(Action::Mouse)
     }
@@ -957,7 +965,8 @@ impl Pads {
             return;
         };
         if !sends {
-            pad.touchpad.release(queue);
+            pad.touchpad.release();
+            self.sync_mouse_buttons(queue);
             return;
         }
         let kind = event.kind();
@@ -1083,8 +1092,9 @@ impl Pads {
         let sends = self.sends();
         if self.mouse_active() {
             for pad in self.pads.values_mut().filter(|p| p.mouse.active) {
-                pad.mouse.set(false, queue);
+                pad.mouse.set(false);
             }
+            self.sync_mouse_buttons(queue);
             for &id in self.pads.keys() {
                 self.send(queue, id);
             }
@@ -1093,7 +1103,8 @@ impl Pads {
         let Some((&id, pad)) = self.pads.iter_mut().next().filter(|_| sends) else {
             return false;
         };
-        pad.mouse.set(true, queue);
+        pad.mouse.set(true);
+        self.sync_mouse_buttons(queue);
         self.send(queue, id);
         true
     }
@@ -1101,9 +1112,10 @@ impl Pads {
     /// Every stream starts with the controllers playing, not as a mouse.
     pub fn mouse_off(&mut self, queue: &mut InputQueue) {
         for pad in self.pads.values_mut() {
-            pad.mouse_off(queue);
-            pad.touchpad.release(queue);
+            pad.mouse_off();
+            pad.touchpad.release();
         }
+        self.sync_mouse_buttons(queue);
     }
 
     /// Every 50 ms while the controller mouse is on: the sticks move and scroll.
@@ -1601,6 +1613,113 @@ mod tests {
         let mut pads = Pads::default();
         pads.configure(&Settings { mouse_emulation_sensitivity: 150, ..Settings::default() });
         assert_eq!(pads.mouse_sensitivity, 150);
+    }
+
+    fn right_clicks(queue: &mut InputQueue) -> Vec<bool> {
+        use nightjar_core::input::packets::magic;
+        let mut packets = Vec::new();
+        queue.drain(Instant::now(), false, &mut packets);
+        packets.into_iter()
+            .filter(|p| p.data.len() == 9 && p.data[8] == mouse_button::RIGHT)
+            .map(|p| match u32::from_le_bytes(p.data[4..8].try_into().unwrap()) {
+                magic::MOUSE_BUTTON_DOWN => true,
+                magic::MOUSE_BUTTON_UP => false,
+                other => panic!("unexpected button packet {other}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn unplugging_a_controller_keeps_another_controllers_drag() {
+        let mut pads = Pads::default();
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        for id in [1, 2] {
+            let mut pad = test_pad(id, (id - 1) as u8, 0);
+            pad.mouse.active = true;
+            pads.pads.insert(id, pad);
+            pads.button(&mut queue, id, pad::B, true);
+        }
+        assert_eq!(right_clicks(&mut queue), [true]);
+        pads.release_mouse(&mut queue, 1);
+        assert!(right_clicks(&mut queue).is_empty());
+        pads.mouse_off(&mut queue);
+        assert_eq!(right_clicks(&mut queue), [false]);
+        pads.release(&mut queue);
+        assert!(right_clicks(&mut queue).is_empty());
+    }
+
+    #[test]
+    fn cancelling_all_mouse_sources_releases_once_and_ignores_late_releases() {
+        use crate::input::ButtonSource::{Mouse, Remote};
+        let mut pads = Pads::default();
+        pads.pads.insert(1, test_pad(1, 0, 0));
+        pads.touchpad_as_mouse = true;
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        assert!(pads.toggle_mouse(&mut queue));
+        let touch = &mut pads.pads.get_mut(&1).unwrap().touchpad;
+        for finger in 0..2 {
+            touch.touch(sdl::CONTROLLERTOUCHPADDOWN, (0, finger), 0.5, 0.5, &mut queue);
+        }
+        for source in [Mouse, Remote] {
+            if source.changed(&mut pads.held_mouse_buttons, mouse_button::RIGHT, true) {
+                queue.send_mouse_button(mouse_button::RIGHT, true).unwrap();
+            }
+        }
+        for click in [pad::B, pad::TOUCHPAD] {
+            pads.button(&mut queue, 1, click, true);
+        }
+        assert_eq!(right_clicks(&mut queue), [true]);
+        pads.release(&mut queue);
+        assert!(pads.held_mouse_buttons.is_empty());
+        assert_eq!(right_clicks(&mut queue), [false]);
+
+        for click in [pad::TOUCHPAD, pad::B] {
+            pads.button(&mut queue, 1, click, false);
+        }
+        for source in [Remote, Mouse] {
+            assert!(!source.changed(&mut pads.held_mouse_buttons, mouse_button::RIGHT, false));
+        }
+        pads.release(&mut queue);
+        assert!(right_clicks(&mut queue).is_empty());
+    }
+
+    #[test]
+    fn a_remote_drag_and_a_controller_click_share_one_right_button() {
+        use crate::input::ButtonSource;
+        let right = mouse_button::RIGHT;
+        for click in [pad::B, pad::TOUCHPAD] {
+            for remote_first in [false, true] {
+                let mut pads = Pads::default();
+                pads.pads.insert(1, test_pad(1, 0, 0));
+                pads.touchpad_as_mouse = true;
+                let mut queue = InputQueue::new(&HostCapabilities::default());
+                assert!(pads.toggle_mouse(&mut queue));
+                let touch = &mut pads.pads.get_mut(&1).unwrap().touchpad;
+                for finger in 0..2 {
+                    touch.touch(sdl::CONTROLLERTOUCHPADDOWN, (0, finger), 0.5, 0.5, &mut queue);
+                }
+                let remote = |pads: &mut Pads, queue: &mut InputQueue, down| {
+                    if ButtonSource::Remote.changed(&mut pads.held_mouse_buttons, right, down) {
+                        queue.send_mouse_button(right, down).unwrap();
+                    }
+                };
+                remote(&mut pads, &mut queue, true);
+                pads.button(&mut queue, 1, click, true);
+                assert_eq!(right_clicks(&mut queue), [true]);
+                if remote_first {
+                    remote(&mut pads, &mut queue, false);
+                } else {
+                    pads.button(&mut queue, 1, click, false);
+                }
+                assert!(right_clicks(&mut queue).is_empty());
+                if remote_first {
+                    pads.button(&mut queue, 1, click, false);
+                } else {
+                    remote(&mut pads, &mut queue, false);
+                }
+                assert_eq!(right_clicks(&mut queue), [false]);
+            }
+        }
     }
 
     #[test]

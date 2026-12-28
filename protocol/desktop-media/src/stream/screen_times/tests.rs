@@ -294,6 +294,44 @@ fn another_screen_starts_everything_over_and_the_line_says_so() {
 }
 
 #[test]
+fn a_picture_the_stream_repeats_is_told_by_the_reading_before_the_repeat() {
+    let mut times = ScreenTimes::default();
+    let reading = |since_scan_us| Reading {
+        since_scan_us,
+        left_us: 0,
+        scan_us: SCAN_US,
+    };
+    // Pictures 25 ms apart whose scans begin 400 us after the present, each repeated 11 ms later.
+    for n in 0..10u64 {
+        let at_us = 100_000 + n * 25_000;
+        times.presented(
+            (n as u32, rtp(n * 25_000)),
+            at_us,
+            at_us + 50,
+            REFRESH_US,
+            Told::Scan(reading(13_600)),
+        );
+        times.before_repeat(at_us + 11_000, reading(10_600));
+        times.redrawn();
+    }
+    assert_eq!((times.by_scan, times.never), (10, 0));
+    assert_eq!(times.even.screen.intervals(), 9);
+    // A second repeat of the same picture says nothing new.
+    times.before_repeat(100_000 + 9 * 25_000 + 22_000, reading(10_600));
+    assert_eq!(times.by_scan, 10);
+    // The picture's scan had not begun when the repeat was due: it is not known to have had none.
+    times.presented(
+        (10, rtp(250_000)),
+        350_000,
+        350_050,
+        REFRESH_US,
+        Told::Scan(reading(13_600)),
+    );
+    times.before_repeat(361_000, reading(24_600));
+    assert_eq!((times.by_scan, times.never), (10, 0));
+}
+
+#[test]
 fn nothing_told_a_redraw_and_another_source_leave_no_wrong_time() {
     let mut times = ScreenTimes::default();
     let read = |since_scan_us| {

@@ -412,11 +412,16 @@ pub fn audio_renderer(
     mute: bool,
     output_device: String,
     place: bool,
+    floor_us: u32,
 ) -> Box<dyn AudioRenderer> {
     if mute {
         Box::new(session::SilentAudio)
     } else {
-        Box::new(Audio::new(shared, passthrough, output_device).placing(place))
+        Box::new(
+            Audio::new(shared, passthrough, output_device)
+                .placing(place)
+                .sound_buffer(floor_us),
+        )
     }
 }
 
@@ -730,6 +735,8 @@ pub struct Audio {
     /// The system places the channels around the player, where it can.
     #[cfg_attr(not(any(windows, target_vendor = "apple")), allow(dead_code))]
     place: bool,
+    /// "Sound buffer": the least sound waits before the network asks for more.
+    floor_us: u32,
     /// 7.1.4's output, and that of placed surround, instead of `stream`: SDL opens at most 8
     /// channels and places none.
     #[cfg(windows)]
@@ -782,6 +789,7 @@ impl Audio {
             sample_rate: 48_000,
             last_device_gen,
             place: false,
+            floor_us: 0,
             #[cfg(windows)]
             wasapi: None,
             #[cfg(target_vendor = "apple")]
@@ -801,6 +809,11 @@ impl Audio {
 
     fn placing(mut self, place: bool) -> Self {
         self.place = place;
+        self
+    }
+
+    fn sound_buffer(mut self, floor_us: u32) -> Self {
+        self.floor_us = floor_us;
         self
     }
 
@@ -1131,12 +1144,9 @@ impl Audio {
         let decoder = decoder.with_target_rate(self.sample_rate, WASAPI_RATE);
         let playout_frame_samples =
             scaled_frame_samples(self.sample_rate, WASAPI_RATE, frame_samples);
-        let playout = Arc::new(Mutex::new(Playout::with_sample_rate(
-            decoder,
-            WASAPI_RATE,
-            playout_frame_samples,
-            0,
-        )));
+        let mut playout = Playout::with_sample_rate(decoder, WASAPI_RATE, playout_frame_samples, 0);
+        playout.set_floor_us(self.floor_us);
+        let playout = Arc::new(Mutex::new(playout));
         self.playout = Some(playout.clone());
         if !self.open_wasapi(playout) && self.channels != super::super::wasapi::CHANNELS {
             // The decoder now gives WASAPI's rate, whatever plays it.
@@ -1422,7 +1432,9 @@ impl Audio {
                 &mut headphone_s16le_scratch,
             );
             for headphones in &self.controller_sinks {
-                lock(headphones).headphones_s16le(&headphone_s16le_scratch);
+                let mut headphones = lock(headphones);
+                headphones.set_headphone_floor_us(self.floor_us);
+                headphones.headphones_s16le(&headphone_s16le_scratch);
             }
         }
         self.headphone_pcm_scratch = headphone_scratch;
@@ -1651,12 +1663,10 @@ impl AudioRenderer for Audio {
         }
         // Before the output: it asks the playout for sound as soon as it is open, and tells it
         // how much it takes at once.
-        self.playout = Some(Arc::new(Mutex::new(Playout::with_sample_rate(
-            decoder,
-            sample_rate,
-            setup.samples_per_frame as usize,
-            0,
-        ))));
+        let mut playout =
+            Playout::with_sample_rate(decoder, sample_rate, setup.samples_per_frame as usize, 0);
+        playout.set_floor_us(self.floor_us);
+        self.playout = Some(Arc::new(Mutex::new(playout)));
         #[cfg(target_vendor = "apple")]
         if self.open_core_audio() {
             return Ok(());

@@ -1,5 +1,5 @@
 //! Native V4L2 M2M pipeline driver (only when native decoders are enabled — the
-//! `native_decoders` setting, with `NIGHTJAR_NATIVE_DECODER` overriding; Linux): the
+//! `native_decoding` setting, with `NIGHTJAR_NATIVE_DECODER` overriding; Linux): the
 //! synchronous counterpart of `vk_direct`/`d3d12_direct` — access units go through
 //! Phase 1's parser into the Phase 4 `v4l2_decode` session, and each decoded picture is
 //! queued as [`Picture::V4l2Video`] with its output lease. The session opens lazily on
@@ -126,22 +126,6 @@ pub(super) fn decoder_name(codec: Codec) -> &'static str {
     }
 }
 
-/// Whether a V4L2 M2M decoder node offering `codec` -> NV12 exists (the rung's probe,
-/// `v4l2_decode::probe_all` over `/dev/video*`): the rung preempts FFmpeg's order
-/// only when this finds a device. Linux-only ioctls; false everywhere else.
-#[cfg(target_os = "linux")]
-pub(super) fn probe_found(codec: Codec) -> bool {
-    use crate::native_decode::v4l2_decode::{PIX_FMT_NV12, probe_all};
-    !probe_all(codec, PIX_FMT_NV12).is_empty()
-}
-
-/// Non-Linux: no V4L2 node can be probed (see [`probe_found`]).
-#[cfg(not(target_os = "linux"))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(super) fn probe_found(_codec: Codec) -> bool {
-    false
-}
-
 /// An access unit queued on the OUTPUT queue and not yet matched by a dequeued
 /// picture: the FIFO a display-order picture is attributed to (the driver reorders).
 #[cfg(target_os = "linux")]
@@ -191,6 +175,7 @@ struct OpenedKey {
 /// a key frame, as the other drivers' session-less states do.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(super) struct V4l2Direct {
+    node: String,
     setup: VideoSetup,
     shared: Arc<Shared>,
     codec: Codec,
@@ -218,10 +203,11 @@ pub(super) struct V4l2Direct {
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 impl V4l2Direct {
-    pub(super) fn new(setup: VideoSetup, shared: Arc<Shared>) -> Self {
+    pub(super) fn new(setup: VideoSetup, shared: Arc<Shared>, node: String) -> Self {
         let last_decoded_count = shared.counters.decoded.load(Ordering::Relaxed);
         let codec = native_codec_of(&setup);
         Self {
+            node,
             setup,
             shared,
             codec,
@@ -486,7 +472,7 @@ impl V4l2Direct {
             };
 
             if self.session.is_none() {
-                let session = Session::open_first(params)
+                let session = Session::open(&self.node, params)
                     .map_err(|error| format!("native V4L2 session refused: {error}"))?;
                 eprintln!(
                     "nightjar: video decoder {} ({})",

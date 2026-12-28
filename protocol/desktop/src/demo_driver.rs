@@ -185,6 +185,9 @@ impl App {
                 }
             }
             Step::Setting(key, value) => {
+                if nightjar_policy::client_commands::is_key(&key) {
+                    return;
+                }
                 let mut values =
                     serde_json::to_value(&self.launcher.settings).expect("settings serialize");
                 values[key.as_str()] = value;

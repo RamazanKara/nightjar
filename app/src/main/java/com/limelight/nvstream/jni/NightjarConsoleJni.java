@@ -50,6 +50,7 @@ public final class NightjarConsoleJni {
 
     // Favourites, recents, hidden state & cleanup
     public static native boolean repoSetFavourite(long handle, String entryJson, boolean starred);
+    public static native String repoStarredIndices(long handle, String candidates);
     public static native boolean repoIsFavourite(
             long handle,
             String hostId,

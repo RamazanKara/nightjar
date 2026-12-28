@@ -1310,8 +1310,8 @@ pub(super) fn tv_codec_name(codec: CodecPreference) -> String {
     )
 }
 
-/// The format choices at the start of Expert, including on a PC, game or profile.
-pub(super) fn draw_codec_rows(
+/// The codec at the start of Expert, including on a PC, game or profile.
+pub(super) fn draw_codec_row(
     ui: &mut Ui,
     s: &mut Settings,
     rows: &mut Rows<'_>,
@@ -1371,6 +1371,9 @@ pub(super) fn draw_codec_rows(
                 .response
         },
     );
+}
+
+pub(super) fn draw_color_rows(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
     rows.when(s.hdr);
     setting_row(
         ui,

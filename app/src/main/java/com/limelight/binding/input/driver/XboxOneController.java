@@ -3,6 +3,7 @@ package com.limelight.binding.input.driver;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbInterface;
 
 import com.limelight.LimeLog;
 import com.limelight.nvstream.input.ControllerPacket;
@@ -69,8 +70,10 @@ public class XboxOneController extends AbstractXboxController {
             new InitPacket(0x045e, 0x0b05, SERIES_S_INIT),
             new InitPacket(0x045e, 0x0b12, SERIES_S_INIT),
             new InitPacket(0x045e, 0x0b13, SERIES_S_INIT),
-            new InitPacket(0x0e6f, 0x0000, PDP_INIT1),
-            new InitPacket(0x0e6f, 0x0000, PDP_INIT2),
+            // "LED on" and "authentication done" go to every pad, as in the Linux xpad driver:
+            // licensed third-party pads (8BitDo's 2.4G dongle) send no input until they get the second one
+            new InitPacket(0x0000, 0x0000, PDP_INIT1),
+            new InitPacket(0x0000, 0x0000, PDP_INIT2),
             new InitPacket(0x24c6, 0x541a, RUMBLE_INIT1),
             new InitPacket(0x24c6, 0x542a, RUMBLE_INIT1),
             new InitPacket(0x24c6, 0x543a, RUMBLE_INIT1),
@@ -206,6 +209,19 @@ public class XboxOneController extends AbstractXboxController {
 
     @Override
     protected boolean doInit() {
+        // Select alt setting 0 on the audio interface, as the Linux xpad driver does
+        // (https://github.com/torvalds/linux/commit/cf5950187319). Without this, some
+        // PowerA Xbox Series X|S wired controllers report the Guide button as stuck down.
+        for (int i = 0; i < device.getInterfaceCount(); i++) {
+            UsbInterface iface = device.getInterface(i);
+            if (iface.getId() == 1 && iface.getAlternateSetting() == 0) {
+                if (!connection.setInterface(iface)) {
+                    LimeLog.warning("Unable to disable audio interface");
+                }
+                break;
+            }
+        }
+
         // Send all applicable init packets
         for (InitPacket pkt : INIT_PKTS) {
             if (pkt.vendorId != 0 && device.getVendorId() != pkt.vendorId) {

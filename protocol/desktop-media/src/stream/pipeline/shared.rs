@@ -14,6 +14,35 @@ use nightjar_core::http::native_api::session::GameTarget;
 use nightjar_core::route::WaitingFor;
 use nightjar_core::session::{Listener, Stage, VideoSetup};
 
+use crate::stream::macos_vt::VtAcceleration;
+
+/// Decoder name and VideoToolbox status published together by the pipeline.
+#[derive(Clone, Debug, Default)]
+pub(in crate::stream) struct DecoderDescription {
+    pub name: String,
+    pub vt_acceleration: Option<VtAcceleration>,
+}
+
+impl Shared {
+    pub(in crate::stream) fn set_decoder(
+        &self,
+        name: String,
+        vt_acceleration: Option<VtAcceleration>,
+    ) {
+        *lock(&self.decoder) = DecoderDescription {
+            name,
+            vt_acceleration,
+        };
+    }
+
+    pub(super) fn clear_vt_decoder(&self) {
+        let mut decoder = lock(&self.decoder);
+        if decoder.vt_acceleration.is_some() {
+            *decoder = DecoderDescription::default();
+        }
+    }
+}
+
 /// A decoded picture waiting to be shown.
 pub struct Decoded {
     pub picture: Picture,
@@ -58,7 +87,11 @@ impl FrameSizes {
     /// 0 when it is not known any more.
     pub fn of(&self, number: u32) -> u32 {
         let value = self.0[number as usize % self.0.len()].load(Ordering::Relaxed);
-        if (value >> 32) as u32 == number { value as u32 } else { 0 }
+        if (value >> 32) as u32 == number {
+            value as u32
+        } else {
+            0
+        }
     }
 }
 
@@ -77,6 +110,8 @@ pub enum Notice {
     DecoderFallback(String),
     /// Hardware still decodes the stream, but another decoder or on a longer way: a toast only.
     DecoderChanged(String),
+    /// Automatic's GPU check left this stream to FFmpeg: a toast, always shown once.
+    NativeFallback(String),
     /// The GPU PyroWave decoder broke, or a decoder kept failing with no picture; the stream
     /// ends with this message (nothing falls back).
     DecoderFailed(String),
@@ -134,6 +169,8 @@ pub enum Notice {
         generation: u32,
         result: Result<nightjar_core::http::HardwareMetrics, nightjar_core::http::HostApiError>,
     },
+    /// A client start or end command failed or did not finish; the text is the short notice.
+    ClientCommand(String),
 }
 
 #[derive(Default)]
@@ -230,7 +267,8 @@ pub struct Shared {
     /// The connect attempt whose listener may still end the stream; changed only with
     /// `notices` locked, so a late termination of an earlier attempt is dropped, not queued.
     attempt: AtomicU32,
-    pub decoder_name: Mutex<String>,
+    pub(in crate::stream) decoder: Mutex<DecoderDescription>,
+    pub native_fallback: std::sync::atomic::AtomicBool,
     /// The coded size of a packed full chroma stream whose pictures are rebuilt from memory
     /// (`packed_from_memory`), for the stream doctor.
     pub packed_from_memory: Mutex<Option<(i32, i32)>>,
@@ -329,7 +367,8 @@ impl Shared {
             replaces: Mutex::new(None),
             pause_offer: Mutex::new(None),
             attempt: AtomicU32::new(0),
-            decoder_name: Mutex::new(String::new()),
+            decoder: Mutex::default(),
+            native_fallback: std::sync::atomic::AtomicBool::new(false),
             packed_from_memory: Mutex::new(None),
             controller_audio: GuardedList::new(),
             counters: Counters::default(),

@@ -134,6 +134,7 @@ pub fn module_of(tile: &str) -> Option<Module> {
         | "pc_keyboard"
         | "mouse_cursor"
         | "keyboard_keys"
+        | "remote_pointer"
         | "system_keys" => Module::Controller,
         "guests" => Module::Guests,
         "split_screen" => Module::Split,

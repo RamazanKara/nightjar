@@ -336,6 +336,7 @@ mod tests {
             resume_bitrate_kbps: None,
             bitrate_before_manual: None,
             resume_quality: None,
+            client_commands: Default::default(),
             recovery: None,
             video_shown: false,
         }

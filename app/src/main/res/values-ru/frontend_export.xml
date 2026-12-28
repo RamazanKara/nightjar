@@ -33,4 +33,8 @@
     <string name="frontend_sync_failed_message">Папка недоступна, поэтому эти игры больше не синхронизируются. Выберите её снова или остановите синхронизацию.</string>
     <string name="frontend_sync_failed_summary">Синхронизация остановлена, папка недоступна: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s не может синхронизировать эту папку: доступ к ней был разрешён только один раз. Выберите папку на устройстве или SD-карте, чтобы она оставалась актуальной.</string>
+    <string name="frontend_only_favourites">Только избранное в лаунчерах</string>
+    <string name="frontend_only_favourites_on">Лаунчеры получают избранные игры этого ПК и обновляются, когда вы добавляете или убираете игру.</string>
+    <string name="frontend_only_favourites_off">Лаунчеры получают все игры этого ПК, кроме скрытых.</string>
+    <string name="frontend_export_no_favourites">На этом ПК пока нет избранных игр.\nДобавьте игру в избранное или отключите «Только избранное в лаунчерах».</string>
 </resources>

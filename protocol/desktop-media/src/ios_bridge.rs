@@ -436,6 +436,24 @@ pub fn reduces_motion() -> bool {
     }
 }
 
+/// The patched SDL's window property for forwarding remote Back to tvOS (`vendor/sdl3-src/patches/tvos-back-leaves.patch`).
+#[cfg(any(target_os = "tvos", test))]
+const BACK_LEAVES: &std::ffi::CStr = c"SDL.window.uikit.back_leaves";
+
+/// Only the remote's Back may leave. Gamepads stay on SDL's gamepad path, including
+/// when launcher gamepad navigation is disabled. Main thread only.
+#[cfg(target_os = "tvos")]
+pub fn back_leaves(window: *mut sdl3_sys::everything::SDL_Window, remote: bool) {
+    use sdl3_sys::everything::*;
+    // SAFETY: a live window on the main thread and a static property name.
+    unsafe {
+        let props = SDL_GetWindowProperties(window);
+        if SDL_GetBooleanProperty(props, BACK_LEAVES.as_ptr(), false) != remote {
+            SDL_SetBooleanProperty(props, BACK_LEAVES.as_ptr(), remote);
+        }
+    }
+}
+
 /// Temporarily boosts screen brightness to 100% during HDR streaming (restoring on `false`).
 pub fn set_hdr_brightness(ui_window: *mut c_void, boost: bool) {
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -1356,6 +1374,14 @@ mod tests {
         let quit = SDL_Event { r#type: SDL_EVENT_QUIT.0 };
         // SAFETY: only the tag is read for a non-touch event.
         assert_eq!(unsafe { delivered_finger(&quit) }, None);
+    }
+
+    #[test]
+    fn the_back_patch_has_the_property_asked_for_and_is_built_for_apple_tv() {
+        let patch = include_str!("../../vendor/sdl3-src/patches/tvos-back-leaves.patch");
+        assert!(patch.contains(&format!("\"{}\"", BACK_LEAVES.to_str().unwrap())));
+        assert!(include_str!("../ios-deps.sh").contains("tvos-back-leaves.patch"));
+        assert!(!include_str!("../macos-deps.sh").contains("tvos-back-leaves.patch"));
     }
 
     #[test]

@@ -74,6 +74,13 @@ public final class FrontendSync {
         }
     }
 
+    /** A game got or lost its star: matters only where the launchers get the favourites alone. */
+    public static void favouritesChanged(Context context, ComputerDetails computer) {
+        if (computer != null && computer.uuid != null && FrontendExportStore.onlyFavourites(context, computer.uuid)) {
+            appListChanged(context, computer);
+        }
+    }
+
     /**
      * Writes every export of this PC whose games changed since its last export. Returns the
      * launchers whose folder failed; they stop syncing until an export by hand succeeds.
@@ -88,6 +95,9 @@ public final class FrontendSync {
                 apps = exporter.loadApps();
                 // No cached list (or every game hidden) is no reason to empty the launcher.
                 if (apps.isEmpty()) return failed;
+                // No favourites is a choice, and does empty it; favourites that cannot be read are not.
+                apps = exporter.chosen(apps);
+                if (apps == null) return failed;
                 fingerprint = fingerprint(computer.name, apps, exporter::artKey);
             }
             Uri roms = null;

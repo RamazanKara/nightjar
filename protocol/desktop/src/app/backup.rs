@@ -317,7 +317,11 @@ mod tests {
         let (old, new) = (root.join("old"), root.join("new"));
         std::fs::create_dir_all(&old).unwrap();
         std::fs::create_dir_all(&new).unwrap();
-        std::fs::write(old.join("settings.json"), r#"{"fps":90}"#).unwrap();
+        std::fs::write(
+            old.join("settings.json"),
+            r#"{"fps":90,"client_command_start":"local-start","client_command_end":"local-end"}"#,
+        )
+        .unwrap();
         let file = target(root.join("mine"), false);
         assert!(file.ends_with("mine.njbackup"));
         save(&old, &file, "long enough", false, config::write_private).unwrap();
@@ -339,6 +343,7 @@ mod tests {
         assert!(config::backup::apply_pending(&new).unwrap());
         let settings = std::fs::read_to_string(new.join("settings.json")).unwrap();
         assert!(settings.contains("90"));
+        assert!(!settings.contains("client_command") && !settings.contains("local-"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

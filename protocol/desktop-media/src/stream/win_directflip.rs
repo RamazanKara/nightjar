@@ -67,6 +67,9 @@ pub struct WaitableLatencyState {
     /// Count of actual `Present`s executed without a preceding wait (e.g. while in `Immediate`,
     /// `HostTimes`, or `NoWait` modes), drained non-blockingly when blocking V-Sync resumes.
     unwaited_presents: u64,
+    /// True after persistent timeouts disabled waits, while a non-blocking probe on each present
+    /// may still find the swap chain has room again (e.g. after a covered window is shown).
+    retrying: bool,
 }
 
 impl Default for WaitableLatencyState {
@@ -86,6 +89,7 @@ impl WaitableLatencyState {
             total_waits: 0,
             waited_for_next_present: false,
             unwaited_presents: 0,
+            retrying: false,
         }
     }
 
@@ -129,9 +133,15 @@ impl WaitableLatencyState {
 
     /// Records the result of one wait operation; consecutive timeouts past
     /// [`MAX_CONSECUTIVE_TIMEOUTS`] or a handle error disable waitable waits cleanly until reset
-    /// (for example after display/mode recovery).
+    /// (for example after display/mode recovery) or, after timeouts, until the handle is seen
+    /// signalled without a wait.
     pub fn record(&mut self, outcome: WaitOutcome) -> bool {
         if !self.enabled {
+            if self.retrying && matches!(outcome, WaitOutcome::Failed | WaitOutcome::Disabled) {
+                self.retrying = false;
+                self.waited_for_next_present = false;
+                self.unwaited_presents = 0;
+            }
             return false;
         }
         self.total_waits = self.total_waits.saturating_add(1);
@@ -139,6 +149,7 @@ impl WaitableLatencyState {
             WaitOutcome::Signaled => {
                 self.consecutive_timeouts = 0;
                 self.waited_for_next_present = true;
+                self.retrying = false;
                 true
             }
             WaitOutcome::TimedOut => {
@@ -146,16 +157,37 @@ impl WaitableLatencyState {
                 self.total_timeouts = self.total_timeouts.saturating_add(1);
                 if self.consecutive_timeouts >= MAX_CONSECUTIVE_TIMEOUTS {
                     self.enabled = false;
+                    self.retrying = true;
                 }
                 false
             }
             WaitOutcome::Failed | WaitOutcome::Disabled => {
                 self.enabled = false;
+                self.retrying = false;
                 self.waited_for_next_present = false;
                 self.unwaited_presents = 0;
                 false
             }
         }
+    }
+
+    /// Whether persistent timeouts disabled waits, while a non-blocking probe may try the handle
+    /// again on later presents.
+    pub const fn awaiting_retry(&self) -> bool {
+        self.retrying
+    }
+
+    /// A probe found the swap chain has room again: re-arm waits with this present's credit. The
+    /// caller drains what the presents since the last wait left behind ([`Self::drain_count`]).
+    pub fn resume_on_signal(&mut self) {
+        if !self.retrying {
+            return;
+        }
+        self.enabled = true;
+        self.retrying = false;
+        self.consecutive_timeouts = 0;
+        self.waited_for_next_present = true;
+        self.total_waits = self.total_waits.saturating_add(1);
     }
 
     /// Records that an actual `Present` succeeded (not refused, not failed, not device-lost).
@@ -164,7 +196,7 @@ impl WaitableLatencyState {
     pub fn note_presented(&mut self) {
         if self.waited_for_next_present {
             self.waited_for_next_present = false;
-        } else if self.enabled {
+        } else if self.enabled || self.retrying {
             self.unwaited_presents = self.unwaited_presents.saturating_add(1);
         }
     }
@@ -172,6 +204,7 @@ impl WaitableLatencyState {
     /// Re-arms waitable latency tracking after a swapchain recreate or display change.
     pub fn reset(&mut self, enabled: bool) {
         self.enabled = enabled;
+        self.retrying = false;
         self.consecutive_timeouts = 0;
         self.waited_for_next_present = false;
         self.unwaited_presents = 0;
@@ -266,7 +299,38 @@ pub mod native {
         /// Whether this handle should wait before the upcoming present (`allowed` from
         /// [`super::waitable_wait_allowed`]).
         pub fn should_wait(&self, allowed: bool) -> bool {
-            !self.handle.is_invalid() && self.state.should_wait(allowed)
+            !self.handle.is_invalid()
+                && (self.state.should_wait(allowed) || (allowed && self.state.awaiting_retry()))
+        }
+
+        /// Checks a disabled-but-retrying handle without blocking. A signal re-arms waits with
+        /// this present's credit; a timeout leaves the retry for the next present; a handle error
+        /// ends waiting for good.
+        fn retry_now(&mut self) -> WaitOutcome {
+            // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
+            let rc = unsafe { WaitForSingleObject(self.handle, 0) };
+            if rc == WAIT_OBJECT_0 {
+                self.state.resume_on_signal();
+                self.drain_unwaited();
+                WaitOutcome::Signaled
+            } else if rc == WAIT_TIMEOUT {
+                WaitOutcome::Disabled
+            } else {
+                self.state.record(WaitOutcome::Failed);
+                WaitOutcome::Failed
+            }
+        }
+
+        /// Takes the signals that presents without a wait left behind, without blocking: each would
+        /// let a later wait through while a picture is still queued.
+        fn drain_unwaited(&mut self) {
+            for _ in 0..self.state.drain_count() {
+                // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
+                if unsafe { WaitForSingleObject(self.handle, 0) } != WAIT_OBJECT_0 {
+                    break;
+                }
+            }
+            self.state.clear_drain();
         }
 
         /// Waits up to `timeout_ms` for the swapchain's frame-latency waitable object to signal,
@@ -274,23 +338,19 @@ pub mod native {
         /// wait credit from an unpresented/refused frame is already held, and drains any excess
         /// semaphore tokens from prior unwaited presents non-blockingly).
         pub fn wait(&mut self, timeout_ms: u32) -> WaitOutcome {
-            if !self.state.active() || self.handle.is_invalid() {
+            if self.handle.is_invalid() {
                 return WaitOutcome::Disabled;
+            }
+            if !self.state.active() {
+                if !self.state.awaiting_retry() {
+                    return WaitOutcome::Disabled;
+                }
+                return self.retry_now();
             }
             if self.state.has_wait_credit() {
                 return WaitOutcome::Signaled;
             }
-            let drain = self.state.drain_count();
-            if drain > 0 {
-                for _ in 0..drain {
-                    // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
-                    let rc = unsafe { WaitForSingleObject(self.handle, 0) };
-                    if rc != WAIT_OBJECT_0 {
-                        break;
-                    }
-                }
-                self.state.clear_drain();
-            }
+            self.drain_unwaited();
             // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
             let rc = unsafe { WaitForSingleObject(self.handle, timeout_ms) };
             let outcome = if rc == WAIT_OBJECT_0 {
@@ -307,17 +367,22 @@ pub mod native {
         /// Whether the swapchain has room for a frame now, taken for the next `Present` when it has.
         /// Finding none is no timeout: it says nothing about the handle.
         pub fn free_now(&mut self) -> bool {
-            if !self.state.active() || self.handle.is_invalid() || self.state.has_wait_credit() {
+            if self.handle.is_invalid() {
                 return true;
             }
-            for _ in 0..self.state.drain_count() {
-                // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
-                if unsafe { WaitForSingleObject(self.handle, 0) } != WAIT_OBJECT_0 {
-                    break;
+            if !self.state.active() {
+                if !self.state.awaiting_retry() {
+                    return true;
                 }
+                // While waits are off a picture goes out as it did, signal or not.
+                self.retry_now();
+                return true;
             }
-            self.state.clear_drain();
-            // SAFETY: as above.
+            if self.state.has_wait_credit() {
+                return true;
+            }
+            self.drain_unwaited();
+            // SAFETY: `self.handle` is a live waitable event handle owned by `self`.
             let free = unsafe { WaitForSingleObject(self.handle, 0) } == WAIT_OBJECT_0;
             if free {
                 self.state.record(WaitOutcome::Signaled);
@@ -406,5 +471,33 @@ mod credit_tests {
         assert_eq!(state.drain_count(), 2500);
         state.clear_drain();
         assert_eq!(state.drain_count(), 0);
+    }
+
+    #[test]
+    fn timeouts_leave_a_retry_that_a_signal_resumes_with_credit() {
+        let mut state = WaitableLatencyState::new(true);
+        for _ in 0..MAX_CONSECUTIVE_TIMEOUTS {
+            state.record(WaitOutcome::TimedOut);
+        }
+        assert!(!state.active());
+        assert!(state.awaiting_retry());
+        // Presents meanwhile each leave a signal, or the wait would let a second picture queue up.
+        state.note_presented();
+        state.note_presented();
+        state.resume_on_signal();
+        assert!(state.active() && !state.awaiting_retry());
+        assert!(state.has_wait_credit());
+        assert_eq!(state.drain_count(), 2);
+        state.clear_drain();
+        state.note_presented();
+        assert!(!state.has_wait_credit());
+
+        // A failed retry ends waiting for good rather than probing a broken handle on every frame.
+        for _ in 0..MAX_CONSECUTIVE_TIMEOUTS {
+            state.record(WaitOutcome::TimedOut);
+        }
+        assert!(state.awaiting_retry());
+        assert!(!state.record(WaitOutcome::Failed));
+        assert!(!state.active() && !state.awaiting_retry());
     }
 }

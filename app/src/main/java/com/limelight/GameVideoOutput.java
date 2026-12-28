@@ -6,6 +6,7 @@ import com.limelight.binding.video.DisplayCapsReporter;
 import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.binding.video.HdrPolicy;
 import com.limelight.binding.video.StreamResizePolicy;
+import com.limelight.binding.video.TclTvPolicy;
 import com.limelight.binding.video.UpscalingPolicy;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
@@ -66,6 +67,7 @@ final class GameVideoOutput {
 
     boolean orientationNoticeShown;
     private Boolean television;
+    private String tclSoftwareVersion;
     // The layer or dot over the video, from keepsLayerOverVideo or the CompositorWatch; null while there is none.
     com.limelight.ui.CompositorHeartbeat compositorHeartbeat;
     boolean autoCompositorKeepalive;
@@ -509,13 +511,19 @@ final class GameVideoOutput {
 
     /**
      * TCL's TVs with MediaTek's MT5896 chip, such as the C6K, keep the transparent layer from the stream's start
-     * to its end. While the video is their only layer the display driver can queue empty overlay frames; the next
-     * new layer, whatever it is, waits until that queue is worked off, and the picture stands still with it. Other
-     * makers' TVs with the chip bring their own display software and keep the watch.
+     * to its end on firmware before MediaTek's composer fix (T653T01 V655, T653T02 V339); fixed firmware and every
+     * other TV keep the watch. While the video is the only layer the display driver can queue empty overlay frames;
+     * the next new layer, whatever it is, waits until that queue is worked off, and the picture stands still with
+     * it. An unreadable or unrecognised version keeps the layer. Other makers' TVs with the chip bring their own
+     * display software.
      */
     boolean keepsLayerOverVideo() {
-        return "mt5896".equalsIgnoreCase(Build.HARDWARE) && "TCL".equalsIgnoreCase(Build.MANUFACTURER)
-                && isTelevision() && "auto".equals(compositorDebugMode());
+        if (!"mt5896".equalsIgnoreCase(Build.HARDWARE) || !"TCL".equalsIgnoreCase(Build.MANUFACTURER)
+                || !isTelevision() || !"auto".equals(compositorDebugMode())) {
+            return false;
+        }
+        if (tclSoftwareVersion == null) tclSoftwareVersion = TclTvPolicy.readSoftwareVersion();
+        return TclTvPolicy.keepsCompositorLayer(tclSoftwareVersion);
     }
 
     /** The stream report's line about that layer, empty on every other device. */

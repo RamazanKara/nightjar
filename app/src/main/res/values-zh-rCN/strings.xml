@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">手柄</string>
     <string name="title_checkbox_vibrate_fallback">用设备振动代替手柄振动</string>
     <string name="summary_checkbox_vibrate_fallback">当手柄没有振动马达时，用此设备的振动代替玩家 1 的手柄振动。</string>
+    <string name="title_checkbox_vibrate_always">始终在此设备上振动</string>
+    <string name="summary_checkbox_vibrate_always">即使手柄振动，此设备也会同步响应玩家 1 的振动。手柄马达振动微弱或损坏时可开启。</string>
     <string name="title_seekbar_vibrate_fallback_strength">设备振动强度</string>
     <string name="summary_seekbar_vibrate_fallback_strength">设备代替手柄振动时的强度。</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%1$d%%</string>
     <string name="upscaling_direct">关闭（直接输出）</string>
     <string name="title_vulkan_render">通过 Vulkan 渲染</string>
-    <string name="summary_vulkan_render">使用 Vulkan，以便兼容帧生成叠加层或尝试前缓冲区。开启后会停用画面放大，并可能增加延迟。</string>
+    <string name="summary_vulkan_render">使用 Vulkan，以便兼容帧生成叠加层，或使用“直接输出到屏幕”中的“最快，可能撕裂”。开启后会停用画面放大，并可能增加延迟。</string>
     <string name="vulkan_render_fallback">未使用 Vulkan 渲染。%1$s</string>
     <string name="vulkan_reason_pyrowave">PyroWave 视频不使用它。</string>
     <string name="vulkan_reason_api">它需要 Android 10 或更高版本。</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">平衡</string>
     <string name="decoder_cpu_warmup_strong">强力</string>
     <string name="decoder_cpu_warmup_sustained">持续运行（高耗电）</string>
-    <string name="title_vulkan_front_buffer">Vulkan 前缓冲区</string>
-    <string name="summary_vulkan_front_buffer">在“低延迟”和“超低延迟”模式下，PyroWave 或“通过 Vulkan 渲染”可以直接绘制到正在显示的图像上。如果出现画面撕裂或使用帧生成叠加层，请关闭此选项。</string>
     <string name="vulkan_front_buffer_unavailable">本次串流中 Nightjar 正在使用标准视频输出。</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">GPU 驱动仍启用着帧缓冲区压缩。如撕裂线处出现画面异常，请关闭 Vulkan 前缓冲区。</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">GPU 驱动仍启用着帧缓冲区压缩。如撕裂线处出现画面异常，请将“直接输出到屏幕”设为“开启”。</string>
     <string name="title_phase_lock">显示相位锁定</string>
     <string name="summary_phase_lock">向兼容的电脑报告屏幕刷新时序，使画面恰好在屏幕刷新前到达，减少延迟和卡顿。除非屏幕刷新时序不稳定，否则请保持开启。</string>
     <string name="title_wifi_keepawake">保持 Wi-Fi 唤醒</string>
@@ -1182,4 +1182,13 @@
     <string name="ws_access_full">完全访问</string>
     <string name="ws_access_allow">允许</string>
     <string name="ws_access_confirm">允许此电脑上的“工作”使用“%1$s”？</string>
+    <string name="title_direct_to_screen">直接输出到屏幕</string>
+    <string name="direct_to_screen_on">开启（推荐）</string>
+    <string name="direct_to_screen_fastest">最快，可能撕裂</string>
+    <string name="summary_direct_to_screen">PyroWave 会把每个画面直接交给屏幕，而不放入 Android 的队列。“最快，可能撕裂”会在“低延迟”和“超低延迟”模式下直接绘制到正在显示的图像上；H.264、HEVC 和 AV1 需要为此开启“通过 Vulkan 渲染”。如果帧生成叠加层无法使用，请选择“关闭”。</string>
+    <string name="title_checkbox_wake_relay">远程唤醒中继</string>
+    <string name="summary_checkbox_wake_relay">允许已配对的远程设备无需端口转发，通过这台电视唤醒同一局域网内睡眠的电脑。在后台运行并显示静音通知，串流期间暂停。</string>
+    <string name="wake_relay_host_running">正在后台运行。</string>
+    <string name="wake_relay_host_paused">串流期间已暂停。</string>
+    <string name="wake_relay_host_turn_off">关闭</string>
 </resources>

@@ -366,7 +366,7 @@ impl Tunnel {
                 return;
             }
             if connected && idle {
-                self.close("the other side stopped answering");
+                self.close(PEER_TIMEOUT);
                 return;
             }
             if unused {
@@ -379,7 +379,7 @@ impl Tunnel {
             self.dispatch();
             if self.transmit() == Some(0) {
                 // The stream layer died: close even if receive queue backpressure is active.
-                self.close("the other side stopped answering");
+                self.close(PEER_TIMEOUT);
                 return;
             }
             self.sleep();

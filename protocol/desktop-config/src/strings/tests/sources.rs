@@ -1,7 +1,11 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 177] = [
+pub(super) const SOURCES: [(&str, &str); 179] = [
+    (
+        "ui/settings/private_networks.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
+    ),
     (
         "ui/settings/bitrate.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/bitrate.rs"),
@@ -34,6 +38,10 @@ pub(super) const SOURCES: [(&str, &str); 177] = [
     (
         "full_chroma.rs",
         include_str!("../../../../desktop-media/src/full_chroma.rs"),
+    ),
+    (
+        "client_commands.rs",
+        include_str!("../../../../desktop-media/src/client_commands.rs"),
     ),
     (
         "autostart.rs",

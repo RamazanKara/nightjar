@@ -1,8 +1,8 @@
 # The PyroWave SDK the desktop client's GPU decoder loads (libpyrowave-shared-1.dll).
 # scripts/build-pyrowave-sdk.ps1 builds exactly this and package-windows.ps1 refuses any other.
-# The patch order is the build order; 0003 to 0006 live in
+# The patch order is the build order; the others live in
 # app/src/main/jni/pyrowave-renderer/patches, 0002 in the Rubylight host's rust/codec-patches/pyrowave.
 pyrowave_commit=a32b05e03d70826b19d4d11ff74fe166ed74371b
 granite_commit=53090429
 api_version=1.0.0
-patches=0002-payload-data-444-sizing,0003-decoder-reject-short-block,0004-decoder-synchronize-metadata-reads,0005-decoder-defer-linear-image-transition,0006-decoder-skip-empty-detail-bands
+patches=0002-payload-data-444-sizing,0003-decoder-reject-short-block,0004-decoder-synchronize-metadata-reads,0005-decoder-defer-linear-image-transition,0006-decoder-skip-empty-detail-bands,0007-decoder-bound-packet-storage,0009-decoder-atomic-linear-images,0010-check-decoder-completion

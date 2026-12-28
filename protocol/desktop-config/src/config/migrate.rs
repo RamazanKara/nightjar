@@ -3,7 +3,8 @@
 use serde::Deserialize;
 
 use super::{
-    DEADZONE, DISPLAY_SCALES, FramePacing, MIC_GAIN, MIC_GAIN_STEP, RENDER_SCALE, Settings,
+    DEADZONE, DISPLAY_SCALES, FramePacing, MIC_GAIN, MIC_GAIN_STEP, NativeDecoding, RENDER_SCALE,
+    Settings,
 };
 
 pub(super) fn render_scale<'de, D: serde::Deserializer<'de>>(
@@ -132,7 +133,29 @@ pub(super) fn migrate_raw_settings(values: &mut serde_json::Map<String, serde_js
         }
         values.insert("settings_version".to_owned(), 6.into());
     }
+    // A saved Off may be a deliberate opt-out. Only a missing choice gets the new default.
     fold_earlier_keys(values);
+    let new_default = !values.contains_key("native_decoding");
+    values
+        .entry("native_decoding")
+        .or_insert_with(|| serde_json::json!(NativeDecoding::Automatic));
+    let tell = new_default && cfg!(target_os = "linux");
+    values.entry("native_decoders_note").or_insert(tell.into());
+}
+
+/// Preserve the legacy switch in every layer. A saved three-way choice wins.
+fn fold_native_decoders(values: &mut serde_json::Map<String, serde_json::Value>) {
+    let saved = values.remove("native_decoders");
+    if let Some(on) = saved.and_then(|value| value.as_bool()) {
+        let choice = if on {
+            NativeDecoding::On
+        } else {
+            NativeDecoding::Off
+        };
+        values
+            .entry("native_decoding")
+            .or_insert_with(|| serde_json::json!(choice));
+    }
 }
 
 /// The CPU was a Mac's PyroWave decoder up to 8.1.2 and every save wrote it with all settings, so a
@@ -177,6 +200,7 @@ pub(super) fn fold_earlier_keys(values: &mut serde_json::Map<String, serde_json:
     fold_lower_bitrate(values);
     fold_overlay_opacity(values);
     fold_ultra(values);
+    fold_native_decoders(values);
     drop_retired_keys(values);
 }
 
@@ -271,6 +295,16 @@ fn fold_overlay_opacity(values: &mut serde_json::Map<String, serde_json::Value>)
 fn drop_retired_keys(values: &mut serde_json::Map<String, serde_json::Value>) {
     for entry in nightjar_policy::settings_catalog_gen::DESKTOP_RETIRED_KEYS {
         values.remove(entry.key);
+    }
+}
+
+/// Removes the desktop-only client command keys from a layer where they must never be kept
+/// (named profiles and shared files).
+pub(super) fn strip_client_commands(layer: &mut serde_json::Value) {
+    if let Some(values) = layer.as_object_mut() {
+        for key in nightjar_policy::client_commands::KEYS {
+            values.remove(key);
+        }
     }
 }
 

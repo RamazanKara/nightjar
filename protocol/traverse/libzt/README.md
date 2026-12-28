@@ -1,0 +1,98 @@
+# Embedded ZeroTier
+
+Rubylight and Nightjar use [ZeroTier Sockets](https://docs.zerotier.com/sockets/)
+in process. Configure a managed 16-digit network ID, authorize the displayed
+10-digit node ID with its controller and assign an IPv4 address. The provider
+needs no controller credentials. Keep the node state private. In particular,
+`identity.secret` grants access as this node. Removing a profile deletes its local
+identity. Rejoining then requires approval of the new node.
+
+One libzt node owns the process-wide lwIP stack. Only one ZeroTier network can
+be active. The provider disables cached joins and port mapping, binds the
+assigned IPv4 address and filters both directions to its prefix unless routes
+are allowed. Enabling routes permits destinations reachable through this
+private stack. It does not configure system routes. To supply custom roots,
+place libzt's binary root set (1–4096 bytes) in a file named `planet` next
+to the network's `profile.json` before startup. The SDK cannot reliably
+map a managed IP to a peer ID, so path type stays unknown.
+
+## Desktop build
+
+Install Git, CMake and a C++ compiler (Visual Studio with the Windows SDK on
+Windows). From the repository root, run
+
+```sh
+python3 client/protocol/traverse/libzt/build.py "$HOME/.cache/rubylight-zt"
+```
+
+Install the library and its adjacent notices file beside the executable.
+For macOS application bundles, use `Contents/Frameworks` for the library.
+The build emits `libzt.so`, `libzt-shared.dll` or `libzt.dylib`. For macOS
+set `GOARCH=amd64` or `GOARCH=arm64` to select an architecture. On Windows,
+`GOARCH=arm64` selects the Visual Studio ARM64 target. The build pins the SDK
+and its Git submodules, adapts the toolchain flags and adds a locked query
+for service shutdown. A stock binary lacks this query. The process keeps the
+library loaded because libzt's TCP/IP thread survives a service restart.
+To stage both providers together, use [build_networks.py](../build_networks.py)
+with the same output argument and the [tsnet prerequisites](../tsnet/README.md).
+
+## Android build
+
+Use Go from [tsnet](../tsnet/README.md), Git, CMake and the NDK pinned in
+`client/app/build.gradle`. Set `ANDROID_NDK_HOME` to that NDK. The staging
+script builds both providers and collects their notices. For a single ABI
+
+```sh
+sdk="$HOME/.cache/nightjar-overlays"
+python3 client/protocol/traverse/build_android.py "$sdk" --abi arm64-v8a
+cd client
+./gradlew :app:assembleDebug -PoverlaySdk="$sdk" -PabiFilters=arm64-v8a -PrustProfile=android-dev
+```
+
+Omit both ABI options for all four targets. Use a fresh staging directory
+for each build. Gradle checks for each selected ABI's two libraries and their
+notices before packaging. The components are optional and built separately
+from the regular Rust and Gradle builds.
+
+## Offline SDK check on Linux
+
+This test needs no account. A fresh user and network namespace keeps the SDK
+offline. Run from the repository root after building the Linux library.
+
+```sh
+export LIBZT_TEST_SDK="$HOME/.cache/rubylight-zt/libzt.so"
+export LIBZT_TEST_STATE="$(mktemp -d "$HOME/.cache/zt-test.XXXXXX")"
+trap 'rm -rf -- "$LIBZT_TEST_STATE"' EXIT
+python3 tools/dev.py cargo --client -- test -p rubylight-traverse --lib overlay::zerotier
+```
+
+Use the test executable path printed on the `Running unittests` line in
+`unshare -Urn /path/to/test-executable --ignored isolated_libzt`. It checks
+persistence across restart, exclusive access, an ephemeral virtual UDP bind,
+receive timeout, route filtering and cancelling a pending enrollment.
+
+## Sources and notices
+
+The pinned [libzt license](https://github.com/zerotier/libzt/blob/a707ea6ae0910efdc1125d04758c411e2e9ea4f9/LICENSE.txt)
+and [ZeroTierOne license](https://github.com/zerotier/ZeroTierOne/blob/c53c6bd9c320ea839c525972d8afba448a58606e/LICENSE.txt)
+credit ZeroTier, Inc. Their BSL 1.1 terms specify Apache 2.0 change dates of
+2026-01-01 and 2025-01-01 respectively. Check new revisions separately before
+upgrading. The generated notices record the source revisions, library hash,
+dated changes and license texts. They include ConcurrentQueue, the embedded
+LZ4 in `node/Packet.cpp`, lwIP and its platform port, libnatpmp, MiniUPnPc,
+nlohmann/json and prometheus-cpp-lite. The Apache 2.0 text comes from the
+vendored redis-plus-plus license. The SDK target excludes the controller.
+The libzt tree pins the following submodules, recorded by `git submodule status`
+in every package.
+
+| Source | Commit |
+| --- | --- |
+| [ZeroTierOne](https://github.com/zerotier/ZeroTierOne) | `c53c6bd9c320ea839c525972d8afba448a58606e` |
+| [lwIP](https://github.com/joseph-henry/lwip) | `32708c0a8b140efb545cc35101ee5fdeca6d6489` |
+| [lwIP contrib](https://github.com/joseph-henry/lwip-contrib) | `4fd612c9c72dfcd1db6618bd59c1a17d9f5b55f8` |
+
+From `client/protocol/traverse` on Linux, run
+`python3 network_sources.py Network-SDK-Sources.tar.gz` with Go 1.27.5 and Git.
+Distribute this archive, the notices and the matching application source
+alongside the binaries. The [archive README](SOURCES.md) explains offline
+rebuilds. The same [dated patch](rubylight.patch) applies to both build paths.

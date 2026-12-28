@@ -547,6 +547,9 @@ impl App {
                 }
             }
             Command::SaveProfiles => {
+                for profile in &mut self.launcher.profiles.entries {
+                    profile.settings.clear_client_commands();
+                }
                 if let Err(e) = self.store.save_profiles(&self.launcher.profiles) {
                     self.launcher
                         .message(tr("Could not save profiles"), e.to_string());
@@ -1128,6 +1131,9 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 self.launcher.open(Screen::Apps(host));
             }
             Command::SaveSettings => {
+                nightjar_core::internet::networks::set_enabled(
+                    self.launcher.settings.internet_play,
+                );
                 self.pads.configure(&self.launcher.settings);
                 if let Err(e) = self.store.save_settings(&self.launcher.settings) {
                     eprintln!("nightjar: saving settings failed: {e}");
@@ -1201,6 +1207,7 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     );
                     self.ending_probes.push(probe);
                 }
+                self.pending_client_commands = None;
                 if self.attempts.cancel() {
                     self.ui_feedback.resume_after_stream();
                     eprintln!(

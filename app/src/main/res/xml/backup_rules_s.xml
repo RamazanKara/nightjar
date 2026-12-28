@@ -15,6 +15,9 @@
     <exclude domain="file" path="host_meta.json"/>
     <exclude domain="file" path="identity.json"/>
     <exclude domain="file" path="identity.json.bad"/>
+    <exclude domain="file" path="wake-relay"/>
+    <exclude domain="file" path="wake-relay.json"/>
+    <exclude domain="file" path="wake-relay.lock"/>
     <!-- Synced per-PC profiles/layouts caches and WebView cookies/state are this device's own. -->
     <exclude domain="file" path="hub_sync/"/>
     <exclude domain="file" path="app_webview/"/>
@@ -33,6 +36,9 @@
     <exclude domain="file" path="host_meta.json"/>
     <exclude domain="file" path="identity.json"/>
     <exclude domain="file" path="identity.json.bad"/>
+    <exclude domain="file" path="wake-relay"/>
+    <exclude domain="file" path="wake-relay.json"/>
+    <exclude domain="file" path="wake-relay.lock"/>
     <exclude domain="file" path="hub_sync/"/>
     <exclude domain="file" path="app_webview/"/>
   </device-transfer>

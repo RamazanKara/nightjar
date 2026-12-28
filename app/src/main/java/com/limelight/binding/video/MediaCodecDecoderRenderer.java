@@ -244,10 +244,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     static String formatLatencyOverlay(Context context, double[][] summary, float decodeAverageMs, boolean pyroWave) { return MediaCodecTelemetry.formatLatencyOverlay(context, summary, decodeAverageMs, pyroWave); }
     public boolean hasReceivedVideo() { return lastVideoFrameTimeMs != 0; }
 
-    /** Call before reading the video surface itself; false when it doesn't hold the picture ({@link VulkanRendererBridge}). */
+    /** Call before reading the video surface itself; false when it doesn't hold the picture
+     * ({@link VulkanRendererBridge}, {@link PyroWaveDecoderRenderer#pictureInWindow()}). */
     public boolean pictureInSurface() {
         VulkanRendererBridge vulkan = vulkanRenderer;
-        return vulkan == null || vulkan.pictureInWindow();
+        return vulkan != null ? vulkan.pictureInWindow() : pyroWaveRenderer.pictureInWindow();
     }
 
     /**
@@ -428,7 +429,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             boolean ready = pyroWaveRenderer.setup(renderTarget, candidate, width, height, fps, displayRefreshRate,
                     topRefreshRate, pyroWavePacing, prefs.fullRange, prefs.stretchVideo,
                     prefs.upscalingMode, prefs.upscalingSharpness, context, false, false,
-                    MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true),
+                    MediaCodecVulkanHelper.pyroWaveScreen(prefs), prefs.ultraLowLatency,
                     vulkanHelper.frameGenApi(true)) && !stopping;
             if (ready) vulkanHelper.askFrameGeneration(true, pyroWaveRenderer::setFrameGenMethod);
             if (!ready) LimeLog.warning("PyroWave surface not created for format " + Integer.toHexString(candidate));

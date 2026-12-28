@@ -238,7 +238,7 @@ final class GameMagnifier implements MagnifierView.Host {
     static String explanation(Context context, StreamMagnifier.Support support, boolean canDraw) {
         switch (support) {
             case FRONT_BUFFER:
-                return context.getString(R.string.stream_magnifier_front_buffer, context.getString(R.string.title_vulkan_front_buffer));
+                return context.getString(R.string.stream_magnifier_front_buffer, context.getString(R.string.direct_to_screen_fastest));
             case DIRECT:
                 return canDraw ? context.getString(R.string.stream_magnifier_direct, context.getString(R.string.title_vulkan_render))
                         : context.getString(R.string.stream_magnifier_unavailable);

@@ -19,8 +19,9 @@ The frame pacing **Low latency** was called Lowest latency up to 8.1.2; it is th
 
 A test animation runs at an uneven, game-like frame rate and is streamed at 1080p and 120 fps. A
 frame is counted as off the rhythm when the gap before it is more than 1 ms away from the
-animation's own timing, measured at the moment Nightjar presents it, which is when a VRR screen
-shows it. Each figure is two 45-second runs.
+animation's own timing, measured at the moment Nightjar presents it. A VRR screen that is waiting
+shows it then; [below its range](#below-the-screens-range) it often is not. Each figure is two
+45-second runs.
 
 **On the same PC** (no network in between, frame gaps of 8, 12, 8, 17 and 12 ms):
 
@@ -82,11 +83,35 @@ The delay: about 1.3 to 1.5 ms on a clean link and 2.6 to 3.5 ms over Wi-Fi in t
 of 20 frames within 5.6 to 7.1 ms). Over Wi-Fi about 10% of frame gaps stayed more than 1 ms off
 their timestamps.
 
-**Below the screen's range.** On a 240 Hz monitor whose range ends at 80 Hz, 23 to 39% of frames
-arrived while the driver repeated a picture, with test animations of 54 to 85 fps. Nightjar
-repeating the picture itself on Windows, timed from the frame rate and the screen's scan line,
-brought a 60 fps animation to 16% and changed nothing for a 40 fps and an uneven one, and the
-frames that then waited for a refresh to end were shown 1.1 to 1.5 ms late, so it is not on.
+### Below the screen's range
+
+A VRR screen that has waited long enough shows the old picture again by itself, and a frame that
+comes meanwhile has to wait. On Windows Nightjar repeats the picture itself, early enough to be out
+of the way.
+
+Measured on a 240 Hz monitor whose range ends near 80 Hz, with test animations streamed over Wi-Fi at
+1080p and 120 fps. Each figure is one 25-second run, in the order driver, Nightjar, Nightjar, driver.
+Off the rhythm is a frame that reached the screen more than 2.1 ms (half a refresh) away from the
+animation's own timing, read from the monitor's scan line by a separate program. A first run of the
+PyroWave row was left out: the Wi-Fi held packets back for four seconds in one of its legs.
+
+| Test animation | Off the rhythm: driver repeats | Nightjar repeats | Received to on screen (median): driver | Nightjar |
+| --- | --- | --- | --- | --- |
+| Uneven 50 fps (gaps of 17 and 25 ms), PyroWave | 91.1 and 98.1% | 4.2 and 1.8% | 17.3 and 17.4 ms | 13.2 and 13.3 ms |
+| Uneven 50 fps, HEVC | 91.5 and 86.1% | 8.9 and 10.1% | 10.0 and 9.7 ms | 6.8 and 6.9 ms |
+| Even 40 fps, HEVC | 11.9 and 12.7% | 10.4 and 10.8% | 6.8 and 7.0 ms | 7.0 and 7.0 ms |
+| Even 60 fps, PyroWave | 1.1 and 3.9% | 2.3 and 2.3% | 13.4 and 13.3 ms | 13.3 and 13.3 ms |
+| Even 120 fps, HEVC (inside the range) | 6.7 and 6.3% | 6.5 and 4.9% | 4.9 and 4.9 ms | 4.9 and 4.9 ms |
+
+Two more uneven animations could not be compared this way, because the separate program's clock did
+not line up with Nightjar's in the runs without repeats. By Nightjar's own reading of the scan line,
+which misses part of what the driver holds back, 75 fps (gaps of 8 and 17 ms) went from 35.3 and
+29.5% to 18.4 and 13.2%, and 35 fps (25 and 33 ms) from 34.1 and 27.0% to 10.4 and 21.5%. At 35 fps
+a repeat often ends just as the next frame is due, because the first packet of an HEVC frame comes
+only about 6 ms before that.
+
+The next frame's first packet matters for uneven games: without looking at it, 23.7 and 30.7% of the
+uneven 50 fps PyroWave frames were off the rhythm, with it 3.1 and 3.4%.
 
 ## PyroWave records decoded while they arrive
 

@@ -13,6 +13,7 @@ fn ask() -> CursorAsk {
         host_shapes: true,
         host_position: true,
         sdl_cursor_shows: true,
+        overlay_only: false,
         kms_engaged: false,
         automatic: false,
     }
@@ -833,6 +834,7 @@ fn automatic_mode_cursor_request_is_invariant_across_absolute_and_relative_trans
         host_shapes: true,
         host_position: true,
         sdl_cursor_shows: true,
+        overlay_only: false,
         kms_engaged: false,
         automatic: true,
     };
@@ -842,6 +844,47 @@ fn automatic_mode_cursor_request_is_invariant_across_absolute_and_relative_trans
     };
     assert_eq!(cursor_mode_asked(desktop), CursorMode::Automatic);
     assert_eq!(cursor_mode_asked(captured), CursorMode::Automatic);
+}
+
+/// Apple TV: UIKit shows no pointer, so the sprite is the cursor in absolute input too, and
+/// automatic mode is still negotiated.
+#[test]
+fn a_system_without_a_pointer_draws_the_sprite_in_both_modes() {
+    for absolute in [false, true] {
+        let manual = CursorAsk {
+            absolute,
+            overlay_only: true,
+            ..ask()
+        };
+        assert_eq!(cursor_mode_asked(manual), CursorMode::OverlaySprite);
+        for off in [
+            CursorAsk {
+                host_position: false,
+                ..manual
+            },
+            CursorAsk {
+                kms_engaged: true,
+                ..manual
+            },
+            CursorAsk {
+                setting: false,
+                ..manual
+            },
+            CursorAsk {
+                captured: false,
+                ..manual
+            },
+        ] {
+            assert_eq!(cursor_mode_asked(off), CursorMode::Off, "{off:?}");
+        }
+        assert_eq!(
+            cursor_mode_asked(CursorAsk {
+                automatic: true,
+                ..manual
+            }),
+            CursorMode::Automatic
+        );
+    }
 }
 
 #[test]

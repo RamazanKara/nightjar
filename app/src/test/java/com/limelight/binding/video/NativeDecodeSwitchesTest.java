@@ -65,15 +65,16 @@ public class NativeDecodeSwitchesTest {
         String renderer = read("src/main/java/com/limelight/binding/video/MediaCodecDecoderRenderer.java");
         assertTrue(renderer.replaceAll("\\s+", " ").contains(
                 "prefs.upscalingMode, prefs.upscalingSharpness, context, false, false, " +
-                "MediaCodecVulkanHelper.wantsFrontBuffer(prefs, true)"));
-        String pyroWave = read("src/main/java/com/limelight/binding/video/PyroWaveDecoderRenderer.java");
-        assertTrue(pyroWave.contains("Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer, long frameGenApi) {"));
-        assertTrue(pyroWave.contains("SgsrConstants.edgeSharpness(sharpness), preacquire, frontBuffer,"));
-        assertTrue(pyroWave.contains("float edgeSharpness, boolean preacquire, boolean frontBuffer,"));
-        String nativeSource = readSources("src/main/jni/pyrowave-renderer", "pyrowave_");
-        assertTrue(nativeSource.contains("jfloat edgeSharpness, jboolean preacquire, jboolean frontBuffer,"));
-        assertTrue(nativeSource.contains("upscale, edgeSharpness, preacquire, frontBuffer,"));
-        assertTrue(nativeSource.contains("frontBuffer = requestFrontBuffer && pacingMode == 0;"));
+                "MediaCodecVulkanHelper.pyroWaveScreen(prefs), prefs.ultraLowLatency,"));
+        String pyroWave = read("src/main/java/com/limelight/binding/video/PyroWaveDecoderRenderer.java")
+                .replaceAll("\\s+", " ");
+        assertTrue(pyroWave.contains("Context context, boolean maxClocks, boolean preacquire, int screen, boolean atOnce,"));
+        assertTrue(pyroWave.contains("SgsrConstants.edgeSharpness(sharpness), preacquire, screen, atOnce,"));
+        assertTrue(pyroWave.contains("float edgeSharpness, boolean preacquire, int screen,"));
+        String nativeSource = readSources("src/main/jni/pyrowave-renderer", "pyrowave_").replaceAll("\\s+", " ");
+        assertTrue(nativeSource.contains("jfloat edgeSharpness, jboolean preacquire, jint screen, jboolean atOnce,"));
+        assertTrue(nativeSource.contains("upscale, edgeSharpness, preacquire, screen,"));
+        assertTrue(nativeSource.contains("frontBuffer = screen == SCREEN_FRONT_BUFFER && pacingMode == 0;"));
         assertTrue(nativeSource.contains("preacquireImages = requested && framePacingMode == 0 && !frontBuffer;"));
         assertTrue(nativeSource.contains("configurePreacquire(preacquireSetting);"));
         assertTrue(nativeSource.contains("__system_property_get(\"debug.nightjar.pyro_preacquire\", value);"));

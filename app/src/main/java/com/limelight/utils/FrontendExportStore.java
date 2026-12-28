@@ -18,6 +18,7 @@ import java.util.Map;
  */
 public final class FrontendExportStore {
     static final String PREFERENCES = "frontend_exports";
+    private static final String ONLY_FAVOURITES = ":favourites";
     // Guards check-then-write against "Stop syncing" on the UI thread; never held across I/O.
     private static final Object LOCK = new Object();
 
@@ -133,11 +134,21 @@ public final class FrontendExportStore {
         return launchers;
     }
 
+    /** Whether only this PC's favourites go to launchers, to all of them alike. */
+    public static boolean onlyFavourites(Context context, String hostUuid) {
+        return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(hostUuid + ONLY_FAVOURITES, false);
+    }
+
+    public static void setOnlyFavourites(Context context, String hostUuid, boolean only) {
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(hostUuid + ONLY_FAVOURITES, only).apply();
+    }
+
     /** The PC was removed: stop syncing all of its exports. */
     public static void forgetHost(Context context, String hostUuid) {
         for (FrontendLauncher launcher : exported(context, hostUuid)) {
             new FrontendExportStore(context, hostUuid, launcher).forget();
         }
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().remove(hostUuid + ONLY_FAVOURITES).apply();
     }
 
     /** Persisted folder grants are limited; give one back once no export uses it. */

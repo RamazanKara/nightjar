@@ -191,6 +191,48 @@ public class MediaCodecFailedSubmitTest {
         assertEquals("60 fps with no decoder output (#291)", MoonBridge.DR_NEED_IDR, nextPicture());
     }
 
+    private void repeatShortRecovery(int extraPictures) {
+        playUntilStalled();
+        assertEquals(MoonBridge.DR_OK, submit(MoonBridge.FRAME_TYPE_IDR));
+        output(renderer.decodeLoop.lastTimestampUs);
+        for (int i = 0; i < extraPictures; i++) {
+            assertEquals(MoonBridge.DR_OK, nextPicture());
+            output(renderer.decodeLoop.lastTimestampUs);
+        }
+        feedStalledDecoder();
+        assertEquals(MoonBridge.DR_NEED_IDR, nextPicture());
+        assertEquals(MoonBridge.DR_OK, submit(MoonBridge.FRAME_TYPE_IDR));
+        output(renderer.decodeLoop.lastTimestampUs);
+        feedStalledDecoder();
+    }
+
+    @Test
+    public void repeatedRecoveryKeyframesLetTheDecoderFillPastFifteenPictures() {
+        repeatShortRecovery(0);
+        assertEquals("let the sixteenth picture through (#483)", MoonBridge.DR_OK, nextPicture());
+        output(renderer.decodeLoop.lastTimestampUs);
+        for (int i = 0; i < 15; i++) {
+            assertEquals(MoonBridge.DR_OK, nextPicture());
+            output(renderer.decodeLoop.lastTimestampUs);
+        }
+        feedStalledDecoder();
+        assertEquals("normal playback restores fast recovery", MoonBridge.DR_NEED_IDR, nextPicture());
+    }
+
+    @Test
+    public void aShortBurstBetweenRepairsExtendsButDoesNotDisableStallRecovery() {
+        repeatShortRecovery(3);
+        feedStalledDecoder();
+        assertEquals("still silent after 510 ms", MoonBridge.DR_NEED_IDR, nextPicture());
+    }
+
+    @Test
+    public void aReconnectDoesNotInheritTheLongerStallWindow() {
+        repeatShortRecovery(0);
+        renderer.decodeLoop.resetForSetup();
+        playUntilStalled();
+    }
+
     @Test
     public void syncPresenterMustPollAgainBeforeSilenceImpliesAStalledDecoder() {
         assertEquals(MoonBridge.DR_OK, submit(MoonBridge.FRAME_TYPE_IDR));

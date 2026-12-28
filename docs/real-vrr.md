@@ -157,10 +157,13 @@ A sustained change of frame rate or a pause can start the trial over. The final 
 repeats confirmed by Wayland and lists requests, discards and unanswered requests separately.
 More wake-ups and presents also use a little more power.
 
-Below that range Nightjar leaves repeats to the driver and compositor. On Windows the optional
-scan-line repeat mode (`NIGHTJAR_VRR_LFC=1`) uses the same packet check. Its log counts successful
-submissions. It has no Wayland feedback or wait trial. Windows repeats remain off by default
-as described under [Limits](#limits).
+Below that range Nightjar leaves repeats to the driver and compositor on Wayland.
+
+On Windows Nightjar shows the old picture again itself at every frame rate below the screen's range,
+with **On**. It reads from the screen's scan line how long the screen really waits. The next frame's
+first packet also tells it to repeat sooner, so that refresh is over when the frame comes, or not at
+all. It has no Wayland feedback or wait trial, and its log counts successful submissions. **Fastest**,
+frame generation and split screen leave the repeats to the graphics driver.
 
 On the desktop, the overlay's **Pacing** line reads **VRR, PC frame times**, with the average hold,
 and how many frames came later than the delay. On Android the decoder line of a PyroWave stream ends in **PC frame times**.
@@ -218,9 +221,8 @@ method, the tables and the replays are in [Measurements: Real VRR](measurements.
 - **Below the screen's range the graphics driver repeats pictures,** and a frame that arrives
   during such a refresh waits for it to end with **On**, or tears with **Fastest**. On a Wayland
   desktop with **On**, Nightjar's own repeats avoid most of that for even frames just around the lower end
-  of the range. Nightjar repeating the picture itself on Windows, timed from the frame rate
-  and the screen's scan line, helped only some frame rates and made waiting frames later, so it is
-  not on ([measured](measurements.md#real-vrr), [details](../protocol/desktop/README.md)).
+  of the range, and on Windows for uneven ones too ([measured](measurements.md#below-the-screens-range),
+  [details](../protocol/desktop/README.md)).
 - **Frames are shown on arrival** on Windows when **Sharper colored text** streams packed full
   chroma, which it does when the codec's own 4:4:4 is not available on the device or the PC.
 - **PyroWave on Android** follows Real VRR on a screen with adaptive refresh. It has not been

@@ -185,6 +185,24 @@ public class GamePadKeyboardNavigationTest {
     }
 
     @Test
+    public void onlyTheOwningPadsCancelReleasesTheHeldHat() {
+        Game game = openKeyboard(new RecordingConnection());
+        PcKeyboardController keyboard = pcKeyboardController(game);
+        hat(game, PAD_ID, 0, 1);
+        assertTrue(keyboard.needsTick());
+        // Another pad cancelling or drifting through centre does not own the held direction.
+        game.onGenericMotionEvent(joystick(OTHER_PAD_ID, MotionEvent.ACTION_CANCEL, 0, 0, 0, 0));
+        assertTrue("Still held", keyboard.stickActive());
+        assertTrue(keyboard.needsTick());
+        game.onGenericMotionEvent(joystick(OTHER_PAD_ID, MotionEvent.ACTION_MOVE, 0, 0, 0.05f, 0.02f));
+        assertTrue("A resting second pad cannot cancel it", keyboard.stickActive());
+        assertTrue(keyboard.needsTick());
+        game.onGenericMotionEvent(joystick(PAD_ID, MotionEvent.ACTION_CANCEL, 0, 0, 0, 0));
+        assertFalse(keyboard.stickActive());
+        assertFalse(keyboard.needsTick());
+    }
+
+    @Test
     public void aSecondPadAtRestDoesNotCancelTheFirstPadsHeldHat() {
         Game game = openKeyboard(new RecordingConnection());
         PcKeyboardController keyboard = pcKeyboardController(game);

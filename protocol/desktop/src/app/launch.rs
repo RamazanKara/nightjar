@@ -470,6 +470,7 @@ impl App {
             self.dock_vrr_checked = false;
             self.dock_vrr_note = None;
             self.steamos_vrr_overlay_note = None;
+            self.pending_client_commands = None;
         }
         eprintln!(
             "nightjar: {}{}",
@@ -521,6 +522,7 @@ impl App {
         mode: Option<(u32, u32, u32, u32)>,
         body: String,
     ) {
+        self.pending_client_commands = None;
         if self.split_launch_failed() {
             return;
         }
@@ -622,6 +624,7 @@ impl App {
         );
         self.full_chroma_off = Some(ChromaRetry::HostRefused(plan.host_id));
         self.kept = self.kept.after(plan);
+        self.pending_client_commands = Some(plan.client_commands.clone());
         // A microphone-only start launches nothing to resume.
         self.launch_ready(
             plan.host_id,
@@ -921,6 +924,7 @@ impl App {
             }
         };
         if app.is_control_action() {
+            self.pending_client_commands = None;
             self.hosts.control_action(host_id, app_id);
             return;
         }
@@ -1008,6 +1012,7 @@ impl App {
             return;
         }
         let Some(info) = self.hosts.get(host_id).and_then(|host| host.info.clone()) else {
+            self.pending_client_commands = None;
             self.launcher.message(
                 tr("The PC is offline"),
                 tr("Nightjar has not reached this PC yet."),
@@ -1305,9 +1310,7 @@ impl App {
         let refused_now = self.full_chroma_off == Some(ChromaRetry::HostRefused(host_id));
         let (hardware, size) = (self.hardware(&settings), (settings.width, settings.height));
         #[cfg(target_os = "linux")]
-        if crate::dmabuf::renderer_imports(self.renderer) {
-            stream::pipeline::check_native_ahead(settings.native_decoders, hardware);
-        }
+        stream::pipeline::check_native_ahead(settings.native_decoding, hardware);
         // It tries the codec's own 4:4:4 first: what this device decodes of it, and of the plain
         // formats, as a stream without packing has them. Offers follow what the decoder decodes
         // here, not what it is said to. The checks decode on a worker (`LaunchProbe`): a driver
@@ -1395,6 +1398,7 @@ impl App {
             return;
         }
         let Some(host) = self.hosts.get_mut(host_id) else {
+            self.pending_client_commands = None;
             return;
         };
         let chroma =
@@ -1466,6 +1470,7 @@ impl App {
             plain_decodable
         };
         let (Some(identity), Some(host)) = (identity, self.hosts.get(host_id)) else {
+            self.pending_client_commands = None;
             return;
         };
         // All probe/guard early returns passed: consume any one-shot V4L2 base probe so the next
@@ -1488,6 +1493,35 @@ impl App {
         crate::startup::refresh_linux_vrr_support(self.window, &mut self.launcher);
         #[cfg(target_os = "macos")]
         crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
+        let client_commands = match self.pending_client_commands.take() {
+            // The read-only second screen belongs to the first stream.
+            None if self.store.is_read_only() || cfg!(feature = "demo-library") => {
+                Default::default()
+            }
+            Some(run) => run,
+            None => {
+                let game_has = host
+                    .record
+                    .app_settings(&app.uuid, app.id)
+                    .is_some_and(|overrides| overrides.has_client_command_layer());
+                let pc_has = host
+                    .record
+                    .settings
+                    .as_ref()
+                    .is_some_and(|overrides| overrides.has_client_command_layer());
+                Arc::new(
+                    nightjar_desktop_media::client_commands::ClientCommandRun::new(
+                        nightjar_policy::client_commands::Commands {
+                            start: settings.client_command_start.clone(),
+                            end: settings.client_command_end.clone(),
+                            wait: settings.client_command_wait,
+                        },
+                        nightjar_policy::client_commands::layer_with_commands(game_has, pc_has),
+                        self.store.dir().to_path_buf(),
+                    ),
+                )
+            }
+        };
         let (pacing, vrr) = stream::present::pacing_for(
             &settings,
             self.launcher.tearing_supported,
@@ -1563,6 +1597,7 @@ impl App {
                 && self.split.as_ref().is_some_and(|s| s.is_starting()),
             resume_bitrate_kbps: None,
             resume_quality: None,
+            client_commands,
         };
         let names = pads.connected_names();
         eprintln!(

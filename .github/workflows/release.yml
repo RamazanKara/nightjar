@@ -177,6 +177,13 @@ jobs:
                   f"nightjar-desktop-{version}-x86_64.AppImage",
                   f"nightjar-desktop-{version}-x86_64.flatpak",
               },
+              "desktop-linux-aarch64": {
+                  f"nightjar-desktop-{version}-linux-aarch64.tar.gz",
+                  f"nightjar-desktop-{version}-linux-aarch64.deb",
+                  f"nightjar-desktop-{version}-linux-aarch64.rpm",
+                  f"nightjar-desktop-{version}-aarch64.AppImage",
+                  f"nightjar-desktop-{version}-aarch64.flatpak",
+              },
               "windows-release": {
                   f"nightjar-desktop-{version}-windows-x86_64.zip",
                   f"nightjar-desktop-{version}-windows-x86_64-setup.exe",
@@ -190,6 +197,7 @@ jobs:
                   f"nightjar-{version}-mapping.txt",
                   f"nightjar-{version}-play-mapping.txt",
                   f"nightjar-{version}-native-debug-symbols.zip",
+                  "nightjar-network-sdk-sources.tar.gz",
               },
               "webos-release": {
                   f"com.butterpollo.nightjar_{version}_arm.ipk",
@@ -198,13 +206,6 @@ jobs:
           optional_files = {
               "decky-release": {
                   "nightjar-decky.zip",
-              },
-              "desktop-linux-aarch64": {
-                  f"nightjar-desktop-{version}-linux-aarch64.tar.gz",
-                  f"nightjar-desktop-{version}-linux-aarch64.deb",
-                  f"nightjar-desktop-{version}-linux-aarch64.rpm",
-                  f"nightjar-desktop-{version}-aarch64.AppImage",
-                  f"nightjar-desktop-{version}-aarch64.flatpak",
               },
           }
           all_known_files = {**required_files, **optional_files}
@@ -362,9 +363,6 @@ jobs:
     # tools' hashes are the ones GitHub lists for each architecture's assets.
     needs: preflight
     if: needs.preflight.outputs.promote_run == ''
-    # An aarch64 failure shows as a failed leg and a warning at the release; x86_64, Windows and
-    # Android still ship.
-    continue-on-error: ${{ matrix.arch == 'aarch64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -393,6 +391,8 @@ jobs:
       FFMPEG_VERSION: 9.0.2
       FFMPEG_SHA256: 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
       NJ_ARCH: ${{ matrix.arch }}
+      NETWORK_ARCH: ${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}
+      RUBYLIGHT_NETWORK_SDKS: '1'
       # The packaging tools, pinned by version and SHA-256.
       # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
       RUSTUP_TOOLCHAIN: '1.98.1-${{ matrix.arch }}-unknown-linux-gnu'
@@ -506,6 +506,16 @@ jobs:
       # package-linux.sh checks the SDK against the pin, then runs the unpacked archive as
       # `nightjar --check-pyrowave`: the library must load (a runner has no Vulkan device). It also
       # fails when the unpacked executable loads an FFmpeg library from outside the archive.
+      - name: Install Go for the private network SDKs
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Check native network SDK tools
+        run: |
+          gcc --version
+          g++ --version
+          cmake --version
       - name: Build and package
         run: bash protocol/desktop/package-linux.sh -f "$GITHUB_WORKSPACE/ffprefix" -s "$GITHUB_WORKSPACE/pyrowave-sdk" -v "$VERSION" -o "$GITHUB_WORKSPACE/dist"
       - name: Check the package
@@ -522,6 +532,9 @@ jobs:
           done
           # No FFmpeg library may resolve outside the unpacked archive, and none may be missing.
           mkdir unpacked && tar -C unpacked -xzf "dist/$name.tar.gz"
+          python3 protocol/traverse/verify_networks.py linux "unpacked/$name" --linux-arch "$NETWORK_ARCH"
+          # Each derived package must install exactly these verified files beside the executable.
+          (cd "unpacked/$name" && sha256sum lib{rltsnet,zt}.so{,.notices.txt}) > dist/networks.sha256
           ldd "unpacked/$name/nightjar" | tee ldd.txt
           ! grep 'not found' ldd.txt || { echo "::error::nightjar has libraries that are not found"; exit 1; }
           for lib in libavcodec libavformat libavutil libswscale libswresample libdav1d; do
@@ -567,12 +580,13 @@ jobs:
           for pkg in libasound2t64 libx11-6 libxext6; do
             grep -Eq "(^|, )$pkg( |,|$)" <<<"$depends" || { echo "::error::the .deb does not depend on $pkg: $depends"; exit 1; }
           done
-          docker run --rm -e name="$name" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux/check-start.sh:/check-start.sh:ro" "$UBUNTU_IMAGE" bash -euo pipefail -c '
+          docker run --rm -e name="$name" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux:/linux:ro" "$UBUNTU_IMAGE" bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends "/dist/$name.deb" >/dev/null
+            bash /linux/check-networks.sh /opt/nightjar < /dist/networks.sha256
             apt-get install -y -qq --no-install-recommends xvfb x11-utils libgl1-mesa-dri libegl1 libgl1 >/dev/null
-            bash /check-start.sh nightjar
+            bash /linux/check-start.sh nightjar
             echo "ubuntu: the .deb starts"'
           sudo apt-get install -y -qq "./dist/$name.deb"
           printed=$(nightjar --version)
@@ -583,30 +597,33 @@ jobs:
           if test -e /opt/nightjar || test -e /usr/bin/nightjar; then echo "::error::removing the .deb left files behind"; exit 1; fi
           appimage="nightjar-desktop-$VERSION-$NJ_ARCH.AppImage"
           APPIMAGE_EXTRACT_AND_RUN=1 "./dist/$appimage" --version | grep -qx "Nightjar $VERSION" || { echo "::error::the AppImage does not start"; exit 1; }
-          docker run --rm -e VERSION -e name="$name" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux/check-start.sh:/check-start.sh:ro" "$FEDORA_IMAGE" bash -euo pipefail -c '
+          docker run --rm -e VERSION -e name="$name" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux:/linux:ro" "$FEDORA_IMAGE" bash -euo pipefail -c '
             requires=$(rpm -qp --requires "/dist/$name.rpm")
             for lib in "libasound.so.2()(64bit)" "libX11.so.6()(64bit)" "libXext.so.6()(64bit)"; do
               grep -Fxq "$lib" <<<"$requires" || { echo "the .rpm does not require $lib"; exit 1; }
             done
             dnf install -y -q --setopt=install_weak_deps=False "/dist/$name.rpm"
+            bash /linux/check-networks.sh /opt/nightjar < /dist/networks.sha256
             test "$(nightjar --version)" = "Nightjar $VERSION"
             test -s /usr/share/applications/io.github.ramazankara.nightjar.desktop
             dnf install -y -q --setopt=install_weak_deps=False xorg-x11-server-Xvfb xwininfo xprop mesa-dri-drivers mesa-libEGL mesa-libGL
-            bash /check-start.sh nightjar
+            bash /linux/check-start.sh nightjar
             dnf remove -y -q nightjar
             if test -e /opt/nightjar || test -e /usr/bin/nightjar; then echo "removing the .rpm left files behind"; exit 1; fi
             echo "fedora: .rpm passed"'
-          docker run --rm -e VERSION -e appimage="$appimage" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux/check-start.sh:/check-start.sh:ro" "$FEDORA_IMAGE" bash -euo pipefail -c '
+          docker run --rm -e VERSION -e appimage="$appimage" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux:/linux:ro" "$FEDORA_IMAGE" bash -euo pipefail -c '
             if rpm -q libva libdrm; then echo "the Fedora image already has libva or libdrm"; exit 1; fi
             export APPIMAGE_EXTRACT_AND_RUN=1
             cd /tmp && "/dist/$appimage" --version | grep -qx "Nightjar $VERSION"
             dnf install -y -q --setopt=install_weak_deps=False alsa-lib libX11 libXext xorg-x11-server-Xvfb xwininfo xprop mesa-dri-drivers mesa-libEGL mesa-libGL
             if rpm -q libva; then echo "the window check would not use the fallback libva"; exit 1; fi
-            bash /check-start.sh "/dist/$appimage"
+            bash /linux/check-start.sh "/dist/$appimage"
             echo "fedora: AppImage passed"'
-          docker run --rm -e VERSION -e appimage="$appimage" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux/check-start.sh:/check-start.sh:ro" "$UBUNTU_OLDEST_IMAGE" bash -euo pipefail -c '
+          docker run --rm -e VERSION -e appimage="$appimage" -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux:/linux:ro" "$UBUNTU_OLDEST_IMAGE" bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive APPIMAGE_EXTRACT_AND_RUN=1
             cd /tmp && "/dist/$appimage" --version | grep -qx "Nightjar $VERSION"
+            env -u APPIMAGE_EXTRACT_AND_RUN "/dist/$appimage" --appimage-extract >/dev/null
+            bash /linux/check-networks.sh squashfs-root < /dist/networks.sha256
             # The PyroWave SDK must load with the stock libstdc++ (2 = loaded, no Vulkan device):
             # the runner has a newer one, and a missing PyroWave only hides the decoder.
             code=0; "/dist/$appimage" --check-pyrowave /tmp/pyrowave.txt || code=$?
@@ -614,7 +631,7 @@ jobs:
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends libasound2 libx11-6 libxext6 xvfb x11-utils libgl1-mesa-dri libegl1 libgl1 >/dev/null
             if dpkg -s libva2 >/dev/null 2>&1; then echo "the window check would not use the fallback libva"; exit 1; fi
-            bash /check-start.sh "/dist/$appimage"
+            bash /linux/check-start.sh "/dist/$appimage"
             echo "ubuntu 22.04: AppImage passed"'
       # Reports only: a new check must not stop a release. In a container of its own, so that weston's
       # dependencies can't hide a library the strict checks above would miss.
@@ -638,7 +655,7 @@ jobs:
       - name: Install and start the Flatpak bundle
         run: |
           docker run --rm --privileged -e VERSION -v "$PWD/dist:/dist:ro" -v "$PWD/protocol/desktop/packaging/linux:/linux:ro" "$FEDORA_IMAGE" \
-            bash /linux/flatpak/check-bundle.sh "/dist/nightjar-desktop-$VERSION-$NJ_ARCH.flatpak" "$VERSION" /linux/check-start.sh
+            bash /linux/flatpak/check-bundle.sh "/dist/nightjar-desktop-$VERSION-$NJ_ARCH.flatpak" "$VERSION" /linux/check-start.sh /dist/networks.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-linux-${{ matrix.arch }}
@@ -680,6 +697,7 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
       # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
       RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
+      RUBYLIGHT_NETWORK_SDKS: '1'
     steps:
       # Check out with LF endings: the PyroWave patches are compared byte for byte with the
       # host's copies and applied with git, and the runner's Git defaults to autocrlf=true.
@@ -716,10 +734,26 @@ jobs:
           path: protocol/target
           key: desktop-windows-${{ matrix.arch }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('protocol/Cargo.lock', 'protocol/Cargo.toml') }}
           restore-keys: desktop-windows-${{ matrix.arch }}-${{ steps.rustc.outputs.version }}-
+      - name: Install Go for the private network SDKs
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Select MinGW for cgo and native Visual Studio CMake for libzt
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        shell: pwsh
+        env:
+          NETWORK_CC: ${{ matrix.arch == 'arm64' && 'clangarm64\bin\clang.exe' || 'ucrt64\bin\gcc.exe' }}
+        run: python scripts/windows_network_tools.py
       - uses: ./.github/actions/windows-package
         with:
           arch: ${{ matrix.arch }}
           version: ${{ env.VERSION }}
+      - name: Verify network libraries and notices in the Windows zip
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        shell: pwsh
+        run: python protocol/traverse/verify_networks.py windows "dist/nightjar-desktop-$env:VERSION-windows-${{ matrix.arch }}.zip" --windows-arch "${{ matrix.arch == 'arm64' && 'arm64' || 'amd64' }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-windows-${{ matrix.arch }}
@@ -754,6 +788,7 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       SIGN: ${{ vars.CERTUM_SIGNING == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+      RUBYLIGHT_NETWORK_SDKS: '1'
       INNO_SETUP_VERSION: 6.7.4
       INNO_SETUP_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
     defaults:
@@ -813,6 +848,9 @@ jobs:
             foreach ($name in "nightjar-desktop-$env:VERSION-windows-$arch.zip", "nightjar-desktop-$env:VERSION-windows-$arch-setup.exe") {
               if (!(Test-Path "windows\$name")) { throw "$name is missing" }
             }
+            $goarch = if ($arch -eq 'arm64') { 'arm64' } else { 'amd64' }
+            python protocol/traverse/verify_networks.py windows "windows/nightjar-desktop-$env:VERSION-windows-$arch.zip" --windows-arch $goarch
+            if ($LASTEXITCODE -ne 0) { throw "Invalid network SDKs in the final $arch ZIP" }
             if ($env:SIGN -eq 'true') {
               $signature = Get-AuthenticodeSignature "windows\nightjar-desktop-$env:VERSION-windows-$arch-setup.exe"
               if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:CERTUM_THUMBPRINT -or !$signature.TimeStamperCertificate) { throw "the $arch installer is not signed: $($signature.Status)" }
@@ -836,6 +874,7 @@ jobs:
     permissions:
       contents: read
     env:
+      RUBYLIGHT_NETWORK_SDKS: '1'
       # The SHA-256 of the Nightjar release certificate (public). Updates only
       # work with this signing identity, so a build signed by anything else
       # must never be published.
@@ -907,6 +946,26 @@ jobs:
             sudo apt-get install -y llvm
           fi
           bash protocol/build-android.sh
+      - name: Install Go for the private network SDKs
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Stage private network SDKs for every Android ABI
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion "\([^"]*\)"/\1/p' app/build.gradle)
+          test -n "$ndk"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
+          if [[ ! -d "$ANDROID_NDK_HOME" ]]; then sdkmanager "ndk;$ndk"; fi
+          cmake --version
+          python3 protocol/traverse/build_android.py "$RUNNER_TEMP/network-sdk"
+          echo "ORG_GRADLE_PROJECT_overlaySdk=$RUNNER_TEMP/network-sdk" >> "$GITHUB_ENV"
+      - name: Collect matching SDK sources for desktop and Android
+        run: |
+          python3 protocol/traverse/network_sources.py "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz"
+          python3 protocol/traverse/test_network_sources.py "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz"
       - name: Decode the keystore
         env:
           NIGHTJAR_KEYSTORE_B64: ${{ secrets.NIGHTJAR_KEYSTORE_B64 }}
@@ -965,12 +1024,18 @@ jobs:
             echo "::error::$bundle is signed by '$fingerprints', not by the Nightjar release certificate"
             exit 1
           fi
+      - name: Verify network libraries and notices in both Android packages
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        run: |
+          python3 protocol/traverse/verify_networks.py apk app/build/outputs/apk/release/app-release.apk
+          python3 protocol/traverse/verify_networks.py aab app/build/outputs/bundle/release/app-release.aab
       # Nothing after the build needs the key.
       - name: Remove the keystore
         run: rm -f "$RUNNER_TEMP/nightjar-release.keystore"
       - name: Collect the release files
         run: |
           mkdir android
+          mv "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz" android/
           cp app/build/outputs/apk/release/app-release.apk "android/nightjar-$VERSION.apk"
           # Same APK under a fixed name, so .../releases/latest/download/nightjar.apk always serves
           # the newest release (the TV install link in the README and the Downloader code use it).
@@ -1137,6 +1202,7 @@ jobs:
             scripts/gen_webos_repo.py
             scripts/gen_packages.py
             scripts/gen_homebrew_cask.py
+            protocol/traverse
             packaging
           sparse-checkout-cone-mode: false
       - name: Fetch the desktop packages
@@ -1248,13 +1314,13 @@ jobs:
 
           required_artifacts = {
               "desktop-linux-x86_64": ["desktop"],
+              "desktop-linux-aarch64": ["desktop"],
               "windows-release": ["windows", "desktop"],
               "android-release": ["android"],
               "webos-release": ["webos"],
           }
           allowed_artifacts = {
               **required_artifacts,
-              "desktop-linux-aarch64": ["desktop"],
               "decky-release": ["decky-plugin"],
           }
           prov_artifacts = prov.get("artifacts")
@@ -1307,6 +1373,16 @@ jobs:
 
           print(f"::notice::Verified {verified_count} promoted files from dry-run #{run_id} against provenance.json")
           PY
+      - name: Verify final network packages and source, including promoted builds
+        run: |
+          python3 protocol/traverse/test_network_sources.py android/nightjar-network-sdk-sources.tar.gz
+          python3 protocol/traverse/verify_networks.py linux-tar "desktop/nightjar-desktop-$VERSION-linux-x86_64.tar.gz" --linux-arch amd64
+          python3 protocol/traverse/verify_networks.py linux-tar "desktop/nightjar-desktop-$VERSION-linux-aarch64.tar.gz" --linux-arch arm64
+          python3 protocol/traverse/verify_networks.py windows "desktop/nightjar-desktop-$VERSION-windows-x86_64.zip"
+          python3 protocol/traverse/verify_networks.py windows "desktop/nightjar-desktop-$VERSION-windows-arm64.zip" --windows-arch arm64
+          python3 protocol/traverse/verify_networks.py apk "android/nightjar-$VERSION.apk"
+          cmp "android/nightjar-$VERSION.apk" android/nightjar.apk
+          python3 protocol/traverse/verify_networks.py aab "android/nightjar-$VERSION.aab"
       - name: Check the release packages
         run: |
           mkdir -p desktop windows android webos
@@ -1349,6 +1425,7 @@ jobs:
                       f"android/nightjar-{version}-mapping.txt",
                       f"android/nightjar-{version}-play-mapping.txt",
                       f"android/nightjar-{version}-native-debug-symbols.zip",
+                      "android/nightjar-network-sdk-sources.tar.gz",
                   ],
               ),
               (
@@ -1363,7 +1440,7 @@ jobs:
               ),
               (
                   "Linux aarch64",
-                  "optional",
+                  "required",
                   [
                       f"desktop/nightjar-desktop-{version}-linux-aarch64.tar.gz",
                       f"desktop/nightjar-desktop-{version}-linux-aarch64.deb",
@@ -1437,7 +1514,7 @@ jobs:
                   f"nightjar-desktop-{version}-linux-aarch64.rpm",
                   f"nightjar-desktop-{version}-aarch64.AppImage",
                   f"nightjar-desktop-{version}-aarch64.flatpak",
-              ], False),
+              ], True),
               ("windows-release", "windows", [
                   f"nightjar-desktop-{version}-windows-x86_64.zip",
                   f"nightjar-desktop-{version}-windows-x86_64-setup.exe",
@@ -1451,6 +1528,7 @@ jobs:
                   f"nightjar-{version}-mapping.txt",
                   f"nightjar-{version}-play-mapping.txt",
                   f"nightjar-{version}-native-debug-symbols.zip",
+                  "nightjar-network-sdk-sources.tar.gz",
               ], True),
               ("webos-release", "webos", [
                   f"com.butterpollo.nightjar_{version}_arm.ipk",
@@ -1753,7 +1831,7 @@ jobs:
               skipped+="${skipped:+ }${feed%% *}"
             fi
           done
-          # Optional, as in a release: the Flatpak feed then keeps the ARM version it has.
+          # A manual feed refresh may target a historical release without an ARM bundle.
           target="linux/nightjar-desktop-$version-aarch64.flatpak"
           if has "${target##*/}"; then fetch "$target"; fi
           echo "SKIPPED_FEEDS=$skipped" >> "$GITHUB_ENV"
@@ -1829,7 +1907,7 @@ jobs:
           targets = [
               ("webos-release", "webos", True),
               ("desktop-linux-x86_64", "linux", True),
-              ("desktop-linux-aarch64", "linux", False),
+              ("desktop-linux-aarch64", "linux", True),
           ]
           for out_dir in ("webos", "linux"):
               Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -1890,6 +1968,7 @@ jobs:
       - name: Build the Flatpak OSTree repository and .flatpakref
         if: ${{ !contains(env.SKIPPED_FEEDS, 'Flatpak') }}
         env:
+          REFRESH: ${{ inputs.refresh_repositories }}
           FLATPAK_GPG_KEY_B64: ${{ secrets.FLATPAK_GPG_KEY_B64 }}
           FLATPAK_GPG_KEY_ID: ${{ secrets.FLATPAK_GPG_KEY_ID }}
         run: |
@@ -1921,7 +2000,7 @@ jobs:
             if [ -s "$bundle" ]; then
               flatpak build-import-bundle "${gpg_args[@]}" pages-out/flatpak/repo "$bundle"
               refs+=("$ref")
-            elif [ "$arch" = x86_64 ]; then
+            elif [ "$arch" = x86_64 ] || [ "$REFRESH" != true ]; then
               echo "::error::$bundle is missing"
               exit 1
             else

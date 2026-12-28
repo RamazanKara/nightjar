@@ -85,9 +85,9 @@ pub struct Settings {
     pub prefer_yuv444: bool,
     /// "10-bit color (SDR)" (Experimental): offers Main10 without asking for HDR.
     pub sdr_10bit: bool,
-    /// "Native decoders": decode with the built-in hardware decoders instead of
-    /// FFmpeg where available (the native rungs in `stream::pipeline`).
-    pub native_decoders: bool,
+    /// "Native decoders": what may decode instead of FFmpeg with Nightjar's own hardware
+    /// decoders (the native rungs in `stream::pipeline`).
+    pub native_decoding: NativeDecoding,
     pub audio: AudioChannels,
     /// Preferred SDL playback device name; empty uses the OS default audio output.
     pub audio_output_device: String,
@@ -103,6 +103,8 @@ pub struct Settings {
     pub mute_on_focus_loss: bool,
     /// Ask the PC for PCM audio instead of Opus (`pipeline::passthrough_codecs`).
     pub audio_passthrough: bool,
+    /// "Sound buffer": the least sound waits for late packets (`audio_reserve::SoundBuffer`).
+    pub sound_buffer: nightjar_policy::audio_reserve::SoundBuffer,
     pub window_mode: WindowMode,
     /// Keep the desktop launcher in an ordinary window even when `window_mode` is Fullscreen or
     /// Borderless; streams still use `window_mode`. Ignored under gamescope and KMS.
@@ -197,6 +199,9 @@ pub struct Settings {
     /// What Y, X, LB and RB run while the stream menu is open; a button not here keeps its own.
     pub stream_menu_buttons: nightjar_policy::stream_menu::Buttons,
     pub controller_mouse: bool,
+    /// "Remote as mouse": every new stream on an Apple TV starts with the Siri Remote as the PC's
+    /// mouse. The Control Center changes only the running stream. Off by default.
+    pub siri_remote_pointer: bool,
     /// Hold Start (400 ms) 8-sector radial quick wheel. Off by default so Hold-Start controller
     /// mouse mode (750 ms) is preserved unless opted in.
     pub gamepad_radial_wheel: bool,
@@ -257,6 +262,14 @@ pub struct Settings {
     /// hints, and stutter popups (Android's `checkbox_disable_warnings`). On by default; manual
     /// Stream Doctor in the Control Center remains available on demand.
     pub hide_connection_warnings: bool,
+    /// Desktop-only: the command line run on this computer just before a stream starts, as typed
+    /// with the player's own rights. Empty means none. Per-PC and per-game layers win as a whole.
+    pub client_command_start: String,
+    /// Desktop-only: the command line run on this computer when a stream ends for good. Empty
+    /// means none; reconnects and resolution changes do not run it.
+    pub client_command_end: String,
+    /// Desktop-only: whether the launch waits up to 10 seconds for `client_command_start`.
+    pub client_command_wait: bool,
     /// "Stream tips": keeps a small summary of each stream on this device and suggests a setting
     /// that did better here (`crate::tips`). Off deletes the summaries.
     pub stream_tips: bool,
@@ -404,6 +417,8 @@ pub struct Settings {
     pub moonlight_offer_seen: bool,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
+    /// Offer a one-click return to FFmpeg on the first stream decoded natively.
+    pub native_decoders_note: bool,
     /// Frame pacing was Low latency when Balanced became the default (Windows), and nothing says
     /// whether that was a choice: the launcher asks once, and either answer clears this for good.
     pub balanced_pacing_notice: bool,

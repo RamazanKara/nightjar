@@ -11,6 +11,7 @@ import androidx.core.view.ViewCompat;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NvApp;
 import com.limelight.preferences.AppQuitOnLeave;
 import com.limelight.preferences.HostStreamSettings;
 import com.limelight.preferences.RowPage;
@@ -23,14 +24,14 @@ import java.util.function.Consumer;
 
 /**
  * How a game streams, as rows of one surface on its page: its stream settings, the controller, the active profile, whether leaving
- * quits it, a link to it, and hiding it. A row shows only where it can do something.
+ * quits it, a link to it, a shortcut to it, and hiding it. A row shows only where it can do something.
  */
 final class GameDetailRows {
     private final GameDetailActivity activity;
     private final MaterialButton expand;
     private final LinearLayout column;
     private final RowGroup group;
-    private final View settings, controller, profile, quitOnLeave, link, hide;
+    private final View settings, controller, profile, quitOnLeave, link, shortcut, hide;
     /** Opens the game's own settings at the row of a key, or at the top for null. */
     private final Consumer<String> openSettings;
     /** The game the switches are for; null while they are not offered. */
@@ -50,6 +51,7 @@ final class GameDetailRows {
         profile = name(page.action(group, text(R.string.detail_active_profile), "", page.open(group), chooseProfile), R.id.detail_profile_choose);
         quitOnLeave = name(page.toggle(group, text(R.string.detail_quit_on_leave), "", false, this::setQuitOnLeave), R.id.detail_quit_on_leave);
         link = name(page.action(group, text(R.string.play_link_copy), text(R.string.play_link_copy_note), null, this::copyLink), R.id.detail_copy_link);
+        shortcut = name(page.action(group, text(R.string.applist_menu_scut), null, null, this::createShortcut), R.id.detail_create_shortcut);
         hide = name(page.toggle(group, text(R.string.applist_menu_hide_app), null, false, this::setHidden), R.id.detail_hide);
         clear();
     }
@@ -86,6 +88,7 @@ final class GameDetailRows {
         show(profile, false);
         show(quitOnLeave, false);
         show(link, false);
+        show(shortcut, false);
         show(hide, false);
         showColumn();
     }
@@ -96,7 +99,7 @@ final class GameDetailRows {
         column.setVisibility(game == null ? View.INVISIBLE : View.VISIBLE);
         boolean offered = settings.getVisibility() == View.VISIBLE || profile.getVisibility() == View.VISIBLE
                 || quitOnLeave.getVisibility() == View.VISIBLE || link.getVisibility() == View.VISIBLE
-                || hide.getVisibility() == View.VISIBLE;
+                || shortcut.getVisibility() == View.VISIBLE || hide.getVisibility() == View.VISIBLE;
         show(expand, offered);
         if (!offered) showControls(false);
     }
@@ -130,6 +133,8 @@ final class GameDetailRows {
         if (quits) drawQuitOnLeave();
         pc = computer;
         show(link, offersLink(m, computer));
+        show(shortcut, (m.source != null || activity.classicListCache)
+                && GameShortcut.offered(activity, computer, shortcutApp(), m.source));
         // A TV hides games from Options: its page is low.
         show(hide, offersHide(m) && GlassForm.of(activity) != GlassForm.TELEVISION);
         drawHidden(hidden);
@@ -164,6 +169,17 @@ final class GameDetailRows {
         if (game == null || !link.isEnabled()) return;
         if (game.source == null && !activity.stableId.isEmpty()) PlayLinks.copy(activity, pc, activity.stableId, game.title);
         else PlayLinks.copy(activity, pc, game.source, game.appId, game.title);
+    }
+
+    private NvApp shortcutApp() {
+        NvApp app = CoverLoaders.appOf(game.title, game.appId, game.source);
+        if (game.source == null && !activity.stableId.isEmpty()) app.setAppUuid(activity.stableId);
+        return app;
+    }
+
+    private void createShortcut() {
+        if (game == null || !shortcut.isEnabled()) return;
+        GameShortcut.create(activity, pc, shortcutApp(), game.source);
     }
 
     private void drawQuitOnLeave() {

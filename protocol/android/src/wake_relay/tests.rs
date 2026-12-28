@@ -260,6 +260,28 @@ fn a_cancelled_request_asks_no_relay_and_its_id_ends_with_it() {
 }
 
 #[test]
+fn relay_host_status_json_reports_state_without_secrets() {
+    let status = WorkerStatus {
+        running: true,
+        paused_for_stream: true,
+        targets: 1,
+        devices: 2,
+        has_saved: true,
+        problem: Some(Problem::NoLan),
+        ..WorkerStatus::default()
+    };
+    let json: Value = serde_json::from_str(&status_json(&status)).unwrap();
+    assert_eq!(json["running"], true);
+    assert_eq!(json["paused_for_stream"], true);
+    assert_eq!(json["targets"], 1);
+    assert_eq!(json["devices"], 2);
+    assert_eq!(json["has_saved"], true);
+    assert_eq!(json["problem"], "no_lan");
+    let text = status_json(&status);
+    assert!(!text.contains("secret"));
+}
+
+#[test]
 fn cancel_before_request_removes_entry_immediately_and_cancels_in_flight_flag() {
     let early_id = create();
     assert!(cancels().contains_key(&early_id));

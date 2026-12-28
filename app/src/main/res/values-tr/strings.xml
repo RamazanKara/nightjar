@@ -131,6 +131,8 @@
     <string name="category_gamepad_settings">Kumandalar</string>
     <string name="title_checkbox_vibrate_fallback">Titreşim için cihazı titret</string>
     <string name="summary_checkbox_vibrate_fallback">Kumandada titreşim motoru yoksa 1. Oyuncu titreşimi için bu cihazı titretir.</string>
+    <string name="title_checkbox_vibrate_always">Bu cihazı her zaman titret</string>
+    <string name="summary_checkbox_vibrate_always">Kumanda titreşse bile 1. oyuncunun titreşimini burada hisset. Kumandanın motorları zayıfsa veya bozuksa aç.</string>
     <string name="title_seekbar_vibrate_fallback_strength">Cihaz titreşim gücü</string>
     <string name="summary_seekbar_vibrate_fallback_strength">Kumanda yerine bu cihaz titrediğinde titreşimin gücü.</string>
     <string name="suffix_seekbar_vibrate_fallback_strength">%</string>
@@ -357,7 +359,7 @@
     <string name="upscaling_sharpness_value">%%%1$d</string>
     <string name="upscaling_direct">Kapalı (doğrudan çıkış)</string>
     <string name="title_vulkan_render">Vulkan ile işle</string>
-    <string name="summary_vulkan_render">Uyumlu kare oluşturma katmanlarını kullanmak veya ön tamponu denemek için Vulkan’ı açın. Bu, ölçeklendirmeyi kapatır ve gecikmeyi artırabilir.</string>
+    <string name="summary_vulkan_render">Uyumlu kare oluşturma katmanları veya “Doğrudan ekrana” altındaki “En hızlı, görüntü yırtılabilir” için Vulkan’ı açın. Bu, ölçeklendirmeyi kapatır ve gecikmeyi artırabilir.</string>
     <string name="vulkan_render_fallback">Vulkan ile işleme kullanılmıyor. %1$s</string>
     <string name="vulkan_reason_pyrowave">PyroWave videosu bunu kullanmaz.</string>
     <string name="vulkan_reason_api">Android 10 veya üstü gerekir.</string>
@@ -716,10 +718,8 @@
     <string name="decoder_cpu_warmup_balanced">Dengeli</string>
     <string name="decoder_cpu_warmup_strong">Güçlü</string>
     <string name="decoder_cpu_warmup_sustained">Sürekli (yüksek pil tüketimi)</string>
-    <string name="title_vulkan_front_buffer">Vulkan ön tamponu</string>
-    <string name="summary_vulkan_front_buffer">“Düşük gecikme” ve “Ultra düşük gecikme” modlarında PyroWave veya “Vulkan ile işle” doğrudan ekrandaki görüntüye çizebilir. Görüntüde yırtılma olursa veya bir kare oluşturma katmanı kullanıyorsanız kapatın.</string>
     <string name="vulkan_front_buffer_unavailable">Nightjar bu yayında standart video çıkışını kullanıyor.</string>
-    <string name="vulkan_front_buffer_compression_unconfirmed">GPU sürücüsü kare tamponu sıkıştırmasını etkin bıraktı. Yırtılma çizgisinde bozulmalar görünürse Vulkan ön tamponu ayarını kapatın.</string>
+    <string name="vulkan_front_buffer_compression_unconfirmed">GPU sürücüsü kare tamponu sıkıştırmasını etkin bıraktı. Yırtılma çizgisinde bozulmalar görünürse “Doğrudan ekrana” ayarını “Açık” yapın.</string>
     <string name="title_phase_lock">Ekran faz kilidi</string>
     <string name="summary_phase_lock">Uyumlu bir bilgisayara ekran yenileme zamanlamasını bildirerek karelerin tarama öncesinde ulaşmasını sağlar, gecikmeyi ve takılmayı azaltır. Ekran yenileme zamanlaması kararsız değilse açık bırakın.</string>
     <string name="title_wifi_keepawake">Wi-Fi’ı uyanık tut</string>
@@ -1184,4 +1184,13 @@
     <string name="ws_access_full">Tam erişim</string>
     <string name="ws_access_allow">İzin ver</string>
     <string name="ws_access_confirm">Bu bilgisayarda İş için “%1$s” izni verilsin mi?</string>
+    <string name="title_direct_to_screen">Doğrudan ekrana</string>
+    <string name="direct_to_screen_on">Açık (Önerilen)</string>
+    <string name="direct_to_screen_fastest">En hızlı, görüntü yırtılabilir</string>
+    <string name="summary_direct_to_screen">PyroWave her görüntüyü Android’in kuyruğuna koymak yerine doğrudan ekrana verir. “En hızlı, görüntü yırtılabilir”, “Düşük gecikme” ve “Ultra düşük gecikme” modlarında ekrandaki görüntüye çizer; H.264, HEVC ve AV1 bunun için “Vulkan ile işle” ayarını gerektirir. Bir kare oluşturma katmanı çalışmaz olursa “Kapalı” seçin.</string>
+    <string name="title_checkbox_wake_relay">Uzaktan uyandırma rölesi</string>
+    <string name="summary_checkbox_wake_relay">Eşleştirilmiş uzak cihazlarınızın, port yönlendirme olmadan bu TV üzerinden yerel ağdaki uyuyan bilgisayarları uyandırmasına izin verir. Sessiz bir bildirimle arka planda çalışır ve yayın sırasında duraklatılır.</string>
+    <string name="wake_relay_host_running">Arka planda çalışıyor.</string>
+    <string name="wake_relay_host_paused">Yayın sırasında duraklatıldı.</string>
+    <string name="wake_relay_host_turn_off">Kapat</string>
 </resources>

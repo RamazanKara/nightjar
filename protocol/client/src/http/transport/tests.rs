@@ -973,3 +973,74 @@ fn happy_eyeballs_falls_back_after_stagger_and_interleaves_families() {
     assert_eq!(winner, v6_a);
     assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn an_early_launch_read_timeout_uses_only_the_remaining_budget() {
+    use std::cell::Cell;
+    let limit = Duration::from_secs(1);
+    let elapsed = Cell::new(Duration::from_millis(997));
+    let mut reads = 0;
+    let error = read_launch_response(
+        limit,
+        &AtomicBool::new(false),
+        || {
+            reads += 1;
+            Err(std::io::Error::new(ErrorKind::TimedOut, "original timeout"))
+        },
+        || elapsed.get(),
+        |wait| {
+            assert_eq!(wait, Duration::from_millis(3));
+            elapsed.set(elapsed.get() + wait);
+        },
+    )
+    .unwrap_err();
+    assert_eq!(reads, 1);
+    assert_eq!(error.to_string(), "original timeout");
+    assert_eq!(elapsed.get(), limit);
+    assert!(
+        super::super::launch_failure(Error::Io(error), elapsed.get(), limit).is_launch_unanswered()
+    );
+}
+
+#[test]
+fn cancelling_a_launch_ends_the_wait_after_an_early_timeout() {
+    let aborted = AtomicBool::new(false);
+    let mut waits = 0;
+    let error = read_launch_response(
+        Duration::from_secs(120),
+        &aborted,
+        || Err(ErrorKind::WouldBlock.into()),
+        || Duration::from_secs(1),
+        |wait| {
+            waits += 1;
+            assert_eq!(waits, 1);
+            assert!(wait <= Duration::from_millis(15));
+            aborted.store(true, Ordering::SeqCst);
+        },
+    )
+    .unwrap_err();
+    // The enclosing HTTPS exchange maps the original error to Error::Cancelled.
+    assert_eq!(waits, 1);
+    assert_eq!(error.kind(), ErrorKind::WouldBlock);
+}
+
+#[test]
+fn a_completed_launch_read_or_expired_timeout_never_waits() {
+    for reply in [
+        Ok(1),
+        Err(ErrorKind::ConnectionAborted),
+        Err(ErrorKind::TimedOut),
+    ] {
+        let result = read_launch_response(
+            Duration::from_secs(1),
+            &AtomicBool::new(false),
+            || reply.map_err(Into::into),
+            || {
+                assert_eq!(reply, Err(ErrorKind::TimedOut));
+                Duration::from_secs(1)
+            },
+            |_| panic!("unexpected wait"),
+        );
+        assert_eq!(result.map_err(|e| e.kind()), reply);
+    }
+}

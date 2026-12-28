@@ -78,6 +78,9 @@ final class ControllerButtonRouter {
         if (handler.stopped) {
             return true;
         }
+        if (!handler.inputEnabled) {
+            return false;
+        }
 
         // The built-in pad's own Guide: with the on-screen controls on controller 1, its number, not theirs
         ControllerHandler.InputDeviceContext context = handler.slots.handheldContext();
@@ -114,6 +117,12 @@ final class ControllerButtonRouter {
     }
 
     boolean handleButtonUp(KeyEvent event) {
+        if (handler.stopped) {
+            return true;
+        }
+        if (!handler.inputEnabled) {
+            return event.getKeyCode() != KeyEvent.KEYCODE_BACK;
+        }
         ControllerHandler.InputDeviceContext context = handler.getContextForEvent(event);
         if (context == null) {
             return true;
@@ -264,6 +273,12 @@ final class ControllerButtonRouter {
     }
 
     boolean handleButtonDown(KeyEvent event) {
+        if (handler.stopped) {
+            return true;
+        }
+        if (!handler.inputEnabled) {
+            return event.getKeyCode() != KeyEvent.KEYCODE_BACK;
+        }
         ControllerHandler.InputDeviceContext context = handler.getContextForEvent(event);
         if (context == null) {
             return true;

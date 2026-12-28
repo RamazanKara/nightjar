@@ -23,4 +23,12 @@
     <string name="remote_unknown">Прямой или ретранслируемый путь: неизвестно. Этот ПК, VPN или подключение не сообщают тип текущего маршрута. Проверьте статус VPN; низкий пинг сам по себе не доказывает прямой путь.</string>
     <string name="remote_measurements">Среднее время HTTPS-запроса: %1$.1f мс\nНеудачных запросов: %2$.0f %%\nЭто замеры запросов приложения, а не потери видеопакетов или задержка ввода.</string>
     <string name="remote_verify_ready">Проверьте из другой сети\n\nПодключите это устройство не к домашней сети, а, например, к точке доступа телефона или мобильному интернету и выберите «Проверить ПК». Проверяется только, отвечает ли ПК. Трансляция не запускается.</string>
+    <string name="private_networks_title">Частные сети</string>
+    <string name="private_networks_help">Подключите только Nightjar к сети ПК. Включите игру через интернет на обоих устройствах и выполните сопряжение дома.</string>
+    <string name="private_networks_server">Сервер управления (HTTPS, необязательно)</string>
+    <string name="private_networks_id">ID сети (16 шестнадцатеричных цифр)</string>
+    <string name="private_networks_routes">Принимать маршруты подсетей</string>
+    <string name="private_networks_login">Войти</string>
+    <string name="private_networks_approve">Одобрите это устройство в консоли сети.</string>
+    <string name="private_networks_browser">Не удалось открыть ссылку</string>
 </resources>

@@ -32,4 +32,8 @@
     <string name="frontend_sync_failed_message">La carpeta no está disponible, así que estos juegos ya no se sincronizan. Vuelve a elegirla o deja de sincronizar.</string>
     <string name="frontend_sync_failed_summary">Sincronización detenida, carpeta no disponible: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s no puede mantener esta carpeta sincronizada porque solo permitió el acceso esta vez. Elige una carpeta local o de la tarjeta SD para mantenerla al día.</string>
+    <string name="frontend_only_favourites">Solo favoritos en los lanzadores</string>
+    <string name="frontend_only_favourites_on">Los lanzadores reciben los favoritos de este PC y se actualizan cuando añades o quitas uno.</string>
+    <string name="frontend_only_favourites_off">Los lanzadores reciben todos los juegos de este PC, salvo los ocultos.</string>
+    <string name="frontend_export_no_favourites">Este PC aún no tiene favoritos.\nAñade uno o desactiva Solo favoritos en los lanzadores.</string>
 </resources>

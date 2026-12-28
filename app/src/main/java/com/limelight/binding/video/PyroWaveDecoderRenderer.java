@@ -101,6 +101,12 @@ public final class PyroWaveDecoderRenderer {
     static final int DRIVER_NOT_VULKAN = 14;
     static final int DRIVER_STREAM_FAILED = 100;
     private static final int PROBE_FAILED = 9;
+    /** How a picture reaches the screen, as direct_screen.h numbers it: through Android's queue. */
+    static final int SCREEN_QUEUED = 0;
+    /** On a layer of Nightjar's own, straight to the screen; the queue where that does not work. */
+    static final int SCREEN_DIRECT = 1;
+    /** Drawn into the picture on screen. */
+    static final int SCREEN_FRONT_BUFFER = 2;
     private static final Object DRIVER_LOG_LOCK = new Object();
     private static String loggedDriverFailure;
     // Mirrors the process-wide native readiness cache so repeated queries skip GpuDriverStore.beginUse/endUse commit() fsyncs.
@@ -270,19 +276,22 @@ public final class PyroWaveDecoderRenderer {
     /**
      * pacingMode is FramePacingPolicy.pyroWaveMode's. topRefreshRate is the display's highest refresh
      * rate, read only with the PC's frame times (Real VRR): frames are then shown no closer than one
-     * refresh at it. 0 leaves that open. frameGenApi is MoonBridge.frameGenApi() with frame generation, else 0.
+     * refresh at it. 0 leaves that open. screen is one of SCREEN_*; atOnce shows a picture on the first refresh it can make
+     * instead of holding it for its own. frameGenApi is MoonBridge.frameGenApi() with frame generation, else 0.
      */
     boolean setup(Surface surface, int format, int width, int height, int fps, float displayRefreshRate,
                   float topRefreshRate, int pacingMode, boolean fullRange, boolean stretch,
                   UpscalingPolicy.Mode upscaling, int sharpness,
-                  Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer, long frameGenApi) {
+                  Context context, boolean maxClocks, boolean preacquire, int screen, boolean atOnce,
+                  long frameGenApi) {
         DecoderPerformanceHints hintsToAwait;
         boolean result;
         synchronized (nativeLock) {
             synchronized (this) {
                 hintsToAwait = cleanupLocked(null);
                 result = setupLocked(surface, format, width, height, fps, displayRefreshRate, topRefreshRate,
-                        pacingMode, fullRange, stretch, upscaling, sharpness, context, maxClocks, preacquire, frontBuffer, frameGenApi);
+                        pacingMode, fullRange, stretch, upscaling, sharpness, context, maxClocks, preacquire, screen, atOnce,
+                        frameGenApi);
             }
         }
         if (hintsToAwait != null) hintsToAwait.awaitClosed();
@@ -292,8 +301,8 @@ public final class PyroWaveDecoderRenderer {
     private boolean setupLocked(Surface surface, int format, int width, int height, int fps, float displayRefreshRate,
                                 float topRefreshRate, int pacingMode, boolean fullRange, boolean stretch,
                                 UpscalingPolicy.Mode upscaling, int sharpness,
-                                Context context, boolean maxClocks, boolean preacquire, boolean frontBuffer,
-                                long frameGenApi) {
+                                Context context, boolean maxClocks, boolean preacquire, int screen,
+                                boolean atOnce, long frameGenApi) {
         if (!LIBRARY_LOADED || surface == null || !surface.isValid()) return false;
         driverContext = context.getApplicationContext();
         customDriver = GpuDriverStore.isSupported() ? GpuDriverStore.selected(context) : null;
@@ -312,7 +321,7 @@ public final class PyroWaveDecoderRenderer {
                 handle = nativeCreate(surface, width, height, fps, displayRefreshRate, topRefreshRate, pacingMode,
                         (format & MoonBridge.VIDEO_FORMAT_MASK_YUV444) != 0,
                         (format & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0, fullRange, stretch,
-                        upscaleMode(upscaling), SgsrConstants.edgeSharpness(sharpness), preacquire, frontBuffer, frameGenApi,
+                        upscaleMode(upscaling), SgsrConstants.edgeSharpness(sharpness), preacquire, screen, atOnce, frameGenApi,
                         customDriver != null ? context.getApplicationInfo().nativeLibraryDir : null,
                         customDriver != null ? customDriver.directory.getAbsolutePath() + File.separator : null,
                         customDriver != null ? customDriver.libraryName : null);
@@ -569,6 +578,14 @@ public final class PyroWaveDecoderRenderer {
         return handle != 0 && nativeIsFrontBufferActive(handle);
     }
 
+    /**
+     * Whether the video surface itself holds the picture, for a caller about to read it. A picture shown directly is on a
+     * layer above the surface: this has the next one drawn into the surface too and waits for it briefly.
+     */
+    synchronized boolean pictureInWindow() {
+        return handle == 0 || nativePictureInWindow(handle);
+    }
+
     synchronized String getPresentMode() {
         return handle != 0 ? nativeGetPresentMode(handle) : "unavailable";
     }
@@ -810,8 +827,8 @@ public final class PyroWaveDecoderRenderer {
     private static native long nativeCreate(Surface surface, int width, int height, int fps, float displayRefreshRate,
                                            float topRefreshRate, int pacingMode,
                                            boolean chroma444, boolean tenBit, boolean fullRange, boolean stretch,
-                                           int upscale, float edgeSharpness, boolean preacquire, boolean frontBuffer,
-                                           long frameGenApi, String hooks, String directory, String name);
+                                           int upscale, float edgeSharpness, boolean preacquire, int screen,
+                                           boolean atOnce, long frameGenApi, String hooks, String directory, String name);
     private static native String nativeGetDriver(long handle);
     private static native int nativeGetUpscalingReason(long handle);
     private static native boolean nativeSetGpuMaxClocks(boolean enabled);
@@ -830,6 +847,7 @@ public final class PyroWaveDecoderRenderer {
     private static native boolean nativeHasShownPicture(long handle);
     private static native boolean nativeIsFrontBufferActive(long handle);
     private static native String nativeGetPresentMode(long handle);
+    private static native boolean nativePictureInWindow(long handle);
     private static native void nativeSubmitChunks(long handle, byte[] data, int length, boolean first);
     private static native void nativeSubmitChunksDirect(long handle, ByteBuffer data, int length, boolean first);
     private static native void nativeSubmitChunksRaw(long handle, long dataPtr, int length, boolean first);

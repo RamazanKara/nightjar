@@ -106,6 +106,8 @@ pub struct Available {
     pub audio_haptics: Option<bool>,
     /// The controller mouse, and whether it is on.
     pub mouse: Option<bool>,
+    /// Apple TV with a Siri Remote: whether its clickpad moves the PC's mouse.
+    pub remote_pointer: Option<bool>,
     pub overlay: bool,
     /// Key chords reach the PC (not a remote monitor).
     pub shortcuts: bool,
@@ -185,6 +187,9 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     }
     if let Some(on) = a.mouse {
         offers.push(Offer::switch("controller_mouse", on));
+    }
+    if let Some(on) = a.remote_pointer {
+        offers.push(Offer::switch("remote_pointer", on));
     }
     offers.push(Offer::switch("overlay", a.overlay));
     if a.shortcuts {
@@ -477,6 +482,18 @@ pub fn row_tile(id: &str) -> Option<AppTile<'static>> {
         on: None,
         enabled: true,
     })
+}
+
+/// The Siri Remote's switch: a row in the model, drawn among its module's tiles.
+pub fn remote_pointer_tile(on: bool) -> AppTile<'static> {
+    AppTile {
+        id: "remote_pointer",
+        icon: Icon::Mouse,
+        label: tr("Remote as mouse"),
+        state: Some(if on { tr("On") } else { tr("Off") }),
+        on: Some(on),
+        enabled: true,
+    }
 }
 
 /// A card's own id, so the focus finds it again the next time the Control Center opens.

@@ -3,6 +3,7 @@
 mod about;
 mod cards;
 mod chrome;
+mod coast;
 mod color_lut;
 pub mod control_center;
 pub mod control_center_cards;
@@ -169,6 +170,12 @@ pub struct Launcher {
     /// Drawn on a TV (the webOS and Apple TV apps): Settings leaves out what only the desktop app
     /// does (`settings::tv`).
     pub tv: bool,
+    /// On Apple TV, the Siri Remote's Back on the first page goes to the Home Screen.
+    pub back_goes_home: bool,
+    /// Back would leave from what was drawn last: tvOS takes it then (`back_goes_home` only).
+    pub back_leaves: bool,
+    /// On an Apple TV, whose Siri Remote can be the PC's mouse.
+    pub apple_tv: bool,
     /// The size Interface scale's Auto stands for, in percent, where the app knows it better than
     /// the screen's size tells: webOS on a TV or Dynamic Type on iOS. None: `viewport_scale::auto_percent`.
     pub auto_zoom: Option<u32>,
@@ -211,6 +218,9 @@ pub struct Launcher {
     pub game_shortcuts: bool,
     /// Whether links to a game can be copied here: a system clipboard, and links that open Nightjar.
     pub play_links: bool,
+    /// Whether the desktop-only client commands rows are offered here (not in a Flatpak, on a
+    /// phone or on a TV).
+    pub client_commands: bool,
     /// What "Choose picture" gets covers with; None hides it.
     pub covers: Option<crate::cover_choice::CoverService>,
     /// The last such dialog's number.
@@ -254,6 +264,13 @@ pub struct Launcher {
     pub game_info_keys: nightjar_policy::game_info::job::Keys,
     /// The item to focus when the screen is drawn again after Back.
     restore_key: Option<String>,
+    /// The item pressed this frame. A finger or the mouse moves no focus, so what it opens has Back
+    /// return here and not to the item that last had it.
+    pressed_key: Option<String>,
+    /// The finger that came down at the window's left edge, and where: moved in from there it goes back.
+    edge_finger: Option<(egui::TouchId, Pos2)>,
+    /// All active contacts, including ones away from the edge or over a dialog.
+    swipe_contacts: Vec<egui::TouchId>,
     /// The cards a menu's Hide can take off this frame's screen, in the order drawn, with their game.
     cards: Vec<(String, String)>,
     /// Some PC has games to show, so Home has something on it: a native library, or the app list
@@ -365,6 +382,8 @@ pub struct Launcher {
     pub touch_screen: bool,
     /// The launcher's last input was a finger, for the way to the Control Center a stream names.
     pub finger: bool,
+    /// The launcher's last press was a mouse's or a finger's: what has the focus draws no ring.
+    pub clicked: bool,
     /// The system keeps three- and four-finger touches for itself (Windows 11's own gestures).
     pub taps_kept: bool,
     /// SDL runs on a Wayland desktop, for HDR brightness follows the desktop's note.
@@ -489,6 +508,9 @@ impl Launcher {
             custom_fps: None,
             controller_key: String::new(),
             tv: cfg!(target_os = "tvos"),
+            back_goes_home: cfg!(target_os = "tvos"),
+            back_leaves: false,
+            apple_tv: cfg!(target_os = "tvos"),
             auto_zoom: None,
             ios: cfg!(target_os = "ios"),
             controller_mapping: crate::gamepad_types::Mapping::default(),
@@ -509,6 +531,7 @@ impl Launcher {
             sign_in: None,
             game_shortcuts: false,
             play_links: false,
+            client_commands: true,
             covers: None,
             picture_asks: 0,
             picture_waits: None,
@@ -537,6 +560,9 @@ impl Launcher {
             tools_below: false,
             game_info_keys: Default::default(),
             restore_key: None,
+            pressed_key: None,
+            edge_finger: None,
+            swipe_contacts: Vec::new(),
             cards: Vec::new(),
             home_ready: false,
             no_pcs: false,
@@ -598,6 +624,7 @@ impl Launcher {
             screen_keyboard: false,
             touch_screen: false,
             finger: false,
+            clicked: false,
             taps_kept: false,
             wayland: false,
             remote: Default::default(),
@@ -685,6 +712,7 @@ impl Launcher {
     pub fn ui(&mut self, ui: &mut Ui, view: View<'_>) -> Vec<Command> {
         let mut commands = Vec::new();
         let ctx = ui.ctx().clone();
+        self.back_leaves = false;
         safe_area::set_tv(&ctx, self.tv);
         feedback_hook::set_sounds_enabled(&ctx, self.settings.ui_sounds);
         numpad::set_pad_active(
@@ -852,6 +880,7 @@ impl Launcher {
         );
         let ui = &mut child;
         self.cards.clear();
+        self.pressed_key = None;
         let blocked = self.centered_dialog()
             || numpad_open
             || view.connecting.is_some()
@@ -864,6 +893,10 @@ impl Launcher {
         // What stands over the page dims all of it once: it does not fade as switched off besides.
         cover_page(&ctx, blocked);
         self.top_bar(ui, &view, logo, blocked, &mut commands);
+        self.swipe_back(
+            &ctx,
+            blocked || menu_open || popover_open || work_dialog_open,
+        );
         self.settle_play(&ctx, &view, &sources, &mut commands);
         // Every page scrolls whole beneath the bar, so whatever is revealed rests below it.
         self.scroll_inset = frame::room_top(&ctx) + space::S;
@@ -1064,6 +1097,14 @@ impl Launcher {
             }
             commands.push(Command::OpenFiles(host));
         }
+        self.back_leaves = self.back_goes_home
+            && self.on_first_page()
+            && !self.panel_is_up(&view)
+            && !egui::Popup::is_any_open(&ctx)
+            && self.library_popover.is_none()
+            && self.split_pick.is_none()
+            && !numpad::is_open(&ctx)
+            && !self.controller_test.running();
         // An Apple TV moves focus by row and column, past what egui's cone reaches. Menus,
         // dialogs, the numpad and open lists keep their own keys.
         if cfg!(target_os = "tvos")

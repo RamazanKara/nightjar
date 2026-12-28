@@ -2309,7 +2309,7 @@ mod linux {
     /// directory entry, not a guessed minor range: DRM render minors start at 128
     /// (`renderD128` is the first node), so a `0..64` scan finds nothing on a real
     /// host (the NUC probe returned an empty list with `renderD128` present).
-    fn render_node_paths() -> Vec<String> {
+    pub(crate) fn render_node_paths() -> Vec<String> {
         render_node_paths_in(std::path::Path::new("/dev/dri"))
     }
 
@@ -3220,6 +3220,8 @@ mod linux {
 
 #[cfg(target_os = "linux")]
 pub use linux::{OutputLease, Session};
+#[cfg(target_os = "linux")]
+pub(crate) use linux::render_node_paths;
 
 #[cfg(test)]
 #[path = "vaapi_decode_tests.rs"]

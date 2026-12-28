@@ -36,6 +36,14 @@ impl Inbox {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
+    #[cfg(any(target_os = "ios", target_os = "tvos", test))]
+    pub fn discard_if(&self, kind: impl Fn(&str) -> bool) {
+        let mut waiting = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if waiting.as_deref().is_some_and(kind) {
+            *waiting = None;
+        }
+    }
+
     /// Whether the link that waits is one `kind` says yes to.
     pub fn waits_with(&self, kind: impl Fn(&str) -> bool) -> bool {
         let waiting = self.0.lock().unwrap_or_else(|e| e.into_inner());

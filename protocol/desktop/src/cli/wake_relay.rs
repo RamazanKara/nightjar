@@ -13,11 +13,12 @@
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 use std::net::Ipv4Addr;
 
+use nightjar_core::hosts::HostEntry;
 use nightjar_core::http::ClientIdentity;
 #[cfg(test)]
 use nightjar_core::http::Error;
@@ -26,14 +27,15 @@ use nightjar_core::http::native_api::error::ErrorCode;
 use nightjar_core::wake_relay::driver::{
     self, Driver, Nat, Note, RelayStatus, Status, UdpLan, WakeRelayPeer,
 };
-use nightjar_core::wake_relay::saved;
-
-use crate::config::{HostRecord, Store};
-pub(crate) use crate::hosts::wake_relay_worker::{
-    LeaveStep, ask, display_name, interfaces, leave_saved, paired, try_acquire_process_lock,
+use nightjar_core::wake_relay::relay::{
+    self, LeaveStep, ask, display_name, interfaces, leave_saved,
 };
+use nightjar_core::wake_relay::saved;
+use nightjar_core::wake_relay::worker::{HOSTS_REFRESH, try_acquire_process_lock};
+
+use crate::config::Store;
 #[cfg(test)]
-pub(crate) use crate::hosts::wake_relay_worker::{interface_of, left_already, on_this_network};
+pub(crate) use nightjar_core::wake_relay::relay::{interface_of, left_already, on_this_network};
 
 /// `nightjar wake-relay`'s options.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -255,11 +257,12 @@ pub fn run(relay: &WakeRelay, store: &Store) -> i32 {
         "Nightjar wake relay on {}; Ctrl-C stops it and keeps the enrollments",
         lan.join(", ")
     ));
-    let mut records = paired(store);
-    let listed = |records: &[HostRecord]| -> Vec<(String, String)> {
+    let device_name = crate::hosts::device_name();
+    let mut records = relay::paired_entries(store.dir(), store.is_read_only());
+    let listed = |records: &[HostEntry]| -> Vec<(String, String)> {
         records
             .iter()
-            .map(|record| (record.unique_id.clone(), display_name(record)))
+            .map(|entry| (entry.shared.unique_id.clone(), display_name(&entry.shared)))
             .collect()
     };
     for (name, note) in driver.set_hosts(&listed(&records)) {
@@ -285,22 +288,34 @@ pub fn run(relay: &WakeRelay, store: &Store) -> i32 {
     }
     peer.set_enrollments(driver.enrollments());
     let mut shown = RelayStatus::default();
+    let mut read = Instant::now();
     while !stopped() {
-        if !driver.due(driver::unix_now()).is_empty() {
-            records = paired(store);
+        // Also in between, so a PC that is no longer paired here is not woken any more.
+        if read.elapsed() >= HOSTS_REFRESH || !driver.due(driver::unix_now()).is_empty() {
+            read = Instant::now();
+            records = relay::paired_entries(store.dir(), store.is_read_only());
             for (name, note) in driver.set_hosts(&listed(&records)) {
                 say(&note_line(&name, &note));
             }
+            // Before the asking: a PC that does not answer holds it up.
+            peer.set_enrollments(driver.enrollments());
             for (id, asking) in driver.due(driver::unix_now()) {
-                let Some(record) = records.iter().find(|record| record.unique_id == id) else {
+                let Some(record) = records.iter().find(|entry| entry.shared.unique_id == id) else {
                     continue;
                 };
                 if stopped() {
                     break;
                 }
-                let outcome = ask(&identity, record, asking, relay.name.as_deref());
+                let outcome = ask(
+                    &identity,
+                    record,
+                    asking,
+                    relay.name.as_deref(),
+                    &device_name,
+                    crate::second_screen::this_process(),
+                );
                 if let Some(note) = driver.on_result(&id, outcome, driver::unix_now()) {
-                    say(&note_line(&display_name(record), &note));
+                    say(&note_line(&display_name(&record.shared), &note));
                 }
             }
         }
@@ -329,7 +344,14 @@ pub fn run(relay: &WakeRelay, store: &Store) -> i32 {
 /// holds the secrets. A PC that cannot be told keeps listing the relay until it is removed in
 /// its console; the exit code is 1 then.
 fn leave(saved: &saved::Saved, identity: &Arc<ClientIdentity>, store: &Store) -> i32 {
-    let report = leave_saved(saved, identity, store.dir(), store.is_read_only());
+    let report = leave_saved(
+        saved,
+        identity,
+        store.dir(),
+        store.is_read_only(),
+        &crate::hosts::device_name(),
+        crate::second_screen::this_process(),
+    );
     for step in &report.steps {
         match step {
             LeaveStep::Left { name } => say(&format!("{name}: left")),

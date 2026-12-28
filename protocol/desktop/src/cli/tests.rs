@@ -434,6 +434,49 @@ fn moonlight_qt_options_change_one_streams_settings_as_moonlight_qt_does() {
     }
 }
 
+#[test]
+fn stream_options_never_set_or_clear_client_commands() {
+    let saved = Settings {
+        client_command_start: "taskkill /im steam.exe".into(),
+        client_command_end: "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent".into(),
+        client_command_wait: true,
+        ..Default::default()
+    };
+    let mut settings = saved.clone();
+    options_of(&[
+        "--host",
+        "pc",
+        "--resolution",
+        "1280x720",
+        "--fps",
+        "60",
+        "--bitrate",
+        "10000",
+        "--hdr",
+        "--no-vsync",
+    ])
+    .apply(&mut settings);
+    assert_eq!(
+        (
+            settings.client_command_start.as_str(),
+            settings.client_command_end.as_str(),
+            settings.client_command_wait
+        ),
+        (
+            saved.client_command_start.as_str(),
+            saved.client_command_end.as_str(),
+            true
+        )
+    );
+    for line in [
+        &["--host", "pc", "--start-command", "calc.exe"][..],
+        &["--host", "pc", "--client_command_start=calc.exe"][..],
+        &["stream", "pc", "app", "--end-command", "calc.exe"][..],
+    ] {
+        assert!(args(line).is_err(), "{line:?}");
+    }
+}
+
 fn entry<'a>(
     id: u64,
     unique_id: &'a str,

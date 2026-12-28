@@ -2,9 +2,12 @@ package com.limelight;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
 
+import com.limelight.computers.WakeRelayHost;
 import com.limelight.nvstream.jni.NightjarJni;
+import com.limelight.preferences.SettingsCatalogGen;
 import com.limelight.utils.AppStart;
 import com.limelight.utils.CrashCapture;
 
@@ -14,6 +17,7 @@ import com.limelight.utils.CrashCapture;
  */
 public class NightjarApplication extends Application {
     private CrashCapture crashCapture;
+    private SharedPreferences.OnSharedPreferenceChangeListener wakeRelaySetting;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -22,7 +26,9 @@ public class NightjarApplication extends Application {
         crashCapture.installHandler();
         AppStart.attached();
         // The PIN lock and the theme need these before the first screen: they load while Android sets up the providers.
-        new Thread(NightjarJni::isAvailable, "native-load").start();
+        new Thread(() -> {
+            if (NightjarJni.isAvailable()) com.limelight.computers.PrivateNetworks.start(this);
+        }, "native-load").start();
         PreferenceManager.getDefaultSharedPreferences(this);
     }
 
@@ -42,5 +48,16 @@ public class NightjarApplication extends Application {
         AppStart.whenUsable(() -> new Thread(() -> com.limelight.files.PickedDownload.sweep(this),
                 "Download cache cleanup").start());
         AppStart.whenUsable(() -> com.limelight.binding.usb.UsbForwarding.syncPersistentPermission(this));
+        if (WakeRelayHost.supportedInThisProcess(this)) {
+            wakeRelaySetting = (prefs, key) -> {
+                if (key == null || SettingsCatalogGen.WAKE_RELAY_PREF_STRING.equals(key)) {
+                    WakeRelayHost.sync(this);
+                }
+            };
+            PreferenceManager.getDefaultSharedPreferences(this)
+                    .registerOnSharedPreferenceChangeListener(wakeRelaySetting);
+            // A widget or another background component can also create this process.
+            AppStart.whenUsable(() -> WakeRelayHost.start(this));
+        }
     }
 }

@@ -784,6 +784,26 @@ fn the_search_finds_rows_in_every_section_and_says_when_nothing_matches() {
     );
 }
 
+/// The rows are not offered in a Flatpak, on a phone or on a TV.
+#[test]
+fn client_command_rows_are_hidden_when_this_nightjar_does_not_offer_them() {
+    let mut f = settings_with(Settings::default());
+    f.l.settings_view.query = "command".into();
+    f.settle();
+    for row in ["Start command", "End command", "Wait until finished"] {
+        assert!(shows(&f, row), "{row}: {:?}", f.drawn);
+    }
+    f.l.client_commands = false;
+    f.settle();
+    assert!(
+        !shows(&f, "Start command")
+            && !shows(&f, "End command")
+            && !shows(&f, "Wait until finished"),
+        "{:?}",
+        f.drawn
+    );
+}
+
 /// The Ctrl+F hint shows only where the empty field's placeholder leaves it room, in every language.
 #[test]
 fn the_ctrl_f_hint_never_covers_the_search_placeholder() {
@@ -903,6 +923,47 @@ fn a_section_opens_from_its_entry_by_mouse_and_by_controller() {
         "{:?}",
         f.drawn
     );
+}
+
+#[test]
+fn controller_overlay_and_color_tuning_open_with_their_sections_more_row() {
+    let mut f = settings_with(Settings {
+        overlay: true,
+        ..Settings::default()
+    });
+    for (section, main, tuning) in [
+        (
+            "Controller",
+            "disable_rumble",
+            &["deadzone", "trigger_deadzone"][..],
+        ),
+        (
+            "Streaming",
+            "overlay",
+            &["overlay_position", "overlay_size", "overlay_panel_opacity"],
+        ),
+        ("Expert", "codec", &["prefer_yuv444", "sdr_10bit"]),
+    ] {
+        in_section(&mut f, section);
+        let closed = setting_keys(&f);
+        assert!(closed.contains(&main), "{section}: {closed:?}");
+        let more = fold_words(&f).expect("a More row");
+        click_text(&mut f, &more);
+        let open = &f.l.settings_view.drawn;
+        for key in tuning {
+            assert!(!closed.contains(key), "{section}: {closed:?}");
+            assert!(open.contains(&(*key, true)), "{section}: {open:?}");
+        }
+        let first = open.iter().position(|(_, folded)| *folded).unwrap();
+        assert!(
+            open[first..].iter().all(|(key, _)| !main_row(key)),
+            "{section}: {open:?}"
+        );
+    }
+    f.l.settings.hdr = true;
+    f.settle();
+    assert!(f.l.settings_view.drawn.contains(&("hdr_format", true)));
+    assert!(!setting_keys(&f).contains(&"sdr_10bit"));
 }
 
 /// Each section shows its main rows (Android's `settings_tiers.xml`), then one row that says how
@@ -1763,6 +1824,254 @@ fn a_narrow_pages_back_button_leads_to_the_list_and_links_open_the_page() {
     f.settle();
     assert!(!f.l.settings_view.page_open && f.l.screen == Screen::Settings);
     assert!(shows(&f, "Audio") && setting_keys(&f).is_empty());
+}
+
+/// iPhone Duo closed: a section's page has its way back under the rail, as every other page there, not
+/// at its top, and who the settings are for beside its title. With the usual and with larger text.
+#[test]
+fn a_closed_duo_has_a_sections_way_back_under_the_rail() {
+    use crate::ui::safe_area::{
+        Duo, MobileContext, SafeAreaInsets, nav_rail_rect, rail_back_rect, set_mobile_context,
+    };
+    for zoom in [1.0, 1.12, 1.3] {
+        let mut f = fresh_settings(466.0 / zoom);
+        f.size.y = 678.0 / zoom;
+        let safe = SafeAreaInsets {
+            bottom: 34.0 / zoom,
+            right: 84.0 / zoom,
+            ..SafeAreaInsets::ZERO
+        };
+        let duo = Duo {
+            zoom,
+            ..Duo::default()
+        };
+        set_mobile_context(
+            &f.ctx,
+            MobileContext {
+                safe,
+                duo: Some(duo),
+                touch_device: true,
+                finger: true,
+                ..MobileContext::default()
+            },
+        );
+        f.settle();
+        assert!(
+            f.ctx.read_response(Id::unique("back")).is_none(),
+            "the list is a destination of its own"
+        );
+        f.l.open_settings_section("Audio");
+        f.settle();
+        assert!(f.l.settings_view.page_open && !setting_keys(&f).is_empty());
+        let screen = f.ctx.content_rect();
+        let rail = nav_rail_rect(screen, safe, duo, f.l.places().len());
+        let back = f
+            .ctx
+            .read_response(Id::unique("back"))
+            .expect("the way back");
+        let place = rail_back_rect(rail, duo, 48.0);
+        assert!(
+            back.rect.contains_rect(place.shrink(0.5)) && back.rect.left() >= rail.left() - 0.5,
+            "at {zoom}: {:?}, not {place:?}",
+            back.rect
+        );
+        let title = f
+            .placed
+            .iter()
+            .find(|(text, ..)| text == "Audio")
+            .expect("the page's name");
+        assert!(
+            title.1.top() < frame::page_top(&f.ctx) + 40.0,
+            "no empty row over the name at {zoom}: {:?}",
+            title.1
+        );
+        f.click_at(place.center(), egui::PointerButton::Primary);
+        f.settle();
+        assert!(!f.l.settings_view.page_open && f.l.screen == Screen::Settings);
+        assert!(shows(&f, "Audio") && setting_keys(&f).is_empty());
+    }
+}
+
+/// An open iPhone Duo held sideways has the list left of the fold and the rows right of it, and a finger
+/// scrolls the half it is on: the other one stands still.
+#[test]
+fn an_open_duo_scrolls_the_list_and_the_rows_apart() {
+    use crate::ui::safe_area::{Duo, MobileContext, SafeAreaInsets, set_mobile_context};
+    for (zoom, rail_right) in [(1.0, true), (1.12, true), (1.12, false)] {
+        let mut f = fresh_settings(951.0 / zoom);
+        f.size.y = 669.0 / zoom;
+        let mobile = MobileContext {
+            safe: SafeAreaInsets {
+                bottom: 21.0 / zoom,
+                ..SafeAreaInsets::ZERO
+            },
+            duo: Some(Duo {
+                zoom,
+                ..Duo::default()
+            }),
+            touch_device: true,
+            finger: true,
+            ..MobileContext::default()
+        };
+        set_mobile_context(&f.ctx, mobile.with_rail_room(f.size, rail_right));
+        f.settle();
+        click_text(&mut f, "More settings");
+        f.settle();
+        let at = |f: &Frames, words: &str| {
+            let found = f.placed.iter().find(|(text, ..)| text == words);
+            found.map(|(_, rect, _)| rect.top())
+        };
+        let title = |f: &Frames| {
+            let rows = f.ctx.content_rect().center().x;
+            let found = |t: &&(String, Rect, Rect)| t.0 == "Smoothness" && t.1.left() > rows;
+            f.placed.iter().find(found).map(|(_, rect, _)| rect.top())
+        };
+        // Gives where the list was with the finger still down.
+        let drag_or_flick = |f: &mut Frames, x: f32, by: f32, flick: bool| {
+            let from = Pos2::new(x, f.size.y * 0.6);
+            let touch = |phase, pos| egui::Event::Touch {
+                device_id: egui::TouchDeviceId(1),
+                id: egui::TouchId(1),
+                phase,
+                pos,
+                force: None,
+            };
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            // The previous click ended at another position. Move without dragging first.
+            f.frame(vec![egui::Event::PointerMoved(from)]);
+            f.frame(vec![
+                touch(egui::TouchPhase::Start, from),
+                egui::Event::PointerMoved(from),
+                button(from, true),
+            ]);
+            for step in 1..=10 {
+                if flick {
+                    f.time -= 0.04;
+                }
+                let to = from + vec2(0.0, by * step as f32 / 10.0);
+                f.frame(vec![
+                    touch(egui::TouchPhase::Move, to),
+                    egui::Event::PointerMoved(to),
+                ]);
+            }
+            // Lift immediately for a flick, otherwise hold still before releasing.
+            if flick {
+                f.time -= 0.04;
+                let end = from + vec2(0.0, by);
+                f.frame(vec![
+                    touch(egui::TouchPhase::End, end),
+                    button(end, false),
+                    egui::Event::PointerGone,
+                ]);
+                return at(f, "Controller");
+            }
+            for _ in 0..20 {
+                f.frame(Vec::new());
+            }
+            let held = at(f, "Controller");
+            let end = from + vec2(0.0, by);
+            f.frame(vec![
+                touch(egui::TouchPhase::End, end),
+                button(end, false),
+                egui::Event::PointerGone,
+            ]);
+            // What was pulled past its end is back.
+            for _ in 0..40 {
+                f.frame(Vec::new());
+            }
+            held
+        };
+        let drag = |f: &mut Frames, x, by| drag_or_flick(f, x, by, false);
+        let (left, right) = (f.size.x * 0.25, f.size.x * 0.65);
+        // egui's areas follow a finger from the second touch on: the first one names the touch screen.
+        drag(&mut f, right, 0.0);
+        let (list, rows) = (at(&f, "Controller"), title(&f));
+        assert!(list.is_some() && rows.is_some(), "{:?}", f.drawn);
+        // With the rows at their top only the list passes beneath the bar, which then needs a ground there.
+        let ground = |f: &Frames| {
+            let (canvas, end) = (frame::canvas(&f.ctx), frame::bar_end(&f.ctx));
+            f.shapes.iter().rposition(|c| {
+                matches!(&c.shape, egui::Shape::Rect(r) if r.fill == canvas
+                    && r.rect.top() <= 0.0
+                    && (r.rect.bottom() - end).abs() < 0.5
+                    && r.rect.x_range().contains(left)
+                    && r.rect.right() < right)
+            })
+        };
+        let entry = |f: &Frames| {
+            f.shapes.iter().rposition(
+                |c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "Controller"),
+            )
+        };
+        assert!(ground(&f).is_none(), "nothing to cover yet at {zoom}");
+        drag(&mut f, left, -60.0);
+        assert!(at(&f, "Controller") < list && title(&f) == rows);
+        assert!(
+            ground(&f).is_some() && ground(&f) > entry(&f),
+            "the bar covers the list at {zoom}"
+        );
+        drag(&mut f, left, 60.0);
+        assert_eq!(at(&f, "Controller"), list, "back at {zoom}");
+        drag(&mut f, right, -60.0);
+        assert_eq!(at(&f, "Controller"), list, "the list stays at {zoom}");
+        let moved = title(&f);
+        assert!(
+            moved < rows,
+            "the rows scroll at {zoom}: {rows:?} {moved:?}"
+        );
+        drag(&mut f, left, -60.0);
+        assert!(at(&f, "Controller") < list, "the list scrolls at {zoom}");
+        assert_eq!(title(&f), moved, "the rows stay at {zoom}");
+        // Its last entry comes clear of the window's end, and what is under the finger still opens.
+        for _ in 0..8 {
+            drag(&mut f, left, -200.0);
+        }
+        let last = at(&f, "Expert").expect("the last section");
+        assert!(last < f.size.y - 40.0 / zoom, "at {zoom}: {last}");
+        assert_eq!(title(&f), moved, "still, at the list's end");
+        // The rows pulled past their top take nothing along either.
+        let list = at(&f, "Controller");
+        let held = drag(&mut f, right, 400.0);
+        assert!(f.l.page_scrolled < 1.0, "at {zoom}");
+        assert_eq!(
+            held, list,
+            "the list stays while the page is pulled at {zoom}"
+        );
+        assert_eq!(at(&f, "Controller"), list, "at {zoom}");
+        click_text(&mut f, "Expert");
+        assert_eq!(f.l.settings_view.section, "Expert");
+        f.settle();
+        let before = f.l.settings_view.section;
+        let released = drag_or_flick(&mut f, left, 35.0, true);
+        f.time -= 0.04;
+        f.frame(Vec::new());
+        let next = at(&f, "Controller");
+        assert!(next > released, "list coasts at {zoom}: {released:?} to {next:?}");
+        let target = f
+            .placed
+            .iter()
+            .find(|(name, rect, _)| {
+                SETTINGS_SECTIONS.contains(&name.as_str())
+                    && name != before
+                    && rect.center().x < f.size.x / 2.0
+                    && (0.35..0.65).contains(&(rect.center().y / f.size.y))
+            })
+            .expect("visible section in the middle of the side list")
+            .0
+            .clone();
+        click_text(&mut f, &target);
+        assert_eq!(f.l.settings_view.section, before, "first tap stops motion");
+        let stopped = at(&f, &target);
+        f.settle();
+        assert_eq!(at(&f, &target), stopped, "the list stopped at {zoom}");
+        click_text(&mut f, &target);
+        assert_eq!(f.l.settings_view.section, target, "at {zoom}, {stopped:?}");
+    }
 }
 
 /// On a TV (`Launcher::tv`, the webOS app) Settings leaves out what only the desktop app does with

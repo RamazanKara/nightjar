@@ -33,4 +33,8 @@
     <string name="frontend_sync_failed_message">Folder jest niedostępny, więc te gry nie są już synchronizowane. Wybierz go ponownie lub zatrzymaj synchronizację.</string>
     <string name="frontend_sync_failed_summary">Synchronizacja zatrzymana, folder niedostępny: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s nie może synchronizować tego folderu, bo zezwolił on na dostęp tylko ten jeden raz. Wybierz folder lokalny lub na karcie SD, aby był aktualny.</string>
+    <string name="frontend_only_favourites">Tylko ulubione w launcherach</string>
+    <string name="frontend_only_favourites_on">Launchery otrzymują ulubione gry tego komputera i aktualizują się, gdy jakąś dodasz lub usuniesz.</string>
+    <string name="frontend_only_favourites_off">Launchery otrzymują wszystkie gry tego komputera oprócz ukrytych.</string>
+    <string name="frontend_export_no_favourites">Ten komputer nie ma jeszcze ulubionych gier.\nDodaj jakąś lub wyłącz opcję Tylko ulubione w launcherach.</string>
 </resources>

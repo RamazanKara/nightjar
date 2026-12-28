@@ -654,9 +654,9 @@ pub struct OpenPlay {
 }
 
 impl OpenPlay {
-    /// UIKit can deliver the widget's page request after startup has chosen a game.
+    /// UIKit can deliver a page request after startup has chosen a game.
     /// Once the countdown has completed, leave the launch and its guard alone.
-    #[cfg(any(target_os = "ios", test))]
+    #[cfg(any(target_os = "ios", target_os = "tvos", test))]
     pub(crate) fn cancel_unarmed(&mut self, dialog: &mut Dialog) {
         let Some(run) = self.run.take_if(|run| !run.armed()) else {
             return;

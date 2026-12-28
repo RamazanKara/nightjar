@@ -83,6 +83,7 @@ pub(crate) fn run_action(
 ) -> bool {
     match id {
         "controller_mouse" => s.toggle_controller_mouse(pads),
+        "remote_pointer" => s.toggle_remote_pointer(),
         "overlay" => s.overlay_visible = !s.overlay_visible,
         "microphone" => {
             let muted = !s.microphone_muted;
@@ -477,7 +478,10 @@ impl Host<'_> {
         dock.page(module)
             .into_iter()
             .flat_map(|page| page.rows.iter())
-            .filter_map(|id| stream_menu::row_tile(id))
+            .filter_map(|id| match *id {
+                "remote_pointer" => Some(stream_menu::remote_pointer_tile(s.remote_pointer_on())),
+                id => stream_menu::row_tile(id),
+            })
             .chain(own)
             .collect()
     }
@@ -646,7 +650,11 @@ impl Host<'_> {
             let drawn = |id: &str| {
                 matches!(
                     id,
-                    "stream_volume" | "frame_generation" | "monitor_switch" | PRIVACY_CURTAIN
+                    "stream_volume"
+                        | "frame_generation"
+                        | "monitor_switch"
+                        | "remote_pointer"
+                        | PRIVACY_CURTAIN
                 ) || stream_menu::row_tile(id).is_some()
             };
             p.rows.iter().copied().filter(|id| !drawn(id)).collect()
@@ -1216,7 +1224,11 @@ impl Host<'_> {
                         }
                         for (index, device) in selections {
                             match pads.set_audio(index, device) {
-                                Ok(()) => s.session.input(|q| pads.announce_new(q)),
+                                Ok(()) => {
+                                    if s.sends_controllers() {
+                                        s.session.input(|q| pads.announce_new(q));
+                                    }
+                                }
                                 Err(error) => {
                                     s.show_toast(trf("Controller audio unavailable: {}", &[&error]))
                                 }

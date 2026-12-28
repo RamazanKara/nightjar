@@ -166,10 +166,17 @@ final class AudioTrackBackend {
         failedWrites = 0;
     }
 
+    /** Frames the fixed Sound buffer floor needs, with one output period; 0 for Automatic. */
+    private int soundFloorFrames() {
+        int period = outputBurst > 0 ? outputBurst : Math.max(1, renderer.samplesPerFrame);
+        return AudioBufferPolicy.soundBufferFrames(renderer.sampleRate, renderer.soundBufferMs, period);
+    }
+
     /** Android's spatial sound is slow enough without a full buffer in front of it; returns what the track now holds. */
     @RequiresApi(Build.VERSION_CODES.S)
     private int shortenPlaced(AudioTrack created, int full) {
-        floorFrames = AudioBufferPolicy.placedTrackFrames(full, renderer.sampleRate, outputBurst);
+        floorFrames = Math.max(AudioBufferPolicy.placedTrackFrames(full, renderer.sampleRate, outputBurst),
+                Math.min(full, soundFloorFrames()));
         int applied = created.setBufferSizeInFrames(floorFrames);
         if (applied <= 0) return full;
         // Before Android 12 the track would wait for the whole capacity and never start.
@@ -216,6 +223,7 @@ final class AudioTrackBackend {
                 perfMode = -1;
                 minBufferFrames = minFrames;
                 outputBurst = renderer.outputFramesPerBuffer();
+                int soundFloor = soundFloorFrames();
                 floorFrames = 0;
                 AudioTrack created;
                 if (multichannel) {
@@ -223,13 +231,14 @@ final class AudioTrackBackend {
                     // max(bufferSize, minBufferBytes) aligned to frame size and never shrink below
                     // capacity via setBufferSizeInFrames() or tuneBuffer(), avoiding API < 31
                     // startThreshold deadlocks. Only a track Android places, on 31 and up, is shorter.
-                    int capacityBytes = AudioBufferPolicy.multichannelTrackBufferBytes(bufferSize, minBytes, frameBytes);
+                    int minBytesForFloor = Math.max(minBytes, Math.max(minFrames, soundFloor) * frameBytes);
+                    int capacityBytes = AudioBufferPolicy.multichannelTrackBufferBytes(bufferSize, minBytesForFloor, frameBytes);
                     bufferSize = capacityBytes;
                     created = renderer.createAudioTrack(renderer.channelConfig, renderer.sampleRate, capacityBytes, false);
                     publishTrackWithCurrentGain(created);
                     renderer.setReserve(capacityBytes / frameBytes);
                     perfMode = renderer.trackPerformanceMode();
-                    floorFrames = Math.max(renderer.samplesPerFrame * 2, minFrames);
+                    floorFrames = Math.max(Math.max(renderer.samplesPerFrame * 2, minFrames), soundFloor);
                     int granted = created.getBufferSizeInFrames();
                     if (granted <= 0) granted = capacityBytes / frameBytes;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && renderer.isPlacedHere()) {
@@ -237,17 +246,18 @@ final class AudioTrackBackend {
                     }
                     renderer.setReserve(granted);
                 } else {
-                    // The granted path is unknown until the track exists, so size for the normal mixer.
+                    // The granted path is unknown until the track exists, so size for the normal mixer,
+                    // and leave room for the fixed Sound buffer floor plus one output period.
                     int capacityBytes = Math.max(bufferSize, AudioBufferPolicy.trackCapacityFrames(
-                            renderer.samplesPerFrame, minFrames, outputBurst) * frameBytes);
+                            renderer.samplesPerFrame, Math.max(minFrames, soundFloor), outputBurst) * frameBytes);
                     created = renderer.createAudioTrack(renderer.channelConfig, renderer.sampleRate, capacityBytes, lowLatency);
                     publishTrackWithCurrentGain(created);
                     renderer.setReserve(capacityBytes / frameBytes);
                     // The framework may refuse the fast path. Such a track runs on the normal mixer, whose
                     // period is far above two packets, so the buffer must not go below its own minimum.
                     perfMode = renderer.trackPerformanceMode();
-                    floorFrames = AudioBufferPolicy.trackFloorFrames(Build.VERSION.SDK_INT, perfMode, lowLatency,
-                            renderer.samplesPerFrame, minFrames, outputBurst);
+                    floorFrames = Math.max(AudioBufferPolicy.trackFloorFrames(Build.VERSION.SDK_INT, perfMode, lowLatency,
+                            renderer.samplesPerFrame, minFrames, outputBurst), soundFloor);
                     boolean fast = AudioBufferPolicy.trackIsFast(Build.VERSION.SDK_INT, perfMode, lowLatency);
                     int actual = created.setBufferSizeInFrames(Math.max(bufferSize / frameBytes, floorFrames));
                     int granted = actual > 0 ? actual : created.getBufferSizeInFrames();

@@ -231,6 +231,7 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
 
     public boolean vibrateOsc;
     public boolean vibrateFallbackToDevice;
+    public boolean vibrateAlways;
     public int vibrateFallbackToDeviceStrength;
     /** Where Steam Controller haptics ({@code 0x5504}) play: "controller", "device", or "both". */
     public String steamHapticsTarget = DEFAULT_STEAM_HAPTICS_TARGET;
@@ -266,8 +267,20 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public MoonBridge.AudioConfiguration audioConfiguration;
     /** Preferred Android audio output route: auto, hdmi, speaker, bluetooth, or usb (nightjar#285). */
     public String audioOutputDevice = "auto";
+    /** "Sound buffer" floor in ms: 0 Automatic, or the fixed 20, 40, 60, 80, 120 ms floor. */
+    public int soundBufferMs;
     /** The stream's sound plays as media instead of as a game, for LE Audio earbuds (nightjar#441). */
     public boolean soundAsMedia;
+
+    /** A stored Sound buffer choice: Automatic for unknown or auto, else the selected milliseconds. */
+    static int parseSoundBufferMs(String value) {
+        if ("20".equals(value)) return 20;
+        if ("40".equals(value)) return 40;
+        if ("60".equals(value)) return 60;
+        if ("80".equals(value)) return 80;
+        if ("120".equals(value)) return 120;
+        return 0;
+    }
     public int framePacing;
     /**
      * Ultra low latency: {@link #framePacing} is FRAME_PACING_MIN_LATENCY, and no picture is held for a turn of
@@ -439,7 +452,7 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public UpscalingPolicy.Mode upscalingMode = UpscalingPolicy.Mode.OFF;
     public int upscalingSharpness = 50;
     public boolean vulkanRender;
-    public boolean vulkanFrontBuffer;
+    public DirectToScreen directToScreen = DirectToScreen.ON;
     public boolean debugHdrHlgOnly;
 
     public static boolean isNativeResolution(int width, int height) {
@@ -785,6 +798,10 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** Low-latency direct output release method: Standard by default. */
     public static int readLowLatencyReleaseMode(SharedPreferences prefs) {
         return parseLowLatencyReleaseMode(prefs.getString(LOW_LATENCY_RELEASE_MODE_PREF_STRING, "standard"));
+    }
+
+    public static DirectToScreen readDirectToScreen(SharedPreferences prefs) {
+        return DirectToScreen.fromPreference(prefs.getString(DIRECT_TO_SCREEN_PREF_STRING, null));
     }
 
     /** The HEVC low-latency mode the decoder uses: Off whenever {@link #disableHevcLowLatency} says so. */

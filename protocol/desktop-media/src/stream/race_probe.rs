@@ -172,6 +172,8 @@ pub struct RaceProbe {
     calibration: Calibration,
     /// Counts the monitors the probe has measured; a calibration result carries the one it was for.
     generation: u32,
+    /// How often the window moved to another monitor, for what others learned about a display.
+    moves: u32,
     scanline_ok: bool,
     presents: u32,
     check_said: bool,
@@ -217,6 +219,7 @@ impl RaceProbe {
             beam: None,
             calibration: Calibration::default(),
             generation: 0,
+            moves: 0,
             scanline_ok,
             presents: 0,
             check_said: false,
@@ -244,6 +247,12 @@ impl RaceProbe {
     /// What a verdict looks like for a CSV row.
     pub fn report(&self, sample: Option<Sample>) -> ScanReport {
         ScanReport::new(sample, &self.verdict)
+    }
+
+    /// How often the window moved to another monitor. A display measured again where it is does
+    /// not count.
+    pub fn moves(&self) -> u32 {
+        self.moves
     }
 
     /// The overlay's value for the "Beam race" line.
@@ -319,6 +328,7 @@ impl RaceProbe {
             Follow::Moved | Follow::Lost => {
                 // Another display has another scan: whatever was measured is not about this one.
                 self.forget();
+                self.moves += 1;
                 if follow == Follow::Lost {
                     eprintln!(
                         "nightjar: {}: the scan line of the monitor the window moved to cannot be read",
@@ -660,15 +670,19 @@ mod win {
             }
         }
 
-        /// Whether the beam is that of the monitor the window is on: a move is only followed every
-        /// `FOLLOW_EVERY` presents.
+        /// Whether the beam is that of the monitor the window is on: a move is only followed after
+        /// the next present.
         pub fn at_window(&self) -> bool {
             self.scan.as_ref().is_some_and(Scanline::at_window)
         }
 
-        /// The beam just before a present is issued.
+        /// The beam just before a present is issued, while the window is still on the monitor
+        /// whose scan it reads.
         pub fn before(&self) -> Option<Sample> {
-            self.scan.as_ref().and_then(Scanline::sample)
+            self.scan
+                .as_ref()
+                .filter(|scan| scan.at_window())
+                .and_then(Scanline::sample)
         }
 
         /// Takes what the helper found out of its queue into the check.
@@ -696,7 +710,10 @@ mod win {
         pub fn after(&mut self, window: HWND, before: Option<Sample>, around: Surroundings) {
             self.presents += 1;
             let mut follow = Follow::Same;
-            if self.presents.is_multiple_of(FOLLOW_EVERY) {
+            // Follow a move as soon as the window is on another monitor, not only at the next
+            // periodic check: the old display's beam and verdict say nothing about the new one.
+            let moved = self.scan.as_ref().is_some_and(|scan| !scan.at_window());
+            if moved || self.presents.is_multiple_of(FOLLOW_EVERY) {
                 follow = self
                     .scan
                     .as_mut()

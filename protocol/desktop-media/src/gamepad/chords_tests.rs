@@ -182,6 +182,12 @@ fn virtual_gamepad_round_trip() {
             RUMBLE.load(std::sync::atomic::Ordering::SeqCst),
             0x1234_5678
         );
+        pads.rumble(0, 0, 0);
+        assert_eq!(
+            RUMBLE.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "a stop reaches the motors even with vibration turned off"
+        );
 
         // A pad with trigger motors tells the host so, and the host's trigger
         // rumble (0x5500) reaches SDL's own trigger call, not the grip motors.
@@ -202,6 +208,12 @@ fn virtual_gamepad_round_trip() {
             TRIGGERS.load(std::sync::atomic::Ordering::SeqCst),
             0x1234_5678,
             "Turn off vibration stops trigger rumble too"
+        );
+        pads.rumble_triggers(0, 0, 0);
+        assert_eq!(
+            TRIGGERS.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "a trigger stop still goes through with vibration turned off"
         );
         pads.disable_rumble = false;
 

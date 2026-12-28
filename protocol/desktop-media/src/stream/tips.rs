@@ -172,7 +172,7 @@ impl Streaming {
     /// too short to tell anything, or with the tips off.
     pub fn take_tips_record(&mut self) -> Option<(Record, String)> {
         let record = std::mem::take(&mut self.tips).finish()?;
-        let decoder = lock(&self.shared.decoder_name).clone();
+        let decoder = lock(&self.shared.decoder).name.clone();
         Some((record, decoder))
     }
 }

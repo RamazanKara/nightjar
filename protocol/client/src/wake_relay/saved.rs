@@ -53,6 +53,9 @@ impl fmt::Debug for SavedHost {
 }
 
 pub fn path(dir: &Path) -> PathBuf {
+    // Android backup rules exclude this whole directory, including atomic-write scratch files.
+    #[cfg(target_os = "android")]
+    let dir = dir.join("wake-relay");
     dir.join(FILE_NAME)
 }
 

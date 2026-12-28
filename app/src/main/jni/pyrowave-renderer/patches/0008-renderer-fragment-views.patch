@@ -1,0 +1,175 @@
+Reuse fragment views only for Nightjar-owned, stable Android output slots.
+Adapted 2026-12-27 for RamazanKara/Rubylight from Punktfunk pyrowave-sys
+0012 by unom - Enrico Bühler (MIT) and PyroWave by Hans-Kristian Arntzen
+(MIT). The optional entry point binds the cache lifetime to one decoder.
+The public 1.0 entry point always wraps anew, even on a handle match.
+
+diff --git a/pyrowave_c.cpp b/pyrowave_c.cpp
+--- a/pyrowave_c.cpp
++++ b/pyrowave_c.cpp
+@@ -8,2 +8,3 @@
+ #include "pyrowave.h"
++#include "renderer_slot.hpp"
+ #include "pyrowave_decoder.hpp"
+@@ -1703,10 +1704,11 @@
+ {
+-	Device *device = nullptr;
+-	pyrowave_device pyro_device = nullptr;
+-	Decoder decoder;
+-	bool fragment_path = false;
+-	ChromaSubsampling chroma = {};
+-	int width = 0;
+-	int height = 0;
+-	float ycbcr_scaling_factor = 1.0f;
++	RendererSlot<WrappedViewBuffers> renderer_slots[6];
++	Device *device = nullptr;
++	pyrowave_device pyro_device = nullptr;
++	Decoder decoder;
++	bool fragment_path = false;
++	ChromaSubsampling chroma = {};
++	int width = 0;
++	int height = 0;
++	float ycbcr_scaling_factor = 1.0f;
+ 
+@@ -1807,2 +1809,8 @@
+ 
++static pyrowave_result decode_planes(pyrowave_decoder decoder,
++                                     const pyrowave_gpu_sync_operation *acquire,
++                                     const pyrowave_gpu_sync_operation *release,
++                                     const pyrowave_gpu_buffers *buffers,
++                                     RendererSlot<WrappedViewBuffers> *slot);
++
+ pyrowave_result
+@@ -1812,2 +1820,21 @@
+                                    const pyrowave_gpu_buffers *buffers)
++{
++	return decode_planes(decoder, acquire, release, buffers, nullptr);
++}
++
++PYROWAVE_PUBLIC_API pyrowave_result
++pyrowave_decoder_decode_renderer_slot(pyrowave_decoder decoder, unsigned index,
++                                      const pyrowave_gpu_sync_operation *release,
++                                      const pyrowave_gpu_buffers *buffers)
++{
++	if (!decoder->fragment_path || index >= 6)
++		return PYROWAVE_ERROR_INVALID_ARGUMENT;
++	return decode_planes(decoder, nullptr, release, buffers, &decoder->renderer_slots[index]);
++}
++
++static pyrowave_result decode_planes(pyrowave_decoder decoder,
++                                     const pyrowave_gpu_sync_operation *acquire,
++                                     const pyrowave_gpu_sync_operation *release,
++                                     const pyrowave_gpu_buffers *buffers,
++                                     RendererSlot<WrappedViewBuffers> *slot)
+ {
+@@ -1825,6 +1852,19 @@
+ 
+-	WrappedViewBuffers views = {};
+-	if (!views.wrap(device, buffers, decoder->fragment_path ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : VK_IMAGE_USAGE_STORAGE_BIT))
+-		return PYROWAVE_ERROR_OUT_OF_HOST_MEMORY;
+-	views.range_scale = decoder->ycbcr_scaling_factor;
++	WrappedViewBuffers local = {};
++	ViewBuffers views = {};
++	if (slot && slot->matches(*buffers))
++		views = slot->wrapped;
++	else
++	{
++		const auto usage = decoder->fragment_path ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : VK_IMAGE_USAGE_STORAGE_BIT;
++		if (!local.wrap(device, buffers, usage))
++			return PYROWAVE_ERROR_OUT_OF_HOST_MEMORY;
++		views = local;
++		if (slot && !slot->wrapped.planes[0])
++		{
++			slot->key = *buffers;
++			slot->wrapped = std::move(local);
++		}
++	}
++	views.range_scale = decoder->ycbcr_scaling_factor;
+ 
+diff --git a/pyrowave_c_test.cpp b/pyrowave_c_test.cpp
+--- a/pyrowave_c_test.cpp
++++ b/pyrowave_c_test.cpp
+@@ -5,2 +5,3 @@
+ #include "pyrowave.h"
++#include "renderer_slot.hpp"
+ #include <stdio.h>
+@@ -886,2 +887,33 @@
+ 
++static void test_renderer_slots()
++{
++	// Simulate intact, resized and lost devices reissuing identical handles.
++	struct Views
++	{
++		int *planes[3] = {};
++		~Views() { if (planes[0]) ++*planes[0]; }
++	};
++	pyrowave_gpu_buffers buffers = {};
++	int retired = 0;
++	for (int generation = 0; generation < 3; generation++)
++	{
++		RendererSlot<Views> slot;
++		ASSERT_THAT(!slot.matches(buffers));
++		ASSERT_THAT(retired == generation);
++		slot.key = buffers;
++		slot.wrapped.planes[0] = &retired;
++		ASSERT_THAT(slot.matches(buffers));
++		auto changed = buffers;
++		changed.planes[2].width++;
++		ASSERT_THAT(!slot.matches(changed));
++		changed = buffers;
++		changed.planes[0].view_format = VK_FORMAT_R16_UNORM;
++		ASSERT_THAT(!slot.matches(changed));
++		changed = buffers;
++		changed.planes[1].image = (VkImage)(uintptr_t)1;
++		ASSERT_THAT(!slot.matches(changed));
++	}
++	ASSERT_THAT(retired == 3);
++}
++
+ int main()
+@@ -905,4 +937,5 @@
+ 
+-	test_packet_bounds();
+-	test_error_correction_api();
++	test_renderer_slots();
++	test_packet_bounds();
++	test_error_correction_api();
+ 
+diff --git a/renderer_slot.hpp b/renderer_slot.hpp
+new file mode 100644
+--- /dev/null
++++ b/renderer_slot.hpp
+@@ -0,0 +1,31 @@
++// SPDX-License-Identifier: MIT
++// 2026-12-27 RamazanKara/Rubylight, adapted from Punktfunk 0012
++// by Enrico Bühler (MIT), with decoder-lifetime ownership.
++#pragma once
++#include "pyrowave.h"
++
++// Nightjar keeps all six output slots alive until after decoder and device
++// retirement. No caller of the public 1.0 entry point opts into this contract.
++template <typename Views>
++struct RendererSlot
++{
++	pyrowave_gpu_buffers key = {};
++	Views wrapped = {};
++
++	bool matches(const pyrowave_gpu_buffers &buffers) const
++	{
++		if (!wrapped.planes[0])
++			return false;
++		for (unsigned i = 0; i < 3; i++)
++		{
++			const auto &a = key.planes[i];
++			const auto &b = buffers.planes[i];
++			if (a.image != b.image || a.width != b.width || a.height != b.height ||
++			    a.image_format != b.image_format || a.view_format != b.view_format ||
++			    a.mip_level != b.mip_level || a.layer != b.layer || a.aspect != b.aspect ||
++			    a.swizzle != b.swizzle || a.layout != b.layout)
++				return false;
++		}
++		return true;
++	}
++};
+--
+Rubylight

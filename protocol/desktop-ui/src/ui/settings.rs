@@ -142,8 +142,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     // shortcuts, Controllers, Control Center and USB.
     &[
         &["controllers", "multi_controller"],
-        &["deadzone"],
-        &["trigger_deadzone"],
+        &["siri_remote_pointer"],
         &["disable_rumble", "rumble_feel"],
         &["gamepad_menu_combo"],
         &["guide_hold_ms"],
@@ -166,7 +165,9 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["device_haptics_fallback"],
         &["gamepad_motion_fallback"],
         &["emulated_controller"],
+        &["deadzone"],
         &["stick_outer_deadzone"],
+        &["trigger_deadzone"],
         &["controller_motion"],
         &["gyro_button"],
         &["swap_face_buttons"],
@@ -220,12 +221,13 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["mute_audio"],
         &["mute_on_focus_loss"],
         &["audio_passthrough"],
+        &["sound_buffer"],
     ],
     &[
         &["overlay", "overlay_mode"],
-        &["overlay_position"],
-        &["overlay_size"],
-        &["overlay_panel_opacity"],
+        &["client_command_start"],
+        &["client_command_end"],
+        &["client_command_wait"],
         &["auto_reconnect"],
         &["client_roaming", "roaming_metered"],
         &["network_grace_ms"],
@@ -235,6 +237,9 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["wake_on_lan"],
         &["hide_connection_warnings"],
         &["stream_tips"],
+        &["overlay_position"],
+        &["overlay_size"],
+        &["overlay_panel_opacity"],
         &["compact_overlay_device_info"],
         &["floating_stream_button"],
         &["dual_screen"],
@@ -262,12 +267,12 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     ],
     &[
         &["codec"],
+        &["graphics_card"],
+        &["renderer"],
         &["hdr_format"],
         &["prefer_yuv444"],
         &["sdr_10bit"],
-        &["graphics_card"],
-        &["renderer"],
-        &["native_decoders"],
+        &["native_decoding"],
         &["display_output"],
         &["steamos_dock_vrr_recovery"],
         &["mcp_troubleshooting_enabled"],
@@ -357,6 +362,7 @@ mod controls_sections;
 mod finger_tap_rows;
 pub(in crate::ui) mod ios;
 mod narrow;
+mod private_networks;
 mod profiles;
 mod row;
 mod rows;
@@ -721,7 +727,8 @@ impl Launcher {
     }
 
     /// What scrolls on a settings page. The side list stays in its place below the chrome while the
-    /// rows go by, for as long as the window has the room for all of it.
+    /// rows go by, for as long as the window has the room for all of it. On an open iPhone Duo it always
+    /// stays and scrolls by itself (`own_scroll`): each half of the screen follows the finger on it.
     fn settings_body(
         &mut self,
         ui: &mut Ui,
@@ -733,6 +740,7 @@ impl Launcher {
         let screen = self.screen;
         // A page of one section, in place of the list, leads back to it instead.
         let page_of = self.settings_view.stacked && self.settings_view.page_open;
+        let page_start = ui.available_rect_before_wrap().top();
         if !page_of || self.settings_view.listing() {
             self.header(ui, view, commands);
         }
@@ -784,20 +792,35 @@ impl Launcher {
                 Pos2::new(page.left(), top),
                 Pos2::new(list_right, page.bottom()),
             );
-            let mut side = ui.new_child(
-                UiBuilder::new()
-                    .id_salt("settings-sections")
-                    .max_rect(list)
-                    .layout(Layout::top_down(Align::Min)),
-            );
-            self.settings_search(&mut side);
-            self.customized_switch(&mut side);
-            side.add_space(space::S);
-            (entries, profiles) =
-                self.section_list(&mut side, sections, layered, ListPlace::Side, commands);
-            let drawn = side.min_rect().height();
-            ui.data_mut(|d| d.insert_temp(height_id, drawn));
-            side_bottom = page.top() + drawn;
+            let mut add = |side: &mut Ui| {
+                self.settings_search(side);
+                self.customized_switch(side);
+                side.add_space(space::S);
+                self.section_list(side, sections, layered, ListPlace::Side, commands)
+            };
+            if fold.is_some() {
+                // It goes with the page's own name above it. Without one nothing moves it, not even the
+                // page pulled down past its top.
+                let named = page.top() > page_start + 0.5;
+                let top = if named {
+                    page.top().max(view_top)
+                } else {
+                    view_top
+                };
+                let list = list.with_min_y(top);
+                (entries, profiles) = narrow::own_scroll(ui, screen, list, add);
+            } else {
+                let mut side = ui.new_child(
+                    UiBuilder::new()
+                        .id_salt("settings-sections")
+                        .max_rect(list)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                (entries, profiles) = add(&mut side);
+                let drawn = side.min_rect().height();
+                ui.data_mut(|d| d.insert_temp(height_id, drawn));
+                side_bottom = page.top() + drawn;
+            }
             // A row wider than this parts a name from its control.
             let right = if cfg!(target_os = "tvos") {
                 page.right()
@@ -1179,7 +1202,7 @@ impl Launcher {
             } else {
                 tr(self.settings_view.section)
             };
-            if self.settings_view.stacked {
+            if self.settings_view.stacked && safe_area::duo(ui.ctx()).is_none() {
                 // The control stands above, beside the way back.
                 heading(ui, words, ui.available_width());
                 ui.add_space(space::S);
@@ -1286,6 +1309,10 @@ impl Launcher {
             )),
             display_modes: true,
             sources: &self.inherited_from,
+            commands_offered: self.client_commands
+                && !self.tv
+                && !self.ios
+                && !matches!(self.screen, Screen::ProfileSettings(_)),
             own,
             query: Query::new(&self.settings_view.query),
             pass: 0,
@@ -1328,6 +1355,7 @@ impl Launcher {
             customized: (self.settings_view.customized_only)
                 .then_some(&mut self.settings_view.customized_kept),
             tv: self.tv,
+            apple_tv: self.apple_tv,
             ios: self.ios,
             touch_screen: self.touch_screen,
         };

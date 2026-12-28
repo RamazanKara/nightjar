@@ -1,8 +1,10 @@
 #include "../../main/jni/pyrowave-renderer/present_timing.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <limits>
+#include <tuple>
 #include <vector>
 
 using Timing = PyroWavePresentTiming;
@@ -542,7 +544,485 @@ static void testHostTimesUseTheLearnedCompositorLead() {
     assert(timing.plan(1'410'000, ready).targetNs == ready + 8 * ms && clock.calls == calls + 1);
 }
 
+// Balanced with a hold: a picture ready somewhat late still gets the refresh its host time gives.
+static void testHeldPicturesKeepTheirRefreshThroughJitter() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 10 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    const int64_t jitter[] = {0, 7, 1, 8, 3, 5, 6};
+    int64_t last = 0;
+    for (int i = 0; i < 70; ++i) {
+        const int64_t ready = epoch + i * 10 * ms + jitter[i % 7] * ms + ms;
+        const auto planned = timing.plan(1'000'000 + i * 10'000, ready);
+        assert(planned.paced && planned.targetNs % (10 * ms) == 0);
+        assert(planned.submitNs >= ready && planned.desiredPresentNs == planned.targetNs - 5 * ms);
+        assert(planned.targetNs - ready >= timing.leadNs() - 3 * ms / 2);
+        assert(planned.targetNs - ready <= timing.leadNs() + 15 * ms);
+        // The second moves to the refresh the latest of them needs, and all others stay there.
+        assert(i == 0 || planned.targetNs == last + (i == 1 ? 20 : 10) * ms);
+        last = planned.targetNs;
+        const auto again = timing.plan(1'000'000 + i * 10'000, ready + 40 * ms);
+        assert(again.targetNs == last && again.submitNs == planned.submitNs);
+    }
+}
+
+// 60 fps on 120 Hz: two refreshes each. A lost picture leaves its refreshes to the one before.
+static void testHeldPicturesKeepTheHostsCadence() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8'333'333);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    int64_t last = 0;
+    for (int i = 0; i < 30; ++i) {
+        if (i == 12) continue;
+        const auto planned = timing.plan(1'000'000 + i * 16'667, epoch + i * 16'666'667 + ms);
+        const int64_t refreshes = i == 13 ? 4 : 2;
+        if (i > 0) assert(planned.targetNs - last > (refreshes * 8'333'333) - ms &&
+                          planned.targetNs - last < (refreshes * 8'333'333) + ms);
+        last = planned.targetNs;
+    }
+}
+
+static void testAHeldPictureTooLateMovesOnAndAPauseStartsAnew() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 10 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    const auto first = timing.plan(1'000'000, epoch + ms);
+    assert(first.targetNs == epoch + 20 * ms);
+    // 25 ms late: the refresh it can still make, and the next follows from there.
+    const auto late = timing.plan(1'010'000, epoch + 36 * ms);
+    assert(late.targetNs == epoch + 60 * ms);
+    const auto next = timing.plan(1'020'000, epoch + 41 * ms);
+    assert(next.targetNs == epoch + 70 * ms);
+    // Three that come at once: up to two refreshes early wait their turn, a third takes the place of the
+    // one before, as the compositor shows none sooner than that.
+    assert(timing.plan(1'030'000, epoch + 44 * ms).targetNs == epoch + 80 * ms);
+    assert(timing.plan(1'040'000, epoch + 44 * ms).targetNs == epoch + 80 * ms);
+    const auto after = timing.plan(3'000'000, epoch + 2'001 * ms);
+    assert(after.targetNs == epoch + 2'020 * ms);
+    // Without a host time or a display phase it is shown as it comes.
+    assert(!timing.plan(0, epoch + 2'002 * ms).paced);
+}
+
+// After a hitch the pictures are a refresh later than they need to be, and move back once that is sure.
+static void testHeldPicturesGiveBackTheDelayOfAHitch() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 10 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    int64_t last = 0;
+    int doubled = 0;
+    int replaced = 0;
+    for (int i = 0; i < 200; ++i) {
+        const int64_t ready = epoch + i * 10 * ms + 2 * ms + (i == 50 ? 9 * ms : 0);
+        const auto planned = timing.plan(1'000'000 + i * 10'000, ready);
+        if (i > 0 && planned.targetNs == last + 20 * ms) ++doubled;
+        if (i > 0 && planned.targetNs == last) {
+            ++replaced;
+            assert(i == 50 + 31);
+        }
+        last = planned.targetNs;
+    }
+    assert(doubled == 1 && replaced == 1);
+    assert(last == epoch + 199 * 10 * ms + 20 * ms);
+}
+
+// It takes 300 ms of pictures, at the stream's own rate and on a screen twice as fast.
+static void testTheDelayIsGivenBackAfterAsLongOnAFastScreen() {
+    for (int refreshes : {1, 2}) {
+        Timing timing;
+        timing.configure(Timing::Mode::Balanced, 10 * ms);
+        timing.setStreamInterval(refreshes * 10 * ms);
+        timing.holdRefreshes(true);
+        timing.observeVsync(epoch);
+        int sooner = 0;
+        int64_t last = 0;
+        for (int i = 0; i < 80; ++i) {
+            const int64_t ready = epoch + i * refreshes * 10 * ms + 2 * ms + (i == 10 ? 9 * ms : 0);
+            const auto planned = timing.plan(1'000'000 + i * refreshes * 10'000, ready);
+            if (i > 0 && planned.targetNs == last + (refreshes - 1) * 10 * ms) {
+                assert(sooner == 0);
+                sooner = i;
+            }
+            last = planned.targetNs;
+        }
+        assert(sooner == (refreshes == 1 ? 41 : 26));
+    }
+}
+
+// Low latency stays with the window: each picture as it comes, and nothing is learned for a hold.
+static void testLowLatencyHasNoLayerAndHoldsNothing() {
+    using Mode = Timing::Mode;
+    static_assert(Timing::usesLayer(Mode::Balanced, false) && Timing::usesLayer(Mode::Immediate, true));
+    static_assert(!Timing::usesLayer(Mode::Immediate, false));
+    for (auto mode : {Mode::CapFps, Mode::Smoothness, Mode::HostTimes}) assert(!Timing::usesLayer(mode, false));
+    Timing timing;
+    timing.configure(Mode::Immediate, 8 * ms);
+    timing.setStreamInterval(8 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch + 5 * ms);
+    for (int i = 0; i < 600; ++i) {
+        const int64_t ready = epoch + i * 8 * ms + i % 10 * ms;
+        const auto planned = timing.plan(1'000'000 + i * 8'000, ready);
+        assert(!planned.paced && planned.submitNs == ready && timing.networkHoldNs() == 0);
+    }
+}
+
+// A slow display's half refresh is more than the draw needs: 60 Hz keeps 4.2 ms for it, not 8.3.
+static void testTheHeldLeadDoesNotGrowWithTheRefresh() {
+    for (int64_t period : {4 * ms, 8 * ms, 16 * ms}) {
+        Timing timing;
+        timing.configure(Timing::Mode::Balanced, period);
+        timing.holdRefreshes(true);
+        assert(timing.leadNs() == period + std::min(period / 2, 42 * ms / 10));
+    }
+}
+
+static void testHoldingLearnsADisplayThatNeedsLonger() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    const int64_t before = timing.leadNs();
+    assert(before == 12 * ms && !timing.phaseMeasured());
+    // One in ten a refresh late changes nothing, one in five does, up to one refresh more.
+    auto window = [&](int every) {
+        for (int i = 0; i < 64; ++i) {
+            const int64_t target = epoch + i * 8 * ms;
+            timing.observeShown(target, i % every == 0 ? target + 8 * ms : target);
+        }
+    };
+    window(10);
+    assert(timing.leadNs() == before && timing.phaseMeasured());
+    window(5);
+    assert(timing.leadNs() == before + 2 * ms);
+    for (int i = 0; i < 10; ++i) window(2);
+    assert(timing.leadNs() == before + 8 * ms);
+    timing.holdRefreshes(false);
+    assert(timing.leadNs() < before);
+    timing.holdRefreshes(true);
+    timing.reset();
+    assert(timing.leadNs() == before);
+}
+
+// What a hitch or a hot device added goes again, and is tried more rarely where it was needed.
+static void testHoldingGivesTheAddedDelayBack() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    const int64_t before = timing.leadNs();
+    int64_t frame = 0;
+    auto windows = [&](int count, int every) {
+        for (int i = 0; i < count * 64; ++i, ++frame) {
+            const int64_t target = epoch + frame * 8 * ms;
+            timing.observeShown(target, every > 0 && i % every == 0 ? target + 8 * ms : target);
+        }
+    };
+    windows(2, 4);
+    assert(timing.leadNs() == before + 4 * ms);
+    windows(15, 0);
+    assert(timing.leadNs() == before + 4 * ms);
+    windows(1, 0);
+    assert(timing.leadNs() == before + 2 * ms);
+    // It was needed: twice as long until the next try. One in ten late is no time to try.
+    windows(1, 4);
+    assert(timing.leadNs() == before + 4 * ms);
+    windows(40, 10);
+    assert(timing.leadNs() == before + 4 * ms);
+    windows(31, 0);
+    assert(timing.leadNs() == before + 4 * ms);
+    windows(1, 0);
+    assert(timing.leadNs() == before + 2 * ms);
+    windows(32, 0);
+    assert(timing.leadNs() == before);
+    windows(100, 0);
+    assert(timing.leadNs() == before);
+    // Another refresh rate starts anew
+    windows(1, 4);
+    assert(timing.leadNs() == before + 2 * ms);
+    timing.setRefreshPeriod(16 * ms);
+    assert(timing.leadNs() == 16 * ms + 42 * ms / 10);
+}
+
+// The network's pictures as `late(i)` ms after the PC's times. Returns how many were not a stream frame after the last.
+template <class Late>
+static int receive(Timing &timing, int &frame, int count, int64_t streamUs, Late late) {
+    int uneven = 0;
+    int64_t last = 0;
+    int64_t ready = 0;
+    for (const int end = frame + count; frame < end; ++frame) {
+        ready = std::max(ready, epoch + frame * streamUs * 1000 + int64_t(late(frame) * double(ms)));
+        const auto planned = timing.plan(1'000'000 + frame * streamUs, ready);
+        assert(planned.targetNs - ready >= timing.leadNs() - 3 * ms / 2);
+        // With the compositor at most two refreshes sooner than it must be
+        assert(planned.submitNs == ready ||
+               planned.submitNs == planned.targetNs - timing.leadNs() - 3 * ms / 2 - 2 * timing.periodNs());
+        if (last != 0 && planned.targetNs - last != streamUs * 1000) ++uneven;
+        last = planned.targetNs;
+    }
+    return uneven;
+}
+
+static const auto calm = [](int i) { return 1 + i % 3 * 0.5; };
+// One in ten 6 ms late
+static const auto restless = [](int i) { return i % 10 == 4 ? 7.0 : calm(i); };
+
+// Pictures that keep coming late are waited for, so they no longer miss their refresh. On a calm network
+// nothing is, and a rare late one changes nothing.
+static void testHeldPicturesWaitForARestlessNetwork() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.setStreamInterval(8 * ms);
+    timing.holdRefreshes(true);
+    // Between two refreshes, so that the hold decides which one it is
+    timing.observeVsync(epoch + 5 * ms);
+    int frame = 0;
+    receive(timing, frame, 2000, 8000, calm);
+    assert(timing.networkHoldNs() == 0);
+    // It holds up the three after it too
+    receive(timing, frame, 2000, 8000, [](int i) { return i % 200 == 0 ? 30.0 : calm(i); });
+    assert(timing.networkHoldNs() == 0);
+    receive(timing, frame, 1200, 8000, restless);
+    assert(timing.networkHoldNs() == 4 * ms);
+    // The first after a pause chooses its refresh with it
+    frame += 200;
+    const int64_t ready = epoch + frame * 8 * ms;
+    const auto first = timing.plan(1'000'000 + frame * 8'000, ready);
+    assert(first.targetNs - ready >= timing.leadNs() + timing.networkHoldNs());
+    assert(first.targetNs - ready < timing.leadNs() + timing.networkHoldNs() + 8 * ms);
+    ++frame;
+    // Three quarters of a refresh at most
+    const int64_t most = 6 * ms;
+    receive(timing, frame, 2000, 8000, [](int i) { return i % 10 == 4 ? 40.0 : 1.0; });
+    assert(timing.networkHoldNs() == most);
+    // Calm again: it goes in steps, not at once
+    receive(timing, frame, 1024 + 128, 8000, calm);
+    assert(timing.networkHoldNs() >= most - 2 * ms);
+    receive(timing, frame, 1024, 8000, calm);
+    assert(timing.networkHoldNs() == 0);
+}
+
+// Over every way the stream can fall between the refreshes: the first late picture costs one
+// uneven step, the later ones find the refresh it left spare. None is left once the hold has learned them.
+static void testHeldPicturesStayEvenOnARestlessNetwork() {
+    int before = 0;
+    int after = 0;
+    for (int64_t phase = 0; phase < 16; ++phase) {
+        Timing timing;
+        timing.configure(Timing::Mode::Balanced, 8 * ms);
+        timing.setStreamInterval(8 * ms);
+        timing.holdRefreshes(true);
+        timing.observeVsync(epoch + phase * ms / 2);
+        int frame = 0;
+        before += receive(timing, frame, 250, 8000, restless);
+        assert(timing.networkHoldNs() == 0);
+        receive(timing, frame, 1000, 8000, restless);
+        after += receive(timing, frame, 250, 8000, restless);
+    }
+    assert(before > 0 && before <= 16 && after == 0);
+}
+
+// On a screen faster than the stream too, and a reset forgets it.
+static void testAFastScreenHoldsForTheNetworkToo() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.setStreamInterval(16 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch + 5 * ms);
+    int frame = 0;
+    receive(timing, frame, 1100, 16000, [](int i) { return i % 10 == 4 ? 14.0 : 1.0; });
+    assert(timing.networkHoldNs() == 6 * ms);
+    // Another refresh rate or stream starts anew
+    timing.reset();
+    assert(timing.networkHoldNs() == 0);
+}
+
+// With a picture for every refresh: the layer only on a calm network and a fast screen, else the window's
+// queue. Learned while either shows them.
+static void testARestlessNetworkIsLeftToTheWindow() {
+    const auto pausesOf = [](double late) { return [late](int i) { return i % 50 == 0 ? late : calm(i); }; };
+    const auto pauses = pausesOf(40);
+    for (const bool held : {false, true}) {
+        Timing timing;
+        timing.configure(Timing::Mode::Balanced, 8 * ms);
+        timing.setStreamInterval(8 * ms);
+        timing.holdRefreshes(held);
+        timing.observeVsync(epoch + 5 * ms);
+        int frame = 0;
+        const auto run = [&](int count, auto late) {
+            int64_t ready = 0;
+            for (const int end = frame + count; frame < end; ++frame) {
+                ready = std::max(ready, epoch + frame * 8 * ms + int64_t(late(frame) * double(ms)));
+                timing.plan(1'000'000 + frame * 8'000, ready);
+                timing.plan(1'000'000 + frame * 8'000, ready + ms);  // asked again: no other picture
+            }
+        };
+        // Nothing is known yet: as with the setting off
+        run(250, calm);
+        assert(!timing.layerBetter());
+        run(10, calm);
+        assert(timing.layerBetter());
+        // One pause in a while changes nothing, pauses that come back do
+        run(2000, [](int i) { return i % 1000 == 0 ? 25.0 : calm(i); });
+        assert(timing.layerBetter());
+        run(1100, pauses);
+        assert(!timing.layerBetter());
+        // Not again before the last pause is long over
+        run(1024, calm);
+        assert(!timing.layerBetter());
+        run(1024, calm);
+        assert(timing.layerBetter());
+        // Most of a refresh late now and then is still calm, two refreshes and a little change nothing
+        run(2200, pausesOf(20));
+        assert(timing.layerBetter());
+        run(2200, pausesOf(26));
+        assert(timing.layerBetter());
+        run(1100, pauses);
+        assert(!timing.layerBetter());
+        run(2200, pausesOf(26));
+        assert(!timing.layerBetter());
+        run(2200, pausesOf(20));
+        assert(timing.layerBetter());
+        timing.reset();
+        assert(!timing.layerBetter());
+    }
+    // The stream's interval against the screen's: whether a calm and a restless network get the layer
+    const int64_t fast = 8 * ms, slow = 16 * ms;
+    const auto hz = [](int64_t rate) { return 1'000'000'000 / rate; };
+    for (const auto &[period, interval, onCalm, onRestless] : {
+             std::tuple{slow, slow, false, false}, std::tuple{fast, fast, true, false}, std::tuple{fast, int64_t(0), true, false},
+             // Clocks that differ a little: still one for every refresh
+             std::tuple{fast, fast + 30'000, true, false}, std::tuple{fast, fast - 30'000, true, false},
+             // 116, 108 and 90 on 120: the queue runs empty by itself
+             std::tuple{fast, fast * 103 / 100, false, false}, std::tuple{fast, fast * 111 / 100, false, false},
+             std::tuple{fast, fast * 4 / 3, false, false},
+             // 80 on 120 with either rounding of the refresh, 60 on 90, then 75 and 60 on 120
+             std::tuple{hz(120), hz(80), false, false}, std::tuple{hz(120) + 1, hz(80), false, false},
+             std::tuple{hz(120) - 9'000, hz(80), false, false}, std::tuple{hz(90), hz(60), false, false},
+             std::tuple{hz(120), hz(75), true, true}, std::tuple{fast, slow, true, true}}) {
+        Timing timing;
+        timing.configure(Timing::Mode::Balanced, period);
+        timing.setStreamInterval(interval);
+        timing.holdRefreshes(true);
+        timing.observeVsync(epoch + 5 * ms);
+        const int64_t streamUs = (interval != 0 ? interval : fast) / 1000;
+        int frame = 0;
+        receive(timing, frame, 300, streamUs, calm);
+        assert(timing.layerBetter() == onCalm);
+        receive(timing, frame, 1100, streamUs, pauses);
+        assert(timing.layerBetter() == onRestless);
+    }
+}
+
+// Balanced in the window's queue though the layer could: as they come. Without the layer, and on it, paced as ever.
+static void testBalancedPicturesGoToThePlainQueueAsTheyCome() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.setStreamInterval(8 * ms);
+    timing.observeVsync(epoch + 5 * ms);
+    const auto plan = [&](int i) { return timing.plan(1'000'000 + i * 8'000, epoch + i * 8 * ms + ms); };
+    for (int i = 0; i < 20; ++i) assert(plan(i).paced);
+    timing.queuePlainly(true);
+    for (int i = 20; i < 40; ++i) {
+        const auto planned = plan(i);
+        assert(!planned.paced && planned.submitNs == epoch + i * 8 * ms + ms && planned.desiredPresentNs == 0);
+    }
+    timing.holdRefreshes(true);
+    assert(plan(40).paced);
+    timing.holdRefreshes(false);
+    assert(!plan(41).paced);
+    timing.queuePlainly(false);
+    assert(plan(42).paced);
+
+    // Only Balanced: the others keep their own times
+    timing.configure(Timing::Mode::Smoothness, 8 * ms);
+    timing.observeVsync(epoch + 5 * ms);
+    timing.queuePlainly(true);
+    assert(plan(43).paced);
+}
+
+// The PC's times jump: no picture was late for that.
+static void testAJumpOfTheHostClockIsNoLatePicture() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.setStreamInterval(8 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch + 5 * ms);
+    int frame = 0;
+    receive(timing, frame, 600, 8000, calm);
+    for (int i = 0; i < 600; ++i, ++frame) {
+        timing.plan(900'000'000 + frame * 8'000, epoch + frame * 8 * ms + int64_t(calm(frame) * double(ms)));
+        assert(timing.networkHoldNs() == 0);
+    }
+    timing.plan(std::numeric_limits<int64_t>::max(), epoch + frame * 8 * ms);
+    assert(timing.networkHoldNs() == 0);
+}
+
+// What was added is gone and stays gone: another hitch much later is tried as early as the first one.
+static void testANeedLongPastDoesNotSlowTheNextTry() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 8 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    const int64_t before = timing.leadNs();
+    int64_t frame = 0;
+    auto windows = [&](int count, int every) {
+        for (int i = 0; i < count * 64; ++i, ++frame) {
+            const int64_t target = epoch + frame * 8 * ms;
+            timing.observeShown(target, every > 0 && i % every == 0 ? target + 8 * ms : target);
+        }
+    };
+    windows(1, 4);
+    windows(16, 0);
+    assert(timing.leadNs() == before);
+    windows(16, 0);
+    windows(1, 4);
+    assert(timing.leadNs() == before + 2 * ms);
+    windows(16, 0);
+    assert(timing.leadNs() == before);
+}
+
+// The compositor takes the pictures in turn, so none may ask for an earlier refresh than the last one.
+static void testHeldRefreshesNeverGoBack() {
+    Timing timing;
+    timing.configure(Timing::Mode::Balanced, 10 * ms);
+    timing.holdRefreshes(true);
+    timing.observeVsync(epoch);
+    int64_t last = 0;
+    int64_t ready = 0;
+    for (int i = 0; i < 400; ++i) {
+        // Every so often some are held up on the way and then come together
+        const int64_t stall = i % 40 < 5 ? (40 + i % 7) * ms : 0;
+        ready = std::max(ready, epoch + (i - i % 40 % 5 * (stall ? 1 : 0)) * 10 * ms + stall + ms);
+        const auto planned = timing.plan(1'000'000 + i * 10'000, ready);
+        assert(planned.targetNs >= last && planned.targetNs >= ready + timing.leadNs() - 3 * ms / 2);
+        last = planned.targetNs;
+    }
+    // And the delay of the last one is gone again
+    assert(last - ready <= timing.leadNs() + 20 * ms);
+}
+
 int main() {
+    testHeldPicturesWaitForARestlessNetwork();
+    testHeldPicturesStayEvenOnARestlessNetwork();
+    testAFastScreenHoldsForTheNetworkToo();
+    testARestlessNetworkIsLeftToTheWindow();
+    testBalancedPicturesGoToThePlainQueueAsTheyCome();
+    testAJumpOfTheHostClockIsNoLatePicture();
+    testANeedLongPastDoesNotSlowTheNextTry();
+    testHoldingGivesTheAddedDelayBack();
+    testHeldRefreshesNeverGoBack();
+    testHeldPicturesKeepTheirRefreshThroughJitter();
+    testHeldPicturesKeepTheHostsCadence();
+    testAHeldPictureTooLateMovesOnAndAPauseStartsAnew();
+    testHeldPicturesGiveBackTheDelayOfAHitch();
+    testTheDelayIsGivenBackAfterAsLongOnAFastScreen();
+    testLowLatencyHasNoLayerAndHoldsNothing();
+    testTheHeldLeadDoesNotGrowWithTheRefresh();
+    testHoldingLearnsADisplayThatNeedsLonger();
     testHostTimesShowFramesAtTheClocksTime();
     testHostTimesNeverSubmitBeforeTheFrameIsReady();
     testHostTimesGiveTheClockTheRtpTimestamp();

@@ -559,6 +559,283 @@ fn desktop(name: &str, link: &Link, before: i64, after: i64) -> (Heard, Heard) {
     )
 }
 
+/// 5 ms packets in pairs every 10 ms, with one pause from `pauses_ms` each second: what the pause
+/// holds back arrives at once when it ends.
+fn paused_stream(seconds: i64, pauses_ms: &[i64]) -> Vec<Packet> {
+    let mut random = Random(0x51ed_2b9f_4c8d_1e27);
+    let mut out = Vec::new();
+    let mut held_until = 0i64;
+    for pair in 0..seconds * 100 {
+        let at = pair * 10_000 + random.up_to(600);
+        if pair % 100 == 50 {
+            let pause = pauses_ms[((pair / 100) as usize) % pauses_ms.len()] * 1_000;
+            held_until = at + pause;
+        }
+        let at = at.max(held_until);
+        out.push(Packet {
+            at,
+            lost: false,
+            sound: pair * 10_000,
+        });
+        out.push(Packet {
+            at,
+            lost: false,
+            sound: pair * 10_000 + PACKET,
+        });
+    }
+    out
+}
+
+#[test]
+fn repeated_long_pauses_fit_the_reserve_instead_of_concealing() {
+    let packets = paused_stream(40, &[20, 30, 40, 50, 60]);
+    for device in [5_000, 10_000] {
+        let mut learned = Learned::new(device);
+        let heard = play(&mut learned, &packets, device, 0.0, SETTLE_US, None);
+        println!(
+            "pauses 20–60 ms, {:.0} ms device: {} ms missing an hour, {:.1} ms delay, lateness {} ms",
+            device as f64 / 1000.0,
+            heard.missing_ms,
+            heard.delay_ms,
+            f64::from(learned.reserve.lateness_us()) / 1000.0,
+        );
+        assert!(heard.missing_ms < 100.0, "{:?}", (device, heard));
+    }
+    let tv = play(
+        &mut Learned::tv(10_000),
+        &paused_stream(40, &[65, 70, 75]),
+        10_000,
+        0.0,
+        SETTLE_US,
+        None,
+    );
+    assert!(tv.missing_ms < 100.0, "{tv:?}");
+}
+
+/// Notes when packets are left out, and the reserve after each packet.
+struct Noted {
+    learned: Learned,
+    skipped: Vec<i64>,
+    lateness: Vec<(i64, u32)>,
+}
+
+impl Rule for Noted {
+    fn packet(&mut self, lost: bool, queued: i64, now: i64, since_take: i64) -> i64 {
+        let put = self.learned.packet(lost, queued, now, since_take);
+        if put == 0 && !lost {
+            self.skipped.push(now);
+        }
+        self.lateness
+            .push((now, self.learned.reserve.lateness_us()));
+        put
+    }
+    fn starve(&mut self, lacks: i64, now: i64) -> i64 {
+        self.learned.starve(lacks, now)
+    }
+    fn left_out(&self) -> (u32, u32) {
+        self.learned.left_out()
+    }
+}
+
+/// `pauses` in ms, one a second from the start.
+fn noted(pauses: &[i64], device: i64) -> (Noted, Heard) {
+    let mut noted = Noted {
+        learned: Learned::new(device),
+        skipped: Vec::new(),
+        lateness: Vec::new(),
+    };
+    let packets = paused_stream(pauses.len() as i64, pauses);
+    let heard = play(&mut noted, &packets, device, 0.0, 30_000_000, None);
+    (noted, heard)
+}
+
+#[test]
+fn long_pauses_eight_seconds_apart_stay_covered() {
+    let pauses: Vec<i64> = (0..120)
+        .map(|second| if second % 8 == 3 { 60 } else { 0 })
+        .collect();
+    let (noted, heard) = noted(&pauses, 10_000);
+    assert!(heard.missing_ms < 100.0, "{heard:?}");
+    let least = noted
+        .lateness
+        .iter()
+        .filter(|(at, _)| *at > 30_000_000)
+        .map(|(_, us)| *us)
+        .min();
+    assert!(least.unwrap() >= 50_000, "{least:?}");
+}
+
+#[test]
+fn what_long_pauses_needed_goes_a_packet_at_a_time_once_they_stop() {
+    let pauses: Vec<i64> = (0..120)
+        .map(|second| if second < 40 { 75 } else { 0 })
+        .collect();
+    let (noted, _) = noted(&pauses, 10_000);
+    let after: Vec<i64> = noted
+        .skipped
+        .iter()
+        .copied()
+        .filter(|at| *at > 42_000_000)
+        .collect();
+    assert!(after.len() >= 5, "{after:?}");
+    assert!(
+        after.windows(2).all(|pair| pair[1] - pair[0] >= 1_000_000),
+        "sound is cut in one go: {after:?}"
+    );
+    assert!(noted.lateness.last().unwrap().1 <= COVER_US as u32);
+    assert!(!noted.learned.reserve.long_ebbs);
+}
+
+/// The output stops for 200 ms while the reserve of long pauses is still needed, or on its way back
+/// (from about 55 s): what piled up goes at once, that reserve still a packet at a time.
+#[test]
+fn what_piles_up_meanwhile_goes_without_what_long_pauses_needed() {
+    let pauses: Vec<i64> = (0..120)
+        .map(|second| if second < 40 { 75 } else { 0 })
+        .collect();
+    let packets = paused_stream(120, &pauses);
+    for stops_at in [43_000_000, 55_000_000, 56_000_000, 57_000_000] {
+        let mut noted = Noted {
+            learned: Learned::new(10_000),
+            skipped: Vec::new(),
+            lateness: Vec::new(),
+        };
+        play(
+            &mut noted,
+            &packets,
+            10_000,
+            0.0,
+            30_000_000,
+            Some((stops_at, 200_000)),
+        );
+        let after: Vec<i64> = noted
+            .skipped
+            .iter()
+            .copied()
+            .filter(|at| *at > stops_at + 200_000)
+            .collect();
+        // What no longer fits goes as it comes, the rest of the pile once it is seen to stay.
+        let cuts: Vec<usize> = after
+            .chunk_by(|a, b| b - a < 1_000_000)
+            .map(|cut| cut.len())
+            .collect();
+        assert!(cuts.len() >= 8, "at {stops_at}: {cuts:?}");
+        assert!(cuts[0] >= 15 && cuts[1] <= 3, "at {stops_at}: {cuts:?}");
+        assert!(
+            cuts[2..].iter().all(|&packets| packets == 1),
+            "at {stops_at} sound is cut in one go: {cuts:?}"
+        );
+    }
+}
+
+#[test]
+fn the_long_limit_ends_with_every_sound_buffer() {
+    let pauses: Vec<i64> = (0..120)
+        .map(|second| if second < 40 { 75 } else { 0 })
+        .collect();
+    let packets = paused_stream(pauses.len() as i64, &pauses);
+    for buffer in SoundBuffer::ALL {
+        let mut learned = Learned::new(10_000);
+        learned.reserve.set_floor_us(buffer.floor_us());
+        play(&mut learned, &packets, 10_000, 0.0, 30_000_000, None);
+        assert!(!learned.reserve.long_ebbs, "{buffer:?}");
+        assert_eq!(
+            learned.reserve.max_lateness(120_000_000),
+            COVER_US.max(i64::from(buffer.floor_us())),
+            "{buffer:?}"
+        );
+    }
+}
+
+/// On-time pairs, with one stop of `stall_us` at `at_us` whose packets arrive all at once.
+fn one_stall(seconds: i64, at_us: i64, stall_us: i64) -> Vec<Packet> {
+    let mut random = Random(0x51ed_2b9f_4c8d_1e27);
+    let mut out = Vec::new();
+    let mut held_until = 0i64;
+    for pair in 0..seconds * 100 {
+        let sched = pair * 10_000 + random.up_to(600);
+        if sched >= at_us && sched < at_us + stall_us {
+            held_until = at_us + stall_us;
+        }
+        let at = sched.max(held_until);
+        out.push(Packet {
+            at,
+            lost: false,
+            sound: pair * 10_000,
+        });
+        out.push(Packet {
+            at,
+            lost: false,
+            sound: pair * 10_000 + PACKET,
+        });
+    }
+    out
+}
+
+#[test]
+fn a_quiet_network_holds_no_more_than_before() {
+    let packets = paused_stream(60, &[0]);
+    for device in [5_000, 10_000] {
+        let mut learned = Learned::new(device);
+        let heard = play(&mut learned, &packets, device, 0.0, SETTLE_US, None);
+        assert_eq!((heard.gaps, heard.jumps, heard.missing_ms), (0.0, 0.0, 0.0));
+        assert!(learned.reserve.long_gaps.is_empty());
+        assert!(learned.reserve.lateness_us() <= COVER_US as u32);
+    }
+}
+
+#[test]
+fn one_long_stall_costs_what_it_did_today() {
+    let packets = one_stall(60, 30_000_000, 200_000);
+    let quiet = play(
+        &mut Learned::new(10_000),
+        &paused_stream(60, &[0]),
+        10_000,
+        0.0,
+        SETTLE_US,
+        None,
+    );
+    let mut learned = Learned::new(10_000);
+    let heard = play(&mut learned, &packets, 10_000, 0.0, SETTLE_US, None);
+    assert!(learned.reserve.long_gaps.is_empty());
+    assert!(learned.reserve.lateness_us() <= COVER_US as u32);
+    assert!(
+        heard.delay_ms <= quiet.delay_ms + 1.0,
+        "{heard:?} {quiet:?}"
+    );
+}
+
+#[test]
+fn pauses_minutes_apart_cost_no_more_than_today() {
+    // 45 ms every three minutes: above the desktop's 35 ms limit, within the TV's 55 ms.
+    let mut pauses = vec![0; 600];
+    for second in [60usize, 240, 420, 590] {
+        pauses[second] = 45;
+    }
+    let packets = paused_stream(600, &pauses);
+    for device in [5_000, 10_000] {
+        let mut learned = Learned::new(device);
+        let heard = play(&mut learned, &packets, device, 0.0, SETTLE_US, None);
+        assert!(learned.reserve.lateness_us() <= COVER_US as u32);
+        let quiet = play(
+            &mut Learned::new(device),
+            &paused_stream(600, &[0]),
+            device,
+            0.0,
+            SETTLE_US,
+            None,
+        );
+        assert!(
+            heard.delay_ms <= quiet.delay_ms + 1.0,
+            "{heard:?} {quiet:?}"
+        );
+    }
+    let mut tv = Learned::tv(10_000);
+    let heard = play(&mut tv, &packets, 10_000, 0.0, SETTLE_US, None);
+    assert!(tv.reserve.lateness_us() <= COVER_SILENT_US as u32);
+    assert!(heard.delay_ms < 70.0, "{heard:?}");
+}
+
 #[test]
 fn a_quiet_network_plays_without_a_gap_and_no_later_than_before() {
     for (before, after) in [(10_000, 10_000), (10_000, 5_000)] {
@@ -826,6 +1103,63 @@ fn hopeless_stalls_add_no_delay() {
         reserve.arrived(now, 18_000, Some(0));
     }
     assert!(reserve.lateness_us() <= 10_000, "{}", reserve.lateness_us());
+}
+
+#[test]
+fn each_sound_buffer_choice_is_a_floor_and_returns_to_automatic() {
+    for (choice, ms) in [
+        (SoundBuffer::Automatic, 0),
+        (SoundBuffer::Fixed20, 20),
+        (SoundBuffer::Fixed40, 40),
+        (SoundBuffer::Fixed60, 60),
+        (SoundBuffer::Fixed80, 80),
+        (SoundBuffer::Fixed120, 120),
+    ] {
+        assert_eq!(choice.floor_ms(), ms);
+        let mut learned = Learned::new(10_000);
+        learned.reserve.set_floor_us(choice.floor_us());
+        let heard = play(
+            &mut learned,
+            &paused_stream(40, &[0]),
+            10_000,
+            0.0,
+            SETTLE_US,
+            None,
+        );
+        assert_eq!((heard.gaps, heard.missing_ms), (0.0, 0.0));
+        assert!(learned.reserve.lateness_us() >= choice.floor_us());
+        assert!(learned.reserve.lateness_us() <= choice.floor_us().max(COVER_US as u32));
+        if choice != SoundBuffer::Automatic {
+            let mut paused = Learned::new(10_000);
+            paused.reserve.set_floor_us(choice.floor_us());
+            let heard = play(
+                &mut paused,
+                &paused_stream(40, &[20, 30, 40, 50, 60]),
+                10_000,
+                0.0,
+                SETTLE_US,
+                None,
+            );
+            assert!(heard.missing_ms < 100.0, "{choice:?} {heard:?}");
+            assert!(paused.reserve.lateness_us() >= choice.floor_us());
+            if choice.floor_us() < 60_000 {
+                assert!(
+                    paused.reserve.lateness_us() > choice.floor_us(),
+                    "{choice:?} still grows"
+                );
+            }
+        }
+    }
+    let mut reserve = Reserve::new(5_000, 10_000);
+    reserve.set_floor_us(SoundBuffer::Fixed120.floor_us());
+    assert_eq!(reserve.lateness_us(), 120_000);
+    assert_eq!(reserve.level_us(0), 120_000 + SAFE_US as u32 + 10_000);
+    reserve.set_floor_us(SoundBuffer::Automatic.floor_us());
+    assert!(reserve.lateness_us() < 120_000);
+    for choice in SoundBuffer::ALL {
+        let json = serde_json::to_value(choice).unwrap();
+        assert_eq!(serde_json::from_value::<SoundBuffer>(json).unwrap(), choice);
+    }
 }
 
 #[test]

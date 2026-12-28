@@ -7,17 +7,21 @@
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JObject, JString, JValue};
-use jni::sys::{jlong, jstring};
+use jni::sys::{jboolean, jlong, jstring};
+use nightjar_core::hosts::IdentityStore;
 use nightjar_core::http::native_api::wake_relay::WakeRelayBundle;
+use nightjar_core::wake_relay::worker::{Problem, WakeRelayController, WorkerStatus};
 use rubylight_traverse::wake_relay::{Status, WakeStatus};
 use rubylight_traverse::wake_relay_node::requester::{self, Failure, Progress, RequestConfig};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use crate::native_api;
+use crate::slab::MutexSlab;
 
 /// The native API op that reads `GET /wake/relay` (`native_api::request`).
 pub const KEYS_OP: &str = "wake_relay";
@@ -313,6 +317,109 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRel
         Ok(answer) => answer.into_raw(),
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+struct RelayHost {
+    dir: PathBuf,
+    controller: WakeRelayController,
+}
+
+static RELAY_HOSTS: MutexSlab<RelayHost> = MutexSlab::new();
+
+fn identity_at(dir: &Path) -> Option<Arc<nightjar_core::http::ClientIdentity>> {
+    match IdentityStore::open(dir).load_existing_client() {
+        Ok(Some(identity)) => Some(Arc::new(identity)),
+        Ok(None) | Err(_) => None,
+    }
+}
+
+fn status_json(status: &WorkerStatus) -> String {
+    let problem = match &status.problem {
+        None => Value::Null,
+        Some(Problem::NoLan) => Value::from("no_lan"),
+        Some(Problem::Socket(_)) => Value::from("socket"),
+        Some(Problem::Text(_)) => Value::from("text"),
+    };
+    json!({
+        "running": status.running,
+        "paused_for_stream": status.paused_for_stream,
+        "conflict": status.conflict,
+        "targets": status.targets,
+        "devices": status.devices,
+        "refused": status.refused,
+        "symmetric_nat": status.symmetric_nat,
+        "has_saved": status.has_saved,
+        "busy": status.busy,
+        "problem": problem,
+    })
+    .to_string()
+}
+
+/// Opens the TV's relay worker on `dir`; the caller stops it with `nativeWakeRelayHostStop`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRelayHostOpen(
+    mut env: JNIEnv,
+    _: JClass,
+    dir: JString,
+    device_name: JString,
+) -> jlong {
+    let Some(dir) = native_api::string(&mut env, &dir) else {
+        return 0;
+    };
+    let device_name = native_api::string(&mut env, &device_name)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "Nightjar".into());
+    let dir = PathBuf::from(dir);
+    let controller = WakeRelayController::with_device_name(
+        dir.clone(),
+        false,
+        Arc::new(|| {}),
+        device_name,
+        false,
+    );
+    RELAY_HOSTS.insert(RelayHost { dir, controller })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRelayHostSync(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    enabled: jboolean,
+    streaming: jboolean,
+) {
+    let dir = RELAY_HOSTS.with(handle, |host| host.dir.clone());
+    let identity = dir.as_deref().and_then(identity_at);
+    RELAY_HOSTS.with(handle, |host| {
+        host.controller
+            .sync(enabled != 0 && identity.is_some(), streaming != 0, identity);
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRelayHostStatus(
+    env: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) -> jstring {
+    let status = RELAY_HOSTS
+        .with(handle, |host| status_json(&host.controller.status()))
+        .unwrap_or_else(|| "{}".into());
+    match env.new_string(status) {
+        Ok(answer) => answer.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRelayHostStop(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+) {
+    // Removal invalidates the token first. The last outstanding borrow drops the controller
+    // and stops its worker, including when a sync raced this close.
+    RELAY_HOSTS.remove(handle);
 }
 
 #[cfg(test)]

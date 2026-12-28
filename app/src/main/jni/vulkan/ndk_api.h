@@ -48,6 +48,17 @@ struct NdkApi {
                                                       ASurfaceTransactionTransparency transparency);
     void (*ASurfaceTransaction_setBufferDataSpace)(ASurfaceTransaction* transaction, ASurfaceControl* control,
                                                    ADataSpace dataSpace);
+    // Optional (API 29): a time for each picture, and what became of it (pyrowave-renderer/direct_screen.cpp)
+    void (*ASurfaceTransaction_setDesiredPresentTime)(ASurfaceTransaction* transaction, int64_t timeNs);
+    void (*ASurfaceTransaction_setOnComplete)(ASurfaceTransaction* transaction, void* context,
+                                              ASurfaceTransaction_OnComplete done);
+    void (*ASurfaceTransaction_setHdrMetadata_smpte2086)(ASurfaceTransaction* transaction, ASurfaceControl* control,
+                                                         AHdrMetadata_smpte2086* metadata);
+    void (*ASurfaceTransaction_setHdrMetadata_cta861_3)(ASurfaceTransaction* transaction, ASurfaceControl* control,
+                                                        AHdrMetadata_cta861_3* metadata);
+    int (*ASurfaceTransactionStats_getPresentFenceFd)(ASurfaceTransactionStats* stats);
+    int (*ASurfaceTransactionStats_getPreviousReleaseFenceFd)(ASurfaceTransactionStats* stats,
+                                                              ASurfaceControl* control);
 
     // libmediandk.so (API 24-26)
     media_status_t (*AImageReader_newWithUsage)(int32_t width, int32_t height, int32_t format,
@@ -91,6 +102,13 @@ struct NdkApi {
                ASurfaceTransaction_reparent && ASurfaceTransaction_setVisibility && ASurfaceTransaction_setBuffer &&
                ASurfaceTransaction_setGeometry && ASurfaceTransaction_setBufferTransparency &&
                ASurfaceTransaction_setBufferDataSpace;
+    }
+
+    // And those that hand it one picture after another
+    bool hasSurfacePresents() const {
+        return hasSurfaceLayers() && ASurfaceTransaction_setDesiredPresentTime && ASurfaceTransaction_setOnComplete &&
+               ASurfaceTransaction_setHdrMetadata_smpte2086 && ASurfaceTransaction_setHdrMetadata_cta861_3 &&
+               ASurfaceTransactionStats_getPresentFenceFd && ASurfaceTransactionStats_getPreviousReleaseFenceFd;
     }
 };
 

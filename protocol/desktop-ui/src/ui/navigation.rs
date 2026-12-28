@@ -264,7 +264,8 @@ impl Launcher {
         if self.trail.len() >= 16 {
             self.trail.remove(0);
         }
-        self.trail.push((self.screen, self.focused_key.take()));
+        let left = self.pressed_key.take().or(self.focused_key.take());
+        self.trail.push((self.screen, left));
         self.go(screen);
     }
 
@@ -310,6 +311,9 @@ impl Launcher {
         }
         if response.gained_focus() {
             self.reveal(response);
+        }
+        if response.clicked() {
+            self.pressed_key = Some(key.to_owned());
         }
         // A button that is off for now senses no clicks, yet reads as enabled: egui would drop the focus it
         // is given, and the page's one turn to hand it out would be spent.
@@ -850,6 +854,16 @@ impl Launcher {
             }
             _ => self.close_dialog(),
         }
+    }
+
+    /// Whether Back has nowhere left to go in Nightjar.
+    pub(super) fn on_first_page(&self) -> bool {
+        let first = match self.screen {
+            Screen::Home => true,
+            Screen::Hosts => self.trail.is_empty() && self.root() != Screen::Home,
+            _ => false,
+        };
+        first && !(self.lets_bar_slide() && self.page_scrolled >= 1.0)
     }
 
     /// On a TV, Back on games that have scrolled brings them back to their top, with the focus on Games in

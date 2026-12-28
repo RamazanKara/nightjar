@@ -605,22 +605,6 @@
             android:key="controller_test"
             android:title="@string/controller_test_title"
             android:summary="@string/controller_test_summary" />
-        <com.limelight.preferences.SeekBarPreference
-            android:key="seekbar_deadzone"
-            android:defaultValue="7"
-            android:max="20"
-            seekbar:min="-20"
-            android:dialogMessage="@string/summary_seekbar_deadzone"
-            android:text="@string/suffix_seekbar_deadzone"
-            android:title="@string/title_seekbar_deadzone"/>
-        <com.limelight.preferences.SeekBarPreference
-            android:key="seekbar_trigger_deadzone"
-            android:defaultValue="2"
-            android:max="30"
-            seekbar:min="0"
-            android:dialogMessage="@string/summary_seekbar_trigger_deadzone"
-            android:text="@string/suffix_seekbar_deadzone"
-            android:title="@string/title_seekbar_trigger_deadzone"/>
         <com.limelight.preferences.MaterialListPreference
             android:key="list_rumble_feel"
             android:title="@string/title_list_rumble_feel"
@@ -737,6 +721,14 @@
     </PreferenceCategory>
     <PreferenceCategory android:key="category_gamepad_settings" android:title="@string/category_gamepad_settings">
         <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_deadzone"
+            android:defaultValue="7"
+            android:max="20"
+            seekbar:min="-20"
+            android:dialogMessage="@string/summary_seekbar_deadzone"
+            android:text="@string/suffix_seekbar_deadzone"
+            android:title="@string/title_seekbar_deadzone"/>
+        <com.limelight.preferences.SeekBarPreference
             android:key="seekbar_stick_outer_deadzone"
             android:defaultValue="0"
             android:max="50"
@@ -744,6 +736,14 @@
             android:dialogMessage="@string/summary_seekbar_stick_outer_deadzone"
             android:text="@string/suffix_seekbar_deadzone"
             android:title="@string/title_seekbar_stick_outer_deadzone"/>
+        <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_trigger_deadzone"
+            android:defaultValue="2"
+            android:max="30"
+            seekbar:min="0"
+            android:dialogMessage="@string/summary_seekbar_trigger_deadzone"
+            android:text="@string/suffix_seekbar_deadzone"
+            android:title="@string/title_seekbar_trigger_deadzone"/>
         <Preference
             android:key="controller_stick_calibration"
             android:title="@string/stick_calibration_title"
@@ -781,6 +781,11 @@
             android:key="checkbox_vibrate_fallback"
             android:title="@string/title_checkbox_vibrate_fallback"
             android:dialogMessage="@string/summary_checkbox_vibrate_fallback"
+            android:defaultValue="false" />
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_vibrate_always"
+            android:title="@string/title_checkbox_vibrate_always"
+            android:dialogMessage="@string/summary_checkbox_vibrate_always"
             android:defaultValue="false" />
         <com.limelight.preferences.SeekBarPreference
             android:key="seekbar_vibrate_fallback_strength"
@@ -953,6 +958,13 @@
             android:entries="@array/audio_output_device_names"
             android:entryValues="@array/audio_output_device_values"
             android:defaultValue="auto" />
+        <com.limelight.preferences.MaterialListPreference
+            android:key="list_sound_buffer"
+            android:title="@string/title_list_sound_buffer"
+            android:dialogMessage="@string/summary_list_sound_buffer"
+            android:entries="@array/sound_buffer_names"
+            android:entryValues="@array/sound_buffer_values"
+            android:defaultValue="auto" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_mute_audio"
             android:title="@string/title_checkbox_mute_audio"
@@ -1038,29 +1050,6 @@
         <!-- Off, Compact, Statistics or Debug: writes checkbox_enable_perf_overlay and performance_overlay_mode (OverlayChoice). -->
         <Preference android:key="checkbox_enable_perf_overlay"
             android:title="@string/title_performance_overlay" android:persistent="false" />
-        <com.limelight.preferences.MaterialListPreference
-            android:key="performance_overlay_position"
-            android:title="@string/title_overlay_position"
-            android:dialogMessage="@string/hint_overlay_position"
-            android:entries="@array/overlay_position_names"
-            android:entryValues="@array/overlay_position_values"
-            android:defaultValue="top_left" />
-        <com.limelight.preferences.MaterialListPreference
-            android:key="performance_overlay_size"
-            android:title="@string/title_overlay_size"
-            android:dialogMessage="@string/hint_overlay_size"
-            android:entries="@array/overlay_size_names"
-            android:entryValues="@array/overlay_size_values"
-            android:defaultValue="auto" />
-        <com.limelight.preferences.SeekBarPreference
-            android:key="performance_overlay_panel_opacity"
-            android:defaultValue="80"
-            android:max="100"
-            seekbar:min="20"
-            seekbar:step="5"
-            android:dialogMessage="@string/hint_overlay_opacity"
-            android:text="@string/suffix_seekbar_deadzone"
-            android:title="@string/title_overlay_opacity"/>
         <Preference
             android:key="network_tests"
             android:title="@string/network_tests_title"
@@ -1108,6 +1097,16 @@
             android:title="@string/title_internet_play"
             android:dialogMessage="@string/summary_internet_play"
             android:defaultValue="true" />
+        <Preference
+            android:key="private_networks"
+            android:title="@string/private_networks_title"
+            android:persistent="false" />
+        <!-- Android TV, GitHub builds only (WakeRelayHost.supported): relays wake requests for paired PCs. -->
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_wake_relay"
+            android:title="@string/title_checkbox_wake_relay"
+            android:dialogMessage="@string/summary_checkbox_wake_relay"
+            android:defaultValue="false" />
         <!-- Android only (the desktop test is manual-only): the automatic conntest after a
              failed start, termination or manual add. The manual Test the network button is
              not gated by it. Read by PreferenceReader, not the shared settings catalog. -->
@@ -1128,6 +1127,29 @@
             android:defaultValue="true" />
     </PreferenceCategory>
     <PreferenceCategory android:key="category_streaming">
+        <com.limelight.preferences.MaterialListPreference
+            android:key="performance_overlay_position"
+            android:title="@string/title_overlay_position"
+            android:dialogMessage="@string/hint_overlay_position"
+            android:entries="@array/overlay_position_names"
+            android:entryValues="@array/overlay_position_values"
+            android:defaultValue="top_left" />
+        <com.limelight.preferences.MaterialListPreference
+            android:key="performance_overlay_size"
+            android:title="@string/title_overlay_size"
+            android:dialogMessage="@string/hint_overlay_size"
+            android:entries="@array/overlay_size_names"
+            android:entryValues="@array/overlay_size_values"
+            android:defaultValue="auto" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="performance_overlay_panel_opacity"
+            android:defaultValue="80"
+            android:max="100"
+            seekbar:min="20"
+            seekbar:step="5"
+            android:dialogMessage="@string/hint_overlay_opacity"
+            android:text="@string/suffix_seekbar_deadzone"
+            android:title="@string/title_overlay_opacity"/>
         <Preference
             android:key="performance_overlay_customize"
             android:title="@string/hud_customize_title"
@@ -1277,23 +1299,6 @@
             android:entryValues="@array/video_format_values"
             android:dialogMessage="@string/summary_video_format"
             android:defaultValue="auto" />
-        <com.limelight.preferences.MaterialListPreference
-            android:key="list_hdr_format"
-            android:title="@string/title_hdr_format"
-            android:entries="@array/hdr_format_names"
-            android:entryValues="@array/hdr_format_values"
-            android:dialogMessage="@string/summary_hdr_format"
-            android:defaultValue="auto" />
-        <!-- Off or On: writes checkbox_yuv444 and experimental_packed_444 alike (PreferenceConfiguration.sharpColor);
-             a stream tries native 4:4:4, then packed full chroma (SharpColor). Hidden while the codec is PyroWave. -->
-        <Preference android:key="sharp_color" android:title="@string/title_sharp_color"
-            android:dialogMessage="@string/summary_sharp_color" android:persistent="false" />
-        <!-- 10-bit SDR when HDR is not streamed; the HDR switch above wins (Sdr10Policy). -->
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_enable_sdr_10bit"
-            android:title="@string/title_enable_sdr10"
-            android:dialogMessage="@string/summary_enable_sdr10"
-            android:defaultValue="false" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_phone_performance_hints"
             android:title="@string/title_phone_performance_hints"
@@ -1313,6 +1318,23 @@
         <com.limelight.preferences.FoldPreference android:key="more_advanced" android:title="@string/settings_more" android:persistent="false" />
     </PreferenceCategory>
     <PreferenceCategory android:key="category_advanced_compatibility" android:title="@string/settings_category_compatibility">
+        <com.limelight.preferences.MaterialListPreference
+            android:key="list_hdr_format"
+            android:title="@string/title_hdr_format"
+            android:entries="@array/hdr_format_names"
+            android:entryValues="@array/hdr_format_values"
+            android:dialogMessage="@string/summary_hdr_format"
+            android:defaultValue="auto" />
+        <!-- Off or On: writes checkbox_yuv444 and experimental_packed_444 alike (PreferenceConfiguration.sharpColor);
+             a stream tries native 4:4:4, then packed full chroma (SharpColor). -->
+        <Preference android:key="sharp_color" android:title="@string/title_sharp_color"
+            android:dialogMessage="@string/summary_sharp_color" android:persistent="false" />
+        <!-- 10-bit SDR when HDR is not streamed; the HDR switch above wins (Sdr10Policy). -->
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_enable_sdr_10bit"
+            android:title="@string/title_enable_sdr10"
+            android:dialogMessage="@string/summary_enable_sdr10"
+            android:defaultValue="false" />
         <!-- Off is still stored in checkbox_disable_hevc_low_latency; this key tells Auto from On
              (HevcLowLatencyPreference). -->
         <com.limelight.preferences.HevcLowLatencyPreference
@@ -1335,11 +1357,13 @@
             android:title="@string/title_vulkan_render"
             android:dialogMessage="@string/summary_vulkan_render"
             android:defaultValue="false" />
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_vulkan_front_buffer"
-            android:title="@string/title_vulkan_front_buffer"
-            android:dialogMessage="@string/summary_vulkan_front_buffer"
-            android:defaultValue="false" />
+        <com.limelight.preferences.MaterialListPreference
+            android:key="list_direct_to_screen"
+            android:title="@string/title_direct_to_screen"
+            android:dialogMessage="@string/summary_direct_to_screen"
+            android:entries="@array/direct_to_screen_names"
+            android:entryValues="@array/direct_to_screen_values"
+            android:defaultValue="on" />
         <com.limelight.preferences.MaterialListPreference
             android:key="list_mtk_low_latency_mode"
             android:title="@string/title_mtk_low_latency_mode"

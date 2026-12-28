@@ -1,8 +1,32 @@
 # The trusted input is our release build. Never discover signing targets by globbing
 # its contents. Review dependency changes against package-windows.ps1 and both ZIPs.
+function Test-NetworkPayload([string]$Arch) {
+    $env:RUBYLIGHT_NETWORK_SDKS -eq '1' -or ($Arch -eq 'x86_64' -and $env:RUBYLIGHT_NETWORK_X64 -eq '1')
+}
+
+# Check the incoming build before signing. Authenticode changes the DLL digest,
+# so preserve the original digest and bind the notice to the final payload too.
+function Sync-NetworkNotices([string]$Stage, [string]$Arch, [switch]$AfterSigning) {
+    if (!(Test-NetworkPayload $Arch)) { return }
+    foreach ($name in 'rltsnet.dll', 'libzt-shared.dll') {
+        $path = Join-Path $Stage $name
+        $digest = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $record = [IO.File]::ReadAllText("$path.notices.txt")
+        $lines = $record -split "`n", 2
+        if ($lines.Count -ne 2 -or $lines[1] -notmatch '(?m)^--- ' -or
+            $lines[0].TrimEnd() -cnotmatch ('^' + [regex]::Escape($name) + ' SHA256 [a-f0-9]{64}$')) {
+            throw "Invalid network notice for $name"
+        }
+        if ($lines[0].TrimEnd() -ceq "$name SHA256 $digest") { continue }
+        if (!$AfterSigning) { throw "Network digest mismatch for $name" }
+        [IO.File]::WriteAllText("$path.notices.txt", "$name SHA256 $digest`nUnsigned $record")
+    }
+}
+
 function Get-ReleaseBinaries([ValidateSet('x86_64', 'arm64')][string]$Arch) {
     'nightjar.exe', 'SDL3.dll', 'avcodec-63.dll', 'avutil-61.dll', 'libdav1d-7.dll',
     'libiconv-2.dll', 'libopus-0.dll', 'libpyrowave-shared-1.dll'
+    if (Test-NetworkPayload $Arch) { 'rltsnet.dll', 'libzt-shared.dll' }
     if ($Arch -eq 'arm64') { 'libc++.dll' }
     else { 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll' }
 }
@@ -10,6 +34,7 @@ function Get-ReleaseBinaries([ValidateSet('x86_64', 'arm64')][string]$Arch) {
 function Get-ReleaseEntries([string]$Arch) {
     @(
         Get-ReleaseBinaries $Arch
+        if (Test-NetworkPayload $Arch) { 'rltsnet.dll.notices.txt', 'libzt-shared.dll.notices.txt' }
         'README.md', 'pyrowave-sdk-build-info.txt', 'licenses-dav1d/COPYING',
         'licenses-ffmpeg/0001-dxva-hevc-rext.patch', 'licenses-ffmpeg/COPYING.LGPLv2.1',
         'licenses-ffmpeg/LICENSE.md', 'licenses-ffmpeg/SOURCE.txt',
@@ -56,6 +81,7 @@ function Expand-ReleasePayload([string]$Zip, [string]$Stage, [string]$Arch) {
             }
         } finally { $reader.Dispose() }
     }
+    Sync-NetworkNotices $Stage $Arch
 }
 
 function Get-UnsignedBinaries([string]$Stage, [string]$Arch) {

@@ -1687,6 +1687,7 @@ dependencies = [
  "aes",
  "aes-gcm",
  "cbc",
+ "if-addrs",
  "libc",
  "nightjar-policy",
  "proptest",
@@ -2668,7 +2669,9 @@ dependencies = [
 name = "rubylight-traverse"
 version = "0.1.0"
 dependencies = [
+ "libloading",
  "ring",
+ "serde_json",
  "socket2",
 ]
 

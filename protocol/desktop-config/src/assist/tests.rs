@@ -138,6 +138,9 @@ fn nothing_outside_the_list_or_its_ranges_is_proposed() {
         ("resolution", "60%"),
         ("hdr", "maybe"),
         ("fps", "0"),
+        ("client_command_start", "calc.exe"),
+        ("client_command_end", "calc.exe"),
+        ("client_command_wait", "true"),
     ] {
         assert!(one(&settings, setting, value).is_err(), "{setting} {value}");
     }

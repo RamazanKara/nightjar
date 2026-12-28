@@ -19,6 +19,7 @@ mod settings_tests;
 
 mod cards_and_hover_tests;
 mod chrome_and_home_tests;
+mod coast_tests;
 mod destination_tests;
 mod first_run_and_focus_tests;
 mod first_run_scan_tests;

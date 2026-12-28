@@ -271,6 +271,9 @@ try {
         $run.WaitForExit()
         $printed = "$(Get-Content $versionOut -Raw)".Trim()
         if ($run.ExitCode -ne 0 -or $printed -ne "Nightjar $version") { throw ('installed nightjar.exe --version exited with 0x{0:X8} and printed "{1}"' -f $run.ExitCode, $printed) }
+        if ($env:RUBYLIGHT_NETWORK_SDKS -eq '1' -and (Get-InstalledExit @('--check-private-networks')) -ne 0) {
+            throw 'Cannot load both installed private network SDKs'
+        }
         Write-Host "smoke: installed $printed"
     } finally {
         $env:PATH = $savedPath

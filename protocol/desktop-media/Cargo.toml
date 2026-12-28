@@ -24,6 +24,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "png", 
 if-addrs = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 sonora = "0.2"
 directories = "6"
 libloading = "0.8"
@@ -91,7 +92,6 @@ sha2 = "0.10"
 
 [dev-dependencies]
 nightjar-desktop-config = { path = "../desktop-config", features = ["test-lang", "test-support"] }
-sha2 = "0.10"
 
 # A test looks at Windows' clipboard in a window station of its own.
 [target.'cfg(windows)'.dev-dependencies]

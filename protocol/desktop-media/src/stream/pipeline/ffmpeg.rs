@@ -741,6 +741,13 @@ impl Decoder {
             mapped = false;
         }
         self.vaapi_mapped = mapped && decoder.hardware == Hardware::Vaapi;
+        #[cfg(target_os = "linux")]
+        {
+            drop(self.clock_hold.take());
+            if self.vaapi_mapped {
+                self.clock_hold = crate::stream::gpu_clocks::hold::start(setup, self.hardware);
+            }
+        }
         say_cuda_fallback(&self.shared, &mut decoder);
         // The overlay's decoder name, in the log for runs nobody watches.
         eprintln!("nightjar: video decoder {}", decoder.name);
@@ -750,7 +757,15 @@ impl Decoder {
             decoder.hardware.label(),
             decoder.route()
         );
-        *lock(&self.shared.decoder_name) = decoder.name.clone();
+        let vt_acceleration = None;
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        let vt_acceleration = if decoder.hardware == Hardware::VideoToolbox {
+            Some(super::super::macos_vt::VtAcceleration::Unknown)
+        } else {
+            vt_acceleration
+        };
+        self.shared
+            .set_decoder(decoder.name.clone(), vt_acceleration);
         let on_gpu = mapped || matches!(decoder.hardware, Hardware::Vulkan(_));
         let from_memory = packed_from_memory(setup, on_gpu);
         if let Some((width, height)) = from_memory {
@@ -1082,7 +1097,7 @@ impl Decoder {
         let backend = decoder.hardware;
         let unmapped = self.vaapi_mapped && !decoder.vulkan_mapped();
         if let Some(name) = decoder.renamed().map(str::to_owned) {
-            *lock(&self.shared.decoder_name) = name;
+            self.shared.set_decoder(name, None);
             self.replace_refused(backend);
             return DecodeStatus::NeedIdr;
         }
@@ -1090,6 +1105,8 @@ impl Decoder {
         // it can, from a key frame, before every picture goes through memory.
         if unmapped {
             self.vaapi_mapped = false;
+            #[cfg(target_os = "linux")]
+            drop(self.clock_hold.take());
             if let Some(vulkan) = self.vulkan_instead(true, false, &setup) {
                 self.decoder = None;
                 self.install(vulkan, &setup);

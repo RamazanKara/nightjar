@@ -176,13 +176,30 @@ public class SettingsMigrationsAndChoicesTest {
     }
 
     @Test
-    public void aDecoderCrashResetClearsTheFrontBufferOptInWithVulkan() {
+    public void aDecoderCrashResetClearsTheScreenOutputWithVulkan() {
         SharedPreferences p = prefs();
         p.edit().putBoolean("checkbox_vulkan_render", true)
-                .putBoolean("checkbox_vulkan_front_buffer", true).commit();
+                .putString("list_direct_to_screen", "fastest").commit();
         PreferenceConfiguration.resetStreamingSettings(RuntimeEnvironment.getApplication());
         assertFalse(p.contains("checkbox_vulkan_render"));
+        assertFalse(p.contains("list_direct_to_screen"));
+    }
+
+    @Test
+    public void whoHadTheVulkanFrontBufferKeepsItAndEveryoneElseGoesStraightToTheScreen() {
+        SharedPreferences p = prefs();
+        p.edit().putBoolean("checkbox_vulkan_front_buffer", true).commit();
+        assertEquals(DirectToScreen.FASTEST, PreferenceConfiguration.readPreferences(RuntimeEnvironment.getApplication()).directToScreen);
         assertFalse(p.contains("checkbox_vulkan_front_buffer"));
+        assertEquals("fastest", p.getString("list_direct_to_screen", null));
+
+        p.edit().clear().putBoolean("checkbox_vulkan_front_buffer", false).commit();
+        assertEquals(DirectToScreen.ON, PreferenceConfiguration.readPreferences(RuntimeEnvironment.getApplication()).directToScreen);
+        assertFalse(p.contains("checkbox_vulkan_front_buffer"));
+
+        // An older backup does not undo a choice made since.
+        p.edit().clear().putBoolean("checkbox_vulkan_front_buffer", true).putString("list_direct_to_screen", "off").commit();
+        assertEquals(DirectToScreen.OFF, PreferenceConfiguration.readPreferences(RuntimeEnvironment.getApplication()).directToScreen);
     }
 
     @Test

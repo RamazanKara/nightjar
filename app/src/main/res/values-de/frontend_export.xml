@@ -31,4 +31,8 @@
     <string name="frontend_sync_failed_message">Der Ordner ist nicht verfügbar, daher werden diese Spiele nicht mehr synchronisiert. Wähle ihn erneut oder beende die Synchronisierung.</string>
     <string name="frontend_sync_failed_summary">Synchronisierung gestoppt, Ordner nicht verfügbar: %1$s</string>
     <string name="frontend_sync_unavailable">%1$s kann diesen Ordner nicht synchron halten, weil er den Zugriff nur einmal erlaubt hat. Wähle einen lokalen Ordner oder die SD-Karte, damit er aktuell bleibt.</string>
+    <string name="frontend_only_favourites">Nur Favoriten in Launchern</string>
+    <string name="frontend_only_favourites_on">Launcher erhalten die Favoriten dieses PCs und werden aktualisiert, wenn du einen hinzufügst oder entfernst.</string>
+    <string name="frontend_only_favourites_off">Launcher erhalten alle Spiele dieses PCs außer den ausgeblendeten.</string>
+    <string name="frontend_export_no_favourites">Dieser PC hat noch keine Favoriten.\nFüge einen hinzu oder schalte „Nur Favoriten in Launchern“ aus.</string>
 </resources>

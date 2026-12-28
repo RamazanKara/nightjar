@@ -194,6 +194,12 @@ public class ComputerDetails {
                 pyroWaveBurstProbe;
     }
 
+    /** Offline PCs can lack live pairing and permission data. Explicit denials still apply. */
+    public boolean allowsGameShortcuts() {
+        return uuid != null && !uuid.isEmpty() && (pairState == null || pairState == PairingManager.PairState.PAIRED)
+                && hasPermission(PERMISSION_LAUNCH);
+    }
+
     public boolean hasPermission(int mask) {
         // Hosts without Apollo permissions retain their existing behavior.
         return permission == -1 || (permission & mask) != 0;

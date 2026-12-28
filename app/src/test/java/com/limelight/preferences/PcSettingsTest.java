@@ -266,6 +266,11 @@ public class PcSettingsTest {
             HostStreamSettings screen = controller.get();
             assertNotNull(row(screen, "frontend_export"));
             ComputerDetails computer = pc("unpaired-pc", TestHosts.rubylight(), true);
+            computer.permission = ComputerDetails.PERMISSION_VIEW;
+            screen.showComputer(computer);
+            assertNull(row(screen, "frontend_export"));
+            assertNull(row(screen, "frontend_favourites"));
+            computer.permission = -1;
             computer.pairState = PairingManager.PairState.NOT_PAIRED;
             screen.showComputer(computer);
             assertNull(row(screen, "frontend_export"));
@@ -413,6 +418,30 @@ public class PcSettingsTest {
             controller.get().onActivityResult(2, android.app.Activity.RESULT_CANCELED, null);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertEquals(app.getString(R.string.frontend_export_working), ShadowToast.getTextOfLatestToast());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void onlyFavouritesIsASwitchOfThePcAndAsksForAStarFirst() throws Exception {
+        try (OutputStream out = CacheHelper.openCacheFileForOutput(app.getCacheDir(), "applist", "star-pc")) {
+            out.write("<root status_code=\"200\"><App><AppTitle>Game</AppTitle><ID>2</ID></App></root>"
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        java.io.File stars = new java.io.File(app.getFilesDir(), "console/console_favourites.json");
+        java.nio.file.Files.createDirectories(stars.getParentFile().toPath());
+        java.nio.file.Files.write(stars.toPath(), "[]".getBytes(StandardCharsets.UTF_8));
+        ActivityController<HostStreamSettings> controller = open("star-pc", TestHosts.rubylight());
+        try {
+            HostStreamSettings screen = controller.get();
+            assertFalse(((android.preference.TwoStatePreference) row(screen, "frontend_favourites")).isChecked());
+            row(screen, "frontend_favourites").getOnPreferenceChangeListener().onPreferenceChange(row(screen, "frontend_favourites"), true);
+            assertTrue(FrontendExportStore.onlyFavourites(app, "star-pc"));
+            click(row(screen, "frontend_export"));
+            ((AlertDialog) ShadowDialog.getLatestDialog()).getListView()
+                    .performItemClick(null, FrontendLauncher.DAIJISHO.ordinal(), 0);
+            assertEquals(app.getString(R.string.frontend_export_no_favourites), ShadowToast.getTextOfLatestToast());
         } finally {
             controller.pause().stop().destroy();
         }
