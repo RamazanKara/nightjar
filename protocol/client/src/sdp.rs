@@ -190,6 +190,11 @@ pub struct StreamConfig {
     /// PR #430). `None` selects HQ when `bitrate_kbps >= HIGH_AUDIO_BITRATE_THRESHOLD` and the
     /// audio decoder is not flagged slow.
     pub dolby_audio_quality: Option<bool>,
+    /// Request standard coupled surround Opus (`x-nv-audio.surround.AudioQuality:0`, 4 streams / 2
+    /// coupled for 5.1) instead of uncoupled high-quality surround while keeping the 5 ms packet
+    /// duration. Used by hardware Opus decoders such as webOS NDL that only accept the standard
+    /// 5.1 layout in passthrough.
+    pub standard_surround_opus: bool,
     /// Ask for PCM controller haptics (Nightjar's USB DualSense setting).
     pub haptics_pcm: bool,
     /// Ask for Nonary's controller speaker PCM (0x5602) where `control::ps_speaker::offer`
@@ -260,6 +265,7 @@ impl Default for StreamConfig {
             audio_capabilities: 0,
             audio_passthrough: 0,
             dolby_audio_quality: None,
+            standard_surround_opus: false,
             haptics_pcm: false,
             ps_speaker_pcm: false,
             microphone: false,
@@ -787,7 +793,8 @@ pub fn generate(p: &SdpParams<'_>) -> Sdp {
     let high_quality = c.bitrate_kbps >= HIGH_AUDIO_BITRATE_THRESHOLD
         && channels > 2
         && p.high_quality_surround_supported
-        && !slow_opus;
+        && !slow_opus
+        && !c.standard_surround_opus;
     let wire_audio_quality = if dolby_selected {
         c.dolby_audio_quality
             .unwrap_or(c.bitrate_kbps >= HIGH_AUDIO_BITRATE_THRESHOLD && !slow_opus)

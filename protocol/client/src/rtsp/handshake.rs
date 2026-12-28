@@ -132,6 +132,7 @@ impl Handshake {
         // faked as 0.0.0.0 unless high-quality audio is wanted.
         let high_quality_audio = config.bitrate_kbps >= sdp::HIGH_AUDIO_BITRATE_THRESHOLD
             && config.audio_capabilities & sdp::CAPABILITY_SLOW_OPUS_DECODER == 0
+            && !(channels > 2 && config.standard_surround_opus)
             && (config.location != sdp::StreamLocation::Remote || channels <= 2);
         let (url_address, target_url) = match (
             high_quality_audio,

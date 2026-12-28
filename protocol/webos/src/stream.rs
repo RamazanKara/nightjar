@@ -300,6 +300,16 @@ fn launch_flow_options(intent: LaunchIntent, hdr: bool) -> LaunchFlowOptions {
     }
 }
 
+/// Ask for standard coupled 5.1 Opus (`4` streams / `2` coupled) when NDL will decode surround in
+/// hardware, so packets pass straight through without software decode+re-encode on the TV CPU.
+fn webos_standard_surround_opus(audio: AudioConfiguration) -> bool {
+    audio.channel_count == 6
+        && matches!(
+            crate::ndl::Ndl::preferred_audio_mode(audio.channel_count),
+            crate::ndl::AudioMode::Opus { channels: 6 }
+        )
+}
+
 enum ConnectError {
     Failed(String, StartFailure),
     /// Why it failed, and whether an automatic reconnect tries again.
@@ -1254,6 +1264,10 @@ fn connect(
         video_capabilities: CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC
             | CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1,
         audio_capabilities: 0,
+        // webOS NDL hardware Opus accepts the standard 4-stream / 2-coupled 5.1 layout directly;
+        // asking for standard surround avoids the software Opus repacker (~40% of a TV core)
+        // while keeping 5 ms packets (unlike CAPABILITY_SLOW_OPUS_DECODER, which forces 10 ms).
+        standard_surround_opus: webos_standard_surround_opus(audio),
         ..Default::default()
     };
     let config = SessionConfig {
@@ -2072,5 +2086,13 @@ mod tests {
             .confirm_replace(false),
             ConfirmChoice::Confirmed
         );
+    }
+
+    #[test]
+    fn webos_requests_standard_surround_opus_only_for_51_ndl_opus() {
+        assert!(webos_standard_surround_opus(
+            AudioConfiguration::SURROUND_51
+        ));
+        assert!(!webos_standard_surround_opus(AudioConfiguration::STEREO));
     }
 }

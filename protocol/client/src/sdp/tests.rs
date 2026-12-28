@@ -446,3 +446,46 @@ fn speaker_pcm_is_asked_only_of_a_host_without_0x5533_or_touchpad_packets() {
     gfe.encryption_supported = SS_ENC_CONTROL_V2;
     assert!(!generate(&gfe).ps_speaker_pcm, "GameStream");
 }
+
+#[test]
+fn standard_surround_opus_requests_normal_51_at_5ms() {
+    let config = StreamConfig {
+        bitrate_kbps: 150_000,
+        audio: AudioConfiguration::SURROUND_51,
+        standard_surround_opus: true,
+        ..Default::default()
+    };
+    let mut p = params(&config, SUNSHINE, "10.0.0.1", VIDEO_FORMAT_H265);
+    p.high_quality_surround_supported = true;
+    let sdp = generate(&p);
+    assert!(!sdp.high_quality_surround_enabled);
+    assert_eq!(sdp.audio_packet_duration_ms, 5);
+    assert!(
+        sdp.text.contains("a=x-nv-audio.surround.AudioQuality:0 \r\n"),
+        "{}",
+        sdp.text
+    );
+    assert!(
+        sdp.text.contains("a=x-nv-aqos.packetDuration:5 \r\n"),
+        "{}",
+        sdp.text
+    );
+
+    // Without the opt-in, the same 5.1 stream still asks for high-quality uncoupled surround.
+    let hq_config = StreamConfig {
+        standard_surround_opus: false,
+        ..config.clone()
+    };
+    let mut p_hq = params(&hq_config, SUNSHINE, "10.0.0.1", VIDEO_FORMAT_H265);
+    p_hq.high_quality_surround_supported = true;
+    let sdp_hq = generate(&p_hq);
+    assert!(sdp_hq.high_quality_surround_enabled);
+    assert_eq!(sdp_hq.audio_packet_duration_ms, 5);
+    assert!(
+        sdp_hq
+            .text
+            .contains("a=x-nv-audio.surround.AudioQuality:1 \r\n"),
+        "{}",
+        sdp_hq.text
+    );
+}
