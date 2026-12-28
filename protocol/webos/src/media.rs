@@ -714,9 +714,8 @@ impl VideoDecoder for NdlVideo {
         self.submit_with(ndl, frame)
     }
 
-    /// A lost frame is recovered with reference frame invalidation (HEVC and AV1, announced in
-    /// `stream.rs`), as Aurora does on the same decoder: the PC sends a frame from an older
-    /// reference instead of a full key frame, 4 to 8 times larger, that stalls the stream.
+    /// Allows RFI when negotiated (AV1, announced in `stream.rs`); HEVC and H.264 omit RFI
+    /// in `video_capabilities` so they recover with key frames instead.
     fn recovers_with_rfi(&self) -> bool {
         true
     }

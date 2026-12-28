@@ -55,6 +55,27 @@ fn params<'a>(
 const SUNSHINE: [i32; 4] = [7, 1, 431, -1];
 
 #[test]
+fn hevc_without_rfi_requests_one_reference_and_one_slice() {
+    for format in [VIDEO_FORMAT_H265, VIDEO_FORMAT_H265_MAIN10] {
+        let config = StreamConfig {
+            width: 3840,
+            height: 2160,
+            fps: 120,
+            bitrate_kbps: 130_000,
+            packet_size: 1392,
+            client_refresh_rate_x100: 12000,
+            video_capabilities: CAPABILITY_DIRECT_SUBMIT
+                | CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1,
+            ..Default::default()
+        };
+        let sdp = generate(&params(&config, SUNSHINE, "127.0.0.1", format));
+        for attr in ["maxNumReferenceFrames", "videoEncoderSlicesPerFrame"] {
+            assert!(sdp.text.contains(&format!("a=x-nv-video[0].{attr}:1 \r\n")));
+        }
+    }
+}
+
+#[test]
 fn sunshine_hevc_1080p60_local_stereo_encrypted() {
     let config = StreamConfig {
         width: 1920,

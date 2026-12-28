@@ -138,6 +138,7 @@ fn parse_launch_request(v: &Value) -> Result<LaunchRequest, Error> {
         rtx_video: v["rtx_video"].as_bool(),
         hdr_static_only: v["hdr_static_only"].as_bool().unwrap_or(false),
         gamepad: v["gamepad"].as_str().map(str::to_owned),
+        acked_ltr: true,
     })
 }
 

@@ -317,11 +317,12 @@ fn webos_standard_surround_opus(audio: AudioConfiguration) -> bool {
 /// lets `receive_decode_priority` raise `VideoRecv` to the decode nice level (-8). Legacy NDL v1
 /// (`legacy == true`) blocks in `play_video` while full and keeps its dedicated `VideoDec` thread
 /// so `VideoRecv` stays free to drain small socket buffers.
+///
+/// A single HEVC reference reduces the number of pictures NDL holds at high frame rates.
+/// H.264 and HEVC need a key frame after loss. Only AV1 can invalidate references.
 fn webos_video_capabilities(legacy: bool) -> u32 {
     let direct = if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT };
-    direct
-        | CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC
-        | CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1
+    direct | CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1
 }
 
 /// Audio renderer capabilities on webOS: NDL v2 (`!legacy`) submits directly from `AudioRecv`;
@@ -1143,7 +1144,10 @@ fn connect(
     } else {
         None
     };
+    let video_capabilities = webos_video_capabilities(legacy_ndl);
     let launch = LaunchRequest {
+        // Without RFI the control stream never acknowledges long-term references.
+        acked_ltr: decoder_supports_rfi(offer.formats, video_capabilities),
         app_id: request.app.id,
         app_uuid: request.app.uuid.clone(),
         pause_and_play,
@@ -1286,8 +1290,8 @@ fn connect(
         // queues, so submitting directly from the receive threads avoids the extra queue and
         // wakeup hop per frame/packet and lets `receive_decode_priority` raise VideoRecv to the
         // decode nice level (-8). Legacy NDL v1 keeps the queued threads because its play call
-        // blocks while full. HEVC and AV1 also recover with reference frame invalidation.
-        video_capabilities: webos_video_capabilities(legacy_ndl),
+        // blocks while full.
+        video_capabilities,
         audio_capabilities: webos_audio_capabilities(legacy_ndl),
         // webOS NDL hardware Opus accepts the standard 4-stream / 2-coupled 5.1 layout directly;
         // asking for standard surround avoids the software Opus repacker (~40% of a TV core)
@@ -2122,16 +2126,30 @@ mod tests {
     }
 
     #[test]
-    fn webos_capabilities_enable_direct_submit_only_on_ndl_v2_and_keep_rfi() {
+    fn webos_capabilities_enable_direct_submit_only_on_ndl_v2() {
         let v2_video = webos_video_capabilities(false);
         assert_ne!(v2_video & CAPABILITY_DIRECT_SUBMIT, 0);
-        assert_ne!(v2_video & CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC, 0);
-        assert_ne!(v2_video & CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1, 0);
-        assert_eq!(v2_video & CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC, 0);
-        assert_ne!(webos_audio_capabilities(false) & CAPABILITY_DIRECT_SUBMIT, 0);
+        assert_ne!(
+            webos_audio_capabilities(false) & CAPABILITY_DIRECT_SUBMIT,
+            0
+        );
 
         let legacy_video = webos_video_capabilities(true);
         assert_eq!(legacy_video & CAPABILITY_DIRECT_SUBMIT, 0);
         assert_eq!(webos_audio_capabilities(true) & CAPABILITY_DIRECT_SUBMIT, 0);
+    }
+
+    #[test]
+    fn only_av1_offers_reference_invalidation_and_ltr_acknowledgements() {
+        for legacy in [false, true] {
+            let caps = webos_video_capabilities(legacy);
+            assert_eq!(caps >> 24, 0); // One slice per frame.
+            for hdr in [false, true] {
+                for codec in [Codec::Auto, Codec::Hevc, Codec::H264] {
+                    assert!(!decoder_supports_rfi(offered_formats(codec, hdr), caps));
+                }
+                assert!(decoder_supports_rfi(offered_formats(Codec::Av1, hdr), caps));
+            }
+        }
     }
 }

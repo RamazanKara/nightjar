@@ -126,6 +126,11 @@ pub struct LaunchRequest {
     /// [`Feature::GamepadOverride`] and only when the value matches a canonical
     /// [`rubylight_protocol::gamepad_override::GAMEPAD_PROFILES`] token.
     pub gamepad: Option<String>,
+    /// Opts into host-marked long-term reference frames (`rlLtrAck=1`, acknowledged via `0x0350`)
+    /// when the host advertises [`Feature::AckedLtr`]. Only meaningful when the stream negotiates
+    /// reference frame invalidation; disabling it avoids reserving extra LTR DPB slots on the host
+    /// encoder when RFI is off.
+    pub acked_ltr: bool,
 }
 
 impl Default for LaunchRequest {
@@ -175,6 +180,7 @@ impl Default for LaunchRequest {
             rtx_video: None,
             hdr_static_only: false,
             gamepad: None,
+            acked_ltr: true,
         }
     }
 }
@@ -610,7 +616,7 @@ impl LaunchRequest {
                 screen_change::format_size(other)
             ));
         }
-        if self.role == AppRole::Stream && caps.has(Feature::AckedLtr) {
+        if self.role == AppRole::Stream && self.acked_ltr && caps.has(Feature::AckedLtr) {
             q.push_str(&format!(
                 "&{}=1",
                 rubylight_protocol::session_cipher::LTR_ACK_LAUNCH_PARAMETER
