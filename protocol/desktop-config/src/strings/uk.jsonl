@@ -3652,3 +3652,5 @@
 ["Turn on the radial wheel.", "Увімкніть кругове меню."]
 ["Turn on USB forwarding.", "Увімкніть переадресацію USB."]
 ["Turn on Computer Use.", "Увімкніть керування ПК через MCP."]
+["HDR white level", "Рівень білого HDR"]
+["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "Скільки ніт HDR-зображення показується як звичайний білий. Що нижче, то яскравіше, але світлі деталі зливаються. Залиште 203, якщо HDR не надто темний."]

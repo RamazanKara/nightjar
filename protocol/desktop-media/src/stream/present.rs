@@ -40,6 +40,8 @@ mod upload;
 mod video_only;
 
 pub use color::hdr_negotiated;
+#[cfg(target_os = "ios")]
+pub use color::set_hdr_white_nits;
 #[cfg(windows)]
 pub(in crate::stream) use color::{
     SDL_COLORSPACE_BT2020_SDR_FULL, SDL_COLORSPACE_BT2020_SDR_LIMITED,

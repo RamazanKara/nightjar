@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 235;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 201;
+pub const DESKTOP_SETTING_COUNT: usize = 202;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -1298,6 +1298,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("stream_orientation", &["portrait", "landscape", "rotate screen"]),
     ("mobile_bitrate_kbps", &["data usage", "5g", "lte", "cellular", "roaming"]),
     ("hdr_max_brightness", &["hdr too dark", "dim screen"]),
+    ("hdr_white_nits", &["hdr too dark", "paper white"]),
     ("gamepad_motion_fallback", &["phone gyro", "tilt", "motion aim", "gyroscope"]),
     ("work_shortcut_mode", &["alt tab", "ctrl c"]),
     ("mcp_computer_use_enabled", &["ai agent", "claude"]),

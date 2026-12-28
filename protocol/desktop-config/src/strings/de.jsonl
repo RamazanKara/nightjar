@@ -3652,3 +3652,5 @@
 ["Turn on the radial wheel.", "Aktiviere das Radialmenü."]
 ["Turn on USB forwarding.", "Aktiviere die USB-Weiterleitung."]
 ["Turn on Computer Use.", "Aktiviere die MCP-Computernutzung."]
+["HDR white level", "HDR-Weißpegel"]
+["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "Wie viele Nits eines HDR-Bildes als normales Weiß erscheinen. Niedriger ist heller, lässt aber helle Details verschwimmen. Auf 203 lassen, außer HDR wirkt zu dunkel."]

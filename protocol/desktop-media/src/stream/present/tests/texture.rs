@@ -664,15 +664,37 @@ fn macos_hdr_white_level_maps_sdl_edr_unity_to_bt2408_reference_white() {
         max_content_light_level: 0,
         ..Default::default()
     };
-    let mac_white = hdr_white_level_for(1.0, true);
-    assert!((mac_white * 80.0 - 203.0).abs() < 1e-3);
+    let mac_white = hdr_white_level_for(1.0, true, MACOS_PQ_SDR_WHITE_LEVEL);
+    let ios_white = nightjar_policy::hdr_white::level(nightjar_policy::hdr_white::DEFAULT_NITS);
+    assert_eq!(
+        hdr_white_level_for(1.0, true, ios_white).to_bits(),
+        mac_white.to_bits()
+    );
+    assert_eq!(mac_white.to_bits(), (203.0_f32 / 80.0).to_bits());
     let props = hdr_properties(true, mac_white, Some(metadata));
     assert_eq!(props.white_point, Some(203.0));
     assert!((props.headroom.unwrap() - (1000.0 / 203.0)).abs() < 1e-4);
+    // A lower white of the player's own: a brighter picture, with as much more headroom to its peak.
+    let own = hdr_properties(
+        true,
+        hdr_white_level_for(1.0, true, nightjar_policy::hdr_white::level(100)),
+        Some(metadata),
+    );
+    assert_eq!((own.white_point, own.headroom), (Some(100.0), Some(10.0)));
+    assert_eq!(hdr_white_level_for(2.5, true, 1.25), 2.5);
     // Windows and Linux keep SDL's 80-nit-unit value untouched.
-    assert_eq!(hdr_white_level_for(1.0, false), 1.0);
-    assert_eq!(hdr_white_level_for(2.5, false), 2.5);
-    assert_eq!(hdr_white_level_for(0.0, false), 0.001);
+    assert_eq!(
+        hdr_white_level_for(1.0, false, MACOS_PQ_SDR_WHITE_LEVEL),
+        1.0
+    );
+    assert_eq!(
+        hdr_white_level_for(2.5, false, MACOS_PQ_SDR_WHITE_LEVEL),
+        2.5
+    );
+    assert_eq!(
+        hdr_white_level_for(0.0, false, MACOS_PQ_SDR_WHITE_LEVEL),
+        0.001
+    );
 }
 
 #[test]

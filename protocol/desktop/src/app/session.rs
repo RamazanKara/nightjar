@@ -153,6 +153,11 @@ impl App {
         stream::wl_scanout::set_brightness(stream::wl_scanout::Brightness::of_setting(
             settings.hdr_desktop_brightness,
         ));
+        #[cfg(target_os = "ios")]
+        // SAFETY: The stream starts on the main thread with its live renderer.
+        unsafe {
+            stream::present::set_hdr_white_nits(self.renderer, settings.hdr_white_nits);
+        }
         // The stream draws at 1.0: the launcher's white scale is the launcher's alone.
         #[cfg(target_os = "linux")]
         sdl::launcher_white(self.renderer, false);

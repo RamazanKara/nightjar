@@ -44,6 +44,8 @@ HDR10 needs an HDR10 display and a compatible HEVC Main10 or AV1 10-bit decoder,
 
 Nightjar handles BT.2020/PQ and static mastering metadata. Debug stats show the negotiated format, so you can confirm HDR is active.
 
+On iPhone and iPad, **HDR white level** sets how many nits of the picture show as normal white. The default is 203, the reference white of ITU-R BT.2408. A lower value makes the whole picture brighter, and bright detail blends together sooner.
+
 ### HDR formats
 
 A [Rubylight](https://github.com/RamazanKara/Rubylight) 3.0 PC lists the HDR formats it can send, and Nightjar picks the best one this device's screen and decoder show. Other hosts send HDR10. The overlay names the format in use, and a format that fell back says why.

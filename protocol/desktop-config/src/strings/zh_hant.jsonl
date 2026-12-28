@@ -3652,3 +3652,5 @@
 ["Turn on the radial wheel.", "請開啟快速輪盤。"]
 ["Turn on USB forwarding.", "請開啟 USB 轉送。"]
 ["Turn on Computer Use.", "請開啟 MCP 電腦操作。"]
+["HDR white level", "HDR 白階"]
+["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "設定 HDR 畫面中多少尼特顯示為一般白色。數值越低畫面越亮，但亮部細節會混在一起。除非 HDR 看起來太暗，否則請保持 203。"]

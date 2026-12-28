@@ -6169,6 +6169,14 @@ override_allowed = true
 android_key = "checkbox_hdr_max_brightness"
 
 [[desktop_setting]]
+key = "hdr_white_nits"
+rust_type = "u32"
+default_expr = "nightjar_policy::hdr_white::DEFAULT_NITS"
+scope = "layer"
+override_allowed = true
+search = ["hdr too dark", "paper white"]
+
+[[desktop_setting]]
 key = "gamepad_motion_fallback"
 rust_type = "bool"
 default_expr = "false"

@@ -107,6 +107,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["bitrate_kbps", "lower_bitrate"],
         &["hdr"],
         &["hdr_max_brightness"],
+        &["hdr_white_nits"],
         &["mobile_bitrate_kbps"],
         &["frame_warp"],
         &["motion_cover"],

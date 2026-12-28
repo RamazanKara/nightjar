@@ -66,6 +66,7 @@ const HIDDEN: &[&str] = &[
 pub(super) const IOS_ONLY_KEYS: &[&str] = &[
     "mobile_bitrate_kbps",
     "hdr_max_brightness",
+    "hdr_white_nits",
     "stream_orientation",
     "safe_area_fit",
     "flip_screen",

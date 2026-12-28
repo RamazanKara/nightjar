@@ -438,6 +438,25 @@ pub(super) fn draw_video_sections(
             "Temporarily raises display brightness during HDR streams for peak highlights and restores it afterward.",
             |ui, s| toggle(ui, &mut s.hdr_max_brightness),
         );
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["hdr_white_nits"],
+            "HDR white level",
+            "How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.",
+            |ui, s| {
+                slider(
+                    ui,
+                    &mut s.hdr_white_nits,
+                    nightjar_policy::hdr_white::MIN_NITS..=nightjar_policy::hdr_white::MAX_NITS,
+                    1.0,
+                    |nits| trf("{} nits", &[&nits.round()]),
+                    |rail| rail.step_by(1.0),
+                    |field| field.suffix(" nits"),
+                )
+            },
+        );
         rows.always();
     }
     if rows.ios {

@@ -19,7 +19,7 @@
   {"ask": "10 bit", "android": ["checkbox_enable_sdr_10bit"], "desktop": ["sdr_10bit"], "console": ["prefer_sdr_10bit"]},
   {"ask": "blurry text", "android": ["sharp_color"], "desktop": ["prefer_yuv444"]},
   {"ask": "washed out colors", "android": ["checkbox_full_range", "hdr_calibration"], "desktop": ["full_range", "hdr_calibration"], "console": ["hdr_sdr_tone_map", "dd_hdr_option", "virtual_display_hdr_calibration"]},
-  {"ask": "hdr too dark", "android": ["hdr_calibration", "checkbox_hdr_max_brightness"], "desktop": ["hdr_calibration", "hdr_desktop_brightness"], "console": ["hdr_peak_brightness", "virtual_display_hdr_calibration"]},
+  {"ask": "hdr too dark", "android": ["hdr_calibration", "checkbox_hdr_max_brightness"], "desktop": ["hdr_calibration", "hdr_desktop_brightness", "hdr_white_nits"], "console": ["hdr_peak_brightness", "virtual_display_hdr_calibration"]},
   {"ask": "blocky picture", "android": ["seekbar_bitrate_kbps", "simple_picture"], "desktop": ["bitrate_kbps", "simple_picture"], "console": ["max_bitrate", "stream_preset"]},
   {"ask": "h265", "android": ["video_format"], "desktop": ["codec"], "console": ["hevc_mode"]},
   {"ask": "fsr", "android": ["upscaling_mode"], "desktop": ["upscaling"]},

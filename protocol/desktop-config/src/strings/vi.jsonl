@@ -3652,3 +3652,5 @@
 ["Turn on the radial wheel.", "Bật vòng tròn nhanh."]
 ["Turn on USB forwarding.", "Bật chuyển tiếp USB."]
 ["Turn on Computer Use.", "Bật điều khiển máy tính qua MCP."]
+["HDR white level", "Mức trắng HDR"]
+["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "Số nit của hình ảnh HDR hiển thị thành màu trắng thông thường. Thấp hơn thì sáng hơn nhưng làm mờ chi tiết vùng sáng. Giữ 203 trừ khi HDR trông quá tối."]

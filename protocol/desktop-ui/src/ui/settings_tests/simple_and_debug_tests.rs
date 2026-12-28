@@ -1641,6 +1641,7 @@ fn inactive_video_choices_follow_the_effective_display_and_codec() {
 fn inactive_search_obeys_device_eligibility_even_with_overrides() {
     let mut f = settings_with(Settings {
         hdr_max_brightness: true,
+        hdr_white_nits: 110,
         hdr_desktop_brightness: true,
         usb_auto_forwarding: false,
         mcp_max_actions_per_sec: 7,
@@ -1658,6 +1659,7 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
         f.press_with(Key::F, egui::Modifiers::COMMAND);
         for (query, key, eligible) in [
             ("Max brightness in HDR", "hdr_max_brightness", ios),
+            ("HDR white level", "hdr_white_nits", ios),
             (
                 "Automatic USB forwarding",
                 "usb_auto_forwarding",
@@ -1678,7 +1680,7 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
                 "{key} iOS={ios} TV={tv} Apple TV={apple_tv}: {:?}",
                 f.drawn
             );
-            if key == "hdr_max_brightness" && eligible {
+            if matches!(key, "hdr_max_brightness" | "hdr_white_nits") && eligible {
                 assert!(shows(&f, "Not used without HDR"));
             }
         }

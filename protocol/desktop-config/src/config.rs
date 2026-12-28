@@ -516,6 +516,8 @@ pub struct Settings {
     pub mobile_bitrate_kbps: u32,
     /// Boost display brightness to maximum while streaming HDR on mobile.
     pub hdr_max_brightness: bool,
+    /// The nits of an HDR picture shown as normal white on iPhone and iPad; lower is brighter.
+    pub hdr_white_nits: u32,
     /// Use the device's built-in gyroscope and accelerometer when the gamepad lacks motion sensors.
     pub gamepad_motion_fallback: bool,
     /// Allow Bluetooth HFP microphone routing on mobile (may lower Bluetooth audio quality).

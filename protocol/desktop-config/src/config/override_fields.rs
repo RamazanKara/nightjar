@@ -311,6 +311,7 @@ settings_fields!(
     plain audio_haptics_target,
     plain audio_haptics_intensity,
     plain mobile_bitrate_kbps,
+    plain hdr_white_nits,
     plain work_shortcut_mode,
     ;
     bool hdr,

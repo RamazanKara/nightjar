@@ -341,6 +341,7 @@ pub(in crate::ui) fn value_text_for(
         "touch_mode" => tr(super::ios::touch_mode_name(s.touch_mode)).to_owned(),
         "three_finger_tap" => tr(super::ios::finger_tap_name(s.three_finger_tap)).to_owned(),
         "four_finger_tap" => tr(super::ios::finger_tap_name(s.four_finger_tap)).to_owned(),
+        "hdr_white_nits" => trf("{} nits", &[&s.hdr_white_nits]),
         "osc_opacity" => format!("{}%", s.osc_opacity),
         "osc_scale" => format!("{}%", s.osc_scale),
         "osc_stick_mode" => tr(super::ios::osc_stick_mode_name(s.osc_stick_mode)).to_owned(),

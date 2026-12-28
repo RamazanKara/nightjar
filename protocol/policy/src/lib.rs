@@ -36,6 +36,7 @@ pub mod games_outside;
 pub mod glass_probe;
 pub mod goes_along;
 pub mod hdr_calibration;
+pub mod hdr_white;
 pub mod health;
 pub mod hosts;
 pub mod http;
