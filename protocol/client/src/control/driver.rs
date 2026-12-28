@@ -465,6 +465,7 @@ pub fn connect(
 fn apply_video_signal(session: &mut ControlSession, signal: VideoSignal, now: Instant) {
     match signal {
         VideoSignal::RequestIdr => session.request_idr_frame(),
+        VideoSignal::IdrDecoded { frame } => session.idr_decoded(frame),
         VideoSignal::InvalidateFrames { first, last } => session.frame_loss(first, last),
         VideoSignal::FecStatus(status) => session.frame_fec_status(FrameFecStatus {
             frame_index: status.frame_index,

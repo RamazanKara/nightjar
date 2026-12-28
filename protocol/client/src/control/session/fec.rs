@@ -93,6 +93,33 @@ impl ControlSession {
     pub fn request_idr_frame(&mut self) {
         self.reference_frames.clear();
         self.idr_requested = true;
+        self.idr_requested_at_frame = self.first_frame_at.map(|_| self.last_seen_frame);
+    }
+
+    /// A key frame was decoded: cancel any deferred IDR request from an earlier frame while
+    /// preserving `last_idr_sent` so a failure immediately after this IDR still respects
+    /// `options.idr_request_interval`.
+    pub fn idr_decoded(&mut self, frame: u32) {
+        if self.idr_requested
+            && !self.options.idr_request_interval.is_zero()
+            && self
+                .idr_requested_at_frame
+                .is_none_or(|req| is_before32(req, frame))
+        {
+            self.idr_requested = false;
+            self.idr_requested_at_frame = None;
+        }
+    }
+
+    /// When a deferred IDR request falls due under `options.idr_request_interval`, if it must wait.
+    pub(super) fn idr_due(&self, now: Instant) -> Option<Instant> {
+        if !self.idr_requested || self.options.idr_request_interval.is_zero() {
+            return None;
+        }
+        let due = self
+            .last_idr_sent?
+            .checked_add(self.options.idr_request_interval)?;
+        (due > now).then_some(due)
     }
 
     /// The video stream lost frames `first..=last`.

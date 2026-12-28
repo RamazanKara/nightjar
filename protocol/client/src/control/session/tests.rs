@@ -590,3 +590,107 @@ fn out_of_order_ltr_frame_complete_queues_ack_without_regressing_last_good_frame
     assert_eq!((wrapped[0].0, wrapped[0].2), (channel::URGENT, 0x0350));
     assert_eq!(&wrapped[0].3[..4], &u32::MAX.to_le_bytes());
 }
+
+fn sent_idr(s: &mut ControlSession) -> bool {
+    host_reads(s).iter().any(|m| m.2 == 0x0302)
+}
+
+#[test]
+fn first_loss_is_immediate_and_retries_wake_at_the_deadline() {
+    let interval = Duration::from_millis(1500);
+    let mut s = session(SessionOptions {
+        idr_request_interval: interval,
+        ..Default::default()
+    });
+    let now = Instant::now();
+    s.start(now);
+    s.poll(now);
+    host_reads(&mut s); // StartA uses the same packet type. It must not start the cooldown.
+
+    s.frame_loss(1, 1);
+    s.poll(now);
+    assert!(sent_idr(&mut s));
+
+    s.frame_seen(11, now);
+    s.request_idr_frame();
+    s.poll(now);
+    assert!(!sent_idr(&mut s));
+    s.idr_decoded(10);
+    s.idr_decoded(11);
+    let due = now + interval;
+    assert_eq!(s.poll(due - Duration::from_millis(10)), Some(due));
+    assert!(!sent_idr(&mut s));
+    s.poll(due);
+    assert!(sent_idr(&mut s));
+    s.poll(due + interval);
+    assert!(!sent_idr(&mut s));
+}
+
+#[test]
+fn only_a_newer_idr_cancels_the_request_and_keeps_the_cooldown() {
+    let interval = Duration::from_millis(1500);
+    for failure_after_idr in [false, true] {
+        let mut s = session(SessionOptions {
+            idr_request_interval: interval,
+            ..Default::default()
+        });
+        let now = Instant::now();
+        s.start(now);
+        s.poll(now);
+        host_reads(&mut s);
+        s.request_idr_frame();
+        s.poll(now);
+        assert!(sent_idr(&mut s));
+
+        s.frame_seen(u32::MAX, now);
+        s.request_idr_frame();
+        s.poll(now);
+        assert!(!sent_idr(&mut s));
+        s.frame_seen(0, now);
+        s.idr_decoded(0);
+        if failure_after_idr {
+            s.frame_seen(1, now);
+            s.request_idr_frame();
+        }
+        s.poll(now + Duration::from_millis(50));
+        assert!(!sent_idr(&mut s));
+        s.poll(now + interval);
+        assert_eq!(sent_idr(&mut s), failure_after_idr);
+    }
+}
+
+#[test]
+fn a_deferred_idr_does_not_hold_new_rfi_or_ltr_feedback() {
+    let mut s = session(SessionOptions {
+        reference_frame_invalidation: true,
+        idr_request_interval: Duration::from_millis(1500),
+        ..Default::default()
+    });
+    let now = Instant::now();
+    s.start(now);
+    s.request_idr_frame();
+    s.poll(now);
+    host_reads(&mut s);
+
+    s.request_idr_frame();
+    s.frame_complete(2, true);
+    s.frame_loss(3, 4);
+    s.poll(now);
+    let kinds: Vec<_> = host_reads(&mut s).iter().map(|m| m.2).collect();
+    assert_eq!(kinds, [0x0350, 0x0301]);
+}
+
+#[test]
+fn default_zero_idr_request_interval_stays_unthrottled() {
+    let mut s = session(SessionOptions::default());
+    let now = Instant::now();
+    s.start(now);
+    s.poll(now);
+    host_reads(&mut s);
+    for frame in 1..=2 {
+        s.request_idr_frame();
+        s.idr_decoded(frame);
+        s.poll(now);
+        assert!(sent_idr(&mut s));
+    }
+}

@@ -435,6 +435,10 @@ const REASON_WAIT: Duration = Duration::from_secs(5);
 /// answer it goes on.
 const WHO_PLAYS_WAIT: Duration = Duration::from_millis(1500);
 
+/// A large recovery frame can fill NDL's buffer again. Space retries from both packet loss
+/// and decoder refusals so the TV has time to drain it.
+const WEBOS_IDR_REQUEST_INTERVAL: Duration = Duration::from_millis(1500);
+
 /// Reads what `ask` answers within `wait`; it ends on its own when it takes longer.
 fn answer_within<T: Send + 'static>(
     wait: Duration,
@@ -1308,6 +1312,7 @@ fn connect(
         receive_decode_priority: true,
         unbatched_input: true,
         decode_queue_bound: 2,
+        idr_request_interval: WEBOS_IDR_REQUEST_INTERVAL,
         timeline,
         input_only: role == AppRole::InputOnly,
         remote_monitor: role == AppRole::RemoteMonitor,
@@ -2151,5 +2156,14 @@ mod tests {
                 assert!(decoder_supports_rfi(offered_formats(Codec::Av1, hdr), caps));
             }
         }
+    }
+
+    #[test]
+    fn webos_throttles_idr_requests_to_1500_ms() {
+        assert_eq!(WEBOS_IDR_REQUEST_INTERVAL, Duration::from_millis(1500));
+        assert_eq!(
+            SessionConfig::default().idr_request_interval,
+            Duration::ZERO
+        );
     }
 }

@@ -229,6 +229,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_startConnecti
         receive_coalescing: receive_coalescing == JNI_TRUE,
         // 0 and anything out of range keep the 15-frame bound (`video::decode_queue_bound`).
         decode_queue_bound: usize::try_from(decode_queue_bound).unwrap_or(0),
+        idr_request_interval: Duration::ZERO,
         roaming: extras::roaming_config(roaming == JNI_TRUE, roaming_metered == JNI_TRUE),
         // Shifts pictures, so not for a stream without them or one that sends no input.
         frame_warp: frame_warp::for_stream(

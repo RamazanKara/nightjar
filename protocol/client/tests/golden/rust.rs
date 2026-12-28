@@ -54,6 +54,7 @@ impl VideoSink for LogSink {
         let log = &mut self.log;
         match signal {
             VideoSignal::RequestIdr => log.push(b'I'),
+            VideoSignal::IdrDecoded { .. } => {}
             VideoSignal::InvalidateFrames { first, last } => {
                 log.push(b'R');
                 log.extend_from_slice(&first.to_le_bytes());

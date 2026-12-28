@@ -1,5 +1,6 @@
 //! The control stream as a socket-free state machine: messages and times in, sealed
 //! datagrams and [`ControlEvent`]s out. [`super::driver`] runs it over ENet.
+//! Modified 2026-12-29 for [Rubylight](https://github.com/RamazanKara/Rubylight) to pace IDR retries.
 
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -71,6 +72,9 @@ pub struct SessionOptions {
     pub capture_timing: bool,
     /// Derived 32-byte ChaCha20-Poly1305 session key when `x-rl-cipher.choice:2` was negotiated.
     pub chacha20_key: Option<[u8; 32]>,
+    /// Minimum interval between outbound `REQUEST_IDR_FRAME` (`0x0302`) control messages.
+    /// `Duration::ZERO` (the default) sends every request immediately.
+    pub idr_request_interval: Duration,
 }
 
 /// Wrap-safe 32-bit sequence ordering: whether `a` precedes `b` modulo 2^32.
@@ -104,6 +108,12 @@ pub struct ControlSession {
     events: Vec<ControlEvent>,
 
     idr_requested: bool,
+    /// The newest video frame seen when `idr_requested` was armed, so a strictly newer decoded
+    /// IDR can cancel a stale deferred request while an older queued IDR cannot.
+    idr_requested_at_frame: Option<u32>,
+    /// When the last `REQUEST_IDR_FRAME` was queued for transmission, for enforcing
+    /// `options.idr_request_interval`.
+    last_idr_sent: Option<Instant>,
     reference_frames: VecDeque<ReferenceFrameControl>,
     fec_statuses: fec::FecStatuses,
     fec_reports: FecReports,
@@ -161,6 +171,8 @@ impl ControlSession {
             transmit: VecDeque::new(),
             events: Vec::new(),
             idr_requested: false,
+            idr_requested_at_frame: None,
+            last_idr_sent: None,
             reference_frames: VecDeque::new(),
             fec_statuses: fec::FecStatuses::default(),
             fec_reports: FecReports::default(),
@@ -466,8 +478,12 @@ impl ControlSession {
         {
             let _ = self.send(ClientMessage::FrameWarpRequest(request));
         }
-        if self.idr_requested {
+        let idr_wake = self.idr_due(now);
+        // Only a request actually sent supersedes newer RFI and LTR feedback.
+        if self.idr_requested && idr_wake.is_none() {
             self.idr_requested = false;
+            self.idr_requested_at_frame = None;
+            self.last_idr_sent = Some(now);
             self.reference_frames.clear();
             self.queue(&ClientMessage::RequestIdrFrame);
         } else if !self.reference_frames.is_empty() {
@@ -511,10 +527,10 @@ impl ControlSession {
             self.flush_fec_statuses(false);
             self.flush_fec_report(now, false);
         }
-        match (self.next_ping, self.lost_report_due(now)) {
-            (Some(ping), Some(report)) => Some(ping.min(report)),
-            (ping, report) => ping.or(report),
-        }
+        [self.next_ping, self.lost_report_due(now), idr_wake]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// The newest direct-input datagram the host confirmed since the last call.

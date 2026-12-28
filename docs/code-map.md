@@ -129,6 +129,7 @@ Start in `protocol/webos/src/main.rs` and `protocol/webos/src/app.rs`, a stream 
 
 - The desktop's page runs with `tv` set, which leaves out the settings listed in [tv.rs](../protocol/desktop-ui/src/ui/settings/tv.rs).
 - [network.rs](../protocol/webos/src/network.rs) identifies the connection for measured starts. [tips.rs](../protocol/webos/src/app/tips.rs) records playback, [events.rs](../protocol/webos/src/app/events.rs) watches for sustained loss and [session.rs](../protocol/webos/src/app/session.rs) handles a local decoder failure. Run the tests in `nightjar-webos` with `-E 'package(nightjar-webos)'`.
+- [stream.rs](../protocol/webos/src/stream.rs) requests one HEVC reference and enables reference invalidation only for AV1. [refresh.rs](../protocol/client/src/session/video/refresh.rs) paces decoder retries and [control/session.rs](../protocol/client/src/control/session.rs) spaces key frame requests from both the decoder and packet loss. Test with `-E 'package(nightjar-core) & (test(idr_request) | test(key_frame) | test(alloc_tests))'`.
 - webOS 5 and later play through NDL's v2 calls, webOS 4 through v1 ([ndl.rs](../protocol/webos/src/ndl.rs)) with a picture size the TV itself names ([decoder_limit.rs](../protocol/webos/src/decoder_limit.rs)).
 - SDL-webOS 2.30.12 comes in the package's lib/backports folder and is opened at run time, else the TV's own SDL2 is.
 - Over a stream the window is cleared transparent, so that the TV's video plane shows.

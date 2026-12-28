@@ -58,7 +58,7 @@ impl Direct {
                 DecodeStatus::Ok => {
                     if frame.frame_type == FrameType::Idr {
                         self.decoded_key_frame = true;
-                        self.refresh.key_frame_decoded();
+                        self.refresh.key_frame_decoded(frame.number, signals);
                     }
                     if frame.ltr {
                         signals.push(VideoSignal::FrameReceived {

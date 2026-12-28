@@ -8,7 +8,8 @@
 //! `ControlStream.c`, with Nightjar's `android_connection.c` (input-only sessions, the
 //! microphone with the last stage), its network grace and video receive buffer patches.
 //! Modified 2026-12-24 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
-//! to read packet and frame counters together.
+//! to read packet and frame counters together. On 2026-12-29, pass the optional retry
+//! interval to both the video and control streams at startup.
 //!
 //! Applications plug in a [`VideoDecoder`], an [`AudioRenderer`] and a [`Listener`]; the
 //! session never decodes, renders or plays anything itself. It is platform-neutral: the
@@ -182,6 +183,11 @@ pub struct SessionConfig {
     /// requested. 0 (the default) keeps moonlight-common-c's 15, and so does anything larger
     /// ([`video::decode_queue_bound`]). A direct-submit decoder has no queue.
     pub decode_queue_bound: usize,
+    /// Minimum interval between outbound `REQUEST_IDR_FRAME` (`0x0302`) control messages, and
+    /// floor for decoder-driven key-frame refresh pacing. `Duration::ZERO` (the default) keeps
+    /// unthrottled control-channel IDR requests and the standard `100 ms + 4 frames` decoder
+    /// refresh window.
+    pub idr_request_interval: Duration,
     /// Client roaming (Experimental), with hosts that advertise it.
     pub roaming: RoamingConfig,
     /// Frame Warp: the session counts input for it, asks a host that lists 0x5543 for its

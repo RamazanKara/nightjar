@@ -9,7 +9,8 @@
 //! [`VideoReceiver`] has no sockets or threads. Feed it each datagram with its receive time;
 //! it hands completed frames and control-stream signals to a [`VideoSink`].
 //! Modified 2026-12-21 for in-place receive buffers in RamazanKara's
-//! Rubylight (<https://github.com/RamazanKara/Rubylight>).
+//! Rubylight (<https://github.com/RamazanKara/Rubylight>). On 2026-12-29, add the decoded
+//! key frame signal for paced recovery.
 
 pub mod crop;
 mod decrypt;
@@ -312,6 +313,9 @@ pub use rubylight_protocol::fec_report::FecBlock;
 pub enum VideoSignal {
     /// `LiRequestIdrFrame`: drop pending invalidations and request a key frame.
     RequestIdr,
+    /// The decoder successfully decoded key frame `frame`: cancels any earlier deferred IDR
+    /// request while keeping the outbound IDR rate-limit window intact.
+    IdrDecoded { frame: u32 },
     /// `connectionDetectedFrameLoss`: invalidate these reference frames (RFI), or request a key
     /// frame when RFI is unavailable or the control stream's invalidation queue is full.
     InvalidateFrames { first: u32, last: u32 },

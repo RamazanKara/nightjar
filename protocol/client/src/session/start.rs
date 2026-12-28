@@ -389,6 +389,7 @@ pub(super) fn start(
         fec_summaries: outcome.fec_summaries,
         capture_timing: outcome.capture_timing,
         chacha20_key: chacha_session_key,
+        idr_request_interval: config.idr_request_interval,
     };
     let (client, control) = timeline
         .step("control", || {
@@ -560,6 +561,7 @@ pub(super) fn start(
             receive_coalescing: config.receive_coalescing,
             next_socket: parts.video_next_socket.clone(),
             fps: stream.fps,
+            idr_request_interval: config.idr_request_interval,
             uplink_keepawake: (outcome.wifi_keepawake_ms > 0).then_some(Duration::from_millis(
                 u64::from(rubylight_protocol::wifi_keepawake::UPLINK_INTERVAL_MS),
             )),

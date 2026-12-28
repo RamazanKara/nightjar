@@ -426,6 +426,7 @@ pub(super) fn session_config(
         } else {
             nightjar_policy::settings_catalog_gen::DECODE_QUEUE_FRAMES_DEFAULT as usize
         },
+        idr_request_interval: Duration::ZERO,
         roaming: roaming_config(settings, watching),
         frame_warp: None,
         // Set by the caller from the host's CursorShapeVersion once serverinfo is known.
