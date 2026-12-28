@@ -310,6 +310,26 @@ fn webos_standard_surround_opus(audio: AudioConfiguration) -> bool {
         )
 }
 
+/// Video decoder capabilities advertised during RTSP ANNOUNCE on webOS.
+///
+/// On webOS 5+ (NDL v2), `NDL_DirectVideoPlay` pushes straight into a non-blocking GStreamer
+/// appsrc queue, so `CAPABILITY_DIRECT_SUBMIT` removes the extra queue/wakeup hop per frame and
+/// lets `receive_decode_priority` raise `VideoRecv` to the decode nice level (-8). Legacy NDL v1
+/// (`legacy == true`) blocks in `play_video` while full and keeps its dedicated `VideoDec` thread
+/// so `VideoRecv` stays free to drain small socket buffers.
+fn webos_video_capabilities(legacy: bool) -> u32 {
+    let direct = if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT };
+    direct
+        | CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC
+        | CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1
+}
+
+/// Audio renderer capabilities on webOS: NDL v2 (`!legacy`) submits directly from `AudioRecv`;
+/// legacy webOS 4 SDL audio keeps its queued `AudioDec` thread.
+fn webos_audio_capabilities(legacy: bool) -> u32 {
+    if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT }
+}
+
 enum ConnectError {
     Failed(String, StartFailure),
     /// Why it failed, and whether an automatic reconnect tries again.
@@ -1023,7 +1043,7 @@ fn connect(
     // A legacy TV (NDL v1, webOS 4 and earlier) decodes H.264 in stereo up to its own limit;
     // cap the negotiation itself so explicit settings above that still stream.
     let mut options = request.options.clone();
-    if let Some(legacy) = crate::ndl::legacy() {
+    let legacy_ndl = if let Some(legacy) = crate::ndl::legacy() {
         let limit = crate::decoder_limit::older_path(legacy.reports_pictures());
         options.limit_to_legacy(limit);
         logf!(
@@ -1033,7 +1053,10 @@ fn connect(
             options.fps,
             options.bitrate_kbps
         );
-    }
+        true
+    } else {
+        false
+    };
     let network = crate::network::current();
     if let Some((dir, server)) = &request.measured {
         options.bitrate_kbps = nightjar_desktop_config::config::Store::tips_in(dir).start_on(
@@ -1259,11 +1282,13 @@ fn connect(
         encryption_flags: ENCFLG_AUDIO,
         remote_input_aes_key: ri_key,
         remote_input_aes_iv: iv,
-        // HEVC and AV1 recover a lost frame with reference frame invalidation, not a key frame
-        // (as Aurora does on the same NDL decoder); H.264 keeps key frames, as on the desktop.
-        video_capabilities: CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC
-            | CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1,
-        audio_capabilities: 0,
+        // NDL v2 video and audio play calls push straight into non-blocking GStreamer appsrc
+        // queues, so submitting directly from the receive threads avoids the extra queue and
+        // wakeup hop per frame/packet and lets `receive_decode_priority` raise VideoRecv to the
+        // decode nice level (-8). Legacy NDL v1 keeps the queued threads because its play call
+        // blocks while full. HEVC and AV1 also recover with reference frame invalidation.
+        video_capabilities: webos_video_capabilities(legacy_ndl),
+        audio_capabilities: webos_audio_capabilities(legacy_ndl),
         // webOS NDL hardware Opus accepts the standard 4-stream / 2-coupled 5.1 layout directly;
         // asking for standard surround avoids the software Opus repacker (~40% of a TV core)
         // while keeping 5 ms packets (unlike CAPABILITY_SLOW_OPUS_DECODER, which forces 10 ms).
@@ -2094,5 +2119,19 @@ mod tests {
             AudioConfiguration::SURROUND_51
         ));
         assert!(!webos_standard_surround_opus(AudioConfiguration::STEREO));
+    }
+
+    #[test]
+    fn webos_capabilities_enable_direct_submit_only_on_ndl_v2_and_keep_rfi() {
+        let v2_video = webos_video_capabilities(false);
+        assert_ne!(v2_video & CAPABILITY_DIRECT_SUBMIT, 0);
+        assert_ne!(v2_video & CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC, 0);
+        assert_ne!(v2_video & CAPABILITY_REFERENCE_FRAME_INVALIDATION_AV1, 0);
+        assert_eq!(v2_video & CAPABILITY_REFERENCE_FRAME_INVALIDATION_AVC, 0);
+        assert_ne!(webos_audio_capabilities(false) & CAPABILITY_DIRECT_SUBMIT, 0);
+
+        let legacy_video = webos_video_capabilities(true);
+        assert_eq!(legacy_video & CAPABILITY_DIRECT_SUBMIT, 0);
+        assert_eq!(webos_audio_capabilities(true) & CAPABILITY_DIRECT_SUBMIT, 0);
     }
 }
