@@ -899,7 +899,7 @@ fn the_warp_row_is_zero_without_a_shift_and_names_the_mask_only_when_bound() {
 }
 
 const TIMING: Timing = Timing {
-    object_motion: false,
+    residual_shown: None,
     refresh_us: 10_000,
     vsync: false,
     next_picture_us: None,
@@ -939,7 +939,7 @@ fn a_repeat_never_takes_the_next_pictures_refresh() {
     let mut repeat = Repeat::default();
     repeat.presented(0, [0.0, 0.0]);
     let vsync = |next: u64| Timing {
-        object_motion: false,
+        residual_shown: None,
         refresh_us: 10_000,
         vsync: true,
         next_picture_us: Some(next),
@@ -1480,7 +1480,7 @@ fn repeat_tracks_homography_cross_terms_and_clears_stale_deferral_on_fresh_prese
     // A late-picture guard deferred checks to 25_001; a fresh present at 12_000 must clear that
     // stale deferral so the new picture is eligible at 12_000 + refresh (22_000), not 25_001.
     let vsync_next = Timing {
-        object_motion: false,
+        residual_shown: None,
         refresh_us: 10_000,
         vsync: true,
         next_picture_us: Some(20_000),
@@ -1575,9 +1575,7 @@ fn a_held_picture_moves_on_while_the_next_ones_are_missing() {
     assert_eq!(cover_line(Wording::English, None), "not offered by the PC");
 }
 
-#[test]
-fn a_stationary_camera_can_redraw_for_object_motion_and_then_settle() {
-    use nightjar_core::reprojection::Plan;
+fn stationary_camera() -> (Presenter, impl Fn(u64) -> Instant) {
     use rubylight_protocol::motion_cover::{Moves, Step};
 
     const PERIOD: u64 = 16_666;
@@ -1585,7 +1583,7 @@ fn a_stationary_camera_can_redraw_for_object_motion_and_then_settle() {
     warp.set_fps(60.0);
     warp.set_picture(1000, 500);
     let epoch = Instant::now();
-    let at = |us| epoch + Duration::from_micros(us);
+    let at = move |us| epoch + Duration::from_micros(us);
     let mut presenter = Presenter::new(warp.clone());
     for frame in 1..=24 {
         let sent = u64::from(frame) * PERIOD;
@@ -1603,8 +1601,44 @@ fn a_stationary_camera_can_redraw_for_object_motion_and_then_settle() {
             presenter.presented(sent + 10_000);
         }
     }
+    (presenter, at)
+}
+
+#[test]
+fn a_refused_object_draw_can_still_take_the_next_refresh() {
+    use nightjar_core::reprojection::Plan;
+
+    const PERIOD: u64 = 16_666;
+    let (mut presenter, at) = stationary_camera();
+    let last = 20 * PERIOD + 10_000;
     let timing = Timing {
-        object_motion: true,
+        refresh_us: 4_167,
+        residual_shown: Some(0.0),
+        ..TIMING
+    };
+    // Two 240 Hz refreshes fit before the weight starts to fade. The first
+    // draw was refused, so the screen still shows the unmoved picture.
+    let first = last + 27_100;
+    assert!(presenter.repeat_at(first, at(first), timing, PERIOD));
+    presenter.draw_at(at(first));
+    assert_eq!(presenter.reprojection(), Plan::Residual(1.0));
+    let next = first + timing.refresh_us;
+    assert!(presenter.repeat_at(next, at(next), timing, PERIOD));
+    let shown = Timing {
+        residual_shown: Some(1.0),
+        ..timing
+    };
+    assert!(!presenter.repeat_at(next, at(next), shown, PERIOD));
+}
+
+#[test]
+fn a_stationary_camera_can_redraw_for_object_motion_and_then_settle() {
+    use nightjar_core::reprojection::Plan;
+
+    const PERIOD: u64 = 16_666;
+    let (mut presenter, at) = stationary_camera();
+    let mut timing = Timing {
+        residual_shown: Some(0.0),
         ..TIMING
     };
     let last = 20 * PERIOD + 10_000;
@@ -1626,6 +1660,7 @@ fn a_stationary_camera_can_redraw_for_object_motion_and_then_settle() {
             elapsed < 67_000
         );
         presenter.presented(now);
+        timing.residual_shown = Some(presenter.reprojection().scale().max(0.0));
     }
     assert!(!presenter.repeat_at(last + 82_000, at(last + 82_000), timing, PERIOD));
 }

@@ -35,4 +35,7 @@
     <string name="frontend_only_favourites_on">Başlatıcılar bu bilgisayarın favorilerini alır; favori eklediğinizde veya kaldırdığınızda güncellenir.</string>
     <string name="frontend_only_favourites_off">Başlatıcılar, gizlenenler dışında bu bilgisayarın tüm oyunlarını alır.</string>
     <string name="frontend_export_no_favourites">Bu bilgisayarda henüz favori yok.\nBir favori ekleyin veya Başlatıcılarda yalnızca favoriler seçeneğini kapatın.</string>
+    <string name="frontend_favourites_first">Kayıtlı favori yok. Filtre hâlâ kapalı. Boş bir listeyle başlayıp bu bilgisayardan dışa aktarılan kısayolları başlatıcılardan kaldırmak ister misiniz?</string>
+    <string name="frontend_favourites_unreadable">Favoriler okunamadı. Kısayollar değişmedi.</string>
+    <string name="frontend_favourites_clear">Oyun seçilmedi. Bu bilgisayardan dışa aktarılan kısayollar bu klasörden kaldırılsın mı?</string>
 </resources>

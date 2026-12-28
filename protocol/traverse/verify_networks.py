@@ -21,6 +21,14 @@ def check_inventory(library, binary, record, arch, platform=None):
         machine = 0x8664 if arch == "amd64" else 0xAA64
         if binary[:2] != b"MZ" or binary[pe:pe+6] != b"PE\0\0" + struct.pack("<H", machine):
             raise ValueError(f"{library}: wrong Windows architecture")
+        if library.rsplit("/", 1)[-1] == "libzt-shared.dll":
+            # PE import names are NUL-terminated ASCII. Conservatively reject
+            # even embedded copies so promotion checks need no Windows tools.
+            runtime = re.search(
+                rb"(?:(?:vcruntime|msvcp|vcomp|concrt|msvcr|vccorlib)[0-9][a-z0-9_]*|ucrtbased)\.dll(?=\0)",
+                binary, re.IGNORECASE)
+            if runtime:
+                raise ValueError(f"{library}: unexpected Visual C++ runtime {runtime.group().decode('ascii')}")
     elif platform == "linux":
         machine = {"arm64": 183, "amd64": 62}[arch]
         if binary[:6] != b"\x7fELF\x02\x01" or binary[16:20] != struct.pack("<HH", 3, machine):

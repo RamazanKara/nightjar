@@ -28,10 +28,21 @@ fn pending_cleanup_cannot_hide_a_disabled_membership() {
     fs::write(pending.join("node"), "busy").unwrap();
     let (saved, inactive) = add("", "profile.json");
     fs::create_dir(inactive.join("node")).unwrap();
+    // Older builds stored the explicit default URL under its own selector.
+    let (legacy, original) = add("https://controlplane.tailscale.com", "profile.json");
+    fs::create_dir(original.join("node")).unwrap();
+    fs::write(original.join("node/identity"), "fixture").unwrap();
     overlay::init_host(&root).unwrap();
     let status = overlay::status();
     assert!(status.contains(&saved) && status.contains(&old));
     assert!(status.contains("Play over the internet is off"));
+    assert!(status.contains(&legacy));
+    assert_eq!(
+        fs::read(original.join("node/identity")).unwrap(),
+        b"fixture"
+    );
+    overlay::remove(&legacy).unwrap();
+    assert!(!original.exists());
     assert!(pending.join("removing.json").is_file());
     assert_eq!(overlay::destinations(), serde_json::json!([]));
     fs::remove_file(pending.join("node")).unwrap();

@@ -161,6 +161,43 @@ public class FrontendSyncTest {
     }
 
     @Test
+    public void confirmedEmptyFavouritesRemoveOnlyOwnedFilesWhenEveryGameIsHidden() throws Exception {
+        hostGames("Game");
+        cover(1, (byte) 7);
+        exported();
+        File cover = file("esde/downloaded_media/butterpollo/covers/Game.png");
+        assertTrue(cover.isFile());
+        Files.writeString(file("roms/butterpollo/Custom.art").toPath(), "my shortcut");
+        new com.limelight.nativeapi.HiddenStore.Preferences(context).set(computer.uuid, 1, "", true);
+        sync();
+        assertTrue(file("roms/butterpollo/Game.art").isFile());
+
+        FrontendExportStore.setOnlyFavourites(context, computer.uuid, true);
+        File stars = new File(context.getFilesDir(), "console/console_favourites.json");
+        Files.createDirectories(stars.getParentFile().toPath());
+        try {
+            Files.writeString(stars.toPath(), "[");
+            sync();
+            assertTrue(file("roms/butterpollo/Game.art").isFile());
+            Files.writeString(stars.toPath(), "[]");
+            hostGames();
+            sync();
+            assertTrue(file("roms/butterpollo/Game.art").isFile());
+            try (OutputStream out = CacheHelper.openCacheFileForOutput(context.getCacheDir(), "applist", computer.uuid)) {
+                out.write("<root".getBytes(StandardCharsets.UTF_8));
+            }
+            sync();
+            assertTrue(file("roms/butterpollo/Game.art").isFile());
+            hostGames("Game");
+            sync();
+            assertArrayEquals(new String[] {"Custom.art"}, entries());
+            assertFalse(cover.exists());
+        } finally {
+            com.limelight.nativeapi.ConsoleRepository.closeForTests(context.getFilesDir());
+        }
+    }
+
+    @Test
     public void anUnreadableSnapshotOrDeniedPcCannotClearTheLauncher() throws Exception {
         hostGames("Game", "Racing");
         exported();

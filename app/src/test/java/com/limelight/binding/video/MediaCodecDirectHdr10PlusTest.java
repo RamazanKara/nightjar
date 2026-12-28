@@ -331,7 +331,28 @@ public class MediaCodecDirectHdr10PlusTest {
             assertTrue(renderer.directHdr10PlusOutputConfirmed);
             assertTrue(MediaCodecHdrControl.directPassesHdr10Plus(renderer));
             assertEquals("hdr10+ direct (refused/out)", MediaCodecOverlayReport.describeDirectHdr10Plus(renderer));
+            checkReturnToStaticHdr(renderer, tuA, 3);
+            byte[] present = renderer.directHdr10PlusNoted;
+            MediaCodecHdrControl.noteDirectHdr10Plus(renderer, null, tuB, tuB.length);
+            assertSame("in-band delivery needs no payload copy", present, renderer.directHdr10PlusNoted);
+            assertEquals(0, FakeCodec.parameters.size());
         }
+    }
+
+    private static void checkReturnToStaticHdr(MediaCodecDecoderRenderer renderer, byte[] dynamic, int sliceSize) {
+        byte[] plain = java.util.Arrays.copyOfRange(dynamic, dynamic.length - sliceSize, dynamic.length);
+        // Some decoders never send another format change.
+        MediaCodecHdrControl.noteDirectHdr10Plus(renderer, null, plain, plain.length);
+        assertFalse(MediaCodecHdrControl.directPassesHdr10Plus(renderer));
+        assertNull(MediaCodecOverlayReport.describeDirectHdr10Plus(renderer));
+        renderer.framePresenter.onOutputFormatChanged(MediaFormat.createVideoFormat("video/raw", 2388, 1080));
+        assertFalse(MediaCodecHdrControl.directPassesHdr10Plus(renderer));
+        MediaCodecHdrControl.noteDirectHdr10Plus(renderer, ByteBuffer.wrap(dynamic), null, dynamic.length);
+        assertTrue(MediaCodecHdrControl.directPassesHdr10Plus(renderer));
+        renderer.framePresenter.onOutputFormatChanged(outputWith(2388, new byte[0]));
+        assertFalse(MediaCodecHdrControl.directPassesHdr10Plus(renderer));
+        MediaCodecHdrControl.noteDirectHdr10Plus(renderer, null, dynamic, dynamic.length);
+        assertTrue(MediaCodecHdrControl.directPassesHdr10Plus(renderer));
     }
 
     @Test
@@ -400,6 +421,8 @@ public class MediaCodecDirectHdr10PlusTest {
             output.setByteBuffer(MediaFormat.KEY_HDR10_PLUS_INFO, ByteBuffer.wrap(HDR10_PLUS_T35_A));
             renderer.framePresenter.onOutputFormatChanged(output);
             assertEquals("hdr10+ direct (sei/param/profile/out)", MediaCodecOverlayReport.describeDirectHdr10Plus(renderer));
+            checkReturnToStaticHdr(renderer, auA, 6);
+            assertEquals(2, FakeCodec.parameters.size());
         }
     }
 

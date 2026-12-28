@@ -333,6 +333,10 @@ fn identity_at(dir: &Path) -> Option<Arc<nightjar_core::http::ClientIdentity>> {
     }
 }
 
+fn has_paired_pc(dir: &Path) -> bool {
+    !nightjar_core::wake_relay::relay::paired_entries(dir, true).is_empty()
+}
+
 fn status_json(status: &WorkerStatus) -> String {
     let problem = match &status.problem {
         None => Value::Null,
@@ -380,6 +384,8 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRel
     RELAY_HOSTS.insert(RelayHost { dir, controller })
 }
 
+/// Requests the desired worker state. A paired identity makes the relay eligible to retry.
+/// Only nativeWakeRelayHostStatus reports whether the asynchronous worker is running.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRelayHostSync(
     _: JNIEnv,
@@ -387,13 +393,14 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWakeRel
     handle: jlong,
     enabled: jboolean,
     streaming: jboolean,
-) {
+) -> jboolean {
     let dir = RELAY_HOSTS.with(handle, |host| host.dir.clone());
     let identity = dir.as_deref().and_then(identity_at);
-    RELAY_HOSTS.with(handle, |host| {
-        host.controller
-            .sync(enabled != 0 && identity.is_some(), streaming != 0, identity);
+    let eligible = enabled != 0 && identity.is_some() && dir.as_deref().is_some_and(has_paired_pc);
+    let synced = RELAY_HOSTS.with(handle, |host| {
+        host.controller.sync(eligible, streaming != 0, identity);
     });
+    jboolean::from(eligible && synced.is_some())
 }
 
 #[unsafe(no_mangle)]

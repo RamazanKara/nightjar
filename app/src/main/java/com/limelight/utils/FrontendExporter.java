@@ -9,6 +9,7 @@ import android.provider.DocumentsContract.Document;
 
 import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
+import com.limelight.R;
 import com.limelight.grid.assets.CachedAppAssetLoader;
 import com.limelight.grid.assets.ChosenPictures;
 import com.limelight.grid.assets.DiskAssetLoader;
@@ -29,6 +30,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -68,15 +70,20 @@ public final class FrontendExporter {
 
     /** Apps from the cached host list, without the ones hidden in the app grid. */
     public List<NvApp> loadApps() {
+        List<NvApp> apps = loadVisible();
+        return apps != null ? apps : new ArrayList<>();
+    }
+
+    /** Null unless a nonempty catalogue was read. Hiding every game gives an empty list. */
+    private List<NvApp> loadVisible() {
+        if (!computer.allowsGameShortcuts()) return null;
         List<NvApp> apps = new ArrayList<>();
-        if (!computer.allowsGameShortcuts()) return apps;
         try {
             String raw = CacheHelper.readInputStreamToString(
                     CacheHelper.openCacheFileForInput(context.getCacheDir(), "applist", computer.uuid));
-            if (raw.isEmpty()) {
-                return apps;
-            }
+            if (raw.isEmpty()) return null;
             List<NvApp> listed = NvHTTP.getAppListByReader(new StringReader(raw), computer.caps);
+            if (listed.isEmpty()) return null;
             // An export follows a changed list, maybe before anything else saw a hidden game's new app id.
             HiddenStore.Listing games = new HiddenStore.Listing();
             for (NvApp app : listed) {
@@ -90,14 +97,33 @@ public final class FrontendExporter {
             }
         } catch (IOException | XmlPullParserException e) {
             LimeLog.info("No cached app list for frontend export: " + e.getMessage());
+            return null;
         }
         return apps;
     }
 
-    /** Those of {@link #loadApps} the player wants in launchers; null when the favourites cannot be read. */
-    public List<NvApp> chosen(List<NvApp> apps) {
-        return FrontendExportStore.onlyFavourites(context, computer.uuid)
-                ? ConsoleRepository.starred(context, computer.uuid, apps) : apps;
+    public static final class Selection {
+        public final List<NvApp> apps;
+        public final int error;
+
+        private Selection(List<NvApp> apps, int error) {
+            this.apps = apps;
+            this.error = error;
+        }
+    }
+
+    /** Only a readable favourites selection may clear an existing export. */
+    public Selection selection() {
+        List<NvApp> apps = loadVisible();
+        boolean favourites = FrontendExportStore.onlyFavourites(context, computer.uuid);
+        if (apps == null || (!favourites && apps.isEmpty())) {
+            return new Selection(null, R.string.frontend_export_no_apps);
+        }
+        if (favourites) {
+            apps = ConsoleRepository.starred(context, computer.uuid, apps);
+            if (apps == null) return new Selection(null, R.string.frontend_favourites_unreadable);
+        }
+        return new Selection(apps, 0);
     }
 
     /** Fetches covers the app grid never loaded from the PC while exporting. */
@@ -138,7 +164,7 @@ public final class FrontendExporter {
     /**
      * Makes the folder match the PC's games: entries this export wrote for this PC's games that
      * are gone or hidden are removed with their covers. {@code ownCovers} records the covers
-     * Nightjar wrote (file name to asset key, size and time); only a cover still exactly as
+     * Nightjar wrote (file name to asset key, size, timestamp and SHA-256 digest); only a cover still exactly as
      * written is replaced when the art changes or removed, and the record is updated in place.
      * Covers the user placed or changed are never touched.
      */
@@ -166,19 +192,15 @@ public final class FrontendExporter {
         }
 
         Uri coversDir = null;
-        Map<String, CoverFile> existingCovers = new HashMap<>();
+        Map<String, Uri> existingCovers = new HashMap<>();
         if (esdeTree != null) {
             registerEsDeSystem(esdeTree);
             Uri esdeRoot = treeRoot(esdeTree);
             Uri media = directory(esdeTree, esdeRoot, "downloaded_media");
             Uri systemMedia = directory(esdeTree, media, FrontendEntry.ES_SYSTEM_NAME);
             coversDir = directory(esdeTree, systemMedia, "covers");
-            existingCovers = listCovers(esdeTree, coversDir);
-            // A cover deleted, replaced or edited since we wrote it is no longer ours.
-            for (java.util.Iterator<Map.Entry<String, String>> own = ownCovers.entrySet().iterator(); own.hasNext();) {
-                Map.Entry<String, String> record = own.next();
-                if (!stillAsWritten(record.getValue(), existingCovers.get(record.getKey()))) own.remove();
-            }
+            existingCovers = listChildren(esdeTree, coversDir);
+            ownCovers.keySet().retainAll(existingCovers.keySet());
         }
 
         // Gone first, so a new game may take a removed game's file name.
@@ -186,8 +208,8 @@ public final class FrontendExporter {
             delete(existing.remove(gone));
             entries.remove(gone);
             String cover = baseName(gone) + ".png";
-            if (coversDir != null && ownCovers.remove(cover) != null) {
-                delete(existingCovers.remove(cover).uri);
+            if (coversDir != null && stillAsWritten(ownCovers.remove(cover), existingCovers.get(cover))) {
+                delete(existingCovers.remove(cover));
             }
         }
 
@@ -216,85 +238,62 @@ public final class FrontendExporter {
             if (coversDir != null) {
                 String name = base + ".png";
                 String key = artKey(app);
-                CoverFile current = existingCovers.get(name);
+                Uri current = existingCovers.get(name);
                 String record = ownCovers.get(name);
-                if (record != null && ChosenPictures.isOwnTile(key)) {
-                    // Nightjar's tile was chosen over the cover written before. The other launcher has a tile of its own.
-                    delete(existingCovers.remove(name).uri);
-                    ownCovers.remove(name);
-                } else if (current == null || (record != null && !key.equals(record.split("\t", -1)[0]))) {
-                    Uri cover = copyCover(app, coversDir, name, current == null ? null : current.uri);
-                    if (cover != null) {
-                        CoverFile copied = stat(cover);
-                        existingCovers.put(name, copied);
-                        ownCovers.put(name, key + "\t" + copied.size + "\t" + copied.modified);
+                if (current != null) {
+                    if (record == null || record.startsWith(key + "\t")) continue;
+                    if (!stillAsWritten(record, current)) {
+                        ownCovers.remove(name);
+                        continue;
                     }
+                    if (ChosenPictures.isOwnTile(key)) {
+                        delete(existingCovers.remove(name));
+                        ownCovers.remove(name);
+                        continue;
+                    }
+                }
+                MessageDigest digest = FrontendEntry.sha256();
+                Uri cover = copyCover(app, coversDir, name, current, digest);
+                if (cover != null) {
+                    existingCovers.put(name, cover);
+                    String stamp = coverStamp(cover);
+                    if (stamp == null) ownCovers.remove(name);
+                    else ownCovers.put(name, key + "\t" + stamp + "\t" + FrontendEntry.hex(digest.digest()));
                 }
             }
         }
         return written;
     }
 
-    /** A cover in the ES-DE folder, with what its provider reports (-1 when it reports nothing). */
-    private static final class CoverFile {
-        final Uri uri;
-        final long size;
-        final long modified;
-
-        CoverFile(Uri uri, long size, long modified) {
-            this.uri = uri;
-            this.size = size;
-            this.modified = modified;
-        }
-    }
-
-    /** Whether a cover is still byte-for-byte the file we wrote, as far as size and time tell. */
-    static boolean stillAsWritten(String record, CoverFile cover) {
-        if (cover == null) return false;
-        String[] parts = record.split("\t", -1);
-        if (parts.length != 3) return false;
-        try {
-            long size = Long.parseLong(parts[1]);
-            long modified = Long.parseLong(parts[2]);
-            // Without either value nothing proves the file is ours; leave it to the user.
-            return (size >= 0 || modified > 0) && size == cover.size && modified == cover.modified;
-        } catch (NumberFormatException e) {
-            return false;
-        }
-    }
-
-    private static final String[] COVER_COLUMNS = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
-            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED};
-
-    private Map<String, CoverFile> listCovers(Uri tree, Uri dir) throws IOException {
-        Map<String, CoverFile> covers = new HashMap<>();
-        Uri query = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(dir));
-        try (Cursor cursor = resolver.query(query, COVER_COLUMNS, null, null, null)) {
-            if (cursor == null) {
-                throw new IOException("Unable to list folder");
-            }
-            while (cursor.moveToNext()) {
-                covers.put(cursor.getString(1), new CoverFile(DocumentsContract.buildDocumentUriUsingTree(tree,
-                        cursor.getString(0)), number(cursor, 2), number(cursor, 3)));
-            }
-        }
-        return covers;
-    }
-
-    private CoverFile stat(Uri cover) {
-        try (Cursor cursor = resolver.query(cover, COVER_COLUMNS, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                return new CoverFile(cover, number(cursor, 2), number(cursor, 3));
+    private String coverStamp(Uri cover) {
+        try (Cursor cursor = resolver.query(cover,
+                new String[] {Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0) && !cursor.isNull(1)
+                    && cursor.getLong(0) >= 0 && cursor.getLong(1) > 0) {
+                return cursor.getLong(0) + "\t" + cursor.getLong(1);
             }
         } catch (RuntimeException e) {
-            LimeLog.warning("Unable to read the written cover's details: " + e.getMessage());
+            LimeLog.warning("Unable to read cover details: " + e.getMessage());
         }
-        // Unknown details: the record can never match, so the cover is left to the user.
-        return new CoverFile(cover, -1, -1);
+        return null;
     }
 
-    private static long number(Cursor cursor, int column) {
-        return cursor.isNull(column) ? -1 : cursor.getLong(column);
+    /** Check content just before a destructive operation. Legacy size/time records
+     * and providers that cannot return the bytes give no permission to change a cover. */
+    private boolean stillAsWritten(String record, Uri cover) {
+        if (record == null || cover == null) return false;
+        String[] parts = record.split("\t", -1);
+        if (parts.length != 4 || !(parts[1] + "\t" + parts[2]).equals(coverStamp(cover))) return false;
+        try (InputStream in = resolver.openInputStream(cover)) {
+            if (in == null) return false;
+            MessageDigest digest = FrontendEntry.sha256();
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = in.read(buffer)) != -1) digest.update(buffer, 0, count);
+            return parts[3].equals(FrontendEntry.hex(digest.digest()));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** This PC's entries the export wrote that match none of its current games: they are stale. */
@@ -431,7 +430,7 @@ public final class FrontendExporter {
     }
 
     /** Writes the cover into {@code existing} when given (one of ours whose art changed), else a new file. */
-    private Uri copyCover(NvApp app, Uri coversDir, String name, Uri existing) {
+    private Uri copyCover(NvApp app, Uri coversDir, String name, Uri existing, MessageDigest digest) {
         File cached = covers.cover(app);
         // The host's grey placeholder is no cover: the frontend shows its own title card instead.
         if (cached == null || !cached.isFile() || com.limelight.grid.assets.PlaceholderArt.matches(cached)) {
@@ -447,6 +446,7 @@ public final class FrontendExporter {
                 int count;
                 while ((count = in.read(buffer)) != -1) {
                     out.write(buffer, 0, count);
+                    digest.update(buffer, 0, count);
                 }
             }
         } catch (IOException | SecurityException e) {

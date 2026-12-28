@@ -29,7 +29,12 @@ Install the library and its adjacent notices file beside the executable.
 For macOS application bundles, use `Contents/Frameworks` for the library.
 The build emits `libzt.so`, `libzt-shared.dll` or `libzt.dylib`. For macOS
 set `GOARCH=amd64` or `GOARCH=arm64` to select an architecture. On Windows,
-`GOARCH=arm64` selects the Visual Studio ARM64 target. The build pins the SDK
+`GOARCH=arm64` selects the Visual Studio ARM64 target. Both Windows targets
+use C++17 to convert UTF-8 state paths for the wide Windows APIs. The MSVC
+DLL returns signed 32-bit socket results to all Windows clients. The package
+check verifies both socket errors before the service starts.
+
+The build pins the SDK
 and its Git submodules, adapts the toolchain flags and adds a locked query
 for service shutdown. A stock binary lacks this query. The process keeps the
 library loaded because libzt's TCP/IP thread survives a service restart.
@@ -70,6 +75,23 @@ Use the test executable path printed on the `Running unittests` line in
 `unshare -Urn /path/to/test-executable --ignored isolated_libzt`. It checks
 persistence across restart, exclusive access, an ephemeral virtual UDP bind,
 receive timeout, route filtering and cancelling a pending enrollment.
+
+## Offline SDK check on Windows
+
+Run on an isolated Windows runner with no external connectivity. Set
+`LIBZT_TEST_SDK` to the absolute DLL path, `LIBZT_TEST_STATE` to a new empty
+directory, and `LIBZT_TEST_PLANET` to a valid binary test planet whose only
+root endpoint is on loopback. The SDK can use public roots if a planet is
+malformed. The test disables TCP relay and port mapping.
+
+```powershell
+python tools/dev.py cargo --client -- test -p rubylight-traverse --lib --target x86_64-pc-windows-gnu -- --ignored --nocapture isolated_libzt
+```
+
+Use `aarch64-pc-windows-gnullvm` on ARM64. The test prints the ANSI code
+page. Use a legacy code page such as 1252 to reproduce the original issue.
+It checks both identity files under `René-東京`, the same ID after restart
+and no sibling state after removal.
 
 ## Sources and notices
 

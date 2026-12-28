@@ -36,4 +36,7 @@
     <string name="frontend_only_favourites_on">Les lanceurs reçoivent les favoris de ce PC et sont mis à jour quand vous en ajoutez ou en retirez un.</string>
     <string name="frontend_only_favourites_off">Les lanceurs reçoivent tous les jeux de ce PC, sauf ceux qui sont masqués.</string>
     <string name="frontend_export_no_favourites">Ce PC n’a pas encore de favoris.\nAjoutez-en un ou désactivez Favoris uniquement dans les lanceurs.</string>
+    <string name="frontend_favourites_first">Aucun favori enregistré. Le filtre reste désactivé. Commencer avec une liste vide et retirer des lanceurs les raccourcis exportés de ce PC ?</string>
+    <string name="frontend_favourites_unreadable">Impossible de lire les favoris. Les raccourcis restent inchangés.</string>
+    <string name="frontend_favourites_clear">Aucun jeu sélectionné. Retirer de ce dossier les raccourcis exportés de ce PC ?</string>
 </resources>

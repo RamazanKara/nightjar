@@ -73,7 +73,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private volatile boolean pyroWaveOffRefresh;
     Thread rendererThread;
     boolean adaptivePlayback, refFrameInvalidationHevc, refFrameInvalidationHevc10, refFrameInvalidationAv110, refFrameInvalidationActive, coveringRefused, wantVulkan, vulkanHdr10Plus, vulkanHandedBack, restartRecreates, refreshSlotsEnabled, sourceBeatEnabled, bunchesEnabled, directHdr10Plus, directHdr10PlusProfileSupported, directHdr10PlusParamRefused, hdr10PlusProfileRefused;
-    volatile boolean outputHasArrSupport, directHdr10PlusParamApplied, directHdr10PlusOutputConfirmed;
+    volatile boolean outputHasArrSupport, directHdr10PlusParamApplied, directHdr10PlusOutputConfirmed, directHdr10PlusPresent;
     int videoFormat, consecutiveCrashCount, codecRecoveryThreadQuiescedFlags, pyroWaveUnavailableReason, requiredInputBufferSize, heldIndex, lastFrameNumber, hdrStaticInfoOutputs, numSpsIn, numPpsIn, numVpsIn;
     volatile int initialWidth, initialHeight, renderWidth, renderHeight, codecRecoveryAttempts, hangResetGeneration;
     Packed444 packing;

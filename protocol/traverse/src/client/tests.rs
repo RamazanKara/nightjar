@@ -246,7 +246,7 @@ fn authenticated_close_before_first_connected_poll_does_not_retry_native() {
     path.tunnel
         .receive(&mut sealer.seal(Kind::Close, 0, &[]), peer);
     assert_eq!(client.status(), Status::Punching);
-    let reason = client.wait_for_fallback(&path, local).unwrap_err();
+    let reason = client.wait_for_fallback(&path, local, None).unwrap_err();
     assert!(reason.contains("the other side ended the connection"));
     client.stop();
     node.stop();

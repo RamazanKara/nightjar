@@ -109,7 +109,7 @@ public final class FrontendExportStore {
         }
     }
 
-    private boolean sameFolders(Uri roms, Uri esde) {
+    public boolean sameFolders(Uri roms, Uri esde) {
         return roms.equals(romsTree()) && (esde == null ? esdeTree() == null : esde.equals(esdeTree()));
     }
 

@@ -305,3 +305,26 @@ fn cancel_before_request_removes_entry_immediately_and_cancels_in_flight_flag() 
     );
     assert_eq!(outcome["outcome"], "cancelled");
 }
+
+#[test]
+fn only_a_paired_pc_makes_the_relay_serve() {
+    use nightjar_core::hosts::{HostEntry, HostStore, SharedHostFields};
+    let dir = std::env::temp_dir().join(format!("nightjar-relay-paired-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(!has_paired_pc(&dir));
+    let entry = |certificate: Option<&str>| HostEntry {
+        shared: SharedHostFields {
+            unique_id: "a-pc".into(),
+            server_certificate: certificate.map(str::to_owned),
+            ..SharedHostFields::default()
+        },
+        ..HostEntry::default()
+    };
+    let store = HostStore::open(&dir);
+    store.upsert(entry(None)).unwrap();
+    assert!(!has_paired_pc(&dir), "found, but not paired");
+    store.upsert(entry(Some("certificate"))).unwrap();
+    assert!(has_paired_pc(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}

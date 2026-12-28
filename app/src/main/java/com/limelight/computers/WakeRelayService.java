@@ -24,12 +24,11 @@ import androidx.core.app.ServiceCompat;
 import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
 import com.limelight.R;
+import com.limelight.nvstream.jni.Json;
 import com.limelight.nvstream.jni.NightjarJni;
 import com.limelight.preferences.SettingsCatalogGen;
 import com.limelight.preferences.StreamSettings;
 
-import java.util.LinkedHashSet;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -43,18 +42,19 @@ public final class WakeRelayService extends Service {
     static final String ACTION_START = "com.limelight.computers.wake.RELAY_START";
     static final String ACTION_STOP = "com.limelight.computers.wake.RELAY_STOP";
     static final String ACTION_TURN_OFF = "com.limelight.computers.wake.RELAY_TURN_OFF";
-    static final String ACTION_STREAM_STARTED = "com.limelight.computers.wake.RELAY_STREAM_STARTED";
-    static final String ACTION_STREAM_ENDED = "com.limelight.computers.wake.RELAY_STREAM_ENDED";
-    static final String EXTRA_TOKEN = "token";
+    static final String ACTION_STREAMS_CHANGED = "com.limelight.computers.wake.RELAY_STREAMS_CHANGED";
     private static final String CHANNEL = "wake_relay";
     private static final int NOTIFICATION = 0x5752;
-    /** How often a paused relay looks whether the streams it waits for still run. */
-    static final long STREAM_CHECK_MS = 60_000;
+    /** How often it looks for a stream whose process died and for the first or last pairing, which nobody reports. */
+    static final long CHECK_MS = 60_000;
 
     /** The JNI worker calls, replaceable in Robolectric tests. */
     interface Engine {
         long open(String filesDir, String deviceName);
-        void sync(long handle, boolean enabled, boolean streaming);
+        /** Whether the relay is eligible to serve, which takes a pairing. */
+        boolean sync(long handle, boolean enabled, boolean streaming);
+        /** Synchronous engines are ready on success. The JNI worker starts asynchronously. */
+        default int status(long handle) { return R.string.wake_relay_host_running; }
         void stop(long handle);
     }
 
@@ -65,8 +65,13 @@ public final class WakeRelayService extends Service {
         }
 
         @Override
-        public void sync(long handle, boolean enabled, boolean streaming) {
-            NightjarJni.wakeRelayHostSync(handle, enabled, streaming);
+        public boolean sync(long handle, boolean enabled, boolean streaming) {
+            return NightjarJni.wakeRelayHostSync(handle, enabled, streaming);
+        }
+
+        @Override
+        public int status(long handle) {
+            return workerMessage(NightjarJni.wakeRelayHostStatus(handle));
         }
 
         @Override
@@ -78,12 +83,15 @@ public final class WakeRelayService extends Service {
     /** Whether this process has a live service object (possibly just started, before onStartCommand). */
     static volatile boolean alive;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Set<String> streams = new LinkedHashSet<>();
     private volatile long relay;
     private volatile boolean running;
     private volatile int latestStart;
     private volatile boolean closed;
-    private final Runnable checkStreams = this::checkStreams;
+    private int workerMessage;
+    private boolean eligible;
+    private final Runnable refreshStatus = () -> readStatus(latestStart);
+    private boolean streaming;
+    private final Runnable checkAgain = this::checkAgain;
     private boolean foregroundStarted;
     private ExecutorService worker;
     private ConnectivityManager connMgr;
@@ -101,17 +109,17 @@ public final class WakeRelayService extends Service {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    main.post(() -> updateWifiLock());
+                    main.post(WakeRelayService.this::networkChanged);
                 }
 
                 @Override
                 public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    main.post(() -> updateWifiLock());
+                    main.post(WakeRelayService.this::networkChanged);
                 }
 
                 @Override
                 public void onLost(Network network) {
-                    main.post(() -> updateWifiLock());
+                    main.post(WakeRelayService.this::networkChanged);
                 }
             };
             try {
@@ -126,17 +134,9 @@ public final class WakeRelayService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         latestStart = startId;
         String action = intent == null ? ACTION_START : intent.getAction();
-        if (ACTION_STREAM_STARTED.equals(action)) {
-            String token = intent.getStringExtra(EXTRA_TOKEN);
-            if (token != null) streams.add(token);
-        } else if (ACTION_STREAM_ENDED.equals(action)) {
-            String token = intent.getStringExtra(EXTRA_TOKEN);
-            if (token != null) streams.remove(token);
-        }
-        streams.removeIf(token -> !WakeRelayHost.streamRuns(token));
-        boolean streaming = !streams.isEmpty();
+        streaming = WakeRelayHost.streaming(this);
         // Every startForegroundService must be answered with startForeground before any stop.
-        if (!enterForeground(streaming)) {
+        if (!enterForeground()) {
             shutdown();
             stopSelf(startId);
             return START_NOT_STICKY;
@@ -154,13 +154,16 @@ public final class WakeRelayService extends Service {
             return START_NOT_STICKY;
         }
         running = true;
-        serve(startId, streaming);
+        if (streaming) releaseWifiLock();
+        serve(startId);
         return START_STICKY;
     }
 
-    private void serve(int startId, boolean streaming) {
-        main.removeCallbacks(checkStreams);
-        if (streaming) main.postDelayed(checkStreams, STREAM_CHECK_MS);
+    private void serve(int startId) {
+        main.removeCallbacks(refreshStatus);
+        main.removeCallbacks(checkAgain);
+        main.postDelayed(checkAgain, CHECK_MS);
+        boolean paused = streaming;
         worker.execute(() -> {
             if (closed || !running || latestStart != startId) return;
             try {
@@ -170,20 +173,79 @@ public final class WakeRelayService extends Service {
                     main.post(() -> relayFailed(startId));
                     return;
                 }
-                engine.sync(relay, true, streaming);
-                main.post(this::updateWifiLock);
+                boolean eligible = engine.sync(relay, true, paused);
+                int message = eligible && !paused ? readWorkerMessage() : 0;
+                main.post(() -> synced(startId, eligible, message));
             } catch (LinkageError | RuntimeException e) {
                 main.post(() -> relayFailed(startId));
             }
         });
     }
 
-    /** A stream whose process was killed never says that it ended: the relay would wait for it for good. */
-    private void checkStreams() {
+    static int workerMessage(String raw) {
+        try {
+            Json.Obj state = Json.parseObject(raw);
+            if (!state.isNull("problem") || state.optBoolean("conflict")) return R.string.pcview_menu_header_offline;
+            if (state.optBoolean("paused_for_stream")) return R.string.wake_relay_host_paused;
+            return state.getBoolean("running") ? R.string.wake_relay_host_running : 0;
+        } catch (Json.SyntaxException e) {
+            return R.string.pcview_menu_header_offline;
+        }
+    }
+
+    private int readWorkerMessage() {
+        try {
+            return engine.status(relay);
+        } catch (LinkageError | RuntimeException e) {
+            return R.string.pcview_menu_header_offline;
+        }
+    }
+
+    private void readStatus(int startId) {
+        if (closed || !running || !eligible || streaming) return;
+        worker.execute(() -> {
+            if (closed || !running || latestStart != startId || relay == 0) return;
+            int message = readWorkerMessage();
+            main.post(() -> showStatus(startId, message));
+        });
+    }
+
+    private void networkChanged() {
+        updateWifiLock();
+        if (running && eligible && !streaming) scheduleStatus();
+    }
+
+    private void scheduleStatus() {
+        // Let asynchronous startup and the worker's first two-second retry finish.
+        main.removeCallbacks(refreshStatus);
+        main.postDelayed(refreshStatus, 2500);
+    }
+
+    private void synced(int startId, boolean eligible, int message) {
+        if (closed || !running || latestStart != startId) return;
+        this.eligible = eligible;
+        showStatus(startId, message);
+        if (eligible && !streaming && message != R.string.wake_relay_host_running) scheduleStatus();
+    }
+
+    private void showStatus(int startId, int message) {
+        if (closed || !running || latestStart != startId) return;
+        if (workerMessage != message) {
+            workerMessage = message;
+            enterForeground();
+        }
+        updateWifiLock();
+    }
+
+    private void checkAgain() {
         if (closed || !running) return;
-        streams.removeIf(token -> !WakeRelayHost.streamRuns(token));
-        if (streams.isEmpty()) enterForeground(false);
-        serve(latestStart, !streams.isEmpty());
+        boolean before = streaming;
+        streaming = WakeRelayHost.streaming(this);
+        if (streaming != before) {
+            enterForeground();
+            updateWifiLock();
+        }
+        serve(latestStart);
     }
 
     private void relayFailed(int startId) {
@@ -221,12 +283,12 @@ public final class WakeRelayService extends Service {
         return Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL : "Nightjar";
     }
 
-    private boolean enterForeground(boolean streaming) {
+    private boolean enterForeground() {
         try {
             if (!foregroundStarted) createChannel();
             int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                     ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0;
-            ServiceCompat.startForeground(this, NOTIFICATION, notification(streaming), type);
+            ServiceCompat.startForeground(this, NOTIFICATION, notification(), type);
             foregroundStarted = true;
             return true;
         } catch (RuntimeException e) {
@@ -248,17 +310,20 @@ public final class WakeRelayService extends Service {
         manager.createNotificationChannel(channel);
     }
 
-    private Notification notification(boolean streaming) {
+    private Notification notification() {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, StreamSettings.class).putExtra(StreamSettings.EXTRA_SECTION, "streaming"),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent turnOff = PendingIntent.getService(this, 1,
                 new Intent(this, WakeRelayService.class).setAction(ACTION_TURN_OFF),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        // Before the first pairing it neither runs nor pauses, and the title alone says what is on.
+        String state = streaming ? getString(R.string.wake_relay_host_paused)
+                : workerMessage != 0 ? getString(workerMessage) : null;
         return new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_gamepad)
                 .setContentTitle(getString(R.string.title_checkbox_wake_relay))
-                .setContentText(getString(streaming ? R.string.wake_relay_host_paused : R.string.wake_relay_host_running))
+                .setContentText(state)
                 .setContentIntent(open)
                 .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -279,7 +344,7 @@ public final class WakeRelayService extends Service {
     /** One Wi-Fi lock only while Wi-Fi is the active transport and the relay actually serves. */
     private void updateWifiLock() {
         if (closed) return;
-        boolean hold = running && wifiActive() && relay != 0 && streams.isEmpty();
+        boolean hold = running && workerMessage == R.string.wake_relay_host_running && !streaming && wifiActive();
         if (hold) {
             if (wifiLock == null) {
                 WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -320,6 +385,8 @@ public final class WakeRelayService extends Service {
     /** Stops serving for now; the service object may still receive another start before onDestroy. */
     private void shutdown() {
         running = false;
+        eligible = false;
+        workerMessage = 0;
         main.removeCallbacksAndMessages(null);
         if (foregroundStarted) {
             foregroundStarted = false;

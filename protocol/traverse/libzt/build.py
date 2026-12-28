@@ -57,7 +57,7 @@ def checkout(work):
     git("init", "--quiet")
     git("fetch", "--depth=1", REPO, REVISION)
     git("-c", "core.autocrlf=false", "checkout", "--detach", REVISION)
-    git("submodule", "update", "--init", "--depth=1", "--jobs=3")
+    git("-c", "core.autocrlf=false", "submodule", "update", "--init", "--depth=1", "--jobs=3")
     # Use the platform SDK's <net/route.h> on macOS.
     shutil.rmtree(work / "include/net")
     modules = subprocess.check_output(["git", "submodule", "status"], cwd=work, text=True)
@@ -91,14 +91,19 @@ def build(work, output, android_abi):
         # The bundled prometheus-cpp-lite needs this header on new compilers.
         # Upstream sets OMIT_JSON_SUPPORT only for non-Windows builds. This SDK
         # omits the controller on all targets and has no nlohmann include path.
-        "-DCMAKE_CXX_FLAGS=" + ("/FIstdexcept /DOMIT_JSON_SUPPORT=1" if windows else "-include stdexcept"),
+        "-DCMAKE_CXX_FLAGS=" + ("/std:c++17 /FIstdexcept /DOMIT_JSON_SUPPORT=1" if windows else "-include stdexcept"),
     ]
     arch = os.getenv("GOARCH")
     if sys.platform == "darwin" and not android_abi and arch:
         target = {"amd64": "x86_64", "arm64": "arm64"}[arch]
         options.append(f"-DCMAKE_OSX_ARCHITECTURES={target}")
-    if windows and arch == "arm64":
-        options.extend(["-A", "ARM64"])
+    if windows:
+        # A clean PC may have no Visual C++ Redistributable. libzt requests
+        # CMake 3.0, so select CMP0091 before its first project() call.
+        options.extend(["-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+                        "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"])
+        if arch == "arm64":
+            options.extend(["-A", "ARM64"])
     if android_abi:
         ndk = Path(os.environ["ANDROID_NDK_HOME"]).resolve()
         options.extend([
@@ -125,7 +130,7 @@ def build(work, output, android_abi):
               file=notices)
         print(REPO, REVISION, file=notices)
         print((work / "REVISIONS").read_text(encoding="utf-8"), end="", file=notices)
-        print("Rubylight changes, 2026-12-28: build flags and service teardown query.",
+        print("Rubylight changes, 2026-12-28: build flags, service teardown, Windows UTF-8 paths and socket ABI checks.",
               file=notices)
         write_licenses(work, windows, notices)
     print(destination)

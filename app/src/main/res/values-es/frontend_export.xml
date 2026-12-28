@@ -36,4 +36,7 @@
     <string name="frontend_only_favourites_on">Los lanzadores reciben los favoritos de este PC y se actualizan cuando añades o quitas uno.</string>
     <string name="frontend_only_favourites_off">Los lanzadores reciben todos los juegos de este PC, salvo los ocultos.</string>
     <string name="frontend_export_no_favourites">Este PC aún no tiene favoritos.\nAñade uno o desactiva Solo favoritos en los lanzadores.</string>
+    <string name="frontend_favourites_first">No hay favoritos guardados. El filtro sigue desactivado. ¿Empezar con una lista vacía y quitar de los lanzadores los accesos directos exportados de este PC?</string>
+    <string name="frontend_favourites_unreadable">No se pueden leer los favoritos. Los accesos directos no han cambiado.</string>
+    <string name="frontend_favourites_clear">No hay juegos seleccionados. ¿Quitar de esta carpeta los accesos directos exportados de este PC?</string>
 </resources>

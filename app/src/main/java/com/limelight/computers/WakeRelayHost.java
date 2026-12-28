@@ -123,7 +123,7 @@ public final class WakeRelayHost {
     /** Names one stream and its process, which the relay stops waiting for once it is gone. */
     public static String newStreamToken() {
         String process = String.valueOf(Process.myPid());
-        return process + ":" + startOf(process) + ":" + UUID.randomUUID();
+        return process + "-" + startOf(process) + "-" + UUID.randomUUID(); // names a file too
     }
 
     /**
@@ -131,7 +131,7 @@ public final class WakeRelayHost {
      * its number, but not its start.
      */
     static boolean streamRuns(String token) {
-        String[] parts = token.split(":", 3);
+        String[] parts = token.split("-", 3);
         return parts.length == 3 && new File(processes, parts[0]).isDirectory() && startOf(parts[0]).equals(parts[1]);
     }
 
@@ -146,16 +146,43 @@ public final class WakeRelayHost {
         }
     }
 
-    /** Tells a running relay that a stream started or ended, so it pauses while streaming. */
-    public static void noteStreaming(Context context, String token, boolean active) {
-        if (!enabled(context)) {
-            return;
+    /** One empty file per stream, which every process of the app sees and a restarted service finds again. */
+    private static File streams(Context context) {
+        return new File(context.getNoBackupFilesDir(), "wake-relay-streams");
+    }
+
+    /** Whether a stream runs. Those whose process is gone are forgotten. */
+    static boolean streaming(Context context) {
+        String[] tokens = streams(context).list();
+        boolean runs = false;
+        for (String token : tokens == null ? new String[0] : tokens) {
+            if (streamRuns(token)) runs = true;
+            else new File(streams(context), token).delete();
         }
-        Intent intent = new Intent(context, WakeRelayService.class)
-                .setAction(active ? WakeRelayService.ACTION_STREAM_STARTED : WakeRelayService.ACTION_STREAM_ENDED)
-                .putExtra(WakeRelayService.EXTRA_TOKEN, token);
+        return runs;
+    }
+
+    /**
+     * Notes that a stream started or ended, so the relay pauses while streaming. Also with the switch off:
+     * it may be turned on, or off and on again, while the stream runs.
+     */
+    public static void noteStreaming(Context context, String token, boolean active) {
+        if (!supported(context)) return;
+        File stream = new File(streams(context), token);
+        if (active) {
+            streams(context).mkdirs();
+            try {
+                stream.createNewFile();
+            } catch (IOException e) {
+                LimeLog.warning("Wake relay: the stream could not be noted: " + e);
+            }
+        } else {
+            stream.delete();
+        }
+        if (!enabled(context)) return;
         try {
-            context.startService(intent);
+            context.startService(new Intent(context, WakeRelayService.class)
+                    .setAction(WakeRelayService.ACTION_STREAMS_CHANGED));
         } catch (RuntimeException e) {
             LimeLog.warning("Wake relay: stream state could not be sent: " + e);
         }

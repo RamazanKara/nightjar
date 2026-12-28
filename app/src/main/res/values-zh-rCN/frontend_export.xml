@@ -34,4 +34,7 @@
     <string name="frontend_only_favourites_on">启动器只会收到此电脑的收藏游戏，并在你添加或移除收藏时更新。</string>
     <string name="frontend_only_favourites_off">启动器会收到此电脑的所有游戏，已隐藏的除外。</string>
     <string name="frontend_export_no_favourites">此电脑还没有收藏的游戏。\n请添加收藏，或关闭“启动器中仅显示收藏”。</string>
+    <string name="frontend_favourites_first">尚未保存收藏，筛选仍处于关闭状态。要从空列表开始并从启动器中移除此电脑导出的快捷方式吗？</string>
+    <string name="frontend_favourites_unreadable">无法读取收藏。启动器快捷方式未更改。</string>
+    <string name="frontend_favourites_clear">未选择游戏。要从此文件夹中移除此电脑导出的快捷方式吗？</string>
 </resources>

@@ -726,6 +726,11 @@ impl Streaming {
         self.monitor.drop_canvas();
         self.texture.destroy();
         watch.next("reading the stream's last numbers");
+        if let Some(warp) = &self.facts.frame_warp
+            && let Some(summary) = warp.cover_summary()
+        {
+            eprintln!("nightjar: motion cover: {summary}");
+        }
         if self.facts.format & VIDEO_FORMAT_MASK_PYROWAVE != 0 {
             eprintln!("nightjar: decoder {}", lock(&self.shared.decoder).name);
         }

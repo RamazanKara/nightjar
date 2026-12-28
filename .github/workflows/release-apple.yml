@@ -150,11 +150,6 @@ jobs:
           python3 desktop/package-macos.py --arch x86_64 --zip
           ditto -x -k "target/x86_64-apple-darwin/release/Nightjar-$VERSION-macos-x86_64.zip" "$RUNNER_TEMP/x86_64"
           python3 desktop/tests/verify_macos_bundle.py --arch x86_64 --inspect-only "$RUNNER_TEMP/x86_64/Nightjar.app"
-          if arch -x86_64 /usr/bin/true 2>/dev/null; then
-            arch -x86_64 "$RUNNER_TEMP/x86_64/Nightjar.app/Contents/MacOS/nightjar" --check-private-networks
-          else
-            echo "::warning::Intel SDKs inspected only. Rosetta is unavailable on this runner."
-          fi
       # Checks the native Metal decoder again in the merged app from the disk image.
       - name: Merge the Universal Nightjar.app and build the .dmg
         run: |

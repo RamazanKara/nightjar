@@ -507,6 +507,31 @@ public class ControllerInputReleaseTest {
         }
     }
 
+    /** Focus is lost before the let go trigger reached the pad, which then hears nothing more of the game. */
+    @Test
+    public void aPauseEndsATriggersBuzzWithoutAnyRumble() throws Exception {
+        MenuGame activity = Robolectric.buildActivity(MenuGame.class).get();
+        ControllerHandler handler = new ControllerHandler(activity, new RecordingConnection(), null, new PreferenceConfiguration());
+        LinkedBlockingQueue<Integer> levels = new LinkedBlockingQueue<>();
+        usbPad(handler).device = new UsbController() {
+            { capabilities |= MoonBridge.LI_CCAP_TRIGGER_RUMBLE; }
+            @Override public void rumbleTriggers(short left, short right) { levels.add(left & 0xFFFF); }
+        };
+        try {
+            handler.reportControllerState(3, 0, 0, 0, 0, 0, 1, 0);
+            handler.hostAdaptiveTriggers((short) 0, (byte) AdaptiveTriggerEffect.LEFT_TRIGGER, (byte) 0x06, (byte) 0,
+                    new byte[] {30, (byte) 255, 127, 0, 0, 0, 0, 0, 0, 0}, new byte[10]);
+            Integer level = levels.poll(5, TimeUnit.SECONDS);
+            assertTrue("the pulled trigger buzzes", level != null && level > 0);
+            handler.rumble.pauseRumble(true);
+            Integer last = null;
+            while ((level = levels.poll(300, TimeUnit.MILLISECONDS)) != null) last = level;
+            assertEquals("the pause itself ends it", Integer.valueOf(0), last);
+        } finally {
+            handler.destroy();
+        }
+    }
+
     /** The game's effect buzzes from half way on; the trigger is let go while the keyboard has the pad. */
     @Test
     public void aTriggersBuzzEndsWhenTheKeyboardTakesThePad() throws Exception {

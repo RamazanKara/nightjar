@@ -37,4 +37,7 @@
     <string name="frontend_only_favourites_on">Лаунчери отримують обрані ігри цього ПК й оновлюються, коли ви додаєте або прибираєте гру.</string>
     <string name="frontend_only_favourites_off">Лаунчери отримують усі ігри цього ПК, крім прихованих.</string>
     <string name="frontend_export_no_favourites">На цьому ПК ще немає обраних ігор.\nДодайте гру до обраного або вимкніть «Лише обране в лаунчерах».</string>
+    <string name="frontend_favourites_first">Немає збережених улюблених ігор. Фільтр поки вимкнено. Почати з порожнього списку й вилучити з лаунчерів ярлики, експортовані з цього ПК?</string>
+    <string name="frontend_favourites_unreadable">Не вдалося прочитати список улюблених. Ярлики не змінено.</string>
+    <string name="frontend_favourites_clear">Ігри не вибрано. Вилучити з цієї папки ярлики, експортовані з цього ПК?</string>
 </resources>

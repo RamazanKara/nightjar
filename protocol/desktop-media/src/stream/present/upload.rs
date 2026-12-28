@@ -2550,17 +2550,14 @@ impl OpenedD3d12Lease {
         &self,
         lease: &crate::native_decode::d3d12_decode::OutputLease,
     ) -> Result<(), String> {
+        let value = lease.reserve_presenter_read().map_err(|e| e.to_string())?;
         // SAFETY: the live shared fence belongs to this presenter device.
-        if let Err(e) = unsafe {
-            self.context4
-                .Signal(&self.presenter_fence11, lease.presenter_fence_value())
-        } {
+        if let Err(e) = unsafe { self.context4.Signal(&self.presenter_fence11, value) } {
             lease.mark_presenter_signal_failed();
             return Err(format!(
                 "signalling the native D3D12VA presenter fence: {e}"
             ));
         }
-        lease.mark_presenter_copy_signalled();
         // SAFETY: this live immediate context must submit the signal even
         // when there is no subsequent Present to flush it.
         unsafe { self.context.Flush() };

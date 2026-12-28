@@ -506,6 +506,24 @@ fn library_cache_keeps_features_defaults_older_files_and_repairs_broken_json() {
 }
 
 #[test]
+fn favourites_export_needs_confirmation_only_for_a_missing_snapshot() {
+    let dir = temp_dir("fav-export");
+    let store = FavouritesStore::new(&dir);
+    assert_eq!(store.prepare_export(false), Ok(false));
+    assert!(store.export_snapshot().is_none());
+    assert_eq!(store.prepare_export(true), Ok(true));
+    assert_eq!(store.export_snapshot(), Some(vec![]));
+    let path = dir.join("console/console_favourites.json");
+    std::fs::write(&path, "[").unwrap();
+    assert!(store.prepare_export(true).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[");
+    std::fs::rename(&path, path.with_extension("json.bak")).unwrap();
+    assert!(store.prepare_export(true).is_err());
+    assert!(!path.exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn favourites_preserve_order_recover_from_corrupt_json_and_match_stable_id_before_app_id() {
     let dir = temp_dir("fav-parity");
     let store = FavouritesStore::new(&dir);

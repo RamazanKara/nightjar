@@ -34,4 +34,7 @@
     <string name="frontend_only_favourites_on">啟動器只會收到這部電腦的我的最愛，並在你加入或移除時更新。</string>
     <string name="frontend_only_favourites_off">啟動器會收到這部電腦的所有遊戲，已隱藏的除外。</string>
     <string name="frontend_export_no_favourites">這部電腦還沒有我的最愛。\n請加入遊戲，或關閉「啟動器中僅顯示我的最愛」。</string>
+    <string name="frontend_favourites_first">尚未儲存任何收藏，篩選功能仍關閉。要從空白清單開始，並從啟動器移除此電腦匯出的捷徑嗎？</string>
+    <string name="frontend_favourites_unreadable">無法讀取收藏。啟動器捷徑未變更。</string>
+    <string name="frontend_favourites_clear">未選取遊戲。要從此資料夾移除此電腦匯出的捷徑嗎？</string>
 </resources>

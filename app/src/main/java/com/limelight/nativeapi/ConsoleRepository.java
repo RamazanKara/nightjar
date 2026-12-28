@@ -137,6 +137,18 @@ public final class ConsoleRepository {
                 System::currentTimeMillis, null, null, null, "", false).cached(computers);
     }
 
+    /** True when ready, false when the first empty export needs confirmation, null on read failure. */
+    public static Boolean prepareFavouritesExport(Context context, boolean confirmEmpty) {
+        try {
+            long h = openAndMigrate(context.getApplicationContext());
+            int status = NightjarConsoleJni.repoPrepareFavouritesExport(h, confirmEmpty);
+            if (status >= 0) return status == 1;
+        } catch (RuntimeException | UnsatisfiedLinkError e) {
+            LimeLog.warning("Cannot prepare favourites export: " + e.getMessage());
+        }
+        return null;
+    }
+
     /** Those of {@code apps}, from the PC's own list, that have a star; null when the stars cannot be read. */
     public static List<NvApp> starred(Context context, String hostUuid, List<NvApp> apps) {
         List<NvApp> starred = new ArrayList<>();

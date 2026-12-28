@@ -36,4 +36,7 @@
     <string name="frontend_only_favourites_on">I launcher ricevono i preferiti di questo PC e si aggiornano quando ne aggiungi o rimuovi uno.</string>
     <string name="frontend_only_favourites_off">I launcher ricevono tutti i giochi di questo PC, tranne quelli nascosti.</string>
     <string name="frontend_export_no_favourites">Questo PC non ha ancora preferiti.\nAggiungine uno o disattiva Solo preferiti nei launcher.</string>
+    <string name="frontend_favourites_first">Nessun preferito salvato. Il filtro è ancora disattivato. Iniziare con un elenco vuoto e rimuovere dai launcher i collegamenti esportati di questo PC?</string>
+    <string name="frontend_favourites_unreadable">Impossibile leggere i preferiti. I collegamenti restano invariati.</string>
+    <string name="frontend_favourites_clear">Nessun gioco selezionato. Rimuovere da questa cartella i collegamenti esportati di questo PC?</string>
 </resources>

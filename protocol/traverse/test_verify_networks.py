@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
+from test_macos_networks import ZT_RECORD
 from verify_networks import ROOT, TAGS, check_inventory, check_payload, verify, verify_linux, verify_linux_tar
 
 
@@ -36,6 +37,21 @@ class NetworkPayloadTest(unittest.TestCase):
             check_inventory("rltsnet.dll", self.pe + b"\ndep\tmissing\tv1\th1:other\n", self.inventory, "amd64")
         with self.assertRaisesRegex(ValueError, "missing"):
             check_inventory("libzt-shared.dll", self.pe, "--- LICENSE", "amd64")
+
+    def test_windows_libzt_rejects_visual_cpp_runtime(self):
+        for library, arch, imports in (
+            ("butterpollo-rust-release/libzt-shared.dll", "amd64", ("MSVCP140.dll", "VCRUNTIME140.dll")),
+            ("libzt-shared.dll", "amd64", ("VCRUNTIME140_1.dll", "msvcp140_atomic_wait.dll")),
+            ("libzt-shared.dll", "arm64", ("msvcp140_2.DLL", "vcruntime140.dll", "ucrtbased.dll")),
+        ):
+            pe = self.pe if arch == "amd64" else self.pe.replace(b"PE\0\0\x64\x86", b"PE\0\0\x64\xaa")
+            pe += b"\0KERNEL32.dll\0ucrtbase.dll\0msvcrt.dll\0"
+            check_inventory(library, pe, ZT_RECORD, arch)
+            for name in imports:
+                with self.subTest(library=library, arch=arch, name=name):
+                    with self.assertRaisesRegex(ValueError, r"Visual C\+\+ runtime") as error:
+                        check_inventory(library, pe + name.encode() + b"\0", ZT_RECORD, arch)
+                    self.assertIn(name, str(error.exception))
 
     def test_linux_targets_and_notice_integrity(self):
         for arch, machine in (("amd64", 62), ("arm64", 183)):

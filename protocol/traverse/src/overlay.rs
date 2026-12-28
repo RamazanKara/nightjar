@@ -8,7 +8,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, OnceLock, RwLock,
+        Arc, LazyLock, Mutex, OnceLock, RwLock,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -20,7 +20,7 @@ mod routing;
 mod tailscale;
 mod zerotier;
 pub use routing::{Destination, is_virtual, provider, route};
-pub(crate) use routing::{LOST, RETRY, Receiver, answer, listen, probe, send, watch};
+pub(crate) use routing::{LOST, Probes, RETRY, Receiver, answer, listen, send, watch};
 
 const PORT: u16 = 47998;
 const LIMIT: usize = 8;
@@ -133,6 +133,10 @@ pub fn check_libraries() -> Result<(), &'static str> {
         if !installed(provider, &path) || !usable(provider, &path) {
             return Err(provider);
         }
+        #[cfg(target_os = "windows")]
+        if provider == "zerotier" {
+            zerotier::check_socket_abi(&path).map_err(|_| provider)?;
+        }
     }
     Ok(())
 }
@@ -154,13 +158,16 @@ fn https(value: &str) -> bool {
         && !rest.split(['/', '?']).next().unwrap_or_default().is_empty()
 }
 
+const DEFAULT_CONTROL: &str = "https://controlplane.tailscale.com";
+
 fn validate(provider: &str, network: &str) -> Result<String, String> {
     match provider {
         "tailscale"
             if network.is_empty()
                 || (network.len() <= 256 && !network.contains('?') && https(network)) =>
         {
-            Ok(network.trim_end_matches('/').to_owned())
+            let url = network.trim_end_matches('/');
+            Ok(if url == DEFAULT_CONTROL { "" } else { url }.to_owned())
         }
         "zerotier" if zerotier::network_id(network).is_ok() => Ok(network.to_ascii_lowercase()),
         "zerotier" => Err("Enter a managed 16-digit ZeroTier network ID".into()),
@@ -173,6 +180,33 @@ fn validate(provider: &str, network: &str) -> Result<String, String> {
 fn selector(provider: &str, network: &str) -> String {
     let digest = crypto::sha256(&[provider.as_bytes(), b"/", network.as_bytes()]);
     digest[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn matches_selector(left: &str, right: &str) -> bool {
+    // Pairing records and identity directories may predate default URL normalization.
+    static DEFAULT_IDS: LazyLock<[String; 2]> = LazyLock::new(|| {
+        [
+            selector("tailscale", ""),
+            selector("tailscale", DEFAULT_CONTROL),
+        ]
+    });
+    left == right
+        || [left, right]
+            .into_iter()
+            .all(|id| DEFAULT_IDS.iter().any(|d| d == id))
+}
+
+#[test]
+fn default_tailscale_server_matches_saved_selectors_only() {
+    let id = |url| selector("tailscale", &validate("tailscale", url).unwrap());
+    let default = id("");
+    let legacy = selector("tailscale", "https://controlplane.tailscale.com");
+    let custom = id("https://controlplane.tailscale.com/custom");
+    assert!(matches_selector(&legacy, &default));
+    assert!(matches_selector(&default, &legacy));
+    assert_eq!(id("https://controlplane.tailscale.com/"), default);
+    assert!(!matches_selector(&custom, &default));
+    assert!(!matches_selector(&legacy, &custom));
 }
 
 fn private_dir(root: &Path) -> io::Result<()> {
@@ -266,8 +300,10 @@ pub fn configure(provider: &str, network: &str, accept_routes: bool) -> Result<(
 
 fn add(provider: &str, network: &str, accept_routes: bool, save: bool) -> Result<(), String> {
     let reg = REGISTRY.get().ok_or("Networks are unavailable")?;
+    let original = network;
     let network = validate(provider, network)?;
-    let id = selector(provider, &network);
+    // Reopen the original identity in place, including the old explicit default.
+    let id = selector(provider, if save { &network } else { original });
     let library = library(provider).ok_or("Unsupported platform")?;
     if save && !installed(provider, &library) {
         return Err("Network component is missing".into());
@@ -284,7 +320,11 @@ fn add(provider: &str, network: &str, accept_routes: bool, save: bool) -> Result
         if provider == "zerotier" && list.iter().any(|p| p.provider == "zerotier") {
             return Err("Remove the current ZeroTier network before joining another".into());
         }
-        if list.iter().any(|p| p.id == id) {
+        // Preserve access to both pre-existing nodes if both forms were saved.
+        if list
+            .iter()
+            .any(|p| p.id == id || (save && matches_selector(&p.id, &id)))
+        {
             return Err("Network already added".into());
         }
     }

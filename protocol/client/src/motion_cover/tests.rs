@@ -225,12 +225,35 @@ fn frame_numbers_that_start_over_start_afresh() {
     let mut cover = Cover::default();
     play(&mut cover, 100, |_| turn(TURN), |_| true, on_time);
     cover.on_moves(&message(7, |_| turn(TURN)), sent(101));
+    assert!(
+        cover
+            .summary()
+            .contains("101 messages (step lag 0/1/2/3+ frames [0, 101, 0, 0])")
+    );
     assert_eq!(cover.arrivals.len(), 1);
     assert_eq!(cover.usual_us, None);
     // An overtaken message fills in its moves and says nothing about the time.
     cover.on_moves(&message(9, |_| turn(TURN)), sent(103));
     cover.on_moves(&message(8, |_| turn(TURN)), sent(103) + 1);
     assert_eq!(cover.arrivals.back().unwrap().0, 9);
+}
+
+#[test]
+fn the_summary_counts_how_far_measurements_lag_even_for_overtaken_messages() {
+    let mut cover = Cover::default();
+    for (frame, skip) in [(16, 0), (17, 1), (19, 3), (18, 2), (20, 8)] {
+        let moves = Moves {
+            frame,
+            skip,
+            steps: vec![Step::Still],
+        };
+        cover.on_moves(&moves, sent(20));
+    }
+    assert!(
+        cover
+            .summary()
+            .contains("5 messages (step lag 0/1/2/3+ frames [1, 1, 1, 2])")
+    );
 }
 
 #[test]
@@ -241,17 +264,25 @@ fn the_draw_owns_its_residual_until_the_next_draw() {
         cover.place(frame, sent(frame) + DELAY, true);
     }
     assert_eq!(cover.reprojection(), Plan::Ordinary);
-    // The host has measured frame 31, but only its control message arrived.
-    for frame in 31..=32 {
-        cover.on_moves(&message(frame, |_| turn(TURN)), sent(frame));
-    }
     let at = sent(32) + 10_000;
+    // The camera can carry on before the measurement for frame 31 arrives.
+    cover.on_moves(&message(31, |_| turn(TURN)), sent(31));
+    assert_eq!(cover.place(30, at, true).unwrap().target, 31);
+    assert_eq!(cover.reprojection(), Plan::CameraOnly);
+    assert_eq!(cover.diagnostics.target, 1);
+    cover.on_moves(&message(32, |_| turn(TURN)), at);
+    assert!(cover.residual_changed(at));
+    assert_eq!(cover.place(30, at, false).unwrap().target, 31);
+    assert_eq!(cover.diagnostics.eligible, 0);
     assert_eq!(cover.place(30, at, true).unwrap().target, 31);
     assert_eq!(cover.reprojection(), Plan::Residual(1.0));
     cover.place(32, at + DELAY, false);
     assert_eq!(cover.reprojection(), Plan::Residual(1.0));
     cover.place(32, at + DELAY, true);
     assert_eq!(cover.reprojection(), Plan::Ordinary);
+    let summary = cover.summary();
+    assert!(summary.contains(", 1 eligible,"));
+    assert!(summary.contains(", 1 missing target,"));
 }
 
 #[test]
@@ -265,6 +296,8 @@ fn no_object_prediction_from_a_pair_that_skipped_a_picture() {
     }
     let now = sent(22) + 10_000;
     assert!(!cover.residual_changed(now));
+    assert_eq!(cover.diagnostics.nonconsecutive, 0);
     assert!(cover.place(20, now, true).is_some());
     assert_eq!(cover.reprojection(), Plan::CameraOnly);
+    assert_eq!(cover.diagnostics.nonconsecutive, 1);
 }

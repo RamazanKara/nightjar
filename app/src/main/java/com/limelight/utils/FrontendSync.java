@@ -92,11 +92,7 @@ public final class FrontendSync {
         for (FrontendLauncher launcher : FrontendExportStore.exported(context, computer.uuid)) {
             FrontendExportStore store = new FrontendExportStore(context, computer.uuid, launcher);
             if (apps == null) {
-                apps = exporter.loadApps();
-                // No cached list (or every game hidden) is no reason to empty the launcher.
-                if (apps.isEmpty()) return failed;
-                // No favourites is a choice, and does empty it; favourites that cannot be read are not.
-                apps = exporter.chosen(apps);
+                apps = exporter.selection().apps;
                 if (apps == null) return failed;
                 fingerprint = fingerprint(computer.name, apps, exporter::artKey);
             }

@@ -15,4 +15,9 @@ for library in librltsnet.so libzt.so; do
 		exit 1
 	fi
 done
-./nightjar --check-private-networks
+# Only AppRun supplies the AppImage's fallback libva and libdrm directories.
+if [[ -x ./AppRun ]]; then
+	./AppRun --check-private-networks
+else
+	./nightjar --check-private-networks
+fi

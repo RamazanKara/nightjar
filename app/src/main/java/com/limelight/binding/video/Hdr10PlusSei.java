@@ -20,6 +20,9 @@ import java.util.Arrays;
 public final class Hdr10PlusSei {
     private Hdr10PlusSei() {}
 
+    /** Pass as previous to detect any HDR10+ payload without comparing or copying its bytes. */
+    static final byte[] PRESENCE_ONLY = new byte[0];
+
     /** The first bytes of every HDR10+ T.35 payload. */
     static final byte[] HEADER = {(byte) 0xB5, 0x00, 0x3C, 0x00, 0x01, 0x04};
 
@@ -233,12 +236,14 @@ public final class Hdr10PlusSei {
     }
 
     private static boolean matches(byte[] previous, byte[] data, int from, int len) {
+        if (previous == PRESENCE_ONLY) return true;
         if (previous == null || previous.length != len) return false;
         for (int i = 0; i < len; i++) if (previous[i] != data[from + i]) return false;
         return true;
     }
 
     private static boolean matches(byte[] previous, ByteBuffer data, int from, int len) {
+        if (previous == PRESENCE_ONLY) return true;
         if (previous == null || previous.length != len) return false;
         for (int i = 0; i < len; i++) if (previous[i] != data.get(from + i)) return false;
         return true;

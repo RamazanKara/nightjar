@@ -85,8 +85,9 @@ public class FrontendExporterTest {
     }
 
     /** The record the export keeps for a cover it wrote. */
-    private static String coverRecord(String key, File cover) {
-        return key + "\t" + cover.length() + "\t" + cover.lastModified();
+    private static String coverRecord(String key, File cover) throws IOException {
+        return key + "\t" + cover.length() + "\t" + cover.lastModified()
+                + "\t" + FrontendEntry.hex(FrontendEntry.sha256().digest(Files.readAllBytes(cover.toPath())));
     }
 
     private void cacheCover() throws Exception {
@@ -299,6 +300,45 @@ public class FrontendExporterTest {
     }
 
     @Test
+    public void sameSizeReplacementAndEditedMarkedEntrySurviveUpdatesAndRemoval() throws Exception {
+        cacheCover();
+        java.util.Map<String, String> records = new java.util.HashMap<>();
+        exporter.export(Collections.singletonList(app), romsTree, esdeTree, records);
+        File cover = file("esde/downloaded_media/butterpollo/covers/Game.png");
+        File entry = file("roms/butterpollo/Game.art");
+        long modified = cover.lastModified();
+        byte[] mine = {7, 8, 9};
+        Files.write(cover.toPath(), mine);
+        assertTrue(cover.setLastModified(modified));
+        String edited = Files.readString(entry.toPath()).replace("[app_name] Game", "[app_name] Mine");
+        Files.writeString(entry.toPath(), edited);
+        app.setArtVersion("2");
+        cacheCover();
+        exporter.export(Collections.singletonList(app), romsTree, esdeTree, records);
+        exporter.export(Collections.emptyList(), romsTree, esdeTree, records);
+        assertArrayEquals(mine, Files.readAllBytes(cover.toPath()));
+        assertEquals(edited, Files.readString(entry.toPath()));
+    }
+
+    @Test
+    public void noTimestampOrLegacyRecordCannotAuthorizeCoverRemoval() throws Exception {
+        cacheCover();
+        java.util.Map<String, String> records = new java.util.HashMap<>();
+        provider.noTimestamp = true;
+        exporter.export(Collections.singletonList(app), romsTree, esdeTree, records);
+        File cover = file("esde/downloaded_media/butterpollo/covers/Game.png");
+        Files.write(cover.toPath(), new byte[] {9, 8, 7});
+        exporter.export(Collections.emptyList(), romsTree, esdeTree, records);
+        assertArrayEquals(new byte[] {9, 8, 7}, Files.readAllBytes(cover.toPath()));
+
+        provider.noTimestamp = false;
+        exporter.export(Collections.singletonList(app), romsTree, esdeTree, records);
+        records.put("Game.png", "42\t" + cover.length() + "\t" + cover.lastModified());
+        exporter.export(Collections.emptyList(), romsTree, esdeTree, records);
+        assertTrue(cover.isFile());
+    }
+
+    @Test
     public void aChosenPictureIsTheExportedCoverAndNightjarsTileIsNone() throws Exception {
         cacheCover();
         java.util.Map<String, String> ownCovers = new java.util.HashMap<>();
@@ -339,6 +379,7 @@ public class FrontendExporterTest {
     public static class TestDocuments extends DocumentsProvider {
         public File root;
         String failWriteSuffix;
+        boolean noTimestamp;
 
         @Override public boolean onCreate() { return true; }
 
@@ -367,7 +408,7 @@ public class FrontendExporterTest {
                 else if (Document.COLUMN_MIME_TYPE.equals(column)) row.add(document.isDirectory()
                         ? Document.MIME_TYPE_DIR : "application/octet-stream");
                 else if (Document.COLUMN_SIZE.equals(column)) row.add(document.length());
-                else if (Document.COLUMN_LAST_MODIFIED.equals(column)) row.add(document.lastModified());
+                else if (Document.COLUMN_LAST_MODIFIED.equals(column)) row.add(noTimestamp ? null : document.lastModified());
                 else row.add(null);
             }
         }

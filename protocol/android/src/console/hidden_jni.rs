@@ -71,6 +71,26 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoIs
     jbool(entry.repo.is_favourite(&hid, &iid, app))
 }
 
+/// 1 ready, 0 missing and awaiting consent, -1 unreadable.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoPrepareFavouritesExport(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    confirm_empty: jboolean,
+) -> jint {
+    REPOS
+        .get(handle)
+        .and_then(|entry| {
+            entry
+                .repo
+                .favourites_store()
+                .prepare_export(confirm_empty != JNI_FALSE)
+                .ok()
+        })
+        .map_or(-1, i32::from)
+}
+
 /// Match every listed candidate against one strict snapshot. Null aborts the export.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoStarredIndices(

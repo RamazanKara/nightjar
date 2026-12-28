@@ -424,6 +424,27 @@ public class PcSettingsTest {
     }
 
     @Test
+    public void firstUseExplainsTheInactiveFilterAndWaitsForConsent() throws Exception {
+        java.io.File stars = new java.io.File(app.getFilesDir(), "console/console_favourites.json");
+        ActivityController<HostStreamSettings> controller = open("first-pc", TestHosts.rubylight());
+        try {
+            Preference toggle = row(controller.get(), "frontend_favourites");
+            assertFalse(toggle.getOnPreferenceChangeListener().onPreferenceChange(toggle, true));
+            assertFalse(FrontendExportStore.onlyFavourites(app, "first-pc"));
+            assertFalse(stars.exists());
+            AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+            TextView message = prompt.findViewById(android.R.id.message);
+            assertEquals(app.getString(R.string.frontend_favourites_first), message.getText().toString());
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(FrontendExportStore.onlyFavourites(app, "first-pc"));
+            assertEquals("[]", java.nio.file.Files.readString(stars.toPath()));
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
     public void onlyFavouritesIsASwitchOfThePcAndAsksForAStarFirst() throws Exception {
         try (OutputStream out = CacheHelper.openCacheFileForOutput(app.getCacheDir(), "applist", "star-pc")) {
             out.write("<root status_code=\"200\"><App><AppTitle>Game</AppTitle><ID>2</ID></App></root>"
@@ -503,10 +524,7 @@ public class PcSettingsTest {
         }
     }
 
-    @Test
-    @Config(sdk = 25) // The test folder provider answers the pre-O query format only.
-    public void anExportWithoutLastingAccessSaysItCannotSync() throws Exception {
-        java.io.File root = java.nio.file.Files.createTempDirectory("export").toFile();
+    private Uri registerRomsFolder(java.io.File root) {
         new java.io.File(root, "roms").mkdirs();
         com.limelight.utils.FrontendExporterTest.TestDocuments provider = new com.limelight.utils.FrontendExporterTest.TestDocuments();
         provider.root = root;
@@ -518,7 +536,85 @@ public class PcSettingsTest {
         info.writePermission = "android.permission.MANAGE_DOCUMENTS";
         provider.attachInfo(app, info);
         org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(info.authority, provider);
-        Uri roms = android.provider.DocumentsContract.buildTreeDocumentUri(info.authority, "roms");
+        return android.provider.DocumentsContract.buildTreeDocumentUri(info.authority, "roms");
+    }
+
+    @Test
+    @Config(sdk = 25)
+    public void regrantAfterLastUnstarCanClearAnExistingExport() throws Exception {
+        regrantEmptyExport(false);
+    }
+
+    @Test
+    @Config(sdk = 25)
+    public void regrantAfterHidingTheLastGameCanClearAnExistingExport() throws Exception {
+        regrantEmptyExport(true);
+    }
+
+    private void regrantEmptyExport(boolean hide) throws Exception {
+        java.io.File root = java.nio.file.Files.createTempDirectory("regrant").toFile();
+        Uri roms = registerRomsFolder(root);
+        int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        app.getContentResolver().takePersistableUriPermission(roms, flags);
+        String id = "recover-pc";
+        try (OutputStream out = CacheHelper.openCacheFileForOutput(app.getCacheDir(), "applist", id)) {
+            out.write("<root status_code=\"200\"><App><AppTitle>Game</AppTitle><ID>2</ID></App></root>"
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        ComputerDetails pc = pc(id, TestHosts.rubylight(), true);
+        com.limelight.nativeapi.ConsoleRepository stars = new com.limelight.nativeapi.ConsoleRepository(
+                app.getFilesDir(), null, null, null, System::currentTimeMillis, null);
+        stars.setFavourite(id, "PC", "", 2, "Game", true);
+        FrontendExportStore.setOnlyFavourites(app, id, true);
+        FrontendExportStore store = new FrontendExportStore(app, id, FrontendLauncher.BEACON);
+        com.limelight.utils.FrontendExporter exporter = new com.limelight.utils.FrontendExporter(app, pc);
+        exporter.export(exporter.loadApps(), roms, null);
+        store.save(roms, null);
+        java.io.File tile = new java.io.File(root, "roms/butterpollo/Game.art");
+        assertTrue(tile.isFile());
+        app.getContentResolver().releasePersistableUriPermission(roms, flags);
+        if (hide) new com.limelight.nativeapi.HiddenStore.Preferences(app).set(id, 2, "", true);
+        stars.setFavourite(id, "PC", "", 2, "Game", false);
+        com.limelight.utils.FrontendSync.favouritesChanged(app, pc);
+        for (int i = 0; i < 700 && !store.failed(); i++) Thread.sleep(10);
+        assertTrue(store.failed());
+        assertTrue(tile.isFile());
+        ActivityController<HostStreamSettings> controller = open(id, TestHosts.rubylight());
+        try {
+            HostStreamSettings screen = controller.get();
+            click(row(screen, "frontend_export"));
+            ((AlertDialog) ShadowDialog.getLatestDialog()).getListView()
+                    .performItemClick(null, FrontendLauncher.BEACON.ordinal(), 0);
+            ((AlertDialog) ShadowDialog.getLatestDialog()).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            ((AlertDialog) ShadowDialog.getLatestDialog()).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Intent picker = Shadows.shadowOf(screen).getNextStartedActivityForResult().intent;
+            Shadows.shadowOf(screen).receiveResult(picker, android.app.Activity.RESULT_OK,
+                    new Intent().setData(roms).addFlags(flags));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(tile.isFile());
+            AlertDialog clear = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertEquals(app.getString(R.string.frontend_favourites_clear),
+                    ((TextView) clear.findViewById(android.R.id.message)).getText().toString());
+            clear.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            for (int i = 0; i < 500 && store.failed(); i++) {
+                Thread.sleep(10);
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertFalse(store.failed());
+            assertFalse(tile.exists());
+        } finally {
+            controller.pause().stop().destroy();
+            com.limelight.nativeapi.ConsoleRepository.closeForTests(app.getFilesDir());
+        }
+    }
+
+    @Test
+    @Config(sdk = 25) // The test folder provider answers the pre-O query format only.
+    public void anExportWithoutLastingAccessSaysItCannotSync() throws Exception {
+        java.io.File root = java.nio.file.Files.createTempDirectory("export").toFile();
+        Uri roms = registerRomsFolder(root);
         try (OutputStream out = CacheHelper.openCacheFileForOutput(app.getCacheDir(), "applist", "grant-pc")) {
             out.write("<root status_code=\"200\"><App><AppTitle>Game</AppTitle><ID>2</ID></App></root>"
                     .getBytes(StandardCharsets.UTF_8));

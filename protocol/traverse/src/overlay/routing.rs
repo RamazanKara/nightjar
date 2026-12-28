@@ -236,7 +236,7 @@ fn register(profile: &Profile, peer: SocketAddr, rx: Receiver) {
 const PROBE_INTERVAL: Duration = Duration::from_millis(300);
 const PROBE_ROUNDS: u32 = 5;
 
-pub(crate) struct Probe {
+struct Probe {
     replies: mpsc::Receiver<Record>,
     peers: Vec<SocketAddr>,
     deadline: Instant,
@@ -262,13 +262,87 @@ impl Probe {
     }
 }
 
+/// Keep challenging newly available identities until a path connects. Each
+/// authenticated reply is consumed once, even when several arrive together.
+pub(crate) struct Probes<'a> {
+    node: &'a Node,
+    keys: &'a Keys,
+    targets: &'a [Destination],
+    tried: Vec<(String, SocketAddr)>,
+    pending: Vec<Probe>,
+}
+
+impl<'a> Probes<'a> {
+    pub(crate) fn new(node: &'a Node, keys: &'a Keys, targets: &'a [Destination]) -> Self {
+        Self {
+            node,
+            keys,
+            targets,
+            tried: Vec::new(),
+            pending: Vec::new(),
+        }
+    }
+
+    pub(crate) fn pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    pub(crate) fn next_reply(&mut self) -> Option<Record> {
+        self.pending
+            .extend(probe(self.node, self.keys, self.targets, &mut self.tried));
+        let mut answer = None;
+        self.pending.retain(|probe| {
+            if answer.is_some() {
+                return true;
+            }
+            match probe.poll() {
+                Poll::Pending => true,
+                Poll::Ready(reply) => {
+                    answer = reply;
+                    false
+                }
+            }
+        });
+        answer
+    }
+}
+
 /// Send the current challenge on admitted networks only. A stale public directory entry
 /// cannot override the live, paired answer. No server name or key leaves in clear text.
-pub(crate) fn probe(node: &Node, keys: &Keys, targets: &[Destination]) -> Option<Probe> {
+fn probe(
+    node: &Node,
+    keys: &Keys,
+    targets: &[Destination],
+    tried: &mut Vec<(String, SocketAddr)>,
+) -> Option<Probe> {
     if targets.is_empty() {
         return None;
     }
     let profiles = profiles();
+    let mut ready = vec![];
+    for target in targets {
+        for profile in profiles.iter().filter(|p| {
+            super::matches_selector(&p.id, &target.id)
+                && !p.config.stop.load(Ordering::Acquire)
+                && matches!(*p.status.lock().unwrap(), super::Status::Online(_))
+        }) {
+            // One challenge per local identity and destination, even if a link flaps.
+            if !tried
+                .iter()
+                .any(|(id, addr)| id == &profile.id && *addr == target.addr)
+            {
+                tried.push((profile.id.clone(), target.addr));
+                ready.push((
+                    profile,
+                    target.addr,
+                    address(profile.routes.slot(), target.addr),
+                ));
+            }
+        }
+    }
+    if ready.is_empty() {
+        return None;
+    }
     let challenge = crypto::random();
     let request = seal(
         &Record {
@@ -301,18 +375,9 @@ pub(crate) fn probe(node: &Node, keys: &Keys, targets: &[Destination]) -> Option
         }
     });
     let mut peers = vec![];
-    for target in targets {
-        if let Some(profile) = profiles.iter().find(|p| {
-            p.id == target.id
-                && !p.config.stop.load(Ordering::Acquire)
-                && matches!(*p.status.lock().unwrap(), super::Status::Online(_))
-        }) {
-            register(profile, target.addr, receiver.clone());
-            peers.push(address(profile.routes.slot(), target.addr));
-        }
-    }
-    if peers.is_empty() {
-        return None;
+    for (profile, addr, peer) in ready {
+        register(profile, addr, receiver.clone());
+        peers.push(peer);
     }
     let (cancel, stopped) = mpsc::channel();
     let probe = Probe {

@@ -48,13 +48,13 @@ public class XboxOneController extends AbstractXboxController {
             {0x3537, 0x109c, 18}, // GameSir G7 Pro
     };
 
-    private static final byte[] FW2015_INIT = {0x05, 0x20, 0x00, 0x01, 0x00};
+    static final byte[] FW2015_INIT = {0x05, 0x20, 0x00, 0x01, 0x00};
     private static final byte[] ONE_S_INIT = {0x05, 0x20, 0x00, 0x0f, 0x06};
     private static final byte[] SERIES_S_INIT = {0x05, 0x20, 0x00, 0x0f, 0x06};
     private static final byte[] HORI_INIT = {0x01, 0x20, 0x00, 0x09, 0x00, 0x04, 0x20, 0x3a,
             0x00, 0x00, 0x00, (byte)0x80, 0x00};
-    private static final byte[] PDP_INIT1 = {0x0a, 0x20, 0x00, 0x03, 0x00, 0x01, 0x14};
-    private static final byte[] PDP_INIT2 = {0x06, 0x20, 0x00, 0x02, 0x01, 0x00};
+    static final byte[] PDP_INIT1 = {0x0a, 0x20, 0x00, 0x03, 0x00, 0x01, 0x14};
+    static final byte[] PDP_INIT2 = {0x06, 0x20, 0x00, 0x02, 0x01, 0x00};
     private static final byte[] RUMBLE_INIT1 = {0x09, 0x00, 0x00, 0x09, 0x00, 0x0F, 0x00, 0x00,
             0x1D, 0x1D, (byte)0xFF, 0x00, 0x00};
     private static final byte[] RUMBLE_INIT2 = {0x09, 0x00, 0x00, 0x09, 0x00, 0x0F, 0x00, 0x00,
@@ -207,6 +207,11 @@ public class XboxOneController extends AbstractXboxController {
         return false;
     }
 
+    /** "LED on" and "authentication done" are needed by PDP pads; another pad may work without them. */
+    static boolean mayMiss(byte[] init, int vendorId) {
+        return vendorId != 0x0e6f && (init == PDP_INIT1 || init == PDP_INIT2);
+    }
+
     @Override
     protected boolean doInit() {
         // Select alt setting 0 on the audio interface, as the Linux xpad driver does
@@ -241,7 +246,7 @@ public class XboxOneController extends AbstractXboxController {
             int res = connection.bulkTransfer(outEndpt, data, data.length, 3000);
             if (res != data.length) {
                 LimeLog.warning("Initialization transfer failed: "+res);
-                return false;
+                if (!mayMiss(pkt.data, device.getVendorId())) return false;
             }
         }
 

@@ -184,7 +184,14 @@ def verify_app(app_source, *, arch, kosmickrisp, pyrowave_metal, inspect_only):
                 raise ValueError("KosmicKrisp is bundled without the Vulkan loader")
             print(f"KosmicKrisp bundled: {manifest['ICD']['library_path']}")
         if not inspect_only and os.environ.get("RUBYLIGHT_NETWORK_SDKS") == "1":
-            subprocess.run([str(binary), "--check-private-networks"], cwd=folder, check=True)
+            probe = [str(binary), "--check-private-networks"]
+            subprocess.run(probe, cwd=folder, check=True)
+            if arch == "universal" and platform.machine() == "arm64":
+                intel = ["/usr/bin/arch", "-x86_64"]
+                if subprocess.run([*intel, "/usr/bin/true"], capture_output=True).returncode == 0:
+                    subprocess.run([*intel, *probe], cwd=folder, check=True)
+                else:
+                    print("::warning::Intel SDKs inspected only. Rosetta is unavailable on this runner.")
         if inspect_only:
             print(f"Inspected relocated, signed {arch} app for macOS {info['LSMinimumSystemVersion']} or later")
             return

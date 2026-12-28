@@ -2,6 +2,16 @@
 
 use super::*;
 
+impl HostService {
+    /// Expire the only path without waiting for the host's 45-second idle timer.
+    pub(crate) fn expire_peer_for_test(&self) {
+        assert!(matches!(paths(self, 1).as_slice(), [path] if path.connected));
+        let tunnels = self.shared.tunnels.read().unwrap();
+        let (_, path) = tunnels.values().next().unwrap();
+        path.close(tunnel::PEER_TIMEOUT);
+    }
+}
+
 fn config() -> HostConfig {
     HostConfig {
         ports: Ports::default(),

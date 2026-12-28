@@ -418,12 +418,27 @@ impl FrameWarp {
         self.covers() && self.cover().covering()
     }
 
+    /// Motion measurements and residual decisions for the end-of-stream log.
+    pub fn cover_summary(&self) -> Option<String> {
+        self.covers().then(|| self.cover().summary())
+    }
+
     /// Motion to draw beside the last camera transform.
     pub fn reprojection(&self) -> crate::reprojection::Plan {
         if self.covers() {
             self.cover().reprojection()
         } else {
             Default::default()
+        }
+    }
+
+    /// Weight for a repeat check against what the display actually accepted.
+    /// The last draw may have been refused or fallen back to camera motion alone.
+    pub fn residual_at(&self, at: Instant) -> f32 {
+        if self.covers() {
+            self.cover().residual_at(self.us(at))
+        } else {
+            0.0
         }
     }
 

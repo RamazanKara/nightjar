@@ -34,4 +34,7 @@
     <string name="frontend_only_favourites_on">Trình khởi chạy nhận các trò chơi yêu thích của PC này và cập nhật khi bạn thêm hoặc xóa một trò chơi yêu thích.</string>
     <string name="frontend_only_favourites_off">Trình khởi chạy nhận mọi trò chơi của PC này, trừ những trò chơi đã ẩn.</string>
     <string name="frontend_export_no_favourites">PC này chưa có trò chơi yêu thích nào.\nHãy thêm một trò chơi hoặc tắt Chỉ mục yêu thích trong trình khởi chạy.</string>
+    <string name="frontend_favourites_first">Chưa lưu mục yêu thích nào. Bộ lọc vẫn đang tắt. Bắt đầu với danh sách trống và xóa các lối tắt đã xuất từ PC này khỏi trình khởi chạy?</string>
+    <string name="frontend_favourites_unreadable">Không đọc được danh sách yêu thích. Các lối tắt vẫn giữ nguyên.</string>
+    <string name="frontend_favourites_clear">Chưa chọn trò chơi nào. Xóa các lối tắt đã xuất từ PC này khỏi thư mục này?</string>
 </resources>

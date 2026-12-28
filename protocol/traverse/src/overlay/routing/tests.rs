@@ -196,7 +196,7 @@ fn native_on_retry(host: SocketAddr) -> Node {
 fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
     let server = "192.0.2.1:47998".parse().unwrap();
     let device = "192.0.2.2:52000".parse().unwrap();
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = mpsc::channel::<(SocketAddr, Vec<u8>)>();
     let p = profile("tailscale");
     let other = profile("zerotier");
     let root = std::env::temp_dir().join(format!(
@@ -219,32 +219,13 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
             })
             .is_ok()
     );
-    // Another profile with overlapping addresses never answers the challenge.
-    start_worker(
-        &other,
-        Arc::new(Link {
-            to_peer: mpsc::channel().0,
-            local: device,
-            healthy: AtomicBool::new(true),
-            fatal: AtomicBool::new(false),
-        }),
-    );
-    start_worker(
-        &p,
-        Arc::new(Link {
-            to_peer: tx,
-            local: device,
-            healthy: AtomicBool::new(true),
-            fatal: AtomicBool::new(false),
-        }),
-    );
     let target = Destination {
         id: p.id.clone(),
         addr: server,
     };
     let slot = p.routes.slot();
     let endpoint = p.clone();
-    let lose_punches = Arc::new(AtomicBool::new(true));
+    let lose_punches = Arc::new(AtomicBool::new(false));
     let dropping = lose_punches.clone();
     let link = thread::spawn(move || {
         while let Ok((to, mut data)) = rx.recv() {
@@ -280,34 +261,13 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
     })
     .unwrap();
     let secret = [8; 32];
-    // A native invitation also carries a rendezvous secret. A network query
-    // using that secret must receive no reply until explicitly admitted.
     host.listen_on_networks();
     let phone = Device {
         id: "phone".into(),
         name: "Phone".into(),
         secret,
     };
-    host.set_devices(vec![phone.clone()]);
-    let unpaired = Node::bind("127.0.0.1:0".parse().unwrap(), vec![]).unwrap();
-    let unanswered = probe(&unpaired, &Keys::new(secret), std::slice::from_ref(&target)).unwrap();
-    wait_for(|| match unanswered.poll() {
-        Poll::Ready(reply) => {
-            assert!(reply.is_none());
-            true
-        }
-        Poll::Pending => false,
-    });
-    drop(unanswered);
-    unpaired.stop();
-    host.set_devices_with_networks(
-        vec![Device {
-            id: "phone".into(),
-            name: "Phone".into(),
-            secret,
-        }],
-        &["phone".to_owned()],
-    );
+    host.set_devices_with_networks(vec![phone.clone()], &["phone".to_owned()]);
     let native = host.local_addr().unwrap();
     let start_with = |session, endpoint, stun_servers| {
         let (client, start) = ClientTunnel::prepare_with_networks(vec![
@@ -336,6 +296,123 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
     let connected = |client: &ClientTunnel, expected: SocketAddr| {
         wait_for(|| matches!(client.status(), Status::Connected {peer,..} if peer == expected));
     };
+    let received = |socket: &std::net::UdpSocket| {
+        let mut packet = [0; 1024];
+        socket
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let (size, _) = socket.recv_from(&mut packet).unwrap();
+        packet[..size].to_vec()
+    };
+    // Both memberships are still connecting when the first native punch
+    // leaves. A matching link becomes ready in the same attempt.
+    let sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let late = start_with(host.session(), sink.local_addr().unwrap(), vec![]);
+    assert!(wire::punch_session(&received(&sink)).is_some());
+    // The first link can answer discovery but drops all subsequent punches.
+    let (silent, ignored) = mpsc::channel();
+    start_worker(
+        &other,
+        Arc::new(Link {
+            to_peer: silent,
+            local: device,
+            healthy: AtomicBool::new(true),
+            fatal: AtomicBool::new(false),
+        }),
+    );
+    let query = ignored.recv_timeout(Duration::from_secs(2)).unwrap().1;
+    let mut reply = answer(&query, &Keys::new(secret), host.session(), ports).unwrap();
+    // The silent provider has not exhausted its five challenge rounds.
+    // The public announcement must already have started by the third.
+    for _ in 0..2 {
+        ignored.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
+    assert!(late.published());
+    other.routes.dispatch(server, &mut reply);
+    // Wait until punching has selected these candidates. A second authenticated
+    // answer for the same session must still be able to join the race.
+    loop {
+        let data = ignored.recv_timeout(Duration::from_secs(2)).unwrap().1;
+        if wire::punch_session(&data).is_some() {
+            break;
+        }
+    }
+    start_worker(
+        &p,
+        Arc::new(Link {
+            to_peer: tx,
+            local: device,
+            healthy: AtomicBool::new(true),
+            fatal: AtomicBool::new(false),
+        }),
+    );
+    connected(&late, address(slot, server));
+    assert_eq!(late.lookup_count(), 1);
+    late.stop();
+    wait_for(|| host.status().paths.is_empty());
+
+    // A restored explicit-default node should never hide the other identity.
+    let mut legacy = profile("tailscale");
+    Arc::get_mut(&mut legacy).unwrap().id = selector("tailscale", super::super::DEFAULT_CONTROL);
+    let list = &REGISTRY.get().unwrap().profiles;
+    list.lock().unwrap().insert(0, legacy.clone());
+    // A matching membership starting after native has won cannot move the path.
+    let direct = connect(host.session());
+    connected(&direct, native);
+    let (silent, _discard) = mpsc::channel();
+    start_worker(
+        &legacy,
+        Arc::new(Link {
+            to_peer: silent,
+            local: device,
+            healthy: AtomicBool::new(true),
+            fatal: AtomicBool::new(false),
+        }),
+    );
+    connected(&direct, native);
+    assert!(legacy.routes.clients.lock().unwrap().is_empty());
+    direct.stop();
+    wait_for(|| host.status().paths.is_empty());
+
+    for _ in 0..2 {
+        let client = start_with(host.session(), sink.local_addr().unwrap(), vec![]);
+        connected(&client, address(slot, server));
+        assert_eq!(client.lookup_count(), 1);
+        client.stop();
+        wait_for(|| host.status().paths.is_empty());
+        list.lock().unwrap().reverse();
+    }
+    legacy.config.stop.store(true, Ordering::Release);
+    legacy
+        .worker
+        .lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .join()
+        .unwrap();
+    list.lock()
+        .unwrap()
+        .retain(|profile| profile.id != legacy.id);
+
+    // An invite cannot use a private network without explicit admission.
+    host.set_devices(vec![phone.clone()]);
+    let unpaired = Node::bind("127.0.0.1:0".parse().unwrap(), vec![]).unwrap();
+    let mut tried = Vec::new();
+    let targets = std::slice::from_ref(&target);
+    let unanswered = probe(&unpaired, &Keys::new(secret), targets, &mut tried).unwrap();
+    assert!(probe(&unpaired, &Keys::new(secret), targets, &mut tried).is_none());
+    wait_for(|| match unanswered.poll() {
+        Poll::Ready(reply) => {
+            assert!(reply.is_none());
+            true
+        }
+        Poll::Pending => false,
+    });
+    drop(unanswered);
+    unpaired.stop();
+    host.set_devices_with_networks(vec![phone.clone()], &["phone".to_owned()]);
+    lose_punches.store(true, Ordering::Release);
     // A provider with an authenticated answer but dropped tunnel packets still
     // refreshes the session for a native retry.
     let blocked = |session| {
@@ -367,14 +444,6 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
         vec![stun.local_addr().unwrap().to_string()],
     );
     connected(&relayed, address(slot, server));
-    let received = |socket: &std::net::UdpSocket| {
-        let mut packet = [0; 1024];
-        socket
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
-        let (size, _) = socket.recv_from(&mut packet).unwrap();
-        packet[..size].to_vec()
-    };
     assert!(wire::punch_session(&received(&sink)).is_some());
     assert!(crate::stun::is_stun(&received(&stun)));
     connected(&relayed, address(slot, server));
@@ -383,6 +452,9 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
     connected(&stale, address(slot, server));
     host.set_devices(vec![]);
     assert!(host.status().paths.is_empty());
+    wait_for(
+        || matches!(stale.status(), Status::Failed(reason) if reason.contains("the other side ended the connection")),
+    );
     stale.stop();
     host.set_devices_with_networks(vec![phone], &["phone".to_owned()]);
     // Only the client times out. Neither membership has been removed on the
@@ -396,6 +468,19 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
     wait_for(|| host.status().paths.is_empty());
     gate.stop();
     lose_punches.store(false, Ordering::Release);
+    // In the other direction the host expires first and its close reaches
+    // the device. Retry with a fresh native session without a client timeout.
+    let (one_way, gate) = blocked(host.session());
+    connected(&one_way, address(slot, server));
+    host.expire_peer_for_test();
+    wait_for(|| match one_way.status() {
+        Status::Connected { peer, .. } => peer == gate.local_addr().unwrap(),
+        Status::Failed(reason) => panic!("host timeout ended the attempt: {reason}"),
+        _ => false,
+    });
+    one_way.stop();
+    wait_for(|| host.status().paths.is_empty());
+    gate.stop();
     let (client, gate) = blocked([42; 16]);
     connected(&client, address(slot, server));
     super::super::remove(&other.id).unwrap();

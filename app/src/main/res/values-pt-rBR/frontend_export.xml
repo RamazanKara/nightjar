@@ -36,4 +36,7 @@
     <string name="frontend_only_favourites_on">Os launchers recebem os favoritos deste PC e são atualizados quando você adiciona ou remove um.</string>
     <string name="frontend_only_favourites_off">Os launchers recebem todos os jogos deste PC, exceto os ocultos.</string>
     <string name="frontend_export_no_favourites">Este PC ainda não tem favoritos.\nAdicione um ou desative Somente favoritos nos launchers.</string>
+    <string name="frontend_favourites_first">Nenhum favorito salvo. O filtro continua desativado. Começar com uma lista vazia e remover dos launchers os atalhos exportados deste PC?</string>
+    <string name="frontend_favourites_unreadable">Não foi possível ler os favoritos. Os atalhos não foram alterados.</string>
+    <string name="frontend_favourites_clear">Nenhum jogo selecionado. Remover desta pasta os atalhos exportados deste PC?</string>
 </resources>

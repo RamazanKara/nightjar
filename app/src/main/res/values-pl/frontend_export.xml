@@ -37,4 +37,7 @@
     <string name="frontend_only_favourites_on">Launchery otrzymują ulubione gry tego komputera i aktualizują się, gdy jakąś dodasz lub usuniesz.</string>
     <string name="frontend_only_favourites_off">Launchery otrzymują wszystkie gry tego komputera oprócz ukrytych.</string>
     <string name="frontend_export_no_favourites">Ten komputer nie ma jeszcze ulubionych gier.\nDodaj jakąś lub wyłącz opcję Tylko ulubione w launcherach.</string>
+    <string name="frontend_favourites_first">Nie zapisano ulubionych. Filtr jest nadal wyłączony. Zacząć od pustej listy i usunąć z programów uruchamiających skróty wyeksportowane z tego komputera?</string>
+    <string name="frontend_favourites_unreadable">Nie można odczytać ulubionych. Skróty pozostają bez zmian.</string>
+    <string name="frontend_favourites_clear">Nie wybrano gier. Usunąć z tego folderu skróty wyeksportowane z tego komputera?</string>
 </resources>

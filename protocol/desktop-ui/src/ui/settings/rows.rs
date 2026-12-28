@@ -685,6 +685,9 @@ pub(super) fn page_offers(screen: Screen, key: &str) -> bool {
         screen,
         Screen::HostSettings(_) | Screen::AppSettings(_) | Screen::ProfileSettings(_)
     );
+    if no_effect_here(key, cfg!(target_os = "macos")) {
+        return false;
+    }
     if nightjar_policy::client_commands::is_key(key) && matches!(screen, Screen::ProfileSettings(_))
     {
         return false;
@@ -697,6 +700,12 @@ pub(super) fn page_offers(screen: Screen, key: &str) -> bool {
         _ => DESKTOP_OVERRIDE_KEYS.contains(&key),
     };
     !layered || there || !DESKTOP_SETTING_KEYS.contains(&key)
+}
+
+/// Whether the setting `key` does nothing on this system, so its row is left out. A Mac always
+/// decodes with VideoToolbox when it can, whatever Native decoders says.
+fn no_effect_here(key: &str, mac: bool) -> bool {
+    mac && key == "native_decoding"
 }
 
 /// The keys that make up one layered choice: a client command row edits the whole command layer.
@@ -1415,6 +1424,17 @@ pub(in crate::ui) fn vibration_name(choice: Vibration) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mac_leaves_out_the_decoder_choice_it_does_not_follow() {
+        assert!(no_effect_here("native_decoding", true));
+        assert!(!no_effect_here("native_decoding", false));
+        assert!(!no_effect_here("hardware_decoding", true));
+        assert_eq!(
+            page_offers(Screen::Settings, "native_decoding"),
+            !cfg!(target_os = "macos")
+        );
+    }
 
     #[test]
     fn client_commands_are_offered_on_pc_and_game_pages_but_never_in_profiles() {

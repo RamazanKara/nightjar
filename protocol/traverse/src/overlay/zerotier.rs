@@ -60,9 +60,11 @@ struct PollFd {
     revents: i16,
 }
 
-#[cfg(target_env = "msvc")]
+// Even GNU and GNU LLVM Windows clients use the MSVC-built DLL. Its
+// ZeroTierSockets.h defines ssize_t as int, checked in the SDK patch.
+#[cfg(target_os = "windows")]
 type SSize = i32;
-#[cfg(not(target_env = "msvc"))]
+#[cfg(not(target_os = "windows"))]
 type SSize = isize;
 
 macro_rules! api {
@@ -130,6 +132,27 @@ fn check(operation: &str, code: i32) -> io::Result<i32> {
 // its code mapped, and lease the service exclusively until the last socket drops.
 pub(super) fn available(path: &Path) -> bool {
     load(path, false).is_ok()
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn check_socket_abi(path: &Path) -> io::Result<()> {
+    const SERVICE_ERROR: SSize = -2;
+    let api = acquire(path)?;
+    let mut address = Address::new(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1234));
+    let mut len = 16;
+    let mut buf = [0; 1];
+    // SAFETY: the exclusive lease guarantees that the service is idle. Both
+    // calls must return ZTS_ERR_SERVICE before reaching lwIP. Buffers are live.
+    let (sent, received) = unsafe {
+        (
+            (api.zts_bsd_sendto)(-1, buf.as_ptr(), 1, DONTWAIT, &address, len),
+            (api.zts_bsd_recvfrom)(-1, buf.as_mut_ptr(), 1, DONTWAIT, &mut address, &mut len),
+        )
+    };
+    if (sent, received) != (SERVICE_ERROR, SERVICE_ERROR) {
+        return Err(Error::other("Unexpected ZeroTier socket ABI"));
+    }
+    Ok(())
 }
 
 fn acquire(path: &Path) -> io::Result<Arc<Api>> {
@@ -238,6 +261,8 @@ fn start(config: &Config) -> io::Result<(Node, u64)> {
         check("storage", (api.zts_init_from_storage)(state.as_ptr()))?;
         check("membership cache", (api.zts_init_allow_net_cache)(0))?;
         check("port mapping", (api.zts_init_allow_port_mapping)(0))?;
+        #[cfg(all(test, target_os = "windows"))]
+        offline::disable_tcp_relay(&api)?;
         if !planet.is_empty() {
             // A custom planet must not replace the default roots on disk.
             check("roots cache", (api.zts_init_allow_roots_cache)(0))?;
@@ -569,6 +594,16 @@ mod tests {
         assert!(!assigned.still_valid(refresh(Ipv4Addr::UNSPECIFIED, 24)));
     }
 
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_socket_results_are_signed_ints() {
+        // The DLL returns a C int even for GNU and GNU LLVM callers.
+        let results: [SSize; 3] = [-1_i32, 0, 42];
+        assert!(usize::try_from(results[0]).is_err());
+        assert_eq!(usize::try_from(results[1]), Ok(0));
+        assert_eq!(usize::try_from(results[2]), Ok(42));
+    }
+
     #[test]
     fn libzt_abi_and_route_boundaries() {
         let local = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 0x1234);
@@ -587,6 +622,6 @@ mod tests {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
 #[path = "../../libzt/offline.rs"]
 mod offline;

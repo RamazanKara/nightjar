@@ -245,6 +245,8 @@ fn adaptive_trigger_effects_are_remembered_across_feedback_pause_and_reset() {
         pads.removed(id);
         SDL_DetachVirtualJoystick(id);
         *TRIGGER_EFFECT.lock().unwrap() = None;
+        // The game's last effect was still on its way.
+        pads.adaptive_triggers(0, 0x08, left_mode, 0x05, &left, &[0; 10]);
         let id = SDL_AttachVirtualJoystick(&desc);
         pads.added(id).unwrap();
         assert_eq!(pads.pads[0].slot(), Some(0));

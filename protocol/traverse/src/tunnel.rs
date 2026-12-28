@@ -584,19 +584,24 @@ impl Tunnel {
 
     /// Ends the path and tells the peer.
     pub fn close(&self, reason: &str) {
-        let peer = {
+        let (peer, retry) = {
             let mut inner = self.shared.inner.lock().unwrap();
-            if inner.closed.is_none() {
-                inner.closed = Some(reason.to_owned());
-            }
+            // A host timeout can still reach the device on a one-way link.
+            // Keep the first reason if shutdown raced the timer.
+            let reason = inner
+                .closed
+                .get_or_insert_with(|| reason.to_owned())
+                .as_str();
+            let retry = reason == crate::overlay::LOST
+                || (self.shared.role == Role::Host && reason == PEER_TIMEOUT);
             self.publish(&inner);
             for (_, connection) in inner.connections.drain() {
                 let _ = connection.writer.send(Outgoing::Reset);
             }
-            inner.peer
+            (inner.peer, retry)
         };
         if let Some(peer) = peer {
-            let payload = if reason == crate::overlay::LOST && crate::overlay::is_virtual(peer) {
+            let payload = if retry && crate::overlay::is_virtual(peer) {
                 crate::overlay::RETRY
             } else {
                 &[]

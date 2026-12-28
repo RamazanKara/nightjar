@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.view.View;
+import android.widget.Toast;
 
 import com.limelight.LimeLog;
 import com.limelight.R;
@@ -13,6 +14,7 @@ import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.binding.video.UpscalingPolicy;
 import com.limelight.computers.ComputerDatabaseManager;
 import com.limelight.computers.HostCapabilityCache;
+import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.PairingManager;
@@ -20,7 +22,9 @@ import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.nvstream.wol.WakeTargets;
 import com.limelight.preferences.HostStreamProfile.Field;
 import com.limelight.ui.HostFeatureGate;
+import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.utils.FrontendExportStore;
+import com.limelight.utils.UiHelper;
 import com.limelight.utils.FrontendSync;
 import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.HostDetailsDialog;
@@ -115,6 +119,29 @@ final class HostStreamProfileSummary {
         row.setSummaryOff(R.string.frontend_only_favourites_off);
         row.setChecked(FrontendExportStore.onlyFavourites(screen, pc.uuid));
         row.setOnPreferenceChangeListener((preference, on) -> {
+            if (Boolean.TRUE.equals(on)) {
+                Boolean ready = ConsoleRepository.prepareFavouritesExport(screen, false);
+                if (ready == null) {
+                    Toast.makeText(screen, R.string.frontend_favourites_unreadable, Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                if (!ready) {
+                    UiHelper.showDialog(screen, new NavigationDialogBuilder(screen)
+                            .setTitle(R.string.frontend_only_favourites)
+                            .setMessage(R.string.frontend_favourites_first)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                                if (Boolean.TRUE.equals(ConsoleRepository.prepareFavouritesExport(screen, true))) {
+                                    FrontendExportStore.setOnlyFavourites(screen, pc.uuid, true);
+                                    row.setChecked(true);
+                                    FrontendSync.appListChanged(screen, pc);
+                                } else {
+                                    Toast.makeText(screen, R.string.frontend_favourites_unreadable, Toast.LENGTH_LONG).show();
+                                }
+                            }).create());
+                    return false;
+                }
+            }
             FrontendExportStore.setOnlyFavourites(screen, pc.uuid, (Boolean) on);
             FrontendSync.appListChanged(screen, pc);
             return true;

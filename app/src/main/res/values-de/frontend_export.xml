@@ -35,4 +35,7 @@
     <string name="frontend_only_favourites_on">Launcher erhalten die Favoriten dieses PCs und werden aktualisiert, wenn du einen hinzufügst oder entfernst.</string>
     <string name="frontend_only_favourites_off">Launcher erhalten alle Spiele dieses PCs außer den ausgeblendeten.</string>
     <string name="frontend_export_no_favourites">Dieser PC hat noch keine Favoriten.\nFüge einen hinzu oder schalte „Nur Favoriten in Launchern“ aus.</string>
+    <string name="frontend_favourites_first">Keine Favoriten gespeichert. Der Filter ist noch aus. Mit einer leeren Liste beginnen und die exportierten Verknüpfungen dieses PCs aus den Launchern entfernen?</string>
+    <string name="frontend_favourites_unreadable">Favoriten nicht lesbar. Die Verknüpfungen bleiben unverändert.</string>
+    <string name="frontend_favourites_clear">Keine Spiele ausgewählt. Die exportierten Verknüpfungen dieses PCs aus diesem Ordner entfernen?</string>
 </resources>

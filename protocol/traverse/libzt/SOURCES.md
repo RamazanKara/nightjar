@@ -15,7 +15,9 @@ application source, the bundled libraries and their target-specific notices.
   URLs and commits are under `libzt/upstream/` (`.gitmodules` and `REVISIONS`).
   Rubylight's dated patch adds a locked shutdown query in `src/Controls.cpp`
   and adjusts Windows library selection and Android callbacks in `CMakeLists.txt`.
-  macOS uses the platform SDK's route header.
+  On Windows it checks the socket ABI in `src/Sockets.cpp` and uses wide state
+  paths in `src/NodeService.cpp` and the core's `osdep/OSUtils.cpp` and
+  `osdep/OSUtils.hpp`. macOS uses the platform SDK's route header.
 
 ## Rebuild offline
 

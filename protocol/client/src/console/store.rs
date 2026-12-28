@@ -311,6 +311,26 @@ impl FavouritesStore {
         serde_json::from_str(&self.file.read_text()?).ok()
     }
 
+    /// False requests confirmation before the first empty export. Never replace
+    /// unreadable stars, a recovery copy, or stars added while the prompt was up.
+    pub fn prepare_export(&self, confirm_empty: bool) -> Result<bool, String> {
+        let _guard = self.file.try_lock()?;
+        if let Some(text) = self.file.read_text() {
+            serde_json::from_str::<Vec<Favourite>>(&text).map_err(|e| e.to_string())?;
+            return Ok(true);
+        }
+        for path in [self.file.path(), &self.backup_path()] {
+            match std::fs::symlink_metadata(path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Err("Favourites unavailable".into()),
+            }
+        }
+        if confirm_empty {
+            self.write_locked(&[])?;
+        }
+        Ok(confirm_empty)
+    }
+
     /// Keep a concurrent toggle from being overwritten by a stale repair.
     pub(super) fn for_sources(&self, sources: &[Source<'_>]) -> Vec<Favourite> {
         let Ok(_guard) = self.file.try_lock() else { return self.list() };

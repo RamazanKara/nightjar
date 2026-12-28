@@ -2355,6 +2355,13 @@ impl Timeline {
         Ok(())
     }
 
+    /// Completed signals already satisfy dependencies on the other queue.
+    /// A poll can lag a queued wait, so never move the ordered value backwards.
+    fn observe_completed(&mut self, decode: u64, copy: u64) {
+        self.decode.waited = self.decode.waited.max(copy);
+        self.copy.waited = self.copy.waited.max(decode);
+    }
+
     fn submit(
         &mut self,
         queue: Queue,
@@ -2438,9 +2445,8 @@ impl PictureTracker {
     }
 }
 
-/// Number of transient output resources behind the DPB slots: one per slot plus two, so
-/// every shown picture can lease a distinct transient while decoding continues into the
-/// DPB (see the module header's presenter bridge). Pure.
+/// Output capacity before the pacer requests extra leases. NV12 sessions allocate
+/// this many only if the presenter actually holds enough pictures.
 #[cfg(any(windows, test))]
 fn transient_output_count(dpb_slots: usize) -> usize {
     dpb_slots + 2
@@ -2461,6 +2467,25 @@ fn transient_output_limit(dpb_slots: usize, waiting: usize) -> usize {
         .saturating_add(crate::media::HELD_BEYOND_WAITING + 1)
         .min(MAX_TRANSIENT_OUTPUTS)
         .max(transient_output_count(dpb_slots))
+}
+
+/// Deferred outputs below the original pool size are mandatory. Their allocation
+/// errors still select the fallback decoder. Only extra pacer capacity is optional.
+#[cfg(any(windows, test))]
+fn output_growth_failed(
+    limit: &mut usize,
+    count: usize,
+    dpb_slots: usize,
+    error: D3d12DecodeError,
+) -> Result<()> {
+    if count < transient_output_count(dpb_slots) {
+        return Err(error);
+    }
+    eprintln!(
+        "nightjar: native D3D12VA keeps {count} output pictures, no more could be made: {error}"
+    );
+    *limit = count;
+    Ok(())
 }
 
 /// First unleased transient-ring entry at or after `next` (lease counters live beside the
@@ -2536,17 +2561,21 @@ fn reference_texture_slots(capacity: usize) -> std::ops::Range<usize> {
     0..capacity
 }
 
-/// A dropped lease leaves zero. A D3D11 read signals this lease's copy value
-/// on the transient's own fence. A failed Signal leaves a read with no
+/// Each D3D11 read signals a new value on the transient's own fence. The
+/// presenter can read a lease again after a texture reset. A dropped lease
+/// with no reads leaves a zero target. A failed Signal leaves a read with no
 /// completion marker, so neither reuse nor a GPU wait is safe.
 #[cfg(any(windows, test))]
 #[derive(Default)]
-struct PresenterSignal(AtomicU64);
+struct PresenterSignal {
+    target: AtomicU64,
+    sequence: AtomicU64,
+}
 
 #[cfg(any(windows, test))]
 impl PresenterSignal {
     fn wait_target(&self) -> Result<Option<u64>> {
-        match self.0.load(Ordering::Acquire) {
+        match self.target.load(Ordering::Acquire) {
             0 => Ok(None),
             u64::MAX => Err(D3d12DecodeError::Windows(
                 "D3D11 presenter signal failed after reading the transient".into(),
@@ -2555,8 +2584,20 @@ impl PresenterSignal {
         }
     }
 
+    /// One presenter owns the lease until every read and its signal have
+    /// been queued. Reusing the slot clears the target but never its sequence.
+    fn reserve_read(&self) -> Result<u64> {
+        self.wait_target()?;
+        let value = self.sequence.fetch_add(1, Ordering::Relaxed) + 1;
+        self.record(value);
+        if value == u64::MAX {
+            return Err(D3d12DecodeError::Overflow);
+        }
+        Ok(value)
+    }
+
     fn record(&self, value: u64) {
-        self.0.store(value, Ordering::Release);
+        self.target.store(value, Ordering::Release);
     }
 }
 
@@ -2784,10 +2825,9 @@ mod session_impl {
             &self.resource
         }
 
-        /// The fence value the presenter signals on this lease's per-transient
-        /// fence after its D3D11 copy out of the leased resource.
-        pub fn presenter_fence_value(&self) -> u64 {
-            self.fence_value
+        /// Reserve a distinct signal even for a second upload of this picture.
+        pub(crate) fn reserve_presenter_read(&self) -> Result<u64> {
+            self.presenter_signal.reserve_read()
         }
 
         fn export_fence(&self, fence: &ID3D12Fence, what: &str) -> Result<HANDLE> {
@@ -2818,13 +2858,6 @@ mod session_impl {
         /// Caller owns the handle.
         pub fn presenter_fence_shared_handle(&self) -> Result<HANDLE> {
             self.export_fence(&self.presenter_fence, "CreateSharedHandle(presenter fence)")
-        }
-
-        /// Records that the presenter's D3D11 copy from this lease is submitted
-        /// and its signal queued behind it, so the session's transient reuse
-        /// waits the presenter fence instead of overwriting the copy's source.
-        pub fn mark_presenter_copy_signalled(&self) {
-            self.presenter_signal.record(self.presenter_fence_value());
         }
 
         /// A queued read may still own the transient even though Signal failed.
@@ -3165,7 +3198,7 @@ mod session_impl {
         /// Codec-specific DPB + open-time parameter identity (see [`SessionState`]).
         state: SessionState,
         /// DPB slot resources first (`state.capacity()`), then the transient ring
-        /// (`transient_count` entries, from [`transient_output_count`] up to `transient_limit`).
+        /// (`transient_count` entries, growing on demand up to `transient_limit`).
         resources: Vec<ID3D12Resource>,
         /// Whether the probed configuration requires reference-only allocations
         /// (flag `0x4`): reference surfaces are the `ref_only` shadows below, never
@@ -3179,7 +3212,7 @@ mod session_impl {
         ref_only: Vec<Option<ID3D12Resource>>,
         counters: Vec<Arc<AtomicUsize>>,
         /// Per-transient presenter fences (shared), aligned to the transient ring:
-        /// each sees a strictly increasing subset of the copy queue's values.
+        /// each counts its own D3D11 reads, including repeated uploads.
         presenter_fences: Vec<ID3D12Fence>,
         presenter_signals: Vec<Arc<PresenterSignal>>,
         transient_count: usize,
@@ -3468,6 +3501,8 @@ mod session_impl {
             },
             "CreateCommandQueue(VIDEO_DECODE)",
         )?;
+        // Keep DIRECT here. On the 780M a COPY queue lost NV12 chroma when
+        // writing D3D11-created outputs, even with separate plane copies.
         // SAFETY: this direct queue supports copies, which video-decode lists cannot record.
         let copy_queue: ID3D12CommandQueue = win(
             unsafe {
@@ -3483,11 +3518,56 @@ mod session_impl {
         Ok((queue, copy_queue))
     }
 
+    /// Allocate the fixed-size staging ring while the stream connects. A partial
+    /// allocation drops here and the normal session open can try again.
+    fn upload_buffers(device: &ID3D12Device) -> Result<Vec<ID3D12Resource>> {
+        let mut buffers = Vec::with_capacity(STAGING_RING_DEPTH);
+        for _ in 0..STAGING_RING_DEPTH {
+            let mut bitstream: Option<ID3D12Resource> = None;
+            win(
+                unsafe {
+                    device.CreateCommittedResource(
+                        &D3D12_HEAP_PROPERTIES {
+                            Type: D3D12_HEAP_TYPE_UPLOAD,
+                            ..default_heap()
+                        },
+                        D3D12_HEAP_FLAG_NONE,
+                        &D3D12_RESOURCE_DESC {
+                            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                            Alignment: 0,
+                            Width: BITSTREAM_CAPACITY,
+                            Height: 1,
+                            DepthOrArraySize: 1,
+                            MipLevels: 1,
+                            Format: DXGI_FORMAT_UNKNOWN,
+                            SampleDesc: DXGI_SAMPLE_DESC {
+                                Count: 1,
+                                Quality: 0,
+                            },
+                            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                            Flags: D3D12_RESOURCE_FLAG_NONE,
+                        },
+                        D3D12_RESOURCE_STATE_GENERIC_READ,
+                        None,
+                        &mut bitstream,
+                    )
+                },
+                "CreateCommittedResource(bitstream buffer)",
+            )?;
+            let bitstream = bitstream.ok_or_else(|| {
+                D3d12DecodeError::Windows("bitstream buffer creation returned no resource".into())
+            })?;
+            buffers.push(bitstream);
+        }
+        Ok(buffers)
+    }
+
     /// Objects independent of the bitstream. Keep the queues bundled
     /// with their device so a rebuild cannot accidentally reuse the wrong adapter.
     pub struct SessionDevice {
         device: ID3D12Device,
         queues: Option<(ID3D12CommandQueue, ID3D12CommandQueue)>,
+        uploads: Option<Vec<ID3D12Resource>>,
     }
 
     impl From<ID3D12Device> for SessionDevice {
@@ -3495,6 +3575,7 @@ mod session_impl {
             Self {
                 device,
                 queues: None,
+                uploads: None,
             }
         }
     }
@@ -3503,9 +3584,12 @@ mod session_impl {
         /// A chip that decodes nothing may refuse the decode queue. The device is kept then, and
         /// opening the session says why.
         pub(crate) fn prepare(device: ID3D12Device) -> Self {
+            let queues = command_queues(&device).ok();
+            let uploads = queues.as_ref().and_then(|_| upload_buffers(&device).ok());
             Self {
-                queues: command_queues(&device).ok(),
                 device,
+                queues,
+                uploads,
             }
         }
 
@@ -3683,7 +3767,11 @@ mod session_impl {
         }
 
         fn open_with_plan(prepared: SessionDevice, plan: OpenPlan) -> Result<Self> {
-            let SessionDevice { device, queues } = prepared;
+            let SessionDevice {
+                device,
+                queues,
+                uploads,
+            } = prepared;
             let OpenPlan {
                 width,
                 height,
@@ -3758,7 +3846,15 @@ mod session_impl {
             // SHARED on both so leases can export NT handles for the presenter.
             let (width, height) =
                 surface_size(width, height, format.0 as u32, probe.configuration_flags.0)?;
-            let transient_count = transient_output_count(capacity);
+            // NV12 import can require replacing every output with a D3D11 texture.
+            // Start with one per in-flight decode. pick_transient grows the same
+            // ring with the tested sharing method if the presenter needs more.
+            let transient_limit = transient_output_count(capacity);
+            let transient_count = if format == DXGI_FORMAT_NV12 {
+                transient_limit.min(STAGING_RING_DEPTH)
+            } else {
+                transient_limit
+            };
             let count = capacity + transient_count;
             let mut resources = Vec::with_capacity(count);
             for _ in 0..capacity {
@@ -3832,48 +3928,13 @@ mod session_impl {
                     ref_only.push(Some(resource));
                 }
             }
-            // The staging ring: `STAGING_RING_DEPTH` mapped upload buffers so
-            // up to that many submits can be in flight before a bounded reuse
-            // wait. A creation failure drops the partially built ring (the
-            // COM resources release with the Vec).
-            let mut bitstreams: Vec<StagingBuffer> = Vec::with_capacity(STAGING_RING_DEPTH);
-            for _ in 0..STAGING_RING_DEPTH {
-                let mut bitstream: Option<ID3D12Resource> = None;
-                win(
-                    unsafe {
-                        device.CreateCommittedResource(
-                            &D3D12_HEAP_PROPERTIES {
-                                Type: D3D12_HEAP_TYPE_UPLOAD,
-                                ..default_heap()
-                            },
-                            D3D12_HEAP_FLAG_NONE,
-                            &D3D12_RESOURCE_DESC {
-                                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-                                Alignment: 0,
-                                Width: BITSTREAM_CAPACITY,
-                                Height: 1,
-                                DepthOrArraySize: 1,
-                                MipLevels: 1,
-                                Format: DXGI_FORMAT_UNKNOWN,
-                                SampleDesc: DXGI_SAMPLE_DESC {
-                                    Count: 1,
-                                    Quality: 0,
-                                },
-                                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-                                Flags: D3D12_RESOURCE_FLAG_NONE,
-                            },
-                            D3D12_RESOURCE_STATE_GENERIC_READ,
-                            None,
-                            &mut bitstream,
-                        )
-                    },
-                    "CreateCommittedResource(bitstream buffer)",
-                )?;
-                let bitstream = bitstream.ok_or_else(|| {
-                    D3d12DecodeError::Windows(
-                        "bitstream buffer creation returned no resource".into(),
-                    )
-                })?;
+            // Map only here, so no raw upload pointer travels on the preparation thread.
+            let uploads = match uploads {
+                Some(uploads) => uploads,
+                None => upload_buffers(&device)?,
+            };
+            let mut bitstreams = Vec::with_capacity(STAGING_RING_DEPTH);
+            for bitstream in uploads {
                 let mut mapped: *mut std::ffi::c_void = ptr::null_mut();
                 win(
                     unsafe { bitstream.Map(0, None, Some(&mut mapped)) },
@@ -3932,7 +3993,7 @@ mod session_impl {
                 resources,
                 state,
                 transient_count,
-                transient_limit: transient_count,
+                transient_limit,
                 next_transient: 0,
                 bitstreams,
                 next_bitstream: 0,
@@ -4029,7 +4090,7 @@ mod session_impl {
 
         /// A free transient, a new one while the ring may still grow, or `None`, the
         /// `PipelineFull` decision.
-        fn pick_transient(&mut self) -> Option<usize> {
+        fn pick_transient(&mut self) -> Result<Option<usize>> {
             let free = pick_transient_from(
                 &self.counters,
                 self.state.capacity(),
@@ -4037,7 +4098,7 @@ mod session_impl {
                 self.next_transient,
             );
             if free.is_some() || self.transient_count >= self.transient_limit {
-                return free;
+                return Ok(free);
             }
             let started = std::time::Instant::now();
             let made = transient_texture(
@@ -4069,15 +4130,16 @@ mod session_impl {
                         self.transient_limit,
                         started.elapsed().as_micros()
                     );
-                    Some(self.resources.len() - 1)
+                    Ok(Some(self.resources.len() - 1))
                 }
                 Err(error) => {
-                    eprintln!(
-                        "nightjar: native D3D12VA keeps {} output pictures, no more could be made: {error}",
-                        self.transient_count
-                    );
-                    self.transient_limit = self.transient_count;
-                    None
+                    output_growth_failed(
+                        &mut self.transient_limit,
+                        self.transient_count,
+                        self.state.capacity(),
+                        error,
+                    )?;
+                    Ok(None)
                 }
             }
         }
@@ -4090,6 +4152,7 @@ mod session_impl {
             self.timeline.check()?;
             let decode = completed_value(unsafe { self.decode_fence.GetCompletedValue() })?;
             let copy = completed_value(unsafe { self.fence.GetCompletedValue() })?;
+            self.timeline.observe_completed(decode, copy);
             let mut idx = 0;
             while idx < self.retired.len() {
                 let completed = match self.retired[idx].kind {
@@ -4114,7 +4177,11 @@ mod session_impl {
         // retained command lists even if callers drop their leases immediately.
         fn begin_picture(&mut self) -> Result<()> {
             self.poll_confirmed()?;
-            if self.tracker.outstanding.len() >= self.transient_count + STAGING_RING_DEPTH
+            // Deferring output allocation must not lower the in-flight budget.
+            let outputs = self
+                .transient_count
+                .max(transient_output_count(self.state.capacity()));
+            if self.tracker.outstanding.len() >= outputs + STAGING_RING_DEPTH
                 && let Some(&(queue, value)) = self.tracker.outstanding.front()
             {
                 let fence = match queue {
@@ -4274,7 +4341,7 @@ mod session_impl {
                     "access unit packs to {padded} bytes, over the {BITSTREAM_CAPACITY}-byte bitstream buffer"
                 ));
             }
-            let transient_index = match self.pick_transient() {
+            let transient_index = match self.pick_transient()? {
                 Some(index) => index,
                 None => {
                     self.state.set_poisoned(true);
@@ -4400,7 +4467,7 @@ mod session_impl {
             // output; a not-for-output reference needs no lease, so a full ring cannot
             // drop it (nothing would be shown for it anyway).
             let transient_index = if info.pic_output_flag {
-                match self.pick_transient() {
+                match self.pick_transient()? {
                     Some(index) => Some(index),
                     None => {
                         self.state.set_poisoned(true);
@@ -4539,7 +4606,7 @@ mod session_impl {
             // frame (`show_frame` clear) is decoded and refreshed into the DPB
             // but never presented, so a full ring cannot drop it.
             let transient_index = if info.frame.show_frame {
-                match self.pick_transient() {
+                match self.pick_transient()? {
                     Some(index) => Some(index),
                     None => {
                         self.state.set_poisoned(true);
@@ -4606,7 +4673,7 @@ mod session_impl {
                     .map_err(av1_error)?,
                 _ => unreachable!("state matched AV1 by the caller"),
             };
-            let transient_index = match self.pick_transient() {
+            let transient_index = match self.pick_transient()? {
                 Some(index) => index,
                 None => {
                     // Dropping a keyframe replay loses the parser's refresh of
@@ -4975,7 +5042,13 @@ mod session_impl {
             let copy_close = win(unsafe { copy_list.Close() }, "copy command list Close");
             Self::release_barriers(copy_barriers);
             copy_close?;
-            if let Some(target) = presenter_wait {
+            // The ring usually comes back to a texture several frames after
+            // D3D11 finished reading it. Keep the GPU wait for a pending read.
+            if let Some(target) = presenter_wait
+                && completed_value(unsafe {
+                    self.presenter_fences[transient_slot].GetCompletedValue()
+                })? < target
+            {
                 win(
                     unsafe {
                         self.copy_queue
@@ -5396,6 +5469,7 @@ mod session_impl {
                     .join()
                     .unwrap();
             let (decode, copy) = ready.queues.clone().unwrap();
+            let uploads = ready.uploads.clone().unwrap();
             let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
             let au = &clip.samples[0];
             let mut parser = crate::native_decode::HevcParser::new();
@@ -5404,6 +5478,12 @@ mod session_impl {
             let mut session = Session::open_on_device_hevc(ready, &info.params).unwrap();
             assert_eq!(session.queue, decode);
             assert_eq!(session.copy_queue, copy);
+            assert_eq!(uploads.len(), STAGING_RING_DEPTH);
+            assert!(
+                uploads
+                    .iter()
+                    .eq(session.bitstreams.iter().map(|b| &b.resource))
+            );
             let lease = session.decode_picture_hevc(au, &info).unwrap().unwrap();
             session.wait(lease.fence_value()).unwrap();
             eprintln!("prepared first decode {:?}", start.elapsed());
@@ -5459,6 +5539,67 @@ mod session_impl {
             };
             let _texture = opened.expect("presenter must open the re-exported NV12 texture");
             assert_lease_readback(&session, &lease);
+
+            // Model a texture reset after the first read. Complete only that
+            // read, then drive the slot's next copy before the retry finishes.
+            let slot = session.state.capacity();
+            assert_eq!(lease.resource(), &session.resources[slot]);
+            let source = lease.source_index;
+            let fence = lease.presenter_fence.clone();
+            let first = lease.reserve_presenter_read().unwrap();
+            let retry = lease.reserve_presenter_read().unwrap();
+            drop(lease);
+            // SAFETY: this test is the only producer on the slot's fence.
+            unsafe { fence.Signal(first) }.unwrap();
+            let next = session.copy_slot_to_transient(source, slot).unwrap();
+            let pending = next.finish().wait(std::time::Duration::from_millis(25));
+            // Release the queue before any assertion, even if the wait failed.
+            unsafe { fence.Signal(retry) }.unwrap();
+            assert_eq!(pending, Finished::NotYet);
+            next.wait().unwrap();
+            assert_lease_readback(&session, &next);
+        }
+
+        #[test]
+        #[ignore = "requires D3D12VA HEVC and D3D11 shared NV12 on adapter 0"]
+        fn gpu_hevc_d3d11_shared_output_grows_to_limit() {
+            let clip = crate::mp4::read(crate::latency_bench::HEVC_CLIP).unwrap();
+            let au = &clip.samples[0];
+            let mut parser = crate::native_decode::HevcParser::new();
+            let info = parser.parse_access_unit(au).unwrap();
+            let session = Session::open_hevc(&info.params).unwrap();
+            let device = transient_d3d11_device(&session.device).unwrap();
+            let mut session = session.prepare_output(&device).unwrap();
+            let capacity = session.state.capacity();
+            assert_eq!(session.transient_count, STAGING_RING_DEPTH);
+            assert_eq!(session.transient_limit, capacity + 2);
+
+            // Hold the 60 fps pacer's whole allowance, including the output
+            // being decoded. Every lease must stay distinct and importable.
+            session.keep_waiting(13);
+            let limit = (capacity + 2).max(13 + crate::media::HELD_BEYOND_WAITING + 1);
+            let first = session.decode_picture_hevc(au, &info).unwrap().unwrap();
+            first.wait().unwrap();
+            let source = first.source_index;
+            let mut held = vec![first];
+            for index in 1..limit {
+                let slot = session
+                    .pick_transient()
+                    .unwrap()
+                    .expect("ran out of output textures");
+                assert_eq!(slot, capacity + index);
+                let lease = session.copy_slot_to_transient(source, slot).unwrap();
+                lease.wait().unwrap();
+                assert!(check_import(&device, &session.device, lease.resource()).unwrap());
+                held.push(lease);
+            }
+            assert_eq!(session.pick_transient().unwrap(), None);
+            drop(held.pop().unwrap());
+            let slot = session.pick_transient().unwrap().unwrap();
+            assert_eq!(slot, capacity + limit - 1);
+            let reused = session.copy_slot_to_transient(source, slot).unwrap();
+            reused.wait().unwrap();
+            assert_lease_readback(&session, &reused);
         }
 
         /// Median/p95/mean of bench durations (p95 nearest-rank:

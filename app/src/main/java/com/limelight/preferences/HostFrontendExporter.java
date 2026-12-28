@@ -17,6 +17,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.computers.IdentityManager;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.utils.FrontendExportStore;
 import com.limelight.utils.FrontendExporter;
@@ -177,14 +178,13 @@ final class HostFrontendExporter {
 
     private void chooseFrontendFolder() {
         FrontendExporter exporter = new FrontendExporter(activity, activity.computer);
-        List<com.limelight.nvstream.http.NvApp> all = exporter.loadApps(), chosen = exporter.chosen(all);
-        if (chosen == null) {
-            Toast.makeText(activity, R.string.frontend_export_failed, Toast.LENGTH_LONG).show();
+        FrontendExporter.Selection selection = exporter.selection();
+        if (selection.error != 0) {
+            Toast.makeText(activity, selection.error, Toast.LENGTH_LONG).show();
             return;
         }
-        if (all.isEmpty() || chosen.isEmpty()) {
-            Toast.makeText(activity, all.isEmpty() ? R.string.frontend_export_no_apps : R.string.frontend_export_no_favourites,
-                    Toast.LENGTH_LONG).show();
+        if (selection.apps.isEmpty() && frontendStore().romsTree() == null) {
+            Toast.makeText(activity, R.string.frontend_export_no_favourites, Toast.LENGTH_LONG).show();
             return;
         }
         exporting = true;
@@ -259,7 +259,26 @@ final class HostFrontendExporter {
         if (romsTree == null) {
             return;
         }
-        if (hostUuid != null) RUNNING_HOSTS.add(hostUuid);
+        if (store.sameFolders(romsTree, esdeTree) && FrontendExportStore.onlyFavourites(activity, hostUuid)) {
+            FrontendExporter exporter = new FrontendExporter(activity, target);
+            List<NvApp> chosen = exporter.selection().apps;
+            if (chosen != null && chosen.isEmpty()) {
+                UiHelper.showDialog(activity, new NavigationDialogBuilder(activity)
+                        .setTitle(launcher.label)
+                        .setMessage(R.string.frontend_favourites_clear)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok, (dialog, which) ->
+                                export(target, launcher, store, romsTree, esdeTree, true)).create());
+                return;
+            }
+        }
+        export(target, launcher, store, romsTree, esdeTree, false);
+    }
+
+    private void export(ComputerDetails target, FrontendLauncher launcher, FrontendExportStore store,
+                        Uri romsTree, Uri esdeTree, boolean confirmedEmpty) {
+        final String hostUuid = target.uuid;
+        if (exportRunning || (hostUuid != null && !RUNNING_HOSTS.add(hostUuid))) return;
         exportRunning = true;
         final Context appContext = activity.getApplicationContext();
         Toast.makeText(appContext, R.string.frontend_export_working, Toast.LENGTH_SHORT).show();
@@ -269,11 +288,12 @@ final class HostFrontendExporter {
             try {
                 FrontendExporter exporter = new FrontendExporter(appContext, target);
                 exporter.downloadMissingCovers(new IdentityManager(appContext).getUniqueId());
-                List<com.limelight.nvstream.http.NvApp> all = exporter.loadApps();
-                List<com.limelight.nvstream.http.NvApp> apps = exporter.chosen(all);
-                if (all.isEmpty()) message = appContext.getString(R.string.frontend_export_no_apps);
-                else if (apps == null) message = appContext.getString(R.string.frontend_export_failed);
-                else if (apps.isEmpty()) message = appContext.getString(R.string.frontend_export_no_favourites);
+                FrontendExporter.Selection selection = exporter.selection();
+                List<NvApp> apps = selection.apps;
+                if (selection.error != 0) message = appContext.getString(selection.error);
+                else if (apps.isEmpty() && (!confirmedEmpty || !store.sameFolders(romsTree, esdeTree))) {
+                    message = appContext.getString(R.string.frontend_export_no_favourites);
+                }
                 else {
                     int count;
                     boolean lasting = FrontendSync.hasAccess(appContext, romsTree) &&

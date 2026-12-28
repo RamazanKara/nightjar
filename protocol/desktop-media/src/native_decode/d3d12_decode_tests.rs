@@ -83,6 +83,36 @@ fn separate_fences_only_order_overlapping_dpb_slots() {
 }
 
 #[test]
+fn completed_cross_queue_dependencies_skip_only_redundant_waits() {
+    let mut timeline = Timeline::default();
+    timeline.observe_completed(7, 4);
+    // Decode can read a slot copied by 4, while a copy past decode 7 must wait.
+    for (queue, target, expected) in [
+        (Queue::Decode, 4, None),
+        (Queue::Copy, 7, None),
+        (Queue::Decode, 5, Some(5)),
+        (Queue::Copy, 8, Some(8)),
+        (Queue::Decode, 5, None),
+        (Queue::Copy, 8, None),
+    ] {
+        timeline.observe_completed(7, 4);
+        let mut waited = None;
+        timeline
+            .submit(
+                queue,
+                target,
+                |value| {
+                    waited = Some(value);
+                    Ok(())
+                },
+                |_| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(waited, expected);
+    }
+}
+
+#[test]
 fn queue_failures_keep_the_correct_drain_target_and_block_unfenced_reuse() {
     let mut timeline = Timeline::default();
     timeline
@@ -166,7 +196,7 @@ fn transient_ring_is_sized_slots_plus_two() {
 
 #[test]
 fn transient_ring_has_an_output_for_every_picture_the_pacer_holds() {
-    // An H.264 or HEVC session with one reference starts with four outputs. Pacing by the PC's
+    // An H.264 or HEVC session with one reference can hold four outputs. Pacing by the PC's
     // frame times holds 50 ms of pictures after a network hiccup, and the queue takes eight more
     // (`pipeline::pool_waiting` at 60, 120, 240 and 360 FPS).
     for waiting in [13, 16, 22, 28] {
@@ -184,8 +214,24 @@ fn transient_ring_has_an_output_for_every_picture_the_pacer_holds() {
     assert_eq!(
         transient_output_limit(17, 3),
         transient_output_count(17),
-        "never below what the session opens with"
+        "never below the reference pool plus two"
     );
+}
+
+#[test]
+fn required_output_failure_propagates_but_extra_pacer_growth_can_stop() {
+    let mut limit = 17;
+    let failed = || D3d12DecodeError::Windows("texture allocation".into());
+    // Four DPB slots entitle this session to six outputs, even if it starts with three.
+    for count in 3..6 {
+        assert!(matches!(
+            output_growth_failed(&mut limit, count, 4, failed()),
+            Err(D3d12DecodeError::Windows(reason)) if reason == "texture allocation"
+        ));
+        assert_eq!(limit, 17);
+    }
+    output_growth_failed(&mut limit, 6, 4, failed()).unwrap();
+    assert_eq!(limit, 6);
 }
 
 #[test]
@@ -864,6 +910,34 @@ fn poison_clears_only_when_a_recovery_picture_submits() {
 }
 
 #[test]
+fn presenter_retries_and_later_leases_never_reuse_a_fence_value() {
+    let signal = PresenterSignal::default();
+    let first = signal.reserve_read().unwrap();
+    let retry = signal.reserve_read().unwrap();
+    assert!(retry > first);
+    assert_eq!(signal.wait_target().unwrap(), Some(retry));
+    signal.record(0);
+    assert_eq!(signal.wait_target().unwrap(), None);
+    assert!(signal.reserve_read().unwrap() > retry);
+    signal.record(u64::MAX);
+    assert!(signal.reserve_read().is_err());
+    assert!(signal.wait_target().is_err());
+}
+
+#[test]
+fn presenter_never_issues_the_device_removed_sentinel() {
+    let signal = PresenterSignal::default();
+    signal.sequence.store(u64::MAX - 2, Ordering::Relaxed);
+    assert_eq!(signal.reserve_read().unwrap(), u64::MAX - 1);
+    assert!(matches!(
+        signal.reserve_read(),
+        Err(D3d12DecodeError::Overflow)
+    ));
+    assert!(signal.reserve_read().is_err());
+    assert!(signal.wait_target().is_err());
+}
+
+#[test]
 fn presenter_reuse_waits_only_a_signalled_copy() {
     let signal = PresenterSignal::default();
     assert_eq!(signal.wait_target().unwrap(), None);
@@ -871,7 +945,7 @@ fn presenter_reuse_waits_only_a_signalled_copy() {
     assert_eq!(signal.wait_target().unwrap(), Some(1));
     signal.record(0); // queue dropped the next lease without any read
     assert_eq!(signal.wait_target().unwrap(), None);
-    signal.record(7); // other transients use the intervening values
+    signal.record(7); // a later read of this transient
     assert_eq!(signal.wait_target().unwrap(), Some(7));
     // Signal failed after a read. No reuse attempt may submit a GPU wait
     // for a promise the presenter never made.

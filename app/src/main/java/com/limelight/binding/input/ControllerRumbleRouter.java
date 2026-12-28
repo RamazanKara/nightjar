@@ -228,6 +228,15 @@ final class ControllerRumbleRouter {
                         }
                     }
                 }
+                // Trigger effects are no host rumble level, so no slot above stands for them. Every pad is
+                // told: a release still on its way finds rumble paused and sends nothing.
+                for (ControllerHandler.UsbDeviceContext ctx : handler.usbDeviceContexts.valuesSnapshot()) {
+                    if (!usbHasTriggerMotors(ctx)) continue;
+                    synchronized (handler.usbRumbleLock) {
+                        if (handler.stopped) return;
+                        if (!ctx.destroyed && ctx.device != null) ctx.device.rumbleTriggers((short) 0, (short) 0);
+                    }
+                }
                 for (short slot : steamSlotMotors.keySet()) {
                     if (stoppedUsbSlots.contains(slot)) continue;
                     List<AbstractController> usbPads = handler.usb.usbPadsOf(slot);

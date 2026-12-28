@@ -35,3 +35,179 @@ index 8aa0a72..05d9382 100644
 +}
 +
  }   // namespace ZeroTier
+diff --git a/ext/ZeroTierOne/osdep/OSUtils.cpp b/ext/ZeroTierOne/osdep/OSUtils.cpp
+index 67536c5..317dfe3 100644
+--- a/ext/ZeroTierOne/osdep/OSUtils.cpp
++++ b/ext/ZeroTierOne/osdep/OSUtils.cpp
+@@ -111,8 +111,8 @@ std::vector<std::string> OSUtils::listDirectory(const char *path,bool includeDir
+ 	HANDLE hFind;
+-	WIN32_FIND_DATAA ffd;
+-	if ((hFind = FindFirstFileA((std::string(path) + "\\*").c_str(),&ffd)) != INVALID_HANDLE_VALUE) {
++	WIN32_FIND_DATAW ffd;
++	if ((hFind = FindFirstFileW((std::filesystem::u8path(path) / L"*").c_str(),&ffd)) != INVALID_HANDLE_VALUE) {
+ 		do {
+-			if ( (strcmp(ffd.cFileName,".")) && (strcmp(ffd.cFileName,"..")) && (((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)||(((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)&&(includeDirectories))) )
+-				r.push_back(std::string(ffd.cFileName));
+-		} while (FindNextFileA(hFind,&ffd));
++			if ( (wcscmp(ffd.cFileName,L".")) && (wcscmp(ffd.cFileName,L"..")) && (((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)||(((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)&&(includeDirectories))) )
++				r.push_back(std::filesystem::path(ffd.cFileName).u8string());
++		} while (FindNextFileW(hFind,&ffd));
+ 		FindClose(hFind);
+@@ -146,9 +146,9 @@ long OSUtils::cleanDirectory(const char *path,const int64_t olderThan)
+ 	HANDLE hFind;
+-	WIN32_FIND_DATAA ffd;
++	WIN32_FIND_DATAW ffd;
+ 	LARGE_INTEGER date,adjust;
+ 	adjust.QuadPart = 11644473600000 * 10000;
+-	char tmp[4096];
+-	if ((hFind = FindFirstFileA((std::string(path) + "\\*").c_str(),&ffd)) != INVALID_HANDLE_VALUE) {
++	const auto dir = std::filesystem::u8path(path);
++	if ((hFind = FindFirstFileW((dir / L"*").c_str(),&ffd)) != INVALID_HANDLE_VALUE) {
+ 		do {
+-			if ((strcmp(ffd.cFileName,"."))&&(strcmp(ffd.cFileName,".."))&&((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)) {
++			if ((wcscmp(ffd.cFileName,L"."))&&(wcscmp(ffd.cFileName,L".."))&&((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)) {
+ 					date.HighPart = ffd.ftLastWriteTime.dwHighDateTime;
+@@ -158,4 +158,3 @@ long OSUtils::cleanDirectory(const char *path,const int64_t olderThan)
+ 							if ((int64_t)((date.QuadPart / 10000000) * 1000) < olderThan) {
+-									ztsnprintf(tmp, sizeof(tmp), "%s\\%s", path, ffd.cFileName);
+-									if (DeleteFileA(tmp))
++									if (DeleteFileW((dir / ffd.cFileName).c_str()))
+ 											++cleaned;
+@@ -164,3 +163,3 @@ long OSUtils::cleanDirectory(const char *path,const int64_t olderThan)
+ 			}
+-		} while (FindNextFileA(hFind,&ffd));
++		} while (FindNextFileW(hFind,&ffd));
+ 		FindClose(hFind);
+@@ -251,10 +250,10 @@ void OSUtils::lockDownFile(const char *path,bool isDir)
+ #ifdef __WINDOWS__
+-	{
+-		STARTUPINFOA startupInfo;
+-		PROCESS_INFORMATION processInfo;
+-
++	// Rubylight, 2026-12-28. Apply the same ACLs to the actual UTF-16 state file.
++	const auto file = std::filesystem::u8path(path);
++	for (auto flags : {L"/inheritance:d /Q", L"/remove *S-1-5-32-545 /Q", L"/remove:g Everyone /t /c /Q"}) {
++		STARTUPINFOW startupInfo = {};
++		PROCESS_INFORMATION processInfo = {};
+ 		startupInfo.cb = sizeof(startupInfo);
+-		memset(&startupInfo,0,sizeof(STARTUPINFOA));
+-		memset(&processInfo,0,sizeof(PROCESS_INFORMATION));
+-		if (CreateProcessA(NULL,(LPSTR)(std::string("C:\\Windows\\System32\\icacls.exe \"") + path + "\" /inheritance:d /Q").c_str(),NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&startupInfo,&processInfo)) {
++		auto command = L"C:\\Windows\\System32\\icacls.exe \"" + file.native() + L"\" " + flags;
++		if (CreateProcessW(NULL,command.data(),NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&startupInfo,&processInfo)) {
+ 			WaitForSingleObject(processInfo.hProcess,INFINITE);
+@@ -263,21 +262,2 @@ void OSUtils::lockDownFile(const char *path,bool isDir)
+ 		}
+-
+-		startupInfo.cb = sizeof(startupInfo);
+-		memset(&startupInfo,0,sizeof(STARTUPINFOA));
+-		memset(&processInfo,0,sizeof(PROCESS_INFORMATION));
+-		if (CreateProcessA(NULL,(LPSTR)(std::string("C:\\Windows\\System32\\icacls.exe \"") + path + "\" /remove *S-1-5-32-545 /Q").c_str(),NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,NULL,&startupInfo,&processInfo)) {
+-			WaitForSingleObject(processInfo.hProcess,INFINITE);
+-			CloseHandle(processInfo.hProcess);
+-			CloseHandle(processInfo.hThread);
+-		}
+-
+-		// Remove 'Everyone' group from R/RX access
+-		startupInfo.cb = sizeof(startupInfo);
+-		memset(&startupInfo, 0, sizeof(STARTUPINFOA));
+-		memset(&processInfo, 0, sizeof(PROCESS_INFORMATION));
+-		if (CreateProcessA(NULL, (LPSTR)(std::string("C:\\Windows\\System32\\icacls.exe \"") + path + "\" /remove:g Everyone /t /c /Q").c_str(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &startupInfo, &processInfo)) {
+-			WaitForSingleObject(processInfo.hProcess, INFINITE);
+-			CloseHandle(processInfo.hProcess);
+-			CloseHandle(processInfo.hThread);
+-		}
+ 	}
+diff --git a/ext/ZeroTierOne/osdep/OSUtils.hpp b/ext/ZeroTierOne/osdep/OSUtils.hpp
+index 43df98c..3e71152 100644
+--- a/ext/ZeroTierOne/osdep/OSUtils.hpp
++++ b/ext/ZeroTierOne/osdep/OSUtils.hpp
+@@ -33,2 +33,4 @@
+ #include <shlwapi.h>
++// Rubylight, 2026-12-28. Convert UTF-8 state paths at the Win32 boundary.
++#include <filesystem>
+ #else
+@@ -110,3 +112,3 @@ public:
+ #ifdef __WINDOWS__
+-		return (DeleteFileA(path) != FALSE);
++		return (DeleteFileW(std::filesystem::u8path(path).c_str()) != FALSE);
+ #else
+@@ -120,5 +122,7 @@ public:
+ #ifdef __WINDOWS__
+-		if (::PathIsDirectoryA(path))
+-			return true;
+-		return (::CreateDirectoryA(path,NULL) == TRUE);
++		const auto dir = std::filesystem::u8path(path);
++		const DWORD attrs = GetFileAttributesW(dir.c_str());
++		if (attrs != INVALID_FILE_ATTRIBUTES)
++			return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
++		return (::CreateDirectoryW(dir.c_str(),NULL) == TRUE);
+ #else
+diff --git a/src/NodeService.cpp b/src/NodeService.cpp
+index 036f406..05c27f8 100644
+--- a/src/NodeService.cpp
++++ b/src/NodeService.cpp
+@@ -43,2 +43,12 @@ namespace ZeroTier {
+ 
++// Rubylight, 2026-12-28. Paths supplied by the Rust client are UTF-8.
++static FILE* openStateFile(const char* path, bool write)
++{
++#ifdef __WINDOWS__
++    return _wfopen(std::filesystem::u8path(path).c_str(), write ? L"wb" : L"rb");
++#else
++    return fopen(path, write ? "wb" : "rb");
++#endif
++}
++
+ static int SnodeVirtualNetworkConfigFunction(
+@@ -219,2 +229,11 @@ NodeService::ReasonForTermination NodeService::run()
+         if (_homePath.length() > 0) {
++#ifdef __WINDOWS__
++            // Rust creates this directory. Avoid splitting UNC and extended roots.
++            if (! OSUtils::mkdir(_homePath)) {
++                Mutex::Lock _l(_termReason_m);
++                _termReason = ONE_UNRECOVERABLE_ERROR;
++                _fatalErrorMessage = "home path could not be created";
++                return _termReason;
++            }
++#else
+             std::vector<std::string> hpsp(OSUtils::split(_homePath.c_str(), ZT_PATH_SEPARATOR_S, "", ""));
+@@ -238,2 +257,3 @@ NodeService::ReasonForTermination NodeService::run()
+             }
++#endif
+         }
+@@ -1609,3 +1629,3 @@ void NodeService::nodeStatePutFunction(
+         // little effect on others.
+-        f = fopen(p, "rb");
++        f = openStateFile(p, false);
+         if (f) {
+@@ -1619,6 +1639,6 @@ void NodeService::nodeStatePutFunction(
+ 
+-        f = fopen(p, "wb");
++        f = openStateFile(p, true);
+         if ((! f) && (dirname[0])) {   // create subdirectory if it does not exist
+             OSUtils::mkdir(dirname);
+-            f = fopen(p, "wb");
++            f = openStateFile(p, true);
+         }
+@@ -1704,3 +1724,3 @@ int NodeService::nodeStateGetFunction(
+     }
+-    FILE* f = fopen(p, "rb");
++    FILE* f = openStateFile(p, false);
+     if (f) {
+diff --git a/src/Sockets.cpp b/src/Sockets.cpp
+index 0da980e..4f9bbc0 100644
+--- a/src/Sockets.cpp
++++ b/src/Sockets.cpp
+@@ -26,2 +26,11 @@
+ 
++#ifdef _WIN32
++// Rubylight, 2026-12-28. GNU and MSVC Rust clients both load this MSVC DLL.
++#include <type_traits>
++static_assert(std::is_same<decltype(zts_bsd_sendto(0, nullptr, 0, 0, nullptr, 0)), int32_t>::value,
++              "Unexpected libzt sendto result ABI");
++static_assert(std::is_same<decltype(zts_bsd_recvfrom(0, nullptr, 0, 0, nullptr, nullptr)), int32_t>::value,
++              "Unexpected libzt recvfrom result ABI");
++#endif
++
+ #if defined(__ANDROID__)

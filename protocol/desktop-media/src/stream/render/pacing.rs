@@ -923,10 +923,10 @@ impl Streaming {
         let next_picture_us = self.next_picture_us();
         let refresh_hz = self.active_refresh_hz();
         let timing = frame_warp::Timing {
-            object_motion: self
+            residual_shown: self
                 .frame_gen
                 .as_ref()
-                .is_some_and(|own| own.residual_ready(now)),
+                .and_then(|own| own.residual_shown(now)),
             refresh_us: refresh_period_us(refresh_hz),
             vsync: self.pacer.mode == PacingMode::Vsync,
             next_picture_us,

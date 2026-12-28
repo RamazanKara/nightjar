@@ -1073,6 +1073,10 @@ impl Gamepads {
         left: &[u8; 10],
         right: &[u8; 10],
     ) {
+        // One that arrives after the unplug is not for the next controller in that place.
+        if self.sent_as(index).next().is_none() {
+            return;
+        }
         self.remember_trigger_effect(index, flags, type_left, type_right, left, right);
         if self.feedback_suppressed.get() {
             return;

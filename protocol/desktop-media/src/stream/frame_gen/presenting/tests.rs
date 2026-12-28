@@ -407,6 +407,41 @@ fn a_refused_refresh_is_not_tried_again() {
 }
 
 #[test]
+fn residual_presents_exclude_refusals_and_fallbacks() {
+    let mut own = on(8_333, Shows::AtOnce);
+    own.presented(0, Some(picture(0, 33_333)));
+    own.presented(33_333, Some(picture(1, 33_333)));
+    own.shared.motion_asked(1);
+    let plan = Plan::Residual(1.0);
+    assert!(own.draw_phase(42_000, false, plan) > 2.0);
+    own.refused(42_000);
+    assert_eq!(own.residual_shown(42_100), None);
+    assert_eq!(own.residual_shown(50_500), Some(0.0));
+    own.begin(50_500, true, None, None);
+    assert_eq!(own.residual_draw, 0.0);
+    assert!(own.draw_phase(50_500, false, plan) > 2.0);
+    own.drawn_as_it_came(50_500);
+    own.presented(50_500, None);
+    assert_eq!(own.residual_presents, 0);
+    assert_eq!(own.residual_shown(58_833), Some(0.0));
+    assert!(own.draw_phase(58_833, false, plan) > 2.0);
+    own.presented(58_833, None);
+    assert_eq!(own.residual_presents, 1);
+    assert_eq!(own.residual_shown(67_166), Some(1.0));
+    own.draw_phase(67_166, false, Plan::Residual(0.5));
+    own.refused(67_166);
+    assert_eq!(own.residual_shown(75_500), Some(1.0));
+    own.draw_phase(75_500, false, Plan::CameraOnly);
+    own.presented(75_500, None);
+    assert_eq!(own.residual_shown(83_833), Some(0.0));
+    assert_eq!(own.draw_phase(83_833, true, plan), 0.0);
+    assert!(
+        own.summary()
+            .ends_with("1 residual plans filtered, 4 residual draw attempts, 1 residual presents")
+    );
+}
+
+#[test]
 fn only_a_pass_with_nothing_else_to_show_fills_a_refresh() {
     let mut own = on(8_333, Shows::AtOnce);
     for (number, at) in [(0, 0), (1, 33_333)] {

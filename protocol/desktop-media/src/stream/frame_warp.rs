@@ -359,8 +359,8 @@ use mesh::{LENS_ERROR, MAX_LENS_CELLS, lens_bend, lens_cells};
 /// When the display waits and when the next picture is expected, for `Repeat::decide`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timing {
-    /// This refresh can draw motion relative to the camera.
-    pub object_motion: bool,
+    /// Object motion on screen, when this refresh can update it.
+    pub residual_shown: Option<f32>,
     pub refresh_us: u64,
     /// The present waits for the refresh (V-Sync): a repeat must leave the next picture's refresh to it.
     pub vsync: bool,
@@ -777,7 +777,9 @@ impl Presenter {
             peek_pixels,
             peek_cross,
             [peeked.lens[2] - 1.0, peeked.lens[3] - 1.0],
-            timing.object_motion && self.warp.residual_changed(now + self.scanout.lead),
+            timing
+                .residual_shown
+                .is_some_and(|shown| self.warp.residual_at(now + self.scanout.lead) != shown),
             Timing {
                 next_picture_us,
                 ..timing

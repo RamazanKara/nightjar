@@ -6,6 +6,10 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -67,25 +71,43 @@ public final class FrontendEntry {
     /** An entry as the launcher export writes it: {@link #serialize} plus the export's marker. */
     public static String serializeExport(String hostUuid, String hostName, String appUuid, String appName, int appId) {
         StringBuilder sb = new StringBuilder(serialize(hostUuid, hostName, appUuid, appName, appId));
-        appendLine(sb, KEY_EXPORTED, "1");
+        appendLine(sb, KEY_EXPORTED, digestText(sb.toString()));
         return sb.toString();
     }
 
-    /**
-     * Whether the launcher export wrote this entry, so it may remove it: it carries the marker,
-     * or it is exactly what an export before the marker wrote for one game. Entries a user wrote
-     * (host only, app name only, edited) are never the export's.
-     */
-    static boolean writtenByExport(String raw, Map<String, String> values) {
-        if ("1".equals(values.get(KEY_EXPORTED))) {
-            return true;
+    static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
+    }
+
+    static String hex(byte[] digest) {
+        return String.format(Locale.ROOT, "%064x", new BigInteger(1, digest));
+    }
+
+    private static String digestText(String text) {
+        return hex(sha256().digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** Require the exact export, including comments and whitespace. Older entries
+     * used a plain marker or no marker and can only be checked against their template. */
+    static boolean writtenByExport(String raw, Map<String, String> values) {
         String appId = values.get(KEY_APP_ID);
-        if (appId == null || !appId.matches("[1-9][0-9]{0,8}")) {
+        if (appId == null || !appId.matches("[1-9][0-9]{0,9}")) return false;
+        int id;
+        try {
+            id = Integer.parseInt(appId);
+        } catch (NumberFormatException e) {
             return false;
         }
-        return raw.equals(serialize(values.get(KEY_HOST_UUID), values.get(KEY_HOST_NAME),
-                values.get(KEY_APP_UUID), values.get(KEY_APP_NAME), Integer.parseInt(appId)));
+        String text = serialize(values.get(KEY_HOST_UUID), values.get(KEY_HOST_NAME),
+                values.get(KEY_APP_UUID), values.get(KEY_APP_NAME), id);
+        String marker = values.get(KEY_EXPORTED);
+        if (marker == null) return raw.equals(text);
+        if (!"1".equals(marker) && !digestText(text).equals(marker)) return false;
+        return raw.equals(text + "[" + KEY_EXPORTED + "] " + marker + "\n");
     }
 
     private static void appendLine(StringBuilder sb, String key, String value) {

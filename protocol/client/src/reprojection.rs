@@ -12,15 +12,33 @@ pub enum Plan {
     Residual(f32),
 }
 
+/// First reason a covered draw must use camera motion alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rejection {
+    Nonconsecutive,
+    Stale,
+    Target,
+    Pair,
+    Perspective,
+}
+
 /// Independent movement becomes stale much sooner than measured camera motion.
 /// Keep one 30 Hz period at full strength and ease out over the next.
 const FULL_US: u64 = 33_333;
 
 impl Plan {
-    pub(crate) fn cover(age_us: u64, gap_us: u64, pair: Step, target: Step) -> Self {
+    pub(crate) fn cover(
+        age_us: u64,
+        gap_us: u64,
+        pair: Step,
+        target: Step,
+    ) -> Result<Self, Rejection> {
         let age = age_us.max(gap_us);
-        if age >= 2 * FULL_US || !matches!(target, Step::Moved(_) | Step::Still) {
-            return Self::CameraOnly;
+        if age >= 2 * FULL_US {
+            return Err(Rejection::Stale);
+        }
+        if !matches!(target, Step::Moved(_) | Step::Still) {
+            return Err(Rejection::Target);
         }
         // The GPU removes the median translation of the *decoded pair*. Don't
         // mistake the change across a strong perspective turn for object motion.
@@ -31,17 +49,17 @@ impl Plan {
                 for p in [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] {
                     let source = by.apply(p);
                     if (0..2).any(|i| (source[i] - p[i] - centre[i]).abs() > 0.002) {
-                        return Self::CameraOnly;
+                        return Err(Rejection::Perspective);
                     }
                 }
             }
-            Step::Unknown | Step::Cut => return Self::CameraOnly,
+            Step::Unknown | Step::Cut => return Err(Rejection::Pair),
         }
         let t = (age.saturating_sub(FULL_US) as f32) / FULL_US as f32;
         // Evaluate from the near-zero end to keep a positive weight right up
         // to the cutoff. Zero is reserved for ordinary draws in the Android ABI.
         let left = 1.0 - t;
-        Self::Residual(left * left * (1.0 + 2.0 * t))
+        Ok(Self::Residual(left * left * (1.0 + 2.0 * t)))
     }
 
     /// 0 leaves the normal draw alone, -1 disables optical flow, positive values
@@ -73,7 +91,7 @@ mod tests {
     #[test]
     fn only_a_short_measured_gap_uses_residual_motion() {
         let step = Step::Moved(Move([1., 0., 0.01, 0., 1., 0., 0., 0.]));
-        let plan = |age, gap| Plan::cover(age, gap, step, step);
+        let plan = |age, gap| Plan::cover(age, gap, step, step).unwrap_or(Plan::CameraOnly);
         assert_eq!(Plan::default().shader_phase(0.5), 0.5);
         assert_eq!(plan(20_000, 16_667).shader_phase(0.5), 2.5);
         assert_eq!(plan(20_000, 16_667).shader_phase(0.0), 0.0);
@@ -81,13 +99,16 @@ mod tests {
         assert!(plan(2 * FULL_US - 1, 16_667).scale() > 0.0);
         assert_eq!(plan(2 * FULL_US, 16_667).scale(), -1.0);
         assert_eq!(plan(70_000, 16_667).shader_phase(1.0), 0.0);
-        assert_eq!(plan(20_000, 100_000), Plan::CameraOnly);
+        assert_eq!(
+            Plan::cover(20_000, 100_000, step, step),
+            Err(Rejection::Stale)
+        );
         for bad in [Step::Cut, Step::Unknown] {
-            assert_eq!(Plan::cover(1, 1, step, bad), Plan::CameraOnly);
-            assert_eq!(Plan::cover(1, 1, bad, step), Plan::CameraOnly);
+            assert_eq!(Plan::cover(1, 1, step, bad), Err(Rejection::Target));
+            assert_eq!(Plan::cover(1, 1, bad, step), Err(Rejection::Pair));
         }
         let zoom = Step::Moved(Move([1.1, 0., 0., 0., 1.1, 0., 0., 0.]));
-        assert_eq!(Plan::cover(1, 1, zoom, step), Plan::CameraOnly);
+        assert_eq!(Plan::cover(1, 1, zoom, step), Err(Rejection::Perspective));
     }
 }
 

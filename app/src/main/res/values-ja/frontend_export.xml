@@ -34,4 +34,7 @@
     <string name="frontend_only_favourites_on">ランチャーにはこの PC のお気に入りだけを追加し、お気に入りの追加や削除に合わせて更新します。</string>
     <string name="frontend_only_favourites_off">ランチャーには、非表示のものを除くこの PC のすべてのゲームを追加します。</string>
     <string name="frontend_export_no_favourites">この PC にはまだお気に入りがありません。\nお気に入りを追加するか、「ランチャーにはお気に入りのみ」をオフにしてください。</string>
+    <string name="frontend_favourites_first">お気に入りが保存されていないため、フィルターはまだオフです。空のリストで開始し、この PC からエクスポートしたショートカットをランチャーから削除しますか？</string>
+    <string name="frontend_favourites_unreadable">お気に入りを読み取れません。ショートカットは変更されていません。</string>
+    <string name="frontend_favourites_clear">ゲームが選択されていません。この PC からエクスポートしたショートカットをこのフォルダから削除しますか？</string>
 </resources>

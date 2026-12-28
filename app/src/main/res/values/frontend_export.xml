@@ -35,4 +35,7 @@
     <string name="frontend_only_favourites_on">Launchers get this PC’s favourites, and follow when you add or remove one.</string>
     <string name="frontend_only_favourites_off">Launchers get all of this PC’s games, except hidden ones.</string>
     <string name="frontend_export_no_favourites">This PC has no favourites yet.\nAdd one, or turn off Only favourites in launchers.</string>
+    <string name="frontend_favourites_first">No favourites saved. The filter is still off. Start with an empty list and remove this PC’s exported shortcuts from launchers?</string>
+    <string name="frontend_favourites_unreadable">Cannot read favourites. Launcher shortcuts are unchanged.</string>
+    <string name="frontend_favourites_clear">No games selected. Remove this PC’s exported shortcuts from this folder?</string>
 </resources>

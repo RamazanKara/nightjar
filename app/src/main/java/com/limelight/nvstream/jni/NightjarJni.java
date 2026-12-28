@@ -965,11 +965,11 @@ public final class NightjarJni {
         return nativeWakeRelayHostOpen(filesDir, deviceName);
     }
 
-    /** Starts, stops or pauses the TV wake-relay worker. */
-    public static void wakeRelayHostSync(long handle, boolean enabled, boolean streaming) {
-        if (handle <= 0) return;
+    /** Starts, stops or pauses the TV wake-relay worker. False when it cannot serve yet: nothing is paired. */
+    public static boolean wakeRelayHostSync(long handle, boolean enabled, boolean streaming) {
+        if (handle <= 0) return false;
         ensureLoaded();
-        nativeWakeRelayHostSync(handle, enabled, streaming);
+        return nativeWakeRelayHostSync(handle, enabled, streaming);
     }
 
     /** The worker's JSON status, without secrets. */
@@ -987,7 +987,7 @@ public final class NightjarJni {
 
     private static native long nativeWakeRelayHostOpen(String filesDir, String deviceName);
 
-    private static native void nativeWakeRelayHostSync(long handle, boolean enabled, boolean streaming);
+    private static native boolean nativeWakeRelayHostSync(long handle, boolean enabled, boolean streaming);
 
     private static native String nativeWakeRelayHostStatus(long handle);
 
