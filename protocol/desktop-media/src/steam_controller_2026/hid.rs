@@ -2,8 +2,6 @@
 //! and macOS Input Monitoring / Linux hidraw open-failure tracking.
 
 use std::collections::HashMap;
-#[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use nightjar_policy::sc26_hid::{self, HID_VENDOR_USAGE_PAGE};
 
@@ -269,15 +267,10 @@ pub trait HidBackend: Send + Sync + 'static {
         }
     }
 
-    /// Prompts the OS to add Nightjar to Input Monitoring (at most once per process).
+    /// The worker can flag a request, but only the foreground launcher may prompt.
     fn request_input_monitoring(&self) {
         #[cfg(target_os = "macos")]
-        {
-            static REQUESTED: AtomicBool = AtomicBool::new(false);
-            if !REQUESTED.swap(true, Ordering::AcqRel) {
-                let _ = crate::stream::macos_activity::request_input_monitoring_access();
-            }
-        }
+        super::input_monitoring::defer();
     }
 }
 
@@ -340,8 +333,7 @@ impl OpenFailureTracker {
             }
             self.last_access_raw = Some(raw);
             if is_macos_hid_permission_error(error) || backend.input_monitoring_missing() {
-                // Explain first, prompt on the next failed attempt: the notice tells the user
-                // where the grant lives before the OS prompt appears over the stream.
+                // Explain first. On a repeated failure, queue help for the launcher.
                 if !self.permission_notified {
                     self.permission_notified = true;
                     emit_permission_notice = true;

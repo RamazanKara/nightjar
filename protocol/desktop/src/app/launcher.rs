@@ -1172,9 +1172,8 @@ impl App {
 
     /// Whether the player is just in the launcher: nothing streams, starts, ends or waits, nothing
     /// was opened from outside for one stream, and an answer can be saved.
-    fn may_ask_about_pacing(&mut self) -> bool {
-        self.launcher.settings.balanced_pacing_notice
-            && self.streaming.is_none()
+    fn launcher_idle_for_question(&mut self) -> bool {
+        self.streaming.is_none()
             && self.split.is_none()
             && !self.start_waits()
             && self.pending_replace.is_none()
@@ -1925,7 +1924,27 @@ impl App {
         if had_second_screen != self.second_screen.is_some() {
             state_changed = true;
         }
-        if self.may_ask_about_pacing() {
+        #[cfg(target_os = "macos")]
+        {
+            use nightjar_desktop_media::steam_controller_2026::input_monitoring;
+            if input_monitoring::pending()
+                && self.launcher.settings.controllers
+                && self.gui.window_focused()
+                && matches!(self.launcher.dialog, Dialog::None)
+                && matches!(
+                    self.launcher.screen,
+                    Screen::Home | Screen::Hosts | Screen::Apps(_) | Screen::Controllers
+                )
+                && self.launcher_idle_for_question()
+                && let Some(action) = input_monitoring::take_action()
+            {
+                self.launcher.ask(Dialog::InputMonitoring {
+                    can_request: action == input_monitoring::Action::Request,
+                });
+                state_changed = true;
+            }
+        }
+        if self.launcher.settings.balanced_pacing_notice && self.launcher_idle_for_question() {
             state_changed |= self.launcher.ask_balanced_pacing();
         }
         let was_streaming = self.streaming.is_some();

@@ -243,6 +243,12 @@ pub enum Command {
     /// Settings → Display & image → Restart now (macOS): Nightjar quits and opens again, so a
     /// change to or from Own Space takes effect.
     RestartNightjar,
+    #[cfg(target_os = "macos")]
+    RequestInputMonitoring,
+    #[cfg(target_os = "macos")]
+    OpenInputMonitoring,
+    #[cfg(target_os = "macos")]
+    RevealNightjar,
     /// Settings → App → Report a problem: the redacted logs saved as one report in the logs folder,
     /// which then opens (Android's `ProblemReport`, which shares it instead).
     ReportProblem,
@@ -779,6 +785,10 @@ pub enum Dialog {
         host: u64,
         body: String,
         one_time: bool,
+    },
+    #[cfg(target_os = "macos")]
+    InputMonitoring {
+        can_request: bool,
     },
     /// After a crash: Nightjar left `count` USB devices shared in usbipd-win. Give back asks
     /// Windows for administrator rights; Not now leaves them to the stream menu's USB section.

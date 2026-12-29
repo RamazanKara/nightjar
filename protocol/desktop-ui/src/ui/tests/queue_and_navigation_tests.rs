@@ -1577,3 +1577,39 @@ fn keeping_another_game_open_requires_a_separate_explicit_answer() {
         assert!(f.no_dialog());
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn input_monitoring_keeps_recovery_available_until_restart_or_later() {
+    fn click(f: &mut Frames, label: &str) -> Vec<Command> {
+        f.settle();
+        click_text(f, label)
+    }
+
+    let mut f = Frames::new(record("Desk", true, false), Reach::Online);
+    f.l.ask(Dialog::InputMonitoring { can_request: true });
+    assert!(matches!(
+        click(&mut f, "Request access").as_slice(),
+        [Command::RequestInputMonitoring]
+    ));
+    assert!(matches!(
+        f.l.dialog,
+        Dialog::InputMonitoring { can_request: false }
+    ));
+    assert!(matches!(
+        click(&mut f, "Open System Settings").as_slice(),
+        [Command::OpenInputMonitoring]
+    ));
+    assert!(matches!(
+        click(&mut f, "Show in Finder").as_slice(),
+        [Command::RevealNightjar]
+    ));
+    assert!(click(&mut f, "Later").is_empty());
+    assert!(f.no_dialog());
+    f.l.ask(Dialog::InputMonitoring { can_request: false });
+    assert!(matches!(
+        click(&mut f, "Restart Nightjar").as_slice(),
+        [Command::RestartNightjar]
+    ));
+    assert!(f.no_dialog());
+}

@@ -34,6 +34,8 @@ use std::time::Duration;
 mod backend;
 mod controller;
 mod hid;
+#[cfg(target_os = "macos")]
+pub mod input_monitoring;
 mod manager;
 mod mapping;
 mod reports;

@@ -734,6 +734,51 @@ impl Launcher {
                     });
                 });
             }
+            #[cfg(target_os = "macos")]
+            Dialog::InputMonitoring { can_request } => {
+                modal(ctx, "input-monitoring", |ui| {
+                    fit_width(ui, 480.0);
+                    dialog_title(ui, tr("Steam Controller access"));
+                    ui.label(tr("macOS requires Input Monitoring for Nightjar to read your Steam Controller."));
+                    if !*can_request {
+                        ui.add_space(space::M);
+                        ui.label(tr("In System Settings › Privacy & Security › Input Monitoring, turn on Nightjar. If it’s already on, remove the entry with − and add this copy with +. Use Show in Finder to locate it."));
+                        ui.add_space(space::M);
+                        ui.label(tr("Restart Nightjar after changing access."));
+                    }
+                    dialog_buttons(ui, |ui| {
+                        let primary = if *can_request {
+                            primary_button(ui, "Request access")
+                        } else {
+                            primary_button(ui, "Open System Settings")
+                        };
+                        if focus_first {
+                            primary.request_focus();
+                            focused = true;
+                        }
+                        if primary.clicked() {
+                            if *can_request {
+                                commands.push(Command::RequestInputMonitoring);
+                                *can_request = false;
+                            } else {
+                                commands.push(Command::OpenInputMonitoring);
+                            }
+                        }
+                        if !*can_request && quiet_button(ui, "Show in Finder").clicked() {
+                            commands.push(Command::RevealNightjar);
+                        }
+                    });
+                    dialog_buttons(ui, |ui| {
+                        if !*can_request && quiet_button(ui, "Restart Nightjar").clicked() {
+                            commands.push(Command::RestartNightjar);
+                            close = true;
+                        }
+                        if quiet_button(ui, "Later").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            }
             Dialog::ConfirmUsbGiveBack { count } => {
                 let count = *count;
                 modal(ctx, "confirm-usb-give-back", |ui| {
