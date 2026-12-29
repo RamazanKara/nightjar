@@ -2149,6 +2149,153 @@ fn a_closed_duo_has_a_sections_way_back_under_the_rail() {
     }
 }
 
+/// Every way an iPhone Duo is held, beside another app too, with the rail at either side and with the usual
+/// and larger text: Down and Up through a section keep the focus in view and off the rail. Where the rows
+/// stand beside the list, Up passes every row that Down did.
+#[test]
+fn a_duo_keeps_the_focus_in_view_however_it_is_held() {
+    use crate::ui::safe_area::{
+        Duo, MobileContext, SafeAreaInsets, nav_rail_rect, set_mobile_context,
+    };
+    /// The camera's strip on the outer screen.
+    const STRIP: f32 = 84.0;
+    let across = Rect::from_min_max(Pos2::new(0.0, 465.5), Pos2::new(669.0, 485.5));
+    let upright = Rect::from_min_max(Pos2::new(465.5, 0.0), Pos2::new(485.5, 669.0));
+    let held = [
+        ("closed, upright", vec2(466.0, 678.0), None, STRIP),
+        ("closed, sideways", vec2(678.0, 466.0), None, STRIP),
+        ("open, upright", vec2(669.0, 951.0), None, 0.0),
+        ("open, sideways", vec2(951.0, 669.0), None, 0.0),
+        ("half open, a laptop", vec2(669.0, 951.0), Some(across), 0.0),
+        ("half open, a book", vec2(951.0, 669.0), Some(upright), 0.0),
+        ("beside another app", vec2(475.0, 669.0), None, 0.0),
+    ];
+    for (name, size, fold, strip) in held {
+        for (zoom, rail_right) in [(1.0, false), (1.12, true)] {
+            for section in ["Video", "App", "Controller"] {
+                let beside_the_list = size.x > 900.0;
+                // The long ones only where there is a way up of its own to check.
+                if section != "Video" && !beside_the_list {
+                    continue;
+                }
+                // A side that is not the default brings the row's Reset.
+                let mut f = settings_with(Settings {
+                    duo_rail_right: rail_right,
+                    ..Settings::default()
+                });
+                f.l.ios = true;
+                open_folds(&mut f);
+                f.size = size / zoom;
+                let mobile = MobileContext {
+                    safe: SafeAreaInsets {
+                        bottom: 21.0 / zoom,
+                        right: strip / zoom,
+                        ..SafeAreaInsets::ZERO
+                    },
+                    duo: Some(Duo {
+                        zoom,
+                        fold: fold.map(|fold| fold / zoom),
+                        ..Duo::default()
+                    }),
+                    touch_device: true,
+                    ..MobileContext::default()
+                }
+                .with_rail_room(f.size, rail_right);
+                set_mobile_context(&f.ctx, mobile);
+                f.settle();
+                f.l.open_settings_section(section);
+                f.settle();
+                let case = format!("{name}, {zoom}, rail right {rail_right}, {section}");
+                let screen = f.ctx.content_rect();
+                let duo = mobile.duo.expect("a Duo");
+                let rail = nav_rail_rect(screen, mobile.safe, duo, f.l.places().len());
+                // The ids the focus passes until it stays or leaves the page.
+                let mut walk = |key: Key| {
+                    let mut passed: Vec<Id> = Vec::new();
+                    for _ in 0..60 {
+                        f.press(key);
+                        // The row grows by its hint, and the page follows.
+                        f.settle();
+                        let id = f.ctx.memory(|m| m.focused()).unwrap_or_else(|| {
+                            panic!(
+                                "{case}: {key:?} loses the focus after {} rows",
+                                passed.len()
+                            )
+                        });
+                        let at = f.ctx.read_response(id).expect("it is drawn");
+                        if passed.last() == Some(&id)
+                            || at.layer_id.order != egui::Order::Background
+                        {
+                            return passed;
+                        }
+                        assert!(
+                            at.rect.top() >= 0.0 && at.rect.bottom() <= screen.bottom(),
+                            "{case}: {key:?} goes out of view, to {:?}",
+                            at.rect
+                        );
+                        assert!(
+                            !at.rect.intersects(rail),
+                            "{case}: {key:?} goes beneath the rail, to {:?}",
+                            at.rect
+                        );
+                        passed.push(id);
+                    }
+                    panic!("{case}: {key:?} never ends");
+                };
+                let down = walk(Key::ArrowDown);
+                let up = walk(Key::ArrowUp);
+                assert!(down.len() >= 5, "{case}: only {} rows", down.len());
+                if beside_the_list {
+                    let at = |id: &Id| f.ctx.read_response(*id).expect("it is drawn").rect;
+                    // The controller's picture leads from its parts to their rows and back by itself.
+                    let own_way = if section == "Controller" { 3 } else { 0 };
+                    // The last one is where Up starts, and a row can hold more than one control.
+                    for id in down.iter().skip(own_way).rev().skip(1) {
+                        let row = at(id).y_range();
+                        assert!(
+                            up.iter().any(|id| row.contains(at(id).center().y)),
+                            "{case}: Up passes over {:?}",
+                            at(id)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Left from a row of an open iPhone Duo further down than the first screenful goes to the open section too.
+#[test]
+fn left_from_a_low_row_of_an_open_duo_goes_to_the_open_section() {
+    use crate::ui::safe_area::{Duo, MobileContext, set_mobile_context};
+    for rail_right in [false, true] {
+        let mut f = settings_with(Settings::default());
+        open_folds(&mut f);
+        f.size = vec2(951.0, 669.0);
+        let mobile = MobileContext {
+            duo: Some(Duo::default()),
+            touch_device: true,
+            ..MobileContext::default()
+        };
+        set_mobile_context(&f.ctx, mobile.with_rail_room(f.size, rail_right));
+        f.settle();
+        f.l.open_settings_section("Video");
+        f.settle();
+        for _ in 0..9 {
+            f.press(Key::ArrowDown);
+            f.settle();
+        }
+        assert!(f.l.page_scrolled > 669.0, "{}", f.l.page_scrolled);
+        f.press(Key::ArrowLeft);
+        f.settle();
+        assert_eq!(
+            f.l.focused_key.as_deref(),
+            Some("section-Video"),
+            "rail right {rail_right}"
+        );
+    }
+}
+
 /// An open iPhone Duo held sideways has the list left of the fold and the rows right of it, and a finger
 /// scrolls the half it is on: the other one stands still.
 #[test]

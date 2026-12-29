@@ -440,6 +440,51 @@ pub(in crate::ui) use view::{simple_hdr_name, simple_smoothness_name};
 use widgets::banner;
 use widgets::{ListPlace, notice};
 
+/// Up from the topmost of an open iPhone Duo's rows in view goes to the row above it that has scrolled
+/// beneath the top bar: the bar would be nearer. `from` had the focus as the frame began with that key: a
+/// number field takes the key out of the input though the focus still moves, and a row may have moved the
+/// focus itself.
+fn up_the_rows(ui: &Ui, rows: Rect, from: Option<Id>) {
+    let Some(id) = from.filter(|&id| ui.memory(|m| m.has_focus(id))) else {
+        return;
+    };
+    if egui::Popup::is_any_open(ui.ctx()) {
+        return;
+    }
+    let bar_end = ui.clip_rect().top() + frame::page_top(ui.ctx());
+    let above = ui.ctx().viewport(|v| {
+        let drawn = &v.prev_pass.widgets;
+        let in_rows = |r: Rect| r.center().x >= rows.left();
+        let from = drawn
+            .get(id)
+            .filter(|w| w.layer_id == ui.layer_id() && in_rows(w.rect))?;
+        let above = || {
+            drawn.get_layer(from.layer_id).filter(|w| {
+                w.enabled
+                    && w.sense.is_focusable()
+                    && w.rect.is_positive()
+                    && in_rows(w.rect)
+                    && w.rect.max.y <= from.rect.min.y
+            })
+        };
+        let nearest = above().max_by(|a, b| a.rect.center().y.total_cmp(&b.rect.center().y))?;
+        let aside = |r: Rect| (r.center().x - from.rect.center().x).abs();
+        let next = above()
+            .filter(|w| w.rect.y_range().contains(nearest.rect.center().y))
+            .min_by(|a, b| aside(a.rect).total_cmp(&aside(b.rect)))?;
+        // One in view right above is egui's to find.
+        let right_above = next.rect.x_range().intersection(from.rect.x_range()).span() > 0.0;
+        (next.rect.min.y < bar_end || !right_above).then_some(next.id)
+    });
+    if let Some(above) = above {
+        ui.memory_mut(|m| {
+            m.request_focus(above);
+            m.move_focus(egui::FocusDirection::None);
+        });
+        ui.ctx().request_repaint();
+    }
+}
+
 /// A title's line in the page heads' type, a little smaller where `width` is short of it.
 fn title_line(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
     let wanted = chrome::measure(ui, words, bold(text::LARGE_TITLE));
@@ -772,6 +817,8 @@ impl Launcher {
             self.header(ui, view, commands);
         }
         let fold = safe_area::duo_column_gap(ui.ctx(), ui.ctx().content_rect());
+        let up = ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::ArrowUp));
+        let up_from = ui.memory(|m| m.focused()).filter(|_| up);
         // An Apple TV lists the sections down the side, as its own Settings does.
         let wide =
             cfg!(target_os = "tvos") || ui.available_width() >= SIDE_LIST_FROM || fold.is_some();
@@ -964,6 +1011,9 @@ impl Launcher {
                 self.left_to_sections(ui, rows_rect, &entries);
                 self.right_to_rows(ui, &entries);
             }
+            if fold.is_some() {
+                up_the_rows(ui, rows_rect, up_from);
+            }
         }
     }
 
@@ -1006,6 +1056,11 @@ impl Launcher {
         let beside = view.actions.iter().find(|(action, _)| *action == id);
         if let (Some(from), Some(&(_, value))) = (from, beside)
             && from != value
+            // Of buttons side by side the value is all of them, which takes no focus: it would be gone.
+            && ui
+                .ctx()
+                .read_response(value)
+                .is_some_and(|r| r.sense.is_focusable())
         {
             ui.memory_mut(|m| m.request_focus(value));
             ui.ctx().request_repaint();
@@ -1034,7 +1089,12 @@ impl Launcher {
         }
         let focused = ui.memory(|m| m.focused());
         let rect = |id: Id| ui.ctx().read_response(id).map(|r| r.rect);
-        let in_rows = |id: Id| rect(id).is_some_and(|r| rows.contains(r.center()));
+        // `rows` ends one window below the page's top and scrolls away with it; the rows go on below.
+        let in_rows = |id: Id| {
+            rect(id).is_some_and(|r| {
+                rows.x_range().contains(r.center().x) && r.center().y >= rows.top()
+            })
+        };
         if let Some((from, from_rect)) = self.settings_view.left_from.take() {
             let open = entries
                 .iter()

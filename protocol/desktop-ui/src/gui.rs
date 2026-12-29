@@ -95,11 +95,21 @@ pub fn follow_focus_apart(
     area: impl std::hash::Hash + std::fmt::Debug,
     top_inset: f32,
 ) {
-    let apart = Apart(ui.clip_rect(), ui.ctx().cumulative_frame_nr());
+    // Its own width: a vertical scroll area clips only its top and bottom.
+    let own = ui.max_rect();
+    let apart = Apart(own, ui.ctx().cumulative_frame_nr());
     ui.data_mut(|d| d.insert_temp(egui::Id::NULL, apart));
     let key = egui::Id::unique(("follow-focus", area));
     let mut last = ui.data(|d| d.get_temp::<Option<egui::Id>>(key)).flatten();
-    follow_focus_inset(ui, &mut last, top_inset);
+    let focused = ui.memory(|m| m.focused());
+    let beside = focused
+        .and_then(|id| ui.ctx().read_response(id))
+        .is_some_and(|r| !own.x_range().contains(r.rect.center().x));
+    if beside {
+        last = focused;
+    } else {
+        follow_focus_inset(ui, &mut last, top_inset);
+    }
     ui.data_mut(|d| d.insert_temp(key, last));
 }
 
