@@ -130,6 +130,32 @@ public class ModernControllerPointerPadTest extends ModernControllerHarness {
         pad.up(0, 1300);
     }
 
+    /** Nightjar #497: a touchpad taken off the screen must not go on turning the camera. */
+    @Test public void takingTheCameraTouchpadAwayStopsTheTurn() {
+        for (boolean lifted : new boolean[] {true, false}) {
+            ModernController controller = pointerController(true);
+            PadControlView pad = controller.view(PadLayout.Control.POINTER_PAD);
+            float x = pad.getWidth() / 2f, y = pad.getHeight() / 2f;
+            pad.down(0, x, y, 1000);
+            for (int i = 1; i <= 4; i++) pad.move(0, x + 40 * i, y, 1_000_000_000L + i * 8_000_000L);
+            if (lifted) pad.up(0, 1033);
+            assertTrue("The flick is still turning", last()[3] > 0);
+            android.view.ViewGroup parent = (android.view.ViewGroup) pad.getParent();
+            parent.removeView(pad);
+            assertEquals("Off the screen, the stick is centered, lifted " + lifted, 0, last()[3]);
+            int sent = reports.size();
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS);
+            for (int[] report : reports.subList(sent, reports.size())) assertEquals("and stays there", 0, report[3]);
+
+            // Back on the screen, the next finger is a first finger again.
+            parent.addView(pad);
+            pad.down(0, x, y, 2000);
+            for (int i = 1; i <= 4; i++) pad.move(0, x + 40 * i, y, 2_000_000_000L + i * 8_000_000L);
+            assertTrue("The touchpad still works", last()[3] > 0);
+            controller.destroy();
+        }
+    }
+
     /** M6: a scroll is never a right click, even when the first finger lifts before the scroll starts. */
     @Test public void aScrollNeverRightClicksAfterTheFirstFingerLifts() {
         pointerButtons.clear();

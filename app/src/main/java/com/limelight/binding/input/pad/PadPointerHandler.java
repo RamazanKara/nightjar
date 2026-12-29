@@ -72,10 +72,7 @@ final class PadPointerHandler {
             pointerLastX[0] = x;
             pointerLastY[0] = y;
             if (view.pointerMotion != null) view.pointerMotion.reset();
-            if (camera != null) {
-                camera.begin(CAMERA_TOKEN, x, y);
-                camera.catchTurn();
-            }
+            if (camera != null) camera.begin(CAMERA_TOKEN, x, y);
             view.touchAt(x, y, true);
             view.applyAlpha();
             view.redraw();

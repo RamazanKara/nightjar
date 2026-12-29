@@ -1,16 +1,19 @@
 package com.limelight.binding.input.pad;
 
 /**
- * A right stick that turns a game's camera as far as a finger moves. A game turns no faster than at a full push,
- * so a stick that only shows the finger's speed cuts every fast swipe short: the quicker the swipe, the shorter the
- * push and the smaller the turn (Nightjar #497). Here the finger's movement is owed to the game. The stick follows
- * the finger's speed, and what a full push could not turn in time follows once the finger slows, stops or lifts,
- * for a fraction of a second at most.
+ * A right stick that turns a game's camera with a finger. A game turns no faster than at a full push, so a stick that
+ * only shows the finger's speed cuts every fast swipe short: the quicker the swipe, the shorter the push and the
+ * smaller the turn (Nightjar #497). Here the finger's movement is owed to the game. The stick follows the finger's
+ * speed, and what a full push could not turn in time follows once the finger slows, stops or lifts, for a fraction of
+ * a second at most. A fast swipe turns further that way, though still less than the same way swiped slowly.
  *
- * <p>Movement comes in dp after sensitivity and acceleration. Time comes from the touch events themselves and, while
- * none arrive, from {@link #tick}. Plain Java, no Android types and nothing allocated after construction.
+ * <p>Movement comes in dp after sensitivity and acceleration, a touch event at a time: its reports add up in
+ * {@link #move}, and {@link #aim} turns them into a push. Time comes from the events themselves and, while none
+ * arrive, from {@link #tick}. Plain Java, no Android types and nothing allocated after construction.
  */
 final class PadCameraStick {
+    /** How many fingers may aim at once. */
+    static final int FINGERS = 2;
     /** The finger speed, in dp per second, that pushes the stick to its rim. */
     static final float FULL_SPEED = 300f;
     /** Below this share of a full push a finished turn is over. */
@@ -24,9 +27,9 @@ final class PadCameraStick {
 
     // All of these are milliseconds. Owed movement is counted in milliseconds of a full push.
     private static final float MS_PER_DP = 1000 / FULL_SPEED;
-    /** Speed is the movement of this long, so whole-millisecond event times and one late report do not shake it. */
+    /** Speed is the movement of this long, so whole-millisecond event times and one late event do not shake it. */
     private static final float WINDOW_MS = 24;
-    /** A report after a longer gap says nothing about speed: the finger had stopped. */
+    /** An event after a longer gap says nothing about speed: the finger had stopped. */
     private static final float GAP_MS = 60;
     /** The most a turn can owe. Movement counts for less the closer it gets, so a longer flick still turns further. */
     private static final float MOST_OWED_MS = 250;
@@ -38,19 +41,23 @@ final class PadCameraStick {
     private static final float TURN_BACK = 8;
     private static final int SAMPLES = 16;
 
-    // The latest movements, stick up positive, and the time each took.
+    /** What a finger moved in the touch event being read, stick up positive as in everything below. */
+    private float readX, readY;
+    // The movements of the latest events, and the time each took.
     private final float[] movedX = new float[SAMPLES], movedY = new float[SAMPLES], tookMs = new float[SAMPLES];
     private int samples;
     private boolean started;
-    private long lastMoveNs;
-    /** How much of the time since the last move {@link #tick} has already counted. */
-    private float tickedMs;
-    /** The finger's speed as a push, and how long it stands without another touch event. */
-    private float speedX, speedY, holdMs;
-    /** When the last touch event was, and how long after the one before it. */
     private long lastEventNs;
-    private float eventMs;
+    /** How long the last event has stood, and how much time {@link #tick} has paid for ahead of the events. */
+    private float idleMs, aheadMs;
+    /** The finger's speed as a push, and how long it stands without another event. */
+    private float speedX, speedY, holdMs;
     private float owedX, owedY;
+    /** What was owed before the last event, and what all its fingers moved. */
+    private float beforeX, beforeY, eventX, eventY;
+    /** Whose movement is owed: each finger's on the screen, and what lifted ones left. Only their proportion counts. */
+    private final float[] carried = new float[FINGERS];
+    private float left;
     /** The push the game is meant to feel, and the same push as the stick shows it. */
     private float pushX, pushY;
     private float x, y;
@@ -67,45 +74,43 @@ final class PadCameraStick {
         return x != 0 || y != 0;
     }
 
+    /** Adds a finger's movement in dp, down positive as on the screen, to the touch event being read. */
+    void move(float dx, float dy) {
+        if (!(length(dx, dy) <= Float.MAX_VALUE)) return;
+        readX += dx * MS_PER_DP;
+        readY -= dy * MS_PER_DP;
+    }
+
     /**
-     * Adds a finger's movement in dp, down positive as on the screen, at its event time. Two fingers' movements add
-     * up. {@link #aim} follows once for all the movements of one touch event.
+     * Points the stick after a finger's part of a touch event. Two fingers on different controls report the same event
+     * one after the other. What they moved in it adds up before any of it is owed, so opposite movements cancel out
+     * and it does not matter who reports first.
      */
-    void move(float dx, float dy, long timeNs) {
-        float mx = dx * MS_PER_DP, my = -dy * MS_PER_DP;
-        float length = length(mx, my);
-        if (!(length > 0) || length > Float.MAX_VALUE) return;
-        float ms = started ? (timeNs - lastMoveNs) / 1e6f : 0;
+    void aim(int finger, long timeNs) {
+        float mx = readX, my = readY;
+        readX = readY = 0;
+        float ms = started ? (timeNs - lastEventNs) / 1e6f : 0;
         if (!started || ms > 0) {
-            pay(ms - tickedMs);
-            if (!started) lastEventNs = timeNs;
+            // The ticks have paid for some of this time, or for more of it when the event was long on its way.
+            pay(ms - aheadMs);
+            aheadMs = started ? Math.max(0, aheadMs - ms) : 0;
             started = true;
-            lastMoveNs = timeNs;
-            // Without a report shortly before it there is no telling how long this movement took.
+            lastEventNs = timeNs;
+            // Without an event shortly before it there is no telling how long this movement took.
             if (ms > 0 && ms <= GAP_MS) sample(mx, my, ms);
             else forgetSpeed();
-            tickedMs = 0;
         } else if (samples > 0) {
-            // A second finger's movement in the same time, or a time the event could not tell apart.
             movedX[samples - 1] += mx;
             movedY[samples - 1] += my;
         }
+        idleMs = 0;
         measureSpeed();
-        owe(mx, my, length);
-    }
-
-    /** Points the stick after a touch event's movements. */
-    void aim() {
-        float before = eventMs;
-        eventMs = (lastMoveNs - lastEventNs) / 1e6f;
-        if (!(eventMs <= GAP_MS)) eventMs = 0;
-        lastEventNs = lastMoveNs;
-        if (samples > 0) {
-            // Until the next event is clearly late, the finger still moves. Android may hand over several reports at once.
-            float longest = Math.max(before, eventMs);
-            for (int i = 0; i < samples; i++) longest = Math.max(longest, tookMs[i]);
-            holdMs = Math.min(GAP_MS, longest * 1.5f + 4);
-        }
+        eventX += mx;
+        eventY += my;
+        owedX = beforeX;
+        owedY = beforeY;
+        owe(eventX, eventY);
+        carried[finger] += length(mx, my);
         point();
     }
 
@@ -123,7 +128,8 @@ final class PadCameraStick {
         }
         float push = length(pushX, pushY);
         if (push == 0 || (speed == 0 && push < STOP)) {
-            stop();
+            owedX = owedY = pushX = pushY = x = y = 0;
+            carried[0] = carried[1] = left = 0;
             return;
         }
         if (push > 1) {
@@ -141,34 +147,57 @@ final class PadCameraStick {
         float ms = elapsedNs / 1e6f;
         if (!(ms > 0)) return;
         pay(ms);
-        tickedMs += ms;
-        if (tickedMs >= holdMs) forgetSpeed();
+        aheadMs += ms;
+        idleMs += ms;
+        if (idleMs >= holdMs) forgetSpeed();
         point();
     }
 
-    /** The last finger lifted: what is owed still turns, and the next touch starts a movement of its own. */
-    void lift() {
+    /**
+     * A finger lifts. What it left owed still turns. After the {@code last} one there is no more speed, and the next
+     * touch starts a movement of its own.
+     */
+    void lift(int finger, boolean last) {
+        left += carried[finger];
+        carried[finger] = 0;
+        if (!last) return;
         forgetSpeed();
         started = false;
-        tickedMs = eventMs = 0;
         point();
     }
 
-    /** A finger lands on the turning camera and catches it: only the easing off remains. */
-    void settle() {
-        float owed = length(owedX, owedY);
-        if (owed > EASE_MS) {
-            owedX *= EASE_MS / owed;
-            owedY *= EASE_MS / owed;
+    /**
+     * A finger lands and catches what lifted fingers left of a turn: only its easing off remains. What a finger still
+     * on the screen moved stays owed, so a button pressed during a swipe does not cut the swipe short.
+     */
+    void land() {
+        if (left == 0) return;
+        float owed = length(owedX, owedY), held = carried[0] + carried[1];
+        float keep = Math.max(EASE_MS, owed * held / (held + left));
+        left = 0;
+        if (owed > keep) {
+            owedX *= keep / owed;
+            owedY *= keep / owed;
         }
-        forgetSpeed();
+        newEvent();
         point();
     }
 
     /** Centers the stick at once and owes nothing more. */
     void stop() {
         forgetSpeed();
+        started = false;
+        aheadMs = readX = readY = 0;
         owedX = owedY = pushX = pushY = x = y = 0;
+        carried[0] = carried[1] = left = 0;
+        newEvent();
+    }
+
+    /** From here on, a movement adds to what is owed now. */
+    private void newEvent() {
+        beforeX = owedX;
+        beforeY = owedY;
+        eventX = eventY = 0;
     }
 
     private void sample(float mx, float my, float ms) {
@@ -193,14 +222,17 @@ final class PadCameraStick {
 
     private void measureSpeed() {
         if (samples == 0) return;
-        float sumX = 0, sumY = 0, time = 0;
+        float sumX = 0, sumY = 0, time = 0, longest = 0;
         for (int i = 0; i < samples; i++) {
             sumX += movedX[i];
             sumY += movedY[i];
             time += tookMs[i];
+            longest = Math.max(longest, tookMs[i]);
         }
         speedX = sumX / time;
         speedY = sumY / time;
+        // Until the next event is clearly late, the finger still moves.
+        holdMs = Math.min(GAP_MS, longest * 1.5f + 4);
     }
 
     private void forgetSpeed() {
@@ -208,7 +240,9 @@ final class PadCameraStick {
         speedX = speedY = holdMs = 0;
     }
 
-    private void owe(float mx, float my, float length) {
+    private void owe(float mx, float my) {
+        float length = length(mx, my);
+        if (length == 0) return;
         float against = (mx * owedX + my * owedY) / length;
         if (against < 0) {
             float off = Math.min(-against, length * TURN_BACK) / length;
@@ -223,12 +257,17 @@ final class PadCameraStick {
 
     /** Takes off what the push turned in {@code ms}. */
     private void pay(float ms) {
-        float owed = length(owedX, owedY);
-        if (!(ms > 0) || owed == 0) return;
-        float turned = Math.max(0, (pushX * owedX + pushY * owedY) / owed) * ms;
-        float left = Math.max(0, owed - turned) * (float) Math.exp(-ms / FADE_MS) / owed;
-        owedX *= left;
-        owedY *= left;
+        if (ms > 0) {
+            float owed = length(owedX, owedY);
+            float turned = owed == 0 ? 0 : Math.max(0, (pushX * owedX + pushY * owedY) / owed) * ms;
+            float rest = turned >= owed ? 0 : (owed - turned) * (float) Math.exp(-ms / FADE_MS) / owed;
+            owedX *= rest;
+            owedY *= rest;
+            carried[0] *= rest;
+            carried[1] *= rest;
+            left *= rest;
+        }
+        newEvent();
     }
 
     private static float length(float x, float y) {

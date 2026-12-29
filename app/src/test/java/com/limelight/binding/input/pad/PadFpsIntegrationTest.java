@@ -854,6 +854,39 @@ public class PadFpsIntegrationTest {
         aim.cancelAll();
     }
 
+    /** Nightjar #497: pressing a button that aims stops the last flick, whether or not another finger is held. */
+    @Test public void pressingAnAimButtonStopsTheLastFlickButNotASwipeStillGoing() {
+        View host = new View(org.robolectric.RuntimeEnvironment.getApplication());
+        for (boolean held : new boolean[] {false, true}) {
+            PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+            float[] stick = {0f};
+            aim.setSinks(null, (right, x, y) -> stick[0] = x);
+            aim.reconfigure(null, 100, false, true);
+            PadDragAimHelper fire = new PadDragAimHelper(host, 2f, aim, 77);
+            if (held) assertTrue(aim.begin(2, 0f, 0f));
+
+            assertTrue(aim.begin(1, 0f, 0f));
+            for (int i = 1; i <= 4; i++) aim.move(1, 80f * i, 0f, 100_000_000L + i * 8_000_000L, 2f);
+            if (!held) {
+                // The Look finger is still down, so what its swipe has yet to turn is no left-over.
+                assertTrue(fire.begin(10f, 10f));
+                assertTrue(aim.tickDecay(60_000_000L));
+                assertTrue("Tapping Fire leaves a swipe alone", stick[0] > .9f);
+                fire.end();
+                assertTrue(stick[0] > .9f);
+            }
+            aim.end(1);
+            assertTrue("The flick still turns", stick[0] > .9f);
+
+            assertTrue(fire.begin(10f, 10f));
+            int after = 0;
+            while (after < 1000 && aim.tickDecay(1_000_000L)) after++;
+            assertTrue("The button catches the camera, " + after + " ms, another finger held " + held, after < 60);
+            assertEquals(0f, stick[0], 0f);
+            aim.cancelAll();
+        }
+    }
+
     private static PadCustomButtonView findButton(ModernController mc, String id) {
         for (PadCustomButtonView bv : mc.customOverlay().buttonViews()) {
             if (id.equals(bv.button.id)) return bv;

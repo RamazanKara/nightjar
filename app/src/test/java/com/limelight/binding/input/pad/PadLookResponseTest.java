@@ -215,6 +215,76 @@ public class PadLookResponseTest extends ModernControllerHarness {
         }
     }
 
+    /** Android hands over the reports of a fast screen several at a time; the flick turns as far as one by one. */
+    @Test public void aFlickInBatchesTurnsAsFar() {
+        look(PadTouchZone.Kind.LOOK_STICK, 100, PointerAcceleration.LINEAR);
+        float reference = 0;
+        for (int batch : new int[] {1, 2, 4}) {
+            touch(400, 360);
+            move(swipe(100, 100), 100, 240, batch);
+            lift();
+            pass(400);
+            if (reference == 0) reference = turned();
+            assertEquals("In batches of " + batch, reference, turned(), reference * .06f);
+        }
+    }
+
+    /** Two fingers on two Look zones, in one touch event that Android splits between the views. */
+    @Test public void twoFingersDragOppositeWaysWithoutTurning() {
+        for (boolean firstZoneFirst : new boolean[] {true, false}) {
+            ModernController first = controller(GAME);
+            PadLayout draft = first.layout().copy();
+            draft.clearTouchZones();
+            draft.addTouchZone(new PadTouchZone("a", PadTouchZone.Kind.LOOK_STICK, 0f, 0f, .5f, 1f));
+            draft.addTouchZone(new PadTouchZone("b", PadTouchZone.Kind.LOOK_STICK, .5f, 0f, 1f, 1f));
+            first.save(draft, false);
+            first.destroy();
+            controller = controller(GAME);
+            // The view of the finger that landed first hears of a move first.
+            float left = firstZoneFirst ? 400 : 1200, right = 1600 - left;
+            reports.clear();
+            downAt = SystemClock.uptimeMillis();
+            both(MotionEvent.ACTION_DOWN, new float[] {left});
+            both(MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, new float[] {left, right});
+            for (int i = 1; i <= 6; i++) {
+                pass(16);
+                both(MotionEvent.ACTION_MOVE, new float[] {left + 16 * i - 8, right - 16 * i + 8},
+                        new float[] {left + 16 * i, right - 16 * i});
+                float turn = reports.isEmpty() ? 0 : last()[3] / FULL;
+                assertEquals("Move " + i + " of two opposite fingers turns nothing", 0, turn, 1e-3f);
+            }
+            controller.destroy();
+            controller = null;
+        }
+    }
+
+    /** Sends the fingers' places, one array for each report the event brings, 8 ms apart. */
+    private void both(int action, float[]... reports) {
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = null;
+        for (int r = 0; r < reports.length; r++) {
+            int fingers = reports[r].length;
+            MotionEvent.PointerProperties[] who = new MotionEvent.PointerProperties[fingers];
+            MotionEvent.PointerCoords[] where = new MotionEvent.PointerCoords[fingers];
+            for (int i = 0; i < fingers; i++) {
+                who[i] = new MotionEvent.PointerProperties();
+                who[i].id = i;
+                where[i] = new MotionEvent.PointerCoords();
+                where[i].x = reports[r][i];
+                where[i].y = 360;
+            }
+            long at = now - 8L * (reports.length - 1 - r);
+            if (event == null) {
+                event = MotionEvent.obtain(downAt, at, action, fingers, who, where, 0, 0, 1, 1, 0, 0,
+                        android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+            } else {
+                event.addBatch(at, where, 0);
+            }
+        }
+        assertTrue(frame.dispatchTouchEvent(event));
+        event.recycle();
+    }
+
     @Test public void theStickReturnsToTheCenterAndStaysThere() {
         look(PadTouchZone.Kind.LOOK_STICK, 400, PointerAcceleration.LINEAR);
         touch(400, 360);

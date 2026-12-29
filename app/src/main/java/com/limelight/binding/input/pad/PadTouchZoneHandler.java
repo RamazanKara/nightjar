@@ -34,7 +34,7 @@ public final class PadTouchZoneHandler {
      * Both fingers' movements add up, as mouse counts or on the one {@link PadCameraStick}.
      */
     public static final class AimForwarder {
-        private static final int SLOTS = 2;
+        private static final int SLOTS = PadCameraStick.FINGERS;
 
         private final int[] tokens = {-1, -1};
         private final float[] lastX = new float[SLOTS];
@@ -95,6 +95,7 @@ public final class PadTouchZoneHandler {
             }
         }
 
+        /** A finger lands to aim. It catches the turn a lifted finger left behind, but no swipe still going on. */
         public boolean begin(int token, float frameX, float frameY) {
             int slot = slotOf(token);
             if (slot < 0) {
@@ -105,14 +106,11 @@ public final class PadTouchZoneHandler {
             }
             lastX[slot] = frameX;
             lastY[slot] = frameY;
+            if (stickMode && camera.isTurning()) {
+                camera.land();
+                pushStick();
+            }
             return true;
-        }
-
-        /** A finger landed on the view to aim: it catches a turn the last swipe left behind. */
-        void catchTurn() {
-            if (!stickMode || activeCount() > 1 || !camera.isTurning()) return;
-            camera.settle();
-            pushStick();
         }
 
         public boolean move(int token, float frameX, float frameY, long eventTimeNs, float density) {
@@ -132,14 +130,14 @@ public final class PadTouchZoneHandler {
                 moved = (dx != 0f || dy != 0f) && Float.isFinite(dx) && Float.isFinite(dy);
                 if (moved) add(slot, dx, invertY ? -dy : dy, eventTimeNs, density);
             }
-            return historical ? moved : flush() || moved;
+            return historical ? moved : flush(slot, eventTimeNs) || moved;
         }
 
         private void add(int slot, float dx, float dy, long eventTimeNs, float density) {
             float scale = accels[slot].gain(dx, dy, eventTimeNs, density) * (sensitivityPercent / 100f);
             if (stickMode) {
                 if (density > 0) scale /= density;
-                camera.move(dx * scale, dy * scale, eventTimeNs);
+                camera.move(dx * scale, dy * scale);
                 turnToken = tokens[slot];
                 pendingStick = true;
             } else {
@@ -148,10 +146,10 @@ public final class PadTouchZoneHandler {
             }
         }
 
-        private boolean flush() {
+        private boolean flush(int slot, long eventTimeNs) {
             if (stickMode) {
                 if (!pendingStick) return false;
-                camera.aim();
+                camera.aim(slot, eventTimeNs);
                 pushStick();
                 return true;
             }
@@ -167,10 +165,10 @@ public final class PadTouchZoneHandler {
             int slot = slotOf(token);
             if (slot < 0) return false;
             tokens[slot] = -1;
-            if (!stickMode || activeCount() > 0) return false;
-            camera.lift();
+            if (!stickMode) return false;
+            camera.lift(slot, activeCount() == 0);
             pushStick();
-            return camera.isTurning();
+            return isDecaying();
         }
 
         /**
@@ -187,14 +185,21 @@ public final class PadTouchZoneHandler {
             return camera.isTurning();
         }
 
-        /** Takes a finger away and centers the camera stick at once if no other finger aims. */
+        /** Takes a finger away with the turn it left behind. The camera stick centers at once if no other finger aims. */
         public void cancel(int token) {
             int slot = slotOf(token);
+            if (slot < 0 && token != turnToken) return;
             if (slot >= 0) {
                 tokens[slot] = -1;
                 accels[slot].reset();
             }
-            if (activeCount() == 0 && (slot >= 0 || token == turnToken)) centerCamera();
+            if (activeCount() == 0) {
+                centerCamera();
+            } else if (stickMode && camera.isTurning()) {
+                if (slot >= 0) camera.lift(slot, false);
+                camera.land();
+                pushStick();
+            }
         }
 
         /** Whether the camera stick still turns with every finger lifted. */
@@ -224,7 +229,6 @@ public final class PadTouchZoneHandler {
 
         private void centerCamera() {
             boolean turning = camera.isTurning();
-            camera.lift();
             camera.stop();
             pendingStick = false;
             if (turning && stickSink != null) stickSink.onStick(true, 0f, 0f);
@@ -301,7 +305,6 @@ public final class PadTouchZoneHandler {
             aim.reconfigure(zone.accelerationCurve, zone.sensitivityPercent, zone.invertY,
                     zone.kind == PadTouchZone.Kind.LOOK_STICK);
             aim.begin(aimToken, frameX, frameY);
-            aim.catchTurn();
         }
     }
 

@@ -398,7 +398,9 @@ final class PadControlView extends View {
         super.onDetachedFromWindow();
         animator.detach();
         if (trackpadHandler != null) trackpadHandler.finishPadClick();
-        cancelAim();
+        // After a swipe the touchpad's camera turns without a finger, so no cancelled touch stops it here.
+        if (pointerHandler != null) release();
+        else cancelAim();
     }
 
     /** Whether anything of this control is drawn: not at opacity 0, where it only takes touches. */

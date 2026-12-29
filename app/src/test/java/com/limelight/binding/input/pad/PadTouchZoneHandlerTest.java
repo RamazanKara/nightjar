@@ -355,4 +355,134 @@ public class PadTouchZoneHandlerTest {
         assertFalse(aim.isDecaying());
         assertEquals(0f, sink.lastStickX, 0f);
     }
+
+    /** An aim whose camera stick {@code sink} records, at 100 % and without a curve. */
+    private static PadTouchZoneHandler.AimForwarder stickAim(RecordingSink sink) {
+        PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+        aim.setSinks(sink, sink);
+        aim.reconfigure(null, 100, false, true);
+        return aim;
+    }
+
+    private static PadTouchZoneHandler lookStick(RecordingSink sink, PadTouchZoneHandler.AimForwarder aim) {
+        PadTouchZoneHandler look = new PadTouchZoneHandler(
+                new PadTouchZone("ls", PadTouchZone.Kind.LOOK_STICK, 0.5f, 0f, 1f, 1f), new PadHeldInputs(sink), aim, 1);
+        look.setSinks(sink, sink);
+        return look;
+    }
+
+    /** Ticks a millisecond at a time and returns how long the stick stayed pushed. */
+    private static int coast(PadTouchZoneHandler.AimForwarder aim) {
+        int ms = 0;
+        while (ms < 1000 && aim.tickDecay(1_000_000L)) ms++;
+        return ms;
+    }
+
+    /** A flick of 160 dp in 32 ms on the Look zone that starts at {@code ms}, lifted at its end. */
+    private static void flick(PadTouchZoneHandler look, long ms) {
+        look.down(0, 900f, 360f, 900f, 360f, 800f, 720f, 100f, ms);
+        for (int i = 1; i <= 4; i++) {
+            look.move(0, 900f + 80 * i, 360f, 900f + 80 * i, 360f, (ms + 8 * i) * 1_000_000L, 2f);
+        }
+        look.up(0, ms + 32);
+    }
+
+    /** Nightjar #497: landing again on the Look zone stops the last flick, also with a finger held on Fire. */
+    @Test
+    public void landingOnLookAgainStopsTheFlickWhileFireIsHeld() {
+        for (boolean trembling : new boolean[] {false, true}) {
+            RecordingSink sink = new RecordingSink();
+            PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+            PadTouchZoneHandler look = lookStick(sink, aim);
+            assertTrue(aim.begin(2, 1400f, 500f));
+            flick(look, 100);
+            aim.tickDecay(8_000_000L);
+            // A thumb that holds a button is never quite still.
+            if (trembling) aim.move(2, 1400.5f, 500f, 140_000_000L, 2f);
+            assertTrue("The flick still turns", sink.lastStickX > .9f);
+
+            look.down(0, 900f, 360f, 900f, 360f, 800f, 720f, 100f, 141L);
+            int after = coast(aim);
+            assertTrue("The new touch catches the camera, " + after + " ms, trembling " + trembling, after < 60);
+            assertEquals(0f, sink.lastStickX, 0f);
+            assertEquals("Both fingers still aim", 2, aim.activeCount());
+            aim.cancelAll();
+        }
+    }
+
+    /** A touch taken away takes what it left of its flick along, also while another finger stays down. */
+    @Test
+    public void cancellingLookStopsItsFlickWhileFireIsHeld() {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+        PadTouchZoneHandler look = lookStick(sink, aim);
+        assertTrue(aim.begin(2, 1400f, 500f));
+        flick(look, 100);
+        look.release();
+        int after = coast(aim);
+        assertTrue("Only the easing off is left: " + after + " ms", after < 60);
+        assertEquals(1, aim.activeCount());
+    }
+
+    /** One touch event moves both fingers, and their controls report it one after the other. */
+    private static float moveBoth(boolean lookFirst, float look, float fire, int batch) {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+        aim.begin(1, 0f, 0f);
+        aim.begin(2, 0f, 0f);
+        for (int event = 0; event < 3; event++) {
+            for (int finger = 0; finger < 2; finger++) {
+                boolean isLook = lookFirst == (finger == 0);
+                for (int i = 1; i <= batch; i++) {
+                    float at = event + i / (float) batch;
+                    aim.move(isLook ? 1 : 2, at * (isLook ? look : fire) * 2f, 0f,
+                            100_000_000L + (long) (at * 16_000_000L), 2f, i < batch);
+                }
+            }
+        }
+        return sink.lastStickX;
+    }
+
+    @Test
+    public void movementsOfOneTouchEventAddUpBeforeTheyTurnTheCamera() {
+        for (int batch : new int[] {1, 4}) {
+            String what = " in batches of " + batch;
+            assertEquals("Opposite movements cancel out" + what, 0f, moveBoth(true, 8f, -8f, batch), 1e-4f);
+            assertEquals("whoever reports first" + what, 0f, moveBoth(false, 8f, -8f, batch), 1e-4f);
+            for (float[] dp : new float[][] {{8, -5}, {-3, 2}, {2, 1}, {40, -1}}) {
+                float turn = moveBoth(true, dp[0], dp[1], batch);
+                assertEquals("The order makes no difference at " + dp[0] + " and " + dp[1] + what,
+                        turn, moveBoth(false, dp[0], dp[1], batch), 1e-4f);
+                assertEquals("and the greater movement wins" + what, Math.signum(dp[0] + dp[1]), Math.signum(turn), 0f);
+            }
+        }
+    }
+
+    /** What a swipe at 240 Hz leaves to turn once its finger lifts, with the reports handed over {@code batch} at a time. */
+    private static int leftOver(int batch) {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+        aim.begin(1, 0f, 0f);
+        for (int i = batch; i <= 16; i += batch) {
+            // The camera turned while the reports were still on their way.
+            for (int waited = 0; waited < batch; waited++) aim.tickDecay(4_000_000L);
+            for (int sample = i - batch + 1; sample <= i; sample++) {
+                aim.move(1, sample * 5f, 0f, 100_000_000L + sample * 4_000_000L, 2f, sample < i);
+            }
+        }
+        aim.end(1);
+        return coast(aim);
+    }
+
+    /** Time the camera has turned already must not be charged again for the reports a batch brings afterwards. */
+    @Test
+    public void aBatchOfReportsOwesTheSameTurnAsTheReportsOneByOne() {
+        int single = leftOver(1);
+        assertTrue("The swipe outruns the stick: " + single + " ms", single > 40);
+        for (int batch : new int[] {2, 4}) {
+            int batched = leftOver(batch);
+            assertEquals("In batches of " + batch + " the turn goes on as long: " + batched + " and " + single,
+                    single, batched, single * .15f);
+        }
+    }
 }
