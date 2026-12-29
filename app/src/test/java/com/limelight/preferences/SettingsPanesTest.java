@@ -99,6 +99,61 @@ public class SettingsPanesTest {
         assertEquals(screen.getString(R.string.settings), screen.getTitle().toString());
     }
 
+    private static void openScreenDetails(StreamSettings screen) {
+        screen.activateSection(SettingsEssentials.SECTION, true);
+        settle(screen);
+        ListView list = content(screen);
+        Preference row = (Preference) list.getItemAtPosition(row(list, "simple_screen"));
+        assertTrue(row.getOnPreferenceClickListener().onPreferenceClick(row));
+        settle(screen);
+        assertEquals("video", shownSection(screen));
+    }
+
+    private static void checkQuickReturn() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        try (ActivityController<StreamSettings> controller = open()) {
+            StreamSettings screen = controller.get();
+            openScreenDetails(screen);
+            screen.getOnBackPressedDispatcher().onBackPressed();
+            settle(screen);
+            assertEquals(SettingsEssentials.SECTION, shownSection(screen));
+            assertTrue(content(screen).hasFocus());
+            assertEquals(row(content(screen), "simple_screen"), content(screen).getSelectedItemPosition());
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+        }
+    }
+
+    @Test public void screenDetailsReturnToQuickRow() { checkQuickReturn(); }
+
+    @Test @Config(qualifiers = TV)
+    public void tvScreenDetailsReturnToQuickRow() { checkQuickReturn(); }
+
+    @Test public void directVideoBackReturnsToList() {
+        try (ActivityController<StreamSettings> controller = open()) {
+            StreamSettings screen = controller.get();
+            screen.activateSection("video", true);
+            settle(screen);
+            screen.getOnBackPressedDispatcher().onBackPressed();
+            settle(screen);
+            assertShowsTheList(screen);
+        }
+    }
+
+    @Test @Config(qualifiers = TV)
+    public void pickingAnotherSectionCancelsQuickReturn() {
+        try (ActivityController<StreamSettings> controller = open()) {
+            StreamSettings screen = controller.get();
+            openScreenDetails(screen);
+            screen.activateSection("audio", true);
+            settle(screen);
+            screen.getOnBackPressedDispatcher().onBackPressed();
+            settle(screen);
+            assertEquals("audio", shownSection(screen));
+            assertTrue(sections(screen).hasFocus());
+        }
+    }
+
     @Test
     public void aPhoneKeepsOnePane() {
         ActivityController<StreamSettings> controller = open();

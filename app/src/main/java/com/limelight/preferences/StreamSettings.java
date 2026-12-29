@@ -415,6 +415,7 @@ public class StreamSettings extends NightjarActivity {
             searchQuery = savedInstanceState.getString("search", "");
             returnSearchQuery = savedInstanceState.getString("return_search");
             nav.returnSearchSection = normalizeSection(savedInstanceState.getString("return_section"));
+            nav.returnQuickRow = savedInstanceState.getString("return_quick_row");
             nav.lastSearchQuery = savedInstanceState.getString("last_search", "");
             searchResultKey = savedInstanceState.getString("search_result");
             ArrayList<String> open = savedInstanceState.getStringArrayList(STATE_MORE_OPEN);

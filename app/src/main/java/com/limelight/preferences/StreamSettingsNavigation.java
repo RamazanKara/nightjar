@@ -47,6 +47,7 @@ final class StreamSettingsNavigation {
     /** The row each section's pane had selected when focus last left it, so entering it again returns there. */
     private final Map<String, Integer> paneSelection = new HashMap<>();
     String returnSearchSection;
+    String returnQuickRow;
     /** The section Back just left for a phone's list, whose row takes the focus there. */
     String leftSection;
     /** The query search showed last, which opening search again brings back with its results; empty once cleared. */
@@ -350,6 +351,7 @@ final class StreamSettingsNavigation {
 
     /** Opens a section from its row; {@code enter} moves focus into it, which is what Center does after the D-pad. */
     void activateSection(String key, boolean enter) {
+        returnQuickRow = null;
         navigationHandler.removeCallbacks(sectionPreview);
         activity.previewSection = null;
         if (activity.twoPane && enter) {
@@ -421,6 +423,7 @@ final class StreamSettingsNavigation {
     }
 
     void openSearchResult(String targetSection, String key) {
+        returnQuickRow = null;
         activity.returnSearchQuery = activity.searchQuery;
         returnSearchSection = activity.section;
         unpicked = false;
@@ -505,7 +508,15 @@ final class StreamSettingsNavigation {
         }
     }
 
+    void openQuickDetail(String section, String row) {
+        boolean fromQuick = SettingsEssentials.SECTION.equals(activity.section) && activity.searchQuery.isEmpty();
+        enterPane = activity.twoPane && inContentPane(focusOwner());
+        showSection(section);
+        if (fromQuick) returnQuickRow = row;
+    }
+
     void showSection(String newSection) {
+        returnQuickRow = null;
         newSection = StreamSettings.normalizeSection(newSection);
         if (!java.util.Objects.equals(newSection, activity.section)) unpicked = false;
         activity.section = newSection;
@@ -528,6 +539,10 @@ final class StreamSettingsNavigation {
             activity.findViewById(R.id.settings_search_button).requestFocus();
         } else if (!activity.searchQuery.isEmpty()) {
             setSearchQuery("");
+        } else if (returnQuickRow != null) {
+            activity.searchResultKey = returnQuickRow;
+            activity.focusRow = activity.twoPane && !activity.findViewById(R.id.stream_settings).isInTouchMode();
+            showSection(SettingsEssentials.SECTION);
         } else if (activity.returnSearchQuery != null) {
             String query = activity.returnSearchQuery;
             activity.section = returnSearchSection;
@@ -582,6 +597,7 @@ final class StreamSettingsNavigation {
         outState.putString("search", activity.searchQuery);
         outState.putString("return_search", activity.returnSearchQuery);
         outState.putString("return_section", returnSearchSection);
+        outState.putString("return_quick_row", returnQuickRow);
         outState.putString("last_search", lastSearchQuery);
         outState.putString("search_result", activity.searchResultKey);
         outState.putStringArrayList(stateMoreOpen, new ArrayList<>(activity.moreOpen));

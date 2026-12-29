@@ -127,6 +127,8 @@ impl Launcher {
         let phone = Form::of(ui.ctx()) == Form::Phone;
         let words = if self.settings_view.page_linked {
             self.back_words(view)
+        } else if !layered && self.settings_view.return_quick_row.is_some() {
+            tr(QUICK_SETTINGS).to_owned()
         } else if layered {
             self.edit_name.clone()
         } else {
@@ -173,7 +175,7 @@ impl Launcher {
     fn back_from_section(&mut self) {
         if self.settings_view.page_linked {
             self.back_pressed = true;
-        } else {
+        } else if !self.return_to_quick_settings() {
             self.leave_section();
         }
     }

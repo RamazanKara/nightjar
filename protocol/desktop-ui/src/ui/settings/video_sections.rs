@@ -114,7 +114,8 @@ pub(super) fn draw_video_sections(
             simple_apply_row(s, &display, &caps, choices, SimpleRow::Picture);
         }
         // The screen the simple layer streams at: shows native mode and offers a direct jump to Video.
-        rows.action("simple_screen");
+        const SCREEN: &str = "simple_screen";
+        rows.action(SCREEN);
         let mut jump_video = false;
         setting_row(
             ui,
@@ -125,6 +126,7 @@ pub(super) fn draw_video_sections(
             "Uses this display's native resolution and refresh rate. Lower them in Video if the stream stutters.",
             |ui, _| {
                 let button = button(ui, None, tr("Details"), Tone::Quiet, Size::COMPACT);
+                ctx.links.push((SCREEN, button.clone()));
                 jump_video = button.clicked();
                 ui.label(
                     RichText::new(trf(
@@ -141,7 +143,7 @@ pub(super) fn draw_video_sections(
             },
         );
         if jump_video {
-            ctx.jump_section = Some(en("Video"));
+            ctx.jump_section = Some((en("Video"), Some(SCREEN)));
         }
         // HDR (with contextual HDR tone ramp on deliberate interaction)
         let (mut choices, _) = simple_state(s, &display, &caps, vrr_capable);

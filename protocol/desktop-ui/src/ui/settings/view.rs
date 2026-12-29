@@ -20,6 +20,8 @@ pub(in crate::ui) struct SettingsView {
     pub(super) profile_editor: Option<(u64, String, bool)>,
     /// The section shown while not searching; empty for the first.
     pub(in crate::ui) section: &'static str,
+    /// The Quick settings control that opened a detail section, until Back or a rail selection.
+    pub(super) return_quick_row: Option<&'static str>,
     /// The search, as typed.
     pub(in crate::ui) query: String,
     /// "Customized only" is on: the rows are the settings changed from their defaults (on a PC's,
@@ -146,6 +148,7 @@ impl SettingsView {
         if section == QUICK_SETTINGS {
             self.hdr_probed = false;
         }
+        self.return_quick_row = None;
         self.section = section;
         self.page_open = true;
         self.page_linked = false;

@@ -90,6 +90,43 @@ const RAIL_ALL: [&str; 11] = [
     "Expert",
 ];
 
+#[test]
+fn quick_screen_details_return_to_the_button_on_back() {
+    for (width, toolbar) in [(700.0, false), (700.0, true), (1280.0, false)] {
+        let mut f = fresh_settings(width);
+        open_page(&mut f, "Quick settings");
+        click_text(&mut f, "Details");
+        assert_eq!(f.l.settings_view.section, "Video");
+        if toolbar {
+            let back = f.ctx.read_response(Id::unique("back")).expect("Back");
+            f.click_at(back.rect.center(), egui::PointerButton::Primary);
+        } else {
+            f.press(Key::Escape);
+        }
+        assert_eq!(f.l.settings_view.section, "Quick settings");
+        assert!(focus_shows(&f, "Details"), "at {width}");
+    }
+}
+
+#[test]
+fn direct_video_back_returns_to_the_section_list() {
+    let mut f = fresh_settings(700.0);
+    click_text(&mut f, "More settings");
+    open_page(&mut f, "Video");
+    f.press(Key::Escape);
+    assert!(!f.l.settings_view.page_open && focus_shows(&f, "Video"));
+}
+
+#[test]
+fn rail_selection_cancels_the_quick_settings_return() {
+    let mut f = fresh_settings(1280.0);
+    click_text(&mut f, "Details");
+    assert_eq!(f.l.settings_view.section, "Video");
+    click_text(&mut f, "Audio");
+    assert_eq!(f.l.settings_view.section, "Audio");
+    assert!(!f.l.escape_search());
+}
+
 /// A first visit opens Quick settings and lists the five main sections.
 /// More settings unfolds Profiles and the sections of detail under them, and folds them again.
 #[test]

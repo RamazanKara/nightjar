@@ -502,7 +502,7 @@ pub(super) struct SectionsCtx<'a, 'h> {
     /// Settings' Restart now, after a change to or from a Mac's Own Space.
     pub(super) restart: bool,
     pub(super) open_page: Option<Screen>,
-    pub(super) jump_section: Option<&'static str>,
+    pub(super) jump_section: Option<(&'static str, Option<&'static str>)>,
     pub(super) open_hdr_calibration: bool,
     pub(super) hdr_calibration_summary: String,
     pub(super) open_color_lut: bool,
@@ -606,6 +606,10 @@ impl Launcher {
             view.focus_rows = true;
             return true;
         }
+        if self.return_to_quick_settings() {
+            return true;
+        }
+        let view = &mut self.settings_view;
         // A section that a game's page linked to leads back to that page.
         if view.page_linked {
             // Closed on the way out, so the main settings open on their list again.
@@ -614,6 +618,17 @@ impl Launcher {
         }
         if view.stacked && view.page_open {
             self.leave_section();
+            return true;
+        }
+        false
+    }
+
+    fn return_to_quick_settings(&mut self) -> bool {
+        if self.screen == Screen::Settings
+            && let Some(row) = self.settings_view.return_quick_row.take()
+        {
+            self.settings_view.open(QUICK_SETTINGS);
+            self.restore_key = Some(row.to_owned());
             return true;
         }
         false
@@ -1447,7 +1462,7 @@ impl Launcher {
         let (mut open_controllers, mut open_help) = (None, false);
         let mut restart = false;
         let mut open_page: Option<Screen> = None;
-        let mut jump_section: Option<&'static str> = None;
+        let mut jump_section = None;
         let open_hdr_cal;
         let open_color_lut;
         let section_toast;
@@ -1586,7 +1601,7 @@ impl Launcher {
                 self.settings_view.to_top = true;
                 ui.memory_mut(|m| m.request_focus(search_id()));
             }
-            Some(NoResults::ConnectionTest) => jump_section = Some(en("Streaming")),
+            Some(NoResults::ConnectionTest) => jump_section = Some((en("Streaming"), None)),
             Some(NoResults::ControllerButtons) => open_controllers = Some(false),
             Some(NoResults::Help) => open_help = true,
             None => {}
@@ -1679,8 +1694,11 @@ impl Launcher {
         if restart {
             commands.push(Command::RestartNightjar);
         }
-        if let Some(section) = jump_section {
+        if let Some((section, source)) = jump_section {
             self.settings_view.open(section);
+            if open == QUICK_SETTINGS && !listing {
+                self.settings_view.return_quick_row = source;
+            }
             self.settings_view.focus_rows = true;
             ui.ctx().request_repaint();
         }
