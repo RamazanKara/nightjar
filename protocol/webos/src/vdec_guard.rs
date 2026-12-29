@@ -9,8 +9,8 @@
 //! <https://github.com/RamazanKara/Rubylight>, GPL-3.0-only) from `modules/webos/utils/m3_kadp_fix.c`
 //! of [ss4s](https://github.com/mariotaku/ss4s), commit cb02e91bb744cc28761ffa6bb4f9ad1c74a3cffd,
 //! by Ningyuan Li (mariotaku), LGPL-3.0. Changed here: the symbol is also looked up in libraries
-//! opened locally, the search ends with the function's mapping, every page of a match is
-//! unlocked and gets its own protection back, and the instruction cache is flushed.
+//! opened locally, the search ends with the function itself, every page of a match is unlocked
+//! and gets its own protection back, and the instruction cache is flushed.
 
 // Other systems only run the tests of the search.
 #![cfg_attr(not(all(target_os = "linux", target_arch = "arm")), allow(dead_code))]
@@ -22,8 +22,8 @@ use std::ops::Range;
 const GUARD: [u8; 6] = [0x0b, 0x2a, 0x18, 0xbf, 0x10, 0x2a];
 /// `nop; nop; cmp r2, #0x10`.
 const OPENED: [u8; 6] = [0x00, 0xbf, 0x00, 0xbf, 0x10, 0x2a];
-/// About the length of `MS_VDEC_Init`. `MS_VDEC_GetSeqHeader` after it has the same bytes and
-/// needs them.
+/// About the length of `MS_VDEC_Init`, and the most that is ever searched. [`function_end`] says
+/// where this TV's really ends.
 const SEARCH_BYTES: usize = 1600;
 
 /// What became of the check, for the log.
@@ -34,6 +34,8 @@ enum Outcome {
     PatternAbsent,
     SymbolAbsent,
     MappingAbsent,
+    /// Nothing says where the function ends, so what follows it could be changed instead.
+    EndUnknown,
     MprotectFailed(String),
     /// Patched, but the step after it failed.
     Unfinished(usize, String),
@@ -47,6 +49,7 @@ impl fmt::Display for Outcome {
             Self::PatternAbsent => f.write_str("pattern absent"),
             Self::SymbolAbsent => f.write_str("symbol absent"),
             Self::MappingAbsent => f.write_str("mapping absent"),
+            Self::EndUnknown => f.write_str("function end unknown"),
             Self::MprotectFailed(e) => write!(f, "mprotect failed: {e}"),
             Self::Unfinished(n, e) => write!(f, "patched {n}, but {e}"),
         }
@@ -85,6 +88,16 @@ fn pages(bytes: Range<usize>, page: usize) -> Range<usize> {
     bytes.start & !(page - 1)..bytes.end.next_multiple_of(page)
 }
 
+/// Where the function at `start` ends: after its symbol's `size` (0 if the library does not say),
+/// and never past `next`, the function known to follow it. That one, `MS_VDEC_GetSeqHeader`, has
+/// the guard's bytes too and needs them.
+fn function_end(start: usize, size: usize, next: Option<usize>) -> Option<usize> {
+    let by_size = (size > 0).then(|| start.saturating_add(size));
+    // The lowest bit only says that the function is Thumb code.
+    let by_next = next.map(|next| next & !1).filter(|&next| next > start);
+    by_size.into_iter().chain(by_next).min()
+}
+
 /// One line of `/proc/self/maps`.
 #[derive(Debug, PartialEq, Eq)]
 struct Mapping {
@@ -116,10 +129,12 @@ impl Mapping {
             .find(|mapping| mapping.range.contains(&address))
     }
 
-    /// What may be searched from `start` on without leaving the mapping.
-    fn search(&self, start: usize) -> Option<Range<usize>> {
-        (self.read && self.range.contains(&start))
-            .then(|| start..self.range.end.min(start.saturating_add(SEARCH_BYTES)))
+    /// What may be searched of the function from `start` to `end` without leaving the mapping.
+    fn search(&self, start: usize, end: usize) -> Option<Range<usize>> {
+        (self.read && self.range.contains(&start)).then(|| {
+            let longest = start.saturating_add(SEARCH_BYTES);
+            start..end.min(longest).min(self.range.end)
+        })
     }
 }
 
@@ -149,9 +164,13 @@ mod live {
 
     use libloading::Library;
 
-    use super::{Mapping, OPENED, Outcome, find, guards, open_guards, pages};
+    use super::{Mapping, OPENED, Outcome, find, function_end, guards, open_guards, pages};
 
     const SYMBOL: &CStr = c"MS_VDEC_Init";
+    /// Follows `MS_VDEC_Init` in the library.
+    const NEXT: &CStr = c"MS_VDEC_GetSeqHeader";
+    /// Asks `dladdr1` for the symbol's entry in the library (glibc's `dlfcn.h`).
+    const RTLD_DL_SYMENT: c_int = 1;
     /// `__ARM_NR_cacheflush` in Linux's `asm/unistd.h`: start, end and flags, which must be 0.
     const ARM_CACHEFLUSH: c_long = 0x000f_0002;
 
@@ -175,42 +194,73 @@ mod live {
         }
     }
 
-    fn symbol_in(handle: *mut c_void) -> Option<usize> {
+    fn symbol_in(handle: *mut c_void, name: &CStr) -> Option<usize> {
         // SAFETY: an open handle or RTLD_DEFAULT, and a C string.
-        let symbol = unsafe { libc::dlsym(handle, SYMBOL.as_ptr()) };
+        let symbol = unsafe { libc::dlsym(handle, name.as_ptr()) };
         (!symbol.is_null()).then_some(symbol as usize)
+    }
+
+    /// The size the library gives the function at `symbol`, 0 if it gives none.
+    fn size_of(symbol: usize) -> usize {
+        let mut entry: *mut c_void = std::ptr::null_mut();
+        // SAFETY: plain pointers and numbers, for which zero is a value.
+        let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };
+        // SAFETY: only looks the address up; both results are written before it returns.
+        let found = unsafe {
+            libc::dladdr1(
+                symbol as *const c_void,
+                &mut info,
+                &mut entry,
+                RTLD_DL_SYMENT,
+            )
+        };
+        // An address in no function gets the one before it.
+        if found == 0 || entry.is_null() || info.dli_saddr as usize & !1 != symbol & !1 {
+            return 0;
+        }
+        // SAFETY: with RTLD_DL_SYMENT the entry is one of the loaded library's `Elf32_Sym`.
+        unsafe { (*entry.cast::<libc::Elf32_Sym>()).st_size as usize }
     }
 
     pub fn open(ndl: Option<&Library>) -> Outcome {
         // `Library::new` opens NDL locally, so RTLD_DEFAULT does not see what came with it.
-        let in_ndl = ndl.and_then(|ndl| {
+        let in_ndl = |name: &CStr| {
             // SAFETY: only the address is used, the function is not called.
-            unsafe { ndl.get::<*mut c_void>(SYMBOL.to_bytes_with_nul()) }
+            unsafe { ndl?.get::<*mut c_void>(name.to_bytes_with_nul()) }
                 .ok()
                 .map(|symbol| *symbol as usize)
                 .filter(|&symbol| symbol != 0)
-        });
-        if let Some(symbol) = in_ndl {
-            return open_at(symbol);
+        };
+        if let Some(outcome) = open_with(in_ndl) {
+            return outcome;
         }
         for name in [c"libkadaptor.so.1", c"libkadaptor.so"] {
             if let Some(library) = Loaded::find(name)
-                && let Some(symbol) = symbol_in(library.0)
+                && let Some(outcome) = open_with(|name| symbol_in(library.0, name))
             {
-                return open_at(symbol);
+                return outcome;
             }
         }
-        symbol_in(libc::RTLD_DEFAULT).map_or(Outcome::SymbolAbsent, open_at)
+        open_with(|name| symbol_in(libc::RTLD_DEFAULT, name)).unwrap_or(Outcome::SymbolAbsent)
     }
 
-    /// Opens the guards of the loaded function at `symbol`.
-    pub fn open_at(symbol: usize) -> Outcome {
+    /// Opens the guards of the function where `look_up` finds it; `None` if it does not.
+    fn open_with(look_up: impl Fn(&CStr) -> Option<usize>) -> Option<Outcome> {
+        look_up(SYMBOL).map(|symbol| open_at(symbol, look_up(NEXT)))
+    }
+
+    /// Opens the guards of the loaded function at `symbol`, which `next` follows.
+    fn open_at(symbol: usize, next: Option<usize>) -> Outcome {
         // The lowest bit only says that the function is Thumb code.
         let start = symbol & !1;
         let maps = std::fs::read("/proc/self/maps").unwrap_or_default();
-        let Some((mapping, search)) = Mapping::of(&String::from_utf8_lossy(&maps), start)
-            .and_then(|mapping| mapping.search(start).map(|search| (mapping, search)))
-        else {
+        let Some(mapping) = Mapping::of(&String::from_utf8_lossy(&maps), start) else {
+            return Outcome::MappingAbsent;
+        };
+        let Some(end) = function_end(start, size_of(symbol), next) else {
+            return Outcome::EndUnknown;
+        };
+        let Some(search) = mapping.search(start, end) else {
             return Outcome::MappingAbsent;
         };
         // SAFETY: the range is inside one readable mapping, which a loaded library keeps.
@@ -289,8 +339,7 @@ mod live {
             (mapping.read, mapping.write, mapping.execute)
         }
 
-        /// The real calls on real code: the guard lies across two pages, and the search ends at
-        /// the end of the mapping.
+        /// The real calls on real code: the guard lies across two pages.
         #[test]
         fn a_guard_across_two_pages_stops_catching_h264() {
             // SAFETY: a fresh private mapping of three pages, the last given back again.
@@ -323,17 +372,115 @@ mod live {
                 unsafe { std::mem::transmute(start | 1) };
             assert_eq!((is_hevc(0, 0, 0x0b), is_hevc(0, 0, 0x10)), (1, 1));
 
-            assert_eq!(open_at(start | 1), Outcome::Patched(1));
+            let end = Some(start + 16);
+            assert_eq!(open_at(start | 1, None), Outcome::EndUnknown);
+            assert_eq!(open_at(start | 1, end), Outcome::Patched(1));
             assert_eq!((is_hevc(0, 0, 0x0b), is_hevc(0, 0, 0x10)), (0, 1));
             for address in [base, base + page] {
                 assert_eq!(permissions(address), (true, false, true));
             }
-            assert_eq!(open_at(start | 1), Outcome::AlreadyPatched(1));
-            assert_eq!(open_at(start + 8), Outcome::PatternAbsent);
+            assert_eq!(open_at(start | 1, end), Outcome::AlreadyPatched(1));
+            assert_eq!(open_at(start + 8, end), Outcome::PatternAbsent);
 
             // SAFETY: the two pages above; the function is not called again.
             unsafe { libc::munmap(base as *mut c_void, 2 * page) };
-            assert_eq!(open_at(start | 1), Outcome::MappingAbsent);
+            assert_eq!(open_at(start | 1, end), Outcome::MappingAbsent);
+        }
+
+        /// The least the TV's loader takes as a library: `MS_VDEC_Init`, whose symbol says it is
+        /// `size` bytes long, and right behind it a second function with the same code, `next`.
+        fn library(size: u32, next: &str) -> Vec<u8> {
+            const CODE: u32 = 0x200;
+            const DYNAMIC: u32 = 0x1000;
+            fn words(out: &mut Vec<u8>, words: &[u32]) {
+                out.extend(words.iter().flat_map(|word| word.to_le_bytes()));
+            }
+            let names = format!("\0{}\0{next}\0", SYMBOL.to_str().unwrap());
+            let next_name = 2 + SYMBOL.count_bytes() as u32;
+            // ELF, 32 bits, little-endian; a shared object for ARM, EABI 5 with soft floats.
+            let mut elf = b"\x7fELF\x01\x01\x01\0\0\0\0\0\0\0\0\0".to_vec();
+            words(&mut elf, &[40 << 16 | 3, 1, 0, 52, 0, 0x0500_0200]);
+            words(&mut elf, &[32 << 16 | 52, 4, 0]);
+            // Read and execute, read and write, the dynamic section, no executable stack.
+            let code_end = CODE + 32;
+            words(&mut elf, &[1, 0, 0, 0, code_end, code_end, 5, 0x1000]);
+            words(&mut elf, &[1, DYNAMIC, DYNAMIC, DYNAMIC, 48, 48, 6, 0x1000]);
+            words(&mut elf, &[2, DYNAMIC, DYNAMIC, DYNAMIC, 48, 48, 6, 4]);
+            words(&mut elf, &[0x6474_e551, 0, 0, 0, 0, 0, 6, 4]);
+            let hash = elf.len() as u32;
+            words(&mut elf, &[1, 3, 1, 0, 2, 0]);
+            let symbols = elf.len() as u32;
+            // Global functions in section 1, Thumb.
+            let function = 1 << 16 | 0x12;
+            words(&mut elf, &[0; 4]);
+            words(&mut elf, &[1, CODE | 1, size, function]);
+            words(&mut elf, &[next_name, (CODE + 16) | 1, 16, function]);
+            let strings = elf.len() as u32;
+            elf.extend(names.as_bytes());
+            assert!(elf.len() <= CODE as usize);
+            elf.resize(CODE as usize, 0);
+            for _ in 0..2 {
+                elf.extend(GUARD);
+                elf.extend(RETURNS);
+            }
+            elf.resize(DYNAMIC as usize, 0);
+            words(&mut elf, &[4, hash, 5, strings, 6, symbols]);
+            words(&mut elf, &[10, names.len() as u32, 11, 16, 0, 0]);
+            elf
+        }
+
+        /// The function behind `MS_VDEC_Init` has the same bytes well within the 1600.
+        #[test]
+        fn the_function_behind_is_never_touched() {
+            const OTHER: &str = "MS_VDEC_Other";
+            let next = NEXT.to_str().unwrap();
+            type Function = extern "C" fn(c_int, c_int, c_int) -> c_int;
+            for (size, name, outcome) in [
+                (16, next, Outcome::Patched(1)),
+                (16, OTHER, Outcome::Patched(1)),
+                (0, next, Outcome::Patched(1)),
+                (1600, next, Outcome::Patched(1)),
+                (0, OTHER, Outcome::EndUnknown),
+            ] {
+                let path = std::env::temp_dir().canonicalize().unwrap().join(format!(
+                    "nightjar-vdec-{}-{size}-{name}.so",
+                    std::process::id()
+                ));
+                std::fs::write(&path, library(size, name)).unwrap();
+                // SAFETY: the library above has nothing that runs when it is loaded.
+                let loaded = unsafe { Library::new(&path) };
+                std::fs::remove_file(&path).unwrap();
+                let loaded = loaded.unwrap();
+                // SAFETY: both functions take three numbers and return one.
+                let (init, behind) = unsafe {
+                    (
+                        *loaded.get::<Function>(SYMBOL.to_bytes_with_nul()).unwrap(),
+                        *loaded.get::<Function>(name.as_bytes()).unwrap(),
+                    )
+                };
+                let case = format!("{size} {name}");
+                let start = init as usize & !1;
+                assert_eq!(behind as usize & !1, start + 16, "{case}");
+                assert_eq!(size_of(init as usize), size as usize, "{case}");
+                assert_eq!(size_of(start + 8), 0, "{case}: not a function's start");
+                assert_eq!((init(0, 0, 0x0b), behind(0, 0, 0x0b)), (1, 1), "{case}");
+
+                assert_eq!(open(Some(&loaded)), outcome, "{case}");
+                let patched = outcome == Outcome::Patched(1);
+                assert_eq!(init(0, 0, 0x0b), c_int::from(!patched), "{case}");
+                assert_eq!((init(0, 0, 0x10), behind(0, 0, 0x0b)), (1, 1), "{case}");
+                // SAFETY: the second function's 16 bytes in the loaded library.
+                let bytes = unsafe { std::slice::from_raw_parts((start + 16) as *const u8, 16) };
+                assert_eq!(
+                    (&bytes[..6], &bytes[6..]),
+                    (&GUARD[..], &RETURNS[..]),
+                    "{case}"
+                );
+                assert_eq!(permissions(start), (true, false, true), "{case}");
+                if patched {
+                    assert_eq!(open(Some(&loaded)), Outcome::AlreadyPatched(1), "{case}");
+                }
+            }
         }
 
         #[test]
@@ -444,11 +591,52 @@ b6b00000-b6b01000 rwxs 00000000 00:00 0
 
     #[test]
     fn the_search_never_leaves_a_readable_mapping() {
-        let search = |start| Mapping::of(MAPS, start).and_then(|mapping| mapping.search(start));
+        let search = |start| Mapping::of(MAPS, start)?.search(start, usize::MAX);
         assert_eq!(search(0xb6a0_1000), Some(0xb6a0_1000..0xb6a0_1640));
         assert_eq!(search(0xb6a3_f9c0), Some(0xb6a3_f9c0..0xb6a4_0000));
         assert_eq!(search(0xb6a3_fffe), Some(0xb6a3_fffe..0xb6a4_0000));
         assert_eq!(search(0xb6a4_0000), None, "not readable");
+        // The function's own end comes first, wherever it is.
+        let mapping = Mapping::of(MAPS, 0xb6a3_f000).unwrap();
+        for (end, expected) in [
+            (0xb6a3_f000, 0xb6a3_f000),
+            (0xb6a3_f004, 0xb6a3_f004),
+            (0xb6a3_f640, 0xb6a3_f640),
+            (0xb6a3_f642, 0xb6a3_f640),
+        ] {
+            assert_eq!(
+                mapping.search(0xb6a3_f000, end),
+                Some(0xb6a3_f000..expected)
+            );
+        }
+    }
+
+    #[test]
+    fn a_function_ends_at_its_size_or_the_next_one() {
+        let end = |size, next| function_end(0x1000, size, next);
+        assert_eq!(end(0x400, None), Some(0x1400));
+        assert_eq!(end(0, Some(0x1201)), Some(0x1200), "a Thumb symbol");
+        assert_eq!(end(0x400, Some(0x1201)), Some(0x1200));
+        assert_eq!(end(0x400, Some(0x1801)), Some(0x1400));
+        // One at or before the function does not follow it.
+        for elsewhere in [0x0, 0xf01, 0x1000, 0x1001] {
+            assert_eq!(end(0x400, Some(elsewhere)), Some(0x1400));
+            assert_eq!(end(0, Some(elsewhere)), None);
+        }
+        assert_eq!(end(0, None), None);
+        assert_eq!(function_end(usize::MAX - 1, 0x400, None), Some(usize::MAX));
+    }
+
+    #[test]
+    fn a_guard_in_the_next_function_is_out_of_the_search() {
+        let mut both = code(64, &[4, 24]);
+        for (size, next) in [(20, None), (0, Some(20)), (20, Some(20)), (64, Some(20))] {
+            let end = function_end(0, size, next).unwrap();
+            assert_eq!(guards(&both[..end]), Some(4..10));
+        }
+        let before = both.clone();
+        assert_eq!(open_guards(&mut both[..20]), 1);
+        assert_eq!(both[20..], before[20..]);
     }
 
     #[test]
@@ -459,6 +647,7 @@ b6b00000-b6b01000 rwxs 00000000 00:00 0
             (Outcome::PatternAbsent, "pattern absent"),
             (Outcome::SymbolAbsent, "symbol absent"),
             (Outcome::MappingAbsent, "mapping absent"),
+            (Outcome::EndUnknown, "function end unknown"),
             (Outcome::MprotectFailed("no".into()), "mprotect failed: no"),
         ] {
             assert_eq!(outcome.to_string(), text);
