@@ -149,6 +149,9 @@ final class PadTouchZoneView extends View {
                 float ly = event.getY(index);
                 handler.move(activePointerId, lx, ly, getLeft() + lx, getTop() + ly,
                         PadControlView.eventTimeNs(event, -1), density, false);
+                if (zone.kind == PadTouchZone.Kind.LOOK_STICK) {
+                    startDecayIfNeeded();
+                }
                 redraw();
                 return true;
             }

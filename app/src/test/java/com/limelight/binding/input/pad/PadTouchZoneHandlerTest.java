@@ -281,4 +281,37 @@ public class PadTouchZoneHandlerTest {
         assertEquals(eventsBefore + 1, sink.stickEvents.size());
         aim.cancelAll();
     }
+
+    @Test
+    public void lookStickDecaysWhenFingerPausesStationaryWithoutLifting() {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+        aim.setSinks(sink, sink);
+        PadTouchZone zone = new PadTouchZone("ls", PadTouchZone.Kind.LOOK_STICK, 0.5f, 0f, 1f, 1f);
+        PadTouchZoneHandler h = new PadTouchZoneHandler(zone, new PadHeldInputs(sink), aim, 1);
+        h.setSinks(sink, sink);
+
+        float travel = PadTouchZoneHandler.defaultTravelRadius(800f, 720f, 2f);
+        h.down(0, 900f, 360f, 900f, 360f, 800f, 720f, travel, 100L);
+        h.move(0, 940f, 360f, 940f, 360f, 116_000_000L, 2f, false);
+        h.move(0, 980f, 360f, 980f, 360f, 132_000_000L, 2f, false);
+        float peakX = sink.lastStickX;
+        assertTrue("LOOK_STICK must deflect right during drag", peakX > 0f);
+        assertTrue("Idle decay must arm while finger stays on screen", h.isDecayActive());
+
+        // Finger pauses without lifting: idle decay eases stick back to center.
+        assertTrue(h.tickDecay(20_000_000L));
+        assertTrue("Stick must ease down while finger pauses", sink.lastStickX < peakX);
+        assertFalse(h.tickDecay(200_000_000L));
+        assertFalse(h.isDecayActive());
+        assertTrue("Finger remains active after pausing", h.isActive());
+        assertEquals(0f, sink.lastStickX, 0f);
+        assertEquals(0f, sink.lastStickY, 0f);
+
+        // Resuming drag with the same finger deflects the camera again cleanly.
+        h.move(0, 940f, 360f, 940f, 360f, 400_000_000L, 2f, false);
+        h.move(0, 900f, 360f, 900f, 360f, 416_000_000L, 2f, false);
+        assertTrue("Resuming drag left deflects stick negative", sink.lastStickX < 0f);
+        h.up(0, 420L);
+    }
 }

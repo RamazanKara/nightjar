@@ -815,6 +815,51 @@ public class PadFpsIntegrationTest {
         assertEquals(0, aim.activeCount());
     }
 
+    @Test public void padDragAimHelperClearsIdleDecayWhenEndingWithSecondFingerActive() {
+        android.app.Application app = org.robolectric.RuntimeEnvironment.getApplication();
+        View host = new View(app);
+        PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+        float[] lastStick = {0f, 0f};
+        int[] stickCallbacks = {0};
+        aim.setSinks(null, (right, x, y) -> {
+            lastStick[0] = x;
+            lastStick[1] = y;
+            stickCallbacks[0]++;
+        });
+        aim.reconfigure(com.limelight.binding.input.touch.PointerAcceleration.LINEAR, 100, false, true);
+
+        // Token 1 (touch zone) and token 77 (drag-aim helper) are both active in LOOK_STICK mode.
+        assertTrue(aim.begin(1, 100f, 100f));
+        assertTrue(aim.move(1, 140f, 100f, 100_000_000L, 2f, false));
+        assertTrue(aim.move(1, 180f, 100f, 116_000_000L, 2f, false));
+        assertTrue(lastStick[0] > 0f);
+
+        PadDragAimHelper helper = new PadDragAimHelper(host, 2f, aim, 77);
+        assertTrue(helper.begin(10f, 10f));
+        helper.move(50f, 10f, 132_000_000L, false);
+        helper.move(90f, 10f, 148_000_000L, false);
+        assertTrue((boolean) ReflectionHelpers.getField(helper, "decaying"));
+
+        // Ending token 77 while token 1 remains active returns !willDecay: helper must clear
+        // decaying and cancel its scheduled idle decay callback so it never decays token 1.
+        helper.end();
+        assertFalse(helper.isAiming());
+        assertFalse((boolean) ReflectionHelpers.getField(helper, "decaying"));
+        int callbacksAfterEnd = stickCallbacks[0];
+        float stickAfterEnd = lastStick[0];
+
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals("No stray helper decay tick may fire while another aim finger is active",
+                callbacksAfterEnd, stickCallbacks[0]);
+        assertEquals(stickAfterEnd, lastStick[0], 0f);
+
+        // A subsequent cancel on the already-ended helper must be a no-op and leave token 1 active.
+        helper.cancel();
+        assertEquals(1, aim.activeCount());
+        assertEquals(stickAfterEnd, lastStick[0], 0f);
+        aim.cancelAll();
+    }
+
     private static PadCustomButtonView findButton(ModernController mc, String id) {
         for (PadCustomButtonView bv : mc.customOverlay().buttonViews()) {
             if (id.equals(bv.button.id)) return bv;

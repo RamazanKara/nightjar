@@ -70,16 +70,26 @@ final class PadDragAimHelper {
         if (!aimingActive || aimForwarder == null) return;
         aimForwarder.move(aimToken, host.getLeft() + localX, host.getTop() + localY,
                 eventTimeNs, density, historical);
+        if (!historical) {
+            host.removeCallbacks(decayTick);
+            if (aimForwarder.needsIdleDecay()) {
+                decaying = true;
+                decayTickNs = SystemClock.elapsedRealtimeNanos();
+                host.postDelayed(decayTick, DECAY_TICK_MS);
+            } else {
+                decaying = false;
+            }
+        }
     }
 
     void end() {
         if (!aimingActive || aimForwarder == null) return;
         boolean willDecay = aimForwarder.end(aimToken);
         aimingActive = false;
+        host.removeCallbacks(decayTick);
+        decaying = willDecay;
         if (willDecay) {
-            decaying = true;
             decayTickNs = SystemClock.elapsedRealtimeNanos();
-            host.removeCallbacks(decayTick);
             host.postDelayed(decayTick, DECAY_TICK_MS);
         }
     }

@@ -214,23 +214,36 @@ public final class PadTouchZoneHandler {
             return false;
         }
 
-        /** Advances release decay for {@code LOOK_STICK}; returns true while further ticks are needed. */
+        /**
+         * Advances camera-stick decay for {@code LOOK_STICK}, both after finger release and while
+         * an active finger pauses stationary on screen; returns true while further ticks are needed.
+         */
         public boolean tickDecay(long elapsedNs) {
-            if (!stickMode || decayingSlot < 0) return false;
-            PadPointerMotion motion = cameraMotions[decayingSlot];
+            if (!stickMode) return false;
+            int slot = decayingSlot >= 0 ? decayingSlot : primarySlot;
+            if (slot < 0) return false;
+            PadPointerMotion motion = cameraMotions[slot];
             motion.tick(elapsedNs);
             if (motion.cameraMagnitude() <= PadPointerMotion.CAMERA_STOP) {
                 motion.stopCamera();
                 if (stickSink != null) {
                     stickSink.onStick(true, 0f, 0f);
                 }
-                decayingSlot = -1;
+                if (slot == decayingSlot) {
+                    decayingSlot = -1;
+                }
                 return false;
             }
             if (stickSink != null) {
                 stickSink.onStick(true, motion.cameraX(), motion.cameraY());
             }
             return true;
+        }
+
+        /** Whether {@code LOOK_STICK} is currently deflected and should decay if the finger stops moving. */
+        public boolean needsIdleDecay() {
+            return stickMode && primarySlot >= 0
+                    && cameraMotions[primarySlot].cameraMagnitude() > PadPointerMotion.CAMERA_STOP;
         }
 
         /** Immediately cancels {@code token} and zeroes {@code LOOK_STICK} if no aim finger remains. */
@@ -397,6 +410,9 @@ public final class PadTouchZoneHandler {
             }
         }
         aim.move(aimToken, frameX, frameY, eventTimeNs, density, historical);
+        if (!historical && zone.kind == PadTouchZone.Kind.LOOK_STICK) {
+            decayActive = aim.needsIdleDecay();
+        }
     }
 
     public void up(int pointerId, long timeMs) {
