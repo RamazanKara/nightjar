@@ -280,6 +280,11 @@ public final class PrivateNetworks {
                     resetForm();
                 }
                 refresh();
+                if (!adding && "".equals(error) && !memberships.isInTouchMode()) {
+                    // The focused Remove button no longer exists. Leave the remote
+                    // on a non-destructive control, even without an installed SDK.
+                    (advanced.isShown() ? advanced : internet).requestFocus();
+                }
             });
         });
     }

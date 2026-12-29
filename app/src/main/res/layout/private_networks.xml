@@ -20,7 +20,7 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content" />
             </RadioGroup>
             <com.limelight.ui.GlassButton android:id="@+id/network_advanced" style="@style/Widget.Nightjar.Glass.Control"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minHeight="@dimen/touch_target" android:text="@string/private_networks_advanced"
                 app:icon="@drawable/ic_expand_more" />
             <TextView android:id="@+id/network_label" android:labelFor="@+id/network_value"

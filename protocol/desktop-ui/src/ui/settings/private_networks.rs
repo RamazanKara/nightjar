@@ -144,6 +144,7 @@ fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool, intern
     // On webOS an idle launcher needs a deadline even while an edit is pending.
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs(1));
+    let mut removed = false;
     if let Some(edit) = &form.pending {
         let Some(result) = edit.result.get() else {
             group_row(ui, |ui| {
@@ -151,6 +152,7 @@ fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool, intern
             });
             return;
         };
+        removed = !edit.adding && result.is_ok();
         form.error = result.as_ref().err().cloned();
         if result.is_ok() && edit.adding {
             form.advanced = false;
@@ -212,7 +214,12 @@ fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool, intern
     group_row(ui, |ui| {
         if hooks.tailscale || hooks.zerotier {
             ui.checkbox(internet, tr("Play over the internet"));
-            form.add(ui, hooks, *internet, tv);
+            let advanced = form.add(ui, hooks, *internet, tv);
+            // The focused Remove button disappeared. Avoid landing on another
+            // destructive action or stealing focus if the user moved on.
+            if tv && removed && ui.memory(|m| m.focused().is_none()) {
+                advanced.request_focus();
+            }
         }
         if let Some(error) = &form.error {
             ui.colored_label(*WARN, tr(error));
@@ -292,7 +299,13 @@ impl Form {
             && !self.network[..2].eq_ignore_ascii_case("ff")
     }
 
-    fn add(&mut self, ui: &mut Ui, hooks: &PrivateNetworks, internet: bool, tv: bool) {
+    fn add(
+        &mut self,
+        ui: &mut Ui,
+        hooks: &PrivateNetworks,
+        internet: bool,
+        tv: bool,
+    ) -> egui::Response {
         let before = self.zerotier;
         ui.horizontal_wrapped(|ui| {
             if hooks.tailscale {
@@ -322,7 +335,8 @@ impl Form {
             }
         }
         let icon = if self.advanced { Icon::Up } else { Icon::Down };
-        if button(ui, Some(icon), tr("Advanced"), Tone::Quiet, Size::CONTROL).clicked() {
+        let advanced = button(ui, Some(icon), tr("Advanced"), Tone::Quiet, Size::CONTROL);
+        if advanced.clicked() {
             self.advanced = !self.advanced;
         }
         if self.advanced {
@@ -357,6 +371,7 @@ impl Form {
                 configure(provider, &network, routes)
             });
         }
+        advanced
     }
 
     fn profile(&mut self, ui: &mut Ui, hooks: &PrivateNetworks, profile: &Value, tv: bool) {
@@ -431,19 +446,38 @@ impl Form {
                 }
             }
             ui.horizontal_wrapped(|ui| {
-                if self.confirm.as_deref() == Some(id) {
+                let confirming = self.confirm.as_deref() == Some(id);
+                if confirming {
                     ui.label(trf("Remove {}?", &[&name.trim()]));
-                    if quiet_button(ui, en("Cancel")).clicked() {
-                        self.confirm = None;
-                    }
-                    if danger_button(ui, en("Remove")).clicked() {
+                }
+                // Keep focus on the same safe action when the question appears.
+                let action = ui.make_persistent_id("remove-or-cancel");
+                if button_with(
+                    ui,
+                    Some(action),
+                    None,
+                    if confirming {
+                        tr("Cancel")
+                    } else {
+                        tr("Remove")
+                    },
+                    None,
+                    Tone::Quiet,
+                    Size::CONTROL,
+                )
+                .clicked()
+                {
+                    self.confirm = (!confirming).then(|| id.to_owned());
+                }
+                if confirming {
+                    let confirm = danger_button(ui, en("Remove"));
+                    if confirm.clicked() {
+                        confirm.surrender_focus();
                         let remove = hooks.remove;
                         let id = id.to_owned();
                         self.edit(ui.ctx(), false, move || remove(&id));
                         self.confirm = None;
                     }
-                } else if quiet_button(ui, en("Remove")).clicked() {
-                    self.confirm = Some(id.to_owned());
                 }
             });
         });
@@ -607,6 +641,82 @@ mod tests {
             assert!(!form.zerotier);
             assert_eq!(form.limit().is_some(), count == PROFILE_LIMIT);
         }
+    }
+
+    #[test]
+    fn tv_dpad_crosses_collapsed_advanced_and_returns_there_after_removal() {
+        let hooks = PrivateNetworks {
+            tailscale: true,
+            status: || "[]".into(),
+            remove: |id| {
+                assert_eq!(id, "a");
+                Ok(())
+            },
+            ..pending_login()
+        };
+        let mut form = Form {
+            profiles: Arc::new(vec![
+                serde_json::json!({"id":"a","provider":"tailscale","state":"online"}),
+            ]),
+            refresh_at: f64::MAX,
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        let draw = |form: &mut Form, key: Option<Key>| {
+            let events = key
+                .into_iter()
+                .flat_map(|key| {
+                    [true, false].map(|pressed| egui::Event::Key {
+                        key,
+                        pressed,
+                        repeat: false,
+                        physical_key: None,
+                        modifiers: Default::default(),
+                    })
+                })
+                .collect();
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| panel(ui, &hooks, form, true, &mut true),
+            );
+            frame.textures_delta.clear();
+            frame
+        };
+        let focused = |frame: &egui::FullOutput, text: &str| {
+            let id = ctx.memory(|m| m.focused()).expect(text);
+            let area = ctx.read_response(id).unwrap().rect;
+            let at = position(frame, text).expect(text);
+            assert!(
+                area.contains(at),
+                "expected focus on {text} at {at:?}, got {area:?}"
+            );
+        };
+        draw(&mut form, None);
+        draw(&mut form, Some(Key::Tab));
+        for text in [TAILSCALE, tr("Advanced"), tr("Add"), tr("Remove")] {
+            draw(&mut form, Some(Key::ArrowDown));
+            focused(&draw(&mut form, None), text);
+        }
+        draw(&mut form, Some(Key::Enter));
+        // The confirmation moves the button. Let egui update the previous
+        // pass's hit rectangles before comparing focus with the new label.
+        draw(&mut form, None);
+        focused(&draw(&mut form, None), tr("Cancel"));
+        draw(&mut form, Some(Key::ArrowRight));
+        focused(&draw(&mut form, None), tr("Remove"));
+        draw(&mut form, Some(Key::Enter));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while form.pending.is_some() && std::time::Instant::now() < until {
+            draw(&mut form, None);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(form.profiles.is_empty());
+        focused(&draw(&mut form, None), tr("Advanced"));
+        draw(&mut form, Some(Key::ArrowDown));
+        focused(&draw(&mut form, None), tr("Add"));
     }
 
     #[test]

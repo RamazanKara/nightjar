@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Looper;
 import android.preference.PreferenceManager;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -29,6 +30,7 @@ import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import com.limelight.R;
 import com.limelight.ui.AppTheme;
+import com.limelight.ui.TvScreensPreviewTest;
 import com.limelight.ui.ToolbarIconTintTest.Screen;
 
 import org.junit.Test;
@@ -37,6 +39,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowPackageManager;
@@ -159,6 +162,59 @@ public class PrivateNetworksTest {
             assertTrue(add.isEnabled());
             assertFalse(hint.isShown());
             dialog.dismiss();
+        }
+    }
+
+    // Like TvScreensPreviewTest.key, supply ViewRootImpl's fallback focus
+    // search for unhandled keys in Robolectric, here in the dialog window.
+    private static void down(Dialog dialog) {
+        View from = dialog.getCurrentFocus();
+        if (!dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))) {
+            View next = from.focusSearch(View.FOCUS_DOWN);
+            assertNotNull(next);
+            assertTrue(next.requestFocus(View.FOCUS_DOWN));
+        }
+        dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN));
+        ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS);
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void tvDpadCrossesCollapsedAdvancedAndReturnsThereAfterRemoval() throws Exception {
+        try (var controller = Robolectric.buildActivity(Screen.class).setup().visible()) {
+            AtomicReference<String> status = new AtomicReference<>(online("192.0.2.1"));
+            new PrivateNetworks(controller.get(), true, false, status::get, null, id -> {
+                status.set("[]");
+                return "";
+            });
+            Dialog main = ShadowDialog.getLatestDialog();
+            ShadowLooper.idleMainLooper();
+            TvScreensPreviewTest.leaveTouchMode(main.getWindow());
+            ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS);
+            View advanced = main.findViewById(R.id.network_advanced);
+            View add = main.findViewById(R.id.network_add);
+            LinearLayout rows = main.findViewById(R.id.network_memberships);
+            assertTrue(main.findViewById(R.id.network_tailscale).requestFocus());
+            down(main);
+            assertSame(advanced, main.getCurrentFocus());
+            down(main);
+            assertSame(add, main.getCurrentFocus());
+            down(main);
+            assertSame(rows.getChildAt(1), main.getCurrentFocus());
+            main.getCurrentFocus().performClick();
+            AlertDialog confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (rows.getChildCount() != 0 && System.nanoTime() < until) {
+                shadowOf(Looper.getMainLooper()).idle();
+                Thread.sleep(10);
+            }
+            assertEquals(0, rows.getChildCount());
+            ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS);
+            assertSame(advanced, main.getCurrentFocus());
+            down(main);
+            assertSame(add, main.getCurrentFocus());
+            main.dismiss();
         }
     }
 
