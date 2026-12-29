@@ -1,5 +1,5 @@
 //! JNI bridge for `NightjarUiPolicyJni`: the 7.0 interface's decisions, from `nightjar-policy`,
-//! the same code desktop Nightjar asks. The surface tier and its frame probe and crash guard
+//! the same code desktop Nightjar asks. The surface tier and stored crash guard
 //! (`glass_probe`), the interface's size (`viewport_scale`), the Resolution picker's steps
 //! (`resolution_scale`), the hints' button names (`input_glyphs`), touch feedback
 //! (`ui_feedback_contract`) and the Control Center (`control_center`, JSON in and out like the
@@ -13,14 +13,14 @@ mod control_center;
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
-use nightjar_policy::glass_probe::{self, Device, Probe, Tier};
+use nightjar_policy::glass_probe::{self, Device, Tier};
 use nightjar_policy::input_glyphs::{self, Glyph, Hint, Source, Style};
 use nightjar_policy::resolution_scale;
 use nightjar_policy::ui_feedback_contract::{self, Event, Feedback, Gate, Haptic, Limiter, Sound};
 use nightjar_policy::viewport_scale::{self, FormFactor, Viewport};
 
 use crate::native_api;
-use crate::policy::{int_array, jbool, non_neg_u32, non_neg_u64};
+use crate::policy::{int_array, non_neg_u32, non_neg_u64};
 use crate::policy_recovery::new_jstring;
 use crate::slab::MutexSlab;
 
@@ -29,19 +29,6 @@ use crate::slab::MutexSlab;
 /// Where a device lands: the tier's key. `stored` is the probe's last verdict, or null.
 pub fn tier_land(device: Device, stored: Option<&str>) -> &'static str {
     glass_probe::land(&device, stored.and_then(Tier::parse)).key()
-}
-
-/// One tier down, as a failed probe steps; an unknown key reads as baked.
-pub fn tier_step_down(tier: &str) -> &'static str {
-    Tier::parse(tier).map_or(Tier::Baked, Tier::step_down).key()
-}
-
-/// Whether a frame of `work_ns` that landed after `total_ns` (negative: unknown) is slow on a
-/// screen refreshing at `refresh_hz`.
-pub fn probe_slow(refresh_hz: f32, work_ns: i64, total_ns: i64) -> bool {
-    let probe = Probe::new(Tier::Live, refresh_hz).expect("live is probed");
-    let total = u64::try_from(total_ns).ok();
-    probe.slow(u64::try_from(work_ns).unwrap_or(0), total)
 }
 
 // --- Interface size (viewport_scale) ---
@@ -234,45 +221,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_tierL
     };
     let stored = text(&mut env, &stored);
     new_jstring(&env, tier_land(device, stored.as_deref()))
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_tierStepDown(
-    mut env: JNIEnv,
-    _: JClass,
-    tier: JString,
-) -> jstring {
-    let tier = text(&mut env, &tier).unwrap_or_default();
-    new_jstring(&env, tier_step_down(&tier))
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_probeBudgetNs(
-    _: JNIEnv,
-    _: JClass,
-    refresh_hz: jfloat,
-) -> jlong {
-    glass_probe::budget_ns(refresh_hz) as jlong
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_probeSlow(
-    _: JNIEnv,
-    _: JClass,
-    refresh_hz: jfloat,
-    work_ns: jlong,
-    total_ns: jlong,
-) -> jboolean {
-    jbool(probe_slow(refresh_hz, work_ns, total_ns))
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_probeSlowFramesToFail(
-    _: JNIEnv,
-    _: JClass,
-    frames: jint,
-) -> jint {
-    glass_probe::slow_frames_to_fail(non_neg_u32(frames)) as jint
 }
 
 #[unsafe(no_mangle)]

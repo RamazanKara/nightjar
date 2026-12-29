@@ -1,11 +1,6 @@
-//! How real a surface can afford to be, the same rule on Android (`GlassTier`, `GlassProbe`) and on
-//! the desktop (`live_glass`): four tiers, where a device lands by what it can do, and a frame
-//! probe that steps a live tier down when it does not hold the display's rate.
-//!
-//! Nothing here reads a device's name. A tier is chosen from capabilities ([`Device`]), then watched
-//! over the first [`PROBE_FRAMES`] frames once the screen has settled ([`Probe`]). The crash guard
-//! ([`Guard`]) keeps a driver that dies while it allocates the first live target from doing so on
-//! every launch.
+//! Android (`GlassTier`) and desktop (`live_glass`) choose a surface tier from the device's
+//! capabilities and stored verdict with [`land`]. On desktop [`Probe`] times the live tier
+//! after the screen settles, and [`Guard`] detects crashes while allocating the first target.
 
 /// A surface tier, from the most real to the plainest. The order is the step-down order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -365,22 +360,33 @@ mod tests {
         assert_eq!(Tier::parse("glass"), None);
     }
 
+    const BUDGETS: &[(f32, u64)] = &[
+        (0.0, 16_666_667),
+        (0.5, 16_666_667),
+        (f32::NAN, 16_666_667),
+        (24.0, 41_666_667),
+        (50.0, 20_000_000),
+        (59.94, 16_683_350),
+        (60.0, 16_666_667),
+        (90.0, 11_111_111),
+        (120.0, 8_333_333),
+        (144.0, 8_333_333),
+        (165.0, 8_333_333),
+        (240.0, 8_333_333),
+    ];
+
     #[test]
     fn the_budget_floors_at_120_hz() {
-        assert_eq!(budget_ns(60.0), 16_666_667);
-        assert_eq!(budget_ns(120.0), 8_333_333);
-        assert_eq!(budget_ns(144.0), 8_333_333);
-        assert_eq!(budget_ns(240.0), 8_333_333);
-        assert_eq!(budget_ns(0.0), 16_666_667, "an unknown rate reads as 60 Hz");
-        assert_eq!(budget_ns(f32::NAN), 16_666_667);
+        for &(hz, budget) in BUDGETS {
+            assert_eq!(budget_ns(hz), budget, "{hz} Hz");
+        }
     }
 
     #[test]
     fn seven_slow_frames_in_sixty_decide_the_p90() {
-        assert_eq!(slow_frames_to_fail(60), 7);
-        assert_eq!(slow_frames_to_fail(10), 2);
-        assert_eq!(slow_frames_to_fail(1), 1);
-        assert_eq!(slow_frames_to_fail(0), 1);
+        for frames in 0..=120 {
+            assert_eq!(slow_frames_to_fail(frames), frames / 10 + 1);
+        }
     }
 
     #[test]
@@ -410,6 +416,39 @@ mod tests {
             probe.slow(6_500_000, None),
             "no landing time: the work decides"
         );
+    }
+
+    #[test]
+    fn slow_frames_must_exceed_both_thresholds() {
+        for &(hz, budget) in BUDGETS {
+            let probe = Probe::new(Tier::Live, hz).unwrap();
+            let allowed = (budget as f64 * f64::from(0.7_f32)) as u64;
+            let late = budget * 5 / 4;
+            assert!(!probe.slow(allowed, None));
+            assert!(probe.slow(allowed + 1, None));
+            for work in (0..=30_000_000)
+                .step_by(250_000)
+                .chain([allowed, allowed + 1])
+            {
+                for total in [
+                    1_000_000,
+                    8_400_000,
+                    10_416_666,
+                    10_416_667,
+                    11_000_000,
+                    21_000_000,
+                    40_000_000,
+                    late,
+                    late + 1,
+                ] {
+                    assert_eq!(
+                        probe.slow(work, Some(total)),
+                        work > allowed && total > late,
+                        "{hz} Hz, {work} ns of work, {total} ns total"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

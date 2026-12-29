@@ -2,11 +2,9 @@
 //! through a linear down and up chain, and sampled by the chrome's meshes in screen space.
 //!
 //! The chain runs only when a `Boundary` is in the frame, so a playing stream (which has none) pays
-//! nothing, and only when what lies under the chrome changed. The tiers, their landing and the probe
-//! of the chain's runs are `nightjar_policy::glass_probe`'s, shared with Android: lens, live,
-//! baked and, in high contrast, solid. A
-//! chain that does not fit the frame budget steps down a tier, and targets that cannot be made step
-//! down to baked; both say so in the log.
+//! nothing, and only when what lies under the chrome changed. Android and desktop both use
+//! `nightjar_policy::glass_probe` to choose a tier. Desktop also times the chain and steps down
+//! to baked if it exceeds the frame budget or cannot allocate its targets.
 
 use std::any::Any;
 use std::hash::Hasher;
@@ -17,7 +15,7 @@ use egui::{Context, Id, Rect};
 
 use nightjar_policy::glass_probe::{self as probe, Device, Guard, Probe, Verdict};
 
-/// How glass is drawn on this machine: lens, live, baked or solid (`glass_probe::Tier`).
+/// How glass is drawn on this machine: live, baked or solid (`glass_probe::Tier`).
 pub use nightjar_policy::glass_probe::Tier;
 
 mod memory;
@@ -261,12 +259,9 @@ fn fingerprint_of<S: Stage>(stage: &S) -> String {
 /// The tier's landing and when the chain runs. No SDL in here: a frame without a boundary reaches
 /// the stage as its meshes alone, and a frame whose print did not change runs no chain.
 ///
-/// Landing and the probe are `nightjar_policy::glass_probe`, as on Android: the first launcher
-/// frame tries the render targets and lands on the best tier (lens, the live chain with its edge
-/// band), unless a probe stored for this build and driver stepped it down. Once the screen has
-/// settled, the chain's runs are timed against the display's frame (never shorter than a 120 Hz
-/// one); a tier that does not hold it steps down once (lens to live, live to baked) and that is
-/// stored. The crash guard is armed before the first probed frame and cleared when the probe ends.
+/// The first launcher frame tries the render targets unless this build and driver already
+/// stepped down to baked. Once the screen settles the probe times the chain against the display's
+/// frame budget, capped at 120 Hz, and stores the verdict for this build and driver.
 pub struct Glass {
     forced: Option<Tier>,
     /// `None` until the first launcher frame tried the render targets: baked meanwhile.

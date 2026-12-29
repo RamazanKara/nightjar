@@ -7,13 +7,13 @@ import android.os.Build;
 import android.os.PowerManager;
 
 import com.limelight.BuildConfig;
+import com.limelight.nvstream.jni.NightjarJni;
 import com.limelight.nvstream.jni.NightjarUiPolicyJni;
 
 /**
- * How real a glass surface can afford to be on this device, chosen by capability and by a frame probe, never by the
- * device's name. The rule is nightjar-policy's {@code glass_probe}, the desktop's too, reached through
- * {@link NightjarUiPolicyJni}; {@link #decide} mirrors it where the library is not loaded. What the probe found, and the
- * crash guard around it, are kept per app version and OS build in their own small file.
+ * Android picks a surface tier from current device capabilities and any verdict saved by
+ * older builds for this app version and OS. Desktop shares the same landing policy through
+ * {@code glass_probe}. {@link #decideMirror} covers devices where the library cannot load.
  */
 public enum GlassTier {
     /** Live blur (API 31+). */
@@ -25,60 +25,24 @@ public enum GlassTier {
 
     private static final String FILE = "glass_tier";
     private static final String OVERRIDE = "debug_override";
-    /** The crash guard (glass_probe::Guard): set while a probe runs, with the build it runs on. */
+    /** Older Android builds marked the start of a live-surface probe with these keys. */
     static final String GUARD_IN_FLIGHT = "probe_in_flight";
     static final String GUARD_FINGERPRINT = "probe_fingerprint";
     /** The log line for a tripped guard; the policy's {@code GUARD_WARNING}. Never UI text. */
     static final String GUARD_WARNING = "Previous live-surface probe did not finish; using baked surfaces";
     /** The demo's sources, also in a not-debuggable build made for frame-time A/Bs. */
     private static final boolean DEMO = "debug".equals(BuildConfig.BUILD_TYPE);
-    /** This process armed the guard: a probe of its own is running, not one that died before it. */
-    private static volatile boolean armedHere;
-
-    /** An opaque toolbar with no blur does not need a recording pass or a live-blur probe. */
-    public static GlassTier chrome(Context context) {
-        GlassTier tier = land(context);
-        if (tier != LIVE) return tier;
-        GlassSpec material = GlassSpec.of(context, "chrome", LIVE, AppTheme.look(context) == AppTheme.Look.DAY);
-        return material.blur <= 0 && android.graphics.Color.alpha(material.fill) == 255 ? BAKED : tier;
-    }
-
-    /** One tier down, as a failed frame probe steps. Baked and solid cost nothing and stay. */
-    public GlassTier stepDown() {
-        if (Policy.available()) {
-            try {
-                return parse(NightjarUiPolicyJni.tierStepDown(key()));
-            } catch (LinkageError ignored) {
-                // Falls back to the mirror below.
-            }
-        }
-        return stepDownMirror();
-    }
-
-    /** {@link #stepDown} in Java, pinned to the policy by GlassTierPolicyParityTest. */
-    GlassTier stepDownMirror() {
-        return this == SOLID ? SOLID : BAKED;
-    }
 
     /** The policy's key for this tier. */
     String key() {
         return name().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /**
-     * The tier from what is known now.
-     *
-     * @param stored what the probe left for this app version, or null before it has run
-     */
-    static GlassTier decide(int api, boolean lowRam, boolean powerSave, boolean hot, boolean highContrast, GlassTier stored) {
-        return decide(api, lowRam, powerSave, hot, highContrast, false, stored);
-    }
-
-    /** {@link #decide}, with the crash guard: a probe that never finished on this build lands on baked. */
+    /** A probe left unfinished on this build lands on baked. */
     static GlassTier decide(int api, boolean lowRam, boolean powerSave, boolean hot, boolean highContrast,
                             boolean guardTripped, GlassTier stored) {
         boolean live = api >= Build.VERSION_CODES.S;
-        if (Policy.available()) {
+        if (NightjarJni.isAvailable()) {
             try {
                 GlassTier tier = parse(NightjarUiPolicyJni.tierLand(live, lowRam, powerSave, hot, highContrast,
                         guardTripped, stored == null ? null : stored.key()));
@@ -95,9 +59,8 @@ public enum GlassTier {
                                   boolean highContrast, boolean guardTripped, GlassTier stored) {
         if (highContrast) return SOLID;
         if (!live || lowRam || powerSave || hot || guardTripped) return BAKED;
-        // A stored solid is a high-contrast leftover: the probe never writes it.
-        if (stored == null || stored == SOLID) return LIVE;
-        return stored.ordinal() > LIVE.ordinal() ? stored : LIVE;
+        // Stored high contrast stops applying as soon as the user turns it off.
+        return stored == BAKED ? BAKED : LIVE;
     }
 
     /** Where this device lands right now. Battery saver and heat are read each time and never stored. */
@@ -108,11 +71,17 @@ public enum GlassTier {
             GlassTier forced = parse(prefs.getString(OVERRIDE, null));
             if (forced != null) return forced;
         }
-        if (guardTripped(prefs)) {
+        String version = versionKey();
+        boolean guardTripped = prefs.getBoolean(GUARD_IN_FLIGHT, false)
+                && version.equals(prefs.getString(GUARD_FINGERPRINT, null));
+        if (guardTripped) {
             com.limelight.LimeLog.warning(GUARD_WARNING);
-            // Kept like a probe's verdict, so this build is never probed again; the guard is done.
-            remember(app, BAKED);
-            clearGuard(app);
+            // Retire the guard and older verdicts together. Keep the demo override.
+            SharedPreferences.Editor editor = prefs.edit();
+            for (String key : prefs.getAll().keySet()) {
+                if (!OVERRIDE.equals(key)) editor.remove(key);
+            }
+            editor.putString(version, BAKED.name()).apply();
         }
         ActivityManager activities = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
         PowerManager power = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
@@ -120,55 +89,7 @@ public enum GlassTier {
                 && power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE;
         return decide(Build.VERSION.SDK_INT, activities != null && activities.isLowRamDevice(),
                 power != null && power.isPowerSaveMode(), hot, AppTheme.isHighContrast(context),
-                parse(prefs.getString(versionKey(), null)));
-    }
-
-    /** Whether a probe's verdict for this app version is already kept. A forced tier is never probed. */
-    public static boolean probed(Context context) {
-        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
-        return prefs.contains(versionKey()) || (DEMO && prefs.contains(OVERRIDE));
-    }
-
-    /** Keeps the probe's verdict for this app version. */
-    public static void remember(Context context, GlassTier tier) {
-        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
-        SharedPreferences.Editor editor = prefs.edit();
-        // Only the verdict for what runs now is ever read again; the guard has its own lifetime.
-        for (String key : prefs.getAll().keySet()) {
-            if (!OVERRIDE.equals(key) && !GUARD_IN_FLIGHT.equals(key) && !GUARD_FINGERPRINT.equals(key)) editor.remove(key);
-        }
-        editor.putString(versionKey(), tier.name()).apply();
-    }
-
-    /**
-     * Arms the crash guard before a probe watches its first live frame (glass_probe::Guard::arm). Committed at once: a
-     * driver that dies on the first live target must find it on the next launch.
-     */
-    static void armGuard(Context context) {
-        String fingerprint = versionKey();
-        armedHere = true;
-        context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-                .putBoolean(GUARD_IN_FLIGHT, true).putString(GUARD_FINGERPRINT, fingerprint).commit();
-    }
-
-    /** Clears the guard once the probe has ended, with a verdict or stopped (glass_probe::Guard::clear). */
-    static void clearGuard(Context context) {
-        armedHere = false;
-        // A cleared guard trips for no build, so it is stored as no guard at all.
-        context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-                .remove(GUARD_IN_FLIGHT).remove(GUARD_FINGERPRINT).apply();
-    }
-
-    /** Whether the guard says a probe of an earlier launch never finished on this very build. */
-    private static boolean guardTripped(SharedPreferences prefs) {
-        if (armedHere) return false;
-        boolean inFlight = prefs.getBoolean(GUARD_IN_FLIGHT, false);
-        String stored = prefs.getString(GUARD_FINGERPRINT, "");
-        return guardTripped(inFlight, stored == null ? "" : stored, versionKey());
-    }
-
-    static boolean guardTripped(boolean inFlight, String stored, String fingerprint) {
-        return inFlight && stored.equals(fingerprint);
+                guardTripped, parse(prefs.getString(version, null)));
     }
 
     /** Debug builds only: pins the tier, for the demo. Null clears it. */
@@ -188,17 +109,8 @@ public enum GlassTier {
         return null;
     }
 
-    /** An OS or driver update changes what the same device can afford, so it probes again as a new app version does. */
+    /** A saved verdict applies only to the same app version and OS build. */
     static String versionKey() {
         return "v" + BuildConfig.VERSION_CODE + "-" + Build.FINGERPRINT;
-    }
-
-    /** Whether nightjar-policy can be asked: the library loads (it does on devices and in the unit tests). */
-    static final class Policy {
-        private Policy() { }
-
-        static boolean available() {
-            return com.limelight.nvstream.jni.NightjarJni.isAvailable();
-        }
     }
 }

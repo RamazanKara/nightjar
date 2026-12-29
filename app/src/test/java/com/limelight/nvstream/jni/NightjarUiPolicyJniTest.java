@@ -2,7 +2,6 @@ package com.limelight.nvstream.jni;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -14,24 +13,14 @@ import org.junit.Test;
  */
 public class NightjarUiPolicyJniTest {
     @Test
-    public void tiersLandAndStep() {
+    public void tiersLand() {
         assertEquals("live", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, null));
         assertEquals("live", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, "LIVE"));
         assertEquals("live", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, "LENS"));
         assertEquals("baked", NightjarUiPolicyJni.tierLand(true, false, false, false, false, true, null));
         assertEquals("solid", NightjarUiPolicyJni.tierLand(true, false, true, false, true, false, null));
-        assertEquals("baked", NightjarUiPolicyJni.tierStepDown("lens"));
-        assertEquals("baked", NightjarUiPolicyJni.tierStepDown("LIVE"));
-    }
-
-    @Test
-    public void probeAnswers() {
-        assertEquals(16_666_667L, NightjarUiPolicyJni.probeBudgetNs(60f));
-        assertEquals(8_333_333L, NightjarUiPolicyJni.probeBudgetNs(144f));
-        assertTrue(NightjarUiPolicyJni.probeSlow(120f, 6_500_000L, 11_000_000L));
-        assertFalse(NightjarUiPolicyJni.probeSlow(120f, 6_500_000L, 8_400_000L));
-        assertTrue(NightjarUiPolicyJni.probeSlow(120f, 6_500_000L, -1L));
-        assertEquals(7, NightjarUiPolicyJni.probeSlowFramesToFail(60));
+        assertEquals("baked", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, "BAKED"));
+        assertEquals("live", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, "SOLID"));
     }
 
     @Test

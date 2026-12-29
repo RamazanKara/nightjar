@@ -446,27 +446,6 @@ public class StreamGlassTest {
         }
     }
 
-    /** T9-17: GlassProbe cancels queued step-down verdicts on stop() and refuses to start on finishing activities. */
-    @Test
-    public void glassProbeStopsCleanlyAndRefusesFinishingActivities() {
-        try (var controller = Robolectric.buildActivity(Stream.class).setup().visible()) {
-            Activity activity = controller.get();
-            activity.getApplicationContext().getSharedPreferences("glass_tier", android.content.Context.MODE_PRIVATE)
-                    .edit().clear().commit();
-            java.util.concurrent.atomic.AtomicInteger stepDowns = new java.util.concurrent.atomic.AtomicInteger();
-            GlassProbe probe = GlassProbe.start(activity, GlassTier.LIVE, tier -> stepDowns.incrementAndGet());
-            assertNotNull(probe);
-            probe.stop();
-            // Stopping twice is safe and never fires a verdict.
-            probe.stop();
-            org.robolectric.shadows.ShadowLooper.idleMainLooper();
-            assertEquals(0, stepDowns.get());
-
-            activity.finish();
-            assertNull("no probe on finishing activity", GlassProbe.start(activity, GlassTier.LIVE, tier -> stepDowns.incrementAndGet()));
-        }
-    }
-
     /** AAU-18: MenuBlurWindow avoids per-VSync ValueAnimator frames and closes cleanly if its owner destroys or dialog dismisses. */
     @Test
     @Config(sdk = 34)

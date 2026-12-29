@@ -1,4 +1,5 @@
 #pragma once
+// Moonlight-X (see SOURCE), modified 2026-12-30 for RamazanKara/Rubylight to document the frame size ring.
 
 #include <cstddef>
 #include <cstdint>
@@ -6,7 +7,7 @@
 namespace vkr {
 
 // Fixed-capacity ordered ring buffer keyed by monotonically increasing (or mostly ordered) keys.
-// Replaces std::map on hot per-frame paths (pendingPresents_, origins_) with zero heap allocations
+// Replaces std::map on hot per-frame paths (pendingPresents_, sizes_) with zero heap allocations
 // and O(1) append/FIFO-pop/prefix-discard.
 template <typename Key, typename Value, size_t Capacity>
 class FixedOrderedRing {

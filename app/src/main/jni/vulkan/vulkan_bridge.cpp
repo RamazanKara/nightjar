@@ -1,4 +1,4 @@
-// Modified 2026-12-30 for RamazanKara/Rubylight to report HDR dataspace mismatches.
+// Modified 2026-12-30 for RamazanKara/Rubylight to report HDR dataspace mismatches and remove duplicate latency counters.
 #include <jni.h>
 #include <android/native_window_jni.h>
 #include <vector>
@@ -402,21 +402,6 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_limelight_binding_video_VulkanRendererBridge_nativeOutputDomainEpoch(JNIEnv*, jclass, jlong handle) {
     VulkanRenderer* renderer = fromHandle(handle);
     return renderer ? static_cast<jlong>(renderer->outputDomainEpoch()) : 0;
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_limelight_binding_video_VulkanRendererBridge_nativeTakeCaptureLatency(JNIEnv* env, jclass, jlong handle,
-                                                                              jlongArray out) {
-    VulkanRenderer* renderer = fromHandle(handle);
-    if (!renderer || !out || env->GetArrayLength(out) < 6) {
-        return;
-    }
-    const VulkanRenderer::CaptureLatency latency = renderer->takeCaptureLatency();
-    const jlong values[6] = {
-            latency.decoded.totalNs, latency.decoded.frames, latency.decoded.unsynced,
-            latency.presented.totalNs, latency.presented.frames, latency.presented.unsynced,
-    };
-    env->SetLongArrayRegion(out, 0, 6, values);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

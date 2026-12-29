@@ -5,8 +5,9 @@ Differences from the fork, so a later sync is a diff against it rather than a co
 - Left out: pyrowave_decoder, pyrowave_bitstream, gpu_keep_busy, the planar and keep-busy
   shaders, the fork's host-side tests, and everything in the renderer, bridge and pacer trace
   that only they used. Nightjar decodes PyroWave in pyrowave-renderer.
-- Android.mk and li_compat.{h,cpp} are Nightjar's: the fork builds against its own
-  moonlight-common-c branch, upstream lacks LiGetHostTimeOnLocalClock, so li_compat stubs it.
+- Android.mk is Nightjar's. On 2026-12-30 RamazanKara/Rubylight removed the fork's capture
+  latency counters and host clock shim. FrameLatencyStats sends the renderer's presentation
+  times to Nightjar's engine, which already tracks capture latency.
 - frame_pacer, present_scheduler and the pacing parts of vulkan_renderer are the fork's own
   and are meant to be replaced by Nightjar's present scheduler later.
 - Nightjar's continuous-refresh front buffer acquires and presents the shared image once,

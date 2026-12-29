@@ -1,5 +1,5 @@
 #pragma once
-// Modified 2026-12-30 for RamazanKara/Rubylight to track HDR buffer dataspaces.
+// Modified 2026-12-30 for RamazanKara/Rubylight to track HDR buffer dataspaces and remove duplicate latency counters.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
 // Moonlight-X (see SOURCE), modified 2026-12-21 for RamazanKara/Rubylight to share HDR10+ metadata.
 
@@ -85,13 +85,8 @@ struct VideoFrame {
     AImage* image = nullptr;
     AHardwareBuffer* buffer = nullptr;  // Owned by image
 
-    // Where the capture latency statistics count from, on our clock: the host's capture with clock
-    // sync, or else its first packet arriving less the host's processing time. Zero when the host
-    // gave no processing time (the frame repeats an earlier one).
-    int64_t originNs = 0;
-    bool originSynced = false;
     uint32_t bytes = 0;  // Encoded; for frame generation only, 0 when not known
-    bool presentCounted = false;  // Its capture to present is counted, or will be when reported
+    bool presentCounted = false;  // Its first present has a report or is waiting for one
     // A present of it was queued, so its present report is on its way (or already made). A frame
     // released without one was dropped.
     bool presentQueued = false;
@@ -155,9 +150,8 @@ public:
     // offset), which a front buffer has to allow for to know when the scan starts
     void setVsyncOffsetNs(int64_t offsetNs) { vsyncOffsetNs_ = offsetNs; }
 
-    // Network timing of a frame, for pacer traces and the capture latency statistics
+    // Network timing for pacer traces and encoded size for frame generation.
     // sessionNowNs: the session clock (the one receiveNs and enqueueNs are on) as it reads now.
-    // bytes: its encoded size.
     void noteReceived(int64_t hostPtsNs, int64_t receiveNs, int64_t enqueueNs, int64_t hostProcessingNs,
                       int64_t sessionNowNs, uint32_t bytes);
 
@@ -246,20 +240,6 @@ public:
     bool outputHdr() const { return outputHdrAtomic_.load(std::memory_order_acquire); }
     // Incremented whenever swapchain creation settles or changes outputHdr_.
     uint64_t outputDomainEpoch() const { return outputDomainEpoch_.load(std::memory_order_acquire); }
-
-    // Capture latency since the last call: the time from each frame's origin (see
-    // VideoFrame::originNs) until it was decoded, and until it reached the screen. Frames measured
-    // without clock sync are counted apart, as their time leaves out the network transit.
-    struct LatencySpan {
-        int64_t totalNs = 0;
-        uint32_t frames = 0;
-        uint32_t unsynced = 0;
-    };
-    struct CaptureLatency {
-        LatencySpan decoded;
-        LatencySpan presented;
-    };
-    CaptureLatency takeCaptureLatency();
 
     // Whether the screen tells us when each frame was shown (VK_GOOGLE_display_timing). Without it
     // there are no present reports. With it, every frame the decoder delivers gets exactly one:
@@ -558,8 +538,6 @@ private:
         int64_t periodNs = 0;    // Display period active when this present was queued
         uint64_t displayGen = 0; // Refresh-rate generation active when this present was queued
         bool replaced = false;  // Another frame was presented for the same vsync
-        int64_t originNs = 0;   // For the capture to present statistic, if it's counted at this present
-        bool originSynced = false;
         bool onArrival = false;  // Shown on arrival (mailbox), tagged only for its report
         int64_t hostPtsNs = 0;   // To tell Java when the frame reached the screen, if it's counted at this present
         int64_t queuedNs = 0;    // When vkQueuePresentKHR was called for it
@@ -945,19 +923,10 @@ private:
     std::deque<PresentReport> presentReports_;  // Under latencyMutex_
     bool presentReportsLost_ = false;           // Under latencyMutex_
 
-    // Capture latency statistics. Frames' origins wait here, by host timestamp, until they're
-    // decoded.
-    struct FrameOrigin {
-        int64_t ns;
-        bool synced;
-    };
     void noteDecoded(VideoFrame& frame);
-    void countLatency(LatencySpan& span, int64_t latencyNs, bool synced);
     std::mutex latencyMutex_;
-    FixedOrderedRing<int64_t, FrameOrigin, 64> origins_;
-    // The encoded sizes of the same frames, only with frame generation
+    // Encoded frame sizes by host timestamp for frame generation, under latencyMutex_.
     FixedOrderedRing<int64_t, uint32_t, 64> sizes_;
-    CaptureLatency captureLatency_;
 
     // Whether trace_ is recording, read without mutex_. Writes are still made under it.
     std::atomic<bool> traceRecording_ {false};

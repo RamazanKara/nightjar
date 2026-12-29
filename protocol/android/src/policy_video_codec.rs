@@ -68,25 +68,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_fullRan
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoRendererNeedsVulkanProbe(
-    _: JNIEnv,
-    _: JClass,
-    vulkan_preferred: jboolean,
-    pyro_wave: jboolean,
-    sdk_int: jint,
-    packed444: jboolean,
-    frame_warp: jboolean,
-) -> jboolean {
-    jbool(renderer::needs_vulkan_probe(
-        vulkan_preferred != JNI_FALSE,
-        pyro_wave != JNI_FALSE,
-        sdk_int,
-        packed444 != JNI_FALSE,
-        frame_warp != JNI_FALSE,
-    ))
-}
-
-#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoRendererNeedsVulkanProbeWithLut(
     _: JNIEnv,
@@ -110,33 +91,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoRe
         hdr_or_ten_bit != JNI_FALSE,
         color_lut != JNI_FALSE,
     ))
-}
-
-#[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoRendererChoose(
-    _: JNIEnv,
-    _: JClass,
-    vulkan_preferred: jboolean,
-    pyro_wave: jboolean,
-    sdk_int: jint,
-    vulkan_supported: jboolean,
-    packed444: jboolean,
-    upscaling_on: jboolean,
-    frame_warp: jboolean,
-    hdr_or_ten_bit: jboolean,
-) -> jint {
-    renderer::choose_resolved(
-        vulkan_preferred != JNI_FALSE,
-        pyro_wave != JNI_FALSE,
-        sdk_int,
-        vulkan_supported != JNI_FALSE,
-        packed444 != JNI_FALSE,
-        upscaling_on != JNI_FALSE,
-        frame_warp != JNI_FALSE,
-        hdr_or_ten_bit != JNI_FALSE,
-    )
-    .pack()
 }
 
 #[unsafe(no_mangle)]

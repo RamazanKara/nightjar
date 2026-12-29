@@ -5,7 +5,8 @@ use rubylight_protocol::hdr::{DV_81, DV_101, HLG, PQ};
 
 use super::renderer::{
     ColorRange, FrameWarpReason, MIN_SDK, Renderer, RendererReason, can_use_vulkan, choose,
-    frame_warp_asked, needs_vulkan_probe, output_fallback_reason, range_name, vulkan_presents,
+    frame_warp_asked, needs_vulkan_probe_with_lut, output_fallback_reason, range_name,
+    vulkan_presents,
 };
 use super::*;
 
@@ -155,8 +156,10 @@ fn video_renderer_choice_lazy_probe_and_all_cases() {
     assert_eq!(pref_unsupported.renderer, Renderer::Direct);
     assert_eq!(pref_unsupported.reason, RendererReason::Unsupported);
 
-    assert!(needs_vulkan_probe(false, false, 29, false, true));
-    assert!(!needs_vulkan_probe(false, false, 28, false, true));
+    let probe_for_warp =
+        |sdk| needs_vulkan_probe_with_lut(false, false, sdk, false, true, false, false, false);
+    assert!(probe_for_warp(29));
+    assert!(!probe_for_warp(28));
     assert!(frame_warp_asked(true, true));
     assert!(!frame_warp_asked(true, false));
     assert!(vulkan_presents(false, 34, || true, false, true, true));
@@ -469,9 +472,7 @@ fn pyrowave_host_ten_bit_capabilities_frame_gap_and_thermal_rules() {
 
 #[test]
 fn video_renderer_choice_with_color_lut_routes_cleanly() {
-    use super::renderer::{
-        ColorLutReason, choose_with_lut, needs_vulkan_probe_with_lut, vulkan_presents_with_lut,
-    };
+    use super::renderer::{ColorLutReason, choose_with_lut, vulkan_presents_with_lut};
 
     // LUT off preserves legacy Direct choice without probing Vulkan.
     let mut probed = false;

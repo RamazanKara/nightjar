@@ -1,6 +1,6 @@
 /**
  * Pure-JDK JNI declarations for the 7.0 interface's decisions in {@code nightjar-policy}
- * ({@code protocol/android/src/policy_ui_70.rs}): the surface tier, its frame probe and crash guard
+ * ({@code protocol/android/src/policy_ui_70.rs}): the surface tier and stored crash guard
  * ({@code glass_probe}), the interface's size ({@code viewport_scale}), the Resolution picker's
  * steps ({@code resolution_scale}), hint glyphs ({@code input_glyphs}), touch feedback
  * ({@code ui_feedback_contract}) and the Control Center ({@code control_center}, JSON in and out).
@@ -31,15 +31,6 @@ public final class NightjarUiPolicyJni {
     public static native String tierLand(boolean live, boolean lowRam, boolean powerSave,
                                          boolean thermalSevere, boolean highContrast,
                                          boolean crashGuardTripped, String stored);
-    /** One tier down, as a failed probe steps; an unknown key reads as baked. */
-    public static native String tierStepDown(String tier);
-
-    // glass_probe: probe
-    /** The frame budget at {@code refreshHz}, floored at a 120 Hz frame; an unknown rate is 60 Hz. */
-    public static native long probeBudgetNs(float refreshHz);
-    /** Whether a frame was over its share of work and also late; {@code totalNs < 0}: landing unknown. */
-    public static native boolean probeSlow(float refreshHz, long workNs, long totalNs);
-    public static native int probeSlowFramesToFail(int frames);
 
     // viewport_scale
     /**

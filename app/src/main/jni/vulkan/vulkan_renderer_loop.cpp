@@ -1,6 +1,7 @@
 // VulkanRenderer image-reader callback, Choreographer vsync loop, aligned front-buffer
 // scheduling, present-ahead, keep-alive and Frame Warp redraws.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-30 for RamazanKara/Rubylight to document presentation feedback.
 // Modified 2026-12-29 for RamazanKara/Rubylight to count the pictures never shown, by reason.
 // Modified 2026-12-28 for RamazanKara/Rubylight to refresh changes along the panel scan.
 // Modified 2026-12-26 for RamazanKara/Rubylight to count a picture at its first successful present.
@@ -403,9 +404,8 @@ void VulkanRenderer::presentNewest(int64_t targetVsyncNs) {
         const int64_t now = nowNs();
         pacer_.onPresentedImmediately(now);
 
-        // Tagged to find out when it reached the screen, for traces and the capture to present
-        // statistic. A front buffer is never presented as a new image, so it gets no reports;
-        // its capture to present is counted up to the present.
+        // Get a scanout time for the trace and Java's present report. In-place draws
+        // on a front buffer report only the submit time.
         if (hasDisplayTimingExt_ && !frontBuffer_) {
             presentId = nextPresentId();
         }

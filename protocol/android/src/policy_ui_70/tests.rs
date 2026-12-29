@@ -10,7 +10,7 @@ fn device() -> Device {
 }
 
 #[test]
-fn tiers_land_and_step_by_key() {
+fn tiers_land_by_key() {
     assert_eq!(tier_land(device(), None), "live");
     assert_eq!(
         tier_land(
@@ -57,26 +57,8 @@ fn tiers_land_and_step_by_key() {
         ),
         "solid"
     );
-    assert_eq!(tier_step_down("lens"), "baked");
-    assert_eq!(tier_step_down("LIVE"), "baked");
-    assert_eq!(tier_step_down("solid"), "solid");
-    assert_eq!(tier_step_down(""), "baked");
-}
-
-#[test]
-fn the_probe_answers_with_the_policys_numbers() {
-    // 120 Hz: 6.5 ms of work is over its share, slow only when it also lands late.
-    assert!(!probe_slow(120.0, 6_500_000, 8_400_000));
-    assert!(probe_slow(120.0, 6_500_000, 11_000_000));
-    assert!(
-        probe_slow(240.0, 6_500_000, 11_000_000),
-        "a 240 Hz screen keeps a 120 Hz budget"
-    );
-    assert!(
-        probe_slow(120.0, 6_500_000, -1),
-        "no landing time: the work decides"
-    );
-    assert!(!probe_slow(60.0, -5, 50_000_000));
+    assert_eq!(tier_land(device(), Some("BAKED")), "baked");
+    assert_eq!(tier_land(device(), Some("solid")), "live");
 }
 
 #[test]

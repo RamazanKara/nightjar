@@ -1,7 +1,7 @@
 // VulkanRenderer frame draw/present submission, VK_GOOGLE_display_timing collection,
-// and capture/present latency reporting.
+// and presentation feedback for FrameLatencyStats.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
-// Modified 2026-12-30 for RamazanKara/Rubylight to check HDR tags on new pictures.
+// Modified 2026-12-30 for RamazanKara/Rubylight to check HDR tags on new pictures and remove duplicate latency counters.
 // Modified 2026-12-29 for RamazanKara/Rubylight to count swapchain acquire timeouts and failed draws.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
 // Modified 2026-12-28 for RamazanKara/Rubylight to sample Frame Warp input just before drawing.
@@ -496,8 +496,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     bool countedAtTag = false;
     VkPresentTimeGOOGLE presentTime {static_cast<uint32_t>(presentId), 0};
     VkPresentTimesInfoGOOGLE presentTimes {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE};
-    // A front buffer is drawn at its time and never presented as a new image, so it has no
-    // time to ask for, and its capture to present is counted up to the present
+    // A front buffer is drawn in place, so it has no scanout time to request.
     if (presentId != 0 && hasDisplayTimingExt_ && !frontBuffer_ && (onArrival || currentPeriodNs_ > 0)) {
         const int64_t rawVsyncNs = showVsyncNs != 0 ? showVsyncNs : currentVsyncNs_;
         const auto plan = presentScheduler_.planPresent(rawVsyncNs, currentPeriodNs_,
@@ -518,8 +517,6 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         if (!frame->presentCounted) {
             countedAtTag = true;
             // Counted when the present is reported, at the time it reached the screen
-            entry.originNs = frame->originNs;
-            entry.originSynced = frame->originSynced;
             entry.hostPtsNs = frame->timing.hostPtsNs;
             frame->presentCounted = true;
         }
@@ -570,10 +567,8 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         }
     }
     if (!shown && countedAtTag) {
-        // Nothing was queued, so no report will come for the tag: the frame is counted when a
-        // later present of it is
+        // Nothing was queued. Let a later present of this frame own the report.
         if (PendingPresent* failed = pendingPresents_.find(taggedPresentId)) {
-            failed->originNs = 0;
             failed->hostPtsNs = 0;
         }
         frame->presentCounted = false;
@@ -591,10 +586,6 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         presentedFrames_++;
         if (!frame->presentCounted) {
             frame->presentCounted = true;
-            if (frame->originNs != 0) {
-                std::lock_guard<std::mutex> lock(latencyMutex_);
-                countLatency(captureLatency_.presented, afterPresentNs - frame->originNs, frame->originSynced);
-            }
             reportPresent(frame->timing.hostPtsNs, presentCallNs, kNoScanout);
         }
     }
@@ -712,12 +703,6 @@ void VulkanRenderer::collectPresentTimings() {
         }
         // A frame replaced at its vsync never reached the screen
         if (!pending->replaced) {
-            if (pending->originNs != 0) {
-                std::lock_guard<std::mutex> lock(latencyMutex_);
-                countLatency(captureLatency_.presented,
-                             static_cast<int64_t>(t.actualPresentTime) - pending->originNs,
-                             pending->originSynced);
-            }
             reportPresent(pending->hostPtsNs, pending->queuedNs,
                           static_cast<int64_t>(t.actualPresentTime));
         }
@@ -747,33 +732,12 @@ void VulkanRenderer::noteReceived(int64_t hostPtsNs, int64_t receiveNs, int64_t 
         std::lock_guard<std::mutex> lock(latencyMutex_);
         sizes_.put(hostPtsNs, bytes);
     }
-    // Called as the frame goes to the decoder, so the time on our clock is when decoding starts
-    const int64_t queuedNs = nowNs();
-    const int64_t commonToLocalNs = queuedNs - sessionNowNs;
-
-    // Where its capture latency counts from. A frame the host gave no processing time for repeats
-    // an earlier one, so it has no capture of its own.
-    if (hostProcessingNs != 0) {
-        FrameOrigin origin {0, false};
-        uint64_t captureUs = 0;
-        if (LiGetHostTimeOnLocalClock(static_cast<uint64_t>(hostPtsNs / 1000), &captureUs)) {
-            origin = {static_cast<int64_t>(captureUs) * 1000 + commonToLocalNs, true};
-        }
-        else if (receiveNs != 0) {
-            // Without clock sync, nothing measures the network transit per frame, so it's left out.
-            // The host's part is on its clock and the rest on ours, so they add without the clocks
-            // needing to agree.
-            origin = {receiveNs + commonToLocalNs - hostProcessingNs, false};
-        }
-        if (origin.ns != 0) {
-            std::lock_guard<std::mutex> lock(latencyMutex_);
-            origins_.put(hostPtsNs, origin);
-        }
-    }
-
     if (!traceRecording_.load(std::memory_order_relaxed)) {
         return;
     }
+    // Called as the frame goes to the decoder. Align the session clock with the trace.
+    const int64_t queuedNs = nowNs();
+    const int64_t commonToLocalNs = queuedNs - sessionNowNs;
     // The trace has no round-trip time of the engine's to read here.
     const uint32_t rttMs = 0;
     std::lock_guard<std::mutex> lock(mutex_);
@@ -792,32 +756,6 @@ void VulkanRenderer::noteDecoded(VideoFrame& frame) {
     frame.hdr10Plus = hdr10PlusQueue_.decoded(frame.timing.hostPtsNs);
 
     sizes_.popThrough(frame.timing.hostPtsNs, &frame.bytes);
-    FrameOrigin found {};
-    if (!origins_.popThrough(frame.timing.hostPtsNs, &found)) {
-        return;
-    }
-    frame.originNs = found.ns;
-    frame.originSynced = found.synced;
-    countLatency(captureLatency_.decoded, frame.timing.arrivalNs - frame.originNs, frame.originSynced);
-}
-
-// Under latencyMutex_. Outside a second, the clock sync or the frame's timing must be wrong.
-void VulkanRenderer::countLatency(LatencySpan& span, int64_t latencyNs, bool synced) {
-    if (latencyNs < 0 || latencyNs >= 1'000'000'000) {
-        return;
-    }
-    span.totalNs += latencyNs;
-    span.frames++;
-    if (!synced) {
-        span.unsynced++;
-    }
-}
-
-VulkanRenderer::CaptureLatency VulkanRenderer::takeCaptureLatency() {
-    std::lock_guard<std::mutex> lock(latencyMutex_);
-    CaptureLatency latency = captureLatency_;
-    captureLatency_ = {};
-    return latency;
 }
 
 size_t VulkanRenderer::takePresentReports(int64_t* out, size_t max) {
