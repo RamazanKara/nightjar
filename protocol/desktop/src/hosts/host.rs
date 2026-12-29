@@ -224,6 +224,10 @@ impl Host {
         self.record.server_certificate.is_some() && self.info.as_ref().is_none_or(|i| i.paired)
     }
 
+    pub(crate) fn answered_after(&self, seq: u64) -> bool {
+        self.info_seq > seq
+    }
+
     pub fn latest_poll(&self) -> crate::open_play::Poll {
         crate::open_play::Poll {
             seq: self.poll_seq,

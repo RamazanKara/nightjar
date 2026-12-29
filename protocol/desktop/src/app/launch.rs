@@ -924,6 +924,16 @@ impl App {
                 }
             }
         };
+        #[cfg(target_os = "ios")]
+        if let Some(why) = self
+            .open_play
+            .run
+            .as_ref()
+            .and_then(|run| run.shortcut_refusal(host, &app, resume))
+        {
+            self.open_play_stop(why);
+            return;
+        }
         if app.is_control_action() {
             self.pending_client_commands = None;
             self.hosts.control_action(host_id, app_id);

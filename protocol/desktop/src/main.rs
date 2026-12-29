@@ -628,6 +628,8 @@ mod ios_main {
             app.pending_ios_events
                 .retain(|event| !event.is_apple_page_link());
         }
+        #[cfg(target_os = "ios")]
+        app.take_shortcut();
         app.step();
         #[cfg(target_os = "tvos")]
         if resuming && !state.backgrounded.load(Ordering::SeqCst) {

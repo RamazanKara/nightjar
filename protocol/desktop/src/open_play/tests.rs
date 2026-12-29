@@ -1242,3 +1242,118 @@ fn a_chosen_game_is_the_one_that_starts() {
     assert_eq!(run.map(|r| r.target.game), Some(chosen));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn shortcut_waits_for_unlock_and_suspension_cancels_the_countdown() {
+    let now = Instant::now();
+    let mut run = Run {
+        asked: true,
+        ..Run::new(target())
+    };
+    let locked = Seen {
+        pin_screen: true,
+        ..ready()
+    };
+    assert_eq!(run.next(&locked, now), Step::Wait);
+    assert_eq!(run.next(&ready(), now), Step::Count(3));
+    assert_eq!(
+        run.next(&going(), now + Duration::from_millis(2999)),
+        Step::Count(1)
+    );
+    let mut play = OpenPlay::new(Some(run), None, None);
+    let mut dialog = Dialog::OpenPlay {
+        game: "Game".into(),
+        pc: "Desk".into(),
+        left: 1,
+    };
+    play.cancel_shortcut(&mut dialog);
+    assert!(play.run.is_none() && matches!(dialog, Dialog::None));
+}
+
+#[test]
+fn shortcut_will_not_wake_an_unpaired_pc_or_start_after_relocking() {
+    let now = Instant::now();
+    let mut run = begun(now);
+    run.asked = true;
+    let mut seen = going();
+    seen.host = offline(true);
+    seen.host.as_mut().unwrap().paired = false;
+    assert!(matches!(run.next(&seen, now), Step::Failed(_)));
+    seen.pin_screen = true;
+    assert_eq!(run.next(&seen, now), Step::Over { disarm: false });
+}
+
+#[test]
+fn shortcut_rechecks_permissions_ownership_and_the_install_after_a_pin() {
+    use crate::hosts::tests::stock_info;
+    use nightjar_policy::http::{App, AppControl, ServerInfo};
+    let mut run = Run {
+        asked: true,
+        ..Run::new(target())
+    };
+    run.phase = Phase::Launched;
+    let record = crate::config::HostRecord {
+        server_certificate: Some("paired".into()),
+        unique_id: "uid".into(),
+        ..Default::default()
+    };
+    let mut hosts = Hosts::without_discovery(vec![record], Arc::new(|| {}));
+    let host = &mut hosts.list[0];
+    run.target.host = host.id;
+    host.reach = Reach::Online;
+    let mut app = App {
+        name: "Game".into(),
+        id: 7,
+        uuid: "x".into(),
+        hdr_supported: false,
+        art_version: String::new(),
+        host_index: None,
+        control: AppControl::None,
+        monitor_resume: false,
+    };
+    host.info = Some(stock_info());
+    assert!(
+        run.shortcut_refusal(host, &app, false).is_some(),
+        "no list permission"
+    );
+    let info = |native: bool| {
+        let version = if native {
+            "<NativeApiVersion>1</NativeApiVersion>"
+        } else {
+            ""
+        };
+        ServerInfo::parse(&format!(r#"<root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state>{version}<Permission>117637120</Permission></root>"#), 47989).unwrap()
+    };
+    host.info = Some(info(false));
+    assert_eq!(run.shortcut_refusal(host, &app, false), None);
+    app.control = AppControl::Terminate;
+    assert!(run.shortcut_refusal(host, &app, false).is_some());
+    app.control = AppControl::None;
+    app.uuid = "reassigned".into();
+    assert!(run.shortcut_refusal(host, &app, false).is_some());
+    app.uuid = "x".into();
+    host.info.as_mut().unwrap().current_game = 7;
+    assert!(
+        run.shortcut_refusal(host, &app, true).is_some(),
+        "classic PC cannot prove ownership"
+    );
+    host.info = Some(info(true));
+    assert!(host.native_api());
+    host.info.as_mut().unwrap().current_game = 7;
+    let mut session: Session = serde_json::from_str(include_str!(
+        "../../../native-api/tests/fixtures/session.json"
+    ))
+    .unwrap();
+    session.app.as_mut().unwrap().install_id = "x".into();
+    host.native.session = Some(session);
+    assert_eq!(run.shortcut_refusal(host, &app, true), None);
+    for owner in [Owner::OtherDevice, Owner::Unknown, Owner::None] {
+        host.native.session.as_mut().unwrap().owner = owner;
+        assert!(run.shortcut_refusal(host, &app, true).is_some());
+    }
+    host.native.session.as_mut().unwrap().owner = Owner::You;
+    host.native.session.as_mut().unwrap().actions.clear();
+    assert!(run.shortcut_refusal(host, &app, true).is_some());
+    host.record.server_certificate = None;
+    assert!(run.shortcut_refusal(host, &app, false).is_some());
+}

@@ -153,6 +153,8 @@ mod ffi {
         pub fn nj_ios_take_pencil_taps() -> u32;
         pub fn nj_ios_search_show(games: *const c_char);
         pub fn nj_ios_search_take_press(buf: *mut c_char, cap: usize) -> usize;
+        #[cfg(target_os = "ios")]
+        pub fn nj_ios_take_shortcut() -> i32;
         pub fn nj_ios_qr_scan_start(cancel: *const c_char) -> bool;
         pub fn nj_ios_qr_scan_problem() -> i32;
         pub fn nj_ios_qr_scan_take(buf: *mut c_char, cap: usize) -> usize;
@@ -1287,6 +1289,16 @@ pub fn take_search_press() -> Option<String> {
     #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     {
         None
+    }
+}
+
+/// What Siri or a shortcut asked for since the last call: 1 to continue the last game, 2 for the
+/// games, 3 for the PCs, 0 for nothing. Main thread only.
+#[cfg(target_os = "ios")]
+pub fn take_shortcut() -> i32 {
+    // SAFETY: a call without arguments, on the main thread.
+    unsafe {
+        ffi::nj_ios_take_shortcut()
     }
 }
 

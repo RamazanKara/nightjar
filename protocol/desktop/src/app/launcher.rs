@@ -1390,6 +1390,8 @@ impl App {
         self.search_step();
         self.top_shelf_step();
         self.take_search_press();
+        #[cfg(target_os = "ios")]
+        self.open_waiting_shortcut();
         self.open_waiting_link();
         if !had_dialog && !matches!(self.launcher.dialog, Dialog::None) {
             state_changed = true;

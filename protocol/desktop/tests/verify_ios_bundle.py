@@ -170,13 +170,14 @@ def check_widget_info(info, widget):
             raise ValueError(f"Unexpected widget {key}: {widget.get(key)!r}")
 
 
-def check_activity_link(binary):
-    # Both processes have to launch on iOS 16.0, which shipped without ActivityKit.
+def check_weak_link(binary, framework):
+    # Both processes have to launch on iOS 16.0, which shipped without ActivityKit and with the first
+    # AppIntents.
     commands = subprocess.check_output(["otool", "-l", str(binary)], text=True)
     links = [block for block in commands.split("Load command ")
-             if "/ActivityKit.framework/ActivityKit " in block]
+             if f"/{framework}.framework/{framework} " in block]
     if not links or not all("cmd LC_LOAD_WEAK_DYLIB" in block for block in links):
-        raise ValueError(f"{binary.name} must weak-link ActivityKit for iOS 16.0")
+        raise ValueError(f"{binary.name} must weak-link {framework} for iOS 16.0")
 
 
 def check_binary(binary, *, platform, arch, max_minos):
@@ -188,7 +189,7 @@ def check_binary(binary, *, platform, arch, max_minos):
     check_vtool(binary, platform=platform, max_minos=max_minos)
     check_links(binary)
     if not platform.startswith("tvos"):
-        check_activity_link(binary)
+        check_weak_link(binary, "ActivityKit")
 
 
 def check_top_shelf_info(info, extension):
@@ -366,6 +367,23 @@ def check_tvos_extensions(app, info, *, top_shelf, platform, arch, max_minos):
     return bundle
 
 
+def check_shortcuts(app):
+    """iOS offers Siri and Shortcuts only the actions this metadata names."""
+    path = app / "Metadata.appintents/extract.actionsdata"
+    if not path.is_file():
+        raise ValueError("The Siri and Shortcuts metadata is missing")
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    offered = {shortcut["actionIdentifier"] for shortcut in metadata.get("autoShortcuts", [])}
+    actions = metadata["actions"]
+    if offered != {"ContinueLastGame", "ShowGames", "ShowPCs"} or offered != set(actions):
+        raise ValueError(f"Unexpected Siri and Shortcuts actions: {sorted(offered)}")
+    if any(action.get("parameters") for action in actions.values()):
+        raise ValueError("Siri actions must take no parameters")
+    # The tool that trains the phrases also ends well when it found none.
+    if not (app / "en.lproj/nlu.appintents").is_dir():
+        raise ValueError("The Siri phrases are not trained")
+
+
 def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None, resigned=False):
     if top_shelf and platform != "tvos":
         raise ValueError("The Top Shelf extension is only for Apple TV")
@@ -406,6 +424,9 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
         if not storyboardc.is_dir():
             raise ValueError(f"{app} is missing compiled launch storyboard {storyboardc.name}")
     check_provisioning(app, bundle, platform=platform, resigned=resigned)
+    if platform != "tvos":
+        check_shortcuts(app)
+        check_weak_link(app / info["CFBundleExecutable"], "AppIntents")
     if not (app / "Assets.car").is_file() and (platform == "tvos" or not (app / "AppIcon-1024.png").is_file()):
         raise ValueError(f"{app} is missing Assets.car and fallback AppIcon PNGs")
 

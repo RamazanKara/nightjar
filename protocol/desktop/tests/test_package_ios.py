@@ -581,6 +581,61 @@ class IosPackagingTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         verify_ios_bundle.check_app_group(Path("Nightjar.app"), info)
 
+    def test_siri_phrases_are_translated_and_match_the_swift_source(self):
+        source = (package_ios.DESKTOP_MEDIA / "src/ios_bridge/Shortcuts.swift").read_text(encoding="utf-8")
+        phrases = [phrase.replace("{}", "${applicationName}") for phrase in package_ios.SHORTCUT_PHRASES]
+        self.assertCountEqual(
+            [p.replace(r"\(.applicationName)", "${applicationName}")
+             for p in re.findall(r'phrases: \["([^"]*)"\]', source)], phrases)
+        shown = re.findall(r'(?:title: LocalizedStringResource =|shortTitle:) "([^"]*)"', source)
+        self.assertEqual(len(shown), 6)
+        with tempfile.TemporaryDirectory() as folder:
+            app, work = Path(folder) / "Nightjar.app", Path(folder) / "work"
+            app.mkdir()
+            work.mkdir()
+            info = package_ios.build_info_plist("8.1.6", "16.0", simulator=False)
+            with mock.patch.object(package_ios.subprocess, "run"), \
+                    mock.patch.object(package_ios, "output", return_value="/Xcode/usr/bin/swiftc"):
+                package_ios.build_shortcuts(app, info, "iphoneos", "arm64", work)
+            locales = list(app.glob("*.lproj"))
+            self.assertEqual(len(locales), 15)
+            for locale in locales:
+                spoken = plistlib.loads((locale / "AppShortcuts.strings").read_bytes())
+                self.assertCountEqual(spoken, phrases)
+                # Siri drops a phrase without the app's name.
+                self.assertTrue(all(text.count("${applicationName}") == 1 for text in spoken.values()))
+                strings = plistlib.loads((locale / "Localizable.strings").read_bytes())
+                self.assertTrue(all(strings[key] for key in shown))
+
+    def test_a_bundle_without_its_siri_actions_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder)
+            with self.assertRaisesRegex(ValueError, "metadata is missing"):
+                verify_ios_bundle.check_shortcuts(app)
+            path = app / "Metadata.appintents/extract.actionsdata"
+            path.parent.mkdir()
+            (app / "en.lproj/nlu.appintents").mkdir(parents=True)
+            names = ["ContinueLastGame", "ShowGames", "ShowPCs"]
+            for offered in (names, names[:2]):
+                path.write_text(json.dumps({"actions": dict.fromkeys(names, {}),
+                                            "autoShortcuts": [{"actionIdentifier": n} for n in offered]}))
+                if offered == names:
+                    verify_ios_bundle.check_shortcuts(app)
+                else:
+                    with self.assertRaisesRegex(ValueError, "Unexpected"):
+                        verify_ios_bundle.check_shortcuts(app)
+
+            metadata = {"actions": {n: {} for n in names},
+                        "autoShortcuts": [{"actionIdentifier": n} for n in names]}
+            metadata["actions"]["ContinueLastGame"]["parameters"] = [{"name": "game"}]
+            path.write_text(json.dumps(metadata))
+            with self.assertRaisesRegex(ValueError, "no parameters"):
+                verify_ios_bundle.check_shortcuts(app)
+            metadata["actions"]["Other"] = {}
+            path.write_text(json.dumps(metadata))
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                verify_ios_bundle.check_shortcuts(app)
+
     def test_activitykit_is_optional_on_ios_16_0(self):
         for command in ("LC_LOAD_WEAK_DYLIB", "LC_LOAD_DYLIB", None):
             link = "" if command is None else (
@@ -589,10 +644,10 @@ class IosPackagingTests(unittest.TestCase):
             )
             with mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=link):
                 if command == "LC_LOAD_WEAK_DYLIB":
-                    verify_ios_bundle.check_activity_link(Path("nightjar"))
+                    verify_ios_bundle.check_weak_link(Path("nightjar"), "ActivityKit")
                 else:
                     with self.assertRaises(ValueError):
-                        verify_ios_bundle.check_activity_link(Path("nightjar"))
+                        verify_ios_bundle.check_weak_link(Path("nightjar"), "ActivityKit")
 
     def test_committed_ios_icons_exist_and_have_no_alpha_channel(self):
         icons_dir = DESKTOP / "packaging/icons/ios"

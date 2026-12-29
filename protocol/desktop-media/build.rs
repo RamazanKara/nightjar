@@ -221,8 +221,11 @@ fn main() {
         if !tvos {
             // The iOS app and WidgetKit extension compile the same ActivityAttributes type.
             // Rust links the app via clang, so it needs Swift's SDK and compatibility paths.
-            let swift = manifest_dir.join("src/ios_bridge/Activity.swift");
-            println!("cargo:rerun-if-changed={}", swift.display());
+            let swift = ["Activity.swift", "Shortcuts.swift"]
+                .map(|name| manifest_dir.join("src/ios_bridge").join(name));
+            for file in &swift {
+                println!("cargo:rerun-if-changed={}", file.display());
+            }
             let obj = out.join("stream_activity.o");
             let toolchain = std::path::Path::new(&clang_bin).parent().unwrap();
             let suffix = if ios_sim { "-simulator" } else { "" };
@@ -230,16 +233,19 @@ fn main() {
             let status = std::process::Command::new(toolchain.join("swiftc"))
                 .args(["-target", &target, "-sdk", &sysroot])
                 .args(["-parse-as-library", "-O", "-swift-version", "5"])
-                .args(["-module-name", "NightjarPlay", "-emit-object"])
-                // The binary supplies the weak link, so iOS 16.0 can load the app.
+                // package-ios.py describes the intents to iOS under this module name.
+                .args(["-module-name", "NightjarPlay", "-emit-object", "-whole-module-optimization"])
+                // The binary supplies the weak links, so iOS 16.0 can load the app.
                 .args(["-Xfrontend", "-disable-autolink-framework"])
                 .args(["-Xfrontend", "ActivityKit"])
-                .arg(swift)
+                .args(["-Xfrontend", "-disable-autolink-framework"])
+                .args(["-Xfrontend", "AppIntents"])
+                .args(&swift)
                 .arg("-o")
                 .arg(&obj)
                 .status()
-                .expect("compile Nightjar Live Activity");
-            assert!(status.success(), "compile Nightjar Live Activity for {sdk}");
+                .expect("compile Nightjar's Swift bridges");
+            assert!(status.success(), "compile Nightjar's Swift bridges for {sdk}");
             objects.push(obj);
             let swift_lib = toolchain.join("../lib/swift").join(sdk);
             println!("cargo:rustc-link-search=native={}", swift_lib.display());

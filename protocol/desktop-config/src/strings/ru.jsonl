@@ -3670,3 +3670,8 @@
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "Ctrl + Alt + Shift + 1–9 запускает первые девять макросов в порядке списка. Для остановки используйте 0."]
 ["External display profile (HDMI)", "Профиль внешнего экрана (HDMI)"]
 ["New streams use this profile while connected. Unplug to return to your previous profile.", "Пока экран подключён, новые трансляции используют этот профиль. Отключите экран, чтобы вернуться к предыдущему профилю."]
+["Show games", "Показать игры"]
+["Show PCs", "Показать ПК"]
+["Continue my last game in {}", "Продолжить последнюю игру в {}"]
+["Show games in {}", "Показать игры в {}"]
+["Show PCs in {}", "Показать ПК в {}"]

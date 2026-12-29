@@ -3670,3 +3670,8 @@
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "Ctrl + Alt + Shift + 1–9 listedeki ilk dokuz makroyu liste sırasına göre çalıştırır. Durdurmak için rakam yerine 0 kullanın."]
 ["External display profile (HDMI)", "Harici ekran profili (HDMI)"]
 ["New streams use this profile while connected. Unplug to return to your previous profile.", "Ekran bağlıyken yeni yayınlarda bu profil kullanılır. Önceki profile dönmek için ekranın bağlantısını kesin."]
+["Show games", "Oyunları göster"]
+["Show PCs", "Bilgisayarları göster"]
+["Continue my last game in {}", "{} ile son oyunuma devam et"]
+["Show games in {}", "{} ile oyunları göster"]
+["Show PCs in {}", "{} ile bilgisayarları göster"]

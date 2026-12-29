@@ -3670,3 +3670,8 @@
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "按 Ctrl + Alt + Shift + 1–9 可按列表顺序运行前九个宏。将数字换成 0 即可停止。"]
 ["External display profile (HDMI)", "外接显示器配置文件 (HDMI)"]
 ["New streams use this profile while connected. Unplug to return to your previous profile.", "连接外接显示器后，新开启的串流将使用此配置文件。断开连接后将恢复之前的配置文件。"]
+["Show games", "显示游戏"]
+["Show PCs", "显示电脑"]
+["Continue my last game in {}", "在{}中继续上次的游戏"]
+["Show games in {}", "在{}中显示游戏"]
+["Show PCs in {}", "在{}中显示电脑"]

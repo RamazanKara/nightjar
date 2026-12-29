@@ -2,6 +2,8 @@
 
 use std::time::{Duration, Instant};
 
+use crate::apple_page_link::Destination;
+
 /// Auto tracks Dynamic Type in UIKit points. Leave room for the narrow launcher layout and
 /// landscape controls. Explicit Interface size still wins in Launcher::zoom_now.
 fn text_scale(body: f32, width: f32, height: f32) -> Option<u32> {
@@ -29,9 +31,32 @@ enum Status {
 pub(crate) struct Phone {
     last: Option<(Status, Instant)>,
     pub(crate) in_stream: bool,
+    // Only the in-process Swift bridge can put Continue here. A URL only opens a page.
+    shortcut: Option<Destination>,
 }
 
 impl Phone {
+    fn receive(&mut self, number: i32, busy: bool) -> bool {
+        if busy {
+            self.shortcut = None;
+            return false;
+        }
+        self.shortcut = Some(match number {
+            1 => Destination::Continue,
+            2 => Destination::Games,
+            3 => Destination::Pcs,
+            _ => return false,
+        });
+        true
+    }
+
+    fn take_ready(&mut self, link_waiting: bool, ready: bool) -> Option<Destination> {
+        if link_waiting {
+            self.shortcut = None;
+        }
+        ready.then(|| self.shortcut.take()).flatten()
+    }
+
     /// Refresh the three-minute stale date sparingly while running. Neither a connection
     /// attempt nor a background callback starts an activity. The first idle clears orphans.
     fn report(&mut self, status: Status, private: bool, now: Instant) -> Option<Status> {
@@ -51,6 +76,36 @@ impl Phone {
 
 #[cfg(target_os = "ios")]
 impl crate::App {
+    /// Drain even while playing. No request should start a second stream after this one ends.
+    pub(crate) fn take_shortcut(&mut self) {
+        let busy = self.apple_page_link_blocked() || self.busy_for_play_link();
+        if self
+            .iphone
+            .receive(crate::ios_bridge::take_shortcut(), busy)
+        {
+            self.links.take();
+            self.open_play.cancel_unarmed(&mut self.launcher.dialog);
+        }
+    }
+
+    /// The app PIN and any existing dialog come first. A newer link replaces the request.
+    pub(crate) fn open_waiting_shortcut(&mut self) {
+        if self.iphone.shortcut.is_none() {
+            return;
+        }
+        let ready = self.launcher.can_open_link() && !self.busy_for_play_link();
+        if let Some(page) = self
+            .iphone
+            .take_ready(self.links.waits_with(|_| true), ready)
+        {
+            self.open_apple_page(page);
+            if page == Destination::Continue {
+                self.continue_last_game();
+            }
+            self.window_changed = true;
+        }
+    }
+
     fn phone_status(&mut self, state: Status) {
         let private = self.launcher.pin.as_ref().is_some_and(|pin| pin.lock_on());
         if let Some(change) = self.iphone.report(state, private, Instant::now()) {
@@ -59,6 +114,9 @@ impl crate::App {
     }
 
     pub(crate) fn phone_away(&mut self, quitting: bool) {
+        // Time spent suspended cannot count towards the player's chance to cancel.
+        self.iphone.shortcut = None;
+        self.open_play.cancel_shortcut(&mut self.launcher.dialog);
         crate::ios_bridge::launcher::detach();
         // A transfer can start in the same pass that presents the system picker.
         crate::ios_bridge::finish_in_background(!quitting && self.launcher.transfer_needs_screen());
@@ -131,6 +189,27 @@ impl crate::App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_foreground_shortcut_can_continue_once_after_unlock() {
+        let mut phone = Phone::default();
+        assert!(!phone.receive(0, false));
+        assert!(phone.receive(1, false));
+        assert_eq!(phone.take_ready(false, false), None);
+        assert!(phone.receive(1, false));
+        assert_eq!(phone.take_ready(false, true), Some(Destination::Continue));
+        assert_eq!(phone.take_ready(false, true), None);
+        assert!(phone.receive(1, false));
+        assert!(phone.receive(2, false));
+        assert_eq!(phone.take_ready(false, true), Some(Destination::Games));
+        assert!(phone.receive(3, false));
+        assert_eq!(phone.take_ready(false, true), Some(Destination::Pcs));
+        assert!(phone.receive(1, false));
+        assert_eq!(phone.take_ready(true, true), None);
+        assert!(!phone.receive(1, true));
+        assert_eq!(phone.take_ready(false, true), None);
+        assert_eq!(Destination::parse("continue the last game"), None);
+    }
 
     #[test]
     fn dynamic_type_tracks_the_system_and_fits_the_current_orientation() {

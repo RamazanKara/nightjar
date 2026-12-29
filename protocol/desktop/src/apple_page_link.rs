@@ -328,6 +328,16 @@ mod tests {
                 app: 9
             }
         );
+        // Siri continues the game this page shows, and none when it shows none.
+        let siri = |host: &crate::hosts::Host, hidden: &[Favourite]| {
+            let view = host.ui_view();
+            crate::open_play::last_shown(&[console::Source::of(&view)], &recent, hidden)
+                .map(|target| (target.host, target.game.host, target.game.title))
+        };
+        assert_eq!(
+            siri(host, &hidden),
+            Some((host.id, "pc".into(), "Game 9".into()))
+        );
         let games = |host: &crate::hosts::Host, hidden: &[Favourite]| {
             let view = host.ui_view();
             let sources = [console::Source::of(&view)];
@@ -344,6 +354,7 @@ mod tests {
             },
         ];
         assert_eq!(games(host, &all_hidden), Screen::Hosts);
+        assert_eq!(siri(host, &all_hidden), None);
         let view = host.ui_view();
         let mut sources = [console::Source::of(&view)];
         sources[0].classic = false;
@@ -359,6 +370,7 @@ mod tests {
         Arc::make_mut(host.classic.as_mut().unwrap()).games[1].installed = Some(false);
         assert_eq!(page(host), Screen::Hosts);
         host.record.server_certificate = None;
+        assert_eq!(siri(host, &[]), None);
         assert_eq!(games(host, &[]), Screen::Hosts);
         Arc::make_mut(host.classic.as_mut().unwrap()).games[1].installed = Some(true);
         assert_eq!(page(host), Screen::Hosts);

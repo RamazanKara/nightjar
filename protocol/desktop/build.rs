@@ -39,6 +39,8 @@ fn main() {
     } else if target_os == "ios" {
         // Nightjar still runs on iOS 16.0, before ActivityKit was present.
         println!("cargo:rustc-link-arg-bins=-Wl,-weak_framework,ActivityKit");
+        // That one has AppIntents, without everything a newer SDK takes for granted.
+        println!("cargo:rustc-link-arg-bins=-Wl,-weak_framework,AppIntents");
         println!("cargo:rustc-link-arg-bins=-Wl,-rpath,/usr/lib/swift");
     } else if target_os == "linux" {
         // The Linux package ships FFmpeg in lib/ beside the executable; the run path finds it
