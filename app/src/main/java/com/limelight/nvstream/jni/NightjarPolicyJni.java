@@ -389,7 +389,7 @@ public final class NightjarPolicyJni {
     public static native boolean displayQueueApplies(boolean settingOn, boolean latencyOrBalanced,
                                                      boolean scheduled, boolean renderCallbacks,
                                                      boolean vrr, int streamFrameRateMilliHz, long refreshNs);
-    public static native long displayQueueOp(int op, long handle, long a, long b, boolean flag);
+    public static native long displayQueueOp(int op, long handle, long a, long b, long c);
     public static native String displayQueueTakeEvent(long handle);
     public static native long compositorWatchOp(int op, long handle, long a, long b, boolean flag);
     public static native String compositorWatchTakeEvent(long handle);

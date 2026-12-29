@@ -67,6 +67,41 @@ public class RefreshSlotsWiringTest {
         assertEquals(SLOT - INTERVAL / 2, plan(renderer(120_000, INTERVAL, true)));
     }
 
+    @Config(sdk = 29, shadows = QuietCodec.class)
+    @Test public void balancedIgnoresAFull45PpmPhaseCycleButRecoversARealRefresh() throws Exception {
+        final int cycle = 22_223; // ceil(1,000,000 / 45) frames at 120 Hz
+        for (long offset : new long[] {0, INTERVAL}) {
+            MediaCodecDecoderRenderer renderer = renderer(120_000, INTERVAL, true);
+            renderer.vsyncPresentationDeadlineNs = INTERVAL / 2;
+            renderer.session.frameRenderedListenerSet = true;
+            renderer.videoDecoder = MediaCodec.createByCodecName("c2.acme.hevc.decoder");
+            int drops = 0;
+            boolean recovered = false;
+            for (int i = 0; i < cycle + 20 * 120; i++) {
+                long tick = VSYNC + i * INTERVAL;
+                renderer.vsyncTimeNs = tick - 2 * INTERVAL;
+                long release = tick + INTERVAL / 2 - 1 - i * INTERVAL * 45 / 1_000_000;
+                if (renderer.framePresenter.displayQueueDropDue(release)) {
+                    assertTrue("drop at frame " + i, i >= cycle && i < cycle + 8 * 120);
+                    renderer.framePresenter.dropForDisplayQueue(0, release);
+                    drops++;
+                    continue;
+                }
+                long plan = renderer.vsyncPacer.planRefreshSlot(release);
+                long handoff = renderer.vsyncPacer.refreshSlotHandoffNs(release, plan);
+                if (i < cycle) assertEquals(2 + i * INTERVAL * 45 / 1_000_000, plan - handoff);
+                long extra = i >= cycle && drops == 0 ? INTERVAL : 0;
+                DisplayQueueWatch watch = renderer.framePresenter.displayQueue;
+                watch.onShown(handoff, plan, plan + offset + extra);
+                String event = watch.takeEvent();
+                if (event != null && event.contains("down by at least half a refresh")) recovered = true;
+            }
+            renderer.videoDecoder.release();
+            assertEquals(1, drops);
+            assertTrue("recovered at reporting offset " + offset, recovered);
+        }
+    }
+
     /**
      * 120 fps on 120 Hz with the outputs a millisecond ahead of the latch, and two that miss it (#291). The ones
      * after them wait a refresh. After the second one they need that, and none is thrown away to give it back.

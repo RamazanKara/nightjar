@@ -10,10 +10,13 @@ pub struct DisplayQueueWatch {
     relative_only: bool,
     refresh_ns: i64,
 
+    // The same frames and window boundaries, with independent medians for the two clocks.
     waits: [i64; Self::MAX_WAITS],
+    handoff_waits: [i64; Self::MAX_WAITS],
     count: usize,
     second_start_ns: i64,
     medians: [i64; Self::LEVEL_SECONDS],
+    handoff_medians: [i64; Self::LEVEL_SECONDS],
     median_count: usize,
 
     floor_ns: i64,
@@ -95,9 +98,11 @@ impl DisplayQueueWatch {
             relative_only: false,
             refresh_ns: 0,
             waits: [0; Self::MAX_WAITS],
+            handoff_waits: [0; Self::MAX_WAITS],
             count: 0,
             second_start_ns: 0,
             medians: [0; Self::LEVEL_SECONDS],
+            handoff_medians: [0; Self::LEVEL_SECONDS],
             median_count: 0,
             floor_ns: i64::MAX,
             lowest_ns: i64::MAX,
@@ -192,6 +197,13 @@ impl DisplayQueueWatch {
     }
 
     pub fn on_rendered(&mut self, wait_ns: i64, render_ns: i64) {
+        self.on_rendered_waits(wait_ns, wait_ns, render_ns);
+    }
+
+    /// The handoff can move a whole refresh against the planned slot at 1:1. Only a
+    /// change in the wait from the plan is queue growth. Keep the full handoff wait
+    /// for the blind startup probe and for checking whether that probe worked (#7).
+    pub fn on_rendered_waits(&mut self, handoff_wait_ns: i64, wait_ns: i64, render_ns: i64) {
         if !self.enabled {
             return;
         }
@@ -212,12 +224,10 @@ impl DisplayQueueWatch {
             return;
         }
         self.last_render_ns = render_ns;
-        let least_ns = if self.relative_only {
-            -Self::MAX_WAIT_NS
-        } else {
-            0
-        };
-        if !(least_ns..=Self::MAX_WAIT_NS).contains(&wait_ns) {
+        // A display may report a time before the plan, even with a valid handoff.
+        if !(-Self::MAX_WAIT_NS..=Self::MAX_WAIT_NS).contains(&wait_ns)
+            || (!self.relative_only && !(0..=Self::MAX_WAIT_NS).contains(&handoff_wait_ns))
+        {
             return;
         }
         if self.count == 0 {
@@ -225,16 +235,15 @@ impl DisplayQueueWatch {
         }
         if self.count < Self::MAX_WAITS {
             self.waits[self.count] = wait_ns;
+            self.handoff_waits[self.count] = handoff_wait_ns;
             self.count += 1;
         }
         if i128::from(render_ns) - i128::from(self.second_start_ns) >= i128::from(Self::SECOND_NS) {
             if self.count >= Self::MIN_FRAMES {
-                let n = self.count.min(Self::MAX_WAITS);
-                let mut sorted = [0i64; Self::MAX_WAITS];
-                sorted[..n].copy_from_slice(&self.waits[..n]);
-                sorted[..n].sort_unstable();
-                let second_median = sorted[n / 2];
-                self.on_second(second_median, render_ns);
+                let mid = self.count / 2;
+                let wait = *self.waits[..self.count].select_nth_unstable(mid).1;
+                let handoff = *self.handoff_waits[..self.count].select_nth_unstable(mid).1;
+                self.on_second(wait, handoff, render_ns);
             }
             self.count = 0;
         }
@@ -388,15 +397,20 @@ impl DisplayQueueWatch {
         self.lowest_ns = level;
     }
 
-    fn on_second(&mut self, second_median_ns: i64, now_ns: i64) {
-        self.medians[self.median_count % Self::LEVEL_SECONDS] = second_median_ns;
+    fn on_second(&mut self, second_median_ns: i64, handoff_median_ns: i64, now_ns: i64) {
+        let index = self.median_count % Self::LEVEL_SECONDS;
+        self.medians[index] = second_median_ns;
+        self.handoff_medians[index] = handoff_median_ns;
         self.median_count += 1;
         if self.median_count < Self::LEVEL_SECONDS || self.off {
             return;
         }
-        let mut sorted = self.medians;
-        sorted.sort_unstable();
-        let level = sorted[Self::LEVEL_SECONDS / 2];
+        let median = |mut samples: [i64; Self::LEVEL_SECONDS]| {
+            samples.sort_unstable();
+            samples[Self::LEVEL_SECONDS / 2]
+        };
+        let level = median(self.medians);
+        let handoff_level = median(self.handoff_medians);
         if self.relative_only && self.floor_ns != i64::MAX {
             self.floor_ns = (self.floor_ns + self.refresh_ns / Self::FLOOR_RISE_PER_SECOND)
                 .min(self.lowest_ns + self.refresh_ns / Self::FLOOR_RISE_MOST);
@@ -404,7 +418,14 @@ impl DisplayQueueWatch {
         self.judge_relief(level, now_ns);
         if self.checking {
             self.checking = false;
-            if i128::from(level) <= i128::from(self.check_from_ns) - i128::from(self.refresh_ns / 2)
+            // Only the verdict uses the probe's clock. Always learn the relative floor.
+            let checked = if self.checking_probe {
+                handoff_level
+            } else {
+                level
+            };
+            if i128::from(checked)
+                <= i128::from(self.check_from_ns) - i128::from(self.refresh_ns / 2)
             {
                 self.recoveries = self.recoveries.saturating_add(1);
                 self.consecutive_misses = 0;
@@ -413,10 +434,10 @@ impl DisplayQueueWatch {
                 self.event = Some(format!(
                     "Display queue: three-window median wait {:.1} -> {:.1} ms after one dropped frame, down by at least half a refresh",
                     self.check_from_ns as f64 / 1e6,
-                    level as f64 / 1e6
+                    checked as f64 / 1e6
                 ));
                 // One drop gives one refresh back. A far longer wait that fell by more moved by itself.
-                if self.checking_far && level < self.check_from_ns - self.refresh_ns * 3 / 2 {
+                if self.checking_far && checked < self.check_from_ns - self.refresh_ns * 3 / 2 {
                     if let Some(secs) = self.far_miss(now_ns)
                         && let Some(event) = &mut self.event
                     {
@@ -465,13 +486,13 @@ impl DisplayQueueWatch {
                 self.event = Some(format!(
                     "Display queue: three-window median wait {:.1} -> {:.1} ms after one dropped frame, did not fall by half a refresh{}",
                     self.check_from_ns as f64 / 1e6,
-                    level as f64 / 1e6,
+                    checked as f64 / 1e6,
                     suffix
                 ));
             }
             self.over_seconds = 0;
             self.steady_seconds = 0;
-            self.steady_level_ns = level;
+            self.steady_level_ns = handoff_level;
             return;
         }
         self.note_level(level);
@@ -506,13 +527,13 @@ impl DisplayQueueWatch {
             self.over_seconds = 1;
             self.over_from_ns = level;
         }
-        if (i128::from(level) - i128::from(self.steady_level_ns)).abs()
+        if (i128::from(handoff_level) - i128::from(self.steady_level_ns)).abs()
             <= i128::from(self.refresh_ns / 4)
         {
             self.steady_seconds += 1;
         } else {
             self.steady_seconds = 0;
-            self.steady_level_ns = level;
+            self.steady_level_ns = handoff_level;
         }
 
         let (why, as_probe) = if self.over_seconds >= sustain {
@@ -527,12 +548,12 @@ impl DisplayQueueWatch {
         } else if !self.relative_only
             && !self.floor_known
             && self.steady_seconds >= Self::STEADY_SECONDS
-            && (level as f64) >= Self::PROBE_REFRESHES * (self.refresh_ns as f64)
+            && (handoff_level as f64) >= Self::PROBE_REFRESHES * (self.refresh_ns as f64)
         {
             (
                 format!(
                     "steady at {:.1} refreshes, its own level not known yet",
-                    level as f64 / self.refresh_ns as f64
+                    handoff_level as f64 / self.refresh_ns as f64
                 ),
                 true,
             )
@@ -554,10 +575,10 @@ impl DisplayQueueWatch {
         self.drop_due = true;
         self.checking_far = limited;
         self.probe = as_probe;
-        self.drop_level_ns = level;
+        self.drop_level_ns = if as_probe { handoff_level } else { level };
         self.event = Some(format!(
             "Display queue: wait {:.1} ms ({}; refresh {:.2} ms): dropping one frame to test whether wait decreases",
-            level as f64 / 1e6,
+            self.drop_level_ns as f64 / 1e6,
             why,
             self.refresh_ns as f64 / 1e6
         ));
@@ -785,6 +806,75 @@ mod tests {
     }
 
     #[test]
+    fn balanced_probes_and_checks_startup_from_handoff_even_with_a_plan() {
+        // Shield (#7). A constant 25 ms from the plan can neither trigger the probe
+        // nor show that it worked. Only the handoff sees the buffers come back.
+        for levels in [&[72, 57, 44][..], &[56, 40]] {
+            let mut watch = DisplayQueueWatch::new();
+            watch.configure(true, REFRESH_NS);
+            let mut now = 100_000 * MS;
+            let mut drops = 0;
+            for &wait in levels {
+                for _ in 0..15 * 60 {
+                    now += REFRESH_NS;
+                    if watch.take_drop(now - wait * MS) {
+                        assert!(watch.checking_probe);
+                        assert_eq!(watch.check_from_ns, wait * MS);
+                        drops += 1;
+                        break;
+                    }
+                    watch.on_rendered_waits(wait * MS, 25 * MS, now);
+                }
+            }
+            assert_eq!(drops, if levels[0] == 72 { 3 } else { 1 });
+            assert_eq!(watch.recoveries, levels.len() as u32 - 1);
+            assert_eq!(watch.floor_ns, 25 * MS);
+        }
+    }
+
+    #[test]
+    fn balanced_ignores_a_full_45_ppm_phase_cycle_but_recovers_a_real_refresh() {
+        use crate::video_pacing::{RefreshSlots, Reserve};
+
+        const T: i64 = 8_333_333;
+        const CYCLE: i64 = 22_223; // ceil(1,000,000 / 45) frames at 120 Hz
+        for offset in [0, T] {
+            let mut watch = DisplayQueueWatch::new();
+            watch.configure(true, T);
+            let mut slots = RefreshSlots::new();
+            let mut drops = 0;
+            for i in 0..CYCLE + 20 * 120 {
+                let tick = 100_000 * MS + i * T;
+                let release = tick + T / 2 - 1 - i * T * 45 / 1_000_000;
+                if watch.take_drop(release) {
+                    assert!((CYCLE..CYCLE + 8 * 120).contains(&i));
+                    assert!(!watch.checking_probe);
+                    slots.reset();
+                    drops += 1;
+                    continue;
+                }
+                let slot = slots.plan(release, tick - 2 * T, T, T / 2, Reserve::WhileNeeded);
+                if i < CYCLE {
+                    assert_eq!(
+                        slot.target_ns - release - slot.hold_ns,
+                        2 + i * T * 45 / 1_000_000
+                    );
+                }
+                let extra = if i >= CYCLE && drops == 0 { T } else { 0 };
+                let render = slot.target_ns + offset + extra;
+                watch.on_rendered_waits(
+                    render - release - slot.hold_ns,
+                    render - slot.target_ns,
+                    render,
+                );
+            }
+            assert_eq!(drops, 1);
+            assert_eq!(watch.recoveries, 1);
+            assert_eq!(watch.floor_ns, offset);
+        }
+    }
+
+    #[test]
     fn more_than_512_waits_in_one_second_does_not_panic() {
         let mut watch = DisplayQueueWatch::new();
         watch.configure(true, MS);
@@ -818,7 +908,7 @@ mod tests {
             // A brief improvement on Shield (#7), and an improvement interrupted by a rebound.
             for wait_ms in samples {
                 t += DisplayQueueWatch::SECOND_NS;
-                watch.on_second(wait_ms * MS, t);
+                watch.on_second(wait_ms * MS, wait_ms * MS, t);
             }
             let event = watch.take_event().unwrap();
             assert!(

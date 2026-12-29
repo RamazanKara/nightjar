@@ -112,6 +112,50 @@ public class DisplayQueueWatchTest {
     }
 
     @Test
+    public void balancedChecksTheStartupQueueFromHandoffEvenWithAPlan() {
+        // Shield (#7). The plan stays 25 ms before render, even across a successful probe.
+        for (int[] levels : new int[][] {{72, 57, 44}, {56, 40}}) {
+            Display display = new Display();
+            for (int waitMs : levels) {
+                for (int i = 0; i < 15 * 60; i++) {
+                    display.renderNs += REFRESH_NS;
+                    long handoff = display.renderNs - waitMs * MS;
+                    if (display.watch.takeDrop(handoff)) {
+                        display.drops++;
+                        break;
+                    }
+                    display.watch.onShown(handoff, display.renderNs - 25 * MS, display.renderNs);
+                    display.take();
+                }
+            }
+            assertEquals(display.events.toString(), levels[0] == 72 ? 3 : 1, display.drops);
+            assertEquals(display.drops, display.events.stream().filter(e -> e.contains("not known yet")).count());
+            assertEquals(levels.length - 1,
+                    display.events.stream().filter(e -> e.contains("down by at least half a refresh")).count());
+        }
+    }
+
+    @Test
+    public void lowLatencyAndUnplannedBalancedStillSeeGrowthFromHandoff() {
+        for (boolean lowLatency : new boolean[] {false, true}) {
+            Display display = new Display();
+            if (lowLatency) display.watch.configure(true, REFRESH_NS, DisplayQueueWatch.Mode.LOW_LATENCY);
+            for (int i = 0; i < 30 * 60; i++) {
+                display.renderNs += REFRESH_NS;
+                long handoff = display.renderNs - 10 * MS - (i < 10 * 60 ? 0 : REFRESH_NS);
+                if (display.watch.takeDrop(handoff)) {
+                    display.drops++;
+                    break;
+                }
+                display.watch.onShown(handoff, lowLatency ? display.renderNs - MS : 0, display.renderNs);
+                display.take();
+            }
+            assertEquals(1, display.drops);
+            assertTrue(display.events.toString(), display.said("over its lowest level"));
+        }
+    }
+
+    @Test
     public void aDisplayThatReportsTheHandOffNeverDrops() {
         Display display = new Display();
         display.show(120, i -> (1 + i % 3) * MS);

@@ -447,17 +447,17 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_display
     handle: jlong,
     a: jlong,
     b: jlong,
-    flag: jboolean,
+    c: jlong,
 ) -> jlong {
     DISPLAY_WATCH_SLAB
         .with(handle, |slot| match op {
             0 => {
-                slot.inner.configure_mode(flag != JNI_FALSE, a, b != 0);
+                slot.inner.configure_mode(c != 0, a, b != 0);
                 slot.sync_event();
                 jlong::from(slot.pending_event.is_some())
             }
             1 => {
-                slot.inner.on_rendered(a, b);
+                slot.inner.on_rendered_waits(a, b, c);
                 slot.sync_event();
                 jlong::from(slot.pending_event.is_some())
             }

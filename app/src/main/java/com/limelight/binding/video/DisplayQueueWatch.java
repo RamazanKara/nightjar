@@ -8,6 +8,10 @@ import com.limelight.nvstream.jni.NightjarPolicyJni;
  * queue (nightjar#7), backed by {@code nightjar_policy::video_queue::DisplayQueueWatch}.
  */
 final class DisplayQueueWatch implements AutoCloseable {
+    enum Mode { LOW_LATENCY, BALANCED, RELATIVE_ONLY }
+
+    private Mode mode = Mode.BALANCED;
+    private boolean pendingEvent;
     private final long handle = NightjarPolicyJni.queueSlabCreate(NightjarPolicyJni.QUEUE_SLAB_DISPLAY_WATCH);
     private final HandleReaper.Token reaper = HandleReaper.register(
             this,
@@ -27,16 +31,22 @@ final class DisplayQueueWatch implements AutoCloseable {
 
     /** Called with each frame's state; a change of either starts over. */
     synchronized void configure(boolean enabled, long refreshNs) {
-        configure(enabled, refreshNs, false);
+        configure(enabled, refreshNs, Mode.BALANCED);
     }
-
-    private boolean pendingEvent;
-    private boolean relativeOnly;
 
     /** Called with each frame's state; {@code relativeOnly} skips the startup probe (Smoothest mode). */
     synchronized void configure(boolean enabled, long refreshNs, boolean relativeOnly) {
-        this.relativeOnly = relativeOnly;
-        if (NightjarPolicyJni.displayQueueOp(0, handle, refreshNs, relativeOnly ? 1L : 0L, enabled) != 0) {
+        configure(enabled, refreshNs, relativeOnly ? Mode.RELATIVE_ONLY : Mode.BALANCED);
+    }
+
+    synchronized void configure(boolean enabled, long refreshNs, Mode mode) {
+        if (mode != this.mode) {
+            // Low latency and Balanced learn their floors from different clocks.
+            NightjarPolicyJni.displayQueueOp(0, handle, 0, 0, 0);
+            this.mode = mode;
+        }
+        if (NightjarPolicyJni.displayQueueOp(0, handle, refreshNs,
+                mode == Mode.RELATIVE_ONLY ? 1 : 0, enabled ? 1 : 0) != 0) {
             pendingEvent = true;
         }
     }
@@ -46,23 +56,27 @@ final class DisplayQueueWatch implements AutoCloseable {
      * {@code renderNs} (the platform's, so callback batching does not matter).
      */
     synchronized void onRendered(long waitNs, long renderNs) {
-        if (NightjarPolicyJni.displayQueueOp(1, handle, waitNs, renderNs, false) != 0) {
+        recordWaits(waitNs, waitNs, renderNs);
+    }
+
+    private void recordWaits(long handoffWaitNs, long relativeWaitNs, long renderNs) {
+        if (NightjarPolicyJni.displayQueueOp(1, handle, handoffWaitNs, relativeWaitNs, renderNs) != 0) {
             pendingEvent = true;
         }
     }
 
     /**
-     * The same from what the app knows of a frame. Smoothest holds a frame for its turn, and for how long changes with
-     * its reserve: there the wait runs from the time the frame was planned for, so that hold is not taken for a queue
-     * (nightjar#450). {@code plannedNs} is 0 for a frame without a plan.
+     * Measure growth from the planned slot to exclude arrival phase in Balanced and
+     * the app's reserve in Smoothest (#450). Low latency and unplanned frames use handoff.
      */
     synchronized void onShown(long handoffNs, long plannedNs, long renderNs) {
-        onRendered(renderNs - (relativeOnly && plannedNs > 0 ? plannedNs : handoffNs), renderNs);
+        long originNs = mode != Mode.LOW_LATENCY && plannedNs > 0 ? plannedNs : handoffNs;
+        recordWaits(renderNs - handoffNs, renderNs - originNs, renderNs);
     }
 
     /** Whether the frame about to be shown is dropped instead; true once per decision. */
     synchronized boolean takeDrop(long nowNs) {
-        long res = NightjarPolicyJni.displayQueueOp(2, handle, nowNs, 0, false);
+        long res = NightjarPolicyJni.displayQueueOp(2, handle, nowNs, 0, 0);
         if ((res & 2L) != 0) {
             pendingEvent = true;
         }
