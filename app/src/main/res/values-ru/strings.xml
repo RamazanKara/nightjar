@@ -1198,4 +1198,15 @@
     <string name="wake_relay_host_running">Работает в фоновом режиме.</string>
     <string name="wake_relay_host_paused">Приостановлен на время трансляции.</string>
     <string name="wake_relay_host_turn_off">Выключить</string>
+    <string name="title_custom_decoder_flags">Пользовательские флаги декодера</string>
+    <string name="summary_custom_decoder_flags">Отправляет дополнительные ключи Android MediaFormat аппаратному видеодекодеру перед настройкой, переопределяя встроенные флаги низкой задержки и производителя. Неверные значения могут увеличить задержку, сломать HDR или нарушить декодирование; оставьте пустым, если не проверяете конкретные ключи.</string>
+    <string name="custom_decoder_flags_dialog_help">Отправляет дополнительные ключи Android MediaFormat аппаратному видеодекодеру перед настройкой, переопределяя флаги низкой задержки и производителя Nightjar. Неверные ключи или значения могут увеличить задержку, сломать HDR или нарушить декодирование; оставьте пустым, если не проверяете конкретные ключи.\n\nПо одной записи на строку (или через запятую/точку с запятой):\n• key=value (целое, дробное, long с L или текст)\n• -key для удаления флага\n• # комментарий</string>
+    <string name="custom_decoder_flags_none">Выкл.</string>
+    <string name="custom_decoder_flags_count">Флагов: %1$d</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (пропущено: %2$d)</string>
+    <string name="custom_decoder_flags_clear">Очистить</string>
+    <string name="custom_decoder_flags_invalid">Недопустимая запись: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Декодер отклонил пользовательские флаги, поэтому Nightjar запустился без них.</string>
+    <string name="perf_overlay_custom_decoder_flags">Пользовательские флаги декодера: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Пользовательские флаги декодера: пропущены (отклонены декодером)</string>
 </resources>

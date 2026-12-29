@@ -1379,6 +1379,11 @@
             android:entryValues="@array/low_latency_release_mode_values"
             android:defaultValue="standard" />
         <Preference
+            android:key="custom_decoder_flags"
+            android:title="@string/title_custom_decoder_flags"
+            android:summary="@string/summary_custom_decoder_flags"
+            android:defaultValue="" />
+        <Preference
             android:key="reset_vendor_key_hangs"
             android:title="@string/title_reset_vendor_key_hangs"
             android:persistent="false" />

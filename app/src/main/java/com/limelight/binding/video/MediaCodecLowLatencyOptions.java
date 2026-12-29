@@ -537,13 +537,17 @@ final class MediaCodecLowLatencyOptions {
             if (!requested.containsKey(key)) {
                 continue;
             }
+            String value = CustomDecoderFlags.formatValue(requested, key);
+            if (value == null) {
+                continue;
+            }
             asked = true;
-            int value = requested.getInteger(key);
-            boolean echoed = accepted != null && accepted.containsKey(key) && value == accepted.getInteger(key);
+            String acceptedValue = accepted != null ? CustomDecoderFlags.formatValue(accepted, key) : null;
+            boolean echoed = value.equals(acceptedValue);
             boolean ok = echoed || (key.equals(MediaFormat.KEY_LOW_LATENCY) ? featureLowLatency
                     : vendorParams != null && vendorParams.contains(key));
             (ok ? confirmed : unconfirmed).add(key + "=" + value);
-            if (ok && key.equals(MediaFormat.KEY_LOW_LATENCY)) {
+            if (ok && key.equals(MediaFormat.KEY_LOW_LATENCY) && !"0".equals(value)) {
                 android = true;
             } else if (ok && key.startsWith("vendor.")) {
                 // Any confirmed chip-vendor setting counts, e.g. Snapdragon's output fence on
@@ -610,7 +614,10 @@ final class MediaCodecLowLatencyOptions {
         List<String> requested = new ArrayList<>();
         for (String key : keys) {
             if (format.containsKey(key)) {
-                requested.add(key + "=" + format.getInteger(key));
+                String value = CustomDecoderFlags.formatValue(format, key);
+                if (value != null) {
+                    requested.add(key + "=" + value);
+                }
             }
         }
         return requested;

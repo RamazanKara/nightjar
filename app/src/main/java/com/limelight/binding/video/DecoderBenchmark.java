@@ -94,6 +94,7 @@ public final class DecoderBenchmark {
         int hevcLowLatencyMode = hevcLowLatencyMode(app);
         int mtkLowLatencyMode = mtkLowLatencyMode(app);
         int av1LowLatencyMode = av1LowLatencyMode(app);
+        CustomDecoderFlags customFlags = customDecoderFlags(app);
         String benchmarkKey = key(app);
         String glRenderer = GlPreferences.readPreferences(app).glRenderer;
         // Decoder lists depend on the GPU; Game records it on the first stream.
@@ -134,11 +135,11 @@ public final class DecoderBenchmark {
                     boolean quarantined = hung != null;
                     boolean androidFlag = !av1Off && (hung == null || !hung.contains(VendorKeyHangs.ANDROID_FLAG));
                     long[] times = measure(app, decoder, MIMES[i], CLIPS[i], hevcLowLatencyMode, mtkLowLatencyMode,
-                            androidFlag, !quarantined && !av1Off, true);
+                            androidFlag, !quarantined && !av1Off, customFlags, true);
                     if (times[0] == 0) {
                         // The pictures didn't come through an image reader: only when they are given out, as before.
                         times = measure(app, decoder, MIMES[i], CLIPS[i], hevcLowLatencyMode, mtkLowLatencyMode,
-                                androidFlag, !quarantined && !av1Off, false);
+                                androidFlag, !quarantined && !av1Off, customFlags, false);
                     }
                     long us = times[0];
                     LimeLog.info("Decoder benchmark " + decoder.getName() +
@@ -327,17 +328,24 @@ public final class DecoderBenchmark {
         return PreferenceConfiguration.readAv1LowLatencyMode(PreferenceManager.getDefaultSharedPreferences(context));
     }
 
+    private static CustomDecoderFlags customDecoderFlags(Context context) {
+        return CustomDecoderFlags.parse(PreferenceConfiguration.readCustomDecoderFlags(
+                PreferenceManager.getDefaultSharedPreferences(context)));
+    }
+
     private static String quarantinedKey(Context context) {
         List<String> decoders = VendorKeyHangs.recordedDecoders(context);
         return decoders.isEmpty() ? "" : String.join(",", decoders);
     }
 
-    // AV1's Auto keeps the key it had before the setting existed, so earlier measurements stay valid.
+    // AV1's Auto and empty custom flags keep the key they had before those settings existed, so earlier measurements stay valid.
     private static String key(Context context) {
         int av1 = av1LowLatencyMode(context);
+        String customSig = customDecoderFlags(context).canonicalSignature();
         return key(hevcLowLatencyMode(context), mtkLowLatencyMode(context), quarantinedKey(context)) +
                 (av1 == PreferenceConfiguration.AV1_LOW_LATENCY_OFF ? "|av1-low-latency-off" :
-                        av1 == PreferenceConfiguration.AV1_LOW_LATENCY_ON ? "|av1-low-latency-on" : "");
+                        av1 == PreferenceConfiguration.AV1_LOW_LATENCY_ON ? "|av1-low-latency-on" : "") +
+                (customSig.isEmpty() ? "" : "|custom-flags=" + customSig);
     }
 
     // Auto and Off keep the key they had before On existed, so earlier measurements stay valid.
@@ -372,7 +380,7 @@ public final class DecoderBenchmark {
     @TargetApi(Build.VERSION_CODES.Q)
     private static long[] measure(Context context, MediaCodecInfo decoder, String mime, String clip,
                                 int hevcLowLatencyMode, int mtkLowLatencyMode, boolean androidLowLatency,
-                                boolean vendorLowLatency, boolean writtenTimes) {
+                                boolean vendorLowLatency, CustomDecoderFlags customFlags, boolean writtenTimes) {
         String how = decoder.getName() + (writtenTimes ? " with an image reader" : "");
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
@@ -405,10 +413,14 @@ public final class DecoderBenchmark {
                 texture.setDefaultBufferSize(width, height);
                 surface = new Surface(texture);
             }
+            boolean customActive = customFlags != null && customFlags.hasEntries();
             for (int tryNumber = 0;; tryNumber++) {
                 MediaFormat format = new MediaFormat(baseFormat);
                 boolean newFormat = MediaCodecHelper.setDecoderLowLatencyOptions(format, decoder, tryNumber, androidLowLatency,
                         vendorLowLatency, true, hevcLowLatencyMode, mtkLowLatencyMode, false);
+                if (customActive) {
+                    customFlags.apply(format);
+                }
                 codec = MediaCodec.createByCodecName(decoder.getName());
                 try {
                     codec.configure(format, surface, null, 0);
@@ -418,6 +430,11 @@ public final class DecoderBenchmark {
                     codec.release();
                     codec = null;
                     if (!newFormat) {
+                        if (customActive) {
+                            customActive = false;
+                            tryNumber = -1;
+                            continue;
+                        }
                         throw e;
                     }
                 }

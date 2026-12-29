@@ -46,7 +46,7 @@ public class SettingsRowCountTest {
     }
 
     /** Count a shared quick control once. SteamGridDB setup and the IGDB ID no longer show on a first visit. */
-    static final int ROWS_AT_DEFAULTS = 136;
+    static final int ROWS_AT_DEFAULTS = 137;
 
     @Test
     @Config(qualifiers = "en-television")

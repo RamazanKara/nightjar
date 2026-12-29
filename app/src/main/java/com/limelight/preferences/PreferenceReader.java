@@ -513,6 +513,7 @@ final class PreferenceReader {
         config.av1LowLatencyMode = PreferenceConfiguration.readAv1LowLatencyMode(prefs);
         config.mtkLowLatencyMode = PreferenceConfiguration.readMtkLowLatencyMode(prefs);
         config.lowLatencyReleaseMode = PreferenceConfiguration.readLowLatencyReleaseMode(prefs);
+        config.customDecoderFlags = PreferenceConfiguration.readCustomDecoderFlags(prefs);
         config.phonePerformanceHints = prefs.getBoolean(PHONE_PERFORMANCE_HINTS_PREF_STRING, false);
         config.decoderCpuWarmup = prefs.getString(DECODER_CPU_WARMUP_PREF_STRING, "off");
         config.fractionalVsync = prefs.getBoolean(FRACTIONAL_VSYNC_PREF_STRING, DEFAULT_FRACTIONAL_VSYNC);

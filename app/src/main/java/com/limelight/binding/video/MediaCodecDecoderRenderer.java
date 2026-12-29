@@ -567,18 +567,34 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean retryWithoutUpscaling = false;
         List<String> firstTryKeys = null;
         boolean vendorLowLatency = session.prepareVendorLowLatency(selectedDecoderInfo, mimeType);
+        CustomDecoderFlags customFlags = session.prepareCustomDecoderFlags();
+        boolean customFlagsActive = customFlags.hasEntries();
+        boolean customFlagsDropped = false;
         for (int tryNumber = 0;; tryNumber++) {
             LimeLog.info("Decoder configuration try: " + tryNumber);
             MediaFormat mediaFormat = createBaseMediaFormat(mimeType);
             boolean hdr10PlusProfileApplied = MediaCodecSession.isHdr10PlusProfile(mediaFormat);
             boolean newFormat = MediaCodecSession.lowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber, prefs,
                     session.wantsAndroidLowLatency, vendorLowLatency);
-            firstTryKeys = session.recordTryKeys(mediaFormat, selectedDecoderInfo, mimeType, tryNumber, vendorLowLatency, firstTryKeys);
+            CustomDecoderFlags.ApplyResult customResult = customFlagsActive ? customFlags.apply(mediaFormat) : null;
+            session.recordCustomFlagsAttempt(customFlags, customResult, customFlagsDropped);
+            firstTryKeys = session.recordTryKeys(mediaFormat, selectedDecoderInfo, mimeType, tryNumber, vendorLowLatency,
+                    firstTryKeys, customFlagsActive ? customFlags : CustomDecoderFlags.empty());
             if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat,
-                    !newFormat && upscaler == null && throwOnCodecError && !dolbyVision && !coveringApplied &&
+                    !newFormat && !customFlagsActive && upscaler == null && throwOnCodecError && !dolbyVision && !coveringApplied &&
                             !(hdr10PlusProfileApplied && !hdr10PlusProfileRefused))) {
                 session.onConfigureTrySucceeded(selectedDecoderInfo, mimeType, mediaFormat, tryNumber, retryWithoutUpscaling, dolbyVision);
                 break;
+            }
+            if (!newFormat && customFlagsActive) {
+                LimeLog.warning("Decoder " + selectedDecoderInfo.getName() +
+                        " rejected every try with custom decoder flags (" + customFlags.describeEntries() +
+                        "); retrying without custom decoder flags");
+                customFlagsActive = false;
+                customFlagsDropped = true;
+                firstTryKeys = null;
+                tryNumber = -1;
+                continue;
             }
             if (!newFormat) {
                 if (coveringApplied) {

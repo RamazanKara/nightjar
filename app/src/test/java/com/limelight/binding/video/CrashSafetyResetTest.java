@@ -135,6 +135,7 @@ public class CrashSafetyResetTest {
                 .putBoolean("checkbox_codec_performance", true)
                 .putBoolean("checkbox_phone_performance_hints", true)
                 .putString("list_decoder_cpu_warmup", "strong")
+                .putString(PreferenceConfiguration.CUSTOM_DECODER_FLAGS_PREF_STRING, "low-latency=0")
                 .commit();
         tombstone.edit().putString("CrashHostUuid", "crash-host").commit();
         app.getSharedPreferences("HostStreamProfiles", Context.MODE_PRIVATE).edit()
@@ -171,6 +172,8 @@ public class CrashSafetyResetTest {
         assertFalse("phone performance hints must be disabled after crash reset", after.phonePerformanceHints);
         assertEquals("off", after.decoderCpuWarmup);
         assertFalse(prefs.contains("list_decoder_cpu_warmup"));
+        assertEquals("", after.customDecoderFlags);
+        assertFalse(prefs.contains(PreferenceConfiguration.CUSTOM_DECODER_FLAGS_PREF_STRING));
         assertNull("crashed host profile must be cleared",
                 app.getSharedPreferences("HostStreamProfiles", Context.MODE_PRIVATE).getString("crash-host", null));
     }

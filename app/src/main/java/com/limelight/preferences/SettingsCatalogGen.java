@@ -478,6 +478,7 @@ public class SettingsCatalogGen {
             {"list_reduce_motion", "animations", "motion sickness"},
             {"gpu_driver", "turnip", "adreno", "mesa"},
             {"list_direct_to_screen", "front buffer", "tearing"},
+            {"custom_decoder_flags", "mediaformat", "vendor keys", "decoder options", "codec flags"},
             {"list_fec_choice", "packet loss", "glitches", "artifacts", "lost packets"},
             {"latency_benchmark", "input lag", "measure delay"},
     };

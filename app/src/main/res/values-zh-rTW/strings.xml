@@ -1192,4 +1192,15 @@
     <string name="wake_relay_host_running">正在背景執行。</string>
     <string name="wake_relay_host_paused">串流期間已暫停。</string>
     <string name="wake_relay_host_turn_off">關閉</string>
+    <string name="title_custom_decoder_flags">自訂解碼器旗標</string>
+    <string name="summary_custom_decoder_flags">在設定前向硬體視訊解碼器傳送額外的 Android MediaFormat 鍵，覆寫內建低延遲與廠商旗標。錯誤的值可能會增加延遲、破壞 HDR 或導致無法解碼；除非正在測試特定鍵值，否則請留空。</string>
+    <string name="custom_decoder_flags_dialog_help">在設定前向硬體視訊解碼器傳送額外的 Android MediaFormat 鍵，覆寫 Nightjar 的低延遲與廠商旗標。錯誤的鍵或值可能會增加延遲、破壞 HDR 或導致無法解碼；除非正在測試特定鍵值，否則請留空。\n\n每行一筆（或以逗號/分號分隔）：\n• key=value（整數、小數、帶 L 的長整數或文字）\n• -key 用於移除旗標\n• # 註解</string>
+    <string name="custom_decoder_flags_none">關閉</string>
+    <string name="custom_decoder_flags_count">%1$d 個旗標</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s（已略過 %2$d 個）</string>
+    <string name="custom_decoder_flags_clear">清除</string>
+    <string name="custom_decoder_flags_invalid">無效項目：%1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">解碼器拒絕了您的自訂解碼器旗標，因此 Nightjar 已在不使用它們的情況下啟動。</string>
+    <string name="perf_overlay_custom_decoder_flags">自訂解碼器旗標：%1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">自訂解碼器旗標：已略過（被解碼器拒絕）</string>
 </resources>

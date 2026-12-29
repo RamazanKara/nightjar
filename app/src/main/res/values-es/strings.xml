@@ -1194,4 +1194,15 @@
     <string name="wake_relay_host_running">Se ejecuta en segundo plano.</string>
     <string name="wake_relay_host_paused">En pausa mientras transmites.</string>
     <string name="wake_relay_host_turn_off">Desactivar</string>
+    <string name="title_custom_decoder_flags">Marcadores personalizados del decodificador</string>
+    <string name="summary_custom_decoder_flags">Envía claves adicionales de Android MediaFormat al decodificador de vídeo por hardware antes de configurarlo, reemplazando los marcadores integrados de baja latencia y del fabricante. Los valores incorrectos pueden añadir retraso, dañar el HDR o impedir la decodificación; déjalo vacío salvo que pruebes claves concretas.</string>
+    <string name="custom_decoder_flags_dialog_help">Envía claves adicionales de Android MediaFormat al decodificador de vídeo por hardware antes de configurarlo, reemplazando los marcadores de baja latencia y del fabricante de Nightjar. Claves o valores incorrectos pueden añadir retraso, dañar el HDR o impedir la decodificación; déjalo vacío salvo que pruebes claves concretas.\n\nUna entrada por línea (o separada por comas/punto y coma):\n• key=value (entero, decimal, long con L o texto)\n• -key para quitar un marcador\n• # comentario</string>
+    <string name="custom_decoder_flags_none">Desactivado</string>
+    <string name="custom_decoder_flags_count">%1$d marcadores</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d omitidos)</string>
+    <string name="custom_decoder_flags_clear">Borrar</string>
+    <string name="custom_decoder_flags_invalid">Entrada no válida: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">El decodificador rechazó tus marcadores personalizados, así que Nightjar se inició sin ellos.</string>
+    <string name="perf_overlay_custom_decoder_flags">Marcadores personalizados del decodificador: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Marcadores personalizados del decodificador: omitidos (rechazados por el decodificador)</string>
 </resources>

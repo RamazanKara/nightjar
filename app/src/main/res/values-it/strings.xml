@@ -1194,4 +1194,15 @@
     <string name="wake_relay_host_running">In esecuzione in background.</string>
     <string name="wake_relay_host_paused">In pausa durante lo streaming.</string>
     <string name="wake_relay_host_turn_off">Disattiva</string>
+    <string name="title_custom_decoder_flags">Flag decoder personalizzati</string>
+    <string name="summary_custom_decoder_flags">Invia chiavi Android MediaFormat aggiuntive al decoder video hardware prima della configurazione, sostituendo i flag integrati di bassa latenza e del produttore. Valori errati possono aumentare il ritardo, compromettere l’HDR o impedire la decodifica; lascia vuoto se non stai provando chiavi specifiche.</string>
+    <string name="custom_decoder_flags_dialog_help">Invia chiavi Android MediaFormat aggiuntive al decoder video hardware prima della configurazione, sostituendo i flag di bassa latenza e del produttore di Nightjar. Chiavi o valori errati possono aumentare il ritardo, compromettere l’HDR o impedire la decodifica; lascia vuoto se non stai provando chiavi specifiche.\n\nUna voce per riga (o separata da virgola/punto e virgola):\n• key=value (intero, decimale, long con L o testo)\n• -key per rimuovere un flag\n• # commento</string>
+    <string name="custom_decoder_flags_none">Disattivo</string>
+    <string name="custom_decoder_flags_count">%1$d flag</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d ignorati)</string>
+    <string name="custom_decoder_flags_clear">Cancella</string>
+    <string name="custom_decoder_flags_invalid">Voce non valida: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Il decoder ha rifiutato i flag personalizzati, quindi Nightjar è stato avviato senza di essi.</string>
+    <string name="perf_overlay_custom_decoder_flags">Flag decoder personalizzati: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Flag decoder personalizzati: ignorati (rifiutati dal decoder)</string>
 </resources>

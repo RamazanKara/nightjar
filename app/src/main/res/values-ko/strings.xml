@@ -1192,4 +1192,15 @@
     <string name="wake_relay_host_running">백그라운드에서 실행 중.</string>
     <string name="wake_relay_host_paused">스트리밍 중 일시 중지됨.</string>
     <string name="wake_relay_host_turn_off">끄기</string>
+    <string name="title_custom_decoder_flags">사용자 지정 디코더 플래그</string>
+    <string name="summary_custom_decoder_flags">설정 전에 추가 Android MediaFormat 키를 하드웨어 비디오 디코더로 보내 내장 저지연 및 제조사 플래그를 덮어씁니다. 잘못된 값은 지연을 늘리거나 HDR을 깨뜨리거나 디코딩을 막을 수 있으므로 특정 키를 확인하는 경우가 아니면 비워 두세요.</string>
+    <string name="custom_decoder_flags_dialog_help">설정 전에 추가 Android MediaFormat 키를 하드웨어 비디오 디코더로 보내 Nightjar의 저지연 및 제조사 플래그를 덮어씁니다. 잘못된 키나 값은 지연을 늘리거나 HDR을 깨뜨리거나 디코딩을 막을 수 있으므로 특정 키를 확인하는 경우가 아니면 비워 두세요.\n\n한 줄에 하나씩 입력(쉼표/세미콜론 구분 가능):\n• key=value(정수, 소수, L을 붙인 long 또는 텍스트)\n• -key로 플래그 제거\n• # 주석</string>
+    <string name="custom_decoder_flags_none">끄기</string>
+    <string name="custom_decoder_flags_count">플래그 %1$d개</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d개 건너뜀)</string>
+    <string name="custom_decoder_flags_clear">지우기</string>
+    <string name="custom_decoder_flags_invalid">잘못된 항목: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">디코더가 사용자 지정 디코더 플래그를 거부하여 Nightjar가 해당 플래그 없이 시작했습니다.</string>
+    <string name="perf_overlay_custom_decoder_flags">사용자 지정 디코더 플래그: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">사용자 지정 디코더 플래그: 건너뜀(디코더에서 거부됨)</string>
 </resources>

@@ -49,7 +49,7 @@ public class AdvancedOptionsTest {
     /** The controls Advanced shows with its More row open. */
     private static final String[] ADVANCED_CONTROLS = {
             "video_format", "sharp_color", "checkbox_phone_performance_hints", "checkbox_vulkan_render",
-            "list_direct_to_screen", "list_low_latency_release_mode"
+            "list_direct_to_screen", "list_low_latency_release_mode", "custom_decoder_flags"
     };
 
     private static SharedPreferences prefs() {

@@ -452,6 +452,7 @@ public class SettingsKeysTest {
         reads.put("list_av1_low_latency_mode", new Read("auto", "off", c -> c.av1LowLatencyMode));
         reads.put("list_mtk_low_latency_mode", new Read("auto", "boost", c -> c.mtkLowLatencyMode));
         reads.put("list_low_latency_release_mode", new Read("standard", "host_timing", c -> c.lowLatencyReleaseMode));
+        reads.put("custom_decoder_flags", new Read("", "low-latency=0", c -> c.customDecoderFlags));
         reads.put("checkbox_phone_performance_hints", new Read(false, true, c -> c.phonePerformanceHints));
         reads.put("list_decoder_cpu_warmup", new Read("off", "strong", c -> c.decoderCpuWarmup));
         reads.put("checkbox_fractional_vsync", new Read(true, false, c -> c.fractionalVsync));

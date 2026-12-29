@@ -1198,4 +1198,15 @@
     <string name="wake_relay_host_running">Працює у фоновому режимі.</string>
     <string name="wake_relay_host_paused">Призупинено під час стріму.</string>
     <string name="wake_relay_host_turn_off">Вимкнути</string>
+    <string name="title_custom_decoder_flags">Власні прапорці декодера</string>
+    <string name="summary_custom_decoder_flags">Надсилає додаткові ключі Android MediaFormat апаратному відеодекодеру перед налаштуванням, перевизначаючи вбудовані прапорці низької затримки та виробника. Неправильні значення можуть збільшити затримку, пошкодити HDR або заблокувати декодування; залиште порожнім, якщо не перевіряєте конкретні ключі.</string>
+    <string name="custom_decoder_flags_dialog_help">Надсилає додаткові ключі Android MediaFormat апаратному відеодекодеру перед налаштуванням, перевизначаючи прапорці низької затримки та виробника Nightjar. Неправильні ключі або значення можуть збільшити затримку, пошкодити HDR або заблокувати декодування; залиште порожнім, якщо не перевіряєте конкретні ключі.\n\nПо одному запису на рядок (або через кому/крапку з комою):\n• key=value (ціле, дробове, long з L або текст)\n• -key, щоб прибрати прапорець\n• # коментар</string>
+    <string name="custom_decoder_flags_none">Вимк.</string>
+    <string name="custom_decoder_flags_count">Прапорців: %1$d</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (пропущено: %2$d)</string>
+    <string name="custom_decoder_flags_clear">Очистити</string>
+    <string name="custom_decoder_flags_invalid">Неприпустимий запис: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Декодер відхилив власні прапорці декодера, тому Nightjar запустився без них.</string>
+    <string name="perf_overlay_custom_decoder_flags">Власні прапорці декодера: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Власні прапорці декодера: пропущено (відхилено декодером)</string>
 </resources>

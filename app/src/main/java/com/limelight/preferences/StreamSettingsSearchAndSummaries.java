@@ -337,6 +337,8 @@ final class StreamSettingsSearchAndSummaries {
                         : calibrated.summary();
             } else if (StreamSettings.COLOR_LUT_KEY.equals(pref.getKey())) {
                 value = com.limelight.utils.ColorLutStore.summaryForCurrentDisplay(activity);
+            } else if (PreferenceConfiguration.CUSTOM_DECODER_FLAGS_PREF_STRING.equals(pref.getKey())) {
+                value = CustomDecoderFlagsDialog.summary(activity, prefs);
             } else if (StreamSettings.RESET_VENDOR_KEY_HANGS_KEY.equals(pref.getKey())) {
                 java.util.List<String> decoders = com.limelight.binding.video.VendorKeyHangs.recordedDecoders(activity);
                 if (decoders.isEmpty()) continue;

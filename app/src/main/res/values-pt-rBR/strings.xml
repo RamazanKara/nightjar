@@ -1194,4 +1194,15 @@
     <string name="wake_relay_host_running">Em execução em segundo plano.</string>
     <string name="wake_relay_host_paused">Pausado durante a transmissão.</string>
     <string name="wake_relay_host_turn_off">Desativar</string>
+    <string name="title_custom_decoder_flags">Sinalizadores personalizados do decodificador</string>
+    <string name="summary_custom_decoder_flags">Envia chaves extras do Android MediaFormat ao decodificador de vídeo por hardware antes da configuração, substituindo os sinalizadores integrados de baixa latência e do fabricante. Valores incorretos podem aumentar o atraso, quebrar o HDR ou impedir a decodificação; deixe vazio a menos que esteja testando chaves específicas.</string>
+    <string name="custom_decoder_flags_dialog_help">Envia chaves extras do Android MediaFormat ao decodificador de vídeo por hardware antes da configuração, substituindo os sinalizadores de baixa latência e do fabricante do Nightjar. Chaves ou valores incorretos podem aumentar o atraso, quebrar o HDR ou impedir a decodificação; deixe vazio a menos que esteja testando chaves específicas.\n\nUma entrada por linha (ou separada por vírgula/ponto e vírgula):\n• key=value (inteiro, decimal, long com L ou texto)\n• -key para remover um sinalizador\n• # comentário</string>
+    <string name="custom_decoder_flags_none">Desativado</string>
+    <string name="custom_decoder_flags_count">%1$d sinalizadores</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d ignorados)</string>
+    <string name="custom_decoder_flags_clear">Limpar</string>
+    <string name="custom_decoder_flags_invalid">Entrada inválida: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">O decodificador rejeitou os sinalizadores personalizados, então o Nightjar iniciou sem eles.</string>
+    <string name="perf_overlay_custom_decoder_flags">Sinalizadores personalizados do decodificador: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Sinalizadores personalizados do decodificador: ignorados (rejeitados pelo decodificador)</string>
 </resources>

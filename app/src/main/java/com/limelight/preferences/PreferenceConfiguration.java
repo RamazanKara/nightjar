@@ -332,6 +332,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public static final int LOW_LATENCY_RELEASE_HOST_TIMING = 1;
     public static final int LOW_LATENCY_RELEASE_FAST_VSYNC = 2;
     public static final int LOW_LATENCY_RELEASE_IMMEDIATE = 3;
+    /** User-supplied Android MediaFormat decoder flags ({@code custom_decoder_flags}). */
+    public static final String CUSTOM_DECODER_FLAGS_PREF_STRING = "custom_decoder_flags";
 
     /** Auto or On while {@link #disableHevcLowLatency} is false; use {@link #hevcLowLatency()}. */
     public int hevcLowLatencyMode;
@@ -341,6 +343,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public int mtkLowLatencyMode;
     /** Low-latency direct output release method ({@link #LOW_LATENCY_RELEASE_STANDARD} by default). */
     public int lowLatencyReleaseMode = LOW_LATENCY_RELEASE_STANDARD;
+    /** Raw user-supplied custom MediaFormat decoder flags; empty by default. */
+    public String customDecoderFlags = "";
     public boolean phonePerformanceHints;
     public String decoderCpuWarmup = "off";
     public boolean fractionalVsync;
@@ -798,6 +802,12 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** Low-latency direct output release method: Standard by default. */
     public static int readLowLatencyReleaseMode(SharedPreferences prefs) {
         return parseLowLatencyReleaseMode(prefs.getString(LOW_LATENCY_RELEASE_MODE_PREF_STRING, "standard"));
+    }
+
+    /** Raw user-supplied custom MediaFormat decoder flags; never null. */
+    public static String readCustomDecoderFlags(SharedPreferences prefs) {
+        String value = prefs.getString(CUSTOM_DECODER_FLAGS_PREF_STRING, "");
+        return value == null ? "" : value;
     }
 
     public static DirectToScreen readDirectToScreen(SharedPreferences prefs) {

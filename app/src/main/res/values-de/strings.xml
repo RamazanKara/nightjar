@@ -1194,4 +1194,15 @@
     <string name="wake_relay_host_running">Läuft im Hintergrund.</string>
     <string name="wake_relay_host_paused">Während des Streamens pausiert.</string>
     <string name="wake_relay_host_turn_off">Ausschalten</string>
+    <string name="title_custom_decoder_flags">Eigene Decoder-Flags</string>
+    <string name="summary_custom_decoder_flags">Sendet zusätzliche Android-MediaFormat-Schlüssel vor der Einrichtung an den Hardware-Videodecoder und überschreibt integrierte Niedriglatenz- und Hersteller-Flags. Falsche Werte können Verzögerung erhöhen, HDR stören oder die Dekodierung verhindern; leer lassen, außer beim Testen bestimmter Schlüssel.</string>
+    <string name="custom_decoder_flags_dialog_help">Sendet zusätzliche Android-MediaFormat-Schlüssel vor der Einrichtung an den Hardware-Videodecoder und überschreibt die Niedriglatenz- und Hersteller-Flags von Nightjar. Falsche Schlüssel oder Werte können Verzögerung erhöhen, HDR stören oder die Dekodierung verhindern; leer lassen, außer beim Testen bestimmter Schlüssel.\n\nEin Eintrag pro Zeile (oder durch Komma/Semikolon getrennt):\n• key=value (Ganzzahl, Dezimalzahl, Long mit L oder Text)\n• -key zum Entfernen eines Flags\n• # Kommentar</string>
+    <string name="custom_decoder_flags_none">Aus</string>
+    <string name="custom_decoder_flags_count">%1$d Flags</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d übersprungen)</string>
+    <string name="custom_decoder_flags_clear">Leeren</string>
+    <string name="custom_decoder_flags_invalid">Ungültiger Eintrag: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Der Decoder hat deine eigenen Decoder-Flags abgelehnt, daher wurde Nightjar ohne sie gestartet.</string>
+    <string name="perf_overlay_custom_decoder_flags">Eigene Decoder-Flags: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Eigene Decoder-Flags: übersprungen (vom Decoder abgelehnt)</string>
 </resources>

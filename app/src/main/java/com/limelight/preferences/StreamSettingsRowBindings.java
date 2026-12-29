@@ -556,6 +556,16 @@ final class StreamSettingsRowBindings {
             withSavedPcs(fragment, (pcs, pace) -> openPcTests(fragment, pace, R.string.pace_calibration_title));
             return true;
         });
+        Preference customDecoderFlags = fragment.findPreference(PreferenceConfiguration.CUSTOM_DECODER_FLAGS_PREF_STRING);
+        if (customDecoderFlags != null) {
+            customDecoderFlags.setOnPreferenceClickListener(preference -> {
+                SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();
+                CustomDecoderFlagsDialog.show(activity, prefs, () -> {
+                    if (fragment.isAdded()) fragment.refreshState();
+                });
+                return true;
+            });
+        }
         Preference resetVendorHangs = fragment.findPreference(StreamSettings.RESET_VENDOR_KEY_HANGS_KEY);
         if (resetVendorHangs != null) {
             resetVendorHangs.setOnPreferenceClickListener(preference -> {

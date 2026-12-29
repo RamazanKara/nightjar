@@ -4525,6 +4525,16 @@ scope = "global"
 advice = "Applies only to Low latency direct output (VRR, Vulkan, PyroWave, and upscaling off). Standard uses Nightjar's default display timing. Follow PC frame timing schedules frames from the host clock onto the display's refresh grid (useful on fixed-refresh TVs where default timing judders). Fast V-Sync paces 1:1 streams in a cooperative loop with up to two frames of delay. Immediate releases frames right away without a vsync timestamp (requires no active Bluetooth A/V sync offset). Follow PC frame timing and Fast V-Sync hold frames, so Ultra low latency leaves them out and shows every frame at once; Immediate works with it."
 
 [[android_setting]]
+key = "custom_decoder_flags"
+search = ["mediaformat", "vendor keys", "decoder options", "codec flags"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "string"
+xml_default = ""
+scope = "global"
+advice = "Empty by default. Sends extra Android MediaFormat keys to the hardware video decoder before configure(), overriding Nightjar's built-in low-latency and vendor flags. One entry per line (or comma/semicolon-separated): `key=value` for integer, long (`123L`), decimal (`120.0`), or text, and `-key` (or `key=`) to remove a key; lines starting with `#` or `//` are ignored. Wrong keys or values can add delay, break HDR, or prevent decoding (falling back without custom flags if rejected); leave empty unless testing specific decoder keys. Applies to the next stream and decoder benchmark; changing it invalidates previous benchmark results."
+
+[[android_setting]]
 key = "reset_vendor_key_hangs"
 category = "category_advanced_compatibility"
 tier = "more"

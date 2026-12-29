@@ -1192,4 +1192,15 @@
     <string name="wake_relay_host_running">Đang chạy ở chế độ nền.</string>
     <string name="wake_relay_host_paused">Đã tạm dừng khi đang phát.</string>
     <string name="wake_relay_host_turn_off">Tắt</string>
+    <string name="title_custom_decoder_flags">Cờ bộ giải mã tùy chỉnh</string>
+    <string name="summary_custom_decoder_flags">Gửi thêm khóa Android MediaFormat tới bộ giải mã video phần cứng trước khi thiết lập, ghi đè cờ độ trễ thấp tích hợp và cờ của hãng. Giá trị sai có thể tăng độ trễ, làm hỏng HDR hoặc ngăn giải mã; hãy để trống trừ khi cần kiểm tra khóa cụ thể.</string>
+    <string name="custom_decoder_flags_dialog_help">Gửi thêm khóa Android MediaFormat tới bộ giải mã video phần cứng trước khi thiết lập, ghi đè cờ độ trễ thấp và cờ của hãng từ Nightjar. Khóa hoặc giá trị sai có thể tăng độ trễ, làm hỏng HDR hoặc ngăn giải mã; hãy để trống trừ khi cần kiểm tra khóa cụ thể.\n\nMỗi mục một dòng (hoặc ngăn cách bằng dấu phẩy/chấm phẩy):\n• key=value (số nguyên, số thập phân, long có L hoặc văn bản)\n• -key để gỡ bỏ một cờ\n• # chú thích</string>
+    <string name="custom_decoder_flags_none">Tắt</string>
+    <string name="custom_decoder_flags_count">%1$d cờ</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (bỏ qua %2$d)</string>
+    <string name="custom_decoder_flags_clear">Xóa</string>
+    <string name="custom_decoder_flags_invalid">Mục không hợp lệ: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Bộ giải mã đã từ chối cờ tùy chỉnh của bạn nên Nightjar đã khởi chạy mà không dùng chúng.</string>
+    <string name="perf_overlay_custom_decoder_flags">Cờ bộ giải mã tùy chỉnh: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Cờ bộ giải mã tùy chỉnh: đã bỏ qua (bộ giải mã từ chối)</string>
 </resources>

@@ -1194,4 +1194,15 @@
     <string name="wake_relay_host_running">Arka planda çalışıyor.</string>
     <string name="wake_relay_host_paused">Yayın sırasında duraklatıldı.</string>
     <string name="wake_relay_host_turn_off">Kapat</string>
+    <string name="title_custom_decoder_flags">Özel kod çözücü bayrakları</string>
+    <string name="summary_custom_decoder_flags">Kurulumdan önce donanım video kod çözücüye ek Android MediaFormat anahtarları göndererek yerleşik düşük gecikme ve üretici bayraklarını geçersiz kılar. Yanlış değerler gecikmeyi artırabilir, HDR’yi bozabilir veya kod çözmeyi engelleyebilir; belirli anahtarları denemiyorsanız boş bırakın.</string>
+    <string name="custom_decoder_flags_dialog_help">Kurulumdan önce donanım video kod çözücüye ek Android MediaFormat anahtarları göndererek Nightjar’ın düşük gecikme ve üretici bayraklarını geçersiz kılar. Yanlış anahtar veya değerler gecikmeyi artırabilir, HDR’yi bozabilir veya kod çözmeyi engelleyebilir; belirli anahtarları denemiyorsanız boş bırakın.\n\nSatır başına bir girdi (veya virgül/noktalı virgülle ayrılmış):\n• key=value (tam sayı, ondalık, L ile long veya metin)\n• bir bayrağı kaldırmak için -key\n• # yorum</string>
+    <string name="custom_decoder_flags_none">Kapalı</string>
+    <string name="custom_decoder_flags_count">%1$d bayrak</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d atlandı)</string>
+    <string name="custom_decoder_flags_clear">Temizle</string>
+    <string name="custom_decoder_flags_invalid">Geçersiz girdi: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Kod çözücü özel kod çözücü bayraklarınızı reddetti, bu nedenle Nightjar bunlar olmadan başlatıldı.</string>
+    <string name="perf_overlay_custom_decoder_flags">Özel kod çözücü bayrakları: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Özel kod çözücü bayrakları: atlandı (kod çözücü tarafından reddedildi)</string>
 </resources>

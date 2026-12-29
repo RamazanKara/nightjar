@@ -1192,4 +1192,15 @@
     <string name="wake_relay_host_running">バックグラウンドで実行中。</string>
     <string name="wake_relay_host_paused">ストリーミング中は一時停止中。</string>
     <string name="wake_relay_host_turn_off">オフにする</string>
+    <string name="title_custom_decoder_flags">カスタムデコーダーフラグ</string>
+    <string name="summary_custom_decoder_flags">設定前に追加の Android MediaFormat キーをハードウェアビデオデコーダーへ送信し、組み込みの低遅延およびベンダーフラグを上書きします。誤った値は遅延の増加、HDR の破損、デコード不能の原因になるため、特定のキーを確認する場合以外は空にしてください。</string>
+    <string name="custom_decoder_flags_dialog_help">設定前に追加の Android MediaFormat キーをハードウェアビデオデコーダーへ送信し、Nightjar の低遅延およびベンダーフラグを上書きします。誤ったキーや値は遅延の増加、HDR の破損、デコード不能の原因になるため、特定のキーを確認する場合以外は空にしてください。\n\n1 行に 1 項目（カンマまたはセミコロン区切りも可）：\n• key=value（整数、小数、L 付き long、または文字列）\n• -key でフラグを削除\n• # コメント</string>
+    <string name="custom_decoder_flags_none">オフ</string>
+    <string name="custom_decoder_flags_count">%1$d 個のフラグ</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s（%2$d 件をスキップ）</string>
+    <string name="custom_decoder_flags_clear">クリア</string>
+    <string name="custom_decoder_flags_invalid">無効な項目：%1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">デコーダーがカスタムデコーダーフラグを拒否したため、Nightjar はフラグなしで開始しました。</string>
+    <string name="perf_overlay_custom_decoder_flags">カスタムデコーダーフラグ：%1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">カスタムデコーダーフラグ：スキップ（デコーダーにより拒否）</string>
 </resources>

@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 235;
+pub const ANDROID_SETTING_COUNT: usize = 236;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 203;
 
@@ -1158,6 +1158,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("list_reduce_motion", &["animations", "motion sickness"]),
     ("gpu_driver", &["turnip", "adreno", "mesa"]),
     ("list_direct_to_screen", &["front buffer", "tearing"]),
+    ("custom_decoder_flags", &["mediaformat", "vendor keys", "decoder options", "codec flags"]),
     ("list_fec_choice", &["packet loss", "glitches", "artifacts", "lost packets"]),
     ("latency_benchmark", &["input lag", "measure delay"]),
 ];

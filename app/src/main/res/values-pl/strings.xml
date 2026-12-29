@@ -1198,4 +1198,15 @@
     <string name="wake_relay_host_running">Działa w tle.</string>
     <string name="wake_relay_host_paused">Wstrzymano podczas strumieniowania.</string>
     <string name="wake_relay_host_turn_off">Wyłącz</string>
+    <string name="title_custom_decoder_flags">Własne flagi dekodera</string>
+    <string name="summary_custom_decoder_flags">Wysyła dodatkowe klucze Android MediaFormat do sprzętowego dekodera wideo przed konfiguracją, zastępując wbudowane flagi niskiego opóźnienia i producenta. Błędne wartości mogą zwiększyć opóźnienie, zepsuć HDR lub uniemożliwić dekodowanie; zostaw puste, chyba że sprawdzasz konkretne klucze.</string>
+    <string name="custom_decoder_flags_dialog_help">Wysyła dodatkowe klucze Android MediaFormat do sprzętowego dekodera wideo przed konfiguracją, zastępując flagi niskiego opóźnienia i producenta w Nightjar. Błędne klucze lub wartości mogą zwiększyć opóźnienie, zepsuć HDR lub uniemożliwić dekodowanie; zostaw puste, chyba że sprawdzasz konkretne klucze.\n\nJeden wpis na linię (lub rozdzielony przecinkiem/średnikiem):\n• key=value (liczba całkowita, dziesiętna, long z L lub tekst)\n• -key, aby usunąć flagę\n• # komentarz</string>
+    <string name="custom_decoder_flags_none">Wyłączone</string>
+    <string name="custom_decoder_flags_count">Flagi: %1$d</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (pominięto: %2$d)</string>
+    <string name="custom_decoder_flags_clear">Wyczyść</string>
+    <string name="custom_decoder_flags_invalid">Nieprawidłowy wpis: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Dekoder odrzucił własne flagi dekodera, więc Nightjar uruchomił się bez nich.</string>
+    <string name="perf_overlay_custom_decoder_flags">Własne flagi dekodera: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Własne flagi dekodera: pominięto (odrzucone przez dekoder)</string>
 </resources>

@@ -590,6 +590,8 @@ def generate_settings_md_body(cat, root=ROOT):
                 choices += "; presets " + ", ".join(display_value(key, item) for item in array(node.get(SEEKBAR + "presets")))
         elif "SwitchPreference" in node.tag or "CheckboxPreference" in node.tag:
             choices = "On; Off"
+        elif by_key[key].get("kind") == "string":
+            choices = "Text"
         if key == "list_resolution":
             default = "This screen's native resolution; follows the screen used for each stream"
         elif key == "list_fps":
@@ -626,6 +628,8 @@ def generate_settings_md_body(cat, root=ROOT):
             choices = "; ".join(names)
         elif key.startswith("more_"):
             default = "Closed"
+        elif default == "":
+            default = "Empty"
         else:
             default = display_value(key, default) if default is not None else "No stored default"
         if key == "checkbox_gamepad_motion_sensors":

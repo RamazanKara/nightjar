@@ -1175,6 +1175,7 @@
     <string name="low_latency_release_host_timing">Follow PC frame timing</string>
     <string name="low_latency_release_fast_vsync">Fast V-Sync</string>
     <string name="low_latency_release_immediate">Immediate</string>
+    <string name="custom_decoder_flags_hint" translatable="false">low-latency=1, operating-rate=120</string>
     <string name="tag_unused_fast_vsync_rate">Needs matching stream and display rate</string>
     <string name="stream_ended_by_pc_error">The PC stopped the stream.\n%1$s</string>
     <string name="library_unpaired">%1$s no longer knows this device. Pair with it again to see its games.</string>
@@ -1256,4 +1257,15 @@
     <string name="wake_relay_host_running">Running in the background.</string>
     <string name="wake_relay_host_paused">Paused while streaming.</string>
     <string name="wake_relay_host_turn_off">Turn off</string>
+    <string name="title_custom_decoder_flags">Custom decoder flags</string>
+    <string name="summary_custom_decoder_flags">Send extra Android MediaFormat keys to the hardware video decoder before setup, overriding built-in low-latency and vendor flags. Wrong values can add delay, break HDR, or prevent decoding; leave empty unless testing specific keys.</string>
+    <string name="custom_decoder_flags_dialog_help">Sends extra Android MediaFormat keys to the hardware video decoder before setup, overriding Nightjar’s low-latency and vendor flags. Wrong keys or values can add delay, break HDR, or prevent decoding; leave empty unless testing specific keys.\n\nOne entry per line (or comma/semicolon-separated):\n• key=value (integer, decimal, long with L, or text)\n• -key to remove a flag\n• # comment</string>
+    <string name="custom_decoder_flags_none">Off</string>
+    <string name="custom_decoder_flags_count">%1$d flags</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d skipped)</string>
+    <string name="custom_decoder_flags_clear">Clear</string>
+    <string name="custom_decoder_flags_invalid">Invalid entry: %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">The decoder rejected your custom decoder flags, so Nightjar started without them.</string>
+    <string name="perf_overlay_custom_decoder_flags">Custom decoder flags: %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Custom decoder flags: skipped (rejected by decoder)</string>
 </resources>

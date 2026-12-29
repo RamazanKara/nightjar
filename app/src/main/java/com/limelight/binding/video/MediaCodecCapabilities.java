@@ -569,7 +569,8 @@ final class MediaCodecCapabilities {
 
     /** Whether this format carries Android's low-latency flag; a retry after a rejected configure may not. */
     static boolean asksForAndroidLowLatency(MediaFormat format) {
-        return format.containsKey(MediaFormat.KEY_LOW_LATENCY) && format.getInteger(MediaFormat.KEY_LOW_LATENCY) != 0;
+        Integer value = CustomDecoderFlags.tryGetInteger(format, MediaFormat.KEY_LOW_LATENCY);
+        return value != null && value != 0;
     }
 
     /** Whether this device has a decoder of {@link #corruptsInLowLatency}. Other models list no codecs. */

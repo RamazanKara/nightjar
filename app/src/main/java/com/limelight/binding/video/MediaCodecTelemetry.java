@@ -606,6 +606,12 @@ final class MediaCodecTelemetry {
                     r.context.getString(R.string.perf_overlay_low_latency, r.context.getString(mode)) + '\n' +
                     r.context.getString(R.string.perf_overlay_low_latency_keys, options[0]) + '\n' +
                     r.context.getString(R.string.perf_overlay_low_latency_unconfirmed, options[1]);
+            if (!r.session.customDecoderFlagsApplied.isEmpty()) {
+                decoderDiagnostics += '\n' + r.context.getString(R.string.perf_overlay_custom_decoder_flags,
+                        describeKeys(r.session.customDecoderFlagsApplied));
+            } else if (!r.session.customDecoderFlagsDropped.isEmpty()) {
+                decoderDiagnostics += '\n' + r.context.getString(R.string.perf_overlay_custom_decoder_flags_dropped);
+            }
         }
         decoderDiagnostics += '\n' + r.context.getString(R.string.perf_overlay_phone_hints,
                 r.context.getString(r.prefs.phonePerformanceHints ? R.string.stream_enabled : R.string.stream_disabled));
@@ -617,6 +623,13 @@ final class MediaCodecTelemetry {
                         (hung != null ? "\nTuning keys dropped after a hang" +
                                 (hung.earlierStream ? " in an earlier stream" : "") + ": " +
                                 describeKeys(hung.keys) : "") +
+                        (!r.session.customDecoderFlagsApplied.isEmpty()
+                                ? "\nCustom decoder flags applied: " + describeKeys(r.session.customDecoderFlagsApplied) : "") +
+                        (!r.session.customDecoderFlagsDropped.isEmpty()
+                                ? "\nCustom decoder flags dropped after rejected configures: " +
+                                        describeKeys(r.session.customDecoderFlagsDropped) : "") +
+                        (!r.session.customDecoderFlagsSkipped.isEmpty()
+                                ? "\nCustom decoder flags skipped: " + describeKeys(r.session.customDecoderFlagsSkipped) : "") +
                         (r.session.lowLatencyKeysExperimental
                                 ? "\nVendor keys not run on this hardware" : "");
         ProblemReport.setDecoderDiagnostics(r.initialWidth + "x" + r.initialHeight + " @ " + r.refreshRate + " FPS\n" +

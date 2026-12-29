@@ -1194,4 +1194,15 @@
     <string name="wake_relay_host_running">S’exécute en arrière-plan.</string>
     <string name="wake_relay_host_paused">En pause pendant le streaming.</string>
     <string name="wake_relay_host_turn_off">Désactiver</string>
+    <string name="title_custom_decoder_flags">Indicateurs de décodeur personnalisés</string>
+    <string name="summary_custom_decoder_flags">Envoie des clés Android MediaFormat supplémentaires au décodeur vidéo matériel avant sa configuration, en remplaçant les indicateurs intégrés de faible latence et du fabricant. De mauvaises valeurs peuvent ajouter de la latence, casser le HDR ou empêcher le décodage ; laissez vide sauf pour tester des clés précises.</string>
+    <string name="custom_decoder_flags_dialog_help">Envoie des clés Android MediaFormat supplémentaires au décodeur vidéo matériel avant sa configuration, en remplaçant les indicateurs de faible latence et du fabricant de Nightjar. Des clés ou valeurs incorrectes peuvent ajouter de la latence, casser le HDR ou empêcher le décodage ; laissez vide sauf pour tester des clés précises.\n\nUne entrée par ligne (ou séparée par virgule/point-virgule) :\n• key=value (entier, décimal, long avec L ou texte)\n• -key pour retirer un indicateur\n• # commentaire</string>
+    <string name="custom_decoder_flags_none">Désactivé</string>
+    <string name="custom_decoder_flags_count">%1$d indicateurs</string>
+    <string name="custom_decoder_flags_with_invalid">%1$s (%2$d ignorés)</string>
+    <string name="custom_decoder_flags_clear">Effacer</string>
+    <string name="custom_decoder_flags_invalid">Entrée non valide : %1$s</string>
+    <string name="custom_decoder_flags_dropped_notice">Le décodeur a refusé vos indicateurs personnalisés ; Nightjar a donc démarré sans eux.</string>
+    <string name="perf_overlay_custom_decoder_flags">Indicateurs de décodeur personnalisés : %1$s</string>
+    <string name="perf_overlay_custom_decoder_flags_dropped">Indicateurs de décodeur personnalisés : ignorés (refusés par le décodeur)</string>
 </resources>

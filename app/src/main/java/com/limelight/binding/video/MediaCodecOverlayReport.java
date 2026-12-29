@@ -49,6 +49,7 @@ final class MediaCodecOverlayReport {
         if (vulkanLine == null) vulkanLine = r.vulkanHelper.vulkanDiagnostics;
         r.vulkanHelper.vulkanDiagnostics = null;
         String directHdr10PlusLine = describeDirectHdr10Plus(r);
+        String customFlagsSummary = describeCustomFlags(r);
         String picture = describePicture(r);
         String row = Instant.ofEpochMilli(startMs).truncatedTo(ChronoUnit.SECONDS) + " " +
                 (SystemClock.uptimeMillis() - r.streamStartUptimeMs) / 1000 + " s" +
@@ -59,6 +60,7 @@ final class MediaCodecOverlayReport {
                 " | picture " + picture +
                 " | engine " + StreamEngine.label() +
                 " | low latency " + onOff(lowLatency) + ", vendor " + describeVendor(r) +
+                (customFlagsSummary != null ? ", custom flags " + customFlagsSummary : "") +
                 ", hints " + onOff(r.prefs.phonePerformanceHints) + ", RFI " + onOff(rfi) +
                 ", keyframe net " + onOff(safetyNet != null) +
                 " | frames in " + r.numFramesIn + " out " + r.numFramesOut + " rendered " + total.totalFramesRendered +
@@ -617,6 +619,17 @@ final class MediaCodecOverlayReport {
             appendLine(out, "Vendor low-latency keys: off on " + decoder +
                     " (not applied after configure fallback)");
         }
+        if (!r.session.customDecoderFlagsApplied.isEmpty()) {
+            appendLine(out, "Custom decoder flags active: " +
+                    MediaCodecTelemetry.describeKeys(r.session.customDecoderFlagsApplied));
+        } else if (!r.session.customDecoderFlagsDropped.isEmpty()) {
+            appendLine(out, "Custom decoder flags dropped after configure rejection: " +
+                    MediaCodecTelemetry.describeKeys(r.session.customDecoderFlagsDropped));
+        }
+        if (!r.session.customDecoderFlagsSkipped.isEmpty()) {
+            appendLine(out, "Custom decoder flags skipped: " +
+                    MediaCodecTelemetry.describeKeys(r.session.customDecoderFlagsSkipped));
+        }
         if (r.fullRangeVulkanActive && r.vulkanRenderer != null && !"vulkan".equals(offReason)) {
             appendLine(out, "Full color range: decoder fell back to Vulkan rendering");
         }
@@ -717,6 +730,19 @@ final class MediaCodecOverlayReport {
             case MediaFormat.COLOR_TRANSFER_HLG: return "HLG";
             default: return String.valueOf(transfer);
         }
+    }
+
+    private static String describeCustomFlags(MediaCodecDecoderRenderer r) {
+        if (!r.session.customDecoderFlagsApplied.isEmpty()) {
+            return MediaCodecTelemetry.describeKeys(r.session.customDecoderFlagsApplied);
+        }
+        if (!r.session.customDecoderFlagsDropped.isEmpty()) {
+            return "dropped (" + MediaCodecTelemetry.describeKeys(r.session.customDecoderFlagsDropped) + ")";
+        }
+        if (!r.session.customDecoderFlagsSkipped.isEmpty()) {
+            return "skipped (" + MediaCodecTelemetry.describeKeys(r.session.customDecoderFlagsSkipped) + ")";
+        }
+        return null;
     }
 
     private static void appendLine(StringBuilder out, String line) {
