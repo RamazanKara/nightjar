@@ -199,7 +199,7 @@ fn only_an_apple_tv_has_the_remote_as_mouse_row() {
 }
 
 #[test]
-fn apple_tv_only_offers_keyboard_and_cursor_options_the_stream_can_use() {
+fn apple_tv_only_offers_keyboard_options_the_stream_can_use() {
     let mut f = settings_read_with(Settings::default());
     f.l.tv = true;
     f.l.apple_tv = true;
@@ -207,10 +207,4 @@ fn apple_tv_only_offers_keyboard_and_cursor_options_the_stream_can_use() {
     open_folds(&mut f);
     let keys = setting_keys(&f);
     assert_eq!(keys, ["keyboard_follows_text_fields", "right_alt_as_meta"]);
-    in_section(&mut f, "Debug");
-    open_folds(&mut f);
-    assert!(setting_keys(&f).contains(&"cursor_shapes"));
-    f.l.apple_tv = false;
-    f.settle();
-    assert!(!setting_keys(&f).contains(&"cursor_shapes"));
 }
