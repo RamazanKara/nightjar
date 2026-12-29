@@ -258,13 +258,9 @@ impl HostService {
                 endpoints: public.clone(),
                 ports: Some(self.shared.config.ports),
             };
-            let [bucketed, legacy] = record.items(&keys, window, crate::crypto::random());
-            // Dual-publish compat: a device that has not upgraded looks up only the legacy
-            // static name, so the same record goes out under it too concurrently. Best effort:
-            // attempted whether or not the bucketed put landed, and its failure neither fails
-            // nor retries this publish, whose result the bucketed put alone decides.
-            // (This crate keeps no logger; the bucketed result is what `dht_error` reports.)
-            let (confirmed, _) = self.shared.node.put_both(&bucketed, &legacy);
+            let target = keys.target(Role::Host, window);
+            let value = record.stored_value(&keys, crate::crypto::random());
+            let confirmed = self.shared.node.put(&target, &value);
             let mut devices = self.shared.devices.lock().unwrap();
             if let Some(state) = devices.iter_mut().find(|state| state.device.id == id) {
                 if confirmed > 0 {
@@ -287,14 +283,11 @@ impl HostService {
     }
 
     pub(super) fn poll_device(&self, id: &str, keys: &Keys, unix: u64) {
-        // Bucketed and legacy keys (plus the previous window during its freshness overlap) run
-        // concurrently so an idle poll or missing-key fallback never exceeds one LOOKUP_DEADLINE,
-        // and any fresh record for this session cancels the remaining lookups immediately.
-        let queries = keys.lookup_queries(Role::Client, unix, true);
-        let targets: Vec<(&[u8; 32], &[u8])> = queries
-            .iter()
-            .map(|(_, public, salt)| (public, salt.as_slice()))
-            .collect();
+        // Current window (plus the previous window during its freshness overlap) runs
+        // concurrently so an idle poll never exceeds one LOOKUP_DEADLINE, and any fresh record
+        // for this session cancels the sibling lookup immediately.
+        let queries = keys.lookup_targets(Role::Client, unix, true);
+        let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
         let is_fresh_match = |record: &Record| {
             unix.abs_diff(record.time) <= record::CLIENT_FRESH_SECONDS
                 && record.peer_session == self.shared.session
@@ -305,7 +298,27 @@ impl HostService {
             .get_concurrent(
                 &targets,
                 None,
-                |index, item| Record::from_item(keys, Role::Client, queries[index].0, &item),
+                |index, values| {
+                    let expected_window = queries[index].0;
+                    let mut parsed: Vec<Record> = values
+                        .iter()
+                        .filter_map(|v| Record::from_value(keys, Role::Client, expected_window, v))
+                        .collect();
+                    // Prefer the freshest matching session record if present; otherwise keep
+                    // any record for this host session so clock-skew detection still triggers.
+                    if let Some(best) = parsed
+                        .iter()
+                        .filter(|r| is_fresh_match(r))
+                        .max_by_key(|r| r.time)
+                        .cloned()
+                    {
+                        return Some(best);
+                    }
+                    parsed
+                        .drain(..)
+                        .filter(|r| r.peer_session == self.shared.session)
+                        .max_by_key(|r| r.time)
+                },
                 |_, record| is_fresh_match(record),
             )
             .into_iter()

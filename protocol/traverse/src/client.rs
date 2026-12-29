@@ -166,8 +166,7 @@ struct Path {
 /// This device's record on its way into the DHT, and how long punching may go on.
 struct Publication {
     stored: mpsc::Receiver<usize>,
-    /// How many DHT nodes took the record's copies (bucketed and legacy), once the puts
-    /// returned; zero only when neither copy was stored anywhere.
+    /// How many DHT nodes stored the record once the put returned; zero when none confirmed.
     confirmed: Option<usize>,
     /// The record's time, also its DHT sequence number.
     time: u64,
@@ -218,15 +217,17 @@ impl LiveSession {
 fn directory_record(
     keys: &Keys,
     window: u64,
-    item: &crate::dht::Item,
+    values: &[crate::dht::StoredValue],
     live: Option<LiveSession>,
 ) -> Option<Record> {
-    let record = Record::from_item(keys, Role::Host, window, item)?;
-    // Filter before a current-window result can cancel sibling lookups.
-    if live.is_some_and(|seen| record.session != seen.session && record.time <= seen.time) {
-        return None;
-    }
-    Some(record)
+    values
+        .iter()
+        .filter_map(|v| Record::from_value(keys, Role::Host, window, v))
+        // Filter before a current-window result can cancel sibling lookups.
+        .filter(|record| {
+            !live.is_some_and(|seen| record.session != seen.session && record.time <= seen.time)
+        })
+        .max_by_key(|record| record.time)
 }
 
 fn poll_lookup(
@@ -494,9 +495,9 @@ impl ClientTunnel {
         self.shared.published.load(Ordering::Relaxed)
     }
 
-    /// Looks the PC's record up on a thread of its own, concurrently across bucketed and legacy keys
-    /// in this window and the previous one. Cancels remaining lookups once a current-window record
-    /// answers. The answer is None when there is none, or when the thread could not start.
+    /// Looks the PC's record up on a thread of its own, concurrently across this hour's window
+    /// and the previous one. Cancels the sibling lookup once a current-window record answers.
+    /// The answer is None when there is none, or when the thread could not start.
     fn look_up(
         &self,
         node: &Node,
@@ -510,17 +511,15 @@ impl ClientTunnel {
         let _ = thread::Builder::new()
             .name("internet play lookup".into())
             .spawn(move || {
-                let queries = keys.lookup_queries(Role::Host, unix_now(), false);
-                let targets: Vec<(&[u8; 32], &[u8])> = queries
-                    .iter()
-                    .map(|(_, public, salt)| (public, salt.as_slice()))
-                    .collect();
+                let queries = keys.lookup_targets(Role::Host, unix_now(), false);
+                let targets: Vec<crate::dht::Id> =
+                    queries.iter().map(|&(_, target)| target).collect();
                 let current_window = queries[0].0;
                 let found = node
                     .get_concurrent(
                         &targets,
                         None,
-                        |index, item| directory_record(&keys, queries[index].0, &item, live),
+                        |index, values| directory_record(&keys, queries[index].0, values, live),
                         |index, _| queries[index].0 == current_window,
                     )
                     .into_iter()
@@ -754,14 +753,9 @@ impl ClientTunnel {
         let _ = thread::Builder::new()
             .name("internet play publish".into())
             .spawn(move || {
-                let [bucketed, legacy] =
-                    record.items(&keys, record::window(record.time), crate::crypto::random());
-                // Dual-publish compat: a host that has not upgraded looks up only the legacy
-                // static name, so the same record goes out under it concurrently too. Neither put
-                // stands in the other's way; the count sent back totals both, so it is zero only
-                // when neither copy was stored anywhere.
-                let (bucketed_stored, legacy_stored) = node.put_both(&bucketed, &legacy);
-                let stored = bucketed_stored + legacy_stored;
+                let target = keys.target(Role::Client, record::window(record.time));
+                let value = record.stored_value(&keys, crate::crypto::random());
+                let stored = node.put(&target, &value);
                 let _ = sender.send(stored);
             });
         Publication {

@@ -67,8 +67,9 @@ pub enum Failure {
 }
 
 /// A relay record older than this counts as a relay that is gone: one that runs republishes
-/// every [`PUBLISH_EVERY`].
-const RECORD_STALE: u64 = 2 * PUBLISH_EVERY / 1000;
+/// every [`PUBLISH_EVERY`] (5 minutes) inside OpenDHT's 10-minute expiration, plus a margin
+/// for publish retries and clock skew.
+const RECORD_STALE: u64 = 2 * PUBLISH_EVERY / 1000 + 120;
 const RESEND_EVERY: Duration = Duration::from_secs(1);
 const SENDS: u32 = 3;
 /// After the last send, how long the first answer may take.
@@ -121,18 +122,19 @@ pub(super) fn look_up(node: &Node, keys: &Keys, cancel: &AtomicBool) -> Option<R
     if cancel.load(Ordering::Acquire) {
         return None;
     }
-    let queries = keys.lookup_queries(Role::WakeRelay, unix_now(), false);
-    let targets: Vec<(&[u8; 32], &[u8])> = queries
-        .iter()
-        .map(|(_, public, salt)| (public, salt.as_slice()))
-        .collect();
+    let queries = keys.lookup_targets(Role::WakeRelay, unix_now(), false);
+    let targets: Vec<crate::dht::Id> = queries.iter().map(|&(_, target)| target).collect();
     let current_window = queries[0].0;
     node.get_concurrent(
         &targets,
         Some(cancel),
-        |index, item| {
-            Record::from_item(keys, Role::WakeRelay, queries[index].0, &item)
+        |index, values| {
+            let expected_window = queries[index].0;
+            values
+                .iter()
+                .filter_map(|v| Record::from_value(keys, Role::WakeRelay, expected_window, v))
                 .filter(|record| unix_now().saturating_sub(record.time) <= RECORD_STALE)
+                .max_by_key(|record| record.time)
         },
         |index, _| queries[index].0 == current_window,
     )
@@ -198,15 +200,13 @@ fn run(
             endpoints: public,
             ports: None,
         };
-        let [bucketed, legacy] =
-            record.items(&keys, record::window(record.time), crate::crypto::random());
+        let target = keys.target(Role::WakeRequester, record::window(record.time));
+        let value = record.stored_value(&keys, crate::crypto::random());
         let publishing = node.clone();
-        // Dual-publish compat: a relay that has not upgraded looks up only the legacy static
-        // name, so the same record goes out under it too, whichever copy lands first.
         let _ = thread::Builder::new()
             .name("wake request publish".into())
             .spawn(move || {
-                let _ = publishing.put_both(&bucketed, &legacy);
+                let _ = publishing.put(&target, &value);
             });
     }
     progress(Progress::Punching);

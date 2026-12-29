@@ -205,22 +205,21 @@ fn fallback_keeps_the_live_session_against_a_stale_signed_directory() {
     };
     for time in [reply.time - 1, reply.time] {
         let stale = entry(old, time);
-        for item in stale.items(&keys, window, crate::crypto::random()) {
-            assert_eq!(
-                directory_record(&keys, window, &item, None),
-                Some(stale.clone())
-            );
-            assert!(directory_record(&keys, window, &item, Some(live)).is_none());
-        }
+        let value = stale.stored_value(&keys, crate::crypto::random());
+        assert_eq!(
+            directory_record(&keys, window, std::slice::from_ref(&value), None),
+            Some(stale.clone())
+        );
+        assert!(directory_record(&keys, window, &[value], Some(live)).is_none());
     }
     // Same-session candidates remain useful. A later PC restart must win.
     for record in [
         entry(reply.session, reply.time - 1),
         entry([0x33; 16], reply.time + 1),
     ] {
-        let item = record.item(&keys, window, crate::crypto::random());
+        let value = record.stored_value(&keys, crate::crypto::random());
         assert_eq!(
-            directory_record(&keys, window, &item, Some(live)),
+            directory_record(&keys, window, &[value], Some(live)),
             Some(record)
         );
     }

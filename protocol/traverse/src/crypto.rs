@@ -1,6 +1,6 @@
-//! The primitives internet play uses, all from ring: HKDF-SHA256 for every derived key, Ed25519
-//! for the DHT items (BEP 44 requires it), ChaCha20-Poly1305 for records and the punched path,
-//! and SHA-1 only because BEP 44 names an item by it.
+//! The primitives internet play uses, all from ring: HKDF-SHA256 for every derived key and
+//! OpenDHT infohash, Ed25519 for signed away-wake requests, ChaCha20-Poly1305 for records and
+//! the punched path, SHA-256 for value IDs, and SHA-1 for stable loopback slot hashing.
 
 use ring::{
     aead, digest, hkdf,

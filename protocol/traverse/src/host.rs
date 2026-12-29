@@ -25,8 +25,8 @@ use std::{
 
 /// STUN again this often: a router's public address can change.
 const STUN_EVERY: Millis = 5 * 60_000;
-/// Republish a record this often, well inside the two hours DHT nodes keep it.
-const PUBLISH_EVERY: Millis = 30 * 60_000;
+/// Republish a record this often, well inside OpenDHT's 10-minute `USER_DATA` expiration.
+const PUBLISH_EVERY: Millis = 5 * 60_000;
 /// Look for the record of a device heard from in the last [`ACTIVE_FOR`] this often,
 const POLL_EVERY: Millis = punch::HOST_POLL;
 /// and for every other device's this often. The device's punch budget covers this wait.

@@ -811,7 +811,7 @@ fn watch_probes_link_local_v6_with_interface_scope_id() {
 }
 
 #[test]
-fn requester_look_up_finds_legacy_concurrently_without_waiting_on_dead_bucketed() {
+fn requester_look_up_finds_current_window_concurrently_without_waiting_on_dead_previous_window() {
     let dht_peer = UdpSocket::bind("127.0.0.1:0").unwrap();
     dht_peer
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -831,8 +831,8 @@ fn requester_look_up_finds_legacy_concurrently_without_waiting_on_dead_bucketed(
         endpoints: vec!["127.0.0.1:49001".parse().unwrap()],
         ports: None,
     };
-    let [_, legacy_item] = relay_record.items(&keys, window, [3; 12]);
-    let legacy_target = crate::dht::Item::target(&legacy_item.key, &legacy_item.salt);
+    let current_value = relay_record.stored_value(&keys, [3; 12]);
+    let current_target = keys.target(Role::WakeRelay, window);
 
     let responder = thread::spawn(move || {
         let mut buf = [0u8; 2048];
@@ -840,32 +840,32 @@ fn requester_look_up_finds_legacy_concurrently_without_waiting_on_dead_bucketed(
             let Ok((len, from)) = dht_peer.recv_from(&mut buf) else {
                 break;
             };
-            let Some(msg) = crate::bencode::decode(&buf[..len]) else {
+            let Some(msg) = crate::msgpack::decode(&buf[..len]) else {
                 continue;
             };
-            let Some(tid) = msg.get(b"t").and_then(crate::bencode::Value::as_bytes) else {
+            let Some(tid) = msg.get("t").and_then(crate::msgpack::Value::as_u64) else {
                 continue;
             };
             let Some(target) = msg
-                .get(b"a")
-                .and_then(|a| a.get(b"target"))
-                .and_then(crate::bencode::Value::as_bytes)
+                .get("a")
+                .and_then(|a| a.get("h"))
+                .and_then(crate::msgpack::Value::as_bytes)
             else {
                 continue;
             };
-            if target == legacy_target {
-                let reply = crate::bencode::Value::dict([
-                    ("t", crate::bencode::Value::bytes(tid)),
-                    ("y", crate::bencode::Value::bytes(*b"r")),
+            if target == current_target {
+                let reply = crate::msgpack::Value::map([
+                    ("t", crate::msgpack::Value::Uint(tid)),
+                    ("y", crate::msgpack::Value::str("r")),
                     (
                         "r",
-                        crate::bencode::Value::dict([
-                            ("id", crate::bencode::Value::bytes([7u8; 20])),
-                            ("token", crate::bencode::Value::bytes(*b"tok")),
-                            ("v", crate::bencode::Value::bytes(legacy_item.value.clone())),
-                            ("k", crate::bencode::Value::bytes(legacy_item.key)),
-                            ("seq", crate::bencode::Value::Int(legacy_item.seq)),
-                            ("sig", crate::bencode::Value::bytes(legacy_item.signature)),
+                        crate::msgpack::Value::map([
+                            ("id", crate::msgpack::Value::bin([7u8; 20])),
+                            ("token", crate::msgpack::Value::bin(*b"tok")),
+                            (
+                                "values",
+                                crate::msgpack::Value::Array(vec![current_value.to_msgpack()]),
+                            ),
                         ]),
                     ),
                 ])
@@ -873,6 +873,7 @@ fn requester_look_up_finds_legacy_concurrently_without_waiting_on_dead_bucketed(
                 let _ = dht_peer.send_to(&reply, from);
                 break;
             }
+            // Drop previous-window query to verify current-window hit cancels it immediately.
         }
     });
 
@@ -880,7 +881,7 @@ fn requester_look_up_finds_legacy_concurrently_without_waiting_on_dead_bucketed(
     let found = requester::look_up(&node, &keys, &AtomicBool::new(false));
     assert!(
         started.elapsed() < Duration::from_secs(2),
-        "requester look_up waited on dead bucketed query: {:?}",
+        "requester look_up waited on dead previous-window query: {:?}",
         started.elapsed()
     );
     assert_eq!(found.map(|r| r.session), Some([0x55; 16]));

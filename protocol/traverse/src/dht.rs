@@ -1,32 +1,45 @@
-//! The BitTorrent mainline DHT (BEP 5) as a read-only client (BEP 43), for BEP 44 mutable
-//! items: `get` and `put` of a value signed with an Ed25519 key, named by the SHA-1 of the key
-//! and a salt. [`Lookup`] is the iterative search towards a target, without IO.
+//! OpenDHT (MessagePack KRPC over UDP) as a read-only client (`"s": true`), storing opaque
+//! AEAD-sealed records under 20-byte `InfoHash` keys. [`Lookup`] is the iterative Kademlia
+//! search towards a target without IO, and [`FragmentAssembler`] reassembles OpenDHT
+//! multi-packet `ValueData` replies when a key carries more than ~600 bytes of values.
 
-use crate::{Millis, bencode::Value};
+use crate::{Millis, msgpack::Value as MsgValue};
 use std::{
     cmp::Ordering,
+    collections::{BTreeMap, HashMap},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
 };
 
 pub type Id = [u8; 20];
-pub type Tid = [u8; 2];
+pub type Tid = u32;
 
-/// The nodes a lookup ends at, and stores an item on (BEP 5's K).
+/// The nodes a lookup ends at, and stores a value on (Kademlia K).
 pub const K: usize = 8;
 /// Queries in flight at once.
 pub const ALPHA: usize = 4;
 /// How long a node has to answer.
 pub const QUERY_TIMEOUT: Millis = 2_000;
-/// The largest value BEP 44 stores.
-pub const MAX_VALUE: usize = 1000;
-/// Largest KRPC datagram we parse (standard BEP 44 replies are well under 2 KiB).
+/// Maximum payload bytes we store per record value (well below OpenDHT's 64 KiB `MAX_VALUE_SIZE`
+/// and 1280 B MTU so a single record always fits in one UDP datagram).
+pub const MAX_VALUE: usize = 1024;
+/// Largest OpenDHT UDP datagram we parse.
 const MAX_KRPC_BYTES: usize = 4096;
-/// Maximum compact `nodes`/`nodes6` entries parsed per reply (standard BEP 5 sends `K = 8`).
+/// Maximum compact `n4`/`n6` entries parsed per reply (OpenDHT sends `SEND_NODES = 8`).
 const MAX_REPLY_NODES: usize = K * 4;
+/// Maximum values accepted or tracked per reply.
+const MAX_REPLY_VALUES: usize = 32;
+/// Maximum size of one MessagePack-encoded `Value` we accept or reassemble.
+const MAX_ASSEMBLED_VALUE: usize = 2048;
+/// Maximum fragments accepted per partial value.
+const MAX_VALUE_FRAGMENTS: usize = 16;
+/// Maximum concurrent peers tracked by [`FragmentAssembler`] during one lookup.
+const MAX_PARTIAL_PEERS: usize = 32;
 /// Maximum candidates allowed per IP address in a single [`Lookup`] (anti-eclipse/reflection).
 const MAX_CANDIDATES_PER_IP: usize = 2;
 /// Maximum total outbound queries per [`Lookup`] (bounds reflection/amplification).
 pub(crate) const MAX_LOOKUP_QUERIES: usize = 128;
+/// OpenDHT user agent string (`OPENDHT_UA`).
+const OPENDHT_UA: &str = "o2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Node {
@@ -34,129 +47,135 @@ pub struct Node {
     pub address: SocketAddr,
 }
 
-fn query(tid: Tid, name: &str, arguments: Value) -> Vec<u8> {
-    Value::dict([
-        ("t", Value::bytes(tid)),
-        ("y", Value::bytes(*b"q")),
-        ("q", Value::bytes(name.as_bytes())),
+/// An opaque value stored under an OpenDHT `InfoHash`.
+///
+/// Serialized on the wire as `{"id": u64, "dat": <bin>}` (OpenDHT's `cypher` / `USER_DATA`
+/// `type = 0` shape). Record confidentiality and authenticity are enforced by [`crate::record`]
+/// using ChaCha20-Poly1305 AEAD, so no OpenDHT-native X.509/GnuTLS signature is needed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredValue {
+    /// Non-zero value identifier (`0` is OpenDHT's `INVALID_ID` and rejected by nodes).
+    pub id: u64,
+    /// Opaque payload bytes (`dat`).
+    pub data: Vec<u8>,
+}
+
+impl StoredValue {
+    /// Creates a value with a guaranteed non-zero `id`.
+    pub fn new(id: u64, data: Vec<u8>) -> Self {
+        Self {
+            id: if id == 0 { 1 } else { id },
+            data,
+        }
+    }
+
+    /// Creates a value whose non-zero `id` is deterministically derived from `data`.
+    /// Resending the exact same payload reuses the same `id` so OpenDHT refreshes the entry in
+    /// place (`storageRefresh`), while any updated payload receives a distinct `id` so it is
+    /// never rejected by `USER_DATA`'s non-editable policy (`DEFAULT_EDIT_POLICY`).
+    pub fn from_payload(data: Vec<u8>) -> Self {
+        let digest = crate::crypto::sha256(&[&data]);
+        let id = u64::from_be_bytes(digest[..8].try_into().unwrap()) | 1;
+        Self { id, data }
+    }
+
+    pub fn to_msgpack(&self) -> MsgValue {
+        MsgValue::map([
+            ("id", MsgValue::Uint(self.id)),
+            ("dat", MsgValue::bin(self.data.clone())),
+        ])
+    }
+
+    pub fn from_msgpack(value: &MsgValue) -> Option<Self> {
+        let id = value.get("id")?.as_u64()?;
+        if id == 0 {
+            return None;
+        }
+        let dat = value.get("dat")?;
+        let data = if let Some(bytes) = dat.as_bytes() {
+            bytes.to_vec()
+        } else {
+            dat.get("body")?.get("data")?.to_blob()?
+        };
+        if data.len() > MAX_ASSEMBLED_VALUE {
+            return None;
+        }
+        Some(Self { id, data })
+    }
+}
+
+fn query(tid: Tid, name: &str, arguments: MsgValue) -> Vec<u8> {
+    MsgValue::map([
         ("a", arguments),
-        // BEP 43: a read-only node, which others leave out of their routing tables.
-        ("ro", Value::Int(1)),
+        ("q", MsgValue::str(name)),
+        ("t", MsgValue::Uint(u64::from(tid))),
+        ("y", MsgValue::str("q")),
+        ("v", MsgValue::str(OPENDHT_UA)),
+        // OpenDHT client/read-only mode: peers exclude us from their routing tables.
+        ("s", MsgValue::Bool(true)),
     ])
     .encode()
 }
 
 pub fn ping(tid: Tid, id: &Id) -> Vec<u8> {
-    query(tid, "ping", Value::dict([("id", Value::bytes(*id))]))
+    query(tid, "ping", MsgValue::map([("id", MsgValue::bin(*id))]))
 }
 
+/// An OpenDHT `find` query. Omits `"w"` (`want`) so peers default to the caller's address family
+/// without OS-specific `AF_INET6` constant mismatches (Linux 10 vs Windows 23 vs macOS 30).
 pub fn find_node(tid: Tid, id: &Id, target: &Id) -> Vec<u8> {
     query(
         tid,
-        "find_node",
-        Value::dict([
-            ("id", Value::bytes(*id)),
-            ("target", Value::bytes(*target)),
-            ("want", want()),
+        "find",
+        MsgValue::map([
+            ("id", MsgValue::bin(*id)),
+            ("target", MsgValue::bin(*target)),
         ]),
     )
 }
 
-fn want() -> Value {
-    Value::List(vec![Value::bytes(*b"n4"), Value::bytes(*b"n6")])
+/// An OpenDHT `get` query for all values stored at `info_hash`. Omits `"w"` (`want`) for
+/// cross-OS IPv4/IPv6 compatibility.
+pub fn get(tid: Tid, id: &Id, info_hash: &Id) -> Vec<u8> {
+    query(
+        tid,
+        "get",
+        MsgValue::map([("id", MsgValue::bin(*id)), ("h", MsgValue::bin(*info_hash))]),
+    )
 }
 
-/// A BEP 44 get; `seq` asks the node to leave out a value no newer than it.
-pub fn get(tid: Tid, id: &Id, target: &Id, seq: Option<i64>) -> Vec<u8> {
-    let mut arguments = vec![
-        ("id", Value::bytes(*id)),
-        ("target", Value::bytes(*target)),
-        ("want", want()),
-    ];
-    if let Some(seq) = seq {
-        arguments.push(("seq", Value::Int(seq)));
-    }
-    query(tid, "get", Value::dict(arguments))
+/// An OpenDHT `put` query storing `value` under `info_hash` using the node's write `token`.
+pub fn put(tid: Tid, id: &Id, info_hash: &Id, token: &[u8], value: &StoredValue) -> Vec<u8> {
+    query(
+        tid,
+        "put",
+        MsgValue::map([
+            ("id", MsgValue::bin(*id)),
+            ("h", MsgValue::bin(*info_hash)),
+            ("values", MsgValue::Array(vec![value.to_msgpack()])),
+            ("token", MsgValue::bin(token)),
+        ]),
+    )
 }
 
-/// A signed BEP 44 mutable item.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Item {
-    pub key: [u8; 32],
-    pub salt: Vec<u8>,
-    pub seq: i64,
-    /// The value, a byte string in the DHT.
-    pub value: Vec<u8>,
-    pub signature: [u8; 64],
-}
-
-impl Item {
-    /// The item's DHT name: SHA-1 of the public key and the salt.
-    pub fn target(key: &[u8; 32], salt: &[u8]) -> Id {
-        crate::crypto::sha1(&[key, salt])
-    }
-    /// Signs a value with the Ed25519 key `seed` makes.
-    pub fn sign(seed: &[u8; 32], salt: Vec<u8>, seq: i64, value: Vec<u8>) -> Self {
-        let signature = crate::crypto::sign(seed, &signable(&salt, seq, &value));
-        Self {
-            key: crate::crypto::public_key(seed),
-            salt,
-            seq,
-            value,
-            signature,
-        }
-    }
-    pub fn verify(&self) -> bool {
-        crate::crypto::verify(
-            &self.key,
-            &signable(&self.salt, self.seq, &self.value),
-            &self.signature,
-        )
-    }
-}
-
-/// What BEP 44 signs: `4:salt<len>:<salt>` when there is a salt, then `3:seqi<seq>e1:v` and
-/// the bencoded value.
-pub fn signable(salt: &[u8], seq: i64, value: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(value.len() + salt.len() + 32);
-    if !salt.is_empty() {
-        out.extend_from_slice(b"4:salt");
-        crate::bencode::encode_bytes(salt, &mut out);
-    }
-    out.extend_from_slice(b"3:seqi");
-    out.extend_from_slice(seq.to_string().as_bytes());
-    out.extend_from_slice(b"e1:v");
-    crate::bencode::encode_bytes(value, &mut out);
-    out
-}
-
-pub fn put(tid: Tid, id: &Id, token: &[u8], item: &Item) -> Vec<u8> {
-    let mut arguments = vec![
-        ("id", Value::bytes(*id)),
-        ("token", Value::bytes(token)),
-        ("k", Value::bytes(item.key)),
-        ("seq", Value::Int(item.seq)),
-        ("sig", Value::bytes(item.signature)),
-        ("v", Value::bytes(item.value.clone())),
-    ];
-    if !item.salt.is_empty() {
-        arguments.push(("salt", Value::bytes(item.salt.clone())));
-    }
-    query(tid, "put", Value::dict(arguments))
-}
-
-/// A KRPC message this client cares about: a reply or an error to one of its queries.
+/// An OpenDHT KRPC message this client cares about: a reply, a fragmented value chunk, or an
+/// error to one of its queries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
     Reply {
-        tid: Vec<u8>,
+        tid: Tid,
         reply: Reply,
     },
+    /// Multi-packet value fragment (`"y": "p"`, `"p": {idx: {"o": offset, "d": bytes}}`).
+    ValueData {
+        tid: Tid,
+        fragments: Vec<(u32, usize, Vec<u8>)>,
+    },
     Error {
-        tid: Vec<u8>,
+        tid: Tid,
         code: i64,
     },
-    /// A query from another node: a read-only node answers none.
+    /// A query or update from another node: a read-only client answers none.
     Query,
 }
 
@@ -165,29 +184,27 @@ pub struct Reply {
     pub id: Option<Id>,
     pub nodes: Vec<Node>,
     pub token: Option<Vec<u8>>,
-    pub key: Option<[u8; 32]>,
-    pub seq: Option<i64>,
-    pub signature: Option<[u8; 64]>,
-    pub value: Option<Vec<u8>>,
+    /// Value identifier echoed by a node confirming a `put` (`"vid"`).
+    pub value_id: Option<u64>,
+    /// Complete values delivered inline in the reply's `"values"` array.
+    pub values: Vec<StoredValue>,
+    /// Fragmented value sizes `(index, total_size)` announced in `"values"` when total bytes
+    /// exceed OpenDHT's single-packet threshold (`MAX_PACKET_VALUE_SIZE = 600`).
+    pub value_parts: Vec<(u32, usize)>,
 }
 
-impl Reply {
-    /// The mutable item in a get reply, for `salt`, if it is there and its signature holds.
-    pub fn item(&self, salt: &[u8]) -> Option<Item> {
-        let item = Item {
-            key: self.key?,
-            salt: salt.to_vec(),
-            seq: self.seq?,
-            value: self.value.clone()?,
-            signature: self.signature?,
-        };
-        item.verify().then_some(item)
-    }
-}
-
-/// Whether a datagram can be KRPC: a bencoded dictionary.
+/// Whether a datagram can be OpenDHT KRPC: a MessagePack map.
 pub fn is_krpc(datagram: &[u8]) -> bool {
-    datagram.first() == Some(&b'd')
+    crate::msgpack::is_map(datagram)
+}
+
+fn unpack_tid(value: &MsgValue) -> Option<Tid> {
+    if let Some(n) = value.as_u64() {
+        return u32::try_from(n).ok();
+    }
+    let bytes = value.as_bytes()?;
+    let arr: [u8; 4] = bytes.try_into().ok()?;
+    Some(u32::from_be_bytes(arr))
 }
 
 /// Whether `ip` is routable on the public internet (rejects loopback, private, CGNAT,
@@ -249,72 +266,283 @@ pub fn parse(datagram: &[u8]) -> Option<Message> {
     if datagram.len() > MAX_KRPC_BYTES {
         return None;
     }
-    let message = crate::bencode::decode(datagram)?;
-    let tid = message.get(b"t")?.as_bytes()?.to_vec();
-    match message.get(b"y")?.as_bytes()? {
-        b"r" => {
-            let r = message.get(b"r")?;
-            let fixed = |key: &[u8]| r.get(key).and_then(Value::as_bytes);
-            let mut nodes = Vec::new();
-            if let Some(compact) = fixed(b"nodes") {
-                nodes.extend(
-                    compact
-                        .as_chunks::<26>()
-                        .0
-                        .iter()
-                        .take(MAX_REPLY_NODES)
-                        .map(|chunk| Node {
-                            id: chunk[..20].try_into().unwrap(),
-                            address: SocketAddr::new(
-                                IpAddr::V4(Ipv4Addr::new(
-                                    chunk[20], chunk[21], chunk[22], chunk[23],
-                                )),
-                                u16::from_be_bytes([chunk[24], chunk[25]]),
-                            ),
-                        }),
-                );
-            }
-            if let Some(compact) = fixed(b"nodes6") {
-                nodes.extend(
-                    compact
-                        .as_chunks::<38>()
-                        .0
-                        .iter()
-                        .take(MAX_REPLY_NODES)
-                        .map(|chunk| Node {
-                            id: chunk[..20].try_into().unwrap(),
-                            address: SocketAddr::new(
-                                IpAddr::V6(Ipv6Addr::from(
-                                    <[u8; 16]>::try_from(&chunk[20..36]).unwrap(),
-                                )),
-                                u16::from_be_bytes([chunk[36], chunk[37]]),
-                            ),
-                        }),
-                );
-            }
-            nodes.retain(|node| node.address.port() != 0 && is_public_dht_ip(node.address.ip()));
-            Some(Message::Reply {
-                tid,
-                reply: Reply {
-                    id: fixed(b"id").and_then(|id| id.try_into().ok()),
-                    nodes,
-                    token: fixed(b"token").map(<[u8]>::to_vec),
-                    key: fixed(b"k").and_then(|key| key.try_into().ok()),
-                    seq: r.get(b"seq").and_then(Value::as_int),
-                    signature: fixed(b"sig").and_then(|sig| sig.try_into().ok()),
-                    value: fixed(b"v").map(<[u8]>::to_vec),
-                },
-            })
+    let message = crate::msgpack::decode(datagram)?;
+    let tid = unpack_tid(message.get("t")?)?;
+
+    if let Some(err) = message.get("e") {
+        let code = err
+            .as_array()
+            .and_then(|items| items.first())
+            .and_then(MsgValue::as_i64)
+            .unwrap_or(0);
+        return Some(Message::Error { tid, code });
+    }
+
+    if let Some(r) = message.get("r") {
+        r.as_map()?;
+        let mut nodes = Vec::new();
+        if let Some(compact) = r.get("n4").and_then(MsgValue::as_bytes) {
+            nodes.extend(
+                compact
+                    .as_chunks::<26>()
+                    .0
+                    .iter()
+                    .take(MAX_REPLY_NODES)
+                    .map(|chunk| Node {
+                        id: chunk[..20].try_into().unwrap(),
+                        address: SocketAddr::new(
+                            IpAddr::V4(Ipv4Addr::new(chunk[20], chunk[21], chunk[22], chunk[23])),
+                            u16::from_be_bytes([chunk[24], chunk[25]]),
+                        ),
+                    }),
+            );
         }
-        b"e" => {
-            let code = match message.get(b"e")? {
-                Value::List(items) => items.first().and_then(Value::as_int).unwrap_or(0),
-                _ => 0,
+        if let Some(compact) = r.get("n6").and_then(MsgValue::as_bytes) {
+            nodes.extend(
+                compact
+                    .as_chunks::<38>()
+                    .0
+                    .iter()
+                    .take(MAX_REPLY_NODES)
+                    .map(|chunk| Node {
+                        id: chunk[..20].try_into().unwrap(),
+                        address: SocketAddr::new(
+                            IpAddr::V6(Ipv6Addr::from(
+                                <[u8; 16]>::try_from(&chunk[20..36]).unwrap(),
+                            )),
+                            u16::from_be_bytes([chunk[36], chunk[37]]),
+                        ),
+                    }),
+            );
+        }
+        nodes.retain(|node| node.address.port() != 0 && is_public_dht_ip(node.address.ip()));
+
+        let mut values = Vec::new();
+        let mut value_parts = Vec::new();
+        if let Some(items) = r.get("values").and_then(MsgValue::as_array) {
+            for (index, item) in items.iter().enumerate().take(MAX_REPLY_VALUES) {
+                if let Some(total_size) = item.as_u64() {
+                    if total_size > 0 && total_size <= MAX_ASSEMBLED_VALUE as u64 {
+                        value_parts.push((index as u32, total_size as usize));
+                    }
+                } else if let Some(value) = StoredValue::from_msgpack(item) {
+                    values.push(value);
+                }
+            }
+        }
+
+        return Some(Message::Reply {
+            tid,
+            reply: Reply {
+                id: r
+                    .get("id")
+                    .and_then(MsgValue::as_bytes)
+                    .and_then(|id| id.try_into().ok()),
+                nodes,
+                token: r.get("token").and_then(MsgValue::to_blob),
+                value_id: r.get("vid").and_then(MsgValue::as_u64),
+                values,
+                value_parts,
+            },
+        });
+    }
+
+    if let Some(parts) = message.get("p") {
+        let entries = parts.as_map()?;
+        let mut fragments = Vec::new();
+        for (k, v) in entries.iter().take(MAX_REPLY_VALUES) {
+            let Some(index) = k.as_u64().and_then(|n| u32::try_from(n).ok()) else {
+                continue;
             };
-            Some(Message::Error { tid, code })
+            let Some(offset) = v
+                .get("o")
+                .and_then(MsgValue::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+            else {
+                continue;
+            };
+            let Some(data) = v.get("d").and_then(MsgValue::to_blob) else {
+                continue;
+            };
+            if data.is_empty() || data.len() > MAX_ASSEMBLED_VALUE || offset > MAX_ASSEMBLED_VALUE {
+                continue;
+            }
+            fragments.push((index, offset, data));
         }
-        b"q" => Some(Message::Query),
-        _ => None,
+        return Some(Message::ValueData { tid, fragments });
+    }
+
+    if message.get("q").is_some()
+        || message.get("u").is_some()
+        || message.get("y").and_then(MsgValue::as_str) == Some("q")
+    {
+        return Some(Message::Query);
+    }
+
+    None
+}
+
+#[derive(Default)]
+struct PartialValue {
+    total_size: Option<usize>,
+    received_bytes: usize,
+    chunks: BTreeMap<usize, Vec<u8>>,
+    completed: bool,
+}
+
+impl PartialValue {
+    fn insert(&mut self, offset: usize, data: Vec<u8>) {
+        if self.completed || data.is_empty() || self.chunks.len() >= MAX_VALUE_FRAGMENTS {
+            return;
+        }
+        let max_size = self.total_size.unwrap_or(MAX_ASSEMBLED_VALUE);
+        if offset > max_size || data.len() > max_size - offset {
+            return;
+        }
+        // Reject overlaps with neighbouring chunks.
+        if let Some((&next_off, _)) = self.chunks.range(offset..).next()
+            && next_off - offset < data.len()
+        {
+            return;
+        }
+        if let Some((&prev_off, prev_data)) = self.chunks.range(..offset).next_back()
+            && prev_data.len() > offset - prev_off
+        {
+            return;
+        }
+        self.received_bytes += data.len();
+        self.chunks.insert(offset, data);
+    }
+
+    fn set_total_size(&mut self, total: usize) {
+        self.total_size = Some(total);
+        // Drop any early chunks that exceed the announced size.
+        self.chunks
+            .retain(|&off, data| off <= total && data.len() <= total - off);
+        self.received_bytes = self.chunks.values().map(Vec::len).sum();
+    }
+
+    fn try_complete(&mut self) -> Option<StoredValue> {
+        let total = self.total_size?;
+        if self.completed || self.received_bytes != total {
+            return None;
+        }
+        let mut assembled = vec![0u8; total];
+        for (offset, data) in std::mem::take(&mut self.chunks) {
+            assembled[offset..offset + data.len()].copy_from_slice(&data);
+        }
+        self.completed = true;
+        let decoded = crate::msgpack::decode(&assembled)?;
+        StoredValue::from_msgpack(&decoded)
+    }
+}
+
+#[derive(Default)]
+struct PartialMessage {
+    header_seen: bool,
+    parts: HashMap<u32, PartialValue>,
+}
+
+impl PartialMessage {
+    fn is_done(&self) -> bool {
+        self.header_seen && self.parts.values().all(|part| part.completed)
+    }
+}
+
+/// Bounded reassembler for OpenDHT multi-packet `ValueData` replies within a single lookup.
+/// Handles both normal (`Reply` then `ValueData`) and reordered (`ValueData` then `Reply`)
+/// UDP delivery without allowing unbounded memory growth.
+#[derive(Default)]
+pub struct FragmentAssembler {
+    entries: HashMap<(Tid, SocketAddr), PartialMessage>,
+}
+
+impl FragmentAssembler {
+    /// Registers the `(index, total_size)` headers from a `Reply` and returns any values whose
+    /// early `ValueData` packets had already completed them.
+    pub fn on_reply_parts(
+        &mut self,
+        tid: Tid,
+        from: SocketAddr,
+        value_parts: &[(u32, usize)],
+    ) -> Vec<StoredValue> {
+        if value_parts.is_empty() {
+            self.entries.remove(&(tid, from));
+            return Vec::new();
+        }
+        if !self.entries.contains_key(&(tid, from)) && self.entries.len() >= MAX_PARTIAL_PEERS {
+            return Vec::new();
+        }
+        let entry = self.entries.entry((tid, from)).or_default();
+        entry.header_seen = true;
+        // Discard early fragments for indices not announced in the reply header.
+        entry
+            .parts
+            .retain(|idx, _| value_parts.iter().any(|(i, _)| i == idx));
+        let mut completed = Vec::new();
+        for &(index, total_size) in value_parts.iter().take(MAX_REPLY_VALUES) {
+            if total_size == 0 || total_size > MAX_ASSEMBLED_VALUE {
+                continue;
+            }
+            let part = entry.parts.entry(index).or_default();
+            part.set_total_size(total_size);
+            if let Some(value) = part.try_complete() {
+                completed.push(value);
+            }
+        }
+        if entry.is_done() {
+            self.entries.remove(&(tid, from));
+        }
+        completed
+    }
+
+    /// Feeds chunks from a `ValueData` datagram and returns any values that just completed.
+    pub fn on_value_data(
+        &mut self,
+        tid: Tid,
+        from: SocketAddr,
+        fragments: Vec<(u32, usize, Vec<u8>)>,
+    ) -> Vec<StoredValue> {
+        if fragments.is_empty() {
+            return Vec::new();
+        }
+        if !self.entries.contains_key(&(tid, from)) && self.entries.len() >= MAX_PARTIAL_PEERS {
+            return Vec::new();
+        }
+        let entry = self.entries.entry((tid, from)).or_default();
+        let mut completed = Vec::new();
+        for (index, offset, data) in fragments {
+            if entry.header_seen {
+                let Some(part) = entry.parts.get_mut(&index) else {
+                    continue;
+                };
+                part.insert(offset, data);
+                if let Some(value) = part.try_complete() {
+                    completed.push(value);
+                }
+            } else {
+                if !entry.parts.contains_key(&index) && entry.parts.len() >= MAX_REPLY_VALUES {
+                    continue;
+                }
+                entry.parts.entry(index).or_default().insert(offset, data);
+            }
+        }
+        if entry.is_done() {
+            self.entries.remove(&(tid, from));
+        }
+        completed
+    }
+
+    pub fn is_pending(&self, tid: Tid, from: SocketAddr) -> bool {
+        self.entries
+            .get(&(tid, from))
+            .is_some_and(|entry| entry.header_seen && !entry.is_done())
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.entries
+            .values()
+            .any(|entry| entry.header_seen && !entry.is_done())
     }
 }
 
@@ -349,14 +577,14 @@ struct Candidate {
 pub struct Lookup {
     target: Id,
     candidates: Vec<Candidate>,
-    next_tid: u16,
+    next_tid: Tid,
     queries_sent: usize,
 }
 
 impl Lookup {
     /// Starts from `seeds`: bootstrap routers and nodes known from earlier lookups. `first_tid`
     /// keeps transaction ids apart between lookups sharing a socket.
-    pub fn new(target: Id, seeds: &[SocketAddr], first_tid: u16) -> Self {
+    pub fn new(target: Id, seeds: &[SocketAddr], first_tid: Tid) -> Self {
         let mut candidates: Vec<Candidate> = Vec::new();
         for &address in seeds {
             if !candidates
@@ -418,7 +646,7 @@ impl Lookup {
             match self.candidates[index].state {
                 State::Failed => continue,
                 State::Fresh => {
-                    let tid = self.next_tid.to_be_bytes();
+                    let tid = self.next_tid;
                     self.next_tid = self.next_tid.wrapping_add(1);
                     self.candidates[index].state = State::Asked { tid, at: now };
                     out.push((self.candidates[index].address, tid));
@@ -433,10 +661,10 @@ impl Lookup {
     }
 
     /// Takes a reply; false when it answers none of this lookup's queries.
-    pub fn on_reply(&mut self, tid: &[u8], from: SocketAddr, reply: &Reply) -> bool {
+    pub fn on_reply(&mut self, tid: Tid, from: SocketAddr, reply: &Reply) -> bool {
         let Some(index) = self.candidates.iter().position(|candidate| {
             candidate.address == from
-                && matches!(&candidate.state, State::Asked { tid: asked, .. } if asked[..] == *tid)
+                && matches!(candidate.state, State::Asked { tid: asked, .. } if asked == tid)
         }) else {
             return false;
         };
@@ -497,10 +725,10 @@ impl Lookup {
     }
 
     /// Marks a query failed early (an error reply).
-    pub fn on_error(&mut self, tid: &[u8], from: SocketAddr) -> bool {
+    pub fn on_error(&mut self, tid: Tid, from: SocketAddr) -> bool {
         match self.candidates.iter_mut().find(|candidate| {
             candidate.address == from
-                && matches!(&candidate.state, State::Asked { tid: asked, .. } if asked[..] == *tid)
+                && matches!(candidate.state, State::Asked { tid: asked, .. } if asked == tid)
         }) {
             Some(candidate) => {
                 candidate.state = State::Failed;
@@ -556,27 +784,8 @@ impl Lookup {
             .collect()
     }
 
-    pub fn next_tid(&self) -> u16 {
+    pub fn next_tid(&self) -> Tid {
         self.next_tid
-    }
-}
-
-/// Keeps the newest valid item a lookup's replies carry.
-#[derive(Default)]
-pub struct Newest {
-    pub item: Option<Item>,
-}
-
-impl Newest {
-    pub fn offer(&mut self, reply: &Reply, salt: &[u8], key: &[u8; 32]) {
-        if reply.key.as_ref() != Some(key) {
-            return;
-        }
-        if let Some(item) = reply.item(salt)
-            && self.item.as_ref().is_none_or(|known| item.seq > known.seq)
-        {
-            self.item = Some(item);
-        }
     }
 }
 
@@ -591,7 +800,7 @@ mod tests {
     }
 
     fn address(n: u8) -> SocketAddr {
-        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, n)), 6881)
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, n)), 4222)
     }
 
     fn compact(nodes: &[(Id, SocketAddr)]) -> Vec<u8> {
@@ -607,99 +816,229 @@ mod tests {
     }
 
     #[test]
-    fn queries_are_read_only_krpc() {
-        let message = crate::bencode::decode(&get(*b"ab", &id(1), &id(2), Some(5))).unwrap();
-        assert_eq!(message.get(b"q").unwrap().as_bytes(), Some(&b"get"[..]));
-        assert_eq!(message.get(b"ro").unwrap().as_int(), Some(1));
+    fn queries_follow_opendht_read_only_client_wire_format() {
+        let get_pkt = get(42, &id(1), &id(2));
+        assert!(is_krpc(&get_pkt));
+        let msg = crate::msgpack::decode(&get_pkt).unwrap();
+        assert_eq!(msg.get("y").and_then(MsgValue::as_str), Some("q"));
+        assert_eq!(msg.get("q").and_then(MsgValue::as_str), Some("get"));
+        assert_eq!(msg.get("t").and_then(MsgValue::as_u64), Some(42));
+        assert_eq!(msg.get("v").and_then(MsgValue::as_str), Some(OPENDHT_UA));
+        assert_eq!(msg.get("s").and_then(MsgValue::as_bool), Some(true));
+        let a = msg.get("a").unwrap();
+        assert_eq!(a.get("id").and_then(MsgValue::as_bytes), Some(&id(1)[..]));
+        assert_eq!(a.get("h").and_then(MsgValue::as_bytes), Some(&id(2)[..]));
+        // `w` is intentionally omitted so OpenDHT defaults to the caller's address family.
+        assert!(a.get("w").is_none());
+
+        let find_pkt = find_node(7, &id(1), &id(9));
+        let find_msg = crate::msgpack::decode(&find_pkt).unwrap();
+        assert_eq!(find_msg.get("q").and_then(MsgValue::as_str), Some("find"));
         assert_eq!(
-            message.get(b"a").unwrap().get(b"seq").unwrap().as_int(),
-            Some(5)
+            find_msg
+                .get("a")
+                .unwrap()
+                .get("target")
+                .and_then(MsgValue::as_bytes),
+            Some(&id(9)[..])
         );
-        assert!(is_krpc(&ping(*b"ab", &id(1))));
+
+        let ping_pkt = ping(1, &id(1));
+        assert!(is_krpc(&ping_pkt));
+        assert_eq!(parse(&ping_pkt), Some(Message::Query));
     }
 
-    // BEP 44's test vector 1: the buffer signed for a mutable item with a salt.
     #[test]
-    fn the_signed_buffer_follows_bep_44() {
+    fn stored_values_round_trip_in_put_and_get_replies() {
+        let value = StoredValue::from_payload(b"sealed-record-bytes".to_vec());
+        assert_ne!(value.id, 0);
+        // Deterministic ID for identical payloads enables OpenDHT in-place refresh.
         assert_eq!(
-            signable(b"foobar", 1, b"Hello World!"),
-            b"4:salt6:foobar3:seqi1e1:v12:Hello World!".to_vec()
+            value,
+            StoredValue::from_payload(b"sealed-record-bytes".to_vec())
         );
-        assert_eq!(
-            signable(b"", 1, b"Hello World!"),
-            b"3:seqi1e1:v12:Hello World!".to_vec()
-        );
-    }
-
-    #[test]
-    fn items_sign_verify_and_travel_in_replies() {
-        let seed = [5; 32];
-        let item = Item::sign(&seed, b"salt".to_vec(), 9, b"value".to_vec());
-        assert!(item.verify());
-        let put_message = crate::bencode::decode(&put(*b"xy", &id(1), b"token", &item)).unwrap();
-        assert_eq!(
-            put_message
-                .get(b"a")
-                .unwrap()
-                .get(b"salt")
-                .unwrap()
-                .as_bytes(),
-            Some(&b"salt"[..])
+        assert_ne!(
+            value.id,
+            StoredValue::from_payload(b"updated-record-bytes".to_vec()).id
         );
 
-        let reply = Value::dict([
-            ("t", Value::bytes(*b"xy")),
-            ("y", Value::bytes(*b"r")),
+        let put_pkt = put(99, &id(1), &id(2), b"write-tok", &value);
+        let put_msg = crate::msgpack::decode(&put_pkt).unwrap();
+        assert_eq!(put_msg.get("q").and_then(MsgValue::as_str), Some("put"));
+        let a = put_msg.get("a").unwrap();
+        assert_eq!(a.get("h").and_then(MsgValue::as_bytes), Some(&id(2)[..]));
+        assert_eq!(
+            a.get("token").and_then(MsgValue::as_bytes),
+            Some(&b"write-tok"[..])
+        );
+        let vals = a.get("values").and_then(MsgValue::as_array).unwrap();
+        assert_eq!(vals.len(), 1);
+        assert_eq!(StoredValue::from_msgpack(&vals[0]), Some(value.clone()));
+
+        // OpenDHT USER_DATA unsigned map shape also unpacks cleanly.
+        let unsigned_user_data = MsgValue::map([
+            ("id", MsgValue::Uint(55)),
+            (
+                "dat",
+                MsgValue::map([(
+                    "body",
+                    MsgValue::map([
+                        ("type", MsgValue::Uint(0)),
+                        ("data", MsgValue::bin(*b"hello")),
+                    ]),
+                )]),
+            ),
+        ]);
+        assert_eq!(
+            StoredValue::from_msgpack(&unsigned_user_data),
+            Some(StoredValue::new(55, b"hello".to_vec()))
+        );
+        // Value ID 0 (INVALID_ID) is rejected.
+        assert_eq!(
+            StoredValue::from_msgpack(&MsgValue::map([
+                ("id", MsgValue::Uint(0)),
+                ("dat", MsgValue::bin(*b"bad")),
+            ])),
+            None
+        );
+
+        // Reply with inline value, compact n4 nodes, token and vid.
+        let reply = MsgValue::map([
+            ("t", MsgValue::Uint(99)),
+            ("y", MsgValue::str("r")),
             (
                 "r",
-                Value::dict([
-                    ("id", Value::bytes(id(3))),
-                    ("token", Value::bytes(*b"tok")),
-                    ("k", Value::bytes(item.key)),
-                    ("seq", Value::Int(9)),
-                    ("sig", Value::bytes(item.signature)),
-                    ("v", Value::bytes(*b"value")),
-                    ("nodes", Value::bytes(compact(&[(id(4), address(4))]))),
+                MsgValue::map([
+                    ("id", MsgValue::bin(id(3))),
+                    ("token", MsgValue::bin(*b"tok")),
+                    ("vid", MsgValue::Uint(value.id)),
+                    ("n4", MsgValue::bin(compact(&[(id(4), address(4))]))),
+                    ("values", MsgValue::Array(vec![value.to_msgpack()])),
                 ]),
             ),
         ])
         .encode();
         let Some(Message::Reply { tid, reply }) = parse(&reply) else {
-            panic!("not a reply")
+            panic!("not a reply");
         };
-        assert_eq!(tid, b"xy");
+        assert_eq!(tid, 99);
+        assert_eq!(reply.value_id, Some(value.id));
+        assert_eq!(reply.token, Some(b"tok".to_vec()));
+        assert_eq!(reply.values, vec![value]);
         assert_eq!(
             reply.nodes,
             vec![Node {
                 id: id(4),
-                address: address(4)
+                address: address(4),
             }]
         );
-        assert_eq!(reply.item(b"salt"), Some(item.clone()));
-        // Another salt names another item, whose signature does not hold.
-        assert_eq!(reply.item(b"other"), None);
-        let mut newest = Newest::default();
-        newest.offer(&reply, b"salt", &item.key);
-        assert_eq!(newest.item.as_ref().map(|item| item.seq), Some(9));
-        newest.offer(&reply, b"salt", &[0; 32]);
-        assert_eq!(newest.item.map(|item| item.seq), Some(9));
     }
 
     #[test]
-    fn errors_and_queries_parse() {
-        let error = b"d1:eli201e5:Errore1:t2:aa1:y1:ee";
+    fn errors_binary_tids_and_queries_parse() {
+        let error = MsgValue::map([
+            ("t", MsgValue::bin([0, 0, 1, 2])),
+            ("y", MsgValue::str("e")),
+            (
+                "e",
+                MsgValue::Array(vec![MsgValue::Uint(401), MsgValue::str("Unauthorized")]),
+            ),
+        ])
+        .encode();
         assert_eq!(
-            parse(error),
+            parse(&error),
             Some(Message::Error {
-                tid: b"aa".to_vec(),
-                code: 201
+                tid: 0x0000_0102,
+                code: 401,
             })
         );
-        assert_eq!(parse(&ping(*b"aa", &id(1))), Some(Message::Query));
+        assert_eq!(parse(&ping(1, &id(1))), Some(Message::Query));
         assert_eq!(parse(b"garbage"), None);
     }
 
-    /// A small simulated DHT: node n (1..=40) knows the nodes n-2..n+2, and the item lives on
+    #[test]
+    fn fragment_assembler_reassembles_normal_and_reordered_value_data() {
+        let v0 = StoredValue::from_payload(vec![0xab; 400]);
+        let v1 = StoredValue::from_payload(vec![0xcd; 350]);
+        let b0 = v0.to_msgpack().encode();
+        let b1 = v1.to_msgpack().encode();
+        let peer = address(9);
+        let tid = 77;
+
+        // Parse a header reply announcing fragmented value sizes.
+        let header_pkt = MsgValue::map([
+            ("t", MsgValue::Uint(u64::from(tid))),
+            ("y", MsgValue::str("r")),
+            (
+                "r",
+                MsgValue::map([
+                    ("id", MsgValue::bin(id(9))),
+                    (
+                        "values",
+                        MsgValue::Array(vec![
+                            MsgValue::Uint(b0.len() as u64),
+                            MsgValue::Uint(b1.len() as u64),
+                        ]),
+                    ),
+                ]),
+            ),
+        ])
+        .encode();
+        let Some(Message::Reply { reply, .. }) = parse(&header_pkt) else {
+            panic!("expected reply");
+        };
+        assert_eq!(reply.value_parts, vec![(0, b0.len()), (1, b1.len())]);
+
+        // ValueData arrives partially BEFORE the reply header (UDP reordering).
+        let mut assembler = FragmentAssembler::default();
+        let part0_second = MsgValue::map([
+            ("t", MsgValue::Uint(u64::from(tid))),
+            ("y", MsgValue::str("p")),
+            (
+                "p",
+                MsgValue::Map(vec![(
+                    MsgValue::Uint(0),
+                    MsgValue::map([
+                        ("o", MsgValue::Uint(200)),
+                        ("d", MsgValue::bin(b0[200..].to_vec())),
+                    ]),
+                )]),
+            ),
+        ])
+        .encode();
+        let Some(Message::ValueData { fragments, .. }) = parse(&part0_second) else {
+            panic!("expected ValueData");
+        };
+        assert!(assembler.on_value_data(tid, peer, fragments).is_empty());
+
+        // Header arrives, still incomplete.
+        assert!(
+            assembler
+                .on_reply_parts(tid, peer, &reply.value_parts)
+                .is_empty()
+        );
+        assert!(assembler.is_pending(tid, peer));
+
+        // Overlapping duplicate fragment is ignored safely.
+        assert!(
+            assembler
+                .on_value_data(tid, peer, vec![(0, 190, b0[190..210].to_vec())])
+                .is_empty()
+        );
+
+        // First half of v0 completes v0.
+        let done0 = assembler.on_value_data(tid, peer, vec![(0, 0, b0[..200].to_vec())]);
+        assert_eq!(done0, vec![v0]);
+        assert!(assembler.is_pending(tid, peer));
+
+        // Single chunk completes v1 and clears pending state.
+        let done1 = assembler.on_value_data(tid, peer, vec![(1, 0, b1)]);
+        assert_eq!(done1, vec![v1]);
+        assert!(!assembler.is_pending(tid, peer));
+        assert!(!assembler.has_pending());
+    }
+
+    /// A small simulated DHT: node n (1..=40) knows the nodes n-2..n+2, and the value lives on
     /// the nodes closest to the target. The lookup has to walk there from one router.
     #[test]
     fn a_lookup_walks_to_the_closest_nodes_and_stops() {
@@ -750,7 +1089,7 @@ mod tests {
                     token: Some(vec![n]),
                     ..Reply::default()
                 };
-                assert!(lookup.on_reply(&tid, to, &reply));
+                assert!(lookup.on_reply(tid, to, &reply));
             }
             now += QUERY_TIMEOUT;
         }
@@ -762,30 +1101,30 @@ mod tests {
         assert!(writable.contains(&address(30)), "{writable:?}");
         assert!(!writable.contains(&address(20)));
         // A reply to no query of this lookup is not taken.
-        assert!(!lookup.on_reply(b"zz", address(30), &Reply::default()));
+        assert!(!lookup.on_reply(999_999, address(30), &Reply::default()));
     }
 
     #[test]
     fn parse_rejects_non_public_node_addresses() {
         let mut raw_nodes = Vec::new();
         for addr in [
-            SocketAddr::from(([127, 0, 0, 1], 6881)),
-            SocketAddr::from(([10, 0, 0, 1], 6881)),
-            SocketAddr::from(([192, 168, 1, 1], 6881)),
-            SocketAddr::from(([224, 0, 0, 1], 6881)),
-            SocketAddr::from(([169, 254, 1, 1], 6881)),
-            SocketAddr::from(([93, 184, 216, 34], 6881)),
+            SocketAddr::from(([127, 0, 0, 1], 4222)),
+            SocketAddr::from(([10, 0, 0, 1], 4222)),
+            SocketAddr::from(([192, 168, 1, 1], 4222)),
+            SocketAddr::from(([224, 0, 0, 1], 4222)),
+            SocketAddr::from(([169, 254, 1, 1], 4222)),
+            SocketAddr::from(([93, 184, 216, 34], 4222)),
         ] {
             raw_nodes.extend(compact(&[(id(1), addr)]));
         }
-        let datagram = Value::dict([
-            ("t", Value::bytes(*b"aa")),
-            ("y", Value::bytes(*b"r")),
+        let datagram = MsgValue::map([
+            ("t", MsgValue::Uint(1)),
+            ("y", MsgValue::str("r")),
             (
                 "r",
-                Value::dict([
-                    ("id", Value::bytes(id(2))),
-                    ("nodes", Value::bytes(raw_nodes)),
+                MsgValue::map([
+                    ("id", MsgValue::bin(id(2))),
+                    ("n4", MsgValue::bin(raw_nodes)),
                 ]),
             ),
         ])
@@ -796,7 +1135,7 @@ mod tests {
         assert_eq!(reply.nodes.len(), 1);
         assert_eq!(
             reply.nodes[0].address,
-            SocketAddr::from(([93, 184, 216, 34], 6881))
+            SocketAddr::from(([93, 184, 216, 34], 4222))
         );
     }
 
@@ -804,13 +1143,13 @@ mod tests {
     fn parse_rejects_special_use_ips_oversized_datagrams_and_excess_nodes() {
         let mut raw_v4 = Vec::new();
         for addr in [
-            SocketAddr::from(([0, 1, 2, 3], 6881)),
-            SocketAddr::from(([100, 64, 0, 1], 6881)),
-            SocketAddr::from(([100, 127, 255, 254], 6881)),
-            SocketAddr::from(([198, 18, 0, 1], 6881)),
-            SocketAddr::from(([192, 0, 0, 1], 6881)),
-            SocketAddr::from(([240, 0, 0, 1], 6881)),
-            SocketAddr::from(([93, 184, 216, 34], 6881)),
+            SocketAddr::from(([0, 1, 2, 3], 4222)),
+            SocketAddr::from(([100, 64, 0, 1], 4222)),
+            SocketAddr::from(([100, 127, 255, 254], 4222)),
+            SocketAddr::from(([198, 18, 0, 1], 4222)),
+            SocketAddr::from(([192, 0, 0, 1], 4222)),
+            SocketAddr::from(([240, 0, 0, 1], 4222)),
+            SocketAddr::from(([93, 184, 216, 34], 4222)),
         ] {
             raw_v4.extend(compact(&[(id(1), addr)]));
         }
@@ -826,17 +1165,17 @@ mod tests {
             let v6: Ipv6Addr = ip.parse().unwrap();
             raw_v6.extend_from_slice(&id(2));
             raw_v6.extend_from_slice(&v6.octets());
-            raw_v6.extend_from_slice(&6881u16.to_be_bytes());
+            raw_v6.extend_from_slice(&4222u16.to_be_bytes());
         }
-        let datagram = Value::dict([
-            ("t", Value::bytes(*b"bb")),
-            ("y", Value::bytes(*b"r")),
+        let datagram = MsgValue::map([
+            ("t", MsgValue::Uint(2)),
+            ("y", MsgValue::str("r")),
             (
                 "r",
-                Value::dict([
-                    ("id", Value::bytes(id(3))),
-                    ("nodes", Value::bytes(raw_v4)),
-                    ("nodes6", Value::bytes(raw_v6)),
+                MsgValue::map([
+                    ("id", MsgValue::bin(id(3))),
+                    ("n4", MsgValue::bin(raw_v4)),
+                    ("n6", MsgValue::bin(raw_v6)),
                 ]),
             ),
         ])
@@ -849,17 +1188,17 @@ mod tests {
             vec![
                 Node {
                     id: id(1),
-                    address: SocketAddr::from(([93, 184, 216, 34], 6881)),
+                    address: SocketAddr::from(([93, 184, 216, 34], 4222)),
                 },
                 Node {
                     id: id(2),
-                    address: "[2606:4700:4700::1111]:6881".parse().unwrap(),
+                    address: "[2606:4700:4700::1111]:4222".parse().unwrap(),
                 },
             ]
         );
 
-        // Oversized KRPC datagrams are rejected before bencode decoding.
-        let huge = vec![b'd'; MAX_KRPC_BYTES + 1];
+        // Oversized KRPC datagrams are rejected before MessagePack decoding.
+        let huge = vec![0x80; MAX_KRPC_BYTES + 1];
         assert_eq!(parse(&huge), None);
 
         // Excess nodes in a single reply are bounded to MAX_REPLY_NODES.
@@ -867,17 +1206,17 @@ mod tests {
         for i in 1..=(MAX_REPLY_NODES + 20) {
             let mut node_id = [0u8; 20];
             node_id[0] = i as u8;
-            let addr = SocketAddr::from(([93, 184, 216, i as u8], 6881));
+            let addr = SocketAddr::from(([93, 184, 216, i as u8], 4222));
             many_nodes.extend(compact(&[(node_id, addr)]));
         }
-        let capped = Value::dict([
-            ("t", Value::bytes(*b"cc")),
-            ("y", Value::bytes(*b"r")),
+        let capped = MsgValue::map([
+            ("t", MsgValue::Uint(3)),
+            ("y", MsgValue::str("r")),
             (
                 "r",
-                Value::dict([
-                    ("id", Value::bytes(id(4))),
-                    ("nodes", Value::bytes(many_nodes)),
+                MsgValue::map([
+                    ("id", MsgValue::bin(id(4))),
+                    ("n4", MsgValue::bin(many_nodes)),
                 ]),
             ),
         ])
@@ -891,7 +1230,7 @@ mod tests {
     #[test]
     fn lookup_caps_per_ip_preserves_answered_nodes_and_enforces_query_budget() {
         let target = [0u8; 20];
-        let router = SocketAddr::from(([93, 184, 216, 200], 6881));
+        let router = SocketAddr::from(([93, 184, 216, 200], 4222));
         let mut lookup = Lookup::new(target, &[router], 0);
         let queries = lookup.poll(0);
         assert_eq!(queries.len(), 1);
@@ -916,7 +1255,7 @@ mod tests {
             token: Some(b"router-tok".to_vec()),
             ..Reply::default()
         };
-        assert!(lookup.on_reply(&tid, to, &reply));
+        assert!(lookup.on_reply(tid, to, &reply));
         assert_eq!(
             lookup
                 .candidates
@@ -956,7 +1295,7 @@ mod tests {
                     );
                     fabricated.push(Node {
                         id: nid,
-                        address: SocketAddr::new(IpAddr::V4(ip), 6881),
+                        address: SocketAddr::new(IpAddr::V4(ip), 4222),
                     });
                 }
                 let mut peer_id = [0x40; 20];
@@ -967,7 +1306,7 @@ mod tests {
                     token: None,
                     ..Reply::default()
                 };
-                assert!(lookup.on_reply(&qtid, peer, &rep));
+                assert!(lookup.on_reply(qtid, peer, &rep));
             }
             now += 10;
         }
@@ -976,5 +1315,55 @@ mod tests {
             lookup.writable().iter().any(|(addr, _)| *addr == router),
             "answered router with token was evicted by unverified fresh nodes"
         );
+    }
+
+    /// Live smoke test against public OpenDHT (`bootstrap.jami.net:4222`). Ignored by default so
+    /// offline unit tests stay hermetic; run explicitly with `--ignored` to verify real wire
+    /// compatibility against live OpenDHT peers.
+    #[test]
+    #[ignore]
+    fn live_opendht_put_and_get_roundtrip_against_bootstrap() {
+        let bootstrap: Vec<String> = crate::DHT_BOOTSTRAP
+            .iter()
+            .map(|entry| (*entry).to_owned())
+            .collect();
+        let node = crate::node::Node::bind(crate::node::any_dual_stack(), bootstrap).unwrap();
+        let secret: crate::crypto::Key = crate::crypto::random();
+        let keys = crate::record::Keys::new(secret);
+        let now = crate::node::unix_now();
+        let win = crate::record::window(now);
+        let record = crate::record::Record {
+            role: crate::record::Role::Host,
+            time: now,
+            session: crate::crypto::random(),
+            peer_session: [0; 16],
+            nat: crate::record::Nat::Cone,
+            endpoints: vec!["203.0.113.42:40000".parse().unwrap()],
+            ports: Some(crate::record::Ports {
+                http: 47989,
+                https: 47984,
+                rtsp: 48010,
+                video: 47998,
+                audio: 48000,
+                control: 47999,
+                mic: 48001,
+            }),
+        };
+        let target = keys.target(crate::record::Role::Host, win);
+        let stored = record.stored_value(&keys, crate::crypto::random());
+        let confirmed = node.put(&target, &stored);
+        assert!(
+            confirmed > 0,
+            "expected at least one live OpenDHT node to confirm put"
+        );
+        let (values, _) = node.get(&target);
+        let decoded = values
+            .iter()
+            .filter_map(|v| {
+                crate::record::Record::from_value(&keys, crate::record::Role::Host, win, v)
+            })
+            .max_by_key(|r| r.time);
+        node.stop();
+        assert_eq!(decoded, Some(record));
     }
 }

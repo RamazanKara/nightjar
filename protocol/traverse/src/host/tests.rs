@@ -647,7 +647,7 @@ fn active_punching_tunnel_is_protected_against_stale_older_and_unstamped_punches
 }
 
 #[test]
-fn poll_device_finds_legacy_record_concurrently_without_waiting_on_dead_bucketed_lookup() {
+fn poll_device_finds_previous_window_record_concurrently_without_waiting_on_dead_current_lookup() {
     let dht_peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     dht_peer
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -663,20 +663,23 @@ fn poll_device_finds_legacy_record_concurrently_without_waiting_on_dead_bucketed
         secret: [7; 32],
     };
     let keys = Keys::new(device.secret);
-    let unix = unix_now();
-    let window = record::window(unix);
+    // Pick a timestamp inside the first CLIENT_FRESH_SECONDS of an hour so both current and
+    // previous windows are queried concurrently.
+    let current_window = record::window(unix_now());
+    let unix = current_window * record::WINDOW_SECONDS + 10;
+    let prev_window = current_window - 1;
     let client_session = [0x44; 16];
     let client_record = Record {
         role: Role::Client,
-        time: unix,
+        time: unix - 20,
         session: client_session,
         peer_session: host.session(),
         nat: Nat::None,
         endpoints: vec!["127.0.0.1:49000".parse().unwrap()],
         ports: None,
     };
-    let [_, legacy_item] = client_record.items(&keys, window, [2; 12]);
-    let legacy_target = crate::dht::Item::target(&legacy_item.key, &legacy_item.salt);
+    let prev_value = client_record.stored_value(&keys, [2; 12]);
+    let prev_target = keys.target(Role::Client, prev_window);
 
     let responder = thread::spawn(move || {
         let mut buf = [0u8; 2048];
@@ -684,32 +687,32 @@ fn poll_device_finds_legacy_record_concurrently_without_waiting_on_dead_bucketed
             let Ok((len, from)) = dht_peer.recv_from(&mut buf) else {
                 break;
             };
-            let Some(msg) = crate::bencode::decode(&buf[..len]) else {
+            let Some(msg) = crate::msgpack::decode(&buf[..len]) else {
                 continue;
             };
-            let Some(tid) = msg.get(b"t").and_then(crate::bencode::Value::as_bytes) else {
+            let Some(tid) = msg.get("t").and_then(crate::msgpack::Value::as_u64) else {
                 continue;
             };
             let Some(target) = msg
-                .get(b"a")
-                .and_then(|a| a.get(b"target"))
-                .and_then(crate::bencode::Value::as_bytes)
+                .get("a")
+                .and_then(|a| a.get("h"))
+                .and_then(crate::msgpack::Value::as_bytes)
             else {
                 continue;
             };
-            if target == legacy_target {
-                let reply = crate::bencode::Value::dict([
-                    ("t", crate::bencode::Value::bytes(tid)),
-                    ("y", crate::bencode::Value::bytes(*b"r")),
+            if target == prev_target {
+                let reply = crate::msgpack::Value::map([
+                    ("t", crate::msgpack::Value::Uint(tid)),
+                    ("y", crate::msgpack::Value::str("r")),
                     (
                         "r",
-                        crate::bencode::Value::dict([
-                            ("id", crate::bencode::Value::bytes([6u8; 20])),
-                            ("token", crate::bencode::Value::bytes(*b"tok")),
-                            ("v", crate::bencode::Value::bytes(legacy_item.value.clone())),
-                            ("k", crate::bencode::Value::bytes(legacy_item.key)),
-                            ("seq", crate::bencode::Value::Int(legacy_item.seq)),
-                            ("sig", crate::bencode::Value::bytes(legacy_item.signature)),
+                        crate::msgpack::Value::map([
+                            ("id", crate::msgpack::Value::bin([6u8; 20])),
+                            ("token", crate::msgpack::Value::bin(*b"tok")),
+                            (
+                                "values",
+                                crate::msgpack::Value::Array(vec![prev_value.to_msgpack()]),
+                            ),
                         ]),
                     ),
                 ])
@@ -717,7 +720,7 @@ fn poll_device_finds_legacy_record_concurrently_without_waiting_on_dead_bucketed
                 let _ = dht_peer.send_to(&reply, from);
                 break;
             }
-            // Drop bucketed lookup to simulate a missing/blackholed bucketed query.
+            // Drop current-window lookup to simulate a missing/blackholed query.
         }
     });
 
@@ -726,7 +729,7 @@ fn poll_device_finds_legacy_record_concurrently_without_waiting_on_dead_bucketed
     host.poll_device(&device.id, &keys, unix);
     assert!(
         started.elapsed() < Duration::from_secs(5),
-        "poll_device serialized or waited on dead bucketed query: {:?}",
+        "poll_device serialized or waited on dead current-window query: {:?}",
         started.elapsed()
     );
     let heard = host

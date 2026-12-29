@@ -5,10 +5,10 @@
 //! The paths, in the order a client tries them ([`path`]): the local network, the host's IPv6
 //! address (opened by an IGDv2 or PCP pinhole), an IPv4 port the host mapped on its router
 //! (UPnP IGD, PCP or NAT-PMP; [`pcp`], [`natpmp`]), and last a UDP path both sides punch through
-//! their NATs ([`punch`]). For that last one they meet without a server: each side publishes a
-//! signed, encrypted record of its public endpoints ([`record`]) as a BEP 44 mutable item in the
-//! BitTorrent mainline DHT ([`dht`], [`bencode`]), under keys derived from a secret the host gave
-//! the device over its paired HTTPS connection. Only paired devices can read or write them.
+//! their NATs ([`punch`]). For that last one they meet without a server: each side publishes an
+//! authenticated, encrypted record of its public endpoints ([`record`]) in OpenDHT ([`dht`],
+//! [`msgpack`]), under hourly rotating keys derived from a secret the host gave the device over
+//! its paired HTTPS connection. Only paired devices can find or read them.
 //!
 //! Over a punched path the host's TCP channels (HTTP, HTTPS, RTSP) run through a small reliable
 //! stream layer ([`stream`]) and the media datagrams go straight through, every datagram sealed
@@ -22,12 +22,12 @@
 //! NAT simulator (`sim`, tests only) with full-cone, restricted, port-restricted and symmetric
 //! NATs. [`node`], [`host`] and [`client`] drive it over real sockets.
 
-pub mod bencode;
 pub mod client;
 pub mod crypto;
 pub mod dht;
 pub mod host;
 pub mod invite;
+pub mod msgpack;
 pub mod natpmp;
 pub mod node;
 pub mod overlay;
@@ -50,14 +50,9 @@ mod sim;
 /// Milliseconds on a monotonic clock, as the sans-IO parts take time.
 pub type Millis = u64;
 
-/// The DHT nodes a lookup starts from when it knows no others: the well-known routers of the
-/// BitTorrent mainline DHT. Documented in `docs/privacy.md` and `client/docs/PRIVACY.md`.
-pub const DHT_BOOTSTRAP: &[&str] = &[
-    "router.bittorrent.com:6881",
-    "dht.transmissionbt.com:6881",
-    "router.utorrent.com:6881",
-    "dht.libtorrent.org:25401",
-];
+/// The OpenDHT bootstrap nodes a lookup starts from when it knows no others.
+/// Documented in `docs/privacy.md` and `client/docs/PRIVACY.md`.
+pub const DHT_BOOTSTRAP: &[&str] = &["bootstrap.jami.net:4222"];
 
 /// The public STUN servers asked for this device's public address, first to last. Two servers
 /// tell an endpoint-independent NAT (the same public port for both) from a symmetric one.

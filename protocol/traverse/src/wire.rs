@@ -20,8 +20,9 @@
 //! interoperate: their paths are replaced by the DHT record instead.
 //!
 //! The nonce is the sequence number (big-endian) and four zero bytes; the keys differ per
-//! direction and per connection, so no nonce repeats under a key. STUN never starts with `A7`,
-//! and a DHT message always starts with `d`, so the three share one socket.
+//! direction and per connection, so no nonce repeats under a key. STUN starts with `00..3F`,
+//! OpenDHT MessagePack maps start with `80..8F`, `DE` or `DF`, and wire datagrams start with
+//! `A7`, so the three share one socket without ambiguity.
 
 use crate::crypto::{Aead, Key, TAG_BYTES};
 use std::{
