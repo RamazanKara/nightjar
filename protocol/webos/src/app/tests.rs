@@ -385,34 +385,61 @@ fn a_player_with_only_the_remote_hears_that_games_need_a_controller() {
 fn stream_input_mode_hides_cursor_and_tracks_mouse_and_meta_capture() {
     // Inactive (menu, Control Center, curtain, on-screen keyboard, or exit) restores all.
     assert_eq!(
-        StreamInputMode::for_state(false, MouseMode::Capture, true),
+        StreamInputMode::for_state(false, MouseMode::Capture, true, false),
+        StreamInputMode::default()
+    );
+    assert_eq!(
+        StreamInputMode::for_state(false, MouseMode::Capture, true, true),
         StreamInputMode::default()
     );
     // Active stream in Captured mode hides cursor, enables relative mode, and captures Meta.
     assert_eq!(
-        StreamInputMode::for_state(true, MouseMode::Capture, true),
+        StreamInputMode::for_state(true, MouseMode::Capture, true, false),
         StreamInputMode {
             cursor_hidden: true,
+            pointer_hidden: true,
             relative_mouse: true,
             capture_meta: true,
         }
     );
     // Active stream in Desktop pointer (Absolute) mode still hides TV cursor without relative warp.
     assert_eq!(
-        StreamInputMode::for_state(true, MouseMode::Absolute, false),
+        StreamInputMode::for_state(true, MouseMode::Absolute, false, false),
         StreamInputMode {
             cursor_hidden: true,
+            pointer_hidden: true,
             relative_mouse: false,
             capture_meta: false,
         }
     );
     // Automatic mode (no host cursor-shape surface on webOS) falls back to Captured (relative).
     assert_eq!(
-        StreamInputMode::for_state(true, MouseMode::Automatic, true),
+        StreamInputMode::for_state(true, MouseMode::Automatic, true, false),
         StreamInputMode {
             cursor_hidden: true,
+            pointer_hidden: true,
             relative_mouse: true,
             capture_meta: true,
+        }
+    );
+    // On webOS 9+ (webOS 24+), skip SDL_ShowCursor(false) while still sleeping the Magic Remote
+    // pointer and keeping relative mouse deltas enabled so the TV's system pointer never freezes.
+    assert_eq!(
+        StreamInputMode::for_state(true, MouseMode::Capture, true, true),
+        StreamInputMode {
+            cursor_hidden: false,
+            pointer_hidden: true,
+            relative_mouse: true,
+            capture_meta: true,
+        }
+    );
+    assert_eq!(
+        StreamInputMode::for_state(true, MouseMode::Absolute, false, true),
+        StreamInputMode {
+            cursor_hidden: false,
+            pointer_hidden: true,
+            relative_mouse: false,
+            capture_meta: false,
         }
     );
 }

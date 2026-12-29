@@ -139,6 +139,7 @@ impl<'a> App<'a> {
             self.streaming_input() && !keyboard_up,
             self.stream_mouse_mode,
             self.stream_capture_system_keys,
+            self.avoid_sdl_cursor_hide,
         );
         let current = self.applied_input_mode;
         if desired == current {
@@ -153,16 +154,20 @@ impl<'a> App<'a> {
         }
         if desired.cursor_hidden && !current.cursor_hidden {
             self.sdl.show_cursor(false);
+        }
+        if desired.pointer_hidden && !current.pointer_hidden {
             self.sdl.hide_pointer();
         }
-        if desired.relative_mouse
-            && !current.relative_mouse
-            && !self.sdl.set_relative_mouse_mode(true)
-        {
-            logf!(
-                "SDL_SetRelativeMouseMode(true) failed: {}",
-                self.sdl.error()
-            );
+        if desired.relative_mouse && !current.relative_mouse {
+            if self.avoid_sdl_cursor_hide {
+                self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
+            }
+            if !self.sdl.set_relative_mouse_mode(true) {
+                logf!(
+                    "SDL_SetRelativeMouseMode(true) failed: {}",
+                    self.sdl.error()
+                );
+            }
         }
         if desired.capture_meta != current.capture_meta {
             self.sdl.hint(
@@ -895,6 +900,7 @@ pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct StreamInputMode {
     pub(super) cursor_hidden: bool,
+    pub(super) pointer_hidden: bool,
     pub(super) relative_mouse: bool,
     pub(super) capture_meta: bool,
 }
@@ -905,12 +911,14 @@ impl StreamInputMode {
         active: bool,
         mouse_mode: MouseMode,
         capture_system_keys: bool,
+        avoid_sdl_cursor_hide: bool,
     ) -> Self {
         if !active {
             return Self::default();
         }
         Self {
-            cursor_hidden: true,
+            cursor_hidden: !avoid_sdl_cursor_hide,
+            pointer_hidden: true,
             relative_mouse: mouse_mode != MouseMode::Absolute,
             capture_meta: capture_system_keys,
         }
