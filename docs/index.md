@@ -44,6 +44,7 @@ The [quick start](quick-start.md) walks you through adding a PC, pairing and sta
 | --- | --- |
 | Play away from home | [Play away from home](remote-setup.md) |
 | Reach a PC without a VPN | [Without a VPN](remote-setup.md#without-a-vpn) |
+| Join a Tailscale or ZeroTier network inside the app | [Private networks](remote-setup.md#private-networks) |
 | Wake a sleeping PC from away (Android or desktop, or act as a LAN wake relay) | [Wake the PC from away](remote-setup.md#wake-the-pc-from-away) · [Run a wake relay](../protocol/desktop/README.md#away-wake-relay) |
 | Keep my stream when the network changes | [Recovering a connection](recovery-and-quality.md#recovering-a-connection) |
 

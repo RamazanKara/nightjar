@@ -3,19 +3,21 @@
 [Nightjar docs](index.md) › [Engineering notes](index.md#engineering-notes)
 
 A captured mouse (relative mode) sends its motion from SDL's raw input thread as each report
-arrives (`protocol/desktop/src/stream/direct_motion.rs`), and streams on Wi-Fi put the adapter in
-Windows' media streaming mode (`stream/wlan.rs`). Android already does both: it asks for unbuffered
+arrives (`protocol/desktop-media/src/stream/direct_motion.rs`), and streams on Wi-Fi put the adapter in
+Windows' media streaming mode (`protocol/desktop-media/src/stream/wlan.rs`). Android already does both: it asks for unbuffered
 input dispatch and holds a low-latency Wi-Fi lock. On Linux, SDL's X11, Wayland and KMSDRM backends
 push mouse events on the main thread while it pumps events; during the present a thread of
 Nightjar's own reads them ([below](#linux-reading-the-devices-during-the-present)).
 
 Keys, clicks, wheel turns and controllers leave the same filter while V-Sync holds the main loop
-in the present ([below](#keys-clicks-and-controllers)), on Windows and on Linux.
+in the present ([below](#keys-clicks-and-controllers)), on Windows and on Linux. On a Mac the main
+thread reads keys, clicks, scrolling and the pointer in its waits before Metal's present
+([below](#macos-reading-the-applications-queue-before-metals-present)).
 
 ## Why
 
 The main loop takes SDL's events once per pass, and with V-Sync a pass waits in the present for
-most of a refresh. On the 780M laptop (2880x1800, 120 Hz) a 1000 Hz mouse reached the PC about
+most of a refresh. On a laptop with a 120 Hz screen a 1000 Hz mouse reached the PC about
 120 times a second, phase-locked to the refresh, 5 to 12 ms apart in turn: a steady swipe moved the
 PC's pointer in uneven steps. The client's network thread was not the cause; the loopback test
 `unbatched_mouse_motion_reaches_the_host_at_the_mouse_pace` sends 1 kHz moves from another thread
@@ -91,7 +93,7 @@ grab keys come through the window, on the main thread
 - Locks: the filter may run under SDL's joystick lock, so it only tries the lent state's lock and
   leaves the event to the loop when it is taken (while the loop draws with its controllers).
 
-Not measured yet: the laptop's input-to-wire A/B is in the hardware queue.
+The time from input to the network has not been measured yet.
 
 ### Windows: reading the window in the loop's own waits
 
@@ -119,7 +121,7 @@ average); it has not been measured.
 ### Linux: reading the devices during the present
 
 SDL reads the keyboard and the mouse only in `SDL_PumpEvents`, on the main thread. Nightjar builds
-SDL itself on Linux, and `vendor/sdl3-src/patches/input-thread.patch` adds functions to it that let
+SDL itself on Linux, and `protocol/vendor/sdl3-src/patches/input-thread.patch` adds functions to it that let
 another thread wait for the devices and hand their events to the filter while the main thread waits
 in the present. `direct_motion/input_thread.rs` opens them once the rules are lent and closes them
 before the loop takes the rules back, so one thread at a time reads. An SDL without the patch logs
@@ -137,10 +139,42 @@ that keys, clicks and motion wait out V-Sync, and nothing else changes.
 By calculation a key, click or move waited up to a refresh before (16.7 ms at 60 Hz, 8.3 ms on
 average); it has not been measured on a device.
 
+### macOS: reading the application's queue before Metal's present
+
+macOS gives the main thread every key, click and scroll, and a captured mouse's moves too unless
+GameController reports them. The main thread slept through its waits before a Metal present
+(`protocol/desktop-media/src/stream/macos_metal_present/present.rs`), so that input stayed in the
+application's queue until the main loop ran again. While the loop has lent its rules, `delay_ns` in
+`protocol/desktop-media/src/stream/direct_motion/waits.rs` now reads the queue in these waits.
+
+For a wait of `ns` it looks at the front of the queue with `nextEventMatchingMask:`, `dequeue: false`
+and an `untilDate:` of `ns - 0.5 ms` from the start of the wait. If the event is input of the stream's
+window, it takes the event out, checks it again and hands it to `sendEvent:`. SDL makes its event of it
+and the filter sends that, on the main thread. Then it looks again until the time is up.
+
+- The run loop runs in a private mode, `NightjarPresentWait`. Timers, the main queue's blocks, the
+  display link and Core Animation run in the usual modes and so stay out of the present.
+- It takes keys, and with them clicks, scrolling, pointer motion and drags. While touchpad contacts go
+  to the PC, the pointer's events stay with the main loop.
+- Trackpad gestures and system events such as media keys stay in the queue for the main loop. Input
+  behind them may pass them.
+- Any other event ends the reading for this wait, and the main loop handles it: a focus change, another
+  window's event, a key press that may be a menu's shortcut (with Command or Globe) or a click on the
+  window's frame. While a text field has the keyboard, nothing is read.
+- The last 0.5 ms are a plain sleep. AppKit and SDL need time for an event that comes late, and that must
+  not hold the present up. A wait of 0.5 ms or less only sleeps.
+- These waits read no controllers: their input doesn't come through this queue.
+
+### The last wait before a picture
+
+The main loop's own last wait before a due picture, up to 1.5 ms, lends the keys, clicks and pointer in the
+same way (`Streaming::delay_lending` in `protocol/desktop-media/src/stream/render.rs`). Controllers stay
+with the loop there. A wait under 0.1 ms, or of 0.5 ms or less on a Mac, is a plain sleep.
+
 ## Measured
 
-2026-10-31 and 11-01, laptop on Wi-Fi 6E (RZ616, AC power) streaming the desktop from the RX 7900
-XT PC with V-Sync on and the latency frame pacing. A script moved the mouse 2 px every 1 ms for 25 s
+2026-10-31 and 11-01, a laptop on Wi-Fi 6E and AC power streaming the desktop from a Windows PC
+with V-Sync on and the latency frame pacing. A script moved the mouse 2 px every 1 ms for 25 s
 (1000 Hz, direction flipping every 500 ms; the 8 kHz rows 1 px every 125 us, flipping every 100 ms);
 the PC's pointer was sampled at the PC and the laptop's uplink captured with pktmon. One value per
 run.

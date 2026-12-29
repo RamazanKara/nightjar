@@ -141,7 +141,7 @@ The Flatpak has the network, the GPU, controllers and audio, so discovery, Wake-
 
 ## Not yet run on a Steam Deck
 
-Nightjar's Game Mode runs were made under gamescope on an Intel mini PC with a virtual controller, not on a Steam Deck. Still to check on a real Deck:
+Nightjar's Game Mode runs were made under gamescope with a virtual controller, not on a Steam Deck. Still to check on a real Deck:
 
 - Touching the screen. Nightjar ignores the pointer that SDL makes from touch, but gamescope may pass the Deck's touchscreen on as an ordinary mouse, which Nightjar would then follow.
 - The trackpads and HDR on the Steam Deck OLED's own display.
