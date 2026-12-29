@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 235;
+pub const ANDROID_SETTING_COUNT: usize = 236;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 202;
 
@@ -1028,6 +1028,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ),
     ("list_mobile_bitrate_kbps", &["data usage", "5g", "lte", "cellular", "roaming"]),
     ("video_format", &["h265", "h264", "hevc", "av1", "pyrowave"]),
+    ("checkbox_hdr_window_color_mode", &["hdr washed out", "hdr dim", "color mode", "hdr window"]),
     (
         "hdr_calibration",
         &["hdr too dark", "washed out colors", "nits", "brightness", "tone mapping"],

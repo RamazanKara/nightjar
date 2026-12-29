@@ -1212,4 +1212,6 @@
     <string name="custom_decoder_flags_dropped_notice">O decodificador rejeitou os sinalizadores personalizados, então o Nightjar iniciou sem eles.</string>
     <string name="perf_overlay_custom_decoder_flags">Sinalizadores personalizados do decodificador: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Sinalizadores personalizados do decodificador: ignorados (rejeitados pelo decodificador)</string>
+    <string name="title_hdr_window_color_mode">Modo de cor HDR da janela</string>
+    <string name="summary_hdr_window_color_mode">Solicita ao Android 14+ uma janela HDR ao transmitir em HDR; pode aumentar a carga de composição da GPU ou afetar o brilho das sobreposições. Deixe desativado, a menos que o HDR pareça lavado ou escuro.</string>
 </resources>

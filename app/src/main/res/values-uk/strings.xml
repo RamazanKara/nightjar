@@ -1216,4 +1216,6 @@
     <string name="custom_decoder_flags_dropped_notice">Декодер відхилив власні прапорці декодера, тому Nightjar запустився без них.</string>
     <string name="perf_overlay_custom_decoder_flags">Власні прапорці декодера: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Власні прапорці декодера: пропущено (відхилено декодером)</string>
+    <string name="title_hdr_window_color_mode">Режим кольору HDR вікна</string>
+    <string name="summary_hdr_window_color_mode">Запитує в Android 14+ HDR-вікно під час HDR-стріму; може збільшити навантаження композитингу GPU або вплинути на яскравість оверлеїв. Залишайте вимкненим, якщо HDR не виглядає бляклим або тьмяним.</string>
 </resources>

@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.WindowManager;
 
 import com.limelight.HdrCalibrationActivity;
+import com.limelight.LimeLog;
 import com.limelight.PcViewLifecycleTest;
 import com.limelight.R;
 import com.limelight.nvstream.jni.Json;
@@ -31,6 +32,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -245,6 +247,43 @@ public class HdrCalibrationSurfaceViewTest {
             assertEquals("fallback pattern view stays visible", View.VISIBLE, patternView.getVisibility());
             assertEquals("API 26-33 enables COLOR_MODE_HDR when falling back to HdrCalibrationPatternView",
                     ActivityInfo.COLOR_MODE_HDR, activity.getWindow().getColorMode());
+        }
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void reportsSdrPreviewIfBothPqSurfaceAndHdrBitmapFail() {
+        Display display = app().getSystemService(WindowManager.class).getDefaultDisplay();
+        Shadows.shadowOf(display).setDisplayHdrCapabilities(display.getDisplayId(), 1000, 400, 0.005f,
+                Display.HdrCapabilities.HDR_TYPE_HDR10);
+        try (ActivityController<HdrCalibrationActivity> controller =
+                     Robolectric.buildActivity(HdrCalibrationActivity.class).setup()) {
+            HdrCalibrationActivity activity = controller.get();
+            HdrCalibrationPatternView pattern = activity.findViewById(R.id.hdr_cal_pattern);
+            HdrCalibrationSurfaceView surface = activity.findViewById(R.id.hdr_cal_surface);
+            pattern.setHdrOutputEnabled(false);
+            ReflectionHelpers.setField(pattern, "hdrSwatchesFailed", true);
+            surface.surfaceCreated(surface.getHolder());
+            assertFalse(pattern.hasHdrSwatches());
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.hdr_cal_sdr_notice).getVisibility());
+            activity.findViewById(R.id.hdr_cal_next).performClick();
+            activity.findViewById(R.id.hdr_cal_back).performClick();
+            String log = LimeLog.getRedactedLog();
+            assertTrue(log, log.contains("HDR calibration step 2 SDR preview"));
+            assertTrue(log, log.contains("display hdr HDR10 nits 1000/400/0.005"));
+        }
+    }
+
+    @Test
+    public void hlgAloneCannotPresentThePqCalibrationPattern() {
+        Display display = app().getSystemService(WindowManager.class).getDefaultDisplay();
+        Shadows.shadowOf(display).setDisplayHdrCapabilities(display.getDisplayId(), 1000, 400, 0.005f,
+                Display.HdrCapabilities.HDR_TYPE_HLG);
+        try (ActivityController<HdrCalibrationActivity> controller =
+                     Robolectric.buildActivity(HdrCalibrationActivity.class).setup()) {
+            HdrCalibrationActivity activity = controller.get();
+            assertEquals(View.GONE, activity.findViewById(R.id.hdr_cal_surface).getVisibility());
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.hdr_cal_sdr_notice).getVisibility());
         }
     }
 

@@ -927,6 +927,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             if (isFinishing() || isDestroyed()) return;
             if (videoOutput != null) {
                 videoOutput.updateHdrMaxBrightness();
+                videoOutput.updateHdrWindowColorMode();
+                videoOutput.sampleHdrDiagnostics();
             }
         });
     }

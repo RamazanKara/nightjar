@@ -199,6 +199,27 @@ public class RecentStreamRowTest {
                 "hottest normal, thermal protection off", "link wired 1000 Mbps"}) {
             assertTrue(part + " in " + section, section.contains(part));
         }
+        assertFalse("SDR row omits HDR display diagnostics", section.contains(" | display hdr "));
+        assertFalse("SDR row omits HDR metadata state", section.contains(" | hdr meta "));
+    }
+
+    @Test
+    public void hdrRowIncludesDisplayHdrSnapshotAndMetadataStateWithinWrapBudget() {
+        stream("AFTNE4E43F", "c2.mtk.hevc.decoder", 512);
+        screen(Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS);
+        renderer.prefs.enableHdr = true;
+        renderer.videoFormat = MoonBridge.VIDEO_FORMAT_H265_MAIN10;
+        renderer.currentHdrMode = true;
+        renderer.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.PARAM_SEEN);
+        renderer.sampleHdrDisplay(renderer.outputDisplay, activity.get().getWindow());
+        renderer.cleanup();
+        String section = RecentStreams.section();
+        assertTrue(section, section.contains(" | display hdr HDR10/HDR10+ nits 1000/500/0.05"));
+        assertTrue(section, section.contains("window default brightness system"));
+        assertTrue(section, section.contains(" | hdr meta parameter sent (seen in decoder output)"));
+        for (String part : section.split(" \\| ")) {
+            assertTrue("part exceeds 250-char budget (" + part.length() + "): " + part, part.length() < 250);
+        }
     }
 
     /** What a row written now says after "picture". */
@@ -350,9 +371,12 @@ public class RecentStreamRowTest {
     @Test
     public void theRowNamesTheHdrAStreamHadBeforeThePcEndedItInSdr() {
         directHdr10PlusStream();
+        renderer.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.PARAM_SEEN);
         assertEquals("4:2:0 10-bit, HDR10+, SDR at the end", pictureAfterTheSwitchToSdr());
+        assertTrue(RecentStreams.section().contains("hdr meta parameter sent (seen in decoder output), SDR at the end"));
         // Only of its own stream: this one never had HDR.
         assertEquals("4:2:0 10-bit, SDR (the PC reports SDR)", picture());
+        assertFalse(RecentStreams.section().contains("hdr meta parameter sent"));
         assertTrue(RecentStreams.section(), RecentStreams.section().contains(" 60 fps HDR off"));
 
         // The reason why it was not HDR10+ is what a report is read for.

@@ -130,14 +130,17 @@ public class MediaCodecHdrMetadataTest {
             assertArrayEquals(expected, RecordingCodec.parameters.get(0).getByteArray(MediaFormat.KEY_HDR_STATIC_INFO));
             assertEquals(recovery("CR_RECOVERY_TYPE_NONE"), type.get());
             assertArrayEquals(expected, (byte[]) ReflectionHelpers.getField(renderer, "uncheckedHdrStaticInfo"));
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.PARAM_SENT, renderer.getHdrStaticMetadataState());
 
             // The format from before the parameter, then the one that carries it.
             ReflectionHelpers.setField(renderer, "outputFormat", outputWith(new byte[25]));
             checkOutput(renderer);
             assertNotNull(ReflectionHelpers.getField(renderer, "uncheckedHdrStaticInfo"));
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.PARAM_SENT, renderer.getHdrStaticMetadataState());
             ReflectionHelpers.setField(renderer, "outputFormat", outputWith(expected));
             checkOutput(renderer);
             assertNull(ReflectionHelpers.getField(renderer, "uncheckedHdrStaticInfo"));
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.PARAM_SEEN, renderer.getHdrStaticMetadataState());
             assertEquals(recovery("CR_RECOVERY_TYPE_NONE"), type.get());
             assertTrue(RecordingCodec.calls.isEmpty());
         }
@@ -157,7 +160,12 @@ public class MediaCodecHdrMetadataTest {
             checkOutput(renderer);
             assertEquals(recovery("CR_RECOVERY_TYPE_RESTART"), type.get());
             assertEquals("HDR metadata missing from the output", ReflectionHelpers.getField(renderer, "restartReason"));
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RESTARTED, renderer.getHdrStaticMetadataState());
             assertNull(ReflectionHelpers.getField(renderer, "uncheckedHdrStaticInfo"));
+            String log = com.limelight.LimeLog.getRedactedLog();
+            assertTrue(log, log.contains("HDR metadata mismatch: carried="));
+            assertTrue(log, log.contains("HDR metadata expected: id=0 "));
+            assertFalse(log, log.contains("carried=id=0 [hex]"));
         }
     }
 
@@ -467,6 +475,74 @@ public class MediaCodecHdrMetadataTest {
             assertEquals(2, vulkanCalls.get());
             renderer.setHdrMode(false, null);
             assertEquals(2, vulkanCalls.get());
+        }
+    }
+
+    @Test
+    public void vulkanHdrMetadataStateTracksRendererDeliveryAndIgnoresDecoderOutput() throws IOException {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer renderer = streaming(activity.get());
+            ReflectionHelpers.setField(renderer, "vulkanRenderer", new VulkanRendererBridge(0L) {
+                @Override public void setHdrMode(boolean enabled, byte[] hdrMetadata) {}
+            });
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.ABSENT, renderer.getHdrStaticMetadataState());
+
+            // Null -> metadata report on API 29+ passes metadata straight to Vulkan without decoder parameters.
+            renderer.setHdrMode(true, METADATA);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+            assertNull(ReflectionHelpers.getField(renderer, "uncheckedHdrStaticInfo"));
+
+            // Decoder output format changes do not overwrite Vulkan's metadata state.
+            MediaCodecHdrControl.noteOutputHdrStaticInfo(renderer,
+                    outputWith(MediaCodecDecoderRenderer.createHdrStaticInfo(METADATA).array()));
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+
+            // Metadata update mid-stream keeps RENDERER_SENT even if configured state had been stale.
+            byte[] updated = METADATA.clone();
+            updated[16] = (byte) 0xe8;
+            updated[17] = 0x03;
+            renderer.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.CONFIGURED);
+            renderer.setHdrMode(true, updated);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+
+            // Configure-time hook with Vulkan active also reports RENDERER_SENT.
+            renderer.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.ABSENT);
+            MediaCodecHdrControl.noteConfiguredHdrStaticInfo(renderer, true, updated);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+
+            // Host SDR or null metadata resets to ABSENT.
+            renderer.setHdrMode(true, null);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.ABSENT, renderer.getHdrStaticMetadataState());
+            renderer.setHdrMode(true, updated);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RENDERER_SENT, renderer.getHdrStaticMetadataState());
+            renderer.setHdrMode(false, null);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.ABSENT, renderer.getHdrStaticMetadataState());
+        }
+    }
+
+    @Test
+    public void noteOutputHdrStaticInfoTransitionsConfiguredAndRestartedOnly() throws IOException {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            MediaCodecDecoderRenderer renderer = streaming(activity.get());
+            byte[] expected = MediaCodecDecoderRenderer.createHdrStaticInfo(METADATA).array();
+            MediaFormat format = outputWith(expected);
+            ReflectionHelpers.setField(renderer, "currentHdrMetadata", METADATA.clone());
+
+            // ABSENT stays ABSENT.
+            renderer.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.ABSENT);
+            MediaCodecHdrControl.noteOutputHdrStaticInfo(renderer, format);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.ABSENT, renderer.getHdrStaticMetadataState());
+
+            // CONFIGURED -> CONFIGURED_SEEN.
+            MediaCodecHdrControl.noteConfiguredHdrStaticInfo(renderer, true, METADATA);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.CONFIGURED, renderer.getHdrStaticMetadataState());
+            MediaCodecHdrControl.noteOutputHdrStaticInfo(renderer, format);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.CONFIGURED_SEEN, renderer.getHdrStaticMetadataState());
+
+            // RESTARTED_DIRECT -> RESTARTED_SEEN.
+            renderer.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.RESTARTED_DIRECT);
+            MediaCodecHdrControl.noteOutputHdrStaticInfo(renderer, format);
+            assertEquals(HdrDisplayDiagnostics.StaticMetadataState.RESTARTED_SEEN, renderer.getHdrStaticMetadataState());
         }
     }
 }

@@ -1210,4 +1210,6 @@
     <string name="custom_decoder_flags_dropped_notice">디코더가 사용자 지정 디코더 플래그를 거부하여 Nightjar가 해당 플래그 없이 시작했습니다.</string>
     <string name="perf_overlay_custom_decoder_flags">사용자 지정 디코더 플래그: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">사용자 지정 디코더 플래그: 건너뜀(디코더에서 거부됨)</string>
+    <string name="title_hdr_window_color_mode">HDR 창 색상 모드</string>
+    <string name="summary_hdr_window_color_mode">HDR 스트리밍 중 Android 14 이상에 HDR 창을 요청합니다. GPU 합성 부하가 늘거나 오버레이 밝기에 영향을 줄 수 있습니다. HDR가 물 빠진 듯 보이거나 어둡지 않으면 꺼 두세요.</string>
 </resources>

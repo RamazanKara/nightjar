@@ -87,6 +87,7 @@ public class SettingsCatalogGen {
     static final String LEGACY_DISABLE_FRAME_DROP_PREF_STRING = "checkbox_disable_frame_drop";
     static final String ENABLE_HDR_PREF_STRING = "checkbox_enable_hdr";
     static final String HDR_MAX_BRIGHTNESS_PREF_STRING = "checkbox_hdr_max_brightness";
+    static final String HDR_WINDOW_COLOR_MODE_PREF_STRING = "checkbox_hdr_window_color_mode";
     static final String THERMAL_PROTECTION_PREF_STRING = "checkbox_thermal_protection";
     static final String ENABLE_SDR10_PREF_STRING = "checkbox_enable_sdr_10bit";
     static final String ENABLE_PIP_PREF_STRING = "checkbox_enable_pip";
@@ -397,6 +398,7 @@ public class SettingsCatalogGen {
             {"seekbar_bitrate_kbps", "blocky picture", "blurry", "bandwidth", "mbps", "automatic bitrate", "adaptive bitrate"},
             {"list_mobile_bitrate_kbps", "data usage", "5g", "lte", "cellular", "roaming"},
             {"video_format", "h265", "h264", "hevc", "av1", "pyrowave"},
+            {"checkbox_hdr_window_color_mode", "hdr washed out", "hdr dim", "color mode", "hdr window"},
             {"hdr_calibration", "hdr too dark", "washed out colors", "nits", "brightness", "tone mapping"},
             {"checkbox_hdr_max_brightness", "hdr too dark", "dim screen"},
             {"sharp_color", "blurry text", "chroma", "yuv444", "remote desktop", "text clarity"},

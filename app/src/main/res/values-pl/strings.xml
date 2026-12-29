@@ -1216,4 +1216,6 @@
     <string name="custom_decoder_flags_dropped_notice">Dekoder odrzucił własne flagi dekodera, więc Nightjar uruchomił się bez nich.</string>
     <string name="perf_overlay_custom_decoder_flags">Własne flagi dekodera: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Własne flagi dekodera: pominięto (odrzucone przez dekoder)</string>
+    <string name="title_hdr_window_color_mode">Tryb kolorów HDR okna</string>
+    <string name="summary_hdr_window_color_mode">Prosi Androida 14+ o okno HDR podczas strumieniowania HDR; może zwiększyć obciążenie kompozycji GPU lub wpłynąć na jasność nakładek. Pozostaw wyłączone, chyba że HDR wygląda na wyblakły lub ciemny.</string>
 </resources>

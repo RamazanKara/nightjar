@@ -303,6 +303,7 @@ public class SettingsKeysTest {
         reads.put(AutoBitrateChoice.SETTINGS_KEY, new Read("pc", "keep", c -> c.keepBitrate));
         reads.put("checkbox_enable_hdr", new Read(false, true, c -> c.enableHdr));
         reads.put("checkbox_hdr_max_brightness", new Read(false, true, c -> c.hdrMaxBrightness));
+        reads.put("checkbox_hdr_window_color_mode", new Read(false, true, c -> c.hdrWindowColorMode));
         reads.put("checkbox_enable_sdr_10bit", new Read(false, true, c -> c.enableSdr10Bit));
         reads.put("checkbox_vrr", new Read(false, true, c -> c.vrr));
         reads.put("checkbox_content_rate_frame_rate", new Read(false, true, c -> c.contentRateFrameRate));

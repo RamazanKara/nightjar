@@ -1212,4 +1212,6 @@
     <string name="custom_decoder_flags_dropped_notice">Der Decoder hat deine eigenen Decoder-Flags abgelehnt, daher wurde Nightjar ohne sie gestartet.</string>
     <string name="perf_overlay_custom_decoder_flags">Eigene Decoder-Flags: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Eigene Decoder-Flags: übersprungen (vom Decoder abgelehnt)</string>
+    <string name="title_hdr_window_color_mode">HDR-Fensterfarbmodus</string>
+    <string name="summary_hdr_window_color_mode">Wenn HDR blass oder zu dunkel wirkt, kannst du ab Android 14 ein HDR-Fenster anfordern. Das kann die GPU stärker belasten oder die Helligkeit der Einblendungen ändern.</string>
 </resources>

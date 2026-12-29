@@ -106,6 +106,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean enableHdr;
     /** Temporarily set the stream window to maximum screen brightness while streaming HDR. */
     public boolean hdrMaxBrightness;
+    /** Ask Android 14+ for COLOR_MODE_HDR on the stream window while an HDR stream is active. */
+    public boolean hdrWindowColorMode;
     /** Ask for 10-bit SDR when HDR is not streamed (see Sdr10Policy). Global only: not part of a PC's profile. */
     public boolean enableSdr10Bit;
     public boolean enablePip;

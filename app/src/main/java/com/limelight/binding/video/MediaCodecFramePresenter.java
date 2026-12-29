@@ -361,6 +361,7 @@ final class MediaCodecFramePresenter {
         boolean sameOutput = checkedDecoder == r.videoDecoder && checkedUpscaler == r.upscaler;
         r.outputFormat = format;
         MediaCodecHdrControl.checkOutputHdr10Plus(r, format);
+        MediaCodecHdrControl.noteOutputHdrStaticInfo(r, format);
         // MediaTek's TV decoders announce each picture's HDR10+ data as a new format, up to 60 times a second.
         if (sameOutput && MediaCodecHdrControl.onlyHdr10PlusDiffers(last, format)) return;
         checkedDecoder = r.videoDecoder;

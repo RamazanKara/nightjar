@@ -1212,4 +1212,6 @@
     <string name="custom_decoder_flags_dropped_notice">Il decoder ha rifiutato i flag personalizzati, quindi Nightjar è stato avviato senza di essi.</string>
     <string name="perf_overlay_custom_decoder_flags">Flag decoder personalizzati: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Flag decoder personalizzati: ignorati (rifiutati dal decoder)</string>
+    <string name="title_hdr_window_color_mode">Modalità colore HDR della finestra</string>
+    <string name="summary_hdr_window_color_mode">Richiede ad Android 14+ una finestra HDR durante lo streaming HDR; può aumentare il carico di composizione GPU o influire sulla luminosità degli overlay. Lascia disattivato a meno che l’HDR non appaia slavato o spento.</string>
 </resources>

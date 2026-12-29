@@ -119,6 +119,7 @@ public class CrashSafetyResetTest {
                 .putBoolean("checkbox_yuv444", true)
                 .putBoolean("experimental_packed_444", true)
                 .putString(HdrFormatChoice.PREF_KEY, HdrFormatChoice.HDR10.value)
+                .putBoolean("checkbox_hdr_window_color_mode", true)
                 .putBoolean("debug_hdr_hlg_only", true)
                 .putBoolean("checkbox_texture_view", true)
                 .putBoolean("checkbox_vrr", true)
@@ -156,6 +157,8 @@ public class CrashSafetyResetTest {
         assertFalse(after.enableYuv444);
         assertFalse(after.packed444);
         assertEquals(HdrFormatChoice.AUTO, after.hdrFormat);
+        assertFalse(after.hdrWindowColorMode);
+        assertFalse(prefs.contains("checkbox_hdr_window_color_mode"));
         assertFalse(after.debugHdrHlgOnly);
         assertFalse(prefs.contains("checkbox_texture_view"));
         assertFalse(after.vrr);

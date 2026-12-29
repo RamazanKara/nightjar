@@ -77,6 +77,7 @@ final class MediaCodecVulkanHelper {
     volatile boolean hdr10PlusSeen;
     // The HDR format this stream had before the PC switched to SDR, for the same row
     volatile String hdrBeforeSdr;
+    volatile HdrDisplayDiagnostics.StaticMetadataState metadataBeforeSdr;
     volatile boolean vulkanHandoverPending;
     // The renderer such a stream was handed back from: stopped, freed with the decoder
     volatile VulkanRendererBridge handedBackVulkan;

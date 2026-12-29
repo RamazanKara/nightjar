@@ -347,6 +347,7 @@ final class GameLifecycle {
         }
         game.videoOutput.updatePlaybackState();
         game.videoOutput.updateHdrMaxBrightness();
+        game.videoOutput.updateHdrWindowColorMode();
         game.overlays.updateHardwareMetricsPolling();
     }
 

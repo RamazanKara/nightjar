@@ -205,6 +205,7 @@ final class MediaCodecSession {
         if (!r.vulkanHelper.handOverFromVulkan() || !owns(codec)) {
             return false;
         }
+        boolean configureHdr = false;
         // Set HDR metadata if present
         if (r.packing != null) {
             Packed444.sampleDataFormat(format);
@@ -213,8 +214,8 @@ final class MediaCodecSession {
                 throw new IllegalStateException("Packed full-chroma reconstruction is unavailable");
             }
         } else {
-            boolean hdr = r.currentHdrMode != null ? r.currentHdrMode : r.codecSelector.assumesHdr();
-            MediaCodecHdrControl.applyConfigureColor(format, hdr, r.getPreferredColorSpace(), r.currentHdrMetadata, r.getStreamTransfer());
+            configureHdr = r.currentHdrMode != null ? r.currentHdrMode : r.codecSelector.assumesHdr();
+            MediaCodecHdrControl.applyConfigureColor(format, configureHdr, r.getPreferredColorSpace(), r.currentHdrMetadata, r.getStreamTransfer());
         }
 
         LimeLog.info("Configuring with format: " + format);
@@ -285,10 +286,15 @@ final class MediaCodecSession {
         // Set dolbyVisionActive BEFORE start() so an immediate async MediaCodec.Callback.onError
         // triggers dvRuntimeFallback cleanly instead of retrying the broken DV decoder (nightjar#249).
         r.dolbyVisionActive = dolbyVision;
+        if (r.packing == null) {
+            MediaCodecHdrControl.noteConfiguredHdrStaticInfo(r, configureHdr, r.currentHdrMetadata);
+        }
         try {
             codec.start();
         } catch (RuntimeException e) {
             r.dolbyVisionActive = false;
+            r.hdrStaticMetadataState.compareAndSet(HdrDisplayDiagnostics.StaticMetadataState.CONFIGURED,
+                    HdrDisplayDiagnostics.StaticMetadataState.ABSENT);
             throw e;
         }
 
@@ -835,6 +841,8 @@ final class MediaCodecSession {
         if (r.streamStartMs < 0) {
             r.streamStartMs = System.currentTimeMillis();
             r.streamStartUptimeMs = SystemClock.uptimeMillis();
+            r.hdrDisplayDiagnostics.reset();
+            r.hdrStaticMetadataState.set(HdrDisplayDiagnostics.StaticMetadataState.ABSENT);
         }
         synchronized (r.reconfigure.vulkanRateLock) {
             r.streamFrameRateMilliHz = FramePacingPolicy.negotiatedFrameRateMilliHz(

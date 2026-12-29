@@ -177,6 +177,49 @@ public class AdvancedOptionsTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    public void hdrWindowColorModeShowsOnApi34Hdr10DisplayOnly() {
+        android.view.Display display = RuntimeEnvironment.getApplication()
+                .getSystemService(android.view.WindowManager.class).getDefaultDisplay();
+        // Non-HDR display hides it even if HDR preference is enabled.
+        prefs().edit().putBoolean("checkbox_enable_hdr", true).commit();
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            assertNull(open(controller.get(), "advanced").getPreferenceScreen()
+                    .findPreference("checkbox_hdr_window_color_mode"));
+        }
+        // HDR10 display on API 34 hides it while HDR is off, and shows it while HDR is on.
+        org.robolectric.Shadows.shadowOf(display).setDisplayHdrCapabilities(display.getDisplayId(), 1600, 800, 0.005f,
+                android.view.Display.HdrCapabilities.HDR_TYPE_HDR10);
+        prefs().edit().putBoolean("checkbox_enable_hdr", false).commit();
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            assertNull(open(controller.get(), "advanced").getPreferenceScreen()
+                    .findPreference("checkbox_hdr_window_color_mode"));
+        }
+        prefs().edit().putBoolean("checkbox_enable_hdr", true).commit();
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            Preference row = open(controller.get(), "advanced").getPreferenceScreen()
+                    .findPreference("checkbox_hdr_window_color_mode");
+            assertNotNull(row);
+            assertTrue(row.getTitle().toString().contains("HDR"));
+        }
+    }
+
+    @Test
+    @Config(sdk = 33)
+    @SuppressWarnings("deprecation")
+    public void hdrWindowColorModeIsHiddenBelowApi34EvenWithHdr10Display() {
+        android.view.Display display = RuntimeEnvironment.getApplication()
+                .getSystemService(android.view.WindowManager.class).getDefaultDisplay();
+        org.robolectric.Shadows.shadowOf(display).setDisplayHdrCapabilities(display.getDisplayId(), 1600, 800, 0.005f,
+                android.view.Display.HdrCapabilities.HDR_TYPE_HDR10);
+        prefs().edit().putBoolean("checkbox_enable_hdr", true).commit();
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            assertNull(open(controller.get(), "advanced").getPreferenceScreen()
+                    .findPreference("checkbox_hdr_window_color_mode"));
+        }
+    }
+
+    @Test
     public void anOldSectionLinkOpensAdvancedAndSurvivesRecreation() {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
             StreamSettings screen = controller.get();

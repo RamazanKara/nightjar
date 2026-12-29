@@ -85,6 +85,11 @@ public class HdrCalibrationPatternView extends View {
         invalidate();
     }
 
+    /** True only when the fallback view can draw its HDR samples instead of the SDR preview. */
+    public boolean hasHdrSwatches() {
+        return hdrOutputEnabled && hdrSwatches != null && !hdrSwatches.isRecycled();
+    }
+
     /** Reserves bottom pixels occupied by the HUD so the clip square stays unobstructed. */
     public void setHudBottomInsetPx(int insetPx) {
         int clamped = Math.max(0, insetPx);
@@ -232,7 +237,7 @@ public class HdrCalibrationPatternView extends View {
         }
         fullBounds.set(0, 0, w, h);
         PatternRects rects = computeRects(w, h, hudBottomInsetPx, state.fullFrame);
-        if (hdrOutputEnabled && hdrSwatches != null && !hdrSwatches.isRecycled()) {
+        if (hasHdrSwatches()) {
             canvas.drawBitmap(hdrSwatches, srcSurround, fullBounds, bitmapPaint);
             canvas.drawBitmap(hdrSwatches, srcOuter, rects.outer, bitmapPaint);
             canvas.drawBitmap(hdrSwatches, srcInner, rects.inner, bitmapPaint);

@@ -94,7 +94,8 @@ public final class RedactedLog {
             "PyroWave", "Phase lock", "Low latency", "Automatic codec", "Streaming engine", "Device controls bitrate",
             "DualSense USB ", "USB controller announcement ", "USB: ", "Controller rumble:", "Audio output:", "Audio track configuration:",
             "Surround route: ",
-            "Video receive buffer", "Stream summary", "System keys capture", "HDR screen brightness override", "Work: "};
+            "Video receive buffer", "Stream summary", "System keys capture", "HDR screen brightness override",
+            "HDR window color mode", "HDR calibration ", "Vulkan HDR output:", "Work: "};
 
     public RedactedLog() {
         this(null);

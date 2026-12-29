@@ -555,7 +555,7 @@ final class SettingRules {
                 PreferenceConfiguration.AUDIO_HAPTICS_SCENE_PREF_STRING, PreferenceConfiguration.AUDIO_HAPTICS_TARGET_PREF_STRING,
                 PreferenceConfiguration.AUDIO_HAPTICS_INTENSITY_PREF_STRING, PreferenceConfiguration.AUDIO_HAPTICS_NOISE_GATE_PREF_STRING);
         rule((c, p) -> p.getBoolean("checkbox_enable_hdr", false) ? null : needs("checkbox_enable_hdr", R.string.title_enable_hdr),
-                HdrFormatChoice.PREF_KEY);
+                HdrFormatChoice.PREF_KEY, PreferenceConfiguration.HDR_WINDOW_COLOR_MODE_PREF_STRING);
         rule((c, p) -> overlayOn(p) || p.getBoolean("checkbox_dual_screen", false) ? null
                         : OVERLAY_OFF,
                 OVERLAY_POSITION, OVERLAY_SIZE, OVERLAY_OPACITY, HUD_CUSTOMIZE);

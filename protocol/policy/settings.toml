@@ -1135,6 +1135,12 @@ type = "String"
 value = "checkbox_hdr_max_brightness"
 
 [[android_const]]
+name = "HDR_WINDOW_COLOR_MODE_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_hdr_window_color_mode"
+
+[[android_const]]
 name = "THERMAL_PROTECTION_PREF_STRING"
 vis = "package"
 type = "String"
@@ -2419,6 +2425,17 @@ scope = "layer"
 desktop_key = "hdr_format"
 shown_only = "while HDR is on"
 advice = "Automatic by default. No Dolby Vision never asks for Dolby Vision (any profile) and keeps HDR10, HDR10+ and HLG as Automatic picks them; HDR10 only asks for plain HDR10 and tells a PC that offers `HdrDynamicControl` to leave out HDR10+ and HDR Vivid (`rlHdrDynamic=0`), while other PCs may still send HDR10+. No Dolby Vision is listed only where the app asks for Dolby Vision, or while it is selected."
+
+[[android_setting]]
+key = "checkbox_hdr_window_color_mode"
+search = ["hdr washed out", "hdr dim", "color mode", "hdr window"]
+category = "category_advanced_compatibility"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "on Android 14 and newer on HDR10 displays while HDR is on"
+advice = "Off by default. On Android 14 and newer, switches the stream window to HDR color mode while an HDR stream is active; this may increase GPU composition work or affect overlay brightness. Leave off unless HDR looks washed out or dim on your display."
 
 [[android_setting]]
 key = "hdr_calibration"

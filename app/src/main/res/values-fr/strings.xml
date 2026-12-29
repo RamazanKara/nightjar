@@ -1212,4 +1212,6 @@
     <string name="custom_decoder_flags_dropped_notice">Le décodeur a refusé vos indicateurs personnalisés ; Nightjar a donc démarré sans eux.</string>
     <string name="perf_overlay_custom_decoder_flags">Indicateurs de décodeur personnalisés : %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Indicateurs de décodeur personnalisés : ignorés (refusés par le décodeur)</string>
+    <string name="title_hdr_window_color_mode">Mode de couleur HDR de la fenêtre</string>
+    <string name="summary_hdr_window_color_mode">Demande à Android 14+ une fenêtre HDR pendant le streaming HDR ; peut augmenter la charge de composition GPU ou modifier la luminosité des superpositions. Laissez désactivé sauf si le HDR paraît délavé ou sombre.</string>
 </resources>

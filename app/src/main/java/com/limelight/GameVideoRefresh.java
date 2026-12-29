@@ -682,16 +682,20 @@ final class GameVideoRefresh {
         hdrRecomposition.arm();
     }
 
-    private void checkHdrRecomposition() {
+    void checkHdrRecomposition() {
         if (game.decoderRenderer == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
         boolean inFront = game.foreground && game.hasWindowFocus() && game.streamMenu == null &&
                 game.externalPresentation == null && !game.isInPictureInPictureMode();
         if (!hdrRecomposition.take(game.decoderRenderer.isVulkanHdrOutput(), inFront)) return;
         if (StreamGlass.recompose(game, HdrRecomposition.DURATION_MS)) {
+            hdrRecompositionUnavailableLogged = false;
             LimeLog.info("Vulkan HDR output: one GPU composition asked of the system");
-        } else if (!hdrRecompositionUnavailableLogged) {
-            hdrRecompositionUnavailableLogged = true;
-            LimeLog.info("Vulkan HDR output: no GPU composition asked, the system's window blur is off");
+        } else {
+            hdrRecomposition.arm();
+            if (!hdrRecompositionUnavailableLogged) {
+                hdrRecompositionUnavailableLogged = true;
+                LimeLog.info("Vulkan HDR output: no GPU composition asked, the system's window blur is off");
+            }
         }
     }
 
@@ -784,6 +788,9 @@ final class GameVideoRefresh {
             if (tenBit && report != null) sdr10LastHostHdr = report;
         }
         if (game.messages.status("hdr", text)) game.overlays.updatePerformanceOverlay();
+        output.updateHdrMaxBrightness();
+        output.updateHdrWindowColorMode();
+        output.sampleHdrDiagnostics();
     }
 
     private boolean followsContentRate() {

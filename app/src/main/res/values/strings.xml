@@ -1275,4 +1275,6 @@
     <string name="custom_decoder_flags_dropped_notice">The decoder rejected your custom decoder flags, so Nightjar started without them.</string>
     <string name="perf_overlay_custom_decoder_flags">Custom decoder flags: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Custom decoder flags: skipped (rejected by decoder)</string>
+    <string name="title_hdr_window_color_mode">HDR window color mode</string>
+    <string name="summary_hdr_window_color_mode">Ask Android 14+ to use an HDR window if the picture looks washed out or dim. This may increase GPU load or change overlay brightness.</string>
 </resources>

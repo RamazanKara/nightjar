@@ -52,6 +52,12 @@ final class MediaCodecOverlayReport {
         String directHdr10PlusLine = describeDirectHdr10Plus(r);
         String customFlagsSummary = describeCustomFlags(r);
         String picture = describePicture(r);
+        boolean hdrStream = r.prefs.enableHdr || Boolean.TRUE.equals(r.currentHdrMode) || r.vulkanHelper.hdrBeforeSdr != null;
+        String hdrDisplayLine = hdrStream ? r.hdrDisplayDiagnostics.summary(r.outputDisplay) : null;
+        HdrDisplayDiagnostics.StaticMetadataState beforeSdr = r.vulkanHelper.metadataBeforeSdr;
+        String hdrMetaLine = hdrStream && !pyroWave && r.packing == null
+                ? "hdr meta " + (beforeSdr != null && !Boolean.TRUE.equals(r.currentHdrMode)
+                        ? beforeSdr.label + ", SDR at the end" : r.hdrStaticMetadataState.get().label) : null;
         String row = Instant.ofEpochMilli(startMs).truncatedTo(ChronoUnit.SECONDS) + " " +
                 (SystemClock.uptimeMillis() - r.streamStartUptimeMs) / 1000 + " s" +
                 " | " + (pyroWave ? "PyroWave" : r.activeDecoderName + " " + configuredMime(r)) +
@@ -59,6 +65,8 @@ final class MediaCodecOverlayReport {
                 " HDR " + onOff(Boolean.TRUE.equals(r.currentHdrMode) || r.vulkanHelper.hdrBeforeSdr != null) +
                 (r.getPreferredColorRange() == MoonBridge.COLOR_RANGE_FULL ? " full range" : "") +
                 " | picture " + picture +
+                (hdrDisplayLine != null ? " | " + hdrDisplayLine : "") +
+                (hdrMetaLine != null ? " | " + hdrMetaLine : "") +
                 " | engine " + StreamEngine.label() +
                 " | low latency " + onOff(lowLatency) + ", vendor " + describeVendor(r) +
                 (customFlagsSummary != null ? ", custom flags " + customFlagsSummary : "") +
@@ -83,6 +91,7 @@ final class MediaCodecOverlayReport {
         logStreamSummary(row);
         r.vulkanHelper.hdr10PlusSeen = false;
         r.vulkanHelper.hdrBeforeSdr = null;
+        r.vulkanHelper.metadataBeforeSdr = null;
         r.repairCounts = null;
         r.hottestThermalLevel = ThermalMonitor.NORMAL;
     }
@@ -139,7 +148,10 @@ final class MediaCodecOverlayReport {
 
     /** Before the PC's switch to SDR resets what {@link #describeHdr} reads: the row is about all of the stream. */
     static void noteHdrBeforeSdr(MediaCodecDecoderRenderer r) {
-        if (Boolean.TRUE.equals(r.currentHdrMode)) r.vulkanHelper.hdrBeforeSdr = describeHdr(r);
+        if (Boolean.TRUE.equals(r.currentHdrMode)) {
+            r.vulkanHelper.hdrBeforeSdr = describeHdr(r);
+            r.vulkanHelper.metadataBeforeSdr = r.hdrStaticMetadataState.get();
+        }
     }
 
     private static String describePacing(MediaCodecDecoderRenderer r) {

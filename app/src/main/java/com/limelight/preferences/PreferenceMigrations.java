@@ -70,6 +70,7 @@ final class PreferenceMigrations {
                 .remove(ENABLE_HDR_PREF_STRING)
                 .remove(ENABLE_SDR10_PREF_STRING)
                 .remove(HdrFormatChoice.PREF_KEY)
+                .remove(HDR_WINDOW_COLOR_MODE_PREF_STRING)
                 .remove(DEBUG_HDR_HLG_ONLY_PREF_STRING)
                 .remove(UNLOCK_FPS_STRING)
                 .remove(FULL_RANGE_PREF_STRING)

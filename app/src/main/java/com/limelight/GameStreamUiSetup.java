@@ -402,6 +402,8 @@ final class GameStreamUiSetup {
         }
         game.streamHdr = willStreamHdr;
         game.videoOutput.updateHdrMaxBrightness();
+        game.videoOutput.updateHdrWindowColorMode();
+        game.videoOutput.sampleHdrDiagnostics();
 
         if (mediaStream && game.prefConfig.pyroWaveUnavailable) {
             game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID),

@@ -1210,4 +1210,6 @@
     <string name="custom_decoder_flags_dropped_notice">Bộ giải mã đã từ chối cờ tùy chỉnh của bạn nên Nightjar đã khởi chạy mà không dùng chúng.</string>
     <string name="perf_overlay_custom_decoder_flags">Cờ bộ giải mã tùy chỉnh: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Cờ bộ giải mã tùy chỉnh: đã bỏ qua (bộ giải mã từ chối)</string>
+    <string name="title_hdr_window_color_mode">Chế độ màu HDR cửa sổ</string>
+    <string name="summary_hdr_window_color_mode">Yêu cầu Android 14+ dùng cửa sổ HDR khi phát HDR; có thể tăng tải ghép hình GPU hoặc ảnh hưởng độ sáng lớp phủ. Hãy để tắt trừ khi HDR bị nhợt nhạt hoặc tối.</string>
 </resources>

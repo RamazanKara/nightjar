@@ -1210,4 +1210,6 @@
     <string name="custom_decoder_flags_dropped_notice">デコーダーがカスタムデコーダーフラグを拒否したため、Nightjar はフラグなしで開始しました。</string>
     <string name="perf_overlay_custom_decoder_flags">カスタムデコーダーフラグ：%1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">カスタムデコーダーフラグ：スキップ（デコーダーにより拒否）</string>
+    <string name="title_hdr_window_color_mode">HDR ウィンドウカラーモード</string>
+    <string name="summary_hdr_window_color_mode">HDR ストリーミング中に Android 14 以降へ HDR ウィンドウを要求します。GPU コンポジションの負荷が増えたり、オーバーレイの明るさが変わったりする場合があります。HDR が白っぽく見える・暗い場合以外はオフのままにしてください。</string>
 </resources>

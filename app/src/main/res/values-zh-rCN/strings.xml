@@ -1210,4 +1210,6 @@
     <string name="custom_decoder_flags_dropped_notice">解码器拒绝了您的自定义解码器标志，因此 Nightjar 已在不使用它们的情况下启动。</string>
     <string name="perf_overlay_custom_decoder_flags">自定义解码器标志：%1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">自定义解码器标志：已跳过（被解码器拒绝）</string>
+    <string name="title_hdr_window_color_mode">HDR 窗口色彩模式</string>
+    <string name="summary_hdr_window_color_mode">在 Android 14 及更高版本上串流 HDR 时请求 HDR 窗口；可能增加 GPU 合成负载或影响叠加层亮度。除非 HDR 画面发灰或偏暗，否则请保持关闭。</string>
 </resources>

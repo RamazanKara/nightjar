@@ -1216,4 +1216,6 @@
     <string name="custom_decoder_flags_dropped_notice">Декодер отклонил пользовательские флаги, поэтому Nightjar запустился без них.</string>
     <string name="perf_overlay_custom_decoder_flags">Пользовательские флаги декодера: %1$s</string>
     <string name="perf_overlay_custom_decoder_flags_dropped">Пользовательские флаги декодера: пропущены (отклонены декодером)</string>
+    <string name="title_hdr_window_color_mode">Цветовой режим HDR окна</string>
+    <string name="summary_hdr_window_color_mode">Запрашивает у Android 14+ HDR-окно во время HDR-стрима; может увеличить нагрузку на композитинг GPU или изменить яркость оверлеев. Оставьте выключенным, если HDR не выглядит блеклым или тусклым.</string>
 </resources>

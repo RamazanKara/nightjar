@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import android.app.Activity;
 import android.content.Context;
@@ -62,6 +63,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     String vividSeiDropDecoder, packedTenBitIssue, glRenderer;
     volatile byte[] currentHdrMetadata, uncheckedHdrStaticInfo;
     volatile Boolean currentHdrMode;
+    final HdrDisplayDiagnostics hdrDisplayDiagnostics = new HdrDisplayDiagnostics();
+    final AtomicReference<HdrDisplayDiagnostics.StaticMetadataState> hdrStaticMetadataState =
+            new AtomicReference<>(HdrDisplayDiagnostics.StaticMetadataState.ABSENT);
     Context context;
     Activity activity;
     volatile MediaCodec videoDecoder;
@@ -507,6 +511,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public int getHostCodecModeSupport() { return codecSelector.hostCodecModeSupport; }
     public Boolean getHostHdrReport() { return currentHdrMode; }
     public HdrPolicy.Metadata getHdrMetadataState() { return HdrPolicy.metadata(currentHdrMetadata); }
+    public HdrDisplayDiagnostics.StaticMetadataState getHdrStaticMetadataState() { return hdrStaticMetadataState.get(); }
+    public void sampleHdrDisplay(Display display, android.view.Window window) { hdrDisplayDiagnostics.sample(display, window); }
     public boolean isVulkanHdrToneMapped() { return vulkanHelper.isVulkanHdrToneMapped(); }
     public boolean isVulkanHdrOutput() { return vulkanHelper.isVulkanHdrOutput(); }
     public boolean takeVulkanHdr10PlusRefused() { return vulkanHelper.takeVulkanHdr10PlusRefused(); }

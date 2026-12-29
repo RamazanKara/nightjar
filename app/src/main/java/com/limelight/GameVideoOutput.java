@@ -238,6 +238,8 @@ final class GameVideoOutput {
                 }
                 game.nativeResolutionStream = false;
                 updateDisplayRefreshConfig(display);
+                // External display uses its own presentation window; keep the phone window default.
+                updateHdrWindowColorMode();
                 return;
             } catch (WindowManager.InvalidDisplayException | SecurityException | IllegalArgumentException e) {
                 if (presentation != null) {
@@ -881,6 +883,20 @@ final class GameVideoOutput {
         View root = game.findViewById(android.R.id.content);
         if (root != null) ViewCompat.requestApplyInsets(root);
         updateHdrMaxBrightness();
+        updateHdrWindowColorMode();
+    }
+
+    /**
+     * Whether an HDR picture is actively reaching the display: HDR was requested, a 10-bit format
+     * was negotiated, the host explicitly confirmed HDR on (never null/pending), and Vulkan is not
+     * tone-mapping it down to SDR.
+     */
+    boolean isActiveHdrPicture() {
+        if (!game.streamHdr || game.decoderRenderer == null) return false;
+        int format = game.decoderRenderer.getActiveVideoFormat();
+        return (format & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0
+                && Boolean.TRUE.equals(game.decoderRenderer.getHostHdrReport())
+                && !game.decoderRenderer.isVulkanHdrToneMapped();
     }
 
     /**
@@ -891,9 +907,7 @@ final class GameVideoOutput {
         android.view.Window window = getVideoWindow();
         if (window == null || game.prefConfig == null) return;
         boolean inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && game.isInPictureInPictureMode();
-        boolean hostHdr = game.decoderRenderer == null
-                || !Boolean.FALSE.equals(game.decoderRenderer.getHostHdrReport());
-        boolean maximize = game.prefConfig.hdrMaxBrightness && game.streamHdr && hostHdr && game.foreground && !inPip;
+        boolean maximize = game.prefConfig.hdrMaxBrightness && isActiveHdrPicture() && game.foreground && !inPip;
         float target = maximize ? 1.0f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         WindowManager.LayoutParams attrs = window.getAttributes();
         if (attrs != null && attrs.screenBrightness != target) {
@@ -903,6 +917,43 @@ final class GameVideoOutput {
                     ? "HDR screen brightness override applied (1.0)"
                     : "HDR screen brightness override restored");
         }
+    }
+
+    /**
+     * Switches the activity window between {@code COLOR_MODE_HDR} and {@code COLOR_MODE_DEFAULT}
+     * on Android 14+ when {@code checkbox_hdr_window_color_mode} is enabled. Independent of
+     * {@code foreground} so brief pauses do not recreate the HWUI surface twice, and leaves
+     * external presentations (and the phone window while presenting externally) at default.
+     */
+    void updateHdrWindowColorMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || game.prefConfig == null) {
+            return;
+        }
+        android.view.Window window = game.getWindow();
+        if (window == null) return;
+        boolean inPip = game.isInPictureInPictureMode();
+        boolean wantHdr = game.prefConfig.hdrWindowColorMode
+                && game.externalPresentation == null
+                && isActiveHdrPicture()
+                && !inPip;
+        int target = wantHdr
+                ? android.content.pm.ActivityInfo.COLOR_MODE_HDR
+                : android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT;
+        WindowManager.LayoutParams attrs = window.getAttributes();
+        int current = attrs != null ? attrs.getColorMode() : android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT;
+        if (current != target) {
+            window.setColorMode(target);
+            Display display = getVideoDisplay();
+            boolean ratioAvailable = display != null && display.isHdrSdrRatioAvailable();
+            LimeLog.info("HDR window color mode: " + (wantHdr ? "hdr" : "default")
+                    + " (hdrSdrRatioAvailable=" + ratioAvailable + ")");
+        }
+    }
+
+    /** Sample the display and window throughout a stream that requested HDR, including transitions to SDR. */
+    void sampleHdrDiagnostics() {
+        if (!game.streamHdr || game.decoderRenderer == null) return;
+        game.decoderRenderer.sampleHdrDisplay(getVideoDisplay(), getVideoWindow());
     }
 
     /**

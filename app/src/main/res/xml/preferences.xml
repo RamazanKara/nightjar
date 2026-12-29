@@ -1319,6 +1319,11 @@
             android:entryValues="@array/hdr_format_values"
             android:dialogMessage="@string/summary_hdr_format"
             android:defaultValue="auto" />
+        <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_hdr_window_color_mode"
+            android:title="@string/title_hdr_window_color_mode"
+            android:dialogMessage="@string/summary_hdr_window_color_mode"
+            android:defaultValue="false" />
         <!-- Off or On: writes checkbox_yuv444 and experimental_packed_444 alike (PreferenceConfiguration.sharpColor);
              a stream tries native 4:4:4, then packed full chroma (SharpColor). -->
         <Preference android:key="sharp_color" android:title="@string/title_sharp_color"

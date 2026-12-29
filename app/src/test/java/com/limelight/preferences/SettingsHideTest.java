@@ -561,6 +561,31 @@ public class SettingsHideTest {
         }
     }
 
+    /** HDR window color mode (Android 14+) comes and goes with HDR, and stays with its reason when turned on. */
+    @Test
+    @Config(sdk = 34)
+    public void hdrWindowColorModeFollowsHdrOnAndroid14AndKeepsChangedValueVisible() {
+        SimpleProfileTest.hdrDisplay(context());
+        String key = "checkbox_hdr_window_color_mode";
+        try (ActivityController<StreamSettings> controller = start()) {
+            StreamSettings screen = controller.get();
+            reset(on("checkbox_enable_hdr"));
+            StreamSettings.SettingsFragment fragment = open(screen, "advanced");
+            assertTrue(key + " acts with HDR on", visible(fragment).contains(key));
+
+            store(off("checkbox_enable_hdr"));
+            settle(screen);
+            assertFalse(key + " hides when HDR is off and default", visible(fragment).contains(key));
+
+            reset(off("checkbox_enable_hdr").andThen(on(key)));
+            fragment = open(screen, "advanced");
+            assertTrue(key + " stays visible when changed", visible(fragment).contains(key));
+            String reason = SettingRules.whenReason(context(), key, prefs(), devices);
+            assertNotNull(key, reason);
+            assertTrue(key, String.valueOf(fragment.findPreference(key).getSummary()).contains(reason));
+        }
+    }
+
     /** What a cancelled tap does matters only while a tap with three or four fingers does something. */
     @Test
     public void theCancelledTapFollowsTheTapsItBelongsTo() {

@@ -53,6 +53,16 @@ public class HdrRecompositionTest {
     }
 
     @Test
+    public void rearmingAfterUnavailableBlurAllowsRetryOnceBlurTurnsOn() {
+        HdrRecomposition policy = new HdrRecomposition();
+        assertTrue(policy.take(true, true));
+        // Simulates StreamGlass.recompose returning false because system blur is off.
+        policy.arm();
+        assertTrue("retry on later poll once blur becomes available", policy.take(true, true));
+        assertFalse("disarmed after successful recomposition", policy.take(true, true));
+    }
+
+    @Test
     public void onlyAnHdrSwapchainCounts() {
         assertTrue(HdrRecomposition.rendererShowsHdr("Vulkan HDR10"));
         assertTrue(HdrRecomposition.rendererShowsHdr("Vulkan HLG"));

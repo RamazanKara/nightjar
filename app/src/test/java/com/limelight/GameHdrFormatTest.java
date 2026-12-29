@@ -94,6 +94,28 @@ public class GameHdrFormatTest {
 
             game.foreground = true;
             game.streamHdr = true;
+            assertNotNull(game.decoderRenderer);
+
+            // Pending host HDR report (null) must not boost brightness even on a 10-bit stream.
+            ReflectionHelpers.setField(game.decoderRenderer, "videoFormat",
+                    com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265_MAIN10);
+            game.videoOutput.updateHdrMaxBrightness();
+            assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+                    game.getWindow().getAttributes().screenBrightness, 0.001f);
+            assertEquals(appliedBefore, countLog(appliedMsg));
+            assertEquals(restoredBefore, countLog(restoredMsg));
+
+            // Host confirming HDR on an 8-bit fallback must not boost brightness either.
+            ReflectionHelpers.setField(game.decoderRenderer, "videoFormat",
+                    com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265);
+            game.setHdrMode(true, null);
+            assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+                    game.getWindow().getAttributes().screenBrightness, 0.001f);
+            assertEquals(appliedBefore, countLog(appliedMsg));
+
+            // Confirmed 10-bit HDR in the foreground raises brightness once.
+            ReflectionHelpers.setField(game.decoderRenderer, "videoFormat",
+                    com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265_MAIN10);
             game.videoOutput.updateHdrMaxBrightness();
             assertEquals(1.0f, game.getWindow().getAttributes().screenBrightness, 0.001f);
             assertEquals(appliedBefore + 1, countLog(appliedMsg));
@@ -104,8 +126,7 @@ public class GameHdrFormatTest {
             assertEquals(appliedBefore + 1, countLog(appliedMsg));
             assertEquals(restoredBefore, countLog(restoredMsg));
 
-            // Host reporting HDR disabled mid-stream (or an SDR stream with HDR requested) restores normal brightness.
-            assertNotNull(game.decoderRenderer);
+            // Host reporting HDR disabled mid-stream restores normal brightness.
             game.setHdrMode(false, null);
             assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
                     game.getWindow().getAttributes().screenBrightness, 0.001f);

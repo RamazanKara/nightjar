@@ -29,6 +29,9 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.limelight.binding.video.HdrDisplayDiagnostics;
+import com.limelight.binding.video.HdrPolicy;
+import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamScreen;
 import com.limelight.ui.DpadEchoFilter;
 import com.limelight.ui.HdrCalibrationPatternView;
@@ -131,6 +134,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
                 }
                 hdrSurfaceActive = true;
                 patternView.setVisibility(View.GONE);
+                updatePreviewNotice();
                 updateWindowColorMode();
             }
 
@@ -144,6 +148,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
                 if (pattern != null) {
                     patternView.setPatternState(pattern);
                 }
+                updatePreviewNotice();
                 hdrSurfaceView.post(() -> {
                     if (hdrSurfaceFailed && !isDestroyed()) {
                         hdrSurfaceView.setVisibility(View.GONE);
@@ -248,7 +253,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
             patternView.setHdrOutputEnabled(hdrDisplaySupported);
             patternView.setVisibility(View.VISIBLE);
         }
-        sdrNotice.setVisibility(hdrDisplaySupported ? View.GONE : View.VISIBLE);
+        updatePreviewNotice();
 
         if (displayChanged) {
             HdrCalibrationStore.Volume saved = HdrCalibrationStore.get(this, displayId);
@@ -283,6 +288,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        logCalibrationStep();
         dpadEchoes.reset();
         super.onPause();
     }
@@ -380,15 +386,30 @@ public class HdrCalibrationActivity extends AppCompatActivity {
     }
 
     private boolean detectHdrDisplaySupport() {
-        Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? getDisplay() : null;
-        if (display == null) {
-            display = getWindowManager().getDefaultDisplay();
-        }
-        if (display == null) return false;
-        Display.HdrCapabilities caps = display.getHdrCapabilities();
-        if (caps == null) return false;
-        int[] types = caps.getSupportedHdrTypes();
-        return types != null && types.length > 0;
+        Display display = PreferenceConfiguration.activeDisplay(this);
+        // The calibration surface always draws HDR10 PQ, even on a host that can stream HLG.
+        return display != null && HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(display));
+    }
+
+    private void updatePreviewNotice() {
+        // While EGL is starting the fallback view may briefly be visible. Wait for the probe
+        // before reporting a failure, then follow the renderer actually drawing the pattern.
+        boolean preview = !hdrDisplaySupported || (hdrSurfaceFailed && !patternView.hasHdrSwatches());
+        sdrNotice.setVisibility(preview ? View.VISIBLE : View.GONE);
+    }
+
+    /** Capture the displayed levels on leaving each step, including a test cancelled without saving. */
+    private void logCalibrationStep() {
+        if (pattern == null) return;
+        String renderer = hdrSurfaceActive && hdrSurfaceView.isHdrSurfaceActive() ? "EGL PQ"
+                : patternView.getVisibility() != View.VISIBLE ? "no surface"
+                : patternView.hasHdrSwatches() ? "F16" : "SDR preview";
+        HdrDisplayDiagnostics diagnostics = new HdrDisplayDiagnostics();
+        Display display = PreferenceConfiguration.activeDisplay(this);
+        diagnostics.sample(display, getWindow());
+        LimeLog.info("HDR calibration step " + (pattern.step + 1) + " " + renderer
+                + ", requested " + volume.summary() + ", PQ " + pattern.outerPatch.pq10
+                + "/" + pattern.innerTarget.pq10 + ", " + diagnostics.summary(display));
     }
 
     void stepValue(int delta, boolean coarse) {
@@ -401,6 +422,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
 
     void goNextOrSave() {
         if (currentStep < HdrCalibrationStore.STEP_MAX_FULL_FRAME) {
+            logCalibrationStep();
             currentStep++;
             applyState(HdrCalibrationStore.pattern(currentStep, volume));
             return;
@@ -413,6 +435,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
 
     void goBackOrCancel() {
         if (currentStep > HdrCalibrationStore.STEP_MIN_LUMINANCE) {
+            logCalibrationStep();
             currentStep--;
             applyState(HdrCalibrationStore.pattern(currentStep, volume));
             return;
@@ -519,6 +542,7 @@ public class HdrCalibrationActivity extends AppCompatActivity {
         this.currentStep = next.step;
         this.volume = next.volume;
         patternView.setPatternState(next);
+        updatePreviewNotice();
         hdrSurfaceView.setPatternState(next);
 
         stepBadge.setText(getString(R.string.hdr_calibration_step_badge, currentStep + 1));
