@@ -112,7 +112,8 @@ pub(crate) fn words_and_control<R>(
 
     let target = design_tokens::SIZE_TOUCH_MIN;
     let (height, slot, layout) = if under {
-        let top = place.top() + AIR + words_h + space::S;
+        // The ring of a button there keeps clear of the words.
+        let top = place.top() + AIR + words_h + space::M;
         let slot = Rect::from_min_size(Pos2::new(place.left(), top), vec2(width, target));
         let layout = Layout::left_to_right(Align::Center).with_main_wrap(true);
         (AIR + words_h, slot, layout)

@@ -566,7 +566,7 @@ pub(super) fn scroll_area(
         if frame::runs_under_hints(ui.ctx()) {
             hints_shade(ui, &list, frame::canvas(ui.ctx()));
         } else if frame::hints_at(ui.ctx()).is_some() {
-            scroll_bottom_fade(ui, &list, frame::canvas(ui.ctx()), frame::HINTS_FADE);
+            scroll_bottom_fade(ui, &list, frame::canvas(ui.ctx()), frame::FOOT_FADE);
         }
         list.state.clamped_offset().y
     })

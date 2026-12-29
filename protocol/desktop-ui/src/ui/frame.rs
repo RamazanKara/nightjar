@@ -165,9 +165,11 @@ pub(super) fn has_bottom_bar(ctx: &Context) -> bool {
 const HINTS_H: f32 = 38.0;
 /// Between the hints' line and the window's bottom.
 const HINTS_AT: f32 = 18.0;
-/// The last of the page over the hints, in which what goes on below dissolves: a line of text, so none is
-/// cut in half right over them.
+/// The last of a TV's page over the hints, in which what goes on beneath them darkens.
 pub(super) const HINTS_FADE: f32 = 24.0;
+/// The last of any other page over the hints, in which what goes on below dissolves: most of a line of
+/// text, so none is cut in half right over them.
+pub(super) const FOOT_FADE: f32 = 16.0;
 
 fn hints_id() -> Id {
     Id::unique("frame-hints")
@@ -190,6 +192,24 @@ pub(super) fn hints_at(ctx: &Context) -> Option<f32> {
 /// room so high that a page ending over it looks cut off. High contrast keeps plain ground under them.
 pub(super) fn runs_under_hints(ctx: &Context) -> bool {
     Form::of(ctx) == Form::Tv && hints_at(ctx).is_some() && !crate::theme::high_contrast()
+}
+
+/// How far over the page's end what has the focus comes to rest, so its own words are never in the fade
+/// over the button hints.
+pub(super) fn focus_foot(ctx: &Context) -> f32 {
+    if hints_at(ctx).is_none() {
+        0.0
+    } else if runs_under_hints(ctx) {
+        HINTS_FADE
+    } else {
+        FOOT_FADE
+    }
+}
+
+/// Whether words that end at `bottom` are drawn. Covers go on beneath a TV's button hints, words do not: a
+/// heading or a fact there would only run into them.
+pub(super) fn shows_words(ctx: &Context, bottom: f32) -> bool {
+    !runs_under_hints(ctx) || bottom <= page_rect(ctx).bottom() + 0.5
 }
 
 /// Between a TV's last names and the button hints.

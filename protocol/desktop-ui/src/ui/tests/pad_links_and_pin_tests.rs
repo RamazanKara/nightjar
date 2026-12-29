@@ -176,10 +176,49 @@ fn the_game_page_shows_the_facts_of_its_game() {
     );
     assert!(shows(&f, "Themes") && shows(&f, "Action"), "{:?}", f.drawn);
     assert!(
-        shows(&f, "Time to beat") && shows(&f, "Story 9 h\nStory + extras 12 h\nEverything 24 h"),
+        [
+            "Time to beat",
+            "Story",
+            "9 h",
+            "Story + extras",
+            "12 h",
+            "Everything",
+            "24 h"
+        ]
+        .iter()
+        .all(|words| shows(&f, words)),
         "{:?}",
         f.drawn
     );
+    let at = |f: &Frames, words: &str| {
+        let found = f.placed.iter().find(|(text, ..)| text == words);
+        found.unwrap_or_else(|| panic!("{words:?}")).1
+    };
+    let times = [
+        ("Story", "9 h"),
+        ("Story + extras", "12 h"),
+        ("Everything", "24 h"),
+    ];
+    // One line where there is room for it, each time right behind its name.
+    let mut end = 0.0;
+    for (name, value) in times {
+        let (name, value) = (at(&f, name), at(&f, value));
+        assert_eq!(name.top(), at(&f, "Story").top());
+        assert!(name.left() > end && value.left() > name.right());
+        assert!(value.left() - name.right() < 12.0);
+        end = value.right();
+    }
+    // Under each other where there is not, with the hours in line.
+    f.size = egui::vec2(320.0, 700.0);
+    f.settle();
+    f.settle();
+    let (first, last) = (at(&f, "9 h"), at(&f, "24 h"));
+    assert!(last.top() > first.bottom(), "{first:?} {last:?}");
+    for (name, value) in times {
+        let (name, value) = (at(&f, name), at(&f, value));
+        assert!(value.left() > name.right() && value.right() <= f.size.x);
+        assert!((value.right() - first.right()).abs() < 0.6, "{value:?}");
+    }
 }
 
 /// No keys: no lookups are asked for. With IGDB's keys, opening All games asks for each game's

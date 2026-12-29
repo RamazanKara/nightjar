@@ -216,7 +216,7 @@ impl Launcher {
         ui.add_space(match form {
             _ if placed.upright => space::XXL,
             Form::Desktop => space::L,
-            _ => space::S,
+            _ => space::XS,
         });
         let facts = view
             .hosts
@@ -515,7 +515,7 @@ fn options_of(host: u64, app: u32) -> Dialog {
     }
 }
 
-/// The heading of one of the page's columns, 12 over what it names.
+/// The heading of one of the page's columns, 12 over what it names, and 8 where the screen is low.
 fn column_heading(ui: &mut Ui, words: &str) -> Rect {
     let galley =
         ui.painter()
@@ -525,6 +525,10 @@ fn column_heading(ui: &mut Ui, words: &str) -> Rect {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, words));
     let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, *ON_SURFACE);
-    ui.add_space(space::M);
+    ui.add_space(if Form::of(ui.ctx()).is_low() {
+        space::S
+    } else {
+        space::M
+    });
     rect
 }

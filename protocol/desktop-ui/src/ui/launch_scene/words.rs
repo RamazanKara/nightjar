@@ -204,7 +204,15 @@ impl Words<'_> {
             CoverAt::Launch(foot)
         };
         let over_art = !matches!(under.picture, Picture::Plain) && Form::of(ctx) != Form::Phone;
-        stage::backdrop(ui, under.id, under.game, under.picture, screen, cover);
+        stage::backdrop(
+            ui,
+            under.id,
+            under.game,
+            under.picture,
+            screen,
+            cover,
+            across.min + laid.title.size().x,
+        );
         let left = across.min;
         let painter = ui.painter();
         let row = laid.status.rows.first().map_or(0.0, |r| r.rect().height());

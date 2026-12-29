@@ -373,7 +373,7 @@ impl Launcher {
                 let said = Badge::Running.said(&running.name);
                 egui::WidgetInfo::labeled(egui::Role::Label, true, said)
             });
-        paint_line(ui, words, &running.line, running.words.clone());
+        paint_line(ui.painter(), words, &running.line, running.words.clone());
         let mut left = buttons.x;
         if let Some(app) = running.resume {
             // A phone's buttons share its width.

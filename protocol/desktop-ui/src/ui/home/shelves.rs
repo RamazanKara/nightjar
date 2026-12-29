@@ -32,7 +32,8 @@ pub(in crate::ui) fn cover_width(ctx: &egui::Context) -> f32 {
     let height = ctx.content_rect().height();
     match Form::of(ctx) {
         Form::Phone => 128.0,
-        Form::Desktop => 152.0,
+        // More picture in a taller window, not only more covers.
+        Form::Desktop => (152.0 * height / 800.0).clamp(152.0, 176.0).round(),
         // With its names under it the first shelf ends above the button hints.
         Form::Handheld => (98.0 * height / 540.0).clamp(84.0, 116.0).round(),
         Form::Tv => (110.0 * height / 540.0).clamp(96.0, 160.0).round(),
@@ -171,7 +172,7 @@ fn pager(ui: &mut Ui, id: Id, covers: Rect, forward: bool) -> bool {
 
 impl Launcher {
     /// A shelf's heading: its name, how many there are and a quiet chevron, all one button that opens them.
-    /// `gap` is the air over it.
+    /// `gap` is the air over it. One that a TV's button hints would cut keeps its place without its words.
     pub(super) fn shelf_heading(&mut self, ui: &mut Ui, heading: Heading<'_>, gap: f32) {
         const COUNT_GAP: f32 = 8.0;
         const CHEVRON: f32 = 18.0;
@@ -214,6 +215,7 @@ impl Launcher {
             feel.lift,
         );
         let mid = row.center().y;
+        let shown = frame::shows_words(ui.ctx(), mid + t::TYPE_SECTION_LINE / 2.0);
         let mut x = words.left();
         let mut line = |galley: std::sync::Arc<egui::Galley>, ink: Color32| {
             let at = pos2(x, mid - galley.size().y / 2.0);
@@ -227,7 +229,9 @@ impl Launcher {
             Vec2::splat(CHEVRON),
         );
         shapes.extend(icons::shapes(Icon::Right, chevron, quiet));
-        ui.painter().extend(shapes);
+        if shown {
+            ui.painter().extend(shapes);
+        }
         let inset = if self.tv {
             glass::focus_reach(ui.ctx()) + RING_AIR
         } else {
@@ -252,7 +256,13 @@ impl Launcher {
             let said = tr("View");
             let id = Id::unique("home-view");
             let inset = if self.tv { inset } else { 0.0 };
-            let view = quiet_icon_inset(ui, rect, inset, id, Icon::Sliders, said, true);
+            let view = if shown {
+                quiet_icon_inset(ui, rect, inset, id, Icon::Sliders, said, true)
+            } else {
+                let view = ui.interact(rect, id, Sense::click());
+                view.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
+                view
+            };
             self.focus_item(&view, "home-view", false);
             if view.clicked() {
                 self.open_menu(Dialog::HomeView, Anchor::Below(rect), "home-view".into());
@@ -267,8 +277,10 @@ impl Launcher {
                 centre(ui, shelf);
                 return;
             }
-            let inset = self.scroll_inset;
-            ui.scroll_to_rect(shelf.with_min_y(shelf.top() - inset), None);
+            let whole = shelf
+                .with_min_y(shelf.top() - self.scroll_inset)
+                .with_max_y(shelf.bottom() + frame::focus_foot(ui.ctx()));
+            ui.scroll_to_rect(whole, None);
         }
     }
 

@@ -107,7 +107,7 @@ impl Plan {
         let foot = if form.is_low() {
             height * 0.5 - 12.0
         } else {
-            (height * 0.56).clamp(400.0, 760.0) - 24.0
+            super::stage::desktop_end(height) - 24.0
         };
         let scan = Place {
             center: pos2(screen.left() + width * along, screen.top() + height * 0.34),

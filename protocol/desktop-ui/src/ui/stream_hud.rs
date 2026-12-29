@@ -400,6 +400,9 @@ fn stats_widget(ui: &mut Ui, stats: Stats<'_>, look: StatsLook) {
     });
 }
 
+/// Between what the stream is and its rows, past what stands between two of those.
+const TITLE_GAP: f32 = 3.0;
+
 /// A long translation can wrap on either side. Measure each value only once
 /// and never let a previous grid width bleed into a narrower split-screen side.
 fn table<'a>(
@@ -415,6 +418,7 @@ fn table<'a>(
     ui.spacing_mut().interact_size.y = 0.0;
     let title = RichText::new(title).font(strong.clone()).color(ink);
     ui.add(egui::Label::new(title).wrap());
+    ui.add_space(TITLE_GAP * look.scale);
     if rows.len() == 0 {
         let words = RichText::new(tr("Measuring…")).font(caption).color(quiet);
         ui.add(egui::Label::new(words).wrap());

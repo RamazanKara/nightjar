@@ -479,7 +479,7 @@ pub(super) fn poster(
     } else if badge == Badge::Running && caption.lines < 2 {
         running_dot(&mut shapes, shown);
     }
-    paint_lift(&mut shapes, &ctx, shown, r, feel.lift);
+    pointed_at(&mut shapes, &ctx, shown, r, &feel);
     ui.painter().extend(shapes);
     if let Some(bounds) = focus_bounds(&ctx, shown, &response) {
         let mut ring = Vec::new();
@@ -487,9 +487,13 @@ pub(super) fn poster(
         glass::defer_focused(ui, ring);
     }
     let at = pos2(rect.left(), rect.top() + height + CAPTION_GAP);
+    if !frame::shows_words(&ctx, at.y + CAPTION_LINE) {
+        return response;
+    }
     caption_name(ui, &response, at, name, width);
     if caption.lines > 1
         && let Some(words) = badge.words()
+        && frame::shows_words(&ctx, at.y + 2.0 * CAPTION_LINE)
     {
         let words = match badge {
             Badge::Update(line) if chrome::measure(ui, &words, regular(text::LABEL)) > width => {
@@ -500,6 +504,23 @@ pub(super) fn poster(
         caption_about(ui, at + vec2(0.0, CAPTION_LINE), &words, badge.dot(), width);
     }
     response
+}
+
+/// A cover the pointer is on: a line around it, which bright and dark art show the same and leave as it is.
+/// A tint lies on the art only while it is held. The focus has its own ring there.
+fn pointed_at(out: &mut Vec<Shape>, ctx: &egui::Context, rect: Rect, r: f32, feel: &glass::Feel) {
+    const LINE: f32 = 2.0;
+    if feel.lift <= 0.0 {
+        return;
+    }
+    if !feel.focused {
+        let ink = OUTLINE.gamma_multiply(feel.lift.min(1.0));
+        glass::rim(out, ctx, rect.expand(LINE), r + LINE, LINE, &|_| ink);
+    }
+    if feel.lift > 1.0 {
+        let held = shade::PRESS_FILL_LIFT.get().gamma_multiply(feel.lift - 1.0);
+        glass::solid(out, ctx, rect, r, held);
+    }
 }
 
 /// The second line under a cover: a dot when the game runs or sleeps, and a word or two in the quieter ink.

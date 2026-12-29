@@ -22,6 +22,8 @@ const WORDS_SHARE: f32 = 0.4;
 const WORDS_SHARE_NARROW: f32 = 0.62;
 /// A low screen lets its title out a little further than the other words: it is one line there.
 const TITLE_SHARE_LOW: f32 = 0.5;
+/// And so does a line that may take several rows.
+const NOTE_SHARE: f32 = 0.5;
 /// How far an upright stage's actions stand under its art's end.
 const UPRIGHT_FOOT: f32 = 74.0;
 /// The widest an upright stage's cover gets at the end side, over the words, and the air around it.
@@ -32,6 +34,8 @@ pub(super) const COVER_MOST: f32 = crate::hosts::COVER_POINTS[1];
 /// A launch's cover: its share of the window's height, and on an upright screen the most it gets.
 const LAUNCH_COVER: f32 = 0.6;
 const LAUNCH_COVER_UPRIGHT: f32 = 360.0;
+/// Under the bar and over a page's cover.
+const COVER_AIR: f32 = 8.0;
 
 /// One line of a stage's words.
 #[derive(Clone, Debug, PartialEq)]
@@ -147,6 +151,12 @@ struct Plan {
     gaps: (f32, f32, f32),
 }
 
+/// Where a desktop window's stage ends: low enough for the art, high enough that the first shelf stands whole
+/// with its names under it and the heading of the next one shows that there is more.
+pub(super) fn desktop_end(height: f32) -> f32 {
+    (height * 0.525).clamp(384.0, 740.0)
+}
+
 /// Whether words fit beside the art: a phone and a tablet held upright have them over its foot.
 pub(super) fn is_upright(ctx: &egui::Context) -> bool {
     let size = ctx.content_rect().size();
@@ -203,7 +213,7 @@ fn plan(ctx: &egui::Context) -> Plan {
     };
     let (end, foot, title, gaps) = match form {
         Form::Desktop | Form::Phone => (
-            (height * 0.56).clamp(400.0, 760.0),
+            desktop_end(height),
             24.0,
             Title {
                 sizes: &[DISPLAY, HERO],
@@ -278,56 +288,122 @@ fn title_galley(ui: &Ui, title: &str, plan: Title, width: f32) -> std::sync::Arc
             }
             continue;
         }
-        let rows = galley.rows.len();
-        if rows < 2 {
+        let what = (title, size.0.to_bits());
+        return balanced(ui, what, galley.rows.len(), width, |rows, width| {
+            set(size, rows, width, false)
+        });
+    }
+    set(HERO, plan.rows, width, true)
+}
+
+/// The widths [`balanced`] found last, each under what it was found for. A few: a stage's title and lines.
+#[derive(Clone, Copy, Default)]
+struct Widths {
+    kept: [(u64, f32); 6],
+    next: usize,
+}
+
+/// The words that `set` lays out in so many rows and so wide, at most `rows` and `width`, with their rows
+/// about as long as each other: no last word stands on a row of its own. The width that takes is kept under
+/// `what` they are, so words that stay lay out once a frame and not once for every width tried.
+fn balanced(
+    ui: &Ui,
+    what: impl std::hash::Hash,
+    rows: usize,
+    width: f32,
+    set: impl Fn(usize, f32) -> std::sync::Arc<egui::Galley>,
+) -> std::sync::Arc<egui::Galley> {
+    let id = Id::unique("stage-balanced");
+    let key = egui::util::hash((what, rows, width.to_bits(), ui.pixels_per_point().to_bits()));
+    let known = ui
+        .data(|d| d.get_temp::<Widths>(id))
+        .and_then(|widths| widths.kept.into_iter().find(|kept| kept.0 == key));
+    if let Some((_, known)) = known {
+        let galley = set(rows, known);
+        // A font that came in since can be wider.
+        if galley.rows.len() < 2 || known == width || !galley.elided {
             return galley;
         }
-        // The narrowest it can be without another row.
-        let (mut least, mut most) = (width / rows as f32, width);
+    }
+    let galley = set(rows, width);
+    let rows = galley.rows.len();
+    let (mut least, mut most) = (width / rows.max(1) as f32, width);
+    if rows > 1 && !galley.elided {
         for _ in 0..6 {
             let middle = (least + most) / 2.0;
-            let tried = set(size, rows, middle, false);
+            let tried = set(rows, middle);
             if tried.elided || tried.size().x > middle + 0.5 {
                 least = middle;
             } else {
                 most = middle;
             }
         }
-        return set(size, rows, most, false);
     }
-    set(HERO, plan.rows, width, true)
+    ui.data_mut(|d| {
+        let widths = d.get_temp_mut_or_default::<Widths>(id);
+        let at = widths.kept.iter().position(|kept| kept.0 == key);
+        let at = at.unwrap_or_else(|| {
+            widths.next = (widths.next + 1) % widths.kept.len();
+            widths.next
+        });
+        widths.kept[at] = (key, most);
+    });
+    if most < width {
+        set(rows, most)
+    } else {
+        galley
+    }
 }
 
 const DOT: f32 = 8.0;
 const DOT_GAP: f32 = 8.0;
 
-/// A line of a stage's words, `width` wide with its dot.
+/// A line of a stage's words, `width` wide with its dot. One that takes several rows has them about as long as
+/// each other.
 pub(super) fn line_galley(ui: &Ui, line: &Line, width: f32) -> std::sync::Arc<egui::Galley> {
-    let format = egui::TextFormat {
-        font_id: regular(text::BODY),
-        color: line.ink,
-        line_height: Some(t::TYPE_BODY_LINE),
-        ..Default::default()
-    };
     let indent = if line.dot.is_some() {
         DOT + DOT_GAP
     } else {
         0.0
     };
-    let mut job = egui::text::LayoutJob::single_section(line.words.clone(), format);
-    job.wrap = egui::text::TextWrapping {
-        max_width: (width - indent).max(1.0),
-        max_rows: line.rows,
-        break_anywhere: line.rows == 1,
-        overflow_character: Some('\u{2026}'),
+    let set = |rows: usize, width: f32| {
+        let format = egui::TextFormat {
+            font_id: regular(text::BODY),
+            color: line.ink,
+            line_height: Some(t::TYPE_BODY_LINE),
+            ..Default::default()
+        };
+        let mut job = egui::text::LayoutJob::single_section(line.words.clone(), format);
+        job.wrap = egui::text::TextWrapping {
+            max_width: width,
+            max_rows: rows,
+            break_anywhere: line.rows == 1,
+            overflow_character: Some('\u{2026}'),
+        };
+        ui.painter().layout_job(job)
     };
-    ui.painter().layout_job(job)
+    let room = (width - indent).max(1.0);
+    if line.rows == 1 {
+        return set(1, room);
+    }
+    balanced(ui, &line.words, line.rows, room, set)
 }
 
 /// How wide a line that [`line_galley`] set is with its dot.
 pub(super) fn line_width(line: &Line, galley: &egui::Galley) -> f32 {
     let indent = line.dot.map_or(0.0, |_| DOT + DOT_GAP);
     indent + galley.size().x
+}
+
+/// What a stage's words whose top is at `y` are painted with. Where the bar goes with the page they fade as
+/// they come to the window's top, so none is cut in half there.
+fn words_painter(ui: &Ui, y: f32) -> egui::Painter {
+    let mut painter = ui.painter().clone();
+    if frame::bar_slides(ui.ctx()) {
+        let over = y - ui.ctx().content_rect().top();
+        painter.multiply_opacity((over / frame::room_top(ui.ctx()).max(1.0)).clamp(0.0, 1.0));
+    }
+    painter
 }
 
 /// [`paint_line`] for words that nothing else on the page says: a screen reader finds them under `id`.
@@ -341,24 +417,29 @@ pub(super) fn say_line(
     let size = vec2(line_width(line, &galley), galley.size().y);
     ui.interact(Rect::from_min_size(at, size), id, Sense::hover())
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &line.words));
-    paint_line(ui, at, line, galley);
+    paint_line(&words_painter(ui, at.y), at, line, galley);
 }
 
 /// Paints what [`line_galley`] set, with its dot.
-pub(super) fn paint_line(ui: &Ui, at: Pos2, line: &Line, galley: std::sync::Arc<egui::Galley>) {
+pub(super) fn paint_line(
+    painter: &egui::Painter,
+    at: Pos2,
+    line: &Line,
+    galley: std::sync::Arc<egui::Galley>,
+) {
     let mut left = at.x;
     if let Some(dot) = line.dot {
         let center = pos2(left + DOT / 2.0, at.y + t::TYPE_BODY_LINE / 2.0);
-        ui.painter().circle_filled(center, DOT / 2.0, dot);
+        painter.circle_filled(center, DOT / 2.0, dot);
         left += DOT + DOT_GAP;
     }
-    ui.painter().galley(pos2(left, at.y), galley, line.ink);
+    painter.galley(pos2(left, at.y), galley, line.ink);
 }
 
 /// The art of a stage without its words: `picture` of `game` over `rect`, faded from the last one shown under
 /// `id`, the scrim that makes words readable on it, and the sharp cover, whose place it returns. A page's art
 /// is darker under the bar; [`CoverAt::Launch`] has none and leaves its top as it is. The words of an upright
-/// screen start [`UPRIGHT_AIR`] under the cover's foot.
+/// screen start [`UPRIGHT_AIR`] under the cover's foot, those of a wide one end at `words_end`.
 pub(super) fn backdrop(
     ui: &Ui,
     id: Id,
@@ -366,6 +447,7 @@ pub(super) fn backdrop(
     picture: Picture,
     rect: Rect,
     cover: CoverAt,
+    words_end: f32,
 ) -> Option<Rect> {
     let ctx = ui.ctx();
     let upright = is_upright(ctx);
@@ -392,7 +474,7 @@ pub(super) fn backdrop(
         if upright {
             art::paint_scrim_upright(ui, rect, safe, above, foot + UPRIGHT_AIR);
         } else {
-            art::paint_scrim(ui, rect, safe, above);
+            art::paint_scrim(ui, rect, safe, above, words_end);
         }
     }
     paint_covers(ui, &fade, shown.cover);
@@ -421,8 +503,10 @@ fn cover_place(ctx: &egui::Context, rect: Rect, cover: CoverAt) -> Rect {
             Rect::from_min_size(pos2(end - size.x, foot - size.y), size)
         }
         CoverAt::Page(foot) => {
-            // As high as on a stage whose words need no more than it has.
-            let size = sized(plan(ctx).actions - (frame::bar_end(ctx) + 8.0));
+            // As high as on a stage whose words need no more than it has, and never up into the bar where
+            // Home gave some of that to its shelf.
+            let under = frame::bar_end(ctx) + COVER_AIR;
+            let size = sized(plan(ctx).actions.min(foot - rect.top()) - under);
             Rect::from_min_size(pos2(end - size.x, foot - size.y), size)
         }
         CoverAt::Launch(foot) if upright => {
@@ -488,6 +572,14 @@ impl Stage<'_> {
         } else {
             width
         };
+        // What the player has to know gets more room before it takes another row.
+        let line_room = |line: &Line| {
+            if line.rows > 1 {
+                width.max(share(NOTE_SHARE))
+            } else {
+                width
+            }
+        };
         // Without art a stage is only as high as its words.
         let bare = matches!(self.picture, Picture::Plain);
 
@@ -499,7 +591,7 @@ impl Stage<'_> {
         let lines: Vec<_> = self
             .lines
             .iter()
-            .map(|line| line_galley(ui, line, width))
+            .map(|line| line_galley(ui, line, line_room(line)))
             .collect();
         let (over_title, over_facts, over_actions) = plan.gaps;
         // The title keeps the air over it where no line stands there.
@@ -544,8 +636,15 @@ impl Stage<'_> {
             top + plan.actions
         };
         let at = CoverAt::Page(foot);
+        let widest = self
+            .lines
+            .iter()
+            .zip(&lines)
+            .map(|(line, galley)| line_width(line, galley))
+            .fold(title.size().x, f32::max);
+        let words_end = page.left() + widest;
         let cover = super::transition::standing(ui, |ui| {
-            backdrop(ui, self.id, self.game, self.picture, art, at)
+            backdrop(ui, self.id, self.game, self.picture, art, at, words_end)
         });
 
         if let (Some(line), Some(galley)) = (&self.status, status) {
@@ -556,7 +655,7 @@ impl Stage<'_> {
         }
         y += over_title;
         let title_rect = Rect::from_min_size(pos2(page.left(), y), title.size());
-        ui.painter().galley(title_rect.min, title, *ON_SURFACE);
+        words_painter(ui, y).galley(title_rect.min, title, *ON_SURFACE);
         y = title_rect.bottom();
         for (n, (line, galley)) in self.lines.iter().zip(lines).enumerate() {
             y += over_facts;

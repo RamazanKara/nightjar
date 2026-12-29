@@ -77,7 +77,7 @@ fn show_line(ui: &mut Ui, line: &Line, busy: bool) {
     let set = stage::line_galley(ui, line, room);
     let (rect, response) = ui.allocate_exact_size(vec2(room, set.size().y), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &line.words));
-    stage::paint_line(ui, rect.min, line, set);
+    stage::paint_line(ui.painter(), rect.min, line, set);
     if busy {
         let dot = Rect::from_center_size(
             pos2(rect.left() + 4.0, rect.top() + t::TYPE_BODY_LINE / 2.0),

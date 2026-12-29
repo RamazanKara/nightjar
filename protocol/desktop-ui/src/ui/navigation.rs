@@ -360,7 +360,7 @@ impl Launcher {
         let below = if safe > 0.0 && frame::foot(&response.ctx) == 0.0 {
             safe + 16.0
         } else {
-            0.0
+            frame::focus_foot(&response.ctx)
         };
         clear.rect = clear
             .rect

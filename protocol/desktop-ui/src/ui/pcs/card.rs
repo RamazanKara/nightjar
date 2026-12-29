@@ -76,9 +76,14 @@ impl Head {
             room,
             2,
         );
+        // The game that runs is what the card is opened for, any other state is said quietly.
+        let ink = if matches!(line, PcLine::Running(_)) {
+            *ON_SURFACE
+        } else {
+            *ON_SURFACE_VARIANT
+        };
         let quiet_in = |words: String, room: f32, rows: usize| {
-            let font = regular(t::TYPE_BODY_SIZE);
-            set(words, font, *ON_SURFACE_VARIANT, room, rows)
+            set(words, regular(t::TYPE_BODY_SIZE), ink, room, rows)
         };
         let quiet = |words: String, room: f32| quiet_in(words, room, 1);
         let status_rows = if super::replaced(host) {
@@ -156,11 +161,17 @@ fn lead(out: &mut Vec<Shape>, at: Pos2, line: &PcLine) {
     out.push(Shape::circle_filled(middle, DOT / 2.0, ink));
 }
 
-/// A PC without a game to show: its mark on a control's fill.
-fn mark(out: &mut Vec<Shape>, ctx: &egui::Context, rect: Rect) {
+/// A PC without a game to show: its mark on a control's fill, brighter the closer it is to a game, so the PC
+/// to pick stands out before a word is read.
+fn mark(out: &mut Vec<Shape>, ctx: &egui::Context, rect: Rect, line: &PcLine) {
     glass::control(out, ctx, rect, t::RADIUS_CONTROL);
     let at = Rect::from_center_size(rect.center(), Vec2::splat(GLYPH));
-    out.extend(icons::shapes(Icon::Monitor, at, *ON_SURFACE_VARIANT));
+    let ink = match line {
+        PcLine::Running(_) | PcLine::Online | PcLine::Away(_) => *ON_SURFACE,
+        PcLine::NotPaired | PcLine::Looking | PcLine::Checking => *ON_SURFACE_VARIANT,
+        PcLine::Offline => *OUTLINE,
+    };
+    out.extend(icons::shapes(Icon::Monitor, at, ink));
 }
 
 /// The running game: its wide art when that is here, else its cover, cut to the square lower down, where
@@ -216,7 +227,7 @@ pub(in crate::ui) fn paint(ui: &Ui, rect: Rect, host: &Host, head: &Head, lift: 
     let picture = Rect::from_min_size(rect.min + Vec2::splat(PAD), Vec2::splat(PICTURE));
     match super::card_game(host) {
         Some(app) => picture_of(ui, &mut out, picture, host, app),
-        None => mark(&mut out, ctx, picture),
+        None => mark(&mut out, ctx, picture, &head.line),
     }
     let left = picture.right() + PICTURE_GAP;
     // In the middle beside the picture; a longer head starts level with it.
