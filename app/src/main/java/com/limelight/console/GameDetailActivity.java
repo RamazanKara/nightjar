@@ -124,6 +124,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     String stableId;
     /** The UUID a start from the PC's app list knows {@link #model}'s game by, or "": a native library entry has none. */
     String listedUuid = "";
+    /** {@link #model}'s entry in the PC's app list, read with it off the UI thread, or null: its library has the game or no list does. */
+    NvApp listedApp;
     /** {@link #model} comes from a finished read of the PC, not from what was saved or a poll's redraw of it. */
     boolean modelLive;
 
@@ -422,6 +424,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
             generation++;
             drawn.forget();
             loadedSignature = null;
+            listedApp = null;
             clips.clear();
             if (model != null) views.pcRemoved();
             return;
@@ -615,6 +618,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         GameDetailModel next = modelOf(snapshot, computer, online, nativeHost, control);
         String listed = next.source == null ? ""
                 : new com.limelight.nativeapi.CachedAppListSource(getCacheDir()).uuidOf(computer, next.source.installId, next.appId);
+        NvApp inList = next.source == null
+                ? GameShortcut.listed(this, computer, GameDetailRows.shortcutApp(next, stableId)) : null;
         runOnUiThread(() -> {
             if (mine != generation || !shown || isFinishing() || isDestroyed()
                     || !HostFeed.samePc(computer, currentHost())) {
@@ -622,6 +627,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
             }
             model = next;
             listedUuid = listed;
+            listedApp = inList;
             com.limelight.preferences.AppStreamSettings.adoptIdOnly(this, hostUuid, listed, next.appId);
             com.limelight.preferences.AppQuitOnLeave.adoptIdOnly(this, hostUuid, listed, next.appId);
             modelLive = live;
@@ -674,6 +680,26 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         if (heldNow != laidOutFor) followTurnSoon();
         views.render(m, computer);
         if (!quiet()) clips.load(m, computer);
+    }
+
+    /**
+     * Create shortcut. The PC's app list may have changed after the page was drawn, so the game is looked up there once
+     * more; not on the worker, where a read of the PC can take seconds.
+     */
+    void createShortcut(ComputerDetails pc, NvApp app, ConsoleSnapshot.Source source) {
+        ComputerDetails latest = currentHost();
+        ComputerDetails asked = new ComputerDetails(HostFeed.samePc(pc, latest) ? latest : pc);
+        Thread thread = new Thread(() -> {
+            android.content.pm.ShortcutInfo shortcut = GameShortcut.prepare(this, asked, app, source);
+            runOnUiThread(() -> {
+                if (!shown || isFinishing() || isDestroyed()) return;
+                ComputerDetails current = currentHost();
+                // The PC may have been removed or have taken the permission away meanwhile.
+                GameShortcut.ask(this, HostFeed.samePc(asked, current) ? current : null, shortcut);
+            });
+        }, "console-shortcut");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     static boolean offersQuitOnLeave(GameDetailModel m, ComputerDetails computer) {

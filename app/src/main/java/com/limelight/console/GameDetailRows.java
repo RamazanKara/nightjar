@@ -134,7 +134,7 @@ final class GameDetailRows {
         pc = computer;
         show(link, offersLink(m, computer));
         show(shortcut, (m.source != null || activity.classicListCache)
-                && GameShortcut.offered(activity, computer, shortcutApp(), m.source));
+                && GameShortcut.offered(activity, computer, shortcutApp(m, activity.stableId), m.source, activity.listedApp));
         // A TV hides games from Options: its page is low.
         show(hide, offersHide(m) && GlassForm.of(activity) != GlassForm.TELEVISION);
         drawHidden(hidden);
@@ -171,15 +171,16 @@ final class GameDetailRows {
         else PlayLinks.copy(activity, pc, game.source, game.appId, game.title);
     }
 
-    private NvApp shortcutApp() {
-        NvApp app = CoverLoaders.appOf(game.title, game.appId, game.source);
-        if (game.source == null && !activity.stableId.isEmpty()) app.setAppUuid(activity.stableId);
+    /** The game a shortcut to the page of {@code m} starts. */
+    static NvApp shortcutApp(GameDetailModel m, String stableId) {
+        NvApp app = CoverLoaders.appOf(m.title, m.appId, m.source);
+        if (m.source == null && !stableId.isEmpty()) app.setAppUuid(stableId);
         return app;
     }
 
     private void createShortcut() {
         if (game == null || !shortcut.isEnabled()) return;
-        GameShortcut.create(activity, pc, shortcutApp(), game.source);
+        activity.createShortcut(pc, shortcutApp(game, activity.stableId), game.source);
     }
 
     private void drawQuitOnLeave() {
