@@ -457,7 +457,7 @@ When a stream starts, each value comes from the first of these layers that sets 
 3. **The profile**: the external display choice first, then the choice for this screen, then the network choice, then the profile in use.
 4. **The main settings**: everything under **Settings**.
 
-On mobile data, **Bitrate on mobile data** then caps the bitrate, whatever layer set it. A layer that sets nothing leaves every value to the layers below. Profiles, PC and game values apply when a stream starts. Connecting or disconnecting a display leaves the live stream alone. A reconnect keeps the original network and profile, including an explicit choice of the main settings.
+On mobile data, **Bitrate on mobile data** then caps the bitrate, whatever layer set it. A layer that sets nothing leaves every value to the layers below. Profiles, PC and game values apply when a stream starts. Connecting or disconnecting a display leaves the live stream alone. A reconnect keeps the original network and profile, including an explicit choice of the main settings. Changing **Video output** keeps the network but selects a profile for the new screen.
 
 Every value screen says where a value it doesn't set comes from: *from the main settings*, *from profile Hotel*, *set for this PC*. The Debug overlay and the Statistics status line show which layers a stream used, for example *Settings: profile Hotel, chosen for Mobile data + this game*. A profile picked by the network is also announced when the stream starts.
 

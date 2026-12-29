@@ -246,7 +246,7 @@ final class GameVideoOutput {
                 }
                 game.externalPresentation = null; game.renderView = game.streamView;
                 game.getIntent().removeExtra(EXTRA_OUTPUT_DISPLAY);
-                StreamScreen.putForOutputDisplay(game, null, game.getIntent());
+                changeOutputScreen(game.getIntent(), null);
                 game.messages.alert(R.string.desktop_display_unavailable, Toast.LENGTH_LONG);
             }
         }
@@ -281,18 +281,24 @@ final class GameVideoOutput {
                 game.prefConfig.fps, DisplayFrameRatePolicy.maxRefreshRate(display));
     }
 
+    /** A change of video output keeps the network but selects a profile for the new screen. */
+    void changeOutputScreen(Intent intent, Display display) {
+        intent.removeExtra(Game.EXTRA_STREAM_PROFILE);
+        StreamScreen.putForOutputDisplay(game, display, intent);
+    }
+
     void returnVideoToDevice() {
         game.overlays.teardownExternalOverlay();
         if (game.outputSwitchPending || game.isFinishing() || game.isDestroyed()) return;
         game.outputSwitchPending = true;
         game.getIntent().removeExtra(EXTRA_OUTPUT_DISPLAY);
-        StreamScreen.putForOutputDisplay(game, null, game.getIntent());
+        changeOutputScreen(game.getIntent(), null);
         if (game.foreground && game.conn != null) game.streamRecovery.reconnectStream();
         else {
             game.streamRecovery.rememberStreamForResume(true);
             if (game.stoppedStreamResumeIntent != null) {
                 game.stoppedStreamResumeIntent.removeExtra(EXTRA_OUTPUT_DISPLAY);
-                StreamScreen.putForOutputDisplay(game, null, game.stoppedStreamResumeIntent);
+                changeOutputScreen(game.stoppedStreamResumeIntent, null);
                 game.displayedFailureDialog = true;
                 game.streamConnection.stopConnection();
             } else game.finish();
@@ -376,7 +382,7 @@ final class GameVideoOutput {
                 || (display.getFlags() & Display.FLAG_PRESENTATION) == 0) return;
         LimeLog.info("External display " + displayId + " appeared: switching the stream's output to it");
         game.outputSwitchPending = true;
-        StreamScreen.putForOutputDisplay(game, display, game.getIntent());
+        changeOutputScreen(game.getIntent(), display);
         game.streamRecovery.reconnectStream();
     }
 
@@ -640,7 +646,7 @@ final class GameVideoOutput {
                     game.streamMenuAction = () -> {
                         game.outputSwitchPending = true;
                         game.getIntent().putExtra(EXTRA_OUTPUT_DISPLAY, id);
-                        StreamScreen.putForOutputDisplay(game, chosen, game.getIntent());
+                        changeOutputScreen(game.getIntent(), chosen);
                         game.streamRecovery.reconnectStream();
                     };
                 }).setNegativeButton(android.R.string.cancel, null).create());

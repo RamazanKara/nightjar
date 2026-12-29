@@ -55,6 +55,11 @@ fn connected() -> Option<bool> {
     let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
         return sdl_displays();
     };
+    drm_connected(entries)
+}
+
+#[cfg(target_os = "linux")]
+fn drm_connected(entries: std::fs::ReadDir) -> Option<bool> {
     let mut have_connectors = false;
     let mut disconnected = Some(false);
     for entry in entries {
@@ -71,8 +76,9 @@ fn connected() -> Option<bool> {
                 .map(str::trim)
             {
                 Ok("connected") => return Some(true),
-                Ok("disconnected") => (),
-                _ => disconnected = None,
+                // Unused ports can report "unknown" indefinitely, even after HDMI disconnects.
+                Ok(_) => (),
+                Err(_) => disconnected = None,
             }
         }
     }
@@ -188,6 +194,27 @@ fn windows_accepts_usb_docks_but_excludes_virtual_wireless_and_internal_paths() 
     assert!(!wired_output(
         DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
     ));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_unknown_port_does_not_mask_hdmi_unplug() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("nightjar-drm-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let hdmi = root.join("card0-HDMI-A-1");
+    let dp = root.join("card0-DP-1");
+    fs::create_dir(&hdmi).unwrap();
+    fs::create_dir(&dp).unwrap();
+    let detect = || drm_connected(fs::read_dir(&root).unwrap());
+    fs::write(dp.join("status"), "unknown\n").unwrap();
+    fs::write(hdmi.join("status"), "connected\n").unwrap();
+    assert_eq!(detect(), Some(true));
+    fs::write(hdmi.join("status"), "disconnected\n").unwrap();
+    assert_eq!(detect(), Some(false));
+    fs::remove_file(dp.join("status")).unwrap();
+    assert_eq!(detect(), None);
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
