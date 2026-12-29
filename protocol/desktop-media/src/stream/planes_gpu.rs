@@ -335,26 +335,97 @@ impl PlanesPass {
                     ));
                 }
             }
-            let bytes = pass.plane_bytes(0) + pass.plane_bytes(1);
-            pass.transfer = SDL_CreateGPUTransferBuffer(
-                device,
-                &SDL_GPUTransferBufferCreateInfo {
-                    usage: SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-                    size: bytes as u32,
-                    ..Default::default()
-                },
-            );
-            if pass.transfer.is_null() {
-                return Err(format!(
-                    "the plane transfer buffer cannot be created: {}",
-                    crate::sdl::error()
-                ));
-            }
+            // Allocate the CPU staging transfer buffer lazily in `ensure_transfer` so Apple
+            // GPU-blit callers (`draw_vt444_metal`) avoid ~50 MB of unused staging memory at 4K 10-bit.
             pass.bind(
                 renderer,
                 [pass.textures[0], pass.textures[1], pass.textures[1]],
             )?;
             Ok(pass)
+        }
+    }
+
+    /// Blits a native 4:4:4 biplanar VideoToolbox `CVPixelBufferRef` directly into this
+    /// semi-planar pass's Metal textures on SDL's shared command queue (zero CPU lock/readback)
+    /// and draws them over `target`. Returns `Ok(true)` when the GPU blit path ran, `Ok(false)`
+    /// when SDL GPU did not expose its Metal queue/cycle hooks (caller falls back to CPU lock),
+    /// or `Err` on a GPU or draw failure.
+    ///
+    /// # Safety
+    /// `renderer` and `target` must be live on the calling thread, this pass must have been
+    /// created via [`Self::for_semi_planar`] on `renderer`, and `pixel_buffer` must be a live
+    /// retained `CVPixelBufferRef`.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    pub unsafe fn draw_vt444_metal(
+        &mut self,
+        renderer: *mut SDL_Renderer,
+        target: *mut SDL_Texture,
+        pixel_buffer: *mut std::ffi::c_void,
+        parameters: &[u32; 8],
+    ) -> Result<bool, String> {
+        if !self.semi_planar || self.textures[0].is_null() || self.textures[1].is_null() {
+            return Ok(false);
+        }
+        // SAFETY: `self.device` is the live Metal `SDL_GPUDevice` of `renderer`.
+        let (queue, write) = unsafe {
+            let props = SDL_GetGPUDeviceProperties(self.device);
+            if props.0 == 0 {
+                return Ok(false);
+            }
+            (
+                SDL_GetPointerProperty(
+                    props,
+                    c"SDL.gpu.device.metal.command_queue".as_ptr(),
+                    ptr::null_mut(),
+                ),
+                SDL_GetPointerProperty(
+                    props,
+                    c"SDL.gpu.device.metal.texture_for_write".as_ptr(),
+                    ptr::null_mut(),
+                ),
+            )
+        };
+        if queue.is_null() || write.is_null() {
+            return Ok(false);
+        }
+        // Flush any previous draw referencing `self.textures` before cycling/blitting on the
+        // same Metal command queue, matching `draw_shared` and `pyrowave_metal`.
+        // SAFETY: `renderer` is live on the calling thread.
+        if !unsafe { SDL_FlushRenderer(renderer) } {
+            return Err(format!(
+                "the renderer cannot flush: {}",
+                crate::sdl::error()
+            ));
+        }
+        type TextureForWrite = unsafe extern "C" fn(
+            *mut std::ffi::c_void,
+            *mut std::ffi::c_void,
+        ) -> *mut std::ffi::c_void;
+        // SAFETY: `write` is `METAL_TextureForWrite` from `metal-gpu-textures.patch`.
+        let for_write =
+            unsafe { std::mem::transmute::<*mut std::ffi::c_void, TextureForWrite>(write) };
+        // SAFETY: all pointers are live on the presenting thread; the ObjC bridge retains
+        // `pixel_buffer` until the GPU blit command buffer completes.
+        match unsafe {
+            super::macos_vt::native::blit_vt444_gpu(
+                self.device.cast(),
+                queue,
+                for_write,
+                self.textures[0].cast(),
+                self.textures[1].cast(),
+                pixel_buffer,
+            )
+        } {
+            super::macos_vt::native::Vt444GpuBlit::Committed => {
+                // SAFETY: `renderer` and `target` are live; same-queue FIFO orders the blit
+                // ahead of this draw.
+                unsafe { self.convert(renderer, target, parameters, None)? };
+                Ok(true)
+            }
+            super::macos_vt::native::Vt444GpuBlit::Unavailable => Ok(false),
+            super::macos_vt::native::Vt444GpuBlit::GpuError => Err(
+                "direct VideoToolbox 4:4:4 Metal GPU blit failed; falling back to FFmpeg".into(),
+            ),
         }
     }
 
@@ -1146,6 +1217,33 @@ impl PlanesPass {
         width as usize * height as usize * self.sample_bytes * channels
     }
 
+    /// Ensures the CPU upload transfer buffer is allocated (lazy for semi-planar passes).
+    unsafe fn ensure_transfer(&mut self) -> Result<(), String> {
+        if !self.transfer.is_null() {
+            return Ok(());
+        }
+        let count = if self.semi_planar { 2 } else { 3 };
+        let bytes: usize = (0..count).map(|plane| self.plane_bytes(plane)).sum();
+        // SAFETY: `self.device` is live on the calling thread.
+        self.transfer = unsafe {
+            SDL_CreateGPUTransferBuffer(
+                self.device,
+                &SDL_GPUTransferBufferCreateInfo {
+                    usage: SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                    size: bytes as u32,
+                    ..Default::default()
+                },
+            )
+        };
+        if self.transfer.is_null() {
+            return Err(format!(
+                "the plane transfer buffer cannot be created: {}",
+                crate::sdl::error()
+            ));
+        }
+        Ok(())
+    }
+
     /// Fills the transfer buffer with `fill` (given the mapped buffer and each plane's offset in
     /// it), uploads it into the plane textures and draws them over `target`.
     unsafe fn draw_with(
@@ -1159,6 +1257,7 @@ impl PlanesPass {
         let step = Instant::now();
         // SAFETY: Caller guarantees `renderer` and `target` are live on the calling thread.
         unsafe {
+            self.ensure_transfer()?;
             if !SDL_FlushRenderer(renderer) {
                 return Err(format!(
                     "the renderer cannot flush: {}",

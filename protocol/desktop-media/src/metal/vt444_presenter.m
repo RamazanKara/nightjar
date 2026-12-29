@@ -59,6 +59,25 @@
 // component flags BT.2020 SDR (inverting the BT.2020 10-bit OETF, converting BT.2020
 // primaries to BT.709, and encoding sRGB for the BGRA8 sRGB output); 10-bit samples sit in
 // the high ten bits of the 16-bit plane textures, as P010's do.
+static MTLSize nj_vt444_threadgroup_size(id<MTLComputePipelineState> pipeline) {
+    NSUInteger width = pipeline.threadExecutionWidth;
+    if (width == 0) {
+        width = 8;
+    }
+    NSUInteger maxThreads = pipeline.maxTotalThreadsPerThreadgroup;
+    if (maxThreads > 256) {
+        maxThreads = 256;
+    }
+    if (width > maxThreads) {
+        width = maxThreads;
+    }
+    NSUInteger height = maxThreads / width;
+    if (height == 0) {
+        height = 1;
+    }
+    return MTLSizeMake(width, height, 1);
+}
+
 static id<MTLComputePipelineState> nj_vt444_pipeline(id<MTLDevice> device) {
     NSString *source = @"#include <metal_stdlib>\nusing namespace metal;\n"
     "kernel void vt444_yuv(texture2d<float, access::read> y [[texture(0)]], texture2d<float, access::read> cbcr [[texture(1)]], texture2d<float, access::write> rgb [[texture(2)]], constant float4 *p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {"
@@ -256,7 +275,7 @@ int nj_vt444_draw(void *metal_layer, void *shared_queue, void *pixel_buffer, con
             };
             [e setBytes:params length:sizeof(params) atIndex:0];
             [e dispatchThreads:MTLSizeMake(width, height, 1)
-                 threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+                 threadsPerThreadgroup:nj_vt444_threadgroup_size(s.convert)];
             [e endEncoding];
             if (s->sharedQueue) {
                 // Same-queue FIFO orders this before SDL's draw of the slot; the input
@@ -301,6 +320,218 @@ int nj_vt444_draw(void *metal_layer, void *shared_queue, void *pixel_buffer, con
         }
     cleanup:
         for (int i = 0; i < 2; i++) if (planes[i]) CFRelease(planes[i]);
+        if (++s->frames >= 60) {
+            s->frames = 0;
+            CVMetalTextureCacheFlush(s.cache, 0);
+        }
+        return result;
+    }
+}
+
+// Lightweight per-device CVMetalTextureCache for zero-copy GPU blits into SDL GPU's
+// semi-planar 4:4:4 textures (`upload_vt444_gpu`), avoiding shader compilation and CPU
+// readbacks on both SDR and HDR 10-bit 4:4:4 streams.
+@interface NJVt444BlitCache : NSObject {
+@public
+    unsigned int frames;
+    _Atomic bool gpuError;
+}
+@property id<MTLDevice> device;
+@property CVMetalTextureCacheRef cache;
+@end
+
+@implementation NJVt444BlitCache
+- (void)dealloc {
+    if (_cache) {
+        CFRelease(_cache);
+        _cache = NULL;
+    }
+}
+@end
+
+static NSLock *nj_vt444_blit_lock = nil;
+
+static NSMutableDictionary<NSNumber *, NJVt444BlitCache *> *nj_vt444_blit_caches(void) {
+    static NSMutableDictionary<NSNumber *, NJVt444BlitCache *> *caches;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        caches = [NSMutableDictionary new];
+        nj_vt444_blit_lock = [NSLock new];
+    });
+    return caches;
+}
+
+static void nj_vt444_blit_evict(NJVt444BlitCache *failed) {
+    if (!failed || !failed.device) return;
+    NSMutableDictionary<NSNumber *, NJVt444BlitCache *> *caches = nj_vt444_blit_caches();
+    NSNumber *key = @(failed.device.registryID);
+    [nj_vt444_blit_lock lock];
+    if (caches[key] == failed) {
+        [caches removeObjectForKey:key];
+    }
+    [nj_vt444_blit_lock unlock];
+}
+
+static NJVt444BlitCache *nj_vt444_blit_cache_for(id<MTLDevice> device) {
+    if (!device) return nil;
+    NSMutableDictionary<NSNumber *, NJVt444BlitCache *> *caches = nj_vt444_blit_caches();
+    NSNumber *key = @(device.registryID);
+    [nj_vt444_blit_lock lock];
+    NJVt444BlitCache *ctx = caches[key];
+    if (ctx && atomic_load(&ctx->gpuError)) {
+        [caches removeObjectForKey:key];
+        ctx = nil;
+    }
+    if (!ctx) {
+        CVMetalTextureCacheRef cache = NULL;
+        if (CVMetalTextureCacheCreate(NULL, NULL, device, NULL, &cache) == kCVReturnSuccess) {
+            NJVt444BlitCache *made = [NJVt444BlitCache new];
+            made.device = device;
+            made.cache = cache;
+            atomic_init(&made->gpuError, false);
+            caches[key] = made;
+            ctx = made;
+        }
+    }
+    [nj_vt444_blit_lock unlock];
+    return ctx;
+}
+
+typedef void *(*nj_vt444_texture_for_write_fn)(void *device, void *texture);
+
+// Copies a native 4:4:4 biplanar CVPixelBuffer directly on the GPU into SDL GPU's cycled
+// semi-planar MTLTextures on SDL's shared command queue (zero CPU lock or readback).
+// Returns 0 on success, -2 when GPU blit is unavailable for these inputs (caller may fall
+// back to `nj_vt444_lock_planes`), or -1 after a GPU execution error.
+int nj_vt444_gpu_blit(
+    void *gpu_device,
+    void *command_queue,
+    nj_vt444_texture_for_write_fn for_write,
+    void *dst_plane0,
+    void *dst_plane1,
+    void *pixel_buffer
+) {
+    if (!gpu_device || !command_queue || !for_write || !dst_plane0 || !dst_plane1 || !pixel_buffer) {
+        return -2;
+    }
+    @autoreleasepool {
+        CVPixelBufferRef buffer = (CVPixelBufferRef)pixel_buffer;
+        if (CVPixelBufferGetPlaneCount(buffer) != 2 || !CVPixelBufferGetIOSurface(buffer)) {
+            return -2;
+        }
+        bool ten = false;
+        switch (CVPixelBufferGetPixelFormatType(buffer)) {
+            case 0x34343466u: // '444f'
+            case 0x34343476u: // '444v'
+                break;
+            case 0x78663434u: // 'xf44'
+            case 0x78343434u: // 'x444'
+                ten = true;
+                break;
+            default:
+                return -2;
+        }
+        size_t w0 = CVPixelBufferGetWidthOfPlane(buffer, 0);
+        size_t h0 = CVPixelBufferGetHeightOfPlane(buffer, 0);
+        size_t w1 = CVPixelBufferGetWidthOfPlane(buffer, 1);
+        size_t h1 = CVPixelBufferGetHeightOfPlane(buffer, 1);
+        if (w0 == 0 || h0 == 0 || w1 != w0 || h1 != h0) {
+            return -2;
+        }
+        id<MTLCommandQueue> queue = (__bridge id<MTLCommandQueue>)command_queue;
+        id<MTLDevice> device = queue.device;
+        NJVt444BlitCache *s = nj_vt444_blit_cache_for(device);
+        if (!s || !s.cache) {
+            return -2;
+        }
+        if (atomic_load(&s->gpuError)) {
+            nj_vt444_blit_evict(s);
+            return -1;
+        }
+        CVMetalTextureRef planes[2] = {NULL, NULL};
+        int result = -2;
+        for (int i = 0; i < 2; i++) {
+            MTLPixelFormat fmt = i ? (ten ? MTLPixelFormatRG16Unorm : MTLPixelFormatRG8Unorm)
+                                   : (ten ? MTLPixelFormatR16Unorm : MTLPixelFormatR8Unorm);
+            if (CVMetalTextureCacheCreateTextureFromImage(
+                    NULL, s.cache, buffer, NULL, fmt, w0, h0, i, &planes[i]) != kCVReturnSuccess) {
+                goto cleanup;
+            }
+        }
+        {
+            id<MTLTexture> src0 = CVMetalTextureGetTexture(planes[0]);
+            id<MTLTexture> src1 = CVMetalTextureGetTexture(planes[1]);
+            if (!src0 || !src1) {
+                goto cleanup;
+            }
+            void *raw0 = for_write(gpu_device, dst_plane0);
+            void *raw1 = for_write(gpu_device, dst_plane1);
+            if (!raw0 || !raw1) {
+                goto cleanup;
+            }
+            id<MTLTexture> dst0 = (__bridge id<MTLTexture>)raw0;
+            id<MTLTexture> dst1 = (__bridge id<MTLTexture>)raw1;
+            if (dst0.pixelFormat != src0.pixelFormat || dst1.pixelFormat != src1.pixelFormat
+                || dst0.width != w0 || dst0.height != h0
+                || dst1.width != w1 || dst1.height != h1) {
+                goto cleanup;
+            }
+            id<MTLCommandBuffer> command = [queue commandBuffer];
+            if (!command) {
+                result = -1;
+                goto cleanup;
+            }
+            id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
+            if (!blit) {
+                result = -1;
+                goto cleanup;
+            }
+            MTLOrigin origin = MTLOriginMake(0, 0, 0);
+            MTLSize size = MTLSizeMake(w0, h0, 1);
+            [blit copyFromTexture:src0
+                      sourceSlice:0
+                      sourceLevel:0
+                     sourceOrigin:origin
+                       sourceSize:size
+                        toTexture:dst0
+                 destinationSlice:0
+                 destinationLevel:0
+                destinationOrigin:origin];
+            [blit copyFromTexture:src1
+                      sourceSlice:0
+                      sourceLevel:0
+                     sourceOrigin:origin
+                       sourceSize:size
+                        toTexture:dst1
+                 destinationSlice:0
+                 destinationLevel:0
+                destinationOrigin:origin];
+            [blit endEncoding];
+            CFRetain(buffer);
+            CVMetalTextureRef p0 = planes[0];
+            CVMetalTextureRef p1 = planes[1];
+            planes[0] = NULL;
+            planes[1] = NULL;
+            __weak NJVt444BlitCache *weakSelf = s;
+            [command addCompletedHandler:^(id<MTLCommandBuffer> cb) {
+                CFRelease(p0);
+                CFRelease(p1);
+                CFRelease(buffer);
+                if (cb.status == MTLCommandBufferStatusError) {
+                    NSLog(@"Nightjar VT444 GPU blit: %@", cb.error);
+                    NJVt444BlitCache *strongSelf = weakSelf;
+                    if (strongSelf) {
+                        atomic_store(&strongSelf->gpuError, true);
+                    }
+                }
+            }];
+            [command commit];
+            result = 0;
+        }
+    cleanup:
+        for (int i = 0; i < 2; i++) {
+            if (planes[i]) CFRelease(planes[i]);
+        }
         if (++s->frames >= 60) {
             s->frames = 0;
             CVMetalTextureCacheFlush(s.cache, 0);

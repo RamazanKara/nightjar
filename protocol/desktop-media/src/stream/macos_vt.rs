@@ -1360,6 +1360,60 @@ pub mod native {
             row_bytes1: *mut i32,
         ) -> i32;
         fn nj_vt444_unlock(pixel_buffer: *mut c_void);
+        // Zero-copy GPU-to-GPU blit of a native 4:4:4 biplanar CVPixelBuffer into SDL GPU's
+        // cycled semi-planar Metal textures on SDL's shared command queue (`vt444_presenter.m`).
+        // Returns 0 on success, -2 when unavailable for these inputs, or -1 on GPU error.
+        fn nj_vt444_gpu_blit(
+            gpu_device: *mut c_void,
+            command_queue: *mut c_void,
+            for_write: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void,
+            dst_plane0: *mut c_void,
+            dst_plane1: *mut c_void,
+            pixel_buffer: *mut c_void,
+        ) -> i32;
+    }
+
+    /// Outcome of [`blit_vt444_gpu`].
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Vt444GpuBlit {
+        /// Blit committed asynchronously on SDL's shared Metal command queue.
+        Committed,
+        /// GPU blit unavailable for these inputs; caller may fall back to [`lock_vt444_planes`].
+        Unavailable,
+        /// Metal GPU execution error; caller should fail visibly and fall back to FFmpeg.
+        GpuError,
+    }
+
+    /// Copies a native 4:4:4 biplanar `CVPixelBufferRef` directly on the GPU into SDL GPU's
+    /// cycled semi-planar textures on SDL's shared `MTLCommandQueue`.
+    ///
+    /// # Safety
+    /// `gpu_device`, `command_queue`, `dst_plane0`, `dst_plane1`, and `buffer` must be live on
+    /// the presenting thread, and `for_write` must be SDL's `SDL.gpu.device.metal.texture_for_write`
+    /// callback.
+    pub unsafe fn blit_vt444_gpu(
+        gpu_device: *mut c_void,
+        command_queue: *mut c_void,
+        for_write: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void,
+        dst_plane0: *mut c_void,
+        dst_plane1: *mut c_void,
+        buffer: *mut c_void,
+    ) -> Vt444GpuBlit {
+        // SAFETY: caller upholds all pointer and thread invariants above.
+        match unsafe {
+            nj_vt444_gpu_blit(
+                gpu_device,
+                command_queue,
+                for_write,
+                dst_plane0,
+                dst_plane1,
+                buffer,
+            )
+        } {
+            0 => Vt444GpuBlit::Committed,
+            -1 => Vt444GpuBlit::GpuError,
+            _ => Vt444GpuBlit::Unavailable,
+        }
     }
 
     /// A native 4:4:4 biplanar picture locked read-only for the plane shader: both
@@ -1444,6 +1498,19 @@ pub mod native {
     unsafe impl Send for RetainedPixelBuffer {}
 
     impl RetainedPixelBuffer {
+        /// Retains an existing non-null `CVPixelBufferRef`.
+        ///
+        /// # Safety
+        /// `raw` must be null or a live `CVPixelBufferRef`.
+        pub unsafe fn retain_raw(raw: *mut c_void) -> Option<Self> {
+            if raw.is_null() {
+                return None;
+            }
+            // SAFETY: caller guarantees `raw` is a live `CVPixelBufferRef`.
+            let retained = unsafe { nj_vt_retain_pixel_buffer(raw) };
+            (!retained.is_null()).then_some(Self { raw: retained })
+        }
+
         /// Returns the raw `CVPixelBufferRef` pointer for Metal/AVSampleBufferDisplayLayer handoff.
         pub fn as_ptr(&self) -> *mut c_void {
             self.raw

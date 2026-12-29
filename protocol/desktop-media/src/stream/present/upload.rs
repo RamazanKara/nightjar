@@ -1073,37 +1073,57 @@ impl VideoTexture {
                 }
             }
         }
-        // SAFETY: `buffer` is a live retained native 4:4:4 `CVPixelBufferRef` on the
-        // presenting thread; its planes are read only while the guard locks them.
-        let Some(locked) =
-            (unsafe { super::super::macos_vt::native::lock_vt444_planes(buffer.as_ptr()) })
-        else {
-            let reason = "direct VideoToolbox 4:4:4 picture cannot be locked for the plane shader; falling back to FFmpeg";
-            self.fail(reason.to_owned(), reason.to_owned());
-            return false;
-        };
-        plane_info.data[0] = locked.plane0.cast();
-        plane_info.data[1] = locked.plane1.cast();
-        plane_info.linesize[0] = locked.row_bytes[0];
-        plane_info.linesize[1] = locked.row_bytes[1];
         let texture = self.planes_target();
-        // SAFETY: The pass was made on this renderer for pictures shaped like `layout`,
-        // and `plane_info` describes the locked planes covering it; `draw_frame` copies
-        // their rows into its transfer buffer synchronously, before the guard drops.
-        let drawn = unsafe {
-            self.planes
-                .as_mut()
-                .unwrap()
-                .draw_frame(renderer, texture, &plane_info, &parameters)
+        // Prefer zero-copy GPU-to-GPU blit via CVMetalTextureCache on SDL's shared Metal command
+        // queue (no CPU IOSurface lock, no staging buffer memcpy). Falls back to CPU plane lock
+        // only when SDL GPU does not expose its Metal queue/cycle hooks.
+        // SAFETY: `renderer`, `texture`, and `buffer` are live on the presenting thread.
+        let gpu_blitted = unsafe {
+            self.planes.as_mut().unwrap().draw_vt444_metal(
+                renderer,
+                texture,
+                buffer.as_ptr(),
+                &parameters,
+            )
         };
-        drop(locked);
+        let drawn = match gpu_blitted {
+            Ok(true) => Ok(()),
+            Err(error) => Err(error),
+            Ok(false) => {
+                // SAFETY: `buffer` is a live retained native 4:4:4 `CVPixelBufferRef` on the
+                // presenting thread; its planes are read only while the guard locks them.
+                let Some(locked) = (unsafe {
+                    super::super::macos_vt::native::lock_vt444_planes(buffer.as_ptr())
+                }) else {
+                    let reason = "direct VideoToolbox 4:4:4 picture cannot be locked for the plane shader; falling back to FFmpeg";
+                    self.fail(reason.to_owned(), reason.to_owned());
+                    return false;
+                };
+                plane_info.data[0] = locked.plane0.cast();
+                plane_info.data[1] = locked.plane1.cast();
+                plane_info.linesize[0] = locked.row_bytes[0];
+                plane_info.linesize[1] = locked.row_bytes[1];
+                // SAFETY: The pass was made on this renderer for pictures shaped like `layout`,
+                // and `plane_info` describes the locked planes covering it; `draw_frame` copies
+                // their rows into its transfer buffer synchronously, before the guard drops.
+                let res = unsafe {
+                    self.planes
+                        .as_mut()
+                        .unwrap()
+                        .draw_frame(renderer, texture, &plane_info, &parameters)
+                };
+                drop(locked);
+                res
+            }
+        };
         match drawn {
             Ok(()) => {
                 self.planes_drawn(texture, parameters);
                 self.held = None;
-                // `draw_frame` already copied the CVPixelBuffer planes synchronously into the
-                // GPU transfer buffer; do not retain `held_vt` or `can_reuse` tears down and
-                // recreates the RGBA64F texture and `PlanesPass` on every single frame.
+                // Either `draw_vt444_metal` retained `CVPixelBufferRef` on its GPU command buffer
+                // until the blit completes or `draw_frame` copied the planes synchronously; do not
+                // retain `held_vt` or `can_reuse` tears down and recreates the RGBA64F texture and
+                // `PlanesPass` on every single frame.
                 let _ = (buffer, meta);
                 self.held_vt = None;
                 true

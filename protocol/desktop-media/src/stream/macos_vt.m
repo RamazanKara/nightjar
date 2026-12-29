@@ -62,9 +62,13 @@ static void nj_vt_output_trampoline(
     }
     uint64_t pts_us = 0;
     if (CMTIME_IS_NUMERIC(presentationTimeStamp) && presentationTimeStamp.value >= 0) {
-        CMTime scaled = CMTimeConvertScale(presentationTimeStamp, 1000000, kCMTimeRoundingMethod_Default);
-        if (scaled.value > 0) {
-            pts_us = (uint64_t)scaled.value;
+        if (presentationTimeStamp.timescale == 1000000) {
+            pts_us = (uint64_t)presentationTimeStamp.value;
+        } else {
+            CMTime scaled = CMTimeConvertScale(presentationTimeStamp, 1000000, kCMTimeRoundingMethod_Default);
+            if (scaled.value > 0) {
+                pts_us = (uint64_t)scaled.value;
+            }
         }
     }
     if (status == noErr && imageBuffer != NULL) {
@@ -169,6 +173,22 @@ static void *nj_vt_finish_session(
     }
 
     VTSessionSetProperty(s->session, kVTDecompressionPropertyKey_RealTime, kCFBooleanTrue);
+    // Keep at least 4 IOSurfaces warm in VideoToolbox's output pool (displayed + held +
+    // frame-gen/present + decoding) to avoid per-frame IOSurface allocation and texture-cache
+    // churn without adding decode queue depth.
+    VTSessionSetProperty(
+        s->session,
+        kVTDecompressionPropertyKey_OutputPoolRequestedMinimumBufferCount,
+        (__bridge CFNumberRef)@4
+    );
+#if TARGET_OS_OSX
+    // Keep hardware decode at lowest latency on battery instead of power-efficiency throttling.
+    VTSessionSetProperty(
+        s->session,
+        kVTDecompressionPropertyKey_MaximizePowerEfficiency,
+        kCFBooleanFalse
+    );
+#endif
     s->acceleration = nj_vt_query_acceleration(s->session);
     return (__bridge_retained void *)s;
 }
@@ -459,11 +479,12 @@ void nj_vt_pixel_buffer_color(
         return;
     }
     CVPixelBufferRef pb = (CVPixelBufferRef)pixel_buffer;
+    uint32_t fmt = (uint32_t)CVPixelBufferGetPixelFormatType(pb);
     *color_space = 0;
     *color_range = 0;
     *color_trc = 0;
     *ten_bit = -1;
-    *pixel_format = (uint32_t)CVPixelBufferGetPixelFormatType(pb);
+    *pixel_format = fmt;
 
     CFTypeRef matrix = CVBufferCopyAttachment(pb, kCVImageBufferYCbCrMatrixKey, NULL);
     if (matrix) {
@@ -509,7 +530,6 @@ void nj_vt_pixel_buffer_color(
         CFRelease(transfer);
     }
 
-    uint32_t fmt = (uint32_t)CVPixelBufferGetPixelFormatType(pb);
     switch (fmt) {
         case 0x34323066u: // '420f'
         case 0x34343466u: // '444f'

@@ -12,6 +12,7 @@
 //! On macOS the unit follows the default output by itself. On iOS and tvOS the audio session owns
 //! the route, and the caller opens a new output when it changes.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -179,6 +180,74 @@ unsafe extern "C" {
     ) -> OSStatus;
     fn AudioOutputUnitStart(unit: AudioUnit) -> OSStatus;
     fn AudioOutputUnitStop(unit: AudioUnit) -> OSStatus;
+}
+
+unsafe extern "C" {
+    fn nj_audio_unit_copy_workgroup(audio_unit: *mut c_void) -> *mut c_void;
+    fn nj_audio_workgroup_release(wg: *mut c_void);
+    fn nj_audio_workgroup_join(wg: *mut c_void) -> *mut c_void;
+    fn nj_audio_workgroup_leave(join: *mut c_void);
+}
+
+/// Owned `+1` retained CoreAudio `os_workgroup_t` queried from an initialized output `AudioUnit`.
+struct Workgroup(*mut c_void);
+
+// SAFETY: `os_workgroup_t` is thread-safe to retain, pass across threads, join from any thread,
+// and release from any thread.
+unsafe impl Send for Workgroup {}
+// SAFETY: as above.
+unsafe impl Sync for Workgroup {}
+
+impl Workgroup {
+    fn from_unit(unit: &Unit) -> Option<Self> {
+        // SAFETY: `unit.0` is an initialized output AudioUnit; bridge returns a +1 retained
+        // `os_workgroup_t` or null.
+        let raw = unsafe { nj_audio_unit_copy_workgroup(unit.0) };
+        (!raw.is_null()).then_some(Self(raw))
+    }
+
+    fn as_ptr(&self) -> *mut c_void {
+        self.0
+    }
+}
+
+impl Drop for Workgroup {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: releases the +1 reference returned by `nj_audio_unit_copy_workgroup`.
+            unsafe { nj_audio_workgroup_release(self.0) };
+            self.0 = std::ptr::null_mut();
+        }
+    }
+}
+
+/// Thread-local active membership in a CoreAudio `os_workgroup_t`. Leaving always runs on the
+/// exact thread that joined (on output switch, fallback to SDL, or thread exit).
+struct JoinedWorkgroup {
+    group_ptr: usize,
+    join_token: *mut c_void,
+}
+
+impl Drop for JoinedWorkgroup {
+    fn drop(&mut self) {
+        if !self.join_token.is_null() {
+            // SAFETY: `JoinedWorkgroup` lives in `thread_local!`, so `Drop` always executes on
+            // the exact thread that called `nj_audio_workgroup_join`.
+            unsafe { nj_audio_workgroup_leave(self.join_token) };
+            self.join_token = std::ptr::null_mut();
+        }
+    }
+}
+
+thread_local! {
+    static AUDIO_WORKGROUP_JOINED: RefCell<Option<JoinedWorkgroup>> = const { RefCell::new(None) };
+}
+
+/// Leaves any CoreAudio real-time workgroup the calling thread previously joined.
+pub fn leave_current_thread_workgroup() {
+    let _ = AUDIO_WORKGROUP_JOINED.try_with(|slot| {
+        slot.borrow_mut().take();
+    });
 }
 
 /// What the render callback reaches.
@@ -508,6 +577,7 @@ pub struct Output {
     render: Arc<Render>,
     started: bool,
     placed: Option<Placed>,
+    workgroup: Option<Workgroup>,
 }
 
 // SAFETY: an AudioUnit may be used from any thread; `Output` never uses it from two at once.
@@ -626,6 +696,7 @@ impl Output {
             render,
             started: false,
             placed,
+            workgroup: None,
         };
         output.unit.set(
             "the most frames at once",
@@ -644,12 +715,40 @@ impl Output {
             eprintln!("nightjar: audio: {error}; keeping the output's own");
         }
         output.unit.initialize()?;
+        output.workgroup = Workgroup::from_unit(&output.unit);
         output.started = true;
         // SAFETY: initialized above.
         check("AudioOutputUnitStart", unsafe {
             AudioOutputUnitStart(output.unit.0)
         })?;
         Ok(output)
+    }
+
+    /// Joins the calling thread (the audio decode/feeder thread) to this output unit's real-time
+    /// CoreAudio `os_workgroup_t` so XNU co-schedules it with the HAL I/O deadline and avoids
+    /// priority inversion across the shared queue mutex. Cheap pointer-compare fast path once joined.
+    pub fn join_current_thread(&self) {
+        let Some(wg) = self.workgroup.as_ref() else {
+            leave_current_thread_workgroup();
+            return;
+        };
+        let target = wg.as_ptr() as usize;
+        let _ = AUDIO_WORKGROUP_JOINED.try_with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if slot.as_ref().is_some_and(|j| j.group_ptr == target) {
+                return;
+            }
+            // Leave any prior workgroup on this thread before joining the new one.
+            slot.take();
+            // SAFETY: `wg.as_ptr()` is a live retained `os_workgroup_t`.
+            let join_token = unsafe { nj_audio_workgroup_join(wg.as_ptr()) };
+            if !join_token.is_null() {
+                *slot = Some(JoinedWorkgroup {
+                    group_ptr: target,
+                    join_token,
+                });
+            }
+        });
     }
 
     /// How the spatial mixer renders; None for stereo.
@@ -744,6 +843,8 @@ unsafe extern "C" fn render_apart(
     let mut mixed = lock(&render.mixed);
     let samples = (frames as usize * PLACED_CHANNELS).min(mixed.len());
     render.take(&mut mixed[..samples]);
+    let frame_count = samples / PLACED_CHANNELS;
+    let src_frames = &mixed[..frame_count * PLACED_CHANNELS];
     for (channel, buffer) in buffers.iter().enumerate() {
         if buffer.data.is_null() {
             continue;
@@ -755,12 +856,17 @@ unsafe extern "C" fn render_apart(
                 buffer.data_byte_size as usize / size_of::<f32>(),
             )
         };
-        let from = PLACED_ORDER.get(channel).copied();
-        for (frame, sample) in out.iter_mut().enumerate() {
-            *sample = from
-                .and_then(|from| mixed[..samples].get(frame * PLACED_CHANNELS + from))
-                .copied()
-                .unwrap_or(0.0);
+        if let Some(&from) = PLACED_ORDER.get(channel) {
+            let copy_frames = out.len().min(frame_count);
+            for (dst, frame) in out[..copy_frames]
+                .iter_mut()
+                .zip(src_frames[..copy_frames * PLACED_CHANNELS].as_chunks::<PLACED_CHANNELS>().0)
+            {
+                *dst = frame[from];
+            }
+            out[copy_frames..].fill(0.0);
+        } else {
+            out.fill(0.0);
         }
     }
     0
@@ -886,7 +992,13 @@ mod tests {
     #[test]
     fn a_default_output_opens_and_closes() {
         match Output::open() {
-            Ok(output) => assert!(output.period_frames() > 0),
+            Ok(output) => {
+                assert!(output.period_frames() > 0);
+                // Joining twice is an idempotent fast path; leaving releases cleanly on this thread.
+                output.join_current_thread();
+                output.join_current_thread();
+                leave_current_thread_workgroup();
+            }
             Err(error) => eprintln!("no default output here: {error}"),
         }
     }

@@ -1288,6 +1288,7 @@ impl Audio {
         }
         eprintln!("nightjar: audio: playing through SDL instead of CoreAudio directly");
         self.core_audio = None;
+        super::super::coreaudio::leave_current_thread_workgroup();
         self.shared.sound_placed.store(false, Ordering::Release);
         self.open_sdl_stream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
         true
@@ -1671,6 +1672,12 @@ impl AudioRenderer for Audio {
         }
         self.follow_picked_output();
         self.maybe_reopen_on_hotplug();
+        #[cfg(target_vendor = "apple")]
+        if let Some(output) = &self.core_audio {
+            output.join_current_thread();
+        } else {
+            super::super::coreaudio::leave_current_thread_workgroup();
+        }
         let Some(playout) = self.playout.as_ref().cloned() else {
             return;
         };

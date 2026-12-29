@@ -4,7 +4,10 @@
 // Compiled with `-fobjc-arc -Wall -Werror -mmacosx-version-min=13.0`.
 
 #import <TargetConditionals.h>
+#import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
+#import <os/workgroup.h>
+#include <stdlib.h>
 #if !TARGET_OS_IPHONE
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CGSession.h>
@@ -45,6 +48,76 @@ int32_t nj_apple_thermal_state(void) {
     @autoreleasepool {
         return (int32_t)[NSProcessInfo processInfo].thermalState;
     }
+}
+
+// --- CoreAudio os_workgroup bridge (macOS 11+, iOS 14+, tvOS 14+) ---
+
+typedef struct {
+    void *wg; // +1 retained os_workgroup_t
+    os_workgroup_join_token_s token;
+} NJAudioWorkgroupJoin;
+
+// Returns a +1 retained os_workgroup_t for an initialized output AudioUnit, or NULL if
+// unavailable (e.g., simulator or unsupported audio route).
+void *nj_audio_unit_copy_workgroup(void *audio_unit) {
+    if (!audio_unit) {
+        return NULL;
+    }
+    void *raw = NULL;
+    UInt32 size = (UInt32)sizeof(raw);
+    OSStatus status = AudioUnitGetProperty(
+        (AudioUnit)audio_unit,
+        kAudioOutputUnitProperty_OSWorkgroup,
+        kAudioUnitScope_Global,
+        0,
+        &raw,
+        &size
+    );
+    if (status != noErr || !raw) {
+        return NULL;
+    }
+    return raw;
+}
+
+void nj_audio_workgroup_release(void *wg) {
+    if (wg) {
+        // Consumes the +1 retained reference returned by CoreAudio.
+        (void)(__bridge_transfer os_workgroup_t)wg;
+    }
+}
+
+// Joins the calling thread to `wg` (must be balanced by `nj_audio_workgroup_leave` on the
+// exact same thread). Returns an opaque join token, or NULL on failure.
+void *nj_audio_workgroup_join(void *wg) {
+    if (!wg) {
+        return NULL;
+    }
+    os_workgroup_t group = (__bridge os_workgroup_t)wg;
+    NJAudioWorkgroupJoin *join = (NJAudioWorkgroupJoin *)calloc(1, sizeof(*join));
+    if (!join) {
+        return NULL;
+    }
+    if (os_workgroup_join(group, &join->token) != 0) {
+        free(join);
+        return NULL;
+    }
+    // Retain our own reference to `group` so `leave` stays valid even if the AudioUnit closes
+    // on another thread before this thread's TLS destructor runs.
+    join->wg = (__bridge_retained void *)group;
+    return join;
+}
+
+// Leaves the workgroup on the exact thread that called `nj_audio_workgroup_join`.
+void nj_audio_workgroup_leave(void *join_ptr) {
+    if (!join_ptr) {
+        return;
+    }
+    NJAudioWorkgroupJoin *join = (NJAudioWorkgroupJoin *)join_ptr;
+    os_workgroup_t group = (__bridge_transfer os_workgroup_t)join->wg;
+    if (group) {
+        os_workgroup_leave(group, &join->token);
+    }
+    free(join);
 }
 
 #if !TARGET_OS_IPHONE

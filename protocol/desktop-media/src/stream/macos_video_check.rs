@@ -306,6 +306,110 @@ fn check_pyrowave(renderer: *mut SDL_Renderer) {
     }
 }
 
+/// Verifies zero-copy Metal GPU-to-GPU blit (`draw_vt444_metal`) for native 4:4:4 biplanar
+/// `CVPixelBuffer`s (both 8-bit `444v` and 10-bit `x444`) on SDL's `"gpu"` renderer by
+/// alternating two distinct solid-color pictures to exercise texture cycling and queue ordering.
+fn check_vt444_gpu_blit(renderer: *mut SDL_Renderer) {
+    use crate::stream::frame_gen_metal::native::Picture as FgPicture;
+    use crate::stream::macos_vt::{VtFrameMeta, VtPixelFormat, native::RetainedPixelBuffer};
+    use nightjar_core::sdp::{VIDEO_FORMAT_H265_REXT8_444, VIDEO_FORMAT_H265_REXT10_444};
+
+    let (width, height) = (128u32, 96u32);
+    for (pixel_format, sdp_format, ten_bit) in [
+        (VtPixelFormat::Yuv444_8Video, VIDEO_FORMAT_H265_REXT8_444, 0i32),
+        (
+            VtPixelFormat::Yuv444_10Video,
+            VIDEO_FORMAT_H265_REXT10_444,
+            1i32,
+        ),
+    ] {
+        // Two distinct limited-range BT.709 colors: neutral bright gray and saturated blue-ish chroma.
+        let make_frame = |y_val: u16, cb_val: u16, cr_val: u16| -> FgPicture {
+            let pic = FgPicture::new(pixel_format.fourcc(), (width, height))
+                .expect("create 4:4:4 CVPixelBuffer");
+            if ten_bit == 0 {
+                let mut plane0 = vec![y_val as u8; (width * height) as usize];
+                let mut plane1 = vec![0u8; (width * height * 2) as usize];
+                for pair in plane1.as_chunks_mut::<2>().0 {
+                    pair[0] = cb_val as u8;
+                    pair[1] = cr_val as u8;
+                }
+                assert!(pic.fill(0, &mut plane0, width as usize));
+                assert!(pic.fill(1, &mut plane1, width as usize * 2));
+            } else {
+                // P010/x444 stores 10-bit samples in the high 10 bits of little-endian u16.
+                let y_le = (y_val << 6).to_le_bytes();
+                let cb_le = (cb_val << 6).to_le_bytes();
+                let cr_le = (cr_val << 6).to_le_bytes();
+                let mut plane0 = vec![0u8; (width * height * 2) as usize];
+                for px in plane0.as_chunks_mut::<2>().0 {
+                    px.copy_from_slice(&y_le);
+                }
+                let mut plane1 = vec![0u8; (width * height * 4) as usize];
+                for px in plane1.as_chunks_mut::<4>().0 {
+                    px[0..2].copy_from_slice(&cb_le);
+                    px[2..4].copy_from_slice(&cr_le);
+                }
+                assert!(pic.fill(0, &mut plane0, width as usize * 2));
+                assert!(pic.fill(1, &mut plane1, width as usize * 4));
+            }
+            pic
+        };
+        let (pic_a, pic_b) = if ten_bit == 0 {
+            (make_frame(200, 128, 128), make_frame(80, 210, 90))
+        } else {
+            (make_frame(800, 512, 512), make_frame(320, 840, 360))
+        };
+        let mut texture = VideoTexture::new(false, false);
+        let mut results = Vec::new();
+        for (idx, pic) in [&pic_a, &pic_b, &pic_a, &pic_b].into_iter().enumerate() {
+            // SAFETY: `pic` stays alive across `retain_raw` and the draw.
+            let buffer = unsafe { RetainedPixelBuffer::retain_raw(pic.as_ptr()) }
+                .expect("retain 4:4:4 CVPixelBuffer");
+            let meta = VtFrameMeta {
+                width: width as i32,
+                height: height as i32,
+                ten_bit,
+                pts: idx as i64 + 1,
+                color_space: 1, // BT.709
+                color_range: 1, // limited/video
+                color_trc: 1,
+                pixel_format: pixel_format.fourcc(),
+                hdr10_plus_peak: None,
+                dolby_vision: None,
+            };
+            let colors = draw_picture(
+                renderer,
+                &mut texture,
+                Picture::VtPixelBuffer { buffer, meta },
+                sdp_format,
+                width as i32,
+                height as i32,
+            );
+            results.push(colors);
+        }
+        texture.destroy();
+        // Frame A (neutral bright gray) and Frame B (darker bluish) must be clearly distinct
+        // and repeat identically across texture cycling iterations 0/2 and 1/3.
+        assert_eq!(results[0], results[2], "4:4:4 GPU blit cycle A mismatch");
+        assert_eq!(results[1], results[3], "4:4:4 GPU blit cycle B mismatch");
+        let a = results[0][0];
+        let b = results[1][0];
+        assert!(
+            a[0].abs_diff(a[1]) <= 4 && a[1].abs_diff(a[2]) <= 4 && a[0] > 180,
+            "4:4:4 {pixel_format:?} neutral gray unexpected RGB: {a:?}"
+        );
+        assert!(
+            b[2] > b[0] + 60 && b[2] > b[1] + 40,
+            "4:4:4 {pixel_format:?} blue chroma unexpected RGB: {b:?}"
+        );
+        println!(
+            "VT 4:4:4 GPU blit ({pixel_format:?}, {} bit) passed: gray={a:?}, blue={b:?}",
+            if ten_bit == 0 { 8 } else { 10 }
+        );
+    }
+}
+
 /// An SDR renderer after an HDR one finds the window's one layer as the first SDR renderer did.
 fn check_layer_after_hdr(window: *mut SDL_Window) {
     let mut seen = Vec::new();
@@ -381,6 +485,7 @@ pub fn run() {
         }
         #[cfg(pyrowave_metal)]
         check_pyrowave(renderer);
+        check_vt444_gpu_blit(renderer);
         let modes = packed444::probe(renderer, Hardware::VideoToolbox)
             .expect("packed 4:4:4 pixel comparison");
         assert_ne!(modes, 0, "no packed format passed");

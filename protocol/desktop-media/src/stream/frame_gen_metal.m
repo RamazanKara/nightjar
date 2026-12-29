@@ -12,6 +12,7 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <QuartzCore/QuartzCore.h>
+#include <os/lock.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -52,10 +53,19 @@ static MTLPixelFormat nj_fg_plane_format(OSType format, size_t plane) {
     __strong id<MTLComputePipelineState> pipelines[NJ_FG_PIPELINES];
     __strong id<MTLTexture> textures[NJ_FG_TEXTURES];
     uint32_t pipelineCount;
+    CVMetalTextureCacheRef cache;
+    os_unfair_lock cacheLock;
+    unsigned int cacheFrames;
 }
 @end
 
 @implementation NJFrameGen
+- (void)dealloc {
+    if (cache) {
+        CFRelease(cache);
+        cache = NULL;
+    }
+}
 @end
 
 static void nj_fg_say(char *why, size_t room, NSString *text) {
@@ -85,6 +95,11 @@ void *nj_fg_new(void *layer, void *shared_queue) {
         d.sAddressMode = MTLSamplerAddressModeClampToEdge;
         d.tAddressMode = MTLSamplerAddressModeClampToEdge;
         s->linear = [s->device newSamplerStateWithDescriptor:d];
+        s->cacheLock = OS_UNFAIR_LOCK_INIT;
+        s->cacheFrames = 0;
+        if (CVMetalTextureCacheCreate(NULL, NULL, s->device, NULL, &s->cache) != kCVReturnSuccess) {
+            s->cache = NULL;
+        }
         return s->search && s->draw && s->linear ? (__bridge_retained void *)s : NULL;
     }
 }
@@ -191,29 +206,54 @@ typedef struct {
 // `ok` is false when the GPU gave up. `gpu_ms` is what the list took there.
 typedef void (*NJFrameGenDone)(void *answer, bool ok, double gpu_ms);
 
-static id<MTLTexture> nj_fg_wrap(NJFrameGen *s, CVPixelBufferRef buffer, size_t plane, bool write) {
+static CVMetalTextureRef nj_fg_wrap(NJFrameGen *s, CVPixelBufferRef buffer, size_t plane, bool write,
+                                    id<MTLTexture> __strong *outTexture) {
+    *outTexture = nil;
     if (!buffer || plane >= CVPixelBufferGetPlaneCount(buffer)) {
-        return nil;
+        return NULL;
     }
     MTLPixelFormat format = nj_fg_plane_format(CVPixelBufferGetPixelFormatType(buffer), plane);
     IOSurfaceRef surface = CVPixelBufferGetIOSurface(buffer);
     if (format == MTLPixelFormatInvalid || !surface) {
-        return nil;
+        return NULL;
+    }
+    size_t width = CVPixelBufferGetWidthOfPlane(buffer, plane);
+    size_t height = CVPixelBufferGetHeightOfPlane(buffer, plane);
+    if (s->cache) {
+        NSDictionary *attrs = write
+            ? @{ (__bridge NSString *)kCVMetalTextureUsage : @(MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite) }
+            : nil;
+        CVMetalTextureRef cvTex = NULL;
+        os_unfair_lock_lock(&s->cacheLock);
+        CVReturn ret = CVMetalTextureCacheCreateTextureFromImage(
+            NULL, s->cache, buffer, (__bridge CFDictionaryRef)attrs, format, width, height, plane, &cvTex);
+        os_unfair_lock_unlock(&s->cacheLock);
+        if (ret == kCVReturnSuccess && cvTex) {
+            id<MTLTexture> tex = CVMetalTextureGetTexture(cvTex);
+            if (tex) {
+                *outTexture = tex;
+                return cvTex;
+            }
+            CFRelease(cvTex);
+        }
     }
     MTLTextureDescriptor *d = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:format
-                                     width:CVPixelBufferGetWidthOfPlane(buffer, plane)
-                                    height:CVPixelBufferGetHeightOfPlane(buffer, plane)
+                                     width:width
+                                    height:height
                                  mipmapped:NO];
     d.usage = MTLTextureUsageShaderRead | (write ? MTLTextureUsageShaderWrite : 0);
 #if !TARGET_OS_IPHONE
     d.storageMode = s->device.hasUnifiedMemory ? MTLStorageModeShared : MTLStorageModeManaged;
 #endif
-    return [s->device newTextureWithDescriptor:d iosurface:surface plane:plane];
+    *outTexture = [s->device newTextureWithDescriptor:d iosurface:surface plane:plane];
+    return NULL;
 }
 
 // Runs `passes` in order, reading the planes of `read` and writing those of `write` (CVPixelBuffers,
-// or NULL). With true returned `done` is called once with `answer`, on a thread of Metal's; else never.
+// or NULL). Adjacent compute passes share one serial `MTLComputeCommandEncoder` (which automatically
+// tracks Metal texture hazards) and only split around `NJ_FG_MIPS`/`NJ_FG_FETCH` blit passes.
+// With true returned `done` is called once with `answer`, on a thread of Metal's; else never.
 bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t count, void *read,
                void *write, NJFrameGenDone done, void *answer) {
     if (!context || !passes || count == 0 || !done) {
@@ -223,16 +263,21 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
         NJFrameGen *s = (__bridge NJFrameGen *)context;
         CVPixelBufferRef from = (CVPixelBufferRef)read;
         CVPixelBufferRef to = (CVPixelBufferRef)write;
-        __strong id<MTLTexture> planes[NJ_FG_TABLE - NJ_FG_TEXTURES] = {
-            nj_fg_wrap(s, from, 0, false),
-            nj_fg_wrap(s, from, 1, false),
-            nj_fg_wrap(s, to, 0, true),
-            nj_fg_wrap(s, to, 1, true),
+        __strong id<MTLTexture> planes[NJ_FG_TABLE - NJ_FG_TEXTURES] = { nil, nil, nil, nil };
+        CVMetalTextureRef cvPlanes[NJ_FG_TABLE - NJ_FG_TEXTURES] = {
+            nj_fg_wrap(s, from, 0, false, &planes[0]),
+            nj_fg_wrap(s, from, 1, false, &planes[1]),
+            nj_fg_wrap(s, to, 0, true, &planes[2]),
+            nj_fg_wrap(s, to, 1, true, &planes[3]),
         };
         id<MTLCommandBuffer> command = [drawing ? s->draw : s->search commandBuffer];
         if (!command) {
+            for (int k = 0; k < 4; k++) if (cvPlanes[k]) CFRelease(cvPlanes[k]);
             return false;
         }
+        id<MTLComputeCommandEncoder> e = nil;
+        int32_t boundPipeline = -1;
+        bool ok = true;
         for (size_t i = 0; i < count; i++) {
             const NJFrameGenPass *pass = &passes[i];
             id<MTLTexture> output = nil;
@@ -241,12 +286,19 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
                                                        : planes[pass->output - NJ_FG_TEXTURES];
             }
             if (!output) {
-                return false;
+                ok = false;
+                break;
             }
             if (pass->pipeline == NJ_FG_MIPS || pass->pipeline == NJ_FG_FETCH) {
+                if (e) {
+                    [e endEncoding];
+                    e = nil;
+                    boundPipeline = -1;
+                }
                 id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
                 if (!blit) {
-                    return false;
+                    ok = false;
+                    break;
                 }
                 if (pass->pipeline == NJ_FG_MIPS) {
                     [blit generateMipmapsForTexture:output];
@@ -260,7 +312,8 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
                 continue;
             }
             if (pass->pipeline < 0 || (uint32_t)pass->pipeline >= s->pipelineCount) {
-                return false;
+                ok = false;
+                break;
             }
             id<MTLTexture> inputs[NJ_FG_INPUTS] = { nil, nil, nil, nil };
             NSUInteger reads = 0;
@@ -270,27 +323,45 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
                     : at < NJ_FG_TABLE             ? planes[at - NJ_FG_TEXTURES]
                                                    : nil;
                 if (!inputs[reads]) {
-                    return false;
+                    ok = false;
+                    break;
                 }
             }
-            id<MTLComputeCommandEncoder> e = [command computeCommandEncoder];
-            if (!e) {
-                return false;
+            if (!ok) {
+                break;
             }
-            [e setComputePipelineState:s->pipelines[pass->pipeline]];
+            if (!e) {
+                e = [command computeCommandEncoder];
+                if (!e) {
+                    ok = false;
+                    break;
+                }
+                // Bind the shared linear sampler once per encoder; the shaders number a sampler
+                // for every texture they sample.
+                for (NSUInteger k = 0; k < NJ_FG_INPUTS; k++) {
+                    [e setSamplerState:s->linear atIndex:k];
+                }
+                boundPipeline = -1;
+            }
+            if (boundPipeline != pass->pipeline) {
+                [e setComputePipelineState:s->pipelines[pass->pipeline]];
+                boundPipeline = pass->pipeline;
+            }
             for (NSUInteger k = 0; k < reads; k++) {
                 [e setTexture:inputs[k] atIndex:k];
             }
             [e setTexture:output atIndex:reads];
-            // The shaders number a sampler for every texture they sample. One left out reads the texture
-            // unfiltered and always at its first level.
-            for (NSUInteger k = 0; k < NJ_FG_INPUTS; k++) {
-                [e setSamplerState:s->linear atIndex:k];
-            }
             [e setBytes:pass->constants length:sizeof(pass->constants) atIndex:0];
             [e dispatchThreadgroups:MTLSizeMake(pass->groups[0], pass->groups[1], 1)
-                threadsPerThreadgroup:pass->in_a_row ? MTLSizeMake(64, 1, 1) : MTLSizeMake(8, 8, 1)];
+              threadsPerThreadgroup:pass->in_a_row ? MTLSizeMake(64, 1, 1) : MTLSizeMake(8, 8, 1)];
+        }
+        if (e) {
             [e endEncoding];
+            e = nil;
+        }
+        if (!ok) {
+            for (int k = 0; k < 4; k++) if (cvPlanes[k]) CFRelease(cvPlanes[k]);
+            return false;
         }
         if (from) {
             CVPixelBufferRetain(from);
@@ -298,12 +369,20 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
         if (to) {
             CVPixelBufferRetain(to);
         }
+        CVMetalTextureRef c0 = cvPlanes[0];
+        CVMetalTextureRef c1 = cvPlanes[1];
+        CVMetalTextureRef c2 = cvPlanes[2];
+        CVMetalTextureRef c3 = cvPlanes[3];
         // `s` stays alive with its textures until the GPU is done.
         [command addCompletedHandler:^(id<MTLCommandBuffer> finished) {
-            bool ok = finished.status == MTLCommandBufferStatusCompleted;
-            if (!ok) {
+            bool completed = finished.status == MTLCommandBufferStatusCompleted;
+            if (!completed) {
                 NSLog(@"Nightjar frame generation: %@", finished.error);
             }
+            if (c0) CFRelease(c0);
+            if (c1) CFRelease(c1);
+            if (c2) CFRelease(c2);
+            if (c3) CFRelease(c3);
             if (from) {
                 CVPixelBufferRelease(from);
             }
@@ -311,9 +390,17 @@ bool nj_fg_run(void *context, bool drawing, const NJFrameGenPass *passes, size_t
                 CVPixelBufferRelease(to);
             }
             (void)s;
-            done(answer, ok, (finished.GPUEndTime - finished.GPUStartTime) * 1000.0);
+            done(answer, completed, (finished.GPUEndTime - finished.GPUStartTime) * 1000.0);
         }];
         [command commit];
+        if (s->cache) {
+            os_unfair_lock_lock(&s->cacheLock);
+            if (++s->cacheFrames >= 120) {
+                s->cacheFrames = 0;
+                CVMetalTextureCacheFlush(s->cache, 0);
+            }
+            os_unfair_lock_unlock(&s->cacheLock);
+        }
         return true;
     }
 }

@@ -9,6 +9,8 @@
 #import <CoreVideo/CoreVideo.h>
 #import <IOSurface/IOSurfaceRef.h>
 #include <stdatomic.h>
+#include <stdint.h>
+#include <string.h>
 
 #if TARGET_OS_SIMULATOR
 // MetalFX is unavailable on the iOS Simulator; expose no-op stubs so simulator builds link cleanly.
@@ -52,8 +54,7 @@ static bool nj_metalfx_os_supported(void) {
     BOOL sharedQueue;
     int next;
     unsigned int frames;
-    double lastGpuMs;
-    NSLock *gpuMsLock;
+    _Atomic uint64_t lastGpuMsBits;
     _Atomic bool gpuError;
 }
 @property id<MTLDevice> device;
@@ -66,16 +67,48 @@ static bool nj_metalfx_os_supported(void) {
 @end
 @implementation NJSpatial
 - (void)dealloc {
+    // `nj_metalfx_free` drains in-flight command buffers on the render thread before release;
+    // never wait on command buffers in `dealloc` because ARC may run it on Metal's serial
+    // completion queue.
     for (int i = 0; i < NJ_RING; i++) {
-        if (inFlight[i]) {
-            [inFlight[i] waitUntilCompleted];
-            inFlight[i] = nil;
-        }
+        inFlight[i] = nil;
     }
     if (_cache) CFRelease(_cache);
     for (int i = 0; i < NJ_RING; i++) if (ring[i]) CFRelease(ring[i]);
 }
 @end
+
+static inline void nj_metalfx_store_gpu_ms(NJSpatial *s, double ms) {
+    uint64_t bits = 0;
+    memcpy(&bits, &ms, sizeof(bits));
+    atomic_store_explicit(&s->lastGpuMsBits, bits, memory_order_relaxed);
+}
+
+static inline double nj_metalfx_load_gpu_ms(NJSpatial *s) {
+    uint64_t bits = atomic_load_explicit(&s->lastGpuMsBits, memory_order_relaxed);
+    double ms = 0.0;
+    memcpy(&ms, &bits, sizeof(ms));
+    return ms;
+}
+
+static MTLSize nj_metalfx_threadgroup_size(id<MTLComputePipelineState> pipeline) {
+    NSUInteger width = pipeline.threadExecutionWidth;
+    if (width == 0) {
+        width = 8;
+    }
+    NSUInteger maxThreads = pipeline.maxTotalThreadsPerThreadgroup;
+    if (maxThreads > 256) {
+        maxThreads = 256;
+    }
+    if (width > maxThreads) {
+        width = maxThreads;
+    }
+    NSUInteger height = maxThreads / width;
+    if (height == 0) {
+        height = 1;
+    }
+    return MTLSizeMake(width, height, 1);
+}
 
 // A BGRA IOSurface image the scaler writes and SDL's Metal renderer reads.
 static bool nj_new_output(NJSpatial *s, CVPixelBufferRef *buffer, id<MTLTexture> __strong *texture) {
@@ -120,14 +153,15 @@ static id<MTLComputePipelineState> nj_conversion_pipeline(id<MTLDevice> device) 
     id<MTLComputePipelineState> pipeline=pipelines[key];
     [lock unlock];
     if (pipeline) return pipeline;
-    // Inputs are normalized NV12/P010. Range and matrix come from AVFrame, not host brand.
+    // Inputs are normalized NV12/P010. Full-res luma is read directly at integer pixel
+    // coordinates (`access::read`), keeping bilinear sampling only for half-res chroma `uv`.
     NSString *source = @"#include <metal_stdlib>\nusing namespace metal;\n"
-    "kernel void yuv(texture2d<float, access::sample> y [[texture(0)]], texture2d<float, access::sample> uv [[texture(1)]], texture2d<float, access::write> rgb [[texture(2)]], constant float4 *p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {"
-    "if (xy.x >= rgb.get_width() || xy.y >= rgb.get_height()) return;"
+    "kernel void yuv(texture2d<float, access::read> y [[texture(0)]], texture2d<float, access::sample> uv [[texture(1)]], texture2d<float, access::write> rgb [[texture(2)]], constant float4 *p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {"
+    "if (xy.x >= rgb.get_width() || xy.y >= rgb.get_height() || xy.x >= y.get_width() || xy.y >= y.get_height()) return;"
     "constexpr sampler sm(coord::normalized, address::clamp_to_edge, filter::linear);"
-    "float2 pos=(float2(xy)+0.5)/float2(y.get_width(),y.get_height());"
-    "float l=(y.sample(sm,pos).r-p[0].x)*p[0].y; float2 c=(uv.sample(sm,pos).rg-p[0].z)*p[0].w;"
-    "rgb.write(float4(clamp(float3(l+p[1].x*c.y,l+p[1].y*c.x+p[1].z*c.y,l+p[1].w*c.x),0.0,1.0),1),xy);}";
+    "float2 pos=(float2(xy)+0.5f)/float2(y.get_width(),y.get_height());"
+    "float l=(y.read(xy).r-p[0].x)*p[0].y; float2 c=(uv.sample(sm,pos).rg-p[0].z)*p[0].w;"
+    "rgb.write(float4(saturate(float3(l+p[1].x*c.y,l+p[1].y*c.x+p[1].z*c.y,l+p[1].w*c.x)),1.0f),xy);}";
     NSError *error = nil;
     id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
     if (!library) { NSLog(@"Nightjar MetalFX conversion: %@", error); return nil; }
@@ -147,7 +181,7 @@ void *nj_metalfx_new(void *layer, void *shared_queue, int iw, int ih, int ow, in
             NJSpatial *s = [NJSpatial new];
             s.device = ((__bridge CAMetalLayer *)layer).device;
             if (!s.device || ![MTLFXSpatialScalerDescriptor supportsDevice:s.device]) return NULL;
-            s->gpuMsLock = [NSLock new];
+            atomic_init(&s->lastGpuMsBits, 0);
             atomic_init(&s->gpuError, false);
             if (shared_queue) {
                 s.queue = (__bridge id<MTLCommandQueue>)shared_queue;
@@ -230,7 +264,7 @@ int nj_metalfx_draw(void *context, void *input, const float *parameters, double 
             [e setTexture:s.rgb atIndex:2];
             [e setBytes:parameters length:8 * sizeof(float) atIndex:0];
             [e dispatchThreads:MTLSizeMake(s.rgb.width, s.rgb.height, 1)
-         threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+         threadsPerThreadgroup:nj_metalfx_threadgroup_size(s.convert)];
             [e endEncoding];
             s.scaler.colorTexture = s.rgb;
             s.scaler.outputTexture = s.scaled;
@@ -262,9 +296,7 @@ int nj_metalfx_draw(void *context, void *input, const float *parameters, double 
                         }
                     } else if (strongSelf) {
                         double ms = (cb.GPUEndTime - cb.GPUStartTime) * 1000.0;
-                        [strongSelf->gpuMsLock lock];
-                        strongSelf->lastGpuMs = ms;
-                        [strongSelf->gpuMsLock unlock];
+                        nj_metalfx_store_gpu_ms(strongSelf, ms);
                     }
                 }];
                 s->inFlight[slot] = command;
@@ -272,9 +304,7 @@ int nj_metalfx_draw(void *context, void *input, const float *parameters, double 
                 s->next = (slot + 1) % NJ_RING;
                 result = slot;
                 if (gpu_ms) {
-                    [s->gpuMsLock lock];
-                    *gpu_ms = s->lastGpuMs;
-                    [s->gpuMsLock unlock];
+                    *gpu_ms = nj_metalfx_load_gpu_ms(s);
                 }
             } else {
                 [command commit];
@@ -286,10 +316,8 @@ int nj_metalfx_draw(void *context, void *input, const float *parameters, double 
                     result = slot;
                 }
                 double ms = (command.GPUEndTime - command.GPUStartTime) * 1000.0;
-                [s->gpuMsLock lock];
-                s->lastGpuMs = ms;
+                nj_metalfx_store_gpu_ms(s, ms);
                 if (gpu_ms) *gpu_ms = ms;
-                [s->gpuMsLock unlock];
             }
         }
 cleanup:
