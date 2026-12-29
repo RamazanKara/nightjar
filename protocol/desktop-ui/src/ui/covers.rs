@@ -449,8 +449,7 @@ pub(super) fn poster(
     let size = vec2(width, height + caption.height());
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let response = ui.interact(rect, ui.scope_id().with(("slot", key)), Sense::click());
-    let said = badge.said(name);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said.clone()));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, badge.said(name)));
     if !ui.is_rect_visible(rect.expand(glass::focus_reach(ui.ctx()))) {
         return response;
     }

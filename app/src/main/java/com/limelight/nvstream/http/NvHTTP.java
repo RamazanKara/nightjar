@@ -53,10 +53,12 @@ public class NvHTTP implements AutoCloseable {
     private static final class ParsedSnapshotCache {
         final String xml;
         final Json.Obj snapshot;
+        final boolean strict;
 
-        ParsedSnapshotCache(String xml, Json.Obj snapshot) {
+        ParsedSnapshotCache(String xml, Json.Obj snapshot, boolean strict) {
             this.xml = xml;
             this.snapshot = snapshot;
+            this.strict = strict;
         }
     }
 
@@ -196,7 +198,11 @@ public class NvHTTP implements AutoCloseable {
         try {
             Json.Obj info = fetchServerInfo(likelyOnline);
             verifyServerId(info.optString("unique_id"));
-            return info.getString("raw");
+            // The native fetch already parsed the full reply. Launch reads several fields
+            // and then requests full details from this same XML.
+            String xml = info.getString("raw");
+            parsedSnapshotCache = new ParsedSnapshotCache(xml, info, true);
+            return xml;
         } catch (Json.SyntaxException e) {
             throw new XmlPullParserException(e.getMessage());
         }
@@ -207,8 +213,7 @@ public class NvHTTP implements AutoCloseable {
     }
 
     public ComputerDetails getComputerDetails(String serverInfo) throws IOException, XmlPullParserException {
-        Json.Obj snap = unwrapOkObj(NightjarHttpJni.parseServerInfoXml(serverInfo, httpPort, true), true);
-        return detailsFromSnapshot(snap);
+        return detailsFromSnapshot(parseSnapshot(serverInfo, true));
     }
 
     public ComputerDetails probePairedComputer() throws IOException, XmlPullParserException {
@@ -247,13 +252,17 @@ public class NvHTTP implements AutoCloseable {
     }
 
     private Json.Obj parseSnapshot(String serverInfo) throws XmlPullParserException, IOException {
+        return parseSnapshot(serverInfo, false);
+    }
+
+    private Json.Obj parseSnapshot(String serverInfo, boolean strict) throws XmlPullParserException, IOException {
         ParsedSnapshotCache cached = parsedSnapshotCache;
-        if (cached != null && serverInfo != null && serverInfo.equals(cached.xml)) {
+        if (cached != null && (!strict || cached.strict) && serverInfo != null && serverInfo.equals(cached.xml)) {
             return cached.snapshot;
         }
-        Json.Obj snap = unwrapOkObj(snapshotParser.parse(serverInfo, httpPort, false), true);
+        Json.Obj snap = unwrapOkObj(snapshotParser.parse(serverInfo, httpPort, strict), true);
         if (serverInfo != null) {
-            parsedSnapshotCache = new ParsedSnapshotCache(serverInfo, snap);
+            parsedSnapshotCache = new ParsedSnapshotCache(serverInfo, snap, strict);
         }
         return snap;
     }

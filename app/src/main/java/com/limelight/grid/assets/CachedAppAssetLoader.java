@@ -101,8 +101,7 @@ public class CachedAppAssetLoader {
 
     /** The decoded cover when it is in memory already; nothing is loaded for it. */
     public Bitmap peekCover(NvApp app) {
-        ScaledBitmap art = memoryLoader.loadBitmapFromCache(tuple(app));
-        return art == null ? null : art.bitmap;
+        return memoryLoader.find(computer.uuid, diskLoader.artKey(computer.uuid, app));
     }
 
     private LoaderTuple tuple(NvApp app) {
@@ -111,7 +110,7 @@ public class CachedAppAssetLoader {
 
     /** True once the art of this game has been looked for everywhere and is not to be had; false while it may still arrive. */
     public boolean hasNoArt(NvApp app) {
-        String key = tuple(app).cacheKey;
+        String key = diskLoader.artKey(computer.uuid, app);
         // Nightjar's own tile was chosen: there is nothing to look for.
         return ChosenPictures.isOwnTile(key) || withoutArt.contains(key);
     }
@@ -328,7 +327,7 @@ public class CachedAppAssetLoader {
                                     return;
                                 }
                                 // Fade in the new box art
-                                showArt(imageView, bitmap);
+                                showArt(imageView, bitmap.bitmap);
                                 imageView.startAnimation(AnimationUtils.loadAnimation(imageView.getContext(), R.anim.boxart_fadein));
                             }
 
@@ -339,7 +338,7 @@ public class CachedAppAssetLoader {
                     }
                     else {
                         // View is invisible already, so just fade in the new art
-                        showArt(imageView, bitmap);
+                        showArt(imageView, bitmap.bitmap);
                         imageView.startAnimation(AnimationUtils.loadAnimation(imageView.getContext(), R.anim.boxart_fadein));
                         imageView.setVisibility(View.VISIBLE);
                     }
@@ -392,11 +391,11 @@ public class CachedAppAssetLoader {
     }
 
     /** A cover frame crops its art to fill it, whatever the art's shape. */
-    private static void showArt(ImageView imageView, ScaledBitmap art) {
+    private static void showArt(ImageView imageView, Bitmap art) {
         if (imageView instanceof com.limelight.ui.PosterImageView) {
-            ((com.limelight.ui.PosterImageView) imageView).setArt(art.bitmap);
+            ((com.limelight.ui.PosterImageView) imageView).setArt(art);
         } else {
-            imageView.setImageBitmap(art.bitmap);
+            imageView.setImageBitmap(art);
         }
     }
 
@@ -509,7 +508,7 @@ public class CachedAppAssetLoader {
         }
 
         // First, try the memory cache in the current context
-        ScaledBitmap bmp = memoryLoader.loadBitmapFromCache(tuple);
+        Bitmap bmp = memoryLoader.loadBitmapFromCache(tuple);
         if (bmp != null) {
             // Show the bitmap immediately
             imgView.setVisibility(View.VISIBLE);

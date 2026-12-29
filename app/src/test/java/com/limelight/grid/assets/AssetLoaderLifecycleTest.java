@@ -93,7 +93,7 @@ public class AssetLoaderLifecycleTest {
         AppGridAdapter adapter = new AppGridAdapter(app, computer, "u", false);
         adapter.cancelQueuedOperations();
 
-        assertNotNull("onPause cancellation must not wipe shared MemoryAssetLoader",
+        assertSame("The cache returns the same bitmap after pause", sb.bitmap,
                 globalMem.loadBitmapFromCache(tuple));
 
         CachedAppAssetLoader inner = ReflectionHelpers.getField(adapter, "loader");

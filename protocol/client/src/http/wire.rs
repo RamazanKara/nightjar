@@ -100,8 +100,7 @@ pub(crate) fn read_head<R: Read + ?Sized>(reader: &mut Reader<'_, R>) -> Result<
             ));
         }
     };
-    let head = String::from_utf8_lossy(&reader.buffer[..head_end]).into_owned();
-    reader.buffer.drain(..head_end + 4);
+    let head = String::from_utf8_lossy(&reader.buffer[..head_end]);
     let mut lines = head.split("\r\n");
     let status_line = lines.next().unwrap_or_default();
     let mut parts = status_line.splitn(3, ' ');
@@ -116,6 +115,7 @@ pub(crate) fn read_head<R: Read + ?Sized>(reader: &mut Reader<'_, R>) -> Result<
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
         .collect();
+    reader.buffer.drain(..head_end + 4);
     Ok(Head {
         status,
         reason,
@@ -153,7 +153,8 @@ pub(super) fn read_body<R: Read + ?Sized>(
             if size > body_limit.saturating_sub(body.len()) {
                 return Err(too_large());
             }
-            body.extend_from_slice(&reader.take(size)?);
+            reader.require(size)?;
+            body.extend(reader.buffer.drain(..size));
             if !reader.line()?.is_empty() {
                 return Err(Error::Malformed("invalid chunk terminator".into()));
             }
@@ -164,7 +165,14 @@ pub(super) fn read_body<R: Read + ?Sized>(
             .ok()
             .filter(|length| *length <= body_limit)
             .ok_or_else(too_large)?;
-        reader.take(length)?
+        reader.require(length)?;
+        // Usually the last read ends exactly at the body boundary. Keep any read-ahead
+        // in the reader, but hand off a complete body without a second full-size copy.
+        if reader.buffer.len() == length {
+            std::mem::take(&mut reader.buffer)
+        } else {
+            reader.buffer.drain(..length).collect()
+        }
     } else {
         while reader.fill()? {
             if reader.buffer.len() > body_limit {
@@ -216,7 +224,7 @@ impl<R: Read + ?Sized> Reader<'_, R> {
         }
     }
 
-    fn take(&mut self, n: usize) -> Result<Vec<u8>, Error> {
+    fn require(&mut self, n: usize) -> Result<(), Error> {
         while self.buffer.len() < n {
             if !self.fill()? {
                 return Err(Error::Malformed(
@@ -224,7 +232,7 @@ impl<R: Read + ?Sized> Reader<'_, R> {
                 ));
             }
         }
-        Ok(self.buffer.drain(..n).collect())
+        Ok(())
     }
 
     pub(crate) fn line(&mut self) -> Result<String, Error> {
@@ -236,6 +244,31 @@ impl<R: Read + ?Sized> Reader<'_, R> {
             }
             if self.buffer.len() > 4096 || !self.fill()? {
                 return Err(Error::Malformed("invalid chunked body".into()));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complete_body_reuses_storage_and_leaves_read_ahead_intact() {
+        for tail in ["", "next"] {
+            let mut reader = Reader {
+                stream: &mut std::io::empty(),
+                buffer: format!("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ndata{tail}")
+                    .into_bytes(),
+                eof: true,
+            };
+            let head = read_head(&mut reader).unwrap();
+            let storage = reader.buffer.as_ptr();
+            let body = read_body(&mut reader, &head, 4).unwrap();
+            assert_eq!(body, b"data");
+            assert_eq!(reader.buffer, tail.as_bytes());
+            if tail.is_empty() {
+                assert_eq!(body.as_ptr(), storage);
             }
         }
     }

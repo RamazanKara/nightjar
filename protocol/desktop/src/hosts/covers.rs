@@ -33,7 +33,7 @@ pub(super) const HERO_ART_CAP: usize = 8;
 
 #[cfg(test)]
 pub use nightjar_desktop_ui::hosts_model::cover_used;
-pub use nightjar_desktop_ui::hosts_model::covers_noted;
+use nightjar_desktop_ui::hosts_model::stamp_covers;
 
 impl Hosts {
     /// As [`Self::spawn`], for a cover: on one of the few threads covers load on.
@@ -225,10 +225,7 @@ impl Hosts {
     /// the cover textures hold more than their budget, the ones longest off screen are given up.
     pub fn covers_shown(&mut self, ctx: &egui::Context, store: &Store) {
         self.art_frame += 1;
-        let used = covers_noted(ctx);
-        for texture in used {
-            self.art_used.insert(texture, self.art_frame);
-        }
+        stamp_covers(ctx, &mut self.art_used, self.art_frame);
         let scale = ctx.pixels_per_point();
         let grew = scale > self.art_scale;
         self.art_scale = scale;
@@ -250,6 +247,8 @@ impl Hosts {
                     }
                 }
             }
+            // Replaced textures and removed PCs need neither a stamp nor an ambient copy.
+            self.art_used.retain(|texture, _| live.contains(texture));
             crate::ambient::retain_covers(ctx, |id| live.contains(&id));
         }
     }
@@ -328,13 +327,14 @@ impl Hosts {
         for (at, host) in self.list.iter().enumerate() {
             for (&app, art) in host.art.iter() {
                 if let Art::Ready(texture) = art {
-                    held += texture.byte_size();
+                    let bytes = texture.byte_size();
+                    held += bytes;
                     covers.push((
                         self.art_used.get(&texture.id()).copied().unwrap_or(0),
                         at,
                         app,
                         texture.id(),
-                        texture.byte_size(),
+                        bytes,
                     ));
                 }
             }
@@ -349,13 +349,6 @@ impl Hosts {
                 }
             }
         }
-        // The textures that are gone (dropped here, replaced, their PC removed) need no stamp.
-        let live: std::collections::HashSet<egui::TextureId> = covers
-            .iter()
-            .map(|cover| cover.3)
-            .chain(heroes.iter().map(|hero| hero.3))
-            .collect();
-        self.art_used.retain(|texture, _| live.contains(texture));
         if held > budget {
             covers.sort_unstable_by_key(|&(used, at, app, ..)| (used, at, app));
             for (used, at, app, texture, bytes) in covers {
@@ -543,8 +536,11 @@ pub(super) fn prepare_cover(image: egui::ColorImage, scale: f32) -> PreparedArt 
 
 /// Converts an already-decoded [`image::DynamicImage`] to [`egui::ColorImage`] without re-decoding.
 pub(super) fn color_image(decoded: image::DynamicImage) -> egui::ColorImage {
-    let image = decoded.to_rgba8();
-    let size = [image.width() as usize, image.height() as usize];
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    if let image::DynamicImage::ImageRgb8(rgb) = decoded {
+        return egui::ColorImage::from_rgb(size, rgb.as_raw());
+    }
+    let image = decoded.into_rgba8();
     egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw())
 }
 

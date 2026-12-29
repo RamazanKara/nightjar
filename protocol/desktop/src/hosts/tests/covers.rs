@@ -1399,3 +1399,18 @@ fn a_banner_the_pc_has_since_is_asked_for_before_the_one_found_earlier() {
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn cover_conversion_preserves_rgb_and_premultiplies_alpha() {
+    for image in [
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 1, image::Rgb([7, 85, 203]))),
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            2,
+            1,
+            image::Rgba([7, 85, 203, 91]),
+        )),
+    ] {
+        let expected = egui::ColorImage::from_rgba_unmultiplied([2, 1], image.to_rgba8().as_raw());
+        assert_eq!(color_image(image), expected);
+    }
+}

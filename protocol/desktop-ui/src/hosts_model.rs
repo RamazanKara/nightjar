@@ -45,6 +45,16 @@ pub fn cover_used(ctx: &egui::Context, texture: &egui::TextureHandle) {
     });
 }
 
+/// Stamp visible textures and reuse the set's allocation for the next launcher frame.
+pub fn stamp_covers(ctx: &egui::Context, used: &mut HashMap<egui::TextureId, u64>, frame: u64) {
+    ctx.data_mut(|d| {
+        let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
+        for id in covers.0.drain() {
+            used.insert(id, frame);
+        }
+    });
+}
+
 /// The covers noted as in use since they were last taken, for a test of the pages that note them.
 pub fn covers_noted(ctx: &egui::Context) -> std::collections::HashSet<egui::TextureId> {
     ctx.data_mut(|d| std::mem::take(&mut d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL).0))

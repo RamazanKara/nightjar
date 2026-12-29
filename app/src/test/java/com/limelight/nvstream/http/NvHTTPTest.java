@@ -118,6 +118,24 @@ public class NvHTTPTest {
     }
 
     @Test
+    public void fetchedServerInfoNeedsNoSecondXmlParse() throws Exception {
+        String xml = TestHosts.serverInfo("rubylight-serverinfo.xml");
+        AtomicInteger parses = new AtomicInteger();
+        try (TestHttpServer server = new TestHttpServer(req -> TestHttpServer.Response.xml(200, xml));
+             NvHTTP http = new NvHTTP(new ComputerDetails.AddressTuple("127.0.0.1", server.httpPort()),
+                     server.httpsPort(), "0123456789abcdef", null, null, (raw, port, strict) -> {
+                 parses.incrementAndGet();
+                 return NightjarHttpJni.parseServerInfoXml(raw, port, strict);
+             })) {
+            String fetched = http.getServerInfo(true);
+            assertEquals(xml, fetched);
+            assertEquals(0, http.getCurrentGame(fetched));
+            assertEquals(0, http.getComputerDetails(fetched).runningGameId);
+            assertEquals(0, parses.get());
+        }
+    }
+
+    @Test
     public void serverInfoGettersReuseParsedSnapshotUntilXmlChanges() throws Exception {
         String xmlA = "<root status_code=\"200\">" +
                 "<appversion>7.1.431.-1</appversion>" +
@@ -145,12 +163,15 @@ public class NvHTTPTest {
             assertEquals(259L, http.getServerCodecModeSupport(xmlA));
             assertEquals(42, http.getCurrentGame(xmlA));
             assertEquals(1, parseCalls.get());
+            // A partial parse lacks the unique ID required for a full computer snapshot.
+            assertThrows(XmlPullParserException.class, () -> http.getComputerDetails(xmlA));
+            assertEquals(2, parseCalls.get());
 
             assertEquals("7.1.432.-1", http.getServerVersion(xmlB));
             assertEquals(PairingManager.PairState.NOT_PAIRED, http.getPairState(xmlB));
             assertEquals(3L, http.getServerCodecModeSupport(xmlB));
             assertEquals(0, http.getCurrentGame(xmlB));
-            assertEquals(2, parseCalls.get());
+            assertEquals(3, parseCalls.get());
         }
     }
 }

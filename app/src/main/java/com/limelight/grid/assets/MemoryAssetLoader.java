@@ -8,18 +8,21 @@ import android.graphics.Bitmap;
 public class MemoryAssetLoader {
     private static final ArtCache COVERS = new ArtCache(ArtMemory.Kind.COVERS);
 
-    private static String constructKey(CachedAppAssetLoader.LoaderTuple tuple) {
-        return tuple.computer.uuid+"-"+tuple.cacheKey;
+    private static String constructKey(String host, String key) {
+        return host + "-" + key;
     }
 
-    public ScaledBitmap loadBitmapFromCache(CachedAppAssetLoader.LoaderTuple tuple) {
+    public Bitmap loadBitmapFromCache(CachedAppAssetLoader.LoaderTuple tuple) {
+        return find(tuple.computer.uuid, tuple.cacheKey);
+    }
+
+    Bitmap find(String host, String key) {
         // No log here: this runs for every card on every key repeat.
-        Bitmap art = COVERS.find(constructKey(tuple));
-        return art == null ? null : new ScaledBitmap(art.getWidth(), art.getHeight(), art);
+        return COVERS.find(constructKey(host, key));
     }
 
     public void populateCache(CachedAppAssetLoader.LoaderTuple tuple, ScaledBitmap bitmap) {
-        COVERS.put(constructKey(tuple), bitmap.bitmap);
+        COVERS.put(constructKey(tuple.computer.uuid, tuple.cacheKey), bitmap.bitmap);
     }
 
     public void clearCache() {
