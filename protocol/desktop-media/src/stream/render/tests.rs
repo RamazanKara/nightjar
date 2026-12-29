@@ -675,3 +675,109 @@ fn presents_take_turns_only_on_a_desktop_that_answers_for_them() {
     );
     assert!(asks < waits && waits < takes && takes < tells);
 }
+
+#[derive(Debug, PartialEq)]
+enum Step {
+    Lent(direct_motion::Rules),
+    Delay(u64),
+    Back,
+}
+
+/// What a wait of `ns` does with `rules` when lending them takes `lending`.
+fn lent_steps(ns: u64, rules: direct_motion::Rules, lending: Duration) -> Vec<Step> {
+    let steps = std::cell::RefCell::new(Vec::new());
+    delay_lent(
+        ns,
+        || rules,
+        |rules| {
+            if rules.is_some() {
+                std::thread::sleep(lending);
+            }
+            (steps.borrow_mut()).push(rules.map_or(Step::Back, Step::Lent));
+        },
+        |ns| steps.borrow_mut().push(Step::Delay(ns)),
+    );
+    steps.into_inner()
+}
+
+/// What the filter may send in a captured stream without a menu.
+fn playing() -> direct_motion::Rules {
+    direct_motion::Rules {
+        keys: Some(direct_motion::KeyRules {
+            system_keys: true,
+            right_alt_as_meta: false,
+            swap_macos_modifiers: false,
+        }),
+        clicks: Some(direct_motion::ClickRules {
+            nav_buttons: true,
+            shift_wheel_vertical: false,
+            pointer: None,
+        }),
+        pads: true,
+        pads_local_actions: true,
+        stick_points: true,
+        right_drag: true,
+    }
+}
+
+/// The last wait before a picture (up to 1.5 ms) lends all that `direct_rules` allows but the
+/// controllers, for its own time only.
+#[test]
+fn the_last_wait_before_a_picture_lends_the_input_and_takes_it_back() {
+    for ns in [LENDS_FROM_NS, 700_000, 1_400_000, 1_500_000] {
+        let steps = lent_steps(ns, playing(), Duration::ZERO);
+        let lent = direct_motion::Rules {
+            pads: false,
+            ..playing()
+        };
+        assert_eq!(steps.first(), Some(&Step::Lent(lent)), "{ns}");
+        assert_eq!(steps.last(), Some(&Step::Back), "{ns}");
+        // A busy machine may take the whole of a short wait to get here.
+        match &steps[1..steps.len() - 1] {
+            [] => {}
+            [Step::Delay(left)] => assert!((1..=ns).contains(left), "{left} of {ns}"),
+            other => panic!("{ns}: {other:?}"),
+        }
+    }
+}
+
+/// The picture is due when it was: lending that takes a part of the wait shortens the rest, and
+/// lending that takes all of it leaves none.
+#[test]
+fn the_time_lending_takes_comes_off_the_wait() {
+    let steps = lent_steps(60_000_000_000, playing(), Duration::from_millis(20));
+    let [Step::Lent(_), Step::Delay(left), Step::Back] = steps[..] else {
+        panic!("{steps:?}");
+    };
+    assert!(left <= 59_980_000_000, "{left}");
+    let steps = lent_steps(1_400_000, playing(), Duration::from_millis(3));
+    assert!(
+        matches!(steps[..], [Step::Lent(_), Step::Back]),
+        "{steps:?}"
+    );
+}
+
+/// A wait of next to nothing is a plain one, whose rules nobody asks for, and so is any wait while
+/// the menu has the keys or the capture is gone.
+#[test]
+fn a_tiny_wait_and_one_without_keys_to_lend_are_plain() {
+    for ns in [0, 1, 1_000, LENDS_FROM_NS - 1] {
+        let waited = std::cell::Cell::new(None);
+        delay_lent(
+            ns,
+            || panic!("asked for the rules of {ns} ns"),
+            |_| panic!("lent for {ns} ns"),
+            |ns| waited.set(Some(ns)),
+        );
+        assert_eq!(waited.get(), Some(ns));
+    }
+    let menu = direct_motion::Rules {
+        keys: None,
+        clicks: None,
+        ..playing()
+    };
+    assert_eq!(
+        lent_steps(1_400_000, menu, Duration::ZERO),
+        [Step::Delay(1_400_000)]
+    );
+}

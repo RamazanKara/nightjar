@@ -87,7 +87,9 @@ mod window {
     };
     use windows::core::w;
 
-    use super::super::queue;
+    use super::super::{delay_ns, queue};
+    use super::rules;
+    use crate::stream::render::delay_lent;
 
     const F13: usize = 0x7C;
     const F14: usize = 0x7D;
@@ -227,6 +229,34 @@ mod window {
         presses.join().unwrap();
         let at = SEEN.with_borrow(|seen| seen.first().expect("the key").2);
         assert!(at - begun < Duration::from_millis(300), "{:?}", at - begun);
+    }
+
+    /// The main loop's last wait before a picture is up to 1.5 ms long: a key is read in it too,
+    /// once and without cutting the wait short, and then the queue is the main loop's again.
+    #[test]
+    fn the_last_wait_before_a_picture_reads_a_key_and_lasts_its_time() {
+        let window = Window::new();
+        let mut read = 0;
+        for _ in 0..50 {
+            post(window.id(), WM_KEYDOWN, F13);
+            let begun = Instant::now();
+            delay_lent(
+                1_400_000,
+                || rules(true),
+                |rules| match rules {
+                    Some(_) => queue::open(window.id(), true),
+                    None => queue::close(),
+                },
+                delay_ns,
+            );
+            assert!(begun.elapsed() >= Duration::from_micros(1_300));
+            assert!(!queue::is_open());
+            // A busy machine may only get to the queue when the time is up.
+            let seen = SEEN.take().len();
+            assert_eq!(seen + window.left().len(), 1);
+            read += seen;
+        }
+        assert!(read > 0);
     }
 
     /// Outside a present nothing is read, and the caller sleeps as before.

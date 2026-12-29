@@ -1167,8 +1167,9 @@ impl PadPoll {
     }
 }
 
-/// How `stream_frame` waits out a short duration: `SDL_WaitEventTimeout` above 1.5 ms,
-/// and `SDL_DelayNS` (kernel high-resolution timer, no CPU busy-spin) for sub-1.5 ms tails.
+/// How `stream_frame` waits out a short duration: `SDL_WaitEventTimeout` above 1.5 ms, and the
+/// kernel's high-resolution timer (no CPU busy-spin) for sub-1.5 ms tails, which read keys, clicks
+/// and the pointer too (`Streaming::delay_lending`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StreamSleep {
     /// Wait for SDL events up to this many milliseconds.
@@ -1497,8 +1498,8 @@ impl App {
         true
     }
 
-    /// Waits for stream events or the next present time, using `SDL_DelayNS` for sub-1.5 ms tails
-    /// (and `SDL_DelayPrecise` only for Beam Race) with adaptive joystick polling.
+    /// Waits for stream events or the next present time, using `Streaming::delay_lending` for
+    /// sub-1.5 ms tails (and `SDL_DelayPrecise` only for Beam Race) with adaptive joystick polling.
     pub(super) fn wait_stream_events(
         &mut self,
         wait: stream::Wait,
@@ -1594,7 +1595,12 @@ impl App {
                                 }
                             }
                             StreamSleep::DelayNs(ns) => {
-                                SDL_DelayNS(ns);
+                                match self.streaming.as_ref() {
+                                    Some((streaming, _)) => {
+                                        streaming.delay_lending(self.window, ns);
+                                    }
+                                    None => SDL_DelayNS(ns),
+                                }
                                 if Instant::now() >= deadline {
                                     break;
                                 }

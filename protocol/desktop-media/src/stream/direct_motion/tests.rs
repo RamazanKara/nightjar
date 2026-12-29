@@ -1420,6 +1420,128 @@ fn keys_wait_behind_an_alt_release_left_to_the_main_loop() {
     assert_eq!(through(&shared, &mut key(SDL_SCANCODE_A, true)), SENT);
 }
 
+/// A key event of the keyboard.
+fn key(scancode: SDL_Scancode, mods: SDL_Keymod, down: bool) -> SDL_Event {
+    let mut event = event(if down {
+        SDL_EVENT_KEY_DOWN
+    } else {
+        SDL_EVENT_KEY_UP
+    });
+    event.key.scancode = scancode;
+    event.key.r#mod = mods;
+    event.key.down = down;
+    event
+}
+
+/// The main loop's last wait before a picture, with `during` in place of the time it waits.
+fn last_wait(shared: &Shared<TestInput>, rules: Rules, during: impl FnOnce()) {
+    let ran = std::cell::Cell::new(false);
+    super::super::render::delay_lent(
+        // Long enough that no busy machine is done lending only after it.
+        60_000_000_000,
+        || rules,
+        |rules| {
+            let polls = freeze(&shared.frozen, rules);
+            assert!(!polls, "the controllers are the main loop's");
+        },
+        |_| {
+            during();
+            ran.set(true);
+        },
+    );
+    assert!(ran.get(), "waited");
+    assert!(lock(&shared.frozen).rules.is_none(), "taken back");
+}
+
+/// Outside the present too: what comes in the last 1.5 ms before a picture leaves then, in its
+/// order, and the main loop has the input again when the wait ends. Controllers are not lent for it.
+#[test]
+fn keys_clicks_and_the_pointer_leave_during_the_last_wait_before_a_picture() {
+    let shared = test_shared(false);
+    let none = SDL_KMOD_NONE;
+    let mut before = key(SDL_SCANCODE_W, none, true);
+    assert_eq!(through(&shared, &mut before), QUEUED, "nothing is lent yet");
+    shared.dispatched(&before);
+    let mut pad = event(SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+    last_wait(&shared, pointing(), || {
+        for mut event in [
+            key(SDL_SCANCODE_A, none, true),
+            moved(100.0, 50.0),
+            left(true),
+            left(false),
+            key(SDL_SCANCODE_A, none, false),
+        ] {
+            let mark = through(&shared, &mut event);
+            assert!(sent(&event), "{mark:#x}");
+        }
+        assert_eq!(through(&shared, &mut pad), QUEUED_PAD);
+    });
+    shared.dispatched(&pad);
+    let main_loop = TestInput::new();
+    let code = key_input(SDL_SCANCODE_A, none, false, false, false).expect("A has a code");
+    main_loop.with_input(|q| {
+        let _ = q.send_keyboard(0x8000 | code.code, true, code.modifiers, code.flags);
+        let _ = q.send_mouse_position(100, 50, 1920, 1080);
+        let _ = q.send_mouse_button(1, true);
+        let _ = q.send_mouse_button(1, false);
+        let _ = q.send_keyboard(0x8000 | code.code, false, code.modifiers, code.flags);
+    });
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    assert_eq!(
+        shared.input.drain_packets(late),
+        main_loop.drain_packets(late),
+        "as the main loop would have sent them"
+    );
+    let mut after = key(SDL_SCANCODE_D, none, true);
+    assert_eq!(
+        through(&shared, &mut after),
+        QUEUED,
+        "the main loop's again"
+    );
+    assert!(shared.input.drain_packets(late).is_empty());
+}
+
+/// Alt+Tab, or a stream shortcut, in the last wait: what follows it stays behind it past the end of
+/// the wait, until the main loop has handled it, and the Alt that went out is there to be let go.
+#[test]
+fn a_focus_change_or_a_shortcut_in_the_last_wait_holds_what_follows_for_the_main_loop() {
+    let chord = SDL_Keymod(SDL_KMOD_CTRL.0 | SDL_KMOD_ALT.0 | SDL_KMOD_SHIFT.0);
+    for (mut own, mark) in [
+        (event(SDL_EVENT_WINDOW_FOCUS_LOST), BARRIER),
+        (key(SDL_SCANCODE_TAB, chord, true), QUEUED),
+    ] {
+        let shared = test_shared(false);
+        let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let mut follows = [key(SDL_SCANCODE_A, SDL_KMOD_NONE, true), left(true)];
+        last_wait(&shared, pointing(), || {
+            let mut alt = key(SDL_SCANCODE_LALT, SDL_KMOD_LALT, true);
+            assert_eq!(through(&shared, &mut alt), SENT);
+            assert_eq!(shared.input.drain_packets(late).len(), 1, "Alt");
+            assert_eq!(through(&shared, &mut own), mark);
+            for event in &mut follows {
+                assert!(matches!(through(&shared, event), QUEUED | ORDERED));
+            }
+        });
+        // The next wait without the main loop's events in between, as while the controllers' next
+        // reading splits it.
+        last_wait(&shared, pointing(), || {
+            let mut next = key(SDL_SCANCODE_D, SDL_KMOD_NONE, true);
+            assert_eq!(through(&shared, &mut next), QUEUED);
+            shared.dispatched(&next);
+        });
+        assert!(shared.input.drain_packets(late).is_empty(), "{mark:#x}");
+        assert_eq!(shared.take_sent_down().0, HashSet::from([0xA4]), "Alt");
+        shared.dispatched(&own);
+        for event in &follows {
+            shared.dispatched(event);
+        }
+        last_wait(&shared, pointing(), || {
+            let mut next = key(SDL_SCANCODE_D, SDL_KMOD_NONE, true);
+            assert_eq!(through(&shared, &mut next), SENT);
+        });
+    }
+}
+
 /// What `moves` are on the wire when nothing else is sent.
 fn relative_packets(moves: &[(i16, i16)]) -> Vec<nightjar_core::input::InputPacket> {
     let reference = TestInput::new();

@@ -318,6 +318,23 @@ fn passive_controller_events_use_the_time_left_before_the_next_picture() {
     assert_eq!(remaining(frame, None, Some(repaint)), repaint);
 }
 
+/// A plain sleep before the picture held a key, a click or a move for up to 1.5 ms. What the wait
+/// leaves to the main loop is read right after it, before the picture is drawn.
+#[test]
+fn the_last_wait_before_a_picture_lends_the_input() {
+    let source = include_str!("../app.rs");
+    let body = &source[source.find("fn wait_stream_events(").unwrap()..];
+    let arm = &body[body.find("StreamSleep::DelayNs(ns) =>").unwrap()..];
+    let lends = arm
+        .find("streaming.delay_lending(self.window, ns)")
+        .unwrap();
+    let plain = arm.find("None => SDL_DelayNS(ns)").unwrap();
+    let ends = arm.find("if Instant::now() >= deadline").unwrap();
+    assert!(lends < plain && plain < ends);
+    assert_eq!(body.matches("SDL_DelayNS(").count(), 1, "without a stream");
+    assert!(arm[ends..].contains("while SDL_PollEvent(&mut event)"));
+}
+
 #[test]
 fn stream_sleep_avoids_busy_spin() {
     // Sub-1.5 ms pacing tail uses kernel timer SDL_DelayNS, clamped to an earlier pad_wait deadline.

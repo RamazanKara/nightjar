@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use super::super::lock;
+use super::super::{KeyRules, Rules, lock};
 use super::{Devices, Gate, InputThread};
+use crate::stream::render::delay_lent;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Event {
@@ -124,6 +125,27 @@ impl Loop {
     fn end_present(&self) {
         self.fake.presenting.store(false, Ordering::SeqCst);
         self.thread.close();
+    }
+
+    /// The main loop's last wait before a picture, as `Streaming::delay_lending` has it.
+    fn last_wait(&self, ns: u64, delay: impl FnOnce(u64)) {
+        let keys = Rules {
+            keys: Some(KeyRules {
+                system_keys: false,
+                right_alt_as_meta: false,
+                swap_macos_modifiers: false,
+            }),
+            ..Default::default()
+        };
+        delay_lent(
+            ns,
+            || keys,
+            |rules| match rules {
+                Some(_) => self.begin_present(),
+                None => self.end_present(),
+            },
+            delay,
+        );
     }
 
     /// The main loop's own pump.
@@ -258,9 +280,64 @@ fn the_thread_ends_with_the_stream_even_while_a_handler_is_parked() {
     assert_eq!(lock(&fake.inner).handled, [(Event::Focus, true)]);
 }
 
+/// The wait before a picture and the present after it lend the devices one after the other, with the
+/// main loop's own pump between them: a focus change in the wait runs at its end, before the pump.
+#[test]
+fn a_focus_change_in_the_last_wait_is_handled_before_the_main_loop_reads_on() {
+    let main = Loop::new();
+    main.last_wait(60_000_000_000, |_| {
+        main.fake.push(Event::Key('a'));
+        main.fake.push(Event::Focus);
+        main.fake.push(Event::Key('b'));
+        eventually(|| main.fake.parked.load(Ordering::SeqCst));
+        assert_eq!(main.handled(), [(Event::Key('a'), true)]);
+    });
+    let handled = [
+        (Event::Key('a'), true),
+        (Event::Focus, true),
+        (Event::Key('b'), true),
+        (Event::Key('c'), false),
+        (Event::Key('d'), true),
+    ];
+    assert_eq!(main.handled(), handled[..3]);
+    main.fake.push(Event::Key('c'));
+    main.pump();
+    main.begin_present();
+    main.fake.push(Event::Key('d'));
+    main.until(5);
+    main.end_present();
+    assert_eq!(main.handled(), handled);
+}
+
 /// Many short presents: every event is handled once, in order, whichever thread has its turn.
 #[test]
 fn no_event_is_lost_or_overtaken_across_many_presents() {
+    every_event_is_handled_in_order(|main| {
+        main.begin_present();
+        std::thread::sleep(Duration::from_micros(300));
+        main.end_present();
+        main.pump();
+    });
+}
+
+/// The same with the last wait before each picture, at the length it has with Real VRR, and at one
+/// too short to lend.
+#[test]
+fn no_event_is_lost_or_overtaken_across_the_waits_before_the_presents() {
+    every_event_is_handled_in_order(|main| {
+        for ns in [1_400_000, 20_000] {
+            main.last_wait(ns, super::super::delay_ns);
+            main.pump();
+        }
+        main.begin_present();
+        std::thread::sleep(Duration::from_micros(300));
+        main.end_present();
+        main.pump();
+    });
+}
+
+/// Events come at any time while the main thread runs `frame` again and again.
+fn every_event_is_handled_in_order(frame: impl Fn(&Loop)) {
     let main = Loop::new();
     let fake = main.fake.clone();
     let source = std::thread::spawn(move || {
@@ -282,10 +359,7 @@ fn no_event_is_lost_or_overtaken_across_many_presents() {
             "only {} arrived",
             main.handled().len()
         );
-        main.begin_present();
-        std::thread::sleep(Duration::from_micros(300));
-        main.end_present();
-        main.pump();
+        frame(&main);
     }
     source.join().unwrap();
     let keys: Vec<char> = main
