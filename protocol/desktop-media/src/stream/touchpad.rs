@@ -1108,6 +1108,6 @@ mod tests {
         );
         assert!(!source.touching());
         assert!(!tracker.touching());
-        assert!(source.take().is_empty());
+        assert!(source.take().next().is_none());
     }
 }

@@ -17,8 +17,6 @@ use super::{Event, Frame, RawContact};
 pub struct Trackpad {
     /// Finger id to its contact.
     fingers: BTreeMap<u64, RawContact>,
-    /// SDL finger ids to the small contact ids the host gets.
-    ids: BTreeMap<u64, u32>,
     button: bool,
     device: Option<SDL_TouchID>,
     changed: bool,
@@ -64,30 +62,33 @@ impl Trackpad {
         match kind {
             SDL_EVENT_FINGER_UP | SDL_EVENT_FINGER_CANCELED => {
                 self.fingers.remove(&finger);
-                self.ids.remove(&finger);
             }
             _ => {
-                let id = match self.ids.get(&finger) {
-                    Some(id) => *id,
-                    None => {
-                        let Some(id) = (0..32).find(|id| !self.ids.values().any(|v| v == id))
-                        else {
-                            return;
-                        };
-                        self.ids.insert(finger, id);
-                        id
+                let pressure = pressure.clamp(0.0, 1.0);
+                if let Some(contact) = self.fingers.get_mut(&finger) {
+                    contact.x = x;
+                    contact.y = y;
+                    contact.pressure = pressure;
+                } else {
+                    let used = self
+                        .fingers
+                        .values()
+                        .fold(0u32, |mask, c| mask | (1 << c.pointer_id));
+                    let pointer_id = used.trailing_ones();
+                    if pointer_id == 32 {
+                        return;
                     }
-                };
-                self.fingers.insert(
-                    finger,
-                    RawContact {
-                        pointer_id: id,
-                        x,
-                        y,
-                        pressure: pressure.clamp(0.0, 1.0),
-                        touching: true,
-                    },
-                );
+                    self.fingers.insert(
+                        finger,
+                        RawContact {
+                            pointer_id,
+                            x,
+                            y,
+                            pressure,
+                            touching: true,
+                        },
+                    );
+                }
             }
         }
         self.changed = true;
@@ -115,24 +116,24 @@ impl Trackpad {
     /// ghost contacts or a stuck click when capture resumes.
     pub fn clear(&mut self) {
         self.fingers.clear();
-        self.ids.clear();
         self.button = false;
         self.changed = false;
     }
 
-    pub fn take(&mut self) -> Vec<Event> {
+    pub fn take(&mut self) -> std::option::IntoIter<Event> {
         if !std::mem::take(&mut self.changed) {
-            return Vec::new();
+            return None.into_iter();
         }
         let device = self.device.map_or(1, |id| (id.0 as usize).max(1));
         // SDL does not give the trackpad's size; the host uses a laptop touchpad's.
-        vec![Event::Frame(Frame {
+        Some(Event::Frame(Frame {
             device,
             contacts: Some(self.fingers.values().copied().collect()),
             button: self.button,
             width_mm: 0,
             height_mm: 0,
-        })]
+        }))
+        .into_iter()
     }
 }
 
@@ -152,7 +153,7 @@ mod tests {
         let mut pad = Trackpad::default();
         pad.touch(SDL_EVENT_FINGER_DOWN, 1, 0.1, 0.2, 0.3);
         pad.button(true);
-        let Some(Event::Frame(frame)) = pad.take().pop() else {
+        let Some(Event::Frame(frame)) = pad.take().next() else {
             panic!("expected a touch")
         };
         let mut tracker = Tracker::default();
@@ -165,7 +166,7 @@ mod tests {
             capture.release(|_| false, Some(&mut pad), &mut gesture, &mut tracker);
         assert!(!revoked);
         assert_eq!(Rc::strong_count(&guard), 1);
-        assert!(!pad.touching() && pad.take().is_empty());
+        assert!(!pad.touching() && pad.take().next().is_none());
         assert!(!tracker.touching());
         assert!(matches!(
             outs.as_slice(),
@@ -184,12 +185,11 @@ mod tests {
     #[test]
     fn fingers_gather_into_one_frame_per_pump() {
         let mut t = Trackpad::default();
-        assert!(t.take().is_empty());
+        assert!(t.take().next().is_none());
         t.touch(SDL_EVENT_FINGER_DOWN, 900, 0.1, 0.2, 0.0);
         t.touch(SDL_EVENT_FINGER_DOWN, 901, 0.5, 0.5, 0.0);
         t.touch(SDL_EVENT_FINGER_MOTION, 900, 0.2, 0.2, 0.0);
-        let frames = t.take();
-        let [Event::Frame(frame)] = frames.as_slice() else {
+        let Some(Event::Frame(frame)) = t.take().next() else {
             panic!("one frame")
         };
         let contacts = frame.contacts.as_ref().unwrap();
@@ -200,13 +200,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(0, 0.2), (1, 0.5)]
         );
-        assert!(t.take().is_empty(), "nothing new");
+        assert!(t.take().next().is_none(), "nothing new");
         // The click rides on the frame; a lifted finger frees its id.
         t.button(true);
         t.touch(SDL_EVENT_FINGER_UP, 900, 0.2, 0.2, 0.0);
         t.touch(SDL_EVENT_FINGER_DOWN, 902, 0.9, 0.9, 0.0);
-        let frames = t.take();
-        let [Event::Frame(frame)] = frames.as_slice() else {
+        let Some(Event::Frame(frame)) = t.take().next() else {
             panic!("one frame")
         };
         assert!(frame.button);
@@ -224,6 +223,26 @@ mod tests {
     }
 
     #[test]
+    fn full_trackpad_keeps_motion_and_reuses_cancelled_id() {
+        let mut pad = Trackpad::default();
+        for finger in 0..33 {
+            pad.touch(SDL_EVENT_FINGER_DOWN, finger, 0.1, 0.2, 0.3);
+        }
+        assert_eq!(pad.fingers(), 32);
+        pad.touch(SDL_EVENT_FINGER_MOTION, 31, 0.8, 0.9, 1.5);
+        pad.touch(SDL_EVENT_FINGER_CANCELED, 7, 0.0, 0.0, 0.0);
+        pad.touch(SDL_EVENT_FINGER_DOWN, 33, 0.2, 0.3, 0.4);
+        let Some(Event::Frame(frame)) = pad.take().next() else {
+            panic!("expected contacts")
+        };
+        let contacts = frame.contacts.unwrap();
+        assert_eq!(contacts.len(), 32);
+        assert_eq!(contacts[30].pointer_id, 31);
+        assert_eq!((contacts[30].x, contacts[30].pressure), (0.8, 1.0));
+        assert_eq!(contacts[31].pointer_id, 7);
+    }
+
+    #[test]
     fn clear_drops_ghost_fingers_and_stuck_click_on_focus_loss() {
         let mut t = Trackpad::default();
         t.touch(SDL_EVENT_FINGER_DOWN, 900, 0.2, 0.3, 0.5);
@@ -235,12 +254,14 @@ mod tests {
         // Focus loss / Control Center opens before any FINGER_UP or MOUSE_BUTTON_UP arrives.
         t.clear();
         assert!(!t.touching());
-        assert!(t.take().is_empty(), "clear must not emit a stale frame");
+        assert!(
+            t.take().next().is_none(),
+            "clear must not emit a stale frame"
+        );
 
         // After refocusing, a single new finger starts fresh at id 0 with button released.
         t.touch(SDL_EVENT_FINGER_DOWN, 999, 0.4, 0.6, 0.2);
-        let frames = t.take();
-        let [Event::Frame(frame)] = frames.as_slice() else {
+        let Some(Event::Frame(frame)) = t.take().next() else {
             panic!("one frame")
         };
         assert!(!frame.button, "click must not remain stuck after clear");
@@ -257,6 +278,6 @@ mod tests {
         t.button(true);
         t.clear();
         assert!(!t.touching());
-        assert!(t.take().is_empty());
+        assert!(t.take().next().is_none());
     }
 }

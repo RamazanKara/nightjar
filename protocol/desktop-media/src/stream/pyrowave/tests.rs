@@ -158,6 +158,40 @@ fn bitplane_rows_match_independent_lane_decoding_including_partial_bytes() {
     }
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+#[test]
+fn metal_coefficients_use_the_padded_chroma_quadrant() {
+    for full in [false, true] {
+        let mut decoder = Decoder::new(162, 130, full).unwrap();
+        for (plane, value) in decoder.planes.iter_mut().zip([0.25, -0.5, 0.75]) {
+            // Poison even the unused chroma to catch reads beyond the active bands.
+            plane.fill(value);
+        }
+        let frame = decoder.coefficient_frame().unwrap();
+        let info = frame.info();
+        for y in 0..decoder.rows {
+            // SAFETY: The live frame owns a complete padded RGBA16F row at this pitch.
+            let row = unsafe {
+                std::slice::from_raw_parts(
+                    info.data[0]
+                        .add(y * info.linesize[0] as usize)
+                        .cast::<[u16; 4]>(),
+                    decoder.stride,
+                )
+            };
+            for (x, pixel) in row.iter().enumerate() {
+                let chroma = full || (x < decoder.stride / 2 && y < decoder.rows / 2);
+                let expected = if chroma {
+                    [half(0.25), half(-0.5), half(0.75), half(1.0)]
+                } else {
+                    [half(0.25), 0, 0, half(1.0)]
+                };
+                assert_eq!(*pixel, expected, "full={full} at {x},{y}");
+            }
+        }
+    }
+}
+
 #[test]
 fn packing_distinct_channels_preserves_order_and_short_tails() {
     #[cfg(target_arch = "x86_64")]
