@@ -697,6 +697,19 @@ pub struct Microphone {
     reopen_requested: Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// Whether an audio device / route change should reopen the active microphone capture stream.
+/// On iOS, `AVAudioSession` route changes, interruption recovery, and media-services resets leave
+/// SDL's CoreAudio recording stream stopped or stale without detaching it, so every route change
+/// reopens recording regardless of `echo` mode (including `MicEcho::Off` / Microphone-only mode).
+fn should_reopen_on_device_change(
+    ios: bool,
+    detached: bool,
+    input_device: &str,
+    echo: MicEcho,
+) -> bool {
+    ios || detached || !input_device.is_empty() || echo != MicEcho::Off
+}
+
 impl Microphone {
     fn new(
         shared: Arc<Shared>,
@@ -737,7 +750,12 @@ impl Microphone {
             // SAFETY: `s` is a live SDL audio stream owned by `self`.
             unsafe { SDL_GetAudioStreamDevice(s.as_ptr()).0 == 0 }
         });
-        if detached || !self.input_device.is_empty() || self.echo != MicEcho::Off {
+        if should_reopen_on_device_change(
+            cfg!(target_os = "ios"),
+            detached,
+            &self.input_device,
+            self.echo,
+        ) {
             self.reopen_requested.store(true, Ordering::Release);
         }
     }
@@ -1880,5 +1898,42 @@ mod tests {
         );
         assert!(take_reopen_when_ready(false, &reopen));
         assert!(!reopen.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn ios_route_changes_reopen_microphone_even_with_echo_cancel_off() {
+        // Desktop default mic with echo off and still attached does not churn needlessly.
+        assert!(!should_reopen_on_device_change(
+            false,
+            false,
+            "",
+            MicEcho::Off
+        ));
+        assert!(should_reopen_on_device_change(
+            false,
+            true,
+            "",
+            MicEcho::Off
+        ));
+        assert!(should_reopen_on_device_change(
+            false,
+            false,
+            "USB Mic",
+            MicEcho::Off
+        ));
+        assert!(should_reopen_on_device_change(
+            false,
+            false,
+            "",
+            MicEcho::Auto
+        ));
+        // iOS recording streams do not detach on AVAudioSession route/interruption changes, so
+        // they must reopen even with MicEcho::Off (such as Microphone-only mode).
+        assert!(should_reopen_on_device_change(
+            true,
+            false,
+            "",
+            MicEcho::Off
+        ));
     }
 }

@@ -42,6 +42,26 @@ pub fn forget_tv_hdr() {
     super::tv_hdr::forget();
 }
 
+/// Apple TV: applies stream-aware `AVDisplayCriteria` for the negotiated stream dimensions,
+/// fractional refresh rate (`fps_millihz`), and SDR vs HDR10 dynamic range independently.
+#[cfg(target_os = "tvos")]
+pub fn sync_tv_display_criteria(
+    window: *mut SDL_Window,
+    width: i32,
+    height: i32,
+    fps_millihz: u32,
+    hdr: bool,
+) {
+    super::tv_hdr::sync_stream(window, width, height, fps_millihz, hdr);
+}
+
+/// Apple TV: releases stream-level SDR `AVDisplayCriteria` on stream exit so the TV returns to
+/// its default refresh rate without redundant HDMI mode switches.
+#[cfg(target_os = "tvos")]
+pub fn clear_tv_display_criteria(window: *mut SDL_Window) {
+    super::tv_hdr::clear_stream(window);
+}
+
 /// Whether the window's display has HDR on: SDL's display property, read without a renderer.
 pub fn window_display_hdr(window: *mut SDL_Window) -> bool {
     // SDL's display report stays SDR there; the TV is asked (`tv_hdr`).

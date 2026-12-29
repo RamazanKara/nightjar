@@ -342,7 +342,11 @@ impl Streaming {
         }
         if !permitted || self.microphone_muted || controller_route {
             self.microphone = None;
-        } else if self.microphone.is_none() && self.session.microphone_available() {
+        } else if self.microphone.is_none()
+            && self.session.microphone_available()
+            && !(cfg!(any(target_os = "ios", target_os = "tvos"))
+                && crate::ios_bridge::audio_is_interrupted())
+        {
             match microphone::Microphone::open(
                 self.shared.clone(),
                 microphone::echo_for(self.plan.mic_only(), self.settings.mic_echo_cancel),
@@ -931,6 +935,23 @@ impl Streaming {
         self.session.input(|q| {
             release_held_win_keys(&mut self.keys_down, direct_win, q);
         });
+    }
+
+    /// Negotiated stream video mode `(width, height, fps_millihz, hdr)` for display criteria
+    /// matching (e.g. tvOS `AVDisplayCriteria`), reflecting both initial negotiation and live
+    /// mid-stream reconfigurations or fractional frame-rate changes.
+    pub fn negotiated_video_mode(&self) -> (i32, i32, u32, bool) {
+        let fps_millihz = if self.requested_mode.fps_millihz >= 1000 {
+            self.requested_mode.fps_millihz
+        } else {
+            self.facts.fps.max(0) as u32 * 1000
+        };
+        (
+            self.facts.width,
+            self.facts.height,
+            fps_millihz,
+            self.hdr_output.is_some(),
+        )
     }
 
     /// Current lock-free physical human-input preemption epoch.

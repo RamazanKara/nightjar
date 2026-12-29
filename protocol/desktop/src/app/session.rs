@@ -267,6 +267,13 @@ impl App {
                 ios_bridge::set_device_motion_enabled(true);
             }
             ios_bridge::install_pencil_interaction(ui_win);
+            #[cfg(target_os = "tvos")]
+            if !streaming.audio_only()
+                && streaming.facts.role != nightjar_core::http::AppRole::InputOnly
+            {
+                let (w, h, fps_millihz, hdr) = streaming.negotiated_video_mode();
+                sdl::sync_tv_display_criteria(self.window, w, h, fps_millihz, hdr);
+            }
         }
         // Before automatic bitrate is turned on below. Another PC's off is not this stream's to wait
         // for: it stays for the app's end.
@@ -796,6 +803,8 @@ impl App {
         // and back; `App::follow_monitor_want` takes it away when that start ends too.
         if reconnect.is_none() {
             ios_bridge::monitor::hide();
+            #[cfg(target_os = "tvos")]
+            sdl::clear_tv_display_criteria(self.window);
         } else {
             ios_bridge::monitor::note_hdr(None);
         }
@@ -1159,14 +1168,24 @@ impl App {
                 streaming.mobile.last_video_rect = None;
                 streaming.needs_redraw = true;
             }
-            streaming
+            if streaming
                 .mobile
                 .set_cached_safe_insets(stream::mobile_runtime::SafeInsets {
                     top: insets.top,
                     bottom: insets.bottom,
                     left: insets.left,
                     right: insets.right,
-                });
+                })
+            {
+                streaming.needs_redraw = true;
+            }
+            #[cfg(target_os = "tvos")]
+            if !streaming.audio_only()
+                && streaming.facts.role != nightjar_core::http::AppRole::InputOnly
+            {
+                let (w, h, fps_millihz, hdr) = streaming.negotiated_video_mode();
+                sdl::sync_tv_display_criteria(window, w, h, fps_millihz, hdr);
+            }
         }
         // SAFETY: the window lives as long as the app.
         let win_flags = if window.is_null() {

@@ -238,6 +238,9 @@ pub struct MobileRuntime {
     /// The PC has a reading of the device's gyro that no zero has ended yet.
     device_turning: bool,
     pub last_audio_route_gen: u64,
+    /// Last `ios_bridge::audio_route_generation()` forwarded to the active iOS microphone while
+    /// audio was not interrupted, so a route change or interruption end always reopens recording.
+    pub last_mic_route_gen: u64,
     /// Most recent active physical controller bitmask observed on this stream, preserved when
     /// `raise_all_keys` flushes the virtual pad without a direct `&Gamepads` handle.
     pub last_active_pads_mask: u16,
@@ -296,6 +299,7 @@ impl MobileRuntime {
             last_motion_ms: 0,
             device_turning: false,
             last_audio_route_gen: crate::ios_bridge::audio_route_generation(),
+            last_mic_route_gen: crate::ios_bridge::audio_route_generation(),
             last_active_pads_mask: 0,
         }
     }
@@ -326,10 +330,18 @@ impl MobileRuntime {
         (&mut self.pad_runtime, layout)
     }
 
-    /// Updates cached safe-area insets (in logical window points) from the per-frame iOS display query.
-    pub fn set_cached_safe_insets(&mut self, insets: SafeInsets) {
+    /// Updates cached safe-area insets (in logical window points) from the per-frame iOS display
+    /// query. Returns `true` when previously cached insets changed (e.g. 180° landscape rotation
+    /// swapping the Dynamic Island / notch side without resizing the window) and invalidates
+    /// `last_video_rect` so both rendering and touch hit-testing follow the new safe area.
+    pub fn set_cached_safe_insets(&mut self, insets: SafeInsets) -> bool {
+        let changed = self.has_cached_safe_insets && self.cached_safe_insets != insets;
         self.cached_safe_insets = insets;
         self.has_cached_safe_insets = true;
+        if changed {
+            self.last_video_rect = None;
+        }
+        changed
     }
 
     /// Returns cached iOS safe-area insets, falling back to [`SafeInsets::of_window`] on iOS if uncached.
@@ -1112,6 +1124,44 @@ mod tests {
             false,
             crate::config::VideoScaling::Fit
         ));
+    }
+
+    #[test]
+    fn changing_safe_insets_without_resize_invalidates_cached_video_rect() {
+        let mut mobile = MobileRuntime::new();
+        let rect = SDL_FRect {
+            x: 100.0,
+            y: 0.0,
+            w: 2200.0,
+            h: 1170.0,
+        };
+        mobile.keep_video_rect((1920, 1080), rect, (2532, 1170));
+
+        let left_notch = SafeInsets {
+            top: 0.0,
+            bottom: 21.0,
+            left: 59.0,
+            right: 0.0,
+        };
+        // Initial population seeds the cache without falsely flagging a change.
+        assert!(!mobile.set_cached_safe_insets(left_notch));
+        assert!(mobile.last_video_rect.is_some());
+        // Identical insets keep the cached rect untouched.
+        assert!(!mobile.set_cached_safe_insets(left_notch));
+        assert!(mobile.last_video_rect.is_some());
+
+        // 180° landscape flip swaps left/right safe-area margins without changing window dimensions.
+        let right_notch = SafeInsets {
+            top: 0.0,
+            bottom: 21.0,
+            left: 0.0,
+            right: 59.0,
+        };
+        assert!(mobile.set_cached_safe_insets(right_notch));
+        assert!(
+            mobile.last_video_rect.is_none(),
+            "stale video rect from the previous notch side must be invalidated"
+        );
     }
 
     fn rubylight_queue() -> InputQueue {

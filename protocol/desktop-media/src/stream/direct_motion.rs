@@ -841,7 +841,11 @@ impl<I: InputSink> Shared<I> {
         if self.ordered.load(Ordering::Acquire) == 0 {
             let (x, y) = std::mem::take(&mut *pending);
             drop(pending);
-            self.send(x, y, f32::from_bits(self.speed.load(Ordering::Relaxed)));
+            if x != 0.0 || y != 0.0 {
+                self.human_input_epoch.fetch_add(1, Ordering::Release);
+                self.sent_direct.fetch_add(1, Ordering::Relaxed);
+                self.send(x, y, f32::from_bits(self.speed.load(Ordering::Relaxed)));
+            }
         }
     }
 }
@@ -2968,5 +2972,38 @@ mod split_screen_filter_tests {
         assert!(
             unsafe { served_by(&none, &pad_event(SDL_EVENT_GAMEPAD_BUTTON_DOWN, 5)) }.is_none()
         );
+    }
+
+    #[test]
+    fn macos_raw_mouse_motion_updates_human_epoch_and_direct_counter() {
+        let shared = stream(true, &[]);
+        shared.raw.store(true, Ordering::Release);
+        shared.active.store(true, Ordering::Release);
+
+        // Zero motion does not spuriously bump preemption epoch or counters.
+        shared.raw_moved(0.0, 0.0);
+        assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 0);
+        assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 0);
+
+        // Non-zero raw motion sent immediately updates both human preemption epoch and sent_direct.
+        shared.raw_moved(4.0, -2.0);
+        assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 1);
+        assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 1);
+
+        // Motion held behind an ordered click does not count as sent yet.
+        shared.ordered.store(1, Ordering::Release);
+        shared.raw_moved(3.0, 1.0);
+        assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 1);
+        assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 1);
+        assert_eq!(*lock(&shared.raw_pending), (3.0, 1.0));
+
+        // Banner pointer isolation blocks raw_moved completely.
+        shared.ordered.store(0, Ordering::Release);
+        shared
+            .banner_pointer_isolated
+            .store(true, Ordering::Release);
+        shared.raw_moved(5.0, 5.0);
+        assert_eq!(shared.human_input_epoch.load(Ordering::Acquire), 1);
+        assert_eq!(shared.sent_direct.load(Ordering::Relaxed), 1);
     }
 }

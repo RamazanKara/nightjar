@@ -56,6 +56,14 @@ void nj_raw_mouse_start(nj_raw_mouse_moved moved, nj_raw_mouse_count count) {
             g_queue = dispatch_queue_create("nightjar.raw-mouse", attr);
         }
         NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+        if (g_connect_observer) {
+            [center removeObserver:g_connect_observer];
+            g_connect_observer = nil;
+        }
+        if (g_disconnect_observer) {
+            [center removeObserver:g_disconnect_observer];
+            g_disconnect_observer = nil;
+        }
         g_connect_observer = [center addObserverForName:GCMouseDidConnectNotification
                                                  object:nil
                                                   queue:[NSOperationQueue mainQueue]

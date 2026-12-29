@@ -32,6 +32,7 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <sys/utsname.h>
+#include <math.h>
 #include <os/lock.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -331,17 +332,27 @@ void nj_ios_finish_in_background(bool wanted) {
     }
     if (!wanted) {
         open = false;
-        [app endBackgroundTask:task];
+        UIBackgroundTaskIdentifier closing = task;
+        task = UIBackgroundTaskInvalid;
+        [app endBackgroundTask:closing];
         return;
     }
-    task = [app beginBackgroundTaskWithName:@"File transfer"
-                          expirationHandler:^{
-                              if (open) {
-                                  open = false;
-                                  [UIApplication.sharedApplication endBackgroundTask:task];
-                              }
-                          }];
-    open = task != UIBackgroundTaskInvalid;
+    __block UIBackgroundTaskIdentifier my_task = UIBackgroundTaskInvalid;
+    my_task = [app beginBackgroundTaskWithName:@"File transfer"
+                             expirationHandler:^{
+                                 UIBackgroundTaskIdentifier expired = my_task;
+                                 my_task = UIBackgroundTaskInvalid;
+                                 if (expired == UIBackgroundTaskInvalid) {
+                                     return;
+                                 }
+                                 if (open && task == expired) {
+                                     open = false;
+                                     task = UIBackgroundTaskInvalid;
+                                 }
+                                 [UIApplication.sharedApplication endBackgroundTask:expired];
+                             }];
+    task = my_task;
+    open = my_task != UIBackgroundTaskInvalid;
 #endif
 }
 
@@ -641,48 +652,72 @@ void nj_ios_request_orientation(void *ui_window, int32_t mode) {
 // ---------------------------------------------------------------------------
 
 #if TARGET_OS_TV
-void nj_tv_display(void *ui_window, bool *eligible, bool *matching, float *headroom) {
+void nj_tv_display(
+    void *ui_window, bool *eligible, bool *matching, float *headroom, float *max_fps
+) {
     UIWindow *window = (__bridge UIWindow *)ui_window;
     *eligible = AVPlayer.eligibleForHDRPlayback;
     *matching = window.avDisplayManager.isDisplayCriteriaMatchingEnabled;
     *headroom = (float)window.screen.currentEDRHeadroom;
+    if (max_fps) {
+        *max_fps = (float)window.screen.maximumFramesPerSecond;
+    }
 }
 
-// Asks for HDR10 at the rate the screen runs now, or gives the mode back. tvOS honors it only as
-// its Match Content settings allow.
-bool nj_tv_set_hdr(void *ui_window, bool hdr) {
-    UIWindow *window = (__bridge UIWindow *)ui_window;
-    if (!window) {
-        return false;
-    }
-    if (!hdr) {
-        window.avDisplayManager.preferredDisplayCriteria = nil;
+// Requests a stream-aware display mode (exact dimensions, fractional refresh rate, and SDR Rec.709
+// vs HDR10 BT.2020/PQ dynamic range independently), or releases the request (`active == false`) so
+// Apple TV returns to its menu mode. tvOS honors it only as its Match Content settings allow.
+bool nj_tv_set_display_criteria(
+    void *ui_window, bool active, int32_t width, int32_t height, float refresh_hz, bool hdr
+) {
+    @autoreleasepool {
+        UIWindow *window = (__bridge UIWindow *)ui_window;
+        if (!window) {
+            return false;
+        }
+        if (!active) {
+            window.avDisplayManager.preferredDisplayCriteria = nil;
+            return true;
+        }
+        int32_t w = width > 0 ? width : 3840;
+        int32_t h = height > 0 ? height : 2160;
+        float rate = (refresh_hz >= 1.0f && isfinite(refresh_hz))
+            ? refresh_hz
+            : (float)window.screen.maximumFramesPerSecond;
+        NSDictionary *colour = hdr
+            ? @{
+                (__bridge id)kCMFormatDescriptionExtension_ColorPrimaries :
+                    (__bridge id)kCMFormatDescriptionColorPrimaries_ITU_R_2020,
+                (__bridge id)kCMFormatDescriptionExtension_TransferFunction :
+                    (__bridge id)kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ,
+                (__bridge id)kCMFormatDescriptionExtension_YCbCrMatrix :
+                    (__bridge id)kCMFormatDescriptionYCbCrMatrix_ITU_R_2020,
+            }
+            : @{
+                (__bridge id)kCMFormatDescriptionExtension_ColorPrimaries :
+                    (__bridge id)kCMFormatDescriptionColorPrimaries_ITU_R_709_2,
+                (__bridge id)kCMFormatDescriptionExtension_TransferFunction :
+                    (__bridge id)kCMFormatDescriptionTransferFunction_ITU_R_709_2,
+                (__bridge id)kCMFormatDescriptionExtension_YCbCrMatrix :
+                    (__bridge id)kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2,
+            };
+        CMVideoFormatDescriptionRef format = NULL;
+        OSStatus status = CMVideoFormatDescriptionCreate(
+            kCFAllocatorDefault, kCMVideoCodecType_HEVC, w, h,
+            (__bridge CFDictionaryRef)colour, &format);
+        if (status != noErr) {
+            fprintf(stderr, "nightjar: Apple TV display criteria: no format description (%d)\n", (int)status);
+            return false;
+        }
+        AVDisplayCriteria *criteria =
+            [[AVDisplayCriteria alloc] initWithRefreshRate:rate formatDescription:format];
+        CFRelease(format);
+        if (!criteria) {
+            return false;
+        }
+        window.avDisplayManager.preferredDisplayCriteria = criteria;
         return true;
     }
-    NSDictionary *colour = @{
-        (__bridge id)kCMFormatDescriptionExtension_ColorPrimaries :
-            (__bridge id)kCMFormatDescriptionColorPrimaries_ITU_R_2020,
-        (__bridge id)kCMFormatDescriptionExtension_TransferFunction :
-            (__bridge id)kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ,
-        (__bridge id)kCMFormatDescriptionExtension_YCbCrMatrix :
-            (__bridge id)kCMFormatDescriptionYCbCrMatrix_ITU_R_2020,
-    };
-    CMVideoFormatDescriptionRef format = NULL;
-    OSStatus status = CMVideoFormatDescriptionCreate(kCFAllocatorDefault, kCMVideoCodecType_HEVC, 3840, 2160,
-                                                     (__bridge CFDictionaryRef)colour, &format);
-    if (status != noErr) {
-        fprintf(stderr, "nightjar: Apple TV HDR: no format description (%d)\n", (int)status);
-        return false;
-    }
-    AVDisplayCriteria *criteria =
-        [[AVDisplayCriteria alloc] initWithRefreshRate:(float)window.screen.maximumFramesPerSecond
-                                     formatDescription:format];
-    CFRelease(format);
-    if (!criteria) {
-        return false;
-    }
-    window.avDisplayManager.preferredDisplayCriteria = criteria;
-    return true;
 }
 #endif // TARGET_OS_TV
 
@@ -693,9 +728,13 @@ bool nj_tv_set_hdr(void *ui_window, bool hdr) {
 static _Atomic uint64_t g_audio_route_gen = 1;
 static _Atomic bool g_audio_interrupted = false;
 static _Atomic bool g_audio_session_wanted = false;
+static _Atomic bool g_audio_last_with_mic = false;
+static _Atomic bool g_audio_last_allow_bt = false;
 // Counts every configuration, the end of the session and its return after an interruption, so an
 // older retry stops.
 static _Atomic unsigned g_audio_session_gen = 0;
+
+bool nj_ios_audio_configure(bool with_mic, bool allow_bluetooth);
 #if !TARGET_OS_TV
 // True while the active stream uses the microphone with Bluetooth HFP disabled, so route changes
 // and interruption recovery keep the built-in microphone pinned whenever no wired headset or USB
@@ -805,6 +844,7 @@ static void nj_ios_install_audio_observers(void) {
                     unsigned gen = atomic_fetch_add(&g_audio_session_gen, 1) + 1;
                     AVAudioSession *session = [AVAudioSession sharedInstance];
                     if (![session setActive:YES error:nil]) {
+                        atomic_store(&g_audio_interrupted, true);
                         nj_ios_audio_ask_again(gen);
                         return;
                     }
@@ -817,6 +857,21 @@ static void nj_ios_install_audio_observers(void) {
                 }
                 // Last: setActive can wait, and until then the output has a reason to be silent.
                 atomic_store(&g_audio_interrupted, false);
+            }
+        }];
+        [nc addObserverForName:AVAudioSessionMediaServicesWereResetNotification
+                        object:nil
+                         queue:nil
+                    usingBlock:^(NSNotification *note) {
+            (void)note;
+            // mediaserverd restarted: AVAudioSession reset its category/mode/buffer/input and
+            // invalidated active AudioUnits. Re-apply our last active configuration and bump the
+            // route generation so both playback and microphone streams reopen cleanly.
+            if (atomic_load(&g_audio_session_wanted)) {
+                bool with_mic = atomic_load(&g_audio_last_with_mic);
+                bool allow_bt = atomic_load(&g_audio_last_allow_bt);
+                nj_ios_audio_configure(with_mic, allow_bt);
+                atomic_fetch_add(&g_audio_route_gen, 1);
             }
         }];
         [nc addObserverForName:AVAudioSessionRouteChangeNotification
@@ -895,10 +950,15 @@ bool nj_ios_audio_configure(bool with_mic, bool allow_bluetooth) {
         [session setPreferredIOBufferDuration:0.005 error:nil];
         // Wanted even while a call or Siri still holds the sound: the end of the interruption can
         // follow the app's return, and then activates the session and has the output reopened.
+        atomic_store(&g_audio_last_with_mic, with_mic);
+        atomic_store(&g_audio_last_allow_bt, allow_bluetooth);
         atomic_store(&g_audio_session_wanted, true);
         unsigned gen = atomic_fetch_add(&g_audio_session_gen, 1) + 1;
         if (![session setActive:YES error:&err]) {
             NSLog(@"Nightjar AVAudioSession setActive failed: %@", err);
+            // Hold direct CoreAudio / mic reopen until the retry activates the session instead of
+            // letting CoreAudio stall out and fall back permanently to SDL.
+            atomic_store(&g_audio_interrupted, true);
             nj_ios_audio_ask_again(gen);
             return false;
         }
@@ -910,6 +970,7 @@ bool nj_ios_audio_configure(bool with_mic, bool allow_bluetooth) {
 void nj_ios_audio_deactivate(void) {
     @autoreleasepool {
         atomic_store(&g_audio_session_wanted, false);
+        atomic_store(&g_audio_interrupted, false);
         atomic_fetch_add(&g_audio_session_gen, 1);
         AVAudioSession *session = [AVAudioSession sharedInstance];
 #if !TARGET_OS_TV

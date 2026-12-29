@@ -95,6 +95,8 @@ impl Streaming {
             && settings.microphone
             && !microphone_muted
             && facts.role != AppRole::RemoteMonitor
+            && !(cfg!(any(target_os = "ios", target_os = "tvos"))
+                && crate::ios_bridge::audio_is_interrupted())
         {
             if session.microphone_available() {
                 match microphone::Microphone::open(
@@ -852,6 +854,14 @@ impl Streaming {
             self.shared
                 .audio_devices_changed
                 .fetch_add(1, Ordering::AcqRel);
+        }
+        if route_gen != self.mobile.last_mic_route_gen
+            && !crate::ios_bridge::audio_is_interrupted()
+        {
+            self.mobile.last_mic_route_gen = route_gen;
+            if let Some(mic) = &mut self.microphone {
+                mic.note_audio_devices_changed();
+            }
         }
         let pencil_taps = crate::ios_bridge::take_pencil_taps();
         for _ in 0..pencil_taps {

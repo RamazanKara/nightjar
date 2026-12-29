@@ -1502,7 +1502,7 @@ mod tests {
 
     #[test]
     fn ios_audio_configure_gates_voice_chat_on_bluetooth_and_pins_builtin_mic() {
-        let bridge = include_str!("ios_bridge.m");
+        let bridge = include_str!("ios_bridge.m").replace("\r\n", "\n");
         assert!(
             bridge.contains("(with_mic && allow_bluetooth)\n            ? AVAudioSessionModeVoiceChat\n            : AVAudioSessionModeDefault"),
             "ModeVoiceChat implicitly enables Bluetooth HFP and must only be used when allow_bluetooth is true"
@@ -1513,7 +1513,9 @@ mod tests {
         assert!(bridge.contains("[session setPreferredInput:builtin_mic error:&err]"));
         assert!(bridge.contains("[session setPreferredInput:nil error:&err]"));
         assert!(bridge.contains("AVAudioSessionRouteChangeNotification"));
+        assert!(bridge.contains("AVAudioSessionMediaServicesWereResetNotification"));
         assert!(bridge.contains("g_audio_prefer_builtin_mic"));
+        assert!(bridge.contains("UIBackgroundTaskIdentifier expired = my_task;"));
     }
 
     #[test]

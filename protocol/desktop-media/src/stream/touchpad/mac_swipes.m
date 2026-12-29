@@ -84,10 +84,17 @@ bool nj_mac_swipes_disabled(void *handle) {
 }
 
 void nj_mac_swipes_stop(void *handle) {
+    if (!handle) {
+        return;
+    }
     NJMacSwipes *capture = (__bridge_transfer NJMacSwipes *)handle;
     capture.disabled = YES;
     // Keep the tap's callback context alive until the main thread has retired the source.
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ CFMachPortInvalidate(capture.tap); });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (capture.tap) {
+                CFMachPortInvalidate(capture.tap);
+            }
+        });
     }
 }
