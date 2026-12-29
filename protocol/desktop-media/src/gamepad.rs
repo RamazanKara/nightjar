@@ -481,7 +481,7 @@ impl Gamepads {
                 sp.reset_stream_state();
                 self.suspended_pads.push(sp);
             }
-            self.paused.extend(others.paused.drain(..));
+            self.paused.append(&mut others.paused);
             self.sdl_suspended |= others.sdl_suspended;
         }
         self.leave_sc26(false);
