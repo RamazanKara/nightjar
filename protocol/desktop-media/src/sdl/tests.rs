@@ -84,6 +84,71 @@ fn a_mouse_wheel_turned_under_shift_on_macos_stays_vertical() {
 }
 
 #[test]
+fn trackpad_vertical_swipe_drops_sideways_drift_without_blocking_horizontal_or_diagonal() {
+    use std::time::{Duration, Instant};
+
+    let t0 = Instant::now();
+    let mut lock = ScrollAxisLock::default();
+
+    // A vertical Mac trackpad swipe with small sideways drift and stray horizontal tail ticks.
+    assert_eq!(lock.filter((0.03, -0.20), t0), (0.0, -0.20));
+    assert_eq!(
+        lock.filter((-0.04, -0.25), t0 + Duration::from_millis(8)),
+        (0.0, -0.25)
+    );
+    assert_eq!(
+        lock.filter((0.02, 0.0), t0 + Duration::from_millis(16)),
+        (0.0, 0.0),
+        "isolated horizontal drift inside a vertical swipe is dropped"
+    );
+    assert_eq!(
+        lock.filter((0.05, -0.18), t0 + Duration::from_millis(24)),
+        (0.0, -0.18)
+    );
+
+    // After a pause >= 150 ms, a horizontal swipe locks onto horizontal and drops vertical drift.
+    let t1 = t0 + Duration::from_millis(200);
+    assert_eq!(lock.filter((0.25, 0.04), t1), (0.25, 0.0));
+    assert_eq!(
+        lock.filter((0.18, -0.03), t1 + Duration::from_millis(8)),
+        (0.18, 0.0)
+    );
+    assert_eq!(
+        lock.filter((0.0, 0.02), t1 + Duration::from_millis(16)),
+        (0.0, 0.0)
+    );
+
+    // A deliberate 45-degree diagonal pan after a pause passes both axes freely.
+    let t2 = t1 + Duration::from_millis(200);
+    assert_eq!(lock.filter((0.20, -0.20), t2), (0.20, -0.20));
+    assert_eq!(
+        lock.filter((0.15, -0.02), t2 + Duration::from_millis(8)),
+        (0.15, -0.02)
+    );
+
+    // Sustained sideways movement mid-vertical-swipe (>= 0.5 notches) unlocks cleanly.
+    let t3 = t2 + Duration::from_millis(200);
+    assert_eq!(lock.filter((0.0, -0.25), t3), (0.0, -0.25));
+    assert_eq!(
+        lock.filter((0.25, 0.0), t3 + Duration::from_millis(8)),
+        (0.0, 0.0)
+    );
+    assert_eq!(
+        lock.filter((0.30, 0.0), t3 + Duration::from_millis(16)),
+        (0.30, 0.0),
+        "deliberate sideways turn breaks vertical lock"
+    );
+
+    // Discrete physical mouse wheel notches never lock out an immediate tilt click.
+    let t4 = t3 + Duration::from_millis(200);
+    assert_eq!(lock.filter((0.0, -1.0), t4), (0.0, -1.0));
+    assert_eq!(
+        lock.filter((1.0, 0.0), t4 + Duration::from_millis(20)),
+        (1.0, 0.0)
+    );
+}
+
+#[test]
 fn the_hdr10_swapchain_gets_the_hosts_metadata_capped_at_the_output_peak() {
     // BT.2020 primaries and D65 in 1/50000 units, a 1000-nit mastering display at 0.005 nits.
     let host = nightjar_core::control::HdrMetadata {

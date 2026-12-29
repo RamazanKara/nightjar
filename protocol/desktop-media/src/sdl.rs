@@ -48,6 +48,106 @@ pub fn wheel_turn_under_shift((x, y): (f32, f32)) -> (f32, f32) {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ScrollAxis {
+    #[default]
+    Undecided,
+    Vertical,
+    Horizontal,
+    Free,
+}
+
+/// Locks a fractional trackpad scroll gesture onto its dominant axis so small sideways drift during
+/// a vertical swipe (or vertical drift during a horizontal swipe) does not emit stray cross-axis
+/// wheel events that interrupt scrolling in Windows apps (such as Windows Security and other WinUI
+/// surfaces). Whole-notch single-axis mouse wheel turns never engage a lock, and true diagonal
+/// swipes stay free on both axes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScrollAxisLock {
+    axis: ScrollAxis,
+    cross_accum: f32,
+    last: Option<std::time::Instant>,
+}
+
+impl ScrollAxisLock {
+    const GESTURE_GAP: std::time::Duration = std::time::Duration::from_millis(150);
+    const DOMINANCE_RATIO: f32 = 2.0;
+    const UNLOCK_CROSS_NOTCHES: f32 = 0.5;
+
+    /// Filters a wheel turn `(x, y)` in SDL notch units at timestamp `now`.
+    pub fn filter(&mut self, (x, y): (f32, f32), now: std::time::Instant) -> (f32, f32) {
+        let x = if x.is_finite() { x } else { 0.0 };
+        let y = if y.is_finite() { y } else { 0.0 };
+        if x == 0.0 && y == 0.0 {
+            return (0.0, 0.0);
+        }
+        if self
+            .last
+            .is_some_and(|prev| now.saturating_duration_since(prev) >= Self::GESTURE_GAP)
+        {
+            self.axis = ScrollAxis::Undecided;
+            self.cross_accum = 0.0;
+        }
+        self.last = Some(now);
+        let (ax, ay) = (x.abs(), y.abs());
+        match self.axis {
+            ScrollAxis::Undecided => {
+                // Single-axis whole notches come from a discrete mouse wheel (or macOS
+                // Shift+wheel): pass straight through without locking out an immediate tilt click.
+                if (x == 0.0 && y.fract() == 0.0) || (y == 0.0 && x.fract() == 0.0) {
+                    return (x, y);
+                }
+                if ay >= Self::DOMINANCE_RATIO * ax {
+                    self.axis = ScrollAxis::Vertical;
+                    self.cross_accum = 0.0;
+                    (0.0, y)
+                } else if ax >= Self::DOMINANCE_RATIO * ay {
+                    self.axis = ScrollAxis::Horizontal;
+                    self.cross_accum = 0.0;
+                    (x, 0.0)
+                } else {
+                    self.axis = ScrollAxis::Free;
+                    self.cross_accum = 0.0;
+                    (x, y)
+                }
+            }
+            ScrollAxis::Vertical => {
+                if ax >= Self::DOMINANCE_RATIO * ay {
+                    self.cross_accum += ax;
+                    if self.cross_accum >= Self::UNLOCK_CROSS_NOTCHES {
+                        self.axis = ScrollAxis::Free;
+                        self.cross_accum = 0.0;
+                        return (x, y);
+                    }
+                    (0.0, y)
+                } else {
+                    if ay >= ax {
+                        self.cross_accum = 0.0;
+                    }
+                    (0.0, y)
+                }
+            }
+            ScrollAxis::Horizontal => {
+                if ay >= Self::DOMINANCE_RATIO * ax {
+                    self.cross_accum += ay;
+                    if self.cross_accum >= Self::UNLOCK_CROSS_NOTCHES {
+                        self.axis = ScrollAxis::Free;
+                        self.cross_accum = 0.0;
+                        return (x, y);
+                    }
+                    (x, 0.0)
+                } else {
+                    if ax >= ay {
+                        self.cross_accum = 0.0;
+                    }
+                    (x, 0.0)
+                }
+            }
+            ScrollAxis::Free => (x, y),
+        }
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 pub static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

@@ -638,6 +638,8 @@ struct Shared<I = InputHandle> {
     raw_pending: Mutex<(f32, f32)>,
     /// SDL's motion since the mouse last reported its own, see [`OtherPointer`].
     other_pointer: Mutex<OtherPointer>,
+    /// Axis lock for fractional trackpad swipes shared between the direct filter and main loop.
+    wheel_axis: Mutex<crate::sdl::ScrollAxisLock>,
     /// Clicks and wheel turns the main loop has not sent yet.
     ordered: AtomicU32,
     /// Pointer motion waits in SDL's queue for the main loop: in desktop pointer mode no position
@@ -769,6 +771,10 @@ impl<I: InputSink> Shared<I> {
         {
             *lock(&self.tracked_pointer) = Some((motion.x, motion.y));
         }
+    }
+
+    fn filter_wheel(&self, turn: (f32, f32)) -> (f32, f32) {
+        lock(&self.wheel_axis).filter(turn, std::time::Instant::now())
     }
 
     fn take_sent_down(&self) -> (HashSet<u16>, HashSet<u8>) {
@@ -1309,9 +1315,14 @@ unsafe fn route_for_platform<I: InputSink>(
                     shared.unsent_motion.load(Ordering::Acquire),
                 )?;
                 if kind == SDL_EVENT_MOUSE_WHEEL {
-                    shared
-                        .input
-                        .with_input(|q| send_wheel(&event.wheel, clicks.shift_wheel_vertical, q));
+                    shared.input.with_input(|q| {
+                        send_wheel(
+                            &event.wheel,
+                            clicks.shift_wheel_vertical,
+                            |t| shared.filter_wheel(t),
+                            q,
+                        )
+                    });
                 } else if let Some(button) =
                     mouse_button_code(event.button.button, clicks.nav_buttons)
                 {
@@ -2017,6 +2028,7 @@ impl DirectMotion {
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
             other_pointer: Mutex::default(),
+            wheel_axis: Mutex::default(),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -2098,6 +2110,11 @@ impl DirectMotion {
             #[cfg(target_os = "macos")]
             mac_system_keys: None,
         }
+    }
+
+    /// Applies the session's trackpad scroll-axis lock to a wheel turn.
+    pub(super) fn filter_wheel(&self, turn: (f32, f32)) -> (f32, f32) {
+        self.shared.filter_wheel(turn)
     }
 
     /// The keyboard grab ("Send system keys" while captured) changed: this stream's own hook
@@ -2607,6 +2624,7 @@ mod sc26_warp_echo_tests {
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
             other_pointer: Mutex::default(),
+            wheel_axis: Mutex::default(),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -2861,6 +2879,7 @@ mod split_screen_filter_tests {
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
             other_pointer: Mutex::default(),
+            wheel_axis: Mutex::default(),
             ordered: AtomicU32::new(0),
             queued: AtomicU32::new(0),
             queued_pads: Arc::new(AtomicU32::new(0)),

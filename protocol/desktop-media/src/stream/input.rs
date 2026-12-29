@@ -217,16 +217,18 @@ pub(super) fn key_goes_out(captured: bool, focused: bool, down: bool, was_down: 
 pub(super) fn send_wheel(
     w: &SDL_MouseWheelEvent,
     shift_wheel_vertical: bool,
+    filter: impl FnOnce((f32, f32)) -> (f32, f32),
     q: &mut nightjar_core::input::InputQueue,
 ) {
     let turn = crate::sdl::wheel_turn(w);
     // SAFETY: SDL's modifier state, readable from any thread.
     let shift = || unsafe { SDL_GetModState() } & SDL_KMOD_SHIFT != 0;
-    let (x, y) = if cfg!(target_os = "macos") && shift_wheel_vertical && shift() {
+    let shifted = if cfg!(target_os = "macos") && shift_wheel_vertical && shift() {
         crate::sdl::wheel_turn_under_shift(turn)
     } else {
         turn
     };
+    let (x, y) = filter(shifted);
     let _ = q.send_wheel_turn(f64::from(x), f64::from(y));
 }
 
@@ -721,8 +723,10 @@ impl Streaming {
                     }
                     self.direct_motion.note_human_input();
                     let vertical = self.settings.shift_wheel_vertical;
-                    self.session
-                        .input(|q| send_wheel(&event.wheel, vertical, q));
+                    let direct_motion = &self.direct_motion;
+                    self.session.input(|q| {
+                        send_wheel(&event.wheel, vertical, |t| direct_motion.filter_wheel(t), q)
+                    });
                 }
                 SDL_EVENT_FINGER_DOWN
                 | SDL_EVENT_FINGER_MOTION
