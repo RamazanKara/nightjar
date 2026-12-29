@@ -1932,3 +1932,20 @@ fn camera_drag_orders_both_edges_and_first_move_but_leaves_left_drag_alone() {
     through(&shared, &mut motion);
     assert!(!sent(&motion));
 }
+
+#[test]
+fn flushing_gamepad_events_clears_queued_pads_across_both_split_screen_streams() {
+    let stream_a = Arc::new(test_shared(false));
+    let stream_b = Arc::new(test_shared(false));
+    stream_a.queued_pads.store(3, Ordering::Release);
+    stream_b.queued_pads.store(2, Ordering::Release);
+
+    clear_served_queued_pads(&[stream_a.clone(), stream_b.clone()]);
+    assert_eq!(stream_a.queued_pads.load(Ordering::Acquire), 0);
+    assert_eq!(stream_b.queued_pads.load(Ordering::Acquire), 0);
+
+    // Even after Stream B closes and leaves `served`, flushing still clears Stream A.
+    stream_a.queued_pads.store(1, Ordering::Release);
+    clear_served_queued_pads(std::slice::from_ref(&stream_a));
+    assert_eq!(stream_a.queued_pads.load(Ordering::Acquire), 0);
+}

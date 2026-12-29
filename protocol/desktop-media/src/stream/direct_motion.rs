@@ -30,7 +30,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use nightjar_core::input::packets::mouse_button;
 use nightjar_core::input::queue::{FAST_MOUSE_FLOOR, InputQueue};
@@ -652,7 +652,7 @@ struct Shared<I = InputHandle> {
     /// Keys and focus barriers the main loop has not handled yet.
     queued: AtomicU32,
     /// Gamepad/joystick events the main loop has not handled yet (cleared on SDL gamepad flush).
-    queued_pads: Arc<AtomicU32>,
+    queued_pads: AtomicU32,
     frozen: Arc<Mutex<Frozen>>,
     /// While deciding and sending a shared left-button edge, take this before the input queue.
     /// The queue's callbacks do not read or mutate this lock.
@@ -1213,7 +1213,7 @@ unsafe fn route_for_platform<I: InputSink>(
         let ordered = shared.ordered.load(Ordering::Acquire);
         let touchpad = shared.touchpad.load(Ordering::Acquire);
         let banner_isolated = shared.banner_pointer_isolated.load(Ordering::Acquire);
-        // Fast-path 1000 Hz mouse motion before touching `queued` or chasing `Arc<AtomicU32>` `queued_pads`.
+        // Fast-path 1000 Hz mouse motion before touching `queued` or `queued_pads`.
         if kind == SDL_EVENT_MOUSE_MOTION {
             // Drop delayed `SDL_WarpMouseInWindow` echoes BEFORE forwarding to the host or
             // queuing for the main loop — even after relative capture has been restored (`nightjar#418`).
@@ -1702,12 +1702,16 @@ fn global_poll_barrier() -> &'static Arc<PollBarrier> {
     BARRIER.get_or_init(|| Arc::new(PollBarrier::new()))
 }
 
-fn active_queued_pads() -> &'static Mutex<Option<Weak<AtomicU32>>> {
-    static ACTIVE: OnceLock<Mutex<Option<Weak<AtomicU32>>>> = OnceLock::new();
-    ACTIVE.get_or_init(|| Mutex::new(None))
+/// Clears `queued_pads` across every live served stream (single stream or both Split Screen
+/// sides) after `SDL_FlushEvents` discards queued joystick/gamepad events.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn clear_served_queued_pads<I>(list: &[Arc<Shared<I>>]) {
+    for shared in list {
+        shared.queued_pads.store(0, Ordering::Release);
+    }
 }
 
-/// Flushes queued SDL joystick/gamepad events and resets the active [`DirectMotion`]'s
+/// Flushes queued SDL joystick/gamepad events and resets every live [`DirectMotion`]'s
 /// `queued_pads` counter so discarded gamepad events never leak `queued` and block direct input.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn flush_gamepad_events() {
@@ -1718,9 +1722,7 @@ pub(crate) fn flush_gamepad_events() {
             SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED.0,
         );
     }
-    if let Some(counter) = lock(active_queued_pads()).as_ref().and_then(Weak::upgrade) {
-        counter.store(0, Ordering::Release);
-    }
+    clear_served_queued_pads(&lock(served()));
 }
 
 /// Enters an SDL gamepad/HID operation section if the gamepad subsystem is not currently
@@ -2033,7 +2035,7 @@ impl DirectMotion {
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
             queued: AtomicU32::new(0),
-            queued_pads: Arc::new(AtomicU32::new(0)),
+            queued_pads: AtomicU32::new(0),
             frozen: Arc::new(Mutex::new(Frozen::default())),
             sent_down: Mutex::new(SentDown::default()),
             sent_direct: AtomicU64::new(0),
@@ -2059,7 +2061,6 @@ impl DirectMotion {
         #[cfg(target_os = "linux")]
         let mut input_thread = None;
         if motion_enabled {
-            *lock(active_queued_pads()) = Some(Arc::downgrade(&shared.queued_pads));
             // The main loop's once-per-refresh pace used to merge a 4 or 8 kHz mouse's reports;
             // now the queue does, at most one packet per 0.5 ms.
             shared
@@ -2629,7 +2630,7 @@ mod sc26_warp_echo_tests {
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
             queued: AtomicU32::new(0),
-            queued_pads: Arc::new(AtomicU32::new(0)),
+            queued_pads: AtomicU32::new(0),
             frozen: Arc::new(Mutex::new(Frozen::default())),
             sent_down: Mutex::new(SentDown::default()),
             sent_direct: AtomicU64::new(0),
@@ -2882,7 +2883,7 @@ mod split_screen_filter_tests {
             wheel_axis: Mutex::default(),
             ordered: AtomicU32::new(0),
             queued: AtomicU32::new(0),
-            queued_pads: Arc::new(AtomicU32::new(0)),
+            queued_pads: AtomicU32::new(0),
             frozen: Arc::new(Mutex::new(Frozen::default())),
             sent_down: Mutex::new(SentDown::default()),
             sent_direct: AtomicU64::new(0),
