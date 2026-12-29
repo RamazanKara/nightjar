@@ -1,7 +1,9 @@
 //! What a stream asks for, from Nightjar's shared settings: the same catalog the desktop app
 //! edits (`nightjar_desktop_config`), with each PC's and game's own settings applied first.
 
-use nightjar_desktop_config::config::{AudioChannels, CodecPreference, HostDisplay, Settings};
+use nightjar_desktop_config::config::{
+    AudioChannels, CodecPreference, ErrorCorrection, HostDisplay, Settings,
+};
 use nightjar_desktop_config::stream_types::{Display, stream_mode};
 use nightjar_policy::viewport_scale::{FormFactor, Viewport, scale};
 
@@ -139,6 +141,8 @@ pub struct StreamOptions {
     pub network_grace_ms: u32,
     /// Emulated controller, `auto` for the PC's own choice; empty with controllers off.
     pub emulated_controller: String,
+    /// Video error correction (FEC) choice (`rlFecPercentage` / `x-ml-video.fecPercentage`).
+    pub error_correction: ErrorCorrection,
 }
 
 impl StreamOptions {
@@ -188,6 +192,7 @@ impl StreamOptions {
             } else {
                 String::new()
             },
+            error_correction: settings.error_correction,
         }
     }
 
@@ -485,6 +490,7 @@ mod tests {
             virtual_display_scale: 150,
             virtual_display_dpi: 200,
             network_grace_ms: 30_000,
+            error_correction: ErrorCorrection::Auto,
             ..Settings::default()
         };
         let options = StreamOptions::from_settings(&settings, tv_display(None, None, None), false);
@@ -492,6 +498,7 @@ mod tests {
         assert_eq!(options.virtual_display_scale, 150);
         assert_eq!(options.virtual_display_dpi, 200);
         assert_eq!(options.network_grace_ms, 30_000);
+        assert_eq!(options.error_correction, ErrorCorrection::Auto);
         assert_eq!(options.emulated_controller, "auto");
         let off = Settings {
             controllers: false,

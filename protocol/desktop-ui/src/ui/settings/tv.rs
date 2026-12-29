@@ -3,7 +3,7 @@
 //! keyboard options, microphone, network tuning, updates and diagnostics). The TV's own decoder
 //! and panel take care of the picture, so these would change nothing there.
 
-use super::{en, tr};
+use super::tr;
 use crate::config::{AudioChannels, OverlayMode};
 
 /// Row ids (a row's first settings key, or its action id) that a TV does not draw.
@@ -118,7 +118,6 @@ const HIDDEN: &[&str] = &[
     "minimize_to_tray",
     // The TV's app plays the stream's sound only.
     "ui_sounds",
-    "show_debug_settings",
     "logs",
     // Expert. The desktop's local tools are unavailable on this TV.
     "graphics_card",
@@ -134,8 +133,7 @@ const HIDDEN: &[&str] = &[
     "steamgriddb_key",
     "igdb_client_id",
     "igdb_client_secret",
-    // Debug
-    "error_correction",
+    // Debug (Error correction is kept so TVs can opt into adaptive or fixed FEC)
     "pyrowave_decoder",
     "decoder",
     "pyrowave_pace",
@@ -144,7 +142,7 @@ const HIDDEN: &[&str] = &[
 ];
 
 /// Sections with no row left on a TV, left out of its section list.
-const HIDDEN_SECTIONS: &[&str] = &[en("Debug")];
+const HIDDEN_SECTIONS: &[&str] = &[];
 
 /// An Apple TV streams with the iPhone's media engine, so it keeps what webOS leaves out (picture,
 /// pacing, upscaling, HDR) and leaves out what an iPhone does (`ios::hides`, `ios::is_ios_only`)
