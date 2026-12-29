@@ -1209,6 +1209,41 @@ fn webos_stream_warnings_and_hints_are_suppressed_by_default_and_available_on_op
 }
 
 #[test]
+fn stream_editor_back_dismisses_the_numpad_before_leaving_the_draft() {
+    use super::overlay::{MenuPage, Overlay};
+    use nightjar_desktop_ui::ui::numpad;
+
+    let ctx = egui::Context::default();
+    let owner = egui::Id::unique("wait");
+    let mut overlay = Overlay {
+        open: true,
+        page: MenuPage::Editor,
+        focus_first: false,
+        ..Default::default()
+    };
+    overlay.draft.name = "Copy".into();
+    overlay.draft.toggle("C");
+    let draft = overlay.draft.clone();
+    numpad::open(&ctx, owner, 100., 0., 10000., 1., false);
+    assert!(overlay.back(&ctx));
+    assert_eq!(overlay.page, MenuPage::Editor);
+    assert_eq!(overlay.draft, draft);
+    assert!(overlay.open && !overlay.focus_first);
+    assert!(!numpad::is_open(&ctx));
+    assert_eq!(numpad::take_committed(&ctx, owner), None);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(owner));
+    assert!(overlay.back(&ctx));
+    assert_eq!(overlay.page, MenuPage::Shortcuts);
+    assert!(overlay.focus_first);
+
+    overlay.page = MenuPage::Editor;
+    numpad::open(&ctx, owner, 100., 0., 10000., 1., false);
+    overlay.close(&ctx);
+    assert!(!overlay.open && !numpad::is_open(&ctx));
+    assert_eq!(overlay.page, MenuPage::Grid);
+}
+
+#[test]
 fn back_leads_to_the_page_a_control_center_page_was_opened_from() {
     use super::overlay::MenuPage;
     assert_eq!(MenuPage::ConfirmCommand(3).back(), Some(MenuPage::Commands));

@@ -352,14 +352,8 @@ impl<'a> App<'a> {
     }
 
     pub(super) fn menu_back(&mut self) {
-        match self.overlay.page.back() {
-            // From a module to More or the row, and from the row to the stream.
-            None if self.overlay.center.back(&self.egui) => {}
-            None => self.close_menu(),
-            Some(page) => {
-                self.overlay.page = page;
-                self.overlay.focus_first = true;
-            }
+        if !self.overlay.back(&self.egui) {
+            self.close_menu();
         }
         self.dirty = true;
     }

@@ -17,7 +17,7 @@ use nightjar_desktop_ui::theme;
 use nightjar_desktop_ui::ui::control_center as center;
 use nightjar_desktop_ui::ui::control_center_cards as cards;
 use nightjar_desktop_ui::ui::frame_generation::Control;
-use nightjar_desktop_ui::ui::stream_hud;
+use nightjar_desktop_ui::ui::{numpad, stream_hud};
 use nightjar_policy::control_center::{Gates, Module, Surface};
 use nightjar_policy::http::AppRole;
 use nightjar_policy::overlay::Health;
@@ -173,6 +173,29 @@ pub(super) struct Overlay {
     pub(super) select_guests: bool,
 }
 
+impl Overlay {
+    /// Both the remote and a controller send Back here. Only Back at the root closes the menu.
+    pub(super) fn back(&mut self, ctx: &egui::Context) -> bool {
+        if numpad::dismiss(ctx) {
+            return true;
+        }
+        let Some(page) = self.page.back() else {
+            return false;
+        };
+        self.page = page;
+        self.focus_first = true;
+        true
+    }
+
+    pub(super) fn close(&mut self, ctx: &egui::Context) {
+        numpad::clear(ctx);
+        self.open = false;
+        self.center.closed();
+        self.page = MenuPage::Grid;
+        self.menu_focus = None;
+    }
+}
+
 impl Default for Overlay {
     fn default() -> Self {
         Self {
@@ -245,8 +268,25 @@ impl Overlay {
         })
     }
 
+    /// Both the remote and a controller send Back here. Only Back at the root closes the menu.
+    pub(super) fn back(&mut self, ctx: &egui::Context) -> bool {
+        if numpad::dismiss(ctx) {
+            return true;
+        }
+        match self.page.back() {
+            // From a module to More or the row, and from the row to the stream.
+            None => self.center.back(ctx),
+            Some(page) => {
+                self.page = page;
+                self.focus_first = true;
+                true
+            }
+        }
+    }
+
     /// Closes the Control Center. Answers the bitrate that is still to be sent, if any.
     pub(super) fn close(&mut self, ctx: &egui::Context) -> Option<u32> {
+        numpad::clear(ctx);
         self.open = false;
         self.center.closed();
         self.page = MenuPage::Grid;
@@ -359,6 +399,7 @@ impl<'a> App<'a> {
         if !self.overlay.open {
             return;
         }
+        numpad::set_pad_active(ctx, matches!(self.input_source, InputSource::Pad(_)));
         // A remote monitor only shows: nothing goes to the PC.
         let sends = running.role != AppRole::RemoteMonitor;
         let available = stream_menu::Available {

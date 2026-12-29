@@ -538,6 +538,8 @@ pub(crate) struct StreamOverlay {
     /// What that row asked for, for the app's next frame.
     pub(crate) split_action: Option<ui::split_screen::CardAction>,
     pub(crate) menu: control_center::Navigation,
+    // The menu can close between two draws, including via its controller combo.
+    pub(crate) editor_context: Option<egui::Context>,
     /// What was in the hand last while the Control Center was open: its hints name that device.
     pub(crate) input: input_source::InputSource,
     /// The last input was a finger on the screen.
@@ -987,6 +989,27 @@ impl StreamOverlay {
         streaming.needs_redraw = true;
     }
 
+    fn prepare_menu_input(&mut self, ctx: &egui::Context) {
+        ui::numpad::set_pad_active(ctx, matches!(self.input, input_source::InputSource::Pad(_)));
+        if matches!(self.menu.page, stream_menu::Page::Editor(_)) {
+            self.editor_context.get_or_insert_with(|| ctx.clone());
+        } else {
+            self.clear_editor_keypad();
+        }
+    }
+
+    pub(super) fn clear_editor_keypad(&mut self) {
+        if let Some(ctx) = self.editor_context.take() {
+            ui::numpad::clear(&ctx);
+        }
+    }
+
+    pub(super) fn back_from_page(&mut self, ctx: &egui::Context, pending: &mut Option<usize>) {
+        if !ui::numpad::dismiss(ctx) {
+            self.menu.back_from_page(ctx, pending);
+        }
+    }
+
     pub(crate) fn sync_to_stream(&mut self, streaming: &mut Streaming) {
         if !streaming.menu_visible {
             self.session_page = None;
@@ -997,6 +1020,7 @@ impl StreamOverlay {
             self.command_focus = None;
             self.controller_audio.on_fold_closed();
             // Closed: the next frame the Control Center draws is an opening, back where it was left.
+            self.clear_editor_keypad();
             self.menu.closed();
         }
         streaming.session_page_open = self.session_page.is_some();
@@ -1745,6 +1769,7 @@ pub(crate) fn draw_overlay(
         return false;
     }
     if s.menu_visible {
+        overlay.prepare_menu_input(&gui.ctx);
         // The Control Center's rows name their keys only with a keyboard in hand, as the launcher's.
         nightjar_desktop_ui::menu_style::set_keys_named(&gui.ctx, overlay.input.names_keys());
         // The tiles' buttons as the controllers in hand label them, none without one.
@@ -2828,6 +2853,46 @@ mod pc_tests {
 #[cfg(test)]
 mod banner_tests {
     use super::*;
+
+    #[test]
+    fn stream_editor_back_dismisses_the_numpad_before_leaving_the_draft() {
+        use nightjar_desktop_ui::glyphs::Style;
+        use nightjar_desktop_ui::stream_menu::{Draft, Page};
+        use ui::numpad;
+
+        let ctx = egui::Context::default();
+        let owner = egui::Id::unique("hold");
+        let draft = Draft {
+            name: "Paste".into(),
+            keys: vec!["CTRL".into(), "V".into()],
+            ..Default::default()
+        };
+        let mut overlay = StreamOverlay::default();
+        overlay.menu.page = Page::Editor(draft.clone());
+        overlay.prepare_menu_input(&ctx);
+        assert!(!numpad::pad_active(&ctx));
+        overlay.input = input_source::InputSource::Pad(Style::Xbox);
+        overlay.prepare_menu_input(&ctx);
+        assert!(numpad::pad_active(&ctx));
+        numpad::open(&ctx, owner, 100., 10., 5000., 1., false);
+        overlay.back_from_page(&ctx, &mut None);
+        assert_eq!(overlay.menu.page, Page::Editor(draft.clone()));
+        assert!(!numpad::is_open(&ctx));
+        assert_eq!(numpad::take_committed(&ctx, owner), None);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(owner));
+        overlay.back_from_page(&ctx, &mut None);
+        assert_eq!(overlay.menu.page, Page::Shortcuts);
+
+        // A controller combo can close the entire menu without another draw.
+        overlay.menu.page = Page::Editor(draft);
+        overlay.prepare_menu_input(&ctx);
+        numpad::open(&ctx, owner, 100., 10., 5000., 1., false);
+        overlay.clear_editor_keypad();
+        assert!(!numpad::is_open(&ctx));
+        overlay.input = input_source::InputSource::Keyboard;
+        overlay.prepare_menu_input(&ctx);
+        assert!(!numpad::pad_active(&ctx));
+    }
 
     /// What opened the Control Center decides its size until it closes: taking the controller, the
     /// mouse or a finger to it does not make it jump.

@@ -379,7 +379,7 @@ In a stream, open **Shortcuts** (LB) under **More → Quick** in the Control Cen
 
 Choose **Add step** to chain chords into a timed macro. **Hold (ms)** sets how long the keys stay down (10–5,000 ms). **Wait (ms)** sets the pause after release (0–10,000 ms). For example, enter `CTRL + C`, set **Wait** to 100, then add `CTRL + V`. Use **Move up**, **Move down** or **Remove step** to change the sequence. A macro can contain 1–16 steps with at most 30 seconds of holds and waits in total.
 
-Existing shortcuts keep their 100 ms hold and need no conversion. Saving one chord with a 100 ms hold and zero wait keeps the classic format. Any other timing, including a 40 ms hold, saves a timed step. Additional steps start at 40 ms with no wait.
+Existing shortcuts keep their 100 ms hold and need no conversion. Older versions of Nightjar reject exported shortcut files that contain timed macros. Saving one chord with a 100 ms hold and zero wait keeps the classic format. Any other timing, including a 40 ms hold, saves a timed step. Additional steps start at 40 ms with no wait.
 
 Run a macro like any other saved shortcut, including from a controller combo or the [Hold Start wheel](#hold-start-radial-wheel). On desktop and Android, press **Ctrl + Alt + Shift + 1–9** for the first nine macros in list order, skipping classic chords. Release the modifiers to start. **Ctrl + Alt + Shift + 0** stops playback. A configured stream hotkey takes priority. Starting another shortcut, opening the Control Center, losing focus or disconnecting cancels playback and releases the keys the macro pressed.
 

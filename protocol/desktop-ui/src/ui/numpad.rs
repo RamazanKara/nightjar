@@ -194,16 +194,20 @@ fn pad_active_id() -> Id {
     Id::unique("nightjar-controller-numpad-pad-active")
 }
 
-fn committed_id(owner: Id) -> Id {
-    owner.with("nightjar-numpad-committed")
+// Only one modal can commit a value between frames. Keep its owner with the value so closing
+// the whole editor can discard it before another draft reuses the same field ID.
+#[derive(Clone, Copy)]
+struct Committed {
+    owner: Id,
+    value: f64,
 }
 
-/// Records whether a controller is the active launcher input source for this frame.
+/// Records whether a controller is the active input source for this frame.
 pub fn set_pad_active(ctx: &Context, active: bool) {
     ctx.data_mut(|d| d.insert_temp(pad_active_id(), active));
 }
 
-/// Returns whether a controller is currently the active launcher input source.
+/// Returns whether a controller is currently the active input source.
 pub fn pad_active(ctx: &Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(pad_active_id()).unwrap_or(false))
 }
@@ -211,6 +215,29 @@ pub fn pad_active(ctx: &Context) -> bool {
 /// Returns whether the numeric keypad popover is currently open.
 pub fn is_open(ctx: &Context) -> bool {
     ctx.data(|d| d.get_temp::<NumpadState>(state_id()).is_some())
+}
+
+/// Consume Back without applying an edit, returning focus to the field that opened the pad.
+pub fn dismiss(ctx: &Context) -> bool {
+    let owner = ctx.data_mut(|d| {
+        let owner = d.get_temp::<NumpadState>(state_id())?.owner;
+        d.remove::<NumpadState>(state_id());
+        Some(owner)
+    });
+    let Some(owner) = owner else {
+        return false;
+    };
+    ctx.memory_mut(|m| m.request_focus(owner));
+    ctx.request_repaint();
+    true
+}
+
+/// The editor itself is gone. Nothing should restore focus or write into its next draft.
+pub fn clear(ctx: &Context) {
+    ctx.data_mut(|d| {
+        d.remove::<NumpadState>(state_id());
+        d.remove::<Committed>(state_id());
+    });
 }
 
 /// Opens the numeric keypad popover for `owner`.
@@ -230,11 +257,13 @@ pub fn open(
 
 /// Takes any value committed by the numeric keypad popover for `owner`.
 pub fn take_committed(ctx: &Context, owner: Id) -> Option<f64> {
-    let key = committed_id(owner);
     ctx.data_mut(|d| {
-        let val = d.get_temp::<f64>(key)?;
-        d.remove::<f64>(key);
-        Some(val)
+        let pending = d.get_temp::<Committed>(state_id())?;
+        if pending.owner != owner {
+            return None;
+        }
+        d.remove::<Committed>(state_id());
+        Some(pending.value)
     })
 }
 
@@ -444,16 +473,13 @@ pub fn show(ctx: &Context) {
         let value = state.confirm();
         let owner = state.owner;
         ctx.data_mut(|d| {
-            d.insert_temp(committed_id(owner), value);
+            d.insert_temp(state_id(), Committed { owner, value });
             d.remove::<NumpadState>(state_id());
         });
         ctx.memory_mut(|m| m.request_focus(owner));
         ctx.request_repaint();
     } else if close {
-        let owner = state.owner;
-        ctx.data_mut(|d| d.remove::<NumpadState>(state_id()));
-        ctx.memory_mut(|m| m.request_focus(owner));
-        ctx.request_repaint();
+        dismiss(ctx);
     } else {
         ctx.data_mut(|d| d.insert_temp(state_id(), state));
     }
@@ -505,6 +531,21 @@ mod tests {
         assert_eq!(coarse_step_for(320.0, 7680.0, 16.0), 160.0);
         // Small range caps at 25% of span instead of jumping end-to-end.
         assert_eq!(coarse_step_for(0.0, 20.0, 1.0), 5.0);
+    }
+
+    #[test]
+    fn closing_the_editor_discards_a_committed_value_before_another_draft_can_read_it() {
+        let ctx = Context::default();
+        let owner = Id::unique("hold");
+        let commit =
+            || ctx.data_mut(|d| d.insert_temp(state_id(), Committed { owner, value: 80.0 }));
+        commit();
+        assert_eq!(take_committed(&ctx, Id::unique("wait")), None);
+        assert_eq!(take_committed(&ctx, owner), Some(80.0));
+        assert_eq!(take_committed(&ctx, owner), None);
+        commit();
+        clear(&ctx);
+        assert_eq!(take_committed(&ctx, owner), None);
     }
 
     #[test]

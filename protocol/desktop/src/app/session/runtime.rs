@@ -333,7 +333,6 @@ impl App {
             }
             MenuStep::ClosePage => {
                 self.overlay
-                    .menu
                     .back_from_page(&self.gui.ctx, &mut streaming.pending_command);
                 streaming.needs_redraw = true;
                 return true;

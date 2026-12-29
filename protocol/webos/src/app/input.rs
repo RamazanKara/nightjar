@@ -254,6 +254,7 @@ impl<'a> App<'a> {
                     Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Enter
                 )
                 && self.egui.memory(|m| m.focused().is_none())
+                && !nightjar_desktop_ui::ui::numpad::is_open(&self.egui)
                 && !egui::Popup::is_any_open(&self.egui);
             if lost {
                 self.overlay.focus_first = true;
@@ -708,7 +709,9 @@ impl<'a> App<'a> {
                 }
                 if down {
                     if self.overlay.open && nav == Nav::Back {
-                        self.menu_back();
+                        if !key.repeat {
+                            self.menu_back();
+                        }
                         return;
                     }
                     if key.repeat {

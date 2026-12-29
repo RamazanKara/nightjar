@@ -761,6 +761,7 @@ impl App {
         let Some((mut streaming, _timer)) = self.streaming.take() else {
             return;
         };
+        self.overlay.clear_editor_keypad();
         // A second Mac process can send a page link during play without an SDL event.
         // Leave the return page alone, just as for links delivered by Launch Services.
         #[cfg(target_os = "macos")]
@@ -2911,6 +2912,7 @@ impl App {
         if !streaming.menu_visible
             || !self.overlay.magnifier.is_shown()
             || streaming.shortcut_sheet.is_some()
+            || ui::numpad::is_open(&self.gui.ctx)
             || egui::Popup::is_any_open(&self.gui.ctx)
         {
             return false;
