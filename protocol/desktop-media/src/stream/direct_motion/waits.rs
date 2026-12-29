@@ -1,4 +1,5 @@
-//! The main thread's waits around a present, reading its keys and clicks meanwhile on Windows.
+//! The main thread's waits around a present, reading its keys and clicks meanwhile on Windows and
+//! macOS.
 //!
 //! Windows hands a window's input to the thread that made it, the main loop's: keys unless the
 //! system keys hook takes them, and the desktop pointer's moves and clicks (a captured mouse has
@@ -11,10 +12,15 @@
 //! other one for the rest of the wait. So input keeps its order, a click on the window's frame
 //! starts no move or resize loop inside the present, and the rest is the main loop's as before.
 //! Messages other threads send (a focus change among them) are not taken here either.
+//!
+//! macOS gives the main thread every key and click, and with a captured mouse its moves too unless
+//! GameController reports them. `cocoa` takes them by the same rules from the application's queue.
+
+use std::sync::atomic::Ordering;
 
 use sdl3_sys::everything::SDL_DelayNS;
 
-use super::Rules;
+use super::{Rules, Shared, lock};
 
 /// Waits `ns` as `SDL_DelayNS` does, reading input that comes to this thread meanwhile while the
 /// main loop has lent the filter what it needs ([`super::DirectMotion::presenting`]).
@@ -23,6 +29,8 @@ pub(in crate::stream) fn delay_ns(ns: u64) {
     if queue::delay(ns) {
         return;
     }
+    #[cfg(target_os = "macos")]
+    let ns = cocoa::read_input(ns);
     // SAFETY: a plain high-resolution timer sleep.
     unsafe { SDL_DelayNS(ns) };
 }
@@ -61,6 +69,288 @@ fn takes(message: u32, pointer: bool) -> bool {
         // WM_MOUSEMOVE to WM_MOUSEHWHEEL.
         0x0200..=0x020E => pointer,
         _ => false,
+    }
+}
+
+/// The end of a Mac's wait that is a plain sleep: an event that comes last takes its time to go
+/// through AppKit and SDL, which may not hold the present up.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const SLEPT_NS: u64 = 500_000;
+
+/// How long a Mac's wait of `ns` reads input before it only sleeps; None where it is too short to.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn reading_ns(ns: u64) -> Option<u64> {
+    ns.checked_sub(SLEPT_NS).filter(|&reading| reading > 0)
+}
+
+/// Whether `stream`'s main loop has lent the filter its keys for a present on a Mac, whose keys all
+/// come through the main thread. The value is [`through_main_thread`]'s.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn lent<I>(stream: &Shared<I>) -> Option<bool> {
+    let rules = lock(&stream.frozen).rules?;
+    through_main_thread(rules, false, stream.touchpad.load(Ordering::Acquire))
+}
+
+/// What a Mac's event says of itself.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MacEvent {
+    /// `NSEventType`.
+    kind: usize,
+    /// `NSEventModifierFlags`.
+    held: usize,
+    /// A key's virtual key code, 0 for other events.
+    key: u16,
+    /// A press of a mouse button is on the picture, clear of the window's frame.
+    on_picture: bool,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl MacEvent {
+    const CONTROL: usize = 1 << 18;
+    const COMMAND: usize = 1 << 20;
+    const FUNCTION: usize = 1 << 23;
+
+    /// The events a wait looks at: all but the trackpad's touches, gestures and pressure, and the
+    /// system's, such as media keys. They say nothing about the window, and a finger at rest would
+    /// keep every key behind it waiting. They stay in the queue.
+    const LOOKED_AT: u64 = !(1 << 14 // SystemDefined
+        | 1 << 18 // Rotate
+        | 1 << 19 // BeginGesture
+        | 1 << 20 // EndGesture
+        | 1 << 29 // Gesture
+        | 1 << 30 // Magnify
+        | 1 << 31 // Swipe
+        | 1 << 32 // SmartMagnify
+        | 1 << 34); // Pressure
+
+    /// Whether the event is input to take during a wait (`pointer`: the pointer's as well). Not a
+    /// press AppKit may act on itself: a menu's shortcut, or a click that moves, resizes or closes
+    /// the window and returns only once the button is up.
+    fn taken(self, pointer: bool) -> bool {
+        match self.kind {
+            // KeyDown.
+            10 => !self.may_be_a_menus(),
+            // KeyUp, FlagsChanged.
+            11 | 12 => true,
+            // LeftMouseDown, RightMouseDown, OtherMouseDown. Control and Command drag a window by
+            // any point of it where that is switched on.
+            1 | 3 | 25 => {
+                let drags = Self::CONTROL | Self::COMMAND;
+                pointer && self.on_picture && self.held & drags != drags
+            }
+            // The buttons' releases, MouseMoved, the drags and ScrollWheel.
+            2 | 4 | 26 | 5 | 6 | 7 | 27 | 22 => pointer,
+            _ => false,
+        }
+    }
+
+    /// Whether a press may be a menu's shortcut: with Command, or with the Globe key. The arrows,
+    /// F1 and the like carry the Globe key's flag at all times; with Control they move the window.
+    fn may_be_a_menus(self) -> bool {
+        // F17, F18, F19, F20, then F5 to Up with F1, Home and the like among them.
+        let function_key = matches!(self.key, 0x40 | 0x4F | 0x50 | 0x5A | 0x60..=0x7E);
+        self.held & Self::COMMAND != 0
+            || (self.held & Self::FUNCTION != 0
+                && (!function_key || self.held & Self::CONTROL != 0))
+    }
+}
+
+/// Whether `at` is in the part of a window that is its picture's: `picture` (x, y, width, height)
+/// without the rim where a press resizes a window that can be (`resizes`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn on_picture(at: (f64, f64), picture: (f64, f64, f64, f64), resizes: bool) -> bool {
+    /// Wider than AppKit's, which it does not tell.
+    const RIM: f64 = 16.0;
+    let rim = if resizes { RIM } else { 0.0 };
+    let within = |at: f64, from: f64, size: f64| at >= from + rim && at < from + size - rim;
+    within(at.0, picture.0, picture.2) && within(at.1, picture.1, picture.3)
+}
+
+/// The application's queue on a Mac. SDL reads it the same way, on this thread too: its
+/// `sendEvent:` makes SDL's events of what AppKit is handed.
+#[cfg(target_os = "macos")]
+mod cocoa {
+    use std::ffi::CStr;
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+
+    use objc2::encode::{Encode, Encoding};
+    use objc2::rc::autoreleasepool;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use sdl3_sys::everything::*;
+
+    use super::super::{lock, served};
+    use super::{MacEvent, lent, on_picture, reading_ns};
+
+    /// The run loop's mode for these waits, one of their own: in the usual ones, timers, the main
+    /// queue's blocks, the display link and Core Animation run as well, inside the present. What the
+    /// system sends comes in it; what other threads post waits for the main loop.
+    pub(super) const MODE: &CStr = c"NightjarPresentWait";
+
+    /// `NSWindowStyleMaskResizable` and `NSWindowStyleMaskFullScreen`.
+    const RESIZABLE: usize = 1 << 3;
+    const FULLSCREEN: usize = 1 << 14;
+
+    #[repr(C)]
+    struct Point {
+        x: f64,
+        y: f64,
+    }
+
+    // SAFETY: an `NSPoint`, by the name Objective-C knows it.
+    unsafe impl Encode for Point {
+        const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+    }
+
+    #[repr(C)]
+    struct Size {
+        width: f64,
+        height: f64,
+    }
+
+    // SAFETY: an `NSSize`, as above.
+    unsafe impl Encode for Size {
+        const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
+    }
+
+    #[repr(C)]
+    struct Rect {
+        origin: Point,
+        size: Size,
+    }
+
+    // SAFETY: an `NSRect`, as above.
+    unsafe impl Encode for Rect {
+        const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
+    }
+
+    /// Reads input for most of a wait of `ns` while the main loop has lent the filter what it needs.
+    /// Returns what is left of the wait.
+    pub(super) fn read_input(ns: u64) -> u64 {
+        let begun = Instant::now();
+        let Some(reading) = reading_ns(ns) else {
+            return ns;
+        };
+        // SAFETY: takes no arguments and never fails.
+        if unsafe { libc::pthread_main_np() } == 0 {
+            return ns;
+        }
+        // The locks are free again before an event reaches the filter.
+        let stream = lock(served())
+            .iter()
+            .find(|stream| stream.primary.load(Ordering::Acquire))
+            .cloned();
+        let Some(pointer) = stream.and_then(|stream| lent(&stream)) else {
+            return ns;
+        };
+        let Some(window) = focused_window() else {
+            return ns;
+        };
+        // SAFETY: on the main thread, with SDL's live window, which only this thread closes.
+        autoreleasepool(|_| unsafe {
+            take_input(window, pointer, begun + Duration::from_nanos(reading));
+        });
+        ns.saturating_sub(u64::try_from(begun.elapsed().as_nanos()).unwrap_or(u64::MAX))
+    }
+
+    /// The `NSWindow` with the keyboard, which the stream's is while it lends its keys. None while a
+    /// text field has them: the input method may open windows of its own.
+    fn focused_window() -> Option<*mut AnyObject> {
+        // SAFETY: on the main thread.
+        let window = unsafe {
+            let window = SDL_GetKeyboardFocus();
+            if window.is_null() || SDL_TextInputActive(window) {
+                return None;
+            }
+            SDL_GetPointerProperty(
+                SDL_GetWindowProperties(window),
+                SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+                std::ptr::null_mut(),
+            )
+        };
+        (!window.is_null()).then_some(window.cast())
+    }
+
+    /// Hands `window` its input from the front of the queue until `until`, or until something the
+    /// main loop has to handle first is there: a focus change, another window's event.
+    ///
+    /// # Safety
+    /// On the main thread, inside an autorelease pool; `window` is a live `NSWindow`.
+    pub(super) unsafe fn take_input(window: *mut AnyObject, pointer: bool, until: Instant) {
+        // SAFETY: AppKit's own calls by their documented types, on the main thread.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let mode: *mut AnyObject =
+                msg_send![class!(NSString), stringWithUTF8String: MODE.as_ptr()];
+            loop {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return;
+                }
+                let until: *mut AnyObject =
+                    msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: left.as_secs_f64()];
+                let next: *mut AnyObject = msg_send![app,
+                    nextEventMatchingMask: MacEvent::LOOKED_AT,
+                    untilDate: until,
+                    inMode: mode,
+                    dequeue: false];
+                if next.is_null() {
+                    return;
+                }
+                let its: *mut AnyObject = msg_send![next, window];
+                let event = event(next, window);
+                if its != window || !event.taken(pointer) {
+                    return;
+                }
+                // The first of its kind is the one at the front.
+                let taken: *mut AnyObject = msg_send![app,
+                    nextEventMatchingMask: 1_u64 << event.kind,
+                    untilDate: std::ptr::null_mut::<AnyObject>(),
+                    inMode: mode,
+                    dequeue: true];
+                if taken.is_null() {
+                    return;
+                }
+                let () = msg_send![app, sendEvent: taken];
+            }
+        }
+    }
+
+    /// What the rules ask of `event`, one of `window`'s.
+    ///
+    /// # Safety
+    /// A live `NSEvent` and `NSWindow`, on the main thread.
+    unsafe fn event(event: *mut AnyObject, window: *mut AnyObject) -> MacEvent {
+        // SAFETY: the caller's objects; a key code is asked of key events only, which others raise at.
+        unsafe {
+            let kind: usize = msg_send![event, type];
+            MacEvent {
+                kind,
+                held: msg_send![event, modifierFlags],
+                key: if matches!(kind, 10..=12) {
+                    msg_send![event, keyCode]
+                } else {
+                    0
+                },
+                on_picture: matches!(kind, 1 | 3 | 25) && {
+                    let at: Point = msg_send![event, locationInWindow];
+                    let picture: Rect = msg_send![window, contentLayoutRect];
+                    let style: usize = msg_send![window, styleMask];
+                    on_picture(
+                        (at.x, at.y),
+                        (
+                            picture.origin.x,
+                            picture.origin.y,
+                            picture.size.width,
+                            picture.size.height,
+                        ),
+                        style & (RESIZABLE | FULLSCREEN) == RESIZABLE,
+                    )
+                },
+            }
+        }
     }
 }
 

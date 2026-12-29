@@ -6,6 +6,7 @@ use sdl3_sys::everything::*;
 use super::{Fixed, PromotionPacer, Reserve, Turn, Watch, native};
 use crate::config::FramePacing;
 use crate::stream::Streaming;
+use crate::stream::direct_motion::delay_ns;
 use crate::stream::present::{NoWait, PacingMode, told_vrr_verdict};
 use crate::stream::scanline::{Reason, Verdict};
 use nightjar_core::session;
@@ -158,8 +159,8 @@ impl Streaming {
                         self.count_present(issued_us, true, refresh);
                         return NoWait::Refused;
                     }
-                    // SAFETY: a plain timer sleep.
-                    Turn::At(at_us) => unsafe { SDL_DelayNS((at_us - issued_us) * 1000) },
+                    // Keys and clicks come to this thread: they are read meanwhile on a Mac.
+                    Turn::At(at_us) => delay_ns((at_us - issued_us) * 1000),
                 }
                 issued_us = session::now_us();
             }
@@ -214,8 +215,7 @@ impl Streaming {
         let ready_us = session::now_us();
         let free_at_us = self.follows.free_at(ready_us);
         if free_at_us > ready_us {
-            // SAFETY: a plain timer sleep.
-            unsafe { SDL_DelayNS((free_at_us - ready_us) * 1000) };
+            delay_ns((free_at_us - ready_us) * 1000);
         }
         let issued_us = session::now_us();
         let before = native::presented_so_far();
