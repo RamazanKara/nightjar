@@ -489,10 +489,6 @@ final class SettingRules {
     private static final Block OVERLAY_OFF = needs(OverlayChoice.ENABLED_KEY, R.string.title_performance_overlay);
     private static final Block ONLY_STICKS = new Block(PreferenceConfiguration.ONLY_L3_R3_PREF_STRING,
             c -> unusedWith(c, R.string.title_only_l3r3), false);
-    private static final Block MUTED = new Block(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING,
-            c -> unusedWith(c, R.string.title_checkbox_mute_audio), false);
-    private static final Block NO_QUALITY = new Block(PreferenceConfiguration.VIDEO_FORMAT_PREF_STRING,
-            c -> c.getString(R.string.tag_unused_with, PYROWAVE), false);
 
     static boolean motionDefault() {
         // Match PreferenceReader, including Android 12 (but not 12L).
@@ -563,17 +559,8 @@ final class SettingRules {
                         : needs(PreferenceConfiguration.AUDIO_HAPTICS_PREF_STRING, R.string.title_checkbox_audio_haptics),
                 PreferenceConfiguration.AUDIO_HAPTICS_SCENE_PREF_STRING, PreferenceConfiguration.AUDIO_HAPTICS_TARGET_PREF_STRING,
                 PreferenceConfiguration.AUDIO_HAPTICS_INTENSITY_PREF_STRING, PreferenceConfiguration.AUDIO_HAPTICS_NOISE_GATE_PREF_STRING);
-        rule((c, p) -> pyroWaveChosen(p) ? NO_QUALITY : null,
-                ADAPTIVE_QUALITY, ADAPTIVE_QUALITY_MIN_RESOLUTION, ADAPTIVE_QUALITY_MIN_FPS);
-        rule((c, p) -> p.getBoolean("checkbox_enable_hdr", false) ? null
-                        : new Block("checkbox_enable_hdr", ctx -> unusedWithout(ctx, R.string.title_enable_hdr), false),
-                PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING);
         rule((c, p) -> p.getBoolean("checkbox_enable_hdr", false) ? null : needs("checkbox_enable_hdr", R.string.title_enable_hdr),
                 HdrFormatChoice.PREF_KEY);
-        rule((c, p) -> p.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false) ? MUTED : null,
-                "checkbox_mute_on_focus_loss", PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING,
-                PreferenceConfiguration.SOUND_BUFFER_PREF_STRING, PreferenceConfiguration.AUDIO_OUTPUT_DEVICE_PREF_STRING,
-                PreferenceConfiguration.ENABLE_AUDIO_FX_PREF_STRING, PreferenceConfiguration.SOUND_AS_MEDIA_PREF_STRING);
         rule((c, p) -> overlayOn(p) || p.getBoolean("checkbox_dual_screen", false) ? null
                         : OVERLAY_OFF,
                 OVERLAY_POSITION, OVERLAY_SIZE, OVERLAY_OPACITY, HUD_CUSTOMIZE);
@@ -603,12 +590,10 @@ final class SettingRules {
             return ControllersChoice.read(p) == ControllersChoice.PLAYER_EACH && p.getBoolean("checkbox_onscreen_own_player", false)
                     ? new Block("checkbox_onscreen_own_player", ctx -> unusedWith(ctx, R.string.title_onscreen_own_player), false) : null;
         }, PreferenceConfiguration.OSC_AUTO_HIDE_PREF_STRING);
-        rule((c, p) -> {
-            if (!controllersOn(p)) return new Block(StreamSettings.CONTROLLERS_KEY, CONTROLLERS_OFF.reason, false);
-            if (p.getBoolean(PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING, motionDefault())) return null;
-            return new Block(PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING,
-                    ctx -> unusedWithout(ctx, R.string.title_checkbox_gamepad_motion_sensors), false);
-        }, PreferenceConfiguration.GAMEPAD_MOTION_FALLBACK_PREF_STRING, PreferenceConfiguration.GYRO_BUTTON_PREF_STRING);
+        // A pad without a gyro can use device motion even with pad sensors off (ControllerSlotRouter).
+        // A PC or game can enable that fallback independently, so Gyro button stays editable.
+        rule((c, p) -> controllersOn(p) ? null : new Block(StreamSettings.CONTROLLERS_KEY, CONTROLLERS_OFF.reason, false),
+                PreferenceConfiguration.GAMEPAD_MOTION_FALLBACK_PREF_STRING);
     }
 
     static Block blocked(Context context, String key, SharedPreferences prefs) {
@@ -683,11 +668,14 @@ final class SettingRules {
             IGDB_SECRET);
 
     /**
-     * Rows always shown, because the stream menu turns Automatic quality on for a PC or one stream, which then uses
-     * these minimums: they say why while the main settings leave them nothing to do.
+     * Explain the main settings without locking choices a PC, game, profile, codec fallback or
+     * Speakers only can still use. Sound as media also has its own device gate in WHEN_ROWS.
      */
     static final java.util.List<String> NOTE_ROWS = java.util.Arrays.asList(
-            ADAPTIVE_QUALITY_MIN_RESOLUTION, ADAPTIVE_QUALITY_MIN_FPS);
+            ADAPTIVE_QUALITY, ADAPTIVE_QUALITY_MIN_RESOLUTION, ADAPTIVE_QUALITY_MIN_FPS,
+            PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING, PreferenceConfiguration.MUTE_ON_FOCUS_LOSS_PREF_STRING,
+            PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING, PreferenceConfiguration.SOUND_BUFFER_PREF_STRING,
+            PreferenceConfiguration.AUDIO_OUTPUT_DEVICE_PREF_STRING, PreferenceConfiguration.ENABLE_AUDIO_FX_PREF_STRING);
 
     /**
      * The decoder probes its own low-latency support and remembers hangs. Display timing follows
@@ -755,9 +743,6 @@ final class SettingRules {
     /** The same rule decides whether a row can leave the list and what its explanation says. */
     private static Reason missing(Context context, String key, SharedPreferences prefs, SettingDevices devices) {
         switch (key) {
-            case ADAPTIVE_QUALITY_MIN_RESOLUTION:
-            case ADAPTIVE_QUALITY_MIN_FPS:
-                return qualityLimitsApply(prefs) ? null : c -> unusedWithout(c, R.string.title_adaptive_quality_setting);
             case PreferenceConfiguration.VIBRATE_ALWAYS_PREF_STRING:
             case VIBRATE_STRENGTH:
                 return prefs.getBoolean("checkbox_vibrate_fallback", false) ? null
@@ -830,7 +815,23 @@ final class SettingRules {
                     StreamSettings.entryFor(context, R.array.upscaling_names, R.array.upscaling_values, mode));
         }
         Reason reason = missing(context, key, prefs, devices);
-        return reason == null ? null : reason.text(context);
+        if (reason != null) return reason.text(context);
+        switch (key) {
+            case ADAPTIVE_QUALITY:
+            case ADAPTIVE_QUALITY_MIN_RESOLUTION:
+            case ADAPTIVE_QUALITY_MIN_FPS:
+                if (pyroWaveChosen(prefs)) return context.getString(R.string.tag_unused_with, PYROWAVE);
+                return ADAPTIVE_QUALITY.equals(key) || qualityLimitsApply(prefs) ? null
+                        : unusedWithout(context, R.string.title_adaptive_quality_setting);
+            case PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING:
+            case PreferenceConfiguration.AUDIO_OUTPUT_DEVICE_PREF_STRING:
+            case PreferenceConfiguration.ENABLE_AUDIO_FX_PREF_STRING:
+            case PreferenceConfiguration.SOUND_AS_MEDIA_PREF_STRING:
+                return prefs.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false)
+                        ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+            default:
+                return NOTE_ROWS.contains(key) ? unusedReason(context, key, prefs) : null;
+        }
     }
 
     /**

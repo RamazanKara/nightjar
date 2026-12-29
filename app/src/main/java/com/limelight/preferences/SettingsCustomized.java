@@ -10,6 +10,7 @@ import android.preference.PreferenceScreen;
 import android.preference.TwoStatePreference;
 import android.text.TextUtils;
 import android.view.Display;
+import android.widget.ListView;
 
 import com.limelight.R;
 import com.limelight.binding.input.WheelSlots;
@@ -74,7 +75,7 @@ final class SettingsCustomized {
                         NavigationDialogBuilder dialog = new NavigationDialogBuilder(context).startOnCancel();
                         dialog.setTitle(row.getTitle()).setMessage(row.getSummary())
                                 .setNegativeButton(android.R.string.cancel, null)
-                                .setNeutralButton(R.string.dialog_reset_settings_confirm, (d, which) -> reset(prefs, pref));
+                                .setNeutralButton(R.string.dialog_reset_settings_confirm, (d, which) -> reset(fragment, row, prefs, pref));
                         if (parent != null) dialog.setPositiveButton(parent.getTitle(), (d, which) -> openParent.onPreferenceClick(row));
                         UiHelper.showDialog(fragment.getActivity(), dialog.create());
                         return true;
@@ -100,7 +101,9 @@ final class SettingsCustomized {
     }
 
     /** Reset the backing values together, leaving the parent and sibling controls untouched. */
-    private static void reset(SharedPreferences prefs, Preference pref) {
+    private static void reset(StreamSettingsFragment fragment, Preference row, SharedPreferences prefs, Preference pref) {
+        ListView list = fragment.getView() == null ? null : fragment.getView().findViewById(android.R.id.list);
+        String neighbor = list == null || list.isInTouchMode() ? null : neighborOf(list, row.getKey());
         String key = pref.getKey();
         SharedPreferences.Editor editor = prefs.edit();
         SwitchPairChoice pair = SwitchPairChoice.forKey(key);
@@ -115,12 +118,45 @@ final class SettingsCustomized {
             if (LowerRefreshChoice.REDUCE_REFRESH_RATE.equals(key)) editor.remove(LowerRefreshChoice.CONTENT_RATE);
         }
         editor.apply();
-        // These widgets cache their selection across section changes in the same fragment.
-        String standard = SettingRules.defaultValue(pref.getContext(), key);
-        if (standard != null && pref instanceof TwoStatePreference) {
-            ((TwoStatePreference) pref).setChecked(Boolean.parseBoolean(standard));
-        } else if (standard != null && pref instanceof ListPreference && !(pref instanceof StoredChoicePreference)) {
-            ((ListPreference) pref).setValue(standard);
+        showDefault(pref);
+        // The preferences listener rebuilds the list, sometimes removing a category heading too.
+        if (neighbor != null) list.post(() -> {
+            if (!fragment.isAdded() || !showing((StreamSettings) fragment.getActivity())) return;
+            int position = StreamSettings.RootFragment.positionOf(list, neighbor);
+            if (position < 0) return;
+            list.requestFocus();
+            StreamSettingsNavigation.selectInPlace(list, position);
+        });
+    }
+
+    /** Prefer the next row at the same distance. Skip headings and fall back to the previous row at the end. */
+    private static String neighborOf(ListView list, String key) {
+        int position = StreamSettings.RootFragment.positionOf(list, key);
+        if (position < 0) return null;
+        for (int delta = 1; delta < list.getCount(); delta++) {
+            for (int index : new int[] {position + delta, position - delta}) {
+                if (index >= 0 && index < list.getCount() && list.getAdapter().isEnabled(index)) {
+                    return ((Preference) list.getItemAtPosition(index)).getKey();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Refresh a cached widget without turning an implicit default into a saved override. */
+    static void showDefault(Preference pref) {
+        String standard = SettingRules.defaultValue(pref.getContext(), pref.getKey());
+        if (standard == null || pref instanceof StoredChoicePreference) return;
+        boolean persistent = pref.isPersistent();
+        pref.setPersistent(false);
+        try {
+            if (pref instanceof TwoStatePreference) {
+                ((TwoStatePreference) pref).setChecked(Boolean.parseBoolean(standard));
+            } else if (pref instanceof ListPreference) {
+                ((ListPreference) pref).setValue(standard);
+            }
+        } finally {
+            pref.setPersistent(persistent);
         }
     }
 

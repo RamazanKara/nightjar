@@ -69,6 +69,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     private final Map<String, Set<String>> mainKeys = new HashMap<>();
     // Explanations that search matches besides the visible title and value
     final Map<String, CharSequence> descriptions = new HashMap<>();
+    // A row's regular summary can differ from its dialog text or be empty.
+    final Map<String, CharSequence> originalSummaries = new HashMap<>();
     int displayedResultCount;
     int codecSummaryGeneration;
     Thread decoderProbe;
@@ -785,10 +787,12 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         com.limelight.ui.StreamMenu.upgradeButtonChoices(settings);
         // XML inflation writes the generic true default. Android 12 alone starts with motion off.
         String motion = PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING;
-        if (!SettingRules.motionDefault() && !settings.contains(motion)) {
-            settings.edit().putBoolean(motion, false).apply();
-        }
+        boolean motionUnset = !SettingRules.motionDefault() && !settings.contains(motion);
         addPreferencesFromResource(R.xml.preferences);
+        if (motionUnset) {
+            SettingsCustomized.showDefault(findPreference(motion));
+            settings.edit().remove(motion).apply();
+        }
         ListPreference passthroughFormat = (ListPreference) findPreference(
                 PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING);
         if (passthroughFormat.findIndexOfValue(passthroughFormat.getValue()) < 0) {
@@ -812,6 +816,9 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
             PreferenceGroup group = (PreferenceGroup) screen.getPreference(i);
             for (int j = 0; j < group.getPreferenceCount(); j++) {
                 Preference pref = group.getPreference(j);
+                if (SettingRules.hasParent(pref.getKey()) && pref.getSummary() != null) {
+                    originalSummaries.put(pref.getKey(), pref.getSummary());
+                }
                 descriptions.put(pref.getKey(), pref instanceof MaterialSwitchPreference ?
                         ((MaterialSwitchPreference) pref).getExplanation() :
                         pref instanceof android.preference.DialogPreference ?

@@ -127,6 +127,41 @@ public class SettingsPanesTest {
     @Test public void screenDetailsReturnToQuickRow() { checkQuickReturn(); }
 
     @Test @Config(qualifiers = TV)
+    public void resettingAnInactiveOverrideKeepsTheNextCustomizedRowSelected() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(
+                org.robolectric.RuntimeEnvironment.getApplication());
+        prefs.edit().putBoolean("checkbox_host_audio", true).putBoolean("checkbox_mic_button", false)
+                .putBoolean("checkbox_mic_auto_gain", true).putInt("seekbar_mic_gain", 125)
+                .putString(SettingRules.OVERLAY_POSITION, "bottom_right").putString(SettingRules.OVERLAY_SIZE, "75")
+                .putInt(SettingRules.OVERLAY_OPACITY, 60).commit();
+        try (ActivityController<StreamSettings> controller = open()) {
+            StreamSettings screen = controller.get();
+            screen.activateSection(SettingsCustomized.SECTION, true);
+            settle(screen);
+            ListView list = content(screen);
+            int position = row(list, "search_result_" + SettingRules.OVERLAY_SIZE);
+            assertTrue(position >= 5);
+            list.requestFocus();
+            list.setSelection(position);
+            settle(screen);
+            assertEquals(position, list.getSelectedItemPosition());
+            key(screen, KeyEvent.KEYCODE_DPAD_CENTER);
+            settle(screen);
+            androidx.appcompat.app.AlertDialog dialog = (androidx.appcompat.app.AlertDialog)
+                    org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).performClick();
+            settle(screen);
+            assertFalse(prefs.contains(SettingRules.OVERLAY_SIZE));
+            assertTrue(list.hasFocus());
+            assertEquals(row(list, "search_result_" + SettingRules.OVERLAY_OPACITY), list.getSelectedItemPosition());
+        } finally {
+            prefs.edit().clear().commit();
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+        }
+    }
+
+    @Test @Config(qualifiers = TV)
     public void tvScreenDetailsReturnToQuickRow() { checkQuickReturn(); }
 
     @Test public void directVideoBackReturnsToList() {

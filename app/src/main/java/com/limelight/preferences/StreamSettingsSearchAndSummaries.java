@@ -365,9 +365,7 @@ final class StreamSettingsSearchAndSummaries {
                 if (decoders.isEmpty()) continue;
                 value = fragment.getString(R.string.summary_reset_vendor_key_hangs, String.join(", ", decoders));
             } else if (SettingRules.hasParent(pref.getKey())) {
-                // Plain actions keep their original description when their parent comes back.
-                setSummaryIfChanged(pref, block != null ? block.text(activity) :
-                        pref instanceof android.preference.TwoStatePreference ? null : fragment.descriptions.get(pref.getKey()));
+                setSummaryIfChanged(pref, block != null ? block.text(activity) : fragment.originalSummaries.get(pref.getKey()));
                 continue;
             } else {
                 continue;
@@ -395,7 +393,7 @@ final class StreamSettingsSearchAndSummaries {
             if (block != null) {
                 value = TextUtils.isEmpty(value) ? block.text(activity)
                         : fragment.getString(R.string.settings_joined, value, block.text(activity));
-            } else if (value != null && !SettingRules.TAGGED_SWITCHES.contains(pref.getKey())) {
+            } else if (value != null && !SettingRules.NOTE_ROWS.contains(pref.getKey())) {
                 String unused = SettingRules.unusedReason(activity, pref.getKey(), prefs);
                 if (unused != null) value = fragment.getString(R.string.settings_joined, value, unused);
             }
