@@ -11,7 +11,7 @@ pub(crate) fn refresh(profiles: &mut Profiles, force: bool) -> bool {
     check(profiles, force, connected)
 }
 
-fn check(profiles: &mut Profiles, force: bool, detect: impl FnOnce() -> bool) -> bool {
+fn check(profiles: &mut Profiles, force: bool, detect: impl FnOnce() -> Option<bool>) -> bool {
     thread_local! {
         static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
     }
@@ -29,29 +29,58 @@ fn check(profiles: &mut Profiles, force: bool, detect: impl FnOnce() -> bool) ->
     }
     LAST.set(Some(Instant::now()));
     let before = profiles.external_session;
-    profiles.external_session.update(detect());
+    // A hotplug can invalidate a query in flight. Only an observed disconnection ends
+    // the session (and discards a manual pick).
+    if let Some(connected) = detect() {
+        profiles.external_session.update(connected);
+    }
     before != profiles.external_session
 }
 
-fn connected() -> bool {
+// Use SDL only where we lack a native answer. Two displays can also be two built-in
+// panels, a wireless receiver, or a virtual output.
+#[cfg(any(target_os = "linux", target_os = "ios"))]
+fn sdl_displays() -> Option<bool> {
     let mut count = 0;
     // SAFETY: on SDL's main thread. SDL owns the display data, we free only its ID array.
     unsafe {
         let ids = sdl3_sys::everything::SDL_GetDisplays(&mut count);
         sdl3_sys::everything::SDL_free(ids.cast());
     }
-    count > 1 || external_output()
+    (count > 0).then_some(count > 1)
 }
 
 #[cfg(target_os = "linux")]
-fn external_output() -> bool {
-    std::fs::read_dir("/sys/class/drm").is_ok_and(|entries| {
-        entries.flatten().any(|entry| {
-            wired_connector(&entry.file_name().to_string_lossy())
-                && std::fs::read_to_string(entry.path().join("status"))
-                    .is_ok_and(|status| status.trim() == "connected")
-        })
-    })
+fn connected() -> Option<bool> {
+    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
+        return sdl_displays();
+    };
+    let mut have_connectors = false;
+    let mut disconnected = Some(false);
+    for entry in entries {
+        let entry = entry.ok()?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("card") || !name.contains('-') {
+            continue;
+        }
+        have_connectors = true;
+        if wired_connector(&name) {
+            match std::fs::read_to_string(entry.path().join("status"))
+                .as_deref()
+                .map(str::trim)
+            {
+                Ok("connected") => return Some(true),
+                Ok("disconnected") => (),
+                _ => disconnected = None,
+            }
+        }
+    }
+    if have_connectors {
+        disconnected
+    } else {
+        sdl_displays()
+    }
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -62,17 +91,24 @@ fn wired_connector(name: &str) -> bool {
 }
 
 #[cfg(target_os = "ios")]
-fn external_output() -> bool {
-    nightjar_desktop_media::ios_bridge::monitor::available()
+fn connected() -> Option<bool> {
+    use nightjar_desktop_media::ios_bridge::monitor;
+    // Before accessory registration, UIKit can supply a scene directly. SDL also
+    // sees screens hosting the app's own window without a separate monitor scene.
+    if monitor::available() || monitor::scene(std::ptr::null_mut()).is_some() {
+        Some(true)
+    } else {
+        sdl_displays()
+    }
 }
 
 #[cfg(target_os = "tvos")]
-fn external_output() -> bool {
-    false
+fn connected() -> Option<bool> {
+    Some(false)
 }
 
 #[cfg(target_os = "macos")]
-fn external_output() -> bool {
+fn connected() -> Option<bool> {
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGGetOnlineDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
@@ -82,45 +118,76 @@ fn external_output() -> bool {
     let mut count = 0;
     // SAFETY: the array has space for max display IDs, read only after a successful query.
     unsafe {
-        CGGetOnlineDisplayList(displays.len() as u32, displays.as_mut_ptr(), &mut count) == 0
-            && displays[..count as usize]
+        let status =
+            CGGetOnlineDisplayList(displays.len() as u32, displays.as_mut_ptr(), &mut count);
+        (status == 0 && count > 0).then(|| {
+            displays[..count as usize]
                 .iter()
                 .any(|id| CGDisplayIsBuiltin(*id) == 0)
+        })
     }
 }
 
 #[cfg(windows)]
-fn external_output() -> bool {
+fn connected() -> Option<bool> {
     use windows::Win32::Devices::Display::*;
     let (mut paths, mut modes) = (0, 0);
     // SAFETY: both arrays are sized for the counts passed to QueryDisplayConfig. If a
     // hotplug races this query, ignore partial data and let the next launcher check retry.
     unsafe {
-        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes).is_err() {
-            return false;
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes).is_err()
+            || paths == 0
+        {
+            return None;
         }
         let mut active = vec![DISPLAYCONFIG_PATH_INFO::default(); paths as usize];
         let mut info = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
-        QueryDisplayConfig(
+        let status = QueryDisplayConfig(
             QDC_ONLY_ACTIVE_PATHS,
             &mut paths,
             active.as_mut_ptr(),
             &mut modes,
             info.as_mut_ptr(),
             None,
-        )
-        .is_ok()
-            && active[..paths as usize].iter().any(|path| {
-                matches!(
-                    path.targetInfo.outputTechnology,
-                    DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI
-                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL
-                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_USB_TUNNEL
-                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DVI
-                        | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HD15
-                )
-            })
+        );
+        (status.is_ok() && paths > 0).then(|| {
+            active[..paths as usize]
+                .iter()
+                .any(|path| wired_output(path.targetInfo.outputTechnology))
+        })
     }
+}
+
+#[cfg(windows)]
+fn wired_output(
+    technology: windows::Win32::Devices::Display::DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY,
+) -> bool {
+    use windows::Win32::Devices::Display::*;
+    // USB docks (including DisplayLink) are wired even when driven indirectly.
+    matches!(
+        technology,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI
+            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL
+            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_USB_TUNNEL
+            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DVI
+            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HD15
+            | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED
+    )
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_accepts_usb_docks_but_excludes_virtual_wireless_and_internal_paths() {
+    use windows::Win32::Devices::Display::*;
+    assert!(wired_output(DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED));
+    assert!(wired_output(DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI));
+    assert!(!wired_output(
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL
+    ));
+    assert!(!wired_output(DISPLAYCONFIG_OUTPUT_TECHNOLOGY_MIRACAST));
+    assert!(!wired_output(
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+    ));
 }
 
 #[test]
@@ -148,14 +215,16 @@ fn launcher_refreshes_on_hotplug_and_keeps_manual_choice_on_resume() {
         "Off must skip detection"
     )));
     profiles.bind_external(Some(tv));
-    assert!(check(&mut profiles, false, || true));
+    assert!(check(&mut profiles, false, || Some(true)));
     assert_eq!(profiles.active_choice(), Some(tv));
     profiles.choose(None);
-    assert!(!check(&mut profiles, true, || true));
+    assert!(!check(&mut profiles, true, || None));
     assert_eq!(profiles.active_choice(), None);
-    assert!(check(&mut profiles, true, || false));
+    assert!(!check(&mut profiles, true, || Some(true)));
+    assert_eq!(profiles.active_choice(), None);
+    assert!(check(&mut profiles, true, || Some(false)));
     assert_eq!(profiles.active_choice(), Some(local));
-    assert!(check(&mut profiles, true, || true));
+    assert!(check(&mut profiles, true, || Some(true)));
     assert_eq!(profiles.active_choice(), Some(tv));
     profiles.delete(tv);
     assert_eq!(profiles.active_choice(), Some(local));

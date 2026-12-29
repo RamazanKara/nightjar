@@ -446,6 +446,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public static final String EXTRA_SERVER_CERT = "ServerCert";
     // The network the stream started on (StreamLayers.Network), kept across reconnects and handoffs.
     static final String EXTRA_STREAM_NETWORK = "StreamNetwork";
+    static final String EXTRA_STREAM_PROFILE = "StreamProfile";
     static final String EXTRA_RECOVERY_MEDIA_FAILURE = "RecoveryMediaFailure";
     // Packed full chroma failed in this session and the reconnect runs without it (not the setting).
     static final String EXTRA_PACKED_OFF = "PackedChromaOff";

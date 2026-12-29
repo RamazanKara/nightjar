@@ -23,6 +23,9 @@ public final class StreamLayersText {
     /** "profile Hotel, chosen for Mobile data", or "profile Hotel"; null when no profile applies. */
     public static String profile(Context context, StreamLayers.Result result) {
         if (result.profileName == null) return null;
+        if (result.reason == StreamLayers.Reason.EXTERNAL) {
+            return context.getString(R.string.profiles_external) + " · " + result.profileName;
+        }
         if (result.reason == StreamLayers.Reason.SCREEN) {
             return context.getString(R.string.layers_part_profile_screen, result.profileName);
         }

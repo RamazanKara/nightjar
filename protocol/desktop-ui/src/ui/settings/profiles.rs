@@ -298,7 +298,7 @@ impl Launcher {
                     ui,
                     en("Profile for this screen"),
                     en(
-                        "A stream started on this screen uses this profile, ahead of the network choices.",
+                        "The external display profile takes priority over this screen’s profile, which takes priority over network choices.",
                     ),
                     |ui| {
                         profile_choice(

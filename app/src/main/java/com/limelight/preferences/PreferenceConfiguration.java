@@ -667,7 +667,15 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public static PreferenceConfiguration readPreferences(Context context, String hostUuid, HostCapabilities caps,
                                                           String appUuid, String stableId, int appId,
                                                           StreamLayers.Network network, StreamScreen screen) {
-        return PreferenceReader.readLayered(context, hostUuid, caps, appUuid, stableId, appId, network, screen);
+        return readPreferences(context, hostUuid, caps, appUuid, stableId, appId, network, screen, null);
+    }
+
+    /** Reconnects, second screens and saved bitrate changes keep the original stream's profile. */
+    public static PreferenceConfiguration readPreferences(Context context, String hostUuid, HostCapabilities caps,
+                                                          String appUuid, String stableId, int appId,
+                                                          StreamLayers.Network network, StreamScreen screen,
+                                                          String startProfile) {
+        return PreferenceReader.readLayered(context, hostUuid, caps, appUuid, stableId, appId, network, screen, startProfile);
     }
 
     /** The codec for all PCs, or the device's own choice when that is PyroWave too. */

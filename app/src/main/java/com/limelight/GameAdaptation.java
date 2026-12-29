@@ -449,13 +449,13 @@ final class GameAdaptation {
     }
 
     /** The settings the next start of this game would use, on the network and screen this stream started on. */
-    private PreferenceConfiguration nextStart() {
+    PreferenceConfiguration nextStart() {
         String pc = game.getIntent().getStringExtra(Game.EXTRA_PC_UUID);
         StreamLayers.Result started = game.prefConfig.layers;
         return PreferenceConfiguration.readPreferences(game, pc, HostCapabilityCache.load(game, pc),
                 AppStreamSettings.profileUuid(game.app), AppStreamSettings.profileStableId(game.app),
                 AppStreamSettings.profileId(game.app), started == null ? null : started.network,
-                started == null ? null : started.screen);
+                started == null ? null : started.screen, started == null ? null : started.startProfile());
     }
 
     /**

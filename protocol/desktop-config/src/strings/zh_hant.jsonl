@@ -1615,7 +1615,7 @@
 ["This screen", "此螢幕"]
 ["Nightjar is on {}.", "Nightjar 目前在 {} 上。"]
 ["Profile for this screen", "此螢幕的設定檔"]
-["A stream started on this screen uses this profile, ahead of the network choices.", "在此螢幕上開始的串流會使用此設定檔，優先於網路選擇。"]
+["The external display profile takes priority over this screen’s profile, which takes priority over network choices.", "外接顯示器的設定檔優先於此螢幕的設定檔，此螢幕的設定檔優先於依網路選擇的設定檔。"]
 ["Follow the network choices", "跟隨網路選擇"]
 ["Kept for {}", "用於 {}"]
 ["Forget screen", "忘記螢幕"]

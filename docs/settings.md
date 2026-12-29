@@ -454,21 +454,26 @@ When a stream starts, each value comes from the first of these layers that sets 
 
 1. **This game**: the game's own values on this PC (game menu → **Stream settings for this game**).
 2. **This PC**: the PC's own values (**PC settings…**, see [per-PC stream profiles](#per-pc-stream-profiles)).
-3. **The profile**: the profile the network picked, or else the profile in use.
+3. **The profile**: the external display choice first, then the choice for this screen, then the network choice, then the profile in use.
 4. **The main settings**: everything under **Settings**.
 
-On mobile data, **Bitrate on mobile data** then caps the bitrate, whatever layer set it. A layer that sets nothing leaves every value to the layers below. Profiles, PC and game values apply when a stream starts and never change during it; a reconnect keeps the network, and so the profile, that the stream started with.
+On mobile data, **Bitrate on mobile data** then caps the bitrate, whatever layer set it. A layer that sets nothing leaves every value to the layers below. Profiles, PC and game values apply when a stream starts. Connecting or disconnecting a display leaves the live stream alone. A reconnect keeps the original network and profile, including an explicit choice of the main settings.
 
 Every value screen says where a value it doesn't set comes from: *from the main settings*, *from profile Hotel*, *set for this PC*. The Debug overlay and the Statistics status line show which layers a stream used, for example *Settings: profile Hotel, chosen for Mobile data + this game*. A profile picked by the network is also announced when the stream starts.
 
 ### Profiles
 
+Choose **External display profile (HDMI)** to use one profile whenever an external display is connected, even if it was already connected when Nightjar opened. The default is **Off**. Unplugging restores the previous profile and its usual screen and network rules. Picking a different profile or the main settings by hand while connected overrides the choice until you unplug or restart Nightjar. Deleting the assigned profile turns the rule off.
+
+Android checks wired presentations and the screen running Nightjar. Android 11 has no public connection information, so Nightjar recognizes HDMI, DisplayPort, USB-C and DeX by name and ignores unidentified displays. The option is hidden on Android TV and Fire TV.
+
 | Control | What it does |
 | --- | --- |
 | New profile | Asks for a name (1–32 characters, unique) and opens the new, empty profile. Set only the values it should change. Up to 50 profiles. |
 | A profile → Edit values | The same rows as a PC's stream values: resolution, frame rate, bitrate, codec, upscaling and sharpness, HDR, variable refresh rate, frame pacing, sharper colored text and, under **Debug** at the end, full color range. Unset values say **Not set** and follow the main settings; **Clear every value** unsets them all. A profile leaves host display choices to each PC. |
-| A profile → Rename / Duplicate / Delete | Duplicate copies the values under a new name. Delete also clears the profile from **Profile in use** and every network choice; streams use the main settings instead. |
-| Profile in use | The profile every stream uses when no network choice applies. **None (main settings)** uses the main settings. |
+| A profile → Rename / Duplicate / Delete | Duplicate copies the values under a new name. Delete also clears the profile from **Profile in use** and any display or network rules that use it. |
+| Profile in use | The profile streams use when no display or network choice applies. **None (main settings)** uses the main settings. |
+| Profile for this screen | Applies on this screen when the external display rule is inactive. It takes priority over network choices. |
 | Choose by network | Off by default. On, the network a stream starts on picks the profile below; Ethernet and networks without a choice use the profile in use. |
 | Mobile data | Mobile data, and Wi-Fi that Android marks as metered, such as a phone's hotspot. |
 | Home Wi-Fi | The Wi-Fi networks listed under **Home Wi-Fi**. |
@@ -559,6 +564,8 @@ A PC's, game's or profile's settings show the same rows, except Quick settings a
 | --- | --- |
 | Active profile | The profile streams use, or **Main settings**. While a profile is active, the main settings say so at the top. |
 | New profile | Asks for a name and opens the new, empty profile's settings. |
+| External display profile (HDMI) | [Off by default](#profiles). New streams use the selected profile while connected, ahead of screen and network choices. A manual pick lasts until unplug or app restart. Windows includes wired USB docks and excludes wireless and virtual outputs. |
+| Profile for this screen | Applies on this screen ahead of network choices when the external display rule is inactive. |
 | Choose automatically | Picks a profile when a stream starts, by network: **Mobile or metered**, **Home Wi-Fi** and **Other Wi-Fi**. A network left at **Active profile** follows the active profile. |
 | Home Wi-Fi names | **Add** a typed name, or **Add current Wi-Fi**; **Remove** takes one off. Up to 50 names of up to 32 characters; names are case-sensitive and stay on this device. **Home Wi-Fi** matching works on Android, Windows, and Linux; macOS restricts Wi-Fi SSIDs without Location Services permission, so Wi-Fi connections there match **Other Wi-Fi** (existing saved entries can still be removed). |
 | Mobile data bitrate limit | 0–500000 kbps; 0 means no limit. Caps the bitrate on mobile data and on metered Wi-Fi or Ethernet, after all profile, PC and game values. **Video → Mobile data bitrate cap** sets the same limit. |

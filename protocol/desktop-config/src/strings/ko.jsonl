@@ -1615,7 +1615,7 @@
 ["This screen", "이 화면"]
 ["Nightjar is on {}.", "Nightjar가 {}에 표시되고 있습니다."]
 ["Profile for this screen", "이 화면의 프로필"]
-["A stream started on this screen uses this profile, ahead of the network choices.", "이 화면에서 시작한 스트림은 네트워크 선택보다 우선하여 이 프로필을 사용합니다."]
+["The external display profile takes priority over this screen’s profile, which takes priority over network choices.", "외부 디스플레이 프로필, 이 화면의 프로필, 네트워크별 설정 순으로 우선 적용됩니다."]
 ["Follow the network choices", "네트워크 선택 따르기"]
 ["Kept for {}", "{}용"]
 ["Forget screen", "화면 지정 해제"]

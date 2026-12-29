@@ -2,6 +2,9 @@
 package com.limelight.preferences;
 
 import android.app.Application;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.hardware.display.DeviceProductInfo;
 import android.hardware.display.DisplayManager;
 import android.os.Looper;
 import android.preference.PreferenceFragment;
@@ -16,7 +19,14 @@ import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.annotation.RealObject;
+import org.robolectric.shadows.ShadowDisplay;
 import org.robolectric.shadows.ShadowDisplayManager;
+
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -30,6 +40,7 @@ public class ExternalDisplayProfileTest {
     private final String tv = StreamProfiles.create(app, "TV", HostStreamProfile.deserialize("v2;hdr=true"));
 
     @After public void reset() {
+        ProductDisplay.sinks.clear();
         ExternalDisplayProfile.clear();
         app.getSharedPreferences(StreamProfiles.PREFERENCES, 0).edit().clear().commit();
     }
@@ -106,7 +117,10 @@ public class ExternalDisplayProfileTest {
                     .findFragmentById(R.id.page_content);
             assertEquals("Local", fragment.findPreference("in_use").getSummary());
             int display = add(2, Display.FLAG_PRESENTATION);
-            assertEquals("TV", fragment.findPreference("in_use").getSummary());
+            android.preference.Preference focused = fragment.findPreference("in_use");
+            assertEquals("TV", focused.getSummary());
+            ((DisplayManager.DisplayListener) fragment).onDisplayChanged(display);
+            assertSame(focused, fragment.findPreference("in_use"));
             StreamLayers.Result running = launch();
             assertEquals(Boolean.TRUE, running.values.hdr);
             StreamProfiles.setActive(app, other);
@@ -122,6 +136,84 @@ public class ExternalDisplayProfileTest {
             assertEquals(tv, running.profileId);
             add(2, Display.FLAG_PRESENTATION);
             assertEquals(tv, launch().profileId);
+        }
+    }
+
+    @Implements(Display.class)
+    public static class ProductDisplay extends ShadowDisplay {
+        static final Map<Integer, Integer> sinks = new HashMap<>();
+        @RealObject private Display display;
+
+        @Implementation(minSdk = 31) protected DeviceProductInfo getDeviceProductInfo() {
+            Integer type = sinks.get(display.getDisplayId());
+            return type == null ? null : new DeviceProductInfo("Monitor", "ABC", "123", 2024, type);
+        }
+    }
+
+    private Context onDisplay(int id) {
+        return new ContextWrapper(app) {
+            @Override public Display getDisplay() {
+                return app.getSystemService(DisplayManager.class).getDisplay(id);
+            }
+        };
+    }
+
+    @Test @Config(sdk = {31, 36}, shadows = {ProductDisplay.class, com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class})
+    public void publicSinkDataWorksForPresentationsAndDesktopMode() {
+        StreamProfiles.setActive(app, local);
+        StreamProfiles.setExternal(app, tv);
+        ProductDisplay.sinks.put(Display.DEFAULT_DISPLAY, DeviceProductInfo.CONNECTION_TO_SINK_DIRECT);
+        ProductDisplay.sinks.put(add(2, Display.FLAG_PRIVATE | Display.FLAG_PRESENTATION),
+                DeviceProductInfo.CONNECTION_TO_SINK_DIRECT);
+        ProductDisplay.sinks.put(add(1, Display.FLAG_PRESENTATION), DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN);
+        add(3, Display.FLAG_PRESENTATION);
+        add(5, Display.FLAG_PRESENTATION);
+        assertEquals(local, launch().profileId);
+        int desktop = add(2, 0);
+        ProductDisplay.sinks.put(desktop, DeviceProductInfo.CONNECTION_TO_SINK_DIRECT);
+        assertEquals(Display.INVALID_DISPLAY, ExternalDisplayProfile.connected(app));
+        assertEquals(desktop, ExternalDisplayProfile.connected(onDisplay(desktop)));
+        int dock = add(2, Display.FLAG_PRESENTATION);
+        ProductDisplay.sinks.put(dock, DeviceProductInfo.CONNECTION_TO_SINK_TRANSITIVE);
+        assertEquals(dock, ExternalDisplayProfile.connected(app));
+        StreamLayers.Result result = launch();
+        assertEquals(tv, result.profileId);
+        assertEquals(StreamLayers.Reason.EXTERNAL, result.reason);
+        assertTrue(StreamLayersText.profile(app, result).contains(app.getString(R.string.profiles_external)));
+        ShadowDisplayManager.removeDisplay(dock);
+        assertEquals(local, launch().profileId);
+    }
+
+    @Test @Config(sdk = 30)
+    public void androidElevenRequiresAWiredNameAndAcceptsTheCurrentDesktop() {
+        StreamProfiles.setExternal(app, tv);
+        DisplayManager manager = app.getSystemService(DisplayManager.class);
+        Shadows.shadowOf(manager.getDisplay(add(3, Display.FLAG_PRESENTATION))).setName("Wireless HDMI");
+        Shadows.shadowOf(manager.getDisplay(add(5, Display.FLAG_PRESENTATION))).setName("Virtual HDMI");
+        Shadows.shadowOf(manager.getDisplay(add(2, Display.FLAG_PRESENTATION | Display.FLAG_PRIVATE))).setName("HDMI");
+        int desktop = add(2, 0);
+        Shadows.shadowOf(manager.getDisplay(desktop)).setName("Samsung DeX");
+        assertNull(launch().profileId);
+        assertEquals(desktop, ExternalDisplayProfile.connected(onDisplay(desktop)));
+        int dock = add(2, Display.FLAG_PRESENTATION);
+        Shadows.shadowOf(manager.getDisplay(dock)).setName("USB-C DisplayPort");
+        assertEquals(tv, launch().profileId);
+        ShadowDisplayManager.removeDisplay(dock);
+        assertNull(launch().profileId);
+    }
+
+    @Test public void televisionDevicesHideTheExternalRule() {
+        for (String feature : new String[]{android.content.pm.PackageManager.FEATURE_LEANBACK, "amazon.hardware.fire_tv"}) {
+            Shadows.shadowOf(app.getPackageManager()).setSystemFeature(feature, true);
+            try (var controller = Robolectric.buildActivity(StreamProfilesActivity.class).setup()) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                PreferenceFragment fragment = (PreferenceFragment) controller.get().getFragmentManager()
+                        .findFragmentById(R.id.page_content);
+                assertNull(fragment.findPreference("external"));
+                assertNotNull(fragment.findPreference("in_use"));
+            } finally {
+                Shadows.shadowOf(app.getPackageManager()).setSystemFeature(feature, false);
+            }
         }
     }
 }

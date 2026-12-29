@@ -129,7 +129,13 @@ public final class StreamProfiles {
          */
         public Snapshot pinned(String id) {
             if (id == null || !names.containsKey(id)) return this;
-            return new Snapshot(new LinkedHashMap<>(names), values, id, false,
+            return forStream(id);
+        }
+
+        /** A running stream never reselects. Empty means Main settings. A deleted ID stays
+         * missing so the resolver can report it instead of switching to a different profile. */
+        Snapshot forStream(String id) {
+            return new Snapshot(names, values, id.isEmpty() ? null : id, false,
                     new EnumMap<>(StreamLayers.Network.class), homeWifi, Collections.emptyMap(), null, Display.INVALID_DISPLAY);
         }
 
@@ -193,8 +199,12 @@ public final class StreamProfiles {
         return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }
 
+    static Snapshot saved(Context context) {
+        return Snapshot.from(prefs(context).getAll());
+    }
+
     public static Snapshot load(Context context) {
-        Snapshot saved = Snapshot.from(prefs(context).getAll());
+        Snapshot saved = saved(context);
         if (saved.externalId == null) return saved;
         int display = ExternalDisplayProfile.connected(context);
         if (display == Display.INVALID_DISPLAY) {

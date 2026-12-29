@@ -1615,7 +1615,7 @@
 ["This screen", "Questo schermo"]
 ["Nightjar is on {}.", "Nightjar è su {}."]
 ["Profile for this screen", "Profilo per questo schermo"]
-["A stream started on this screen uses this profile, ahead of the network choices.", "Uno stream avviato su questo schermo usa questo profilo, con la precedenza sulle scelte in base alla rete."]
+["The external display profile takes priority over this screen’s profile, which takes priority over network choices.", "Il profilo dello schermo esterno ha la precedenza su quello di questo schermo, che a sua volta ha la precedenza sulle scelte di rete."]
 ["Follow the network choices", "Segui le scelte in base alla rete"]
 ["Kept for {}", "Tenuto per {}"]
 ["Forget screen", "Dimentica schermo"]

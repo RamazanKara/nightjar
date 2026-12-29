@@ -1615,7 +1615,7 @@
 ["This screen", "Bu ekran"]
 ["Nightjar is on {}.", "Nightjar şu ekranda: {}."]
 ["Profile for this screen", "Bu ekranın profili"]
-["A stream started on this screen uses this profile, ahead of the network choices.", "Bu ekranda başlatılan yayın, ağ seçimlerinden önce bu profili kullanır."]
+["The external display profile takes priority over this screen’s profile, which takes priority over network choices.", "Harici ekran profili bu ekranın profilinden, bu ekranın profili de ağ seçimlerinden önceliklidir."]
 ["Follow the network choices", "Ağ seçimlerini izle"]
 ["Kept for {}", "{} için saklandı"]
 ["Forget screen", "Ekranı unut"]

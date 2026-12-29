@@ -24,7 +24,7 @@ public final class StreamLayers {
     public enum Network { MOBILE, HOME_WIFI, WIFI, OTHER }
 
     /** Why a profile was picked. */
-    public enum Reason { NONE, IN_USE, NETWORK, SCREEN }
+    public enum Reason { NONE, IN_USE, NETWORK, SCREEN, EXTERNAL }
 
     public enum Problem {
         /** The profile picked (by hand or for the network) no longer exists; the main settings apply. */
@@ -66,6 +66,12 @@ public final class StreamLayers {
         public StreamScreen screen;
         /** The profile applied, or null. */
         public String profileId, profileName;
+
+        /** Empty explicitly pins Main settings. An absent intent extra means a fresh selection. */
+        public String startProfile() {
+            return profileId == null ? "" : profileId;
+        }
+
         /** Why {@link #profileId} was applied; for {@link Problem#PROFILE_MISSING} or INVALID, why it was picked. */
         public Reason reason = Reason.NONE;
         /** The name of a profile that was picked but can't be read. */
@@ -120,7 +126,7 @@ public final class StreamLayers {
         boolean external = profiles.externalDisplay != android.view.Display.INVALID_DISPLAY;
         String picked = external ? profiles.activeId : screenProfile(profiles, in.screen);
         if (picked != null) {
-            result.reason = Reason.SCREEN;
+            result.reason = external ? Reason.EXTERNAL : Reason.SCREEN;
         } else if (!external && profiles.auto) {
             if (in.network == Network.WIFI && !in.wifiNameKnown && !profiles.homeWifi.isEmpty() &&
                     profiles.rule(Network.HOME_WIFI) != null) {
@@ -261,6 +267,7 @@ public final class StreamLayers {
         if (result.profileId != null) {
             out.append(", profile #").append(result.profileId).append(" (")
                     .append(result.reason == Reason.NETWORK ? "for network" :
+                            result.reason == Reason.EXTERNAL ? "for external display" :
                             result.reason == Reason.SCREEN ? "for screen" : "in use").append(')');
         }
         if (result.pcApplied) out.append(", PC values");

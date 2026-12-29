@@ -91,6 +91,21 @@ import java.security.cert.X509Certificate;
 final class GameStreamUiSetup {
     private GameStreamUiSetup() {}
 
+    /** Recovery and DualScreen copy the intent into the new activity, including across processes. */
+    static PreferenceConfiguration streamPreferences(Game game, HostCapabilities cachedCaps,
+                                                       StreamLayers.Network startNetwork) {
+        PreferenceConfiguration config = PreferenceConfiguration.readPreferences(
+                game, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), cachedCaps,
+                AppStreamSettings.profileUuid(game.app), AppStreamSettings.profileStableId(game.app),
+                AppStreamSettings.profileId(game.app), startNetwork,
+                startNetwork == null ? null : StreamScreen.from(game.getIntent()),
+                startNetwork == null ? null : game.getIntent().getStringExtra(Game.EXTRA_STREAM_PROFILE));
+        game.getIntent().putExtra(Game.EXTRA_STREAM_NETWORK, config.layers.network.name());
+        if (config.layers.screen != null) config.layers.screen.putInto(game.getIntent());
+        game.getIntent().putExtra(Game.EXTRA_STREAM_PROFILE, config.layers.startProfile());
+        return config;
+    }
+
     /**
      * Preserves an explicit fractional stream rate (e.g. 120.04 -> 12004) in RTSP ANNOUNCE
      * {@code clientRefreshRateX100} when it matches the negotiated integer frame rate, instead of
@@ -175,11 +190,7 @@ final class GameStreamUiSetup {
         game.app.setSmallStreamInputOnly(game.getIntent().getBooleanExtra(Game.EXTRA_SMALL_STREAM_INPUT_ONLY, false));
         HostCapabilities cachedCaps = HostCapabilityCache.load(game, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
         game.app.setHostCapabilities(cachedCaps);
-        game.prefConfig = PreferenceConfiguration.readPreferences(
-                game, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), cachedCaps,
-                AppStreamSettings.profileUuid(game.app), AppStreamSettings.profileStableId(game.app),
-                AppStreamSettings.profileId(game.app), startNetwork,
-                startNetwork == null ? null : StreamScreen.from(game.getIntent()));
+        game.prefConfig = streamPreferences(game, cachedCaps, startNetwork);
         if (DualScreen.isSecond(game.getIntent())) {
             DualScreen.configureSecond(game.prefConfig, game.getWindowManager().getDefaultDisplay());
         }
@@ -193,8 +204,6 @@ final class GameStreamUiSetup {
         conn.showMenuHint(game.spinner);
         game.prefConfig.packed444 = PackedFallback.effective(
                 game.prefConfig.packed444, game.getIntent().getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
-        game.getIntent().putExtra(Game.EXTRA_STREAM_NETWORK, game.prefConfig.layers.network.name());
-        if (game.prefConfig.layers.screen != null) game.prefConfig.layers.screen.putInto(game.getIntent());
         HdrPolicy.setDebugHlgOnly(BuildConfig.DEBUG, game.prefConfig.debugHdrHlgOnly);
         game.overlays.showStreamLayers(game.prefConfig, startNetwork == null);
         game.streamRecovery.restoreSessionBitrate();

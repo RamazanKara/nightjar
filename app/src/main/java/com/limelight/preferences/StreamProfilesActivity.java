@@ -1,7 +1,10 @@
 package com.limelight.preferences;
 
 import android.Manifest;
+import android.app.UiModeManager;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.preference.Preference;
@@ -158,22 +161,42 @@ public class StreamProfilesActivity extends NightjarActivity {
             field.requestFocus();
         }
 
+        private DisplayManager displays;
+        private int externalDisplay;
+
         @Override
         public void onResume() {
             super.onResume();
-            activity.getSystemService(DisplayManager.class).registerDisplayListener(this, null);
+            displays = activity.getSystemService(DisplayManager.class);
+            if (displays != null) displays.registerDisplayListener(this, null);
+            externalDisplay = ExternalDisplayProfile.connected(activity);
             refresh();
         }
 
         @Override public void onPause() {
-            activity.getSystemService(DisplayManager.class).unregisterDisplayListener(this);
+            if (displays != null) displays.unregisterDisplayListener(this);
+            displays = null;
             super.onPause();
         }
 
-        @Override public void onDisplayAdded(int id) { if (isResumed()) refresh(); }
-        @Override public void onDisplayRemoved(int id) { if (isResumed()) refresh(); }
-        @Override public void onDisplayChanged(int id) {
-            if (isResumed() && id != android.view.Display.DEFAULT_DISPLAY) refresh();
+        @Override public void onDisplayAdded(int id) { updateDisplay(); }
+        @Override public void onDisplayRemoved(int id) { updateDisplay(); }
+        @Override public void onDisplayChanged(int id) { updateDisplay(); }
+
+        private void updateDisplay() {
+            if (!isResumed()) return;
+            int connected = ExternalDisplayProfile.connected(activity);
+            if (externalDisplay == connected) return;
+            externalDisplay = connected;
+            refresh();
+        }
+
+        private boolean television() {
+            PackageManager pm = activity.getPackageManager();
+            UiModeManager mode = activity.getSystemService(UiModeManager.class);
+            return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                    || pm.hasSystemFeature("amazon.hardware.fire_tv")
+                    || mode != null && mode.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
         }
 
         private PreferenceCategory category(PreferenceScreen screen, int title) {
@@ -230,7 +253,7 @@ public class StreamProfilesActivity extends NightjarActivity {
             choice.removeAll();
             choiceRow("in_use", getString(R.string.profiles_in_use),
                     profileName(profiles, profiles.activeId, R.string.profiles_none), this::pickInUse);
-            if (!profiles.names.isEmpty()) {
+            if (!profiles.names.isEmpty() && !television()) {
                 choiceRow("external", getString(R.string.profiles_external),
                         profileName(profiles, profiles.externalId, R.string.mobile_bitrate_off)
                                 + "\n" + getString(R.string.profiles_external_summary),
