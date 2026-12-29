@@ -882,6 +882,11 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 }
             }
             #[cfg(target_os = "macos")]
+            Command::ShowInputMonitoringHelp => {
+                use nightjar_desktop_media::steam_controller_2026::input_monitoring;
+                self.show_input_monitoring_help(input_monitoring::open_manually());
+            }
+            #[cfg(target_os = "macos")]
             Command::RequestInputMonitoring => {
                 nightjar_desktop_media::steam_controller_2026::input_monitoring::request();
             }

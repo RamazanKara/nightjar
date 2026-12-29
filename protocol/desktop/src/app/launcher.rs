@@ -1195,6 +1195,20 @@ impl App {
             && !self.store.is_read_only()
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn show_input_monitoring_help(
+        &mut self,
+        action: nightjar_desktop_media::steam_controller_2026::input_monitoring::Action,
+    ) {
+        use nightjar_desktop_media::steam_controller_2026::input_monitoring::Action;
+        let help = match action {
+            Action::Request => ui::InputMonitoringHelp::Request,
+            Action::Settings => ui::InputMonitoringHelp::Settings,
+            Action::Granted => ui::InputMonitoringHelp::Granted,
+        };
+        self.launcher.ask(Dialog::InputMonitoring { help });
+    }
+
     pub(crate) fn launcher_frame(&mut self) {
         // The last UI pass can queue a Work action after this loop's event wait.
         let mut state_changed = !self.launcher.work_intents().is_empty();
@@ -1927,9 +1941,10 @@ impl App {
         #[cfg(target_os = "macos")]
         {
             use nightjar_desktop_media::steam_controller_2026::input_monitoring;
-            if input_monitoring::pending()
-                && self.launcher.settings.controllers
-                && self.gui.window_focused()
+            if input_monitoring::automatic_offer_pending(
+                self.launcher.settings.controllers,
+                self.launcher.settings.input_monitoring_help_hidden,
+            ) && self.gui.window_focused()
                 && matches!(self.launcher.dialog, Dialog::None)
                 && matches!(
                     self.launcher.screen,
@@ -1938,9 +1953,7 @@ impl App {
                 && self.launcher_idle_for_question()
                 && let Some(action) = input_monitoring::take_action()
             {
-                self.launcher.ask(Dialog::InputMonitoring {
-                    can_request: action == input_monitoring::Action::Request,
-                });
+                self.show_input_monitoring_help(action);
                 state_changed = true;
             }
         }
