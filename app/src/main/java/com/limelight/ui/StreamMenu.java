@@ -113,7 +113,8 @@ public final class StreamMenu {
         public boolean bitrateBusy;
         /**
          * Undo: who sets the bitrate, and to which one, as they were (0 leaves the rate to them). It counts over what is still on its
-         * way, and whatever the player sets after it counts over this.
+         * way, and whatever the player sets after it counts over this. Null sends both through {@link #bitrateModeChange} and
+         * {@link #bitrateChange}.
          */
         public java.util.function.ObjIntConsumer<StreamMenuModel.LiveBitrate> bitrateRestore;
         /** The PC has not said yet what it counts the stream's bitrate as: the slider shows it disabled. */

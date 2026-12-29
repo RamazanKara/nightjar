@@ -939,6 +939,71 @@ public class ControlCenterLineTest {
         }
     }
 
+    /** Who only sends a rate, or that and who sets it, has Undo all the same. */
+    @Test
+    public void undoAlsoWorksWhereNobodyTakesItAsAWhole() throws Exception {
+        try (Stream stream = new Stream()) {
+            stream.state.bitrateRestore = null;
+            stream.state.bitrateModeChange = null;
+            stream.click(RATE_CHANGE);
+            ControlCenterTrack track = stream.menu.track();
+            assertNull(stream.menu.row(AUTOMATIC_BITRATE));
+            MaterialButton undo = stream.line().endTiles().get(0);
+            track.more.performClick();
+            settle();
+            undo.performClick();
+            assertEquals(Arrays.asList(22000, 20000), stream.rates);
+            assertEquals(20000, stream.state.bitrateKbps);
+            assertEquals("20 Mbps", track.value.getText().toString());
+            assertFalse(undo.isEnabled());
+            track.more.performClick();
+            undo.performClick();
+            settle();
+            assertEquals("a step that was never sent is only dropped", 2, stream.rates.size());
+            stream.slow = true;
+            track.more.performClick();
+            settle();
+            undo.performClick();
+            assertEquals("shown at once", "20 Mbps", track.value.getText().toString());
+            while (!stream.answers.isEmpty()) stream.answer();
+            assertEquals(20000, stream.state.bitrateKbps);
+            assertEquals("20 Mbps", track.value.getText().toString());
+            assertFalse(undo.isEnabled());
+        }
+        for (boolean automatic : new boolean[] {false, true}) {
+            StreamMenu.Options state = Stream.full();
+            state.automaticBitrateOn = automatic;
+            try (Stream stream = new Stream(state)) {
+                state.bitrateRestore = null;
+                // As a PC does it: while Auto is on it takes no rate.
+                state.bitrateChange = kbps -> state.automaticBitrateOn ? state.bitrateKbps : stream.ask(kbps);
+                stream.click(RATE_CHANGE);
+                ControlCenterTrack track = stream.menu.track();
+                MaterialButton undo = stream.line().endTiles().get(0), auto = stream.menu.row(AUTOMATIC_BITRATE);
+                auto.performClick();
+                assertEquals(!automatic, state.automaticBitrateOn);
+                if (automatic) {
+                    undo.performClick();
+                    assertTrue(state.automaticBitrateOn);
+                    assertTrue("only Auto was off", stream.rates.isEmpty());
+                    auto.performClick();
+                    track.more.performClick();
+                    settle();
+                } else {
+                    state.bitrateKbps = 60000;
+                    stream.menu.refreshBitrate();
+                }
+                undo.performClick();
+                assertEquals(automatic, state.automaticBitrateOn);
+                assertEquals(automatic, auto.isChecked());
+                assertEquals("from the rate it had", 20000, state.bitrateKbps);
+                assertEquals("20 Mbps", track.value.getText().toString());
+                assertEquals(!automatic, track.slider.isEnabled());
+                assertFalse(undo.isEnabled());
+            }
+        }
+    }
+
     @Test
     public void theSliderIsDrawnAgainForWhatTheStreamCanDoNow() throws Exception {
         StreamMenu.Options state = Stream.full();

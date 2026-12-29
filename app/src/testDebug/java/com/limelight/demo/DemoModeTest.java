@@ -375,4 +375,35 @@ public class DemoModeTest {
             stream.destroy();
         }
     }
+
+    @Test public void streamMenuUndoBringsTheDemosBitrateBack() {
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), DemoGameActivity.class).putExtra("state", "compact");
+        var stream = Robolectric.buildActivity(DemoGameActivity.class, intent).create();
+        try {
+            stream.get().onBackPressed();
+            StreamMenu menu = ReflectionHelpers.getField(stream.get(), "menu");
+            assertTrue(menu.row(StreamMenu.Item.BITRATE).performClick());
+            View undo = said(menu, stream.get().getString(R.string.stream_tip_undo));
+            assertFalse("nothing to bring back yet", undo.isEnabled());
+            said(menu, stream.get().getString(R.string.stream_bitrate) + ", " + stream.get().getString(R.string.seekbar_increase)).performClick();
+            ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS);
+            int changed = ReflectionHelpers.getField(stream.get(), "demoBitrate");
+            assertTrue(changed + " kbps", changed > 80_000);
+            assertTrue(undo.isEnabled());
+            assertTrue(undo.performClick());
+            assertEquals(80_000, (int) ReflectionHelpers.getField(stream.get(), "demoBitrate"));
+            assertFalse(undo.isEnabled());
+            assertTrue(menu.sheet().isShowing());
+        } finally {
+            stream.destroy();
+        }
+    }
+
+    // The one control of the menu a screen reader calls this.
+    private static View said(StreamMenu menu, String name) {
+        ArrayList<View> found = new ArrayList<>();
+        menu.sheet().getWindow().getDecorView().findViewsWithText(found, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        assertEquals(name + ": " + found, 1, found.size());
+        return found.get(0);
+    }
 }

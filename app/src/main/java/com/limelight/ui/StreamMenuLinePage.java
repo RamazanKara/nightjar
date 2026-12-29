@@ -520,7 +520,7 @@ final class StreamMenuLinePage {
         // Drops a step that has not settled: that one was never sent.
         BitrateSlider.moveTo(track.slider, automatic ? o.bitrateKbps : startKbps, pyroWave);
         if (auto(o) != automatic || (!automatic && kbps(o) != startKbps)) {
-            o.bitrateRestore.accept(startMode, automatic && !sent ? 0 : startKbps);
+            restore(o, startMode, automatic && !sent ? 0 : startKbps);
             // Until the PC has all of it, the slider shows what it goes back to.
             askedKbps = automatic ? 0 : startKbps;
             askedAuto = automatic;
@@ -528,6 +528,17 @@ final class StreamMenuLinePage {
         refresh(host.current());
         if (!undo.isEnabled()) focusSlider();
         return true;
+    }
+
+    // Where nobody takes it as a whole it goes out as if set by hand: a rate is taken only while Auto is off.
+    private void restore(Options o, LiveBitrate mode, int kbps) {
+        if (o.bitrateRestore != null) {
+            o.bitrateRestore.accept(mode, kbps);
+            return;
+        }
+        if (mode != LiveBitrate.AUTO && auto(o) && o.bitrateModeChange != null) o.bitrateModeChange.accept(mode);
+        if (kbps > 0 && kbps != kbps(o)) o.bitrateChange.applyAsInt(kbps);
+        if (mode == LiveBitrate.AUTO && o.bitrateModeChange != null) o.bitrateModeChange.accept(mode);
     }
 
     /** The first page's tile for an item, only while it has the room to show it. */

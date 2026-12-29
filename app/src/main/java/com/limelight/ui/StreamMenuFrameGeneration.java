@@ -59,7 +59,7 @@ public final class StreamMenuFrameGeneration {
     private NativeFrameGeneration state;
     // The switch as asked for, until the PC answers.
     private Boolean asked;
-    // What it is to be once that answer is there, where Undo came before it.
+    // What it is to be once that answer is there, where Undo or the switch was pressed before it.
     private Boolean next;
     // The newest question: an older one's answer, or another stream's, is not heard any more.
     private long newest;
@@ -235,10 +235,9 @@ public final class StreamMenuFrameGeneration {
         change(on, state.baseFps);
     }
 
-    /** The switch, pressed. */
+    /** The switch, pressed: the other way from what it shows, also while the PC still has to answer. */
     public void toggle() {
-        if (!shown() || asked != null) return;
-        change(!on(), state.baseFps);
+        setEnabled(!on());
     }
 
     /** The game's own frame rate, pressed. */

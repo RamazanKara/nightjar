@@ -175,22 +175,26 @@ public class StreamMenuFrameGenerationTest {
         assertTrue(host.said.isEmpty());
     }
 
+    private StreamMenu openSlider(Activity activity) throws Exception {
+        activity.setTheme(R.style.StreamTheme);
+        StreamMenu.Options state = ControlCenterTest.everything(NvApp.Role.STREAM);
+        state.rateChange = state.rateChangeBitrate = true;
+        state.bitrateModeChange = mode -> { };
+        state.frameGeneration = section;
+        StreamMenu menu = new StreamMenu(activity, () -> state, item -> { });
+        menu.show();
+        ControlCenterTest.layOut(activity, menu);
+        menu.row(StreamMenu.Item.RATE_CHANGE).performClick();
+        ControlCenterTest.layOut(activity, menu);
+        return menu;
+    }
+
     /** Beside the first page's slider the switch asks the PC at once, and Undo asks for what it was as the slider opened. */
     @Test @Config(sdk = 34, qualifiers = ControlCenterLineTest.PHONE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     public void theFirstPagesSliderHasTheSwitchAndUndoBringsItBack() throws Exception {
         read(OFF);
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
-            Activity activity = controller.get();
-            activity.setTheme(R.style.StreamTheme);
-            StreamMenu.Options state = ControlCenterTest.everything(NvApp.Role.STREAM);
-            state.rateChange = state.rateChangeBitrate = true;
-            state.bitrateModeChange = mode -> { };
-            state.frameGeneration = section;
-            StreamMenu menu = new StreamMenu(activity, () -> state, item -> { });
-            menu.show();
-            ControlCenterTest.layOut(activity, menu);
-            menu.row(StreamMenu.Item.RATE_CHANGE).performClick();
-            ControlCenterTest.layOut(activity, menu);
+            StreamMenu menu = openSlider(controller.get());
 
             MaterialButton frames = menu.row(FRAME_GENERATION);
             List<MaterialButton> row = new ArrayList<>(menu.sheet().line().startTiles());
@@ -238,6 +242,73 @@ public class StreamMenuFrameGenerationTest {
             read(status(true, false, "on", 60, BASES, ""));
             menu.row(StreamMenu.Item.RATE_CHANGE).performClick();
             assertNull(menu.row(FRAME_GENERATION));
+            menu.sheet().dismiss();
+        }
+    }
+
+    /** The PC's answer to the switch, and the menu after it. */
+    private void answer(StreamMenu menu, String status) {
+        transport.reply("pc", "session.frame_generation.set", status);
+        host.later.remove().run();
+        menu.refresh();
+    }
+
+    /** The switch beside the slider is pressed while the PC still has to answer: each press counts, and the last one stays. */
+    @Test @Config(sdk = 34, qualifiers = ControlCenterLineTest.PHONE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void theSwitchIsPressedAgainWhileUndoIsOnItsWay() throws Exception {
+        read(OFF);
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            StreamMenu menu = openSlider(controller.get());
+            MaterialButton frames = menu.row(FRAME_GENERATION), undo = menu.sheet().line().endTiles().get(0);
+            host.slow = true;
+
+            // On, Undo, on again: the first question asked for just that.
+            frames.performClick();
+            undo.performClick();
+            assertFalse(frames.isChecked());
+            frames.performClick();
+            assertTrue("shown at once", frames.isChecked());
+            assertTrue(undo.isEnabled());
+            answer(menu, ON);
+            assertTrue(frames.isChecked());
+            assertEquals(1, sent().size());
+            assertTrue("nothing more waits", host.later.isEmpty());
+
+            // Undo itself is on its way: the switch goes out after it.
+            undo.performClick();
+            assertFalse(frames.isChecked());
+            frames.performClick();
+            assertTrue(frames.isChecked());
+            assertTrue(undo.isEnabled());
+            assertEquals("one at a time", 1, host.later.size());
+            answer(menu, OFF);
+            assertTrue("Undo lands, and what came after it is still shown", frames.isChecked());
+            answer(menu, ON);
+            assertTrue(frames.isChecked());
+            assertTrue(host.later.isEmpty());
+
+            // Pressed twice, it is what Undo asked for.
+            undo.performClick();
+            frames.performClick();
+            frames.performClick();
+            assertFalse(frames.isChecked());
+            assertFalse(undo.isEnabled());
+            answer(menu, OFF);
+            assertFalse(frames.isChecked());
+            assertTrue(host.later.isEmpty());
+
+            // Without Undo between, too.
+            frames.performClick();
+            frames.performClick();
+            assertFalse(frames.isChecked());
+            answer(menu, ON);
+            answer(menu, OFF);
+            assertFalse(frames.isChecked());
+            assertTrue(host.later.isEmpty());
+            List<Boolean> asked = new ArrayList<>();
+            for (String question : sent()) asked.add(question.contains("\"enabled\":true"));
+            assertEquals(Arrays.asList(true, false, true, false, true, false), asked);
+            assertTrue(host.said.isEmpty());
             menu.sheet().dismiss();
         }
     }
