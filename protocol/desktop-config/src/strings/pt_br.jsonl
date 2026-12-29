@@ -3681,3 +3681,4 @@
 ["Play on monitor…", "Jogar em um monitor…"]
 ["The PC picks the monitor.", "O PC escolhe o monitor."]
 ["The monitor you picked is not available, so this stream shows the PC’s own choice.", "O monitor escolhido não está disponível, então esta transmissão mostra o que o PC escolhe."]
+["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "O PC não permite que este dispositivo escolha um monitor, então esta transmissão mostra o que o PC escolhe. Para mudar isso, permita “Teclado” para este dispositivo no Rubylight no PC."]

@@ -843,23 +843,34 @@ fn apply_host_abr_notice(
 
 fn launch_alert(code: &str, hidden: bool) -> bool {
     use nightjar_core::http::launch_warning::{
-        LAUNCH_MONITOR_UNAVAILABLE, PAIR_CONTROLLERS, STEAM_ACCOUNT_KEPT,
+        LAUNCH_MONITOR_NOT_ALLOWED, LAUNCH_MONITOR_UNAVAILABLE, PAIR_CONTROLLERS,
+        STEAM_ACCOUNT_KEPT,
     };
     // The stream shows another monitor than the one asked for: say so where it is looked for.
-    let says_why = matches!(code, PAIR_CONTROLLERS | LAUNCH_MONITOR_UNAVAILABLE);
+    let says_why = matches!(
+        code,
+        PAIR_CONTROLLERS | LAUNCH_MONITOR_UNAVAILABLE | LAUNCH_MONITOR_NOT_ALLOWED
+    );
     code == STEAM_ACCOUNT_KEPT || (!hidden && says_why)
 }
 
-/// Name the two controller settings as they appear in this app. For other
-/// warnings prefer the PC's cleaned text, then the local fallback if known.
+/// Name the two controller settings as they appear in this app, and say in the player's language
+/// why the stream does not show the monitor they picked. For other warnings prefer the PC's cleaned
+/// text, then the local fallback if known.
 fn launch_warning_text(warning: &nightjar_core::http::LaunchWarning) -> Option<String> {
     use nightjar_core::http::launch_warning::{
-        LAUNCH_MONITOR_UNAVAILABLE, PAIR_CONTROLLERS, VIRTUAL_DISPLAY_DISABLED_BY_CLIENT,
-        VIRTUAL_DISPLAY_UNAVAILABLE,
+        LAUNCH_MONITOR_NOT_ALLOWED, LAUNCH_MONITOR_UNAVAILABLE, PAIR_CONTROLLERS,
+        VIRTUAL_DISPLAY_DISABLED_BY_CLIENT, VIRTUAL_DISPLAY_UNAVAILABLE,
     };
     if warning.code == LAUNCH_MONITOR_UNAVAILABLE {
         return Some(
             tr("The monitor you picked is not available, so this stream shows the PC’s own choice.")
+                .into(),
+        );
+    }
+    if warning.code == LAUNCH_MONITOR_NOT_ALLOWED {
+        return Some(
+            tr("The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.")
                 .into(),
         );
     }
@@ -890,22 +901,37 @@ mod tests {
         assert!(!launch_alert("split_game_controllers", true));
         assert!(launch_alert("steam_account_kept", true));
         assert!(!launch_alert("other", false));
-        assert!(launch_alert("launch_monitor_unavailable", false));
-        assert!(!launch_alert("launch_monitor_unavailable", true));
+        for monitor in ["launch_monitor_unavailable", "launch_monitor_not_allowed"] {
+            assert!(launch_alert(monitor, false));
+            assert!(!launch_alert(monitor, true));
+        }
     }
 
     #[test]
     fn a_monitor_that_is_not_there_is_explained_in_the_players_language() {
         use crate::strings::{Lang, with_lang};
-        let warning = nightjar_core::http::LaunchWarning {
-            code: "launch_monitor_unavailable".into(),
-            message: Some("The monitor picked for this stream is not on.".into()),
-        };
-        let english = launch_warning_text(&warning).unwrap();
-        assert!(english.contains("the PC’s own choice"), "{english}");
-        with_lang(Lang::De, || {
-            assert_ne!(launch_warning_text(&warning).unwrap(), english);
-        });
+        // The PC's words are in the PC's language, and each reason asks for another remedy.
+        for (code, remedy) in [
+            ("launch_monitor_unavailable", "is not available"),
+            (
+                "launch_monitor_not_allowed",
+                "allow Keyboard for this device",
+            ),
+        ] {
+            let warning = nightjar_core::http::LaunchWarning {
+                code: code.into(),
+                message: Some("What the PC says.".into()),
+            };
+            let english = launch_warning_text(&warning).unwrap();
+            assert!(english.contains("the PC’s own choice"), "{english}");
+            assert!(english.contains(remedy), "{english}");
+            for lang in Lang::all() {
+                with_lang(lang, || {
+                    let text = launch_warning_text(&warning).unwrap();
+                    assert_eq!(text == english, lang == Lang::En, "{lang:?}: {text}");
+                });
+            }
+        }
     }
 
     #[test]

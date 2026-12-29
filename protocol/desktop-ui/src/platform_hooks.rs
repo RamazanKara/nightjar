@@ -155,7 +155,13 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     copy_text: |_| true,
     #[cfg(not(test))]
     copy_text: |_| false,
-    #[cfg(any(target_os = "ios", test))]
+    #[cfg(test)]
+    game_sheet: |menu, title, rows, cancel| {
+        GAME_SHEET_FOR_TEST
+            .with(Cell::get)
+            .and_then(|show| show(menu, title, rows, cancel))
+    },
+    #[cfg(all(target_os = "ios", not(test)))]
     game_sheet: |_, _, _, _| None,
     audio_playback_devices: Vec::new,
     audio_recording_devices: Vec::new,
@@ -181,6 +187,13 @@ static HOOKS: OnceLock<PlatformHooks> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
     static PYROWAVE_PROBE_STARTED_FOR_TEST: Cell<bool> = const { Cell::new(false) };
+    static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
+}
+
+/// Shows the game menus of this test's thread with `show`, in place of the shared popover.
+#[cfg(test)]
+pub(crate) fn show_game_sheets_for_test(show: GameSheet) {
+    GAME_SHEET_FOR_TEST.with(|sheet| sheet.set(Some(show)));
 }
 
 /// Registers the real platform/media callbacks from `nightjar-desktop` or `nightjar-webos`.

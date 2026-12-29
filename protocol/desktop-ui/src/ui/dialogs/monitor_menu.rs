@@ -24,7 +24,7 @@ pub(in crate::ui) fn monitor_sheet(
     // What a row stands for, which outlives its place in the list.
     let mut rows = vec![(
         String::new(),
-        tr("Host default").to_owned(),
+        tr("PC default").to_owned(),
         tr("The PC picks the monitor.").to_owned(),
     )];
     rows.extend(monitors.iter().map(|monitor| {
@@ -106,6 +106,33 @@ impl Launcher {
             }
             _ => true,
         }
+    }
+
+    /// Whether the menu of `game` that is open now has the row for it. The monitors can arrive or go
+    /// while it is open, and UIKit closes a sheet whose rows change, under the finger that was about
+    /// to choose. So a sheet keeps what was known when it opened, and the next one has the rest.
+    pub(super) fn has_play_on_row(
+        &self,
+        #[cfg_attr(not(any(target_os = "ios", test)), expect(unused_variables))]
+        ctx: &egui::Context,
+        host: &Host,
+        game: GameTarget,
+    ) -> bool {
+        let offers = self.offers_play_on(host, game);
+        #[cfg(any(target_os = "ios", test))]
+        if self.uses_touch_menus() {
+            let frame = ctx.cumulative_frame_nr();
+            let key = Id::unique(("game-sheet-play-on", host.id, game));
+            return ctx.data_mut(|d| {
+                let shown = d
+                    .get_temp::<(u64, bool)>(key)
+                    .filter(|(last, _)| frame <= last + 1)
+                    .map_or(offers, |(_, shown)| shown);
+                d.insert_temp(key, (frame, shown));
+                shown
+            });
+        }
+        offers
     }
 
     fn library_game<'a>(

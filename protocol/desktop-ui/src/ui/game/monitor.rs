@@ -93,7 +93,7 @@ impl Launcher {
 /// What the button says for the monitor `picked` of `monitors`.
 pub(super) fn pill(ui: &Ui, monitors: &[LaunchMonitor], picked: Option<&str>) -> Pill {
     let name = launch_monitor::chosen(monitors, picked).map_or_else(
-        || tr("Host default").to_owned(),
+        || tr("PC default").to_owned(),
         |monitor| title(monitor, monitors),
     );
     let font = semibold(Size::STAGE.font);

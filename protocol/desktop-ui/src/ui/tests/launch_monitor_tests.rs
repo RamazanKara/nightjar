@@ -22,7 +22,7 @@ fn has_pill(f: &Frames) -> bool {
 
 fn pill_is_gone(f: &mut Frames) -> bool {
     f.settle();
-    !has_pill(f) && !shows(f, "Host default")
+    !has_pill(f) && !shows(f, "PC default")
 }
 
 fn change_list(f: &mut Frames, change: impl FnOnce(&mut LaunchMonitors)) {
@@ -75,7 +75,7 @@ fn two_monitors_are_offered_beside_play_and_play_stays_one_press() {
         "right beside Play: {play:?} {pill:?} {star:?}"
     );
     assert_eq!(play.center().y, pill.center().y);
-    assert!(shows(&f, "Host default"), "{:?}", f.drawn);
+    assert!(shows(&f, "PC default"), "{:?}", f.drawn);
     assert!(f.no_dialog());
     assert!(focus_shows(&f, "Play"), "Play has the focus: {:?}", f.drawn);
 
@@ -160,14 +160,14 @@ fn the_mouse_picks_a_monitor_and_the_button_names_it() {
     assert!(!starts(&commands), "it only chooses");
     assert!(f.no_dialog());
     keep_pick(&mut f, &commands);
-    assert!(shows(&f, "Monitor 2") && !shows(&f, "Host default"));
+    assert!(shows(&f, "Monitor 2") && !shows(&f, "PC default"));
 
     // And back to the PC's own choice.
     f.click_at(at_id(&f, "game-monitor").center(), PRIMARY);
-    let commands = click_in_dialog(&mut f, "Host default");
+    let commands = click_in_dialog(&mut f, "PC default");
     assert_eq!(picks(&commands), [None]);
     keep_pick(&mut f, &commands);
-    assert!(shows(&f, "Host default"));
+    assert!(shows(&f, "PC default"));
 
     // A press beside the list changes nothing.
     f.click_at(at_id(&f, "game-monitor").center(), PRIMARY);
@@ -249,7 +249,7 @@ fn a_picked_monitor_that_is_not_there_reads_as_the_pcs_choice() {
     let mut f = page_with(&TWO);
     f.hosts.list[0].record.launch_monitor = Some("gone".into());
     f.settle();
-    assert!(shows(&f, "Host default"));
+    assert!(shows(&f, "PC default"));
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn a_pcs_own_list_offers_it_too() {
     f.l.open_menu(menu, Anchor::Center, String::new());
     f.settle();
     click_in_dialog(&mut f, "Play on monitor…");
-    let commands = click_in_dialog(&mut f, "Host default");
+    let commands = click_in_dialog(&mut f, "PC default");
     assert_eq!(picks(&commands), [None]);
     assert!(
         commands
@@ -424,6 +424,107 @@ fn a_row_that_lands_under_a_held_button_takes_no_press() {
         matches!(f.l.dialog, Dialog::GameMenu { .. }),
         "no monitors opened under the pointer"
     );
+}
+
+/// UIKit's action sheet as `ios_bridge/launcher.m` drives it: one for a menu that is not the one it
+/// was opened for closes, and with it the choice the finger was about to make.
+#[derive(Default)]
+struct Sheet {
+    menu: Option<u64>,
+    rows: Vec<String>,
+    tapped: Option<&'static str>,
+}
+
+thread_local! {
+    static SHEET: std::cell::RefCell<Sheet> = std::cell::RefCell::default();
+}
+
+fn uikit_sheet(menu: u64, _: &str, rows: &[(&str, bool)], _: &str) -> Option<MenuOutcome> {
+    SHEET.with_borrow_mut(|sheet| {
+        let Some(shown) = sheet.menu else {
+            sheet.menu = Some(menu);
+            sheet.rows = rows.iter().map(|(row, _)| (*row).to_owned()).collect();
+            return Some(MenuOutcome::Open);
+        };
+        let tapped = sheet.tapped.take();
+        if shown != menu {
+            sheet.menu = None;
+            return Some(MenuOutcome::Dismissed);
+        }
+        let Some(tapped) = tapped else {
+            return Some(MenuOutcome::Open);
+        };
+        sheet.menu = None;
+        Some(MenuOutcome::Chosen(
+            sheet.rows.iter().position(|row| row == tapped).unwrap(),
+        ))
+    })
+}
+
+fn tap_in_sheet(f: &mut Frames, row: &'static str) -> Vec<Command> {
+    SHEET.with_borrow_mut(|sheet| sheet.tapped = Some(row));
+    f.settle()
+}
+
+fn sheet_rows() -> Option<Vec<String>> {
+    SHEET.with_borrow(|sheet| sheet.menu.map(|_| sheet.rows.clone()))
+}
+
+/// The home page of a phone, whose game menus are UIKit's.
+fn phone_with_sheets() -> Frames {
+    crate::platform_hooks::show_game_sheets_for_test(uikit_sheet);
+    let mut f = home_with_games(2);
+    f.l.ios = true;
+    f.l.input_source = crate::input_source::InputSource::None;
+    with_apps(&mut f, 2);
+    f
+}
+
+const PLAY_ON: &str = "Play on monitor…";
+
+/// The first menu of a card is what asks the PC for its monitors: the answer finds it open.
+#[test]
+fn an_open_ios_sheet_stays_when_the_monitors_arrive() {
+    let mut f = phone_with_sheets();
+    library_menu(&mut f, 1001);
+    let first = sheet_rows().expect("UIKit shows the menu");
+    assert!(first.iter().all(|row| row != PLAY_ON), "{first:?}");
+
+    offer_monitors(&mut f, &TWO);
+    f.settle();
+    assert_eq!(sheet_rows(), Some(first), "the same sheet, the same rows");
+    let commands = tap_in_sheet(&mut f, "Add to favourites");
+    assert!(
+        commands
+            .iter()
+            .any(|command| matches!(command, Command::ToggleFavourite(_))),
+        "a tap does what its row says"
+    );
+    assert!(f.no_dialog() && !starts(&commands));
+
+    // The next one offers them.
+    library_menu(&mut f, 1001);
+    assert_eq!(sheet_rows().expect("a sheet")[1], PLAY_ON);
+    tap_in_sheet(&mut f, PLAY_ON);
+    assert!(matches!(f.l.dialog, Dialog::MonitorMenu { play: true, .. }));
+}
+
+#[test]
+fn an_open_ios_sheet_stays_when_the_monitors_go() {
+    let mut f = phone_with_sheets();
+    offer_monitors(&mut f, &TWO);
+    library_menu(&mut f, 1001);
+    let first = sheet_rows().expect("UIKit shows the menu");
+    assert_eq!(first[1], PLAY_ON);
+
+    change_list(&mut f, |list| list.monitors.truncate(1));
+    f.settle();
+    assert_eq!(sheet_rows(), Some(first));
+    let commands = tap_in_sheet(&mut f, PLAY_ON);
+    assert!(f.no_dialog(), "nothing is left to choose from");
+    assert!(!starts(&commands) && picks(&commands).is_empty());
+    library_menu(&mut f, 1001);
+    assert!(sheet_rows().unwrap().iter().all(|row| row != PLAY_ON));
 }
 
 #[test]
@@ -505,7 +606,7 @@ fn a_screen_reader_hears_the_monitor_and_which_one_is_chosen() {
         .iter()
         .filter(|(_, node)| node.toggled() == Some(egui::accesskit::Toggled::True))
         .filter_map(|(_, node)| node.label())
-        .filter(|name| name.contains("Monitor") || name.contains("Host default"))
+        .filter(|name| name.contains("Monitor") || name.contains("PC default"))
         .collect();
     assert_eq!(chosen, ["Monitor 2, 2560×1440 60 Hz"]);
 }

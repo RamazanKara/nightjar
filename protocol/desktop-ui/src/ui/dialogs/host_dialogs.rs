@@ -216,7 +216,7 @@ impl Launcher {
                 }) {
                     Some((host, (title, mut actions))) => {
                         self.read_monitors(ctx, host, "menu", commands);
-                        if self.offers_play_on(host, game) {
+                        if self.has_play_on_row(ctx, host, game) {
                             actions.insert(1, GameAction::PlayOn);
                         }
                         if super::super::settings::starts_games(self.tv) {

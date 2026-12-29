@@ -29,9 +29,12 @@ pub const VIRTUAL_DISPLAY_DISABLED_BY_CLIENT: &str = "virtual_display_disabled_b
 /// device. The message says why. Rubylight's own code.
 pub const STEAM_ACCOUNT_KEPT: &str = "steam_account_kept";
 
-/// The monitor the launch named (`rlLaunchMonitor`) is not on, or the device may not choose one, so
-/// the stream shows the host's choice. Rubylight's own code.
+/// The monitor the launch named (`rlLaunchMonitor`) is not on, so the stream shows the host's
+/// choice. Rubylight's own code.
 pub const LAUNCH_MONITOR_UNAVAILABLE: &str = "launch_monitor_unavailable";
+/// The launch named a monitor (`rlLaunchMonitor`), but its device may not choose one, so the stream
+/// shows the host's choice. Rubylight's own code.
+pub const LAUNCH_MONITOR_NOT_ALLOWED: &str = "launch_monitor_not_allowed";
 
 /// A shared-display game pair started with fewer than two controller slots.
 pub const PAIR_CONTROLLERS: &str = "split_game_controllers";
