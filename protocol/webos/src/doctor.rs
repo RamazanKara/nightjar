@@ -68,6 +68,7 @@ pub fn step(client: &HostClient, undo: Option<String>) -> DoctorAnswer {
 pub struct Doctor {
     asked: Option<Instant>,
     reading: bool,
+    overtaken: bool,
     /// The lower bitrate or its undo is on its way.
     applying: bool,
     snapshot: Option<Box<DoctorSnapshot>>,
@@ -105,6 +106,9 @@ impl Doctor {
         match answer {
             DoctorAnswer::Read(result) => {
                 self.reading = false;
+                if std::mem::take(&mut self.overtaken) {
+                    return None;
+                }
                 match result {
                     Ok(snapshot) => {
                         self.failed = None;
@@ -125,6 +129,9 @@ impl Doctor {
                     Ok(snapshot) => snapshot,
                     Err(error) => return Some(Err(error)),
                 };
+                // Keep one read in flight, but poll again as soon as the old answer drains.
+                self.overtaken = self.reading;
+                self.asked = None;
                 let kbps = if undo {
                     snapshot.encoder.as_ref().map(|e| e.live_bitrate_kbps)
                 } else {
@@ -342,6 +349,63 @@ mod tests {
         assert!(!page.reconnect, "a new stream would meet the same");
     }
 
+    fn trial(can_undo: bool) -> Box<DoctorSnapshot> {
+        let mut host = snapshot(&format!(
+            r#""caller_is_owner":true,"active_trials":[{{"trial_id":"t1","remedy":"bitrate_stepdown","applied_value":32000,"previous_value":40000,"can_undo":{can_undo}}}],"eligible_remedies":[{{"id":"bitrate_stepdown","configurable":false,"reason":"trial_active"}}]"#
+        ));
+        host.encoder.as_mut().unwrap().live_bitrate_kbps = 32000;
+        host
+    }
+
+    #[test]
+    fn reopening_the_card_after_apply_or_undo_discards_the_old_grid_read() {
+        for undo in [false, true] {
+            let now = Instant::now();
+            let mut doctor = Doctor::default();
+            let ready = snapshot(r#""caller_is_owner":true"#);
+            let (old, new) = if undo {
+                (trial(true), ready)
+            } else {
+                (ready, trial(true))
+            };
+            assert!(doctor.start_read(PROBLEMS_EVERY, now));
+            assert!(doctor.start_step());
+            doctor.answered(
+                DoctorAnswer::Applied {
+                    undo,
+                    result: Ok(new),
+                },
+                now,
+            );
+            assert!(!doctor.start_read(CARD_EVERY, now));
+            doctor.answered(DoctorAnswer::Read(Ok(old)), now + Duration::from_millis(1));
+            assert_eq!(doctor.heard, Some(now));
+            assert_eq!(doctor.live_kbps(), if undo { 40000 } else { 32000 });
+            assert_eq!(doctor.undo(), (!undo).then_some("t1"));
+            assert!(doctor.start_read(CARD_EVERY, now + Duration::from_millis(1)));
+        }
+    }
+
+    #[test]
+    fn a_failed_step_keeps_the_pending_read_and_its_schedule() {
+        for undo in [false, true] {
+            let now = Instant::now();
+            let mut doctor = Doctor::default();
+            assert!(doctor.start_read(CARD_EVERY, now));
+            assert!(doctor.start_step());
+            doctor.answered(
+                DoctorAnswer::Applied {
+                    undo,
+                    result: Err("busy".into()),
+                },
+                now,
+            );
+            doctor.answered(DoctorAnswer::Read(Ok(trial(true))), now);
+            assert_eq!(doctor.undo(), Some("t1"));
+            assert!(!doctor.start_read(CARD_EVERY, now));
+        }
+    }
+
     #[test]
     fn a_pc_with_the_doctor_tries_the_lower_bitrate_itself_and_takes_it_back() {
         let mut doctor = Doctor::default();
@@ -360,11 +424,6 @@ mod tests {
         assert!(doctor.start_step());
         assert!(!doctor.start_step(), "one step at a time");
         assert!(!doctor.lowers_bitrate(true));
-        let trial = |can_undo: bool| {
-            snapshot(&format!(
-                r#""caller_is_owner":true,"active_trials":[{{"trial_id":"t1","remedy":"bitrate_stepdown","applied_value":32000,"previous_value":40000,"can_undo":{can_undo}}}],"eligible_remedies":[{{"id":"bitrate_stepdown","configurable":false,"reason":"trial_active"}}]"#
-            ))
-        };
         let lowered = DoctorAnswer::Applied {
             undo: false,
             result: Ok(trial(true)),

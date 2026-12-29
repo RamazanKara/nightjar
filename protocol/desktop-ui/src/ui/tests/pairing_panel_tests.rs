@@ -169,10 +169,50 @@ fn pairing_retry_rechecks_an_unreachable_pc_and_never_resends_a_pin() {
             f.press(Key::Enter).is_empty(),
             "ignore activation as the retry target changes"
         );
+        for _ in 0..2 {
+            assert!(focus_shows(&f, "Check again"));
+            let commands = f.press(Key::Enter);
+            assert!(matches!(commands.as_slice(), [Command::Refresh(pc)] if *pc == id));
+            f.hosts.list[0].checking = true;
+            assert!(f.settle().is_empty());
+            assert!(focus_shows(&f, "Checking…"));
+            assert!(f.press(Key::Enter).is_empty());
+            f.hosts.list[0].checking = false;
+            assert!(f.settle().is_empty());
+        }
+        f.hosts.list[0].reach = Reach::Online;
+        assert!(f.settle().is_empty());
+        assert!(focus_shows(&f, "Try again"));
         let commands = f.press(Key::Enter);
-        assert!(matches!(commands.as_slice(), [Command::Refresh(pc)] if *pc == id));
-        assert!(f.no_dialog());
+        if otp {
+            assert!(commands.is_empty());
+            assert!(
+                matches!(&f.l.dialog, Dialog::Otp { host, pin, passphrase, error: None }
+                if *host == id && pin.is_empty() && passphrase.is_empty())
+            );
+        } else {
+            assert!(matches!(commands.as_slice(), [Command::Pair(pc)] if *pc == id));
+            assert!(f.no_dialog());
+        }
     }
+}
+
+#[test]
+fn back_leaves_a_pending_check_and_a_missing_host_cannot_retry() {
+    let (mut f, _) = failed(false);
+    f.hosts.list[0].reach = Reach::Offline;
+    f.hosts.list[0].checking = true;
+    f.settle();
+    assert!(f.ctx.read_response(Id::unique("error-close")).is_some());
+    pad_press(&mut f, Key::Escape);
+    assert!(f.no_dialog());
+
+    let (mut f, _) = failed(true);
+    f.hosts.list.clear();
+    f.settle();
+    assert!(focus_shows(&f, "OK"));
+    assert!(f.press(Key::Enter).is_empty());
+    assert!(f.no_dialog());
 }
 
 #[test]
@@ -422,6 +462,21 @@ fn pairing_actions_fit_small_windows_in_every_language() {
                     && focus.height() >= 48.,
                 "{language:?} {area} {focus:?}"
             );
+            if area == "pair-error" {
+                f.hosts.list[0].reach = Reach::Offline;
+                for (checking, label) in [(false, "Check again"), (true, "Checking…")] {
+                    f.hosts.list[0].checking = checking;
+                    f.settle();
+                    let rect = f.ctx.memory(|m| m.area_rect(Id::unique(area))).unwrap();
+                    assert!(Rect::from_min_size(Pos2::ZERO, f.size).contains_rect(rect));
+                    assert!(
+                        focused(&f).contains_rect(at(&f, tr(label))),
+                        "{language:?} {label}"
+                    );
+                }
+                f.hosts.list[0].reach = Reach::Online;
+                f.hosts.list[0].checking = false;
+            }
         }
         for (area, dialog) in [
             (

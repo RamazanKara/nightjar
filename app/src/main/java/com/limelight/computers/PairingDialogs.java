@@ -68,35 +68,62 @@ final class PairingDialogs {
 
     /** The menu's Pair another device: what {@code host} has waiting, read fresh. */
     void showRequests(ComputerDetails host, SleepFlow.Client client) {
+        fetchRequests(host, client, null);
+    }
+
+    private void fetchRequests(ComputerDetails host, SleepFlow.Client client, AlertDialog empty) {
         worker.execute(() -> {
+            List<PairingWatch.Waiting> waiting = new ArrayList<>();
             try {
-                List<PairingWatch.Waiting> waiting = new ArrayList<>();
                 for (NativePairing.Request request : client.open().pairingRequests()) {
                     waiting.add(new PairingWatch.Waiting(host, request));
                 }
+            } catch (NativeApiException e) {
                 main.execute(() -> {
-                    if (waiting.isEmpty()) {
-                        showNoneWaiting(host);
-                    } else if (waiting.size() == 1) {
-                        showPin(waiting.get(0), client);
+                    if (gone() || (empty != null && !empty.isShowing())) return;
+                    CharSequence message = HostErrorText.of(activity.getResources(), e);
+                    if (empty == null) {
+                        errors.show(activity.getString(R.string.host_menu_pair_another), message);
                     } else {
-                        showList(waiting, entry -> client);
+                        empty.setMessage(message);
+                        empty.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                     }
                 });
-            } catch (NativeApiException e) {
-                main.execute(() -> errors.show(activity.getString(R.string.host_menu_pair_another), HostErrorText.of(activity.getResources(), e)));
+                return;
             }
+            main.execute(() -> {
+                if (gone() || (empty != null && !empty.isShowing())) return;
+                if (waiting.isEmpty()) {
+                    showNoneWaiting(host, client, empty);
+                    return;
+                }
+                if (empty != null) empty.dismiss();
+                if (waiting.size() == 1) {
+                    showPin(waiting.get(0), client);
+                } else {
+                    showList(waiting, entry -> client);
+                }
+            });
         });
     }
 
-    private void showNoneWaiting(ComputerDetails host) {
-        if (gone()) {
+    private void showNoneWaiting(ComputerDetails host, SleepFlow.Client client, AlertDialog empty) {
+        String message = activity.getString(R.string.pairing_none_waiting, host.displayName());
+        if (empty != null) {
+            empty.setMessage(message);
+            empty.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
             return;
         }
         AlertDialog dialog = new NavigationDialogBuilder(activity).setTitle(R.string.host_menu_pair_another)
-                .setMessage(activity.getString(R.string.pairing_none_waiting, host.displayName()))
-                .setPositiveButton(android.R.string.ok, null)
+                .setMessage(message)
+                .setNegativeButton(R.string.host_details_close, null)
+                .setPositiveButton(R.string.webui_refresh, null)
                 .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            if (!button.isEnabled() || gone() || !dialog.isShowing()) return;
+            button.setEnabled(false);
+            fetchRequests(host, client, dialog);
+        });
         onShow.accept(dialog);
     }
 

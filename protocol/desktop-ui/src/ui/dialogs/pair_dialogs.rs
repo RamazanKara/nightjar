@@ -370,12 +370,21 @@ impl Launcher {
                 let pc = view.hosts.get(id).filter(|pc| !pc.paired());
                 let name = pc.map_or(tr("the PC"), |pc| pc.display_name());
                 modal(ctx, "pair-error", |ui| {
-                    let can_retry = pc.is_some_and(|pc| !pcs::card_checking(pc));
+                    let checking = pc.is_some_and(pcs::card_checking);
+                    let action = pc.map(|pc| {
+                        if checking {
+                            tr("Checking…")
+                        } else if pc.reach == Reach::Online {
+                            tr("Try again")
+                        } else {
+                            tr("Check again")
+                        }
+                    });
                     let (retry, dismissed) = error_details::dialog(
                         ui,
                         &trf("Pairing with {} failed", &[&name]),
                         error_details::split(tr(body.as_str())),
-                        can_retry.then(|| tr("Try again")),
+                        action,
                         focus_first,
                         *ERROR,
                     );
@@ -387,13 +396,14 @@ impl Launcher {
                                 id,
                                 &pc.record.unique_id,
                                 pc.reach == Reach::Online,
-                                can_retry,
+                                checking,
                             ),
                         )
-                        && can_retry
+                        && !checking
                     {
                         if pc.reach != Reach::Online {
                             commands.push(Command::Refresh(id));
+                            return;
                         } else if one_time {
                             next = Some(Dialog::Otp {
                                 host: id,
@@ -406,7 +416,7 @@ impl Launcher {
                         }
                         close = true;
                     }
-                    if dismissed || (!can_retry && retry.clicked()) {
+                    if dismissed || (pc.is_none() && retry.clicked()) {
                         close = true;
                     }
                 });
