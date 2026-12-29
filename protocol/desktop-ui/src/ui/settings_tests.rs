@@ -1971,6 +1971,321 @@ fn left_from_the_rows_goes_to_the_open_sections_entry() {
     }
 }
 
+/// Left until the section list has the focus, past what stands left of it in its row.
+fn left_to_the_list(f: &mut Frames) {
+    for _ in 0..4 {
+        f.press(Key::ArrowLeft);
+        f.settle();
+        let key = f.l.focused_key.as_deref();
+        if key.is_some_and(|key| key.starts_with("section-")) {
+            break;
+        }
+    }
+}
+
+/// The same from every row of a section longer than the window, once the page has scrolled: with an
+/// Apple TV's remote and with a controller in a low window.
+#[test]
+fn left_from_a_scrolled_row_goes_to_the_open_sections_entry() {
+    for apple_tv in [true, false] {
+        for section in ["Quick settings", "Video", "Controller"] {
+            let mut f = settings_with(Settings::default());
+            if apple_tv {
+                (f.l.tv, f.l.apple_tv) = (true, true);
+                f.l.input_source = crate::input_source::InputSource::Remote;
+            }
+            f.size = vec2(960.0, 540.0);
+            f.l.go(Screen::Settings);
+            f.l.settings_view.section = section;
+            f.settle();
+            let focused = |f: &Frames| {
+                let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+                (id, f.ctx.read_response(id).expect("it is drawn").rect)
+            };
+            let entry = format!("section-{section}");
+            let mut walked = Vec::new();
+            loop {
+                let (id, from) = focused(&f);
+                // Down past the last row stays, or goes on to the list at the side.
+                if walked.contains(&id) || from.right() < 400.0 {
+                    break;
+                }
+                walked.push(id);
+                left_to_the_list(&mut f);
+                assert_eq!(
+                    f.l.focused_key.as_deref(),
+                    Some(entry.as_str()),
+                    "apple_tv {apple_tv}, {section}, row {}: Left from {from:?} lands on {:?}",
+                    walked.len(),
+                    focused(&f).1
+                );
+                f.ctx.memory_mut(|m| m.request_focus(id));
+                f.settle();
+                f.press(Key::ArrowDown);
+                f.settle();
+            }
+            assert!(walked.len() >= 5, "{section}: only {} rows", walked.len());
+        }
+    }
+}
+
+/// Beside a list with a scroll of its own the page still follows the focus: Down brings every row whole
+/// into view, on an Apple TV and with a controller on an open iPhone Duo.
+#[test]
+fn the_rows_follow_the_focus_beside_a_list_that_scrolls_by_itself() {
+    for duo in [false, true] {
+        let mut f = settings_with(Settings::default());
+        if duo {
+            safe_area::set_mobile_context(
+                &f.ctx,
+                safe_area::MobileContext {
+                    duo: Some(safe_area::Duo::default()),
+                    ..safe_area::MobileContext::default()
+                },
+            );
+        } else {
+            (f.l.tv, f.l.apple_tv) = (true, true);
+            f.l.input_source = crate::input_source::InputSource::Remote;
+        }
+        f.size = vec2(951.0, 669.0);
+        f.l.go(Screen::Settings);
+        f.l.settings_view.section = "Video";
+        f.settle();
+        let mut rows = 0;
+        for _ in 0..20 {
+            let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+            let at = f.ctx.read_response(id).expect("it is drawn").rect;
+            if at.right() < 400.0 {
+                break;
+            }
+            rows += 1;
+            // The page opens at its top, whatever has the focus.
+            assert!(
+                rows == 1 || at.top() >= 0.0 && at.bottom() <= 669.0,
+                "duo {duo}, row {rows}: {at:?} is out of view"
+            );
+            f.press(Key::ArrowDown);
+            f.settle();
+        }
+        assert!(rows >= 5, "duo {duo}: only {rows} rows");
+    }
+}
+
+/// Down on an Apple TV ends at the last row, and at the last entry of the section list: it never crosses
+/// over to the other column.
+#[test]
+fn down_on_an_apple_tv_never_leaves_its_column() {
+    for section in ["Quick settings", "Video", "Audio", "Controller", "App"] {
+        for in_list in [false, true] {
+            let mut f = settings_with(Settings::default());
+            (f.l.tv, f.l.apple_tv) = (true, true);
+            f.l.input_source = crate::input_source::InputSource::Remote;
+            f.size = vec2(960.0, 540.0);
+            f.l.go(Screen::Settings);
+            f.l.settings_view.section = section;
+            f.settle();
+            if in_list {
+                left_to_the_list(&mut f);
+            }
+            let focused = |f: &Frames| {
+                let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+                (id, f.ctx.read_response(id).expect("it is drawn").rect)
+            };
+            for step in 0..30 {
+                f.press(Key::ArrowDown);
+                f.settle();
+                let at = focused(&f).1;
+                assert_eq!(
+                    at.center().x < 300.0,
+                    in_list,
+                    "{section}, list {in_list}, step {step}: Down lands on {at:?}"
+                );
+            }
+            let end = focused(&f);
+            assert!(end.1.bottom() <= 540.0, "{section}: {end:?} is out of view");
+            f.press(Key::ArrowUp);
+            f.settle();
+            assert_ne!(focused(&f).0, end.0, "{section}: Up leads back");
+        }
+    }
+}
+
+/// Up from the end of an Apple TV's section list passes everything in it, the search last, then the top bar,
+/// and stays there: never on something scrolled out of sight.
+#[test]
+fn up_an_apple_tvs_section_list_ends_on_the_top_bar() {
+    let mut f = settings_with(Settings::default());
+    (f.l.tv, f.l.apple_tv) = (true, true);
+    f.l.input_source = crate::input_source::InputSource::Remote;
+    f.size = vec2(960.0, 540.0);
+    f.l.go(Screen::Settings);
+    f.settle();
+    f.press(Key::ArrowLeft);
+    f.settle();
+    for _ in 0..12 {
+        f.press(Key::ArrowDown);
+        f.settle();
+    }
+    let focused = |f: &Frames| {
+        let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+        let r = f.ctx.read_response(id).expect("it is drawn");
+        (id, r.rect, r.layer_id.order)
+    };
+    let mut passed = vec![focused(&f)];
+    for step in 0..20 {
+        f.press(Key::ArrowUp);
+        f.settle();
+        let at = focused(&f);
+        assert!(
+            at.1.top() >= 0.0 && at.1.bottom() <= 540.0,
+            "{step}: {at:?}"
+        );
+        if at.0 == passed.last().expect("the first").0 {
+            break;
+        }
+        passed.push(at);
+    }
+    let (bar, list) = passed.split_last().expect("some");
+    assert_eq!(bar.2, egui::Order::Middle, "it ends on the bar: {bar:?}");
+    assert!(list.iter().all(|at| at.2 == egui::Order::Background));
+    assert!(
+        list.iter().any(|at| at.0 == Id::unique("settings-search")),
+        "the search is on the way: {list:?}"
+    );
+}
+
+/// The ring round an entry of an Apple TV's section list stands clear of the entries above and below it.
+#[test]
+fn an_apple_tvs_section_list_has_room_for_the_ring() {
+    let mut f = settings_with(Settings::default());
+    (f.l.tv, f.l.apple_tv) = (true, true);
+    f.l.input_source = crate::input_source::InputSource::Remote;
+    f.size = vec2(960.0, 540.0);
+    f.l.go(Screen::Settings);
+    f.settle();
+    let entries: Vec<Rect> = f.ctx.viewport(|v| {
+        let all = v.prev_pass.widgets.layers().flat_map(|(_, layer)| layer);
+        all.filter(|w| w.sense.senses_click() && !w.sense.senses_drag())
+            .map(|w| w.rect)
+            .filter(|r| r.center().x < 300.0 && r.height() >= 48.0 && r.top() > 100.0)
+            .collect()
+    });
+    assert!(entries.len() >= 5, "{entries:?}");
+    let reach = glass::focus_reach(&f.ctx);
+    for pair in entries.windows(2) {
+        let gap = pair[1].top() - pair[0].bottom();
+        assert!(gap > reach, "{gap} beside a ring of {reach}: {pair:?}");
+    }
+}
+
+/// Left on an Apple TV puts the ring on the open section's entry in the same frame, and the entry stands
+/// still there in view, however far down the rows were: nothing slides past on the way.
+#[test]
+fn left_on_an_apple_tv_moves_the_ring_once_and_scrolls_nothing() {
+    let open = |section| {
+        let mut f = settings_with(Settings::default());
+        (f.l.tv, f.l.apple_tv) = (true, true);
+        f.l.input_source = crate::input_source::InputSource::Remote;
+        f.size = vec2(960.0, 540.0);
+        f.l.go(Screen::Settings);
+        f.l.settings_view.section = section;
+        f.settle();
+        // As the remote opens it: from its entry, which the list has brought into view.
+        left_to_the_list(&mut f);
+        f.press(Key::Enter);
+        f.settle();
+        f
+    };
+    let focused = |f: &Frames| {
+        let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+        (id, f.ctx.read_response(id).expect("it is drawn").rect)
+    };
+    for section in ["Quick settings", "Video", "Controller", "App"] {
+        // How often Down goes from row to row before it stays or leaves them.
+        let mut f = open(section);
+        let mut down = 0;
+        for step in 1..40 {
+            let from = focused(&f).0;
+            f.press(Key::ArrowDown);
+            f.settle();
+            let (id, rect) = focused(&f);
+            if id == from || rect.right() < 400.0 {
+                break;
+            }
+            down = step;
+        }
+        assert!(down >= 3, "{section}: only {down} rows below the first");
+        let mut f = open(section);
+        for _ in 0..down {
+            f.press(Key::ArrowDown);
+            f.settle();
+        }
+        f.frame(crate::gui::tap(Key::ArrowLeft).to_vec());
+        let (entry, at) = focused(&f);
+        assert!(at.top() >= 0.0 && at.bottom() <= 540.0, "{section}: {at:?}");
+        for frame in 0..30 {
+            f.frame(Vec::new());
+            let (id, now) = focused(&f);
+            assert_eq!(id, entry, "{section}: the ring moves on, {frame}");
+            assert!(
+                (now.min - at.min).length() < 1.0,
+                "{section}: {at:?} slides to {now:?}, {frame}"
+            );
+        }
+        assert_eq!(f.l.focused_key, Some(format!("section-{section}")));
+    }
+}
+
+/// Select on a section in an Apple TV's side list opens it with the focus on its first row, also when it
+/// is the open one already; a computer's list keeps the focus.
+#[test]
+fn select_in_an_apple_tvs_section_list_goes_to_the_rows() {
+    for apple_tv in [true, false] {
+        for section in ["Video", "Audio", "Controller", "App"] {
+            let mut f = settings_with(Settings::default());
+            f.l.apple_tv = apple_tv;
+            if apple_tv {
+                f.l.tv = true;
+                f.l.input_source = crate::input_source::InputSource::Remote;
+            }
+            f.size = vec2(960.0, 540.0);
+            f.l.go(Screen::Settings);
+            f.settle();
+            let entry = format!("section-{section}");
+            left_to_the_list(&mut f);
+            // To the head of the list, then down it: past its end Down goes on to the rows.
+            for (key, to) in [
+                (Key::ArrowUp, "section-Quick settings"),
+                (Key::ArrowDown, entry.as_str()),
+            ] {
+                for _ in 0..12 {
+                    if f.l.focused_key.as_deref() != Some(to) {
+                        f.press(key);
+                        f.settle();
+                    }
+                }
+            }
+            for again in [false, true] {
+                assert_eq!(f.l.focused_key.as_deref(), Some(entry.as_str()));
+                f.press(Key::Enter);
+                f.settle();
+                assert_eq!(f.l.settings_view.section, section);
+                let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+                let at = f.ctx.read_response(id).expect("it is drawn").rect;
+                if !apple_tv {
+                    assert_eq!(f.l.focused_key.as_deref(), Some(entry.as_str()));
+                    continue;
+                }
+                assert!(
+                    at.left() > 240.0 && at.top() >= 0.0 && at.bottom() <= 540.0,
+                    "{section}, again {again}: Select lands on {at:?}"
+                );
+                left_to_the_list(&mut f);
+            }
+        }
+    }
+}
+
 /// On a narrow window the list of sections comes first and leads to a page per section: the D-pad
 /// walks it, A opens a page with the focus on its first row, and B comes back to the entry, then
 /// leaves Settings.

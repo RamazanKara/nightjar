@@ -1,10 +1,10 @@
 //! Settings where the list of sections has no room beside the rows: the list first, then a page per
-//! section with a way back to it. Escape and B go the same way (`escape_search`). An open iPhone Duo has
-//! both beside each other, each with a scroll of its own.
+//! section with a way back to it. Escape and B go the same way (`escape_search`). An open iPhone Duo and an
+//! Apple TV have both beside each other, each with a scroll of its own.
 
 use super::*;
 
-/// The side list of an open iPhone Duo in a scroll area of its own, `list` from its first row on. It
+/// The side list of an open iPhone Duo or an Apple TV in a scroll area of its own, `list` from its first row on. It
 /// lies on the page, which scrolls beside it, and passes beneath the bar as the page does.
 pub(super) fn own_scroll<R>(
     page: &mut Ui,
@@ -23,7 +23,10 @@ pub(super) fn own_scroll<R>(
         Pos2::new(list.right() + RING, window.bottom()),
     );
     // A finger on this half never moves the rows, not even where the list has nothing to scroll.
-    page.interact(area, Id::unique("settings-side-half"), Sense::drag());
+    // A TV has no finger, and its remote would find this as something to go to.
+    if !safe_area::is_tv(page.ctx()) {
+        page.interact(area, Id::unique("settings-side-half"), Sense::drag());
+    }
     let id = ("settings-side", screen);
     let scrolled = page.scope_builder(UiBuilder::new().max_rect(area), |ui| {
         egui::ScrollArea::vertical()

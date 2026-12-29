@@ -217,6 +217,12 @@ pub fn tv_focus(ctx: &egui::Context, before: Option<egui::Id>) {
                     w.layer_id.order <= egui::Order::Middle
                 }
             })
+            // Nothing of the page is above the bar over it: what is there has scrolled out of sight.
+            .filter(|w| {
+                from.layer_id.order <= w.layer_id.order
+                    || direction != egui::Vec2::UP
+                    || w.rect.center().y > from.rect.center().y
+            })
             .filter(|w| m.allows_interaction(w.layer_id))
             .map(|w| (w.id, w.rect))
             .collect()

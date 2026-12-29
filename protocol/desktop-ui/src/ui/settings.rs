@@ -597,6 +597,98 @@ pub(super) fn run_gpu_probe(
     probe.and_then(Result::err)
 }
 
+/// Whether `id` is a button with nothing the remote can go to left of it in its row, among `rows`.
+fn first_of_row(ui: &Ui, id: Id, rows: Rect) -> bool {
+    ui.ctx().viewport(|v| {
+        let drawn = &v.prev_pass.widgets;
+        let Some(from) = drawn.get(id).filter(|w| !w.sense.senses_drag()) else {
+            return false;
+        };
+        !drawn.get_layer(from.layer_id).any(|w| {
+            w.id != id
+                && w.enabled
+                && w.sense.is_focusable()
+                && w.rect.is_positive()
+                && w.rect.min.x < from.rect.min.x
+                && rows.x_range().contains(w.rect.center().x)
+                && w.rect.y_range().intersection(from.rect.y_range()).span() > 0.0
+        })
+    })
+}
+
+/// Down from the last of the rows or of the section list stays there: a TV's focus would cross over to the
+/// other column, which is always in view beside it.
+fn end_of_column(ui: &Ui, rows: Rect) {
+    if egui::Popup::is_any_open(ui.ctx()) {
+        return;
+    }
+    let Some(id) = ui.memory(|m| m.focused()) else {
+        return;
+    };
+    let last = ui.ctx().viewport(|v| {
+        let drawn = &v.prev_pass.widgets;
+        let Some(from) = drawn.get(id).filter(|w| w.layer_id == ui.layer_id()) else {
+            return false;
+        };
+        let in_rows = |r: Rect| r.center().x >= rows.left();
+        !drawn.get_layer(from.layer_id).any(|w| {
+            w.enabled
+                && w.sense.is_focusable()
+                && w.rect.is_positive()
+                && in_rows(w.rect) == in_rows(from.rect)
+                && w.rect.center().y > from.rect.center().y + 1.0
+                && w.rect.max.y > from.rect.max.y
+        })
+    });
+    if last
+        && ui
+            .ctx()
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
+    {
+        ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+}
+
+/// Up in the section list goes to what stands above in it, also where that has scrolled out of sight: the
+/// top bar would be nearer.
+fn up_the_list(ui: &Ui, rows: Rect) {
+    if egui::Popup::is_any_open(ui.ctx()) {
+        return;
+    }
+    let Some(id) = ui.memory(|m| m.focused()) else {
+        return;
+    };
+    let above = ui.ctx().viewport(|v| {
+        let drawn = &v.prev_pass.widgets;
+        let in_list = |r: Rect| r.center().x < rows.left();
+        let from = drawn.get(id).filter(|w| {
+            w.layer_id == ui.layer_id() && in_list(w.rect) && !w.sense.senses_drag()
+        })?;
+        drawn
+            .get_layer(from.layer_id)
+            .filter(|w| {
+                w.enabled
+                    && w.sense.is_focusable()
+                    && w.rect.is_positive()
+                    && in_list(w.rect)
+                    && w.rect.center().y < from.rect.center().y - 1.0
+            })
+            .max_by(|a, b| a.rect.center().y.total_cmp(&b.rect.center().y))
+            .map(|w| w.id)
+    });
+    if let Some(above) = above
+        && ui
+            .ctx()
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
+    {
+        ui.memory_mut(|m| {
+            m.request_focus(above);
+            m.move_focus(egui::FocusDirection::None);
+        });
+        ui.ctx().request_repaint();
+    }
+}
+
 impl Launcher {
     /// "More settings" was chosen: the fold opens or closes, and the choice is saved for the next
     /// start. Only this saves it; a link or a search result unfolds for its visit alone.
@@ -799,8 +891,9 @@ impl Launcher {
     }
 
     /// What scrolls on a settings page. The side list stays in its place below the chrome while the
-    /// rows go by, for as long as the window has the room for all of it. On an open iPhone Duo it always
-    /// stays and scrolls by itself (`own_scroll`): each half of the screen follows the finger on it.
+    /// rows go by, for as long as the window has the room for all of it. On an open iPhone Duo and an Apple
+    /// TV it always stays and scrolls by itself (`own_scroll`): each half of a Duo follows the finger on it,
+    /// and the remote finds the open section where it was left.
     fn settings_body(
         &mut self,
         ui: &mut Ui,
@@ -866,13 +959,14 @@ impl Launcher {
                 Pos2::new(page.left(), top),
                 Pos2::new(list_right, page.bottom()),
             );
+            let own_scroll = fold.is_some() || self.apple_tv;
             let mut add = |side: &mut Ui| {
                 self.settings_search(side);
                 self.customized_switch(side);
                 side.add_space(space::S);
                 self.section_list(side, sections, layered, ListPlace::Side, commands)
             };
-            if fold.is_some() {
+            if own_scroll {
                 // It goes with the page's own name above it. Without one nothing moves it, not even the
                 // page pulled down past its top.
                 let named = page.top() > page_start + 0.5;
@@ -1009,6 +1103,10 @@ impl Launcher {
             self.keep_to_values(ui);
             if wide {
                 self.left_to_sections(ui, rows_rect, &entries);
+                if self.apple_tv {
+                    end_of_column(ui, rows_rect);
+                    up_the_list(ui, rows_rect);
+                }
                 self.right_to_rows(ui, &entries);
             }
             if fold.is_some() {
@@ -1117,6 +1215,21 @@ impl Launcher {
         // Only track unconsumed Left keys: sliders and text fields consume Left for themselves.
         let left = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::ArrowLeft, pressed: true, modifiers, .. } if !modifiers.any())));
         if let Some(from) = focused.filter(|&id| left && in_rows(id)) {
+            // On an Apple TV the focus goes there at once: its ring would show for a frame on the section
+            // that happens to stand on the row's line.
+            if self.apple_tv
+                && first_of_row(ui, from, rows)
+                && let Some(&(_, entry)) = entries
+                    .iter()
+                    .find(|&&(name, _)| name == self.settings_view.section)
+            {
+                ui.memory_mut(|m| {
+                    m.request_focus(entry);
+                    m.move_focus(egui::FocusDirection::None);
+                });
+                ui.ctx().request_repaint();
+                return;
+            }
             self.settings_view.left_from = rect(from).map(|r| (from, r));
             // The frame that corrects the move, even when nothing else asks for one.
             ui.ctx().request_repaint();

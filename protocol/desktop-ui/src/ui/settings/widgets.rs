@@ -386,7 +386,8 @@ impl Launcher {
         let mut entries = Vec::new();
         if place == ListPlace::Side {
             ui.add_space(SIDE_INSET);
-            ui.spacing_mut().item_spacing.y = space::XS;
+            // A TV's focus ring stands further out: closer, the next entry's fill would lie on it.
+            ui.spacing_mut().item_spacing.y = if self.apple_tv { space::M } else { space::XS };
         }
         // Simple first: the sections most people need, then More settings,
         // which unfolds Profiles and the sections of detail under it.
@@ -458,9 +459,12 @@ impl Launcher {
             entries.push((*name, item.id));
             if item.clicked() {
                 self.settings_view.open(name);
-                // Its page takes the list's place, so the focus goes to its rows.
-                if place == ListPlace::Page {
+                // Its page takes the list's place, so the focus goes to its rows. It does so from an
+                // Apple TV's side list too, whose remote has just chosen them.
+                if place == ListPlace::Page || self.apple_tv {
                     self.settings_view.focus_rows = true;
+                }
+                if place == ListPlace::Page {
                     self.settings_view.to_top = true;
                 }
             }
