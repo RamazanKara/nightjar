@@ -1416,7 +1416,7 @@ impl Store {
 
     /// Discovery-only PCs have no saved host record. Keep their local keys separately.
     pub fn hidden_devices(&self) -> std::collections::BTreeSet<String> {
-        read_json(&self.dir().join("hidden-devices.json")).unwrap_or_default()
+        self.read_or_keep_readable("hidden-devices.json", keep_readable_array::<String>)
     }
 
     pub fn save_hidden_devices(

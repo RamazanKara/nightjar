@@ -417,6 +417,24 @@ fn a_star_goes_first_and_the_same_game_on_another_pc_is_its_own_favourite() {
 }
 
 #[test]
+fn damaged_hidden_devices_keep_valid_keys_and_the_original_file() {
+    let dir = std::env::temp_dir().join(format!("nightjar-hidden-recovery-{}", std::process::id()));
+    let store = Store::at(dir.clone()).unwrap();
+    let original = r#"["desk", null, "laptop"]"#;
+    std::fs::write(dir.join("hidden-devices.json"), original).unwrap();
+    let mut keys = store.hidden_devices();
+    assert_eq!(keys, ["desk".into(), "laptop".into()].into());
+    keys.remove("desk");
+    store.save_hidden_devices(&keys).unwrap();
+    assert_eq!(store.hidden_devices(), keys);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("hidden-devices.json.bad")).unwrap(),
+        original
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn hidden_devices_are_local_and_survive_a_restart() {
     let dir = std::env::temp_dir().join(format!("nightjar-hidden-devices-{}", std::process::id()));
     let store = Store::at(dir.clone()).unwrap();

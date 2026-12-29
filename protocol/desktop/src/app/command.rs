@@ -207,7 +207,10 @@ impl App {
                 }
                 match self.store.save_hidden_devices(&keys) {
                     Ok(()) => self.launcher.saved_device_visibility(keys),
-                    Err(e) => eprintln!("nightjar: could not save hidden devices: {e}"),
+                    Err(e) => {
+                        eprintln!("nightjar: could not save hidden devices: {e}");
+                        self.save_failed();
+                    }
                 }
             }
             Command::SetHidden { games, hidden } => {
