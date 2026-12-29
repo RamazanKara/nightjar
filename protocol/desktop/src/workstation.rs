@@ -1252,15 +1252,12 @@ impl WorkCoordinator {
         };
         let settings = work_input_settings(launcher, hosts, host_id);
         self.sync_work_shortcut_mode(settings.work_shortcut_mode);
-        self.sync_work_modifier_swap(settings.swap_macos_modifiers);
-    }
-
-    /// "Swap Command and Option keys" for the open Work windows, as a game stream takes it
-    /// (`Streaming::swap_macos_modifiers`): only on Apple devices, where the row is shown.
-    fn sync_work_modifier_swap(&mut self, swap: bool) {
         if let Some(rt) = self.runtime.as_mut() {
-            rt.media_input_mut()
-                .set_swap_macos_modifiers(cfg!(target_vendor = "apple") && swap);
+            let input = rt.media_input_mut();
+            input.set_swap_macos_modifiers(
+                cfg!(target_vendor = "apple") && settings.swap_macos_modifiers,
+            );
+            input.set_right_alt_as_meta(settings.right_alt_as_meta);
         }
     }
 

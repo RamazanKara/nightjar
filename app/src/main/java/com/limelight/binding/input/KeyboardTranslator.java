@@ -216,13 +216,12 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
                 !gameController && (source & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD;
     }
 
-    /** Whether Alt from the event's meta state reaches the host; Right Alt does not when it acts as Command. */
-    public static boolean altHeld(int metaState, boolean rightAltAsMeta) {
-        if ((metaState & KeyEvent.META_ALT_ON) == 0) {
-            return false;
-        }
-        return !rightAltAsMeta || (metaState & KeyEvent.META_ALT_LEFT_ON) != 0 ||
-                (metaState & KeyEvent.META_ALT_RIGHT_ON) == 0;
+    /** Some keyboards report the modifier only on the chord key, others omit its side. */
+    public static int remapRightAltState(int state, boolean enabled, boolean rightAltHeld) {
+        if (!enabled || (!rightAltHeld && (state & KeyEvent.META_ALT_RIGHT_ON) == 0)) return state;
+        state &= ~KeyEvent.META_ALT_RIGHT_ON;
+        if ((state & KeyEvent.META_ALT_LEFT_ON) == 0) state &= ~KeyEvent.META_ALT_ON;
+        return state | KeyEvent.META_META_ON;
     }
 
     public static String textForCodePoint(int codePoint) {

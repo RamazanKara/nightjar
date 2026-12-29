@@ -386,6 +386,55 @@ public class WorkInputRouterTest {
     }
 
     @Test
+    public void rightAltChordsUseGuiHidAndMetaWithoutAltInWork() {
+        WorkInputRouter router = new WorkInputRouter(bridge, null);
+        router.setRightAltAsMeta(true);
+        int right = KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
+        for (WorkInputRouter.ShortcutMode mode : WorkInputRouter.ShortcutMode.values()) {
+            router.setShortcutMode(mode);
+            bridge.keys.clear();
+            router.handleKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT, right), true);
+            for (int code : new int[] {KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_V}) {
+                router.handleKeyEvent(key(KeyEvent.ACTION_DOWN, code, right), true);
+                router.handleKeyEvent(key(KeyEvent.ACTION_UP, code, KeyEvent.META_ALT_ON), true);
+            }
+            router.handleKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_RIGHT, 0), true);
+            if (mode == WorkInputRouter.ShortcutMode.LOCAL) {
+                assertTrue(bridge.keys.isEmpty());
+            } else {
+                assertEquals(6, bridge.keys.size());
+                assertEquals(0xE3, WorkInputRouter.hidUsageOf(bridge.keys.get(0)[2]));
+                assertEquals(0xE3, WorkInputRouter.hidUsageOf(bridge.keys.get(5)[2]));
+                for (int i = 0; i < 5; i++) assertEquals(KeyEvent.META_META_ON, bridge.keys.get(i)[3]);
+                assertEquals(0, bridge.keys.get(5)[3]);
+            }
+            assertEquals(0, router.modifiers());
+            assertEquals(0, router.heldKeyCount());
+        }
+        router.handleKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT, right), true);
+        router.handleKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C, right), true);
+        router.onFocusLost();
+        assertEquals(0, router.modifiers());
+        assertEquals(0, router.heldKeyCount());
+    }
+
+    @Test
+    public void rightAltOnlyInEventFlagsStillProvidesBothGuiEdgesToTheHidBridge() {
+        WorkInputRouter router = new WorkInputRouter(bridge, null);
+        router.setRightAltAsMeta(true);
+        assertTrue(router.handleKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C, KeyEvent.META_ALT_RIGHT_ON), true));
+        assertTrue(router.handleKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_C, 0), true));
+        assertEquals(4, bridge.keys.size());
+        assertEquals(0xE3, WorkInputRouter.hidUsageOf(bridge.keys.get(0)[2]));
+        assertEquals(KeyEvent.META_META_ON, bridge.keys.get(1)[3]);
+        assertEquals(KeyEvent.META_META_ON, bridge.keys.get(2)[3]);
+        assertEquals(WorkSessionBridge.INPUT_UP, bridge.keys.get(3)[0]);
+        assertEquals(0xE3, WorkInputRouter.hidUsageOf(bridge.keys.get(3)[2]));
+        assertEquals(0, router.heldKeyCount());
+        assertEquals(0, router.modifiers());
+    }
+
+    @Test
     public void hardwareKeyboardEncodesUsbHidPageSevenAndTracksModifiers() {
         WorkInputRouter router = new WorkInputRouter(bridge, null);
         assertEquals(0x04, WorkInputRouter.hidUsageFor(KeyEvent.KEYCODE_A));

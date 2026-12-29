@@ -926,6 +926,46 @@ fn poll_barrier_waits_for_inflight_update_and_blocks_reentry() {
 }
 
 #[test]
+fn right_alt_chords_match_on_both_edges_during_present_and_in_the_loop() {
+    use nightjar_core::input::packets::modifier;
+    for system_keys in [false, true] {
+        let rules = Rules {
+            keys: Some(KeyRules {
+                system_keys,
+                right_alt_as_meta: true,
+                ..KEYS
+            }),
+            ..PRESENTING
+        };
+        for scan in [
+            SDL_SCANCODE_C,
+            SDL_SCANCODE_V,
+            SDL_SCANCODE_X,
+            SDL_SCANCODE_A,
+            SDL_SCANCODE_Z,
+            SDL_SCANCODE_TAB,
+            SDL_SCANCODE_SPACE,
+        ] {
+            let main = key_input(scan, SDL_KMOD_RALT, system_keys, true, false).unwrap();
+            assert_eq!(main.modifiers, modifier::META);
+            for down in [true, false] {
+                assert_eq!(
+                    direct_key(Some(rules), (0, 0), scan, SDL_KMOD_RALT, down),
+                    Some(main)
+                );
+            }
+        }
+        let mixed = SDL_KMOD_RALT | SDL_KMOD_LALT | SDL_KMOD_LCTRL;
+        assert_eq!(
+            key_input(SDL_SCANCODE_C, mixed, system_keys, true, false)
+                .unwrap()
+                .modifiers,
+            modifier::META | modifier::CTRL | modifier::ALT
+        );
+    }
+}
+
+#[test]
 fn direct_key_swaps_macos_modifiers_while_keeping_raw_stream_hotkeys() {
     use nightjar_core::input::packets::modifier;
     let swapped = Rules {

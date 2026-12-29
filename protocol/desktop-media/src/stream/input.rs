@@ -69,6 +69,26 @@ pub(super) fn remote_touch_mouse_event(apple_tv: bool, event: &SDL_Event) -> boo
     }
 }
 
+/// A physical Right Alt and its bit on every chord stand for Right GUI together.
+/// Windows' added AltGr Ctrl is already filtered by the keyboard hook or SDL. A
+/// Ctrl still present here is a real one and must survive the remap.
+pub(crate) fn right_alt_to_meta(
+    scancode: SDL_Scancode,
+    held: SDL_Keymod,
+) -> (SDL_Scancode, SDL_Keymod) {
+    let key = if scancode == SDL_SCANCODE_RALT {
+        SDL_SCANCODE_RGUI
+    } else {
+        scancode
+    };
+    let mods = if held & SDL_KMOD_RALT != 0 {
+        SDL_Keymod((held.0 & !SDL_KMOD_RALT.0) | SDL_KMOD_RGUI.0)
+    } else {
+        held
+    };
+    (key, mods)
+}
+
 /// What a key sends to the PC, or None for a key without a Windows code.
 pub(super) fn key_input(
     scancode: SDL_Scancode,
@@ -82,28 +102,30 @@ pub(super) fn key_input(
     } else {
         (scancode, held)
     };
-    let right_alt_as_meta = right_alt_as_meta && !swap_macos_modifiers;
-    let has = |flag: SDL_Keymod| held.0 & flag.0 != 0;
-    let mapped = if right_alt_as_meta && scancode == SDL_SCANCODE_RALT {
-        SDL_SCANCODE_RGUI
+    // Exclude local GUI keys before applying the explicit Right Alt mapping.
+    let held = if system_keys {
+        held
     } else {
-        scancode
+        SDL_Keymod(held.0 & !SDL_KMOD_GUI.0)
     };
-    let (code, flags) = keymap::virtual_key(
-        mapped,
-        system_keys || (right_alt_as_meta && scancode == SDL_SCANCODE_RALT),
-    )?;
+    let (mapped, held) = if right_alt_as_meta && !swap_macos_modifiers {
+        right_alt_to_meta(scancode, held)
+    } else {
+        (scancode, held)
+    };
+    let (code, flags) = keymap::virtual_key(mapped, system_keys || mapped != scancode)?;
+    let has = |flag: SDL_Keymod| held.0 & flag.0 != 0;
     let mut modifiers = 0u8;
     if has(SDL_KMOD_CTRL) {
         modifiers |= modifier::CTRL;
     }
-    if has(SDL_KMOD_LALT) || (!right_alt_as_meta && has(SDL_KMOD_RALT)) {
+    if has(SDL_KMOD_ALT) {
         modifiers |= modifier::ALT;
     }
     if has(SDL_KMOD_SHIFT) {
         modifiers |= modifier::SHIFT;
     }
-    if (has(SDL_KMOD_GUI) && system_keys) || (right_alt_as_meta && has(SDL_KMOD_RALT)) {
+    if has(SDL_KMOD_GUI) {
         modifiers |= modifier::META;
     }
     Some(KeyInput {

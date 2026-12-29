@@ -145,13 +145,16 @@ public class KeyboardTranslatorTest {
     public void rightAltAsCommandDropsAltOnlyForRightAlt() {
         int right = KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
         int left = KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON;
-        assertTrue(KeyboardTranslator.altHeld(right, false));
-        assertFalse(KeyboardTranslator.altHeld(right, true));
-        assertTrue(KeyboardTranslator.altHeld(left, true));
-        assertTrue(KeyboardTranslator.altHeld(left | right, true));
-        // Some on-screen keyboards report Alt without a side.
-        assertTrue(KeyboardTranslator.altHeld(KeyEvent.META_ALT_ON, true));
-        assertFalse(KeyboardTranslator.altHeld(KeyEvent.META_SHIFT_ON, false));
+        int meta = KeyEvent.META_META_ON;
+        assertEquals(right, KeyboardTranslator.remapRightAltState(right, false, true));
+        assertEquals(meta, KeyboardTranslator.remapRightAltState(right, true, false));
+        assertEquals(meta, KeyboardTranslator.remapRightAltState(KeyEvent.META_ALT_RIGHT_ON, true, false));
+        assertEquals(left, KeyboardTranslator.remapRightAltState(left, true, false));
+        assertEquals(left | meta, KeyboardTranslator.remapRightAltState(left | right, true, true));
+        // A generic Alt flag belongs to a known held Right Alt, otherwise keep it.
+        assertEquals(meta, KeyboardTranslator.remapRightAltState(KeyEvent.META_ALT_ON, true, true));
+        assertEquals(KeyEvent.META_ALT_ON, KeyboardTranslator.remapRightAltState(KeyEvent.META_ALT_ON, true, false));
+        assertEquals(KeyEvent.META_SHIFT_ON, KeyboardTranslator.remapRightAltState(KeyEvent.META_SHIFT_ON, false, false));
     }
 
     @Test

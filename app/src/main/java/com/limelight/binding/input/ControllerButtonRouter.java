@@ -62,19 +62,21 @@ final class ControllerButtonRouter {
         return mapped;
     }
 
+    boolean isHandheldSystemBack(KeyEvent event) {
+        InputDevice dev = event.getDevice();
+        boolean virtualDevice = dev == null || dev.isVirtual();
+        return ControllerHandler.isHandheldSystemBack(event.getKeyCode(), event.getFlags(), event.getSource(), virtualDevice,
+                !virtualDevice && ControllerDeviceClassifier.isExternal(dev),
+                !virtualDevice && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
+                !virtualDevice && (ControllerDeviceClassifier.hasRealGamepadButtons(dev) || ControllerDeviceClassifier.hasJoystickAxes(dev)),
+                handler.classifier.backIsSpareButton());
+    }
+
     boolean handleHandheldBackAsGuide(KeyEvent event) {
         if (!ControllerHandler.isBackAsGuide(handler.prefConfig.backAsGuide, event.getKeyCode(), event.getFlags())) {
             return false;
         }
-        InputDevice dev = event.getDevice();
-        boolean virtualDevice = dev == null || dev.isVirtual();
-        if (!ControllerHandler.isHandheldSystemBack(event.getKeyCode(), event.getFlags(), event.getSource(), virtualDevice,
-                !virtualDevice && ControllerDeviceClassifier.isExternal(dev),
-                !virtualDevice && dev.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
-                !virtualDevice && (ControllerDeviceClassifier.hasRealGamepadButtons(dev) || ControllerDeviceClassifier.hasJoystickAxes(dev)),
-                handler.classifier.backIsSpareButton())) {
-            return false;
-        }
+        if (!isHandheldSystemBack(event)) return false;
         if (handler.stopped) {
             return true;
         }

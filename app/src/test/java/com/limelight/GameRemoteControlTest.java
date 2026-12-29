@@ -308,6 +308,87 @@ public class GameRemoteControlTest {
         assertEquals("91:" + KeyboardPacket.KEY_UP, connection.keys.get(1));
     }
 
+    @Test public void rightAltAndKeyboardBackShareMetaUntilTheLastRelease() {
+        InputDevice keyboard = device(InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+        RecordingConnection connection = new RecordingConnection();
+        RemoteGame game = game(connection);
+        game.connected = true;
+        game.prefConfig.rightAltAsMeta = game.prefConfig.backAsMeta = true;
+        game.prefConfig.captureSystemKeys = false;
+        int id = keyboard.getId();
+        int source = InputDevice.SOURCE_KEYBOARD;
+        int right = KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
+        assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT, id, source)));
+        for (int code : new int[]{KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_X,
+                KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_SPACE}) {
+            assertTrue(game.handleKeyDown(new KeyEvent(100, 100, KeyEvent.ACTION_DOWN, code, 0, right, id, 0, 0, source)));
+            assertTrue(game.handleKeyUp(new KeyEvent(100, 150, KeyEvent.ACTION_UP, code, 0, KeyEvent.META_ALT_ON, id, 0, 0, source)));
+        }
+        assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, id, source)));
+        assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_RIGHT, id, source)));
+        for (int code : new int[]{KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_E}) {
+            assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, code, id, source)));
+            assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, code, id, source)));
+        }
+        assertEquals(21, connection.keys.size());
+        for (byte mods : connection.modifiers) assertEquals(KeyboardPacket.MODIFIER_META, mods);
+        attached = null;
+        assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, id, source)));
+        assertEquals("91:" + KeyboardPacket.KEY_UP, connection.keys.get(21));
+        assertEquals(0, connection.modifiers.get(21).intValue());
+        assertEquals(0, game.modifierFlags);
+    }
+
+    @Test public void rightAltFlagsAloneRemapAndFocusLossReleasesHeldKeys() {
+        RecordingConnection connection = new RecordingConnection();
+        RemoteGame game = game(connection);
+        game.connected = true;
+        game.prefConfig.rightAltAsMeta = true;
+        int right = KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
+        assertTrue(game.handleKeyDown(new KeyEvent(100, 100, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_C, 0, right)));
+        assertTrue(game.handleKeyUp(new KeyEvent(100, 110, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_C, 0, right)));
+        assertEquals(java.util.Arrays.asList(KeyboardPacket.MODIFIER_META, KeyboardPacket.MODIFIER_META), connection.modifiers);
+        assertTrue(game.handleKeyDown(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT)));
+        assertTrue(game.handleKeyDown(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_V)));
+        game.keyboardInput.releaseKeyboardInput();
+        assertTrue(connection.keys.contains("91:" + KeyboardPacket.KEY_UP));
+        assertTrue(connection.keys.contains("86:" + KeyboardPacket.KEY_UP));
+        assertEquals(0, game.modifierFlags);
+    }
+
+    @Test public void spareBuiltInBackActsAsMetaOnlyWithTheKeyboardOptionAndDefaultBackAction() {
+        InputDevice keys = device(InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
+        RecordingConnection connection = new RecordingConnection();
+        RemoteGame game = game(connection);
+        game.connected = true;
+        game.prefConfig.backAsMeta = true;
+        HandheldController controller = new HandheldController(game, connection, game.prefConfig);
+        game.controllerHandler = controller;
+        try {
+            int id = keys.getId();
+            int source = InputDevice.SOURCE_KEYBOARD;
+            assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, id, source)));
+            InputDevice keyboard = device(source, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+            ReflectionHelpers.setField(keyboard, "mId", id + 1);
+            assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_D, id + 1, source)));
+            assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_D, id + 1, source)));
+            attached = keys;
+            assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, id, source)));
+            assertEquals(java.util.Arrays.asList("91:3", "68:3", "68:4", "91:4"), connection.keys);
+            assertEquals(KeyboardPacket.MODIFIER_META, connection.modifiers.get(1).byteValue());
+            game.prefConfig.backOpensMenu = true;
+            assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, id, source)));
+            assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, id, source)));
+            assertEquals(1, game.backs);
+            assertEquals(4, connection.keys.size());
+            game.prefConfig.backOpensMenu = false;
+            KeyEvent gesture = KeyEvent.changeFlags(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, id, source),
+                    KeyEvent.FLAG_VIRTUAL_HARD_KEY);
+            assertFalse(game.handleKeyDown(gesture));
+            assertEquals(4, connection.keys.size());
+        } finally { controller.destroy(); }
+    }
+
     // #50: the Esc key of many keyboards made for Android sends Back. It goes to the PC as Esc by default
     // instead of opening the stream menu; with Send system keys off it is Android's Back again.
     // Only an external keyboard's Back becomes Esc: below Android 10 Nightjar cannot tell, and a keyboard
@@ -512,6 +593,7 @@ public class GameRemoteControlTest {
 
     private static class RecordingConnection extends NvConnection {
         final List<String> keys = new ArrayList<>();
+        final List<Byte> modifiers = new ArrayList<>();
         final List<Integer> buttons = new ArrayList<>();
         RecordingConnection() {
             super(null, new ComputerDetails.AddressTuple("127.0.0.1", 47989), 47984, "test",
@@ -519,6 +601,7 @@ public class GameRemoteControlTest {
         }
         @Override public void sendKeyboardInput(short key, byte direction, byte modifiers, byte flags) {
             keys.add((key & 0xff) + ":" + direction);
+            this.modifiers.add(modifiers);
         }
         @Override public void sendControllerInput(short number, short mask, int buttons, byte leftTrigger,
                                                    byte rightTrigger, short leftX, short leftY, short rightX, short rightY) {

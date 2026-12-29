@@ -323,6 +323,7 @@ pub struct WorkInputTranslator {
     pending_smart_gui: Option<u16>,
     /// "Swap Command and Option keys": Command is the Workstation's Alt, Option its Windows key.
     swap_macos_modifiers: bool,
+    right_alt_as_meta: bool,
     pen: WorkPenState,
 }
 
@@ -343,6 +344,13 @@ impl WorkInputTranslator {
         self.swap_macos_modifiers = swap;
     }
 
+    /// Settings sync on every poll. Keep a held key mapped until its release.
+    pub fn set_right_alt_as_meta(&mut self, enabled: bool) {
+        if !self.held_remote_keys.contains(&0xE6) && !self.held_physical_gui.contains(&0xE7) {
+            self.right_alt_as_meta = enabled;
+        }
+    }
+
     /// The key a pressed one stands for, as a game stream sends it. `Ctrl+Alt+Shift+R` is read
     /// off the keys as they are, so the way out of a Work window stays where it was.
     fn meant_key(
@@ -352,8 +360,12 @@ impl WorkInputTranslator {
         pressed: bool,
     ) -> (SDL_Scancode, SDL_Keymod) {
         let scancode = self.meant_pad_key(scancode, modifiers, pressed);
-        if self.swap_macos_modifiers && !is_release_input_chord(scancode, modifiers) {
+        if is_release_input_chord(scancode, modifiers) {
+            (scancode, modifiers)
+        } else if self.swap_macos_modifiers {
             crate::stream::swap_macos_modifier_key(scancode, modifiers)
+        } else if self.right_alt_as_meta {
+            crate::stream::right_alt_to_meta(scancode, modifiers)
         } else {
             (scancode, modifiers)
         }
@@ -2059,6 +2071,44 @@ mod tests {
         assert!(translator.held_remote_keys().is_empty());
         translator.press_modifiers(&mut pc);
         assert_eq!(pc.log.len(), 6);
+    }
+
+    #[test]
+    fn right_alt_is_gui_for_work_chords_and_releases_the_key_that_went_down() {
+        let mut input = WorkInputTranslator::new();
+        let hid = |code, down| TranslatedKey::HidKey { code, down };
+        for mode in [WorkShortcutMode::Smart, WorkShortcutMode::Remote] {
+            input.shortcut_policy_mut().set_mode(mode);
+            input.set_right_alt_as_meta(true);
+            let smart = mode == WorkShortcutMode::Smart;
+            let alt = input.translate_key_stateful(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, false);
+            assert_eq!(
+                alt.key,
+                if smart {
+                    TranslatedKey::Ignored
+                } else {
+                    hid(0xe7, true)
+                }
+            );
+            input.set_right_alt_as_meta(false);
+            for (scan, code) in [(SDL_SCANCODE_C, 6), (SDL_SCANCODE_V, 25)] {
+                for down in [true, false] {
+                    let event = input.translate_key_stateful(scan, SDL_KMOD_RALT, down, false);
+                    assert_eq!(event.key, hid(code, down));
+                    if smart && down && code == 6 {
+                        assert_eq!(event.modifier_presses, [0xe7]);
+                    }
+                    assert!(input.held_remote_keys().contains(&0xe7));
+                    assert!(!input.held_remote_keys().contains(&0xe6));
+                }
+            }
+            let up = input.translate_key_stateful(SDL_SCANCODE_RALT, SDL_KMOD_NONE, false, false);
+            assert_eq!(up.key, hid(0xe7, false));
+            assert!(input.held_remote_keys().is_empty());
+        }
+        input.set_right_alt_as_meta(false);
+        let plain = input.translate_key_stateful(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, false);
+        assert_eq!(plain.key, hid(0xe6, true));
     }
 
     /// nightjar#311: a game stream swapped Command and Option, a Work window did not.

@@ -226,7 +226,7 @@ pub(crate) mod connect;
 pub mod decoder_cache;
 mod ime_guard;
 mod input;
-pub(crate) use input::swap_macos_modifier_key;
+pub(crate) use input::{right_alt_to_meta, swap_macos_modifier_key};
 mod launch_curtain;
 mod microphone_watch;
 mod notices;

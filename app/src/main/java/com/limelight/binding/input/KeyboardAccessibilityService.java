@@ -45,6 +45,9 @@ public class KeyboardAccessibilityService extends AccessibilityService {
         /** Returns true strictly while the stream is active, focused, grabbed, and sending system keys. */
         boolean isCapturingSystemKeys();
 
+        /** Leave keyboard Back intact when the stream maps it to the Windows key. */
+        default boolean mapsKeyboardBack() { return false; }
+
         /** Forwards an intercepted hardware key press to the stream. */
         boolean onAccessibilityKeyDown(KeyEvent event);
 
@@ -272,7 +275,10 @@ public class KeyboardAccessibilityService extends AccessibilityService {
         if (isExcludedSystemKey(event.getKeyCode()) || !isHardwareKeyboardEvent(event)) {
             return false;
         }
-        KeyEvent forwarded = normalizeEvent(event);
+        InputDevice device = event.getDevice();
+        KeyEvent forwarded = event.getKeyCode() == KeyEvent.KEYCODE_BACK && target.mapsKeyboardBack()
+                && device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+                ? event : normalizeEvent(event);
         return action == KeyEvent.ACTION_DOWN
                 ? target.onAccessibilityKeyDown(forwarded)
                 : target.onAccessibilityKeyUp(forwarded);

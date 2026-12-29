@@ -11,6 +11,8 @@ import android.view.MotionEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.limelight.binding.input.KeyboardTranslator;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -65,6 +67,9 @@ public final class WorkInputRouter {
     /** Keys of the numeric pad that went down without Num Lock. */
     private final Set<Integer> padWithoutNumLock = new HashSet<>();
     private ShortcutMode shortcutMode = ShortcutMode.SMART;
+    private boolean rightAltAsMeta;
+    private boolean rightAltHeld;
+    private int inferredMetaFor = -1;
     private int physicalSmartMetaKeyCode;
     private int physicalSmartMetaHidCode;
     private long physicalSmartMetaTime;
@@ -82,6 +87,10 @@ public final class WorkInputRouter {
         if (bridge == null) throw new IllegalArgumentException("bridge");
         this.bridge = bridge;
         this.listener = listener;
+    }
+
+    void setRightAltAsMeta(boolean enabled) {
+        rightAltAsMeta = enabled;
     }
 
     /** Configures Work keyboard shortcut routing (`smart`, `local`, or `remote`). */
@@ -567,7 +576,14 @@ public final class WorkInputRouter {
         }
     }
 
+    private void pressMeta(int code, int hid, int meta, long time) {
+        heldKeys.put(code, hid);
+        updateModifiers(code, KeyEvent.ACTION_DOWN);
+        bridge.sendKey(WorkSessionBridge.INPUT_DOWN, code, hid, meta | trackedMeta, time);
+    }
+
     private void releaseKey(int code, long eventTime) {
+        if (code == KeyEvent.KEYCODE_META_LEFT) inferredMetaFor = -1;
         int hidCode = heldKeys.remove(code);
         updateModifiers(code, KeyEvent.ACTION_UP);
         bridge.sendKey(WorkSessionBridge.INPUT_UP, code, hidCode, trackedMeta, eventTime);
@@ -580,6 +596,14 @@ public final class WorkInputRouter {
     void releaseKeys() {
         long now = SystemClock.uptimeMillis();
         for (int code : new ArrayList<>(heldKeys.keySet())) releaseKey(code, now);
+        clearKeyboardState();
+    }
+
+    private void clearKeyboardState() {
+        heldKeys.clear();
+        trackedMeta = 0;
+        rightAltHeld = false;
+        inferredMetaFor = -1;
         physicalSmartMetaKeyCode = 0;
         physicalSmartMetaHidCode = 0;
         physicalSmartMetaTime = 0L;
@@ -591,8 +615,8 @@ public final class WorkInputRouter {
      * nothing. Unmapped Android system keys (Volume, Back, Media) always stay local.
      */
     public boolean handleKeyEvent(@NonNull KeyEvent event, boolean focused) {
-        if (isLocalReleaseHotkey(event)
-                || isReleaseChord(event.getKeyCode(), event.getMetaState() | trackedMeta)) {
+        int physical = event.getMetaState() | trackedMeta | (rightAltHeld ? KeyEvent.META_ALT_ON : 0);
+        if (isReleaseChord(event.getKeyCode(), physical)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 releaseChordLatched = true;
                 releaseAll();
@@ -608,7 +632,7 @@ public final class WorkInputRouter {
             return true;
         }
         if (!focused) {
-            if (!heldKeys.isEmpty() || trackedMeta != 0 || physicalSmartMetaKeyCode != 0) {
+            if (!heldKeys.isEmpty() || trackedMeta != 0 || rightAltHeld || physicalSmartMetaKeyCode != 0) {
                 releaseHeldInput();
             }
             return false;
@@ -622,7 +646,10 @@ public final class WorkInputRouter {
                 ? padUsageWithoutNumLock(event.getKeyCode()) : -1;
         // The 5 means nothing then. Left alone, Android would press the button in focus.
         if (padUsage == 0) return true;
-        int hidCode = padUsage > 0 ? HID_PAGE_KEYBOARD << HID_PAGE_SHIFT | padUsage : hidCodeFor(event);
+        // Route the mapped key through Smart/Local/Remote, keeping the physical release chord above.
+        int keyCode = KeyboardTranslator.remapPhysicalKey(event.getKeyCode(), false, false, false, rightAltAsMeta);
+        int hidCode = padUsage > 0 ? HID_PAGE_KEYBOARD << HID_PAGE_SHIFT | padUsage
+                : hidCodeFor(keyCode, event.getScanCode());
         if (hidCode == 0) {
             // Unmapped Android keys (Volume, Back, Home, Media) always remain local.
             return false;
@@ -631,14 +658,16 @@ public final class WorkInputRouter {
             // Swallow mapped keyboard keys while local input is released until takeInput().
             return true;
         }
-        int keyCode = event.getKeyCode();
         int action = event.getAction();
         int bridgeAction = action == KeyEvent.ACTION_DOWN ? WorkSessionBridge.INPUT_DOWN
                 : action == KeyEvent.ACTION_UP ? WorkSessionBridge.INPUT_UP : -1;
         if (bridgeAction < 0) return true;
 
+        if (event.getKeyCode() == KeyEvent.KEYCODE_ALT_RIGHT) rightAltHeld = action == KeyEvent.ACTION_DOWN;
+        if (keyCode == KeyEvent.KEYCODE_META_LEFT) inferredMetaFor = -1;
+        int meta = KeyboardTranslator.remapRightAltState(event.getMetaState(), rightAltAsMeta, rightAltHeld);
         boolean physicalMetaHeld = shortcutMode == ShortcutMode.SMART && physicalSmartMetaKeyCode != 0;
-        int combinedMeta = event.getMetaState() | trackedMeta
+        int combinedMeta = meta | trackedMeta
                 | (physicalMetaHeld ? KeyEvent.META_META_ON : 0);
         boolean hasMeta = (combinedMeta & (KeyEvent.META_META_ON | KeyEvent.META_META_LEFT_ON
                 | KeyEvent.META_META_RIGHT_ON)) != 0;
@@ -691,27 +720,27 @@ public final class WorkInputRouter {
             return true;
         }
 
-        if (action == KeyEvent.ACTION_DOWN && shortcutMode == ShortcutMode.SMART
-                && physicalSmartMetaKeyCode != 0 && !isBareMeta(keyCode)
-                && !heldKeys.containsKey(physicalSmartMetaKeyCode)) {
-            int bufferedKey = physicalSmartMetaKeyCode;
-            int bufferedHid = physicalSmartMetaHidCode;
-            long bufferedTime = physicalSmartMetaTime;
-            if (hasMeta && heldKeys.putIfAbsent(bufferedKey, bufferedHid) == null) {
-                updateModifiers(bufferedKey, KeyEvent.ACTION_DOWN);
-                bridge.sendKey(WorkSessionBridge.INPUT_DOWN, bufferedKey, bufferedHid,
-                        event.getMetaState() | trackedMeta, bufferedTime);
+        if (action == KeyEvent.ACTION_DOWN && !isBareMeta(keyCode)) {
+            if (physicalMetaHeld && !heldKeys.containsKey(physicalSmartMetaKeyCode)) {
+                pressMeta(physicalSmartMetaKeyCode, physicalSmartMetaHidCode, meta, physicalSmartMetaTime);
+            } else if (rightAltAsMeta && !rightAltHeld && (event.getMetaState() & KeyEvent.META_ALT_RIGHT_ON) != 0
+                    && (trackedMeta & KeyEvent.META_META_ON) == 0) {
+                // Work sends only HID usages. If Right Alt appears only in the chord's
+                // flags, supply the missing GUI press until the chord key goes up.
+                inferredMetaFor = keyCode;
+                pressMeta(KeyEvent.KEYCODE_META_LEFT, hidCodeFor(KeyEvent.KEYCODE_META_LEFT, 0), meta, event.getEventTime());
             }
         }
-
         if (action == KeyEvent.ACTION_DOWN) {
             heldKeys.put(keyCode, hidCode);
         } else if (action == KeyEvent.ACTION_UP) {
             heldKeys.remove(keyCode);
         }
         updateModifiers(keyCode, action);
-        bridge.sendKey(bridgeAction, keyCode, hidCode, event.getMetaState() | trackedMeta,
-                event.getEventTime());
+        bridge.sendKey(bridgeAction, keyCode, hidCode, meta | trackedMeta, event.getEventTime());
+        if (action == KeyEvent.ACTION_UP && inferredMetaFor == keyCode) {
+            releaseKey(KeyEvent.KEYCODE_META_LEFT, event.getEventTime());
+        }
         return true;
     }
 
@@ -722,11 +751,7 @@ public final class WorkInputRouter {
 
     /** Releases every held key/button immediately without marking local input released. */
     public void releaseHeldInput() {
-        heldKeys.clear();
-        trackedMeta = 0;
-        physicalSmartMetaKeyCode = 0;
-        physicalSmartMetaHidCode = 0;
-        physicalSmartMetaTime = 0L;
+        clearKeyboardState();
         stylusActive = false;
         penHeld = false;
         penInRange = false;
@@ -742,11 +767,7 @@ public final class WorkInputRouter {
 
     /** Releases every held key/button, marks local input released and notifies the listener. */
     public void releaseAll() {
-        heldKeys.clear();
-        trackedMeta = 0;
-        physicalSmartMetaKeyCode = 0;
-        physicalSmartMetaHidCode = 0;
-        physicalSmartMetaTime = 0L;
+        clearKeyboardState();
         stylusActive = false;
         penHeld = false;
         penInRange = false;
@@ -769,11 +790,7 @@ public final class WorkInputRouter {
 
     /** Clears local tracking without contacting the bridge (used when the session detaches). */
     public void clearHeldInput() {
-        heldKeys.clear();
-        trackedMeta = 0;
-        physicalSmartMetaKeyCode = 0;
-        physicalSmartMetaHidCode = 0;
-        physicalSmartMetaTime = 0L;
+        clearKeyboardState();
         stylusActive = false;
         penHeld = false;
         penInRange = false;
@@ -939,9 +956,12 @@ public final class WorkInputRouter {
      * Never falls back to raw Linux evdev scan codes so Volume, Back, and Media keys stay local.
      */
     public static int hidCodeFor(@NonNull KeyEvent event) {
-        int usage = hidUsageFor(event.getKeyCode());
-        if (usage == 0 && event.getKeyCode() == KeyEvent.KEYCODE_UNKNOWN
-                && event.getScanCode() == EVDEV_KEY_102ND) {
+        return hidCodeFor(event.getKeyCode(), event.getScanCode());
+    }
+
+    private static int hidCodeFor(int keyCode, int scanCode) {
+        int usage = hidUsageFor(keyCode);
+        if (usage == 0 && keyCode == KeyEvent.KEYCODE_UNKNOWN && scanCode == EVDEV_KEY_102ND) {
             usage = 0x64;
         }
         if (usage == 0) return 0;

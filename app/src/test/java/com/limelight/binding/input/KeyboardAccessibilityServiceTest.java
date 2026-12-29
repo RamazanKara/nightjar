@@ -44,6 +44,8 @@ public class KeyboardAccessibilityServiceTest {
 
     private static final class RecordingTarget implements KeyboardAccessibilityService.StreamKeyTarget {
         boolean capturing = true;
+        boolean backAsMeta;
+        @Override public boolean mapsKeyboardBack() { return backAsMeta; }
         boolean handled = true;
         final List<KeyEvent> downs = new ArrayList<>();
         final List<KeyEvent> ups = new ArrayList<>();
@@ -310,6 +312,20 @@ public class KeyboardAccessibilityServiceTest {
                 KeyEvent.ACTION_MULTIPLE, KeyEvent.KEYCODE_A, 30, 0, 5,
                 InputDevice.SOURCE_KEYBOARD, true, false, true,
                 InputDevice.KEYBOARD_TYPE_ALPHABETIC, false, false));
+    }
+
+    @Test
+    public void explicitKeyboardBackMappingPrecedesEscapeNormalization() {
+        InputDevice keyboard = hardwareDevice(
+                5, "Keyboard", true, InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+        RecordingTarget target = new RecordingTarget();
+        target.backAsMeta = true;
+        for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            KeyEvent event = keyEvent(action, KeyEvent.KEYCODE_BACK, 1, 0, InputDevice.SOURCE_KEYBOARD, keyboard);
+            assertTrue(KeyboardAccessibilityService.handleKeyEvent(true, event, target));
+        }
+        assertEquals(KeyEvent.KEYCODE_BACK, target.downs.get(0).getKeyCode());
+        assertEquals(KeyEvent.KEYCODE_BACK, target.ups.get(0).getKeyCode());
     }
 
     @Test

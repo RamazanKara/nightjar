@@ -648,12 +648,17 @@ fn work_windows_take_the_key_settings_of_their_pc() {
     use nightjar_desktop_config::config::WorkShortcutMode as ConfigMode;
     use nightjar_desktop_media::workstation::input::WorkShortcutMode as MediaMode;
 
-    const KEYS: [&str; 2] = ["swap_macos_modifiers", "work_shortcut_mode"];
+    const KEYS: [&str; 3] = [
+        "swap_macos_modifiers",
+        "work_shortcut_mode",
+        "right_alt_as_meta",
+    ];
     let own = |swap_macos_modifiers, work_shortcut_mode| {
         let mut own = crate::config::Overrides::default();
         own.capture(
             &crate::config::Settings {
                 swap_macos_modifiers,
+                right_alt_as_meta: true,
                 work_shortcut_mode,
                 ..Default::default()
             },
@@ -674,6 +679,11 @@ fn work_windows_take_the_key_settings_of_their_pc() {
     server.wait_accepted();
     assert!(pc.coord.has_active_session());
     assert_eq!(pc.coord.shortcut_mode, MediaMode::Remote);
+
+    let input = pc.coord.runtime.as_mut().unwrap().media_input_mut();
+    let _ = input.translate_key_stateful(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, false);
+    assert!(input.held_remote_keys().contains(&0xe7));
+    let _ = input.translate_key_stateful(SDL_SCANCODE_RALT, SDL_KMOD_NONE, false, false);
 
     // The PC's own value counts over the main one, on every turn and not only at the start.
     pc.launcher.settings.swap_macos_modifiers = true;

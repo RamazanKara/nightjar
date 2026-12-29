@@ -839,6 +839,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
             PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(ctx);
             if (prefs != null) {
                 inputRouter.setShortcutMode(prefs.workShortcutMode);
+                inputRouter.setRightAltAsMeta(prefs.rightAltAsMeta);
             }
         } catch (RuntimeException ignored) {
             // Headless or mock contexts without SharedPreferences keep the default Smart mode.

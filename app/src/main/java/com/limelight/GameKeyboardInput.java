@@ -53,6 +53,11 @@ final class GameKeyboardInput {
             }
 
             @Override
+            public boolean mapsKeyboardBack() {
+                return game.prefConfig != null && game.prefConfig.backAsMeta;
+            }
+
+            @Override
             public boolean onAccessibilityKeyDown(KeyEvent event) {
                 InputArrival.note(game.conn, event);
                 return game.handleKeyDown(event);
@@ -338,10 +343,15 @@ final class GameKeyboardInput {
             modifier |= KeyboardPacket.MODIFIER_CTRL;
         }
         boolean rightAltAsMeta = game.prefConfig != null && game.prefConfig.rightAltAsMeta;
-        if (KeyboardTranslator.altHeld(event.getMetaState(), rightAltAsMeta)) {
+        int state = event.getMetaState();
+        if (event.isMetaPressed() && Boolean.FALSE.equals(game.systemKeysToggled())) state &= ~KeyEvent.META_META_ON;
+        state = KeyboardTranslator.remapRightAltState(state, rightAltAsMeta,
+                rightAltAsMeta && !leftMetaSources.isEmpty()
+                        && leftMetaSources.contains(metaSource(event.getDeviceId(), KeyEvent.KEYCODE_ALT_RIGHT)));
+        if ((state & KeyEvent.META_ALT_ON) != 0) {
             modifier |= KeyboardPacket.MODIFIER_ALT;
         }
-        if (event.isMetaPressed() && !Boolean.FALSE.equals(game.systemKeysToggled())) {
+        if ((state & KeyEvent.META_META_ON) != 0) {
             modifier |= KeyboardPacket.MODIFIER_META;
         }
         // A semantic Plus needs Shift on the US =/+ key. The ISO key keeps only the user's modifiers.
@@ -369,6 +379,23 @@ final class GameKeyboardInput {
         return (byte) (game.modifierFlags | (game.modifierFlags >> 8));
     }
 
+    // Back, Right Alt and Left Meta may all hold the same host key. Keep the press's
+    // identity even if Android has already removed the device when cancelling Back.
+    private final java.util.Set<Long> leftMetaSources = new java.util.HashSet<>();
+
+    private static long metaSource(int deviceId, int keyCode) {
+        return ((long) deviceId << 32) | keyCode;
+    }
+
+    private boolean shareLeftMeta(KeyEvent event, int keyCode, boolean down) {
+        if (keyCode != KeyEvent.KEYCODE_META_LEFT || !game.grabbedInput) return false;
+        long source = metaSource(event.getDeviceId(), event.getKeyCode());
+        if (down) {
+            return event.getRepeatCount() > 0 || !leftMetaSources.add(source) || leftMetaSources.size() > 1;
+        }
+        return !leftMetaSources.remove(source) || !leftMetaSources.isEmpty();
+    }
+
     // The keyboard options can turn a physical Back or Right Alt into the Windows key, and sending
     // system keys turns a keyboard's Back (the Esc key of many keyboards made for Android) into Esc.
     // Physical Back opens stream menu is an explicit choice, so it keeps keyboard Back.
@@ -383,11 +410,20 @@ final class GameKeyboardInput {
         boolean backAsEscape = game.sendsSystemKeys() && !game.prefConfig.backOpensMenu;
         boolean keyboardBack = false;
         if (keyCode == KeyEvent.KEYCODE_BACK && (game.prefConfig.backAsMeta || backAsEscape)) {
+            if (leftMetaSources.contains(metaSource(event.getDeviceId(), keyCode))) return KeyEvent.KEYCODE_META_LEFT;
             InputDevice device = event.getDevice();
             keyboardBack = device != null && KeyboardTranslator.isKeyboardBack(keyCode,
-                    (event.getFlags() & (KeyEvent.FLAG_VIRTUAL_HARD_KEY | KeyEvent.FLAG_FALLBACK)) != 0,
+                    (event.getFlags() & (KeyEvent.FLAG_VIRTUAL_HARD_KEY | KeyEvent.FLAG_FALLBACK | KeyEvent.FLAG_SOFT_KEYBOARD)) != 0,
                     device.isVirtual(), device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC,
                     ControllerHandler.isGameControllerDevice(device), event.getSource());
+            // A dedicated built-in key can be a separate non-alphabetic device. Never
+            // take a pad's Select, a gesture, or an explicit Guide or Control Center choice.
+            if (!keyboardBack && game.prefConfig.backAsMeta && !game.prefConfig.backOpensMenu
+                    && !game.prefConfig.backAsGuide && game.connected && game.grabbedInput
+                    && device != null && !device.isVirtual() && event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+                    && game.controllerHandler != null && game.controllerHandler.isHandheldSystemBack(event)) {
+                return KeyEvent.KEYCODE_META_LEFT;
+            }
             // Esc only from an external keyboard: a keyboard phone's own keyboard may have no Ctrl
             // for Ctrl+Alt+Shift+M, and below Android 10 we cannot tell, so Back stays Back there.
             backAsEscape &= keyboardBack && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && device.isExternal();
@@ -438,11 +474,11 @@ final class GameKeyboardInput {
         return true;
     }
 
-    private boolean handlePhysicalBackMenuKey(KeyEvent event) {
+    private boolean handlePhysicalBackMenuKey(KeyEvent event, int keyCode) {
         if (!game.connected || game.prefConfig == null || !game.prefConfig.backOpensMenu || event.getKeyCode() != KeyEvent.KEYCODE_BACK) return false;
         // A handheld's dedicated Back can share its gamepad device. Reserve that physical key
         // before controller remapping, while keeping Select/Start and keyboard Windows-key mode.
-        if (physicalKeyCode(event, false) != KeyEvent.KEYCODE_BACK) return false;
+        if (keyCode != KeyEvent.KEYCODE_BACK) return false;
         // A mouse side button also arrives as KEYCODE_BACK (MotionEvent BUTTON_BACK plus a
         // synthetic or consumer-interface key). It is a host mouse button, never the stream
         // menu: when navigation handling above did not claim it (alphabetic composite mice
@@ -779,13 +815,15 @@ final class GameKeyboardInput {
         }
 
         if (handleHeldPictureKey(event)) return true;
-        if (handlePhysicalBackMenuKey(event)) return true;
+        int keyCode = physicalKeyCode(event, remote);
+        if (handlePhysicalBackMenuKey(event, keyCode)) return true;
         // Back as Guide for a handheld's Back that is not on its gamepad device
         if (game.connected && game.controllerHandler != null && game.controllerHandler.handleHandheldBackAsGuide(event)) return true;
 
         boolean handled = false;
 
-        if (game.controllerHandler != null && !remote && ControllerHandler.isGameControllerDevice(event.getDevice())) {
+        if (keyCode != KeyEvent.KEYCODE_META_LEFT && game.controllerHandler != null && !remote
+                && ControllerHandler.isGameControllerDevice(event.getDevice())) {
             // Always try the controller handler first, unless it's an alphanumeric keyboard device.
             // Otherwise, controller handler will eat keyboard d-pad events.
             handled = game.controllerHandler.handleButtonDown(event);
@@ -793,14 +831,13 @@ final class GameKeyboardInput {
 
         // Try the keyboard handler if it wasn't handled as a game controller
         if (!handled) {
-            int keyCode = physicalKeyCode(event, remote);
             if (Boolean.FALSE.equals(game.systemKeysToggled()) && (event.getKeyCode() == KeyEvent.KEYCODE_META_LEFT
                     || event.getKeyCode() == KeyEvent.KEYCODE_META_RIGHT)) {
                 return false;
             }
 
             // Let this method take duplicate key down events
-            if (handleSpecialKeys(keyCode, true)) {
+            if (shareLeftMeta(event, keyCode, true) || handleSpecialKeys(keyCode, true)) {
                 return true;
             }
 
@@ -879,12 +916,14 @@ final class GameKeyboardInput {
         }
 
         if (handleHeldPictureKey(event)) return true;
-        if (handlePhysicalBackMenuKey(event)) return true;
+        int keyCode = physicalKeyCode(event, remote);
+        if (handlePhysicalBackMenuKey(event, keyCode)) return true;
         // Back as Guide for a handheld's Back that is not on its gamepad device
         if (game.connected && game.controllerHandler != null && game.controllerHandler.handleHandheldBackAsGuide(event)) return true;
 
         boolean handled = false;
-        if (game.controllerHandler != null && !remote && ControllerHandler.isGameControllerDevice(event.getDevice())) {
+        if (keyCode != KeyEvent.KEYCODE_META_LEFT && game.controllerHandler != null && !remote
+                && ControllerHandler.isGameControllerDevice(event.getDevice())) {
             // Always try the controller handler first, unless it's an alphanumeric keyboard device.
             // Otherwise, controller handler will eat keyboard d-pad events.
             handled = game.controllerHandler.handleButtonUp(event);
@@ -892,8 +931,7 @@ final class GameKeyboardInput {
 
         // Try the keyboard handler if it wasn't handled as a game controller
         if (!handled) {
-            int keyCode = physicalKeyCode(event, remote);
-            if (handleSpecialKeys(keyCode, false)) {
+            if (shareLeftMeta(event, keyCode, false) || handleSpecialKeys(keyCode, false)) {
                 return true;
             }
 
@@ -1228,6 +1266,7 @@ final class GameKeyboardInput {
             pressedKeys.clear();
         }
         game.touchInput.releaseDesktopInput();
+        leftMetaSources.clear();
         game.modifierFlags = 0;
         specialKeyCode = KeyEvent.KEYCODE_UNKNOWN;
         waitingForAllModifiersUp = false;

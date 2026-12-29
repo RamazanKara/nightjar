@@ -636,6 +636,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     public void enableSensors() { motion.enableSensors(); }
     public synchronized void setControllerAddedListener(Runnable listener) { controllerAddedListener = listener; }
     protected boolean[] findInternalGamepadAndSelect() { return classifier.findInternalGamepadAndSelect(); }
+    public boolean isHandheldSystemBack(KeyEvent event) { return buttons.isHandheldSystemBack(event); }
     public boolean handleHandheldBackAsGuide(KeyEvent event) { return buttons.handleHandheldBackAsGuide(event); }
     InputDeviceContext createInputDeviceContextForDevice(InputDevice dev) { return classifier.createInputDeviceContextForDevice(dev); }
     InputDeviceContext getContextForEvent(InputEvent event) { return gamepad.getContextForEvent(event); }
