@@ -5,6 +5,22 @@ use std::ffi::{CStr, CString};
 
 use sdl3_sys::everything::*;
 
+/// Suspension closes remote capture and releases held buttons. Keep device
+/// changes, physical button edges and deep links for the next foreground pass.
+#[cfg(any(target_os = "tvos", test))]
+pub(crate) fn discard_tv_sample(event: &SDL_Event) -> bool {
+    // SAFETY: every SDL event starts with its type.
+    matches!(
+        SDL_EventType(unsafe { event.r#type }),
+        SDL_EVENT_FINGER_DOWN
+            | SDL_EVENT_FINGER_MOTION
+            | SDL_EVENT_FINGER_UP
+            | SDL_EVENT_FINGER_CANCELED
+            | SDL_EVENT_MOUSE_MOTION
+            | SDL_EVENT_GAMEPAD_SENSOR_UPDATE
+    ) || nightjar_desktop_media::siri_remote::pointer_select(event)
+}
+
 /// An event with its own copy of the text it points to.
 pub(crate) struct QueuedEvent {
     event: SDL_Event,
@@ -63,6 +79,21 @@ impl QueuedEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suspended_tv_discards_pointer_samples_but_keeps_lifecycle_and_keys() {
+        for (kind, discard) in [
+            (SDL_EVENT_FINGER_MOTION, true),
+            (SDL_EVENT_GAMEPAD_SENSOR_UPDATE, true),
+            (SDL_EVENT_GAMEPAD_REMOVED, false),
+            (SDL_EVENT_DROP_FILE, false),
+            (SDL_EVENT_KEY_UP, false),
+        ] {
+            let mut event = SDL_Event::default();
+            event.r#type = kind.0;
+            assert_eq!(discard_tv_sample(&event), discard);
+        }
+    }
 
     #[test]
     fn queued_apple_page_drops_are_recognizable_after_the_sdl_callback() {

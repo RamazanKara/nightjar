@@ -553,6 +553,14 @@ mod ios_main {
                 SDL_APP_SUCCESS
             }
             _ => {
+                // No passes drain the queue while suspended. Avoid accumulating
+                // stale trackpad swipes and controller samples until wake.
+                #[cfg(target_os = "tvos")]
+                if state.backgrounded.load(Ordering::SeqCst)
+                    && queued_event::discard_tv_sample(&ev)
+                {
+                    return SDL_APP_CONTINUE;
+                }
                 if let Ok(mut q) = state.events.lock() {
                     // SAFETY: SDL delivers it now; nothing has pumped since.
                     q.push(unsafe { queued_event::QueuedEvent::new(&ev) });
@@ -592,11 +600,21 @@ mod ios_main {
         }
         if state.need_low_mem.swap(false, Ordering::SeqCst) {
             app.hosts.renderer_changed();
+            #[cfg(target_os = "tvos")]
+            {
+                app.gui.release_unused_textures();
+                app.pending_ios_events.shrink_to_fit();
+            }
         }
         if let Ok(mut q) = state.events.lock()
             && !q.is_empty()
         {
-            app.pending_ios_events.append(&mut q);
+            if app.pending_ios_events.is_empty() {
+                std::mem::swap(&mut app.pending_ios_events, &mut *q);
+            } else {
+                // A stream can end before polling the earlier batch.
+                app.pending_ios_events.append(&mut q);
+            }
         }
         // A stream can end before its event poll, and a reconnect can fail in this pass.
         // Discard their page links before either transition can make the launcher ready.

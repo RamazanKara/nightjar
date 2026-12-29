@@ -1282,6 +1282,17 @@ fn hero_art_textures_are_bounded_by_lru_cap() {
             "oldest hero {evicted} should be LRU-evicted"
         );
     }
+    hosts.trim_for_tv_stream();
+    for app in 1..total {
+        assert!(matches!(
+            hosts.list[0].hero_art.get(&app),
+            Some(Art::Dropped)
+        ));
+    }
+    assert!(matches!(
+        hosts.list[0].hero_art.get(&total),
+        Some(Art::Ready(_))
+    ));
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -1597,13 +1597,13 @@ fn remote_pointer_shared_left_keeps_the_first_press_and_last_release() {
                 }
                 assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_DOWN]);
                 if remote_releases_first {
-                    release_remote(true);
+                    release_remote.release(true);
                     assert!(remote_packet_kinds(&shared).is_empty());
                     physical(false);
                 } else {
                     physical(false);
                     assert!(remote_packet_kinds(&shared).is_empty());
-                    release_remote(true);
+                    release_remote.release(true);
                 }
                 assert_eq!(remote_packet_kinds(&shared), [MOUSE_BUTTON_UP]);
             }

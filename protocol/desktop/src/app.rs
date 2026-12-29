@@ -1367,10 +1367,11 @@ impl App {
                 unsafe { SDL_UpdateJoysticks() };
                 self.pad_poll.polled(now);
             }
-            let queued = std::mem::take(&mut self.pending_ios_events);
-            for event in queued {
+            let mut queued = std::mem::take(&mut self.pending_ios_events);
+            for event in queued.drain(..) {
                 let _ = self.poll_launcher_event(event.event());
             }
+            self.pending_ios_events = queued;
             // SAFETY: non-blocking event drain inside UIKit's SDL_AppIterate callback.
             let mut event: SDL_Event = unsafe { std::mem::zeroed() };
             while unsafe { SDL_PollEvent(&mut event) } {
@@ -1515,10 +1516,11 @@ impl App {
                 unsafe { SDL_UpdateJoysticks() };
                 self.pad_poll.polled(now);
             }
-            let queued = std::mem::take(&mut self.pending_ios_events);
-            for event in queued {
+            let mut queued = std::mem::take(&mut self.pending_ios_events);
+            for event in queued.drain(..) {
                 let _ = self.poll_stream_event(event.event());
             }
+            self.pending_ios_events = queued;
             // SAFETY: non-blocking event drain inside UIKit's SDL_AppIterate callback.
             let mut event: SDL_Event = unsafe { std::mem::zeroed() };
             while unsafe { SDL_PollEvent(&mut event) } {

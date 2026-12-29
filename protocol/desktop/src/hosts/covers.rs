@@ -317,6 +317,17 @@ impl Hosts {
     /// screen first, and never one that was drawn or asked for in the frame just shown, so a
     /// cover on screen cannot be dropped and loaded in turns.
     pub(super) fn drop_covers(&mut self, budget: usize) {
+        self.trim_art(budget, HERO_ART_CAP);
+    }
+
+    /// Keep the last launcher page ready for Back. Offscreen artwork competes with
+    /// VideoToolbox surfaces and Metal render targets for the same memory on Apple TV.
+    #[cfg(any(target_os = "tvos", test))]
+    pub(crate) fn trim_for_tv_stream(&mut self) {
+        self.trim_art(0, 0);
+    }
+
+    fn trim_art(&mut self, budget: usize, hero_cap: usize) {
         // The demo's covers are drawn into textures and have no file to come back from.
         if cfg!(feature = "demo-library") {
             return;
@@ -362,11 +373,11 @@ impl Hosts {
                 held -= bytes;
             }
         }
-        if heroes.len() > HERO_ART_CAP {
+        if heroes.len() > hero_cap {
             let mut live_heroes = heroes.len();
             heroes.sort_unstable_by_key(|&(used, at, app, _)| (used, at, app));
             for (used, at, app, texture) in heroes {
-                if live_heroes <= HERO_ART_CAP || used >= self.art_frame {
+                if live_heroes <= hero_cap || used >= self.art_frame {
                     break;
                 }
                 let host = &mut self.list[at];

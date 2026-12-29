@@ -716,20 +716,28 @@ impl OtherPointer {
     }
 }
 
+/// Share the existing input state until Select goes up, even during stream teardown.
+pub(super) trait RemoteRelease {
+    fn release(&self, human: bool);
+}
+
+impl<I: InputSink> RemoteRelease for Shared<I> {
+    fn release(&self, human: bool) {
+        if human {
+            self.note_human_press();
+        }
+        self.left_edge(true, false, false);
+    }
+}
+
 impl<I: InputSink> Shared<I> {
-    fn press_remote_left(self: &Arc<Self>) -> Box<dyn FnOnce(bool)>
+    fn press_remote_left(self: &Arc<Self>) -> Arc<dyn RemoteRelease>
     where
         I: 'static,
     {
         self.note_human_press();
         self.left_edge(true, true, false);
-        let shared = Arc::clone(self);
-        Box::new(move |human| {
-            if human {
-                shared.note_human_press();
-            }
-            shared.left_edge(true, false, false);
-        })
+        self.clone()
     }
 
     fn left_edge(&self, remote: bool, down: bool, from_filter: bool) {
@@ -2239,7 +2247,7 @@ impl DirectMotion {
         self.shared.primary.load(Ordering::Acquire)
     }
 
-    pub(super) fn press_remote_left(&self) -> Box<dyn FnOnce(bool)> {
+    pub(super) fn press_remote_left(&self) -> Arc<dyn RemoteRelease> {
         self.shared.press_remote_left()
     }
 

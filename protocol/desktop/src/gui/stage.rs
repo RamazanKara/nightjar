@@ -10,6 +10,31 @@ use super::{Gui, premultiplied_blend};
 use crate::live_glass::{Chain, LIVE_BACKDROP, Stage};
 
 impl Gui {
+    /// A stream can run without another egui paint for hours. Release GPU textures
+    /// whose last handle was dropped without waiting for that paint's free list.
+    #[cfg(target_os = "tvos")]
+    pub(crate) fn release_unused_textures(&mut self) {
+        let manager = self.ctx.tex_manager();
+        let unused: Vec<_> = {
+            let manager = manager.read();
+            self.textures
+                .keys()
+                .copied()
+                .filter(|id| matches!(id, TextureId::Managed(_)) && manager.meta(*id).is_none())
+                .collect()
+        };
+        for id in unused {
+            self.free_texture(id);
+        }
+    }
+
+    fn free_texture(&mut self, id: TextureId) {
+        if let Some(texture) = self.textures.remove(&id) {
+            // SAFETY: a texture we created on the live renderer.
+            unsafe { SDL_DestroyTexture(texture) };
+        }
+    }
+
     pub(super) fn paint_tessellated(
         &mut self,
         renderer: *mut SDL_Renderer,
@@ -43,10 +68,7 @@ impl Gui {
         // SAFETY: a live renderer.
         unsafe { SDL_SetRenderClipRect(renderer, std::ptr::null()) };
         for id in output.textures_delta.free.drain() {
-            if let Some(texture) = self.textures.remove(&id) {
-                // SAFETY: a texture we created.
-                unsafe { SDL_DestroyTexture(texture) };
-            }
+            self.free_texture(id);
         }
     }
 

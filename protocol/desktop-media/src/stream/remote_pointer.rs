@@ -3,7 +3,9 @@
 use super::{Streaming, mouse_mode::PointerMap};
 use crate::siri_remote::{self, RemoteCapture, RemoteEvent};
 use sdl3_sys::everything::*;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+type Release = Arc<dyn super::direct_motion::RemoteRelease>;
 
 /// The choice of a stream that reconnects on its own, for the stream that takes over from it:
 /// `(host id, app id, on)`.
@@ -19,7 +21,7 @@ pub(super) struct RemotePointer {
     capture: Option<RemoteCapture>,
     retry_after: Option<std::time::Instant>,
     contact: siri_remote::Contact,
-    release: Option<Box<dyn FnOnce(bool)>>,
+    release: Option<Release>,
 }
 
 impl RemotePointer {
@@ -47,7 +49,7 @@ impl RemotePointer {
         self.contact = siri_remote::Contact::default();
         if let Some(release) = self.release.take() {
             eprintln!("nightjar: Siri Remote pointer released Select on gate close");
-            release(false);
+            release.release(false);
         }
     }
 
@@ -59,7 +61,7 @@ impl RemotePointer {
         &mut self,
         open: bool,
         event: RemoteEvent,
-        press: impl FnOnce() -> Box<dyn FnOnce(bool)>,
+        press: impl FnOnce() -> Release,
     ) -> Dispatch {
         if !open || event == RemoteEvent::Lost {
             self.close_with_reason(if event == RemoteEvent::Lost {
@@ -74,14 +76,10 @@ impl RemotePointer {
                 Dispatch::Move(dx, dy)
             }
             RemoteEvent::Button { down } if down != self.held() => {
-                eprintln!(
-                    "nightjar: Siri Remote pointer Select {}",
-                    if down { "down" } else { "up" }
-                );
                 if down {
                     self.release = Some(press());
                 } else if let Some(release) = self.release.take() {
-                    release(true);
+                    release.release(true);
                 }
                 Dispatch::Button
             }
@@ -327,10 +325,11 @@ impl Streaming {
         renderer: *mut SDL_Renderer,
         event: RemoteEvent,
     ) {
-        let open = self.remote_pointer_block_reason(window).is_none();
+        // Both callers already checked ownership before routing motion and clicks.
+        // Lost always closes the gate, including when a disconnect races suspension.
         match self
             .remote_pointer
-            .dispatch(open, event, || self.direct_motion.press_remote_left())
+            .dispatch(true, event, || self.direct_motion.press_remote_left())
         {
             Dispatch::Stop | Dispatch::Button => self.mouse_buttons_changed(window),
             Dispatch::Move(dx, dy) => {
