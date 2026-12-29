@@ -722,8 +722,8 @@ impl Decoder {
 
     /// Makes `decoder` the stream's FFmpeg decoder.
     pub(super) fn install(&mut self, mut decoder: media::VideoDecoder, setup: &VideoSetup) {
-        let exported =
-            exports_dmabuf(self.dmabuf, self.kms_planes, setup) && decoder.export_dmabuf();
+        let exported = exports_dmabuf(self.dmabuf, self.kms_planes, setup)
+            && decoder.export_dmabuf_for(self.kms_planes);
         let mut mapped = if exported {
             if decoder.hardware == Hardware::Vaapi {
                 eprintln!("nightjar: VAAPI pictures go to the renderer as DMA-BUFs");

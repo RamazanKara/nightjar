@@ -210,7 +210,21 @@ pub fn active() -> bool {
 
 /// Opt in to the Raspberry Pi request decoder for eligible HEVC streams.
 pub fn hevc_drm_prime() -> bool {
-    cfg!(target_os = "linux") && active() && std::env::var("NIGHTJAR_HEVC_DRM_PRIME").as_deref() == Ok("1")
+    cfg!(target_os = "linux") && std::env::var("NIGHTJAR_HEVC_DRM_PRIME").as_deref() == Ok("1")
+}
+
+/// The probe and the stream use the same output policy. On KMS keep the
+/// plane requirement. A desktop window can always take a transferred NV12 frame.
+pub(crate) fn prime_for_stream(kms_planes: bool) -> bool {
+    prime_enabled(BACKEND.get().copied(), kms_planes, hevc_drm_prime())
+}
+
+fn prime_enabled(backend: Option<Backend>, kms_planes: bool, opted_in: bool) -> bool {
+    opted_in && match backend {
+        Some(Backend::Desktop) => true,
+        Some(Backend::Kms) => kms_planes,
+        None => false,
+    }
 }
 
 /// Whether SDL's cursor can't reach the display: straight to the display on the GPU renderer,
@@ -227,6 +241,19 @@ mod tests {
 
     fn session(wayland: bool, x11: bool) -> Session {
         Session { wayland, x11 }
+    }
+
+    #[test]
+    fn prime_requires_opt_in_and_only_kms_needs_planes() {
+        for backend in [Backend::Desktop, Backend::Kms] {
+            for planes in [false, true] {
+                assert!(!prime_enabled(Some(backend), planes, false));
+            }
+        }
+        assert!(prime_enabled(Some(Backend::Desktop), false, true));
+        assert!(prime_enabled(Some(Backend::Kms), true, true));
+        assert!(!prime_enabled(Some(Backend::Kms), false, true));
+        assert!(!prime_enabled(None, false, true));
     }
 
     #[test]

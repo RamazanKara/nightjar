@@ -965,6 +965,10 @@ impl Decoder {
         true
     }
 
+    fn try_prime(&self) -> bool {
+        !self.prime_refused && crate::kms::prime_for_stream(self.kms_planes)
+    }
+
     fn after_refusal(&mut self, attempt: Attempt, format: u32) -> Vec<Hardware> {
         if attempt == Attempt::Prime {
             self.prime_refused = true;
@@ -1011,7 +1015,7 @@ impl Decoder {
                 self.pictures(&setup),
                 rest,
                 setup.chroma_packing != 0,
-                self.kms_planes && !self.prime_refused,
+                self.try_prime(),
                 log_unavailable,
             )
         };
@@ -1705,7 +1709,7 @@ impl Decoder {
                         }
                     };
                 }
-                media::VideoDecoder::open_stream(codec, pictures, order, setup.chroma_packing != 0, self.kms_planes && !self.prime_refused, log_unavailable).or_else(|e| {
+                media::VideoDecoder::open_stream(codec, pictures, order, setup.chroma_packing != 0, self.try_prime(), log_unavailable).or_else(|e| {
                     if setup.chroma_packing != 0 {
                         return Err(e);
                     }

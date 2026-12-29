@@ -291,6 +291,7 @@ impl VideoDecoder {
         match self.hardware {
             Hardware::Vaapi if self.vulkan_map.is_some() => "mapped into the renderer's Vulkan images",
             Hardware::V4l2m2m if self.dmabuf.is_some() => "DRM PRIME for KMS",
+            Hardware::V4l2m2m if self.is_prime() => "DRM PRIME transferred to NV12",
             Hardware::Vaapi if self.dmabuf.is_some() => "imported as DMA-BUFs",
             Hardware::Vulkan(_) => "Vulkan images on the renderer's device",
             Hardware::D3d11(_) => "D3D11 textures on the renderer's device",
@@ -346,13 +347,21 @@ impl VideoDecoder {
         false
     }
 
-    /// Hands supported hardware pictures to the presenter as DMA-BUFs.
-    pub fn export_dmabuf(&mut self) -> bool {
+    /// EGL imports separate R8 and GR88 layers. SAND is one NV12 layer with
+    /// two planes, so only a KMS video plane can take that descriptor as it is.
+    pub(crate) fn export_dmabuf_for(&mut self, kms_planes: bool) -> bool {
+        #[cfg(not(target_os = "linux"))]
+        let _ = kms_planes;
         #[cfg(target_os = "linux")]
-        if self.is_prime() {
+        if kms_planes && self.is_prime() {
             self.dmabuf = Some(Default::default());
             return true;
         }
+        self.export_dmabuf()
+    }
+
+    /// Hands supported hardware pictures to the desktop presenter as DMA-BUFs.
+    pub fn export_dmabuf(&mut self) -> bool {
         // Linux and macOS (unix): enables DMA-BUF export on VAAPI decoders.
         #[cfg(unix)]
         if self.hardware == Hardware::Vaapi {

@@ -836,7 +836,7 @@ fn chroma_is_on_the_left_column_unless_the_stream_says_centred() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn prime_scanout_only_accepts_v4l2_hevc_main_on_kms_planes() {
+fn prime_only_accepts_opted_in_v4l2_hevc_main() {
     use super::decoder::prime_candidate;
     let base = Pictures::default();
     let v4l2 = Hardware::V4l2m2m;
@@ -869,7 +869,11 @@ fn corrupt_prime_requests_fail_before_probe_transfer_or_stream_export() {
     assert!(!decoder.asynchronous());
     for export in [false, true] {
         if export {
-            assert!(decoder.export_dmabuf());
+            assert!(decoder.export_dmabuf_for(true));
+            assert_eq!(decoder.route(), "DRM PRIME for KMS");
+        } else {
+            assert!(!decoder.export_dmabuf_for(false));
+            assert_eq!(decoder.route(), "DRM PRIME transferred to NV12");
         }
         let frame = Frame::pooled(&decoder.frames).unwrap();
         // SAFETY: this test owns a fresh AVFrame with no descriptor. Attempting
@@ -881,7 +885,25 @@ fn corrupt_prime_requests_fail_before_probe_transfer_or_stream_export() {
         }
         assert!(matches!(decoder.receive_prime(frame, &mut None), Received::Error));
         assert!(!decoder.refused());
+        assert_eq!(decoder.frames.finish_readbacks(), 0);
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a Raspberry Pi with a DRM request decoder and SAND to NV12 transfer"]
+fn desktop_prime_transfers_the_hevc_probe_and_counts_one_readback() {
+    let mut decoder = VideoDecoder::open_stream(
+        Codec::Hevc, Pictures::default(), vec![Hardware::V4l2m2m], true, true, |_, _| {},
+    ).unwrap();
+    assert!(decoder.is_prime());
+    assert!(!decoder.export_dmabuf_for(false));
+    assert_eq!(decoder.send(include_bytes!("../../tests/fixtures/hevc-420-8.bin"), 42), 0);
+    let Received::Frame(frame) = decoder.receive() else { panic!("no PRIME picture") };
+    assert_eq!(frame.info().kind, FRAME_NV12);
+    assert_eq!(frame.info().pts, 42);
+    assert!(frame.dmabuf().is_none());
+    assert_eq!(decoder.frames.finish_readbacks(), 1);
 }
 
 #[test]

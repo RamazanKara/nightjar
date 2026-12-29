@@ -359,8 +359,8 @@ fn open_default_device(context: &mut AVCodecContext, kind: AVHWDeviceType) -> Re
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn prime_candidate(codec: Codec, pictures: Pictures, hardware: Hardware, planes: bool) -> bool {
-    planes && hardware == Hardware::V4l2m2m && codec == Codec::Hevc
+pub(super) fn prime_candidate(codec: Codec, pictures: Pictures, hardware: Hardware, try_prime: bool) -> bool {
+    try_prime && hardware == Hardware::V4l2m2m && codec == Codec::Hevc
         && !pictures.ten_bit && !pictures.chroma444 && !pictures.packed
 }
 
@@ -388,26 +388,25 @@ impl VideoDecoder {
         Self::open_stream(codec, pictures, order, require_hardware, false, failed)
     }
 
-    /// The KMS stream and its decode probe can try Pi FFmpeg's request decoder at the
+    /// The stream and its decode probe can try Pi FFmpeg's request decoder at the
     /// V4L2 slot. A build or device without it keeps the normal M2M attempt in that slot.
     pub(crate) fn open_stream(
         codec: Codec,
         pictures: Pictures,
         order: Vec<Hardware>,
         require_hardware: bool,
-        kms_planes: bool,
+        try_prime: bool,
         failed: impl FnMut(Hardware, &str),
     ) -> Result<Self, String> {
         #[cfg(not(target_os = "linux"))]
-        let _ = kms_planes;
+        let _ = try_prime;
         first_opened(order, |backend| {
             #[cfg(target_os = "linux")]
             if backend == Hardware::Vaapi && super::picture_check::left_out(codec, pictures) {
                 return Err("it decoded the check into a wrong picture on this device".into());
             }
             #[cfg(target_os = "linux")]
-            if prime_candidate(codec, pictures, backend, kms_planes) && crate::kms::hevc_drm_prime()
-            {
+            if prime_candidate(codec, pictures, backend, try_prime) {
                 match Self::open_backend(codec, pictures, backend, 1, true, true) {
                     Ok(video) => return Ok(video),
                     Err(why) => eprintln!("nightjar: HEVC DRM PRIME unavailable ({why}), trying V4L2 M2M"),
@@ -565,6 +564,9 @@ impl VideoDecoder {
                 loop {
                     let config = avcodec_get_hw_config(found, index);
                     if config.is_null() {
+                        if prime {
+                            return Err("this FFmpeg lacks HEVC V4L2 request support through a DRM device".into());
+                        }
                         return Err(format!("{} has no {} support in this FFmpeg", video.name, hardware.label()));
                     }
                     if (*config).device_type == kind

@@ -261,6 +261,25 @@ fn a_backend_that_opens_but_fails_has_the_ones_after_it_tried() {
 
 #[cfg(target_os = "linux")]
 #[test]
+#[ignore = "requires VA-API HEVC Main on the default render node"]
+fn desktop_hevc_probe_still_prefers_vaapi_with_prime_enabled() {
+    let hardware = media::Hardware::Auto(std::ptr::null_mut(), None);
+    let (format, codec, _, data) = BASE_FIXTURES[0];
+    assert_eq!(format, VIDEO_FORMAT_H265);
+    let (_, backend, _) = decode(
+        hardware,
+        fixture_pictures(format, media::vaapi_node(hardware)),
+        codec,
+        data,
+        true,
+        &mut ProbeBudget::default(),
+    )
+    .unwrap();
+    assert_eq!(backend, media::Hardware::Vaapi);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn late_prime_probe_failure_keeps_m2m_before_cuda() {
     use media::Hardware::{Cuda, V4l2m2m, Vaapi};
     let mut asked = Vec::new();

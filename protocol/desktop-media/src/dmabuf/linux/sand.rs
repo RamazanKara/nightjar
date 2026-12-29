@@ -1,4 +1,4 @@
-//! Raspberry Pi FFmpeg's V4L2 request HEVC frames, for KMS scanout only.
+//! Raspberry Pi FFmpeg's V4L2 request HEVC frames, for KMS scanout or NV12 transfer.
 
 use super::{
     AVFrame, AVHWFramesContext, Arc, AtomicBool, Descriptor, Export, Generation, Layer, Object,

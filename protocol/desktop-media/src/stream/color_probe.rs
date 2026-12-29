@@ -180,7 +180,7 @@ pub fn probe_base(
             pictures,
             codec,
             data,
-            kms_planes,
+            crate::kms::prime_for_stream(kms_planes),
             &mut format_budget,
         );
         budget.reclaim(format_budget);
@@ -337,7 +337,7 @@ fn decode(
     pictures: media::Pictures,
     codec: media::Codec,
     data: &[u8],
-    kms_planes: bool,
+    allow_prime: bool,
     budget: &mut ProbeBudget,
 ) -> Result<(media::FrameInfo, media::Hardware, VulkanMapProbe), String> {
     if hardware == media::Hardware::None {
@@ -350,10 +350,10 @@ fn decode(
     let mut attempt = 0;
     loop {
         // The stream's decoder order, as the stream goes on after a backend that fails mid-stream.
-        let try_prime = kms_planes && attempt == 0;
-        let tried = first_that_decodes(attempt_order.clone(), try_prime, |order, planes| {
+        let try_prime = allow_prime && attempt == 0;
+        let tried = first_that_decodes(attempt_order.clone(), try_prime, |order, prime| {
             let mut decoder =
-                media::VideoDecoder::open_stream(codec, pictures, order, true, planes, |_, _| {})?;
+                media::VideoDecoder::open_stream(codec, pictures, order, true, prime, |_, _| {})?;
             #[cfg(target_os = "linux")]
             if let Some(why) = vaapi_picture_wrong(&mut decoder, codec, pictures, data) {
                 return Ok((Attempt::of(&decoder), Err(why)));
@@ -556,16 +556,16 @@ fn retry_worthwhile(order: &[media::Hardware], reason: &str) -> bool {
 /// but fails on the fixture has the ones after it tried, not just the first that opens.
 fn first_that_decodes<T>(
     mut order: Vec<media::Hardware>,
-    mut planes: bool,
+    mut try_prime: bool,
     mut attempt: impl FnMut(Vec<media::Hardware>, bool) -> Result<(Attempt, Result<T, String>), String>,
 ) -> Result<(T, media::Hardware), String> {
     let mut failures = Vec::new();
     loop {
-        match attempt(order.clone(), planes) {
+        match attempt(order.clone(), try_prime) {
             Ok((opened, Ok(decoded))) => return Ok((decoded, opened.backend())),
             Ok((opened, Err(reason))) => {
                 failures.push(format!("{}: {reason}", opened.label()));
-                planes &= opened != Attempt::Prime;
+                try_prime &= opened != Attempt::Prime;
                 order = opened.after(order);
                 if order.is_empty() {
                     break;
