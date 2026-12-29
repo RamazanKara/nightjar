@@ -14,10 +14,18 @@ pub(super) fn inactive(
     (key, title): (&'static str, &'static str),
     note: Option<&(String, Color32)>,
 ) -> Response {
-    ui.add_enabled(
-        false,
-        egui::Label::new(RichText::new(saved).font(semibold(text::BODY))),
-    );
+    // Keep the link aligned with switches above and below. A wide saved value at the
+    // right edge can put the link outside the arrow keys' focus cone.
+    let words = |ui: &mut Ui| {
+        ui.add_enabled(
+            false,
+            egui::Label::new(RichText::new(saved).font(semibold(text::BODY))),
+        );
+    };
+    let from_end = ui.layout().prefer_right_to_left();
+    if !from_end {
+        words(ui);
+    }
     let link = button_with(
         ui,
         Some(layer.with(("parent", id))),
@@ -32,6 +40,9 @@ pub(super) fn inactive(
             node.set_description(format!("{}: {saved}. {reason}", tr(label)));
         }
     });
+    if from_end {
+        words(ui);
+    }
     if link.clicked() {
         ui.data_mut(|d| d.insert_temp(layer.with("open parent"), key));
     }
@@ -49,9 +60,12 @@ pub(super) fn parent_jump(ui: &Ui, layer: Id) -> Option<&'static str> {
     Some(SETTINGS_SECTIONS[at])
 }
 
-pub(super) fn parent_target(ui: &Ui, layer: Id) -> Option<&'static str> {
+/// The first pass measures the controls, the next can move them below their labels,
+/// and the last sees the resulting row heights on a narrow screen.
+pub(super) fn parent_pass(ui: &Ui, layer: Id, id: &str) -> Option<u64> {
     let (pass, key) = ui.data(|d| d.get_temp::<(u64, &'static str)>(layer.with("focus parent")))?;
-    (ui.ctx().cumulative_pass_nr() == pass).then_some(key)
+    let age = ui.ctx().cumulative_pass_nr().checked_sub(pass)?;
+    (key == id && age < 3).then_some(age)
 }
 
 /// How a row in a scoped settings page (PC, game, or profile) relates to the inherited value.
@@ -197,7 +211,7 @@ pub(super) fn settings_row(
         )
         .clamp(0.0, 1.0);
         let sharing = Sharing {
-            key: Id::unique(("settings-control", label, scoped)),
+            key: Id::unique(("settings-control", label, scoped, text.inactive)),
             words_min: if wide || text.quiet || text.guide {
                 name_width(ui, tr(label)).min(NAME_MIN)
             } else {

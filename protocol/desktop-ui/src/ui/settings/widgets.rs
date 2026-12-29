@@ -577,8 +577,12 @@ pub(in crate::ui) fn setting_row(
     let idle = need_idle && !changed && !kept && !rows.customized_only();
     // A link may lead behind a closed fold. Surface just its target, then let the existing
     // focused-row rule keep it there without changing the user's saved folds.
-    let landing = !rows.listing() && row::parent_target(ui, rows.layer_id) == Some(id);
-    let pinned = foldable && (changed || kept || landing);
+    let landing = if rows.listing() {
+        None
+    } else {
+        row::parent_pass(ui, rows.layer_id, id)
+    };
+    let pinned = foldable && (changed || kept || landing.is_some());
     let shows = rows.shows(ui, id, label, description, idle, pinned);
     // Contextual preview: stays tucked away behind "Show details" until the user opens it,
     // changes this setting, or searches for words inside its diagram legend.
@@ -877,12 +881,13 @@ pub(in crate::ui) fn setting_row(
             rows.open_previews.push(slot.id);
         }
     }
-    if rows.focus_first || landing {
+    if rows.focus_first || landing == Some(0) {
         rows.focus_first = false;
         response.request_focus();
-        if landing {
-            crate::gui::scroll_into_view(ui, response.rect, frame::page_top(ui.ctx()));
-        }
+    }
+    // Follow the moving parent without taking focus back from the next D-pad press.
+    if landing.is_some() && response.has_focus() {
+        crate::gui::scroll_into_view(ui, response.rect, frame::page_top(ui.ctx()));
     }
     if check_changed {
         // The control that has the focus or the drag, if it is this row's: a slider's rail or its number
