@@ -1117,9 +1117,12 @@ fn row_counts_at_defaults() {
 /// SteamGridDB setup and the IGDB client ID are now shown only on request or for saved accounts.
 /// Each platform lists only the rows its build can use, so the number is its own: Linux has the
 /// renderer, display output and AMD low-latency decode, Windows the updates, and macOS three for
-/// its keyboard, wheel and mouse, but no Fractional V-Sync. Three came with "Sound buffer" and the
-/// commands on this computer; "Wait until finished" shows once a Start command is set.
-const ROWS_AT_DEFAULTS: usize = if cfg!(any(target_os = "macos", windows)) {
+/// its keyboard, wheel and mouse, but no Fractional V-Sync or Native decoders. Three came with
+/// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
+/// command is set.
+const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
+    133
+} else if cfg!(windows) {
     134
 } else {
     136

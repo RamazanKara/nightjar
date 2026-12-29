@@ -89,6 +89,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
         "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
         "renderer" | "display_output" | "amd_low_latency_decode" => cfg!(target_os = "linux"),
+        "native_decoding" => !cfg!(target_os = "macos"),
         "swap_macos_modifiers" => cfg!(any(
             target_os = "macos",
             target_os = "ios",
