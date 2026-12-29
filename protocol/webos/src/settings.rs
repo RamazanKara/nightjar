@@ -137,6 +137,8 @@ pub struct StreamOptions {
     pub host_display: HostDisplay,
     /// How long a silent network may last before the stream ends (Network dropout timeout).
     pub network_grace_ms: u32,
+    /// Display phase lock (`0x5530`): report display-refresh timing to compatible hosts.
+    pub phase_lock: bool,
     /// Emulated controller, `auto` for the PC's own choice; empty with controllers off.
     pub emulated_controller: String,
 }
@@ -183,6 +185,7 @@ impl StreamOptions {
             virtual_display_dpi: settings.virtual_display_dpi,
             host_display: settings.host_display,
             network_grace_ms: settings.network_grace_ms,
+            phase_lock: settings.phase_lock,
             emulated_controller: if settings.controllers {
                 settings.emulated_controller.clone()
             } else {

@@ -778,6 +778,11 @@ impl Ndl {
         Ok(true)
     }
 
+    /// Whether this NDL runtime exposes `NDL_DirectVideoGetRenderBufferLength`.
+    pub fn has_render_buffer(&self) -> bool {
+        self.api.render_buffer_length.is_some()
+    }
+
     /// The pictures waiting in NDL's render buffer, where this NDL tells.
     pub fn render_buffer(&self) -> Option<i32> {
         let get = self.api.render_buffer_length?;

@@ -2384,14 +2384,16 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
     open_folds(&mut f);
     let display_keys = setting_keys(&f);
     assert!(
-        display_keys.contains(&"host_display") && display_keys.contains(&"virtual_display_dpi"),
+        display_keys.contains(&"host_display")
+            && display_keys.contains(&"virtual_display_dpi")
+            && display_keys.contains(&"phase_lock"),
         "{display_keys:?}"
     );
     for key in display_keys {
         assert!(
             matches!(
                 key,
-                "host_display" | "virtual_display_scale" | "virtual_display_dpi"
+                "host_display" | "virtual_display_scale" | "virtual_display_dpi" | "phase_lock"
             ),
             "{key} does nothing on a TV"
         );
@@ -2432,7 +2434,6 @@ fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
     let dead = [
         ("mcp", "mcp_computer_use_enabled"),
         ("fractional", "fractional_vsync"),
-        ("phase lock", "phase_lock"),
         ("work shortcut", "work_shortcut_mode"),
         ("radial wheel", "gamepad_radial_wheel"),
         ("control center size", "control_center_scale"),
@@ -2450,8 +2451,9 @@ fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
                 setting_keys(&f)
             );
         }
-        // What the TV's app reads stays: the Control Center's buttons and the pointer's speed.
+        // What the TV's app reads stays: phase lock, the Control Center's buttons and the pointer's speed.
         for (words, key) in [
+            ("phase lock", "phase_lock"),
             ("show/hide", "gamepad_menu_combo"),
             (
                 "controller mouse sensitivity",
