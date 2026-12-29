@@ -273,6 +273,8 @@ public class PadTouchZoneHandlerTest {
         assertEquals("Historical stick samples wait for non-historical flush", eventsBefore, sink.stickEvents.size());
         assertTrue("Final same-coord sample flushes coalesced stick motion",
                 aim.move(2, 1460f, 500f, 180_000_000L, 2f, false));
+        assertEquals("but the other finger's part of the event may still come", eventsBefore, sink.stickEvents.size());
+        look.move(0, 980f, 360f, 980f, 360f, 180_000_000L, 2f, false);
         assertEquals(eventsBefore + 1, sink.stickEvents.size());
         assertTrue(sink.lastStickX > 0f);
 
@@ -424,8 +426,11 @@ public class PadTouchZoneHandlerTest {
         assertEquals(1, aim.activeCount());
     }
 
-    /** One touch event moves both fingers, and their controls report it one after the other. */
-    private static float moveBoth(boolean lookFirst, float look, float fire, int batch) {
+    /**
+     * Three touch events move both fingers, and their controls report each one after the other. Returns where the
+     * stick was sent, which is once for each event.
+     */
+    private static List<float[]> moveBoth(boolean lookFirst, float look, float fire, int batch) {
         RecordingSink sink = new RecordingSink();
         PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
         aim.begin(1, 0f, 0f);
@@ -438,24 +443,96 @@ public class PadTouchZoneHandlerTest {
                     aim.move(isLook ? 1 : 2, at * (isLook ? look : fire) * 2f, 0f,
                             100_000_000L + (long) (at * 16_000_000L), 2f, i < batch);
                 }
+                assertEquals("The stick waits for both fingers' part of an event",
+                        event + finger, sink.stickEvents.size());
             }
         }
-        return sink.lastStickX;
+        return sink.stickEvents;
+    }
+
+    private static void assertNeutral(String what, List<float[]> sent) {
+        for (float[] at : sent) {
+            assertEquals(what, 0f, at[0], 1e-4f);
+            assertEquals(what, 0f, at[1], 0f);
+        }
     }
 
     @Test
     public void movementsOfOneTouchEventAddUpBeforeTheyTurnTheCamera() {
         for (int batch : new int[] {1, 4}) {
             String what = " in batches of " + batch;
-            assertEquals("Opposite movements cancel out" + what, 0f, moveBoth(true, 8f, -8f, batch), 1e-4f);
-            assertEquals("whoever reports first" + what, 0f, moveBoth(false, 8f, -8f, batch), 1e-4f);
+            assertNeutral("Opposite movements cancel out" + what, moveBoth(true, 8f, -8f, batch));
+            assertNeutral("whoever reports first" + what, moveBoth(false, 8f, -8f, batch));
             for (float[] dp : new float[][] {{8, -5}, {-3, 2}, {2, 1}, {40, -1}}) {
-                float turn = moveBoth(true, dp[0], dp[1], batch);
-                assertEquals("The order makes no difference at " + dp[0] + " and " + dp[1] + what,
-                        turn, moveBoth(false, dp[0], dp[1], batch), 1e-4f);
-                assertEquals("and the greater movement wins" + what, Math.signum(dp[0] + dp[1]), Math.signum(turn), 0f);
+                List<float[]> sent = moveBoth(true, dp[0], dp[1], batch);
+                List<float[]> other = moveBoth(false, dp[0], dp[1], batch);
+                for (int event = 0; event < 3; event++) {
+                    float turn = sent.get(event)[0];
+                    assertEquals("The order makes no difference at " + dp[0] + " and " + dp[1] + what,
+                            turn, other.get(event)[0], 1e-4f);
+                    assertEquals("and the greater movement wins" + what,
+                            Math.signum(dp[0] + dp[1]), Math.signum(turn), 0f);
+                }
             }
         }
+    }
+
+    /** Before Android 14 two events can carry the same millisecond, and each still waits for both fingers. */
+    @Test
+    public void twoTouchEventsOfTheSameMillisecondAreStillTwo() {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+        aim.begin(1, 0f, 0f);
+        aim.begin(2, 0f, 0f);
+        for (int event = 1; event <= 4; event++) {
+            long time = 100_000_000L + event / 3 * 8_000_000L;
+            aim.move(1, 16f * event, 0f, time, 2f);
+            aim.move(2, -16f * event, 0f, time, 2f);
+        }
+        assertEquals(4, sink.stickEvents.size());
+        assertNeutral("Opposite movements cancel out", sink.stickEvents);
+    }
+
+    /** What one finger moved goes out without the other one's report once that cannot or did not come. */
+    @Test
+    public void aMovementDoesNotWaitForAFingerThatReportsNothing() {
+        for (String end : new String[] {"tick", "lift", "cancel"}) {
+            RecordingSink sink = new RecordingSink();
+            PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+            int[] ticker = {0};
+            aim.setTicker(() -> ticker[0]++);
+            aim.begin(1, 0f, 0f);
+            aim.begin(2, 0f, 0f);
+            aim.move(1, 60f, 0f, 100_000_000L, 2f);
+            assertEquals(0, sink.stickEvents.size());
+            assertEquals("The next tick is on its way", 1, ticker[0]);
+            if (end.equals("tick")) assertTrue(aim.tickDecay(8_000_000L));
+            else if (end.equals("lift")) aim.end(2);
+            else aim.cancel(2);
+            assertEquals(end, 1, sink.stickEvents.size());
+            assertTrue(end, sink.lastStickX > .9f);
+            aim.cancelAll();
+            assertEquals(end, 0f, sink.lastStickX, 0f);
+        }
+    }
+
+    /**
+     * Input taken away in the middle of an event that came late, after a pause without a tick: the turn is over by
+     * then, but the push was the last the game heard of it.
+     */
+    @Test
+    public void cancellingHalfwayThroughAnEventCentersTheStick() {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+        aim.begin(1, 0f, 0f);
+        aim.move(1, 16f, 0f, 100_000_000L, 2f);
+        aim.move(1, 32f, 0f, 108_000_000L, 2f);
+        assertTrue(sink.lastStickX > .9f);
+        aim.begin(2, 0f, 0f);
+        aim.move(1, 32.1f, 0f, 400_000_000L, 2f);
+        assertTrue("Still what was sent last", sink.lastStickX > .9f);
+        aim.cancelAll();
+        assertEquals(0f, sink.lastStickX, 0f);
     }
 
     /** What a swipe at 240 Hz leaves to turn once its finger lifts, with the reports handed over {@code batch} at a time. */

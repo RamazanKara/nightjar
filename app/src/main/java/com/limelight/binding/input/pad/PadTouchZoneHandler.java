@@ -31,7 +31,8 @@ public final class PadTouchZoneHandler {
     /**
      * Two-slot primitive aim arbitrator shared between {@code LOOK_*} zones and {@code dragAim}
      * custom buttons so simultaneous aiming and pointer lift hand off cleanly with zero camera jump.
-     * Both fingers' movements add up, as mouse counts or on the one {@link PadCameraStick}.
+     * Both fingers' movements add up, as mouse counts or on the one {@link PadCameraStick}, which is sent once for
+     * each touch event.
      */
     public static final class AimForwarder {
         private static final int SLOTS = PadCameraStick.FINGERS;
@@ -54,7 +55,11 @@ public final class PadTouchZoneHandler {
         private StickSink stickSink;
         /** The last finger to move the stick, whose cancelled touch also ends the turn it left behind. */
         private int turnToken = -1;
+        /** The stick has a movement that was not sent yet. */
         private boolean pendingStick;
+        /** The touch event being read, and the slots that have reported it, as bits. */
+        private long eventNs;
+        private int reported;
         private int pendingOutX;
         private int pendingOutY;
 
@@ -75,7 +80,7 @@ public final class PadTouchZoneHandler {
             if (pointerOut != null) this.pointerOut = pointerOut;
             if (stickSink != null && stickSink != this.stickSink) {
                 // Another zone's stick takes over; the one before must not stay pushed.
-                if (this.stickSink != null && camera.isTurning()) this.stickSink.onStick(true, 0f, 0f);
+                if (this.stickSink != null && maybePushed()) this.stickSink.onStick(true, 0f, 0f);
                 this.stickSink = stickSink;
             }
         }
@@ -117,7 +122,11 @@ public final class PadTouchZoneHandler {
             return move(token, frameX, frameY, eventTimeNs, density, false);
         }
 
-        /** A historical sample only adds up; the touch event's last sample sends what they came to. */
+        /**
+         * A historical sample only adds up; the touch event's last sample sends what they came to. The camera stick
+         * waits for the other finger's report of the same event: each control gets its own part of it, one after the
+         * other, and the push of the first alone may point anywhere.
+         */
         public boolean move(int token, float frameX, float frameY, long eventTimeNs, float density, boolean historical) {
             int slot = slotOf(token);
             if (slot < 0) return false;
@@ -148,15 +157,29 @@ public final class PadTouchZoneHandler {
 
         private boolean flush(int slot, long eventTimeNs) {
             if (stickMode) {
+                boolean complete = report(slot, eventTimeNs);
                 if (!pendingStick) return false;
                 camera.aim(slot, eventTimeNs);
-                pushStick();
+                if (complete) pushStick();
+                else if (ticker != null) ticker.run();
                 return true;
             }
             if (pendingOutX == 0 && pendingOutY == 0) return false;
             if (pointerOut != null) pointerOut.move(pendingOutX, pendingOutY);
             pendingOutX = 0;
             pendingOutY = 0;
+            return true;
+        }
+
+        /** Notes a finger's report of a touch event. Returns whether every finger that aims has reported it now. */
+        private boolean report(int slot, long eventTimeNs) {
+            // Before Android 14 times are whole milliseconds, but no finger reports the same event twice.
+            if (eventTimeNs != eventNs || (reported & 1 << slot) != 0) reported = 0;
+            eventNs = eventTimeNs;
+            reported |= 1 << slot;
+            for (int i = 0; i < SLOTS; i++) {
+                if (tokens[i] != -1 && (reported & 1 << i) == 0) return false;
+            }
             return true;
         }
 
@@ -176,6 +199,11 @@ public final class PadTouchZoneHandler {
          * finger lifts or rests on the screen; returns true while further ticks are needed.
          */
         public boolean tickDecay(long elapsedNs) {
+            if (pendingStick) {
+                // The other finger's control sent no report of the last event. The movement waits no longer.
+                pushStick();
+                return camera.isTurning();
+            }
             if (!camera.isTurning()) return false;
             float x = camera.x(), y = camera.y();
             camera.tick(elapsedNs);
@@ -227,11 +255,16 @@ public final class PadTouchZoneHandler {
             if (ticker != null && camera.isTurning()) ticker.run();
         }
 
+        /** Whether the game may see the stick pushed: what it was sent last can differ until an event is complete. */
+        private boolean maybePushed() {
+            return pendingStick || camera.isTurning();
+        }
+
         private void centerCamera() {
-            boolean turning = camera.isTurning();
+            boolean pushed = maybePushed();
             camera.stop();
             pendingStick = false;
-            if (turning && stickSink != null) stickSink.onStick(true, 0f, 0f);
+            if (pushed && stickSink != null) stickSink.onStick(true, 0f, 0f);
         }
 
         private int slotOf(int token) {

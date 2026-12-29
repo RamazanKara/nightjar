@@ -250,8 +250,23 @@ public class PadLookResponseTest extends ModernControllerHarness {
                 pass(16);
                 both(MotionEvent.ACTION_MOVE, new float[] {left + 16 * i - 8, right - 16 * i + 8},
                         new float[] {left + 16 * i, right - 16 * i});
-                float turn = reports.isEmpty() ? 0 : last()[3] / FULL;
-                assertEquals("Move " + i + " of two opposite fingers turns nothing", 0, turn, 1e-3f);
+                // Each view hears of the event on its own, and nothing may reach the PC in between.
+                for (int[] sent : reports) {
+                    assertEquals("Move " + i + " of two opposite fingers turns nothing", 0, sent[3]);
+                    assertEquals(0, sent[4]);
+                }
+            }
+            // The same fingers side by side do turn, and each event changes the stick once.
+            for (int i = 1; i <= 6; i++) {
+                pass(16);
+                int from = reports.size(), before = from == 0 ? 0 : last()[3], changes = 0;
+                both(MotionEvent.ACTION_MOVE, new float[] {left + 96 + 4 * i, right - 96 + 4 * i});
+                for (int[] sent : reports.subList(from, reports.size())) {
+                    if (sent[3] != before) changes++;
+                    before = sent[3];
+                }
+                assertTrue("Move " + i + " changes the stick " + changes + " times", changes <= 1);
+                assertTrue("Move " + i + " turns the camera", before > 0);
             }
             controller.destroy();
             controller = null;

@@ -835,6 +835,7 @@ public class PadFpsIntegrationTest {
         PadDragAimHelper helper = new PadDragAimHelper(host, 2f, aim, 77);
         assertTrue(helper.begin(10f, 10f));
         helper.move(12f, 10f, 132_000_000L, false);
+        aim.move(1, 104f, 100f, 132_000_000L, 2f, false);
         float both = lastStick[0];
         assertTrue(both > 0f);
 
