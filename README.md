@@ -46,11 +46,11 @@ Your PC runs the game and sends its picture and sound to a phone, tablet, handhe
 ## New in 8.1
 
 - **A new look on every device, and a red icon.** Home opens with the game you played last, its art fills the screen, and one button resumes or starts it. Every game has its own page. Touch, controller, keyboard and TV remote all work the same way.
-- **A clearer Control Center.** Eight sections with large tiles over the running game. What is on is red. **Frame generation** sits under Picture with a single switch (`Off`, `This device` or `The PC`), and the radial wheel can hold `Start` or `Guide`.
-- **Play away without a VPN.** Tailscale and ZeroTier are built in on Android, Windows, Linux, macOS, iPhone, iPad, Apple TV and webOS. Direct internet punching and the away wake relay now use OpenDHT; update both apps together so they keep finding each other.
-- **HDR white level on iPhone and iPad.** Set how bright the SDR parts of an HDR game look on a Super Retina XDR screen. [Picture setup](docs/video-and-latency.md)
+- **A clearer Control Center.** Eight sections with large tiles over the running game. What is on is red. **Frame generation** sits under Picture with a single switch (`Off`, `This device` or `The PC`), and **Radial wheel button** chooses whether holding `Start` or `Guide` opens the wheel, so long-press `Start` can stay free for the game.
+- **Play away without a VPN.** Tailscale and ZeroTier are built in on Android, Windows, Linux, macOS, iPhone, iPad, Apple TV and webOS. Direct internet punching and the away wake relay now use OpenDHT, so update both Rubylight and Nightjar together to keep them working.
+- **HDR white level on iPhone and iPad.** Set how many nits of an HDR picture show as normal white (default 203 nits; lower is brighter) so an HDR game matches the room on iPhone and iPad. [Picture setup](docs/video-and-latency.md)
 - **Steadier buttons and sticks on poor Wi-Fi.** The next packet, a few milliseconds later, brings along what a lost one held. Needs Rubylight 8.1 on the PC.
-- **Snappier input on Mac.** Keys, clicks and the pointer are read while the Mac waits for the next refresh, so a last-moment turn, mute or click still makes the picture that follows.
+- **Snappier input on Mac.** While Nightjar waits to present the next frame, it keeps reading the keyboard, mouse buttons and pointer instead of pausing until the wait is over, so a last-moment turn, click or mute is on its way to the PC right away.
 - **Clearer LG webOS HEVC.** On webOS 5+ TVs, video and audio submit straight to NDL from the receive threads, 5.1 surround uses coupled Opus passthrough, and HEVC asks for a single reference with repeated keyframe requests spaced out, to hold a steady picture on older boards.
 - **Shortcuts from your controller.** Give a keyboard shortcut a combo such as **Select + X**, and choose what sits in each place of the quick wheel.
 - **Magnifier.** A small window over the stream shows a minimap larger.
