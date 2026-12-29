@@ -231,8 +231,11 @@ mod cocoa {
     /// Reads input for most of a wait of `ns` while the main loop has lent the filter what it needs.
     /// Returns what is left of the wait, whether it read any or not.
     pub(super) fn read_input(ns: u64) -> u64 {
+        let Some(reading) = reading_ns(ns) else {
+            return ns;
+        };
         let begun = Instant::now();
-        if let (Some(reading), Some((window, pointer))) = (reading_ns(ns), readable()) {
+        if let Some((window, pointer)) = readable() {
             // SAFETY: on the main thread, with SDL's live window, which only this thread closes.
             autoreleasepool(|_| unsafe {
                 take_input(window, pointer, begun + Duration::from_nanos(reading));
