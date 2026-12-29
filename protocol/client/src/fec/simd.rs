@@ -966,7 +966,8 @@ mod x86 {
     }
 }
 
-/// Split-nibble `tbl` kernels on 16-byte blocks; same contract as the x86 ones.
+/// Split-nibble `tbl` kernels on 2x16-byte unrolled blocks (with 16-byte tail);
+/// same contract as the x86 ones.
 #[cfg(target_arch = "aarch64")]
 mod neon {
     use std::arch::aarch64::*;
@@ -974,10 +975,10 @@ mod neon {
     use super::NIBBLES;
 
     #[inline]
-    unsafe fn mul(x: uint8x16_t, lo: uint8x16_t, hi: uint8x16_t) -> uint8x16_t {
+    unsafe fn mul(x: uint8x16_t, lo: uint8x16_t, hi: uint8x16_t, mask: uint8x16_t) -> uint8x16_t {
         // SAFETY: caller guarantees NEON is available on aarch64.
         unsafe {
-            let l = vandq_u8(x, vdupq_n_u8(0x0f));
+            let l = vandq_u8(x, mask);
             let h = vshrq_n_u8::<4>(x);
             veorq_u8(vqtbl1q_u8(lo, l), vqtbl1q_u8(hi, h))
         }
@@ -989,11 +990,19 @@ mod neon {
             let end = a.len() & !15;
             let (pa, pb) = (a.as_mut_ptr(), b.as_ptr());
             let mut i = 0;
-            while i < end {
+            while i + 32 <= end {
+                let x0 = vld1q_u8(pb.add(i));
+                let x1 = vld1q_u8(pb.add(i + 16));
+                let y0 = vld1q_u8(pa.add(i));
+                let y1 = vld1q_u8(pa.add(i + 16));
+                vst1q_u8(pa.add(i), veorq_u8(y0, x0));
+                vst1q_u8(pa.add(i + 16), veorq_u8(y1, x1));
+                i += 32;
+            }
+            if i < end {
                 let x = vld1q_u8(pb.add(i));
                 let y = vld1q_u8(pa.add(i));
                 vst1q_u8(pa.add(i), veorq_u8(y, x));
-                i += 16;
             }
             end
         }
@@ -1004,14 +1013,23 @@ mod neon {
         unsafe {
             let lo = vld1q_u8(t[0].as_ptr());
             let hi = vld1q_u8(t[1].as_ptr());
+            let mask = vdupq_n_u8(0x0f);
             let end = a.len() & !15;
             let (pa, pb) = (a.as_mut_ptr(), b.as_ptr());
             let mut i = 0;
-            while i < end {
+            while i + 32 <= end {
+                let x0 = vld1q_u8(pb.add(i));
+                let x1 = vld1q_u8(pb.add(i + 16));
+                let y0 = vld1q_u8(pa.add(i));
+                let y1 = vld1q_u8(pa.add(i + 16));
+                vst1q_u8(pa.add(i), veorq_u8(y0, mul(x0, lo, hi, mask)));
+                vst1q_u8(pa.add(i + 16), veorq_u8(y1, mul(x1, lo, hi, mask)));
+                i += 32;
+            }
+            if i < end {
                 let x = vld1q_u8(pb.add(i));
                 let y = vld1q_u8(pa.add(i));
-                vst1q_u8(pa.add(i), veorq_u8(y, mul(x, lo, hi)));
-                i += 16;
+                vst1q_u8(pa.add(i), veorq_u8(y, mul(x, lo, hi, mask)));
             }
             end
         }
@@ -1036,7 +1054,24 @@ mod neon {
             let pb = src.as_ptr();
             let end = src.len() & !15;
             let mut i = 0;
-            while i < end {
+            while i + 32 <= end {
+                let x0 = vld1q_u8(pb.add(i));
+                let x1 = vld1q_u8(pb.add(i + 16));
+                let l0 = vandq_u8(x0, mask);
+                let h0 = vshrq_n_u8::<4>(x0);
+                let l1 = vandq_u8(x1, mask);
+                let h1 = vshrq_n_u8::<4>(x1);
+                for r in 0..N {
+                    let p0 = veorq_u8(vqtbl1q_u8(lo[r], l0), vqtbl1q_u8(hi[r], h0));
+                    let p1 = veorq_u8(vqtbl1q_u8(lo[r], l1), vqtbl1q_u8(hi[r], h1));
+                    let y0 = vld1q_u8(ptrs[r].add(i));
+                    let y1 = vld1q_u8(ptrs[r].add(i + 16));
+                    vst1q_u8(ptrs[r].add(i), veorq_u8(y0, p0));
+                    vst1q_u8(ptrs[r].add(i + 16), veorq_u8(y1, p1));
+                }
+                i += 32;
+            }
+            if i < end {
                 let x = vld1q_u8(pb.add(i));
                 let l = vandq_u8(x, mask);
                 let h = vshrq_n_u8::<4>(x);
@@ -1045,7 +1080,6 @@ mod neon {
                     let y = vld1q_u8(ptrs[r].add(i));
                     vst1q_u8(ptrs[r].add(i), veorq_u8(y, p));
                 }
-                i += 16;
             }
             end
         }
@@ -1056,13 +1090,20 @@ mod neon {
         unsafe {
             let lo = vld1q_u8(t[0].as_ptr());
             let hi = vld1q_u8(t[1].as_ptr());
+            let mask = vdupq_n_u8(0x0f);
             let end = a.len() & !15;
             let pa = a.as_mut_ptr();
             let mut i = 0;
-            while i < end {
+            while i + 32 <= end {
+                let x0 = vld1q_u8(pa.add(i));
+                let x1 = vld1q_u8(pa.add(i + 16));
+                vst1q_u8(pa.add(i), mul(x0, lo, hi, mask));
+                vst1q_u8(pa.add(i + 16), mul(x1, lo, hi, mask));
+                i += 32;
+            }
+            if i < end {
                 let x = vld1q_u8(pa.add(i));
-                vst1q_u8(pa.add(i), mul(x, lo, hi));
-                i += 16;
+                vst1q_u8(pa.add(i), mul(x, lo, hi, mask));
             }
             end
         }

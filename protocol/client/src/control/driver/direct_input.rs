@@ -8,18 +8,20 @@ use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
-use aes_gcm::aead::generic_array::GenericArray;
-use aes_gcm::aead::{AeadInPlace, KeyInit};
-use aes_gcm::aes::cipher::BlockEncrypt;
-use aes_gcm::aes::Aes128;
-use aes_gcm::Aes128Gcm;
+use aes::cipher::{BlockEncrypt, KeyInit};
+use aes::Aes128;
+use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
 use rubylight_protocol::direct_input::{
-    write_datagram, Header, GCM_TAG_BYTES, KEY_BLOCK, MAX_DATAGRAM_BYTES, MAX_PAYLOAD_BYTES,
+    Header, AAD_BYTES, HEADER_BYTES, KEY_BLOCK, MAX_DATAGRAM_BYTES, MAX_PAYLOAD_BYTES,
     SESSION_TAG_BYTES, TAG_BLOCK,
 };
 
 use super::socket::datagram_lost;
 use crate::crypto::Key;
+
+/// Fast-path stack buffer size covering all common continuous input payloads (relative/absolute
+/// mouse, multi-controller, gyro/accel, touchpad moves: 12-34 B plaintext + 36 B framing).
+const FAST_WIRE_BYTES: usize = 128;
 
 /// Recent launch keys whose direct-input sequence counters are kept so reconnects under the
 /// same `rikey` never reuse an AES-128-GCM nonce.
@@ -42,7 +44,7 @@ fn launch_seq(session_tag: [u8; SESSION_TAG_BYTES]) -> Arc<AtomicU32> {
 
 /// Thread-safe direct-UDP input sender shared between `InputQueue` and `ControlClient`.
 pub(crate) struct DirectInputSender {
-    cipher: Aes128Gcm,
+    cipher: LessSafeKey,
     session_tag: [u8; SESSION_TAG_BYTES],
     seq: Arc<AtomicU32>,
     target: RwLock<Option<(UdpSocket, SocketAddr)>>,
@@ -58,16 +60,19 @@ impl DirectInputSender {
         remote: SocketAddr,
         contact_lost: Arc<AtomicBool>,
     ) -> Self {
-        let ecb = Aes128::new(GenericArray::from_slice(&rikey));
-        let mut key_block = GenericArray::from(KEY_BLOCK);
-        ecb.encrypt_block(&mut key_block);
-        let mut tag_block = GenericArray::from(TAG_BLOCK);
-        ecb.encrypt_block(&mut tag_block);
+        let ecb = Aes128::new((&rikey).into());
+        let mut key_block = KEY_BLOCK;
+        ecb.encrypt_block((&mut key_block).into());
+        let mut tag_block = TAG_BLOCK;
+        ecb.encrypt_block((&mut tag_block).into());
         let mut session_tag = [0u8; SESSION_TAG_BYTES];
         session_tag.copy_from_slice(&tag_block[..SESSION_TAG_BYTES]);
         let seq = launch_seq(session_tag);
+        let cipher = LessSafeKey::new(
+            UnboundKey::new(&AES_128_GCM, &key_block).expect("16-byte AES-128 key"),
+        );
         Self {
-            cipher: Aes128Gcm::new(&key_block),
+            cipher,
             session_tag,
             seq,
             target: RwLock::new(Some((socket, remote))),
@@ -142,6 +147,46 @@ impl DirectInputSender {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn seal_datagram(
+        &self,
+        seq: u32,
+        payload: &[u8],
+        flags: u8,
+        out: &mut [u8],
+    ) -> Option<usize> {
+        let len = payload.len();
+        if len == 0 || len > MAX_PAYLOAD_BYTES {
+            return None;
+        }
+        let total = HEADER_BYTES + len;
+        if out.len() < total {
+            return None;
+        }
+        let header = Header {
+            flags,
+            session_tag: self.session_tag,
+            seq,
+        };
+        let aad = header.aad();
+        let nonce = Nonce::assume_unique_for_key(header.nonce());
+        out[..AAD_BYTES].copy_from_slice(&aad);
+        out[HEADER_BYTES..total].copy_from_slice(payload);
+        let tag = self
+            .cipher
+            .seal_in_place_separate_tag(nonce, Aad::from(&aad), &mut out[HEADER_BYTES..total])
+            .ok()?;
+        out[AAD_BYTES..HEADER_BYTES].copy_from_slice(tag.as_ref());
+        Some(total)
+    }
+
+    fn send_wire(socket: &UdpSocket, remote: SocketAddr, wire: &[u8]) -> bool {
+        match socket.send_to(wire, remote) {
+            Ok(_) => true,
+            Err(ref e) if datagram_lost(e) || e.kind() == io::ErrorKind::WouldBlock => true,
+            Err(_) => false,
+        }
+    }
+
     /// Seals `payload` as the datagram `seq` from [`Self::next_seq`], which is used only once,
     /// and sends it. As [`Self::try_send`], true also for a datagram the network lost.
     pub(crate) fn send(&self, seq: u32, payload: &[u8], flags: u8) -> bool {
@@ -152,34 +197,18 @@ impl DirectInputSender {
         let Some((socket, remote)) = guard.as_ref() else {
             return false;
         };
-        let header = Header {
-            flags,
-            session_tag: self.session_tag,
-            seq,
-        };
-        let nonce = header.nonce();
-        let aad = header.aad();
-        let mut ciphertext = [0u8; MAX_PAYLOAD_BYTES];
-        let len = payload.len();
-        ciphertext[..len].copy_from_slice(payload);
-        let Ok(tag) = self.cipher.encrypt_in_place_detached(
-            GenericArray::from_slice(&nonce),
-            &aad,
-            &mut ciphertext[..len],
-        ) else {
-            return false;
-        };
-        let mut gcm_tag = [0u8; GCM_TAG_BYTES];
-        gcm_tag.copy_from_slice(&tag);
-        let mut wire = [0u8; MAX_DATAGRAM_BYTES];
-        let Some(wire_len) = write_datagram(&header, &gcm_tag, &ciphertext[..len], &mut wire)
-        else {
-            return false;
-        };
-        match socket.send_to(&wire[..wire_len], *remote) {
-            Ok(_) => true,
-            Err(ref e) if datagram_lost(e) || e.kind() == io::ErrorKind::WouldBlock => true,
-            Err(_) => false,
+        if HEADER_BYTES + payload.len() <= FAST_WIRE_BYTES {
+            let mut wire = [0u8; FAST_WIRE_BYTES];
+            let Some(wire_len) = self.seal_datagram(seq, payload, flags, &mut wire) else {
+                return false;
+            };
+            Self::send_wire(socket, *remote, &wire[..wire_len])
+        } else {
+            let mut wire = [0u8; MAX_DATAGRAM_BYTES];
+            let Some(wire_len) = self.seal_datagram(seq, payload, flags, &mut wire) else {
+                return false;
+            };
+            Self::send_wire(socket, *remote, &wire[..wire_len])
         }
     }
 }
@@ -190,16 +219,19 @@ mod tests {
     use crate::control::negotiation::{encryption, feature, HostCapabilities};
     use crate::input::packets::{motion_type, touch_event};
     use crate::input::InputQueue;
+    use aes_gcm::aead::generic_array::GenericArray;
+    use aes_gcm::aead::AeadInPlace;
+    use aes_gcm::Aes128Gcm;
     use rubylight_protocol::direct_input::{is_direct_input, DatagramRef, FLAG_ADDITIVE};
     use std::time::{Duration, Instant};
 
     fn open_wire(rikey: &Key, wire: &[u8]) -> (Header, Vec<u8>) {
         assert!(is_direct_input(wire));
         let parsed = DatagramRef::parse(wire).expect("valid header");
-        let ecb = Aes128::new(GenericArray::from_slice(rikey));
-        let mut key_block = GenericArray::from(KEY_BLOCK);
-        ecb.encrypt_block(&mut key_block);
-        let cipher = Aes128Gcm::new(&key_block);
+        let ecb = Aes128::new(rikey.into());
+        let mut key_block = KEY_BLOCK;
+        ecb.encrypt_block((&mut key_block).into());
+        let cipher = Aes128Gcm::new(GenericArray::from_slice(&key_block));
         let mut plain = parsed.ciphertext.to_vec();
         cipher
             .decrypt_in_place_detached(
@@ -210,6 +242,109 @@ mod tests {
             )
             .expect("valid GCM tag");
         (parsed.header, plain)
+    }
+
+    #[test]
+    fn fast_and_large_payloads_seal_compatibly_with_aes_gcm() {
+        let key: Key = [0x7B; 16];
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        receiver
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        let remote = receiver.local_addr().unwrap();
+        let sender_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let sender = DirectInputSender::new(
+            key,
+            sender_sock,
+            remote,
+            Arc::new(AtomicBool::new(false)),
+        );
+        let mut buf = [0u8; MAX_DATAGRAM_BYTES];
+        for len in [
+            1usize,
+            12,
+            34,
+            FAST_WIRE_BYTES - HEADER_BYTES,
+            FAST_WIRE_BYTES - HEADER_BYTES + 1,
+            MAX_PAYLOAD_BYTES,
+        ] {
+            let payload: Vec<u8> = (0..len).map(|i| (i.wrapping_mul(31) ^ 0xA5) as u8).collect();
+            assert!(sender.try_send(&payload, FLAG_ADDITIVE));
+            let (n, _) = receiver.recv_from(&mut buf).unwrap();
+            assert_eq!(n, HEADER_BYTES + len);
+            let (hdr, plain) = open_wire(&key, &buf[..n]);
+            assert_eq!(hdr.flags, FLAG_ADDITIVE);
+            assert_eq!(plain, payload);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_direct_input_seal_ring_vs_aes_gcm() {
+        use std::hint::black_box;
+        let key: Key = [0x5A; 16];
+        let ecb = Aes128::new((&key).into());
+        let mut key_block = KEY_BLOCK;
+        ecb.encrypt_block((&mut key_block).into());
+        let legacy = Aes128Gcm::new(GenericArray::from_slice(&key_block));
+        let ring_key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &key_block).unwrap());
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let remote = sock.local_addr().unwrap();
+        let sender = DirectInputSender::new(key, sock, remote, Arc::new(AtomicBool::new(false)));
+        let payload = [0x42u8; 34]; // typical multi-controller report
+        let iters = 200_000u32;
+
+        // Legacy aes_gcm + two 1 KiB buffers
+        let t0 = Instant::now();
+        let mut acc_old = 0usize;
+        for seq in 1..=iters {
+            let header = Header {
+                flags: 0,
+                session_tag: sender.session_tag,
+                seq,
+            };
+            let nonce = header.nonce();
+            let aad = header.aad();
+            let mut ct = [0u8; MAX_PAYLOAD_BYTES];
+            ct[..payload.len()].copy_from_slice(black_box(&payload));
+            let tag = legacy
+                .encrypt_in_place_detached(
+                    GenericArray::from_slice(&nonce),
+                    &aad,
+                    &mut ct[..payload.len()],
+                )
+                .unwrap();
+            let mut gcm_tag = [0u8; rubylight_protocol::direct_input::GCM_TAG_BYTES];
+            gcm_tag.copy_from_slice(&tag);
+            let mut wire = [0u8; MAX_DATAGRAM_BYTES];
+            let n = rubylight_protocol::direct_input::write_datagram(
+                &header,
+                &gcm_tag,
+                &ct[..payload.len()],
+                &mut wire,
+            )
+            .unwrap();
+            acc_old = acc_old.wrapping_add(black_box(wire[n - 1]) as usize);
+        }
+        let old_ns = t0.elapsed().as_nanos() as f64 / f64::from(iters);
+
+        // New ring single-copy + 128 B fast stack buffer
+        let t1 = Instant::now();
+        let mut acc_new = 0usize;
+        for seq in 1..=iters {
+            let mut wire = [0u8; FAST_WIRE_BYTES];
+            let n = sender
+                .seal_datagram(seq, black_box(&payload), 0, &mut wire)
+                .unwrap();
+            acc_new = acc_new.wrapping_add(black_box(wire[n - 1]) as usize);
+        }
+        let new_ns = t1.elapsed().as_nanos() as f64 / f64::from(iters);
+        assert_eq!(acc_old, acc_new);
+        let _ = ring_key;
+        eprintln!(
+            "direct_input 34B seal: aes_gcm+2x1KB={old_ns:.1} ns/pkt, ring+128B={new_ns:.1} ns/pkt ({:.2}x)",
+            old_ns / new_ns
+        );
     }
 
     #[test]

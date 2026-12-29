@@ -158,6 +158,84 @@ fn only_picture_data_in_one_piece_goes_in_place() {
 }
 
 #[test]
+fn inspect_frame_summarizes_layout_and_coalesces_picdata_runs() {
+    use BufferType::{PicData, Pps, Sps, Vps};
+
+    // Common direct P-frame: contiguous picture data, no parameter sets, zero array needed.
+    let p_frame = [
+        buffer(PicData, 0..1400),
+        buffer(PicData, 1400..2800),
+        buffer(PicData, 2800..3500),
+    ];
+    assert_eq!(
+        inspect_frame(&p_frame, 3500, true),
+        FrameLayout {
+            picture: Some(0..3500),
+            needed: 0,
+            has_param_sets: false,
+        }
+    );
+    assert_eq!(
+        inspect_frame(&p_frame, 3500, false),
+        FrameLayout {
+            picture: None,
+            needed: 3500,
+            has_param_sets: false,
+        }
+    );
+
+    // Key frame: parameter sets + contiguous picture data.
+    let idr = [
+        buffer(Vps, 0..24),
+        buffer(Sps, 24..64),
+        buffer(Pps, 64..72),
+        buffer(PicData, 72..500),
+        buffer(PicData, 500..1200),
+    ];
+    assert_eq!(
+        inspect_frame(&idr, 1200, true),
+        FrameLayout {
+            picture: Some(72..1200),
+            needed: 40,
+            has_param_sets: true,
+        }
+    );
+
+    // Split picture data falls back to array copy and coalesces each contiguous run.
+    let split = [
+        buffer(PicData, 0..100),
+        buffer(PicData, 100..250),
+        buffer(Sps, 250..270),
+        buffer(PicData, 270..400),
+        buffer(PicData, 400..400),
+        buffer(PicData, 400..650),
+    ];
+    assert_eq!(
+        inspect_frame(&split, 650, true),
+        FrameLayout {
+            picture: None,
+            needed: 650,
+            has_param_sets: true,
+        }
+    );
+    let mut runs = Vec::new();
+    for_each_picdata_run::<()>(&p_frame, |r| {
+        runs.push(r);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(runs, vec![0..3500]);
+
+    runs.clear();
+    for_each_picdata_run::<()>(&split, |r| {
+        runs.push(r);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(runs, vec![0..250, 270..650]);
+}
+
+#[test]
 fn early_push_finishes_a_frame_handed_over_in_place() {
     // The in-place picture of a records frame is its envelope, byte for byte, so early push
     // finishes it as it did the array's copy.

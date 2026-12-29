@@ -1837,6 +1837,72 @@ fn encrypted_gf16_feedback_pre_drops_beyond_trailing_window_and_counts_unique_sh
     assert_eq!(rx.stats().decrypt_failures, 1);
 }
 
+#[test]
+fn lookahead_oldest_cache_matches_linear_min_across_reorders_and_wrap() {
+    let mut rx = VideoReceiver::new(config(0x1000));
+    rx.enable_gf16();
+    let mut events = Vec::new();
+    let mut idr = h264_idr();
+    idr.resize(96, 0x5A);
+    let p_frame = h264_p(96);
+
+    // Advance depacketizer frame cursor near u32::MAX in two half-space IDR steps so
+    // u32::MAX -> 0 -> 1 -> 2 tests true wraparound ordering in `lookahead`.
+    let mut seq = 1u16;
+    for seed_no in [0x7000_0000u32, 0xE000_0000u32] {
+        for pkt in gf16_test_frame(&mut seq, seed_no, &idr, 2, 64, 100, 0) {
+            rx.receive(&pkt, 1_000, &mut events);
+        }
+    }
+    events.clear();
+
+    // Hold frame u32::MAX open (deliver only shard 0 of 2) so subsequent frames enter lookahead
+    // across the u32::MAX -> 0 -> 1 -> 2 wraparound boundary. Make frame 1 an IDR so it
+    // completes cleanly even though incomplete frame 0 expires.
+    let f_max = gf16_test_frame(&mut seq, u32::MAX, &idr, 2, 64, 100, 0);
+    let f_0 = gf16_test_frame(&mut seq, 0, &p_frame, 1, 64, 100, 0);
+    let f_1 = gf16_test_frame(&mut seq, 1, &idr, 2, 64, 100, 0);
+    let f_2 = gf16_test_frame(&mut seq, 2, &p_frame, 1, 64, 100, 0);
+    assert!(f_max.len() >= 2 && f_0.len() >= 2 && f_1.len() >= 2 && f_2.len() >= 2);
+
+    rx.receive(&f_max[0], 10_000, &mut events);
+    assert!(rx.lookahead.is_empty());
+
+    // Arrive out-of-order: frame 2 at 10_200, frame 0 at 10_150 (inserted before 2, lowers min),
+    // frame 1 at 10_300 (inserted between 0 and 2, keeps min), second shard of frame 1 at 10_100
+    // (lowers min again without being at the front of lookahead!).
+    rx.receive(&f_2[0], 10_200, &mut events);
+    assert_eq!(rx.reorder_deadline_us(), Some(10_200 + REORDER_GRACE_US));
+    rx.receive(&f_0[0], 10_150, &mut events);
+    assert!(!rx.lookahead_by_time);
+    assert_eq!(rx.lookahead_oldest, Some(10_150));
+    assert_eq!(rx.reorder_deadline_us(), Some(10_150 + REORDER_GRACE_US));
+    rx.receive(&f_1[0], 10_300, &mut events);
+    assert_eq!(rx.lookahead_oldest, Some(10_150));
+    rx.receive(&f_1[1], 10_100, &mut events);
+    assert_eq!(rx.lookahead_oldest, Some(10_100));
+    assert_eq!(rx.reorder_deadline_us(), Some(10_100 + REORDER_GRACE_US));
+    assert_eq!(rx.lookahead.len(), 4);
+
+    // Before 10_100 + REORDER_GRACE_US, lookahead must stay held.
+    rx.expire_reorder(10_100 + REORDER_GRACE_US - 1, &mut events);
+    assert_eq!(rx.lookahead.len(), 4);
+
+    // Completing frame u32::MAX drains frame 0 (front, ts=10_150 > min 10_100, so cached min
+    // stays 10_100) and then holds frame 1 until its own completion or grace expiry.
+    rx.receive(&f_max[1], 10_400, &mut events);
+    assert!(frames(&events).iter().any(|f| f.number == u32::MAX));
+    // Now expire grace at 10_100 + REORDER_GRACE_US: remaining lookahead drains cleanly.
+    rx.expire_reorder(10_100 + REORDER_GRACE_US, &mut events);
+    assert!(rx.lookahead.is_empty());
+    assert!(rx.lookahead_by_time);
+    assert_eq!(rx.lookahead_oldest, None);
+    assert!(
+        frames(&events).iter().any(|f| f.number == 1),
+        "frame 1 (both shards held in lookahead) must complete after reorder drain"
+    );
+}
+
 mod capture_timing;
 mod damaged_records;
 mod dolby_vision;

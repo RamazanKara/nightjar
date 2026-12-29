@@ -243,12 +243,12 @@ impl ReedSolomon {
         self.custom = false;
         self.data = data;
         self.parity = parity;
+        let total = data * parity;
         self.matrix.clear();
-        self.matrix.resize(data * parity, 0);
-        for (j, row) in self.matrix.chunks_exact_mut(data).enumerate() {
-            for (i, value) in row.iter_mut().enumerate() {
-                *value = INV[(parity + i) ^ j];
-            }
+        self.matrix.reserve(total);
+        for j in 0..parity {
+            self.matrix
+                .extend((0..data).map(|i| INV[(parity + i) ^ j]));
         }
         true
     }
@@ -484,10 +484,10 @@ impl ReedSolomon {
             }
             return Ok(());
         }
-        // AVX2 video strips can amortize the disjoint output borrows across
-        // all known columns. Short strips and jumbo shards favor the direct loop.
-        #[cfg(target_arch = "x86_64")]
-        if matches!(kernel, Kernel::Avx2) && N > 1 && known.len() >= 16 && len <= 2048 {
+        // Non-GFNI video strips (AVX2, SSSE3, NEON, scalar) amortize the disjoint output
+        // borrows across all known columns instead of re-sorting and splitting `dst` per
+        // column. Short strips and jumbo shards favor the direct loop.
+        if N > 1 && known.len() >= 16 && len <= 2048 {
             let mut outs: [Option<&mut [u8]>; N] = [const { None }; N];
             let mut inputs: [Option<&S>; MAX_SHARDS] = [None; MAX_SHARDS];
             for (index, shard) in dst.iter_mut().take(MAX_SHARDS).enumerate() {

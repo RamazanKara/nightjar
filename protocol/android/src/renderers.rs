@@ -385,24 +385,93 @@ fn direct_hand_off(format: u32, pyro_direct: &str, codec_direct: &str, setting: 
     }
 }
 
-/// The range of the frame's picture data, when its picture buffers lie back to back.
-fn contiguous_picture(buffers: &[FrameBuffer]) -> Option<std::ops::Range<usize>> {
+/// Single-pass summary of a frame's buffer layout for [`Video::submit`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FrameLayout {
+    /// Contiguous picture range when `direct` is enabled and all `PicData` buffers lie
+    /// back-to-back; `None` when picture data must be copied through the reusable Java `byte[]`.
+    picture: Option<std::ops::Range<usize>>,
+    /// Minimum Java `byte[]` capacity needed (0 when `picture` is in place and there are no
+    /// parameter sets).
+    needed: usize,
+    /// Whether any non-`PicData` parameter-set buffers (SPS/PPS/VPS) must be submitted first.
+    has_param_sets: bool,
+}
+
+fn inspect_frame(buffers: &[FrameBuffer], total: usize, direct: bool) -> FrameLayout {
     let mut range: Option<std::ops::Range<usize>> = None;
+    let mut split = false;
+    let mut max_param = 0usize;
+    let mut has_param_sets = false;
     for buffer in buffers {
-        if buffer.kind != BufferType::PicData {
+        if buffer.kind == BufferType::PicData {
+            if direct && !split {
+                range = match range {
+                    None => Some(buffer.range.clone()),
+                    Some(r) if r.end == buffer.range.start => Some(r.start..buffer.range.end),
+                    Some(_) => {
+                        split = true;
+                        None
+                    }
+                };
+            }
+        } else {
+            has_param_sets = true;
+            max_param = max_param.max(buffer.range.len());
+        }
+    }
+    let picture = if direct && !split {
+        range.filter(|r| !r.is_empty())
+    } else {
+        None
+    };
+    let needed = if picture.is_some() { max_param } else { total };
+    FrameLayout {
+        picture,
+        needed,
+        has_param_sets,
+    }
+}
+
+/// Calls `visit` with each maximal contiguous byte range of `BufferType::PicData` in `buffers`,
+/// coalescing adjacent packet ranges so the Java `byte[]` fallback copies whole runs in one
+/// `SetByteArrayRegion` JNI call instead of once per RTP packet.
+fn for_each_picdata_run<E>(
+    buffers: &[FrameBuffer],
+    mut visit: impl FnMut(std::ops::Range<usize>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut run: Option<std::ops::Range<usize>> = None;
+    for buffer in buffers {
+        if buffer.kind != BufferType::PicData || buffer.range.is_empty() {
             continue;
         }
-        range = match range {
-            None => Some(buffer.range.clone()),
-            Some(r) if r.end == buffer.range.start => Some(r.start..buffer.range.end),
-            Some(_) => return None,
-        };
+        match run.as_mut() {
+            Some(active) if active.end == buffer.range.start => {
+                active.end = buffer.range.end;
+            }
+            Some(active) => {
+                let finished = active.clone();
+                *active = buffer.range.clone();
+                visit(finished)?;
+            }
+            None => run = Some(buffer.range.clone()),
+        }
     }
-    range.filter(|r| !r.is_empty())
+    if let Some(finished) = run {
+        visit(finished)?;
+    }
+    Ok(())
+}
+
+/// The range of the frame's picture data, when its picture buffers lie back to back.
+#[cfg(test)]
+fn contiguous_picture(buffers: &[FrameBuffer]) -> Option<std::ops::Range<usize>> {
+    inspect_frame(buffers, 0, true).picture
 }
 
 /// The Java array a frame needs: all of it, or with its picture in place only the largest
 /// parameter set, which still goes through the array.
+#[cfg(test)]
 fn array_bytes(buffers: &[FrameBuffer], total: usize, picture_in_place: bool) -> usize {
     if !picture_in_place {
         return total;
@@ -526,12 +595,7 @@ impl VideoDecoder for Video {
         let receive_ns = monotonic_ns_of(frame.receive_time_us);
         // Picture data in one piece goes to Java in place, as a direct buffer over the frame
         // that is only valid during the call; split picture data takes the array as before.
-        let picture = if self.direct {
-            contiguous_picture(frame.buffers())
-        } else {
-            None
-        };
-        let needed = array_bytes(frame.buffers(), frame.data().len(), picture.is_some());
+        let layout = inspect_frame(frame.buffers(), frame.data().len(), self.direct);
         let Self {
             bridge: b,
             buffer: frame_buffer,
@@ -541,8 +605,8 @@ impl VideoDecoder for Video {
             ..
         } = self;
         let status: Option<i32> = if *pyrowave
-            && needed == 0
-            && let Some(picture) = picture
+            && !layout.has_param_sets
+            && let Some(picture) = layout.picture
         {
             // Primitive-only PyroWave submit: zero local refs, skipping Push/PopLocalFrame.
             let bytes = &frame.data()[picture];
@@ -561,7 +625,35 @@ impl VideoDecoder for Video {
                 ];
                 b.int(env, b.m.dr_submit_raw, &args)
             })
+        } else if !layout.has_param_sets
+            && let Some(picture) = layout.picture
+        {
+            // Common MediaCodec direct P-frame path: no parameter sets and contiguous picture
+            // data, so skip the reusable Java array and per-packet buffer scan altogether.
+            let bytes = &frame.data()[picture];
+            b.with_env(|env| {
+                // SAFETY: Java only reads the buffer, and only until the call returns (the
+                // contract of bridgeDrSubmitDirectDecodeUnit); `frame` outlives the call, and the
+                // local reference goes with with_env's frame.
+                let direct =
+                    unsafe { env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len())? };
+                let args = [
+                    bridge::object(&direct),
+                    bridge::int(bytes.len() as i32),
+                    bridge::int(BUFFER_TYPE_PICDATA),
+                    bridge::int(frame.number as i32),
+                    bridge::int(frame.frame_type as i32),
+                    jni::objects::JValue::Char(frame.host_processing_latency).as_jni(),
+                    bridge::long(frame.receive_time_us as i64),
+                    bridge::long(frame.enqueue_time_us as i64),
+                    bridge::long(receive_ns),
+                    bridge::long(frame.presentation_time_us as i64),
+                ];
+                Ok(b.int(env, b.m.dr_submit_direct, &args))
+            })
         } else {
+            let picture = layout.picture;
+            let needed = layout.needed;
             b.with_env(|env| {
                 if needed > *capacity || frame_buffer.is_none() {
                     let size = grown_capacity(needed, *capacity);
@@ -586,23 +678,28 @@ impl VideoDecoder for Video {
                     ];
                     b.int(env, b.m.dr_submit, &args)
                 };
-                let mut offset = 0;
-                for (kind, bytes) in frame.buffer_slices() {
-                    if kind == BufferType::PicData {
-                        if picture.is_none() {
-                            env.set_byte_array_region(array, offset as i32, bridge::jbytes(bytes))?;
-                            offset += bytes.len();
-                        }
-                    } else {
-                        // Parameter sets go to the decoder on their own, from the buffer's start.
-                        env.set_byte_array_region(array, 0, bridge::jbytes(bytes))?;
-                        let result = submit(env, bytes.len(), kind as i32);
-                        if result != Some(DR_OK) {
-                            return Ok(result);
+                if layout.has_param_sets {
+                    // Parameter sets go to the decoder on their own first, from the buffer's
+                    // start, so they never overwrite picture data assembled into `array`.
+                    for (kind, bytes) in frame.buffer_slices() {
+                        if kind != BufferType::PicData {
+                            env.set_byte_array_region(array, 0, bridge::jbytes(bytes))?;
+                            let result = submit(env, bytes.len(), kind as i32);
+                            if result != Some(DR_OK) {
+                                return Ok(result);
+                            }
                         }
                     }
                 }
                 let Some(picture) = picture else {
+                    let data = frame.data();
+                    let mut offset = 0;
+                    for_each_picdata_run(frame.buffers(), |range| {
+                        let bytes = &data[range];
+                        env.set_byte_array_region(array, offset as i32, bridge::jbytes(bytes))?;
+                        offset += bytes.len();
+                        Ok::<(), jni::errors::Error>(())
+                    })?;
                     return Ok(submit(env, offset, BUFFER_TYPE_PICDATA));
                 };
                 let bytes = &frame.data()[picture];

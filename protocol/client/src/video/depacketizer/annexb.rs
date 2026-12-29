@@ -86,16 +86,34 @@ impl Depacketizer {
             d.offset += seq;
             d.length -= seq;
         }
-        while Self::start_sequence(data, *d).is_none() {
-            if d.length == 0 {
+        let end = d.offset + d.length;
+        let mut pos = d.offset;
+        // Any valid start code requires at least 4 remaining bytes (`00 00 01 <nal>`) and
+        // starts with `0x00`; jump directly between zero bytes instead of scanning byte-by-byte.
+        while end.saturating_sub(pos) > 3 {
+            let Some(rel) = data[pos..end - 3].iter().position(|&b| b == 0) else {
+                break;
+            };
+            pos += rel;
+            let candidate = Desc {
+                offset: pos,
+                length: end - pos,
+            };
+            if Self::start_sequence(data, candidate).is_some() {
+                d.offset = pos;
+                d.length = end - pos;
                 return;
             }
-            d.offset += 1;
-            d.length -= 1;
+            pos += 1;
         }
+        d.offset = end;
+        d.length = 0;
     }
 
     fn buffer_type(&self, fragment: &[u8]) -> BufferType {
+        if self.codec == Codec::Opaque {
+            return BufferType::PicData;
+        }
         let d = Desc {
             offset: 0,
             length: fragment.len(),
@@ -222,5 +240,60 @@ impl Depacketizer {
             self.queue_fragment(&data[range]);
         }
         self.held = held;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_skip(data: &[u8], d: &mut Desc) {
+        if let Some(seq) = Depacketizer::start_sequence(data, *d) {
+            d.offset += seq;
+            d.length -= seq;
+        }
+        while Depacketizer::start_sequence(data, *d).is_none() {
+            if d.length == 0 {
+                return;
+            }
+            d.offset += 1;
+            d.length -= 1;
+        }
+    }
+
+    #[test]
+    fn skip_to_next_nal_matches_bytewise_reference_on_edge_cases() {
+        let cases: &[&[u8]] = &[
+            &[],
+            &[0],
+            &[0, 0],
+            &[0, 0, 1],
+            &[0, 0, 0, 1],
+            &[0, 0, 1, 0x67],
+            &[0, 0, 0, 1, 0x67],
+            &[0, 0, 0, 0, 1, 0x65],
+            &[0, 0, 0, 0, 0, 1, 0x65],
+            &[0xFF, 0, 0, 1, 0x67, 0xAA, 0xBB, 0, 0, 0, 1, 0x68, 0, 0, 1],
+            &[0, 0, 1, 0x67, 0, 0, 1, 0x68, 0, 0, 0, 1, 0x65, 0x11],
+            &[0, 0, 2, 0, 0, 0, 2, 0, 0, 1, 0x40, 0x01, 0, 0, 0, 1],
+        ];
+        for case in cases {
+            for start in 0..=case.len() {
+                for end in start..=case.len() {
+                    let mut fast = Desc {
+                        offset: start,
+                        length: end - start,
+                    };
+                    let mut slow = fast;
+                    Depacketizer::skip_to_next_nal_or_end(case, &mut fast);
+                    reference_skip(case, &mut slow);
+                    assert_eq!(
+                        (fast.offset, fast.length),
+                        (slow.offset, slow.length),
+                        "mismatch on case={case:?} start={start} end={end}"
+                    );
+                }
+            }
+        }
     }
 }

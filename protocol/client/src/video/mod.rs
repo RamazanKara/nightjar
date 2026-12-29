@@ -584,6 +584,9 @@ pub struct VideoReceiver {
     lookahead_limit: usize,
     /// The front is the oldest unless an earlier block or timestamp arrived late.
     lookahead_by_time: bool,
+    /// Cached minimum `receive_time_us` across `lookahead` when non-empty, invalidated to
+    /// `None` only when popping an element equal to the cached minimum under out-of-order mode.
+    lookahead_oldest: Option<u64>,
     pools: Pools,
     stats: VideoStats,
     /// Arrival feedback (0x5547) while the host takes it.
@@ -600,6 +603,7 @@ impl VideoReceiver {
             lookahead: VecDeque::new(),
             lookahead_limit: (LOOKAHEAD_BYTES / config.packet_size.max(1)).min(LOOKAHEAD_PACKETS),
             lookahead_by_time: true,
+            lookahead_oldest: None,
             pools: Pools {
                 packet_size: config.packet_size,
                 packets: Vec::new(),
@@ -715,18 +719,25 @@ impl VideoReceiver {
         let current = self.current_frame_number();
         let is_gf16 = self.gf16.is_some();
         let order = Self::packet_order(&packet, current, is_gf16);
+        let arrival = packet.receive_time_us;
         // A whole burst from the next block just appends, without moving earlier packets.
         let key = |p: &Packet| Self::packet_order(p, current, is_gf16);
         if let Some(last) = self.lookahead.back() {
+            if let Some(oldest) = self.lookahead_oldest.as_mut()
+                && arrival < *oldest
+            {
+                *oldest = arrival;
+            }
             if key(last) > order {
                 self.lookahead_by_time = false;
                 let pos = self.lookahead.partition_point(|p| key(p) <= order);
                 self.lookahead.insert(pos, packet);
                 return;
             }
-            self.lookahead_by_time &= packet.receive_time_us >= last.receive_time_us;
+            self.lookahead_by_time &= arrival >= last.receive_time_us;
         } else {
             self.lookahead_by_time = true;
+            self.lookahead_oldest = Some(arrival);
         }
         self.lookahead.push_back(packet);
     }
@@ -735,11 +746,31 @@ impl VideoReceiver {
         if self.lookahead_by_time {
             return first.receive_time_us;
         }
+        if let Some(oldest) = self.lookahead_oldest {
+            return oldest;
+        }
         self.lookahead
             .iter()
             .map(|p| p.receive_time_us)
             .min()
             .expect("non-empty")
+    }
+
+    fn oldest_arrival_cached(&mut self, first_ts: u64) -> u64 {
+        if self.lookahead_by_time {
+            return first_ts;
+        }
+        if let Some(oldest) = self.lookahead_oldest {
+            return oldest;
+        }
+        let oldest = self
+            .lookahead
+            .iter()
+            .map(|p| p.receive_time_us)
+            .min()
+            .expect("non-empty");
+        self.lookahead_oldest = Some(oldest);
+        oldest
     }
 
     /// Pause at a frame boundary so the session can apply decoder feedback before
@@ -760,13 +791,27 @@ impl VideoReceiver {
             if self.stats.frames_completed != completed {
                 return true;
             }
-            if self.lookahead.len() < self.lookahead_limit
-                && self.would_retire(&packet.buf[..packet.len])
-                && (!last || now_us.saturating_sub(self.oldest_arrival(packet)) < REORDER_GRACE_US)
+            let first_ts = packet.receive_time_us;
+            let should_hold = self.lookahead.len() < self.lookahead_limit
+                && self.would_retire(&packet.buf[..packet.len]);
+            if should_hold
+                && (!last
+                    || now_us.saturating_sub(self.oldest_arrival_cached(first_ts))
+                        < REORDER_GRACE_US)
             {
                 break;
             }
             let packet = self.lookahead.pop_front().expect("checked non-empty");
+            if let Some(next_front) = self.lookahead.front() {
+                if self.lookahead_by_time {
+                    self.lookahead_oldest = Some(next_front.receive_time_us);
+                } else if self.lookahead_oldest == Some(packet.receive_time_us) {
+                    self.lookahead_oldest = None;
+                }
+            } else {
+                self.lookahead_by_time = true;
+                self.lookahead_oldest = None;
+            }
             self.submit_packet(packet, now_us, sink);
         }
         // Give datagrams stamped exactly at the deadline priority over the timer.
