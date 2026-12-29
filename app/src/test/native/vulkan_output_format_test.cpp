@@ -129,6 +129,20 @@ static void hlgCurve() {
     }
 }
 
+static void missingHdrLightLevelsRespectTheSuppliedLevel() {
+    const auto check = [](float peak, float maxCll, float maxFall, float expectedCll, float expectedFall) {
+        const auto levels = hdrLightLevels(peak, maxCll, maxFall);
+        assert(levels.maxCll == expectedCll && levels.maxFall == expectedFall);
+    };
+    check(1000, 400, 0, 400, 400);
+    check(1000, 1400, 0, 1400, 1000);
+    check(1000, 0, 1200, 1200, 1200);
+    check(1000, 0, 400, 1000, 400);
+    check(1000, 0, 0, 1000, 1000);
+    check(1000, 800, 300, 800, 300);
+    check(1630, 1630, 1630, 1630, 1630);
+}
+
 // The report must say what black level and peak the screen was told, which light levels are the
 // renderer's own, and why it was told nothing (nightjar#360).
 static void theReportNamesTheHdrMetadata() {
@@ -147,6 +161,7 @@ static void theReportNamesTheHdrMetadata() {
 }
 
 int main() {
+    missingHdrLightLevelsRespectTheSuppliedLevel();
     theReportNamesTheHdrMetadata();
     android14GoesThroughTheWindowDataspace();
     android15UsesTheNativeColorSpace();

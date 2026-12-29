@@ -1,4 +1,5 @@
 #pragma once
+// Modified 2026-12-30 for RamazanKara/Rubylight to track HDR buffer dataspaces.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
 // Moonlight-X (see SOURCE), modified 2026-12-21 for RamazanKara/Rubylight to share HDR10+ metadata.
 
@@ -22,6 +23,7 @@
 #include "../frame_warp_api.h"
 #include "../frame_warp_mask.h"
 #include "../lens_draw.h"
+#include "../window-dataspace/hdr_dataspace.h"
 #include "../window-dataspace/window_dataspace.h"
 #include "decoder_fence.h"
 #include "draw_counts.h"
@@ -202,6 +204,7 @@ public:
     }
     // The PC sends HDR, but the surface took no HDR format or dataspace, so it is tone mapped to SDR
     bool hdrToneMapped() const { return hdrToneMapped_; }
+    bool hdrDataspaceMismatch() const { return hdrDataspaceMismatch_; }
     // Frame Warp is drawn: the stream asked for it and its pass was set up (init())
     bool drawsFrameWarp() const { return warpApi_ != nullptr; }
 
@@ -466,6 +469,7 @@ private:
     // Sets the window dataspace HDR goes through (0: nothing to set, reported as accepted). The
     // answer says whether the window took it, and the codes when it did not (window_dataspace.h).
     nwds::DataspaceOutcome applyWindowDataspace(int32_t dataspace);
+    void checkHdrDataspaces(const AImage* image);
     void applyHdrMetadata();
     // Before a present: hands the frame's HDR10+ metadata to the output window if it differs from
     // what the window holds, or clears it when HDR10 does not pass through or a 3D LUT is active.
@@ -587,6 +591,9 @@ private:
     std::atomic<bool> outputHdrAtomic_ {false};
     std::atomic<uint64_t> outputDomainEpoch_ {0};
     std::atomic<bool> hdrToneMapped_ {false};
+    std::atomic<bool> hdrDataspaceMismatch_ {false};
+    // Render thread writes. diagnosticsText reads the snapshot under mutex_.
+    nwds::HdrDataspaces hdrDataspaces_;
     bool swapchainDirty_ = true;
     std::vector<VkImageView> swapchainViews_;
     std::vector<VkFramebuffer> framebuffers_;

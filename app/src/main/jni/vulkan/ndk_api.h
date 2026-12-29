@@ -1,7 +1,8 @@
 #pragma once
+// Modified 2026-12-30 for RamazanKara/Rubylight to load HDR dataspace queries at runtime.
 
 // The app builds native code against API 25, but the Vulkan renderer needs NDK functions
-// from API 26-30. They are looked up at runtime so the library still loads on API 25
+// from API 26-34. They are looked up at runtime so the library still loads on API 25
 // devices, where the Java side never enables the Vulkan renderer.
 
 #include <jni.h>
@@ -25,6 +26,7 @@ struct NdkApi {
     jobject (*ANativeWindow_toSurface)(JNIEnv* env, ANativeWindow* window);
     // Optional (API 28): HDR on a swapchain whose colour space the loader cannot list
     int32_t (*ANativeWindow_setBuffersDataSpace)(ANativeWindow* window, int32_t dataSpace);
+    int32_t (*ANativeWindow_getBuffersDataSpace)(ANativeWindow* window);
     // Optional (API 26-29): a buffer of our own on a layer above the window (vulkan_renderer_linear.cpp)
     int (*AHardwareBuffer_allocate)(const AHardwareBuffer_Desc* desc, AHardwareBuffer** outBuffer);
     int (*AHardwareBuffer_isSupported)(const AHardwareBuffer_Desc* desc);
@@ -73,6 +75,8 @@ struct NdkApi {
     media_status_t (*AImage_getHardwareBuffer)(const AImage* image, AHardwareBuffer** buffer);
     media_status_t (*AImage_getTimestamp)(const AImage* image, int64_t* timestampNs);
     media_status_t (*AImage_getCropRect)(const AImage* image, AImageCropRect* rect);
+    // Optional (API 34): the decoder's tag on the actual image being sampled.
+    media_status_t (*AImage_getDataSpace)(const AImage* image, int32_t* dataSpace);
 
     // libandroid.so (API 24-30)
     AChoreographer* (*AChoreographer_getInstance)();

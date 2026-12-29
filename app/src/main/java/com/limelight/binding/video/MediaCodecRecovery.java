@@ -162,7 +162,7 @@ final class MediaCodecRecovery {
             r.vulkanHandedBack = true;
             r.vulkanHelper.vulkanHandoverPending = true;
             r.codecRecoveryAttempts = 0;
-            r.restartReason = "HDR shown as SDR";
+            r.restartReason = "Vulkan HDR handover";
             r.codecRecoveryType.set(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART);
         }
         r.asyncMode.requestQuiesce();

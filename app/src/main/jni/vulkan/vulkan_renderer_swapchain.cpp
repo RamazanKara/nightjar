@@ -1,6 +1,7 @@
 // VulkanRenderer swapchain lifecycle, HDR window dataspace / static & HDR10+ metadata,
 // and YCbCr sampler conversion management.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-30 for RamazanKara/Rubylight to verify and restore HDR window tags.
 
 #include "vulkan_renderer_internal.h"
 
@@ -204,6 +205,7 @@ bool VulkanRenderer::createSwapchain(bool& triedShared) {
     hdr10PlusDirty_ = true;
     outputDataspace_ = outputHdr_ ? choice.dataspaceOverride : 0;
     hdrToneMapped_ = hdrActive_ && !outputHdr_;
+    hdrDataspaceMismatch_ = false;
     const bool prevOutputHdr = outputHdrAtomic_.exchange(outputHdr_, std::memory_order_release);
     if (prevOutputHdr != outputHdr_ || outputDomainEpoch_.load(std::memory_order_relaxed) == 0) {
         outputDomainEpoch_.fetch_add(1, std::memory_order_release);
@@ -218,6 +220,7 @@ bool VulkanRenderer::createSwapchain(bool& triedShared) {
         std::lock_guard<std::mutex> lock(mutex_);
         trace_.swapchain(nowNs(), chosen.format, chosen.colorSpace, hdrActive_, extent.width, extent.height,
                          presentMode);
+        hdrDataspaces_ = {nowNs()};
     }
 
     // A shared image stays in its own layout, in which the display reads it
@@ -448,9 +451,8 @@ nwds::DataspaceOutcome VulkanRenderer::applyWindowDataspace(int32_t dataspace) {
                 return setDataSpace ? setDataSpace(static_cast<ANativeWindow*>(window), value) : nwds::kMissing;
             }, dataspace == kDataspaceBt2020Hlg);
     if (!outcome.accepted()) {
-        // Shown as SDR then, and said on the status line (hdrToneMapped())
-        ALOGE("Window dataspace 0x%x was refused (ANativeWindow_setBuffersDataSpace %d%s, perform %d); tone mapping "
-              "HDR to SDR", static_cast<uint32_t>(dataspace), outcome.publicResult,
+        ALOGE("Window dataspace 0x%x was refused (ANativeWindow_setBuffersDataSpace %d%s, perform %d)",
+              static_cast<uint32_t>(dataspace), outcome.publicResult,
               setDataSpace ? "" : " missing", outcome.performResult);
         return outcome;
     }
@@ -459,6 +461,33 @@ nwds::DataspaceOutcome VulkanRenderer::applyWindowDataspace(int32_t dataspace) {
               static_cast<uint32_t>(dataspace), outcome.publicResult);
     }
     return outcome;
+}
+
+// A successful swapchain creation tells us what was requested. Check the
+// decoder image and the window after present, when the producer has queued a
+// buffer. Neither tag measures the display's final tone mapping.
+void VulkanRenderer::checkHdrDataspaces(const AImage* image) {
+    static_assert(nwds::kStandardMask == ADATASPACE_STANDARD_MASK && nwds::kTransferMask == ADATASPACE_TRANSFER_MASK &&
+                  nwds::kRangeMask == ADATASPACE_RANGE_MASK && nwds::kLimited == ADATASPACE_RANGE_LIMITED);
+    const int32_t expected = outputHdrDataspace(config_.hdrTransfer);
+    int32_t input = -1;
+    if (ndk_->AImage_getDataSpace && ndk_->AImage_getDataSpace(image, &input) != AMEDIA_OK) input = -1;
+    // Android can report UNKNOWN for PRIVATE images. A producer may tag
+    // the decoder surface instead. Keep the two sources distinct in reports.
+    const auto get = ndk_->ANativeWindow_getBuffersDataSpace;
+    const int32_t decoder = input <= 0 && get ? get(decoderWindow_) : -1;
+    const int32_t output = get ? get(outputWindow_) : -1;
+    // Try to correct a conflicting window tag once, then verify the next
+    // queued buffer. A shared front buffer was queued only once, already.
+    auto retry = hdrDataspaces_.retry;
+    if (!frontBuffer_ && retry == nwds::HdrDataspaces::kNone && nwds::hdrMismatch(output, expected, true)) {
+        retry = applyWindowDataspace(expected).accepted() ?
+                nwds::HdrDataspaces::kAccepted : nwds::HdrDataspaces::kRefused;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    hdrDataspaces_.retry = retry;
+    hdrDataspaces_.sample(decoder > 0 ? decoder : input, output, expected, decoder > 0);
+    hdrDataspaceMismatch_ = hdrDataspaces_.mismatch();
 }
 
 void VulkanRenderer::applyHdrMetadata() {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from joemossjr16/artemis-android-pyrowave 387d3a5c.
+// Modified 2026-12-30 for RamazanKara/Rubylight to share the HDR light level fallback.
 // PyroWave image preacquire, display clock, HDR window dataspace/metadata, timing & stats.
 
 #include "pyrowave_renderer_internal.h"
+#include "../vulkan/output_format.h"
 
 namespace pyrowave_renderer {
 
@@ -204,10 +206,9 @@ void Renderer::setHdrMode(bool enabled, const uint8_t *metadata) {
         parsed.whitePoint = {word(12) / 50000, word(14) / 50000};
         parsed.maxLuminance = word(16);
         parsed.minLuminance = word(18) / 10000;
-        // Windows reports no MaxCLL or MaxFALL for the desktop (0); as 0 nits a TV takes the
-        // content as unknown and tone maps it washed out, so they fall back to the peak.
-        parsed.maxContentLightLevel = word(20) > 0 ? word(20) : parsed.maxLuminance;
-        parsed.maxFrameAverageLightLevel = word(22) > 0 ? word(22) : parsed.maxLuminance;
+        const auto levels = vkr::hdrLightLevels(parsed.maxLuminance, word(20), word(22));
+        parsed.maxContentLightLevel = levels.maxCll;
+        parsed.maxFrameAverageLightLevel = levels.maxFall;
     }
     // The present thread applies it before its next frame.
     std::lock_guard<std::mutex> lock(slotMutex);

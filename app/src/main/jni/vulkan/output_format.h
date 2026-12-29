@@ -1,9 +1,11 @@
 #pragma once
+// Modified 2026-12-30 for RamazanKara/Rubylight to bound missing HDR light levels.
 
 // The swapchain format and colour space the renderer presents in, and how HDR reaches the
 // compositor. Values match VkFormat, VkColorSpaceKHR and ADataSpace, kept independent of the
 // Vulkan and NDK headers so the host tests can run it (vulkan_renderer.cpp asserts them).
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -117,9 +119,22 @@ enum class HdrMetadataState : int {
     kUnsupported,  // The driver has no VK_EXT_hdr_metadata
 };
 
+struct HdrLightLevels {
+    float maxCll, maxFall;
+};
+
+// Windows can send zero for either light level. Some TVs (TCL C6K) wash out the picture
+// with unknown levels. Use the mastering peak for missing values, keeping the average
+// within the content peak without changing either level the host supplied.
+inline HdrLightLevels hdrLightLevels(float peak, float maxCll, float maxFall) {
+    if (maxCll == 0) maxCll = std::max(peak, maxFall);
+    if (maxFall == 0) maxFall = std::min(peak, maxCll);
+    return {maxCll, maxFall};
+}
+
 // What the problem report says about the static HDR10 metadata given with the picture, in nits: a
-// screen tone maps by it, its black level included (nightjar#360). ownMaxCll and ownMaxFall: the PC
-// sent no such light level, and the renderer put the peak in its place.
+// screen tone maps by it, its black level included (nightjar#360). ownMaxCll and ownMaxFall mark
+// the light levels the renderer supplied.
 inline std::string hdrMetadataReport(HdrMetadataState state, float peak, float black, float maxCll, bool ownMaxCll,
                                      float maxFall, bool ownMaxFall) {
     switch (state) {

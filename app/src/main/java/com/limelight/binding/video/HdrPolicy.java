@@ -227,13 +227,12 @@ public final class HdrPolicy {
 
     /**
      * Whether the stream hands back from the Vulkan renderer to the standard one: only when the PC
-     * reported the stream as HDR and the Vulkan renderer can only tone map it, since the standard
-     * renderer shows that HDR on this screen. A stream the PC reports as SDR stays where it is.
+     * reported the stream as HDR and Vulkan cannot pass it through correctly.
      * @param hdrReported the PC's HDR report is on (currentHdrMode is TRUE)
-     * @param toneMapped the Vulkan renderer tone maps its current swapchain (isHdrToneMapped)
+     * @param cannotPassHdr the renderer tone maps to SDR or confirmed a conflicting buffer dataspace
      */
-    public static boolean handsBackFromVulkan(boolean hdrReported, boolean toneMapped) {
-        return hdrReported && toneMapped;
+    public static boolean handsBackFromVulkan(boolean hdrReported, boolean cannotPassHdr) {
+        return hdrReported && cannotPassHdr;
     }
 
     /**

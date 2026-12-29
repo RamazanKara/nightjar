@@ -1,6 +1,7 @@
 // VulkanRenderer frame draw/present submission, VK_GOOGLE_display_timing collection,
 // and capture/present latency reporting.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-30 for RamazanKara/Rubylight to check HDR tags on new pictures.
 // Modified 2026-12-29 for RamazanKara/Rubylight to count swapchain acquire timeouts and failed draws.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
 // Modified 2026-12-28 for RamazanKara/Rubylight to sample Frame Warp input just before drawing.
@@ -552,6 +553,9 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
                          (fenceWaited ? fencedNs - fenceWaitNs : 0));
 
     const bool shown = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
+    if (shown && !below && outputHdr_ && !frame->presentQueued && hdrDataspaces_.due(frame->timing.arrivalNs)) {
+        checkHdrDataspaces(frame->image);
+    }
     if (draw.transitionToShared && shown) sharedImagePresented_ = true;
     if (warpApi_ && shown && !below) {
         warpDrawn_.note(warpCode, warpOut, warpSeq, warpLeads);

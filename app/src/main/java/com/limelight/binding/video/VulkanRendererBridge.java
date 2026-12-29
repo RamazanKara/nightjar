@@ -11,6 +11,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Java side of the native Vulkan video renderer (app/src/main/jni/vulkan).
+ * Adapted from MoreOrLessSoftware/moonlight-android. Modified 2026-12-30 for
+ * RamazanKara/Rubylight to report persistent HDR dataspace mismatches.
  *
  * The decoder renders into {@link #getDecoderSurface()}. Native code imports each decoded
  * frame into Vulkan without a copy, converts and dithers it, and presents it on the output
@@ -613,6 +615,16 @@ public class VulkanRendererBridge {
         }
     }
 
+    /** A persistent conflict with the HDR stream on the decoder input to Vulkan or the output window. */
+    boolean hasHdrDataspaceMismatch() {
+        if (!gate.enter()) return false;
+        try {
+            return handle != 0 && nativeHasHdrDataspaceMismatch(handle);
+        } finally {
+            gate.exit();
+        }
+    }
+
     /** Whether it draws Frame Warp: create() was given its table and the renderer could set up its pass. */
     public boolean drawsFrameWarp() {
         if (!gate.enter()) return false;
@@ -952,6 +964,7 @@ public class VulkanRendererBridge {
     private static native boolean nativePictureInWindow(long handle);
     private static native boolean nativeIsFrontBufferCompressionUnconfirmed(long handle);
     private static native boolean nativeIsHdrToneMapped(long handle);
+    private static native boolean nativeHasHdrDataspaceMismatch(long handle);
     private static native boolean nativeDrawsFrameWarp(long handle);
     private static native boolean nativeTakeFrameGen(long handle, long[] out);
     private static native void nativeSetFrameGenPaused(long handle, boolean paused);

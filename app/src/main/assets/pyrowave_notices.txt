@@ -11,6 +11,9 @@ https://github.com/MoreOrLessSoftware/moonlight-android/tree/3e6665e7d192ac5e7f6
 GPL-3.0, as is this Moonlight-derived application (see LICENSE.txt).
 Nightjar changes: PyroWave decoding and the GPU keep-busy work left out, built against upstream
 moonlight-common-c, and wired in as the "Render through Vulkan" setting.
+On 2026-12-30 RamazanKara's Rubylight (formerly Butterpollo) added HDR dataspace checks
+and updated missing HDR light levels in both renderers.
+https://github.com/RamazanKara/Rubylight
 
 PyroWave a32b05e03d70826b19d4d11ff74fe166ed74371b (MIT)
 https://github.com/Themaister/pyrowave

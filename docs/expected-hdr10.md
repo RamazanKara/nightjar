@@ -30,6 +30,14 @@ How Nightjar for Android decides when to ask the PC for HDR, how it configures t
 
 The overlay's colour word (HDR, 10-bit, SDR) was already there.
 
+## Checking Vulkan HDR in a problem report
+
+On the MediaCodec path, the `Vulkan dataspace` line shows the decoder image tag and the output window tag after presentation. If the image tag is unavailable or unknown, Nightjar uses the decoder window tag when available and names that source. For HDR10 expect BT.2020 PQ, and for HLG expect BT.2020 HLG. Decoder YUV can be full or limited range. Vulkan outputs full-range RGB. These tags cannot tell us how brightly the panel displays the picture.
+
+Nightjar ignores pictures queued before the new swapchain. It samples a new picture every 120 frames and checks each subsequent picture while a tag conflicts. It tries to restore a conflicting output tag once per swapchain when the window queues new buffers. After three consecutive conflicting readings from the same source, the next playback check switches an active HDR stream to the standard renderer if the conflict persists. Unknown readings alone keep Vulkan active. Features that require Vulkan stop for that stream and saved preferences stay unchanged.
+
+Both Vulkan renderers preserve supplied MaxCLL and MaxFALL. When the PC omits either value, they use the mastering peak, limiting a generated MaxFALL to MaxCLL and raising a generated MaxCLL to at least MaxFALL. For example, a 1,630-nit mastering peak with MaxCLL of 800 and no MaxFALL gives an 800-nit MaxFALL.
+
 ## Researched behaviour
 
 - Android 7 defined HDR playback for tunneled decoders; HDR on a `SurfaceView` with opaque buffers is optional and not standardised, and "only tunneled decoders are guaranteed to play back HDR content". There is no standard API to check non-tunneled HDR playback, which is why a decoder check by profile (Main10 HDR10) and a check of the output format are used. [HDR video playback](https://source.android.com/docs/core/display/hdr)

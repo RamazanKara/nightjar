@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "../../main/jni/window-dataspace/window_dataspace.h"
+#include "../../main/jni/window-dataspace/hdr_dataspace.h"
 
 using namespace nwds;
 
@@ -140,7 +141,65 @@ static void setWithoutPerformStopsAtThePublicCall() {
     assert((calls == std::vector<std::string>{"perform 19 " + HLG}));
 }
 
+static void checkHdrBufferTags() {
+    constexpr int32_t srgb = 142671872, limitedPq = 298188800, limitedHlg = 302383104;
+    for (int32_t expected : {PQ, kDataspaceBt2020Hlg}) {
+        for (int32_t unknown : {-EINVAL, 0, 0x201, 1 << 16, 2 << 22, 31 << 22 | 1 << 16}) {
+            assert(!hdrMismatch(unknown, expected, true));
+        }
+        assert(!hdrMismatch(expected, expected, true));
+        assert(!hdrMismatch(expected, expected, false));
+        assert(hdrMismatch(srgb, expected, false));
+        assert(hdrMismatch(srgb, expected, true));
+    }
+    assert(!hdrMismatch(limitedPq, PQ, false));
+    assert(hdrMismatch(limitedPq, PQ, true));
+    assert(!hdrMismatch(limitedHlg, kDataspaceBt2020Hlg, false));
+    assert(hdrMismatch(limitedHlg, PQ, false));
+    assert(hdrMismatch(PQ, kDataspaceBt2020Hlg, true));
+    assert(hdrMismatch((PQ & ~kStandardMask) | (1 << 16), PQ, true));
+
+    HdrDataspaces state{100};
+    // The old swapchain left three SDR images queued. Ignore them all.
+    for (int arrival = 97; arrival < 100; ++arrival) assert(!state.due(arrival));
+    assert(state.report().empty() && state.due(100));
+    state.sample(limitedPq, PQ, PQ);
+    assert(state.report() == " | Vulkan dataspace: decoder image BT.2020 PQ limited, window BT.2020 PQ full");
+    for (int i = 1; i < 120; i++) assert(!state.due(100 + i));
+    assert(state.due(220));
+    state.sample(srgb, PQ, PQ);
+    assert(!state.mismatch() && state.due(221));
+    state.sample(srgb, srgb, PQ);
+    assert(!state.mismatch() && state.due(222));
+    state.sample(-1, srgb, PQ);
+    assert(!state.mismatch() && state.due(223));
+    state.sample(-1, srgb, PQ);
+    assert(state.mismatch() && state.report().find("decoder image unavailable, window BT.709 sRGB full mismatch") != std::string::npos);
+    state.retry = HdrDataspaces::kRefused;
+    assert(state.report().find("retry refused") != std::string::npos);
+    assert(state.due(224));
+    state.sample(limitedPq, PQ, PQ);
+    assert(!state.mismatch());
+    // A new swapchain starts fresh. A bad tag on an old frame must not carry over.
+    state = {};
+    assert(!state.mismatch() && state.due(225) && state.report().empty());
+    state.sample(srgb, 0, PQ);
+    state.sample(0, 0, PQ);
+    assert(!state.mismatch() && state.report().find("decoder image unknown, window unknown") != std::string::npos);
+    state.sample(srgb, PQ, PQ, true);
+    state.sample(srgb, PQ, PQ, true);
+    assert(state.report().find("decoder window BT.709 sRGB full mismatch") != std::string::npos);
+    for (int i = 1; i <= 3; i++) {
+        state.sample(limitedHlg, PQ, PQ);
+        assert(state.mismatch() == (i == 3));
+    }
+    assert(state.due(226));
+    state.sample(limitedPq, PQ, PQ);
+    assert(!state.mismatch());
+}
+
 int main() {
+    checkHdrBufferTags();
     theConstantsAreThePlatformsOwn();
     aPublicAcceptIsPutBackAndPerformIsNeverCalled();
     aPublicRefusalAsksPerformWithOperation19();

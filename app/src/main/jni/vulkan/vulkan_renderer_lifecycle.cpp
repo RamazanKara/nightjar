@@ -1,5 +1,6 @@
 // VulkanRenderer synchronization, teardown, runtime controls and overlay diagnostics text.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-30 for RamazanKara/Rubylight to report HDR tags and fill missing light levels.
 
 #include "vulkan_renderer_internal.h"
 
@@ -385,11 +386,9 @@ void VulkanRenderer::setHdrMode(bool enabled, const uint8_t* metadata, size_t me
             parsed.vk.whitePoint = xy(v[6], v[7]);
             parsed.vk.maxLuminance = v[8];
             parsed.vk.minLuminance = v[9] * 0.0001f;
-            // Windows reports no MaxCLL or MaxFALL for the desktop (0). Passed on as 0 nits, a TV
-            // such as the TCL C6K takes the content as unknown and tone maps it washed out, so a
-            // missing light level falls back to the display's peak.
-            parsed.vk.maxContentLightLevel = v[10] != 0 ? v[10] : v[8];
-            parsed.vk.maxFrameAverageLightLevel = v[11] != 0 ? v[11] : v[8];
+            const auto levels = hdrLightLevels(parsed.vk.maxLuminance, v[10], v[11]);
+            parsed.vk.maxContentLightLevel = levels.maxCll;
+            parsed.vk.maxFrameAverageLightLevel = levels.maxFall;
             parsed.state = v[8] != 0 ? HdrMetadataState::kGiven : HdrMetadataState::kNone;
             parsed.ownMaxCll = v[10] == 0;
             parsed.ownMaxFall = v[11] == 0;
@@ -490,7 +489,7 @@ std::string VulkanRenderer::diagnosticsText() {
                      hdrMetadataReport(hasHdrMetadataExt_ ? given.state : HdrMetadataState::kUnsupported,
                                        given.vk.maxLuminance, given.vk.minLuminance, given.vk.maxContentLightLevel,
                                        given.ownMaxCll, given.vk.maxFrameAverageLightLevel, given.ownMaxFall) :
-                     std::string());
+                     std::string()) + hdrDataspaces_.report();
 }
 
 std::string VulkanRenderer::pacingText() {

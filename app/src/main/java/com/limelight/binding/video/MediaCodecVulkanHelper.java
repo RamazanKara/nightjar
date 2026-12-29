@@ -119,7 +119,7 @@ final class MediaCodecVulkanHelper {
         }
         logVulkanDiagnostics(vulkan);
         r.colorLut.pollVulkanDomainAndStatus(vulkan);
-        handBackToneMappedHdr(vulkan);
+        handBackFailedHdr(vulkan);
         drainVulkanPresentReports(vulkan);
         pollFrameGeneration(vulkan::takeFrameGen, vulkan::setFrameGenPaused);
     }
@@ -280,25 +280,23 @@ final class MediaCodecVulkanHelper {
         LimeLog.info(text);
     }
 
-    // An HDR stream the Vulkan renderer can only tone map looks washed out, while the standard
-    // renderer shows the same HDR on this screen (its own surface refused the dataspace or format).
-    // Hand the stream back once, on the next decoder restart, and log why. A stream the PC reports
-    // as SDR is never handed back.
-    private void handBackToneMappedHdr(VulkanRendererBridge vulkan) {
-        if (r.vulkanHandedBack || vulkanFailure != null ||
-                !HdrPolicy.handsBackFromVulkan(Boolean.TRUE.equals(r.currentHdrMode), vulkan.isHdrToneMapped())) {
-            return;
-        }
+    // Hand back once on a decoder restart. A successful HDR swapchain can still
+    // receive SDR buffers or lose its HDR tag on the way to the compositor.
+    private void handBackFailedHdr(VulkanRendererBridge vulkan) {
+        if (r.vulkanHandedBack || vulkanFailure != null) return;
+        boolean toneMapped = vulkan.isHdrToneMapped();
+        if (!HdrPolicy.handsBackFromVulkan(Boolean.TRUE.equals(r.currentHdrMode),
+                toneMapped || vulkan.hasHdrDataspaceMismatch())) return;
         String diagnostics = vulkan.getDiagnosticsText();
         if (!r.recovery.requestHdrHandback(vulkan)) return;
         // The renderer is let go at the handover: keep the reason in the problem report.
         if (diagnostics != null) vulkanDiagnostics = diagnostics;
-        LimeLog.warning("Vulkan HDR can only be shown as SDR" +
+        LimeLog.warning((toneMapped ? "Vulkan HDR can only be shown as SDR" : "Vulkan HDR dataspace mismatch") +
                 (diagnostics == null ? "" : " (" + diagnostics + ")") +
                 "; handing this stream to the standard renderer");
     }
 
-    // The configure of the restart a tone-mapped HDR stream asked for: the codec has let go of the
+    // The configure of the restart an HDR handover asked for: the codec has let go of the
     // Vulkan renderer's surface (stop, reset or recreate), so the renderer stops presenting here and,
     // once its stop finished, the decoder draws on the standard (direct/GL) path from this configure
     // on. The stopped renderer waits for cleanup rather than being freed on a recovery thread.
