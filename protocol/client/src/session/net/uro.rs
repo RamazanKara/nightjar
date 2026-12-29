@@ -78,12 +78,14 @@ impl Coalesce {
 
     /// Moves the reads to `socket` when it is not the one they are on (a roam's new
     /// socket), with coalescing on there while it is on, or says why the system refused it.
-    pub fn follow(&mut self, socket: &UdpSocket) -> io::Result<()> {
-        if raw(socket) != self.socket {
-            self.recv_msg = enable(raw(socket), self.on.then_some(self.size))?;
-            self.socket = raw(socket);
+    /// Returns true on a move so the receiver can discard the old socket's unread tail.
+    pub fn follow(&mut self, socket: &UdpSocket) -> io::Result<bool> {
+        if raw(socket) == self.socket {
+            return Ok(false);
         }
-        Ok(())
+        self.recv_msg = enable(raw(socket), self.on.then_some(self.size))?;
+        self.socket = raw(socket);
+        Ok(true)
     }
 
     /// Turns coalescing off on the socket and for the roam's next ones. The reads go on
@@ -211,9 +213,4 @@ pub fn size_on(socket: SOCKET) -> io::Result<u32> {
         return Err(last_error());
     }
     Ok(size)
-}
-
-#[cfg(test)]
-pub fn socket_of(coalesce: &Coalesce) -> SOCKET {
-    coalesce.socket
 }

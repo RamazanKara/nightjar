@@ -352,6 +352,12 @@ fn a_gro_message_splits_into_its_segments() {
     assert_eq!(spans.len(), 71);
     assert!(spans.windows(2).all(|w| w[1].start == w[0].start + w[0].wire));
     assert_eq!(spans[70], Span { start: 7000, wire: 30, kept: 30 });
+    // A lone datagram keeps its wire length, including zero and truncation.
+    for (wire, size, kept) in [(0, None, 0), (999, Some(999), 100), (999, Some(0), 100)] {
+        spans.clear();
+        push_segments(&mut spans, 128, 100, 1500, wire, size);
+        assert_eq!(spans, [Span { start: 128, wire, kept }]);
+    }
     // Without a size, one datagram of the whole message.
     spans.clear();
     push_segments(&mut spans, 65536, 65536, 65536, 1392, None);
@@ -384,11 +390,15 @@ fn a_roams_new_socket_coalesces_too_or_falls_back_once() {
         return; // This Windows has no coalescing.
     }
     use std::os::windows::io::AsRawSocket;
+    // A read of smaller datagrams can leave a tail after the first 64.
+    let mut pending = Segments::new(65 * 10, Some(10));
+    pending.take(&mut [0; RECEIVE_BATCH]);
+    batch.set_pending(pending);
     let second = media_socket();
     let sent = send_numbered(&second, 3, 1392, 10);
     assert_eq!(receive_all(&mut batch, &second, sent.len()).0, sent);
-    let coalesce = batch.coalesce.as_ref().expect("still coalescing");
-    assert_eq!(uro::socket_of(coalesce), second.as_raw_socket() as usize);
+    assert!(uro::size_on(second.as_raw_socket() as usize).unwrap() > 0);
+    batch.set_pending(pending);
     // A third that refuses it: reported once, then one datagram per call.
     let third = media_socket();
     uro::REFUSED.set(true);
