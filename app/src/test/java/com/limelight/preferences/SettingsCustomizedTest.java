@@ -266,6 +266,37 @@ public class SettingsCustomizedTest {
     }
 
     @Test @Config(sdk = 31)
+    public void android12FirstLaunchAndResetAllLeaveMotionImplicit() {
+        // Use the PC library's normal first-run path without waiting for a real GL surface.
+        GlPreferences gl = GlPreferences.readPreferences(app);
+        gl.savedFingerprint = android.os.Build.FINGERPRINT;
+        gl.glRenderer = "Test renderer";
+        gl.writePreferences();
+        String motion = PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING;
+        try (ActivityController<PcViewLifecycleTest.Library> library =
+                     Robolectric.buildActivity(PcViewLifecycleTest.Library.class).setup()) {
+            assertTrue("PC library filled XML defaults", prefs.contains(HOST_AUDIO));
+            assertFalse(prefs.contains(motion));
+        }
+        assertMotionNotCustomized(motion);
+
+        prefs.edit().putBoolean(motion, true).commit();
+        StreamSettingsDefaults.fill(app, prefs, false);
+        assertTrue("ordinary launch keeps an explicit choice", prefs.getBoolean(motion, false));
+        StreamSettings.resetAllSettings(app);
+        assertFalse(prefs.contains(motion));
+        assertMotionNotCustomized(motion);
+    }
+
+    private void assertMotionNotCustomized(String motion) {
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            PreferenceScreen rows = open(controller.get(), SettingsCustomized.SECTION).getPreferenceScreen();
+            assertNull(rows.findPreference("search_result_" + motion));
+            assertFalse(prefs.contains(motion));
+        }
+    }
+
+    @Test @Config(sdk = 31)
     public void android12MotionDefaultStaysImplicitAndDeviceMotionIsIndependent() {
         shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_SENSOR_GYROSCOPE, true);
         String motion = PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING;

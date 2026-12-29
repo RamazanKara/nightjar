@@ -785,13 +785,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(getActivity());
         // Before the lists read their values, so an older Close game choice shows as Quit game.
         com.limelight.ui.StreamMenu.upgradeButtonChoices(settings);
-        // XML inflation writes the generic true default. Android 12 alone starts with motion off.
-        String motion = PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING;
-        boolean motionUnset = !SettingRules.motionDefault() && !settings.contains(motion);
-        addPreferencesFromResource(R.xml.preferences);
-        if (motionUnset) {
-            SettingsCustomized.showDefault(findPreference(motion));
-            settings.edit().remove(motion).apply();
+        if (StreamSettingsDefaults.inflate(settings, () -> addPreferencesFromResource(R.xml.preferences))) {
+            SettingsCustomized.showDefault(findPreference(PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING));
         }
         ListPreference passthroughFormat = (ListPreference) findPreference(
                 PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING);

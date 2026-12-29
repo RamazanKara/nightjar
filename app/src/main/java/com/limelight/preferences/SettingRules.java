@@ -490,11 +490,6 @@ final class SettingRules {
     private static final Block ONLY_STICKS = new Block(PreferenceConfiguration.ONLY_L3_R3_PREF_STRING,
             c -> unusedWith(c, R.string.title_only_l3r3), false);
 
-    static boolean motionDefault() {
-        // Match PreferenceReader, including Android 12 (but not 12L).
-        return PreferenceConfiguration.DEFAULT_GAMEPAD_MOTION_SENSORS && Build.VERSION.SDK_INT != Build.VERSION_CODES.S;
-    }
-
     private static Block compactInfoBlock(SharedPreferences prefs) {
         // The second screen can show its own overlay without saving a change to the main one.
         if (prefs.getBoolean("checkbox_dual_screen", false)) return null;
@@ -886,7 +881,7 @@ final class SettingRules {
 
     static String defaultValue(Context context, String key) {
         if (PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING.equals(key)) {
-            return Boolean.toString(motionDefault());
+            return Boolean.toString(StreamSettingsDefaults.motionDefault());
         }
         return xml(context).defaults.get(key);
     }

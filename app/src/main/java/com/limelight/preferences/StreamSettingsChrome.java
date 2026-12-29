@@ -326,7 +326,7 @@ final class StreamSettingsChrome {
                 .commit();
         PreferenceMigrations.retireUnusedPrefs(prefs);
         com.limelight.binding.video.VendorKeyHangs.clear(context);
-        PreferenceManager.setDefaultValues(context, R.xml.preferences, true);
+        StreamSettingsDefaults.fill(context, prefs, true);
         BalancedPacingNotice.nothingToAsk(context);
         // Reset global defaults only; keep legacy PC profiles from re-running one-time migration.
         PreferenceMigrations.migrateToNativeDefaults(prefs, PreferenceResolution.nativeResolution(context),
