@@ -422,10 +422,11 @@ fn to_policy_path(
 impl Host {
     /// UI-crate snapshot of this host.
     pub fn ui_view(&self) -> nightjar_desktop_ui::hosts_model::Host {
-        let (away_readiness, private_network_hint) = self
-            .paired()
-            .then(|| super::away::summary(&self.record, self.info.as_ref()))
-            .unwrap_or_default();
+        let (away_readiness, private_network_hint) = if self.paired() {
+            super::away::summary(&self.record, self.info.as_ref())
+        } else {
+            Default::default()
+        };
         nightjar_desktop_ui::hosts_model::Host {
             id: self.id,
             record: self.record.clone(),
