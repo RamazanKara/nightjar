@@ -29,6 +29,10 @@ pub struct HostRecord {
     /// This device's last explicit Home choice. Never a grant or a launch request.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub last_home_work: bool,
+    /// The monitor of the PC this device's streams start on, by the ID the PC lists it under, or
+    /// None for the PC's own choice (`nightjar_policy::launch_monitor`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_monitor: Option<String>,
     /// Last address that answered, then the others it was known by.
     pub address: String,
     pub http_port: u16,

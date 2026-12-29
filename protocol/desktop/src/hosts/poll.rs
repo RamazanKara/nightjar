@@ -541,6 +541,12 @@ pub enum Event {
         action: ActionId,
         result: Result<Box<Session>, String>,
     },
+    /// The monitors a stream may start on ([`Hosts::read_launch_monitors`]).
+    LaunchMonitors {
+        id: u64,
+        epoch: u64,
+        result: Result<nightjar_core::http::native_api::launch_monitor::LaunchMonitors, String>,
+    },
     Quit {
         id: u64,
         result: Result<(), String>,

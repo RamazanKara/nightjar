@@ -20,6 +20,7 @@ pub mod folders;
 pub mod frame_generation;
 pub mod guests;
 pub mod hub;
+pub mod launch_monitor;
 pub mod library;
 pub mod mcp_ipc;
 pub mod monitor_switch;
@@ -167,6 +168,9 @@ pub mod feature {
     /// mid-stream monitor switching and `POST /session/displays/switch` moves the caller's
     /// eligible stream to a chosen display.
     pub const MONITOR_SWITCH: &str = "session.monitor_switch";
+    /// [`crate::launch_monitor`]: `GET /session/launch-monitors` lists the monitors a launch can
+    /// name with `rlLaunchMonitor`, so that its stream starts on the one chosen.
+    pub const LAUNCH_MONITOR: &str = "session.launch_monitor";
     /// [`crate::dvr`]: `GET /dvr/clips/{id}/content` streams a saved MP4 clip with RFC-9110
     /// byte-range support (`Accept-Ranges: bytes`, `200`/`206`/`416`).
     pub const DVR_DOWNLOAD: &str = "stream.dvr.download";

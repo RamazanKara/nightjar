@@ -11,6 +11,7 @@ use super::*;
 use egui::Shape;
 
 mod about;
+pub(super) mod monitor;
 mod rows;
 
 /// What a row of the page does when chosen.
@@ -194,6 +195,7 @@ impl Launcher {
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
         self.way_back(ui, view, placed.stage.top());
+        self.read_monitors(ui.ctx(), host, "page", commands);
         self.game_actions(
             ui,
             host,
@@ -364,8 +366,9 @@ impl Launcher {
         }
     }
 
-    /// Resume or Play, or what the PC needs first, then Favourite and Options. Where there is no room for
-    /// their words the two are icons, and on a phone they go under a main button that needs the width.
+    /// Resume or Play, or what the PC needs first, then the monitor it starts on where there is a
+    /// choice, Favourite and Options. Where there is no room for their words these are icons, and on
+    /// a phone they go under a main button that needs the width.
     #[allow(clippy::too_many_arguments)]
     fn game_actions(
         &mut self,
@@ -389,52 +392,73 @@ impl Launcher {
         };
         let star_said = tr(star_does);
         let star_icon = if starred { Icon::StarOn } else { Icon::Star };
-        let quiet = |icon: Icon, words: &'static str, said: &'static str| {
-            Face::new(Some(icon), words, Tone::Quiet, Size::STAGE)
-                .said(said)
-                .on_art(placed.over_art)
-        };
-        let retry = quiet(Icon::Refresh, tr("Try again"), tr("Try again"));
+        let retry = quiet(Icon::Refresh, tr("Try again"), tr("Try again"), placed);
         let retry_w = if problem {
             retry.width(ui) + ACTION_GAP
         } else {
             0.0
         };
-        let worded = [
-            quiet(star_icon, tr("Favourite"), star_said),
-            quiet(Icon::Sliders, tr("Options"), tr("Options")),
+        let target = GameTarget::Library {
+            app: game.app_id,
+            favourite: false,
+        };
+        // Nothing to choose while Play is off.
+        let monitors = if state.can_play {
+            self.monitors_for(host, target)
+        } else {
+            &[]
+        };
+        let picked = host.record.launch_monitor.as_deref();
+        let monitor = (!monitors.is_empty()).then(|| monitor::pill(ui, monitors, picked));
+        let monitor_face = |worded: bool| {
+            monitor.as_ref().map(|pill| {
+                let words = if worded { pill.words.as_str() } else { "" };
+                quiet(Icon::Monitor, words, &pill.said, placed)
+            })
+        };
+        let words = [
+            quiet(star_icon, tr("Favourite"), star_said, placed),
+            quiet(Icon::Sliders, tr("Options"), tr("Options"), placed),
         ];
-        let words_w = worded.map(|face| face.width(ui));
+        let icons = [
+            quiet(star_icon, "", star_said, placed),
+            quiet(Icon::Sliders, "", tr("Options"), placed),
+        ];
+        // From the most words to none. The monitor keeps its name the longest: the others' icons
+        // say what they do.
+        let mut ways: Vec<Vec<Face<'_>>> = Vec::new();
+        for (worded, rest) in [(true, words), (true, icons), (false, icons)] {
+            ways.push(monitor_face(worded).into_iter().chain(rest).collect());
+        }
+        let count = ways[0].len() as f32;
         let phone = Form::of(ui.ctx()) == Form::Phone;
         let whole = room.width() - retry_w;
-        let beside_icons = whole - 2.0 * (height + ACTION_GAP);
+        let beside_icons = whole - count * (height + ACTION_GAP);
         let most = if phone { whole } else { beside_icons };
         let main: MainAction = self.main_action(ui, host, game, state, most);
         let main_w = main.face().width(ui);
         let under = phone && MainAction::least_width(ui, main.label) > beside_icons;
-        let half = (room.width() - ACTION_GAP) / 2.0;
-        let fits = if under {
-            words_w.iter().all(|width| *width <= half)
-        } else {
-            !phone && main_w + words_w.iter().sum::<f32>() + 2.0 * ACTION_GAP <= whole
+        let share = (room.width() - (count - 1.0) * ACTION_GAP) / count;
+        let fits = |faces: &[Face<'_>]| {
+            let mut widths = faces.iter().map(|face| face.width(ui));
+            if under {
+                widths.all(|width| width <= share)
+            } else {
+                !phone && main_w + widths.sum::<f32>() + count * ACTION_GAP <= whole
+            }
         };
-        let faces = if fits {
-            worded
-        } else {
-            [
-                quiet(star_icon, "", star_said),
-                quiet(Icon::Sliders, "", tr("Options")),
-            ]
-        };
-        let widths = if under {
-            [half; 2]
-        } else {
-            faces.map(|face| face.width(ui))
-        };
+        let faces = ways
+            .iter()
+            .find(|faces| fits(faces))
+            .unwrap_or_else(|| ways.last().expect("the icons"));
+        let widths: Vec<f32> = faces
+            .iter()
+            .map(|face| if under { share } else { face.width(ui) })
+            .collect();
         let width = if under {
             whole
         } else {
-            let left = (whole - widths[0] - widths[1] - 2.0 * ACTION_GAP).max(height);
+            let left = (whole - widths.iter().sum::<f32>() - count * ACTION_GAP).max(height);
             if phone { left } else { main_w.min(left) }
         };
         let mut next = room.min;
@@ -476,8 +500,26 @@ impl Launcher {
                 commands.push(Command::ReadAppsAgain(host.id));
             }
         }
-        let rect = place(widths[0], under);
-        let r = button_in(ui, rect, Id::unique("game-star"), faces[0], star.is_some())
+        let mut buttons = faces.iter().zip(&widths);
+        let mut next_row = under;
+        if let Some(pill) = &monitor {
+            let (face, width) = buttons.next().expect("the monitor's face");
+            let rect = place(*width, std::mem::take(&mut next_row));
+            let r = button_in(ui, rect, Id::unique("game-monitor"), *face, true)
+                .on_hover_text(&pill.said);
+            self.focus_item(&r, "monitor", std::mem::take(&mut first));
+            if r.clicked() {
+                let menu = Dialog::MonitorMenu {
+                    host: host.id,
+                    game: target,
+                    play: false,
+                };
+                self.open_menu(menu, Anchor::Under(rect), "monitor".into());
+            }
+        }
+        let (face, width) = buttons.next().expect("Favourite's face");
+        let rect = place(*width, next_row);
+        let r = button_in(ui, rect, Id::unique("game-star"), *face, star.is_some())
             .on_hover_text(star_said);
         self.focus_item(
             &r,
@@ -492,8 +534,9 @@ impl Launcher {
         if let Some(anchor) = menu_request_going(ui, &r, None, star_does) {
             self.open_menu(options(), anchor, "favourite".into());
         }
-        let rect = place(widths[1], false);
-        let r = button_in(ui, rect, Id::unique("game-options"), faces[1], true);
+        let (face, width) = buttons.next().expect("Options' face");
+        let rect = place(*width, false);
+        let r = button_in(ui, rect, Id::unique("game-options"), *face, true);
         self.focus_item(&r, "options", std::mem::take(&mut first));
         if r.clicked() {
             self.open_menu(options(), Anchor::Below(rect), "options".into());
@@ -502,6 +545,13 @@ impl Launcher {
             ui.advance_cursor_after_rect(Rect::from_min_max(room.min, rect.max));
         }
     }
+}
+
+/// A button beside the main one.
+fn quiet<'a>(icon: Icon, words: &'a str, said: &'a str, placed: &Placed) -> Face<'a> {
+    Face::new(Some(icon), words, Tone::Quiet, Size::STAGE)
+        .said(said)
+        .on_art(placed.over_art)
 }
 
 /// The menu with everything else a game offers.

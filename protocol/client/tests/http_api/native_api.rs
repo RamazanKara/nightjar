@@ -28,7 +28,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../native-api/tests/fixtures");
-const NAMES: [&str; 42] = [
+const NAMES: [&str; 43] = [
     "capabilities",
     "library",
     "library_update",
@@ -61,6 +61,7 @@ const NAMES: [&str; 42] = [
     "party_audio",
     "privacy_curtain",
     "monitor_switch",
+    "launch_monitors",
     "workstation_agent",
     "workstation_apps",
     "workstation_browser",
@@ -127,6 +128,8 @@ fn the_hosts_fixtures_parse_and_write_back() {
     let _: PrivacyCurtainStatus = round_trip("privacy_curtain");
     let _: FrameGenerationStatus = round_trip("frame_generation");
     let _: StreamDisplaysResponse = round_trip("monitor_switch");
+    let _: nightjar_core::http::native_api::launch_monitor::LaunchMonitors =
+        round_trip("launch_monitors");
     let _: nightjar_core::http::native_api::workstation_agent::WorkstationAgentStatus =
         round_trip("workstation_agent");
     let _: nightjar_core::http::native_api::workstation_workspaces::Response =

@@ -97,6 +97,8 @@ fn parse_launch_request(v: &Value) -> Result<LaunchRequest, Error> {
         virtual_display_scale: v["virtual_display_scale"].as_u64().unwrap_or(100) as u32,
         virtual_display_dpi: v["virtual_display_dpi"].as_u64().unwrap_or(0) as u32,
         host_display,
+        // The Android app has no monitor picker yet.
+        launch_monitor: None,
         vrr: v["vrr"].as_bool().unwrap_or(false),
         sops: v["sops"].as_bool().unwrap_or(true),
         play_local_audio: v["play_local_audio"].as_bool().unwrap_or(false),

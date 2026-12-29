@@ -1,0 +1,35 @@
+{
+  "monitors": [
+    {
+      "id": "{b4f6a2f0-8d0e-5d3c-9a53-6f0f2a1f7c11}",
+      "index": 1,
+      "name": "\\\\.\\DISPLAY1",
+      "friendly_name": "LG ULTRAGEAR+",
+      "width": 3840,
+      "height": 2160,
+      "refresh_millihz": 239991,
+      "primary": true
+    },
+    {
+      "id": "{0a1d2c55-41f7-5f0c-8f0a-3f6f7f1b9e02}",
+      "index": 2,
+      "name": "\\\\.\\DISPLAY2",
+      "friendly_name": "DELL U2720Q",
+      "width": 2560,
+      "height": 1440,
+      "refresh_millihz": 59951,
+      "primary": false
+    }
+  ],
+  "display": "monitor",
+  "apps": [
+    {
+      "app_id": 881448767,
+      "display": "virtual"
+    },
+    {
+      "app_id": 1719351212,
+      "display": "fixed"
+    }
+  ]
+}

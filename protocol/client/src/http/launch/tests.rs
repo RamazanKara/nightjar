@@ -352,6 +352,55 @@ fn motion_cover_is_asked_only_by_a_picture_stream_of_a_host_that_offers_it() {
 }
 
 #[test]
+fn a_picked_monitor_goes_only_to_a_host_that_offers_it_and_only_for_a_monitor_stream() {
+    let native: super::super::NativeCapabilities = serde_json::from_str(
+        r#"{"api_version":1,"host":{"name":"PC","version":"8.0.0","unique_id":"pc"},"features":["session.launch_monitor"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
+    )
+    .unwrap();
+    let xml =
+        include_str!("../../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+    let old = ServerInfo::parse(xml, 47989).unwrap().capabilities;
+    let offered = old.with_native(&native);
+    let picked = LaunchRequest {
+        launch_monitor: Some("{4d36e96e-e325 & more}".into()),
+        ..request()
+    };
+    let plain = request().query(&offered, false);
+    assert_eq!(
+        picked.query(&offered, false),
+        plain.replace(
+            "&corever=1",
+            "&rlLaunchMonitor=%7B4d36e96e-e325%20%26%20more%7D&corever=1"
+        )
+    );
+    assert!(!plain.contains("rlLaunchMonitor"));
+
+    // Nothing of it reaches a host that does not list it: the query stays what it was.
+    for caps in [old.clone(), rubylight(), HostCapabilities::UNKNOWN] {
+        assert_eq!(picked.query(&caps, false), request().query(&caps, false));
+    }
+    let left_out = |launch: LaunchRequest| {
+        let query = launch.query(&offered, false);
+        assert!(!query.contains("rlLaunchMonitor"), "{query}");
+    };
+    // A virtual display is a screen of its own, and the other roles start no picture of a monitor.
+    left_out(LaunchRequest {
+        virtual_display: true,
+        ..picked.clone()
+    });
+    for role in [AppRole::InputOnly, AppRole::RemoteMonitor] {
+        left_out(LaunchRequest {
+            role,
+            ..picked.clone()
+        });
+    }
+    left_out(LaunchRequest {
+        launch_monitor: Some(String::new()),
+        ..picked
+    });
+}
+
+#[test]
 fn party_audio_is_asked_when_serverinfo_advertises_version_even_without_native_caps() {
     let xml = RUBYLIGHT.replace("</root>", "<PartyAudioVersion>1</PartyAudioVersion></root>");
     // XML-only capabilities (matching Android preflight before `/capabilities` merge):

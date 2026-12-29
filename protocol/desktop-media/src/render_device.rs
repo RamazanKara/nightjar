@@ -318,6 +318,7 @@ mod tests {
             gamepad_mask: 0,
             launch_controllers: Default::default(),
             resume: false,
+            launch_monitor: None,
             reconnecting: false,
             pyrowave_fallback_shown: false,
             join: false,

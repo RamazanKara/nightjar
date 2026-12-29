@@ -166,6 +166,26 @@ fn home_destination_is_local_to_each_pc_and_defaults_to_games() {
 }
 
 #[test]
+fn the_monitor_picked_for_a_pc_is_saved_with_it_and_absent_until_then() {
+    let dir = std::env::temp_dir().join(format!("nightjar-monitor-{}", std::process::id()));
+    let store = Store::at(dir.clone()).unwrap();
+    let older: HostRecord = serde_json::from_str(r#"{"unique_id":"a"}"#).unwrap();
+    assert_eq!(older.launch_monitor, None);
+    let plain = serde_json::to_value(&older).unwrap();
+    assert!(plain.get("launch_monitor").is_none(), "{plain}");
+    let picked = HostRecord {
+        unique_id: "b".into(),
+        launch_monitor: Some("{0a1d2c55}".into()),
+        ..Default::default()
+    };
+    store.save_hosts(&[older, picked]).unwrap();
+    let records = Store::at(dir.clone()).unwrap().hosts();
+    assert_eq!(records[0].launch_monitor, None);
+    assert_eq!(records[1].launch_monitor.as_deref(), Some("{0a1d2c55}"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn sibling_keys_round_trip_without_changing_literal_ids_or_unrelated_fields() {
     let dir = std::env::temp_dir().join(format!("nightjar-siblings-{}", std::process::id()));
     let store = Store::at(dir.clone()).unwrap();

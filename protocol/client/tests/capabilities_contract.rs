@@ -57,8 +57,24 @@ const CONTRACTS: [(&str, &str, &str); 16] = [
     contract!("vibepollo-http"),
 ];
 
+/// The features only the desktop client has, which the shared JSON does not name: what each fixture
+/// must give them, as strictly as the JSON does for the rest.
+fn desktop_only(fixture: &str) -> [(&'static str, &'static str); 1] {
+    // Picking the monitor a stream starts on: the PC says so in its native capabilities, and no
+    // fixture's do.
+    let launch_monitor = match fixture {
+        "rubylight-native-serverinfo.xml" => "unknown",
+        "butterpollo-serverinfo.xml"
+        | "butterpollo-viewer-serverinfo.xml"
+        | "rubylight-serverinfo.xml" => "unsupported:update_host",
+        _ => "unsupported",
+    };
+    [("launch_monitor", launch_monitor)]
+}
+
 /// The contract name of each feature. The match has no wildcard, so a new Rust feature does not
-/// compile until it is named here, and then fails every contract until the JSON lists it.
+/// compile until it is named here, and then fails every contract until the JSON (or
+/// [`desktop_only`]) lists it.
 fn feature_name(feature: Feature) -> &'static str {
     match feature {
         Feature::Permissions => "permissions",
@@ -145,6 +161,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::WifiKeepAwake => "wifi_keep_awake",
         Feature::PrivacyCurtain => "privacy_curtain",
         Feature::MonitorSwitch => "monitor_switch",
+        Feature::LaunchMonitor => "launch_monitor",
         Feature::FrameGeneration => "frame_generation",
         Feature::DvrDownload => "dvr_download",
         Feature::WorkstationAgent => "workstation_agent",
@@ -266,6 +283,13 @@ fn rust_capabilities_match_the_shared_contract() {
             .as_object()
             .unwrap_or_else(|| panic!("{fixture}: no features object"));
         let mut expected = expected_for_rust(fixture, features);
+        for (name, availability) in desktop_only(fixture) {
+            let shared = expected.insert(name.into(), availability.into());
+            assert!(
+                shared.is_none(),
+                "{fixture}: {name} is in the shared contract"
+            );
+        }
         for feature in Feature::ALL {
             let name = feature_name(feature);
             let actual = availability_name(caps.availability(feature));

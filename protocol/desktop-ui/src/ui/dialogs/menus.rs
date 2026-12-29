@@ -338,6 +338,8 @@ pub(super) fn pin_pad(
 pub enum Anchor {
     /// Under the ⋮ that opened it, right edges lined up (above it when there is no room below).
     Below(Rect),
+    /// Under the button that opened it, left edges lined up, for one at the start of its row.
+    Under(Rect),
     /// Beside the focused card it belongs to (F2, Shift+F10, Y or X), at its top.
     Beside(Rect),
     /// At the pointer of a right-click.
@@ -353,15 +355,16 @@ pub fn place(anchor: Anchor, size: Vec2, screen: Rect) -> Pos2 {
     const EDGE: f32 = 8.0;
     let fits_below = |y: f32| y + size.y <= screen.bottom() - EDGE;
     let fits_right = |x: f32| x + size.x <= screen.right() - EDGE;
+    let under = |r: Rect| {
+        if fits_below(r.bottom() + GAP) {
+            r.bottom() + GAP
+        } else {
+            r.top() - GAP - size.y
+        }
+    };
     let (x, y) = match anchor {
-        Anchor::Below(r) => (
-            r.right() - size.x,
-            if fits_below(r.bottom() + GAP) {
-                r.bottom() + GAP
-            } else {
-                r.top() - GAP - size.y
-            },
-        ),
+        Anchor::Below(r) => (r.right() - size.x, under(r)),
+        Anchor::Under(r) => (r.left(), under(r)),
         Anchor::Beside(r) => (
             if fits_right(r.right() + GAP) {
                 r.right() + GAP
@@ -600,7 +603,7 @@ fn heading(ui: &mut Ui, title: &str, line: Option<&str>, width: f32) {
 /// Where a menu by its anchor may go: below the top bar, which it never covers, and inside the
 /// screen's safe area (a TV's overscan, a notch, a home indicator). A sheet in the middle takes
 /// the whole safe area.
-fn menu_room(ctx: &egui::Context, screen: Rect, anchor: Anchor) -> Rect {
+pub(super) fn menu_room(ctx: &egui::Context, screen: Rect, anchor: Anchor) -> Rect {
     let safe = safe_area::safe_area(ctx);
     let top = if anchor == Anchor::Center {
         safe.top
@@ -615,7 +618,7 @@ fn menu_room(ctx: &egui::Context, screen: Rect, anchor: Anchor) -> Rect {
 
 /// What every menu stands on: a clear layer that takes the pointer and, by its anchor, the raised
 /// glass that holds `add`. Says whether a press outside closed it.
-fn menu_shell(
+pub(super) fn menu_shell(
     ctx: &egui::Context,
     name: &str,
     anchor: Anchor,
@@ -665,7 +668,7 @@ fn menu_shell(
 }
 
 /// A menu's rows, `room` tall at most, scrolling with faded edges and keeping the focus in view.
-fn menu_list(ui: &mut Ui, id: Id, room: f32, add: impl FnOnce(&mut Ui)) {
+pub(super) fn menu_list(ui: &mut Ui, id: Id, room: f32, add: impl FnOnce(&mut Ui)) {
     // A thin bar that always shows when the list scrolls.
     ui.spacing_mut().scroll = egui::style::ScrollStyle {
         foreground_color: true,
@@ -703,22 +706,9 @@ pub fn pc_sheet(
     let mut outcome = MenuOutcome::Open;
     let mut focused = false;
     let dismissed = menu_shell(ctx, "pc-sheet", anchor, |ui, id| {
-        let measure = |text: &str, font: egui::FontId| {
-            ui.painter()
-                .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
-                .size()
-                .x
-        };
-        let widest = hosts
-            .iter()
-            .map(|h| {
-                measure(h.display_name(), semibold(text::CONTROL))
-                    .max(measure(pcs::pc_line_of(h).words(), regular(text::LABEL)))
-            })
-            .fold(0.0_f32, f32::max);
-        let width = (ROW_WORDS + widest + PC_ROW_MARK)
-            .clamp(240.0, 420.0)
-            .min(screen.width() - 32.0);
+        let lines: Vec<_> = hosts.iter().map(pcs::pc_line_of).collect();
+        let words = hosts.iter().zip(&lines);
+        let width = sheet_width(ui, words.map(|(h, line)| (h.display_name(), line.words())));
         ui.set_width(width);
         ui.ctx()
             .accesskit_node_builder(ui.layer_id().id, |menu| menu.set_label(tr("PCs")));
@@ -932,36 +922,81 @@ pub(in crate::ui) fn hover_takes_focus(ui: &Ui, response: &Response) -> (bool, b
     )
 }
 
+/// The width of a sheet of [`sheet_line`]s: its widest name or line, within reason.
+pub(super) fn sheet_width<'a>(ui: &Ui, rows: impl Iterator<Item = (&'a str, &'a str)>) -> f32 {
+    let measure = |text: &str, font: egui::FontId| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
+            .size()
+            .x
+    };
+    let widest = rows
+        .map(|(name, line)| {
+            measure(name, semibold(text::CONTROL)).max(measure(line, regular(text::LABEL)))
+        })
+        .fold(0.0_f32, f32::max);
+    (ROW_WORDS + widest + PC_ROW_MARK)
+        .clamp(240.0, 420.0)
+        .min(ui.ctx().content_rect().width() - 32.0)
+}
+
 const PC_ROW_H: f32 = 52.0;
 /// What a PC row keeps free at its right for the mark.
 const PC_ROW_MARK: f32 = 8.0 + ROW_ICON + ROW_PAD;
 
 fn pc_row(ui: &mut Ui, host: &Host, current: bool) -> Response {
+    let line = pcs::pc_line_of(host);
+    let row = SheetRow {
+        name: host.display_name(),
+        line: line.words(),
+        chosen: current,
+        enabled: !pcs::card_checking(host),
+    };
+    sheet_line(ui, row, |ui, at| {
+        let mut dot = Vec::new();
+        chrome::pc_dot(&mut dot, at, host);
+        ui.painter().extend(dot);
+    })
+}
+
+/// A row of two lines: what it is, and more about it under that.
+pub(super) struct SheetRow<'a> {
+    pub name: &'a str,
+    pub line: &'a str,
+    /// It has the mark.
+    pub chosen: bool,
+    /// One that is off keeps the focus and takes no press.
+    pub enabled: bool,
+}
+
+/// Draws a [`SheetRow`], with `sign` for what stands before its words, around the given point.
+pub(super) fn sheet_line(ui: &mut Ui, row: SheetRow<'_>, sign: impl FnOnce(&Ui, Pos2)) -> Response {
+    let SheetRow {
+        name,
+        line,
+        chosen,
+        enabled,
+    } = row;
     let width = ui.available_width();
-    let checking = pcs::card_checking(host);
-    let sense = if checking {
-        Sense::focusable_noninteractive()
-    } else {
+    let sense = if enabled {
         Sense::click()
+    } else {
+        Sense::focusable_noninteractive()
     };
     let (rect, response) = ui.allocate_exact_size(vec2(width, PC_ROW_H), sense);
     let (lit, pressed) = hover_takes_focus(ui, &response);
-    let line = pcs::pc_line_of(host);
-    let (name, status) = (host.display_name(), line.words());
     response.widget_info(|| {
         let mut info =
-            egui::WidgetInfo::labeled(egui::Role::Button, !checking, format!("{name}, {status}"));
-        info.selected = Some(current);
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name}, {line}"));
+        info.selected = Some(chosen);
         info
     });
     if !ui.is_rect_visible(rect) {
         return response;
     }
     row_surface(ui, rect, &response, lit, pressed);
-    let mut dot = Vec::new();
     let at = pos2(rect.left() + ROW_PAD + ROW_ICON / 2.0, rect.center().y);
-    chrome::pc_dot(&mut dot, at, host);
-    ui.painter().extend(dot);
+    sign(ui, at);
     let room = width - ROW_WORDS - PC_ROW_MARK;
     let words = |text: &str, font: egui::FontId, ink: Color32| {
         let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, ink);
@@ -969,14 +1004,14 @@ fn pc_row(ui: &mut Ui, host: &Host, current: bool) -> Response {
         ui.painter().layout_job(job)
     };
     let upper = words(name, semibold(text::CONTROL), *ON_SURFACE);
-    let lower = words(status, regular(text::LABEL), *ON_SURFACE_VARIANT);
+    let lower = words(line, regular(text::LABEL), *ON_SURFACE_VARIANT);
     let x = rect.left() + ROW_WORDS;
     let top = rect.center().y - (upper.size().y + lower.size().y) / 2.0;
     let below = top + upper.size().y;
     ui.painter().galley(Pos2::new(x, top), upper, *ON_SURFACE);
     ui.painter()
         .galley(Pos2::new(x, below), lower, *ON_SURFACE_VARIANT);
-    if current {
+    if chosen {
         let mark = Rect::from_center_size(
             Pos2::new(rect.right() - ROW_PAD - ROW_ICON / 2.0, rect.center().y),
             Vec2::splat(ROW_ICON),
@@ -997,8 +1032,8 @@ fn divider(ui: &mut Ui) {
 }
 
 /// The menu around its rows: their corners follow its own.
-const MENU_MARGIN: f32 = design_tokens::RADIUS_GROUP - design_tokens::RADIUS_CONTROL;
-const ROW_GAP: f32 = 2.0;
+pub(super) const MENU_MARGIN: f32 = design_tokens::RADIUS_GROUP - design_tokens::RADIUS_CONTROL;
+pub(super) const ROW_GAP: f32 = 2.0;
 
 /// What a menu stands on, which its list fades into where it is cut short.
 pub(in crate::ui) fn menu_fill() -> Color32 {

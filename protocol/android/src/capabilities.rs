@@ -114,6 +114,7 @@ fn feature_key(feature: Feature) -> &'static str {
         Feature::WifiKeepAwake => "wifi_keep_awake",
         Feature::PrivacyCurtain => "privacy_curtain",
         Feature::MonitorSwitch => "monitor_switch",
+        Feature::LaunchMonitor => "launch_monitor",
         Feature::FrameGeneration => "frame_generation",
         Feature::DvrDownload => "dvr_download",
         Feature::WorkstationAgent => "workstation_agent",

@@ -45,6 +45,7 @@ pub mod input_glyphs;
 pub mod internet_path;
 pub mod launch;
 pub mod launch_curtain;
+pub mod launch_monitor;
 pub mod library_order;
 pub mod magnifier;
 pub mod mdns;

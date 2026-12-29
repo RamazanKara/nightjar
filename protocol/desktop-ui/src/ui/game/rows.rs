@@ -212,18 +212,30 @@ impl Launcher {
         rows
     }
 
+    /// What a stream of `app` starts with now: the network's profile, then the PC's own settings and
+    /// the game's.
+    pub(super) fn stream_settings(
+        &self,
+        host: &Host,
+        app: Option<&nightjar_policy::http::App>,
+    ) -> crate::config::Settings {
+        let kind = self.network.kind(&self.profiles.home_wifi);
+        let settings = host
+            .record
+            .settings(&self.profiles.settings(&self.settings, kind));
+        match app.and_then(|a| host.record.app_settings(&a.uuid, a.id)) {
+            Some(own) => own.apply(&settings),
+            None => settings,
+        }
+    }
+
     /// Only build technical summaries when someone has opened Stream settings.
     pub(super) fn stream_controls(&self, host: &Host, state: &PlayState) -> Vec<GameRow> {
         use nightjar_policy::launch::{self, InputOnlyBlocker};
         let classic = state.classic.as_ref();
         let kind = self.network.kind(&self.profiles.home_wifi);
-        let mut settings = host
-            .record
-            .settings(&self.profiles.settings(&self.settings, kind));
+        let settings = self.stream_settings(host, classic);
         let own = classic.and_then(|a| host.record.app_settings(&a.uuid, a.id));
-        if let Some(overrides) = own {
-            settings = overrides.apply(&settings);
-        }
         let (w, h, fps, kbps) = stream_mode(&settings, self.display);
         let mut summary = console::stream_summary(w, h, fps, kbps);
         if !settings.emulated_controller.is_empty()

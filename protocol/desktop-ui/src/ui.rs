@@ -220,6 +220,8 @@ pub struct Launcher {
     pub game_shortcuts: bool,
     /// Whether links to a game can be copied here: a system clipboard, and links that open Nightjar.
     pub play_links: bool,
+    /// Whether a stream's monitor can be chosen before it starts: this app names it to the PC.
+    pub launch_monitors: bool,
     /// Whether the desktop-only client commands rows are offered here (not in a Flatpak, on a
     /// phone or on a TV).
     pub client_commands: bool,
@@ -533,6 +535,7 @@ impl Launcher {
             sign_in: None,
             game_shortcuts: false,
             play_links: false,
+            launch_monitors: false,
             client_commands: true,
             covers: None,
             picture_asks: 0,
@@ -1212,6 +1215,7 @@ impl Launcher {
             Dialog::HostOptions { .. }
             | Dialog::PcSheet { .. }
             | Dialog::GameMenu { .. }
+            | Dialog::MonitorMenu { .. }
             | Dialog::HomeView
             | Dialog::ListView { .. } => self.menu_anchor == Anchor::Center,
             _ => true,

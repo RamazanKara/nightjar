@@ -202,6 +202,10 @@ pub enum Feature {
     /// active host displays and move the caller's eligible stream between them. Known only after
     /// [`super::HostCapabilities::with_native`], and only with View or Launch.
     MonitorSwitch,
+    /// Naming the monitor a stream starts on (`session.launch_monitor` in native features): list
+    /// the PC's monitors before a launch and send one with it. Known only after
+    /// [`super::HostCapabilities::with_native`], and only with Launch.
+    LaunchMonitor,
     /// Lossless Scaling's generated frames for the running game (`session.frame_generation` in
     /// native features): listed only while the PC has Lossless Scaling, with View or Launch.
     FrameGeneration,
@@ -229,7 +233,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 89] = [
+    pub const ALL: [Feature; 90] = [
         Feature::Permissions,
         Feature::OtpPairing,
         Feature::Clipboard,
@@ -313,6 +317,7 @@ impl Feature {
         Feature::WifiKeepAwake,
         Feature::PrivacyCurtain,
         Feature::MonitorSwitch,
+        Feature::LaunchMonitor,
         Feature::FrameGeneration,
         Feature::DvrDownload,
         Feature::WorkstationAgent,
@@ -555,6 +560,8 @@ pub struct Evidence {
     pub privacy_curtain_offered: bool,
     /// `session.monitor_switch` in native features, with View or Launch.
     pub monitor_switch_offered: bool,
+    /// `session.launch_monitor` in native features, with Launch.
+    pub launch_monitor_offered: bool,
     /// `session.frame_generation` in native features, with View or Launch.
     pub frame_generation_offered: bool,
     /// `stream.dvr.download` in native features, with View or Launch.

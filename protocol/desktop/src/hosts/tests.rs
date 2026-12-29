@@ -9,6 +9,7 @@ mod classic_and_links;
 mod covers;
 mod found;
 mod from_moonlight;
+mod launch_monitors;
 mod moved_addresses;
 mod power_and_invites;
 mod services;

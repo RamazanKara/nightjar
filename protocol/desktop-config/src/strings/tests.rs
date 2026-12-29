@@ -608,6 +608,8 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "PC GPU",
     "PC GPU {}",
     "{}-bit",
+    "Monitor {}",
+    "Monitor: {}",
 ];
 
 #[test]

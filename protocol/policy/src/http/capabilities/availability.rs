@@ -520,6 +520,7 @@ impl Evidence {
             Feature::WifiKeepAwake => self.serverinfo_version(self.wifi_keepawake_version),
             Feature::PrivacyCurtain => self.native_feature(self.privacy_curtain_offered, None),
             Feature::MonitorSwitch => self.native_feature(self.monitor_switch_offered, None),
+            Feature::LaunchMonitor => self.native_feature(self.launch_monitor_offered, None),
             Feature::FrameGeneration => self.native_feature(self.frame_generation_offered, None),
             Feature::DvrDownload => self.native_feature(self.dvr_download_offered, None),
             Feature::WorkstationAgent => self.native_feature(self.workstation_agent_offered, None),

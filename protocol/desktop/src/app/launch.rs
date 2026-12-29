@@ -1574,6 +1574,25 @@ impl App {
                 .kind(&self.launcher.profiles.home_wifi),
             &settings,
         );
+        // Joining what runs leaves it where the player who runs it has it.
+        let launch_monitor = nightjar_policy::launch_monitor::sent(
+            host.record
+                .launch_monitor
+                .as_deref()
+                .filter(|_| kind != LaunchKind::JoinRunning),
+            host.native.launch_monitors.list.as_deref(),
+            nightjar_policy::launch_monitor::Ask {
+                app_id: app.id as u32,
+                host_display: settings.host_display.into(),
+                virtual_display: settings.virtual_display,
+            },
+        )
+        .map(str::to_owned);
+        if launch_monitor.is_none() && host.record.launch_monitor.is_some() {
+            eprintln!(
+                "nightjar: the stream starts on the PC's own monitor: the picked one is not offered for it"
+            );
+        }
         let plan = LaunchPlan {
             host_id,
             profile_id,
@@ -1584,6 +1603,7 @@ impl App {
             app,
             listed,
             resume,
+            launch_monitor,
             reconnecting: false,
             pyrowave_fallback_shown: false,
             negotiated_packet_size: 0,

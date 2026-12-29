@@ -21,6 +21,7 @@
 //! `work` lets it offer Work, `moonlight` finds Moonlight on this computer. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
+//! `monitors=<n>` is how many monitors the PC offers a stream to start on.
 //! `pad=xbox`, `pad=playstation` or `pad=nintendo` connects a controller, and the step `play` holds some of its buttons.
 //! `film` keeps every frame from the first step on, motion included, as `<name>-0000.png` and on, 20 to the second;
 //! `wait <frames>` lets time pass in it.
@@ -40,6 +41,9 @@ use crate::ui::safe_area::{MobileContext, SafeAreaInsets, set_mobile_context};
 
 const LONG_TITLE: &str = "The Long Road Beyond the Northern Mountains: Anniversary Edition";
 
+/// The PC's monitors with `monitors=`; the second is one that tells no name of its own.
+const MONITORS: [&str; 3] = ["LG ULTRAGEAR+", "", "DELL U2720Q"];
+
 /// One line of the list.
 #[derive(Debug)]
 struct Scene {
@@ -58,6 +62,8 @@ struct Scene {
     input: Option<InputSource>,
     /// The controller that is connected.
     pad: Option<PadBrand>,
+    /// How many monitors the PC offers; None from a PC that offers no choice.
+    monitors: Option<usize>,
     steps: Vec<Do>,
 }
 
@@ -112,6 +118,7 @@ fn scene(line: &str) -> Result<Scene, String> {
         safe: (0.0, 0.0),
         input: None,
         pad: None,
+        monitors: None,
         steps: Vec::new(),
     };
     for word in words {
@@ -149,6 +156,9 @@ fn scene(line: &str) -> Result<Scene, String> {
             .contains(&word) =>
             {
                 scene.has.push(word.to_owned());
+            }
+            Some(("monitors", count)) => {
+                scene.monitors = Some((number(count)? as usize).min(MONITORS.len()));
             }
             Some(("pad", brand)) => {
                 scene.pad = Some(match brand {
@@ -473,6 +483,9 @@ fn dressed(scene: &Scene) -> Frames {
         pc.native.work_offered = true;
         pc.native.capabilities = Some(native);
     }
+    if let Some(count) = scene.monitors {
+        offer_monitors(&mut f, &MONITORS[..count]);
+    }
     f
 }
 
@@ -691,6 +704,7 @@ fn a_scene_says_its_window_its_look_and_what_happens_in_it() {
         "name 1280",
         "name 1280x800 dusk",
         "name 1280x800 night neon",
+        "name 1280x800 night monitors=two",
     ] {
         assert!(super::scene_shots::scene(wrong).is_err(), "{wrong}");
     }

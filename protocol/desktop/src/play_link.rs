@@ -121,6 +121,7 @@ fn by_itself(command: &Command) -> bool {
             | Command::RequestHeroArt { .. }
             | Command::RequestAutomaticArt { .. }
             | Command::WantFacts(_)
+            | Command::ReadLaunchMonitors(_)
     )
 }
 

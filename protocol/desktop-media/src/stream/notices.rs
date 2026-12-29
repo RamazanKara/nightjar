@@ -842,16 +842,27 @@ fn apply_host_abr_notice(
 }
 
 fn launch_alert(code: &str, hidden: bool) -> bool {
-    use nightjar_core::http::launch_warning::{PAIR_CONTROLLERS, STEAM_ACCOUNT_KEPT};
-    code == STEAM_ACCOUNT_KEPT || (!hidden && code == PAIR_CONTROLLERS)
+    use nightjar_core::http::launch_warning::{
+        LAUNCH_MONITOR_UNAVAILABLE, PAIR_CONTROLLERS, STEAM_ACCOUNT_KEPT,
+    };
+    // The stream shows another monitor than the one asked for: say so where it is looked for.
+    let says_why = matches!(code, PAIR_CONTROLLERS | LAUNCH_MONITOR_UNAVAILABLE);
+    code == STEAM_ACCOUNT_KEPT || (!hidden && says_why)
 }
 
 /// Name the two controller settings as they appear in this app. For other
 /// warnings prefer the PC's cleaned text, then the local fallback if known.
 fn launch_warning_text(warning: &nightjar_core::http::LaunchWarning) -> Option<String> {
     use nightjar_core::http::launch_warning::{
-        PAIR_CONTROLLERS, VIRTUAL_DISPLAY_DISABLED_BY_CLIENT, VIRTUAL_DISPLAY_UNAVAILABLE,
+        LAUNCH_MONITOR_UNAVAILABLE, PAIR_CONTROLLERS, VIRTUAL_DISPLAY_DISABLED_BY_CLIENT,
+        VIRTUAL_DISPLAY_UNAVAILABLE,
     };
+    if warning.code == LAUNCH_MONITOR_UNAVAILABLE {
+        return Some(
+            tr("The monitor you picked is not available, so this stream shows the PC’s own choice.")
+                .into(),
+        );
+    }
     if warning.code == PAIR_CONTROLLERS {
         return Some(trf(
             "To use two controllers, choose {0} under {1}. Then select a different controller in each game.",
@@ -879,6 +890,22 @@ mod tests {
         assert!(!launch_alert("split_game_controllers", true));
         assert!(launch_alert("steam_account_kept", true));
         assert!(!launch_alert("other", false));
+        assert!(launch_alert("launch_monitor_unavailable", false));
+        assert!(!launch_alert("launch_monitor_unavailable", true));
+    }
+
+    #[test]
+    fn a_monitor_that_is_not_there_is_explained_in_the_players_language() {
+        use crate::strings::{Lang, with_lang};
+        let warning = nightjar_core::http::LaunchWarning {
+            code: "launch_monitor_unavailable".into(),
+            message: Some("The monitor picked for this stream is not on.".into()),
+        };
+        let english = launch_warning_text(&warning).unwrap();
+        assert!(english.contains("the PC’s own choice"), "{english}");
+        with_lang(Lang::De, || {
+            assert_ne!(launch_warning_text(&warning).unwrap(), english);
+        });
     }
 
     #[test]

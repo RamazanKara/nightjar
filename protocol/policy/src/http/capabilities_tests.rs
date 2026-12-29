@@ -1361,6 +1361,40 @@ fn screen_change_needs_exactly_the_version_this_client_speaks() {
 }
 
 #[test]
+fn picking_the_monitor_a_stream_starts_on_needs_the_pc_to_list_it_and_launch() {
+    let xml =
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+    let host = HostCapabilities::from_server_info_xml(xml).unwrap();
+    let native = |feature: &str, launch: bool| -> NativeCapabilities {
+        serde_json::from_str(&format!(
+            r#"{{"api_version":1,"host":{{"name":"RL","version":"8.0.0","unique_id":"rl"}},"features":["{feature}"],"permissions":{{"list":true,"view":true,"launch":{launch},"host_control":false}}}}"#
+        ))
+        .unwrap()
+    };
+    // Unknown until the PC's native capabilities answer: nothing is shown on a guess.
+    assert_eq!(
+        host.availability(Feature::LaunchMonitor),
+        Availability::Unknown
+    );
+    let offered = host.with_native(&native("session.launch_monitor", true));
+    assert!(offered.has(Feature::LaunchMonitor));
+    assert_eq!(
+        HostCapabilities::from_versioned_json(&offered.to_versioned_json().unwrap()),
+        offered
+    );
+    // Watching is not launching, and switching in a stream is another feature.
+    for caps in [
+        host.with_native(&native("session.launch_monitor", false)),
+        host.with_native(&native("session.monitor_switch", true)),
+    ] {
+        assert_eq!(
+            caps.availability(Feature::LaunchMonitor),
+            Availability::NEVER
+        );
+    }
+}
+
+#[test]
 fn privacy_curtain_monitor_switch_and_dvr_download_are_capability_gated_with_view_or_launch() {
     let xml =
         include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");

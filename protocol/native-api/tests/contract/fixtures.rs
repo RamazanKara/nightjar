@@ -718,6 +718,19 @@ fn monitor_switch_round_trips_and_request_stays_strict() {
 }
 
 #[test]
+fn launch_monitors_round_trip() {
+    use rubylight_native_api::launch_monitor::{LAUNCH_OPTION, LaunchDisplay, LaunchMonitors};
+    let list: LaunchMonitors = round_trip("launch_monitors");
+    assert_eq!(list.monitors.len(), 2);
+    assert!(list.monitors[0].primary && !list.monitors[1].primary);
+    assert_eq!(list.display_of(1), LaunchDisplay::Monitor);
+    assert_eq!(list.display_of(881448767), LaunchDisplay::Virtual);
+    assert_eq!(list.display_of(1719351212), LaunchDisplay::Fixed);
+    assert_eq!(feature::LAUNCH_MONITOR, "session.launch_monitor");
+    assert_eq!(LAUNCH_OPTION, "rlLaunchMonitor");
+}
+
+#[test]
 fn frame_generation_round_trips() {
     use rubylight_native_api::frame_generation::{FrameGenerationState, FrameGenerationStatus};
     let status: FrameGenerationStatus = round_trip("frame_generation");

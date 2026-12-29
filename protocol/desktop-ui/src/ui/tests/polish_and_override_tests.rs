@@ -16,6 +16,11 @@ fn a_menu_stays_inside_the_window_flipping_where_it_would_not_fit() {
         place(Anchor::Below(low), size, screen).y,
         low.top() - 6.0 - size.y
     );
+    // Under a button at the start of its row, left edges lined up, and above it near the bottom.
+    let at = place(Anchor::Under(dots), size, screen);
+    assert_eq!((at.x, at.y), (dots.left(), dots.bottom() + 6.0));
+    let at = place(Anchor::Under(low), size, screen);
+    assert_eq!((at.x, at.y), (low.left(), low.top() - 6.0 - size.y));
     // Beside a card, on its left near the right edge.
     let card = Rect::from_min_size(Pos2::new(1100.0, 100.0), vec2(170.0, 250.0));
     assert_eq!(

@@ -986,6 +986,7 @@ impl Hosts {
             })?;
         let now = &mut host.record;
         now.alias = now.alias.take().or(before.alias);
+        now.launch_monitor = now.launch_monitor.take().or(before.launch_monitor);
         now.pace = now.pace.take().or(before.pace);
         now.settings = now.settings.take().or(before.settings);
         for (key, settings) in before.app_settings {

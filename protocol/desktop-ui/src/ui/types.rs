@@ -69,6 +69,13 @@ pub enum Command {
         host: u64,
         work: bool,
     },
+    /// Read which monitors of this PC a stream may start on: a game's page or menu opened.
+    ReadLaunchMonitors(u64),
+    /// Start this device's streams of the PC on this monitor; None is the PC's own choice.
+    PickMonitor {
+        host: u64,
+        monitor: Option<String>,
+    },
     SetQuitOnLeave {
         host: u64,
         uuid: String,
@@ -719,6 +726,13 @@ pub enum Dialog {
     GameMenu {
         host: u64,
         game: GameTarget,
+    },
+    /// The monitors of the PC a stream can start on, from the button beside Play or, with `play`,
+    /// from the game's menu: choosing one then starts it.
+    MonitorMenu {
+        host: u64,
+        game: GameTarget,
+        play: bool,
     },
     Rename {
         host: u64,

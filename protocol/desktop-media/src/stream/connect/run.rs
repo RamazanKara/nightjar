@@ -233,6 +233,7 @@ pub(crate) fn connect(
         virtual_display_scale: settings.virtual_display_scale,
         virtual_display_dpi: settings.virtual_display_dpi,
         host_display: settings.host_display.into(),
+        launch_monitor: plan.launch_monitor.clone(),
         fec: Some(settings.error_correction.into()),
         small_stream_input_only: plan.small_stream_input_only,
         mic_only: plan.mic_only(),

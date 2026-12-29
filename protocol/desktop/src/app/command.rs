@@ -230,6 +230,15 @@ impl App {
                     self.save_hosts();
                 }
             }
+            Command::ReadLaunchMonitors(host) => self.hosts.read_launch_monitors(host),
+            Command::PickMonitor { host, monitor } => {
+                if let Some(pc) = self.hosts.get_mut(host)
+                    && pc.record.launch_monitor != monitor
+                {
+                    pc.record.launch_monitor = monitor;
+                    self.save_hosts();
+                }
+            }
             Command::SetQuitOnLeave {
                 host,
                 uuid,

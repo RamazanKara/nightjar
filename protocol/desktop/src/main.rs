@@ -1182,6 +1182,7 @@ fn init_app_inner(
     });
     launcher.game_shortcuts = game_shortcut::offered();
     launcher.play_links = play_link::offered();
+    launcher.launch_monitors = true;
     launcher.client_commands = nightjar_desktop_media::client_commands::offered();
     launcher.favourites = store.favourites();
     launcher.hidden_games = store.hidden_games();

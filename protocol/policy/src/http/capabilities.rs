@@ -181,6 +181,9 @@ impl HostCapabilities {
             && (permissions.view || permissions.launch);
         evidence.monitor_switch_offered = listed(rubylight_native_api::feature::MONITOR_SWITCH)
             && (permissions.view || permissions.launch);
+        // Naming a monitor also takes Keyboard, which the host checks before it lists this.
+        evidence.launch_monitor_offered =
+            listed(rubylight_native_api::feature::LAUNCH_MONITOR) && permissions.launch;
         // Changing it takes Launch and Host control, which the host checks and says.
         evidence.frame_generation_offered = listed(rubylight_native_api::feature::FRAME_GENERATION)
             && (permissions.view || permissions.launch);

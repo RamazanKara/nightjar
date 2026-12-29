@@ -10,6 +10,7 @@ use super::native_api::error::ErrorBody;
 use super::native_api::frame_generation::{
     BASE_FPS, FrameGenerationRequest, FrameGenerationStatus,
 };
+use super::native_api::launch_monitor::LaunchMonitors;
 use super::native_api::library::{UpdateReply, UpdateRequest};
 use super::native_api::monitor_switch::{StreamDisplaysResponse, SwitchDisplayRequest};
 use super::native_api::privacy_curtain::{
@@ -366,6 +367,17 @@ impl HostClient {
             Some(&body),
             MAX_JSON_BYTES,
             ACTION_READ_TIMEOUT,
+        )
+    }
+
+    /// Lists the monitors a stream of this device may start on (`GET /session/launch-monitors`).
+    /// Only when the capabilities list `session.launch_monitor`.
+    pub fn launch_monitors(&self) -> Result<LaunchMonitors, Error> {
+        self.native(
+            "session/launch-monitors",
+            None,
+            MAX_JSON_BYTES,
+            READ_TIMEOUT,
         )
     }
 

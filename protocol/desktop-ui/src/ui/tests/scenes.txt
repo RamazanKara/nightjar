@@ -16,6 +16,10 @@ a-desktop-game 1280x800 night | go game
 a-desktop-game-day 1280x800 day | go game
 a-desktop-game-scrolled 1280x800 night | go game; wheel -300
 a-desktop-game-small-de 720x600@2 night lang=German | go game
+a-desktop-game-monitors 1280x800 night idle monitors=2 | go game
+a-desktop-game-monitors-one 1280x800 night idle monitors=1 | go game
+a-desktop-game-monitors-open 1280x800 night idle monitors=3 | go game; press Monitor: Host default
+a-desktop-card-monitors-menu 1280x800 day idle monitors=3 | go home; key F2; press Play on monitor…
 a-desktop-apps 1280x800 night | go all-games
 a-desktop-apps-day 1280x800 day | go all-games
 a-desktop-apps-medium-de 1000x700@2 night lang=German | go all-games

@@ -215,6 +215,10 @@ impl Launcher {
                     .map(|menu| (host, menu))
                 }) {
                     Some((host, (title, mut actions))) => {
+                        self.read_monitors(ctx, host, "menu", commands);
+                        if self.offers_play_on(host, game) {
+                            actions.insert(1, GameAction::PlayOn);
+                        }
                         if super::super::settings::starts_games(self.tv) {
                             actions.extend(open_on_start_action(
                                 host,
@@ -274,7 +278,8 @@ impl Launcher {
                                         app.control,
                                     ))
                                 }),
-                            GameTarget::Library { .. } => None,
+                            // The monitors land while the menu is open and add a row.
+                            GameTarget::Library { app, .. } => Some(egui::util::hash((id, app))),
                         };
                         #[cfg(any(target_os = "ios", test))]
                         let native = if self.uses_touch_menus() {
@@ -360,6 +365,38 @@ impl Launcher {
                         }
                     }
                     None => close = true,
+                }
+            }
+            Dialog::MonitorMenu { host, game, play } => {
+                let (id, game, play) = (*host, *game, *play);
+                // None once the PC is gone, or down to one monitor.
+                let shown = view
+                    .hosts
+                    .get(id)
+                    .map(|host| (host, self.monitors_for(host, game)))
+                    .filter(|(_, monitors)| !monitors.is_empty());
+                if let Some((host, monitors)) = shown {
+                    self.read_monitors(ctx, host, "monitors", commands);
+                    let picked = host.record.launch_monitor.as_deref();
+                    let (outcome, took) =
+                        monitor_sheet(ctx, self.menu_anchor, monitors, picked, focus_first);
+                    focused = took;
+                    match outcome {
+                        MenuOutcome::Chosen(n) => {
+                            commands.push(Command::PickMonitor {
+                                host: id,
+                                monitor: n.checked_sub(1).map(|n| monitors[n].id.clone()),
+                            });
+                            if play {
+                                next = self.play_from_menu(host, game, commands);
+                            }
+                            close = next.is_none();
+                        }
+                        MenuOutcome::Dismissed => close = true,
+                        MenuOutcome::Open => {}
+                    }
+                } else {
+                    close = true;
                 }
             }
             Dialog::HomeView => {

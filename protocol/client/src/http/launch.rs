@@ -48,6 +48,10 @@ pub struct LaunchRequest {
     /// [`Feature::DisplayScale`].
     pub virtual_display_dpi: u32,
     pub host_display: HostDisplay,
+    /// The monitor of the PC this stream starts on (`rlLaunchMonitor`), by the ID the PC listed
+    /// it under. Sent only to a host with [`Feature::LaunchMonitor`], by a stream with a picture
+    /// that asks for no virtual display; `None` leaves the monitor to the PC.
+    pub launch_monitor: Option<String>,
     pub vrr: bool,
     pub sops: bool,
     pub play_local_audio: bool,
@@ -151,6 +155,7 @@ impl Default for LaunchRequest {
             virtual_display_scale: 100,
             virtual_display_dpi: 0,
             host_display: HostDisplay::HostDefault,
+            launch_monitor: None,
             vrr: false,
             sops: true,
             play_local_audio: false,
@@ -483,6 +488,16 @@ impl LaunchRequest {
         .then_some(other)
     }
 
+    /// The monitor this launch names to this host.
+    fn picked_monitor(&self, caps: &HostCapabilities) -> Option<&str> {
+        self.launch_monitor.as_deref().filter(|id| {
+            !id.is_empty()
+                && self.role == AppRole::Stream
+                && caps.has(Feature::LaunchMonitor)
+                && !self.wants_virtual_display(caps)
+        })
+    }
+
     /// The query for `/launch` or `/resume`, including [`CORE_LAUNCH_PARAMETERS`].
     /// `nvidia` is GameStream (ServerInfo::nvidia_server).
     pub fn query(&self, caps: &HostCapabilities, nvidia: bool) -> String {
@@ -691,6 +706,13 @@ impl LaunchRequest {
             q.push_str(&format!(
                 "&{}={profile}",
                 rubylight_protocol::gamepad_override::GAMEPAD_PARAMETER
+            ));
+        }
+        if let Some(id) = self.picked_monitor(caps) {
+            q.push_str(&format!(
+                "&{}={}",
+                rubylight_native_api::launch_monitor::LAUNCH_OPTION,
+                encode_query(id)
             ));
         }
         q.push_str(CORE_LAUNCH_PARAMETERS);

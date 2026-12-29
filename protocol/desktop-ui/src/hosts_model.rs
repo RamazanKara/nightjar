@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use nightjar_policy::away::{Advice, PathFailure, Readiness};
 use nightjar_policy::console::pictures::{self, Chosen, PcApp};
@@ -12,6 +12,7 @@ use nightjar_policy::game_info::cache::Facts;
 use nightjar_policy::game_info::job::Game as FactsGame;
 use nightjar_policy::game_info::names;
 use nightjar_policy::hosts::{PairFailureKind, invite_pc_reason, pc_pairing_reason};
+use nightjar_policy::http::native_api::launch_monitor::LaunchMonitors;
 use nightjar_policy::http::native_api::library::Library;
 use nightjar_policy::http::native_api::session::Session;
 use nightjar_policy::http::{
@@ -205,6 +206,8 @@ pub struct Native {
     pub session: Option<Session>,
     /// Why the last read failed; the data above is then the last good one.
     pub error: Option<String>,
+    /// The monitors a stream may start on, where the PC lets this device choose.
+    pub launch_monitors: MonitorsRead,
     /// The PC's host update, where it lists `update`.
     pub update: Option<HostUpdate>,
     /// Devices waiting to pair, as last read, where this device may approve them.
@@ -215,6 +218,47 @@ pub struct Native {
     pub acting: bool,
     pub loading: bool,
     pub full_at: Option<Instant>,
+}
+
+/// The PC's monitors to start a stream on, read when a game's page or menu opens and never on a
+/// timer.
+#[derive(Clone, Debug, Default)]
+pub struct MonitorsRead {
+    pub list: Option<Arc<LaunchMonitors>>,
+    /// When they were last asked for, answered or not.
+    pub at: Option<Instant>,
+    pub loading: bool,
+}
+
+impl MonitorsRead {
+    /// How long an answer stands in for a page or menu that opens again.
+    pub const FRESH: Duration = Duration::from_secs(10);
+
+    /// Whether to ask now. A page that stays open asks once; `opened` says it opened just now.
+    pub fn due(&self, opened: bool, now: Instant) -> bool {
+        !self.loading
+            && self
+                .at
+                .is_none_or(|at| opened && now.saturating_duration_since(at) >= Self::FRESH)
+    }
+
+    pub fn asked(&mut self, now: Instant) {
+        self.at = Some(now);
+        self.loading = true;
+    }
+
+    /// A PC that did not answer, or no longer lets this device choose, offers no monitor: the
+    /// streams start where they did.
+    pub fn answered(&mut self, result: Result<LaunchMonitors, String>) {
+        self.loading = false;
+        self.list = match result {
+            Ok(list) => Some(Arc::new(list)),
+            Err(error) => {
+                eprintln!("nightjar: could not read the PC's monitors: {error}");
+                None
+            }
+        };
+    }
 }
 
 /// UI summary of Host Hub Sync state for one paired PC.

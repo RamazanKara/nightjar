@@ -351,6 +351,8 @@ pub enum GameAction {
     Open,
     Play,
     Resume,
+    /// Choose the monitor of the PC, then play.
+    PlayOn,
     End,
     Star,
     Unstar,
@@ -376,6 +378,7 @@ impl GameAction {
             Self::Open => (Icon::Info, en("Game details")),
             Self::Play => (Icon::Play, en("Play")),
             Self::Resume => (Icon::Play, en("Resume")),
+            Self::PlayOn => (Icon::Monitor, en("Play on monitor…")),
             Self::End => (Icon::Power, en("Quit game")),
             Self::Star => (Icon::Star, en("Add to favourites")),
             Self::Unstar => (Icon::StarOff, en("Remove from favourites")),
@@ -598,6 +601,7 @@ impl Launcher {
             Dialog::HostOptions { .. }
                 | Dialog::PcSheet { .. }
                 | Dialog::GameMenu { .. }
+                | Dialog::MonitorMenu { .. }
                 | Dialog::Rename { .. }
                 | Dialog::ConfirmRemove { .. }
                 | Dialog::ConfirmUnpair { .. }
@@ -809,6 +813,13 @@ impl Launcher {
                 }
             }
             (GameAction::End, _) => return self.end_game_prompt(host, game),
+            (GameAction::PlayOn, _) => {
+                return Some(Dialog::MonitorMenu {
+                    host: id,
+                    game,
+                    play: true,
+                });
+            }
             (GameAction::Library, _) => commands.push(Command::OpenApps(id)),
             (GameAction::OpenOnStart, _) => {
                 if let Some(chosen) = open_game_of(host, game, &self.favourites) {
@@ -1063,6 +1074,7 @@ mod backup_dialogs;
 pub(super) mod error_details;
 mod host_dialogs;
 mod menus;
+mod monitor_menu;
 mod pair_dialogs;
 pub(super) mod pairing_panel;
 mod parts;
@@ -1082,6 +1094,7 @@ pub(super) use menus::{
 use menus::{
     PIN_LENGTH, PopoverOptions, next_of, pin_pad, popover, short_window, stored_favourite,
 };
+use monitor_menu::monitor_sheet;
 use parts::{asking_line, choice_row, name_dialog, two_rows, waiting_line, waiting_width};
 pub(super) use parts::{
     dialog_buttons, dialog_field, dialog_title, fit_width, ring_shapes, waiting_row,

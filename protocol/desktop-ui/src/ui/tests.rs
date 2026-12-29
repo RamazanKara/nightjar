@@ -29,6 +29,7 @@ mod hero_stage_tests;
 mod host_actions_and_details_tests;
 mod host_checks_and_pairing_tests;
 mod host_details_limiter_tests;
+mod launch_monitor_tests;
 mod launch_scene_tests;
 mod layout_and_dialog_tests;
 mod library_and_demo_tests;

@@ -130,6 +130,27 @@ fn frame_generation_reads_switches_and_keeps_the_base_rate_in_its_limits() {
 }
 
 #[test]
+fn the_monitors_to_start_on_are_read_before_a_launch() {
+    use nightjar_core::http::native_api::launch_monitor::LaunchDisplay;
+
+    let host = serve(|method, path, _| match (method, path) {
+        ("GET", "/api/native/v1/session/launch-monitors") => (200, fixture("launch_monitors")),
+        other => (404, error_body(ErrorCode::NotFound, &format!("{other:?}"))),
+    });
+    let listed = paired_client(&host).launch_monitors().unwrap();
+    assert_eq!(listed.monitors.len(), 2);
+    assert!(listed.monitors[0].primary && !listed.monitors[1].primary);
+    assert_eq!(listed.display, LaunchDisplay::Monitor);
+
+    // An older PC has no such answer, and that is an error rather than an empty list.
+    let old = serve(|_, _, _| (404, error_body(ErrorCode::NotFound, "no")));
+    assert!(matches!(
+        paired_client(&old).launch_monitors(),
+        Err(Error::Api { status: 404, .. })
+    ));
+}
+
+#[test]
 fn monitor_switch_lists_switches_and_validates_display_name() {
     use nightjar_core::http::native_api::monitor_switch::{
         StreamDisplaysResponse, SwitchDisplayRequest,
