@@ -18,6 +18,13 @@
 // at run time; without it they stay on. The mode read before disabling is saved and restored, and
 // AppKit deactivation/termination observations hand the shortcuts back even if the stream's
 // teardown does not run.
+//
+// That mode has no exception for the mouse buttons a player set to Mission Control, Application
+// windows or Show Desktop in System Settings: a press WindowServer would have kept arrives here
+// instead. A second monitor takes it from SDL before the window's view gets it, and the Dock is
+// asked for what the button opens (system_keys::mac_mouse_action). A press on another app's window
+// never comes here, so the shortcuts go back on while the pointer is off the stream
+// (system_keys::mac_lends_to_pointer).
 
 #import <AppKit/AppKit.h>
 #include <dispatch/dispatch.h>
@@ -28,11 +35,15 @@
 
 typedef bool (*nj_menu_keys_held_fn)(void);
 typedef void (*nj_macos_deactivate_fn)(void);
+typedef bool (*nj_mouse_pressed_fn)(int32_t button, uint32_t modifiers);
+typedef bool (*nj_input_again_fn)(void);
 
 // The stream's window holding the keyboard, main thread only; weak so a deallocated window is
 // never touched.
 static __weak NSWindow *nj_held_window;
 static id nj_menu_key_monitor;
+static id nj_mouse_button_monitor;
+static id nj_input_again_monitor;
 static id nj_resign_active_observer;
 static id nj_will_terminate_observer;
 static id nj_resign_key_observer;
@@ -44,6 +55,15 @@ void nj_macos_set_held_window(void *ns_window) {
     } else {
         nj_held_window = (__bridge NSWindow *)ns_window;
     }
+}
+
+// Whether the event belongs to the stream's own window, in front with no dialog or sheet over it.
+static bool nj_is_the_streams(NSEvent *event) {
+    if (![NSApp isActive] || [NSApp modalWindow] != nil) {
+        return false;
+    }
+    NSWindow *win = nj_held_window;
+    return win != nil && event.window == win && [win isKeyWindow] && [win attachedSheet] == nil;
 }
 
 // Installs the monitor and AppKit observers once, on the main thread: a key press with Command
@@ -58,14 +78,10 @@ void nj_macos_install_menu_key_monitor(nj_menu_keys_held_fn held, nj_macos_deact
         if ((event.modifierFlags & NSEventModifierFlagCommand) == 0 || !held()) {
             return event;
         }
-        if (![NSApp isActive] || [NSApp modalWindow] != nil) {
+        if (!nj_is_the_streams(event)) {
             return event;
         }
-        NSWindow *win = nj_held_window;
-        if (win == nil || event.window != win || ![win isKeyWindow] || [win attachedSheet] != nil) {
-            return event;
-        }
-        id fr = [win firstResponder];
+        id fr = [event.window firstResponder];
         if (fr != nil && [fr isKindOfClass:[NSText class]]) {
             return event;
         }
@@ -112,6 +128,139 @@ void nj_macos_install_menu_key_monitor(nj_menu_keys_held_fn held, nj_macos_deact
     (void)nj_resign_active_observer;
     (void)nj_will_terminate_observer;
     (void)nj_resign_key_observer;
+}
+
+// A mouse button's entry in macOS's table of shortcuts (system_keys::MacMouseShortcut).
+typedef struct {
+    int32_t id;
+    uint32_t buttons;
+    uint32_t modifiers;
+} nj_mouse_shortcut;
+
+// Reads the shortcuts that are set to a mouse button and on, as System Settings saved them
+// ({enabled, value: {type: "button", parameters: [button bit, button bit, modifiers]}}). Returns
+// how many it wrote to `out`.
+int32_t nj_macos_mouse_shortcuts(nj_mouse_shortcut *out, int32_t capacity) {
+    @autoreleasepool {
+        CFStringRef domain = CFSTR("com.apple.symbolichotkeys");
+        CFPreferencesAppSynchronize(domain);
+        NSDictionary *table = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("AppleSymbolicHotKeys"), domain));
+        if (![table isKindOfClass:[NSDictionary class]]) {
+            return 0;
+        }
+        int32_t count = 0;
+        for (id key in table) {
+            NSDictionary *entry = table[key];
+            if (count == capacity || ![key isKindOfClass:[NSString class]] ||
+                ![entry isKindOfClass:[NSDictionary class]]) {
+                continue;
+            }
+            id enabled = entry[@"enabled"];
+            NSDictionary *value = entry[@"value"];
+            if (![enabled isKindOfClass:[NSNumber class]] || ![enabled boolValue] ||
+                ![value isKindOfClass:[NSDictionary class]] || ![value[@"type"] isEqual:@"button"]) {
+                continue;
+            }
+            NSArray *parameters = value[@"parameters"];
+            if (![parameters isKindOfClass:[NSArray class]] || parameters.count < 3 ||
+                ![parameters[0] isKindOfClass:[NSNumber class]] || ![parameters[2] isKindOfClass:[NSNumber class]]) {
+                continue;
+            }
+            out[count++] = (nj_mouse_shortcut){
+                .id = [key intValue],
+                .buttons = [parameters[0] unsignedIntValue],
+                .modifiers = [parameters[2] unsignedIntValue],
+            };
+        }
+        return count;
+    }
+}
+
+// Installs the mouse-button monitor once, on the main thread. A press on the stream's window that
+// `pressed` takes never reaches SDL, nor does its release.
+void nj_macos_install_mouse_button_monitor(nj_mouse_pressed_fn pressed) {
+    if (nj_mouse_button_monitor || !pressed) {
+        return;
+    }
+    NSEventMask buttons = NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown |
+                          NSEventMaskOtherMouseUp;
+    __block uint32_t taken = 0;
+    nj_mouse_button_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:buttons
+                                                                    handler:^NSEvent *(NSEvent *event) {
+        NSInteger button = event.buttonNumber;
+        if (button < 0 || button > 31) {
+            return event;
+        }
+        uint32_t bit = 1u << button;
+        bool was_taken = (taken & bit) != 0;
+        taken &= ~bit;
+        if (event.type == NSEventTypeRightMouseUp || event.type == NSEventTypeOtherMouseUp) {
+            return was_taken ? nil : event;
+        }
+        if (!nj_is_the_streams(event) || !pressed((int32_t)button, (uint32_t)event.modifierFlags)) {
+            return event;
+        }
+        taken |= bit;
+        return nil;
+    }];
+}
+
+// Asks the Dock for Mission Control, Application windows or Show Desktop. The call is private, so
+// it is looked up at run time; false when this macOS lacks it.
+bool nj_macos_ask_dock(const char *notification) {
+    static void (*send)(CFStringRef, int32_t);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        send = (void (*)(CFStringRef, int32_t))dlsym(RTLD_DEFAULT, "CoreDockSendNotification");
+    });
+    if (!send) {
+        return false;
+    }
+    @autoreleasepool {
+        send((__bridge CFStringRef)[NSString stringWithUTF8String:notification], 0);
+    }
+    return true;
+}
+
+static void nj_remove_input_again_monitor(void) {
+    if (nj_input_again_monitor) {
+        [NSEvent removeMonitor:nj_input_again_monitor];
+        nj_input_again_monitor = nil;
+    }
+}
+
+// Whether the pointer is over the stream's window, by its frame, and the modifiers held now. On
+// the main thread. What lies under the pointer is not asked: that takes WindowServer up to
+// several milliseconds. True without a held window.
+bool nj_macos_pointer_over_stream(uint32_t *modifiers) {
+    *modifiers = (uint32_t)[NSEvent modifierFlags];
+    NSWindow *win = nj_held_window;
+    return win == nil || NSMouseInRect([NSEvent mouseLocation], win.frame, NO);
+}
+
+// Calls `again`, on the main thread, at each input the stream's window gets from `delay` seconds
+// on, until it returns true. Until the Dock's animation has started, input can still arrive that
+// says nothing about what is on screen.
+void nj_macos_when_input_again(nj_input_again_fn again, double delay) {
+    nj_remove_input_again_monitor();
+    NSTimeInterval from = NSProcessInfo.processInfo.systemUptime + delay;
+    NSEventMask input = NSEventMaskMouseMoved | NSEventMaskLeftMouseDown | NSEventMaskScrollWheel |
+                        NSEventMaskKeyDown | NSEventMaskFlagsChanged;
+    __block bool done = false;
+    nj_input_again_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:input
+                                                                   handler:^NSEvent *(NSEvent *event) {
+        if (!done && event.timestamp >= from && nj_is_the_streams(event) && again()) {
+            done = true;
+            // Not from inside the monitor's own call.
+            id spent = nj_input_again_monitor;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (spent && spent == nj_input_again_monitor) {
+                    nj_remove_input_again_monitor();
+                }
+            });
+        }
+        return event;
+    }];
 }
 
 typedef int32_t (*nj_cgs_connection_fn)(void);

@@ -31,7 +31,9 @@
 //! On macOS ([`macos`]) the keyboard grab sends the Mac's own shortcuts too: the menu bar's
 //! Command+Q, Command+W, Command+H and Command+M, and WindowServer's Command+Tab, Command+Space,
 //! Mission Control, Spaces and screenshot keys, with the same rule for a main loop that stopped
-//! beating ([`mac_global_shortcuts`]).
+//! beating ([`mac_global_shortcuts`]). A mouse button the player set to Mission Control,
+//! Application windows or Show Desktop in macOS is no key and stays with the Mac
+//! ([`mac_mouse_action`]).
 
 #[cfg(windows)]
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, AtomicU64, Ordering};
@@ -563,6 +565,9 @@ pub enum MacGlobalAction {
 ///   suppresses restoring a mode this process owns (`owned_disable`).
 /// - `restore_refused`: a restore failed and already logged its warning; retries continue until
 ///   WindowServer accepts the mode.
+/// - `lent`: the Mac has its shortcuts back for its mouse buttons, though the stream still holds
+///   the keyboard: one opened Mission Control or the like ([`mac_mouse_action`]), or the pointer
+///   left the stream ([`mac_lends_to_pointer`]). Until the stream's window gets input again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct MacGlobalState {
@@ -570,6 +575,7 @@ pub struct MacGlobalState {
     saved_mode: i32,
     disable_unavailable: bool,
     restore_refused: bool,
+    lent: bool,
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -580,10 +586,10 @@ impl MacGlobalState {
             saved_mode: MAC_HOTKEYS_ENABLE,
             disable_unavailable: false,
             restore_refused: false,
+            lent: false,
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn owned_disable(&self) -> bool {
         self.owned_disable
     }
@@ -604,7 +610,7 @@ impl MacGlobalState {
 
     /// What WindowServer action to take this pass, if any. Pure.
     pub fn next_action(&self, wanted: bool, beating: bool) -> Option<MacGlobalAction> {
-        let wanted = wanted && !self.disable_unavailable;
+        let wanted = wanted && !self.disable_unavailable && !self.lent;
         match mac_global_shortcuts(self.owned_disable, wanted, beating) {
             Some(true) => Some(MacGlobalAction::Disable),
             Some(false) => Some(MacGlobalAction::Restore {
@@ -618,6 +624,22 @@ impl MacGlobalState {
     /// stream holds the keyboard and disabling is still possible (a stopped loop may beat again).
     pub fn needs_watcher(&self, wanted: bool) -> bool {
         mac_global_shortcuts_watched(self.owned_disable, wanted && !self.disable_unavailable)
+    }
+
+    /// The Mac gets its shortcuts back for a while: while what a mouse button opened is on
+    /// screen, so the same button closes it, or while the pointer is off the stream.
+    pub fn lend(&mut self) {
+        self.lent = true;
+    }
+
+    pub fn lent(&self) -> bool {
+        self.lent
+    }
+
+    /// The stream's window has input again, or the stream took or released the keyboard since.
+    /// Returns whether the shortcuts were lent.
+    pub fn end_loan(&mut self) -> bool {
+        std::mem::take(&mut self.lent)
     }
 
     /// The prior mode to save and disable from, given WindowServer's current mode (`None` when
@@ -656,6 +678,97 @@ impl MacGlobalState {
         self.restore_refused = true;
         first
     }
+}
+
+/// macOS: what System Settings (Desktop & Dock, Shortcuts) lets a mouse button open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum MacMouseAction {
+    MissionControl,
+    ApplicationWindows,
+    ShowDesktop,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl MacMouseAction {
+    /// By its number in macOS's table of shortcuts (`AppleSymbolicHotKeys`); the second number of
+    /// each is the same shortcut with Shift, in slow motion. None for any other shortcut.
+    pub fn from_id(id: i32) -> Option<Self> {
+        match id {
+            38 | 40 => Some(Self::MissionControl),
+            39 | 41 => Some(Self::ApplicationWindows),
+            42 | 43 => Some(Self::ShowDesktop),
+            _ => None,
+        }
+    }
+
+    /// What the Dock, which draws all three, is asked with; Apple's Mission Control app sends the
+    /// same.
+    pub fn dock_notification(self) -> &'static std::ffi::CStr {
+        match self {
+            Self::MissionControl => c"com.apple.expose.awake",
+            Self::ApplicationWindows => c"com.apple.expose.front.awake",
+            Self::ShowDesktop => c"com.apple.showdesktop.awake",
+        }
+    }
+}
+
+/// macOS: a mouse button's entry in the table of shortcuts; `nj_mouse_shortcut` in
+/// `macos_system_keys.m`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct MacMouseShortcut {
+    pub id: i32,
+    /// The button as a bit: 1 << `NSEvent.buttonNumber`.
+    pub buttons: u32,
+    /// `NSEventModifierFlags`.
+    pub modifiers: u32,
+}
+
+/// Shift, Control, Option and Command in `NSEventModifierFlags`: Caps Lock and the side of a key
+/// don't count.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const MAC_MODIFIERS: u32 = 0x1E_0000;
+
+/// macOS: whether the Mac gets its shortcuts back because the pointer is off the stream
+/// (`over_stream`) while the stream still has the keyboard. A click there is another app's:
+/// Nightjar never hears of it, so only WindowServer can open Mission Control for it.
+///
+/// Command+Tab and the like still go to the PC: Control, Option, Command or Fn going down ends
+/// it, ahead of the key that follows. So does any modifier no mouse shortcut has.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn mac_lends_to_pointer(
+    shortcuts: &[MacMouseShortcut],
+    over_stream: bool,
+    modifiers: u32,
+) -> bool {
+    /// Control, Option, Command and Fn: what the keyboard's shortcuts start with.
+    const STARTS_A_SHORTCUT: u32 = 0x9C_0000;
+    !over_stream
+        && modifiers & STARTS_A_SHORTCUT == 0
+        && shortcuts
+            .iter()
+            .any(|s| s.modifiers & MAC_MODIFIERS == modifiers & MAC_MODIFIERS)
+}
+
+/// macOS: what the player set this mouse button to open on the Mac, if anything.
+/// WindowServer switches its shortcuts off as a whole ([`MacGlobalState`]), these with the
+/// keyboard's, so while they are off the press arrives here and would go to the PC as a click.
+/// "Send system keys" is about keys: the button does what the Mac says, as with the setting off.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn mac_mouse_action(
+    shortcuts: &[MacMouseShortcut],
+    button: i32,
+    modifiers: u32,
+) -> Option<MacMouseAction> {
+    let bit = u32::try_from(button)
+        .ok()
+        .and_then(|button| 1u32.checked_shl(button))?;
+    shortcuts
+        .iter()
+        .filter(|s| s.buttons == bit && s.modifiers & MAC_MODIFIERS == modifiers & MAC_MODIFIERS)
+        .find_map(|s| MacMouseAction::from_id(s.id))
 }
 
 /// Logs an SDL keyboard-grab result and returns it unchanged, for the grab call sites: a

@@ -9,6 +9,11 @@
 //! - WindowServer's global shortcuts (Command+Tab, Command+Space, Mission Control, Spaces, the
 //!   screenshot keys, input sources): off for the whole login session while held, restoring the
 //!   mode that was saved before disabling.
+//! - The mouse buttons set to Mission Control, Application windows or Show Desktop go off with
+//!   them, though they are no keys: [`mouse_pressed`] opens on the Mac what the button is set to,
+//!   and lends the Mac its shortcuts until the stream's window has input again, so the same
+//!   button closes it. Off the stream's window a press is another app's and never comes here, so
+//!   the Mac has its shortcuts there too, until Command or the like goes down ([`follow_pointer`]).
 //!
 //! The global shortcuts belong to the session, not the window, so they follow the window's focus
 //! through [`hold`] and [`release`], AppKit's deactivation and termination observers, and the
@@ -17,12 +22,15 @@
 //! keys through. A watcher thread retries a refused restore (never giving up while ownership is
 //! held); WindowServer itself gives them back when the process ends.
 
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::{MAC_HOTKEYS_DISABLE, MacGlobalAction, MacGlobalState};
+use super::{
+    MAC_HOTKEYS_DISABLE, MacGlobalAction, MacGlobalState, MacMouseAction, MacMouseShortcut,
+    mac_lends_to_pointer, mac_mouse_action,
+};
 
 unsafe extern "C" {
     fn nj_macos_install_menu_key_monitor(
@@ -32,12 +40,19 @@ unsafe extern "C" {
     fn nj_macos_set_held_window(ns_window: *mut c_void);
     fn nj_macos_get_global_hotkeys_mode(out_mode: *mut i32) -> i32;
     fn nj_macos_set_global_hotkeys_mode(mode: i32) -> i32;
+    fn nj_macos_mouse_shortcuts(out: *mut MacMouseShortcut, capacity: i32) -> i32;
+    fn nj_macos_install_mouse_button_monitor(pressed: extern "C" fn(i32, u32) -> bool);
+    fn nj_macos_ask_dock(notification: *const c_char) -> bool;
+    fn nj_macos_pointer_over_stream(modifiers: *mut u32) -> bool;
+    fn nj_macos_when_input_again(again: extern "C" fn() -> bool, delay: f64);
 }
 
 /// The stream holds the keyboard ([`hold`]).
 static WANTED: AtomicBool = AtomicBool::new(false);
 /// The main loop's last beat, in [`now_ms`] milliseconds.
 static BEAT: AtomicU64 = AtomicU64::new(0);
+/// When [`follow_pointer`] last looked, in [`now_ms`] milliseconds.
+static LOOKED: AtomicU64 = AtomicU64::new(0);
 
 /// The global shortcuts and the watcher thread.
 struct Global {
@@ -45,15 +60,24 @@ struct Global {
     state: MacGlobalState,
     /// The watcher thread runs.
     watching: bool,
+    /// The mouse buttons macOS has a shortcut on, read when the stream takes the keyboard:
+    /// changing one in System Settings takes the focus from the stream.
+    mouse: Vec<MacMouseShortcut>,
+    /// The log last said the shortcuts go to the PC.
+    told_pc: bool,
 }
 
 static GLOBAL: Mutex<Global> = Mutex::new(Global {
     state: MacGlobalState::new(),
     watching: false,
+    mouse: Vec::new(),
+    told_pc: false,
 });
 
 /// How often the watcher looks at the beat while the global shortcuts are off.
 const WATCH_MS: u64 = 250;
+/// How often [`follow_pointer`] looks where the pointer is.
+const POINTER_MS: u64 = 50;
 
 fn now_ms() -> u64 {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
@@ -72,7 +96,15 @@ fn beating() -> bool {
 
 /// The main loop beats once per pass.
 pub fn alive() {
-    BEAT.store(now_ms(), Ordering::Release);
+    let now = now_ms();
+    BEAT.store(now, Ordering::Release);
+    if WANTED.load(Ordering::Acquire)
+        && now.saturating_sub(LOOKED.load(Ordering::Relaxed)) >= POINTER_MS
+        && is_main_thread()
+    {
+        LOOKED.store(now, Ordering::Relaxed);
+        follow_pointer();
+    }
 }
 
 /// Whether the menu bar's Command shortcuts go to the PC now; AppKit asks at each press with
@@ -97,6 +129,96 @@ extern "C" fn on_deactivate() {
     release();
 }
 
+/// The mouse buttons macOS has a shortcut on now.
+fn mouse_shortcuts() -> Vec<MacMouseShortcut> {
+    let mut read = [MacMouseShortcut::default(); 16];
+    // SAFETY: writes at most the given number of entries.
+    let count = unsafe { nj_macos_mouse_shortcuts(read.as_mut_ptr(), read.len() as i32) };
+    read[..count as usize]
+        .iter()
+        .copied()
+        .filter(|shortcut| MacMouseAction::from_id(shortcut.id).is_some())
+        .collect()
+}
+
+/// A mouse button went down on the stream's window; AppKit asks before SDL sees it, on the main
+/// thread. Returns whether it was the Mac's: it then never reaches the PC.
+extern "C" fn mouse_pressed(button: i32, modifiers: u32) -> bool {
+    if !menu_keys_held() {
+        return false;
+    }
+    let action = {
+        let global = global();
+        // Only what this stream switched off: otherwise WindowServer has had its say already.
+        if !global.state.owned_disable() {
+            return false;
+        }
+        mac_mouse_action(&global.mouse, button, modifiers)
+    };
+    let Some(action) = action else {
+        return false;
+    };
+    // SAFETY: a C string that lives as long as the process; main thread.
+    if !unsafe { nj_macos_ask_dock(action.dock_notification().as_ptr()) } {
+        global().mouse.clear();
+        eprintln!(
+            "nightjar: system keys: this macOS has no CoreDockSendNotification; mouse buttons set to Mission Control go to the PC"
+        );
+        return false;
+    }
+    {
+        let mut global = global();
+        global.state.lend();
+        follow(&mut global);
+    }
+    // SAFETY: main thread; installs a local monitor that removes itself.
+    unsafe { nj_macos_when_input_again(input_again, DOCK_COVERS) };
+    true
+}
+
+/// Seconds after which what the Dock opened covers the stream's window.
+const DOCK_COVERS: f64 = 0.5;
+
+/// Whether the Mac gets its shortcuts for where the pointer is now; main thread.
+fn lends_to_pointer(mouse: &[MacMouseShortcut]) -> bool {
+    let mut modifiers = 0;
+    // SAFETY: main thread; reads the pointer's place, the held window's frame and the modifiers.
+    let over = unsafe { nj_macos_pointer_over_stream(&mut modifiers) };
+    mac_lends_to_pointer(mouse, over, modifiers)
+}
+
+/// Lends the Mac its shortcuts once the pointer is off the stream, for a player with a mouse
+/// button set to one. Main thread; [`input_again`] ends it.
+fn follow_pointer() {
+    {
+        let mut global = global();
+        if global.mouse.is_empty()
+            || global.state.lent()
+            || !global.state.owned_disable()
+            || !lends_to_pointer(&global.mouse)
+        {
+            return;
+        }
+        global.state.lend();
+        follow(&mut global);
+    }
+    // SAFETY: main thread; installs a local monitor that removes itself.
+    unsafe { nj_macos_when_input_again(input_again, 0.0) };
+}
+
+/// The stream's window got input while the shortcuts were lent: the PC gets them again, unless
+/// the pointer is off the stream and no shortcut begins. Returns whether that is settled.
+extern "C" fn input_again() -> bool {
+    let mut global = global();
+    if global.state.lent() && lends_to_pointer(&global.mouse) {
+        return false;
+    }
+    if global.state.end_loan() {
+        follow(&mut global);
+    }
+    true
+}
+
 /// The stream holds the keyboard in `cocoa_window` (its live SDL `NSWindow`), or no longer does.
 /// Only `held && !cocoa_window.is_null()` activates; anything else releases. Called on the main
 /// thread from the stream's capture/focus handling.
@@ -105,19 +227,24 @@ pub fn hold(cocoa_window: *mut c_void, held: bool) {
     if held {
         alive();
         static MONITOR: Once = Once::new();
-        // SAFETY: main thread; installs the local monitor and AppKit observers once.
+        // SAFETY: main thread; installs the local monitors and AppKit observers once.
         MONITOR.call_once(|| unsafe {
-            nj_macos_install_menu_key_monitor(menu_keys_held, on_deactivate)
+            nj_macos_install_menu_key_monitor(menu_keys_held, on_deactivate);
+            nj_macos_install_mouse_button_monitor(mouse_pressed);
         });
         // SAFETY: main thread; the window is SDL's live NSWindow.
         unsafe { nj_macos_set_held_window(cocoa_window) };
-        WANTED.store(true, Ordering::Release);
+        if !WANTED.swap(true, Ordering::AcqRel) {
+            let mouse = mouse_shortcuts();
+            global().mouse = mouse;
+        }
     } else {
         // SAFETY: main thread; clears the weak NSWindow reference.
         unsafe { nj_macos_set_held_window(std::ptr::null_mut()) };
         WANTED.store(false, Ordering::Release);
     }
     let mut global = global();
+    global.state.end_loan();
     if held && !global.watching && !global.state.disable_unavailable() {
         match std::thread::Builder::new()
             .name("nightjar-mac-keys".into())
@@ -145,6 +272,7 @@ pub fn release() {
         release_on_main();
     }
     let mut global = global();
+    global.state.end_loan();
     follow(&mut global);
 }
 
@@ -179,8 +307,21 @@ fn watch() {
     }
 }
 
-/// Turns WindowServer's global shortcuts on or off as [`MacGlobalState`] says.
+/// Turns WindowServer's global shortcuts on or off as [`MacGlobalState`] says, and logs whose
+/// they are. Lending them says nothing: the pointer may come and go all the time.
 fn follow(global: &mut Global) {
+    apply(global);
+    let to_pc = global.state.owned_disable() || global.state.lent();
+    if to_pc != global.told_pc {
+        global.told_pc = to_pc;
+        eprintln!(
+            "nightjar: system keys: Command+Tab, Command+Space and the Mac's other shortcuts {}",
+            if to_pc { "go to the PC" } else { "are this Mac's again" }
+        );
+    }
+}
+
+fn apply(global: &mut Global) {
     let wanted = WANTED.load(Ordering::Acquire);
     let Some(action) = global.state.next_action(wanted, beating()) else {
         return;
@@ -214,9 +355,6 @@ fn follow(global: &mut Global) {
             let result = unsafe { nj_macos_set_global_hotkeys_mode(MAC_HOTKEYS_DISABLE) };
             if result == 0 {
                 global.state.note_disabled(prior);
-                eprintln!(
-                    "nightjar: system keys: Command+Tab, Command+Space and the Mac's other shortcuts go to the PC"
-                );
             } else {
                 global.state.note_disable_failed();
                 if result == -1 {
@@ -235,9 +373,6 @@ fn follow(global: &mut Global) {
             let result = unsafe { nj_macos_set_global_hotkeys_mode(mode) };
             if result == 0 {
                 global.state.note_restored();
-                eprintln!(
-                    "nightjar: system keys: Command+Tab, Command+Space and the Mac's other shortcuts are this Mac's again"
-                );
             } else if global.state.note_restore_failed() {
                 eprintln!(
                     "nightjar: system keys: WindowServer has not given Command+Tab and Command+Space back yet (CGError {result}); asking again"

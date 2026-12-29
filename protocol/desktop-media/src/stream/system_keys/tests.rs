@@ -1584,3 +1584,130 @@ fn a_lone_alt_or_win_is_masked_only_where_the_keys_stay_here() {
     );
     assert!(!masks_release(true, None, false, SECOND));
 }
+
+/// "Mouse Button 4" set to Mission Control, as System Settings saves it: with and without Shift.
+const BACK_OPENS_MISSION_CONTROL: [MacMouseShortcut; 2] = [
+    MacMouseShortcut {
+        id: 38,
+        buttons: 8,
+        modifiers: 0,
+    },
+    MacMouseShortcut {
+        id: 40,
+        buttons: 8,
+        modifiers: 0x2_0000,
+    },
+];
+
+#[test]
+fn a_mouse_button_set_to_mission_control_on_the_mac_stays_with_the_mac() {
+    let action = |button, modifiers| {
+        mac_mouse_action(&BACK_OPENS_MISSION_CONTROL, button, modifiers)
+    };
+    assert_eq!(action(3, 0), Some(MacMouseAction::MissionControl));
+    assert_eq!(
+        action(3, 0x2_0002),
+        Some(MacMouseAction::MissionControl),
+        "with Shift, in slow motion"
+    );
+    assert_eq!(
+        action(3, 0x1_0100),
+        Some(MacMouseAction::MissionControl),
+        "Caps Lock is no modifier"
+    );
+    assert_eq!(action(3, 0x4_0001), None, "Control+Back is not set");
+    for button in [1, 2, 4] {
+        assert_eq!(action(button, 0), None, "button {button} goes to the PC");
+    }
+    assert_eq!(action(-1, 0), None);
+    assert_eq!(action(32, 0), None);
+    assert_eq!(
+        mac_mouse_action(&[], 3, 0),
+        None,
+        "nothing set: Back goes to the PC"
+    );
+}
+
+#[test]
+fn each_mouse_shortcut_of_the_mac_opens_its_own() {
+    let set = |id| {
+        let shortcut = MacMouseShortcut {
+            id,
+            buttons: 4,
+            modifiers: 0x8_0000,
+        };
+        mac_mouse_action(&[shortcut], 2, 0x8_0020)
+    };
+    assert_eq!(set(39), Some(MacMouseAction::ApplicationWindows));
+    assert_eq!(set(41), Some(MacMouseAction::ApplicationWindows));
+    assert_eq!(set(42), Some(MacMouseAction::ShowDesktop));
+    assert_eq!(set(43), Some(MacMouseAction::ShowDesktop));
+    assert_eq!(set(32), None, "a shortcut Nightjar does not know");
+}
+
+#[test]
+fn off_the_stream_the_mac_has_its_mouse_buttons_but_command_tab_goes_to_the_pc() {
+    const SHIFT: u32 = 0x2_0002;
+    const CAPS_LOCK: u32 = 0x1_0100;
+    let lends =
+        |over, modifiers| mac_lends_to_pointer(&BACK_OPENS_MISSION_CONTROL, over, modifiers);
+    assert!(lends(false, 0), "Back over another app opens Mission Control");
+    assert!(lends(false, SHIFT), "and with Shift, which is set as well");
+    assert!(lends(false, CAPS_LOCK));
+    for (name, held) in [
+        ("Control", 0x4_0001),
+        ("Option", 0x8_0020),
+        ("Command", 0x10_0008),
+        ("Fn", 0x80_0000),
+        ("Command+Shift", 0x12_000A),
+    ] {
+        assert!(!lends(false, held), "{name} may begin a shortcut for the PC");
+    }
+    assert!(!lends(true, 0) && !lends(true, SHIFT), "over the stream");
+    assert!(
+        !mac_lends_to_pointer(&[], false, 0),
+        "no mouse button set: the PC keeps every shortcut"
+    );
+    let with_command = MacMouseShortcut {
+        id: 38,
+        buttons: 8,
+        modifiers: 0x10_0000,
+    };
+    assert!(
+        !mac_lends_to_pointer(&[with_command], false, 0)
+            && !mac_lends_to_pointer(&[with_command], false, 0x10_0000),
+        "Command+Back: Command+Tab goes first"
+    );
+}
+
+#[test]
+fn the_mac_has_its_shortcuts_back_while_mission_control_is_open() {
+    let mut sim = MacSim::new(MAC_HOTKEYS_ENABLE);
+    sim.wanted = true;
+    sim.follow();
+    assert_eq!(sim.mode, MAC_HOTKEYS_DISABLE);
+
+    // The button opened Mission Control: pressed again, WindowServer closes it.
+    sim.state.lend();
+    sim.follow();
+    assert_eq!(sim.mode, MAC_HOTKEYS_ENABLE);
+    sim.follow();
+    assert_eq!(sim.mode, MAC_HOTKEYS_ENABLE, "the watcher leaves them on");
+    assert!(sim.state.lent());
+    assert!(sim.state.needs_watcher(sim.wanted));
+
+    // The stream's window has input again: Command+Tab goes to the PC again.
+    assert!(sim.state.end_loan());
+    sim.follow();
+    assert_eq!(sim.mode, MAC_HOTKEYS_DISABLE);
+    assert!(!sim.state.end_loan(), "once");
+
+    // Another window was chosen in Mission Control: nothing holds them, and none come back.
+    sim.state.lend();
+    sim.follow();
+    sim.wanted = false;
+    sim.state.end_loan();
+    sim.follow();
+    assert_eq!(sim.mode, MAC_HOTKEYS_ENABLE);
+    assert!(!sim.state.needs_watcher(sim.wanted));
+}
