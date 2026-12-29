@@ -203,49 +203,53 @@ pub const DRAW_TIMES: usize = 32;
 #[derive(Clone, Debug, Default)]
 pub struct DrawTime {
     times: [u64; DRAW_TIMES],
+    largest: [u64; 4],
     len: usize,
     next: usize,
 }
 
 impl DrawTime {
     pub fn record(&mut self, us: u64) {
+        let expired = self.times[self.next];
         self.times[self.next] = us;
         self.next = (self.next + 1) % DRAW_TIMES;
         if self.len < DRAW_TIMES {
             self.len += 1;
+        } else if expired == us {
+            return;
+        } else if expired >= self.largest[3] {
+            // A tracked sample may have left the window. Include its replacement
+            // in the rescan, even when several samples tie for fourth.
+            let mut largest = [0; 4];
+            for &sample in &self.times {
+                Self::insert(&mut largest, sample);
+            }
+            self.largest = largest;
+            return;
+        }
+        Self::insert(&mut self.largest, us);
+    }
+
+    fn insert(largest: &mut [u64; 4], mut sample: u64) {
+        if sample > largest[3] {
+            for slot in largest {
+                let smaller = sample.min(*slot);
+                *slot = sample.max(*slot);
+                sample = smaller;
+            }
         }
     }
 
     /// The 90th percentile of the last `DRAW_TIMES` draws, None before the first.
     pub fn p90_us(&self) -> Option<u64> {
-        let len = self.len;
-        if len == 0 {
-            return None;
-        }
-        // For `len` in 1..=32, `(len * 9).div_ceil(10) - 1` is always within the top 4 values
-        // (`rank_from_top = len - 1 - k` is in `0..=3`), so a single scan tracking the 4 largest
-        // samples gives the exact same order statistic as sorting all `len` entries.
-        let k = (len * 9).div_ceil(10) - 1;
-        let rank_from_top = len - 1 - k;
-        let mut top = [0u64; 4];
-        for &v in &self.times[..len] {
-            if v > top[3] {
-                top[3] = v;
-                if top[3] > top[2] {
-                    top.swap(2, 3);
-                    if top[2] > top[1] {
-                        top.swap(1, 2);
-                        if top[1] > top[0] {
-                            top.swap(0, 1);
-                        }
-                    }
-                }
-            }
-        }
-        Some(top[rank_from_top])
+        // Nearest rank from the top is len - ceil(0.9 * len).
+        (self.len != 0).then(|| self.largest[self.len / 10])
     }
 
     pub fn reset(&mut self) {
+        if self.len != 0 {
+            self.largest = [0; 4];
+        }
         self.len = 0;
         self.next = 0;
     }

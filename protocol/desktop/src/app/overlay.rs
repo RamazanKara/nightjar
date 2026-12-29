@@ -495,6 +495,26 @@ struct CachedCompactDevice {
     compact: stream::overlay::Compact,
 }
 
+#[derive(Default)]
+struct HudTitle(Option<(String, String, std::sync::Arc<str>)>);
+
+impl HudTitle {
+    fn get(&mut self, app_name: &str, host_name: &str) -> &std::sync::Arc<str> {
+        if self
+            .0
+            .as_ref()
+            .is_none_or(|(app, host, _)| app != app_name || host != host_name)
+        {
+            self.0 = Some((
+                app_name.to_owned(),
+                host_name.to_owned(),
+                format!("{app_name} · {host_name}").into(),
+            ));
+        }
+        &self.0.as_ref().expect("populated above").2
+    }
+}
+
 /// UI-owned in-stream menu/overlay state lifted off [`stream::Streaming`].
 #[derive(Default)]
 pub(crate) struct StreamOverlay {
@@ -576,7 +596,10 @@ pub(crate) struct StreamOverlay {
     /// Debounced async disk writer for problem reports, stream settings, and OSC layouts.
     pub(crate) disk_io: super::session::StreamDiskIo,
     /// Cached formatted `"app · host"` title so visible HUD frames avoid allocating every frame.
-    cached_title: Option<(String, String, String)>,
+    cached_title: HudTitle,
+    other_title: HudTitle,
+    /// Snapshot before menu actions can replace the stream's toast.
+    cached_toast: Option<std::sync::Arc<str>>,
     /// Cached UTF-8 script scan for `(app_name, host_name)` so `ensure_overlay_fonts` avoids
     /// rescanning session titles on every frame.
     title_scripts: Option<(String, String, theme::ScriptSet)>,
@@ -876,22 +899,10 @@ impl StreamOverlay {
         ui::stream_hud::StatsLook::sized(s.overlay_opacity, s.overlay_size, on, ctx)
     }
 
-    pub(crate) fn formatted_title(&mut self, app_name: &str, host_name: &str) -> &str {
-        let stale = self
-            .cached_title
-            .as_ref()
-            .is_none_or(|(app, host, _)| app != app_name || host != host_name);
-        if stale {
-            let formatted = format!("{app_name} · {host_name}");
-            self.cached_title = Some((app_name.to_owned(), host_name.to_owned(), formatted));
+    fn cache_toast(&mut self, text: Option<&str>) {
+        if self.cached_toast.as_deref() != text {
+            self.cached_toast = text.map(std::sync::Arc::from);
         }
-        &self.cached_title.as_ref().expect("populated above").2
-    }
-
-    fn cached_title_str(&self) -> &str {
-        self.cached_title
-            .as_ref()
-            .map_or("", |(_, _, title)| title.as_str())
     }
 
     fn compact_with_device_info_cached(
@@ -1633,11 +1644,12 @@ pub(crate) fn draw_overlay(
     let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
     overlay.follow_menu(&mut s.menu_turn, s.menu_visible, leaving);
     // While the game is paused on the PC, its line shows where a toast does.
-    let toast = s
-        .toast
-        .as_ref()
-        .map(|(t, _)| t.clone())
-        .or_else(|| s.quick_suspend.banner().map(str::to_owned));
+    overlay.cache_toast(
+        s.toast
+            .as_ref()
+            .map(|(t, _)| t.as_str())
+            .or_else(|| s.quick_suspend.banner()),
+    );
     let input_only = s.facts.role == nightjar_core::http::AppRole::InputOnly;
     let small_stream = s.small_stream_input_only();
     let audio_only = s.audio_only();
@@ -1701,7 +1713,7 @@ pub(crate) fn draw_overlay(
         && !input_only;
     let software_badge = s.software_badge().is_some();
     if !s.overlay_visible
-        && toast.is_none()
+        && overlay.cached_toast.is_none()
         && !software_badge
         && !input_only
         && !s.menu_visible
@@ -1797,7 +1809,7 @@ pub(crate) fn draw_overlay(
         ui::safe_area::SafeAreaInsets::ZERO
     };
     let visible = s.overlay_visible;
-    let _ = overlay.formatted_title(&s.facts.app_name, &s.facts.host_name);
+
     // Screen readers get the menu, PC keyboard, Radial Wheel, and Remote Input screen, not every stats frame.
     gui.set_readable(s.menu_visible || input_only || overlay.pc_keyboard.visible || radial_visible);
     // The menu and the screens that take input always run egui. The overlay repaints the shapes it
@@ -1824,13 +1836,16 @@ pub(crate) fn draw_overlay(
             crate::startup::local_clock_hh_mm().map(|(_, bytes)| bytes),
         )
     });
+    let title = overlay
+        .cached_title
+        .get(&s.facts.app_name, &s.facts.host_name);
     let digest = overlay_digest(
         s,
         mode,
         live,
         overlay.overlay_revision,
-        overlay.cached_title_str(),
-        toast.as_deref(),
+        title,
+        overlay.cached_toast.as_deref(),
         gui.surface(window, renderer),
         compact_device_key,
         floating_orb_shown,
@@ -1860,12 +1875,8 @@ pub(crate) fn draw_overlay(
         }
         return false;
     }
-    let compact_device_line = compact_device_key.map(|(battery, clock)| {
-        overlay
-            .compact_with_device_info_cached(&s.overlay.compact, battery, clock)
-            .clone()
-    });
-    let title = overlay.cached_title_str().to_owned();
+    let title = title.clone();
+    let toast = overlay.cached_toast.clone();
     let output = gui.run(window, renderer, |ui| {
         let ctx = ui.ctx().clone();
         // Split screen: this side's statistics and toasts stay in its half.
@@ -2060,13 +2071,12 @@ pub(crate) fn draw_overlay(
         }
         // The HUD: shapes on `SURFACE_HUD_*`, no blur and no shadow, under the Control Center.
         if visible {
-            let stats = hud_stats(
-                s,
-                mode,
-                &title,
-                compact_device_line.as_ref().unwrap_or(&s.overlay.compact),
-            );
             let look = overlay.stats_look(&ctx, s);
+            let compact = match compact_device_key {
+                Some((battery, clock)) => overlay.compact_with_device_info_cached(&s.overlay.compact, battery, clock),
+                None => &s.overlay.compact,
+            };
+            let stats = hud_stats(s, mode, &title, compact);
             let (anchor, offset) = overlay_anchor(s.overlay_corner, clear_of, look);
             // iPhone Duo standing half open: off the picture too, in the middle under the menu button.
             let pane = ui::safe_area::duo(&ctx).and_then(|duo| duo.lower_pane(ctx.content_rect()));
@@ -2105,10 +2115,10 @@ pub(crate) fn draw_overlay(
             && let Some(area) = o.split_view().map(|v| split_half_points(&ctx, v.area))
         {
             if o.overlay_visible {
-                let title = format!("{} · {}", o.facts.app_name, o.facts.host_name);
                 let look = overlay.stats_look(&ctx, o);
                 let (anchor, offset) = overlay_anchor(o.overlay_corner, clear_of, look);
-                let stats = hud_stats(o, o.overlay_mode, &title, &o.overlay.compact);
+                let title = overlay.other_title.get(&o.facts.app_name, &o.facts.host_name);
+                let stats = hud_stats(o, o.overlay_mode, title, &o.overlay.compact);
                 ui::stream_hud::stats_in(&ctx, (area, 1), anchor, offset, stats, look);
             }
             if let Some((text, _)) = &o.toast {
@@ -3105,15 +3115,30 @@ mod overlay_font_tests {
     }
 
     #[test]
-    fn stream_overlay_caches_formatted_title() {
+    fn toast_snapshot_is_shared_until_replaced_or_hidden() {
         let mut overlay = StreamOverlay::default();
-        assert_eq!(overlay.formatted_title("Doom", "DeskPC"), "Doom · DeskPC");
-        assert_eq!(overlay.formatted_title("Doom", "DeskPC"), "Doom · DeskPC");
-        assert_eq!(overlay.formatted_title("Hades", "DeskPC"), "Hades · DeskPC");
-        assert_eq!(
-            overlay.formatted_title("Hades", "CouchPC"),
-            "Hades · CouchPC"
-        );
+        overlay.cache_toast(Some("Paused"));
+        let shown = overlay.cached_toast.clone().unwrap();
+        overlay.cache_toast(Some("Paused"));
+        assert!(std::sync::Arc::ptr_eq(
+            &shown,
+            overlay.cached_toast.as_ref().unwrap()
+        ));
+        overlay.cache_toast(Some("Resumed"));
+        assert_eq!(overlay.cached_toast.as_deref(), Some("Resumed"));
+        assert_eq!(&*shown, "Paused");
+        overlay.cache_toast(None);
+        assert!(overlay.cached_toast.is_none());
+    }
+
+    #[test]
+    fn stream_overlay_caches_formatted_title() {
+        let mut title = HudTitle::default();
+        let first = title.get("Doom", "DeskPC").clone();
+        assert_eq!(&*first, "Doom · DeskPC");
+        assert!(std::sync::Arc::ptr_eq(&first, title.get("Doom", "DeskPC")));
+        assert_eq!(title.get("Hades", "DeskPC").as_ref(), "Hades · DeskPC");
+        assert_eq!(title.get("Hades", "CouchPC").as_ref(), "Hades · CouchPC");
     }
 
     #[test]

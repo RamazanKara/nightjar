@@ -654,6 +654,27 @@ fn a_held_margin_is_the_deadline_unless_a_measurement_sets_it() {
 }
 
 #[test]
+fn draw_percentile_matches_sorted_window_through_ties_wraps_and_resets() {
+    let mut draws = DrawTime::default();
+    let mut seed = 42u64;
+    for range in [1, 3, 500, u64::MAX] {
+        draws.reset();
+        assert_eq!(draws.p90_us(), None);
+        let mut history = Vec::new();
+        for i in 0..(DRAW_TIMES * 20 + 7) {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let sample = if i % 71 == 0 { u64::MAX } else { seed % range };
+            draws.record(sample);
+            history.push(sample);
+            let mut sorted = history[history.len().saturating_sub(DRAW_TIMES)..].to_vec();
+            sorted.sort_unstable();
+            let expected = sorted[(sorted.len() * 9).div_ceil(10) - 1];
+            assert_eq!(draws.p90_us(), Some(expected), "range {range}, sample {i}");
+        }
+    }
+}
+
+#[test]
 fn a_hold_before_the_draw_adds_the_draw_time_to_its_margin() {
     let mut draws = DrawTime::default();
     assert_eq!(draws.p90_us(), None);
