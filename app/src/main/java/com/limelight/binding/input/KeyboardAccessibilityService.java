@@ -273,12 +273,9 @@ public class KeyboardAccessibilityService extends AccessibilityService {
             return false;
         }
         KeyEvent forwarded = normalizeEvent(event);
-        if (action == KeyEvent.ACTION_DOWN) {
-            target.onAccessibilityKeyDown(forwarded);
-        } else {
-            target.onAccessibilityKeyUp(forwarded);
-        }
-        return true;
+        return action == KeyEvent.ACTION_DOWN
+                ? target.onAccessibilityKeyDown(forwarded)
+                : target.onAccessibilityKeyUp(forwarded);
     }
 
     static AccessibilityServiceInfo buildServiceInfo(String packageName, AccessibilityServiceInfo base) {

@@ -152,6 +152,10 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
     }
 
     private static short scanCodeKey(int keycode, int scanCode) {
+        // Linux KEY_HOMEPAGE is the consumer Browser Home key (SDL AC_HOME on desktop).
+        if (scanCode == 172 && keycode == KeyEvent.KEYCODE_HOME) {
+            return (short) ((KEY_PREFIX << 8) | 0xAC);
+        }
         if (isIso102nd(keycode, scanCode)) {
             return (short) ((KEY_PREFIX << 8) | 0xE2);
         }

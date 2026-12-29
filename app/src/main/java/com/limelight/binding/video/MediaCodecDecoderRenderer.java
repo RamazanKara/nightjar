@@ -111,6 +111,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile String decoderFailure, activeDecoderName, restartReason = "CodecException";
     volatile MediaFormat outputFormat;
     MediaFormat configuredFormat;
+    boolean operatingRateFollowsStream;
     VideoStats activeWindowVideoStats, globalVideoStats;
     volatile KeyframeSafetyNet keyframeSafetyNet;
     volatile InputSpacer inputSpacer;
@@ -576,6 +577,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             boolean hdr10PlusProfileApplied = MediaCodecSession.isHdr10PlusProfile(mediaFormat);
             boolean newFormat = MediaCodecSession.lowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber, prefs,
                     session.wantsAndroidLowLatency, vendorLowLatency);
+            boolean autoRate = MediaCodecReconfigure.streamRateIsOperatingRate(mediaFormat);
             CustomDecoderFlags.ApplyResult customResult = customFlagsActive ? customFlags.apply(mediaFormat) : null;
             session.recordCustomFlagsAttempt(customFlags, customResult, customFlagsDropped);
             firstTryKeys = session.recordTryKeys(mediaFormat, selectedDecoderInfo, mimeType, tryNumber, vendorLowLatency,
@@ -583,6 +585,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat,
                     !newFormat && !customFlagsActive && upscaler == null && throwOnCodecError && !dolbyVision && !coveringApplied &&
                             !(hdr10PlusProfileApplied && !hdr10PlusProfileRefused))) {
+                operatingRateFollowsStream = autoRate && (customResult == null || !customResult.operatingRateApplied);
                 session.onConfigureTrySucceeded(selectedDecoderInfo, mimeType, mediaFormat, tryNumber, retryWithoutUpscaling, dolbyVision);
                 break;
             }

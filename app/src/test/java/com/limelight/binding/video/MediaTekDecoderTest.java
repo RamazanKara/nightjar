@@ -198,6 +198,28 @@ public class MediaTekDecoderTest {
     }
 
     @Test
+    public void onlyAnAcceptedCustomOperatingRateStopsTrackingTheStream() {
+        for (boolean reject : new boolean[] {false, true}) {
+            FakeCodec.reset();
+            if (reject) FakeCodec.refused = new String[] {"vendor.test.reject"};
+            try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+                MediaCodecDecoderRenderer renderer = stream(activity.get(), FULL_RATE, 30);
+                // Even an override equal to the initial frame rate is a fixed user choice.
+                renderer.prefs.customDecoderFlags = "operating-rate=30;vendor.test.reject=1";
+                assertEquals(0, renderer.initializeDecoder(false));
+                assertTrue(FakeCodec.configured.get(0).containsKey("vendor.test.reject"));
+                assertEquals(!reject, renderer.configuredFormat.containsKey("vendor.test.reject"));
+                FakeCodec.parameters.clear();
+                renderer.setStreamFrameRateMilliHz(60_000);
+                assertFalse(renderer.reconfigure.applyStreamChanges());
+                assertEquals(60, renderer.configuredFormat.getInteger(MediaFormat.KEY_FRAME_RATE));
+                assertEquals(reject ? 60 : 30, renderer.configuredFormat.getInteger(MediaFormat.KEY_OPERATING_RATE));
+                assertEquals(reject ? 1 : 0, FakeCodec.parameters.size());
+            }
+        }
+    }
+
+    @Test
     public void aRunningDecoderFollowsTheStreamsRateOnlyWithTheFullFrameRateChoice() {
         for (int mode : new int[] {FULL_RATE, AUTO, BOOST}) {
             for (boolean refuses : new boolean[] {false, true}) {

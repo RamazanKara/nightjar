@@ -44,6 +44,7 @@ public class KeyboardAccessibilityServiceTest {
 
     private static final class RecordingTarget implements KeyboardAccessibilityService.StreamKeyTarget {
         boolean capturing = true;
+        boolean handled = true;
         final List<KeyEvent> downs = new ArrayList<>();
         final List<KeyEvent> ups = new ArrayList<>();
 
@@ -55,13 +56,13 @@ public class KeyboardAccessibilityServiceTest {
         @Override
         public boolean onAccessibilityKeyDown(KeyEvent event) {
             downs.add(event);
-            return true;
+            return handled;
         }
 
         @Override
         public boolean onAccessibilityKeyUp(KeyEvent event) {
             ups.add(event);
-            return true;
+            return handled;
         }
     }
 
@@ -113,6 +114,20 @@ public class KeyboardAccessibilityServiceTest {
 
         KeyboardAccessibilityService.clearActiveTarget(second);
         assertNull(KeyboardAccessibilityService.currentTarget());
+    }
+
+    @Test
+    public void unhandledKeysPassThroughInBothDirections() {
+        InputDevice keyboard = hardwareDevice(
+                7, "USB Keyboard", true, InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC);
+        RecordingTarget target = new RecordingTarget();
+        target.handled = false;
+        for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            KeyEvent event = keyEvent(action, KeyEvent.KEYCODE_HOME, 172, 0, InputDevice.SOURCE_KEYBOARD, keyboard);
+            assertFalse(KeyboardAccessibilityService.handleKeyEvent(true, event, target));
+        }
+        assertEquals(1, target.downs.size());
+        assertEquals(1, target.ups.size());
     }
 
     @Test
@@ -316,7 +331,7 @@ public class KeyboardAccessibilityServiceTest {
         assertEquals(KeyEvent.KEYCODE_ESCAPE, normalizedHome.getKeyCode());
         assertEquals(KeyEvent.ACTION_UP, normalizedHome.getAction());
 
-        // Dedicated Home key (scan code 172) keeps KEYCODE_HOME so it is swallowed without faking Esc.
+        // Dedicated Home key (scan code 172) keeps KEYCODE_HOME for Browser Home translation.
         KeyEvent home = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HOME, 172, 0, InputDevice.SOURCE_KEYBOARD, keyboard);
         assertSame(home, KeyboardAccessibilityService.normalizeEvent(home));
     }

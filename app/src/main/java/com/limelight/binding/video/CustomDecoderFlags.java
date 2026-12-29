@@ -154,7 +154,10 @@ public final class CustomDecoderFlags {
         public final List<String> applied;
         public final List<String> skipped;
 
-        ApplyResult(List<String> applied, List<String> skipped) {
+        final boolean operatingRateApplied;
+
+        ApplyResult(List<String> applied, List<String> skipped, boolean operatingRateApplied) {
+            this.operatingRateApplied = operatingRateApplied;
             this.applied = Collections.unmodifiableList(applied);
             this.skipped = Collections.unmodifiableList(skipped);
         }
@@ -619,7 +622,7 @@ public final class CustomDecoderFlags {
     /** Applies all validated entries onto an Android {@link MediaFormat}. Never throws. */
     public ApplyResult apply(MediaFormat format) {
         if (format == null || entries.isEmpty()) {
-            return new ApplyResult(Collections.emptyList(), Collections.emptyList());
+            return new ApplyResult(Collections.emptyList(), Collections.emptyList(), false);
         }
         boolean supportsRemove = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
         return apply(new FormatTarget() {
@@ -660,8 +663,9 @@ public final class CustomDecoderFlags {
     /** Applies all validated entries onto {@code target}, catching any unexpected runtime failures. */
     public ApplyResult apply(FormatTarget target, boolean supportsRemoveKey) {
         if (target == null || entries.isEmpty()) {
-            return new ApplyResult(Collections.emptyList(), Collections.emptyList());
+            return new ApplyResult(Collections.emptyList(), Collections.emptyList(), false);
         }
+        boolean operatingRateApplied = false;
         List<String> applied = new ArrayList<>(entries.size());
         List<String> skipped = new ArrayList<>();
         for (Entry entry : entries) {
@@ -669,40 +673,36 @@ public final class CustomDecoderFlags {
                 switch (entry.kind) {
                     case INT:
                         target.setInteger(entry.key, entry.intValue);
-                        applied.add(entry.describe());
                         break;
                     case LONG:
                         target.setLong(entry.key, entry.longValue);
-                        applied.add(entry.describe());
                         break;
                     case FLOAT:
                         target.setFloat(entry.key, entry.floatValue);
-                        applied.add(entry.describe());
                         break;
                     case STRING:
                         target.setString(entry.key, entry.stringValue);
-                        applied.add(entry.describe());
                         break;
                     case UNSET:
                         if (supportsRemoveKey) {
                             target.removeKey(entry.key);
-                            applied.add(entry.describe());
-                        } else if (!target.containsKey(entry.key)) {
-                            applied.add(entry.describe());
-                        } else {
+                        } else if (target.containsKey(entry.key)) {
                             String reason = entry.describe() + " (removing an existing key requires Android 10+)";
                             skipped.add(reason);
                             LimeLog.warning("Custom decoder flag skipped: " + reason);
+                            continue;
                         }
                         break;
                 }
+                applied.add(entry.describe());
+                operatingRateApplied |= MediaFormat.KEY_OPERATING_RATE.equals(entry.key);
             } catch (RuntimeException e) {
                 String reason = entry.describe() + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")";
                 skipped.add(reason);
                 LimeLog.warning("Custom decoder flag failed to apply: " + reason);
             }
         }
-        return new ApplyResult(applied, skipped);
+        return new ApplyResult(applied, skipped, operatingRateApplied);
     }
 
     /**

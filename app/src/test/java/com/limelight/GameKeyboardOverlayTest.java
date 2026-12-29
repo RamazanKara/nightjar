@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.binding.input.KeyboardAccessibilityService;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.binding.input.capture.InputCaptureProvider;
 import com.limelight.binding.input.keyboard.PcKeyboardController;
@@ -467,6 +468,34 @@ public class GameKeyboardOverlayTest {
         ReflectionHelpers.setField(game, "foreground", true);
         ReflectionHelpers.setField(game, "connected", true);
         return game;
+    }
+
+    @Test
+    public void accessibilitySendsConsumerHomeNavigationHomeAndEscapeToTheHost() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        KeyboardAccessibilityService service = Robolectric.buildService(KeyboardAccessibilityService.class).create().get();
+        game.keyboardInput.setAccessibilityKeyTargetActive(true);
+        try {
+            for (int[] pair : new int[][] {
+                    {KeyEvent.KEYCODE_HOME, 172, 0x80AC},
+                    {KeyEvent.KEYCODE_MOVE_HOME, 102, 0x8024},
+                    {KeyEvent.KEYCODE_HOME, 1, 0x801B},
+            }) {
+                connection.keys.clear();
+                for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                    KeyEvent event = new KeyEvent(0, 0, action, pair[0], 0, 0, 31, pair[1], 0, InputDevice.SOURCE_KEYBOARD);
+                    shadowOf(event).setDevice(keyboardKey(action, pair[0]).getDevice());
+                    assertTrue(service.onKeyEvent(event));
+                }
+                assertEquals(2, connection.keys.size());
+                assertArrayEquals(new int[] {pair[2], KeyboardPacket.KEY_DOWN, 0}, connection.keys.get(0));
+                assertArrayEquals(new int[] {pair[2], KeyboardPacket.KEY_UP, 0}, connection.keys.get(1));
+            }
+        } finally {
+            game.keyboardInput.setAccessibilityKeyTargetActive(false);
+            service.onDestroy();
+        }
     }
 
     /** nightjar#476: check both directions, including the normalization flag sent to the host. */

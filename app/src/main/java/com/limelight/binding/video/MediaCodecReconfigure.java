@@ -284,7 +284,7 @@ final class MediaCodecReconfigure {
             if (frameRate) {
                 // An operating rate that is the stream's own (MediaTek TVs, full frame rate) follows it.
                 Integer operatingRate = CustomDecoderFlags.tryGetInteger(r.configuredFormat, MediaFormat.KEY_OPERATING_RATE);
-                if (streamRateIsOperatingRate(r.configuredFormat) &&
+                if (r.operatingRateFollowsStream &&
                         operatingRate != null && operatingRate != r.refreshRate) {
                     r.configuredFormat.setInteger(MediaFormat.KEY_OPERATING_RATE, r.refreshRate);
                     sendOperatingRate(r.refreshRate);
