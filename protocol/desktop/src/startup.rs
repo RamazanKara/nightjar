@@ -251,6 +251,7 @@ fn duo_layout(window: *mut SDL_Window, zoom: f32) -> Option<ui::safe_area::Duo> 
         }),
         // The launcher's: set with the rail's room (`with_rail_room`).
         rail_right: false,
+        shares_screen: false,
     })
 }
 

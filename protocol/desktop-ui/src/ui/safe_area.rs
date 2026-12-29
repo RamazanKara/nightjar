@@ -59,6 +59,9 @@ pub struct Duo {
     pub fold: Option<Rect>,
     /// The player wants the launcher's rail at the right edge of the inner screen.
     pub rail_right: bool,
+    /// The launcher's window is as narrow as the outer screen but has no camera strip: it shares the
+    /// inner screen with another app. Its rail needs room of its own, on the side the player chose.
+    pub shares_screen: bool,
 }
 
 impl Default for Duo {
@@ -67,6 +70,7 @@ impl Default for Duo {
             zoom: 1.0,
             fold: None,
             rail_right: false,
+            shares_screen: false,
         }
     }
 }
@@ -78,8 +82,15 @@ impl Duo {
     }
 
     /// Whether `screen` is the outer one, at any text size: 466 points wide, where the inner has 669.
+    /// So is half of the inner one, about 475 wide beside another app: its pages take the same narrow
+    /// layouts, but there is no camera strip ([`Duo::shares_screen`]).
     pub fn on_outer_screen(self, screen: Rect) -> bool {
         screen.width().min(screen.height()) < self.fixed(600.0)
+    }
+
+    /// Whether `safe` leaves the camera's strip free at a side of `screen`, as iOS does on the outer one.
+    fn has_camera_strip(self, screen: Rect, safe: SafeAreaInsets) -> bool {
+        self.on_outer_screen(screen) && safe.left.max(safe.right) >= self.fixed(CAMERA_STRIP)
     }
 
     /// The pane below the fold while the phone stands half open with the fold across `screen`.
@@ -110,10 +121,11 @@ const CAMERA_STRIP: f32 = 60.0;
 
 /// Where the rail of `tabs` destinations stands on iPhone Duo. On the outer screen it takes the strip
 /// the camera leaves empty at one side, halfway down and so clear of the camera in its corner. The
-/// inner screen has no strip: the rail stands at the left edge by the thumb, or the right one when the
-/// player chose it (`Settings::duo_rail_right`), and below the fold while the phone stands half open.
+/// inner screen has no strip, nor has a half of it beside another app: the rail stands at the left edge
+/// by the thumb, or the right one when the player chose it (`Settings::duo_rail_right`), and below the
+/// fold while the phone stands half open.
 pub fn nav_rail_rect(screen: Rect, safe: SafeAreaInsets, duo: Duo, tabs: usize) -> Rect {
-    let outer = duo.on_outer_screen(screen);
+    let outer = duo.on_outer_screen(screen) && !duo.shares_screen;
     let (strip, width) = (duo.fixed(CAMERA_STRIP), duo.fixed(RAIL_W));
     let inside = duo.fixed(RAIL_GAP) + width / 2.0;
     let x = if !outer && duo.rail_right {
@@ -171,7 +183,7 @@ pub fn outer_camera(ctx: &Context, screen: Rect) -> Option<Rect> {
     let duo = duo(ctx)?;
     let safe = safe_area(ctx);
     let strip = safe.left.max(safe.right);
-    if !duo.on_outer_screen(screen) || strip < duo.fixed(CAMERA_STRIP) {
+    if duo.shares_screen || !duo.has_camera_strip(screen, safe) {
         return None;
     }
     let right = safe.right > safe.left;
@@ -189,12 +201,15 @@ pub fn outer_camera(ctx: &Context, screen: Rect) -> Option<Rect> {
 }
 
 impl MobileContext {
-    /// The context the launcher lays its pages out in: on iPhone Duo's inner screen the rail's room
-    /// counts as the inset of the side it stands on, so the top bar and every page stand beside it.
+    /// The context the launcher lays its pages out in: where iPhone Duo has no camera strip for the rail
+    /// (the inner screen, or half of it beside another app) the rail's room counts as the inset of the
+    /// side it stands on, so the top bar and every page stand beside it.
     pub fn with_rail_room(mut self, screen: egui::Vec2, right: bool) -> Self {
         if let Some(duo) = &mut self.duo {
             duo.rail_right = right;
-            if !duo.on_outer_screen(Rect::from_min_size(egui::Pos2::ZERO, screen)) {
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, screen);
+            if !duo.has_camera_strip(screen, self.safe) {
+                duo.shares_screen = duo.on_outer_screen(screen);
                 let side = if right {
                     &mut self.safe.right
                 } else {
@@ -715,7 +730,19 @@ mod tests {
         };
         set_mobile_context(&ctx, phone);
         assert_eq!(page_sides(&ctx, 24.0), (24.0, 24.0));
-        assert_eq!(phone.with_rail_room(vec2(744.0, 1133.0), true), phone);
+        for (size, is_pad) in [
+            (vec2(393.0, 852.0), false),
+            (vec2(469.0, 669.0), true),
+            (vec2(744.0, 1133.0), true),
+        ] {
+            let device = MobileContext {
+                form: classify_form_factor(true, is_pad, size.x, size.y),
+                ..phone
+            };
+            for right in [false, true] {
+                assert_eq!(device.with_rail_room(size, right), device);
+            }
+        }
         assert_eq!(duo_column_gap(&ctx, window(1133.0, 744.0)), None);
         set_mobile_context(
             &ctx,
@@ -798,6 +825,56 @@ mod tests {
                     if let Some(gap) = gap {
                         assert!(near(gap.span() * zoom, 40.0), "{at}: the fold's width");
                     }
+                }
+            }
+        }
+    }
+
+    /// Beside another app the window is about as narrow as the outer screen, without its camera strip:
+    /// 8.1.7 drew the rail over the pages there, at the left whatever the player had chosen.
+    #[test]
+    fn a_duo_beside_another_app_keeps_its_pages_clear_of_the_rail() {
+        for (w, h) in [(469.0_f32, 669.0_f32), (669.0, 469.0)] {
+            for zoom in [0.85, 1.0, 1.35] {
+                for rail_right in [false, true] {
+                    let at = format!("{w}x{h} at {zoom}, right {rail_right}");
+                    let screen = window(w / zoom, h / zoom);
+                    let context = MobileContext {
+                        safe: SafeAreaInsets {
+                            bottom: 21.0 / zoom,
+                            ..SafeAreaInsets::ZERO
+                        },
+                        duo: Some(Duo {
+                            zoom,
+                            ..Duo::default()
+                        }),
+                        ..MobileContext::default()
+                    }
+                    .with_rail_room(screen.size(), rail_right);
+                    let duo = context.duo.expect("still a Duo");
+                    let ctx = Context::default();
+                    set_mobile_context(&ctx, context);
+                    let rail = nav_rail_rect(screen, context.safe, duo, 4);
+                    let back = rail_back_rect(rail, duo, 48.0);
+                    let edge = if rail_right {
+                        screen.right() - rail.right()
+                    } else {
+                        rail.left()
+                    };
+                    assert!((edge * zoom - RAIL_GAP).abs() < 0.01, "{at}: {rail:?}");
+                    assert!(
+                        rail.top() > 0.0 && back.bottom() < screen.bottom() - context.safe.bottom,
+                        "{at}: {rail:?} {back:?}"
+                    );
+                    let (left, right) = page_sides(&ctx, 0.0);
+                    if rail_right {
+                        assert!(screen.right() - right <= rail.left(), "{at}");
+                        assert_eq!(left, 0.0, "{at}");
+                    } else {
+                        assert!(left >= rail.right(), "{at}");
+                        assert_eq!(right, 0.0, "{at}");
+                    }
+                    assert_eq!(outer_camera(&ctx, screen), None, "{at}: no camera there");
                 }
             }
         }

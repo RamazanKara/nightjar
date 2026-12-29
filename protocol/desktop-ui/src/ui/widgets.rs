@@ -1213,11 +1213,15 @@ mod tests {
         let ctx = egui::Context::default();
         for (w, h, foldable, columns, form) in [
             (390., 844., false, 2, FormFactor::Phone),
-            (320., 850., true, 2, FormFactor::Phone),
+            (320., 850., false, 2, FormFactor::Phone),
+            // The same narrow window beside another app needs room for the Duo's rail.
+            (320., 850., true, 1, FormFactor::Phone),
+            (469., 669., true, 2, FormFactor::Phone),
             (780., 840., true, 4, FormFactor::Desktop),
             (840., 780., true, 5, FormFactor::Desktop),
             (850., 320., true, 5, FormFactor::Phone),
-            (320., 850., true, 2, FormFactor::Phone),
+            (320., 850., true, 1, FormFactor::Phone),
+            (320., 850., false, 2, FormFactor::Phone),
         ] {
             let size = vec2(w, h);
             let mobile = MobileContext {
@@ -1247,12 +1251,17 @@ mod tests {
                 assert!(mobile.safe.inset_rect(screen).contains_rect(center.panel));
                 assert_eq!(
                     center.placement == nightjar_policy::control_center::Placement::Sheet,
-                    w < 400.
+                    w < 560.
                 );
                 let (left, right) = frame::margins(&ctx);
+                if let Some(duo) = mobile.duo {
+                    let rail = nav_rail_rect(screen, mobile.safe, duo, 4);
+                    assert!(left >= rail.right(), "{size:?}: rail covers the grid");
+                }
                 let width = w - left - right;
                 let grid = CoverGrid::of(frame::Form::of(&ctx), width, 128.);
                 assert_eq!(grid.columns, columns, "{size:?}");
+                assert!(grid.width >= 128., "{size:?}");
                 assert!(
                     grid.width * columns as f32 + grid.gap * (columns - 1) as f32 <= width + 0.01
                 );
