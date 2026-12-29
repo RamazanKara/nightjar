@@ -3635,3 +3635,4 @@
 ["Makes motion smoother when your screen is faster than the stream, such as 60 fps on 120 Hz. It doesn’t make controls respond sooner. With Frame Warp on, your own turns are smoothed by Frame Warp. Other camera movement, such as strafing or cutscenes, may look less smooth. Fast scenes may show small errors, and it uses more power. Needs Balanced frame pacing, which can add a little delay.", "当屏幕刷新率高于串流帧率时，例如在 120 Hz 屏幕上播放 60 fps，它能让运动更流畅。它不会让操作响应更快。 开启 Frame Warp 时，你自己的转动由 Frame Warp 平滑处理。其他镜头运动，例如横移或过场动画，可能看起来不那么流畅。快速场景可能出现小瑕疵，并且会消耗更多电量。需要“平衡”帧速调节，这可能会增加一点延迟。"]
 ["AMD low-latency decode", "AMD 低延迟解码"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "略微缩短 AMD 视频解码时间，但会增加 GPU 功耗并加快耗电。自动模式在带电池的设备上保持关闭、在台式机上开启；下次启动时生效。"]
+["The PC", "电脑"]

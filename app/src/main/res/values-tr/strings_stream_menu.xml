@@ -170,4 +170,7 @@
     <string name="stream_tile_system_keys">Sistem tuşları</string>
     <string name="stream_system_keys_to_pc">Alt+Tab gibi sistem tuşları artık PC\'ye gidiyor.</string>
     <string name="stream_system_keys_here">Alt+Tab gibi sistem tuşları artık bu cihazda kalıyor.</string>
+    <string name="frame_generation_menu_title">Kare oluşturma</string>
+    <string name="frame_generation_source_device">Bu cihaz</string>
+    <string name="frame_generation_source_pc">Bilgisayar</string>
 </resources>

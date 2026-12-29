@@ -34,15 +34,91 @@ final class GameDeviceFrameGeneration {
         if (intent.getBooleanExtra(EXTRA_BALANCED, false)) config.paceForFrameGeneration();
     }
 
-    void showDialog() {
-        FrameGenerationChoice now = game.prefConfig.frameGeneration;
-        List<FrameGenerationChoice> offered = FrameGenerationChoice.offered(game, now);
-        CharSequence[] items = items(game, offered,
-                choice -> choice != now && game.decoderRenderer != null && game.decoderRenderer.frameGenerationReconnects(choice));
-        game.menuActions.showStreamDialog(new NavigationDialogBuilder(game).setTitle(R.string.title_frame_generation)
-                .setSingleChoiceItems(items, offered.indexOf(now), (dialog, which) -> {
+    /** Unified stream-menu source choices, in menu order (`Off`, `This device`, `The PC`). */
+    enum Source { OFF, DEVICE, PC }
+
+    /** Sources offered for a stream: `Off`, `This device` (above `The PC`) when offered, `The PC` when offered. */
+    static List<Source> unifiedSources(boolean deviceOffered, boolean pcOffered) {
+        List<Source> sources = new java.util.ArrayList<>(3);
+        sources.add(Source.OFF);
+        if (deviceOffered) sources.add(Source.DEVICE);
+        if (pcOffered) sources.add(Source.PC);
+        return sources;
+    }
+
+    /** Active source in the unified picker (matches {@code nightjar_policy::frame_generation::active_source}). */
+    static Source activeSource(boolean deviceOn, boolean pcOn) {
+        if (deviceOn) return Source.DEVICE;
+        return pcOn ? Source.PC : Source.OFF;
+    }
+
+    /** Non-Off sub-choices for `This device` (`Automatic`, `Nightjar's own`, `Graphics chip's own`). */
+    static List<FrameGenerationChoice> deviceMethods(Context context, FrameGenerationChoice current) {
+        List<FrameGenerationChoice> offered = new java.util.ArrayList<>();
+        for (FrameGenerationChoice choice : FrameGenerationChoice.offered(context, current)) {
+            if (choice.on()) offered.add(choice);
+        }
+        return offered;
+    }
+
+    /** Unified Frame generation picker (`Off` / `This device` / `The PC`). */
+    void showUnifiedDialog() {
+        boolean deviceOffered = !(game instanceof GameSplitSide);
+        com.limelight.ui.StreamMenuFrameGeneration pc = game.menuActions.hostActions.frameGeneration;
+        boolean pcOffered = pc.shown();
+        List<Source> sources = unifiedSources(deviceOffered, pcOffered);
+        boolean deviceOn = deviceOffered && game.prefConfig.frameGeneration.on();
+        boolean pcOn = pcOffered && pc.on();
+        Source active = activeSource(deviceOn, pcOn);
+        CharSequence[] labels = new CharSequence[sources.size()];
+        for (int i = 0; i < sources.size(); i++) {
+            switch (sources.get(i)) {
+                case OFF: labels[i] = game.getString(R.string.settings_choice_off); break;
+                case DEVICE: labels[i] = game.getString(R.string.frame_generation_source_device); break;
+                case PC: labels[i] = game.getString(R.string.frame_generation_source_pc); break;
+            }
+        }
+        game.menuActions.showStreamDialog(new NavigationDialogBuilder(game)
+                .setTitle(R.string.frame_generation_menu_title)
+                .setSingleChoiceItems(labels, sources.indexOf(active), (dialog, which) -> {
                     dialog.dismiss();
-                    choose(offered.get(which));
+                    Source picked = sources.get(which);
+                    if (picked == Source.OFF) {
+                        if (pcOn) pc.setEnabled(false);
+                        if (deviceOn) choose(FrameGenerationChoice.OFF);
+                    } else if (picked == Source.DEVICE) {
+                        showMethodDialog();
+                    } else if (picked == Source.PC) {
+                        if (!pcOn) {
+                            if (!pc.canChange()) {
+                                pc.setEnabled(true);
+                                return;
+                            }
+                            if (deviceOn) choose(FrameGenerationChoice.OFF);
+                            pc.setEnabled(true);
+                        } else if (deviceOn) {
+                            choose(FrameGenerationChoice.OFF);
+                        }
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    /** Sub-choice picker for `This device` (`Automatic`, `Nightjar's own`, `Graphics chip's own`). */
+    void showMethodDialog() {
+        FrameGenerationChoice now = game.prefConfig.frameGeneration;
+        List<FrameGenerationChoice> methods = deviceMethods(game, now);
+        CharSequence[] items = items(game, methods,
+                choice -> choice != now && game.decoderRenderer != null && game.decoderRenderer.frameGenerationReconnects(choice));
+        int current = now.on() ? methods.indexOf(now) : methods.indexOf(FrameGenerationChoice.AUTOMATIC);
+        game.menuActions.showStreamDialog(new NavigationDialogBuilder(game)
+                .setTitle(R.string.frame_generation_source_device)
+                .setSingleChoiceItems(items, current, (dialog, which) -> {
+                    dialog.dismiss();
+                    com.limelight.ui.StreamMenuFrameGeneration pc = game.menuActions.hostActions.frameGeneration;
+                    if (pc.shown() && pc.on() && pc.canChange()) {
+                        pc.setEnabled(false);
+                    }
+                    choose(methods.get(which));
                 }).setNegativeButton(android.R.string.cancel, null).create());
     }
 

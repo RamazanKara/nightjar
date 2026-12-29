@@ -233,6 +233,9 @@ public final class StreamMenu {
         public boolean privacyCurtainBusy;
         /** Frame generation on this device can be chosen: not in split screen, which has none. */
         public boolean deviceFrameGeneration;
+        /** The current device frame generation choice for the unified Frame generation entry. */
+        public com.limelight.preferences.FrameGenerationChoice deviceFrameGenerationChoice
+                = com.limelight.preferences.FrameGenerationChoice.OFF;
         /** Lossless Scaling on the PC ({@code HostCapabilities.Feature.FRAME_GENERATION}); null leaves it out. */
         public StreamMenuFrameGeneration frameGeneration;
         /** Client-side local stream audio volume (0..100) and mute (works on every host). */
@@ -288,7 +291,7 @@ public final class StreamMenu {
         public boolean keepsMenuOpen() {
             return item == Item.SYSTEM_KEYS || item == Item.OVERLAY || item == Item.MICROPHONE || item == Item.NIGHT_MODE
                     || item == Item.HEADPHONE_SURROUND || item == Item.COLOR_LUT
-                    || item == Item.PRIVACY_CURTAIN || item == Item.STREAM_MUTE || item == Item.FRAME_GENERATION;
+                    || item == Item.PRIVACY_CURTAIN || item == Item.STREAM_MUTE;
         }
 
         public boolean opensPage() {
@@ -581,7 +584,9 @@ public final class StreamMenu {
             case SCREENSHOT:
             case UPDATE_HOST:
             case KEEP_PLAYING: return ControlCenterModel.QUICK;
-            case SWITCH_DISPLAY: return ControlCenterModel.PICTURE;
+            case SWITCH_DISPLAY:
+            case DEVICE_FRAME_GENERATION:
+            case GAME_FRAME_RATE: return ControlCenterModel.PICTURE;
             case STREAM_MUTE: return ControlCenterModel.AUDIO;
             case PRIVACY_CURTAIN: return ControlCenterModel.PC;
             case SPLIT_SCREEN:

@@ -22,53 +22,57 @@ fn reconnect(s: &mut Streaming) {
     s.exit = Some(Exit::Reconnect);
 }
 
-/// Frame generation on this device: the choice, what came of it on this stream, and the step it needs
-/// before it works. `on_the_pc`: the PC generates frames too.
-fn frame_generation_here(ui: &mut egui::Ui, s: &mut Streaming, on_the_pc: bool) {
+/// Unified Frame generation entry (`Off` / `This device` / `The PC`): device sub-choices and
+/// pacing/reconnect action when `This device` is active, PC Lossless Scaling status and
+/// `Game frame rate` when `The PC` is active, and dual-on warning if both end up active.
+fn show_frame_generation(
+    ui: &mut egui::Ui,
+    s: &mut Streaming,
+    pc: &mut nightjar_desktop_ui::ui::frame_generation::Control,
+) {
     use config::FrameGeneration;
+    use nightjar_desktop_ui::ui::frame_generation::{DeviceView, UnifiedAction};
     use stream::frame_gen::setting::Step;
-    if s.facts.role != nightjar_core::http::AppRole::Stream {
-        return;
-    }
-    let before = s.settings.frame_generation;
-    let mut choice = before;
-    cards::choice(ui, tr("Frame generation on this device"), |ui, width| {
-        Combo::from_id_salt("stream-frame-generation")
-            .width(width)
-            .selected_text(tr(choice.label()))
-            .show_ui(ui, |ui| {
-                for each in FrameGeneration::offered(before) {
-                    ui.selectable_value(&mut choice, each, tr(each.label()));
-                }
-            });
+
+    let device_offered = s.facts.role == nightjar_core::http::AppRole::Stream;
+    let choice = s.settings.frame_generation;
+    let methods: Vec<FrameGeneration> = FrameGeneration::offered(choice)
+        .filter(|each| each.on())
+        .collect();
+    let says = device_offered
+        .then(|| s.frame_generation_says())
+        .flatten();
+    let step = says.as_ref().and_then(|says| says.step);
+    let action_label = step.map(|step| match step {
+        Step::SwitchPacing => tr("Switch to Balanced and reconnect"),
+        Step::Reconnect => tr("Reconnect"),
     });
-    if choice != before {
-        s.set_frame_generation(choice);
-        return;
-    }
-    let Some(says) = s.frame_generation_says() else {
-        return;
+    let view = DeviceView {
+        offered: device_offered,
+        choice,
+        methods: &methods,
+        note: says.as_ref().map(|says| says.text.as_str()),
+        action_label,
     };
-    menu_style::note(ui, &says.text);
-    let step = says.step.map(|step| match step {
-        Step::SwitchPacing => (step, tr("Switch to Balanced and reconnect")),
-        Step::Reconnect => (step, tr("Reconnect")),
-    });
-    if let Some((step, label)) = step
-        && menu_style::button(ui, label).clicked()
-    {
-        if step == Step::SwitchPacing {
-            s.settings.pace_for_frame_generation();
+    for action in pc.show_unified(ui, &view) {
+        match action {
+            UnifiedAction::Device(next) => s.set_frame_generation(next),
+            UnifiedAction::DeviceStep => {
+                if step == Some(Step::SwitchPacing) {
+                    s.settings.pace_for_frame_generation();
+                }
+                reconnect(s);
+            }
+            UnifiedAction::Pc(request) => {
+                if let Some(client) = s.host_client() {
+                    pc.change(
+                        request,
+                        super::ask_frame_generation(client),
+                        s.shared.waker(),
+                    );
+                }
+            }
         }
-        reconnect(s);
-    }
-    if on_the_pc {
-        menu_style::note(
-            ui,
-            tr(
-                "The PC generates frames too. Small errors add up, so one of the two is usually enough.",
-            ),
-        );
     }
 }
 
@@ -591,15 +595,7 @@ impl Host<'_> {
     fn module_page(&mut self, ui: &mut egui::Ui, dock: &Dock, module: Module) {
         match module {
             Module::Picture => {
-                if let Some(request) = self.frame_generation.show(ui)
-                    && let Some(client) = self.s.host_client()
-                {
-                    self.frame_generation.change(
-                        request,
-                        super::ask_frame_generation(client),
-                        self.s.shared.waker(),
-                    );
-                }
+                show_frame_generation(ui, self.s, self.frame_generation);
                 self.monitors(ui);
                 if let Some(load) = self.s.encoder_load() {
                     cards::status_row(ui, tr("Video encoder"), &load);
@@ -1090,7 +1086,6 @@ impl Host<'_> {
                 if scaling != current.0 {
                     s.set_video_scaling(scaling, top);
                 }
-                frame_generation_here(ui, s, self.frame_generation.on());
             }
             "color_lut" => {
                 if let Some((label, enabled)) = s.color_lut_toggle_available() {

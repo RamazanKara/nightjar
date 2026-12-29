@@ -170,4 +170,7 @@
     <string name="stream_tile_system_keys">Klawisze systemowe</string>
     <string name="stream_system_keys_to_pc">Klawisze systemowe, np. Alt+Tab, trafiają teraz do PC.</string>
     <string name="stream_system_keys_here">Klawisze systemowe, np. Alt+Tab, zostają teraz na tym urządzeniu.</string>
+    <string name="frame_generation_menu_title">Generowanie klatek</string>
+    <string name="frame_generation_source_device">To urządzenie</string>
+    <string name="frame_generation_source_pc">Komputer</string>
 </resources>

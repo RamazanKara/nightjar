@@ -170,4 +170,7 @@
     <string name="stream_tile_system_keys">システムキー</string>
     <string name="stream_system_keys_to_pc">Alt+Tabなどのシステムキーは今からPCに送られます。</string>
     <string name="stream_system_keys_here">Alt+Tabなどのシステムキーは今からこの端末で使われます。</string>
+    <string name="frame_generation_menu_title">フレーム生成</string>
+    <string name="frame_generation_source_device">このデバイス</string>
+    <string name="frame_generation_source_pc">PC</string>
 </resources>

@@ -170,4 +170,7 @@
     <string name="stream_tile_system_keys">Phím hệ thống</string>
     <string name="stream_system_keys_to_pc">Các phím hệ thống như Alt+Tab giờ được gửi đến PC.</string>
     <string name="stream_system_keys_here">Các phím hệ thống như Alt+Tab giờ ở lại thiết bị này.</string>
+    <string name="frame_generation_menu_title">Tạo khung hình</string>
+    <string name="frame_generation_source_device">Thiết bị này</string>
+    <string name="frame_generation_source_pc">PC</string>
 </resources>

@@ -173,4 +173,7 @@
     <string name="stream_tile_system_keys">Systemtasten</string>
     <string name="stream_system_keys_to_pc">Systemtasten wie Alt+Tab gehen jetzt an den PC.</string>
     <string name="stream_system_keys_here">Systemtasten wie Alt+Tab bleiben jetzt auf diesem Gerät.</string>
+    <string name="frame_generation_menu_title">Frame Generation</string>
+    <string name="frame_generation_source_device">Dieses Gerät</string>
+    <string name="frame_generation_source_pc">Der PC</string>
 </resources>

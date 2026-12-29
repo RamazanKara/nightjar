@@ -59,4 +59,28 @@ public class GameDeviceFrameGenerationTest {
         config.paceForFrameGeneration();
         assertEquals(PreferenceConfiguration.FRAME_PACING_MIN_LATENCY, config.framePacing);
     }
+
+    @Test
+    public void unifiedSourcesPutThisDeviceAboveThePcAndGateThePc() {
+        assertEquals(java.util.Arrays.asList(GameDeviceFrameGeneration.Source.OFF),
+                GameDeviceFrameGeneration.unifiedSources(false, false));
+        assertEquals(java.util.Arrays.asList(GameDeviceFrameGeneration.Source.OFF, GameDeviceFrameGeneration.Source.DEVICE),
+                GameDeviceFrameGeneration.unifiedSources(true, false));
+        assertEquals(java.util.Arrays.asList(GameDeviceFrameGeneration.Source.OFF, GameDeviceFrameGeneration.Source.PC),
+                GameDeviceFrameGeneration.unifiedSources(false, true));
+        assertEquals(java.util.Arrays.asList(GameDeviceFrameGeneration.Source.OFF,
+                        GameDeviceFrameGeneration.Source.DEVICE, GameDeviceFrameGeneration.Source.PC),
+                GameDeviceFrameGeneration.unifiedSources(true, true));
+        assertEquals(GameDeviceFrameGeneration.Source.OFF, GameDeviceFrameGeneration.activeSource(false, false));
+        assertEquals(GameDeviceFrameGeneration.Source.DEVICE, GameDeviceFrameGeneration.activeSource(true, false));
+        assertEquals(GameDeviceFrameGeneration.Source.PC, GameDeviceFrameGeneration.activeSource(false, true));
+        assertEquals(GameDeviceFrameGeneration.Source.DEVICE, GameDeviceFrameGeneration.activeSource(true, true));
+    }
+
+    @Test
+    public void deviceMethodsExcludeOff() {
+        android.content.Context context = org.robolectric.RuntimeEnvironment.getApplication();
+        java.util.List<FrameGenerationChoice> methods = GameDeviceFrameGeneration.deviceMethods(context, FrameGenerationChoice.OFF);
+        assertEquals(java.util.Arrays.asList(FrameGenerationChoice.AUTOMATIC, FrameGenerationChoice.OWN, FrameGenerationChoice.CHIP), methods);
+    }
 }

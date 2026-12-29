@@ -13,8 +13,19 @@ const fn w(key: &'static str, en: &'static str) -> Words {
     Words { key, en }
 }
 
-/// The switch.
+/// The PC switch label (kept for compatibility).
 pub const TITLE: Words = w("title", "Frame generation on the PC");
+/// The unified stream menu entry heading.
+pub const MENU_TITLE: Words = w("menu_title", "Frame generation");
+/// Unified choice: generated frames on the player's own device.
+pub const SOURCE_DEVICE: Words = w("source_device", "This device");
+/// Unified choice: Lossless Scaling on the PC.
+pub const SOURCE_PC: Words = w("source_pc", "The PC");
+/// Dual-on warning when both this device and the PC are generating frames.
+pub const BOTH: Words = w(
+    "both",
+    "The PC generates frames too. Small errors add up, so one of the two is usually enough.",
+);
 /// The base rates' heading.
 pub const BASE: Words = w("base", "Game frame rate");
 /// The base rate that follows the target, with [`half`].
@@ -56,8 +67,12 @@ pub const REPLACES: Words = w(
 );
 
 /// Every text, for the clients' tests.
-pub const WORDS: [Words; 15] = [
+pub const WORDS: [Words; 19] = [
     TITLE,
+    MENU_TITLE,
+    SOURCE_DEVICE,
+    SOURCE_PC,
+    BOTH,
     BASE,
     HALF,
     BASE_HINT,
@@ -73,6 +88,55 @@ pub const WORDS: [Words; 15] = [
     NOT_IN_FRONT,
     REPLACES,
 ];
+
+/// Which side generates frames in the unified stream-menu entry, in menu order (`Off`,
+/// `This device`, `The PC`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Off,
+    Device,
+    Pc,
+}
+
+/// The unified Frame generation choices offered by a stream: always `Off`, then `This device`
+/// (above `The PC`) when the client can generate frames on this stream, then `The PC` when the
+/// host offers Lossless Scaling for the running game.
+pub fn sources(device_offered: bool, pc_offered: bool) -> Vec<Source> {
+    let mut offered = Vec::with_capacity(3);
+    offered.push(Source::Off);
+    if device_offered {
+        offered.push(Source::Device);
+    }
+    if pc_offered {
+        offered.push(Source::Pc);
+    }
+    offered
+}
+
+/// Which source stands selected in the unified entry. When both are active simultaneously (for
+/// example enabled externally on the PC), returns `Source::Device` so device controls stay
+/// reachable while [`both_on`] keeps the dual-on warning visible.
+pub fn active_source(device_on: bool, pc_on: bool) -> Source {
+    match (device_on, pc_on) {
+        (true, _) => Source::Device,
+        (false, true) => Source::Pc,
+        (false, false) => Source::Off,
+    }
+}
+
+/// Whether both this device and the PC are generating frames at the same time.
+pub fn both_on(device_on: bool, pc_on: bool) -> bool {
+    device_on && pc_on
+}
+
+/// The label for a unified [`Source`] choice.
+pub fn source_label(source: Source) -> Words {
+    match source {
+        Source::Off => OFF,
+        Source::Device => SOURCE_DEVICE,
+        Source::Pc => SOURCE_PC,
+    }
+}
 
 /// The base rates games are locked to or people choose, slowest first.
 const BASES: [u32; 11] = [30, 40, 45, 48, 50, 60, 72, 80, 90, 100, 120];
@@ -276,5 +340,31 @@ mod tests {
     fn every_text_has_a_key_of_its_own() {
         let keys: std::collections::BTreeSet<_> = WORDS.iter().map(|w| w.key).collect();
         assert_eq!(keys.len(), WORDS.len());
+    }
+
+    #[test]
+    fn unified_sources_put_this_device_above_the_pc_and_gate_the_pc() {
+        assert_eq!(sources(false, false), [Source::Off]);
+        assert_eq!(sources(true, false), [Source::Off, Source::Device]);
+        assert_eq!(sources(false, true), [Source::Off, Source::Pc]);
+        assert_eq!(
+            sources(true, true),
+            [Source::Off, Source::Device, Source::Pc]
+        );
+        assert_eq!(source_label(Source::Off).en, "Off");
+        assert_eq!(source_label(Source::Device).en, "This device");
+        assert_eq!(source_label(Source::Pc).en, "The PC");
+    }
+
+    #[test]
+    fn unified_active_source_and_dual_on_warning() {
+        assert_eq!(active_source(false, false), Source::Off);
+        assert!(!both_on(false, false));
+        assert_eq!(active_source(true, false), Source::Device);
+        assert!(!both_on(true, false));
+        assert_eq!(active_source(false, true), Source::Pc);
+        assert!(!both_on(false, true));
+        assert_eq!(active_source(true, true), Source::Device);
+        assert!(both_on(true, true));
     }
 }

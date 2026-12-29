@@ -170,4 +170,7 @@
     <string name="stream_tile_system_keys">Teclas del sistema</string>
     <string name="stream_system_keys_to_pc">Las teclas del sistema como Alt+Tab van ahora al PC.</string>
     <string name="stream_system_keys_here">Las teclas del sistema como Alt+Tab se quedan ahora en este dispositivo.</string>
+    <string name="frame_generation_menu_title">Generación de fotogramas</string>
+    <string name="frame_generation_source_device">Este dispositivo</string>
+    <string name="frame_generation_source_pc">El PC</string>
 </resources>

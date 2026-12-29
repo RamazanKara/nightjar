@@ -170,4 +170,7 @@
     <string name="stream_tile_system_keys">系統按鍵</string>
     <string name="stream_system_keys_to_pc">Alt+Tab 等系統按鍵現在會送到電腦。</string>
     <string name="stream_system_keys_here">Alt+Tab 等系統按鍵現在留在本裝置。</string>
+    <string name="frame_generation_menu_title">幀生成</string>
+    <string name="frame_generation_source_device">這部裝置</string>
+    <string name="frame_generation_source_pc">電腦</string>
 </resources>

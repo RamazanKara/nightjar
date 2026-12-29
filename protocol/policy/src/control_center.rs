@@ -100,7 +100,6 @@ pub fn module_of(tile: &str) -> Option<Module> {
         | "automatic_bitrate"
         | "stream_size"
         | "frame_generation"
-        | "device_frame_generation"
         | "stream_health"
         | "monitor_switch"
         | "export_statistics"
