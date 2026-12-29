@@ -283,7 +283,7 @@ impl Launcher {
             Picture::Plain
         };
         let limit =
-            shelves::tv_room(ui.ctx()).map(|room| room - cover_height(self.shelf_cover(ui.ctx())));
+            shelves::low_room(ui.ctx()).map(|room| room - cover_height(self.shelf_cover(ui.ctx())));
         let placed = Stage {
             id: Id::unique("home-stage"),
             game: Id::unique(("stage", hero.host, hero.app)),

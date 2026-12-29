@@ -37,6 +37,12 @@ const LAUNCH_COVER_UPRIGHT: f32 = 360.0;
 /// Under the bar and over a page's cover.
 const COVER_AIR: f32 = 8.0;
 
+/// The least air between the bar and a wide stage's first line, whose own line height is air too. A handheld
+/// gives the rest to its covers.
+fn words_air(form: Form) -> f32 {
+    if form == Form::Handheld { 1.0 } else { 4.0 }
+}
+
 /// One line of a stage's words.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Line {
@@ -395,29 +401,34 @@ pub(super) fn line_width(line: &Line, galley: &egui::Galley) -> f32 {
     indent + galley.size().x
 }
 
-/// What a stage's words whose top is at `y` are painted with. Where the bar goes with the page they fade as
-/// they come to the window's top, so none is cut in half there.
-fn words_painter(ui: &Ui, y: f32) -> egui::Painter {
+/// What a stage's words under `id`, set in `galley` at `y`, are painted with. They show while their letters stand
+/// below `from`, see [`chrome::words_from`]. Over it they go: at rest none is cut in half or half faded there.
+fn words_painter(ui: &Ui, id: Id, y: f32, from: f32, galley: &egui::Galley) -> egui::Painter {
+    let shown = f32::from(y + galley.mesh_bounds.top() >= from);
     let mut painter = ui.painter().clone();
-    if frame::bar_slides(ui.ctx()) {
-        let over = y - ui.ctx().content_rect().top();
-        painter.multiply_opacity((over / frame::room_top(ui.ctx()).max(1.0)).clamp(0.0, 1.0));
-    }
+    painter.multiply_opacity(super::spring::glide(ui.ctx(), id.with("shown"), shown));
     painter
 }
 
-/// [`paint_line`] for words that nothing else on the page says: a screen reader finds them under `id`.
-pub(super) fn say_line(
+/// [`paint_line`] for words that nothing else on the page says: a screen reader finds them under `id`. They
+/// show down to `from`.
+fn say_line(
     ui: &Ui,
     id: Id,
     at: Pos2,
+    from: f32,
     line: &Line,
     galley: std::sync::Arc<egui::Galley>,
 ) {
     let size = vec2(line_width(line, &galley), galley.size().y);
     ui.interact(Rect::from_min_size(at, size), id, Sense::hover())
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &line.words));
-    paint_line(&words_painter(ui, at.y), at, line, galley);
+    paint_line(
+        &words_painter(ui, id, at.y, from, &galley),
+        at,
+        line,
+        galley,
+    );
 }
 
 /// Paints what [`line_galley`] set, with its dot.
@@ -526,10 +537,16 @@ pub(super) fn title(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Ga
     title_galley(ui, words, plan(ui.ctx()).title, width)
 }
 
-/// Home on a short TV keeps one line for game information above a smaller title.
-/// Include the bar, focus clearance, title and action gaps, and the stage foot.
-pub(super) fn compact_height(ctx: &egui::Context) -> f32 {
-    frame::bar_end(ctx) + 4.0 + t::TYPE_BODY_LINE + 8.0 + HERO.1 + 16.0 + Size::STAGE.height + 12.0
+/// The lowest Home's stage gets on a low screen: the bar, the air under it, the words with their gaps, the
+/// actions and the stage's foot. A short TV keeps one line for game information above a smaller title.
+pub(super) fn low_height(ctx: &egui::Context) -> f32 {
+    let form = Form::of(ctx);
+    let words = if form == Form::Tv {
+        t::TYPE_BODY_LINE + 8.0 + HERO.1
+    } else {
+        t::TYPE_BODY_LINE + 2.0 + DISPLAY_LOW.1 + 4.0 + t::TYPE_BODY_LINE
+    };
+    frame::bar_end(ctx) + words_air(form) + words + 16.0 + Size::STAGE.height + 12.0
 }
 
 impl Stage<'_> {
@@ -547,9 +564,10 @@ impl Stage<'_> {
         let top = page.top();
         let form = Form::of(&ctx);
         let mut plan = plan(&ctx);
-        let compact = limit.is_some_and(|end| {
-            end < compact_height(&ctx) + DISPLAY.1 - HERO.1 + t::TYPE_BODY_LINE + plan.gaps.1
-        });
+        let compact = form == Form::Tv
+            && limit.is_some_and(|end| {
+                end < low_height(&ctx) + DISPLAY.1 - HERO.1 + t::TYPE_BODY_LINE + plan.gaps.1
+            });
         if compact {
             plan.title.sizes = &[HERO, LARGE];
             if let Some(status) = &mut self.status
@@ -610,7 +628,7 @@ impl Stage<'_> {
         };
         let (air, foot) = match form {
             _ if !bare => (
-                if plan.upright { 12.0 } else { 4.0 },
+                if plan.upright { 12.0 } else { words_air(form) },
                 plan.end - plan.actions,
             ),
             Form::Desktop => (32.0, 32.0),
@@ -647,21 +665,26 @@ impl Stage<'_> {
             backdrop(ui, self.id, self.game, self.picture, art, at, words_end)
         });
 
+        let from = chrome::words_from(&ctx, screen.top() - top);
         if let (Some(line), Some(galley)) = (&self.status, status) {
             let h = galley.size().y;
             let id = self.id.with("status");
-            say_line(ui, id, pos2(page.left(), y), line, galley);
+            say_line(ui, id, pos2(page.left(), y), from, line, galley);
             y += h;
         }
         y += over_title;
         let title_rect = Rect::from_min_size(pos2(page.left(), y), title.size());
-        words_painter(ui, y).galley(title_rect.min, title, *ON_SURFACE);
+        words_painter(ui, self.id.with("title"), y, from, &title).galley(
+            title_rect.min,
+            title,
+            *ON_SURFACE,
+        );
         y = title_rect.bottom();
         for (n, (line, galley)) in self.lines.iter().zip(lines).enumerate() {
             y += over_facts;
             let h = galley.size().y;
             let id = self.id.with(("line", n));
-            say_line(ui, id, pos2(page.left(), y), line, galley);
+            say_line(ui, id, pos2(page.left(), y), from, line, galley);
             y += h;
         }
         let row = top + plan.actions - Size::STAGE.height;

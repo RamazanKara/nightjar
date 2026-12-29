@@ -206,6 +206,12 @@ pub(super) fn focus_foot(ctx: &Context) -> f32 {
     }
 }
 
+/// Where the fade over a controller's button hints starts, from the window's top. A handheld plans its first
+/// shelf for them whether they show or not, so nothing moves when a controller is picked up.
+pub(super) fn over_hints(ctx: &Context) -> f32 {
+    ctx.content_rect().height() - hints_foot(ctx) - FOOT_FADE
+}
+
 /// Whether words that end at `bottom` are drawn. Covers go on beneath a TV's button hints, words do not: a
 /// heading or a fact there would only run into them.
 pub(super) fn shows_words(ctx: &Context, bottom: f32) -> bool {
@@ -250,10 +256,15 @@ pub(crate) fn foot(ctx: &Context) -> f32 {
     if has_bottom_bar(ctx) {
         t::SIZE_TAB_BAR_HEIGHT + safe
     } else if hints_at(ctx).is_some() {
-        HINTS_H - HINTS_AT + safe.max(HINTS_AT)
+        hints_foot(ctx)
     } else {
         0.0
     }
+}
+
+/// What the button hints take of the window's bottom.
+fn hints_foot(ctx: &Context) -> f32 {
+    HINTS_H - HINTS_AT + safe_area::safe_area(ctx).bottom.max(HINTS_AT)
 }
 
 /// The part of the window a page scrolls in: all of it but what is fixed at the foot.

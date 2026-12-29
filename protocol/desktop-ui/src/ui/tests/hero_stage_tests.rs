@@ -1077,6 +1077,199 @@ fn the_focused_rows_names_stand_over_the_fade() {
     }
 }
 
+/// A handheld's first shelf stands over the fade as it is, so going down to it leaves the page where it was and
+/// the stage's first line whole under the bar.
+#[test]
+fn a_handhelds_first_shelf_leaves_the_stage_in_place() {
+    for size in [
+        vec2(853.0, 533.0),
+        vec2(960.0, 540.0),
+        vec2(1024.0, 576.0),
+        vec2(1024.0, 579.0),
+    ] {
+        let mut f = demo_frames(size);
+        f.l.input_source = crate::input_source::InputSource::Pad(crate::glyphs::Style::Xbox);
+        rest(&mut f);
+        assert_eq!(frame::Form::of(&f.ctx), frame::Form::Handheld);
+        let status = "Running on Living Room PC";
+        let at_first = text_rect(&f, status);
+        assert!(at_first.top() >= frame::bar_end(&f.ctx), "{size:?}");
+        f.press(Key::ArrowDown);
+        rest(&mut f);
+        let key = f.l.focused_key.clone().unwrap_or_default();
+        assert!(key.starts_with("continue:"), "{size:?}: {key}");
+        let cover = rect_of(&f, focused(&f).expect("a cover"));
+        assert!(
+            cover.bottom() <= frame::over_hints(&f.ctx) + 0.5,
+            "{size:?}: {cover:?}"
+        );
+        assert!(cover.width() >= 90.0, "{size:?}: {cover:?}");
+        assert_eq!(f.l.page_scrolled, 0.0, "{size:?}: nothing to scroll for");
+        assert_eq!(text_rect(&f, status), at_first, "{size:?}");
+    }
+}
+
+/// Texts as drawn, each with where its letters start: a line's own height is air over them.
+fn letters(f: &Frames) -> Vec<(String, Pos2)> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<(String, Pos2)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((
+                text.galley.text().to_owned(),
+                text.pos + text.galley.mesh_bounds.min.to_vec2(),
+            )),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &f.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// Wherever a remote or a pad leaves a page with a stage, a line of the stage's words is there as long as its
+/// letters are clear of the bar's ground and its fade, and gone once they are not. All are back with the
+/// page's top. A mouse moves them on beneath the bar.
+#[test]
+fn a_fixed_bar_cuts_none_of_the_stages_words() {
+    use crate::strings::{Lang, with_lang};
+    for (size, tv, lang) in [
+        (vec2(960.0, 540.0), true, Lang::En),
+        (vec2(960.0, 540.0), true, Lang::De),
+        (vec2(960.0, 540.0), false, Lang::De),
+        (vec2(720.0, 600.0), false, Lang::En),
+    ] {
+        with_lang(lang, || {
+            let what = format!("{size:?}, tv {tv}, {lang:?}");
+            let mut f = demo_frames(size);
+            f.l.tv = tv;
+            f.l.input_source = crate::input_source::InputSource::Remote;
+            let pc = f.hosts.list[0].id;
+            let games = &f.hosts.list[0].library().expect("a library").games;
+            let game = games.iter().find(|g| g.title == "Open World");
+            let app = game.expect("the demo's game").app_id;
+            f.l.go(Screen::Game { host: pc, app });
+            rest(&mut f);
+            assert!(!frame::bar_slides(&f.ctx), "{what}: the bar stays");
+            let clear = frame::bar_end(&f.ctx) + 16.0;
+            let title = rect_of(&f, Id::unique("game-title"));
+            let play = rect_of(&f, Id::unique("game-play"));
+            let stage: Vec<_> = letters(&f)
+                .into_iter()
+                .filter(|(_, at)| {
+                    (at.x - title.left()).abs() < 20.0
+                        && (title.top() - 30.0..play.top()).contains(&at.y)
+                })
+                .collect();
+            assert!(stage.len() >= 3, "{what}: {stage:?}");
+            let mut gone = 0;
+            for _ in 0..30 {
+                wheel(&mut f, (size / 2.0).to_pos2(), -6.0);
+                rest(&mut f);
+                let down = f.l.page_scrolled;
+                if down <= chrome::GROUND_FROM {
+                    continue;
+                }
+                let drawn = letters(&f);
+                for (text, at) in &stage {
+                    let top = at.y - down;
+                    let there = drawn
+                        .iter()
+                        .any(|(t, at)| t == text && (at.y - top).abs() < 1.0);
+                    if (top - clear).abs() > 1.0 {
+                        assert_eq!(there, top > clear, "{what}, {down} down: {text:?} at {top}");
+                    }
+                    gone += usize::from(!there);
+                }
+            }
+            assert!(gone > 0, "{what}: some went beneath the bar");
+            if !tv {
+                f.l.input_source = crate::input_source::InputSource::None;
+                rest(&mut f);
+                let (drawn, down) = (letters(&f), f.l.page_scrolled);
+                for (text, at) in &stage {
+                    let passes =
+                        |(t, to): &(String, Pos2)| t == text && (at.y - down - to.y).abs() < 1.0;
+                    assert!(drawn.iter().any(passes), "{what}: {text:?} with a mouse");
+                }
+            }
+            wheel(&mut f, (size / 2.0).to_pos2(), 2_000.0);
+            rest(&mut f);
+            let drawn = letters(&f);
+            for line in &stage {
+                let back = |(t, at): &(String, Pos2)| *t == line.0 && at.distance(line.1) < 1.0;
+                assert!(drawn.iter().any(back), "{what}: {line:?} is back");
+            }
+        });
+    }
+}
+
+/// A heading that a TV's button hints would cut is not drawn, and a click where it would be opens nothing. The
+/// focus still goes there and draws it, and OK opens it, even right behind the arrow.
+#[test]
+fn a_heading_that_is_not_drawn_takes_no_click() {
+    let on_a_tv = || {
+        let mut f = demo_frames(vec2(960.0, 540.0));
+        f.l.tv = true;
+        f.l.input_source = crate::input_source::InputSource::Remote;
+        rest(&mut f);
+        f
+    };
+    let view = Id::unique("home-view");
+    let mut clicked = 0;
+    for down in (0..48).step_by(4) {
+        for button in ["view", "heading"] {
+            let mut f = on_a_tv();
+            wheel(&mut f, pos2(480.0, 300.0), -(down as f32));
+            rest(&mut f);
+            let page = frame::page_rect(&f.ctx);
+            let Some(at) = f.ctx.read_response(view).map(|view| view.rect) else {
+                continue;
+            };
+            if shows(&f, "Steam") || at.top() + 4.0 >= page.bottom() {
+                continue;
+            }
+            let x = if button == "view" {
+                at.center().x
+            } else {
+                frame::margins(&f.ctx).0 + 20.0
+            };
+            let blank = pos2(x, (at.top() + page.bottom()) / 2.0);
+            f.click_at(blank, egui::PointerButton::Primary);
+            rest(&mut f);
+            assert!(
+                f.l.screen == Screen::Home && f.no_dialog(),
+                "{down} down: a click on nothing at {blank:?} opened the {button}"
+            );
+            clicked += 1;
+        }
+    }
+    assert!(clicked >= 2, "no heading was cut by the hints");
+
+    // The focus goes where the pointer cannot, and what it is on is drawn.
+    let mut f = on_a_tv();
+    assert!(!shows(&f, "Steam"));
+    let heading = |f: &Frames| {
+        let key = f.l.focused_key.as_deref().unwrap_or_default();
+        key.starts_with("heading:") && !key.contains("recent")
+    };
+    for _ in 0..8 {
+        if heading(&f) {
+            break;
+        }
+        f.press(Key::ArrowDown);
+        rest(&mut f);
+    }
+    assert!(heading(&f) && shows(&f, "Steam"), "{:?}", f.l.focused_key);
+    f.press(Key::ArrowUp);
+    rest(&mut f);
+    f.frame(tap_key(Key::ArrowDown).to_vec());
+    f.frame(tap_key(Key::Enter).to_vec());
+    f.settle();
+    assert!(f.l.screen == Screen::AllGames, "OK right behind the arrow");
+}
+
 /// The pointer puts a line around a cover, which art of any brightness shows the same, and no tint on it.
 #[test]
 fn a_cover_the_pointer_is_on_has_a_line_around_it() {

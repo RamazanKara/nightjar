@@ -20,6 +20,8 @@ pub(crate) const BACK_SIZE: f32 = t::SIZE_TOUCH_MIN;
 pub(super) const ICON_OVERHANG: f32 = 13.0;
 /// How far a page scrolls under the bar before the bar needs a ground of its own.
 pub(super) const GROUND_FROM: f32 = 8.0;
+/// How far that ground fades out below the bar.
+const GROUND_FADE: f32 = 16.0;
 /// Between the bar's groups, and between a phone's Back and its page's title: a ring around one stays clear
 /// of the next.
 const GAP: f32 = 12.0;
@@ -224,13 +226,12 @@ fn paint_mark(ui: &Ui, key: Id, rect: Rect, slid: f32, r: f32) {
 
 /// `ground` in the page's colour, so nothing beneath it shows, and a fade below it.
 pub(super) fn lay_ground(painter: &egui::Painter, ground: Rect) {
-    const FADE: f32 = 16.0;
     let canvas = frame::canvas(painter.ctx());
     painter.rect_filled(ground, 0.0, canvas);
     let mut fade = egui::epaint::Mesh::default();
     for (y, color) in [
         (ground.bottom(), canvas),
-        (ground.bottom() + FADE, Color32::TRANSPARENT),
+        (ground.bottom() + GROUND_FADE, Color32::TRANSPARENT),
     ] {
         fade.colored_vertex(pos2(ground.left(), y), color);
         fade.colored_vertex(pos2(ground.right(), y), color);
@@ -238,6 +239,32 @@ pub(super) fn lay_ground(painter: &egui::Painter, ground: Rect) {
     fade.add_triangle(0, 1, 2);
     fade.add_triangle(1, 3, 2);
     painter.add(fade);
+}
+
+/// Where the ground ends, from the window's top.
+fn ground_end(ctx: &egui::Context) -> f32 {
+    if Form::of(ctx) == Form::Phone {
+        safe_area::safe_area(ctx).top
+    } else {
+        frame::bar_end(ctx)
+    }
+}
+
+/// The highest a stage's words show on a page that has `scrolled` so far: under the bar's ground and its fade,
+/// or where the bar goes with the page, at the window's top. That is for a TV and a controller, whose focus
+/// decides where a page rests. With a mouse or a finger words pass beneath the bar like the rest of the page.
+pub(super) fn words_from(ctx: &egui::Context, scrolled: f32) -> f32 {
+    let top = ctx.content_rect().top();
+    if frame::bar_slides(ctx) {
+        return top;
+    }
+    let end = ground_end(ctx);
+    let by_focus = Form::of(ctx) == Form::Tv || frame::hints_at(ctx).is_some();
+    if by_focus && end > 0.0 && scrolled > GROUND_FROM {
+        top + end + GROUND_FADE
+    } else {
+        f32::NEG_INFINITY
+    }
 }
 
 impl Launcher {
@@ -278,11 +305,7 @@ impl Launcher {
         if frame::bar_slides(ctx) {
             return;
         }
-        let end = if Form::of(ctx) == Form::Phone {
-            safe_area::safe_area(ctx).top
-        } else {
-            frame::bar_end(ctx)
-        };
+        let end = ground_end(ctx);
         if self.page_scrolled <= GROUND_FROM || end <= 0.0 {
             return;
         }
