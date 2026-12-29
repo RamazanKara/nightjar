@@ -566,7 +566,8 @@ pub struct Value<'a> {
 }
 
 /// A setting with a few values beside each other. With `at_once` moving along them by key or controller takes
-/// each, so that the picture shows it; else one is taken when it is pressed. Answers the one taken.
+/// each, so that the picture shows it; else one is taken when it is pressed. The value that was set back under
+/// the focus takes it along. Answers the one taken.
 pub fn values(
     ui: &mut Ui,
     values: &[Value<'_>],
@@ -579,8 +580,17 @@ pub fn values(
     let needs: Vec<(f32, f32)> = values.iter().map(|value| needs(ui, value.name)).collect();
     let ctx = ui.ctx().clone();
     let along = Id::unique("control-center-knob-values");
-    let was_on: bool = ctx.data(|d| d.get_temp(along)).unwrap_or(false);
-    let (mut picked, mut on) = (None, false);
+    // The value that had the focus in the last frame, and the one that was chosen then.
+    let last: Option<(usize, usize)> = ctx.data(|d| d.get_temp(along)).unwrap_or_default();
+    if let Some((on, was)) = last
+        && at_once
+        && on == was
+        && was != chosen
+        && ctx.memory(|m| m.has_focus(value_id(on)))
+    {
+        ctx.memory_mut(|m| m.request_focus(value_id(chosen)));
+    }
+    let (mut picked, mut on) = (None, None);
     for (at, (value, rect)) in values.iter().zip(beside(area, &needs)).enumerate() {
         let selected = at == chosen;
         let under = Under::Choice(selected);
@@ -596,8 +606,10 @@ pub fn values(
         if focus_first && selected {
             response.request_focus();
         }
-        on |= response.has_focus();
-        let reached = at_once && was_on && response.has_focus();
+        let reached = response.has_focus() && at_once && last.is_some_and(|(on, _)| on != at);
+        if response.has_focus() {
+            on = Some((at, chosen));
+        }
         if !selected && (response.clicked() || reached) {
             picked = Some(at);
         }

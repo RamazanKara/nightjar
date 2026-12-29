@@ -808,8 +808,10 @@ impl StreamOverlay {
     }
 
     /// Another PC's stream is shown, or none: what the PC before said about its displays, its
-    /// curtain and its game's frames is not this one's. Each is asked again as the menu opens.
+    /// curtain and its game's frames is not this one's. Each is asked again with the next frame of the open
+    /// menu, or as it opens.
     pub(crate) fn forget_pc(&mut self) {
+        self.menu.another_pc();
         self.privacy_curtain.reset();
         self.monitor_switch.reset();
         self.frame_generation.reset();

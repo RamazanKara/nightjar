@@ -26,6 +26,8 @@ struct Menu {
     tunes: bool,
     actions: Vec<Choice>,
     exits: Vec<Leave>,
+    /// How often the PC was asked how it stands.
+    asked: usize,
     tree: Option<accesskit::TreeUpdate>,
 }
 
@@ -76,6 +78,7 @@ impl Menu {
             tunes: true,
             actions: Vec::new(),
             exits: Vec::new(),
+            asked: 0,
             tree: None,
         };
         menu.settle();
@@ -92,6 +95,7 @@ impl Menu {
             ..Default::default()
         };
         let overlay = &mut self.overlay;
+        self.asked += usize::from(overlay.menu.asks());
         let mut output = self.ctx.run_ui(input, |ui| {
             let frame = center::Frame {
                 title: overlay.menu.title(overlay.disconnect_quits),
@@ -366,6 +370,31 @@ fn more_is_one_level_down_and_returns_to_its_opener() {
     menu.escape();
     menu.focus("More");
     assert!(menu.actions.is_empty() && menu.exits.is_empty());
+}
+
+/// The PC is asked about its displays, its curtain and its game's frames once as the menu opens. Split
+/// screen's other side is another PC under the menu that stays open where it was: that one is asked too.
+#[test]
+fn each_side_of_split_screen_is_asked_for_its_own_controls() {
+    let mut menu = Menu::new(false);
+    assert_eq!(menu.asked, 1);
+    menu.click("More");
+    menu.click("PC");
+    assert_eq!(menu.asked, 1, "the menu only turned a page");
+    for side in 2..4 {
+        // As `split_show_side` does.
+        let center = menu.overlay.menu.center.clone();
+        menu.overlay.menu.closed();
+        menu.overlay.menu.center = center;
+        menu.overlay.forget_pc();
+        assert!(menu.overlay.menu.center.is_open());
+        menu.settle();
+        assert_eq!(menu.asked, side);
+        assert!(menu.shows("Get clipboard"), "the page stays");
+    }
+    menu.overlay.menu.closed();
+    menu.settle();
+    assert_eq!(menu.asked, 4, "opened again");
 }
 
 #[test]

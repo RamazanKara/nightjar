@@ -10,10 +10,13 @@ use nightjar_desktop_ui::input_source::InputSource;
 use nightjar_desktop_ui::menu_style;
 use nightjar_desktop_ui::session_page::HostExit;
 use nightjar_desktop_ui::stream_menu::{self, Chosen, Leave};
-use nightjar_desktop_ui::stream_overlay_widgets::{bitrate_label, bitrate_on_line, bitrate_slider};
+use nightjar_desktop_ui::stream_overlay_widgets::{
+    bitrate_label, bitrate_on_line, bitrate_slider, take_pending_bitrate_slider,
+};
 use nightjar_desktop_ui::theme;
 use nightjar_desktop_ui::ui::control_center as center;
 use nightjar_desktop_ui::ui::control_center_cards as cards;
+use nightjar_desktop_ui::ui::frame_generation::Control;
 use nightjar_desktop_ui::ui::stream_hud;
 use nightjar_policy::control_center::{Gates, Module, Surface};
 use nightjar_policy::http::AppRole;
@@ -23,11 +26,29 @@ use nightjar_policy::stream_menu::Cell;
 use super::App;
 use super::session::stream_controls_hint;
 
-/// What the tuning line sets here: the bitrate, and which source the generated frames come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Tuned {
-    kbps: u32,
-    frames: Option<usize>,
+/// What the player changed on the tuning line since it came up, each as it stood before: Undo sets that back,
+/// and nothing that the PC changed, or told of only later.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Edits {
+    kbps: Option<u32>,
+    /// Whether the PC generated frames.
+    frames: Option<bool>,
+}
+
+impl Edits {
+    /// The player moved the bitrate from `before` to `now`: no change once it is back where it began.
+    fn note_bitrate(&mut self, before: u32, now: u32) {
+        let first = self.kbps.unwrap_or(before);
+        self.kbps = (first != now).then_some(first);
+    }
+
+    /// Those that still make a difference and can be set back now.
+    fn left(self, kbps: u32, pc: &Control) -> Self {
+        Self {
+            kbps: self.kbps.filter(|before| *before != kbps),
+            frames: self.frames.filter(|before| pc.turned(*before).is_some()),
+        }
+    }
 }
 
 const BITRATE: &str = "bitrate";
@@ -98,8 +119,8 @@ pub(super) struct Overlay {
     pub(super) stats: Vec<(String, String)>,
     /// How the stream stands and its frame rate and delay, for the Control Center's pill.
     pub(super) standing: Option<(Health, String)>,
-    /// How the picture stood when the tuning line came up, for Undo.
-    pub(super) before: Option<Tuned>,
+    /// What the player changed on the tuning line, for Undo.
+    pub(super) edits: Edits,
     pub(super) sample: Option<(Instant, u64, u64)>,
     pub(super) timing: crate::media::Timing,
     pub(super) poor: bool,
@@ -164,7 +185,7 @@ impl Default for Overlay {
             toast: None,
             stats: Vec::new(),
             standing: None,
-            before: None,
+            edits: Edits::default(),
             sample: None,
             timing: crate::media::Timing::default(),
             poor: false,
@@ -199,6 +220,39 @@ impl Default for Overlay {
             doctor: crate::doctor::Doctor::default(),
             select_guests: false,
         }
+    }
+}
+
+impl Overlay {
+    /// The page was just opened or left: the focus goes back to what opened it on the Control Center, and is
+    /// free on any other page, for that page's first control. What had it is gone, and would keep it unseen.
+    fn refocus(&mut self, ctx: &egui::Context) {
+        if !std::mem::take(&mut self.focus_first) {
+            return;
+        }
+        if self.page == MenuPage::Grid {
+            self.center.restore_focus(ctx);
+        } else {
+            ctx.memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(egui::Id::NULL)));
+        }
+    }
+
+    /// The bitrate to send where the slider was left within the moment it waits for another step.
+    fn unsent_bitrate(&mut self, ctx: &egui::Context) -> Option<u32> {
+        take_pending_bitrate_slider(ctx).then(|| {
+            self.bitrate_by_hand = true;
+            self.bitrate_kbps
+        })
+    }
+
+    /// Closes the Control Center. Answers the bitrate that is still to be sent, if any.
+    pub(super) fn close(&mut self, ctx: &egui::Context) -> Option<u32> {
+        self.open = false;
+        self.center.closed();
+        self.page = MenuPage::Grid;
+        self.menu_focus = None;
+        self.edits = Edits::default();
+        self.unsent_bitrate(ctx)
     }
 }
 
@@ -349,7 +403,7 @@ impl<'a> App<'a> {
             &gates,
         );
         let page = self.overlay.page;
-        let focus_first = std::mem::take(&mut self.overlay.focus_first);
+        self.overlay.refocus(ctx);
         let heading = match page {
             MenuPage::Grid => match self.overlay.center.view() {
                 center::View::More => tr("More").to_owned(),
@@ -443,7 +497,7 @@ impl<'a> App<'a> {
         let (mut send, mut run, mut next) = (None, None, None);
         let mut kbps = self.overlay.bitrate_kbps;
         let slider_enabled = !self.overlay.bitrate_busy;
-        let mut slid = false;
+        let (mut slid, mut slider_drawn) = (false, false);
         let next_start = self.overlay.next_start_kbps;
         let mut keep_bitrate = false;
         let overlay_on = self.stream_shows.overlay;
@@ -493,10 +547,6 @@ impl<'a> App<'a> {
         let sources = frame_generation
             .sources(None)
             .filter(|sources| sources.names().len() > 1);
-        let tuned = Tuned {
-            kbps,
-            frames: sources.as_ref().map(|sources| sources.chosen()),
-        };
         let mut settings = Vec::new();
         if runtime_bitrate {
             settings.push((BITRATE, tr("Bitrate")));
@@ -505,17 +555,14 @@ impl<'a> App<'a> {
             settings.push((FRAME_GENERATION, tr("Frame generation")));
         }
         let center = &mut self.overlay.center;
-        if focus_first {
-            // The page that had the focus is gone.
-            center.restore_focus(ctx);
-        }
         if page == MenuPage::Grid && center.view() == center::View::Tune {
             if settings.is_empty() {
                 center.back(ctx);
             }
         } else {
-            self.overlay.before = None;
+            self.overlay.edits = Edits::default();
         }
+        let edits = &mut self.overlay.edits;
         let vitals = center::Vitals {
             health,
             ..Default::default()
@@ -558,7 +605,6 @@ impl<'a> App<'a> {
                 center::row(ctx, center, &frame, &row)
             }
             center::View::Tune if page == MenuPage::Grid => {
-                let before = *self.overlay.before.get_or_insert(tuned);
                 let undo = match self.input_source {
                     InputSource::Pad(style) => {
                         Some(style.face(nightjar_policy::input_glyphs::Face::West))
@@ -567,7 +613,7 @@ impl<'a> App<'a> {
                 };
                 let tuning = center::Tuning {
                     settings: &settings,
-                    can_undo: before != tuned,
+                    can_undo: edits.left(kbps, frame_generation) != Edits::default(),
                     undo,
                     back,
                     notice,
@@ -577,8 +623,13 @@ impl<'a> App<'a> {
                     if id == BITRATE {
                         let most = nightjar_policy::bitrate::MAX_BITRATE_KBPS;
                         let enabled = slider_enabled;
+                        let before = kbps;
+                        slider_drawn = true;
                         (slid, _) =
                             bitrate_on_line(ui, &mut kbps, most, enabled, None, false, focus_first);
+                        if kbps != before {
+                            edits.note_bitrate(before, kbps);
+                        }
                     } else if let Some(sources) = &sources {
                         let names = sources.names();
                         let values: Vec<_> = names
@@ -593,6 +644,9 @@ impl<'a> App<'a> {
                         // Turning it on asks the PC: only a press does.
                         if let Some(at) = center::values(ui, &values, chosen, false, focus_first) {
                             generated = on_the_pc(sources.pick(at));
+                            if generated.is_some() {
+                                edits.frames.get_or_insert(frame_generation.wanted());
+                            }
                         }
                     }
                 })
@@ -640,6 +694,7 @@ impl<'a> App<'a> {
                         });
                         if slider && runtime_bitrate {
                             ui.add_space(cards::GAP);
+                            slider_drawn = true;
                             cards::wide(ui, Icon::Gauge, tr("Quality"), None, |ui| {
                                 slid = bitrate_slider(ui, &mut kbps, slider_enabled);
                             });
@@ -894,16 +949,17 @@ impl<'a> App<'a> {
             Some(center::Press::Health) => next = Some(MenuPage::Doctor),
             Some(center::Press::Notice) => center.select(ctx, Module::Quick),
             Some(center::Press::Undo) => {
-                if let Some(before) = self.overlay.before {
-                    if before.kbps != kbps {
-                        kbps = before.kbps;
-                        slid = true;
-                    }
-                    if let (Some(sources), Some(frames)) = (&sources, before.frames)
-                        && sources.chosen() != frames
-                    {
-                        generated = on_the_pc(sources.pick(frames));
-                    }
+                take_pending_bitrate_slider(ctx);
+                let left = edits.left(kbps, frame_generation);
+                if let Some(before) = left.kbps {
+                    kbps = before;
+                    slid = true;
+                }
+                edits.kbps = None;
+                // What the PC cannot change until it has answered is kept for another try.
+                if let Some(on) = left.frames {
+                    generated = frame_generation.turned(on);
+                    edits.frames = None;
                 }
             }
             Some(center::Press::Item(stream_menu::PICTURE)) if settings.is_empty() => {
@@ -938,6 +994,9 @@ impl<'a> App<'a> {
         self.overlay.bitrate_kbps = kbps;
         if slid {
             self.overlay.bitrate_by_hand = true;
+            self.set_bitrate(kbps);
+        } else if !slider_drawn && let Some(kbps) = self.overlay.unsent_bitrate(ctx) {
+            // The slider left the screen with a change still waiting: it goes out now.
             self.set_bitrate(kbps);
         }
         if keep_bitrate {
@@ -1069,3 +1128,6 @@ pub(super) const DECODER_BUSY: &str = en(
 pub(super) fn should_show_poor_connection_toast(poor: bool, hide_warnings: bool) -> bool {
     poor && !hide_warnings
 }
+
+#[cfg(test)]
+mod tests;

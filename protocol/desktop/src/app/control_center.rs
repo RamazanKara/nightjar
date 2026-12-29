@@ -32,8 +32,11 @@ pub(crate) struct Navigation {
     hotkey: Option<Hotkey>,
     hotkeys: Vec<Hotkey>,
     triggers: Triggers,
-    /// How the picture stood when the tuning line came up, for Undo.
-    before: Option<tuning::Standing>,
+    /// What the player changed on the tuning line, for Undo.
+    edits: tuning::Edits,
+    /// The PC was asked about its displays, its curtain and its game's frames since the menu opened over its
+    /// stream ([`Navigation::asks`]).
+    asked: bool,
 }
 
 impl Navigation {
@@ -49,8 +52,21 @@ impl Navigation {
         self.page = Page::Grid;
         self.focus = None;
         self.hotkey = None;
-        self.before = None;
+        self.another_pc();
         self.center.closed();
+    }
+
+    /// The stream under the menu is another one, whether the menu stays open or not: its PC has yet to be
+    /// asked, and Undo is not for what was changed on the one before.
+    pub(crate) fn another_pc(&mut self) {
+        self.asked = false;
+        self.edits = tuning::Edits::default();
+    }
+
+    /// Whether the PC is to be asked how it stands: once as the menu opens, and once for each side of split
+    /// screen that it turns to while it stays open.
+    fn asks(&mut self) -> bool {
+        !std::mem::replace(&mut self.asked, true)
     }
 
     /// Whether Back leads to another step of the menu instead of the stream.
@@ -111,7 +127,6 @@ impl Navigation {
 
     /// The picture's settings on the tuning line, or their page where none can be tuned on it.
     pub(crate) fn tune(&mut self, ctx: &egui::Context) {
-        self.before = None;
         self.center.go(ctx, center::View::Tune);
     }
 
@@ -438,7 +453,7 @@ pub(crate) fn show(
     shortcuts: &mut shortcuts::Shortcuts,
     title: &str,
 ) -> bool {
-    if !overlay.menu.center.is_open() {
+    if overlay.menu.asks() {
         overlay.menu.triggers.prime();
         if s.facts.role == nightjar_core::http::AppRole::Stream
             && let Some(client) = s.host_client()
@@ -514,9 +529,7 @@ pub(crate) fn show(
         .split_driver
         .map_or(pads.swap_face_buttons, |hands| hands.swap_face_buttons);
     let settings = tuning::settings(s, &overlay.frame_generation, &dock);
-    if overlay.menu.center.view() == center::View::Tune && overlay.menu.before.is_none() {
-        overlay.menu.before = Some(tuning::Standing::of(s, &overlay.frame_generation));
-    }
+    let mut edits = std::mem::take(&mut overlay.menu.edits);
     let around = Around {
         now: now(s),
         vitals: center::Vitals {
@@ -526,11 +539,7 @@ pub(crate) fn show(
         },
         notice: notice(ctx, s, pads, overlay.host_update_version.as_deref()),
         settings: &settings,
-        can_undo: overlay
-            .menu
-            .before
-            .as_ref()
-            .is_some_and(|before| before.changed(s, &overlay.frame_generation)),
+        can_undo: edits.any_left(s, &overlay.frame_generation),
         swap,
         disconnect_quits: overlay.disconnect_quits,
     };
@@ -556,6 +565,7 @@ pub(crate) fn show(
         privacy_curtain: &mut overlay.privacy_curtain,
         monitor_switch: &mut overlay.monitor_switch,
         frame_generation: &mut overlay.frame_generation,
+        edits: &mut edits,
         screenshot_after_menu: &mut overlay.screenshot_after_menu,
         split_card: overlay.split_card.as_ref(),
         split_add: overlay.split_add.as_mut(),
@@ -575,7 +585,7 @@ pub(crate) fn show(
         |ui, part| host.draw(ui, part),
     );
     if let Some(act) = done.act {
-        host.act(act, overlay.menu.before.as_ref());
+        host.act(act);
     }
     if done.back {
         let pending = &mut host.s.pending_command;
@@ -619,6 +629,10 @@ pub(crate) fn show(
     }
     if let Some(module) = select {
         overlay.menu.select(ctx, module);
+    }
+    // Leaving the line keeps what was changed on it: the next visit starts anew.
+    if overlay.menu.center.view() == center::View::Tune {
+        overlay.menu.edits = edits;
     }
     if was_party_audio && (!s.menu_visible || overlay.menu.page != Page::PartyAudio) {
         s.flush_party_audio();

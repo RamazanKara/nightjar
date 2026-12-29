@@ -179,6 +179,20 @@ impl Control {
         self.status.as_ref().is_some_and(rules::is_on)
     }
 
+    /// Whether it does, or was asked to.
+    pub fn wanted(&self) -> bool {
+        self.asked.as_ref().map_or(self.on(), |asked| asked.enabled)
+    }
+
+    /// What asks the PC to generate frames or to stop, where that is a change it can make now.
+    pub fn turned(&self, on: bool) -> Option<Request> {
+        let status = self.status.as_ref().filter(|status| status.can_change)?;
+        (self.shown() && self.asked.is_none() && self.on() != on).then_some(Request {
+            enabled: on,
+            base_fps: status.base_fps,
+        })
+    }
+
     /// Reads how it stands, as the menu opens. Not while a change is on its way: its answer comes.
     pub fn refresh(&mut self, ask: Ask, wake: Arc<dyn Fn() + Send + Sync>) {
         if self.asked.is_none() {
@@ -261,11 +275,7 @@ impl Control {
             return None;
         }
         let device_on = device == Some(true);
-        let pc_on = status.is_some_and(|status| {
-            self.asked
-                .as_ref()
-                .map_or(rules::is_on(status), |asked| asked.enabled)
-        });
+        let pc_on = status.is_some() && self.wanted();
         Some(Sources {
             device_on,
             pc_on,

@@ -592,11 +592,11 @@ pub fn question(
         if tile::tile(ui, back, item_id(cancel.id), &cancel, look).clicked() {
             answer = Some(Answer::No);
         }
-        let stay = tile::resume(ui, resume, None);
+        // Asked for before it is drawn, so the question's first frame shows where the focus is.
         if ctx.memory(|m| m.focused().is_none()) {
-            stay.request_focus();
+            ctx.memory_mut(|m| m.request_focus(item_id("close")));
         }
-        if stay.clicked() {
+        if tile::resume(ui, resume, None).clicked() {
             answer = Some(Answer::Resume);
         }
         if tile::tile(ui, yes, item_id(go.id), &go, look).clicked() {

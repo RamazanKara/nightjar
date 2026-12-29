@@ -16,11 +16,11 @@ On Windows, Linux, macOS, iPhone, iPad, Apple TV and LG TVs the Control Center i
 
 - **Left:** what you switch while playing. **PC keyboard**, **Screenshot**, **Overlay**, **Microphone** and **Sound**.
 - **Right:** **Picture**, **Send clipboard**, **More** and the ways out.
-- **Above:** how the stream is doing, with its frame rate, delay and codec, and this device's battery. Choose it for **Overlay & diagnostics**. When the stream struggles and the PC can set the bitrate by itself, **Use Auto bitrate** stands beside it. What the PC or this device finds wrong shows there too.
+- **Above:** how the stream is doing, with its frame rate, delay and codec, and this device's battery. Choose it for **Overlay & diagnostics**; on LG TVs it opens **Why did my stream stutter?**. When the stream struggles and the PC can set the bitrate by itself, **Use Auto bitrate** stands beside it. What the PC or this device finds wrong shows there too.
 
 Only what this stream allows is shown. A small window leaves out the clipboard, the keyboard and the screenshot first; everything stays under **More**.
 
-**Picture** puts the settings you can change during the stream on one line in the row's place: **Bitrate**, **Video scaling** and **Frame generation**, where the PC and this device offer them. Left and Right change the setting, Up and Down go to the next one. **Undo** (**X** on a controller, **Ctrl+Z** on a keyboard) takes back everything you changed on the line, and **Done** returns to the row.
+**Picture** puts the settings you can change during the stream on one line in the row's place: **Bitrate**, **Video scaling** and **Frame generation**, where the PC and this device offer them. Left and Right change the setting, Up and Down go to the next one. **Undo** (**X** on a controller, **Ctrl+Z** on a keyboard) takes back everything you changed on the line, and **Done** returns to the row. The full bitrate editor, with **Keep my bitrate** where supported, is under **More → Picture**.
 
 On Android the first page shows four to six actions plus **More**. The shortcuts depend on what this stream allows. For example, **Keyboard** opens the keyboard, **Quality** goes straight to the bitrate control, and **Pause** pauses the game on a PC that supports it. A paused game offers **Resume game**.
 

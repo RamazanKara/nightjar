@@ -130,6 +130,43 @@ fn a_value_that_shows_is_taken_while_moving_and_one_that_asks_the_pc_when_presse
     assert_eq!((demo.scaling, demo.frames), (0, 0));
 }
 
+/// The picture shows a scaling as the focus reaches it: one that keeps the focus while it is taken back stays
+/// taken back, and the focus goes along, so that the next step starts from there.
+#[test]
+fn a_scaling_taken_back_under_the_focus_stays_taken_back() {
+    let by_controller = |demo: &mut Demo, ctx: &Context| {
+        demo.state.request_undo();
+        demo.frame(ctx, Vec::new());
+    };
+    let by_keys = |demo: &mut Demo, ctx: &Context| {
+        demo.frame(ctx, key(Key::Z, Modifiers::COMMAND));
+    };
+    for undo in [by_controller as fn(&mut Demo, &Context), by_keys] {
+        // To either side of where it began.
+        for (began, way, there) in [(0, Key::ArrowRight, 1), (2, Key::ArrowLeft, 1)] {
+            let mut demo = Demo::new();
+            demo.scaling = began;
+            let (ctx, mut demo) = tuned(demo);
+            demo.press(&ctx, Key::ArrowDown);
+            demo.press(&ctx, way);
+            assert_eq!(
+                (demo.scaling, focused(&ctx)),
+                (there, Some(value(there))),
+                "it shows as the focus reaches it"
+            );
+            undo(&mut demo, &ctx);
+            assert_eq!((demo.shown.press, demo.scaling), (Some(Press::Undo), began));
+            for frame in 0..6 {
+                demo.frame(&ctx, Vec::new());
+                assert_eq!(demo.scaling, began, "frame {frame} after it");
+            }
+            assert_eq!(focused(&ctx), Some(value(began)));
+            demo.press(&ctx, way);
+            assert_eq!(demo.scaling, there);
+        }
+    }
+}
+
 /// A on the slider leaves the bitrate to Nightjar and takes it back, and the focus is never lost.
 #[test]
 fn auto_is_one_press_on_the_slider_away_and_back() {

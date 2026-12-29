@@ -172,6 +172,8 @@ pub(super) struct Host<'a> {
     pub(super) monitor_switch: &'a mut overlay::MonitorSwitchControl,
     /// Generated frames of the running game (`Feature::FrameGeneration`).
     pub(super) frame_generation: &'a mut nightjar_desktop_ui::ui::frame_generation::Control,
+    /// What the player changed on the tuning line.
+    pub(super) edits: &'a mut super::tuning::Edits,
     /// Armed when Screenshot tile is clicked so capture runs on the next clean video frame.
     pub(super) screenshot_after_menu: &'a mut bool,
     /// Split screen's row (`ui::split_screen::show_section`), while both sides play.
@@ -374,19 +376,14 @@ impl Host<'_> {
         }
     }
 
-    /// Runs what was pressed outside a page. `before` is how the picture stood when the tuning line came up.
-    pub(super) fn act(&mut self, act: super::Act, before: Option<&super::tuning::Standing>) {
+    /// Runs what was pressed outside a page.
+    pub(super) fn act(&mut self, act: super::Act) {
         match act {
             super::Act::Card(chosen) => self.run(Choice::of(chosen)),
             super::Act::AutoBitrate => {
-                let auto = nightjar_policy::stream_menu::LiveBitrate::Auto;
-                self.s.choose_live_bitrate(auto);
+                self.choose_bitrate(nightjar_policy::stream_menu::LiveBitrate::Auto);
             }
-            super::Act::Undo => {
-                if let Some(before) = before {
-                    self.undo(before);
-                }
-            }
+            super::Act::Undo => self.undo(),
             super::Act::InstallUpdate => {
                 *self.install_host_update = true;
                 self.s.exit = Some(Exit::User);
