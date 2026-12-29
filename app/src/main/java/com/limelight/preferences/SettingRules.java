@@ -3,6 +3,7 @@ package com.limelight.preferences;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.os.Build;
 
 import com.limelight.R;
 import com.limelight.binding.audio.MicProcessing;
@@ -10,7 +11,14 @@ import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.binding.video.DisplayModeChoice;
 import com.limelight.binding.video.FramePacingPolicy;
 import com.limelight.binding.video.NanoPacer;
+import com.limelight.binding.video.PerformanceHudConfig;
+import com.limelight.binding.video.PerformanceOverlay;
 import com.limelight.binding.video.VideoRendererChoice;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Which settings apply given the others, so the Settings screens can hide the ones that would do
@@ -81,7 +89,7 @@ final class SettingRules {
                 // Heat acts through a controller that follows it (GameAdaptation.heatEasesLoad).
                 // A PC's own choice in the stream menu can still turn one on.
                 String lower = AutoBitrateChoice.read(prefs);
-                boolean quality = !"off".equals(prefs.getString("adaptive_quality_mode", "off"));
+                boolean quality = qualityLimitsApply(prefs);
                 if (quality || AutoBitrateChoice.SOONER.equals(lower)) return null;
                 String sooner = context.getString(R.string.title_seekbar_bitrate) + " › "
                         + context.getString(R.string.bitrate_mode_sooner);
@@ -95,6 +103,13 @@ final class SettingRules {
                 if (vrrOn(context, prefs)) return pyroWaveChosen(prefs) ? null : unusedWith(context, R.string.title_vrr);
                 return showsAsTheyCome(prefs) ? unusedWith(context, FramePacingChoice.isUltra(FramePacingChoice.read(prefs)) ?
                         R.string.pacing_ultra : R.string.pacing_latency) : null;
+            case PreferenceConfiguration.HEVC_LOW_LATENCY_MODE_PREF_STRING:
+            case PreferenceConfiguration.AV1_LOW_LATENCY_MODE_PREF_STRING:
+                // The flags still apply to benchmarks, so leave a revealed override editable.
+                String codec = prefs.getString(PreferenceConfiguration.VIDEO_FORMAT_PREF_STRING, "auto");
+                boolean hevc = PreferenceConfiguration.HEVC_LOW_LATENCY_MODE_PREF_STRING.equals(key);
+                return "auto".equals(codec) || (hevc ? "forceh265" : "forceav1").equals(codec) ? null
+                        : context.getString(R.string.tag_unused_without, hevc ? "HEVC" : "AV1");
             case HdrFormatChoice.PREF_KEY:
             case PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING:
                 return prefs.getBoolean("checkbox_enable_hdr", false) ? null :
@@ -366,7 +381,7 @@ final class SettingRules {
 
     /** The lowest resolution and frame rate only matter while automatic quality runs. */
     static boolean qualityLimitsApply(SharedPreferences prefs) {
-        return !"off".equals(prefs.getString(ADAPTIVE_QUALITY, "off"));
+        return !pyroWaveChosen(prefs) && !"off".equals(prefs.getString(ADAPTIVE_QUALITY, "off"));
     }
 
     /** Passthrough needs Android 10 or later to tell which formats the audio output plays as is. */
@@ -405,11 +420,6 @@ final class SettingRules {
         return !pyroWaveChosen(prefs) && !prefs.getBoolean("checkbox_enable_hdr", false);
     }
 
-    /** A lower refresh rate, and with it the game's rate (LowerRefreshChoice), is chosen while adaptive refresh is off. */
-    static boolean reduceRefreshRateApplies(Context context, SharedPreferences prefs) {
-        return !vrrOn(context, prefs);
-    }
-
     /** Video position moves a picture that leaves room: Fit, Safe fit or 1:1 pixels. */
     static boolean videoAlignmentApplies(SharedPreferences prefs) {
         int mode = com.limelight.ui.VideoScaling.resolve(prefs.getString(com.limelight.ui.VideoScaling.PREF, null),
@@ -427,16 +437,6 @@ final class SettingRules {
         return ControllersChoice.read(prefs) != ControllersChoice.OFF;
     }
 
-    /** The controller mouse's own rows, while controller mouse mode is on. */
-    static boolean controllerMouseApplies(SharedPreferences prefs) {
-        return controllersOn(prefs) && prefs.getBoolean("checkbox_mouse_emulation", true);
-    }
-
-    /** The on-screen controls' rows, while they are shown. */
-    static boolean onScreenControlsOn(SharedPreferences prefs) {
-        return prefs.getBoolean("checkbox_show_onscreen_controls", false);
-    }
-
     /** The microphone's rows, while it is sent. */
     static boolean micOn(SharedPreferences prefs) {
         return prefs.getBoolean(PreferenceConfiguration.ENABLE_MIC_PREF_STRING, false);
@@ -447,32 +447,178 @@ final class SettingRules {
         return OverlayChoice.read(prefs) != 0;
     }
 
-    /** What sits in the Hold Start wheel's places, while there is a wheel. */
-    static boolean radialWheelApplies(SharedPreferences prefs) {
-        return controllersOn(prefs) && prefs.getBoolean(PreferenceConfiguration.GAMEPAD_RADIAL_WHEEL_PREF_STRING, false);
+    static final String OVERLAY_POSITION = "performance_overlay_position";
+    static final String OVERLAY_SIZE = PreferenceConfiguration.OVERLAY_SIZE_PREF_STRING;
+    static final String OVERLAY_OPACITY = PreferenceConfiguration.OVERLAY_OPACITY_PREF_STRING;
+    static final String HUD_CUSTOMIZE = "performance_overlay_customize";
+
+    /** The setting to visit to make a row available. A grey row stays even at its default. */
+    static final class Block {
+        final String parent;
+        final Reason reason;
+        final boolean hideDefault;
+
+        Block(String parent, Reason reason, boolean hideDefault) {
+            this.parent = parent;
+            this.reason = reason;
+            this.hideDefault = hideDefault;
+        }
+
+        String text(Context context) {
+            return reason.text(context);
+        }
     }
 
-    /** Rows hidden while Controllers is Off (Controls › Controllers and the stream menu's controller rows). */
-    static final String[] CONTROLLER_ROWS = {"checkbox_flip_face_buttons", "list_gamepad_quit_combo", "seekbar_deadzone",
-            "seekbar_stick_outer_deadzone", "controller_stick_calibration", "seekbar_trigger_deadzone", "checkbox_gamepad_motion_sensors", "gyro_mapping_profiles", "list_rumble_feel", PreferenceConfiguration.EMULATED_CONTROLLER_PREF_STRING, "checkbox_mouse_emulation",
-            "gamepad_radial_wheel", "checkbox_gamepad_touchpad_as_mouse", "controller_shortcuts_help", "controller_shortcut_combos", "list_gamepad_menu_combo", "list_guide_menu_hold", "back_button",
-            "list_stream_menu_button_y", "list_stream_menu_button_x", "list_stream_menu_button_lb", "list_stream_menu_button_rb"};
-    /** Rows hidden while the on-screen controls are not shown. */
-    static final String[] ON_SCREEN_ROWS = {PreferenceConfiguration.OSC_STICK_MODE_PREF_STRING,
-            PreferenceConfiguration.OSC_STICK_DEADZONE_PREF_STRING, "checkbox_vibrate_osc", PreferenceConfiguration.OSC_AUTO_HIDE_PREF_STRING,
-            "checkbox_only_show_L3R3",
-            "checkbox_onscreen_own_player", "checkbox_show_guide_button", "checkbox_show_touchpad_button",
-            PreferenceConfiguration.OSC_STEAM_CONTROLS_PREF_STRING, "seekbar_osc_opacity", "reset_osc"};
-    /** Rows hidden while the microphone is not sent. */
-    static final String[] MIC_ROWS = {"checkbox_mic_button", PreferenceConfiguration.MIC_ECHO_PREF_STRING,
-            PreferenceConfiguration.MIC_NOISE_PREF_STRING, PreferenceConfiguration.MIC_AUTO_GAIN_PREF_STRING,
-            "seekbar_mic_gain", PreferenceConfiguration.MIC_ALLOW_BLUETOOTH_PREF_STRING};
-    /** Rows hidden while client-side audio-to-haptics is off. */
-    static final String[] AUDIO_HAPTICS_ROWS = {
-            PreferenceConfiguration.AUDIO_HAPTICS_SCENE_PREF_STRING,
-            PreferenceConfiguration.AUDIO_HAPTICS_TARGET_PREF_STRING,
-            PreferenceConfiguration.AUDIO_HAPTICS_INTENSITY_PREF_STRING,
-            PreferenceConfiguration.AUDIO_HAPTICS_NOISE_GATE_PREF_STRING};
+    private interface Rule {
+        Block check(Context context, SharedPreferences prefs);
+    }
+
+    private static final Map<String, Rule> RULES = new HashMap<>();
+
+    private static void rule(Rule rule, String... keys) {
+        for (String key : keys) RULES.put(key, rule);
+    }
+
+    private static Block needs(String key, int title) {
+        return new Block(key, c -> unusedWithout(c, title), true);
+    }
+
+    private static final Block CONTROLLERS_OFF = needs(StreamSettings.CONTROLLERS_KEY, R.string.title_controllers);
+    private static final Block OSC_OFF = needs(PreferenceConfiguration.ONSCREEN_CONTROLLER_PREF_STRING,
+            R.string.title_checkbox_show_onscreen_controls);
+    private static final Block OVERLAY_OFF = needs(OverlayChoice.ENABLED_KEY, R.string.title_performance_overlay);
+    private static final Block ONLY_STICKS = new Block(PreferenceConfiguration.ONLY_L3_R3_PREF_STRING,
+            c -> unusedWith(c, R.string.title_only_l3r3), false);
+    private static final Block MUTED = new Block(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING,
+            c -> unusedWith(c, R.string.title_checkbox_mute_audio), false);
+    private static final Block NO_QUALITY = new Block(PreferenceConfiguration.VIDEO_FORMAT_PREF_STRING,
+            c -> c.getString(R.string.tag_unused_with, PYROWAVE), false);
+
+    static boolean motionDefault() {
+        // Match PreferenceReader, including Android 12 (but not 12L).
+        return PreferenceConfiguration.DEFAULT_GAMEPAD_MOTION_SENSORS && Build.VERSION.SDK_INT != Build.VERSION_CODES.S;
+    }
+
+    private static Block compactInfoBlock(SharedPreferences prefs) {
+        // The second screen can show its own overlay without saving a change to the main one.
+        if (prefs.getBoolean("checkbox_dual_screen", false)) return null;
+        int overlay = OverlayChoice.read(prefs);
+        if (overlay == 0) return OVERLAY_OFF;
+        String mode = OverlayChoice.MODES[overlay - 1];
+        // GameOverlays draws a custom HUD instead of the selected mode, except in Debug.
+        PerformanceHudConfig hud = PerformanceHudConfig.load(prefs);
+        if (!PerformanceOverlay.MODE_DEBUG.equals(mode) && !hud.isDefaultContentPresentation()) {
+            return hud.style == PerformanceHudConfig.Style.STANDARD ? null : needs(HUD_CUSTOMIZE, R.string.hud_style_standard);
+        }
+        return PerformanceOverlay.MODE_COMPACT.equals(mode) ? null : needs(OverlayChoice.ENABLED_KEY, R.string.overlay_compact);
+    }
+
+    static {
+        rule((c, p) -> sdr10Applies(p) ? null : pyroWaveChosen(p)
+                        ? new Block("video_format", ctx -> ctx.getString(R.string.tag_unused_with, PYROWAVE), true)
+                        : new Block("checkbox_enable_hdr", ctx -> unusedWith(ctx, R.string.title_enable_hdr), true),
+                PreferenceConfiguration.ENABLE_SDR10_PREF_STRING);
+        rule((c, p) -> framePacingApplies(c, p) ? null
+                        : new Block(PreferenceConfiguration.VRR_PREF_STRING, ctx -> unusedWith(ctx, R.string.title_vrr), true),
+                FRAME_PACING, LowerRefreshChoice.REDUCE_REFRESH_RATE);
+        rule((c, p) -> {
+            if (upscalingShown(c, p)) return null;
+            int title = vulkanPathTitle(c, p);
+            String parent = title == R.string.title_frame_warp ? PreferenceConfiguration.FRAME_WARP_PREF_STRING
+                    : title == R.string.title_motion_cover ? PreferenceConfiguration.MOTION_COVER_PREF_STRING
+                    : title == R.string.title_frame_generation ? PreferenceConfiguration.FRAME_GENERATION_PREF_STRING
+                    : PreferenceConfiguration.VULKAN_RENDER_PREF_STRING;
+            return new Block(parent, ctx -> unusedWith(ctx, title), true);
+        }, PreferenceConfiguration.UPSCALING_PREF_STRING);
+        rule((c, p) -> videoAlignmentApplies(p) ? null : new Block(com.limelight.ui.VideoScaling.PREF,
+                ctx -> ctx.getString(R.string.tag_unused_with, ctx.getResources().getStringArray(R.array.video_scaling_modes)[
+                        StreamSettingsSearchAndSummaries.storedVideoScaling(p)]), true), "video_alignment");
+        rule((c, p) -> virtualDisplayScaleApplies(p) ? null
+                : needs(StreamSettings.HOST_DISPLAY_KEY, R.string.host_feature_virtual_display),
+                PreferenceConfiguration.VIRTUAL_DISPLAY_SCALE_PREF_STRING);
+        rule((c, p) -> controllersOn(p) ? null : CONTROLLERS_OFF,
+                "checkbox_flip_face_buttons", "list_gamepad_quit_combo", "seekbar_deadzone", "seekbar_stick_outer_deadzone",
+                "controller_stick_calibration", "seekbar_trigger_deadzone", "checkbox_gamepad_motion_sensors", "gyro_mapping_profiles",
+                "list_rumble_feel", PreferenceConfiguration.EMULATED_CONTROLLER_PREF_STRING, "checkbox_mouse_emulation",
+                "gamepad_radial_wheel", "checkbox_gamepad_touchpad_as_mouse", "controller_shortcuts_help", "controller_shortcut_combos",
+                "list_gamepad_menu_combo", "list_guide_menu_hold", "back_button", "list_stream_menu_button_y",
+                "list_stream_menu_button_x", "list_stream_menu_button_lb", "list_stream_menu_button_rb");
+        rule((c, p) -> !controllersOn(p) ? CONTROLLERS_OFF : p.getBoolean("gamepad_radial_wheel", false) ? null
+                        : needs("gamepad_radial_wheel", R.string.title_gamepad_radial_wheel),
+                PreferenceConfiguration.GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING, "radial_wheel_places");
+        rule((c, p) -> !controllersOn(p) ? CONTROLLERS_OFF : p.getBoolean("checkbox_mouse_emulation", true) ? null
+                        : needs("checkbox_mouse_emulation", R.string.title_checkbox_mouse_emulation),
+                "analog_scrolling", "checkbox_mouse_emulation_fixed_step", PreferenceConfiguration.MOUSE_EMULATION_SENSITIVITY_PREF_STRING);
+        rule((c, p) -> p.getBoolean("checkbox_usb_driver", true) ? null : needs("checkbox_usb_driver", R.string.title_checkbox_xb1_driver),
+                "checkbox_usb_bind_all");
+        rule((c, p) -> p.getBoolean("checkbox_usb_dualsense", false) ? null : needs("checkbox_usb_dualsense", R.string.title_usb_dualsense),
+                "checkbox_usb_dualsense_haptics");
+        rule((c, p) -> p.getBoolean(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, false) ? null
+                : needs(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, R.string.title_usb_forwarding),
+                PreferenceConfiguration.USB_AUTO_FORWARDING_PREF_STRING);
+        rule((c, p) -> micOn(p) ? null : needs(PreferenceConfiguration.ENABLE_MIC_PREF_STRING, R.string.title_checkbox_enable_mic),
+                "checkbox_mic_button", PreferenceConfiguration.MIC_ECHO_PREF_STRING, PreferenceConfiguration.MIC_NOISE_PREF_STRING,
+                PreferenceConfiguration.MIC_AUTO_GAIN_PREF_STRING, "seekbar_mic_gain", PreferenceConfiguration.MIC_ALLOW_BLUETOOTH_PREF_STRING);
+        rule((c, p) -> p.getBoolean(PreferenceConfiguration.AUDIO_HAPTICS_PREF_STRING, false) ? null
+                        : needs(PreferenceConfiguration.AUDIO_HAPTICS_PREF_STRING, R.string.title_checkbox_audio_haptics),
+                PreferenceConfiguration.AUDIO_HAPTICS_SCENE_PREF_STRING, PreferenceConfiguration.AUDIO_HAPTICS_TARGET_PREF_STRING,
+                PreferenceConfiguration.AUDIO_HAPTICS_INTENSITY_PREF_STRING, PreferenceConfiguration.AUDIO_HAPTICS_NOISE_GATE_PREF_STRING);
+        rule((c, p) -> pyroWaveChosen(p) ? NO_QUALITY : null,
+                ADAPTIVE_QUALITY, ADAPTIVE_QUALITY_MIN_RESOLUTION, ADAPTIVE_QUALITY_MIN_FPS);
+        rule((c, p) -> p.getBoolean("checkbox_enable_hdr", false) ? null
+                        : new Block("checkbox_enable_hdr", ctx -> unusedWithout(ctx, R.string.title_enable_hdr), false),
+                PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING);
+        rule((c, p) -> p.getBoolean("checkbox_enable_hdr", false) ? null : needs("checkbox_enable_hdr", R.string.title_enable_hdr),
+                HdrFormatChoice.PREF_KEY);
+        rule((c, p) -> p.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false) ? MUTED : null,
+                "checkbox_mute_on_focus_loss", PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING,
+                PreferenceConfiguration.SOUND_BUFFER_PREF_STRING, PreferenceConfiguration.AUDIO_OUTPUT_DEVICE_PREF_STRING,
+                PreferenceConfiguration.ENABLE_AUDIO_FX_PREF_STRING, PreferenceConfiguration.SOUND_AS_MEDIA_PREF_STRING);
+        rule((c, p) -> overlayOn(p) || p.getBoolean("checkbox_dual_screen", false) ? null
+                        : OVERLAY_OFF,
+                OVERLAY_POSITION, OVERLAY_SIZE, OVERLAY_OPACITY, HUD_CUSTOMIZE);
+        rule((c, p) -> compactInfoBlock(p), PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING);
+        rule((c, p) -> onScreenControlsOn(p) ? null : OSC_OFF,
+                "checkbox_vibrate_osc", "checkbox_only_show_L3R3", PreferenceConfiguration.OSC_STEAM_CONTROLS_PREF_STRING,
+                "seekbar_osc_opacity", "reset_osc");
+        rule((c, p) -> !onScreenControlsOn(p) ? OSC_OFF : p.getBoolean("checkbox_only_show_L3R3", false)
+                        ? new Block("checkbox_only_show_L3R3", ctx -> unusedWith(ctx, R.string.title_only_l3r3), true) : null,
+                PreferenceConfiguration.OSC_STICK_MODE_PREF_STRING, PreferenceConfiguration.OSC_STICK_DEADZONE_PREF_STRING,
+                "checkbox_show_guide_button", "checkbox_show_touchpad_button");
+        rule((c, p) -> {
+            if (!onScreenControlsOn(p)) return OSC_OFF;
+            if (p.getBoolean("checkbox_only_show_L3R3", false)) {
+                return ONLY_STICKS;
+            }
+            return ControllersChoice.read(p) == ControllersChoice.PLAYER_EACH ? null
+                    : new Block(StreamSettings.CONTROLLERS_KEY, ctx -> ctx.getString(R.string.tag_unused_without,
+                            ctx.getResources().getStringArray(R.array.controllers_names)[ControllersChoice.PLAYER_EACH]), false);
+        }, PreferenceConfiguration.ONSCREEN_OWN_PLAYER_PREF_STRING);
+        rule((c, p) -> {
+            if (!onScreenControlsOn(p)) return OSC_OFF;
+            if (!controllersOn(p)) return new Block(StreamSettings.CONTROLLERS_KEY, CONTROLLERS_OFF.reason, false);
+            if (p.getBoolean("checkbox_only_show_L3R3", false)) {
+                return ONLY_STICKS;
+            }
+            return ControllersChoice.read(p) == ControllersChoice.PLAYER_EACH && p.getBoolean("checkbox_onscreen_own_player", false)
+                    ? new Block("checkbox_onscreen_own_player", ctx -> unusedWith(ctx, R.string.title_onscreen_own_player), false) : null;
+        }, PreferenceConfiguration.OSC_AUTO_HIDE_PREF_STRING);
+        rule((c, p) -> {
+            if (!controllersOn(p)) return new Block(StreamSettings.CONTROLLERS_KEY, CONTROLLERS_OFF.reason, false);
+            if (p.getBoolean(PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING, motionDefault())) return null;
+            return new Block(PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING,
+                    ctx -> unusedWithout(ctx, R.string.title_checkbox_gamepad_motion_sensors), false);
+        }, PreferenceConfiguration.GAMEPAD_MOTION_FALLBACK_PREF_STRING, PreferenceConfiguration.GYRO_BUTTON_PREF_STRING);
+    }
+
+    static Block blocked(Context context, String key, SharedPreferences prefs) {
+        Rule rule = RULES.get(key);
+        return rule == null ? null : rule.check(context, prefs);
+    }
+
+    private static boolean onScreenControlsOn(SharedPreferences prefs) {
+        return prefs.getBoolean(PreferenceConfiguration.ONSCREEN_CONTROLLER_PREF_STRING, false);
+    }
 
     /** "Show debug settings": the Debug section is listed with it on, or while one of its settings is changed. */
     static final String SHOW_DEBUG = "checkbox_show_debug_settings";
@@ -513,9 +659,6 @@ final class SettingRules {
     static final String STEAMGRIDDB = "game_info_steamgriddb";
     static final String IGDB_ID = "game_info_igdb_client_id";
     static final String IGDB_SECRET = "game_info_igdb_client_secret";
-    static final String OVERLAY_POSITION = "performance_overlay_position";
-    static final String OVERLAY_SIZE = PreferenceConfiguration.OVERLAY_SIZE_PREF_STRING;
-    static final String OVERLAY_OPACITY = PreferenceConfiguration.OVERLAY_OPACITY_PREF_STRING;
     static final String VIBRATE_STRENGTH = "seekbar_vibrate_fallback_strength";
     static final String SCREEN2_RESOLUTION = "list_resolution_screen2";
 
@@ -540,21 +683,12 @@ final class SettingRules {
             IGDB_SECRET);
 
     /**
-     * Rows that belong to another row and leave with it, as {@link #WHEN_ROWS} do, with the reason their tag gives
-     * ({@link #unusedReason}). Only a row whose page for a PC, game or profile offers it too, or that nothing there can
-     * make act, may be here. HDR maximum brightness, Vulkan front buffer and Mute on focus loss stay and say why.
-     */
-    static final java.util.List<String> TAGGED_ROWS = java.util.Arrays.asList(
-            HdrFormatChoice.PREF_KEY, "checkbox_onscreen_own_player");
-
-    /**
      * Rows always shown, because the stream menu turns Automatic quality on for a PC or one stream, which then uses
      * these minimums: they say why while the main settings leave them nothing to do.
      */
     static final java.util.List<String> NOTE_ROWS = java.util.Arrays.asList(
             ADAPTIVE_QUALITY_MIN_RESOLUTION, ADAPTIVE_QUALITY_MIN_FPS);
 
-    /** Whether the row {@code key} leaves the list while it does nothing. */
     /**
      * The decoder probes its own low-latency support and remembers hangs. Display timing follows
      * the actual refresh ratio and host timing support. These are compatibility overrides. Preserve
@@ -574,17 +708,31 @@ final class SettingRules {
     }
 
     static boolean leavesWhenIdle(String key) {
-        return WHEN_ROWS.contains(key) || TAGGED_ROWS.contains(key) || AUTOMATIC_ROWS.contains(key) || provider(key) != null;
+        return CONDITIONAL_ROWS.contains(key) || provider(key) != null;
+    }
+
+    static final Set<String> CONDITIONAL_ROWS = new HashSet<>(RULES.keySet());
+    static {
+        CONDITIONAL_ROWS.addAll(WHEN_ROWS);
+        CONDITIONAL_ROWS.addAll(AUTOMATIC_ROWS);
+    }
+
+    static boolean hasParent(String key) {
+        return RULES.containsKey(key);
     }
 
     /** Whether a row that still holds its default can leave the list. */
     static boolean idle(Context context, String key, SharedPreferences prefs, SettingDevices devices) {
+        return idle(context, key, prefs, devices, blocked(context, key, prefs));
+    }
+
+    static boolean idle(Context context, String key, SharedPreferences prefs, SettingDevices devices, Block block) {
+        if (block != null && block.hideDefault) return true;
+        // A grey row can still have an independent device requirement, e.g. LE Audio earbuds.
         if (AUTOMATIC_ROWS.contains(key)) return !prefs.getBoolean(SHOW_DEBUG, false);
         // Beside a chosen FSR or SGSR it stays and says why, as Upscaling does (upscalingShown).
         if (PreferenceConfiguration.UPSCALING_SHARPNESS_PREF_STRING.equals(key)) return !sharpeningChosen(prefs);
-        if (WHEN_ROWS.contains(key)) return missing(context, key, prefs, devices) != null;
-        if (!TAGGED_ROWS.contains(key)) return false;
-        return unusedReason(context, key, prefs) != null;
+        return WHEN_ROWS.contains(key) && missing(context, key, prefs, devices) != null;
     }
 
     /** Whether a tap with three or four fingers does something (GameFingerTouchHandler.handleFingerTapGesture). */
@@ -657,13 +805,6 @@ final class SettingRules {
                 return devices.keyboard() ? null : c -> c.getString(R.string.tag_unused_no_keyboard);
             case PreferenceConfiguration.SOUND_AS_MEDIA_PREF_STRING:
                 return devices.leAudioEarbuds() ? null : c -> c.getString(R.string.tag_unused_no_le_earbuds);
-            case OVERLAY_POSITION:
-            case OVERLAY_SIZE:
-            case OVERLAY_OPACITY:
-            case PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING:
-                // The second screen's stream menu shows its overlay without saving it (DualScreen.saveSettings).
-                return overlayOn(prefs) || prefs.getBoolean("checkbox_dual_screen", false) ? null
-                        : c -> unusedWithout(c, R.string.title_performance_overlay);
             case SCREEN2_RESOLUTION:
                 return prefs.getBoolean("checkbox_dual_screen", false) ? null
                         : c -> unusedWithout(c, R.string.title_checkbox_dual_screen);
@@ -676,7 +817,9 @@ final class SettingRules {
 
     /** Null while the row applies. Sharpness can stay visible even when its renderer is inactive. */
     static String whenReason(Context context, String key, SharedPreferences prefs, SettingDevices devices) {
-        if (TAGGED_ROWS.contains(key) || AUTOMATIC_ROWS.contains(key)) return unusedReason(context, key, prefs);
+        Block block = blocked(context, key, prefs);
+        if (block != null) return block.text(context);
+        if (AUTOMATIC_ROWS.contains(key)) return unusedReason(context, key, prefs);
         if (PreferenceConfiguration.UPSCALING_SHARPNESS_PREF_STRING.equals(key)) {
             if (upscalingUsesSharpness(context, prefs)) return null;
             int vulkan = vulkanPathTitle(context, prefs);
@@ -699,6 +842,13 @@ final class SettingRules {
     }
 
     static boolean changed(Context context, String key, SharedPreferences prefs, java.util.Map<String, ?> snapshot) {
+        if (HUD_CUSTOMIZE.equals(key)) {
+            PerformanceHudConfig hud = PerformanceHudConfig.load(prefs);
+            return !hud.isDefaultContentPresentation() || hud.hdrContrast || hud.customPositionEnabled;
+        }
+        if ("radial_wheel_places".equals(key)) {
+            return !prefs.getString(com.limelight.binding.input.WheelSlots.PREF, "").isEmpty();
+        }
         if (IGDB_SECRET.equals(key)) {
             return !com.limelight.console.GameInfo.keyPrefs(context)
                     .getString(com.limelight.console.GameInfo.KEY_IGDB_SECRET, "").trim().isEmpty();
@@ -727,14 +877,22 @@ final class SettingRules {
         if (pair != null) {
             return pair.read(prefs) != pair.choice(pair.firstDefault, pair.secondDefault);
         }
-        String standard = xml(context).defaults.get(key);
+        String standard = defaultValue(context, key);
         if (standard == null || !prefs.contains(key)) return false;
         Object stored = snapshot != null ? snapshot.get(key) : prefs.getAll().get(key);
         return stored != null && !standard.equals(String.valueOf(stored));
     }
 
+    static String defaultValue(Context context, String key) {
+        if (PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING.equals(key)) {
+            return Boolean.toString(motionDefault());
+        }
+        return xml(context).defaults.get(key);
+    }
+
     /** Maps a backing preference key of a compound row back to the row's own key in preferences.xml. */
     static String rowKeyFor(String storedKey) {
+        if (com.limelight.binding.input.WheelSlots.PREF.equals(storedKey)) return "radial_wheel_places";
         if (LowerRefreshChoice.CONTENT_RATE.equals(storedKey)) {
             return LowerRefreshChoice.REDUCE_REFRESH_RATE;
         }

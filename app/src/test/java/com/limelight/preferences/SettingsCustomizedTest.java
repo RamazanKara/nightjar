@@ -3,14 +3,18 @@ package com.limelight.preferences;
 import android.app.Application;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.preference.Preference;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
 import android.preference.PreferenceScreen;
 
+import androidx.appcompat.app.AlertDialog;
+
 import com.limelight.PcViewLifecycleTest;
 import com.limelight.R;
 import com.limelight.binding.input.WheelSlots;
+import com.limelight.binding.video.PerformanceHudConfig;
 
 import org.junit.After;
 import org.junit.Before;
@@ -21,6 +25,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,7 +35,11 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+import static com.limelight.preferences.SettingsStructureTest.open;
+import static com.limelight.preferences.SettingsStructureTest.settle;
 
 /** Customized settings lists what is not at its default, from every section, and each row leads to its setting and back. */
 @RunWith(RobolectricTestRunner.class)
@@ -125,6 +134,199 @@ public class SettingsCustomizedTest {
         assertTrue(changed("radial_wheel_places"));
         prefs.edit().putString(WheelSlots.PREF, "").commit();
         assertFalse(changed("radial_wheel_places"));
+    }
+
+    @Test @Config(qualifiers = PHONE)
+    public void idleSearchLeadsToParentAndCustomizedCanResetJustTheChild() {
+        String gain = "seekbar_mic_gain";
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            StreamSettings screen = controller.get();
+            StreamSettingsFragment audio = open(screen, "audio");
+            assertNull(page(screen).findPreference(gain));
+            String title = audio.findPreference(gain).getTitle().toString();
+            String parent = audio.findPreference("checkbox_enable_mic").getTitle().toString();
+            Preference hit = SettingsStructureTest.search(screen, title).getPreferenceScreen().findPreference("search_result_" + gain);
+            assertTrue(hit.getSummary().toString().contains(parent));
+            hit.getOnPreferenceClickListener().onPreferenceClick(hit);
+            settle(screen);
+            assertEquals("audio", screen.section);
+            assertNotNull(page(screen).findPreference("checkbox_enable_mic"));
+            assertNull(page(screen).findPreference(gain));
+
+            prefs.edit().putInt(gain, 125).putBoolean("checkbox_mic_button", false).commit();
+            settle(screen);
+            assertFalse(page(screen).findPreference(gain).isEnabled());
+            prefs.edit().putBoolean("checkbox_enable_mic", true).commit();
+            settle(screen);
+            assertTrue(page(screen).findPreference(gain).isEnabled());
+            assertEquals(125, prefs.getInt(gain, 0));
+            prefs.edit().putBoolean("checkbox_enable_mic", false).commit();
+            open(screen, SettingsCustomized.SECTION);
+            Preference row = page(screen).findPreference("search_result_" + gain);
+            assertTrue(row.getSummary().toString().contains("125"));
+            assertTrue(row.getSummary().toString().contains(parent));
+            row.getOnPreferenceClickListener().onPreferenceClick(row);
+            AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertEquals(parent, dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            settle(screen);
+            assertFalse(changed(gain));
+            assertNull(page(screen).findPreference("search_result_" + gain));
+            assertNotNull(page(screen).findPreference("search_result_checkbox_mic_button"));
+            assertFalse(SettingRules.micOn(prefs));
+        }
+    }
+
+    @Test
+    public void hudAndCompactInfoFollowTheEffectiveStyleAndSecondScreen() {
+        String info = PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING;
+        String hud = SettingRules.HUD_CUSTOMIZE;
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            StreamSettings screen = controller.get();
+            PreferenceScreen streaming = open(screen, "streaming").getPreferenceScreen();
+            assertNull(streaming.findPreference(hud));
+            prefs.edit().putBoolean(OverlayChoice.ENABLED_KEY, true).putString(OverlayChoice.MODE_KEY, "micro").commit();
+            assertTrue(streaming.findPreference(hud).isEnabled());
+            assertNull(streaming.findPreference(info));
+            prefs.edit().putString(OverlayChoice.MODE_KEY, "compact").commit();
+            assertNotNull(streaming.findPreference(info));
+            prefs.edit().putString(OverlayChoice.MODE_KEY, "statistics").commit();
+            assertNull(streaming.findPreference(info));
+            SharedPreferences.Editor editor = prefs.edit();
+            PerformanceHudConfig.defaults().withStyle(PerformanceHudConfig.Style.STANDARD).save(editor);
+            editor.putInt(SettingRules.OVERLAY_OPACITY, 60).commit();
+            assertNotNull(streaming.findPreference(info));
+            prefs.edit().putString(OverlayChoice.MODE_KEY, "debug").commit();
+            assertNull(streaming.findPreference(info));
+            prefs.edit().putBoolean(OverlayChoice.ENABLED_KEY, false).commit();
+            assertFalse(streaming.findPreference(hud).isEnabled());
+            assertFalse(streaming.findPreference(SettingRules.OVERLAY_OPACITY).isEnabled());
+            assertNull(streaming.findPreference(SettingRules.OVERLAY_POSITION));
+            assertTrue(changed(hud));
+            prefs.edit().putBoolean("checkbox_dual_screen", true).commit();
+            assertTrue(streaming.findPreference(hud).isEnabled());
+            assertTrue(streaming.findPreference(info).isEnabled());
+            assertEquals(60, prefs.getInt(SettingRules.OVERLAY_OPACITY, 0));
+            assertTrue(PerformanceHudConfig.load(prefs).styleCustomized);
+        }
+    }
+
+    @Test
+    public void mutedPlaybackPreservesDeviceGateAndLeavesSendingIndependent() {
+        SettingsHideTest.Devices devices = new SettingsHideTest.Devices();
+        prefs.edit().putBoolean("checkbox_mute_audio", true).putString("list_sound_buffer", "120").commit();
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(devices)) {
+            StreamSettingsFragment audio = open(controller.get(), "audio");
+            PreferenceScreen rows = audio.getPreferenceScreen();
+            assertNull(rows.findPreference("checkbox_sound_as_media"));
+            devices.leAudioEarbuds = true;
+            audio.devicesChanged();
+            String[] playback = {"checkbox_sound_as_media", "list_sound_buffer", "list_audio_passthrough_format",
+                    "audio_output_device", "checkbox_enable_audiofx", "checkbox_mute_on_focus_loss"};
+            for (String key : playback) {
+                assertFalse(key, rows.findPreference(key).isEnabled());
+                assertTrue(key, rows.findPreference(key).getSummary().toString().contains(app.getString(R.string.title_checkbox_mute_audio)));
+            }
+            for (String key : new String[] {HOST_AUDIO, "checkbox_enable_mic", "list_mic_input_device"}) {
+                assertTrue(key, rows.findPreference(key).isEnabled());
+            }
+            prefs.edit().putBoolean("checkbox_mute_audio", false).commit();
+            for (String key : playback) assertTrue(key, rows.findPreference(key).isEnabled());
+            assertEquals("120", prefs.getString("list_sound_buffer", null));
+        }
+    }
+
+    @Test
+    public void partialPadAndSharingOnlyDisableInapplicableChoices() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true);
+        prefs.edit().putBoolean("checkbox_show_onscreen_controls", true).putBoolean("checkbox_only_show_L3R3", true).commit();
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            PreferenceScreen input = open(controller.get(), "input").getPreferenceScreen();
+            for (String key : new String[] {"list_osc_stick_mode", "seekbar_osc_stick_deadzone",
+                    "checkbox_show_guide_button", "checkbox_show_touchpad_button"}) {
+                assertNull(key, input.findPreference(key));
+            }
+            assertTrue(input.findPreference("checkbox_osc_steam_controls").isEnabled());
+            Preference own = input.findPreference("checkbox_onscreen_own_player");
+            Preference hide = input.findPreference("checkbox_osc_auto_hide");
+            assertFalse(own.isEnabled());
+            assertFalse(hide.isEnabled());
+            prefs.edit().putBoolean("checkbox_only_show_L3R3", false).putBoolean("checkbox_onscreen_own_player", true).commit();
+            assertTrue(own.isEnabled());
+            assertFalse(hide.isEnabled());
+            prefs.edit().putBoolean("checkbox_multi_controller", false).commit();
+            assertFalse(own.isEnabled());
+            assertTrue(hide.isEnabled());
+            assertTrue(prefs.getBoolean("checkbox_onscreen_own_player", false));
+        }
+    }
+
+    @Test @Config(sdk = 31)
+    public void android12MotionStartsOffAndFollowsExplicitChanges() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_SENSOR_GYROSCOPE, true);
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            PreferenceScreen rows = open(controller.get(), StreamSettings.CONTROLLER_SECTION).getPreferenceScreen();
+            assertFalse(changed("checkbox_gamepad_motion_sensors"));
+            assertFalse(rows.findPreference("checkbox_gamepad_motion_fallback").isEnabled());
+            assertFalse(rows.findPreference("list_gyro_button").isEnabled());
+            for (boolean enabled : new boolean[] {true, false}) {
+                prefs.edit().putBoolean("checkbox_gamepad_motion_sensors", enabled).commit();
+                assertEquals(enabled, rows.findPreference("checkbox_gamepad_motion_fallback").isEnabled());
+                assertEquals(enabled, rows.findPreference("list_gyro_button").isEnabled());
+            }
+        }
+    }
+
+    @Test @Config(sdk = 30)
+    public void hdrBrightnessStaysGreyWhileFormatWaitsForHdrOrAnOverride() {
+        SimpleProfileTest.hdrDisplay(app);
+        // A fresh install with a compatible display starts in HDR Auto. Test explicit Off.
+        prefs.edit().putBoolean("checkbox_enable_hdr", false).commit();
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            StreamSettings screen = controller.get();
+            String brightness = PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING;
+            assertFalse(open(screen, "video").getPreferenceScreen().findPreference(brightness).isEnabled());
+            PreferenceScreen advanced = open(screen, "advanced").getPreferenceScreen();
+            assertNull(advanced.findPreference(HdrFormatChoice.PREF_KEY));
+            prefs.edit().putString(HdrFormatChoice.PREF_KEY, "hdr10").commit();
+            assertFalse(advanced.findPreference(HdrFormatChoice.PREF_KEY).isEnabled());
+            prefs.edit().putBoolean("checkbox_enable_hdr", true).commit();
+            assertTrue(advanced.findPreference(HdrFormatChoice.PREF_KEY).isEnabled());
+            assertEquals("hdr10", prefs.getString(HdrFormatChoice.PREF_KEY, null));
+            assertTrue(open(screen, "video").getPreferenceScreen().findPreference(brightness).isEnabled());
+        }
+    }
+
+    @Test
+    public void explicitCodecKeepsQualityAndDecoderChoices() {
+        prefs.edit().putString("video_format", "forcepyrowave").putString(SettingRules.ADAPTIVE_QUALITY, "motion")
+                .putString(SettingRules.ADAPTIVE_QUALITY_MIN_FPS, "60").commit();
+        try (ActivityController<StreamSettings> controller = SettingsStructureTest.startPreferences(null)) {
+            StreamSettings screen = controller.get();
+            PreferenceScreen video = open(screen, "video").getPreferenceScreen();
+            for (String key : new String[] {SettingRules.ADAPTIVE_QUALITY, SettingRules.ADAPTIVE_QUALITY_MIN_FPS,
+                    SettingRules.ADAPTIVE_QUALITY_MIN_RESOLUTION}) {
+                assertFalse(key, video.findPreference(key).isEnabled());
+                assertTrue(key, video.findPreference(key).getSummary().toString().contains("PyroWave"));
+            }
+            prefs.edit().putString(SettingRules.ADAPTIVE_QUALITY, "off").commit();
+            assertFalse(video.findPreference(SettingRules.ADAPTIVE_QUALITY).isEnabled());
+            prefs.edit().putString("video_format", "forceav1").commit();
+            assertTrue(video.findPreference(SettingRules.ADAPTIVE_QUALITY_MIN_FPS).isEnabled());
+            assertEquals("60", prefs.getString(SettingRules.ADAPTIVE_QUALITY_MIN_FPS, null));
+            String hevc = PreferenceConfiguration.HEVC_LOW_LATENCY_MODE_PREF_STRING;
+            PreferenceScreen advanced = open(screen, "advanced").getPreferenceScreen();
+            assertNull(advanced.findPreference(hevc));
+            prefs.edit().putBoolean(SettingRules.SHOW_DEBUG, true).commit();
+            assertTrue(advanced.findPreference(hevc).isEnabled());
+            assertTrue(advanced.findPreference(hevc).getSummary().toString().contains("HEVC"));
+            prefs.edit().putString("video_format", "forceh265").commit();
+            assertFalse(advanced.findPreference(hevc).getSummary().toString().contains("HEVC"));
+            String av1 = PreferenceConfiguration.AV1_LOW_LATENCY_MODE_PREF_STRING;
+            assertTrue(SettingRules.unusedReason(app, av1, prefs).contains("AV1"));
+            prefs.edit().putString("video_format", "auto").commit();
+            assertNull(SettingRules.unusedReason(app, av1, prefs));
+        }
     }
 
     private boolean changed(String key) {

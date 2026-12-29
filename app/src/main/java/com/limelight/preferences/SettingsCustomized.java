@@ -3,6 +3,7 @@ package com.limelight.preferences;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceScreen;
@@ -15,11 +16,14 @@ import com.limelight.binding.input.WheelSlots;
 import com.limelight.binding.input.touch.TouchMode;
 import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.binding.video.GpuDriverStore;
+import com.limelight.binding.video.PerformanceHudConfig;
 import com.limelight.console.GameInfo;
 import com.limelight.console.OpenPlay;
 import com.limelight.ui.AppTheme;
+import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.PicturePosition;
 import com.limelight.ui.VideoScaling;
+import com.limelight.utils.UiHelper;
 
 import java.util.List;
 import java.util.Map;
@@ -40,7 +44,7 @@ final class SettingsCustomized {
         return SECTION.equals(activity.section) && activity.searchQuery.isEmpty();
     }
 
-    /** Lists the changed settings that apply now, each group's under its heading. */
+    /** Lists every saved override, including inactive choices whose parents can be turned back on. */
     static void fill(StreamSettingsFragment fragment, PreferenceScreen screen) {
         Context context = fragment.getActivity();
         SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();
@@ -58,7 +62,24 @@ final class SettingsCustomized {
                     screen.addPreference(group);
                 }
                 Preference row = StreamSettingsSearchAndSummaries.link(fragment, pref);
-                if (pref instanceof TwoStatePreference) row.setSummary(state(context, (TwoStatePreference) pref, stored.get(key)));
+                if (pref instanceof TwoStatePreference) {
+                    row.setSummary(state(context, (TwoStatePreference) pref, stored.get(key), row.getSummary()));
+                }
+                SettingRules.Block block = fragment.blocked.get(key);
+                if (block != null) {
+                    // The original row is disabled. Offer its parent and a reset of just this override.
+                    Preference parent = fragment.allPreferences.get(block.parent);
+                    Preference.OnPreferenceClickListener openParent = row.getOnPreferenceClickListener();
+                    row.setOnPreferenceClickListener(clicked -> {
+                        NavigationDialogBuilder dialog = new NavigationDialogBuilder(context).startOnCancel();
+                        dialog.setTitle(row.getTitle()).setMessage(row.getSummary())
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setNeutralButton(R.string.dialog_reset_settings_confirm, (d, which) -> reset(prefs, pref));
+                        if (parent != null) dialog.setPositiveButton(parent.getTitle(), (d, which) -> openParent.onPreferenceClick(row));
+                        UiHelper.showDialog(fragment.getActivity(), dialog.create());
+                        return true;
+                    });
+                }
                 group.addPreference(row);
             }
         }
@@ -72,10 +93,35 @@ final class SettingsCustomized {
     }
 
     /** A switch's value in words, since its row here has no switch, then what its own row says under its name. */
-    private static CharSequence state(Context context, TwoStatePreference pref, Object stored) {
+    private static CharSequence state(Context context, TwoStatePreference pref, Object stored, CharSequence summary) {
         boolean on = stored instanceof Boolean ? (Boolean) stored : pref.isChecked();
         String state = context.getString(on ? R.string.stream_enabled : R.string.stream_disabled);
-        return TextUtils.isEmpty(pref.getSummary()) ? state : state + "\n" + pref.getSummary();
+        return TextUtils.isEmpty(summary) ? state : state + "\n" + summary;
+    }
+
+    /** Reset the backing values together, leaving the parent and sibling controls untouched. */
+    private static void reset(SharedPreferences prefs, Preference pref) {
+        String key = pref.getKey();
+        SharedPreferences.Editor editor = prefs.edit();
+        SwitchPairChoice pair = SwitchPairChoice.forKey(key);
+        if (pair != null) {
+            editor.remove(pair.firstKey).remove(pair.secondKey);
+        } else if (SettingRules.HUD_CUSTOMIZE.equals(key)) {
+            PerformanceHudConfig.defaults().save(editor);
+        } else if ("radial_wheel_places".equals(key)) {
+            editor.remove(WheelSlots.PREF);
+        } else {
+            editor.remove(key);
+            if (LowerRefreshChoice.REDUCE_REFRESH_RATE.equals(key)) editor.remove(LowerRefreshChoice.CONTENT_RATE);
+        }
+        editor.apply();
+        // These widgets cache their selection across section changes in the same fragment.
+        String standard = SettingRules.defaultValue(pref.getContext(), key);
+        if (standard != null && pref instanceof TwoStatePreference) {
+            ((TwoStatePreference) pref).setChecked(Boolean.parseBoolean(standard));
+        } else if (standard != null && pref instanceof ListPreference && !(pref instanceof StoredChoicePreference)) {
+            ((ListPreference) pref).setValue(standard);
+        }
     }
 
     /**
@@ -117,8 +163,6 @@ final class SettingsCustomized {
                 break;
             case "controller_button_mapping":
                 return !ControllerMapLayers.mainModels(context).isEmpty();
-            case "radial_wheel_places":
-                return !WheelSlots.saved(context).isEmpty();
             case "gpu_driver":
                 return GpuDriverStore.selected(context) != null;
             case "game_info_steamgriddb":

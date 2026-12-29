@@ -775,7 +775,7 @@ final class StreamSettingsRowBindings {
                 return true;
             });
         }
-        Preference hudCustomize = fragment.findPreference("performance_overlay_customize");
+        Preference hudCustomize = fragment.findPreference(SettingRules.HUD_CUSTOMIZE);
         if (hudCustomize != null) {
             hudCustomize.setOnPreferenceClickListener(preference -> {
                 SharedPreferences prefs = fragment.getPreferenceManager().getSharedPreferences();

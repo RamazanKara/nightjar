@@ -299,7 +299,7 @@ public class SettingsHideTest {
             new Row("list_resolution_screen2", "streaming", NOTHING, on("checkbox_dual_screen"), set("list_resolution_screen2", "1280x720")),
             new Row("upscaling_sharpness", "display", NOTHING, set("upscaling_mode", "fsr1"), number("upscaling_sharpness", 70)),
             new Row(PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING, "streaming", NOTHING,
-                    (e, d) -> OverlayChoice.save(e, 1), on(PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING)),
+                    (e, d) -> OverlayChoice.save(e, 2), on(PreferenceConfiguration.COMPACT_OVERLAY_DEVICE_INFO_PREF_STRING)),
             new Row("game_info_igdb_client_secret", "advanced", NOTHING,
                     (e, d) -> gameInfoKeys().edit().putString(com.limelight.console.GameInfo.KEY_IGDB_ID, "id").commit(),
                     (e, d) -> gameInfoKeys().edit().putString(com.limelight.console.GameInfo.KEY_IGDB_SECRET, "secret").commit()));
@@ -545,7 +545,12 @@ public class SettingsHideTest {
                 assertTrue(key + " acts", visible(fragment).contains(key));
                 store(idle);
                 settle(screen);
-                assertFalse(key + " does nothing now", visible(fragment).contains(key));
+                if ("checkbox_onscreen_own_player".equals(key)) {
+                    assertTrue("Own player stays visible", visible(fragment).contains(key));
+                    assertFalse(fragment.findPreference(key).isEnabled());
+                } else {
+                    assertFalse(key + " does nothing now", visible(fragment).contains(key));
+                }
                 reset(idle.andThen(changed));
                 fragment = open(screen, (String) row[0]);
                 assertTrue(key + " holds a changed value", visible(fragment).contains(key));

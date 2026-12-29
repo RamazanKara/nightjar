@@ -54,7 +54,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     final Map<String, PreferenceGroup> homes = new HashMap<>();
     private final Map<String, Integer> orders = new HashMap<>();
     private List<PreferenceCategory> essentialGroups;
-    /** Settings that do not apply right now: out of the list and out of search. */
+    /** Unavailable features are absent from browsing, search and Customized. */
     final Set<String> hidden = new HashSet<>();
     /** Settings behind Customize or their section's More row while it is closed: out of the list, still found by search. */
     final Set<String> folded = new HashSet<>();
@@ -63,6 +63,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
      * count, found by search with the reason.
      */
     final Set<String> idle = new HashSet<>();
+    /** Inactive rows share their reason and parent across browsing, search and Customized. */
+    final Map<String, SettingRules.Block> blocked = new HashMap<>();
     /** Each section's main rows (settings_tiers.xml), read once. */
     private final Map<String, Set<String>> mainKeys = new HashMap<>();
     // Explanations that search matches besides the visible title and value
@@ -302,12 +304,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         return essentialGroups;
     }
 
-    /**
-     * A setting that does nothing for the current choices is hidden, not greyed, and keeps its value: frame
-     * pacing while adaptive refresh replaces it (its On shows frames at the PC's frame times), the sharpness without an upscaler that sharpens, the two minimums while automatic quality is
-     * off, a switch's own rows while it is off (SettingRules), and the new streaming engine's rows with the
-     * classic one. Hidden settings leave search and their section's More count, and come back in their place.
-     */
+    /** Hardware exclusions leave search. Inactive choices stay searchable and keep their stored values. */
     void applySettingRules(SharedPreferences prefs) {
         applySettingRules(prefs, true);
     }
@@ -319,32 +316,6 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                 com.limelight.computers.WakeRelayHost.supported(context));
         followCodec(prefs);
         setShown(StreamSettings.SHARP_COLOR_KEY, SettingRules.sharpColorApplies(prefs));
-        setShown("checkbox_enable_sdr_10bit", SettingRules.sdr10Applies(prefs));
-        setShown(SettingRules.FRAME_PACING, SettingRules.framePacingApplies(context, prefs));
-        setShown("checkbox_reduce_refresh_rate", SettingRules.reduceRefreshRateApplies(context, prefs));
-        setShown(PreferenceConfiguration.UPSCALING_PREF_STRING, SettingRules.upscalingShown(context, prefs));
-        setShown("video_alignment", SettingRules.videoAlignmentApplies(prefs));
-        setShown("seekbar_virtual_display_scale", SettingRules.virtualDisplayScaleApplies(prefs));
-        boolean controllers = SettingRules.controllersOn(prefs);
-        for (String key : SettingRules.CONTROLLER_ROWS) setShown(key, controllers);
-        boolean controllerMouse = SettingRules.controllerMouseApplies(prefs);
-        boolean radialWheel = SettingRules.radialWheelApplies(prefs);
-        setShown(PreferenceConfiguration.GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING, radialWheel);
-        setShown("radial_wheel_places", radialWheel);
-        setShown("analog_scrolling", controllerMouse);
-        setShown("checkbox_mouse_emulation_fixed_step", controllerMouse);
-        setShown(PreferenceConfiguration.MOUSE_EMULATION_SENSITIVITY_PREF_STRING, controllerMouse);
-        setShown("checkbox_usb_bind_all", prefs.getBoolean("checkbox_usb_driver", true));
-        setShown("checkbox_usb_dualsense_haptics", prefs.getBoolean("checkbox_usb_dualsense", false));
-        setShown(PreferenceConfiguration.USB_AUTO_FORWARDING_PREF_STRING,
-                prefs.getBoolean(PreferenceConfiguration.USB_FORWARDING_PREF_STRING, false));
-        boolean onScreen = SettingRules.onScreenControlsOn(prefs);
-        for (String key : SettingRules.ON_SCREEN_ROWS) setShown(key, onScreen);
-        boolean mic = SettingRules.micOn(prefs);
-        for (String key : SettingRules.MIC_ROWS) setShown(key, mic);
-        boolean audioHaptics = prefs.getBoolean(PreferenceConfiguration.AUDIO_HAPTICS_PREF_STRING, false);
-        for (String key : SettingRules.AUDIO_HAPTICS_ROWS) setShown(key, audioHaptics);
-        // Search still reaches the default controls left out here. A changed value keeps its row.
         StreamSettings activity = (StreamSettings) getActivity();
         // Keep even a partial account editable and removable, independently of store lookups.
         com.limelight.console.GameInfoModel.Keys account = com.limelight.console.GameInfo.keys(context);
@@ -355,11 +326,14 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         setShown(SettingRules.STEAMGRIDDB, account.art() || activity.revealed.contains(SettingRules.STEAMGRIDDB));
         idle.clear();
         Map<String, ?> snapshot = null;
-        List<String> canLeave = new ArrayList<>(SettingRules.WHEN_ROWS);
-        canLeave.addAll(SettingRules.TAGGED_ROWS);
-        canLeave.addAll(SettingRules.AUTOMATIC_ROWS);
-        for (String key : canLeave) {
-            if (activity.revealed.contains(key) || !SettingRules.idle(context, key, prefs, activity.devices())) {
+        blocked.clear();
+        for (String key : SettingRules.CONDITIONAL_ROWS) {
+            Preference row = allPreferences.get(key);
+            if (row == null) continue;
+            SettingRules.Block block = SettingRules.blocked(context, key, prefs);
+            if (block != null) blocked.put(key, block);
+            if (SettingRules.hasParent(key)) row.setEnabled(block == null);
+            if (activity.revealed.contains(key) || !SettingRules.idle(context, key, prefs, activity.devices(), block)) {
                 continue;
             }
             if (snapshot == null && !SettingRules.IGDB_SECRET.equals(key) && prefs.contains(key)) {
@@ -809,6 +783,11 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(getActivity());
         // Before the lists read their values, so an older Close game choice shows as Quit game.
         com.limelight.ui.StreamMenu.upgradeButtonChoices(settings);
+        // XML inflation writes the generic true default. Android 12 alone starts with motion off.
+        String motion = PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING;
+        if (!SettingRules.motionDefault() && !settings.contains(motion)) {
+            settings.edit().putBoolean(motion, false).apply();
+        }
         addPreferencesFromResource(R.xml.preferences);
         ListPreference passthroughFormat = (ListPreference) findPreference(
                 PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING);

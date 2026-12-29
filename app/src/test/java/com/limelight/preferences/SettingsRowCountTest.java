@@ -45,8 +45,8 @@ public class SettingsRowCountTest {
         context().getSharedPreferences("SettingsScreenState", Context.MODE_PRIVATE).edit().clear().commit();
     }
 
-    /** Count a shared quick control once. SteamGridDB setup and the IGDB ID no longer show on a first visit. */
-    static final int ROWS_AT_DEFAULTS = 136;
+    /** Count a shared quick control once. The default HUD editor leaves with the rest of the overlay appearance controls. */
+    static final int ROWS_AT_DEFAULTS = 135;
 
     @Test
     @Config(qualifiers = "en-television")
@@ -84,6 +84,7 @@ public class SettingsRowCountTest {
                 if (print) System.out.println("ROWS " + section + " " + rows.size() + " " + rows);
             }
             org.junit.Assert.assertFalse(unique.contains(SettingsCatalogGen.WAKE_RELAY_PREF_STRING));
+            org.junit.Assert.assertFalse(unique.contains(SettingRules.HUD_CUSTOMIZE));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.STEAMGRIDDB));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.IGDB_ID));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.IGDB_SECRET));

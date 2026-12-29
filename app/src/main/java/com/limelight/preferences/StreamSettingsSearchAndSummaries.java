@@ -189,7 +189,7 @@ final class StreamSettingsSearchAndSummaries {
             Preference result = link(fragment, row.pref);
             CharSequence summary = result.getSummary();
             String key = row.pref.getKey();
-            if (fragment.idle.contains(key) || SettingRules.NOTE_ROWS.contains(key)) {
+            if (!fragment.blocked.containsKey(key) && (fragment.idle.contains(key) || SettingRules.NOTE_ROWS.contains(key))) {
                 // A row that does nothing now says why, in one line of its own: one the list leaves out, or
                 // one always listed whose summary (behind a closed More row) doesn't say it yet.
                 String reason = SettingRules.whenReason(activity, key,
@@ -211,16 +211,28 @@ final class StreamSettingsSearchAndSummaries {
         return found.size();
     }
 
-    /** A row that leads to the original setting, so its dependencies and dialog stay as they are. */
+    /** Open the setting itself, or the parent that can make an inactive control available. */
     static Preference link(StreamSettingsFragment fragment, Preference pref) {
         Preference link = new Preference(fragment.getActivity());
-        PreferenceGroup home = fragment.homes.get(pref.getKey());
+        SettingRules.Block block = fragment.blocked.get(pref.getKey());
+        String target = block != null && fragment.homes.containsKey(block.parent) ? block.parent : pref.getKey();
+        PreferenceGroup home = fragment.homes.get(target);
         String section = home == null ? null : StreamSettings.sectionOf(home.getKey());
         link.setKey("search_result_" + pref.getKey());
         link.setTitle(pref.getTitle());
-        link.setSummary(pref.getSummary());
+        CharSequence summary = pref.getSummary();
+        if (block != null) {
+            String reason = block.text(fragment.getActivity());
+            // Detached defaults may still have the summary of a previous parent choice.
+            if (fragment.idle.contains(pref.getKey()) || fragment.folded.contains(pref.getKey()) || TextUtils.isEmpty(summary)) {
+                summary = reason;
+            } else if (!summary.toString().contains(reason)) {
+                summary = summary + "\n" + reason;
+            }
+        }
+        link.setSummary(summary);
         link.setOnPreferenceClickListener(clicked -> {
-            ((StreamSettings) fragment.getActivity()).openSearchResult(section, pref.getKey());
+            ((StreamSettings) fragment.getActivity()).openSearchResult(section, target);
             return true;
         });
         return link;
@@ -242,7 +254,7 @@ final class StreamSettingsSearchAndSummaries {
                 continue;
             }
             Preference pref = fragment.allPreferences.get(key);
-            if (pref == null || SettingRules.TAGGED_SWITCHES.contains(key) || fragment.hidden.contains(key)
+            if (pref == null || fragment.blocked.containsKey(key) || SettingRules.TAGGED_SWITCHES.contains(key) || fragment.hidden.contains(key)
                     || fragment.idle.contains(key) || fragment.folded.contains(key)) {
                 continue;
             }
@@ -277,6 +289,11 @@ final class StreamSettingsSearchAndSummaries {
             Preference pref = group.getPreference(i);
             if (pref instanceof PreferenceGroup) {
                 updateValueSummaries(fragment, (PreferenceGroup) pref);
+                continue;
+            }
+            SettingRules.Block block = fragment.blocked.get(pref.getKey());
+            if (block != null && pref instanceof android.preference.TwoStatePreference) {
+                setSummaryIfChanged(pref, block.text(activity));
                 continue;
             }
             CharSequence value;
@@ -347,6 +364,11 @@ final class StreamSettingsSearchAndSummaries {
                 java.util.List<String> decoders = com.limelight.binding.video.VendorKeyHangs.recordedDecoders(activity);
                 if (decoders.isEmpty()) continue;
                 value = fragment.getString(R.string.summary_reset_vendor_key_hangs, String.join(", ", decoders));
+            } else if (SettingRules.hasParent(pref.getKey())) {
+                // Plain actions keep their original description when their parent comes back.
+                setSummaryIfChanged(pref, block != null ? block.text(activity) :
+                        pref instanceof android.preference.TwoStatePreference ? null : fragment.descriptions.get(pref.getKey()));
+                continue;
             } else {
                 continue;
             }
@@ -370,7 +392,10 @@ final class StreamSettingsSearchAndSummaries {
                     value = fragment.getString(R.string.settings_joined, value, fragment.getString(R.string.upscaling_tenbit_short));
                 }
             }
-            if (value != null && !SettingRules.TAGGED_SWITCHES.contains(pref.getKey())) {
+            if (block != null) {
+                value = TextUtils.isEmpty(value) ? block.text(activity)
+                        : fragment.getString(R.string.settings_joined, value, block.text(activity));
+            } else if (value != null && !SettingRules.TAGGED_SWITCHES.contains(pref.getKey())) {
                 String unused = SettingRules.unusedReason(activity, pref.getKey(), prefs);
                 if (unused != null) value = fragment.getString(R.string.settings_joined, value, unused);
             }
