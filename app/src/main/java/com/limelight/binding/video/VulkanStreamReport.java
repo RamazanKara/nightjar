@@ -8,7 +8,10 @@ package com.limelight.binding.video;
 final class VulkanStreamReport {
     static final String FULL_RANGE = "SDR full range fallback";
 
-    private final long[] taken = new long[5];
+    /** Queue overflows, pacer skips, failed draws, acquire timeouts and whether a present was timed. */
+    static final int COUNTS = 5;
+
+    private final long[] taken = new long[COUNTS];
     private String reasons;
     private boolean started;
     private boolean timingAvailable;
@@ -42,7 +45,10 @@ final class VulkanStreamReport {
         return reasons();
     }
 
-    /** Takes what the renderer has counted; a stopped one answers nothing, so this comes before its stop. */
+    /**
+     * Takes what the renderer has counted. Before its stop, in case that takes too long to wait for, and
+     * again after it for what it still drew meanwhile.
+     */
     synchronized void drain(MediaCodecDecoderRenderer r, VulkanRendererBridge vulkan) {
         if (vulkan == null) return;
         int presented = vulkan.takePresentedFrames();

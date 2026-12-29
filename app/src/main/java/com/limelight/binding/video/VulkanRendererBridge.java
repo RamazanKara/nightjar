@@ -6,6 +6,8 @@ import android.view.Surface;
 import com.limelight.LimeLog;
 
 import java.io.File;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Java side of the native Vulkan video renderer (app/src/main/jni/vulkan).
@@ -47,6 +49,9 @@ public class VulkanRendererBridge {
                     String customHooksDir, String customDriverDir, String customDriverName);
         Surface getDecoderSurface(long handle);
         void destroy(long handle);
+        default void stop(long handle) { nativeStop(handle); }
+        default int takePresentedFrames(long handle) { return nativeTakePresentedFrames(handle); }
+        default boolean takeDrawCounts(long handle, long[] out) { return nativeTakeDrawCounts(handle, out); }
     }
 
     static final NativeOps DEFAULT_NATIVE_OPS = new NativeOps() {
@@ -135,6 +140,9 @@ public class VulkanRendererBridge {
     private Context activeDriverContext;
     // Set when the native stop returned: the renderer no longer uses the output window
     private volatile boolean stopped;
+    // What it counted up to its stop, which nothing draws after, until taken: the gate stays closed then
+    private final AtomicInteger lastPresentedFrames = new AtomicInteger();
+    private final AtomicReference<long[]> lastDrawCounts = new AtomicReference<>();
 
     VulkanRendererBridge(long handle) {
         this.handle = handle;
@@ -513,21 +521,29 @@ public class VulkanRendererBridge {
         }
     }
 
-    /** Frames presented since the last call */
+    /** Frames presented since the last call; the last ones once the renderer has stopped. */
     public int takePresentedFrames() {
-        if (!gate.enter()) return 0;
+        if (!gate.enter()) return lastPresentedFrames.getAndSet(0);
         try {
-            return handle != 0 ? nativeTakePresentedFrames(handle) : 0;
+            return handle != 0 ? nativeOps.takePresentedFrames(handle) : 0;
         } finally {
             gate.exit();
         }
     }
 
-    /** Fills {@code out} with what {@link VulkanStreamReport} reads, counted since the last call; false without a renderer. */
+    /**
+     * Fills {@code out} with what {@link VulkanStreamReport} reads, counted since the last call. A stopped
+     * renderer gives its last counts once; false without a renderer, or while it is still stopping.
+     */
     boolean takeDrawCounts(long[] out) {
-        if (!gate.enter()) return false;
+        if (!gate.enter()) {
+            long[] last = lastDrawCounts.getAndSet(null);
+            if (last == null) return false;
+            System.arraycopy(last, 0, out, 0, last.length);
+            return true;
+        }
         try {
-            return handle != 0 && nativeTakeDrawCounts(handle, out);
+            return handle != 0 && nativeOps.takeDrawCounts(handle, out);
         } finally {
             gate.exit();
         }
@@ -867,7 +883,10 @@ public class VulkanRendererBridge {
         if (!gate.stop(() -> {
             if (handle != 0) {
                 long startNs = System.nanoTime();
-                nativeStop(handle);
+                nativeOps.stop(handle);
+                lastPresentedFrames.set(nativeOps.takePresentedFrames(handle));
+                long[] counts = new long[VulkanStreamReport.COUNTS];
+                if (nativeOps.takeDrawCounts(handle, counts)) lastDrawCounts.set(counts);
                 LimeLog.info("Vulkan renderer stopped in " + (System.nanoTime() - startNs) / 1000000 + " ms");
             }
             stopped = true;

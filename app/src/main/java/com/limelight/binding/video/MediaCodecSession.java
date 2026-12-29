@@ -951,7 +951,7 @@ final class MediaCodecSession {
             if (diagnostics != null) r.vulkanHelper.vulkanDiagnostics = diagnostics;
             r.vulkanHelper.noteHdr10PlusSeen();
             r.vulkanHelper.report.drain(r, vulkan);
-            vulkan.stop();
+            vulkan.stop();  // addRecentStreamRow takes what it still counted
         }
         // Volatile read, never the recovery monitor: a publish racing this stop is either seen
         // here or refused by publishUpscaler (stopping is already set above) and closed by its

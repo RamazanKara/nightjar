@@ -72,6 +72,7 @@ public class MediaCodecVulkanHandoverTest {
         static boolean frontBufferCompressionUnconfirmed = false;
         static final AtomicInteger stopCalls = new AtomicInteger();
         static int createdPacing = -1, createdJitter = -1;
+        static boolean countsAfterStop;
 
         @Implementation public boolean stop() {
             stopCalls.incrementAndGet();
@@ -87,6 +88,16 @@ public class MediaCodecVulkanHandoverTest {
             createdPacing = framePacing;
             createdJitter = jitterBuffer;
             return createResult;
+        }
+
+        /** One of each, counted while the renderer stopped. */
+        @Implementation protected boolean takeDrawCounts(long[] out) {
+            if (!countsAfterStop || stopCalls.get() == 0) return false;
+            java.util.Arrays.fill(out, 1);
+            return true;
+        }
+        @Implementation protected int takePresentedFrames() {
+            return countsAfterStop && stopCalls.get() > 0 ? 1 : 0;
         }
 
         @Implementation public boolean drawsFrameWarp() { return true; }
@@ -116,6 +127,7 @@ public class MediaCodecVulkanHandoverTest {
         TrackingCodec.startCalls.set(0);
         StuckVulkanBridge.stopCalls.set(0);
         StuckVulkanBridge.stopResult = false;
+        StuckVulkanBridge.countsAfterStop = false;
         StuckVulkanBridge.createResult = null;
         StuckVulkanBridge.fatalReason = null;
         StuckVulkanBridge.frontBufferUnavailable = false;
@@ -183,6 +195,15 @@ public class MediaCodecVulkanHandoverTest {
         assertTrue(renderer.vulkanHelper.vulkanHandoverPending);
         assertEquals(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART, renderer.codecRecoveryType.get());
         assertFalse(renderer.recovery.requestHdrHandback(renderer.vulkanRenderer));
+    }
+
+    @Test
+    public void theHandoverKeepsWhatTheRendererCountedWhileItStopped() {
+        StuckVulkanBridge.stopResult = true;
+        StuckVulkanBridge.countsAfterStop = true;
+        assertTrue(renderer.vulkanHelper.handOverFromVulkan());
+        assertEquals("failed_draw 1, pacer_skip 1, queue_overflow 1", renderer.frameLatencyStats.describeDrops(0));
+        assertEquals(1, renderer.pendingRenderedFrames.get());
     }
 
     @Test

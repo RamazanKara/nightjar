@@ -309,8 +309,9 @@ final class MediaCodecVulkanHelper {
             return false;
         }
         VulkanRendererBridge vulkan = r.vulkanRenderer;
-        report.drain(r, vulkan);  // Stopped, it answers nothing any more
+        report.drain(r, vulkan);
         boolean stopFinished = vulkan == null || vulkan.stop();
+        report.drain(r, vulkan);
         // A stop that gave up after RendererGate.STOP_WAIT_MS is still running, and its native part
         // may not have let go of the output window: MediaCodec must not configure onto that same
         // window then. The gate stays closed, so the Vulkan path cannot be kept either (it would

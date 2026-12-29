@@ -82,25 +82,45 @@ public class RecentStreamRowTest {
         }
     }
 
-    /** Vulkan's renderer with counts of its own, which a stopped one no longer gives. */
+    /** Vulkan's renderer itself, but for what only its native side can say. */
     @Implements(value = VulkanRendererBridge.class, isInAndroidSdk = false)
     public static class CountingVulkan {
-        private boolean stopped, taken;
-
         @Implementation protected int getHdr10PlusState() { return VulkanRendererBridge.HDR10_PLUS_NONE; }
-        @Implementation protected String getDiagnosticsText() { return stopped ? null : "Vulkan output test"; }
-        @Implementation protected int takePresentedFrames() { return stopped || taken ? 0 : 90; }
-        @Implementation protected boolean takeDrawCounts(long[] out) {
-            if (stopped) return false;
-            long[] counts = taken ? new long[] {0, 0, 0, 0, 1} : new long[] {4, 3, 2, 1, 1};
+        @Implementation protected String getDiagnosticsText() { return "Vulkan output test"; }
+    }
+
+    /** Its native side, which still shows a picture, drops some and misses an image while it stops. */
+    private static final class CountingOps implements VulkanRendererBridge.NativeOps {
+        private int presented = 89;
+        private long[] counts = {3, 2, 1, 0, 1};
+
+        @Override public void stop(long handle) {
+            presented++;
+            for (int i = 0; i < 4; i++) counts[i]++;
+        }
+        @Override public int takePresentedFrames(long handle) {
+            int taken = presented;
+            presented = 0;
+            return taken;
+        }
+        @Override public boolean takeDrawCounts(long handle, long[] out) {
             System.arraycopy(counts, 0, out, 0, counts.length);
-            taken = true;
+            counts = new long[] {0, 0, 0, 0, 1};
             return true;
         }
-        @Implementation protected boolean stop() {
-            stopped = true;
-            return true;
+        @Override public void loadLibrary() { }
+        @Override public boolean probe(String hooksDir, String driverDir, String driverName) { return true; }
+        @Override public boolean probedHdrColorSpaces() { return false; }
+        @Override public String lastError() { return ""; }
+        @Override public long create(Surface output, int streamWidth, int streamHeight, int streamFps, int framePacing,
+                                     int jitterBuffer, int ditherMode, int colorspace, boolean fullRange, boolean tenBit,
+                                     boolean hlg, float displayRefreshHz, String codec, String decoderName,
+                                     String traceDirectory, boolean frontBuffer, long frameWarpApi, long frameGenApi,
+                                     String customHooksDir, String customDriverDir, String customDriverName) {
+            return 1;
         }
+        @Override public Surface getDecoderSurface(long handle) { return null; }
+        @Override public void destroy(long handle) { }
     }
 
     private ActivityController<Activity> activity;
@@ -118,6 +138,7 @@ public class RecentStreamRowTest {
         parameters.clear();
         RecentStreams.clear();
         BufferBridge.info = -1;
+        VulkanRendererBridge.nativeOps = VulkanRendererBridge.DEFAULT_NATIVE_OPS;
         activity = Robolectric.buildActivity(Activity.class).create();
         texture = new SurfaceTexture(0);
         surface = new Surface(texture);
@@ -125,6 +146,7 @@ public class RecentStreamRowTest {
 
     @After
     public void tearDown() {
+        VulkanRendererBridge.nativeOps = VulkanRendererBridge.DEFAULT_NATIVE_OPS;
         surface.release();
         texture.release();
         activity.close();
@@ -436,12 +458,14 @@ public class RecentStreamRowTest {
     public void theRowSaysWhyVulkanWasChosenAndWhatItNeverShowed() {
         stream("AFTNE4E43F", "c2.mtk.hevc.decoder", 512);
         renderer.numFramesOut = 100;
-        renderer.vulkanRenderer = new VulkanRendererBridge(0);
+        VulkanRendererBridge.nativeOps = new CountingOps();
+        VulkanRendererBridge vulkan = renderer.vulkanRenderer = new VulkanRendererBridge(1);
         renderer.vulkanHelper.report.chosenBy(VulkanStreamReport.reasons(true, true, false, false, false, false));
         assertEquals("setting + Frame Warp", renderer.vulkanHelper.report.started(true));
         renderer.prepareForStop();
-        // A second stop asks a renderer that no longer answers.
+        // A second stop takes what the first one left, and nothing is counted twice.
         renderer.prepareForStop();
+        assertFalse(vulkan.takeDrawCounts(new long[VulkanStreamReport.COUNTS]));
         picture();
         String section = RecentStreams.section();
         for (String part : new String[] {" out 100 rendered 90 ",

@@ -129,6 +129,10 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
             acquired = vk_.vkAcquireNextImageKHR(device_, swapchain_, fillNs != 0 ? 0 : kStopWaitNs,
                                                  imageAcquired_[slot], VK_NULL_HANDLE, &imageIndex);
         } while (acquired == VK_TIMEOUT && !quit_ && nowNs() < deadlineNs);
+        // Counted here for every draw, the one below the layer among them
+        if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY) {
+            drawCounts_.acquireTimedOut(fillNs != 0, quit_);
+        }
         return acquired;
     };
     const int64_t acquireStartNs = nowNs();
@@ -151,10 +155,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     }
     if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
         // A timeout is the compositor not taking frames (the screen is off, say), not a failure
-        if (result == VK_TIMEOUT || result == VK_NOT_READY) {
-            drawCounts_.acquireTimedOut(fillNs != 0, quit_);
-        }
-        else {
+        if (result != VK_TIMEOUT && result != VK_NOT_READY) {
             ALOGE("Swapchain acquire/status failed: %d", result);
             if (sharedImage_ && result != VK_ERROR_DEVICE_LOST) hasSharedPresentExt_ = false;
             swapchainDirty_ = true;
