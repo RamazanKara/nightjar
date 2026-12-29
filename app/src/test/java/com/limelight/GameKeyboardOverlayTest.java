@@ -17,6 +17,7 @@ import android.widget.FrameLayout;
 
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.KeyboardShortcuts;
+import com.limelight.binding.input.StreamHotkeys;
 import com.limelight.binding.input.KeyboardAccessibilityService;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.binding.input.capture.InputCaptureProvider;
@@ -581,6 +582,69 @@ public class GameKeyboardOverlayTest {
                 {"data":[{"id":"a","name":"A","steps":[{"keys":["C","CTRL"],"delay_ms":100},
                 {"keys":["ALT","TAB"],"hold_ms":20}]}]}
                 """).get(0);
+    }
+
+    @Test public void stalledLooperPreservesTheFollowingWaitAndHold() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        game.keyboardInput.sendMenuShortcut(macro());
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(4, connection.keys.size());
+        holdShortcut(99);
+        assertEquals(4, connection.keys.size());
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(6, connection.keys.size());
+        holdShortcut(19);
+        assertEquals(6, connection.keys.size());
+        holdShortcut(1);
+        assertEquals(8, connection.keys.size());
+    }
+
+    private static void macroDigit(Game game, int digit) {
+        int[] mods = {KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_SHIFT_LEFT};
+        for (int mod : mods) game.handleKeyDown(keyboardKey(KeyEvent.ACTION_DOWN, mod));
+        int code = KeyEvent.KEYCODE_0 + digit;
+        assertTrue(game.handleKeyDown(keyboardKey(KeyEvent.ACTION_DOWN, code)));
+        assertTrue(game.handleKeyUp(keyboardKey(KeyEvent.ACTION_UP, code)));
+        for (int mod : mods) game.handleKeyUp(keyboardKey(KeyEvent.ACTION_UP, mod));
+    }
+
+    @Test public void numberedHotkeysSkipClassicShortcutsAndZeroStopsTheActiveHold() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        java.util.List<KeyboardShortcuts.Shortcut> saved = new ArrayList<>();
+        saved.add(new KeyboardShortcuts.Shortcut("classic", "Classic", new int[]{KeyEvent.KEYCODE_A}));
+        for (int digit = 1; digit <= 9; digit++) {
+            saved.add(KeyboardShortcuts.parse("""
+                    {"data":[{"id":"m%d","name":"M","steps":[{"keys":["%c"],"hold_ms":500}]}]}
+                    """.formatted(digit, 'A' + digit)).get(0));
+        }
+        KeyboardShortcuts.save(game, saved);
+        for (int digit = 1; digit <= 9; digit++) {
+            macroDigit(game, digit);
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+            int vk = 0x8041 + digit;
+            assertArrayEquals(new int[]{vk, KeyboardPacket.KEY_DOWN, 0}, connection.keys.get(connection.keys.size() - 1));
+            macroDigit(game, 0);
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(1, connection.keys.stream().filter(k -> k[0] == vk && k[1] == KeyboardPacket.KEY_UP).count());
+            int count = connection.keys.size();
+            holdShortcut(501);
+            assertEquals(count, connection.keys.size());
+        }
+    }
+
+    @Test public void configuredHotkeyWinsOverANumberedMacro() throws Exception {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = pcKeyboardGame(connection);
+        KeyboardShortcuts.save(game, java.util.List.of(macro()));
+        StreamHotkeys.record(android.preference.PreferenceManager.getDefaultSharedPreferences(game),
+                StreamHotkeys.PC_KEYBOARD, new String[]{"CTRL", "ALT", "SHIFT", "1"});
+        macroDigit(game, 1);
+        assertTrue(pcKeyboardVisible(game));
+        assertFalse(connection.keys.stream().anyMatch(k -> k[0] == 0x8043));
     }
 
     @Test public void macroEdgesFollowSharedDeadlinesAndRetriggerReleasesBeforePress() {

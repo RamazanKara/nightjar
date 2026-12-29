@@ -94,7 +94,7 @@ pub fn save(
     name: &str,
     chord: &str,
 ) -> Result<(), String> {
-    let step = policy::MacroStep::from_chord(chord, policy::timed::DEFAULT_HOLD_MS, 0)
+    let step = policy::MacroStep::from_chord(chord, policy::HOLD_MS as u32, 0)
         .map_err(|e| error_text(&e))?;
     save_steps(shortcuts, id, name, vec![step])
 }

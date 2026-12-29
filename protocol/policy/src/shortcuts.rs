@@ -276,7 +276,7 @@ impl Shortcuts {
             name,
             vec![MacroStep {
                 keys: keys.to_vec(),
-                hold_ms: timed::DEFAULT_HOLD_MS,
+                hold_ms: HOLD_MS as u32,
                 delay_ms: 0,
             }],
             prefix,
@@ -292,7 +292,7 @@ impl Shortcuts {
     ) -> Result<String, ShortcutError> {
         validate_name(name)?;
         timed::validate(&mut steps)?;
-        let keys = if steps.len() == 1 && steps[0].is_default() {
+        let keys = if steps.len() == 1 && steps[0].is_classic() {
             steps.remove(0).keys
         } else {
             vec![timed::binding(&steps)]

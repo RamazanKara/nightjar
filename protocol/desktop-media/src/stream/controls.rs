@@ -1784,25 +1784,23 @@ impl Streaming {
 
     /// Wait for the keyboard trigger's modifiers to go up before pressing the first macro key.
     pub fn queue_macro(&mut self, shortcut: Option<&crate::shortcuts::Shortcut>) -> bool {
-        if !self.focused || !self.captured || self.menu_visible || self.curtain_down() || self.audio_only() {
+        let ready = self.focused && self.captured && !self.menu_visible
+            && !self.curtain_down() && !self.audio_only();
+        if !self.pending_macro.queue_macro(shortcut, ready, self.shortcut_held.is_some()) {
             return false;
         }
-        if shortcut.is_none() && self.pending_macro.is_none() && self.shortcut_held.is_none() {
-            return false;
-        }
-        self.release_shortcut();
-        self.pending_macro = shortcut.cloned().map(Box::new);
+        self.advance_shortcut(Instant::now(), true);
         true
     }
 
-    pub fn finish_macro_hotkey(&mut self) {
-        if let Some(shortcut) = self.pending_macro.take() {
+    pub fn finish_macro_hotkey(&mut self, mods: SDL_Keymod) {
+        if let Some(shortcut) = self.pending_macro.finish_macro_hotkey(mods) {
             self.send_shortcut(&shortcut);
         }
     }
 
     fn release_shortcut(&mut self) {
-        self.pending_macro = None;
+        self.pending_macro = Default::default();
         if self.shortcut_held.is_some() {
             self.advance_shortcut(Instant::now(), true);
         }

@@ -4,6 +4,8 @@
 use std::time::Instant;
 
 use nightjar_core::control::ClientMessage;
+use nightjar_core::input::{InputError, shortcuts::Playback};
+use nightjar_policy::shortcuts::Shortcut;
 use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::session_page::HostExit;
 use nightjar_desktop_ui::stream_menu::{self, Chosen, Leave};
@@ -689,9 +691,9 @@ impl<'a> App<'a> {
                 }
             }
             Chosen::Shortcut(index) => {
-                if let Some(keys) = self.launcher.shortcuts.data.get(index).map(|s| s.keys.clone()) {
+                if let Some(shortcut) = self.launcher.shortcuts.data.get(index).cloned() {
                     self.close_menu();
-                    self.send_shortcut(&keys);
+                    self.send_shortcut(&shortcut);
                 }
             }
             Chosen::Add => {
@@ -782,40 +784,34 @@ impl<'a> App<'a> {
         });
     }
 
-    /// Presses a saved shortcut's keys on the PC; they are let go of a moment later (`pump`).
-    pub(super) fn send_shortcut(&mut self, names: &[String]) {
-        let Some(codes) = names
-            .iter()
-            .map(|name| nightjar_policy::shortcuts::key_code(name))
-            .collect::<Option<Vec<u16>>>()
-        else {
-            self.toast(tr("This shortcut has a key a TV can’t send.").to_owned());
+    pub(super) fn send_shortcut(&mut self, shortcut: &Shortcut) {
+        self.release_shortcut();
+        if self.overlay.shortcut_held.is_some() {
             return;
-        };
-        let mut codes = codes;
-        // Modifiers first, as a hand presses them.
-        codes.sort_by_key(|code| key_modifier(*code) == 0);
-        let mut held = 0u8;
-        self.with_input(|q| {
-            for code in &codes {
-                held |= key_modifier(*code);
-                let _ = q.send_keyboard(0x8000 | code, true, held, 0);
+        }
+        let now = Instant::now();
+        match Playback::new(shortcut, now) {
+            Ok(playback) => {
+                self.overlay.shortcut_held = Some(playback);
+                self.advance_shortcut(now, false);
             }
-        });
-        self.overlay.shortcut_held = Some((codes, Instant::now()));
+            Err(_) => self.toast(tr("This shortcut has a key a TV can’t send.").to_owned()),
+        }
     }
 
     pub(super) fn release_shortcut(&mut self) {
-        let Some((codes, _)) = self.overlay.shortcut_held.take() else {
-            return;
-        };
-        self.with_input(|q| {
-            let mut held = codes.iter().fold(0, |m, c| m | key_modifier(*c));
-            for code in codes.iter().rev() {
-                held &= !key_modifier(*code);
-                let _ = q.send_keyboard(0x8000 | code, false, held, 0);
-            }
-        });
+        if self.overlay.shortcut_held.is_some() {
+            self.advance_shortcut(Instant::now(), true);
+        }
+    }
+
+    pub(super) fn advance_shortcut(&mut self, now: Instant, cancel: bool) {
+        let Some(mut playback) = self.overlay.shortcut_held.take() else { return };
+        let Some(running) = &self.running else { return };
+        let result = running.session.input(|q| playback.advance(now, cancel, &self.held_keys, q));
+        if matches!(result, Ok(()) | Err(InputError::QueueFull)) && !playback.finished() {
+            self.overlay.shortcut_held = Some(playback);
+        }
     }
 
     /// The ways out that end the PC's session or game: a native host's End session and Close
@@ -978,18 +974,6 @@ pub(super) fn stream_controls_hint(pad_count: usize, capture_system_keys: bool) 
         (true, false) => tr(
             "BACK on the remote, or Start + Back on the controller, opens the Control Center.",
         ),
-    }
-}
-
-/// The modifier mask a Windows virtual key holds down (`modifier::*`), 0 for any other key.
-fn key_modifier(code: u16) -> u8 {
-    use nightjar_core::input::packets::modifier;
-    match code {
-        0x10 | 0xA0 | 0xA1 => modifier::SHIFT,
-        0x11 | 0xA2 | 0xA3 => modifier::CTRL,
-        0x12 | 0xA4 | 0xA5 => modifier::ALT,
-        0x5B | 0x5C => modifier::META,
-        _ => 0,
     }
 }
 

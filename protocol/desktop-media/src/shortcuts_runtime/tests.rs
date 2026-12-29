@@ -1,6 +1,8 @@
 //! Unit tests for SDL3 keyboard and gamepad shortcut dispatch.
 
 use super::*;
+use std::collections::HashSet;
+use nightjar_core::input::{InputError, InputQueue, packets::modifier};
 use crate::shortcuts::{
     chord_for, hotkey_bindings, hotkeys, isolate_thread_hotkeys_for_test, keys_in, record_hotkey,
     reset_hotkey, set_hotkeys, turn_off_hotkey, Action, Chord, Key, Scope, HOTKEY_ACTIONS,
@@ -331,4 +333,43 @@ fn desktop_stream_passes_monitor_switch_f1_to_f12_chords_through() {
     }
     assert_eq!(key_action(Scope::Launcher, SDL_SCANCODE_F12, SDL_KMOD_NONE), Some(Action::Screenshot));
     assert_eq!(key_action(Scope::Launcher, SDL_SCANCODE_F12, SDL_KMOD_NUM), Some(Action::Screenshot));
+}
+
+#[test]
+fn numbered_macros_start_after_the_last_modifier_and_zero_cancels() {
+    isolate_thread_hotkeys_for_test();
+    let mods = SDL_Keymod(SDL_KMOD_LCTRL.0 | SDL_KMOD_RALT.0 | SDL_KMOD_LSHIFT.0);
+    assert_eq!(macro_digit(SDL_SCANCODE_1, SDL_KMOD_LCTRL), None);
+    assert_eq!(macro_digit(SDL_SCANCODE_1, mods | SDL_KMOD_LGUI), None);
+    assert_eq!(macro_digit(SDL_SCANCODE_0, mods), Some(0));
+    let saved = policy::Shortcuts::parse(r#"{"data":[{"id":"x","name":"X","steps":[{"keys":["A"]},{"keys":["B"]}]}]}"#).unwrap();
+    let mut hotkey = MacroHotkey::default();
+    let mut queue = InputQueue::new(&Default::default());
+    let keys = HashSet::new();
+    let now = std::time::Instant::now();
+    for n in 1..=9 {
+        let scan = SDL_Scancode(SDL_SCANCODE_1.0 + n - 1);
+        assert_eq!(macro_digit(scan, mods), Some(n as usize));
+        assert_eq!(key_action(Scope::Stream, scan, mods), None);
+        let target = Some(&saved.data[0]);
+        assert!(!hotkey.queue_macro(target, false, false));
+        assert!(hotkey.queue_macro(target, true, false));
+        assert!(hotkey.finish_macro_hotkey(SDL_KMOD_LSHIFT).is_none());
+        let shortcut = hotkey.finish_macro_hotkey(SDL_Keymod(0)).unwrap();
+        assert!(hotkey.finish_macro_hotkey(SDL_Keymod(0)).is_none());
+        let mut playback = Playback::new(&shortcut, now).unwrap();
+        let before = queue.len();
+        playback.advance(now, false, &keys, &mut queue).unwrap();
+        assert_eq!(queue.len(), before + 1);
+        assert!(hotkey.queue_macro(None, true, true));
+        playback.advance(now, true, &keys, &mut queue).unwrap();
+        assert_eq!(queue.len(), before + 2);
+        assert!(playback.finished());
+    }
+    assert!(hotkey.queue_macro(Some(&saved.data[0]), true, false));
+    assert!(hotkey.queue_macro(None, true, false));
+    assert!(hotkey.finish_macro_hotkey(SDL_Keymod(0)).is_none());
+    assert!(!hotkey.queue_macro(None, true, false));
+    record_hotkey("quit", &["CTRL".into(), "ALT".into(), "SHIFT".into(), "1".into()]).unwrap();
+    assert_eq!(key_action(Scope::Stream, SDL_SCANCODE_1, mods), Some(Action::Disconnect));
 }

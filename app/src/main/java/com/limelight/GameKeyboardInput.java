@@ -123,7 +123,7 @@ final class GameKeyboardInput {
     // How long a shortcut's keys stay down on the PC, as nightjar-policy's shortcuts::HOLD_MS: a chord pressed and
     // released in the same instant reaches the PC, but what reads the keys once a frame (the Steam overlay's
     // Shift + Tab, many games) never sees it held.
-    static final long SHORTCUT_HOLD_MS = 100;
+    static final long SHORTCUT_HOLD_MS = com.limelight.binding.input.TimedMacro.CLASSIC_HOLD;
     private final Handler shortcutRelease = new Handler(Looper.getMainLooper());
     private final ShortcutPlayback playback = new ShortcutPlayback(shortcutRelease, new ShortcutPlayback.Output() {
         @Override public boolean ready() {

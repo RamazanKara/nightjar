@@ -239,7 +239,7 @@ public class DesktopControlsPanelTest {
             List<EditText> fields = new ArrayList<>();
             collect(edit.getWindow().getDecorView(), EditText.class, fields);
             assertEquals(4, fields.size());
-            assertEquals("40", fields.get(2).getText().toString());
+            assertEquals("100", fields.get(2).getText().toString());
             assertEquals("0", fields.get(3).getText().toString());
             fields.get(0).setText("My copy");
             fields.get(1).setText("CTRL+CTRL");

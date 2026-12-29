@@ -8,6 +8,7 @@
 pub mod microphone;
 pub mod packets;
 pub mod queue;
+pub mod shortcuts;
 pub mod touchpad;
 
 pub use packets::InputEvent;

@@ -1,4 +1,4 @@
-//! Portable timed shortcuts. Deadlines are offsets from one monotonic start, never from a late tick.
+//! Portable timed shortcuts. A late tick shifts the rest of the sequence to preserve each hold and wait.
 
 use super::{ShortcutError, normalize_keys};
 use serde::{Deserialize, Serialize};
@@ -36,8 +36,8 @@ impl MacroStep {
         })
     }
 
-    pub fn is_default(&self) -> bool {
-        self.hold_ms == DEFAULT_HOLD_MS && self.delay_ms == 0
+    pub fn is_classic(&self) -> bool {
+        u64::from(self.hold_ms) == super::HOLD_MS && self.delay_ms == 0
     }
 }
 
@@ -105,13 +105,14 @@ impl Runner {
     }
 
     pub fn poll(&mut self, elapsed_ms: u64) -> Option<Edge> {
-        let at_ms = self.deadline().filter(|due| *due <= elapsed_ms)?;
+        self.deadline().filter(|due| *due <= elapsed_ms)?;
+        let at_ms = elapsed_ms;
         let step = self.step;
         self.held = !self.held;
         if self.held {
-            self.due += u64::from(self.steps[step].hold_ms);
+            self.due = at_ms.saturating_add(u64::from(self.steps[step].hold_ms));
         } else {
-            self.due += u64::from(self.steps[step].delay_ms);
+            self.due = at_ms.saturating_add(u64::from(self.steps[step].delay_ms));
             self.step += 1;
         }
         Some(Edge {
@@ -149,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_edges_hold_reverse_release_wait_and_catch_up_without_drift() {
+    fn exact_edges_preserve_holds_and_waits() {
         let mut run = Runner::new(sample()).unwrap();
         assert_eq!(run.steps()[0].keys, ["CTRL", "C"]);
         for (at_ms, step, down) in [
@@ -164,7 +165,7 @@ mod tests {
             if at_ms > 0 {
                 assert_eq!(run.poll(at_ms - 1), None);
             }
-            assert_eq!(run.poll(at_ms + 5), Some(Edge { at_ms, step, down }));
+            assert_eq!(run.poll(at_ms), Some(Edge { at_ms, step, down }));
         }
         assert_eq!(run.deadline(), None);
         assert_eq!(run.poll(u64::MAX), None);
@@ -172,10 +173,25 @@ mod tests {
     }
 
     #[test]
+    fn stalls_preserve_every_remaining_hold_and_wait() {
+        let mut run = Runner::new(sample()).unwrap();
+        assert!(run.poll(0).unwrap().down);
+        assert!(!run.poll(400).unwrap().down);
+        assert_eq!(run.deadline(), Some(500));
+        assert!(run.poll(900).unwrap().down);
+        assert_eq!(run.poll(919), None);
+        assert!(!run.poll(920).unwrap().down);
+        assert!(run.poll(920).unwrap().down);
+        assert_eq!(run.deadline(), Some(970));
+    }
+
+    #[test]
     fn cancel_during_hold_wait_and_retrigger() {
         for (when, held) in [(1, Some(0)), (100, None), (141, Some(1)), (161, Some(2))] {
             let mut run = Runner::new(sample()).unwrap();
-            while run.poll(when).is_some() {}
+            while let Some(at) = run.deadline().filter(|at| *at <= when) {
+                run.poll(at).unwrap();
+            }
             assert_eq!(
                 run.cancel(when),
                 held.map(|step| Edge {

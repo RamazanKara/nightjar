@@ -2890,9 +2890,7 @@ impl App {
         if kind == SDL_EVENT_KEY_UP {
             // SAFETY: the event is a key release. Forward the last modifier up before starting.
             let mods = unsafe { event.key.r#mod };
-            if mods.0 & (SDL_KMOD_SHIFT.0 | SDL_KMOD_CTRL.0 | SDL_KMOD_ALT.0) == 0 {
-                streaming.finish_macro_hotkey();
-            }
+            streaming.finish_macro_hotkey(mods);
         }
         // What opened the Control Center (or acts on the Launch Curtain) names its hints from its first frame on.
         if (streaming.menu_visible || streaming.curtain_down())

@@ -100,9 +100,9 @@ impl<'a> App<'a> {
             .overlay
             .shortcut_held
             .as_ref()
-            .is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(80))
+            .is_some_and(|playback| playback.deadline() <= Instant::now())
         {
-            self.release_shortcut();
+            self.advance_shortcut(Instant::now(), false);
         }
         self.sync_stream_input_mode();
         self.sync_screensaver();

@@ -738,7 +738,7 @@ pub struct Streaming {
     pub shortcut_sheet: Option<Sheet>,
     keys_down: HashSet<u16>,
     /// A keyboard trigger waiting for the physical modifiers to be released.
-    pending_macro: Option<Box<crate::shortcuts::Shortcut>>,
+    pending_macro: crate::shortcuts_runtime::MacroHotkey,
     /// Allocated only for the lifetime of a chord or timed sequence.
     shortcut_held: Option<Box<crate::shortcuts_runtime::Playback>>,
     mouse_down: HashSet<u8>,

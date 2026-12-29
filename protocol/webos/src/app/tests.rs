@@ -1235,3 +1235,28 @@ fn an_absolute_pointer_is_measured_against_the_legacy_picture() {
     assert_eq!(on_picture((160, 0), (1280, 720), narrow), (0, 0, 960, 720));
     assert_eq!(on_picture((120, 340), tv, None), (120, 340, 1920, 1080));
 }
+
+#[test]
+fn saved_macro_schedules_each_tv_key_edge_and_skips_physical_keys() {
+    use nightjar_core::input::{InputQueue, shortcuts::Playback};
+    use nightjar_policy::shortcuts::Shortcuts;
+
+    let saved = Shortcuts::parse(r#"{"data":[{"id":"a","name":"A","steps":[{"keys":["CTRL","C"],"delay_ms":65},{"keys":["V"],"hold_ms":25}]}]}"#).unwrap();
+    let mut q = InputQueue::new(&Default::default());
+    let mut playback = Playback::new(&saved.data[0], Instant::now()).unwrap();
+    let physical = std::collections::BTreeSet::from([0xA2]);
+    for wait in [40, 65, 25] {
+        let now = playback.deadline();
+        let before = q.len();
+        playback.advance(now, false, &physical, &mut q).unwrap();
+        assert_eq!(q.len(), before + 1);
+        let schedule = WaitSchedule {
+            has_waker: true,
+            shortcut_at: Some(playback.deadline()),
+            ..WaitSchedule::default()
+        };
+        assert_eq!(schedule.wait_ms(now), wait);
+    }
+    playback.advance(playback.deadline(), true, &physical, &mut q).unwrap();
+    assert!(playback.finished());
+}

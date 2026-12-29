@@ -134,8 +134,8 @@ pub(super) struct Overlay {
     pub(super) bitrate_by_hand: bool,
     /// Under a bitrate the player set: what the next stream starts with, in kbps.
     pub(super) next_start_kbps: Option<u32>,
-    /// A sent shortcut's keys, let go of shortly after (with their modifier mask).
-    pub(super) shortcut_held: Option<(Vec<u16>, Instant)>,
+    /// One shortcut on the stream's input queue, including keys still owed a release.
+    pub(super) shortcut_held: Option<nightjar_core::input::shortcuts::Playback>,
     /// What the stream measured once a second, for the Stream Doctor.
     pub(super) health: nightjar_policy::health::StreamHealth,
     /// The same ticks over the whole stream, for the stream tips on Home.
@@ -886,7 +886,7 @@ impl<'a> App<'a> {
                     MenuPage::Shortcuts => {
                         match stream_menu::shortcuts_page(ui, shortcuts, focus_first) {
                             Some(stream_menu::ShortcutChoice::Send(shortcut)) => {
-                                send = Some(shortcut.keys.clone())
+                                send = Some(shortcut)
                             }
                             Some(stream_menu::ShortcutChoice::Edit(index)) => {
                                 draft = stream_menu::Draft::edit(&shortcuts.data[index]);
@@ -1088,9 +1088,9 @@ impl<'a> App<'a> {
             Some(_) => next = Some(MenuPage::Shortcuts),
             None => {}
         }
-        if let Some(keys) = send {
+        if let Some(shortcut) = send {
             self.close_menu();
-            self.send_shortcut(&keys);
+            self.send_shortcut(&shortcut);
         }
         if let Some(index) = run {
             self.run_command(index);

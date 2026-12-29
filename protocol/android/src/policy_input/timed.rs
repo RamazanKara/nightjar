@@ -16,8 +16,8 @@ fn schedule(text: &str) -> Option<String> {
     }
     let mut runner = Runner::new(serde_json::from_str(text).ok()?).ok()?;
     let mut deadlines = Vec::new();
-    while let Some(edge) = runner.poll(u64::MAX) {
-        deadlines.push(edge.at_ms);
+    while let Some(at) = runner.deadline() {
+        deadlines.push(runner.poll(at)?.at_ms);
     }
     Some(
         serde_json::json!({

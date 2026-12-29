@@ -10,6 +10,7 @@ import org.json.JSONObject;
 public final class TimedMacro {
     public static final int MAX_STEPS = 16;
     public static final int DEFAULT_HOLD = 40;
+    public static final int CLASSIC_HOLD = 100;
 
     private final int[][] keys;
     private final int[] deadlines;

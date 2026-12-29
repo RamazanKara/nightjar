@@ -1,17 +1,11 @@
 //! SDL3 and `nightjar-core` input runtime helpers for `nightjar-desktop-config::shortcuts`:
 //! scancode lookup, keyboard-layout key naming, modifier masks, hotkey dispatch and chord press/release.
 
-mod playback;
-pub(crate) use playback::Playback;
-
-use std::collections::HashSet;
-
-use nightjar_core::input::packets::modifier;
-use nightjar_core::input::{InputError, InputQueue};
+pub use nightjar_core::input::shortcuts::{Held, Playback, press, release};
 use sdl3_sys::everything::*;
 
 use crate::shortcuts::{
-    self, hotkey_table, key_code, Action, Button, Chord, Key, Scope,
+    self, hotkey_table, Action, Button, Chord, Key, Scope,
 };
 use nightjar_policy::shortcuts as policy;
 
@@ -122,64 +116,6 @@ impl ButtonSdlExt for Button {
     }
 }
 
-fn modifier(code: u16) -> u8 {
-    match code {
-        0xA0 | 0xA1 => modifier::SHIFT,
-        0xA2 | 0xA3 => modifier::CTRL,
-        0xA4 | 0xA5 => modifier::ALT,
-        0x5B | 0x5C => modifier::META,
-        _ => 0,
-    }
-}
-
-/// A chord pressed on the PC, its keys down until [`release`] lets go of them.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Held {
-    /// The keys this chord pressed, in their order.
-    keys: Vec<u16>,
-    /// The modifiers the user held on the keyboard as it was pressed.
-    held_modifiers: u8,
-}
-
-/// Presses a chord's keys, modifiers first, leaving out keys the user holds; [`release`] lets go of
-/// them once it has been held for [`HOLD_MS`](crate::shortcuts::HOLD_MS).
-pub fn press(keys: &[String], held: &HashSet<u16>, queue: &mut InputQueue) -> Result<Held, InputError> {
-    let mut keys: Vec<_> = keys
-        .iter()
-        .map(|name| key_code(name).ok_or(InputError::Invalid))
-        .collect::<Result<_, _>>()?;
-    keys.retain(|key| !held.contains(key));
-    keys.sort_by_key(|code| modifier(*code) == 0);
-    if queue.is_holding() {
-        return Err(InputError::Stopped);
-    }
-    // Reserve releases too, so a chord is never pressed without room to let go of it.
-    if queue.len() + keys.len() * 2 > nightjar_core::input::queue::MAX_QUEUED {
-        return Err(InputError::QueueFull);
-    }
-    let held_modifiers = held.iter().fold(0, |mask, code| mask | modifier(*code));
-    let mut pressed = Held { keys: Vec::new(), held_modifiers };
-    for key in keys {
-        let modifiers = pressed
-            .keys
-            .iter()
-            .fold(held_modifiers | modifier(key), |mask, code| mask | modifier(*code));
-        queue.send_keyboard(0x8000 | key, true, modifiers, 0)?;
-        pressed.keys.push(key);
-    }
-    Ok(pressed)
-}
-
-/// Lets go of a held chord's keys in reverse. A key not taken stays in `chord` for another try.
-pub fn release(chord: &mut Held, queue: &mut InputQueue) -> Result<(), InputError> {
-    while let Some((&key, rest)) = chord.keys.split_last() {
-        let modifiers = rest.iter().fold(chord.held_modifiers, |mask, code| mask | modifier(*code));
-        queue.send_keyboard(0x8000 | key, false, modifiers, 0)?;
-        chord.keys.pop();
-    }
-    Ok(())
-}
-
 /// The modifiers SDL reports held, in the input packets' bits (Shift 1, Ctrl 2, Alt 4, Windows 8).
 fn modifier_bits(mods: SDL_Keymod) -> u8 {
     let has = |flag: SDL_Keymod| mods.0 & flag.0 != 0;
@@ -192,6 +128,33 @@ fn modifier_bits(mods: SDL_Keymod) -> u8 {
     .into_iter()
     .filter(|(flag, _)| has(*flag))
     .fold(0, |mask, (_, bit)| mask | bit)
+}
+
+/// A consumed digit must not type with the trigger modifiers still held on the host.
+#[derive(Default)]
+pub(crate) struct MacroHotkey(Option<Box<shortcuts::Shortcut>>);
+
+impl MacroHotkey {
+    pub fn queue_macro(
+        &mut self,
+        shortcut: Option<&shortcuts::Shortcut>,
+        ready: bool,
+        playing: bool,
+    ) -> bool {
+        if !ready || (shortcut.is_none() && self.0.is_none() && !playing) {
+            return false;
+        }
+        self.0 = shortcut.cloned().map(Box::new);
+        true
+    }
+
+    pub fn finish_macro_hotkey(&mut self, mods: SDL_Keymod) -> Option<Box<shortcuts::Shortcut>> {
+        if mods.0 & (SDL_KMOD_SHIFT.0 | SDL_KMOD_CTRL.0 | SDL_KMOD_ALT.0) == 0 {
+            self.0.take()
+        } else {
+            None
+        }
+    }
 }
 
 /// Numbered macro hotkeys pass through the event loop so configured stream actions win.

@@ -63,6 +63,11 @@ public class MacroEditorTest {
             TvScreensPreviewTest.leaveTouchMode(controller.get());
             TvScreensPreviewTest.settle(controller.get());
             editor.firstChord().setText("CTRL+C");
+            EditText hold = fields(parent).get(1);
+            assertEquals("100", hold.getText().toString());
+            hold.setText("40");
+            assertEquals(40, editor.build("id", "Copy").macro.hold(0));
+            hold.setText("100");
             assertNull(editor.build("id", "Copy").macro);
             press(parent, R.string.macro_add);
             List<EditText> fields = fields(parent);
@@ -75,7 +80,7 @@ public class MacroEditorTest {
             android.os.Bundle draft = new android.os.Bundle();
             editor.save(draft);
             editor.restore(draft);
-            assertEquals("CTRL + V (60 ms) → 150 ms → CTRL + C", editor.build("id", "Copy").summary());
+            assertEquals("CTRL + V (60 ms) → 150 ms → CTRL + C (100 ms)", editor.build("id", "Copy").summary());
             press(parent, R.string.macro_remove);
             assertNull(editor.build("id", "Copy").macro);
         }

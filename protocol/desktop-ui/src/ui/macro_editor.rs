@@ -46,7 +46,10 @@ impl MacroEditor {
 
     fn sync(&mut self, chord: &str) {
         if self.rows.is_empty() {
-            self.rows.push(Step::default());
+            self.rows.push(Step {
+                hold: nightjar_policy::shortcuts::HOLD_MS.to_string(),
+                ..Step::default()
+            });
         }
         self.rows[self.selected].chord = chord.into();
     }
@@ -204,6 +207,7 @@ fn duration(
                     egui::TextEdit::singleline(value)
                         .id(id)
                         .desired_width(60.0)
+                        .align(egui::Align2::LEFT_CENTER)
                         .min_size(vec2(0.0, Size::CONTROL.height))
                         .char_limit(5),
                 )
@@ -237,6 +241,7 @@ mod tests {
     fn moving_and_removing_a_step_keeps_its_timing_with_its_chord() {
         let mut edit = MacroEditor::default();
         edit.sync("Ctrl + C");
+        assert_eq!(edit.rows[0].hold, "100");
         edit.rows.push(Step {
             chord: "Ctrl + V".into(),
             wait: "120".into(),

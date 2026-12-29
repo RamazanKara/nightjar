@@ -110,7 +110,7 @@ final class StreamMenuShortcutsPage {
         android.content.Context context = sheet.context();
         android.widget.LinearLayout group = sheet.addGroup();
         if (editing != null && editing.macro != null) {
-            MacroEditor.editSaved(group, editing, shortcuts, onOpenShortcuts, onBack);
+            MacroEditor.editStream(group, editing, shortcuts, onOpenShortcuts, onBack, draftName, draftKeys);
             return null;
         }
         com.google.android.material.textfield.TextInputLayout box = new com.google.android.material.textfield.TextInputLayout(context);
@@ -159,6 +159,13 @@ final class StreamMenuShortcutsPage {
                 .setOnClickListener(view -> saveDraft());
         sheet.addCard(ends, R.drawable.ic_close, activity.getString(R.string.applist_menu_cancel), null, null, null)
                 .setOnClickListener(view -> onBack.run());
+        sheet.addCard(ends, R.drawable.ic_keyboard, activity.getString(R.string.macro_add), null, null, null)
+                .setOnClickListener(view -> {
+                    ends.setVisibility(android.view.View.GONE);
+                    group.removeAllViews();
+                    clearViews();
+                    MacroEditor.editStream(group, editing, shortcuts, onOpenShortcuts, onBack, draftName, draftKeys);
+                });
         if (editing != null) {
             KeyboardShortcuts.Shortcut target = editing;
             sheet.addEndingCard(ends, R.drawable.ic_delete, activity.getString(R.string.keyboard_shortcuts_delete)).setOnClickListener(view -> {

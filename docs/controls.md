@@ -377,6 +377,12 @@ In a stream, open **Shortcuts** (LB) under **More → Quick** in the Control Cen
 
 **Settings → Touch & keyboard → Keyboard → Keyboard shortcuts** lists the same buttons outside a stream. There, **Add shortcut** takes a name and the keys typed as a chord, such as `CTRL + SHIFT + ESC`, `WIN + D` or `ALT + F4`. Unsaved editor text survives screen rotation.
 
+Choose **Add step** to chain chords into a timed macro. **Hold (ms)** sets how long the keys stay down (10–5,000 ms). **Wait (ms)** sets the pause after release (0–10,000 ms). For example, enter `CTRL + C`, set **Wait** to 100, then add `CTRL + V`. Use **Move up**, **Move down** or **Remove step** to change the sequence. A macro can contain 1–16 steps with at most 30 seconds of holds and waits in total.
+
+Existing shortcuts keep their 100 ms hold and need no conversion. Saving one chord with a 100 ms hold and zero wait keeps the classic format. Any other timing, including a 40 ms hold, saves a timed step. Additional steps start at 40 ms with no wait.
+
+Run a macro like any other saved shortcut, including from a controller combo or the [Hold Start wheel](#hold-start-radial-wheel). On desktop and Android, press **Ctrl + Alt + Shift + 1–9** for the first nine macros in list order, skipping classic chords. Release the modifiers to start. **Ctrl + Alt + Shift + 0** stops playback. A configured stream hotkey takes priority. Starting another shortcut, opening the Control Center, losing focus or disconnecting cancels playback and releases the keys the macro pressed.
+
 Your buttons are cards under **More → Quick** in the Control Center and on its **Shortcuts** page. **Keyboard & mouse → Shortcuts** under **More → Controller** has them too. Tapping one closes the Control Center, presses its modifiers and then its other keys, and releases them in reverse order. If input was released before the Control Center opened, the stream captures it again for the shortcut; without the host's keyboard permission a short message says the shortcut was not sent. Panel modifier selections reset when a shortcut is sent unless you enabled the keep-selected option. Shortcuts use the same input path as the built-in panel keys.
 
 **Controller combo** in that editor, also reached with **Keyboard shortcuts on controller combos** under **Settings → Controller → Controller shortcuts**, gives a shortcut a combo: hold Select (Share, −), then press X, B, A or a D-pad direction, and the PC gets the shortcut without the Control Center opening. It is off until you choose one, and each combo belongs to one shortcut. The buttons count by their place on the controller, even when you remapped them.
@@ -389,14 +395,18 @@ Your buttons are cards under **More → Quick** in the Control Center and on its
 
 Key names are case-insensitive. Use letters `A`–`Z`, digits `0`–`9`, `F1`–`F24`, modifiers `CTRL`, `SHIFT`, `ALT`, `WIN`, and names such as `ESC`, `TAB`, `ENTER`, `BACKSPACE`, `DELETE`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN`, `LEFT`, `RIGHT`, `UP`, `DOWN` and `SPACE`. `CTRL_RIGHT`, `SHIFT_RIGHT`, `ALT_RIGHT` and `META_RIGHT` select right-hand modifiers; `NUMPAD_0`–`NUMPAD_9` select number-pad keys. Other Android key names are accepted only when Nightjar can forward them to the host.
 
-Choose **Export shortcuts** to save a UTF-8 JSON file through Android's file picker. **Import shortcuts** validates a selected file and asks before replacing the entire saved list; canceling keeps your current buttons. Files can contain at most 32 shortcuts and must be at most 64 KiB. Each shortcut has a unique ID containing 1–64 letters, digits, underscores or hyphens, a nonblank name of at most 80 characters without control characters, and 1–8 supported keys without duplicates. The Settings editor accepts at most 256 characters for a chord.
+Choose **Export shortcuts** to save a UTF-8 JSON file through Android's file picker. **Import shortcuts** validates a selected file and asks before replacing the entire saved list; canceling keeps your current buttons. Files can contain at most 32 shortcuts and must be at most 64 KiB. Each shortcut has a unique ID containing 1–64 letters, digits, underscores or hyphens, a nonblank name of at most 80 characters without control characters, and either a single chord in `keys` or a sequence in `steps`. Each chord has 1–8 supported keys without duplicates. A step takes `keys` and optional `hold_ms` and `delay_ms` values (defaults 40 and 0). The Settings editor accepts at most 256 characters for a chord.
 
 ```json
 {
   "version": 1,
   "data": [
     {"id": "copy", "name": "Copy", "keys": ["CTRL", "C"]},
-    {"id": "desktop", "name": "Desktop", "keys": ["WIN", "D"]}
+    {"id": "desktop", "name": "Desktop", "keys": ["WIN", "D"]},
+    {"id": "paste", "name": "Copy and paste", "steps": [
+      {"keys": ["CTRL", "C"], "hold_ms": 100, "delay_ms": 100},
+      {"keys": ["CTRL", "V"]}
+    ]}
   ]
 }
 ```

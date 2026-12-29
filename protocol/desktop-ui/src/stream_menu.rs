@@ -1167,7 +1167,11 @@ pub fn editor_for_platform(
         draft.toggle(&key);
     }
     let mut selected = draft.keys.join(" + ");
-    draft.steps.show(ui, &mut selected, false);
+    let keypad = crate::ui::numpad::pad_active(ui.ctx()) || crate::ui::safe_area::is_tv(ui.ctx());
+    draft.steps.show(ui, &mut selected, keypad);
+    if crate::ui::numpad::is_open(ui.ctx()) {
+        crate::ui::numpad::show(ui.ctx());
+    }
     if selected != draft.keys.join(" + ") {
         draft.keys = selected
             .split(" + ")

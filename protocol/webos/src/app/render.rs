@@ -24,7 +24,7 @@ impl<'a> App<'a> {
                 .toast
                 .as_ref()
                 .map(|(text, at)| *at + notice_shown(text)),
-            shortcut_at: self.overlay.shortcut_held.as_ref().map(|(_, at)| *at),
+            shortcut_at: self.overlay.shortcut_held.as_ref().map(|p| p.deadline()),
             streaming: self.streaming(),
             launcher_awake_until: self.launcher_awake_until,
             in_controller_test: self.in_controller_test(),
@@ -245,7 +245,7 @@ impl WaitSchedule {
             cap(until.saturating_duration_since(now));
         }
         if let Some(at) = self.shortcut_at {
-            cap(Duration::from_millis(80).saturating_sub(now.saturating_duration_since(at)));
+            cap(at.saturating_duration_since(now));
         }
         if !self.streaming
             && let Some(until) = self.launcher_awake_until

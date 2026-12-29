@@ -2,7 +2,6 @@
 package com.limelight;
 
 import android.os.Handler;
-import android.os.SystemClock;
 
 import com.limelight.binding.input.TimedMacro;
 
@@ -18,7 +17,6 @@ final class ShortcutPlayback implements Runnable {
     private TimedMacro macro;
     private int[] held;
     private int edge;
-    private long start;
 
     ShortcutPlayback(Handler handler, Output output) {
         this.handler = handler;
@@ -28,7 +26,6 @@ final class ShortcutPlayback implements Runnable {
     boolean start(int[] keys, TimedMacro steps) {
         cancel();
         if (!output.ready()) return false;
-        start = SystemClock.uptimeMillis();
         macro = steps;
         edge = 1;
         held = output.press(keys);
@@ -37,8 +34,10 @@ final class ShortcutPlayback implements Runnable {
     }
 
     private void schedule() {
-        long offset = macro == null ? GameKeyboardInput.SHORTCUT_HOLD_MS : macro.deadline(edge);
-        if (!handler.postAtTime(this, start + offset)) cancel();
+        // Measure from the edge just sent. A stalled main thread must never collapse a hold.
+        long delay = macro == null ? GameKeyboardInput.SHORTCUT_HOLD_MS
+                : macro.deadline(edge) - macro.deadline(edge - 1);
+        if (!handler.postDelayed(this, delay)) cancel();
     }
 
     @Override public void run() {

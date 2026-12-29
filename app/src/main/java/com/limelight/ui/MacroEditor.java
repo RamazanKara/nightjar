@@ -107,7 +107,7 @@ public final class MacroEditor {
         parent.addView(add, FieldLook.row(context));
         TimedMacro macro = existing == null ? null : existing.macro;
         if (macro == null) {
-            rows.add(new Step(existing == null ? "" : existing.summary(), Integer.toString(TimedMacro.DEFAULT_HOLD), "0"));
+            rows.add(new Step(existing == null ? "" : existing.summary(), Integer.toString(TimedMacro.CLASSIC_HOLD), "0"));
         } else {
             for (int i = 0; i < macro.size(); i++) rows.add(new Step(KeyboardShortcuts.format(macro.keys(i)),
                     Integer.toString(macro.hold(i)), Integer.toString(macro.delay(i))));
@@ -115,37 +115,49 @@ public final class MacroEditor {
         rebuild(-1);
     }
 
-    /** A saved macro must never pass through the stream page's single-chord saver. */
-    static void editSaved(LinearLayout group, KeyboardShortcuts.Shortcut existing, StreamMenu.Shortcuts shortcuts,
-                          Runnable done, Runnable back) {
+    /** Continue the stream picker draft, or reopen a saved sequence without flattening it. */
+    static void editStream(LinearLayout group, KeyboardShortcuts.Shortcut existing, StreamMenu.Shortcuts shortcuts,
+                           Runnable done, Runnable back, String draftName, List<String> draftKeys) {
         EditText name = new EditText(group.getContext());
         name.setSingleLine(true);
         name.setHint(R.string.keyboard_shortcuts_name);
-        name.setText(existing.name);
+        name.setText(draftName);
         FieldLook.add(group, name);
         MacroEditor editor = new MacroEditor(group, existing, () -> { });
+        if (existing == null || existing.macro == null) {
+            editor.firstChord().setText(String.join(" + ", draftKeys));
+            editor.add.performClick();
+        }
         group.addView(editor.button(R.string.keyboard_shortcuts_save, () -> {
             try {
                 List<KeyboardShortcuts.Shortcut> saved = new ArrayList<>(shortcuts.saved());
-                for (int i = 0; i < saved.size(); i++) {
-                    if (saved.get(i).id.equals(existing.id)) {
-                        saved.set(i, editor.build(existing.id, name.getText().toString()));
-                        shortcuts.save(saved);
-                        break;
+                String label = name.getText().toString().trim();
+                if (label.isEmpty()) label = editor.firstChord().getText().toString();
+                if (existing == null) {
+                    saved.add(editor.build(java.util.UUID.randomUUID().toString(), label));
+                } else {
+                    for (int i = 0; i < saved.size(); i++) {
+                        if (saved.get(i).id.equals(existing.id)) {
+                            saved.set(i, editor.build(existing.id, label));
+                            break;
+                        }
                     }
                 }
+                shortcuts.save(saved);
                 done.run();
             } catch (IllegalArgumentException error) {
                 editor.showError();
             }
         }));
         group.addView(editor.button(R.string.applist_menu_cancel, back));
-        group.addView(editor.button(R.string.keyboard_shortcuts_delete, () -> {
-            List<KeyboardShortcuts.Shortcut> saved = new ArrayList<>(shortcuts.saved());
-            saved.removeIf(s -> s.id.equals(existing.id));
-            shortcuts.save(saved);
-            done.run();
-        }));
+        if (existing != null) {
+            group.addView(editor.button(R.string.keyboard_shortcuts_delete, () -> {
+                List<KeyboardShortcuts.Shortcut> saved = new ArrayList<>(shortcuts.saved());
+                saved.removeIf(s -> s.id.equals(existing.id));
+                shortcuts.save(saved);
+                done.run();
+            }));
+        }
     }
 
     public EditText firstChord() { return rows.get(0).chord; }
@@ -205,7 +217,7 @@ public final class MacroEditor {
                 int[] keys = KeyboardShortcuts.parseChord(row.chord.getText().toString());
                 int hold = Integer.parseInt(row.hold.getText().toString());
                 int wait = Integer.parseInt(row.wait.getText().toString());
-                if (rows.size() == 1 && hold == TimedMacro.DEFAULT_HOLD && wait == 0) {
+                if (rows.size() == 1 && hold == TimedMacro.CLASSIC_HOLD && wait == 0) {
                     return new KeyboardShortcuts.Shortcut(id, name, keys);
                 }
                 JSONArray names = new JSONArray();
