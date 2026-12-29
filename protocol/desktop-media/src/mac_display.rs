@@ -48,6 +48,33 @@ pub fn notch_rows(top_points: f64, height_points: f64, height_pixels: u32) -> u3
     (top_points / height_points * f64::from(height_pixels)).round() as u32
 }
 
+/// Maximum height in panel pixels of a MacBook's notch + menu-bar strip excluded by a fullscreen
+/// Space (64 px on MacBook Air, 74 px on 14-inch and 16-inch MacBook Pro).
+const MAX_NOTCH_MODE_CUT: u32 = 128;
+
+/// The rows excluded from a notched built-in display in a macOS fullscreen Space ("Own Space").
+///
+/// `NSScreen.safeAreaInsets().top` (`safe_rows`) measures only the physical camera cutout (64 px on
+/// 14-inch and 16-inch MacBook Pro), while macOS sizes a fullscreen Space to the 16:10 below-notch
+/// mode listed by CoreGraphics (74 px excluded: `3024x1890` on 14-inch, `3456x2160` on 16-inch).
+/// Only runs when `safe_rows > 0` so non-notched external monitors with alternate aspect modes
+/// (such as `1920x1200` + `1920x1080`) are never affected; falls back to `safe_rows` if no matching
+/// below-notch mode is listed.
+pub fn notch_rows_for_modes(modes: &[Mode], native: (u32, u32), safe_rows: u32) -> u32 {
+    let (width, height) = native;
+    if safe_rows == 0 || width == 0 || height <= safe_rows {
+        return 0;
+    }
+    let min_cut = safe_rows.saturating_sub(4).max(1);
+    modes
+        .iter()
+        .filter(|mode| mode.pixel_width == width && mode.pixel_height < height)
+        .map(|mode| height - mode.pixel_height)
+        .filter(|&cut| cut >= min_cut && cut <= MAX_NOTCH_MODE_CUT)
+        .min()
+        .unwrap_or(safe_rows)
+}
+
 /// The top of the screen SDL's Cocoa window is on that sits beside a camera notch, in points:
 /// `NSScreen`'s top safe-area inset (macOS 12, below Nightjar's 13), 0 on a screen without a
 /// notch. None for a window with no screen.
@@ -360,6 +387,34 @@ mod tests {
         assert_eq!(notch_rows(f64::NAN, 982.0, 1964), 0);
         assert_eq!(notch_rows(32.0, 0.0, 1964), 0, "no screen height");
         assert_eq!(notch_rows(982.0, 982.0, 1964), 0, "an inset that leaves nothing");
+    }
+
+    #[test]
+    fn notch_rows_for_modes_picks_the_16_10_below_notch_mode_on_macbook_pro() {
+        // 14-inch MacBook Pro: safeAreaInsets.top is 32 pt (64 px), while Own Space uses 3024x1890 (74 px excluded).
+        let mbp14 = [
+            mode(3024, 1964, true),
+            mode(3024, 1890, false),
+            mode(3024, 1701, false),
+            mode(1512, 945, false),
+        ];
+        assert_eq!(notch_rows_for_modes(&mbp14, (3024, 1964), 64), 74);
+
+        // 16-inch MacBook Pro: 3456x2234 panel, 3456x2160 below the notch (74 px excluded).
+        let mbp16 = [mode(3456, 2234, true), mode(3456, 2160, false)];
+        assert_eq!(notch_rows_for_modes(&mbp16, (3456, 2234), 64), 74);
+
+        // 13-inch MacBook Air: 2560x1664 panel, 2560x1600 below the notch (64 px excluded), even with rounding.
+        let air13 = [mode(2560, 1664, true), mode(2560, 1600, false)];
+        assert_eq!(notch_rows_for_modes(&air13, (2560, 1664), 64), 64);
+        assert_eq!(notch_rows_for_modes(&air13, (2560, 1664), 65), 64);
+
+        // External non-notched 1920x1200 display with an alternate 1920x1080 mode is untouched.
+        let external = [mode(1920, 1200, true), mode(1920, 1080, false)];
+        assert_eq!(notch_rows_for_modes(&external, (1920, 1200), 0), 0);
+
+        // Without a separate below-notch mode listed, keep the safe-area inset.
+        assert_eq!(notch_rows_for_modes(&[mode(3024, 1964, true)], (3024, 1964), 64), 64);
     }
 
     #[test]
