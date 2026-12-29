@@ -343,7 +343,9 @@ impl Reserve {
         };
         let late = top + self.moved - margin;
         let cover = self.cover(now_us);
-        self.hopeless = late > 2 * cover;
+        // An 80 ms pause can look a host period later at the head of a batch.
+        // Keep its arrivals measurable even before the long reserve is enabled.
+        self.hopeless = late > (2 * cover).max(LONG_COVER_US + HOST_PERIOD_US);
         if !(1..=cover + self.packet_us).contains(&late) {
             return;
         }
@@ -475,6 +477,8 @@ impl Reserve {
         // Pauses above today's limit count only when they come back within the memory; a stall
         // longer than sound could ever hold still teaches nothing. A covered pause still shows
         // here as the queue it drained, so the reserve does not forget it while it works.
+        // Expire before adding this second: an outage can skip every intervening tick.
+        self.long_repeats = self.long_repeated(now_us);
         let late = top - long;
         if late > self.cover_us + self.packet_us && late <= LONG_COVER_US + self.packet_us {
             if self.long_gaps.len() == LONG_GAPS {
@@ -495,11 +499,10 @@ impl Reserve {
         self.seconds.push_back(Second { low, long, top });
         self.since_trim += 1;
 
-        let long_repeated = self.long_repeated(now_us);
+        let long_repeated = self.long_repeats;
         if long_repeated {
             self.long_ebbs = true;
         } else {
-            self.long_repeats = false;
             // Back at the usual limit or at "Sound buffer", or it never got above them.
             let rest = self.cover_us.max(self.floor_us);
             self.long_ebbs &= top + self.moved > rest + SAFE_US + HOST_PERIOD_US;
@@ -509,6 +512,19 @@ impl Reserve {
         };
         let cover = self.cover(now_us);
         self.lateness_us = (usual - needed).clamp(self.least_us, cover);
+        // At a slower cadence only one pause may still be in the seconds above. While the
+        // pattern lasts, keep what the last two pauses had in common, never a lone peak.
+        if long_repeated && self.conceals {
+            let shared = self
+                .long_gaps
+                .iter()
+                .rev()
+                .take(2)
+                .map(|&(_, late)| late)
+                .min()
+                .unwrap_or(0);
+            self.lateness_us = self.lateness_us.max(shared.min(cover));
+        }
         let spare = usual + self.moved - self.needed_us(now_us);
         if spare < self.packet_us {
             self.trim = 0;

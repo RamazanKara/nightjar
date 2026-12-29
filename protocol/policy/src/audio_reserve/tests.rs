@@ -1207,3 +1207,67 @@ fn a_splice_goes_from_the_first_packet_left_out_into_the_next_sound() {
     whole.join(&mut pcm, 1);
     assert_eq!(pcm, [7]);
 }
+
+#[test]
+fn repeating_pauses_stay_covered_when_the_previous_second_ages_out() {
+    // Three establish the pattern, then a slower cadence still inside LONG_WINDOW_US.
+    for pause in [60, 80] {
+        let mut pauses = vec![0; 140];
+        for second in [2, 6, 10, 25, 40, 55, 70, 85, 100, 115, 130] {
+            pauses[second] = pause;
+        }
+        for device in [5_000, 10_000] {
+            let (trace, heard) = noted(&pauses, device);
+            let least = trace
+                .lateness
+                .iter()
+                .filter(|(at, _)| *at >= 30_000_000)
+                .map(|&(_, us)| us)
+                .min()
+                .unwrap();
+            assert!(
+                least >= (pause as u32 * 1000) - 10_000,
+                "{pause} {device} {least} {heard:?}"
+            );
+            assert_eq!(heard.missing_ms, 0.0, "{pause} {device} {heard:?}");
+        }
+    }
+}
+
+#[test]
+fn two_seconds_of_jitter_release_the_queue_after_the_short_hold() {
+    let mut pauses = vec![0; 50];
+    pauses[10..12].fill(30);
+    for device in [5_000, 10_000] {
+        let (trace, heard) = noted(&pauses, device);
+        let skips: Vec<_> = trace
+            .skipped
+            .iter()
+            .copied()
+            .filter(|&at| at >= 12_000_000)
+            .collect();
+        assert!(
+            !skips.is_empty() && skips[0] < 19_000_000,
+            "{device} {skips:?}"
+        );
+        assert!(skips.windows(2).all(|pair| pair[1] - pair[0] >= 1_000_000));
+        assert!(
+            heard.delay_ms < 20.0 && heard.missing_ms == 0.0,
+            "{device} {heard:?}"
+        );
+    }
+}
+
+#[test]
+fn a_new_pause_after_an_outage_cannot_revive_an_expired_pattern() {
+    let mut reserve = Reserve::new(5_000, 10_000);
+    for second in [1, 4, 7, 40] {
+        reserve.margins = vec![70_000; MIN_PACKETS];
+        reserve.margins[0] = 10_000;
+        reserve.end_second(second * 1_000_000);
+        assert_eq!(reserve.long_repeats, second == 7);
+    }
+    reserve.restart();
+    assert!(reserve.long_gaps.is_empty());
+    assert_eq!(reserve.cover(0), COVER_US);
+}
