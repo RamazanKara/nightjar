@@ -1,0 +1,5 @@
+• Play over the internet and Remote wake relay now use OpenDHT (update Rubylight too).
+• Custom Android MediaCodec decoder flags with automatic fallback and diagnostics.
+• Unified Frame generation control, Radial wheel button (Start or Guide), and Desktop text preset.
+• Quick settings Back returns to Screen, in-place pairing refresh, and clearer USB forwarding hints.
+• Faster packet/audio paths, smoother pacing, and fixes for look-stick decay and PlayStation/USB pads.

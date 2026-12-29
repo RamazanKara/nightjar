@@ -1,2 +1,0 @@
-## desktop
-- On Apple TV, Nightjar now shows up to 12 recently played games on the Home Screen by default, including after an upgrade. Everyone using the Apple TV can see recent game titles and artwork. Select a game to open its page. To hide them and show Continue, Games and PCs instead, turn off **Settings › App › Show games outside Nightjar** or enable PIN lock. Thanks to **Michael** (@freender, https://github.com/RamazanKara/Rubylight/pull/435).
