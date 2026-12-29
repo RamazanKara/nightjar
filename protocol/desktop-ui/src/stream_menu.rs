@@ -52,6 +52,8 @@ pub enum Page {
     Commands,
     /// Couch Party Audio routing & spatial mix page.
     PartyAudio,
+    /// Performance overlay, stutter diagnosis, and diagnostics export page.
+    Overlay,
     Editor(Draft),
     /// Asks before a way out that ends the PC's session or game.
     Confirm(HostExit),
@@ -70,6 +72,7 @@ impl Page {
             Page::Shortcuts => tr("Shortcuts"),
             Page::Commands => tr("PC commands"),
             Page::PartyAudio => tr("Party audio"),
+            Page::Overlay => tr("Overlay & diagnostics"),
             Page::Editor(draft) if draft.id.is_some() => tr("Edit shortcut"),
             Page::Editor(_) => tr("New shortcut"),
             Page::Confirm(exit) => tr(exit.label()),
@@ -90,8 +93,8 @@ pub struct Available {
     pub system_keys: Option<bool>,
     /// Cycle mobile touch input mode (`Trackpad` / `Touchpad` / `Direct` / `LocalCursor` / `MultiTouch` / `Off`).
     pub touch_mode: bool,
-    /// Pinch zoom is currently zoomed in (> 1.0x) and can be reset to 1.0x.
-    pub zoom_reset: bool,
+    /// Touch pinch-zoom state (`Some(zoomed)` when active/zoomed and resettable).
+    pub zoom: Option<bool>,
     /// The magnifier, and whether it is open.
     pub magnifier: Option<bool>,
     /// Virtual on-screen touch gamepad toggle (`Some(visible)` on touch devices).
@@ -164,8 +167,8 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     if a.touch_mode {
         offers.push(Offer::action("touch_mode"));
     }
-    if a.zoom_reset {
-        offers.push(Offer::action("zoom_reset"));
+    if let Some(zoomed) = a.zoom {
+        offers.push(Offer::switch("zoom", zoomed));
     }
     if let Some(open) = a.magnifier {
         offers.push(Offer::switch("magnifier", open));
@@ -201,7 +204,7 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     if a.quality {
         offers.push(Offer::action("bitrate"));
     }
-    if a.clipboard {
+    if a.clipboard || a.image_clipboard {
         offers.push(Offer::action("clipboard_send"));
         offers.push(Offer::action("clipboard_receive"));
     }
@@ -230,10 +233,6 @@ pub fn offers(a: &Available) -> Vec<Offer> {
         // The PC's night mode and headphone surround draw as one group.
         offers.push(Offer::action("night_mode"));
     }
-    if a.image_clipboard {
-        offers.push(Offer::action("image_clipboard_send"));
-        offers.push(Offer::action("image_clipboard_receive"));
-    }
     if a.controller_audio {
         offers.push(Offer::action("controller_audio"));
     }
@@ -250,7 +249,7 @@ pub fn offers(a: &Available) -> Vec<Offer> {
     if a.split_screen {
         offers.push(Offer::action("split_screen"));
     }
-    offers.push(Offer::action("export_statistics"));
+    offers.push(Offer::action("overlay_page"));
     offers.push(Offer::action("help"));
     offers.push(Offer::action("reconnect"));
     offers.push(Offer::action("disconnect"));
@@ -292,7 +291,7 @@ fn leave(id: &str) -> Option<Leave> {
 /// What the desktop's stream menu can give a controller button, for its setting: the ids and how
 /// they read. A desktop has no OS touch controls, so those are left out; the built-in PC keyboard
 /// is offered on every desktop stream.
-pub const ASSIGNABLE: [(&str, &str); 13] = [
+pub const ASSIGNABLE: [(&str, &str); 14] = [
     ("pc_keyboard", en("PC keyboard")),
     ("controller_mouse", en("Mouse")),
     ("overlay", en("Overlay")),
@@ -303,6 +302,7 @@ pub const ASSIGNABLE: [(&str, &str); 13] = [
     ("clipboard_send", en("Send clipboard")),
     ("clipboard_receive", en("Get clipboard")),
     ("server_commands", en("PC commands")),
+    ("overlay_page", en("Diagnostics")),
     ("native_page", en("Session and graphics")),
     ("disconnect", en("Leave")),
     ("quit_game", en("Quit game")),
@@ -315,7 +315,7 @@ pub fn label(id: &str) -> &'static str {
         "pc_keyboard" => tr("PC keyboard"),
         "system_keys" => tr("System keys"),
         "touch_mode" => tr("Touch mode"),
-        "zoom_reset" => tr("Reset zoom"),
+        "zoom" => tr("Zoom"),
         "magnifier" => tr("Magnifier"),
         "onscreen_controls" => tr("On-screen controls"),
         "controls_layout" => tr("Controls layout"),
@@ -330,6 +330,7 @@ pub fn label(id: &str) -> &'static str {
         "clipboard_send" => tr("Send clipboard"),
         "clipboard_receive" => tr("Get clipboard"),
         "server_commands" => tr("PC commands"),
+        "overlay_page" => tr("Diagnostics"),
         "native_page" => tr("Session and graphics"),
         "suspend_game" => tr("Pause"),
         "resume_game" => tr("Resume game"),
@@ -346,7 +347,7 @@ pub fn icon(id: &str) -> Icon {
         "keyboard" | "pc_keyboard" | "system_keys" => Icon::Keyboard,
         "touch_mode" => Icon::Touch,
         "controller_mouse" => Icon::Mouse,
-        "zoom_reset" | "flip_screen" | "video_output" => Icon::Screen,
+        "zoom" | "flip_screen" | "video_output" => Icon::Screen,
         "magnifier" => Icon::Magnifier,
         "onscreen_controls" | "controls_layout" => Icon::Controller,
         "audio_haptics" => Icon::Pulse,
@@ -366,7 +367,6 @@ pub fn icon(id: &str) -> Icon {
         "party_mix" => Icon::Speaker,
         "disconnect" | "quit_game" => Icon::Leave,
         "overlay_page" => Icon::Pulse,
-        "zoom" => Icon::Screen,
         _ => Icon::More,
     }
 }
@@ -445,7 +445,13 @@ pub fn dock_button_leave(dock: &Dock, key: Hotkey) -> Option<Leave> {
 pub const SLIDER: &str = "bitrate";
 
 /// What opens a page one level down: a row under the tiles, not a tile that acts at once.
-const LEADS: [&str; 4] = ["shortcuts", "party_mix", "server_commands", "native_page"];
+const LEADS: [&str; 5] = [
+    "shortcuts",
+    "party_mix",
+    "server_commands",
+    "native_page",
+    "overlay_page",
+];
 
 /// A tile the app adds to a module's own, for what only it can do (a screenshot, the PC's curtain).
 /// Choosing it gives [`Chosen::Tile`] with its `id`.
@@ -464,12 +470,6 @@ pub struct AppTile<'a> {
 /// tiles; None for a row that opens more or sets something, which stays a row.
 pub fn row_tile(id: &str) -> Option<AppTile<'static>> {
     let (id, icon, label) = match id {
-        "image_clipboard_send" => ("image_clipboard_send", Icon::Image, tr("Send image to PC")),
-        "image_clipboard_receive" => (
-            "image_clipboard_receive",
-            Icon::Image,
-            tr("Copy PC image here"),
-        ),
         "reconnect" => ("reconnect", Icon::Reconnect, tr("Reconnect")),
         "end_host_session" => ("end_host_session", Icon::Power, tr(HostExit::End.label())),
         _ => return None,
@@ -625,7 +625,12 @@ pub fn tab_cards_for_platform(
             continue;
         };
         let cap = hotkey.and_then(|key| hotkey_cap(ui.ctx(), key));
-        let response = menu_style::lead(ui, card_id(id), label(id), cap, None);
+        let text = if *id == "overlay_page" {
+            tr("Overlay & diagnostics")
+        } else {
+            label(id)
+        };
+        let response = menu_style::lead(ui, card_id(id), text, cap, None);
         take(count + row, response, chosen(cell));
     }
     pressed.or(picked)

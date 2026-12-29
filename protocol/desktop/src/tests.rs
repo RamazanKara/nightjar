@@ -2328,12 +2328,12 @@ fn startup_hooks_propagate_internet_play_setting_to_core() {
 fn overlay_diagnostics_has_single_report_a_problem_control() {
     let pages = include_str!("app/control_center/pages.rs");
     let start = pages
-        .find("\"export_statistics\" =>")
-        .expect("export_statistics arm");
+        .find("fn overlay_diagnostics(")
+        .expect("overlay_diagnostics method");
     let rest = &pages[start..];
     let end = rest
-        .find("\"help\" =>")
-        .expect("help arm follows export_statistics");
+        .find("fn doctor(")
+        .expect("doctor follows overlay_diagnostics");
     let arm = &rest[..end];
     assert_eq!(
         arm.matches("tr(\"Copy diagnostics\")").count(),

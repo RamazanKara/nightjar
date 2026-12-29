@@ -231,8 +231,16 @@ fn every_desktop_offer_is_a_tile_the_model_knows_with_a_label() {
         }
     ));
     assert!(
-        pc.rows.contains(&"image_clipboard_send") && pc.rows.contains(&"image_clipboard_receive")
+        !pc.rows.contains(&"image_clipboard_send") && !pc.rows.contains(&"image_clipboard_receive")
     );
+    let picture = d.page(Module::Picture).expect("Picture module");
+    assert!(picture.cards.iter().any(|cell| matches!(
+        cell,
+        Cell::Tile {
+            id: "overlay_page",
+            ..
+        }
+    )));
     assert_eq!(d.footer, ["close", "disconnect", "close_game"]);
     let rows: Vec<_> = d
         .pages
@@ -242,13 +250,10 @@ fn every_desktop_offer_is_a_tile_the_model_knows_with_a_label() {
     for expected in [
         "picture",
         "night_mode",
-        "image_clipboard_send",
-        "image_clipboard_receive",
         "usb_devices",
         "controller_settings",
         "guests",
         "controller_audio",
-        "export_statistics",
         "help",
         "reconnect",
         "end_host_session",

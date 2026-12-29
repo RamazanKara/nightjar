@@ -117,6 +117,48 @@ fn a_button_cannot_be_given_what_the_menu_does_not_show_on_its_first_page() {
     );
 }
 
+#[test]
+fn folded_control_center_tiles_map_legacy_saved_buttons_and_wheel_slots() {
+    use crate::wheel_slots::Slot;
+    assert_eq!(saved_choice("image_clipboard_send"), "clipboard_send");
+    assert_eq!(saved_choice("image_clipboard_receive"), "clipboard_receive");
+    assert_eq!(saved_choice("zoom_reset"), "zoom");
+    assert_eq!(saved_choice("stream_health"), "overlay_page");
+    assert_eq!(saved_choice("export_statistics"), "overlay_page");
+
+    let offers = [
+        Offer::action("clipboard_send"),
+        Offer::action("clipboard_receive"),
+        Offer::switch("zoom", false),
+        Offer::action("overlay_page"),
+    ];
+    let buttons = Buttons::from([
+        (Hotkey::Y, "image_clipboard_send".to_string()),
+        (Hotkey::X, "image_clipboard_receive".to_string()),
+        (Hotkey::Lb, "zoom_reset".to_string()),
+        (Hotkey::Rb, "stream_health".to_string()),
+    ]);
+    let resolved = resolve_buttons(&offers, &buttons).unwrap();
+    assert_eq!(resolved.get(&Hotkey::Y), Some(&"clipboard_send"));
+    assert_eq!(resolved.get(&Hotkey::X), Some(&"clipboard_receive"));
+    assert_eq!(resolved.get(&Hotkey::Lb), Some(&"zoom"));
+    assert_eq!(resolved.get(&Hotkey::Rb), Some(&"overlay_page"));
+
+    assert_eq!(
+        Slot::parse("tile:image_clipboard_send"),
+        Some(Slot::Tile("clipboard_send"))
+    );
+    assert_eq!(
+        Slot::parse("tile:image_clipboard_receive"),
+        Some(Slot::Tile("clipboard_receive"))
+    );
+    assert_eq!(Slot::parse("tile:zoom_reset"), Some(Slot::Tile("zoom")));
+    assert_eq!(
+        Slot::parse("tile:export_statistics"),
+        Some(Slot::Tile("overlay_page"))
+    );
+}
+
 /// The native Close game and the classic Quit both read Quit game, so a button's setting has one
 /// Quit game, and it runs whichever the stream offers; a saved close_game still works.
 #[test]

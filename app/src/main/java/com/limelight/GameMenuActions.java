@@ -659,11 +659,7 @@ final class GameMenuActions {
             case PICTURE_POSITION: action = () -> showStreamDialog(game.safeArea.createPositionDialog()); break;
             case FLIP_SCREEN: action = () -> game.safeArea.flip(game.externalPresentation != null); break;
             case MAGNIFIER: action = game.magnifier::toggle; break;
-            case ZOOM: action = game.videoOutput::toggleDesktopZoom; break;
-            case ZOOM_RESET: action = () -> {
-                game.desktopGestures.reset();
-                if (game.trackpadPointer != null) game.trackpadPointer.syncCursor();
-            }; break;
+            case ZOOM: action = game.videoOutput::showDesktopZoomMenu; break;
             case PICTURE_IN_PICTURE: action = game.videoOutput::enterPictureInPictureNow; break;
             case VIDEO_OUTPUT: action = game.videoOutput::showVideoOutputDialog; break;
             case BITRATE: action = game.adaptation::showBitrateDialog; break;
@@ -676,8 +672,6 @@ final class GameMenuActions {
             case USB_DEVICES: action = hostActions::showUsbDevices; break;
             case CONTROLLER_SETTINGS: action = hostActions::showControllerSettings; break;
             case GUESTS: action = () -> { if (game.streamGuests != null) game.streamGuests.showGuests(); }; break;
-            case IMAGE_CLIPBOARD_SEND: action = () -> transferClipboardImage(true); break;
-            case IMAGE_CLIPBOARD_RECEIVE: action = () -> transferClipboardImage(false); break;
             case FILES: action = hostActions::showFiles; break;
             case HOST_WEB_UI: action = hostActions::showHostWebUi; break;
             case HOST_STATUS: action = hostActions::refreshHostStatus; break;

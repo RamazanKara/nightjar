@@ -663,8 +663,6 @@ fn the_stream_menu_keeps_every_action() {
         "s.export_statistics = true",
         "s.clipboard(true)",
         "s.clipboard(false)",
-        "s.clipboard_image(true)",
-        "s.clipboard_image(false)",
         "s.send_shortcut(",
         "s.choose_live_bitrate(mode)",
         "s.set_bitrate(s.bitrate_kbps)",

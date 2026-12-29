@@ -300,6 +300,32 @@ final class GameVideoOutput {
         }
     }
 
+    void showDesktopZoomMenu() {
+        boolean enabled = game.desktopGestures.enabled();
+        boolean zoomed = game.desktopGestures.viewport().isTransformed();
+        if (!enabled && !zoomed) {
+            toggleDesktopZoom();
+            return;
+        }
+        CharSequence[] choices = {
+                game.getString(enabled ? R.string.desktop_zoom_disable : R.string.desktop_zoom_enable),
+                game.getString(R.string.desktop_zoom_reset),
+        };
+        game.menuActions.showStreamDialog(new NavigationDialogBuilder(game)
+                .setTitle(R.string.stream_tile_zoom)
+                .setItems(choices, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 0) {
+                        toggleDesktopZoom();
+                    } else {
+                        game.desktopGestures.reset();
+                        if (game.trackpadPointer != null) game.trackpadPointer.syncCursor();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create());
+    }
+
     void toggleDesktopZoom() {
         game.desktopGestures.setEnabled(!game.desktopGestures.enabled());
         if (game.trackpadPointer != null) game.trackpadPointer.syncCursor();

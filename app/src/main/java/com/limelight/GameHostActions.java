@@ -1056,33 +1056,73 @@ final class GameHostActions {
         usbForwarding().startAuto();
     }
 
+    /**
+     * Unified clipboard transfer: sends or receives an image automatically when the host offers
+     * {@link HostCapabilities.Feature#IMAGE_CLIPBOARD} and the clipboard holds an image, otherwise
+     * transfers plain text.
+     */
     void transferClipboard(boolean send) {
         if (game.hostActionInProgress || !game.foreground || !game.connected) {
             return;
         }
         ClipboardManager clipboard = (ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE);
+        final boolean imageSupported = game.conn != null && game.conn.hasImageClipboard();
+        ClipData current = null;
         String text = null;
         if (send) {
-            final ClipData clip;
             try {
-                clip = clipboard.getPrimaryClip();
+                current = clipboard.getPrimaryClip();
             } catch (RuntimeException e) {
                 game.adaptation.showHostActionError(e, game.foregroundGeneration);
                 return;
             }
-            if (clip == null || clip.getItemCount() == 0 || clip.getItemAt(0).getText() == null) {
+            if (current == null || current.getItemCount() == 0) {
                 game.messages.alert(R.string.stream_clipboard_empty, Toast.LENGTH_SHORT);
                 return;
             }
-            text = clip.getItemAt(0).getText().toString();
+            CharSequence seq = current.getItemAt(0).getText();
+            text = seq == null ? null : seq.toString();
+            if (!imageSupported && text == null) {
+                game.messages.alert(R.string.stream_clipboard_empty, Toast.LENGTH_SHORT);
+                return;
+            }
         }
-        final String outgoing = text;
+        final ClipData outgoingClip = current;
+        final String outgoingText = text;
         final int generation = game.foregroundGeneration;
         final Object actionToken = GameAdaptation.beginHostAction(game);
         new Thread(() -> {
+            java.io.File staged = null;
             try {
                 if (send) {
-                    game.conn.sendClipboard(outgoing);
+                    if (imageSupported) {
+                        android.net.Uri image = ClipboardImages.imageUri(outgoingClip, game.getContentResolver());
+                        if (image != null) {
+                            staged = ClipboardImages.readPng(game, image);
+                            game.conn.sendClipboardImage(staged);
+                            showClipboardImageResult(R.string.stream_clipboard_image_sent, generation);
+                            return;
+                        }
+                    }
+                    if (outgoingText == null) {
+                        game.runOnUiThread(() -> game.messages.alert(R.string.stream_clipboard_empty, Toast.LENGTH_SHORT));
+                        return;
+                    }
+                    game.conn.sendClipboard(outgoingText);
+                } else if (imageSupported) {
+                    staged = ClipboardImages.newIncoming(game);
+                    boolean found;
+                    try (java.io.OutputStream out = new java.io.FileOutputStream(staged)) {
+                        found = game.conn.getClipboardImage(out);
+                    }
+                    if (found) {
+                        java.io.File incomingImage = staged;
+                        staged = null;
+                        game.runOnUiThread(() -> placeClipboardImage(clipboard, incomingImage, generation));
+                        return;
+                    }
+                    ClipboardImages.discard(staged);
+                    staged = null;
                 }
                 String incoming = send ? null : game.conn.getClipboard();
                 game.runOnUiThread(() -> {
@@ -1105,9 +1145,19 @@ final class GameHostActions {
                     }
                     game.messages.alert(send ? R.string.stream_clipboard_sent : R.string.stream_clipboard_received, Toast.LENGTH_SHORT);
                 });
+            } catch (ClipboardImageException e) {
+                LimeLog.warning("Clipboard image refused: " + e.getMessage());
+                showClipboardImageResult(ClipboardImages.message(e.reason, send), generation);
+            } catch (OutOfMemoryError e) {
+                LimeLog.warning("Clipboard image out of memory: " + e);
+                showClipboardImageResult(ClipboardImages.message(ClipboardImageException.Reason.TOO_LARGE, send),
+                        generation);
             } catch (IOException | XmlPullParserException | RuntimeException e) {
                 game.adaptation.showHostActionError(e, generation);
             } finally {
+                if (staged != null) {
+                    ClipboardImages.discard(staged);
+                }
                 GameAdaptation.endHostAction(game, actionToken);
             }
         }, "Clipboard transfer").start();

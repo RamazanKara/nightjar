@@ -1389,14 +1389,54 @@ impl Streaming {
         });
     }
 
+    /// Sends this device's clipboard to the PC (`send == true`) or fetches the PC's clipboard
+    /// (`send == false`). Automatically handles images as well as text when the host supports
+    /// `image_clipboard`.
     pub fn clipboard(&mut self, send: bool) {
-        if !self.facts.clipboard || self.clipboard_busy {
+        if (!self.facts.clipboard && !self.facts.image_clipboard) || self.clipboard_busy {
             return;
         }
         let client = lock(&self.shared.host_client)
             .clone()
             .expect("connected HTTP client");
-        let text = if send {
+        let text_supported = self.facts.clipboard;
+        let image_supported = self.facts.image_clipboard;
+        if send {
+            let mut image_error_msg = None;
+            if image_supported {
+                match crate::clipboard::read() {
+                    Ok(Some(local)) => {
+                        let shared = self.shared.clone();
+                        self.clipboard_busy = true;
+                        std::thread::spawn(move || {
+                            let result = crate::clipboard::to_png(local)
+                                .map_err(|e| trf(MSG_LOCAL_CLIPBOARD_PNG_FAILED, &[&e]))
+                                .and_then(|png| {
+                                    client
+                                        .send_clipboard_image(&png)
+                                        .map_err(|e| image_error(e, true))
+                                })
+                                .map(|()| None);
+                            shared.notify(Notice::ClipboardImage(result));
+                        });
+                        return;
+                    }
+                    Ok(None) => {
+                        if !text_supported {
+                            self.show_toast(tr(MSG_LOCAL_CLIPBOARD_NO_IMAGE));
+                            return;
+                        }
+                    }
+                    Err(error) => {
+                        if !text_supported {
+                            self.show_toast(trf(MSG_LOCAL_CLIPBOARD_IMAGE_READ_FAILED, &[&error]));
+                            return;
+                        }
+                        image_error_msg =
+                            Some(trf(MSG_LOCAL_CLIPBOARD_IMAGE_READ_FAILED, &[&error]));
+                    }
+                }
+            }
             // SAFETY: SDL clipboard queries run on the main thread; SDL_GetClipboardText returns
             // either null or a newly allocated NUL-terminated buffer freed with SDL_free.
             let read = unsafe {
@@ -1415,89 +1455,77 @@ impl Streaming {
                     }
                 }
             };
-            match non_empty_clipboard_text(read) {
-                Ok(value) => Some(value),
+            let text = match non_empty_clipboard_text(read) {
+                Ok(value) => value,
                 Err(message) => {
-                    self.show_toast(tr(message));
-                    return;
-                }
-            }
-        } else {
-            None
-        };
-        let shared = self.shared.clone();
-        self.clipboard_busy = true;
-        std::thread::spawn(move || {
-            let result = client
-                .server_info_https()
-                .map_err(|e| e.to_string())
-                .and_then(|info| {
-                    let permission = if send {
-                        nightjar_core::http::PERMISSION_CLIPBOARD_SET
+                    if let Some(err) = image_error_msg {
+                        self.show_toast(err);
                     } else {
-                        nightjar_core::http::PERMISSION_CLIPBOARD_READ
-                    };
-                    if !info.capabilities.has(Feature::Clipboard)
-                        || info.permission.is_some_and(|p| p & permission == 0)
-                    {
-                        return Err("The PC denied clipboard access.".into());
+                        self.show_toast(tr(message));
                     }
-                    match text {
-                        Some(text) => client.send_clipboard(&text).map(|_| None),
-                        None => client.clipboard().map(Some),
-                    }
-                    .map_err(|e| e.to_string())
-                });
-            shared.notify(Notice::Clipboard(result));
-        });
-    }
-
-    /// Sends the image on this device's clipboard to the PC, or (`send` false) puts the PC's
-    /// image on this device's clipboard. Every failure says what failed.
-    pub fn clipboard_image(&mut self, send: bool) {
-        if !self.facts.image_clipboard || self.clipboard_busy {
-            return;
-        }
-        let client = lock(&self.shared.host_client)
-            .clone()
-            .expect("connected HTTP client");
-        let local = if send {
-            match crate::clipboard::read() {
-                Ok(Some(local)) => Some(local),
-                Ok(None) => {
-                    self.show_toast(tr(MSG_LOCAL_CLIPBOARD_NO_IMAGE));
                     return;
                 }
-                Err(error) => {
-                    self.show_toast(trf(MSG_LOCAL_CLIPBOARD_IMAGE_READ_FAILED, &[&error]));
-                    return;
-                }
-            }
-        } else {
-            None
-        };
-        let shared = self.shared.clone();
-        self.clipboard_busy = true;
-        std::thread::spawn(move || {
-            let result = match local {
-                Some(local) => crate::clipboard::to_png(local)
-                    .map_err(|e| trf(MSG_LOCAL_CLIPBOARD_PNG_FAILED, &[&e]))
-                    .and_then(|png| {
-                        client
-                            .send_clipboard_image(&png)
-                            .map_err(|e| image_error(e, true))
-                    })
-                    .map(|()| None),
-                None => match client.clipboard_image() {
-                    Ok(Some(png)) => crate::clipboard::from_png(&png)
-                        .map(Some)
-                        .map_err(|e| trf(MSG_HOST_IMAGE_READ_FAILED, &[&e])),
-                    Ok(None) => Err(tr(MSG_HOST_CLIPBOARD_NO_IMAGE).to_owned()),
-                    Err(e) => Err(image_error(e, false)),
-                },
             };
-            shared.notify(Notice::ClipboardImage(result));
-        });
+            let shared = self.shared.clone();
+            self.clipboard_busy = true;
+            std::thread::spawn(move || {
+                let result = client
+                    .server_info_https()
+                    .map_err(|e| e.to_string())
+                    .and_then(|info| {
+                        if !info.capabilities.has(Feature::Clipboard)
+                            || info
+                                .permission
+                                .is_some_and(|p| p & nightjar_core::http::PERMISSION_CLIPBOARD_SET == 0)
+                        {
+                            return Err("The PC denied clipboard access.".into());
+                        }
+                        client.send_clipboard(&text).map(|_| None).map_err(|e| e.to_string())
+                    });
+                shared.notify(Notice::Clipboard(result));
+            });
+        } else {
+            let shared = self.shared.clone();
+            self.clipboard_busy = true;
+            std::thread::spawn(move || {
+                if image_supported {
+                    match client.clipboard_image() {
+                        Ok(Some(png)) => {
+                            let result = crate::clipboard::from_png(&png)
+                                .map(Some)
+                                .map_err(|e| trf(MSG_HOST_IMAGE_READ_FAILED, &[&e]));
+                            shared.notify(Notice::ClipboardImage(result));
+                            return;
+                        }
+                        Ok(None) if !text_supported => {
+                            shared.notify(Notice::ClipboardImage(Err(
+                                tr(MSG_HOST_CLIPBOARD_NO_IMAGE).to_owned(),
+                            )));
+                            return;
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            shared.notify(Notice::ClipboardImage(Err(image_error(e, false))));
+                            return;
+                        }
+                    }
+                }
+                let result = client
+                    .server_info_https()
+                    .map_err(|e| e.to_string())
+                    .and_then(|info| {
+                        if !info.capabilities.has(Feature::Clipboard)
+                            || info
+                                .permission
+                                .is_some_and(|p| p & nightjar_core::http::PERMISSION_CLIPBOARD_READ == 0)
+                        {
+                            return Err("The PC denied clipboard access.".into());
+                        }
+                        client.clipboard().map(Some).map_err(|e| e.to_string())
+                    });
+                shared.notify(Notice::Clipboard(result));
+            });
+        }
     }
 
     /// Opens the stream menu when a held Guide asked for it on the last tick, and returns a new

@@ -239,23 +239,23 @@ public class StreamMenuTest {
     }
 
     @Test
-    public void imageClipboardRowsNeedTheHostFeatureAndTheTextClipboardPermissions() {
+    public void clipboardActionsAreUnifiedAcrossTextAndImageCapabilities() {
         StreamMenu.Options options = options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
         options.imageClipboard = true;
-        assertEquals(Arrays.asList(SERVER_COMMANDS, CLIPBOARD_SEND, CLIPBOARD_RECEIVE, IMAGE_CLIPBOARD_SEND,
-                IMAGE_CLIPBOARD_RECEIVE, HOST_WEB_UI, HOST_STATUS), sections(StreamMenu.mainPage(options)).get(StreamMenu.Section.HOST));
-        // Remote Monitor never writes to the PC; it reads images where it reads text.
+        assertEquals(Arrays.asList(SERVER_COMMANDS, CLIPBOARD_SEND, CLIPBOARD_RECEIVE, HOST_WEB_UI, HOST_STATUS),
+                sections(StreamMenu.mainPage(options)).get(StreamMenu.Section.HOST));
+        // Remote Monitor never writes to the PC; it only reads the clipboard.
         StreamMenu.Options monitor = options("rubylight-serverinfo.xml", NvApp.Role.REMOTE_MONITOR);
         monitor.imageClipboard = true;
         List<StreamMenu.Item> monitorItems = items(StreamMenu.mainPage(monitor));
-        assertFalse(monitorItems.contains(IMAGE_CLIPBOARD_SEND));
-        assertEquals(monitorItems.contains(CLIPBOARD_RECEIVE), monitorItems.contains(IMAGE_CLIPBOARD_RECEIVE));
-        // Without the clipboard permissions the feature alone shows nothing.
+        assertFalse(monitorItems.contains(CLIPBOARD_SEND));
+        assertTrue(monitorItems.contains(CLIPBOARD_RECEIVE));
+        // Without clipboard permissions, neither clipboard tile is offered.
         StreamMenu.Options sunshine = options("sunshine-serverinfo.xml", NvApp.Role.STREAM);
         sunshine.imageClipboard = true;
         List<StreamMenu.Item> sunshineItems = items(StreamMenu.mainPage(sunshine));
-        assertFalse(sunshineItems.contains(IMAGE_CLIPBOARD_SEND));
-        assertFalse(sunshineItems.contains(IMAGE_CLIPBOARD_RECEIVE));
+        assertFalse(sunshineItems.contains(CLIPBOARD_SEND));
+        assertFalse(sunshineItems.contains(CLIPBOARD_RECEIVE));
     }
 
     @Test
@@ -297,8 +297,8 @@ public class StreamMenuTest {
             if (entry.section != StreamMenu.Section.OVERLAY_STYLE && entry.section != StreamMenu.Section.OVERLAY_POSITION) entries.add(entry);
         }
         assertTrue(items(entries).containsAll(Arrays.asList(TOUCH_MODE, MOUSE_CURSOR, ONSCREEN_CONTROLS, CONTROLS_LAYOUT,
-                MIC_BUTTON, GAME_CONTROLS, KEYBOARD_KEYS, VIDEO_SCALING, FRAME_GENERATION, PICTURE_POSITION, FLIP_SCREEN, ZOOM, ZOOM_RESET, MAGNIFIER, PICTURE_IN_PICTURE, VIDEO_OUTPUT,
-                OVERLAY_COPY, STREAM_HEALTH, LATENCY_TEST, USB_DEVICES, IMAGE_CLIPBOARD_SEND, IMAGE_CLIPBOARD_RECEIVE)));
+                MIC_BUTTON, GAME_CONTROLS, KEYBOARD_KEYS, VIDEO_SCALING, FRAME_GENERATION, PICTURE_POSITION, FLIP_SCREEN, ZOOM, MAGNIFIER, PICTURE_IN_PICTURE, VIDEO_OUTPUT,
+                OVERLAY_COPY, STREAM_HEALTH, LATENCY_TEST, USB_DEVICES, CLIPBOARD_SEND, CLIPBOARD_RECEIVE)));
         Map<Integer, StreamMenu.Item> seen = new LinkedHashMap<>();
         for (StreamMenu.Entry entry : entries) {
             StreamMenu.Item before = seen.put(entry.icon, entry.item);
@@ -491,7 +491,7 @@ public class StreamMenuTest {
         Map<StreamMenu.Section, List<StreamMenu.Item>> menu = sections(StreamMenu.mainPage(options));
         assertEquals(Arrays.asList(TOUCH_MODE, MOUSE_CURSOR, ONSCREEN_CONTROLS, CONTROLS_LAYOUT, GAME_CONTROLS, KEYBOARD_KEYS, CONTROLLER_SETTINGS),
                 menu.get(StreamMenu.Section.INPUT));
-        assertEquals(Arrays.asList(VIDEO_SCALING, ZOOM, ZOOM_RESET, MAGNIFIER, OVERLAY_PAGE, PICTURE_IN_PICTURE, VIDEO_OUTPUT),
+        assertEquals(Arrays.asList(VIDEO_SCALING, ZOOM, MAGNIFIER, OVERLAY_PAGE, PICTURE_IN_PICTURE, VIDEO_OUTPUT),
                 menu.get(StreamMenu.Section.DISPLAY));
         // Video on an external display: this device is a touchpad, so its own display items go.
         options.localOutput = false;

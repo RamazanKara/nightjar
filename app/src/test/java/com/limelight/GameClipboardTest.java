@@ -124,6 +124,35 @@ public class GameClipboardTest {
     }
 
     @Test
+    public void unifiedClipboardReceiveFallsBackToTextWhenHostHasNoImage() throws Exception {
+        Game game = Robolectric.buildActivity(Game.class).get();
+        game.setTheme(R.style.StreamTheme);
+        NvApp app = new NvApp("Desktop", 73, false);
+        ReflectionHelpers.setField(game, "app", app);
+        ReflectionHelpers.setField(game, "foreground", true);
+        ReflectionHelpers.setField(game, "connected", true);
+        ComputerDetails details = TestHosts.details("rubylight-serverinfo.xml");
+        NvConnection connection = new NvConnection(null, new ComputerDetails.AddressTuple("192.0.2.1", 47989),
+                47984, "test", new StreamConfiguration.Builder().setApp(app).build(), null, null) {
+            @Override public void stop() {}
+            @Override public boolean hasImageClipboard() { return true; }
+            @Override public boolean getClipboardImage(OutputStream out) { return false; }
+            @Override public String getClipboard() { return "fallback text"; }
+        };
+        ReflectionHelpers.setField(connection, "hostDetails", details);
+        ReflectionHelpers.setField(game, "conn", connection);
+
+        ReflectionHelpers.callInstanceMethod(game.menuActions, "transferClipboard",
+                ReflectionHelpers.ClassParameter.from(boolean.class, false));
+        settle(game);
+        ClipboardManager clipboard = (ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData clip = clipboard.getPrimaryClip();
+        assertNotNull(clip);
+        assertEquals("fallback text", clip.getItemAt(0).getText().toString());
+        assertEquals(game.getString(R.string.stream_clipboard_received), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
     public void copyPerformanceStatsImmediatelyPushesToClipboardSyncWhenRunning() throws Exception {
         Game game = game(() -> {});
         ReflectionHelpers.setField(game.overlays, "debugPerformanceText", "1920x1080 60 FPS");

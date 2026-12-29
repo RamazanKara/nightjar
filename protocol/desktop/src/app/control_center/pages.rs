@@ -266,6 +266,7 @@ impl Controls<'_> {
                     Some(Chosen::Tile("more")) => Choice::Open(Page::Grid),
                     Some(Chosen::Tile("shortcuts")) => Choice::Open(Page::Shortcuts),
                     Some(Chosen::Tile("server_commands")) => Choice::Open(Page::Commands),
+                    Some(Chosen::Tile("overlay_page")) => Choice::Open(Page::Overlay),
                     Some(chosen) => Choice::Card(chosen),
                     None => Choice::Stay,
                 };
@@ -305,7 +306,7 @@ impl Controls<'_> {
                 Edited::Cancel => Choice::Open(Page::Shortcuts),
             },
             Page::Commands => self.commands(ui, focus_first),
-            Page::PartyAudio => Choice::Stay,
+            Page::PartyAudio | Page::Overlay => Choice::Stay,
         };
         ui.add_space(theme::space::M);
         if menu_style::back(ui, tr("Back"), back).clicked() {
@@ -382,6 +383,8 @@ impl Host<'_> {
         let on_module = grid && !input.primary;
         if *input.page == Page::PartyAudio {
             self.party_audio(ui, input.focus_first);
+        } else if *input.page == Page::Overlay {
+            self.overlay_diagnostics(ui);
         }
         if grid && (input.primary || tab == Module::Quick) {
             self.news(ui, on_module);
@@ -792,7 +795,7 @@ impl Host<'_> {
                     s.needs_redraw = true;
                 }
                 "system_keys" => s.toggle_system_keys(window),
-                "zoom_reset" => {
+                "zoom" => {
                     s.mobile.touch_sm.reset_zoom();
                     s.mobile.zoom_scale = 1.0;
                     s.mobile.pan_x = 0.0;
@@ -836,8 +839,6 @@ impl Host<'_> {
                 }
                 // Its card is the slider on Picture: a button given to it turns the page there.
                 "bitrate" => self.select = Some(Module::Picture),
-                "image_clipboard_send" => s.clipboard_image(true),
-                "image_clipboard_receive" => s.clipboard_image(false),
                 "native_page" => *self.session_page_requested = true,
                 "reconnect" => reconnect(s),
                 // On Power, not beside Disconnect: it reads too much like it. Asked first.
@@ -865,16 +866,13 @@ impl Host<'_> {
         }
     }
 
-    /// Bitrate first, then the frame rate, the stutter report and the stream's size.
+    /// Bitrate first, then the frame rate and the stream's size.
     fn quality(&mut self, ui: &mut egui::Ui, focus_first: bool) {
-        use nightjar_core::http::AppRole;
-        let window = self.window;
         let mut apply = self.bitrate_card(ui, focus_first);
         let s = &mut *self.s;
         let controls = s.menu_controls();
         let rate_change = controls.rate_change && s.rate_change.is_some();
-        let report = s.facts.role != AppRole::InputOnly;
-        if rate_change || report || controls.size_editor {
+        if rate_change || controls.size_editor {
             menu_style::group(ui, |ui| {
                 if let Some(rates) = s.rate_change.as_mut().filter(|_| rate_change) {
                     menu_style::fold(ui, "rate-change", tr("Frame rate"), |ui| {
@@ -889,14 +887,6 @@ impl Host<'_> {
                             menu_style::text_block(ui, tr("Waiting for the PC…"));
                         }
                     });
-                }
-                if report {
-                    menu_style::fold(
-                        ui,
-                        "stream-health",
-                        tr("Why did my stream stutter?"),
-                        |ui| doctor(ui, s, window),
-                    );
                 }
                 if controls.size_editor {
                     menu_style::fold(ui, "stream-size", tr("Stream size"), |ui| {
@@ -984,7 +974,7 @@ impl Host<'_> {
                 let mut on = self.s.settings.audio_haptics;
                 Some(menu_style::switch(ui, Icon::Pulse, tr("Audio-to-haptics"), &mut on).changed())
             }
-            "zoom_reset" => {
+            "zoom" => {
                 Some(menu_style::action(ui, Icon::Screen, tr("Reset zoom"), None).clicked())
             }
             "controls_layout" => Some(
@@ -1008,63 +998,6 @@ impl Host<'_> {
         match id {
             // A list stands beside its name, or under it where a language needs the room.
             "picture" => {
-                cards::choice(ui, tr("Performance overlay"), |ui, width| {
-                    let shown = if s.overlay_visible {
-                        tr(s.overlay_mode.label())
-                    } else {
-                        tr("Off")
-                    };
-                    Combo::from_id_salt("stream-overlay")
-                        .width(width)
-                        .selected_text(shown)
-                        .show_ui(ui, |ui| {
-                            if ui.selectable_label(!s.overlay_visible, tr("Off")).clicked() {
-                                s.overlay_visible = false;
-                            }
-                            for mode in config::OverlayMode::ALL {
-                                if ui
-                                    .selectable_label(
-                                        s.overlay_visible && s.overlay_mode == mode,
-                                        tr(mode.label()),
-                                    )
-                                    .clicked()
-                                {
-                                    (s.overlay_visible, s.overlay_mode) = (true, mode);
-                                }
-                            }
-                        });
-                });
-                if s.overlay_visible {
-                    cards::stacked(ui, tr("Overlay opacity"), |ui, _| {
-                        theme::column_slider(
-                            ui,
-                            &mut s.overlay_opacity,
-                            nightjar_policy::overlay::OPACITY,
-                            5.0,
-                            theme::percent,
-                            |rail| rail.step_by(5.0),
-                            |field| field.suffix("%"),
-                        );
-                    });
-                    cards::choice(ui, tr("Overlay size"), |ui, width| {
-                        let list = Combo::from_id_salt("stream-overlay-size").width(width);
-                        ui::overlay_size_list(ui, list, &mut s.overlay_size, self.stats_on);
-                    });
-                    cards::choice(ui, tr("Overlay position"), |ui, width| {
-                        Combo::from_id_salt("stream-overlay-corner")
-                            .width(width)
-                            .selected_text(tr(s.overlay_corner.label()))
-                            .show_ui(ui, |ui| {
-                                for corner in config::OverlayCorner::ALL {
-                                    ui.selectable_value(
-                                        &mut s.overlay_corner,
-                                        corner,
-                                        tr(corner.label()),
-                                    );
-                                }
-                            });
-                    });
-                }
                 let current = s.video_scaling();
                 let (mut scaling, top) = current;
                 cards::choice(ui, tr("Video scaling"), |ui, width| {
@@ -1303,63 +1236,6 @@ impl Host<'_> {
                     *self.split_action = Some(action);
                 }
             }
-            // Copies need a clipboard and exports a place the player can open the file from: an
-            // Apple TV has neither (the file would sit in the app's own container), so it keeps
-            // only the diagnostics to read on screen.
-            "export_statistics" => {
-                use nightjar_desktop_ui::device::{HAS_CLIPBOARD, HAS_FILES};
-                let renderer_name = self.renderer_name;
-                menu_style::fold(
-                    ui,
-                    "stream-diagnostics",
-                    tr("Stream & device diagnostics"),
-                    |ui| {
-                        let diag = s.diagnostics_text(VERSION, renderer_name);
-                        let mut view = diag.as_str();
-                        egui::ScrollArea::vertical()
-                            .id_salt("stream-diagnostics-scroll")
-                            .max_height(210.0)
-                            .show(ui, |ui| {
-                                ui.add(
-                                    egui::TextEdit::multiline(&mut view)
-                                        .font(egui::TextStyle::Monospace)
-                                        .desired_width(f32::INFINITY)
-                                        .interactive(true)
-                                        .lock_focus(false),
-                                );
-                            });
-                        ui.add_space(theme::space::XS);
-                        if HAS_CLIPBOARD && menu_style::button(ui, tr("Copy diagnostics")).clicked()
-                        {
-                            s.copy_report(&s.diagnostics_text(VERSION, renderer_name));
-                        }
-                    },
-                );
-                if HAS_CLIPBOARD
-                    && menu_style::action(ui, Icon::ClipboardDown, tr("Copy stats"), None).clicked()
-                {
-                    let report = s.overlay_copy_text();
-                    if !report.is_empty() {
-                        s.copy_report(&report);
-                    }
-                }
-                if HAS_FILES
-                    && menu_style::action(
-                        ui,
-                        Icon::Download,
-                        tr("Export statistics (last hour)"),
-                        None,
-                    )
-                    .clicked()
-                {
-                    s.export_statistics = true;
-                }
-                if HAS_FILES
-                    && menu_style::action(ui, Icon::File, tr("Report a problem"), None).clicked()
-                {
-                    s.export_problem_report = true;
-                }
-            }
             "help" => {
                 if menu_style::lead(
                     ui,
@@ -1376,6 +1252,140 @@ impl Host<'_> {
             }
             other => eprintln!("nightjar: the Control Center has no row for {other}"),
         }
+    }
+
+    /// Overlay settings, stutter diagnosis ("Why did my stream stutter?"), and diagnostics export
+    /// folded under a single "Overlay & diagnostics" sub-page (keeping the 1-tap Overlay toggle on
+    /// Quick).
+    fn overlay_diagnostics(&mut self, ui: &mut egui::Ui) {
+        use nightjar_core::http::AppRole;
+        use nightjar_desktop_ui::device::{HAS_CLIPBOARD, HAS_FILES};
+        let window = self.window;
+        let renderer_name = self.renderer_name;
+        let stats_on = self.stats_on;
+        let s = &mut *self.s;
+        menu_style::group(ui, |ui| {
+            cards::choice(ui, tr("Performance overlay"), |ui, width| {
+                let shown = if s.overlay_visible {
+                    tr(s.overlay_mode.label())
+                } else {
+                    tr("Off")
+                };
+                Combo::from_id_salt("stream-overlay")
+                    .width(width)
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(!s.overlay_visible, tr("Off")).clicked() {
+                            s.overlay_visible = false;
+                        }
+                        for mode in config::OverlayMode::ALL {
+                            if ui
+                                .selectable_label(
+                                    s.overlay_visible && s.overlay_mode == mode,
+                                    tr(mode.label()),
+                                )
+                                .clicked()
+                            {
+                                (s.overlay_visible, s.overlay_mode) = (true, mode);
+                            }
+                        }
+                    });
+            });
+            if s.overlay_visible {
+                cards::stacked(ui, tr("Overlay opacity"), |ui, _| {
+                    theme::column_slider(
+                        ui,
+                        &mut s.overlay_opacity,
+                        nightjar_policy::overlay::OPACITY,
+                        5.0,
+                        theme::percent,
+                        |rail| rail.step_by(5.0),
+                        |field| field.suffix("%"),
+                    );
+                });
+                cards::choice(ui, tr("Overlay size"), |ui, width| {
+                    let list = Combo::from_id_salt("stream-overlay-size").width(width);
+                    ui::overlay_size_list(ui, list, &mut s.overlay_size, stats_on);
+                });
+                cards::choice(ui, tr("Overlay position"), |ui, width| {
+                    Combo::from_id_salt("stream-overlay-corner")
+                        .width(width)
+                        .selected_text(tr(s.overlay_corner.label()))
+                        .show_ui(ui, |ui| {
+                            for corner in config::OverlayCorner::ALL {
+                                ui.selectable_value(
+                                    &mut s.overlay_corner,
+                                    corner,
+                                    tr(corner.label()),
+                                );
+                            }
+                        });
+                });
+            }
+        });
+        ui.add_space(cards::GAP);
+        menu_style::group(ui, |ui| {
+            if s.facts.role != AppRole::InputOnly {
+                menu_style::fold(
+                    ui,
+                    "stream-health",
+                    tr("Why did my stream stutter?"),
+                    |ui| doctor(ui, s, window),
+                );
+            }
+            // Copies need a clipboard and exports a place the player can open the file from: an
+            // Apple TV has neither (the file would sit in the app's own container), so it keeps
+            // only the diagnostics to read on screen.
+            menu_style::fold(
+                ui,
+                "stream-diagnostics",
+                tr("Stream & device diagnostics"),
+                |ui| {
+                    let diag = s.diagnostics_text(VERSION, renderer_name);
+                    let mut view = diag.as_str();
+                    egui::ScrollArea::vertical()
+                        .id_salt("stream-diagnostics-scroll")
+                        .max_height(210.0)
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut view)
+                                    .font(egui::TextStyle::Monospace)
+                                    .desired_width(f32::INFINITY)
+                                    .interactive(true)
+                                    .lock_focus(false),
+                            );
+                        });
+                    ui.add_space(theme::space::XS);
+                    if HAS_CLIPBOARD && menu_style::button(ui, tr("Copy diagnostics")).clicked() {
+                        s.copy_report(&s.diagnostics_text(VERSION, renderer_name));
+                    }
+                },
+            );
+            if HAS_CLIPBOARD
+                && menu_style::action(ui, Icon::ClipboardDown, tr("Copy stats"), None).clicked()
+            {
+                let report = s.overlay_copy_text();
+                if !report.is_empty() {
+                    s.copy_report(&report);
+                }
+            }
+            if HAS_FILES
+                && menu_style::action(
+                    ui,
+                    Icon::Download,
+                    tr("Export statistics (last hour)"),
+                    None,
+                )
+                .clicked()
+            {
+                s.export_statistics = true;
+            }
+            if HAS_FILES
+                && menu_style::action(ui, Icon::File, tr("Report a problem"), None).clicked()
+            {
+                s.export_problem_report = true;
+            }
+        });
     }
 }
 

@@ -479,6 +479,7 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "GPU",
     "Guide",
     "Start",
+    "Zoom",
     "Radeon Anti-Lag",
     "Radeon Chill",
     "Radeon Boost",
@@ -806,8 +807,9 @@ fn no_shown_text_says_experimental_in_any_language() {
     let shown =
         |file: &str, text: &str| all_marked.iter().any(|m| m.file == file && m.text == text);
     for (file, text) in [
-        ("stream_menu.rs", "Send image to PC"),
-        ("stream_menu.rs", "Copy PC image here"),
+        ("stream_menu.rs", "Send clipboard"),
+        ("stream_menu.rs", "Get clipboard"),
+        ("stream_menu.rs", "Overlay & diagnostics"),
         ("ui/pages.rs", "Shared folders"),
         ("ui/settings/video_sections.rs", "4:4:4 full color"),
         ("ui/pages.rs", "Co-op"),

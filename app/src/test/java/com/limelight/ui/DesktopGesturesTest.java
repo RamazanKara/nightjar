@@ -155,17 +155,15 @@ public class DesktopGesturesTest {
     }
 
     @Test
-    public void zoomedStreamMenuShowsZoomResetEvenWhenZoomToggleIsOff() {
+    public void zoomedStreamMenuMarksUnifiedZoomTileActiveEvenWhenZoomToggleIsOff() {
         StreamMenu.Options options = StreamMenuTestSupport.options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
         options.localOutput = true;
         options.zoomEnabled = false;
         options.zoomed = false;
-        assertFalse(StreamMenuTestSupport.items(StreamMenu.mainPage(options)).contains(StreamMenu.Item.ZOOM_RESET));
+        assertEquals(Boolean.FALSE, StreamMenuTestSupport.entry(StreamMenu.mainPage(options), StreamMenu.Item.ZOOM).checked);
 
         options.zoomed = true;
-        List<StreamMenu.Item> items = StreamMenuTestSupport.items(StreamMenu.mainPage(options));
-        assertTrue(items.contains(StreamMenu.Item.ZOOM_RESET));
-        assertEquals(Boolean.FALSE, StreamMenuTestSupport.entry(StreamMenu.mainPage(options), StreamMenu.Item.ZOOM).checked);
+        assertEquals(Boolean.TRUE, StreamMenuTestSupport.entry(StreamMenu.mainPage(options), StreamMenu.Item.ZOOM).checked);
     }
 
     @Test

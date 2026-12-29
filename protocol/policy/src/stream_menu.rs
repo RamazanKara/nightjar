@@ -200,21 +200,17 @@ pub const TILES: &[Tile] = &[
     more("video_scaling"),
     more("picture_position"),
     more("flip_screen"),
-    more("zoom_reset"),
     more("picture_in_picture"),
     more("automatic_quality"),
     more("automatic_bitrate"),
     more("stream_size"),
     more("frame_generation"),
-    more("stream_health"),
     more("monitor_switch"),
     more("stream_volume"),
     more("night_mode"),
     more("headphone_surround"),
     more("audio_haptics"),
     more("mic_input_device"),
-    more("image_clipboard_send"),
-    more("image_clipboard_receive"),
     more("host_menu"),
     more("privacy_curtain"),
     more("usb_devices"),
@@ -227,7 +223,6 @@ pub const TILES: &[Tile] = &[
     more("files"),
     more("host_web_ui"),
     more("host_status"),
-    more("export_statistics"),
     more("help"),
     more("reconnect"),
     more("end_host_session"),
@@ -330,13 +325,17 @@ pub fn assignable(tile: &Tile) -> bool {
         )
 }
 
-/// A saved choice as this version reads it: a settings file from before Quit game was one choice
-/// may name close_game, which is Quit game now.
+/// A saved choice as this version reads it: earlier button/wheel configs may name retired or
+/// folded tiles (`close_game`, `image_clipboard_send`/`_receive`, `zoom_reset`,
+/// `stream_health`/`export_statistics`), which map onto their unified entries here.
 pub fn saved_choice(saved: &str) -> &str {
-    if saved == "close_game" {
-        "quit_game"
-    } else {
-        saved
+    match saved {
+        "close_game" => "quit_game",
+        "image_clipboard_send" => "clipboard_send",
+        "image_clipboard_receive" => "clipboard_receive",
+        "zoom_reset" => "zoom",
+        "stream_health" | "export_statistics" => "overlay_page",
+        _ => saved,
     }
 }
 

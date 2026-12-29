@@ -226,7 +226,7 @@ fn available_now(
         pc_keyboard: accepts_keyboard || overlay.pc_keyboard.visible,
         system_keys: s.system_keys_offered().then(|| s.system_keys_go_out()),
         touch_mode: is_ios,
-        zoom_reset: s.mobile.zoom_scale > 1.01,
+        zoom: (s.mobile.zoom_scale > 1.01).then_some(true),
         // Nothing points at a TV's picture, or at one on a connected monitor.
         magnifier: (s.facts.role != nightjar_core::http::AppRole::InputOnly
             && !s.on_monitor()

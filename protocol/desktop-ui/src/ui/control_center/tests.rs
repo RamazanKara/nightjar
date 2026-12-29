@@ -404,9 +404,6 @@ impl Demo {
                                         |_ui| {},
                                     );
                                 }
-                                "export_statistics" => {
-                                    menu_style::action(ui, glyphs::Icon::Download, tr("Export statistics (last hour)"), None);
-                                }
                                 "help" => {
                                     menu_style::lead(ui, stream_menu::card_id("help"), tr(HELP), None, Some(crate::shortcuts::Action::StreamShortcuts));
                                 }
@@ -1055,7 +1052,7 @@ fn the_ring_around_return_to_stream_touches_nothing() {
     }
 }
 
-/// Reconnect, End session and the clipboard's images are done at once, so they are tiles; what opens
+/// Reconnect, End session and the clipboard actions are done at once, so they are tiles; what opens
 /// more keeps its row.
 #[test]
 fn what_is_done_at_once_is_a_tile() {
@@ -1063,10 +1060,7 @@ fn what_is_done_at_once_is_a_tile() {
     let mut demo = Demo::new();
     for (module, ids) in [
         (Module::Power, ["reconnect", "end_host_session"]),
-        (
-            Module::Pc,
-            ["image_clipboard_send", "image_clipboard_receive"],
-        ),
+        (Module::Pc, ["clipboard_send", "clipboard_receive"]),
     ] {
         demo.state.select(&ctx, module);
         demo.settle(&ctx);
@@ -2010,7 +2004,7 @@ fn a_close_dock_has_its_pages_height_and_lower_rows() {
     let touch = tokens::LAYOUT_TOUCH_MIN;
     for (id, tab, roomy, close) in [
         (
-            "image_clipboard_send",
+            "clipboard_send",
             Module::Pc,
             cards::CARD_H,
             cards::CLOSE_CARD_H,
