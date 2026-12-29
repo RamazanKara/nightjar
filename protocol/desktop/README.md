@@ -218,7 +218,7 @@ Settings, paired PCs, controller layouts, app lists, cover art, logs, screenshot
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="../../docs/assets/readme/desktop-settings.webp" alt="Settings on a computer, open at Essentials, with the sections on the left and a search (demo data)"><br><sub><b>Settings you can find.</b> Sections on the left, a search that works with a controller, and every setting in plain words with a Reset beside each change.</sub></td>
+<td width="50%" valign="top"><img src="../../docs/assets/readme/desktop-settings.webp" alt="Settings on a computer, open at Quick settings, with the sections on the left and a search (demo data)"><br><sub><b>Settings you can find.</b> Sections on the left, a search that works with a controller, and every setting in plain words with a Reset beside each change.</sub></td>
 <td width="50%" valign="top"><img src="../../docs/assets/shots/desktop-help.webp" alt="The Help page with getting started in three steps and the keyboard shortcuts in the launcher and in a stream (demo data)"><br><sub><b>Help built in.</b> F1 opens getting started, every keyboard shortcut, your controller's buttons and fixes for common problems.</sub></td>
 </tr>
 </table>

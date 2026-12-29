@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Builds every picture of the app in the READMEs, the guides and on Google Play from one folder of screenshots.
+"""Builds the plain pictures of the app for the guides, the trailer and Google Play from one folder of screenshots.
 
-    python scripts/demo/pictures.py <screenshots> [readme] [guides] [showcase] [film] [store] [--partial]
+    python scripts/demo/pictures.py <screenshots> [readme] [guides] [film] [store] [--partial]
 
 <screenshots> and the folders in it hold what the apps' own tests draw, without a device or a PC: the demo library on
-the real screens. Android's are `DesignShotsTest` and `OverlayShotsTest`, the desktop's `scene_screenshots`,
-`work_screenshots`, `radial_wheel_screenshots`, `pc_keyboard_visual_check_screenshots` and
-`mcp_takeover_screenshots`. A picture here names its screenshot; `--list` prints all of them. A missing one stops the
-run before anything is written, `--partial` builds the rest.
+the real screens. Android's are `DesignShotsTest` and `OverlayShotsTest`, the desktop's `scene_screenshots`. A picture
+here names its screenshot; `--list` prints all of them. A missing one stops the run before anything is written,
+`--partial` builds the rest.
 
-    docs/assets/readme/   the READMEs of Nightjar and Rubylight, the website, Flathub and the trailer
+The pictures of the tour in Nightjar's README are composed by hand and are not built here, so a run never writes over
+them: docs/demo/README.md, "The README's tour", says what each of them shows.
+
+    docs/assets/readme/   single screens for the guides, the Linux store entry, the trailer and Rubylight, and the film
     docs/assets/shots/    the guides
     fastlane/             Google Play's screenshots and header, 24-bit PNG
     docs/assets/          the wide banner
@@ -31,7 +33,6 @@ OUT = Path(os.environ.get('PICTURES_OUT', ROOT)).resolve()
 README = OUT / 'docs/assets/readme'
 GUIDES = OUT / 'docs/assets/shots'
 STORE = OUT / 'fastlane/metadata/android/en-US/images'
-BACKDROP = ROOT / 'app/src/debug/assets/demo/wide/2.jpg'
 FONT = ROOT / 'site/assets/Figtree-700.ttf'
 PLAIN = ROOT / 'site/assets/Figtree-400.ttf'
 TOKENS = json.loads((ROOT / 'design/tokens.json').read_text(encoding='utf-8'))
@@ -39,28 +40,12 @@ TOKENS = json.loads((ROOT / 'design/tokens.json').read_text(encoding='utf-8'))
 DESKTOP, WIDE, PHONE = (1600, 1000), (1600, 900), (824, 1830)
 FRAME_RATE = 20
 
-# The README's name of a picture, the scene it comes from, its size, and whether its figures are simulated.
-# `-light` is the same screen by day. Whatever stands over a stream is dark in every theme.
+# A picture's name in docs/assets/readme, the scene it comes from, its size, and whether its figures are simulated.
 README_PICTURES = [
     ('desktop-home', 'desktop-home', DESKTOP, False),
-    ('desktop-game', 'desktop-game', DESKTOP, False),
-    ('desktop-game-light', 'desktop-game-light', DESKTOP, False),
-    ('desktop-pcs', 'desktop-pcs', DESKTOP, False),
-    ('desktop-pcs-light', 'desktop-pcs-light', DESKTOP, False),
-    ('desktop-settings', 'desktop-settings', DESKTOP, False),
-    ('desktop-settings-light', 'desktop-settings-light', DESKTOP, False),
-    ('desktop-controls', 'desktop-controls', DESKTOP, False),
-    ('desktop-controls-light', 'desktop-controls-light', DESKTOP, False),
-    ('desktop-work', 'state-active', DESKTOP, False),
-    ('desktop-work-light', 'day-active', DESKTOP, False),
-    ('desktop-center', 'desktop-center', DESKTOP, True),
-    ('desktop-radial-wheel', 'radial-wheel-night-selected', WIDE, False),
-    ('desktop-pc-keyboard', 'pc-keyboard-check-dark-gamepad', WIDE, False),
-    ('desktop-mcp-active', 'desktop-mcp-active-dark', WIDE, True),
     ('phone-home', 'phone-home', PHONE, False),
     ('phone-game', 'phone-game', PHONE, False),
     ('phone-settings', 'phone-settings', PHONE, False),
-    ('phone-center', 'cc-quick-phone-dark-en-1-game', PHONE, True),
     ('tablet-home', 'tablet-home', DESKTOP, False),
     ('handheld-home', 'handheld-home', WIDE, False),
     ('tv-home', 'tv-home', WIDE, False),
@@ -76,10 +61,6 @@ GUIDE_PICTURES = [
     ('desktop-files', 'desktop-files', DESKTOP, False),
     ('desktop-help', 'desktop-help', DESKTOP, False),
 ]
-
-
-# The README's first picture, in both themes: Home on a computer and on a phone.
-SHOWCASE = {'showcase': ('desktop-home', 'phone-home'), 'showcase-light': ('desktop-home-light', 'phone-home-light')}
 
 
 # Google Play takes 16:9 or 9:16. A phone's pictures stand under two lines, a TV's and a tablet's fill the picture.
@@ -106,14 +87,6 @@ STORE_FULL = {
 
 def colour(name):
     return TOKENS[name][:7]
-
-
-def cover_crop(image, size, at=(0.5, 0.42)):
-    """Fills `size` with the image, cropped around `at`."""
-    scale = max(size[0] / image.width, size[1] / image.height)
-    image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
-    left, top = round((image.width - size[0]) * at[0]), round((image.height - size[1]) * at[1])
-    return image.crop((left, top, left + size[0], top + size[1]))
 
 
 def rounded(size, radius):
@@ -143,13 +116,13 @@ def demo_mark(image, at, fill, ink, scale=1):
                                font=ImageFont.truetype(str(FONT), round(22 * scale)), fill=ink, anchor='mm')
 
 
-def save(image, target, quality=88):
+def save(image, target):
     target.parent.mkdir(parents=True, exist_ok=True)
-    image.save(target, 'WEBP', quality=quality, method=6)
+    image.save(target, 'WEBP', quality=88, method=6)
     print(f'{target.relative_to(OUT)}  {image.width}x{image.height}  {round(target.stat().st_size / 1000)} KB')
 
 
-def picture(shot, size, demo, line):
+def picture(shot, size, demo):
     """A screenshot at its size. It may be a little narrower or lower than that, never of another shape."""
     image = Image.open(shot).convert('RGB')
     if abs(image.width / image.height - size[0] / size[1]) > 0.02 * size[0] / size[1]:
@@ -157,22 +130,9 @@ def picture(shot, size, demo, line):
     image = image.resize(size, Image.LANCZOS)
     if demo:
         demo_mark(image, (32, 32), colour('color.surface'), colour('color.label'))
-    ImageDraw.Draw(image).rectangle((0, 0, size[0] - 1, size[1] - 1), outline=line)
+    # On GitHub's page a picture needs a line to end on.
+    ImageDraw.Draw(image).rectangle((0, 0, size[0] - 1, size[1] - 1), outline=colour('color.surfaceHighest'))
     return image
-
-
-def showcase(name, computer, phone):
-    light = name.endswith('-light')
-    size = (1800, 1000)
-    canvas = cover_crop(Image.open(BACKDROP).convert('RGB'), size).filter(ImageFilter.GaussianBlur(26))
-    canvas = Image.blend(canvas, Image.new('RGB', size, colour('day.color.canvas' if light else 'color.canvas')), .62 if light else .34)
-    edge = colour('day.tint.separator' if light else 'color.surfaceBright')
-    place(canvas, Image.open(computer).convert('RGB').resize((1312, 820), Image.LANCZOS), (78, 78), 16, 12, edge)
-    screen = Image.open(phone).convert('RGB')
-    place(canvas, screen.resize((330, round(screen.height * 330 / screen.width)), Image.LANCZOS), (1372, 180), 34, 12, edge)
-    demo_mark(canvas, (1604, 78), colour('day.color.surface' if light else 'color.surface'),
-              colour('day.color.label' if light else 'color.label'))
-    save(canvas, README / f'{name}.webp', 90)
 
 
 def store_phone(name, shot, demo, head, line):
@@ -239,15 +199,13 @@ def film(frames):
 
 def main():
     arguments = [a for a in sys.argv[1:] if not a.startswith('--')]
-    wanted = arguments[1:] or ['readme', 'guides', 'showcase', 'film', 'store']
+    wanted = arguments[1:] or ['readme', 'guides', 'film', 'store']
     jobs = [(README, *row) for row in README_PICTURES if 'readme' in wanted]
     jobs += [(GUIDES, *row) for row in GUIDE_PICTURES if 'guides' in wanted]
-    showcases = SHOWCASE if 'showcase' in wanted else {}
     tour = {'tour-0000'} if 'film' in wanted else set()
     phones = STORE_PHONE if 'store' in wanted else []
     full = [(folder, *row) for folder, rows in STORE_FULL.items() for row in rows] if 'store' in wanted else []
-    scenes = tour | {row[2] for row in jobs} | {scene for pair in showcases.values() for scene in pair}
-    scenes |= {row[1] for row in phones} | {row[2] for row in full}
+    scenes = tour | {row[2] for row in jobs} | {row[1] for row in phones} | {row[2] for row in full}
     headed = {'tv-home', 'handheld-home'} if 'store' in wanted else set()
     scenes |= headed
     if '--list' in sys.argv:
@@ -263,14 +221,8 @@ def main():
         if '--partial' not in sys.argv:
             sys.exit(1)
     for folder, name, scene, size, demo in jobs:
-        if scene in missing:
-            continue
-        # On GitHub's page a picture needs a line to end on.
-        line = colour('day.tint.separator' if name.endswith('-light') else 'color.surfaceHighest')
-        save(picture(found[scene], size, demo, line), folder / f'{name}.webp')
-    for name, pair in showcases.items():
-        if not set(pair) & set(missing):
-            showcase(name, *(found[scene] for scene in pair))
+        if scene not in missing:
+            save(picture(found[scene], size, demo), folder / f'{name}.webp')
     for name, scene, demo, head, line in phones:
         if scene not in missing:
             store_phone(name, found[scene], demo, head, line)

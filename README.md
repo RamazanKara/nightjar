@@ -11,8 +11,8 @@
   Free and open source (GPL-3.0). No Nightjar account, no ads, no tracking.
 </p>
 <p align="center">
-  <a href="https://github.com/RamazanKara/nightjar/releases/latest"><img src="docs/assets/readme/download.svg" width="204" height="44" vspace="4" alt="Download Nightjar"></a>
-  <a href="#host-compatibility"><img src="docs/assets/readme/badges.png" width="320" height="44" vspace="4" alt="Moonlight client · No account · GPL-3.0"></a>
+  <a href="https://github.com/RamazanKara/nightjar/releases/latest"><img src="docs/assets/readme/download.svg" width="204" height="44" alt="Download Nightjar"></a>
+  <a href="#host-compatibility"><img src="docs/assets/readme/badges.png" width="320" height="44" alt="Moonlight client · No account · GPL-3.0"></a>
 </p>
 <p align="center">
   <a href="https://github.com/RamazanKara/nightjar/releases/latest"><b>Windows&nbsp;· macOS&nbsp;· Linux</b></a> ·
@@ -32,7 +32,7 @@
 </p>
 
 - **Your input doesn’t wait for the picture.** On a computer, your mouse and keys go out to the PC while a finished frame still waits for the screen.
-- **Motion keeps the game’s rhythm.** On a VRR screen, each frame appears at the pace the game made it, not the pace your Wi-Fi delivered it.
+- **Motion keeps the game’s rhythm.** On a VRR screen, Nightjar times frames to the game and not to your Wi-Fi, so far fewer of them fall out of step.
 - **The menu leaves the game alone.** One line at the bottom edge, nothing dimmed, and one press takes you back to playing.
 - **It feels at home on every screen.** One design for the desk, the sofa, a handheld and a phone, with a controller, a TV remote, touch or a mouse.
 
@@ -57,12 +57,13 @@ Two things give a stream away: input that waits for the screen, and frames that 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/latency-small.webp">
-    <img src="docs/assets/readme/latency.webp" width="960" alt="Three drawings. Direct Motion: a 60 Hz screen holds each picture for 16.7 ms, and a key, a click and every movement of the mouse still go to the PC at once. Real VRR: frames more than 1 ms off the game’s rhythm fall from 19.4% to 2.9% with HEVC, from 15.5% to 3.1% with AV1 and from 10.2% to 2.5% with PyroWave, for 1.3 to 1.5 ms. Frame Warp: the newest picture turns with your mouse, stick or gyro, and the crosshair stays where it is.">
+    <img src="docs/assets/readme/latency.webp" width="960" alt="Three drawings. Input at the mouse’s pace: a 60 Hz screen holds each picture for 16.7 ms, and a key, a click and every movement of the mouse still go to the PC at once. Real VRR: frames more than 1 ms off the game’s rhythm fall from 19.4% to 2.9% with HEVC, from 15.5% to 3.1% with AV1 and from 10.2% to 2.5% with PyroWave, for 1.3 to 1.5 ms. Frame Warp: the newest picture turns with your mouse, stick or gyro, and the crosshair stays where it is.">
   </picture>
 </p>
 
-- **Over Wi-Fi too.** There, Real VRR brought frames off the game’s rhythm from 64–74% down to 29–31%, for 2.6 to 4.2 ms. It is on by default. [How it was measured](docs/measurements.md#real-vrr)
-- **60 fps on a 120 Hz screen, smoother.** **Frame generation on this device** draws the frames in between. The stream’s own frames never wait for it, and it works with any PC. Off until you turn it on.
+- **Over Wi-Fi too.** There, Real VRR brought frames off the game’s rhythm from 64–74% down to 29–31%, for 2.6 to 4.2 ms. On computers it is on by default. On Android 16 and newer, you turn on **Variable refresh rate** where your screen offers it. [How it was measured](docs/measurements.md#real-vrr)
+- **Just in time for your screen.** Without VRR, **Display phase lock** has a Rubylight PC time its frames to arrive right before your screen refreshes, for less delay and less stutter. It is on by default.
+- **60 fps on a 120 Hz screen, smoother.** **Frame generation on this device** draws the pictures in between on the device you play on. It works with any PC, and the stream’s own frames never wait for it. **Frame generation on the PC** is the other way: a Rubylight PC with Lossless Scaling makes the extra frames and streams them to you. Both stay off until you choose one.
 - **A path of their own for sticks and gyro.** With a Rubylight PC, sticks, gyro, mouse and touchpad travel beside the video over **Direct-UDP**, so they never wait behind packets that are sent again.
 
 > “The inclusion of support for high polling mice and keyboard, the smoothness of the VRR, the reduced latency overall; I'm absolutely floored by how good it's turned out!” — **/u/flyingk**
@@ -85,7 +86,7 @@ One streaming engine, written in Rust, runs in every version of Nightjar. You de
 | **Decoding** | H.264, HEVC and AV1 on your device’s own video hardware. macOS, iOS and tvOS use **VideoToolbox + Metal**, Android **MediaCodec** with low-latency settings per chip, Windows **D3D11**, and Linux VA-API, Vulkan Video, V4L2 or NVDEC. |
 | **PyroWave** | A wavelet codec for very fast networks, up to **8 Gbps**, with 4:4:4 and HDR. The GPU decodes it with Vulkan, or with Metal on Apple silicon. |
 | **HDR and color** | **HDR10**, **HDR10+**, **HLG** and **Dolby Vision**, as far as your PC sends them and your screen shows them. **10-bit SDR** keeps skies and gradients smooth, **4:4:4** keeps colored text sharp, and a **`.cube` 3D LUT** (up to 65³, one each for SDR and HDR10) matches your display’s own calibration. |
-| **Pacing** | Up to **500 fps** on a computer. **Display Phase Lock** lines the PC’s capture up with your screen, and **Fractional V-Sync** keeps 60 fps even on 120, 180 and 240 Hz. |
+| **Pacing** | Up to **500 fps** on a computer. You choose the **frame pacing**, from the least delay to the most even motion; on Apple devices the list starts at **Low latency**. **Fractional V-Sync** keeps 60 fps even on 120, 180 and 240 Hz. |
 | **Upscaling** | **FSR 1**, **Snapdragon GSR (SGSR 1)**, **MetalFX** on macOS and iOS, or the graphics chip’s own **AI enhancement** on Windows. |
 | **Sound** | Stereo to **7.1.4**, lossless PCM, Dolby passthrough, and **spatial sound** for headphones. |
 | **Weak networks** | Error correction repairs lost packets, the bitrate follows the connection, and **Auto-reconnect** goes back into the running game after a dropout. **Smooth over lost frames** keeps the picture moving when Wi-Fi drops one, with a Rubylight PC. |
@@ -100,15 +101,21 @@ One streaming engine, written in Rust, runs in every version of Nightjar. You de
 Open it while you play. It is one line at the bottom edge, and nothing is dimmed. **Return to stream** sits in the middle, already selected, with everyday actions on both sides of it. The small line above says how the stream is doing.
 
 <p align="center">
-  <img src="docs/assets/readme/desktop-center.webp" width="960" alt="The Control Center over a racing game: one line with PC keyboard, Screenshot, Overlay, Microphone, Sound, Return to stream, Picture, Send clipboard, More, Leave and Quit game. Above it stands Stream good, 120 fps, 4 ms, HEVC 10-bit and the battery at 76%.">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/desktop-center-small.webp">
+    <img src="docs/assets/readme/desktop-center.webp" width="960" alt="The Control Center over a racing game: one line at the bottom edge, with Return to stream selected and with actions such as Overlay, Microphone, Sound and Picture beside it. Above the line stands Stream good, 120 fps, 4 ms, HEVC 10-bit and the battery at 76%.">
+  </picture>
 </p>
 
 **Leave** keeps the game running on the PC, so you can come back to it. **Quit game** closes it there, and asks first.
 
-**Picture** turns the same line into a slider. Change the bitrate while you watch the game, and press **Undo** if you liked it better before. **Video scaling** and **Frame generation** stand beside it where your device and PC offer them.
+**Picture** turns the same line into a slider. Change the bitrate while you watch the game, and press **Undo** if you liked it better before. **Video scaling** and **Frame generation** stand beside it where they are offered. For generated frames, you pick who draws them: this device or the PC.
 
 <p align="center">
-  <img src="docs/assets/readme/center-picture.webp" width="960" alt="The line with Bitrate, Video scaling and Frame generation, a slider at 80 Mbps between minus and plus, and the buttons Undo and Done. The game stays visible above it.">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/center-picture-small.webp">
+    <img src="docs/assets/readme/center-picture.webp" width="960" alt="The same line as a slider: the bitrate at 80 Mbps, with Auto on its left and Undo and Done on its right. The game stays visible above it.">
+  </picture>
 </p>
 
 **On a phone it comes to your thumbs.** Held upright, it opens in the space below the game. Held sideways, it moves to the left and right edge.
@@ -116,7 +123,7 @@ Open it while you play. It is one line at the bottom edge, and nothing is dimmed
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/phone-center-small.webp">
-    <img src="docs/assets/readme/phone-center.webp" width="960" alt="Three upright phones with the game at the top. Below it stand the Control Center, the bitrate slider with Undo and Done, and the page More with Quick, Picture, Audio, Clips, PC, Controller, Guests and Power.">
+    <img src="docs/assets/readme/phone-center.webp" width="960" alt="Upright phones with the game at the top and the Control Center below it: the bitrate slider with Undo and Done, and the page More with Quick, Picture, Audio, Clips, PC, Controller, Guests and Power.">
   </picture>
 </p>
 <p align="center">
@@ -150,23 +157,29 @@ Your controller is the settings page. Press a part of it to change it, and the d
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-controls-light.webp">
+    <source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-controls-light.webp">
+    <source media="(min-width: 601px)" srcset="docs/assets/readme/desktop-controls.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-controls-small-light.webp">
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/desktop-controls-small.webp">
     <img src="docs/assets/readme/desktop-controls.webp" width="920" alt="The Controller page: a drawing of a PlayStation controller with labels for triggers, sticks, touchpad, buttons, motion, vibration and shortcuts. Below it stand the left stick’s live position, its two dead zones as handles, and the bars Left stick 77% and Game 79%.">
   </picture>
 </p>
 
-**Shortcuts without letting go of the controller.** Turn on **Hold Start radial wheel**, then hold **Start**, point at one of eight places and let go. A quick press of Start still goes to the game. The **PC keyboard** has all six rows, from **Esc** and **F12** down to the arrows, for a controller, a TV remote, a mouse or touch.
+**Shortcuts without letting go of the controller.** Turn on **Hold Start radial wheel**, then hold **Start**, point at one of eight places and let go. A quick press of Start still goes to the game. The **PC keyboard** has all six rows, from **Esc** and **F12** down to the arrows, for a controller, a TV remote, a mouse or touch. A shortcut of your own can be a **timed macro** of up to 16 steps, each with its own hold and pause, and it runs from the wheel, a controller combo or the keyboard.
 
 <p align="center">
-  <img src="docs/assets/readme/desktop-radial-wheel.webp" width="410" vspace="4" alt="The radial wheel over a game with Control Center, Mouse, Keyboard, Overlay, Screenshot, Save clip, Unmute mic and Leave. Screenshot is selected, and the middle says Release Start.">
-  <img src="docs/assets/readme/desktop-pc-keyboard.webp" width="410" vspace="4" alt="The PC keyboard over a game, with Ctrl locked, Shift held for the next key and the controller’s buttons listed below the keys.">
+  <img src="docs/assets/readme/desktop-radial-wheel.webp" width="410" alt="The radial wheel over a game with Control Center, Mouse, Keyboard, Overlay, Screenshot, Save clip, Unmute mic and Leave. Screenshot is selected, and the middle says Release Start.">
+  <img src="docs/assets/readme/desktop-pc-keyboard.webp" width="410" alt="The PC keyboard over a game, with Ctrl locked, Shift held for the next key and the controller’s buttons listed below the keys.">
 </p>
 
 **Quick settings** holds what most people change. Previews show what smoothness, HDR, upscaling and picture size do before you start a game. A setting applies everywhere until you give one PC, game or profile its own value.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-settings-light.webp">
+    <source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-settings-light.webp">
+    <source media="(min-width: 601px)" srcset="docs/assets/readme/desktop-settings.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-settings-small-light.webp">
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/desktop-settings-small.webp">
     <img src="docs/assets/readme/desktop-settings.webp" width="920" alt="Quick settings, open at Stream smoothness, with the choices Auto, Low delay, Balanced and Smoothest. A drawing shows when frames arrive and how long each one stays on the screen.">
   </picture>
 </p>
@@ -176,11 +189,11 @@ Your controller is the settings page. Press a part of it to change it, and the d
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/settings-presets-light.webp">
-    <img src="docs/assets/readme/settings-presets.webp" width="410" vspace="4" alt="Six presets: Native, Desktop text, Enthusiast, Smooth TV, Wi-Fi / Away and Battery saver. Wi-Fi / Away is selected, with the old and new values for resolution, frame rate, bitrate and frame pacing.">
+    <img src="docs/assets/readme/settings-presets.webp" width="410" alt="Six presets: Native, Desktop text, Enthusiast, Smooth TV, Wi-Fi / Away and Battery saver. Wi-Fi / Away is selected, with the old and new values for resolution, frame rate, bitrate and frame pacing.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/settings-shortcuts-light.webp">
-    <img src="docs/assets/readme/settings-shortcuts.webp" width="410" vspace="4" alt="Shortcuts on the controller page: Options opens the radial wheel after 0.4 seconds, PS opens the Control Center after one second, and Share always goes to the game.">
+    <img src="docs/assets/readme/settings-shortcuts.webp" width="410" alt="Shortcuts on the controller page: Options opens the radial wheel after 0.4 seconds, PS opens the Control Center after one second, and Share always goes to the game.">
   </picture>
 </p>
 
@@ -219,11 +232,11 @@ Button hints follow what you touched last: Xbox, PlayStation, Nintendo, keyboard
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-game-light.webp">
-    <img src="docs/assets/readme/desktop-game.webp" width="410" vspace="4" alt="The page of a running game, with its art, the buttons Resume, Favourite and Options, a description, ratings and its own stream settings.">
+    <img src="docs/assets/readme/desktop-game.webp" width="410" alt="The page of a running game, with its art, the buttons Resume, Favourite and Options, a description, ratings, the publisher and the year.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desktop-pcs-light.webp">
-    <img src="docs/assets/readme/desktop-pcs.webp" width="410" vspace="4" alt="Four PCs: one runs a game and offers Resume, the others can be opened, woken up or paired.">
+    <img src="docs/assets/readme/desktop-pcs.webp" width="410" alt="Three PCs: one runs a game and offers Resume, one is online and can be opened, and one is off and can be woken up.">
   </picture>
 </p>
 
@@ -252,7 +265,7 @@ Button hints follow what you touched last: Xbox, PlayStation, Nintendo, keyboard
 
 ### Work: a Windows desktop of your own
 
-**Workstation Mode** opens a separate Windows desktop on the PC while someone else plays there. When your PC offers it, **Work** appears beside **Games**.
+**Workstation Mode** gives you a second Windows desktop on your PC. Open your code editor, a terminal and shared folders there, from a laptop or a tablet. A game at the desk keeps its focus, and the keyboard, mouse, clipboard and sound of Work stay in Work. When your PC offers it, **Work** appears beside **Games**.
 
 <p align="center">
   <picture>
@@ -378,14 +391,14 @@ On computers, Nightjar checks for updates once per launch and keeps your setting
 
 ## Host compatibility
 
-Nightjar speaks standard Moonlight discovery, PIN pairing, Wake-on-LAN, app lists, video, sound and input with **any** compatible PC. What happens on your own device works with all of them: Real VRR and the other frame pacings, upscaling, frame generation, split screen and the Control Center.
+Nightjar speaks standard Moonlight discovery, PIN pairing, Wake-on-LAN, app lists, video, sound and input with **any** compatible PC. What happens on your own device works with all of them: Real VRR and the other frame pacings, upscaling, frame generation on this device, split screen and the Control Center.
 
 | Your PC runs | What you get with it |
 | --- | --- |
 | Any Moonlight host | H.264, HEVC and AV1, HDR10, surround sound, and controllers, mouse, keyboard and touch |
 | [Sunshine](https://github.com/LizardByte/Sunshine) and its forks | DualSense adaptive triggers and lightbar, controller motion and touchpads, native touch and pen |
 | [Apollo](https://github.com/ClassicOldSong/Apollo) and [Vibepollo](https://github.com/Nonary/Vibepollo) | A virtual display in your screen’s own resolution and refresh rate, one-time PIN pairing, permissions per device, clipboard and server commands |
-| [Rubylight](https://rubylight.de/) | All of that, and one library from all your launchers, QR pairing, files, shared folders and USB devices, **Frame Warp**, **Local cursor** and **Automatic mouse mode**, **Direct-UDP** input, **Play over the internet** and private networks, guests, co-op and **Couch Party Audio**, clips, pause and the launch curtain, HDR10+, HLG and Dolby Vision, 7.1.4, **Work** and AI agents |
+| [Rubylight](https://rubylight.de/) | All of that, and one library from all your launchers, QR pairing, files, shared folders and USB devices, **Display phase lock**, **Frame Warp**, **Local cursor** and **Automatic mouse mode**, **Direct-UDP** input, **Play over the internet** and private networks, guests, co-op and **Couch Party Audio**, clips, pause and the launch curtain, HDR10+, HLG and Dolby Vision, 7.1.4, **Work** and AI agents |
 
 Error correction, automatic bitrate on the PC, PyroWave and Dolby passthrough also work with every other host that offers them. When a host lacks something, Nightjar hides the option or says which setting or permission the PC needs. [What each host supports, with versions](docs/PARITY-MATRIX.md)
 
@@ -396,7 +409,7 @@ Error correction, automatic bitrate on the PC, PyroWave and Dolby passthrough al
 | Android, Android TV, Fire TV | Android 7.1+. PyroWave needs 64-bit Android 10+ with Vulkan 1.1. Audio passthrough needs Android 10+; 7.1.4 needs Android 12L+ and a 12-channel output. |
 | Windows | Windows 10 or 11 (`x86_64` or `arm64` native builds). HDR requires an HDR display with Windows HDR enabled. PyroWave GPU decoding needs Vulkan 1.3. |
 | Linux &amp; SteamOS | `x86_64` or `aarch64` with glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 36+, SteamOS). Hardware decode via VA-API (including native 8-bit H.264/HEVC VA-API), Vulkan Video, V4L2 M2M or NVDEC. |
-| macOS | macOS 13+ on Apple Silicon or Intel (VideoToolbox + Metal + MetalFX + ProMotion + Own Space). PyroWave defaults to CPU; choose **GPU** in Settings on Apple Silicon for native [Metal decoding](docs/pyrowave-decode.md). |
+| macOS | macOS 13+ on Apple silicon or Intel (VideoToolbox + Metal + MetalFX + ProMotion + Own Space). On Apple silicon, PyroWave decodes on the **GPU** by default, with [native Metal](docs/pyrowave-decode.md#apple-silicon-with-native-metal). Intel Macs decode it on the CPU. |
 | iOS &amp; iPadOS | iOS / iPadOS 16+ (`arm64`), built with the iOS 27.1 SDK for **iPhone Duo** full-screen and half-open layouts while preserving iOS 16+ support. |
 | Apple TV | Apple TV 4K with tvOS 17+. |
 | LG TV | webOS 5+. On webOS 4 (TVs from 2018 and 2019) [H.264 and stereo sound](docs/webos.md#tvs-with-webos-4). |
