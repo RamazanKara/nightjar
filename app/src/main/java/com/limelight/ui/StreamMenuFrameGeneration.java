@@ -89,13 +89,18 @@ public final class StreamMenuFrameGeneration {
         return state != null && state.canChange;
     }
 
+    // A device-only choice changes local display output, even on hosts without quality controls.
+    private static Entry entry(boolean pcOffered) {
+        return StreamMenuCatalog.action(pcOffered ? Section.QUALITY : Section.DISPLAY, Item.FRAME_GENERATION,
+                R.string.frame_generation_menu_title, R.drawable.ic_view_rows);
+    }
+
     /** Adds the unified Frame generation entry when either this device or the PC can generate frames. */
     static void addTo(List<Entry> entries, Options o) {
         if (o.role != NvApp.Role.STREAM) return;
         boolean pcOffered = o.frameGeneration != null && o.frameGeneration.shown();
         if (!o.deviceFrameGeneration && !pcOffered) return;
-        entries.add(StreamMenuCatalog.action(Section.QUALITY, Item.FRAME_GENERATION,
-                R.string.frame_generation_menu_title, R.drawable.ic_view_rows));
+        entries.add(entry(pcOffered));
     }
 
     /** What stands under the page's unified Frame generation group; a page showing something else is drawn again. */
@@ -179,8 +184,7 @@ public final class StreamMenuFrameGeneration {
                         ? context.getString(R.string.frame_generation_source_pc)
                         : context.getString(R.string.settings_choice_off);
         LinearLayout group = view.addRowGroup();
-        Entry topEntry = StreamMenuCatalog.action(Section.QUALITY, Item.FRAME_GENERATION,
-                R.string.frame_generation_menu_title, R.drawable.ic_view_rows);
+        Entry topEntry = entry(pcOffered);
         MenuRow topRow = view.addStatusRow(group, context.getString(R.string.frame_generation_menu_title), sourceLabel, null);
         page.put(topEntry, topRow);
         topRow.setOnClickListener(pressed -> page.choose(topEntry));

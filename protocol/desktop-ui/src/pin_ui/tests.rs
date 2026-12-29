@@ -109,7 +109,9 @@ fn a_damaged_lock_file_is_named_on_the_lock_screen_and_takes_no_tries() {
     let mut lock = PinLock::with_store(Arc::new(StubPinStore::damaged(&dir)));
     assert!(lock.app_locked());
     let problem = lock.store.problem().expect("damaged");
-    let said = problem_text(&problem, lock.store.path());
+    let tv = problem_text(&problem, lock.store.path(), true);
+    assert_eq!(tv, "The PIN lock data is damaged.");
+    let said = problem_text(&problem, lock.store.path(), false);
     assert!(
         said.contains(&dir.join("pin_lock.json").display().to_string()),
         "the full path: {said}"

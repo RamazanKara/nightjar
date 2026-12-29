@@ -600,7 +600,10 @@ impl PinLock {
                 false,
             ))
         } else if let Some(problem) = &problem {
-            Some((problem_text(problem, self.store.path()), true))
+            Some((
+                problem_text(problem, self.store.path(), cfg!(target_os = "tvos")),
+                true,
+            ))
         } else if let Some(until) = pad.locked_until {
             let remaining = until.saturating_duration_since(Instant::now());
             ui.ctx().request_repaint_after(
@@ -874,7 +877,20 @@ impl PinLock {
                 if view.has_pin {
                     self.lock_rows(ui, &view, pcs);
                     ui.add_space(space::M);
-                    ui.label(RichText::new(tr("If you forget the PIN, the only way to reset it is to delete pin_lock.json in Nightjar’s settings folder, next to settings.json.")).font(regular(text::CAPTION)).color(ON_SURFACE_VARIANT));
+                    let hint = if cfg!(target_os = "tvos") {
+                        tr(
+                            "Apple TV saves the PIN lock in Keychain. You need the current PIN to change or remove it. Nightjar can’t reset a forgotten PIN.",
+                        )
+                    } else {
+                        tr(
+                            "If you forget the PIN, the only way to reset it is to delete pin_lock.json in Nightjar’s settings folder, next to settings.json.",
+                        )
+                    };
+                    ui.label(
+                        RichText::new(hint)
+                            .font(regular(text::CAPTION))
+                            .color(ON_SURFACE_VARIANT),
+                    );
                 }
             });
         });
@@ -1022,9 +1038,17 @@ const KEY_GAP: f32 = 12.0;
 const CLOSE_SIZE: f32 = 40.0;
 const CLOSE_INSET: f32 = 14.0;
 
-/// What the lock screen says while the lock's file cannot be used, with its full path so it can
-/// be found and deleted.
-fn problem_text(problem: &Problem, path: &Path) -> String {
+/// Apple TV restores missing files from Keychain, so deleting the file cannot reset the lock.
+fn problem_text(problem: &Problem, path: &Path, apple_tv: bool) -> String {
+    if apple_tv {
+        return match problem {
+            Problem::Damaged(_) => tr("The PIN lock data is damaged.").to_owned(),
+            Problem::Unreadable(why) => trf(
+                "Nightjar can’t read the PIN lock right now ({}). It will try again.",
+                &[why],
+            ),
+        };
+    }
     let path = path.display().to_string();
     match problem {
         Problem::Damaged(_) => trf(
