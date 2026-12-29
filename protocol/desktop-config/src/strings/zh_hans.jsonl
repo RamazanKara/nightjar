@@ -3645,3 +3645,6 @@
 ["Overlay & diagnostics", "叠加层和诊断"]
 ["Zoom", "缩放"]
 ["The games you played last show at the top of the Home Screen while Nightjar is selected in the top row. Selecting one opens its page. Their names and covers stay on this device.", "在顶行选中 Nightjar 时，你最近玩的游戏会显示在主屏幕顶部。选择其中一个即可打开它的页面。游戏名称和封面只留在此设备上。"]
+["This PC shared a private network address.", "这台电脑已共享一个专用网络地址。"]
+["A private network was still connecting. Check its status on the PC.", "上次检查时，有一个专用网络仍在连接中。请在电脑上查看其状态。"]
+["Allow traffic outside the assigned subnet", "允许与所分配子网以外的地址通信"]

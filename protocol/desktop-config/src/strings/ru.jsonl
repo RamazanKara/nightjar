@@ -3645,3 +3645,6 @@
 ["Overlay & diagnostics", "Оверлей и диагностика"]
 ["Zoom", "Масштаб"]
 ["The games you played last show at the top of the Home Screen while Nightjar is selected in the top row. Selecting one opens its page. Their names and covers stay on this device.", "Последние игры, в которые вы играли, показываются вверху экрана «Домой», когда в верхнем ряду выбран Nightjar. При выборе игры открывается её страница. Названия и обложки остаются на этом устройстве."]
+["This PC shared a private network address.", "Этот ПК передал адрес в частной сети."]
+["A private network was still connecting. Check its status on the PC.", "Подключение к частной сети ещё не завершилось. Проверьте его состояние на ПК."]
+["Allow traffic outside the assigned subnet", "Разрешить трафик за пределами назначенной подсети"]

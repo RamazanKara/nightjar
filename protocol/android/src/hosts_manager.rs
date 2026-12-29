@@ -126,6 +126,7 @@ struct JniSnapshotDto {
     internet_path: Option<String>,
     /// The PC gave this device its key for Play over the internet (never the key itself).
     internet_key: bool,
+    private_network_hint: Option<nightjar_policy::away::PrivateNetworkHint>,
     /// `nightjar_policy::away::has_own_way`, of the chosen address alone where there is one.
     own_way: bool,
     needs_vpn_stun: bool,
@@ -133,6 +134,8 @@ struct JniSnapshotDto {
 }
 
 fn snapshot_to_dto(s: &HostSnapshot) -> JniSnapshotDto {
+    let reply =
+        nightjar_core::hosts::poll::parse_internet_reply(s.entry.shared.internet_play.as_deref());
     JniSnapshotDto {
         entry: entry_to_dto(&s.entry),
         state: match s.state {
@@ -152,10 +155,10 @@ fn snapshot_to_dto(s: &HostSnapshot) -> JniSnapshotDto {
         unreachable: s.unreachable.clone(),
         capabilities_json: s.capabilities_json.clone(),
         internet_path: s.internet_path.clone(),
-        internet_key: nightjar_core::hosts::poll::parse_internet_reply(
-            s.entry.shared.internet_play.as_deref(),
-        )
-        .is_some_and(|reply| reply.enabled && reply.secret.is_some()),
+        internet_key: reply
+            .as_ref()
+            .is_some_and(|reply| reply.enabled && reply.secret.is_some()),
+        private_network_hint: reply.and_then(|reply| reply.private_network_hint()),
         own_way: match &s.pinned_endpoint {
             Some(chosen) => nightjar_policy::away::has_own_way(Some(&chosen.address), &[]),
             None => nightjar_policy::away::has_own_way(

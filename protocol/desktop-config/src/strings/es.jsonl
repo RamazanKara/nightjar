@@ -3645,3 +3645,6 @@
 ["Overlay & diagnostics", "Superposición y diagnóstico"]
 ["Zoom", "Zoom"]
 ["The games you played last show at the top of the Home Screen while Nightjar is selected in the top row. Selecting one opens its page. Their names and covers stay on this device.", "Los últimos juegos a los que jugaste aparecen en la parte superior de la pantalla de inicio mientras Nightjar está seleccionado en la fila de arriba. Al seleccionar uno se abre su página. Sus nombres y portadas se quedan en este dispositivo."]
+["This PC shared a private network address.", "Este PC compartió una dirección de red privada."]
+["A private network was still connecting. Check its status on the PC.", "Una red privada aún se estaba conectando. Comprueba su estado en el PC."]
+["Allow traffic outside the assigned subnet", "Permitir tráfico fuera de la subred asignada"]

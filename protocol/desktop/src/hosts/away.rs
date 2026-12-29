@@ -14,21 +14,33 @@ use super::{ANOTHER_PC_ANSWERS, Host, Reach};
 use crate::config::HostRecord;
 
 /// How far Play over the internet is set up for the PC, `info` being its last answer.
-fn setup(record: &HostRecord, info: Option<&ServerInfo>) -> Setup {
+fn setup(
+    record: &HostRecord,
+    info: Option<&ServerInfo>,
+    reply: Option<&nightjar_core::http::InternetPlay>,
+) -> Setup {
     Setup {
         on_here: internet_enabled_for(record),
         // Only a paired device is told.
         host_version: info
             .filter(|info| info.paired)
             .and_then(|info| info.capabilities.internet_play_version()),
-        key: internet_reply(record).is_some_and(|reply| reply.enabled && reply.secret.is_some()),
+        key: reply.is_some_and(|reply| reply.enabled && reply.secret.is_some()),
         pinned: record.pinned_address.is_some(),
     }
 }
 
 /// Whether the PC is set up for playing away from home, `info` being its last answer.
-pub(super) fn readiness(record: &HostRecord, info: Option<&ServerInfo>) -> Option<Readiness> {
-    away::readiness(has_own_way(record), setup(record, info))
+pub(super) fn summary(
+    record: &HostRecord,
+    info: Option<&ServerInfo>,
+) -> (Option<Readiness>, Option<away::PrivateNetworkHint>) {
+    let reply = internet_reply(record);
+    let setup = setup(record, info, reply.as_ref());
+    let hint = reply
+        .filter(|_| setup.host_version.is_some_and(|v| v > 0))
+        .and_then(|reply| reply.private_network_hint());
+    (away::readiness(has_own_way(record), setup), hint)
 }
 
 /// The address the player typed for the PC, if any. A PC joined through an invite counts as added by
@@ -122,7 +134,7 @@ pub(super) fn advice(
     away::advice(
         is_away(record, own),
         has_own_way(record),
-        setup(record, info),
+        setup(record, info, internet_reply(record).as_ref()),
         nightjar_core::internet::path_failure(error),
     )
 }
@@ -240,13 +252,14 @@ mod tests {
 
     #[test]
     fn a_kept_key_makes_a_pc_ready_until_it_says_play_over_the_internet_is_off() {
+        let readiness = |record: &HostRecord, info: Option<&ServerInfo>| summary(record, info).0;
         let mut pc = paired();
         assert_eq!(readiness(&pc, None), None);
         pc.internet_play = Some(format!(
             r#"{{"version":1,"enabled":true,"secret":"{}","ports":{{"http":47989,"https":47984,"rtsp":48010,"video":47998,"audio":48000,"control":47999,"mic":48002}}}}"#,
             "ab".repeat(32)
         ));
-        assert!(setup(&pc, None).key);
+        assert!(setup(&pc, None, internet_reply(&pc).as_ref()).key);
         pc.settings = internet_on();
         let says = |version: u8| {
             ServerInfo::parse(
@@ -257,7 +270,7 @@ mod tests {
             )
             .unwrap()
         };
-        assert_eq!(setup(&pc, Some(&says(1))).host_version, Some(1));
+        assert_eq!(setup(&pc, Some(&says(1)), None).host_version, Some(1));
         assert_eq!(readiness(&pc, Some(&says(0))), Some(Readiness::TurnOnPc));
 
         // Nothing but the chosen address is tried, wherever this device is.

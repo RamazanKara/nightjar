@@ -7,6 +7,9 @@
         android:paddingTop="@dimen/space_s" android:paddingBottom="@dimen/space_s">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textAppearance="@style/TextAppearance.Nightjar.Body" android:text="@string/private_networks_help" />
+        <CheckBox android:id="@+id/network_internet" android:minHeight="@dimen/touch_target"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/title_internet_play" />
         <LinearLayout android:id="@+id/network_form" android:orientation="vertical"
             android:layout_width="match_parent" android:layout_height="wrap_content">
             <RadioGroup android:id="@+id/network_provider" android:layout_width="match_parent"
@@ -16,12 +19,20 @@
                 <RadioButton android:id="@+id/network_zerotier" android:minHeight="@dimen/touch_target"
                     android:layout_width="match_parent" android:layout_height="wrap_content" />
             </RadioGroup>
+            <com.limelight.ui.GlassButton android:id="@+id/network_advanced" style="@style/Widget.Nightjar.Glass.Control"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minHeight="@dimen/touch_target" android:text="@string/private_networks_advanced"
+                app:icon="@drawable/ic_expand_more" />
             <TextView android:id="@+id/network_label" android:labelFor="@+id/network_value"
                 android:textAppearance="@style/TextAppearance.Nightjar.Body"
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
             <EditText android:id="@id/network_value" android:minHeight="@dimen/touch_target"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:inputType="textUri|textNoSuggestions" android:maxLines="1" android:imeOptions="actionDone" />
+            <TextView android:id="@+id/network_hint" android:visibility="gone"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Nightjar.Body"
+                android:accessibilityLiveRegion="polite" />
             <CheckBox android:id="@+id/network_routes" android:minHeight="@dimen/touch_target"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/private_networks_routes" />

@@ -25,8 +25,12 @@
     <string name="remote_verify_ready">別のネットワークから試す\n\nこのデバイスを、スマートフォンのテザリングやモバイルデータなど、自宅以外のネットワークに接続してから、「この PC をテスト」を選んでください。PC が応答するかどうかだけを確認し、ストリームは開始しません。</string>
     <string name="private_networks_title">プライベートネットワーク</string>
     <string name="private_networks_help">Nightjar 専用で PC と同じネットワークに参加します。先にこの端末と PC の両方で「インターネット経由でプレイ」をオンにしてください。両方にアドレスが表示されたら、自宅で一度接続してください。</string>
+    <string name="private_networks_advanced">詳細設定</string>
+    <string name="private_networks_shared">この PC からプライベートネットワークのアドレスを受け取りました。</string>
+    <string name="private_networks_pending">プライベートネットワークへの接続がまだ完了していませんでした。PC で状態を確認してください。</string>
     <string name="private_networks_server">制御サーバー（HTTPS、任意）</string>
     <string name="private_networks_id">ネットワーク ID（16 桁の 16 進数）</string>
+    <string name="private_networks_zerotier_routes">割り当てられたサブネット外との通信を許可する</string>
     <string name="private_networks_routes">サブネットルートを受け入れる</string>
     <string name="private_networks_login">ログイン</string>
     <string name="private_networks_login_again">もう一度サインイン</string>

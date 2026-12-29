@@ -25,8 +25,12 @@
     <string name="remote_verify_ready">Teste em outra rede\n\nConecte este dispositivo a uma rede que não seja a da sua casa, como o ponto de acesso de um celular ou os dados móveis, e escolha “Testar este PC”. O teste só verifica se o PC responde. Ele não inicia uma transmissão.</string>
     <string name="private_networks_title">Redes privadas</string>
     <string name="private_networks_help">Entre na mesma rede do seu PC, apenas para o Nightjar. Ative “Jogar pela internet” aqui e no PC primeiro. Quando ambos mostrarem um endereço, conecte-se uma vez em casa.</string>
+    <string name="private_networks_advanced">Avançado</string>
+    <string name="private_networks_shared">Este PC compartilhou um endereço de rede privada.</string>
+    <string name="private_networks_pending">Uma rede privada ainda estava se conectando. Confira o status no PC.</string>
     <string name="private_networks_server">Servidor de controle (HTTPS, opcional)</string>
     <string name="private_networks_id">ID de rede (16 dígitos hexadecimais)</string>
+    <string name="private_networks_zerotier_routes">Permitir tráfego fora da sub-rede atribuída</string>
     <string name="private_networks_routes">Aceitar rotas de sub-rede</string>
     <string name="private_networks_login">Entrar</string>
     <string name="private_networks_login_again">Fazer login novamente</string>

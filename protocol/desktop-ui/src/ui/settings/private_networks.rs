@@ -7,6 +7,16 @@ use std::sync::{Arc, OnceLock};
 
 const TAILSCALE: &str = "Tailscale";
 const ZEROTIER: &str = "ZeroTier";
+// Mirrors the membership limit in traverse::overlay.
+const PROFILE_LIMIT: usize = 8;
+
+fn route_label(zerotier: bool) -> &'static str {
+    if zerotier {
+        tr("Allow traffic outside the assigned subnet")
+    } else {
+        tr("Accept subnet routes")
+    }
+}
 
 struct Edit {
     adding: bool,
@@ -68,6 +78,7 @@ impl LoginCode {
 struct Form {
     open: bool,
     zerotier: bool,
+    advanced: bool,
     network: String,
     routes: bool,
     confirm: Option<String>,
@@ -112,6 +123,7 @@ pub(super) fn show(ui: &mut Ui, settings: &mut Settings, rows: &mut Rows<'_>) {
                 );
                 if button.clicked() {
                     form.open = !form.open;
+                    form.advanced = form.routes || (!form.zerotier && !form.network.is_empty());
                     form.confirm = None;
                     form.profiles = Arc::default();
                     form.refresh_at = 0.0;
@@ -120,7 +132,7 @@ pub(super) fn show(ui: &mut Ui, settings: &mut Settings, rows: &mut Rows<'_>) {
             },
         );
         if row.is_some() && form.open {
-            panel(ui, hooks, &mut form, rows.tv);
+            panel(ui, hooks, &mut form, rows.tv, &mut settings.internet_play);
         } else {
             form.code = None;
         }
@@ -128,7 +140,7 @@ pub(super) fn show(ui: &mut Ui, settings: &mut Settings, rows: &mut Rows<'_>) {
     ui.data_mut(|d| d.insert_temp(id, form));
 }
 
-fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool) {
+fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool, internet: &mut bool) {
     // On webOS an idle launcher needs a deadline even while an edit is pending.
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs(1));
@@ -141,6 +153,7 @@ fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool) {
         };
         form.error = result.as_ref().err().cloned();
         if result.is_ok() && edit.adding {
+            form.advanced = false;
             form.network.clear();
             form.routes = false;
         }
@@ -198,7 +211,8 @@ fn panel(ui: &mut Ui, hooks: &PrivateNetworks, form: &mut Form, tv: bool) {
     }
     group_row(ui, |ui| {
         if hooks.tailscale || hooks.zerotier {
-            form.add(ui, hooks);
+            ui.checkbox(internet, tr("Play over the internet"));
+            form.add(ui, hooks, *internet, tv);
         }
         if let Some(error) = &form.error {
             ui.colored_label(*WARN, tr(error));
@@ -259,7 +273,26 @@ impl Form {
         }
     }
 
-    fn add(&mut self, ui: &mut Ui, hooks: &PrivateNetworks) {
+    fn limit(&self) -> Option<&'static str> {
+        if self.profiles.len() >= PROFILE_LIMIT {
+            Some(tr("Remove a network before adding another"))
+        } else if self.zerotier && self.profiles.iter().any(|p| p["provider"] == "zerotier") {
+            Some(tr(
+                "Remove the current ZeroTier network before joining another",
+            ))
+        } else {
+            None
+        }
+    }
+
+    fn valid_id(&self) -> bool {
+        self.network.len() == 16
+            && self.network.bytes().all(|c| c.is_ascii_hexdigit())
+            && self.network != "0000000000000000"
+            && !self.network[..2].eq_ignore_ascii_case("ff")
+    }
+
+    fn add(&mut self, ui: &mut Ui, hooks: &PrivateNetworks, internet: bool, tv: bool) {
         let before = self.zerotier;
         ui.horizontal_wrapped(|ui| {
             if hooks.tailscale {
@@ -272,18 +305,46 @@ impl Form {
         if before != self.zerotier {
             self.network.clear();
             self.routes = false;
+            self.advanced = false;
             self.error = None;
         }
-        let label = if self.zerotier {
-            tr("Network ID (16 hex digits)")
-        } else {
-            tr("Control server (HTTPS, optional)")
-        };
-        let field = ui.label(label);
-        ui.text_edit_singleline(&mut self.network)
-            .labelled_by(field.id);
-        ui.checkbox(&mut self.routes, tr("Accept subnet routes"));
-        if quiet_button(ui, en("Add")).clicked() {
+        let limit = self.limit();
+        if self.zerotier {
+            let label = ui.label(tr("Network ID (16 hex digits)"));
+            let input = ui
+                .add(egui::TextEdit::singleline(&mut self.network).id_salt("zerotier-id"))
+                .labelled_by(label.id);
+            if !before && !tv && limit.is_none() {
+                input.request_focus();
+            }
+            if input.changed() {
+                self.network.retain(|c| !c.is_whitespace() && c != '-');
+            }
+        }
+        let icon = if self.advanced { Icon::Up } else { Icon::Down };
+        if button(ui, Some(icon), tr("Advanced"), Tone::Quiet, Size::CONTROL).clicked() {
+            self.advanced = !self.advanced;
+        }
+        if self.advanced {
+            if !self.zerotier {
+                let label = ui.label(tr("Control server (HTTPS, optional)"));
+                ui.add(egui::TextEdit::singleline(&mut self.network).id_salt("tailscale-server"))
+                    .labelled_by(label.id);
+            }
+            ui.checkbox(&mut self.routes, route_label(self.zerotier));
+        }
+        let valid = !self.zerotier || self.valid_id();
+        if let Some(reason) = limit {
+            ui.label(reason);
+        } else if !valid && !self.network.is_empty() {
+            ui.colored_label(*WARN, tr("Enter a managed 16-digit ZeroTier network ID"));
+        }
+        let enabled = internet && limit.is_none() && valid;
+        if ui
+            .add_enabled_ui(enabled, |ui| quiet_button(ui, en("Add")))
+            .inner
+            .clicked()
+        {
             let provider = if self.zerotier {
                 "zerotier"
             } else {
@@ -314,7 +375,7 @@ impl Form {
             ui.separator();
             ui.strong(name.trim());
             if profile["acceptRoutes"] == true {
-                ui.label(tr("Accept subnet routes"));
+                ui.label(route_label(provider == ZEROTIER));
             }
             match profile["state"].as_str().unwrap_or_default() {
                 "login" if tv => {
@@ -393,6 +454,161 @@ impl Form {
 mod tests {
     use super::*;
 
+    fn position(frame: &egui::FullOutput, text: &str) -> Option<egui::Pos2> {
+        frame.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        })
+    }
+
+    fn click(pos: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        vec![egui::Event::PointerMoved(pos), button(true), button(false)]
+    }
+
+    #[test]
+    fn provider_controls_and_add_follow_internet_play_and_the_id() {
+        let hooks = PrivateNetworks {
+            tailscale: true,
+            zerotier: true,
+            status: || "[]".into(),
+            configure: |provider, id, routes| {
+                assert_eq!(
+                    (provider, id, routes),
+                    ("zerotier", "0123456789aBcDeF", true)
+                );
+                Ok(())
+            },
+            ..pending_login()
+        };
+        let ctx = egui::Context::default();
+        let mut form = Form::default();
+        let mut internet = false;
+        let draw = |form: &mut Form, internet: &mut bool, events| {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| panel(ui, &hooks, form, false, internet),
+            );
+            frame.textures_delta.clear();
+            frame
+        };
+        let mut frame = draw(&mut form, &mut internet, vec![]);
+        let server = tr("Control server (HTTPS, optional)");
+        let routes = tr("Accept subnet routes");
+        assert!(position(&frame, server).is_none() && position(&frame, routes).is_none());
+        assert!(!ctx.egui_wants_keyboard_input());
+        macro_rules! press {
+            ($text:expr) => {{
+                let pos = position(&frame, $text).expect($text);
+                draw(&mut form, &mut internet, click(pos));
+                frame = draw(&mut form, &mut internet, vec![]);
+            }};
+        }
+        press!(tr("Add"));
+        assert!(form.pending.is_none());
+        press!(tr("Play over the internet"));
+        assert!(internet);
+        press!(tr("Advanced"));
+        assert!(position(&frame, server).is_some());
+        press!(routes);
+        assert!(form.routes);
+        press!(ZEROTIER);
+        assert!(!form.routes && position(&frame, routes).is_none());
+        assert!(position(&frame, server).is_none());
+        assert!(position(&frame, route_label(true)).is_none());
+        assert!(position(&frame, tr("Network ID (16 hex digits)")).is_some());
+        assert!(!form.valid_id());
+        assert!(ctx.egui_wants_keyboard_input());
+        frame = draw(
+            &mut form,
+            &mut internet,
+            vec![egui::Event::Paste(" 0123-4567 89aB-cDeF ".into())],
+        );
+        assert_eq!(form.network, "0123456789aBcDeF");
+        assert!(form.valid_id());
+        press!(tr("Advanced"));
+        assert!(position(&frame, routes).is_none());
+        press!(route_label(true));
+        assert!(form.routes);
+        let pos = position(&frame, tr("Add")).unwrap();
+        draw(&mut form, &mut internet, click(pos));
+        let edit = form.pending.as_ref().unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while edit.result.get().is_none() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(edit.result.get(), Some(&Ok(())));
+        for id in [
+            "1234",
+            "0123456789abcdeg",
+            "0123456789abcdef0",
+            "0000000000000000",
+            "Ff123456789abcde",
+        ] {
+            form.network = id.into();
+            assert!(!form.valid_id(), "{id}");
+        }
+    }
+
+    #[test]
+    fn membership_limits_leave_provider_selection_and_removal_available() {
+        let hooks = PrivateNetworks {
+            tailscale: true,
+            zerotier: true,
+            ..pending_login()
+        };
+        let ctx = egui::Context::default();
+        for count in [1, PROFILE_LIMIT] {
+            let profiles = (0..count)
+                .map(|id| {
+                    serde_json::json!({
+                        "provider": if id == 0 { "zerotier" } else { "tailscale" },
+                        "id": id.to_string(), "state": "online"
+                    })
+                })
+                .collect();
+            let mut form = Form {
+                profiles: Arc::new(profiles),
+                refresh_at: f64::MAX,
+                network: "0123456789abcdef".into(),
+                zerotier: true,
+                ..Default::default()
+            };
+            let mut draw = |events| {
+                let mut frame = ctx.run_ui(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| panel(ui, &hooks, &mut form, true, &mut true),
+                );
+                frame.textures_delta.clear();
+                frame
+            };
+            let frame = draw(vec![]);
+            let reason = if count == 1 {
+                tr("Remove the current ZeroTier network before joining another")
+            } else {
+                tr("Remove a network before adding another")
+            };
+            assert!(position(&frame, reason).is_some());
+            assert!(position(&frame, tr("Remove")).is_some());
+            draw(click(position(&frame, tr("Add")).unwrap()));
+            draw(click(position(&frame, TAILSCALE).unwrap()));
+            assert!(form.pending.is_none());
+            assert!(!form.zerotier);
+            assert_eq!(form.limit().is_some(), count == PROFILE_LIMIT);
+        }
+    }
+
     #[test]
     fn sdk_edits_leave_the_ui_thread() {
         let (send, receive) = std::sync::mpsc::channel();
@@ -434,7 +650,7 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let mut frame = ctx.run_ui(input, |ui| panel(ui, &hooks, form, true));
+            let mut frame = ctx.run_ui(input, |ui| panel(ui, &hooks, form, true, &mut true));
             frame.textures_delta.clear();
             frame
         };
@@ -514,7 +730,7 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let mut frame = ctx.run_ui(input, |ui| panel(ui, &hooks, form, true));
+            let mut frame = ctx.run_ui(input, |ui| panel(ui, &hooks, form, true, &mut true));
             frame.textures_delta.clear();
             frame
         };
@@ -568,7 +784,9 @@ mod tests {
             ..Default::default()
         };
         for _ in 0..4 {
-            let mut frame = ctx.run_ui(Default::default(), |ui| panel(ui, &hooks, &mut form, true));
+            let mut frame = ctx.run_ui(Default::default(), |ui| {
+                panel(ui, &hooks, &mut form, true, &mut true)
+            });
             frame.textures_delta.clear();
             let delay = frame.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
             assert!(delay <= std::time::Duration::from_secs(1));
@@ -582,7 +800,7 @@ mod tests {
         let mut form = Form::default();
         for _ in 0..2 {
             let mut frame = ctx.run_ui(Default::default(), |ui| {
-                panel(ui, &hooks, &mut form, false);
+                panel(ui, &hooks, &mut form, false, &mut true);
             });
             frame.textures_delta.clear();
             let text = frame

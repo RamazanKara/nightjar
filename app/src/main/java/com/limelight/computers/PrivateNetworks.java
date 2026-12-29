@@ -12,8 +12,13 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.preference.PreferenceManager;
+import android.preference.SwitchPreference;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -31,6 +36,7 @@ import com.limelight.R;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.QrCodes;
 import com.limelight.nvstream.jni.NightjarJni;
+import com.limelight.ui.GlassButton;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.utils.UiHelper;
 
@@ -47,6 +53,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class PrivateNetworks {
+    // Mirrors the membership limit in traverse::overlay.
+    private static final int PROFILE_LIMIT = 8;
     private static volatile boolean tailscale, zerotier;
     private static final MutableLiveData<Boolean> OFFERED = new MutableLiveData<>();
     private static final ExecutorService EDITS = Executors.newSingleThreadExecutor();
@@ -98,19 +106,33 @@ public final class PrivateNetworks {
         return OFFERED;
     }
 
-    public static void show(Activity activity) {
-        new PrivateNetworks(activity, tailscale, zerotier, NightjarJni::privateNetworksStatus,
+    public static void show(Activity activity, SwitchPreference internetPlay) {
+        PrivateNetworks panel = new PrivateNetworks(activity, tailscale, zerotier, NightjarJni::privateNetworksStatus,
                 NightjarJni::privateNetworksLogin, NightjarJni::privateNetworksRemove);
+        // Keep the settings row and its persisted value in sync. CHANGES queues the
+        // native update before the next Add on the same executor.
+        panel.internet.setOnCheckedChangeListener((button, checked) -> {
+            internetPlay.setChecked(checked);
+            panel.updateAdd();
+        });
     }
 
     private final Activity activity;
     private final AlertDialog dialog;
     private final LinearLayout memberships;
-    private final View form;
+    private final LinearLayout form;
     private final TextView problem;
     private final Supplier<String> read;
     private final Function<String, String> login;
     private final Function<String, String> remove;
+    private final CheckBox internet;
+    private final GlassButton advanced;
+    private final TextView label;
+    private final TextView hint;
+    private final View add;
+    private boolean zeroTier;
+    private boolean full;
+    private boolean joinedZeroTier;
     private final EditText network;
     private final CheckBox routes;
     private final Runnable poll = this::refresh;
@@ -145,6 +167,13 @@ public final class PrivateNetworks {
         problem = content.findViewById(R.id.network_problem);
         network = content.findViewById(R.id.network_value);
         routes = content.findViewById(R.id.network_routes);
+        internet = content.findViewById(R.id.network_internet);
+        internet.setChecked(PreferenceManager.getDefaultSharedPreferences(activity)
+                .getBoolean(PreferenceConfiguration.INTERNET_PLAY_PREF_STRING, true));
+        advanced = content.findViewById(R.id.network_advanced);
+        label = content.findViewById(R.id.network_label);
+        hint = content.findViewById(R.id.network_hint);
+        add = content.findViewById(R.id.network_add);
         RadioGroup providers = content.findViewById(R.id.network_provider);
         TextView ts = content.findViewById(R.id.network_tailscale);
         TextView zt = content.findViewById(R.id.network_zerotier);
@@ -153,16 +182,33 @@ public final class PrivateNetworks {
         ts.setVisibility(tailscale ? View.VISIBLE : View.GONE);
         zt.setVisibility(zerotier ? View.VISIBLE : View.GONE);
         form.setVisibility(tailscale || zerotier ? View.VISIBLE : View.GONE);
-        TextView label = content.findViewById(R.id.network_label);
+        advanced.setOnClickListener(v -> showFields(!routes.isShown()));
+        network.setFilters(new InputFilter[] { (source, start, end, dest, dstart, dend) -> {
+            if (!zeroTier) return null;
+            String value = source.subSequence(start, end).toString();
+            String compact = value.replaceAll("[-\\s\\p{Z}]", "");
+            return compact.equals(value) ? null : compact;
+        } });
+        network.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { updateAdd(); }
+        });
         providers.setOnCheckedChangeListener((group, id) -> {
-            label.setText(id == ts.getId() ? R.string.private_networks_server : R.string.private_networks_id);
-            network.setText("");
-            routes.setChecked(false);
+            zeroTier = id == zt.getId();
+            label.setText(zeroTier ? R.string.private_networks_id : R.string.private_networks_server);
+            routes.setText(zeroTier ? R.string.private_networks_zerotier_routes : R.string.private_networks_routes);
+            // The required ID comes before Advanced, the optional server after it.
+            form.removeView(advanced);
+            form.addView(advanced, form.indexOfChild(zeroTier ? routes : label));
+            resetForm();
             problem.setVisibility(View.GONE);
+            if (zeroTier && !full && !joinedZeroTier && group.isShown() && !television()) network.requestFocus();
         });
         providers.check(tailscale ? ts.getId() : zt.getId());
-        content.findViewById(R.id.network_add).setOnClickListener(v -> {
-            String provider = providers.getCheckedRadioButtonId() == ts.getId() ? "tailscale" : "zerotier";
+        add.setOnClickListener(v -> {
+            if (!add.isEnabled()) return;
+            String provider = zeroTier ? "zerotier" : "tailscale";
             String value = network.getText().toString().trim();
             boolean accept = routes.isChecked();
             edit(() -> NightjarJni.privateNetworksConfigure(provider, value, accept), true);
@@ -176,9 +222,40 @@ public final class PrivateNetworks {
         refresh();
     }
 
+    private void resetForm() {
+        network.setText("");
+        routes.setChecked(false);
+        showFields(false);
+    }
+
+    private void showFields(boolean expanded) {
+        boolean visible = zeroTier || expanded;
+        if (!visible && network.hasFocus()) {
+            activity.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(network.getWindowToken(), 0);
+            network.clearFocus();
+        }
+        advanced.setIconResource(expanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
+        label.setVisibility(visible ? View.VISIBLE : View.GONE);
+        network.setVisibility(label.getVisibility());
+        routes.setVisibility(expanded ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateAdd() {
+        String id = network.getText().toString();
+        // Match the SDK's managed network IDs, including the reserved range.
+        boolean valid = !zeroTier || (id.matches("[0-9a-fA-F]{16}")
+                && !id.equals("0000000000000000") && !id.regionMatches(true, 0, "ff", 0, 2));
+        int limit = full ? R.string.private_networks_error_limit
+                : zeroTier && joinedZeroTier ? R.string.private_networks_error_zerotier_limit : 0;
+        hint.setText(limit != 0 ? limit : R.string.private_networks_error_zerotier_id);
+        hint.setVisibility(limit != 0 || (!valid && !id.isEmpty()) ? View.VISIBLE : View.GONE);
+        add.setEnabled(internet.isChecked() && limit == 0 && valid);
+    }
+
     private void edit(Supplier<String> action, boolean adding) {
         if (editing) return;
         editing = true;
+        internet.setEnabled(false);
         cancelSignIn();
         // Let the SDK finish leaving before offering another join for the same identity.
         memberships.removeCallbacks(poll);
@@ -191,6 +268,7 @@ public final class PrivateNetworks {
             String error = action.get();
             activity.runOnUiThread(() -> {
                 editing = false;
+                internet.setEnabled(true);
                 if (!dialog.isShowing()) return;
                 form.setVisibility(visibility);
                 memberships.setVisibility(View.VISIBLE);
@@ -199,8 +277,7 @@ public final class PrivateNetworks {
                     problem.setText(message(error));
                     problem.setVisibility(View.VISIBLE);
                 } else if (adding) {
-                    network.setText("");
-                    routes.setChecked(false);
+                    resetForm();
                 }
                 refresh();
             });
@@ -224,7 +301,14 @@ public final class PrivateNetworks {
             }
             signInButtons.clear();
             memberships.removeAllViews();
-            for (int i = 0; i < profiles.length(); i++) profile(profiles.getJSONObject(i));
+            full = profiles.length() >= PROFILE_LIMIT;
+            joinedZeroTier = false;
+            for (int i = 0; i < profiles.length(); i++) {
+                JSONObject profile = profiles.getJSONObject(i);
+                joinedZeroTier |= "zerotier".equals(profile.optString("provider"));
+                profile(profile);
+            }
+            updateAdd();
             previous = status;
         } catch (JSONException ignored) {
             // The status may contain a one-time sign-in URL. Never log the payload or parser error.
@@ -337,7 +421,10 @@ public final class PrivateNetworks {
         summary.setTextAppearance(R.style.TextAppearance_Nightjar_Body);
         summary.setPadding(0, activity.getResources().getDimensionPixelSize(R.dimen.space_l), 0, 0);
         summary.setText(name.trim());
-        if (profile.optBoolean("acceptRoutes")) summary.append("\n" + activity.getString(R.string.private_networks_routes));
+        if (profile.optBoolean("acceptRoutes")) {
+            summary.append("\n" + activity.getString("zerotier".equals(profile.getString("provider"))
+                    ? R.string.private_networks_zerotier_routes : R.string.private_networks_routes));
+        }
         if (!status.isEmpty()) summary.append("\n" + status);
         memberships.addView(summary);
         if ("login".equals(state)) {

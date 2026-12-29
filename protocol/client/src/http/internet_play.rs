@@ -138,6 +138,19 @@ pub fn merge_pending_networks(previous: Option<&str>, fresh: String) -> String {
 }
 
 impl InternetPlay {
+    /// Pending can coexist with addresses retained from a previous poll. A saved
+    /// address alone never proves that the PC is currently reachable.
+    pub fn private_network_hint(&self) -> Option<nightjar_policy::away::PrivateNetworkHint> {
+        use nightjar_policy::away::PrivateNetworkHint;
+        if !self.enabled {
+            None
+        } else if self.networks_pending {
+            Some(PrivateNetworkHint::Pending)
+        } else {
+            (!self.networks.is_empty()).then_some(PrivateNetworkHint::Shared)
+        }
+    }
+
     /// A reply body. A version other than 1 is [`HostApiError::UnsupportedVersion`].
     pub fn parse(json: &str) -> Result<Self, HostApiError> {
         if json.len() > MAX_INTERNET_PLAY_BYTES {
@@ -376,6 +389,7 @@ mod tests {
 
     #[test]
     fn pending_networks_keep_old_addresses_and_a_removed_network_goes() {
+        use nightjar_policy::away::PrivateNetworkHint;
         let id_a = "0123456789abcdef0123456789abcdef";
         let id_b = "fedcba9876543210fedcba9876543210";
         let old = format!(
@@ -390,6 +404,10 @@ mod tests {
         let parsed = InternetPlay::parse(&merged).unwrap();
         assert!(parsed.networks_pending);
         assert_eq!(parsed.networks.len(), 1);
+        assert_eq!(
+            parsed.private_network_hint(),
+            Some(PrivateNetworkHint::Pending)
+        );
         let kept: Value = serde_json::from_str(&merged).unwrap();
         assert_eq!(kept["networks"][0]["id"], id_b);
         assert_eq!(kept["networks"][0]["address"], "192.0.2.2:47998");
@@ -415,9 +433,19 @@ mod tests {
         let ready = InternetPlay::parse(&ready).unwrap();
         assert!(!ready.networks_pending);
         assert_eq!(ready.networks.len(), 1);
+        assert_eq!(
+            ready.private_network_hint(),
+            Some(PrivateNetworkHint::Shared)
+        );
         // An older host has no networksPending field: its reply replaces the old addresses.
         let old_host = merge_pending_networks(Some(&old), REPLY.to_owned());
         assert_eq!(old_host, REPLY);
+        assert_eq!(
+            InternetPlay::parse(&old_host)
+                .unwrap()
+                .private_network_hint(),
+            None
+        );
         assert!(InternetPlay::parse(&old_host).unwrap().networks.is_empty());
     }
 }

@@ -3645,3 +3645,6 @@
 ["Overlay & diagnostics", "오버레이 및 진단"]
 ["Zoom", "확대/축소"]
 ["The games you played last show at the top of the Home Screen while Nightjar is selected in the top row. Selecting one opens its page. Their names and covers stay on this device.", "맨 윗줄에서 Nightjar를 선택하면 최근에 플레이한 게임이 홈 화면 상단에 표시됩니다. 게임을 선택하면 해당 게임 페이지가 열립니다. 게임 이름과 표지는 이 기기에만 남습니다."]
+["This PC shared a private network address.", "이 PC가 사설 네트워크 주소를 공유했습니다."]
+["A private network was still connecting. Check its status on the PC.", "아직 사설 네트워크에 연결하는 중이었습니다. PC에서 상태를 확인하세요."]
+["Allow traffic outside the assigned subnet", "할당된 서브넷 외부와의 트래픽 허용"]

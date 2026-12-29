@@ -533,6 +533,16 @@ impl Launcher {
                 ui.label(RichText::new(words).color(ON_SURFACE));
                 ui.add_space(space::S);
             }
+            if let Some(hint) = host.private_network_hint {
+                use nightjar_policy::away::PrivateNetworkHint;
+                ui.label(match hint {
+                    PrivateNetworkHint::Pending => {
+                        tr("A private network was still connecting. Check its status on the PC.")
+                    }
+                    PrivateNetworkHint::Shared => tr("This PC shared a private network address."),
+                });
+                ui.add_space(space::S);
+            }
             // A quiet button: the web UI's above is the page's other action, and neither is the main one.
             let button = row(
                 ui,

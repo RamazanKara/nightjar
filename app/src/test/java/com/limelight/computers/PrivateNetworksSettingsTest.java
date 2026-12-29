@@ -5,11 +5,14 @@ import android.app.Application;
 import android.app.Dialog;
 import android.preference.Preference;
 import android.preference.PreferenceFragment;
+import android.preference.PreferenceManager;
+import android.preference.SwitchPreference;
 import android.view.View;
 
 import androidx.appcompat.widget.SearchView;
 
 import com.limelight.R;
+import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
 
 import org.junit.After;
@@ -63,6 +66,26 @@ public class PrivateNetworksSettingsTest {
             assertTrue(row.getOnPreferenceClickListener().onPreferenceClick(row));
             Dialog dialog = ShadowDialog.getLatestDialog();
             assertEquals(View.VISIBLE, dialog.findViewById(R.id.network_tailscale).getVisibility());
+            dialog.dismiss();
+        }
+    }
+
+    @Test public void enableInternetPlayInTheDialogUpdatesTheSettingsRowAndAdd() {
+        String key = PreferenceConfiguration.INTERNET_PLAY_PREF_STRING;
+        var prefs = PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
+        prefs.edit().putBoolean(key, false).apply();
+        PrivateNetworks.loaded(true, true, false);
+        try (var controller = settings()) {
+            PreferenceFragment fragment = current(controller.get());
+            Preference row = fragment.findPreference("private_networks");
+            assertTrue(row.getOnPreferenceClickListener().onPreferenceClick(row));
+            Dialog dialog = ShadowDialog.getLatestDialog();
+            View add = dialog.findViewById(R.id.network_add);
+            assertFalse(add.isEnabled());
+            dialog.findViewById(R.id.network_internet).performClick();
+            assertTrue(prefs.getBoolean(key, false));
+            assertTrue(((SwitchPreference) fragment.findPreference(key)).isChecked());
+            assertTrue(add.isEnabled());
             dialog.dismiss();
         }
     }

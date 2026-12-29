@@ -25,8 +25,12 @@
     <string name="remote_verify_ready">從其他網路試試看\n\n將此裝置連接到家用網路以外的網路，例如手機熱點或行動數據，然後選擇「測試這部電腦」。測試只檢查電腦是否回應，不會開始串流。</string>
     <string name="private_networks_title">私人網路</string>
     <string name="private_networks_help">僅讓 Nightjar 加入與電腦相同的網路。請先在此處與電腦上開啟「透過網際網路遊玩」。兩者都顯示位址後，在家中連線一次。</string>
+    <string name="private_networks_advanced">進階</string>
+    <string name="private_networks_shared">這台電腦已分享一個私人網路位址。</string>
+    <string name="private_networks_pending">上次檢查時，有一個私人網路仍在連線中。請在電腦上查看其狀態。</string>
     <string name="private_networks_server">控制伺服器（HTTPS，選填）</string>
     <string name="private_networks_id">網路 ID（16 位十六進位數）</string>
+    <string name="private_networks_zerotier_routes">允許與獲配子網路以外的位址通訊</string>
     <string name="private_networks_routes">接受子網路路由</string>
     <string name="private_networks_login">登入</string>
     <string name="private_networks_login_again">重新登入</string>

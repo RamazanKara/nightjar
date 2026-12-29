@@ -422,6 +422,10 @@ fn to_policy_path(
 impl Host {
     /// UI-crate snapshot of this host.
     pub fn ui_view(&self) -> nightjar_desktop_ui::hosts_model::Host {
+        let (away_readiness, private_network_hint) = self
+            .paired()
+            .then(|| super::away::summary(&self.record, self.info.as_ref()))
+            .unwrap_or_default();
         nightjar_desktop_ui::hosts_model::Host {
             id: self.id,
             record: self.record.clone(),
@@ -442,10 +446,8 @@ impl Host {
             classic: self.classic.clone(),
             error: self.error.clone(),
             away_advice: self.away_advice,
-            away_readiness: self
-                .paired()
-                .then(|| super::away::readiness(&self.record, self.info.as_ref()))
-                .flatten(),
+            away_readiness,
+            private_network_hint,
             checking: self.checking,
             via_remote: self.via_remote.clone(),
             path_override: self.path().map(to_policy_path),

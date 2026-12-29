@@ -327,6 +327,7 @@ pub struct Host {
     pub away_advice: Option<Advice>,
     /// Whether the paired PC is set up for playing away from home, once something is known of it.
     pub away_readiness: Option<Readiness>,
+    pub private_network_hint: Option<nightjar_policy::away::PrivateNetworkHint>,
     pub checking: bool,
     pub via_remote: Option<String>,
     pub path_override: Option<InternetPath>,
@@ -355,6 +356,7 @@ impl Host {
             error: None,
             away_advice: None,
             away_readiness: None,
+            private_network_hint: None,
             checking: false,
             via_remote: None,
             path_override: None,

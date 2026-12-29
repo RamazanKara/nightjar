@@ -80,13 +80,84 @@ public class PrivateNetworksTest {
             CheckBox routes = dialog.findViewById(R.id.network_routes);
             EditText field = dialog.findViewById(R.id.network_value);
             assertFalse(routes.isChecked());
+            assertEquals(View.GONE, routes.getVisibility());
+            assertEquals(View.GONE, field.getVisibility());
+            assertFalse(field.hasFocus());
+            View add = dialog.findViewById(R.id.network_add);
+            assertTrue(add.isEnabled());
+            View advanced = dialog.findViewById(R.id.network_advanced);
+            advanced.performClick();
+            assertTrue(routes.isShown());
+            assertTrue(field.isShown());
             routes.setChecked(true);
             field.setText("https://example.invalid");
             dialog.findViewById(R.id.network_zerotier).performClick();
             assertFalse(routes.isChecked());
             assertEquals("", field.getText().toString());
+            assertFalse(routes.isShown());
+            assertTrue(advanced.isShown());
+            advanced.performClick();
+            assertTrue(routes.isShown());
+            assertEquals(controller.get().getString(R.string.private_networks_zerotier_routes),
+                    routes.getText().toString());
+            routes.performClick();
+            assertTrue(routes.isChecked());
+            assertFalse(add.isEnabled());
+            assertTrue(field.isShown());
+            for (String invalid : new String[]{"123", "1234567890abcdef0", "0123456789abcdeg",
+                    "FF123456789abcde", "0000000000000000"}) {
+                field.setText(invalid);
+                assertFalse(invalid, add.isEnabled());
+                assertTrue(dialog.findViewById(R.id.network_hint).isShown());
+            }
+            field.setText(" 0123-4567 89aB-cDeF\n");
+            assertEquals("0123456789aBcDeF", field.getText().toString());
+            assertTrue(add.isEnabled());
+            assertFalse(dialog.findViewById(R.id.network_hint).isShown());
             assertEquals(controller.get().getString(R.string.private_networks_id),
                     ((TextView) dialog.findViewById(R.id.network_label)).getText().toString());
+            dialog.findViewById(R.id.network_tailscale).performClick();
+            assertFalse(field.isShown());
+            assertFalse(routes.isChecked());
+            assertFalse(routes.isShown());
+            assertTrue(advanced.isShown());
+            assertTrue(add.isEnabled());
+            dialog.dismiss();
+        }
+    }
+
+    @Test @Config(qualifiers = "television")
+    public void limitsBlockOnlyAddAndRefreshAfterRemoval() {
+        try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
+            String zt = "{\"id\":\"a\",\"provider\":\"zerotier\",\"state\":\"online\",\"acceptRoutes\":true}";
+            AtomicReference<String> status = new AtomicReference<>("[" + zt + "]");
+            new PrivateNetworks(controller.get(), true, true, status::get);
+            Dialog dialog = ShadowDialog.getLatestDialog();
+            View add = dialog.findViewById(R.id.network_add);
+            TextView hint = dialog.findViewById(R.id.network_hint);
+            LinearLayout rows = dialog.findViewById(R.id.network_memberships);
+            assertTrue(((TextView) rows.getChildAt(0)).getText().toString().contains(
+                    controller.get().getString(R.string.private_networks_zerotier_routes)));
+            assertTrue(add.isEnabled());
+            dialog.findViewById(R.id.network_zerotier).performClick();
+            ((EditText) dialog.findViewById(R.id.network_value)).setText("0123456789abcdef");
+            assertFalse(add.isEnabled());
+            assertEquals(controller.get().getString(R.string.private_networks_error_zerotier_limit), hint.getText());
+            dialog.findViewById(R.id.network_tailscale).performClick();
+            assertTrue(add.isEnabled());
+            StringBuilder full = new StringBuilder("[").append(zt);
+            for (int i = 1; i < 8; i++) {
+                full.append(",{\"provider\":\"tailscale\",\"state\":\"online\",\"id\":\"").append(i).append("\"}");
+            }
+            status.set(full.append(']').toString());
+            ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS);
+            assertFalse(add.isEnabled());
+            assertEquals(controller.get().getString(R.string.private_networks_error_limit), hint.getText());
+            assertTrue(rows.getChildAt(1).isEnabled());
+            status.set("[]");
+            ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS);
+            assertTrue(add.isEnabled());
+            assertFalse(hint.isShown());
             dialog.dismiss();
         }
     }

@@ -1073,6 +1073,8 @@ public class ComputerManagerService extends Service {
             }
         }
         target.internetKey = snap.optBoolean("internet_key", false);
+        target.privateNetworkHint = snap.optBoolean("paired", false) && target.caps.internetPlayVersion() > 0
+                ? optNull(snap, "private_network_hint") : null;
         target.ownWay = snap.optBoolean("own_way", false);
         // As last polled: a snapshot is also read on the main thread, where the network interfaces are not.
         Away.Polled away = !applyReachState || target.uuid == null ? null : polledAway.get(target.uuid);

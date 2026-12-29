@@ -25,8 +25,12 @@
     <string name="remote_verify_ready">Перевірте з іншої мережі\n\nПідключіть цей пристрій не до домашньої мережі, а, наприклад, до точки доступу телефона чи мобільного інтернету та виберіть «Перевірити ПК». Перевіряється лише, чи відповідає ПК. Трансляція не запускається.</string>
     <string name="private_networks_title">Приватні мережі</string>
     <string name="private_networks_help">Приєднайтеся до тієї самої мережі, що й ПК, лише для Nightjar. Спочатку ввімкніть «Гра через інтернет» тут і на ПК. Коли обидва пристрої покажуть адресу, підключіться один раз удома.</string>
+    <string name="private_networks_advanced">Додатково</string>
+    <string name="private_networks_shared">Цей ПК надав адресу в приватній мережі.</string>
+    <string name="private_networks_pending">Підключення до приватної мережі ще тривало. Перевірте його стан на ПК.</string>
     <string name="private_networks_server">Сервер керування (HTTPS, необов’язково)</string>
     <string name="private_networks_id">ID мережі (16 шістнадцяткових цифр)</string>
+    <string name="private_networks_zerotier_routes">Дозволити трафік за межами призначеної підмережі</string>
     <string name="private_networks_routes">Приймати маршрути підмереж</string>
     <string name="private_networks_login">Увійти</string>
     <string name="private_networks_login_again">Увійти знову</string>

@@ -3645,3 +3645,6 @@
 ["Overlay & diagnostics", "Katman ve tanılama"]
 ["Zoom", "Yakınlaştırma"]
 ["The games you played last show at the top of the Home Screen while Nightjar is selected in the top row. Selecting one opens its page. Their names and covers stay on this device.", "Üst sırada Nightjar seçiliyken son oynadığınız oyunlar Ana Ekran’ın üst kısmında görünür. Birini seçince sayfası açılır. Adları ve kapakları bu cihazda kalır."]
+["This PC shared a private network address.", "Bu bilgisayar bir özel ağ adresi paylaştı."]
+["A private network was still connecting. Check its status on the PC.", "Özel ağ bağlantısı henüz kurulmamıştı. Bilgisayarda bağlantı durumunu kontrol edin."]
+["Allow traffic outside the assigned subnet", "Atanan alt ağ dışındaki trafiğe izin ver"]

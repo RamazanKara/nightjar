@@ -653,7 +653,8 @@ final class StreamSettingsRowBindings {
         Preference networks = fragment.findPreference("private_networks");
         fragment.setShown(networks.getKey(), Boolean.TRUE.equals(PrivateNetworks.offered().getValue()));
         networks.setOnPreferenceClickListener(preference -> {
-            PrivateNetworks.show(activity);
+            PrivateNetworks.show(activity, (SwitchPreference) fragment.findPreference(
+                    PreferenceConfiguration.INTERNET_PLAY_PREF_STRING));
             return true;
         });
         // Set before the search descriptions are read: the tests' names find the row.

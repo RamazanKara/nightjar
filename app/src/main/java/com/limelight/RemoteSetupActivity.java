@@ -42,6 +42,7 @@ public class RemoteSetupActivity extends NightjarActivity {
     private CheckRun activeRun;
     /** Away.readinessText of the PC, 0 until it is known. */
     private int readiness;
+    private int networkHint;
     /** Play over the internet reaches the PC: no VPN is needed. */
     private boolean ready;
     private static final class CheckRun {
@@ -144,8 +145,13 @@ public class RemoteSetupActivity extends NightjarActivity {
             ComputerDetails pc = binder.getComputer(uuid);
             int text = Away.readinessText(this, pc);
             boolean reached = Away.isReady(this, pc);
+            String hint = pc == null ? null : pc.privateNetworkHint;
+            int network = "pending".equals(hint) ? R.string.private_networks_pending
+                    : "shared".equals(hint) ? R.string.private_networks_shared : 0;
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || readiness == text && ready == reached) return;
+                if (isFinishing() || isDestroyed() || (readiness == text && ready == reached
+                        && networkHint == network)) return;
+                networkHint = network;
                 readiness = text;
                 ready = reached;
                 showStep();
@@ -173,6 +179,7 @@ public class RemoteSetupActivity extends NightjarActivity {
         String words = getString(new int[]{R.string.remote_prepare, R.string.remote_vpn,
                 brief ? R.string.remote_verify_ready : R.string.remote_verify}[step]);
         // What is left to do for this PC comes before what holds for every PC.
+        if (step == 0 && networkHint != 0) words = getString(networkHint) + "\n\n" + words;
         description.setText(step == 0 && readiness != 0 ? getString(readiness) + "\n\n" + words : words);
         previous.setEnabled(step > 0 && !running);
         next.setVisibility(step == 2 ? View.GONE : View.VISIBLE);

@@ -6,6 +6,14 @@ use std::net::IpAddr;
 
 use crate::hosts::{is_overlay_ip, poll::is_wan_address};
 
+/// Last paired reply, independent of which path the client actually uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrivateNetworkHint {
+    Pending,
+    Shared,
+}
+
 /// Whether Play over the internet reaches a PC from other networks, and the step that is left if not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
