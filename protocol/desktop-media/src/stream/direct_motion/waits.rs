@@ -112,8 +112,9 @@ impl MacEvent {
     const FUNCTION: usize = 1 << 23;
 
     /// The events a wait looks at: all but the trackpad's touches, gestures and pressure, and the
-    /// system's, such as media keys. They say nothing about the window, and a finger at rest would
-    /// keep every key behind it waiting. They stay in the queue.
+    /// system's, such as media keys. Those stay in the queue for the main loop, and input behind
+    /// them passes them by intent: they say nothing about the window, and a finger at rest would
+    /// keep every key waiting.
     const LOOKED_AT: u64 = !(1 << 14 // SystemDefined
         | 1 << 18 // Rotate
         | 1 << 19 // BeginGesture
@@ -160,7 +161,8 @@ impl MacEvent {
 /// without the rim where a press resizes a window that can be (`resizes`).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn on_picture(at: (f64, f64), picture: (f64, f64, f64, f64), resizes: bool) -> bool {
-    /// Wider than AppKit's, which it does not tell.
+    /// A guess in points, on the wide side, as AppKit does not tell how far in its own reaches. A
+    /// press left out for nothing only waits for the main loop.
     const RIM: f64 = 16.0;
     let rim = if resizes { RIM } else { 0.0 };
     let within = |at: f64, from: f64, size: f64| at >= from + rim && at < from + size - rim;
@@ -227,32 +229,32 @@ mod cocoa {
     }
 
     /// Reads input for most of a wait of `ns` while the main loop has lent the filter what it needs.
-    /// Returns what is left of the wait.
+    /// Returns what is left of the wait, whether it read any or not.
     pub(super) fn read_input(ns: u64) -> u64 {
         let begun = Instant::now();
-        let Some(reading) = reading_ns(ns) else {
-            return ns;
-        };
+        if let (Some(reading), Some((window, pointer))) = (reading_ns(ns), readable()) {
+            // SAFETY: on the main thread, with SDL's live window, which only this thread closes.
+            autoreleasepool(|_| unsafe {
+                take_input(window, pointer, begun + Duration::from_nanos(reading));
+            });
+        }
+        ns.saturating_sub(u64::try_from(begun.elapsed().as_nanos()).unwrap_or(u64::MAX))
+    }
+
+    /// The window whose input this thread may read now, and whether the pointer's is with it. Only
+    /// ever one on the main thread.
+    fn readable() -> Option<(*mut AnyObject, bool)> {
         // SAFETY: takes no arguments and never fails.
         if unsafe { libc::pthread_main_np() } == 0 {
-            return ns;
+            return None;
         }
         // The locks are free again before an event reaches the filter.
         let stream = lock(served())
             .iter()
             .find(|stream| stream.primary.load(Ordering::Acquire))
-            .cloned();
-        let Some(pointer) = stream.and_then(|stream| lent(&stream)) else {
-            return ns;
-        };
-        let Some(window) = focused_window() else {
-            return ns;
-        };
-        // SAFETY: on the main thread, with SDL's live window, which only this thread closes.
-        autoreleasepool(|_| unsafe {
-            take_input(window, pointer, begun + Duration::from_nanos(reading));
-        });
-        ns.saturating_sub(u64::try_from(begun.elapsed().as_nanos()).unwrap_or(u64::MAX))
+            .cloned()?;
+        let pointer = lent(&stream)?;
+        Some((focused_window()?, pointer))
     }
 
     /// The `NSWindow` with the keyboard, which the stream's is while it lends its keys. None while a
@@ -296,25 +298,36 @@ mod cocoa {
                     untilDate: until,
                     inMode: mode,
                     dequeue: false];
-                if next.is_null() {
+                if next.is_null() || !is_input(next, window, pointer) {
                     return;
                 }
-                let its: *mut AnyObject = msg_send![next, window];
-                let event = event(next, window);
-                if its != window || !event.taken(pointer) {
-                    return;
-                }
-                // The first of its kind is the one at the front.
                 let taken: *mut AnyObject = msg_send![app,
-                    nextEventMatchingMask: 1_u64 << event.kind,
+                    nextEventMatchingMask: MacEvent::LOOKED_AT,
                     untilDate: std::ptr::null_mut::<AnyObject>(),
                     inMode: mode,
                     dequeue: true];
                 if taken.is_null() {
                     return;
                 }
+                // Another may have been put in front since the look (`postEvent:atStart:`).
+                if !is_input(taken, window, pointer) {
+                    let () = msg_send![app, postEvent: taken, atStart: true];
+                    return;
+                }
                 let () = msg_send![app, sendEvent: taken];
             }
+        }
+    }
+
+    /// Whether `next` is input of `window`'s that a wait takes ([`MacEvent::taken`]).
+    ///
+    /// # Safety
+    /// As for [`event`].
+    unsafe fn is_input(next: *mut AnyObject, window: *mut AnyObject, pointer: bool) -> bool {
+        // SAFETY: the caller's objects.
+        unsafe {
+            let its: *mut AnyObject = msg_send![next, window];
+            its == window && event(next, window).taken(pointer)
         }
     }
 

@@ -240,16 +240,18 @@ fn a_macs_wait_leaves_clicks_on_the_frame_alone() {
 /// it ends: the test starts itself again and looks at the queue in that process's exit.
 #[cfg(target_os = "macos")]
 mod mac {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use objc2::encode::{Encode, Encoding};
     use objc2::rc::autoreleasepool;
-    use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, Sel};
+    use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
     use objc2::{class, msg_send, sel};
 
+    use super::super::super::{lock, served};
     use super::super::cocoa;
 
     const AGAIN: &str = "NIGHTJAR_TEST_MAC_WAIT";
@@ -301,6 +303,8 @@ mod mac {
 
     thread_local! {
         static SEEN: RefCell<Vec<(usize, u16, Instant)>> = const { RefCell::new(Vec::new()) };
+        /// An event to put in front of the queue right after the next look at it.
+        static CUTS_IN: Cell<*mut AnyObject> = const { Cell::new(std::ptr::null_mut()) };
     }
 
     fn key_of(event: *mut AnyObject, kind: usize) -> u16 {
@@ -317,6 +321,32 @@ mod mac {
         // SAFETY: the event AppKit or the wait hands over.
         let kind: usize = unsafe { msg_send![event, type] };
         SEEN.with_borrow_mut(|seen| seen.push((kind, key_of(event, kind), Instant::now())));
+    }
+
+    /// AppKit's own, with [`CUTS_IN`] after a look that takes nothing out.
+    extern "C" fn next_event(
+        app: &AnyObject,
+        _name: Sel,
+        mask: u64,
+        until: *mut AnyObject,
+        mode: *mut AnyObject,
+        dequeue: Bool,
+    ) -> *mut AnyObject {
+        // SAFETY: the caller's arguments, handed on, and an event of the test's.
+        unsafe {
+            let next: *mut AnyObject = msg_send![super(app, class!(NSApplication)),
+                nextEventMatchingMask: mask,
+                untilDate: until,
+                inMode: mode,
+                dequeue: dequeue];
+            if !dequeue.as_bool() {
+                let cuts_in = CUTS_IN.replace(std::ptr::null_mut());
+                if !cuts_in.is_null() {
+                    let () = msg_send![app, postEvent: cuts_in, atStart: true];
+                }
+            }
+            next
+        }
     }
 
     extern "C" fn post_late(app: &AnyObject, _name: Sel, event: *mut AnyObject) {
@@ -346,6 +376,10 @@ mod mac {
             unsafe {
                 app.add_method(sel!(sendEvent:), note as extern "C" fn(_, _, _));
                 app.add_method(sel!(postLate:), post_late as extern "C" fn(_, _, _));
+                app.add_method(
+                    sel!(nextEventMatchingMask:untilDate:inMode:dequeue:),
+                    next_event as extern "C" fn(_, _, _, _, _, _) -> _,
+                );
                 let app: &AnyClass = app.register();
                 let app: *mut AnyObject = msg_send![app, sharedApplication];
                 let window: *mut AnyObject = msg_send![class!(NSWindow), alloc];
@@ -434,10 +468,10 @@ mod mac {
         }
 
         /// SystemDefined, AppKitDefined or ApplicationDefined.
-        fn other(&self, kind: usize) {
+        fn other_event(&self, kind: usize) -> *mut AnyObject {
             // SAFETY: as above.
             unsafe {
-                let event: *mut AnyObject = msg_send![class!(NSEvent),
+                msg_send![class!(NSEvent),
                     otherEventWithType: kind,
                     location: Point(0.0, 0.0),
                     modifierFlags: 0_usize,
@@ -446,9 +480,14 @@ mod mac {
                     context: std::ptr::null_mut::<AnyObject>(),
                     subtype: 0_i16,
                     data1: 0_isize,
-                    data2: 0_isize];
-                let () = msg_send![self.app, postEvent: event, atStart: false];
+                    data2: 0_isize]
             }
+        }
+
+        fn other(&self, kind: usize) {
+            let event = self.other_event(kind);
+            // SAFETY: the event just made, on the main thread.
+            let () = unsafe { msg_send![self.app, postEvent: event, atStart: false] };
         }
 
         fn wait(&self, pointer: bool, ms: u64) -> Duration {
@@ -491,7 +530,8 @@ mod mac {
     /// As off the main thread, where AppKit raises.
     #[test]
     fn a_wait_with_nothing_lent_only_sleeps() {
-        assert_eq!(cocoa::read_input(3_000_000), 3_000_000);
+        let left = cocoa::read_input(3_000_000);
+        assert!((1..=3_000_000).contains(&left), "{left}");
         let begun = Instant::now();
         super::super::delay_ns(3_000_000);
         assert!(begun.elapsed() >= Duration::from_millis(3));
@@ -563,6 +603,24 @@ mod mac {
         assert_eq!(seen(), []);
         assert_eq!(window.left(), [(MOVED, 0), (DOWN, F13)]);
 
+        // What cuts in between the look and the taking is judged by itself: Quit, of the same kind,
+        // or an event that is the main loop's goes back in front, and input is taken before the key.
+        for (cuts_in, first) in [
+            (window.key_event(DOWN, 0x0C, COMMAND), (DOWN, 0x0C)),
+            (window.other_event(15), (15, 0)),
+        ] {
+            window.key(DOWN, F13, 0);
+            CUTS_IN.set(cuts_in);
+            window.wait(true, 20);
+            assert_eq!(seen(), []);
+            assert_eq!(window.left(), [first, (DOWN, F13)]);
+        }
+        window.key(DOWN, F13, 0);
+        CUTS_IN.set(window.key_event(DOWN, F14, 0));
+        window.wait(true, 20);
+        assert_eq!(seen(), [(DOWN, F14), (DOWN, F13)]);
+        assert_eq!(window.left(), []);
+
         // Quit stays the main loop's.
         window.key(DOWN, 0x0C, COMMAND);
         window.wait(true, 20);
@@ -595,6 +653,27 @@ mod mac {
         unsafe { dispatch_async_f(&raw const _dispatch_main_q, std::ptr::null_mut(), ran) };
         window.wait(true, 20);
         assert!(!RAN.load(Ordering::Acquire));
+
+        // With nothing lent the time it took to find that out is off the wait: here for a lock.
+        const NS: u64 = 200_000_000;
+        let (locked, is_locked) = mpsc::channel();
+        let holder = std::thread::spawn(move || {
+            let streams = lock(served());
+            locked.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            let released = Instant::now();
+            drop(streams);
+            released
+        });
+        is_locked.recv().unwrap();
+        let begun = Instant::now();
+        let left = Duration::from_nanos(cocoa::read_input(NS));
+        let held = holder.join().unwrap().saturating_duration_since(begun);
+        let slack = Duration::from_millis(5);
+        assert!(
+            left + held <= Duration::from_nanos(NS) + slack,
+            "{left:?} left after {held:?}"
+        );
     }
 }
 
