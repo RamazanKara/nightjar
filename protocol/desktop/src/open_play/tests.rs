@@ -1283,15 +1283,16 @@ fn shortcut_will_not_wake_an_unpaired_pc_or_start_after_relocking() {
     assert_eq!(run.next(&seen, now), Step::Over { disarm: false });
 }
 
-#[test]
-fn shortcut_rechecks_permissions_ownership_and_the_install_after_a_pin() {
-    use crate::hosts::tests::stock_info;
-    use nightjar_policy::http::{App, AppControl, ServerInfo};
+fn launched_shortcut() -> (Run, Hosts, nightjar_policy::http::App) {
     let mut run = Run {
         asked: true,
         ..Run::new(target())
     };
-    run.phase = Phase::Launched;
+    let now = Instant::now();
+    assert_eq!(run.next(&ready(), now), Step::Count(3));
+    let end = now + Duration::from_secs(3);
+    assert_eq!(run.next(&going(), end), Step::Begin);
+    assert_eq!(run.next(&going(), end), Step::Start(7));
     let record = crate::config::HostRecord {
         server_certificate: Some("paired".into()),
         unique_id: "uid".into(),
@@ -1301,43 +1302,53 @@ fn shortcut_rechecks_permissions_ownership_and_the_install_after_a_pin() {
     let host = &mut hosts.list[0];
     run.target.host = host.id;
     host.reach = Reach::Online;
-    let mut app = App {
+    let app = nightjar_policy::http::App {
         name: "Game".into(),
         id: 7,
         uuid: "x".into(),
         hdr_supported: false,
         art_version: String::new(),
         host_index: None,
-        control: AppControl::None,
+        control: nightjar_policy::http::AppControl::None,
         monitor_resume: false,
     };
+    (run, hosts, app)
+}
+
+fn shortcut_info(native: bool) -> nightjar_policy::http::ServerInfo {
+    let version = if native {
+        "<NativeApiVersion>1</NativeApiVersion>"
+    } else {
+        ""
+    };
+    nightjar_policy::http::ServerInfo::parse(&format!(r#"<root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state>{version}<Permission>117637120</Permission></root>"#), 47989).unwrap()
+}
+
+#[test]
+fn shortcut_rechecks_permissions_ownership_and_the_install_after_a_pin() {
+    use crate::hosts::tests::stock_info;
+    use nightjar_policy::http::AppControl;
+    let (run, mut hosts, mut app) = launched_shortcut();
+    let host = &mut hosts.list[0];
     host.info = Some(stock_info());
     assert!(
-        run.shortcut_refusal(host, &app, false).is_some(),
+        run.shortcut_refusal(host, &app, false, None).is_some(),
         "no list permission"
     );
-    let info = |native: bool| {
-        let version = if native {
-            "<NativeApiVersion>1</NativeApiVersion>"
-        } else {
-            ""
-        };
-        ServerInfo::parse(&format!(r#"<root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state>{version}<Permission>117637120</Permission></root>"#), 47989).unwrap()
-    };
-    host.info = Some(info(false));
-    assert_eq!(run.shortcut_refusal(host, &app, false), None);
+    host.info = Some(shortcut_info(false));
+    assert_eq!(run.shortcut_refusal(host, &app, false, None), None);
     app.control = AppControl::Terminate;
-    assert!(run.shortcut_refusal(host, &app, false).is_some());
+    assert!(run.shortcut_refusal(host, &app, false, None).is_some());
     app.control = AppControl::None;
     app.uuid = "reassigned".into();
-    assert!(run.shortcut_refusal(host, &app, false).is_some());
+    assert!(run.shortcut_refusal(host, &app, false, None).is_some());
     app.uuid = "x".into();
     host.info.as_mut().unwrap().current_game = 7;
     assert!(
-        run.shortcut_refusal(host, &app, true).is_some(),
+        run.shortcut_refusal(host, &app, true, None).is_some(),
         "classic PC cannot prove ownership"
     );
-    host.info = Some(info(true));
+    host.info = Some(shortcut_info(true));
     assert!(host.native_api());
     host.info.as_mut().unwrap().current_game = 7;
     let mut session: Session = serde_json::from_str(include_str!(
@@ -1346,14 +1357,78 @@ fn shortcut_rechecks_permissions_ownership_and_the_install_after_a_pin() {
     .unwrap();
     session.app.as_mut().unwrap().install_id = "x".into();
     host.native.session = Some(session);
-    assert_eq!(run.shortcut_refusal(host, &app, true), None);
+    assert_eq!(run.shortcut_refusal(host, &app, true, None), None);
     for owner in [Owner::OtherDevice, Owner::Unknown, Owner::None] {
         host.native.session.as_mut().unwrap().owner = owner;
-        assert!(run.shortcut_refusal(host, &app, true).is_some());
+        assert!(run.shortcut_refusal(host, &app, true, None).is_some());
     }
     host.native.session.as_mut().unwrap().owner = Owner::You;
     host.native.session.as_mut().unwrap().actions.clear();
-    assert!(run.shortcut_refusal(host, &app, true).is_some());
+    assert!(run.shortcut_refusal(host, &app, true, None).is_some());
+    let retry = Some(crate::app::ChromaRetry::HostRefused(host.id));
+    assert!(run.shortcut_refusal(host, &app, true, retry).is_some());
     host.record.server_certificate = None;
-    assert!(run.shortcut_refusal(host, &app, false).is_some());
+    assert!(run.shortcut_refusal(host, &app, false, None).is_some());
+}
+
+#[test]
+fn shortcut_can_resume_its_own_launch_after_packed_chroma_refusal() {
+    use crate::app::ChromaRetry::{HostRefused, PlainProbe};
+    use nightjar_core::http::native_api::session::State;
+    let (run, mut hosts, app) = launched_shortcut();
+    let host = &mut hosts.list[0];
+    let retry = Some(HostRefused(host.id));
+    host.info = Some(shortcut_info(false));
+    assert_eq!(run.shortcut_refusal(host, &app, true, retry), None);
+    host.info = Some(shortcut_info(true));
+    let mut session: Session = serde_json::from_str(include_str!(
+        "../../../native-api/tests/fixtures/session.json"
+    ))
+    .unwrap();
+    session.state = State::Idle;
+    session.owner = Owner::None;
+    session.game_running = false;
+    session.app = None;
+    session.actions.clear();
+    host.native.session = Some(session);
+    assert_eq!(run.shortcut_refusal(host, &app, false, None), None);
+    assert_eq!(run.shortcut_refusal(host, &app, true, retry), None);
+    for other in [
+        None,
+        Some(HostRefused(host.id + 1)),
+        Some(PlainProbe(host.id)),
+    ] {
+        assert!(run.shortcut_refusal(host, &app, true, other).is_some());
+    }
+    host.info.as_mut().unwrap().current_game = 9;
+    assert!(run.shortcut_refusal(host, &app, true, retry).is_some());
+    host.info.as_mut().unwrap().current_game = 7;
+    host.native.session.as_mut().unwrap().owner = Owner::OtherDevice;
+    assert!(run.shortcut_refusal(host, &app, true, retry).is_some());
+}
+
+#[test]
+fn iphone_continue_hands_the_countdown_and_chroma_retry_to_the_launch_guard() {
+    // These call sites only compile in the iOS app. Check the wiring alongside
+    // the state-machine tests that exercise the requests on every platform.
+    fn body(source: &str, name: &str) -> String {
+        let start = source.split_once(name).unwrap().1;
+        start
+            .split_once("\n    }")
+            .unwrap()
+            .0
+            .split_whitespace()
+            .collect()
+    }
+    let handoff = body(include_str!("../iphone.rs"), "fn open_waiting_shortcut(");
+    assert!(handoff.contains("self.launcher.can_open_link()"));
+    assert!(handoff.contains("ifpage==Destination::Continue{self.continue_last_game();"));
+    let launch = include_str!("../app/launch.rs");
+    let retry = body(launch, "fn restart_without_full_chroma(");
+    assert!(retry.contains("self.full_chroma_off=Some(ChromaRetry::HostRefused(plan.host_id))"));
+    assert!(retry.contains("self.launch_ready(plan.host_id,plan.app.id,"));
+    let ready = body(launch, "fn launch_ready(");
+    let before_action = ready.split_once("ifapp.is_control_action()").unwrap().0;
+    assert!(before_action.contains("run.shortcut_refusal(host,&app,resume,self.full_chroma_off)"));
+    assert!(before_action.contains("self.open_play_stop(why);return;"));
 }

@@ -95,7 +95,12 @@ impl SessionSeen {
 
 /// A live session may only be resumed by its owner, for the same installation.
 #[cfg(any(target_os = "ios", test))]
-fn shortcut_session(session: &Session, app: &nightjar_policy::http::App, resume: bool) -> bool {
+fn shortcut_session(
+    session: &Session,
+    app: &nightjar_policy::http::App,
+    resume: bool,
+    chroma_retry: bool,
+) -> bool {
     use nightjar_core::http::native_api::session::{ActionId, State};
     if session.playing_on.is_some()
         || session.moved_to.is_some()
@@ -105,7 +110,7 @@ fn shortcut_session(session: &Session, app: &nightjar_policy::http::App, resume:
     }
     if session.state == State::Idle {
         return if resume {
-            session.owns_game
+            session.owns_game || (chroma_retry && !session.game_running)
         } else {
             !session.game_running
         };
@@ -231,6 +236,7 @@ impl Run {
         host: &crate::hosts::Host,
         app: &nightjar_policy::http::App,
         resume: bool,
+        retry: Option<crate::app::ChromaRetry>,
     ) -> Option<String> {
         use nightjar_policy::http::{AppControl, PERMISSION_LAUNCH, PERMISSION_LIST};
         if !self.asked || self.phase != Phase::Launched {
@@ -262,6 +268,9 @@ impl Run {
         {
             return Some(tr("The PC’s app list has no entry for this game.").to_owned());
         }
+        // Packed 4:4:4 can be refused after this very launch started the game.
+        // On its internal resume, serverinfo and the session can still say idle.
+        let chroma_retry = resume && retry == Some(crate::app::ChromaRetry::HostRefused(host.id));
         let running = host.running_app().is_some();
         let same = host.info.as_ref().is_some_and(|info| {
             app.matches_running_app(info.current_game, info.current_game_uuid.as_deref())
@@ -272,11 +281,11 @@ impl Run {
                     .native
                     .session
                     .as_ref()
-                    .is_some_and(|session| shortcut_session(session, app, resume))
+                    .is_some_and(|session| shortcut_session(session, app, resume, chroma_retry))
         } else {
-            !running && !resume
+            chroma_retry || (!running && !resume)
         };
-        if !safe || running != resume || (running && !same) {
+        if !safe || (!chroma_retry && running != resume) || (running && !same) {
             return self.game_running();
         }
         None
