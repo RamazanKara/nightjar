@@ -351,12 +351,10 @@ settings_fields!(
     bool gamepad_radial_wheel,
     bool mouse_fixed_step,
     bool gamepad_touchpad_as_mouse,
-    bool disable_rumble,
     bool background_controllers,
     bool microphone,
     bool mic_noise_suppression,
     bool mic_auto_gain,
-    bool cursor_shapes,
     bool hide_connection_warnings,
     bool client_command_wait,
     bool stream_tips,
@@ -419,7 +417,6 @@ settings_fields!(
     bool mcp_computer_use_enabled,
     bool mcp_troubleshooting_enabled,
     bool mcp_require_session_approval,
-    bool mcp_spectator_virtual_display,
     ;
 );
 

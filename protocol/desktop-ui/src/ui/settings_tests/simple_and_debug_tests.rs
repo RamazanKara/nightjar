@@ -1146,13 +1146,13 @@ fn debug_is_listed_on_request_or_while_a_debug_setting_is_changed() {
         "with the switch, last"
     );
     f.l.settings.show_debug_settings = false;
-    f.l.settings.cursor_shapes = false;
+    f.l.settings.decoder = crate::config::DecoderPreference::Software;
     f.settle();
     assert!(
         rail_entries(&f).contains(&"Debug"),
         "a changed Debug setting keeps it in sight"
     );
-    f.l.settings.cursor_shapes = true;
+    f.l.settings.decoder = crate::config::DecoderPreference::Auto;
     f.settle();
     assert!(!rail_entries(&f).contains(&"Debug"));
     // The advice of a start PyroWave stopped leads to its decoder there.
@@ -1193,7 +1193,7 @@ fn a_pcs_settings_list_debug_by_the_same_rule() {
         "{:?}",
         rail_entries(&f)
     );
-    f.l.edit_overrides = serde_json::from_str(r#"{"cursor_shapes":false}"#).unwrap();
+    f.l.edit_overrides = serde_json::from_str(r#"{"decoder":"Software"}"#).unwrap();
     f.settle();
     assert!(
         rail_entries(&f).contains(&"Debug"),
@@ -1254,7 +1254,7 @@ fn rows_of_a_mode_come_and_go_with_it() {
     for (section, label, reason, on) in rows {
         let base = Settings {
             upscaling: crate::config::Upscaling::Bilinear,
-            disable_rumble: true,
+            rumble_feel: nightjar_policy::rumble::RumbleFeel::Off,
             ..Settings::default()
         };
         let mut f = settings_with(base);
@@ -1412,31 +1412,22 @@ fn a_row_set_back_to_its_default_stays_while_its_field_has_focus() {
     assert!(!f.ctx.text_edit_focused());
     assert!(!shows(&f, label), "gone once focus left: {:?}", f.drawn);
 }
-/// Vibration is one list over the two stored fields: Off keeps the feel, a feel turns vibration on.
+/// Vibration is a single stored choice (`rumble_feel`: Off, Subtle, Standard, Strong); legacy
+/// `disable_rumble: true` folds into `rumble_feel = "off"`.
 #[test]
 fn vibration_is_one_choice_over_the_two_stored_fields() {
     use nightjar_policy::rumble::RumbleFeel;
-    let mut s = Settings::default();
-    assert_eq!(vibration_choice(&s), Vibration::Feel(RumbleFeel::Standard));
-    set_vibration_choice(&mut s, Vibration::Feel(RumbleFeel::Strong));
-    assert!(!s.disable_rumble && s.rumble_feel == RumbleFeel::Strong);
-    set_vibration_choice(&mut s, Vibration::Off);
-    assert!(
-        s.disable_rumble && s.rumble_feel == RumbleFeel::Strong,
-        "Off keeps the feel"
-    );
-    assert_eq!(vibration_choice(&s), Vibration::Off);
-    // A settings file that had vibration off with any feel reads Off; on, the feel.
-    let old: Settings =
+    let s = Settings::default();
+    assert_eq!(s.rumble_feel, RumbleFeel::Standard);
+    // An override layer saved before the fold with `disable_rumble: true` reads Off.
+    let old: crate::config::Overrides =
         serde_json::from_str(r#"{"disable_rumble":true,"rumble_feel":"subtle"}"#).unwrap();
-    assert_eq!(vibration_choice(&old), Vibration::Off);
-    set_vibration_choice(&mut s, Vibration::Feel(RumbleFeel::Subtle));
-    assert!(!s.disable_rumble);
+    assert_eq!(old.apply(&Settings::default()).rumble_feel, RumbleFeel::Off);
     assert_eq!(
-        VIBRATION_CHOICES.map(vibration_name),
+        RumbleFeel::ALL.map(crate::config::rumble_feel_label),
         ["Off", "Subtle", "Standard", "Strong"]
     );
-    // One row for both keys, in the controller editor, and the old rows are gone.
+    // One row in the controller editor, and the old rows are gone.
     let mut f = settings_with(Settings::default());
     open_folds(&mut f);
     in_section(&mut f, "Controller");

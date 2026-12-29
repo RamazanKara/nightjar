@@ -9,12 +9,14 @@
     <string name="audio_passthrough_eac3">Dolby Digital Plus (E-AC3) only</string>
     <string name="audio_passthrough_output_fallback">This output or speaker layout does not support %1$s. Using Opus.</string>
     <string name="audio_passthrough_host_fallback">The PC did not confirm %1$s. Using Opus.</string>
-    <string-array name="audio_passthrough_format_names">
+    <string-array name="audio_passthrough_format_names" translatable="false">
+        <item>@string/settings_choice_off</item>
         <item>@string/audio_passthrough_auto</item>
         <item>@string/audio_passthrough_ac3</item>
         <item>@string/audio_passthrough_eac3</item>
     </string-array>
     <string-array name="audio_passthrough_format_values" translatable="false">
+        <item>off</item>
         <item>auto</item>
         <item>ac3</item>
         <item>eac3</item>

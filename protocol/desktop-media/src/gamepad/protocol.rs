@@ -876,7 +876,7 @@ impl Gamepads {
 
     /// Routes host `0x5504` (`SteamHaptic`) directly to matching SC26 hardware.
     pub fn steam_haptic(&mut self, haptic: &rubylight_protocol::steam_controller::SteamHaptic) {
-        if self.disable_rumble {
+        if self.rumble_feel.is_off() {
             return;
         }
         let _ = self.sc26.handle_haptic(haptic);
@@ -928,7 +928,7 @@ impl Gamepads {
     pub fn rumble(&self, index: u16, low: u16, high: u16) {
         use nightjar_policy::rumble::shape;
         // A zero always reaches the motors, even with vibration turned off mid-rumble.
-        if self.disable_rumble && (low != 0 || high != 0) {
+        if self.rumble_feel.is_off() && (low != 0 || high != 0) {
             return;
         }
         self.sc26.rumble(
@@ -956,7 +956,7 @@ impl Gamepads {
 
     pub fn rumble_triggers(&self, index: u16, left: u16, right: u16) {
         use nightjar_policy::rumble::shape;
-        if self.disable_rumble && (left != 0 || right != 0) {
+        if self.rumble_feel.is_off() && (left != 0 || right != 0) {
             return;
         }
         for pad in self.sent_as(index) {
@@ -996,7 +996,7 @@ impl Gamepads {
     /// A short pulse on one controller, so the player holding it feels it arrive on a split
     /// screen side. Nothing with rumble turned off.
     pub fn rumble_hello(&self, id: SDL_JoystickID) {
-        if self.disable_rumble {
+        if self.rumble_feel.is_off() {
             return;
         }
         if let Some(pad) = self.pads.iter().find(|p| p.id == id) {
@@ -2568,7 +2568,7 @@ mod tests {
         wait_for("rumble on", &mut || {
             state.lock().unwrap().outputs.iter().any(|o| o == &on)
         });
-        pads.disable_rumble = true;
+        pads.rumble_feel = nightjar_policy::rumble::RumbleFeel::Off;
         pads.rumble(0, 0, 0);
         wait_for("rumble off despite vibration off", &mut || {
             state.lock().unwrap().outputs.iter().any(|o| o == &off)

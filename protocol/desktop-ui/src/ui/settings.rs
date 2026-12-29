@@ -143,7 +143,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     &[
         &["controllers", "multi_controller"],
         &["siri_remote_pointer"],
-        &["disable_rumble", "rumble_feel"],
+        &["rumble_feel"],
         &["gamepad_menu_combo"],
         &["guide_hold_ms"],
         &["back_opens_menu", "back_as_guide"],
@@ -288,7 +288,6 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["error_correction"],
         &["pyrowave_decoder"],
         &["decoder"],
-        &["cursor_shapes"],
     ],
 ];
 
@@ -403,11 +402,10 @@ pub(super) use choices::{
 };
 #[cfg(test)]
 pub(super) use rows::{
-    ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, Vibration, main_row, value_text,
+    ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text,
 };
 pub(super) use rows::{
-    Rows, VIBRATION_CHOICES, network_test_pc, set_start_screen, set_vibration_choice, start_screen,
-    test_pcs, value_text_for, vibration_choice, vibration_name,
+    Rows, network_test_pc, set_start_screen, start_screen, test_pcs, value_text_for,
 };
 pub(in crate::ui) use tv::starts_games;
 pub use tv::{decoder_falling_behind_warning, fall_behind_warning, stream_may_fall_behind};

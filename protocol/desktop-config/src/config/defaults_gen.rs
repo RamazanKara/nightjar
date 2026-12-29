@@ -94,7 +94,6 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "deadzone",
     "stick_outer_deadzone",
     "trigger_deadzone",
-    "disable_rumble",
     "rumble_feel",
     "background_controllers",
     "decoder",
@@ -111,7 +110,6 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "mic_input_device",
     "mic_noise_suppression",
     "mic_auto_gain",
-    "cursor_shapes",
     "network_grace_ms",
     "client_command_start",
     "client_command_end",
@@ -220,7 +218,6 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "mcp_require_session_approval",
     "mcp_human_takeover_cooldown_ms",
     "mcp_max_actions_per_sec",
-    "mcp_spectator_virtual_display",
 ];
 
 /// Desktop `Settings` keys permitted in per-PC, per-game, or named profile overrides.
@@ -297,7 +294,6 @@ pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[
     "deadzone",
     "stick_outer_deadzone",
     "trigger_deadzone",
-    "disable_rumble",
     "rumble_feel",
     "background_controllers",
     "decoder",
@@ -309,7 +305,6 @@ pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[
     "mic_input_device",
     "mic_noise_suppression",
     "mic_auto_gain",
-    "cursor_shapes",
     "network_grace_ms",
     "client_command_start",
     "client_command_end",
@@ -452,7 +447,6 @@ pub(super) fn default_settings() -> Settings {
         deadzone: 0,
         stick_outer_deadzone: 0,
         trigger_deadzone: 0,
-        disable_rumble: false,
         rumble_feel: nightjar_policy::rumble::RumbleFeel::Standard,
         background_controllers: false,
         decoder: DecoderPreference::Auto,
@@ -469,7 +463,6 @@ pub(super) fn default_settings() -> Settings {
         mic_input_device: String::new(),
         mic_noise_suppression: true,
         mic_auto_gain: false,
-        cursor_shapes: true,
         network_grace_ms: 3000,
         client_command_start: String::new(),
         client_command_end: String::new(),
@@ -578,6 +571,5 @@ pub(super) fn default_settings() -> Settings {
         mcp_require_session_approval: true,
         mcp_human_takeover_cooldown_ms: 5_000,
         mcp_max_actions_per_sec: 10,
-        mcp_spectator_virtual_display: true,
     }
 }

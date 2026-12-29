@@ -587,17 +587,6 @@ fn rows_follow_the_mouse_mode() {
     f.l.settings.mouse_mode = MouseMode::Automatic;
     f.settle();
     assert!(shows(&f, "Mouse speed"), "{:?}", f.drawn);
-    f.l.settings.mouse_mode = MouseMode::Capture;
-    f.settle();
-    // Local cursor draws in every mode.
-    in_section(&mut f, "Debug");
-    assert!(shows(&f, "Local cursor"), "{:?}", f.drawn);
-    f.l.settings.mouse_mode = MouseMode::Absolute;
-    f.settle();
-    assert!(shows(&f, "Local cursor"), "{:?}", f.drawn);
-    f.l.settings.mouse_mode = MouseMode::Automatic;
-    f.settle();
-    assert!(shows(&f, "Local cursor"), "{:?}", f.drawn);
 }
 
 /// The rows that were two switches each are one choice, and a value saved by an earlier version

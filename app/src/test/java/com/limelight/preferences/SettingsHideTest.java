@@ -129,7 +129,6 @@ public class SettingsHideTest {
     @Test
     @Config(sdk = {28, 29})
     public void passthroughFormatFollowsAndroidSupportAndTheMoreSwitch() {
-        String parent = "checkbox_audio_passthrough";
         String format = "list_audio_passthrough_format";
         prefs().edit().putString(format, "unknown").commit();
         boolean available = android.os.Build.VERSION.SDK_INT >= 29;
@@ -137,21 +136,14 @@ public class SettingsHideTest {
             StreamSettings screen = controller.get();
             StreamSettings.SettingsFragment audio = open(screen, "audio");
             assertTrue(StreamSettings.foldsInSection(context(), "audio", format));
-            assertEquals(available, visible(audio).contains(parent));
-            assertFalse(visible(audio).contains(format));
-            ((TwoStatePreference) audio.findPreference(parent)).setChecked(true);
-            settle(screen);
             assertEquals(available, visible(audio).contains(format));
             if (available) {
-                assertEquals(visible(audio).indexOf(parent) + 1, visible(audio).indexOf(format));
                 android.preference.ListPreference picker = (android.preference.ListPreference) audio.findPreference(format);
-                assertEquals("auto", picker.getValue());
-                assertArrayEquals(new String[] {"auto", "ac3", "eac3"}, picker.getEntryValues());
+                assertArrayEquals(new String[] {"off", "auto", "ac3", "eac3"}, picker.getEntryValues());
                 picker.setValue("ac3");
-                ((TwoStatePreference) audio.findPreference(parent)).setChecked(false);
-                settle(screen);
-                assertFalse(visible(audio).contains(format));
                 assertEquals("ac3", prefs().getString(format, null));
+                picker.setValue("off");
+                assertEquals("off", prefs().getString(format, null));
             }
         }
     }

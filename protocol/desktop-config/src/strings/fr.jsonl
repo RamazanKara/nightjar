@@ -1849,7 +1849,6 @@
 ["This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.", "C’est peut-être plus que ce que le téléviseur peut décoder à temps. Si le stream prend du retard, choisissez une fréquence d’images ou une résolution plus basse."]
 ["On a TV, Always sends Esc and the Windows key to the PC; hold BACK on the remote or press Ctrl+Alt+Shift+Tab for the Control Center.", "Sur un téléviseur, Toujours envoie Échap et la touche Windows au PC ; maintenez BACK sur la télécommande ou appuyez sur Ctrl+Alt+Shift+Tab pour le Centre de contrôle."]
 ["{} opens the Control Center", "{} ouvre le Centre de contrôle"]
-["Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.", "Affiche le curseur localement dans les modes « Pointeur de bureau » et « Automatique », pour un curseur sans latence."]
 ["Host order", "Ordre de l’hôte"]
 ["Not added", "Non ajouté"]
 ["Copy stats", "Copier les stats"]

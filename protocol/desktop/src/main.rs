@@ -331,7 +331,7 @@ struct App {
     /// CLI flags controlling MCP bridge auto-start and opt-in override without mutating settings.
     mcp_bridge_cli: cli::McpBridgeCli,
     /// Last synced MCP settings tuple for zero-allocation hot-path change detection.
-    mcp_settings_sig: (bool, bool, u32, u32, bool, bool),
+    mcp_settings_sig: (bool, bool, u32, u32, bool),
     /// When `launcher.assist` was last read from the bridge.
     assist_viewed: Option<Instant>,
     /// Events queued by iOS's `SDL_AppEvent` callback for the next `SDL_AppIterate` pass.
@@ -1366,7 +1366,6 @@ fn init_app_inner(
         settings.mcp_require_session_approval,
         settings.mcp_human_takeover_cooldown_ms,
         settings.mcp_max_actions_per_sec,
-        settings.mcp_spectator_virtual_display,
         settings.mcp_troubleshooting_enabled,
     );
     let mut mcp_bridge = None;

@@ -68,7 +68,7 @@ final class SettingRules {
     /** The switches whose summary says why they do nothing ({@link #unusedReason}); they have no other summary. */
     static final java.util.Set<String> TAGGED_SWITCHES = new java.util.HashSet<>(java.util.Arrays.asList(
             PreferenceConfiguration.THERMAL_PROTECTION_PREF_STRING,
-            "checkbox_onscreen_own_player", "checkbox_audio_passthrough", FRACTIONAL_VSYNC, PHASE_LOCK,
+            "checkbox_onscreen_own_player", FRACTIONAL_VSYNC, PHASE_LOCK,
             PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING, "checkbox_mute_on_focus_loss"));
 
     /**
@@ -109,9 +109,10 @@ final class SettingRules {
             case "checkbox_mute_on_focus_loss":
                 // GameConnection.renderers: muted audio plays nothing to silence.
                 return prefs.getBoolean("checkbox_mute_audio", false) ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
-            case "checkbox_audio_passthrough":
+            case PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING:
                 // NvConnectionAudio.passthrough: muted audio asks for nothing to pass through.
-                return prefs.getBoolean("checkbox_mute_audio", false) ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+                return prefs.getBoolean("checkbox_mute_audio", false) && !FoldedChoice.AUDIO_PASSTHROUGH.isOff(prefs)
+                        ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
             case PreferenceConfiguration.SOUND_BUFFER_PREF_STRING:
                 // Only negotiated Dolby bypasses the buffer. Any requested format can fall back to Opus.
                 return prefs.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false)

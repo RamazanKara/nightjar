@@ -432,17 +432,6 @@ pub(super) fn draw_advanced_sections(
         },
     );
     rows.always();
-    rows.group("");
-    // In every mouse mode: Captured draws it over the picture where the PC sends its position.
-    setting_row(
-        ui,
-        s,
-        rows,
-        &["cursor_shapes"],
-        "Local cursor",
-        "Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.",
-        |ui, s| toggle(ui, &mut s.cursor_shapes),
-    );
     rows.group(en("Diagnostics"));
     // Where a PC measures it, or a pace was saved; a PC's own page also has it.
     if let Some(pc) = network_test_pc(pace_pcs, *test_pc) {

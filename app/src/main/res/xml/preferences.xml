@@ -995,18 +995,13 @@
             android:dialogMessage="@string/summary_checkbox_enable_audiofx"
             android:defaultValue="false" />
         <!-- Android 10 or later only (SettingRules.audioPassthroughApplies). -->
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_audio_passthrough"
-            android:title="@string/title_checkbox_audio_passthrough"
-            android:dialogMessage="@string/summary_checkbox_audio_passthrough"
-            android:defaultValue="false" />
         <com.limelight.preferences.MaterialListPreference
             android:key="list_audio_passthrough_format"
-            android:title="@string/title_list_audio_passthrough_format"
-            android:dialogMessage="@string/summary_list_audio_passthrough_format"
+            android:title="@string/title_checkbox_audio_passthrough"
+            android:dialogMessage="@string/summary_checkbox_audio_passthrough"
             android:entries="@array/audio_passthrough_format_names"
             android:entryValues="@array/audio_passthrough_format_values"
-            android:defaultValue="auto" />
+            android:defaultValue="off" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_audio_haptics"
             android:title="@string/title_checkbox_audio_haptics"
@@ -1114,14 +1109,6 @@
             android:title="@string/title_checkbox_wake_relay"
             android:dialogMessage="@string/summary_checkbox_wake_relay"
             android:defaultValue="false" />
-        <!-- Android only (the desktop test is manual-only): the automatic conntest after a
-             failed start, termination or manual add. The manual Test the network button is
-             not gated by it. Read by PreferenceReader, not the shared settings catalog. -->
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="conntest_auto"
-            android:title="@string/title_conntest_auto"
-            android:dialogMessage="@string/summary_conntest_auto"
-            android:defaultValue="true" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_wake_on_lan"
             android:title="@string/title_wake_on_lan"

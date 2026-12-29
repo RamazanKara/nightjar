@@ -360,6 +360,7 @@ pub fn radial_wheel_button_label(button: nightjar_policy::radial_wheel::HoldButt
 pub fn rumble_feel_label(feel: nightjar_policy::rumble::RumbleFeel) -> &'static str {
     use nightjar_policy::rumble::RumbleFeel;
     match feel {
+        RumbleFeel::Off => labels::OFF,
         RumbleFeel::Standard => labels::STANDARD,
         RumbleFeel::Strong => labels::STRONG,
         RumbleFeel::Subtle => labels::SUBTLE,

@@ -1849,7 +1849,6 @@
 ["This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.", "Mức này có thể vượt quá khả năng giải mã kịp thời của TV. Nếu luồng bị chậm dần, hãy chọn tốc độ khung hình hoặc độ phân giải thấp hơn."]
 ["On a TV, Always sends Esc and the Windows key to the PC; hold BACK on the remote or press Ctrl+Alt+Shift+Tab for the Control Center.", "Trên TV, Luôn luôn cũng gửi phím Esc và phím Windows tới PC; giữ BACK trên điều khiển từ xa hoặc nhấn Ctrl+Alt+Shift+Tab để mở Trung tâm điều khiển."]
 ["{} opens the Control Center", "{} mở Trung tâm điều khiển"]
-["Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.", "Vẽ con trỏ chuột cục bộ trong chế độ Con trỏ máy tính và Tự động để không bị trễ con trỏ."]
 ["Host order", "Thứ tự trên PC"]
 ["Not added", "Chưa thêm"]
 ["Copy stats", "Sao chép thống kê"]

@@ -256,7 +256,7 @@ fn pyrowave_brings_its_own_decoder_and_takes_10_bit_sdr_along() {
 /// global renderer / display output / API key settings; Video position stays in Display & image.
 #[test]
 fn the_developer_rows_and_diagnostics_are_in_debug() {
-    const DEBUG: [&str; 3] = ["error_correction", "decoder", "cursor_shapes"];
+    const DEBUG: [&str; 2] = ["error_correction", "decoder"];
     assert_eq!(SETTINGS_SECTIONS.last(), Some(&"Debug"));
     let wanted = DEBUG.to_vec();
     let mut f = settings_with(Settings::default());
@@ -319,7 +319,7 @@ fn the_developer_rows_and_diagnostics_are_in_debug() {
     f.l.go(Screen::Settings);
     for (query, row) in [
         ("error correction", "Error correction (FEC)"),
-        ("local cursor", "Local cursor"),
+        ("video decoding", "Video decoding"),
     ] {
         f.l.settings_view.query = query.into();
         f.settle();
@@ -996,7 +996,6 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "controllers",
             "multi_controller",
             "siri_remote_pointer",
-            "disable_rumble",
             "rumble_feel",
             "gamepad_menu_combo",
             "guide_hold_ms",
@@ -1042,7 +1041,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
         (0, 0, 0, 100, 0, 1000)
     );
     assert!(
-        !d.disable_rumble
+        !d.rumble_feel.is_off()
             && !d.swap_face_buttons
             && !d.mouse_fixed_step
             && !d.gamepad_radial_wheel
@@ -1074,7 +1073,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
     // Controller is its own top-level section with its main rows above the fold; Mouse & keyboard has no controller_editor jump row.
     assert!(
         main_row("mouse_mode")
-            && main_row("disable_rumble")
+            && main_row("rumble_feel")
             && !main_row("deadzone")
             && !main_row("trigger_deadzone")
             && main_row("controllers")

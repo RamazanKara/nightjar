@@ -369,10 +369,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                 idle.add(key);
             }
         }
-        boolean passthrough = SettingRules.audioPassthroughApplies(Build.VERSION.SDK_INT);
-        setShown(PreferenceConfiguration.AUDIO_PASSTHROUGH_PREF_STRING, passthrough);
-        setShown(PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING, passthrough
-                && prefs.getBoolean(PreferenceConfiguration.AUDIO_PASSTHROUGH_PREF_STRING, false));
+        setShown(PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING,
+                SettingRules.audioPassthroughApplies(Build.VERSION.SDK_INT));
         StreamSettingsRowBindings.updateEmulatedControllerEntries(this, activity.anyGamepadOverridePc);
         placeRows(attachGroups);
     }

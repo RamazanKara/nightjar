@@ -1849,7 +1849,6 @@
 ["This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.", "Возможно, телевизор не успеет это декодировать. Если трансляция начнёт отставать, выберите меньшую частоту кадров или разрешение."]
 ["On a TV, Always sends Esc and the Windows key to the PC; hold BACK on the remote or press Ctrl+Alt+Shift+Tab for the Control Center.", "На телевизоре режим Всегда также отправляет Esc и клавишу Windows на ПК; удерживайте BACK на пульте или нажмите Ctrl+Alt+Shift+Tab, чтобы открыть Центр управления."]
 ["{} opens the Control Center", "{} открывает Центр управления"]
-["Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.", "Отрисовывать курсор мыши локально в режимах «Указатель рабочего стола» и «Автоматически» для нулевой задержки курсора."]
 ["Host order", "Порядок на ПК"]
 ["Not added", "Не добавлена"]
 ["Copy stats", "Копировать статистику"]

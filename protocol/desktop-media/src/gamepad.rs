@@ -128,7 +128,6 @@ pub struct Gamepads {
     /// The picture's lines the controller mouse's speed goes by ([`Self::set_mouse_lines`]).
     mouse_lines: i32,
     touchpad_as_mouse: bool,
-    disable_rumble: bool,
     /// Feedback is held back while the stream menu, focus or streaming state does not allow it.
     feedback_suppressed: std::cell::Cell<bool>,
     /// The last adaptive trigger effect per controller number, kept while feedback is off.
@@ -516,7 +515,6 @@ impl Gamepads {
         self.mouse_fixed_step = settings.mouse_fixed_step;
         self.mouse_emulation_sensitivity = settings.mouse_emulation_sensitivity;
         self.touchpad_as_mouse = settings.gamepad_touchpad_as_mouse;
-        self.disable_rumble = settings.disable_rumble;
         self.rumble_feel = settings.rumble_feel;
         let pad_settings = PadSettings::from(settings);
         (self.back_as_guide, self.dead_zones) =

@@ -1849,7 +1849,6 @@
 ["This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.", "Bu, TV'nin zamanında çözebileceğinden fazla olabilir. Yayın geride kalırsa daha düşük bir kare hızı veya çözünürlük seçin."]
 ["On a TV, Always sends Esc and the Windows key to the PC; hold BACK on the remote or press Ctrl+Alt+Shift+Tab for the Control Center.", "TV'de Her zaman seçeneği Esc ve Windows tuşunu da PC'ye gönderir; Kontrol Merkezi için kumandadaki BACK tuşunu basılı tutun veya Ctrl+Alt+Shift+Tab tuşlarına basın."]
 ["{} opens the Control Center", "{} Kontrol Merkezini açar"]
-["Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.", "Sıfır imleç gecikmesi için Masaüstü imleci ve Otomatik modlarında fare imlecini yerel olarak çizer."]
 ["Host order", "Ana bilgisayar sırası"]
 ["Not added", "Eklenmedi"]
 ["Copy stats", "İstatistikleri kopyala"]

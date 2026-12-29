@@ -531,8 +531,7 @@ public class NvConnectionHostNoticeTest {
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build());
         try {
-            assertTrue(prefs.edit().putBoolean("checkbox_audio_passthrough", true)
-                    .putString("list_audio_passthrough_format", "ac3").commit());
+            assertTrue(prefs.edit().putString("list_audio_passthrough_format", "ac3").commit());
             // Native stats already describe Opus when AudioTrack setup fails.
             CapturingBridge.audioCodec = MoonBridge.AUDIO_CODEC_OPUS;
             CapturingBridge.startResult = -1;
@@ -556,7 +555,7 @@ public class NvConnectionHostNoticeTest {
             CapturingBridge.startResult = -1;
             CapturingBridge.audioCodec = 0;
             ShadowAudioTrack.clearDirectPlaybackSupportedFormats();
-            prefs.edit().remove("checkbox_audio_passthrough").remove("list_audio_passthrough_format").commit();
+            prefs.edit().remove("list_audio_passthrough_format").commit();
         }
     }
 

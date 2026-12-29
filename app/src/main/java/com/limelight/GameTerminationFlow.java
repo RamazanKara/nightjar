@@ -24,12 +24,6 @@ import com.limelight.utils.ServerHelper;
 final class GameTerminationFlow {
     private GameTerminationFlow() {}
 
-    /** The automatic network port test after a failure; on by default, and the manual
-     *  Test the network button (GameRecovery) is never gated by this switch. */
-    private static boolean conntestAuto(Game game) {
-        return game.prefConfig == null || game.prefConfig.conntestAuto;
-    }
-
     /**
      * The PC's HTTP port, which its stream's ports are counted from: the one it names itself, as a router may forward
      * another port to it. Until it answered, the one dialled.
@@ -54,7 +48,6 @@ final class GameTerminationFlow {
         final boolean anotherPc = game.conn != null
                 && game.conn.getStartupFailureMessage() == R.string.pc_another_answers;
         final int portTestResult = portFlags == 0 || anotherPc || transientRecoveryFailure || packedRefused
-                || !conntestAuto(game)
                 ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
                 : MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
         final String hostRefusal = !packedRefused && !transientRecoveryFailure
@@ -188,7 +181,7 @@ final class GameTerminationFlow {
         final boolean skipPortTest = eval[4] != 0;
         final boolean keepRecoveryMediaFailure = eval[5] != 0;
         final int portFlags = MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode);
-        final int portTestResult = skipPortTest || !conntestAuto(game)
+        final int portTestResult = skipPortTest
                 ? MoonBridge.ML_TEST_RESULT_INCONCLUSIVE
                 : MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
 

@@ -138,7 +138,6 @@ const HIDDEN: &[&str] = &[
     "error_correction",
     "pyrowave_decoder",
     "decoder",
-    "cursor_shapes",
     "pyrowave_pace",
     "latency_benchmark",
     "export_latency_csv",
@@ -187,7 +186,6 @@ const APPLE_TV_HIDDEN: &[&str] = &[
     "client_command_end",
     "client_command_wait",
     "input_only_any_host",
-    "cursor_shapes",
     // No battery, and the time is the TV's own.
     "compact_overlay_device_info",
     "logs",

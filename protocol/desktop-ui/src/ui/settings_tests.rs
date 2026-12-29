@@ -1061,7 +1061,7 @@ fn controller_overlay_and_color_tuning_open_with_their_sections_more_row() {
     for (section, main, tuning) in [
         (
             "Controller",
-            "disable_rumble",
+            "rumble_feel",
             &["deadzone", "trigger_deadzone"][..],
         ),
         (

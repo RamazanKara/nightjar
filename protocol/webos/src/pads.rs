@@ -404,7 +404,6 @@ pub struct Pads {
     motion: bool,
     /// The button that lets the gyro through ("Gyro button").
     gyro_button: GyroButton,
-    disable_rumble: bool,
     rumble_feel: RumbleFeel,
     /// Emulated controller's kind (`CTYPE_*`), unknown with Automatic.
     forced_ctype: u8,
@@ -432,7 +431,6 @@ impl Default for Pads {
             touchpad_as_mouse: false,
             motion: false,
             gyro_button: GyroButton::Always,
-            disable_rumble: false,
             rumble_feel: RumbleFeel::default(),
             forced_ctype: CTYPE_UNKNOWN,
         }
@@ -457,7 +455,6 @@ impl Pads {
         self.touchpad_as_mouse = settings.gamepad_touchpad_as_mouse;
         self.motion = settings.controller_motion;
         self.gyro_button = settings.gyro_button;
-        self.disable_rumble = settings.disable_rumble;
         self.rumble_feel = settings.rumble_feel;
         self.forced_ctype = resolve_emulated_controller(&settings.emulated_controller, false).1;
         let one_player = self.controllers == Controllers::OnePlayer;
@@ -1192,7 +1189,7 @@ impl Pads {
 
     /// Rumble the host asked for on gamepad `number`, shaped by the Vibration setting.
     pub fn rumble(&mut self, sdl: &Sdl, number: u16, low: u16, high: u16) {
-        if !rumble::allows(self.disable_rumble) {
+        if !rumble::allows(self.rumble_feel.is_off()) {
             return;
         }
         let (low, high) = (rumble::shape(low, self.rumble_feel), rumble::shape(high, self.rumble_feel));
@@ -1208,7 +1205,7 @@ impl Pads {
 
     /// [`Self::rumble`] for the motors in the triggers, where the controller has them.
     pub fn rumble_triggers(&mut self, sdl: &Sdl, number: u16, left: u16, right: u16) {
-        if !rumble::allows(self.disable_rumble) {
+        if !rumble::allows(self.rumble_feel.is_off()) {
             return;
         }
         let feel = self.rumble_feel;

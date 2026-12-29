@@ -1849,7 +1849,6 @@
 ["This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.", "テレビが時間内にデコードできる量を超えている可能性があります。ストリームが遅れる場合は、フレームレートまたは解像度を下げてください。"]
 ["On a TV, Always sends Esc and the Windows key to the PC; hold BACK on the remote or press Ctrl+Alt+Shift+Tab for the Control Center.", "テレビでは「常に」にすると Esc と Windows キーも PC に送信されます。コントロールセンターを開くにはリモコンの BACK を長押しするか、Ctrl+Alt+Shift+Tab を押してください。"]
 ["{} opens the Control Center", "{}でコントロールセンターを開く"]
-["Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.", "デスクトップポインターと自動のマウスモードでマウスカーソルをローカル描画し、カーソル遅延をなくします。"]
 ["Host order", "ホスト順"]
 ["Not added", "未追加"]
 ["Copy stats", "統計をコピー"]

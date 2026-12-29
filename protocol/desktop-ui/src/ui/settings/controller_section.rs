@@ -161,28 +161,22 @@ pub(super) fn draw_controller_section(
     );
     // Main rows while controllers reach the PC, then the rest of the group behind the fold.
     rows.when(s.controllers);
-    // Off stops every vibration a game asks for; the others shape it. Stored in the two fields as before.
+    // Off stops every vibration a game asks for; the others shape it.
     setting_row(
         ui,
         s,
         rows,
-        &["disable_rumble", "rumble_feel"],
+        &["rumble_feel"],
         "Vibration",
         "Adjusts rumble intensity. Standard uses the game's original vibration; Strong boosts weak rumble for small motors, Subtle softens harsh rumble.",
         |ui, s| {
-            let current = vibration_choice(s);
-            let mut choice = current;
-            let response = widgets::choice(
+            widgets::choice(
                 ui,
                 "vibration",
-                &mut choice,
-                VIBRATION_CHOICES,
-                vibration_name,
-            );
-            if choice != current {
-                set_vibration_choice(s, choice);
-            }
-            response
+                &mut s.rumble_feel,
+                nightjar_policy::rumble::RumbleFeel::ALL,
+                |feel| tr(crate::config::rumble_feel_label(feel)).to_owned(),
+            )
         },
     );
     // Every controller shortcut in one place (nightjar#452), in the order Android's group has them.

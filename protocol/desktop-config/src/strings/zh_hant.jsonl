@@ -1849,7 +1849,6 @@
 ["This may be more than the TV can decode in time. If the stream falls behind, choose a lower frame rate or resolution.", "這可能超出電視即時解碼的能力。如果串流越來越落後，請選擇較低的影格率或解析度。"]
 ["On a TV, Always sends Esc and the Windows key to the PC; hold BACK on the remote or press Ctrl+Alt+Shift+Tab for the Control Center.", "在電視上，「一律」也會將 Esc 和 Windows 鍵傳送到電腦；長按遙控器上的 BACK 鍵或按 Ctrl+Alt+Shift+Tab 可開啟控制中心。"]
 ["{} opens the Control Center", "{} 可開啟控制中心"]
-["Render the mouse cursor locally in Desktop pointer and Automatic modes for zero cursor lag.", "在「桌面指標」和「自動」模式下於本機算繪滑鼠游標，實現零游標延遲。"]
 ["Host order", "主機順序"]
 ["Not added", "未新增"]
 ["Copy stats", "複製統計資料"]

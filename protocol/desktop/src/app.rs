@@ -141,7 +141,6 @@ impl App {
             s.mcp_require_session_approval,
             s.mcp_human_takeover_cooldown_ms,
             s.mcp_max_actions_per_sec,
-            s.mcp_spectator_virtual_display,
             s.mcp_troubleshooting_enabled,
         );
         if sig == self.mcp_settings_sig {

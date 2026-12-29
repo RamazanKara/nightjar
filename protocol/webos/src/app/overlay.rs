@@ -511,7 +511,18 @@ impl<'a> App<'a> {
                         }
                         if tab == Module::Picture && frame_generation.shown() {
                             ui.add_space(cards::GAP);
-                            generated = frame_generation.show(ui);
+                            let device = nightjar_desktop_ui::ui::frame_generation::DeviceView {
+                                offered: false,
+                                choice: nightjar_desktop_config::config::FrameGeneration::Off,
+                                methods: &[],
+                                note: None,
+                                action_label: None,
+                            };
+                            for action in frame_generation.show_unified(ui, &device) {
+                                if let nightjar_desktop_ui::ui::frame_generation::UnifiedAction::Pc(req) = action {
+                                    generated = Some(req);
+                                }
+                            }
                         }
                         // The page's rows, as the desktop draws them (app/control_center/pages.rs), for
                         // what a TV does: exporting statistics and Help are the desktop's.

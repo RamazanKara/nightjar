@@ -26,17 +26,7 @@ import static com.limelight.preferences.SettingsCatalogGen.*;
  * Reads global and layered (named profile, PC, game) {@link PreferenceConfiguration} snapshots from {@link SharedPreferences}.
  */
 final class PreferenceReader {
-    // Android-only switch (the desktop runs the network test only by hand): the automatic port test
-    // after a failure may be turned off.
-    static final String CONNTEST_AUTO_PREF_STRING = "conntest_auto";
-
     private PreferenceReader() {}
-
-    /** Whether the network port test may run by itself after a failure (on unless turned off). */
-    static boolean conntestAuto(Context context) {
-        return PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean(CONNTEST_AUTO_PREF_STRING, true);
-    }
 
     static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
                                          String appUuid, int appId) {
@@ -382,7 +372,6 @@ final class PreferenceReader {
         config.enableSdr10Bit = prefs.getBoolean(ENABLE_SDR10_PREF_STRING, DEFAULT_ENABLE_SDR10);
         config.enablePip = prefs.getBoolean(ENABLE_PIP_PREF_STRING, DEFAULT_ENABLE_PIP);
         config.autoReconnect = prefs.getBoolean(AUTO_RECONNECT_PREF_STRING, DEFAULT_AUTO_RECONNECT);
-        config.conntestAuto = prefs.getBoolean(CONNTEST_AUTO_PREF_STRING, true);
         config.autoQuickSuspend = prefs.getBoolean(AUTO_QUICK_SUSPEND_PREF_STRING, DEFAULT_AUTO_QUICK_SUSPEND);
         config.networkGraceSeconds = com.limelight.utils.NetworkGrace.parseSeconds(
                 prefs.getString(NETWORK_GRACE_PREF_STRING, "0"));
@@ -491,9 +480,10 @@ final class PreferenceReader {
                 prefs.getBoolean(ABSOLUTE_MOUSE_MODE_PREF_STRING, DEFAULT_ABSOLUTE_MOUSE_MODE));
         config.absoluteMouseMode = config.mouseMode == MouseModeChoice.DESKTOP;
         config.enableAudioFx = prefs.getBoolean(ENABLE_AUDIO_FX_PREF_STRING, DEFAULT_ENABLE_AUDIO_FX);
-        config.audioPassthrough = prefs.getBoolean(AUDIO_PASSTHROUGH_PREF_STRING, false);
-        config.audioPassthroughCodec = AudioPassthrough.selectedCodec(
-                prefs.getString(AUDIO_PASSTHROUGH_FORMAT_PREF_STRING, "auto"));
+        config.audioPassthrough = !FoldedChoice.AUDIO_PASSTHROUGH.isOff(prefs);
+        config.audioPassthroughCodec = config.audioPassthrough
+                ? AudioPassthrough.selectedCodec(FoldedChoice.AUDIO_PASSTHROUGH.valueWhileOn(prefs))
+                : 0;
         config.muteAudio = prefs.getBoolean(MUTE_AUDIO_PREF_STRING, false);
         config.muteOnFocusLoss = prefs.getBoolean(MUTE_ON_FOCUS_LOSS_PREF_STRING, false);
         // Anything but the chosen value pauses: nobody's private call reaches the PC by accident.

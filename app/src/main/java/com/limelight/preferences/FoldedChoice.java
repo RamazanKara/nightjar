@@ -21,8 +21,11 @@ final class FoldedChoice {
     /** Glide after a flick: the switch was the setting, the list "Glide distance". */
     static final FoldedChoice MOMENTUM = new FoldedChoice("checkbox_trackpad_momentum", false, false,
             "list_trackpad_momentum_glide", "medium", "short", "medium", "long");
+    /** Audio passthrough: the switch was the setting, the list "Passthrough format". */
+    static final FoldedChoice AUDIO_PASSTHROUGH = new FoldedChoice("checkbox_audio_passthrough", false, false,
+            "list_audio_passthrough_format", "auto", "auto", "ac3", "eac3");
 
-    static final FoldedChoice[] ALL = {VIBRATION, ACCELERATION, MOMENTUM};
+    static final FoldedChoice[] ALL = {VIBRATION, ACCELERATION, MOMENTUM, AUDIO_PASSTHROUGH};
 
     /** The very first trackpad acceleration switch, forgotten: it could not tell an explicit off from its old default. */
     static final String RETIRED_ACCELERATION_V1 = "checkbox_trackpad_acceleration";
@@ -66,10 +69,11 @@ final class FoldedChoice {
 
     /** The choice a stream uses: Off, or one of the values. Anything stored that is not a choice reads as the default. */
     String read(SharedPreferences prefs) {
+        String defaultValue = (!switchDefault && !switchOnIsOff) ? OFF : listDefault;
         String stored = prefs.getString(listKey, null);
-        if (stored == null) return this == MOMENTUM ? OFF : listDefault;
+        if (stored == null) return defaultValue;
         if (OFF.equals(stored)) return OFF;
-        return valid(stored) ? stored : (this == MOMENTUM ? OFF : listDefault);
+        return valid(stored) ? stored : defaultValue;
     }
 
     boolean isOff(SharedPreferences prefs) {

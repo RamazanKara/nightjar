@@ -156,7 +156,9 @@ public class SettingsKeysTest {
             "codec_low_latency_corruption_off",
             "checkbox_vulkan_front_buffer",
             "checkbox_immediate_release",
-            "checkbox_fast_vsync"));
+            "checkbox_fast_vsync",
+            "checkbox_audio_passthrough",
+            "conntest_auto"));
 
     static SharedPreferences prefs() {
         return PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
@@ -419,8 +421,7 @@ public class SettingsKeysTest {
         reads.put("list_osc_stick_mode", new Read("floating", "fixed", c -> c.oscFloatingSticks ? "floating" : "fixed"));
         reads.put("seekbar_osc_stick_deadzone", new Read(8, 15, c -> c.oscStickDeadzone));
         reads.put("checkbox_enable_audiofx", new Read(false, true, c -> c.enableAudioFx));
-        reads.put("checkbox_audio_passthrough", new Read(false, true, c -> c.audioPassthrough));
-        reads.put("list_audio_passthrough_format", new Read("auto", "ac3", c -> c.audioPassthroughCodec));
+        reads.put("list_audio_passthrough_format", new Read("off", "ac3", c -> c.audioPassthrough ? c.audioPassthroughCodec : -1));
         reads.put("checkbox_audio_haptics", new Read(false, true, c -> c.audioHaptics));
         reads.put("list_audio_haptics_scene", new Read("auto", "music", c -> c.audioHapticsScene));
         reads.put("list_audio_haptics_target", new Read("device", "both", c -> c.audioHapticsTarget));
@@ -466,7 +467,6 @@ public class SettingsKeysTest {
         reads.put("jumbo_frames", new Read(false, true, c -> c.jumboFrames));
         reads.put("checkbox_wifi_keepawake", new Read(false, true, c -> c.wifiKeepAwake));
         reads.put("checkbox_internet_play", new Read(true, false, c -> c.internetPlay));
-        reads.put("conntest_auto", new Read(true, false, c -> c.conntestAuto));
         reads.put("checkbox_wake_on_lan", new Read(true, false, c -> c.wakeOnLan));
         reads.put("checkbox_frame_warp", new Read(false, true, c -> c.frameWarp));
         reads.put("checkbox_motion_cover", new Read(false, true, c -> c.motionCover));

@@ -115,4 +115,32 @@ public class FoldedChoiceTest {
         PreferenceConfiguration.readPreferences(app());
         assertEquals("fsr1", prefs().getString("upscaling_mode", null));
     }
+
+    @Test
+    public void audioPassthroughOnKeepsFormatAndOffBecomesOff() {
+        PreferenceManager.setDefaultValues(app(), R.xml.preferences, true);
+        PreferenceConfiguration defaults = PreferenceConfiguration.readPreferences(app());
+        assertFalse(defaults.audioPassthrough);
+        assertEquals("off", prefs().getString("list_audio_passthrough_format", null));
+
+        prefs().edit().clear()
+                .putBoolean("checkbox_audio_passthrough", true)
+                .putString("list_audio_passthrough_format", "ac3")
+                .commit();
+        PreferenceConfiguration on = PreferenceConfiguration.readPreferences(app());
+        assertTrue(on.audioPassthrough);
+        assertEquals(com.limelight.binding.audio.AudioPassthrough.CODEC_AC3, on.audioPassthroughCodec);
+        assertEquals("ac3", prefs().getString("list_audio_passthrough_format", null));
+        assertFalse(prefs().contains("checkbox_audio_passthrough"));
+
+        prefs().edit().clear()
+                .putBoolean("checkbox_audio_passthrough", false)
+                .putString("list_audio_passthrough_format", "eac3")
+                .commit();
+        PreferenceConfiguration off = PreferenceConfiguration.readPreferences(app());
+        assertFalse(off.audioPassthrough);
+        assertEquals(0, off.audioPassthroughCodec);
+        assertEquals("off", prefs().getString("list_audio_passthrough_format", null));
+        assertFalse(prefs().contains("checkbox_audio_passthrough"));
+    }
 }

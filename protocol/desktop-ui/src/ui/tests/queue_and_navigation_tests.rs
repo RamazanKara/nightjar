@@ -857,7 +857,7 @@ fn settings_main_rows_are_androids_tiers() {
             && main_row("mouse_mode")
             && main_row("controllers")
             && main_row("controller_test")
-            && main_row("disable_rumble")
+            && main_row("rumble_feel")
             && main_row("open_on_start")
     );
     assert!(

@@ -18,7 +18,6 @@ pub const SETTINGS_TOGETHER: &[&[&str]] = &[
     &["vrr", "vrr_tear_free"],
     &["host_display", "virtual_display"],
     &["controllers", "multi_controller"],
-    &["disable_rumble", "rumble_feel"],
     &["back_opens_menu", "back_as_guide"],
     &["native_touchpad", "exclusive_trackpad"],
     &["capture_system_keys", "system_keys_fullscreen_only"],

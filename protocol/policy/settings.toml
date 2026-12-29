@@ -113,6 +113,38 @@ in_android_retired_set = true
 reason = "Folded into list_rumble_feel"
 
 [[retired]]
+platform = "desktop"
+key = "disable_rumble"
+replacement = "rumble_feel"
+reason = "Folded into rumble_feel (Off)"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_spectator_virtual_display"
+replacement = ""
+reason = "Spectator virtual display is a host setting, not client-side"
+
+[[retired]]
+platform = "desktop"
+key = "cursor_shapes"
+replacement = ""
+reason = "Local cursor shapes follow host capability automatically"
+
+[[retired]]
+platform = "android"
+key = "conntest_auto"
+replacement = ""
+in_android_retired_set = true
+reason = "Automatic connection test after failure runs by default"
+
+[[retired]]
+platform = "android"
+key = "checkbox_audio_passthrough"
+replacement = "list_audio_passthrough_format"
+in_android_retired_set = true
+reason = "Folded into list_audio_passthrough_format"
+
+[[retired]]
 platform = "android"
 key = "checkbox_trackpad_acceleration_v2"
 replacement = "list_trackpad_acceleration_curve"
@@ -1533,12 +1565,6 @@ name = "ENABLE_AUDIO_FX_PREF_STRING"
 vis = "package"
 type = "String"
 value = "checkbox_enable_audiofx"
-
-[[android_const]]
-name = "AUDIO_PASSTHROUGH_PREF_STRING"
-vis = "package"
-type = "String"
-value = "checkbox_audio_passthrough"
 
 [[android_const]]
 name = "AUDIO_PASSTHROUGH_FORMAT_PREF_STRING"
@@ -3906,26 +3932,16 @@ scope = "global"
 advice = "Enable for Android equalizers or effects. Can add delay and changes the audio output path."
 
 [[android_setting]]
-key = "checkbox_audio_passthrough"
+key = "list_audio_passthrough_format"
 search = ["dolby", "dts", "atmos", "av receiver", "soundbar"]
 category = "category_audio_settings"
 tier = "more"
-kind = "bool"
-xml_default = "false"
+kind = "list"
+xml_default = "off"
 scope = "global"
 desktop_key = "audio_passthrough"
-advice = "Enable for a receiver, soundbar or TV that decodes Dolby Digital or Dolby Digital Plus, or takes multichannel PCM as is. Asks the PC for a format the audio output reports it plays, and keeps Opus otherwise. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
-
-[[android_setting]]
-key = "list_audio_passthrough_format"
-category = "category_audio_settings"
-tier = "more"
-kind = "list"
-xml_default = "auto"
-scope = "global"
-shown_while = { parent = "checkbox_audio_passthrough", on = true }
 picker = { array = "@array/audio_passthrough_format_names", default_index = 0 }
-advice = "Automatic prefers PCM, then E-AC3, then AC3. Choose one Dolby format for stereo or 5.1 on the next stream. If the output or PC cannot use it, Nightjar keeps Opus."
+advice = "Off keeps Opus. Automatic prefers multichannel PCM, then E-AC3, then AC3, or choose one Dolby format for stereo or 5.1 on the next stream. Dolby comes in 32 ms frames, so sound arrives later than Opus. Android 10 and later; hidden elsewhere."
 
 [[android_setting]]
 key = "list_sound_buffer"
@@ -4148,15 +4164,6 @@ xml_default = "false"
 scope = "global"
 desktop_key = "wake_relay"
 advice = "Lets paired devices wake sleeping PCs on this local network through this TV without port forwarding. Runs in the background with a quiet notification and pauses while streaming; Android TV in the GitHub build only."
-
-[[android_setting]]
-key = "conntest_auto"
-category = "category_streaming_connection"
-tier = "more"
-kind = "bool"
-xml_default = "true"
-scope = "global"
-advice = "On by default, Nightjar runs its network port test automatically after a connection fails and shows the results. Turn it off to stop those automatic tests; the manual Test the network button still works."
 
 [[android_setting]]
 key = "checkbox_wake_on_lan"
@@ -4829,11 +4836,12 @@ android_key = "checkbox_mute_on_focus_loss"
 
 [[desktop_setting]]
 key = "audio_passthrough"
+search = ["dolby", "dts", "atmos", "av receiver", "soundbar"]
 rust_type = "bool"
 default_expr = "false"
 scope = "layer"
 override_allowed = true
-android_key = "checkbox_audio_passthrough"
+android_key = "list_audio_passthrough_format"
 
 [[desktop_setting]]
 key = "sound_buffer"
@@ -5263,14 +5271,8 @@ override_allowed = true
 android_key = "seekbar_trigger_deadzone"
 
 [[desktop_setting]]
-key = "disable_rumble"
-rust_type = "bool"
-default_expr = "false"
-scope = "layer"
-override_allowed = true
-
-[[desktop_setting]]
 key = "rumble_feel"
+search = ["rumble", "haptics", "force feedback"]
 rust_type = "nightjar_policy::rumble::RumbleFeel"
 default_expr = "nightjar_policy::rumble::RumbleFeel::Standard"
 scope = "layer"
@@ -5392,14 +5394,6 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "checkbox_mic_auto_gain"
-
-[[desktop_setting]]
-key = "cursor_shapes"
-search = ["mouse lag", "invisible cursor", "two cursors"]
-rust_type = "bool"
-default_expr = "true"
-scope = "layer"
-override_allowed = true
 
 [[desktop_setting]]
 key = "network_grace_ms"
@@ -6231,12 +6225,5 @@ override_allowed = false
 key = "mcp_max_actions_per_sec"
 rust_type = "u32"
 default_expr = "10"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_spectator_virtual_display"
-rust_type = "bool"
-default_expr = "true"
 scope = "global"
 override_allowed = false

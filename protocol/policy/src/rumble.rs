@@ -5,10 +5,12 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Which curve the host's motor levels pass through.
+/// Which curve the host's motor levels pass through (`Off` silences all vibration).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RumbleFeel {
+    /// Stops every vibration the host asks for.
+    Off,
     /// The host's levels as they are.
     #[default]
     Standard,
@@ -19,32 +21,41 @@ pub enum RumbleFeel {
 }
 
 impl RumbleFeel {
-    pub const ALL: [Self; 3] = [Self::Standard, Self::Strong, Self::Subtle];
+    /// Menu order (matching Android's `list_rumble_feel`: Off, Subtle, Standard, Strong).
+    pub const ALL: [Self; 4] = [Self::Off, Self::Subtle, Self::Standard, Self::Strong];
+
+    /// Whether vibration is turned off.
+    pub const fn is_off(self) -> bool {
+        matches!(self, Self::Off)
+    }
 
     /// The feel stored under this key; anything unknown is `Standard`.
     pub fn from_key(key: Option<&str>) -> Self {
         match key {
+            Some("off") => Self::Off,
             Some("strong") => Self::Strong,
             Some("subtle") => Self::Subtle,
             _ => Self::Standard,
         }
     }
 
-    /// Maps an integer ordinal (`0=Standard, 1=Strong, 2=Subtle`), falling back to `Standard`.
+    /// Maps an integer ordinal (`0=Standard, 1=Strong, 2=Subtle, 3=Off`), falling back to `Standard`.
     pub fn from_ordinal(ordinal: i32) -> Self {
         match ordinal {
             1 => Self::Strong,
             2 => Self::Subtle,
+            3 => Self::Off,
             _ => Self::Standard,
         }
     }
 
-    /// Integer ordinal matching `RumblePolicy.Feel.ordinal()`.
+    /// Integer ordinal matching `RumblePolicy.Feel.ordinal()` for `Standard`/`Strong`/`Subtle`.
     pub fn ordinal(self) -> i32 {
         match self {
             Self::Standard => 0,
             Self::Strong => 1,
             Self::Subtle => 2,
+            Self::Off => 3,
         }
     }
 }
@@ -69,11 +80,15 @@ const SUBTLE_GAMMA: f64 = 1.5;
 
 /// A motor level (0-65535) after the feel's curve.
 pub fn shape(level: u16, feel: RumbleFeel) -> u16 {
-    if level == 0 || feel == RumbleFeel::Standard {
+    if level == 0 || feel == RumbleFeel::Off {
+        return 0;
+    }
+    if feel == RumbleFeel::Standard {
         return level;
     }
     let f = f64::from(level) / 65535.0;
     let y = match feel {
+        RumbleFeel::Off => 0.0,
         RumbleFeel::Standard => f,
         RumbleFeel::Strong if f < STRONG_DEAD => 0.0,
         RumbleFeel::Strong => STRONG_FLOOR + (1.0 - STRONG_FLOOR) * f.powf(STRONG_GAMMA),
@@ -84,7 +99,7 @@ pub fn shape(level: u16, feel: RumbleFeel) -> u16 {
 
 /// A 0-255 vibration amplitude after the feel's curve.
 pub fn shape_amplitude(amplitude: i32, feel: RumbleFeel) -> i32 {
-    if amplitude <= 0 {
+    if amplitude <= 0 || feel == RumbleFeel::Off {
         return 0;
     }
     let clamped = amplitude.min(255);
@@ -118,6 +133,9 @@ pub fn single_motor_amplitude(
 
 /// `{on, off}` milliseconds for a vibrator without amplitude control.
 pub fn pwm_timings(amplitude: i32, feel: RumbleFeel) -> (i64, i64) {
+    if feel == RumbleFeel::Off {
+        return (0, PWM_PERIOD_MS);
+    }
     let clamped = amplitude.clamp(0, 255);
     let mut on = ((f64::from(clamped) / 255.0) * (PWM_PERIOD_MS as f64)) as i64;
     if feel != RumbleFeel::Standard && clamped > 0 {
@@ -191,13 +209,22 @@ mod tests {
         assert!(!allows(true));
         for feel in RumbleFeel::ALL {
             let key = match feel {
+                RumbleFeel::Off => "off",
                 RumbleFeel::Standard => "standard",
                 RumbleFeel::Strong => "strong",
                 RumbleFeel::Subtle => "subtle",
             };
             assert_eq!(RumbleFeel::from_key(Some(key)), feel);
             assert_eq!(RumbleFeel::from_ordinal(feel.ordinal()), feel);
+            assert_eq!(feel.is_off(), feel == RumbleFeel::Off);
         }
+        assert_eq!(shape(65535, RumbleFeel::Off), 0);
+        assert_eq!(shape_amplitude(255, RumbleFeel::Off), 0);
+        assert_eq!(pwm_timings(255, RumbleFeel::Off), (0, PWM_PERIOD_MS));
+        assert_eq!(
+            serde_json::from_str::<RumbleFeel>("\"off\"").unwrap(),
+            RumbleFeel::Off
+        );
         assert_eq!(RumbleFeel::from_key(None), RumbleFeel::Standard);
         assert_eq!(RumbleFeel::from_key(Some("loud")), RumbleFeel::Standard);
         assert_eq!(RumbleFeel::from_ordinal(-1), RumbleFeel::Standard);

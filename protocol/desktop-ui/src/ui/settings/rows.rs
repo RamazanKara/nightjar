@@ -256,7 +256,7 @@ pub(in crate::ui) fn value_text_for(
         "gamepad_quit_combo" => style.quit_combo(s.gamepad_quit_combo),
         "gamepad_menu_combo" => menu_combo_name(s.gamepad_menu_combo, style),
         "gyro_button" => gyro_button_name(s.gyro_button).to_owned(),
-        "disable_rumble" | "rumble_feel" => vibration_name(vibration_choice(s)).to_owned(),
+        "rumble_feel" => tr(crate::config::rumble_feel_label(s.rumble_feel)).to_owned(),
         "client_command_start" if !s.client_command_start.is_empty() => {
             s.client_command_start.clone()
         }
@@ -511,7 +511,6 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("trigger_deadzone", "seekbar_trigger_deadzone"),
     ("controller_motion", "checkbox_gamepad_motion_sensors"),
     ("gyro_button", "list_gyro_button"),
-    ("disable_rumble", "list_rumble_feel"),
     ("rumble_feel", "list_rumble_feel"),
     ("controller_mouse", "checkbox_mouse_emulation"),
     ("gamepad_radial_wheel", "gamepad_radial_wheel"),
@@ -563,7 +562,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("mic_gain", "seekbar_mic_gain"),
     ("mute_audio", "checkbox_mute_audio"),
     ("mute_on_focus_loss", "checkbox_mute_on_focus_loss"),
-    ("audio_passthrough", "checkbox_audio_passthrough"),
+    ("audio_passthrough", "list_audio_passthrough_format"),
     // Streaming
     ("overlay", "checkbox_enable_perf_overlay"),
     ("overlay_position", "performance_overlay_position"),
@@ -1377,49 +1376,6 @@ pub(in crate::ui) fn gyro_button_name(
         GyroButton::HoldR3 => tr("Hold R3"),
         GyroButton::SwitchL3 => tr("L3 turns it on and off"),
         GyroButton::SwitchR3 => tr("R3 turns it on and off"),
-    }
-}
-
-/// Vibration's choices: Off, then the feels. One list over the two stored fields, as on Android.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::ui) enum Vibration {
-    Off,
-    Feel(nightjar_policy::rumble::RumbleFeel),
-}
-
-pub(in crate::ui) const VIBRATION_CHOICES: [Vibration; 4] = {
-    use nightjar_policy::rumble::RumbleFeel;
-    [
-        Vibration::Off,
-        Vibration::Feel(RumbleFeel::Subtle),
-        Vibration::Feel(RumbleFeel::Standard),
-        Vibration::Feel(RumbleFeel::Strong),
-    ]
-};
-
-pub(in crate::ui) fn vibration_choice(s: &Settings) -> Vibration {
-    if s.disable_rumble {
-        Vibration::Off
-    } else {
-        Vibration::Feel(s.rumble_feel)
-    }
-}
-
-/// Off keeps the stored feel, so turning vibration back on restores it; a feel turns vibration on.
-pub(in crate::ui) fn set_vibration_choice(s: &mut Settings, choice: Vibration) {
-    match choice {
-        Vibration::Off => s.disable_rumble = true,
-        Vibration::Feel(feel) => {
-            s.disable_rumble = false;
-            s.rumble_feel = feel;
-        }
-    }
-}
-
-pub(in crate::ui) fn vibration_name(choice: Vibration) -> &'static str {
-    match choice {
-        Vibration::Off => tr("Off"),
-        Vibration::Feel(feel) => tr(crate::config::rumble_feel_label(feel)),
     }
 }
 

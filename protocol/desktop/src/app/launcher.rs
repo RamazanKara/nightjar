@@ -2205,7 +2205,7 @@ impl App {
         let sounds_enabled =
             self.launcher.settings.ui_sounds && !launching_stream && !work_audio_suppresses;
         let feedback_batch = ui::feedback_hook::drain(&self.gui.ctx);
-        let pad_rumble_ok = !self.launcher.settings.disable_rumble
+        let pad_rumble_ok = !self.launcher.settings.rumble_feel.is_off()
             && matches!(
                 self.launcher.input_source,
                 crate::input_source::InputSource::Pad(_)
@@ -2217,7 +2217,7 @@ impl App {
             pad_rumble_ok,
         );
         if !stream_active
-            && !self.launcher.settings.disable_rumble
+            && !self.launcher.settings.rumble_feel.is_off()
             && ui::safe_area::mobile_context(&self.gui.ctx).finger
             && let Some(style) = ui_feedback::touch_style(&feedback_batch)
         {

@@ -156,11 +156,13 @@ public class UnusedSettingTagsTest {
         prefs.edit().putBoolean("checkbox_only_show_L3R3", true).commit();
         assertTrue(reason("checkbox_onscreen_own_player").startsWith("Not used with "));
 
-        assertNull(reason("checkbox_audio_passthrough"));
+        assertNull(reason("list_audio_passthrough_format"));
         assertNull(reason("checkbox_mute_on_focus_loss"));
         prefs.edit().putBoolean("checkbox_mute_audio", true).commit();
-        assertTrue(reason("checkbox_audio_passthrough").startsWith("Not used with "));
+        assertNull("Off passthrough needs no mute tag", reason("list_audio_passthrough_format"));
         assertTrue(reason("checkbox_mute_on_focus_loss").startsWith("Not used with "));
+        prefs.edit().putString("list_audio_passthrough_format", "auto").commit();
+        assertTrue(reason("list_audio_passthrough_format").startsWith("Not used with "));
     }
 
     @Test
@@ -170,7 +172,6 @@ public class UnusedSettingTagsTest {
         prefs.edit().putBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, true).commit();
         assertEquals("Not used with Mute audio", reason(key));
         prefs.edit().putBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false)
-                .putBoolean(PreferenceConfiguration.AUDIO_PASSTHROUGH_PREF_STRING, true)
                 .putString(PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING, "ac3").commit();
         // Even a Dolby output cannot pass through an explicit AC3 request with 7.1 speakers.
         prefs.edit().putString(PreferenceConfiguration.AUDIO_CONFIG_PREF_STRING, "71")

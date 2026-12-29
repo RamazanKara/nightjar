@@ -49,10 +49,13 @@ public class SettingsMigrationsAndChoicesTest {
         assertEquals(0, defaults.audioPassthroughCodec);
         prefs().edit().putBoolean("checkbox_audio_passthrough", true)
                 .putString("list_audio_passthrough_format", "future").commit();
-        assertEquals(0, PreferenceConfiguration.readPreferences(app).audioPassthroughCodec);
+        PreferenceConfiguration migrated = PreferenceConfiguration.readPreferences(app);
+        assertTrue(migrated.audioPassthrough);
+        assertEquals(0, migrated.audioPassthroughCodec);
         prefs().edit().putString("list_audio_passthrough_format", "eac3").commit();
-        assertEquals(com.limelight.binding.audio.AudioPassthrough.CODEC_EAC3,
-                PreferenceConfiguration.readPreferences(app).audioPassthroughCodec);
+        PreferenceConfiguration eac3 = PreferenceConfiguration.readPreferences(app);
+        assertTrue(eac3.audioPassthrough);
+        assertEquals(com.limelight.binding.audio.AudioPassthrough.CODEC_EAC3, eac3.audioPassthroughCodec);
     }
 
     @Test

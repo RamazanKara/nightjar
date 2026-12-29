@@ -201,7 +201,30 @@ pub(super) fn fold_earlier_keys(values: &mut serde_json::Map<String, serde_json:
     fold_overlay_opacity(values);
     fold_ultra(values);
     fold_native_decoders(values);
+    fold_disable_rumble(values);
     drop_retired_keys(values);
+}
+
+/// Folds retired `disable_rumble` into `rumble_feel` across every layer (matching Android's
+/// `FoldedChoice.VIBRATION`). `disable_rumble: true` sets `rumble_feel = "off"`;
+/// `disable_rumble: false` preserves any saved `rumble_feel` in the layer or defaults to
+/// `"standard"` so an override re-enabling vibration overrides a global `Off`.
+fn fold_disable_rumble(values: &mut serde_json::Map<String, serde_json::Value>) {
+    match values
+        .remove("disable_rumble")
+        .and_then(|value| value.as_bool())
+    {
+        Some(true) => {
+            values.insert("rumble_feel".to_owned(), serde_json::Value::from("off"));
+        }
+        Some(false) if !values.contains_key("rumble_feel") => {
+            values.insert(
+                "rumble_feel".to_owned(),
+                serde_json::Value::from("standard"),
+            );
+        }
+        _ => {}
+    }
 }
 
 /// Beside a frame pacing of "Latency" in the files: it is Ultra low latency.

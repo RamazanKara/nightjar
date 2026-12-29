@@ -571,7 +571,7 @@ impl Streaming {
         mouse_mode::CursorAsk {
             captured: self.captured,
             absolute: self.absolute,
-            setting: self.settings.cursor_shapes,
+            setting: true,
             host_shapes: self.facts.cursor_shapes,
             host_position: self.facts.cursor_position,
             sdl_cursor_shows,

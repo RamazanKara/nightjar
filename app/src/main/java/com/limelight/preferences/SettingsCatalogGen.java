@@ -159,7 +159,6 @@ public class SettingsCatalogGen {
     static final String FRAME_PACING_PREF_STRING = "frame_pacing";
     static final String ABSOLUTE_MOUSE_MODE_PREF_STRING = "checkbox_absolute_mouse_mode";
     static final String ENABLE_AUDIO_FX_PREF_STRING = "checkbox_enable_audiofx";
-    static final String AUDIO_PASSTHROUGH_PREF_STRING = "checkbox_audio_passthrough";
     static final String AUDIO_PASSTHROUGH_FORMAT_PREF_STRING = "list_audio_passthrough_format";
     static final String MUTE_AUDIO_PREF_STRING = "checkbox_mute_audio";
     static final String SOUND_BUFFER_PREF_STRING = "list_sound_buffer";
@@ -300,6 +299,8 @@ public class SettingsCatalogGen {
             "keep_bitrate",
             "checkbox_trackpad_acceleration",
             "checkbox_disable_rumble",
+            "conntest_auto",
+            "checkbox_audio_passthrough",
             "checkbox_trackpad_acceleration_v2",
             "checkbox_trackpad_momentum",
             "checkbox_always_dark",
@@ -453,7 +454,7 @@ public class SettingsCatalogGen {
             {"list_mic_echo_cancel", "hear myself", "feedback"},
             {"checkbox_mic_noise_suppression", "background noise", "fan noise", "keyboard noise"},
             {"audio_output_device", "headphones", "speakers", "wrong speaker", "bluetooth audio"},
-            {"checkbox_audio_passthrough", "dolby", "dts", "atmos", "av receiver", "soundbar"},
+            {"list_audio_passthrough_format", "dolby", "dts", "atmos", "av receiver", "soundbar"},
             {"list_sound_buffer", "sound buffer", "crackle", "stutter", "audio delay"},
             {"checkbox_enable_perf_overlay", "fps counter", "ping", "stats", "latency", "frame time"},
             {"performance_overlay_size", "smaller overlay", "overlay too large", "text size"},
