@@ -214,7 +214,7 @@ Settings, paired PCs, controller layouts, app lists, cover art, logs, screenshot
 
 1. Start Nightjar on the same network as the PC. PCs found on the network appear automatically; otherwise choose **Add PC** and enter the address (`host`, `host:port` or an IPv6 address), or paste the pairing link from a Rubylight PC's QR code to add and pair it in one step.
 2. Select the PC, choose **Pair** and enter the PIN that Nightjar shows in the host's web UI. With Moonlight on this computer, [its PCs can come over already paired](../../docs/pairing.md#from-moonlight).
-3. Choose a game. **Ctrl+Alt+Shift+Tab**, or **Start+Back** on a controller, opens the [Control Center](../../docs/controls.md#the-control-center), a row along the bottom of the game with **Return to stream** in the middle and **More** opening its sections (which the triggers or **Ctrl+Tab** step through); **Ctrl+Alt+Shift+Q**, or **Leave** (**Y**), leaves the stream.
+3. Choose a game. **Ctrl+Alt+Shift+Tab**, or **Start+Back** on a controller, opens the [Control Center](../../docs/controls.md#the-control-center), a row along the bottom of the game with **Return to stream** in the middle and **More** opening its sections (which the triggers or **Ctrl+Tab** step through); **Ctrl+Alt+Shift+Q**, or **Leave**, leaves the stream.
 
 <table>
 <tr>
