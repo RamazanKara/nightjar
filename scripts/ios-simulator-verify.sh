@@ -7,7 +7,11 @@ udid="$SIM_UDID"
 echo "$(date -u +%H:%M:%S) Waiting for Simulator boot ($udid)..."
 xcrun simctl bootstatus "$udid" -b
 echo "$(date -u +%H:%M:%S) Installing Nightjar.app..."
-xcrun simctl install "$udid" "target/$SIM_TRIPLE/debug/Nightjar.app"
+app_path="target/$SIM_TRIPLE/debug/Nightjar.app"
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+  app_path="$CARGO_TARGET_DIR/$SIM_TRIPLE/debug/Nightjar.app"
+fi
+xcrun simctl install "$udid" "$app_path"
 if [[ ${RUBYLIGHT_NETWORK_SDKS:-0} == 1 ]]; then
   app=$(xcrun simctl get_app_container "$udid" io.github.ramazankara.nightjar.ios app)
   xcrun simctl spawn "$udid" "$app/nightjar" --check-private-networks
