@@ -303,6 +303,31 @@ public class SplitScreenTest {
                 .orElseThrow(() -> new AssertionError("no row " + label));
     }
 
+    /**
+     * Waits for the threads the setup asks a PC on, and runs what they answered, which may ask again. A fixed wait is
+     * too short on a busy machine: every answer comes from a new thread, and a games list from a new client key.
+     */
+    private static void settle() throws Exception {
+        org.robolectric.shadows.ShadowLooper looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper());
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
+        while (true) {
+            Thread asking = asking();
+            // In this order: with no such thread left, nothing can still add an answer to an empty queue.
+            if (asking == null && looper.isIdle()) return;
+            if (asking != null) {
+                asking.join(Math.max(1, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
+            }
+            assertTrue("the PC never stopped answering, or never answered", System.nanoTime() < deadline);
+            looper.idle();
+        }
+    }
+
+    private static Thread asking() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> thread.getName().equals("Split screen PC") || thread.getName().equals("Split screen games"))
+                .findAny().orElse(null);
+    }
+
     /** Beside a stream every other PC is asked again: one that went to sleep says so, and Start stays off with it. */
     @Test
     public void aPcThatSleepsSaysSoInTheSetupAndIsNotStarted() throws Exception {
@@ -343,10 +368,7 @@ public class SplitScreenTest {
 
             // The manager calls a PC offline only after a few checks without an answer.
             java.util.Collections.addAll(answers, ComputerDetails.State.UNKNOWN, ComputerDetails.State.UNKNOWN, ComputerDetails.State.OFFLINE);
-            for (int i = 0; i < 100 && !offline.contentEquals(row("asleep", 0).value()); i++) {
-                Thread.sleep(50);
-                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-            }
+            settle();
             assertEquals("in the list already open", offline, String.valueOf(row("asleep", 0).value()));
             assertEquals(java.util.Arrays.asList("forget asleep", "asleep", "asleep", "asleep"), asked);
 
@@ -464,7 +486,7 @@ public class SplitScreenTest {
         final org.robolectric.android.controller.ActivityController<com.limelight.ui.ToolbarIconTintTest.Screen> controller =
                 org.robolectric.Robolectric.buildActivity(com.limelight.ui.ToolbarIconTintTest.Screen.class).setup().visible();
         final android.app.Activity screen = controller.get();
-        volatile ComputerDetails.State there = ComputerDetails.State.OFFLINE;
+        volatile ComputerDetails.State there;
         volatile com.limelight.nvstream.http.PairingManager.PairState pairing;
         final java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
         int closed;
@@ -472,6 +494,12 @@ public class SplitScreenTest {
         final android.view.View sheet;
 
         Sleeper(boolean wakeable) throws Exception {
+            this(wakeable, ComputerDetails.State.OFFLINE);
+        }
+
+        /** {@code first}: what the PC answers until {@link #there} changes. The setup asks it as soon as it opens. */
+        Sleeper(boolean wakeable, ComputerDetails.State first) throws Exception {
+            there = first;
             if (wakeable) {
                 new com.limelight.nvstream.wol.WakeTargets(screen).store("asleep",
                         com.limelight.nativeapi.NativeApiFixtures.wake("02:e0:4c:68:00:01"));
@@ -511,12 +539,11 @@ public class SplitScreenTest {
                     .orElseThrow(() -> new AssertionError("no row " + label));
         }
 
-        /** Runs the screen for {@code seconds}, with the threads that ask the PC given time to answer. */
+        /** Runs the screen for {@code seconds}, with every answer the PC gives in them. */
         void pass(int seconds) throws Exception {
             for (int i = 0; i < seconds; i++) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
-                Thread.sleep(50);
-                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+                settle();
             }
         }
 
@@ -615,22 +642,22 @@ public class SplitScreenTest {
     @Test
     @Config(shadows = FreshGames.class)
     public void bothSidesStartMutedAfterAMutedStream() throws Exception {
-        try (Sleeper setup = new Sleeper(false)) {
-            setup.there = ComputerDetails.State.ONLINE;
+        try (Sleeper setup = new Sleeper(false, ComputerDetails.State.ONLINE)) {
             // As leaving the stream for split screen notes it.
             setup.beforeStart = () -> setup.screen.getIntent().putExtra(Game.EXTRA_MICROPHONE_MUTED, true);
             SplitScreenSetup.keepGames(setup.screen, pc("asleep"), "<?xml version=\"1.0\"?><root status_code=\"200\">"
                     + "<App><AppTitle>Shooter</AppTitle><ID>7</ID></App></root>");
             setup.pickIt();
+            assertEquals("it answered before its games are opened", "asleep",
+                    String.valueOf(setup.find(setup.text(R.string.host_details_host), 1).value()));
             setup.find(setup.text(R.string.audio_haptics_scene_game), 1).performClick();
-            // The paired PC's list arrives on a worker even if the device has a saved copy.
-            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-            while (!shownGames(setup.sheet).contains("Shooter") && System.nanoTime() < deadline) {
-                Thread.sleep(10);
-                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-            }
+            // A PC that is there is asked for its games on a worker: the saved copy, with an older launch ID, is not offered.
+            assertFalse(shownGames(setup.sheet).contains("Shooter"));
+            settle();
             setup.find("Shooter", 0).performClick();
-            primary(setup.sheet, setup.text(R.string.split_screen_start)).performClick();
+            android.view.View start = primary(setup.sheet, setup.text(R.string.split_screen_start));
+            assertTrue("a game from the PC's own list needs no second check", start.isEnabled());
+            start.performClick();
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             android.content.Intent first = org.robolectric.Shadows.shadowOf(setup.screen).getNextStartedActivity();
             assertNotNull(first);
