@@ -16,6 +16,7 @@ import com.limelight.Game;
 import com.limelight.PcViewLifecycleTest;
 import com.limelight.R;
 import com.limelight.nativeapi.CachedAppListSource;
+import com.limelight.nativeapi.ConsoleSnapshot;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.utils.CacheHelper;
@@ -90,6 +91,7 @@ public class GameDetailShortcutTest extends GameDetailOpenPlayCase {
         GameShortcutTest.Launcher.takes = true;
         GameShortcutTest.Launcher.refuses = false;
         GameShortcutTest.Launcher.asked = null;
+        GameShortcutTest.Launcher.requests = 0;
     }
 
     @After
@@ -122,6 +124,32 @@ public class GameDetailShortcutTest extends GameDetailOpenPlayCase {
 
     private boolean offered() {
         return row().getVisibility() == View.VISIBLE && row().isEnabled();
+    }
+
+    /** Until every shortcut the page was asked for is made and its answer has run on the UI thread. */
+    private void shortcutsDone() throws Exception {
+        // One at a time: once this one runs, the ones before it are over and have posted their answer.
+        ReflectionHelpers.<ExecutorService>getField(screen, "shortcuts").submit(() -> { }).get(5, TimeUnit.SECONDS);
+        pass(20);
+    }
+
+    /** The page of a listed game, with a pressed Create shortcut held in its lookup. */
+    private void pressAndHold() throws Exception {
+        save(list("Portal", ""));
+        openListed();
+        loaded();
+        ListReads.hold();
+        assertTrue(row().performClick());
+        assertTrue(ListReads.began.await(5, TimeUnit.SECONDS));
+    }
+
+    private void assertDropped() {
+        assertEquals(0, GameShortcutTest.Launcher.requests);
+        assertNull(ShadowToast.getTextOfLatestToast());
+    }
+
+    private void assertRefused() {
+        assertEquals(screen.getString(R.string.unable_to_pin_shortcut), ShadowToast.getTextOfLatestToast());
     }
 
     /** The PC reports {@code list}, or no list for null, and the page has read it. */
@@ -161,7 +189,8 @@ public class GameDetailShortcutTest extends GameDetailOpenPlayCase {
         screen.rerender();
         assertEquals(reads, ListReads.all.get());
         assertTrue(row().performClick());
-        await(() -> GameShortcutTest.Launcher.asked != null);
+        shortcutsDone();
+        assertEquals(1, GameShortcutTest.Launcher.requests);
         assertEquals(0, ListReads.onUi.get());
     }
 
@@ -258,7 +287,8 @@ public class GameDetailShortcutTest extends GameDetailOpenPlayCase {
         loaded();
         int reads = ListReads.all.get();
         assertTrue(row().performClick());
-        await(() -> GameShortcutTest.Launcher.asked != null);
+        shortcutsDone();
+        assertEquals(1, GameShortcutTest.Launcher.requests);
         assertTrue("looked up again", ListReads.all.get() > reads);
         assertEquals("by the lasting id of the list", UUID,
                 GameShortcutTest.Launcher.asked.getIntent().getStringExtra(Game.EXTRA_APP_UUID));
@@ -266,26 +296,88 @@ public class GameDetailShortcutTest extends GameDetailOpenPlayCase {
         GameShortcutTest.Launcher.asked = null;
         save(list("Another game", UUID));
         assertTrue(row().performClick());
-        await(() -> screen.getString(R.string.unable_to_pin_shortcut).equals(ShadowToast.getTextOfLatestToast()));
+        shortcutsDone();
+        assertRefused();
         assertNull(GameShortcutTest.Launcher.asked);
         assertEquals(0, ListReads.onUi.get());
     }
 
     @Test
-    public void aPressIsDroppedWhenThePageLeavesBeforeTheLookupEnds() throws Exception {
-        save(list("Portal", ""));
-        openListed();
-        loaded();
-        ListReads.hold();
-        assertTrue(row().performClick());
-        assertTrue(ListReads.began.await(5, TimeUnit.SECONDS));
+    public void aPauseEndsAPressEvenWhenThePageIsBackBeforeTheLookupEnds() throws Exception {
+        pressAndHold();
         controller.pause();
+        controller.resume();
         ListReads.release();
-        for (int i = 0; i < 10; i++) {
-            Thread.sleep(20);
-            pass(20);
-        }
-        assertNull(GameShortcutTest.Launcher.asked);
-        assertNull(ShadowToast.getTextOfLatestToast());
+        shortcutsDone();
+        assertDropped();
+        assertTrue("the next press is a new one", row().performClick());
+        shortcutsDone();
+        assertEquals(1, GameShortcutTest.Launcher.requests);
+    }
+
+    @Test
+    public void aSecondPressWaitsForTheFirstToEnd() throws Exception {
+        pressAndHold();
+        int reads = ListReads.all.get();
+        assertTrue(row().performClick());
+        assertTrue(row().performClick());
+        ListReads.release();
+        shortcutsDone();
+        assertEquals("one question to the launcher", 1, GameShortcutTest.Launcher.requests);
+        assertEquals("one lookup", reads, ListReads.all.get());
+        assertTrue(row().performClick());
+        shortcutsDone();
+        assertEquals(2, GameShortcutTest.Launcher.requests);
+    }
+
+    @Test
+    public void aPermissionTakenAwayDuringTheLookupIsRespected() throws Exception {
+        pressAndHold();
+        ComputerDetails denied = nativeHost("tower", "Tower", true);
+        denied.permission = ComputerDetails.PERMISSION_VIEW;
+        feed.update(denied);
+        ListReads.release();
+        shortcutsDone();
+        assertEquals(0, GameShortcutTest.Launcher.requests);
+        assertRefused();
+    }
+
+    @Test
+    public void aRemovedPcEndsAPressEvenWhenItIsPairedAgainBeforeTheLookupEnds() throws Exception {
+        pressAndHold();
+        feed.forget("tower");
+        feed.update(nativeHost("tower", "Tower", true));
+        ListReads.release();
+        shortcutsDone();
+        assertDropped();
+    }
+
+    @Test
+    public void aPcThatIsGoneWhenTheLookupEndsGetsNoShortcut() throws Exception {
+        pressAndHold();
+        feed.forget("tower");
+        ListReads.release();
+        shortcutsDone();
+        assertDropped();
+    }
+
+    @Test
+    public void anotherGameOnThePageGetsNoShortcutOfTheOneBefore() throws Exception {
+        pressAndHold();
+        screen.model = GameDetailModel.of(ConsoleSnapshot.empty(), "tower", 22, "Zelda", "Tower", true, true, false);
+        ListReads.release();
+        shortcutsDone();
+        assertDropped();
+    }
+
+    @Test
+    public void aClosedPageAsksTheLauncherForNothing() throws Exception {
+        pressAndHold();
+        ExecutorService shortcuts = ReflectionHelpers.getField(screen, "shortcuts");
+        controller.pause().stop().destroy();
+        ListReads.release();
+        assertTrue(shortcuts.awaitTermination(5, TimeUnit.SECONDS));
+        pass(50);
+        assertDropped();
     }
 }

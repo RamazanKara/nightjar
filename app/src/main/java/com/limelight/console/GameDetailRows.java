@@ -11,7 +11,6 @@ import androidx.core.view.ViewCompat;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
-import com.limelight.nvstream.http.NvApp;
 import com.limelight.preferences.AppQuitOnLeave;
 import com.limelight.preferences.HostStreamSettings;
 import com.limelight.preferences.RowPage;
@@ -134,7 +133,7 @@ final class GameDetailRows {
         pc = computer;
         show(link, offersLink(m, computer));
         show(shortcut, (m.source != null || activity.classicListCache)
-                && GameShortcut.offered(activity, computer, shortcutApp(m, activity.stableId), m.source, activity.listedApp));
+                && GameShortcut.offered(activity, computer, activity.shortcutApp(m), m.source, activity.listedApp));
         // A TV hides games from Options: its page is low.
         show(hide, offersHide(m) && GlassForm.of(activity) != GlassForm.TELEVISION);
         drawHidden(hidden);
@@ -171,16 +170,9 @@ final class GameDetailRows {
         else PlayLinks.copy(activity, pc, game.source, game.appId, game.title);
     }
 
-    /** The game a shortcut to the page of {@code m} starts. */
-    static NvApp shortcutApp(GameDetailModel m, String stableId) {
-        NvApp app = CoverLoaders.appOf(m.title, m.appId, m.source);
-        if (m.source == null && !stableId.isEmpty()) app.setAppUuid(stableId);
-        return app;
-    }
-
     private void createShortcut() {
         if (game == null || !shortcut.isEnabled()) return;
-        activity.createShortcut(pc, shortcutApp(game, activity.stableId), game.source);
+        activity.createShortcut(pc);
     }
 
     private void drawQuitOnLeave() {

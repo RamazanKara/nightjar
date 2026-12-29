@@ -47,6 +47,8 @@ public class GameShortcutTest {
     public static class Launcher extends ShadowShortcutManager {
         static boolean takes, refuses;
         static ShortcutInfo asked;
+        /** How often a launcher was asked, for the tests that count it. */
+        static int requests;
 
         @Implementation
         protected boolean isRequestPinShortcutSupported() {
@@ -57,6 +59,7 @@ public class GameShortcutTest {
         protected boolean requestPinShortcut(ShortcutInfo shortcut, IntentSender result) {
             if (refuses) throw new IllegalStateException("not in front");
             asked = shortcut;
+            requests++;
             return true;
         }
     }
