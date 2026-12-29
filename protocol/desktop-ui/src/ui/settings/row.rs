@@ -426,14 +426,19 @@ mod tests {
             for the next refresh instead of tearing, and when VRR is off a high refresh rate display \
             or V-Sync keeps frames paced evenly across the screen without uneven cadence jumps.";
         let mut row_height = 0.0_f32;
+        let mut control_top_offset = 0.0_f32;
+        let mut control_bottom_offset = 0.0_f32;
         for frame in 0..4 {
             let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(560.0, 600.0))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640.0, 600.0))),
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    ui.set_max_width(532.0);
+                    // `group_row` adds 36 px of horizontal margin, leaving ~536 px inside: wide
+                    // enough for a 410 px control beside "Frame pacing", yet leaving < NAME_MIN
+                    // (~110 px) for the words column so the `hint_below` branch must run.
+                    ui.set_max_width(572.0);
                     let card = std::cell::RefCell::new(None);
                     let before = ui.cursor().top();
                     let response = settings_row(
@@ -459,14 +464,24 @@ mod tests {
                     if frame == 0 {
                         response.request_focus();
                     }
+                    control_top_offset = response.rect.top() - before;
+                    control_bottom_offset = response.rect.bottom() - before;
                     row_height = ui.cursor().top() - before;
                 });
             });
             output.textures_delta.clear();
         }
         assert!(
-            row_height > 60.0 && row_height < 220.0,
-            "hint should wrap full-width below the control, got row height {row_height:.1}"
+            control_top_offset < 30.0,
+            "control must stay side-by-side with the label, got top offset {control_top_offset:.1}"
+        );
+        assert!(
+            row_height > control_bottom_offset + 30.0,
+            "hint must render underneath the side-by-side control (row {row_height:.1}, control bottom {control_bottom_offset:.1})"
+        );
+        assert!(
+            row_height < 220.0,
+            "hint should wrap full-width below the control instead of a narrow column, got row height {row_height:.1}"
         );
     }
 }
