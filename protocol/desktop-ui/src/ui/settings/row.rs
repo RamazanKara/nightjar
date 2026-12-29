@@ -225,6 +225,7 @@ pub(super) fn settings_row(
                 0.0
             },
         };
+        let mut hint_below = false;
         let words = |ui: &Ui, width: f32| {
             let name = if text.inactive {
                 WordLine::new(
@@ -241,13 +242,20 @@ pub(super) fn settings_row(
             if let Some(state) = &text.state {
                 lines.extend(state_words(ui, state, width));
             }
-            // A note that already says the hint stands for it.
+            // A note that already says the hint stands for it. Where a wide control leaves less
+            // than `NAME_MIN` beside it, put the hint full-width underneath instead of squeezing it
+            // into a tall narrow column (which can grow taller than a TV screen and yank the next
+            // row behind the top bar when it closes).
             if shows && text.note.is_none_or(|(note, _)| note != tr(text.hint)) {
-                let hint = WordLine::muted(ui, tr(text.hint), width);
-                lines.push(WordLine {
-                    strength: t,
-                    ..hint
-                });
+                if width < NAME_MIN {
+                    hint_below = true;
+                } else {
+                    let hint = WordLine::muted(ui, tr(text.hint), width);
+                    lines.push(WordLine {
+                        strength: t,
+                        ..hint
+                    });
+                }
             }
             if let Some((note, ink)) = text.note {
                 lines.push(WordLine::new(ui, note, regular(text::LABEL), *ink, width));
@@ -255,6 +263,14 @@ pub(super) fn settings_row(
             lines
         };
         let response = words_and_control(ui, &sharing, words, control);
+        if hint_below {
+            ui.add_space(space::XS);
+            ui.label(
+                RichText::new(tr(text.hint))
+                    .font(regular(text::LABEL))
+                    .color(ON_SURFACE_VARIANT.gamma_multiply(t)),
+            );
+        }
         let margin = vec2(18.0, 10.0);
         let lines = ui.min_rect().expand2(margin);
         let focused = focus_in_row(ui, lines);
@@ -396,6 +412,61 @@ mod tests {
         assert!(
             here,
             "a control in the row's own layer must reveal the row's hint"
+        );
+    }
+
+    /// A wide control on a TV-width row can leave less than `NAME_MIN` beside it. Putting a long
+    /// hint underneath at full width keeps the row compact instead of squeezing the hint into a
+    /// narrow column taller than the screen.
+    #[test]
+    fn narrow_words_column_puts_long_hint_full_width_below() {
+        let ctx = egui::Context::default();
+        let long_hint = "Smooth video holds a short queue so network jitter does not cause hitches, \
+            at the cost of a little extra delay. On a variable refresh rate screen the picture waits \
+            for the next refresh instead of tearing, and when VRR is off a high refresh rate display \
+            or V-Sync keeps frames paced evenly across the screen without uneven cadence jumps.";
+        let mut row_height = 0.0_f32;
+        for frame in 0..4 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(560.0, 600.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.set_max_width(532.0);
+                    let card = std::cell::RefCell::new(None);
+                    let before = ui.cursor().top();
+                    let response = settings_row(
+                        ui,
+                        &RowText {
+                            label: "Frame pacing",
+                            hint: long_hint,
+                            state: None,
+                            note: None,
+                            quiet: false,
+                            guide: false,
+                            inactive: false,
+                        },
+                        0.0,
+                        &card,
+                        |ui| {
+                            ui.add_sized(
+                                vec2(410.0, 36.0),
+                                egui::Button::new("Smoothest video (more delay)"),
+                            )
+                        },
+                    );
+                    if frame == 0 {
+                        response.request_focus();
+                    }
+                    row_height = ui.cursor().top() - before;
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert!(
+            row_height > 60.0 && row_height < 220.0,
+            "hint should wrap full-width below the control, got row height {row_height:.1}"
         );
     }
 }
