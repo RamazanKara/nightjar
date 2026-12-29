@@ -185,26 +185,12 @@ pub(crate) fn follow_headroom(window: *mut SDL_Window, info: &ios_bridge::Displa
 }
 
 /// Captures live safe-area insets, soft keyboard height, and phone/tablet form factor for egui.
-pub(crate) fn mobile_context(
-    window: *mut SDL_Window,
-    zoom: f32,
-    rail_right: bool,
-) -> ui::safe_area::MobileContext {
-    let mobile = mobile_context_with_info(window, zoom, None);
-    if mobile.duo.is_none() {
-        return mobile;
-    }
-    let (mut w, mut h) = (0, 0);
-    // SAFETY: live SDL window on the main thread.
-    unsafe { SDL_GetWindowSize(window, &mut w, &mut h) };
-    mobile.with_rail_room(egui::vec2(w as f32, h as f32) / zoom.max(0.1), rail_right)
-}
-
-/// Like [`mobile_context`], reusing a cached [`ios_bridge::DisplayInfo`] when already queried this frame.
+/// Only the launcher reserves room for a rail. Use the same window size for it and the form.
 pub(crate) fn mobile_context_with_info(
     window: *mut SDL_Window,
     zoom: f32,
     ios_info: Option<ios_bridge::DisplayInfo>,
+    launcher_rail_right: Option<bool>,
 ) -> ui::safe_area::MobileContext {
     if !cfg!(any(target_os = "ios", target_os = "tvos")) {
         let _ = (window, zoom, ios_info);
@@ -214,8 +200,7 @@ pub(crate) fn mobile_context_with_info(
     let (mut w, mut h) = (0, 0);
     // SAFETY: live SDL window on the main thread.
     unsafe { SDL_GetWindowSize(window, &mut w, &mut h) };
-    let info = ios_info.or_else(|| ios_bridge::display_info(ios_bridge::uikit_window(window)));
-    let safe_pt = match info {
+    let safe_pt = match ios_info {
         Some(i) => stream::mobile_runtime::SafeInsets {
             top: i.safe_top.max(0.0),
             bottom: i.safe_bottom.max(0.0),
@@ -225,11 +210,11 @@ pub(crate) fn mobile_context_with_info(
         // SAFETY: live SDL window on the main thread.
         None => unsafe { stream::mobile_runtime::SafeInsets::of_window(window) },
     };
-    let is_pad = info.is_some_and(|i| i.is_pad);
+    let is_pad = ios_info.is_some_and(|i| i.is_pad);
     let kb_pt = ios_bridge::keyboard_height().max(0.0);
     let width_pt = (w.max(1) as f32) / zoom;
     let height_pt = (h.max(1) as f32) / zoom;
-    ui::safe_area::MobileContext {
+    let mobile = ui::safe_area::MobileContext {
         safe: ui::safe_area::SafeAreaInsets {
             top: safe_pt.top / zoom,
             bottom: safe_pt.bottom / zoom,
@@ -248,6 +233,10 @@ pub(crate) fn mobile_context_with_info(
         finger: false,
         clicked: false,
         duo: duo_layout(window, zoom),
+    };
+    match launcher_rail_right {
+        Some(right) => mobile.with_rail_room(egui::vec2(width_pt, height_pt), right),
+        None => mobile,
     }
 }
 

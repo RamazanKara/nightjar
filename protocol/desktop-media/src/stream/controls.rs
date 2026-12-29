@@ -829,15 +829,9 @@ impl Streaming {
         );
         let mut mobile_actions = std::mem::take(&mut self.mobile.touch_actions_scratch);
         mobile_actions.clear();
-        self.mobile.reset_touch(&mut mobile_actions);
+        let flush_pad = self.mobile.reset_touch(&mut mobile_actions);
         #[cfg(target_os = "ios")]
         self.text_field.cancel_tap();
-        let flush_pad = self.mobile.pad_runtime.state
-            != nightjar_policy::onscreen_pad::VirtualGamepadState::default()
-            || self.mobile.last_pad_sent;
-        if flush_pad {
-            self.mobile.pad_runtime.clear();
-        }
         let mobile = &mut self.mobile;
         let keys_down = &mut self.keys_down;
         let mouse_down = &mut self.mouse_down;

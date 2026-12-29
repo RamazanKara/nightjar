@@ -1787,7 +1787,7 @@ pub(crate) fn draw_overlay(
         let zoom = overlay
             .cached_zoom_factor
             .unwrap_or_else(|| gui.ctx.zoom_factor());
-        startup::mobile_context_with_info(window, zoom, overlay.cached_ios_info)
+        startup::mobile_context_with_info(window, zoom, overlay.cached_ios_info, None)
     } else {
         ui::safe_area::MobileContext::default()
     };

@@ -275,19 +275,24 @@ pub fn duo_fold_across(ctx: &Context) -> Option<Rect> {
     duo(ctx)?.fold.filter(|fold| fold.width() > fold.height())
 }
 
-/// Where a dialog of `size` stands on iPhone Duo: in the middle of what the keyboard leaves free, and
+/// Where a mobile dialog of `size` stands: in the middle of what the keyboard leaves free, and
 /// while the phone is half open in one pane of it, above the fold or right of it, if it fits there.
-pub fn duo_dialog_room(ctx: &Context, size: Vec2) -> Rect {
+pub fn mobile_dialog_room(ctx: &Context, size: Vec2) -> Rect {
     let mobile = mobile_context(ctx);
     let screen = ctx.content_rect();
-    let room = screen.with_max_y((screen.bottom() - keyboard_inset_bottom(ctx)).max(screen.top()));
+    // The keyboard covers the home indicator. Count that space only once.
+    let room = SafeAreaInsets {
+        bottom: mobile.safe.bottom.max(mobile.keyboard_bottom),
+        ..mobile.safe
+    }
+    .inset_rect(screen);
     let Some(fold) = mobile.duo.and_then(|duo| duo.fold) else {
         return room;
     };
     let pane = if fold.width() > fold.height() {
         room.with_max_y(room.bottom().min(fold.top()))
     } else {
-        room.with_min_x(fold.right())
+        room.with_min_x(room.left().max(fold.right()))
     };
     if size.x <= pane.width() && size.y <= pane.height() {
         pane
@@ -642,7 +647,7 @@ mod tests {
                     screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
                     ..Default::default()
                 };
-                let mut out = ctx.run_ui(input, |ui| found = duo_dialog_room(ui.ctx(), dialog));
+                let mut out = ctx.run_ui(input, |ui| found = mobile_dialog_room(ui.ctx(), dialog));
                 out.textures_delta.clear();
                 found
             };

@@ -560,9 +560,15 @@ impl MobileRuntime {
     }
 
     /// Lets go of every finger and button (e.g. on background / menu open).
-    pub(super) fn reset_touch(&mut self, out: &mut Vec<TouchAction>) {
+    pub(super) fn reset_touch(&mut self, out: &mut Vec<TouchAction>) -> bool {
+        // A centred stick owns a finger even when its report is neutral. Drop its old
+        // origin on rotation/fold, but only send a release if the PC needs one.
+        let flush_pad =
+            self.pad_runtime.state != VirtualGamepadState::default() || self.last_pad_sent;
+        self.pad_runtime.clear();
         self.touch_sm.reset_contacts(out);
         self.touch_move_rest = (0.0, 0.0);
+        flush_pad
     }
 
     /// Dispatches a list of [`TouchAction`] values into the Moonlight [`InputQueue`].
@@ -975,6 +981,51 @@ mod tests {
         assert!(device_rumbles(true, [false, false].into_iter()));
         assert!(!device_rumbles(true, [false, true].into_iter()));
         assert!(!device_rumbles(false, [].into_iter()));
+    }
+
+    #[test]
+    fn folding_releases_even_a_centred_stick_and_keeps_controls_round() {
+        use nightjar_policy::onscreen_pad::ControlId::LeftStick;
+        let mut mobile = MobileRuntime::new();
+        let settings = Settings::default();
+        for size in [
+            (390., 844.),
+            (320., 850.),
+            (780., 840.),
+            (840., 780.),
+            (320., 850.),
+        ] {
+            let safe = SafeInsets {
+                top: 24.,
+                bottom: 20.,
+                ..Default::default()
+            };
+            let bounds = MobileRuntime::pad_bounds(size, safe);
+            let (pad, layout) = mobile.pad_parts_mut(size.1 > size.0);
+            let (x, y, w, h) = bounds.control_rect(LeftStick, layout.controls[&LeftStick], 1.);
+            assert_eq!(w, h);
+            assert!(
+                pad.touch_down(
+                    7,
+                    x,
+                    y,
+                    bounds,
+                    layout,
+                    1.,
+                    false,
+                    settings.osc_stick_mode,
+                    8,
+                    false
+                )
+                .0
+            );
+            assert!(pad.is_pressed(LeftStick));
+            assert!(!mobile.reset_touch(&mut Vec::new()));
+            assert!(!mobile.pad_runtime.is_pressed(LeftStick));
+            assert!(!mobile.pad_runtime.left_stick.active);
+        }
+        mobile.last_pad_sent = true;
+        assert!(mobile.reset_touch(&mut Vec::new()));
     }
 
     #[test]

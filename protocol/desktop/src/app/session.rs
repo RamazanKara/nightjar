@@ -2447,6 +2447,13 @@ impl App {
         if startup::mac_display_reconfigured(kind) {
             startup::invalidate_mac_display_caches();
         }
+        // iPhone Duo's own headroom updates leave the display as it was (`startup::follow_headroom`).
+        #[cfg(target_os = "ios")]
+        // SAFETY: the window member is read for a window event only.
+        let headroom_only = kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED
+            && unsafe { event.window.data2 } == startup::HEADROOM_ONLY;
+        #[cfg(not(target_os = "ios"))]
+        let headroom_only = false;
         if matches!(
             kind,
             SDL_EVENT_WINDOW_RESIZED
@@ -2461,17 +2468,11 @@ impl App {
                 | SDL_EVENT_DISPLAY_ADDED
                 | SDL_EVENT_DISPLAY_REMOVED
                 | SDL_EVENT_WINDOW_HDR_STATE_CHANGED
-        ) {
+        ) && !headroom_only
+        {
             self.overlay.zoom_dirty = true;
             self.overlay.cached_display = None;
         }
-        // iPhone Duo's own headroom updates leave the display as it was (`startup::follow_headroom`).
-        #[cfg(target_os = "ios")]
-        // SAFETY: the window member is read for a window event only.
-        let headroom_only = kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED
-            && unsafe { event.window.data2 } == startup::HEADROOM_ONLY;
-        #[cfg(not(target_os = "ios"))]
-        let headroom_only = false;
         let mac_hotplug = cfg!(target_os = "macos")
             && matches!(
                 kind,

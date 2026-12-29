@@ -2022,8 +2022,14 @@ impl App {
             return;
         }
         let once_per_refresh = cfg!(any(target_os = "ios", target_os = "tvos"));
+        // Use the same UIKit snapshot for pacing and layout during a screen change.
+        let window = self.window;
+        let ios_info = std::cell::LazyCell::new(|| {
+            ios_bridge::display_info(ios_bridge::uikit_window(window))
+        });
         let repaint_due = animations_seen_now && {
-            let frame = Duration::from_secs_f32(1.0 / display_of(self.window).refresh_hz.max(30.0));
+            let display = startup::display_of_with_info(self.window, *ios_info);
+            let frame = Duration::from_secs_f32(1.0 / display.refresh_hz.max(30.0));
             self.gui
                 .repaint_in(frame)
                 .is_some_and(|wait| repaint_is_due(wait, frame, once_per_refresh))
@@ -2199,10 +2205,11 @@ impl App {
             self.gui.set_over_video(true);
         }
         let ui_renderer = kms_cal_renderer.unwrap_or(self.renderer);
-        let mobile = startup::mobile_context(
+        let mobile = startup::mobile_context_with_info(
             self.window,
             self.gui.ctx.zoom_factor(),
-            launcher.settings.duo_rail_right,
+            *ios_info,
+            Some(launcher.settings.duo_rail_right),
         );
         launcher.set_pointer_context(&self.gui.ctx, mobile);
         ui::feedback_hook::set_sounds_enabled(&self.gui.ctx, launcher.settings.ui_sounds);
