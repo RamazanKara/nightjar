@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">Anuluj</string>
     <string name="applist_menu_details">Pokaż szczegóły</string>
     <string name="applist_menu_scut">Utwórz skrót</string>
+    <string name="hide_device">Ukryj urządzenie</string>
+    <string name="unhide_device">Odkryj urządzenie</string>
+    <string name="show_hidden_devices">Pokaż ukryte (%1$d)</string>
+    <string name="show_fewer_devices">Pokaż mniej (%1$d)</string>
     <string name="applist_menu_hide_app">Ukryj grę</string>
     <string name="applist_quit_app">Zamykanie</string>
     <string name="applist_quit_success">Zamknięto</string>

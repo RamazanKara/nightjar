@@ -93,6 +93,7 @@ impl Card {
         // No PC is paired here while the card shows.
         let body = [tr(NO_PIN), tr(ONE_DEVICE)].join("\n");
         let action = |words, tone, key| Action {
+            count: None,
             icon: None,
             words,
             tone,

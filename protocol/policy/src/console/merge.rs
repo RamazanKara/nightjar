@@ -27,6 +27,8 @@ pub struct Source<'a> {
     pub collections: Option<&'a BTreeMap<String, Vec<String>>>,
     pub session: Option<&'a Session>,
     pub host_control: bool,
+    /// A hidden device can still supply Continue playing, but no library entries.
+    pub resume_only: bool,
 }
 
 /// Extended source carrying per-game [`GameExtra`] (unadded/launchable/extended artwork) alongside [`Source`].
@@ -363,6 +365,9 @@ pub fn merge_rich_library(sources: &[RichSource<'_>]) -> Vec<Entry> {
 
     for rich in sources {
         let source = &rich.source;
+        if source.resume_only {
+            continue;
+        }
         let Some(lib) = source.library else {
             continue;
         };

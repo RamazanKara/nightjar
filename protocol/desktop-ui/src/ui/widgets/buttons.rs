@@ -158,7 +158,7 @@ impl<'a> Face<'a> {
         self
     }
 
-    const fn count(mut self, count: Option<usize>) -> Self {
+    pub(crate) const fn count(mut self, count: Option<usize>) -> Self {
         self.count = count;
         self
     }

@@ -698,7 +698,7 @@ pub(super) fn menu_list(ui: &mut Ui, id: Id, room: f32, add: impl FnOnce(&mut Ui
 pub fn pc_sheet(
     ctx: &egui::Context,
     anchor: Anchor,
-    hosts: &[Host],
+    hosts: &[&Host],
     current: u64,
     focus_first: bool,
 ) -> (MenuOutcome, bool) {
@@ -706,7 +706,7 @@ pub fn pc_sheet(
     let mut outcome = MenuOutcome::Open;
     let mut focused = false;
     let dismissed = menu_shell(ctx, "pc-sheet", anchor, |ui, id| {
-        let lines: Vec<_> = hosts.iter().map(pcs::pc_line_of).collect();
+        let lines: Vec<_> = hosts.iter().copied().map(pcs::pc_line_of).collect();
         let words = hosts.iter().zip(&lines);
         let width = sheet_width(ui, words.map(|(h, line)| (h.display_name(), line.words())));
         ui.set_width(width);

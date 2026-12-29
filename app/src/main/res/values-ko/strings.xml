@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">취소</string>
     <string name="applist_menu_details">세부정보 보기</string>
     <string name="applist_menu_scut">바로가기 만들기</string>
+    <string name="hide_device">기기 숨기기</string>
+    <string name="unhide_device">기기 숨기기 해제</string>
+    <string name="show_hidden_devices">숨긴 기기 표시 (%1$d)</string>
+    <string name="show_fewer_devices">간략히 보기 (%1$d)</string>
     <string name="applist_menu_hide_app">게임 숨기기</string>
     <string name="applist_quit_app">종료 중</string>
     <string name="applist_quit_success">종료했습니다</string>

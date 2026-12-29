@@ -130,7 +130,7 @@ final class PcViewChrome {
         // A PC that pairs, or goes away, while the page is open.
         view.pcGridAdapter.registerDataSetObserver(new android.database.DataSetObserver() {
             @Override public void onChanged() {
-                if (page != Page.SEARCHING && view.pcGridAdapter.getCount() > 0) showPage();
+                if (page != Page.SEARCHING && !view.knownComputers().isEmpty()) showPage();
             }
         });
         setDiscovering(discovering);
@@ -153,7 +153,7 @@ final class PcViewChrome {
             view.findViewById(R.id.first_run_searching).setVisibility(discovering ? View.VISIBLE : View.GONE);
         }
         showScan();
-        if (discovering && count() == 0) handler.postDelayed(stillLooking, STILL_LOOKING_MS);
+        if (discovering && view.knownComputers().isEmpty()) handler.postDelayed(stillLooking, STILL_LOOKING_MS);
     }
 
     private int count() {
@@ -177,7 +177,7 @@ final class PcViewChrome {
     /** The scan runs while PCs are looked for and none is listed; the view itself rests while it is not on screen. */
     private void showScan() {
         if (pulse == null) return;
-        pulse.setScanning(discovering && count() == 0);
+        pulse.setScanning(discovering && view.knownComputers().isEmpty());
         pulse.setFound(page == Page.FOUND ? count() : 0);
     }
 
@@ -236,6 +236,14 @@ final class PcViewChrome {
             if (focused && !v.isInTouchMode()) bringHeadBack();
         };
         add.setOnFocusChangeListener(back);
+        for (int id : new int[] {R.id.show_hidden_devices, R.id.discovery_reveal}) {
+            View reveal = view.findViewById(id);
+            reveal.setOnFocusChangeListener(back);
+            reveal.setOnClickListener(v -> {
+                view.showHiddenDevices = !view.showHiddenDevices;
+                view.refreshVisibility();
+            });
+        }
         view.findViewById(R.id.discovery_add).setOnFocusChangeListener(back);
         view.findViewById(R.id.discovery_help).setOnFocusChangeListener(back);
         setUpTip();
@@ -403,13 +411,12 @@ final class PcViewChrome {
 
     /** Which page these PCs make. A PC being checked or gone away stays in the list, with what can be done about it. */
     private Page pageNow() {
-        int count = count();
-        if (count == 0) return Page.SEARCHING;
-        if (count > MOST_FOUND) return Page.LIST;
-        for (int i = 0; i < count; i++) {
-            Object item = view.pcGridAdapter.getItem(i);
-            if (!(item instanceof PcView.ComputerObject)
-                    || ((PcView.ComputerObject) item).rowState() != PcGridAdapter.RowState.NOT_PAIRED) return Page.LIST;
+        // Filtering the grid must not change which page the discovered PCs belong to.
+        java.util.Collection<PcView.ComputerObject> known = view.knownComputers();
+        if (known.isEmpty()) return Page.SEARCHING;
+        if (known.size() > MOST_FOUND) return Page.LIST;
+        for (PcView.ComputerObject pc : known) {
+            if (pc.rowState() != PcGridAdapter.RowState.NOT_PAIRED) return Page.LIST;
         }
         Configuration config = view.getResources().getConfiguration();
         int width = noPcFoundLayout.getWidth() > 0 ? noPcFoundLayout.getWidth() : metrics.px(config.screenWidthDp);
@@ -532,8 +539,12 @@ final class PcViewChrome {
         if (page != Page.FOUND || pcList == null || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false;
         if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && noPcFoundLayout.hasFocus()) {
             View help = view.findViewById(R.id.discovery_help);
-            // In large type the two actions stand under each other.
+            // When the actions wrap, visit the next row before the cards.
             if (discoveryAdd.isFocused() && help.getTop() > discoveryAdd.getTop()) return help.requestFocus();
+            View reveal = view.findViewById(R.id.discovery_reveal);
+            if (reveal.isShown() && !reveal.isFocused() && reveal.getTop() > help.getTop()) {
+                return reveal.requestFocus();
+            }
             if (!pcList.requestFocus()) return false;
             pcList.setSelection(0);
             return true;
@@ -587,13 +598,35 @@ final class PcViewChrome {
         }
     }
 
+    private View revealButton() {
+        return view.findViewById(page == Page.FOUND ? R.id.discovery_reveal : R.id.show_hidden_devices);
+    }
+
+    private void updateReveal(MaterialButton reveal, int hidden) {
+        reveal.setVisibility(hidden == 0 ? View.GONE : View.VISIBLE);
+        if (hidden > 0) {
+            reveal.setText(view.getString(view.showHiddenDevices ? R.string.show_fewer_devices : R.string.show_hidden_devices, hidden));
+            reveal.setIconResource(view.showHiddenDevices ? R.drawable.ic_visibility_off : R.drawable.ic_visibility);
+        }
+    }
+
     void updateEmptyState() {
+        int hidden = view.hiddenCount();
+        updateReveal(view.findViewById(R.id.show_hidden_devices), hidden);
+        updateReveal(view.findViewById(R.id.discovery_reveal), hidden);
+        view.findViewById(R.id.manuallyAddPc).setNextFocusDownId(hidden == 0 ? R.id.fragmentView : R.id.show_hidden_devices);
         boolean wasEmpty = page == null || page == Page.SEARCHING;
         showPage();
         updateOptionsHint();
         if (form != GlassForm.PHONE) showSelection();
         placeListFooter();
-        if (wasEmpty && page != Page.SEARCHING && pcList != null && !pcList.isInTouchMode()) {
+        if (form != GlassForm.PHONE && page == Page.LIST) {
+            ShellFocus.setTabsNextFocusDown(view, count() == 0 ? R.id.show_hidden_devices : R.id.fragmentView);
+        }
+        if (hidden > 0 && count() == 0) {
+            View reveal = revealButton();
+            if (!reveal.isInTouchMode()) reveal.requestFocus();
+        } else if (wasEmpty && page != Page.SEARCHING && pcList != null && !pcList.isInTouchMode()) {
             // The first PC replaced the empty state, which held focus; give it to the list, not the shell bar.
             claimListFocus();
         }
@@ -744,7 +777,7 @@ final class PcViewChrome {
                 placeListFooter();
             }
         });
-        if (view.pcGridAdapter.getCount() == 0) view.findViewById(R.id.discovery_add).requestFocus();
+        if (count() == 0) (view.hiddenCount() > 0 ? revealButton() : discoveryAdd).requestFocus();
         else if (!listView.isInTouchMode()) listView.requestFocus(); // content first, not the shell bar
     }
 }

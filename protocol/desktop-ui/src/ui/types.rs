@@ -377,6 +377,11 @@ pub enum Command {
     TestConnection,
     /// Star the game, or take its star off.
     ToggleFavourite(crate::config::Favourite),
+    /// Save a local visibility choice without changing the host registry.
+    SetDeviceHidden {
+        key: String,
+        hidden: bool,
+    },
     /// Hides these games on this device, or shows them again.
     SetHidden {
         games: Vec<crate::config::Favourite>,

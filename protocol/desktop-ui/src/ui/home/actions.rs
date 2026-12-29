@@ -45,6 +45,7 @@ impl Launcher {
     pub(in crate::ui) fn setup_card_words(&self, view: &View<'_>) -> Option<(String, String)> {
         let host = view.hosts.get(self.settings.setup_card_host?)?;
         if !host.paired()
+            || !self.in_library(host)
             || view
                 .hosts
                 .list

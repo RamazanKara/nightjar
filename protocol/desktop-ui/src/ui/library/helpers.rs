@@ -167,9 +167,10 @@ pub(in crate::ui) fn shown_cover_art<'a>(
 }
 
 /// Whether a paired PC that is up and shares its library has not sent it yet.
-pub(in crate::ui) fn library_loading(view: &View<'_>) -> bool {
+pub(in crate::ui) fn library_loading(launcher: &Launcher, view: &View<'_>) -> bool {
     view.hosts.list.iter().any(|h| {
-        h.reach == Reach::Online
+        launcher.in_library(h)
+            && h.reach == Reach::Online
             && h.paired()
             && h.native_api()
             && h.native.library.is_none()

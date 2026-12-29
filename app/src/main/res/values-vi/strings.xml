@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">Hủy</string>
     <string name="applist_menu_details">Xem chi tiết</string>
     <string name="applist_menu_scut">Tạo lối tắt</string>
+    <string name="hide_device">Ẩn thiết bị</string>
+    <string name="unhide_device">Bỏ ẩn thiết bị</string>
+    <string name="show_hidden_devices">Hiện thiết bị đã ẩn (%1$d)</string>
+    <string name="show_fewer_devices">Hiện ít hơn (%1$d)</string>
     <string name="applist_menu_hide_app">Ẩn trò chơi</string>
     <string name="applist_quit_app">Đang thoát</string>
     <string name="applist_quit_success">Thoát thành công</string>

@@ -158,10 +158,9 @@ pub fn recently_shown(
 ) -> Vec<Recently> {
     let mut out: Vec<Recently> = Vec::new();
     for recent in recents {
-        let Some(source) = sources
-            .iter()
-            .find(|s| s.paired && !s.unique_id.is_empty() && s.unique_id == recent.host)
-        else {
+        let Some(source) = sources.iter().find(|s| {
+            !s.resume_only && s.paired && !s.unique_id.is_empty() && s.unique_id == recent.host
+        }) else {
             continue;
         };
         let Some(g) = source.library.and_then(|l| {
@@ -261,7 +260,7 @@ pub fn favourite_games(sources: &[Source<'_>], favourites: &[Favourite]) -> Vec<
         let host = fav.host.as_str();
         let Some(source) = sources
             .iter()
-            .find(|s| MatchBy::Starred.accepts(s) && s.unique_id == host)
+            .find(|s| !s.resume_only && MatchBy::Starred.accepts(s) && s.unique_id == host)
         else {
             continue;
         };

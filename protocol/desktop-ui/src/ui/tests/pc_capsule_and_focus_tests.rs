@@ -991,6 +991,12 @@ fn all_games_shows_the_library_loading_as_home_does() {
         "{:?}",
         f.drawn
     );
+    f.l.hidden_devices.insert("Desk".into());
+    f.settle();
+    assert!(!shows(&f, "Loading the games…"));
+    f.l.go(Screen::Home);
+    f.settle();
+    assert!(!shows(&f, "Loading the games…"));
 }
 
 /// The first game takes focus on arrival on All games, and ArrowUp moves cleanly to the header bar

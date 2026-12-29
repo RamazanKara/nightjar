@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">Отмена</string>
     <string name="applist_menu_details">Подробности</string>
     <string name="applist_menu_scut">Создать ярлык</string>
+    <string name="hide_device">Скрыть устройство</string>
+    <string name="unhide_device">Показать устройство</string>
+    <string name="show_hidden_devices">Показать скрытые (%1$d)</string>
+    <string name="show_fewer_devices">Показать меньше (%1$d)</string>
     <string name="applist_menu_hide_app">Скрыть игру</string>
     <string name="applist_quit_app">Закрытие</string>
     <string name="applist_quit_success">Успешно закрыто:</string>

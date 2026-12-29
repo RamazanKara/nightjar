@@ -92,7 +92,7 @@ const FIELD_LEAST: f32 = 260.0;
 
 impl Launcher {
     fn listed(&mut self, ctx: &egui::Context, view: &View<'_>) -> Listed {
-        let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+        let sources = self.library_sources(view.hosts);
         let library = self.library.get(&sources, &self.hidden_games);
         let facts = cached_facts_chips(ctx, &library, view.hosts);
         // A choice whose games went away is dropped. With only hidden ones left those show.

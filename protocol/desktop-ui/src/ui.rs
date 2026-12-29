@@ -231,6 +231,9 @@ pub struct Launcher {
     picture_asks: u64,
     /// The page and the game of one that sent its player to Settings for a key.
     picture_waits: Option<(Screen, crate::cover_choice::PictureOf)>,
+    /// Local host keys, including devices known only through discovery.
+    pub hidden_devices: std::collections::BTreeSet<String>,
+    show_hidden_devices: bool,
     /// The games hidden on this device (hidden-games.json).
     pub hidden_games: Vec<crate::config::Favourite>,
     /// A PC's library page lists its hidden games too.
@@ -540,6 +543,8 @@ impl Launcher {
             covers: None,
             picture_asks: 0,
             picture_waits: None,
+            hidden_devices: Default::default(),
+            show_hidden_devices: false,
             hidden_games: Vec::new(),
             show_hidden_apps: false,
             logo: None,
@@ -840,7 +845,7 @@ impl Launcher {
         if let Some(pc) = self.paired_notice.take().and_then(|id| view.hosts.get(id)) {
             self.toast(trf("Paired with {}", &[&pc.display_name()]));
         }
-        let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+        let sources = self.library_sources(view.hosts);
         self.home_ready = console::has_library(&sources);
         self.no_pcs = view.hosts.list.is_empty();
         self.home_root = console::has_native_library(&sources);

@@ -306,7 +306,73 @@ pub(super) fn card_game(host: &Host) -> Option<i32> {
 }
 
 impl Launcher {
+    pub fn saved_device_visibility(&mut self, keys: std::collections::BTreeSet<String>) {
+        if !self.show_hidden_devices && keys.len() > self.hidden_devices.len() {
+            self.restore_key = Some("show-hidden-devices".into());
+        }
+        self.hidden_devices = keys;
+    }
+
+    pub(super) fn hidden_count(&self, hosts: &Hosts) -> usize {
+        if self.hidden_devices.is_empty() {
+            return 0;
+        }
+        hosts.list.iter().filter(|h| !self.in_library(h)).count()
+    }
+
+    pub(super) fn in_library(&self, host: &Host) -> bool {
+        !self.hidden_devices.contains(&host.record.unique_id)
+    }
+
+    pub fn library_sources<'a>(&self, hosts: &'a Hosts) -> Vec<Source<'a>> {
+        // An explicitly opened PC can still be browsed from Show hidden.
+        hosts.list.iter().filter_map(|host| {
+            let explicit = matches!(self.screen, Screen::Apps(id) | Screen::Game {host: id, ..} if id == host.id);
+            let resume_only = !explicit && !self.in_library(host);
+            if resume_only {
+                let running = host.info.as_ref().is_some_and(|info| {
+                    info.current_game != 0 || info.current_game_uuid.as_deref().is_some_and(|id| !id.is_empty())
+                });
+                if host.reach != Reach::Online || !host.paired()
+                    || !(running || host.native.session.as_ref().is_some_and(console::live)
+                        || host.native.library_running())
+                {
+                    return None;
+                }
+            }
+            Some(Source { resume_only, ..Source::of(host) })
+        }).collect()
+    }
+
+    pub(super) fn visibility_toggle(&self) -> (Icon, &'static str) {
+        if self.show_hidden_devices {
+            (Icon::EyeOff, tr("Show fewer"))
+        } else {
+            (Icon::Eye, tr("Show hidden"))
+        }
+    }
+
+    pub(super) fn visible_devices<'a>(&self, hosts: &'a Hosts) -> Vec<&'a Host> {
+        hosts
+            .list
+            .iter()
+            .filter(|h| self.show_hidden_devices || self.in_library(h))
+            .collect()
+    }
+
+    pub(super) fn device_status(&self, host: &Host, status: &str) -> String {
+        if self.in_library(host) {
+            status.to_owned()
+        } else {
+            format!("{} · {status}", tr("Hidden"))
+        }
+    }
+
     pub(super) fn hosts(&mut self, ui: &mut Ui, view: &View<'_>, commands: &mut Vec<Command>) {
+        let hidden = self.hidden_count(view.hosts);
+        if hidden == 0 {
+            self.show_hidden_devices = false;
+        }
         if let Some(state) = first_run_of(view.hosts) {
             self.first_run(ui, view, state, commands);
             return;
@@ -322,12 +388,33 @@ impl Launcher {
         }
         self.found_shown = false;
         let (columns, width) = card::grid(ui.available_width());
-        for (row, chunk) in view.hosts.list.chunks(columns).enumerate() {
+        if hidden > 0 {
+            let (icon, label) = self.visibility_toggle();
+            let toggle = widgets::button_with(
+                ui,
+                None,
+                Some(icon),
+                label,
+                Some(hidden),
+                Tone::Quiet,
+                Size::CONTROL,
+            );
+            self.focus_item(
+                &toggle,
+                "show-hidden-devices",
+                hidden == view.hosts.list.len(),
+            );
+            if toggle.clicked() {
+                self.show_hidden_devices = !self.show_hidden_devices;
+            }
+        }
+        let visible = self.visible_devices(view.hosts);
+        for (row, chunk) in visible.chunks(columns).enumerate() {
             let heads: Vec<card::Head> = chunk
                 .iter()
                 .map(|host| {
                     let line = pc_line_of(host);
-                    let status = self.card_status(host, &line).to_owned();
+                    let status = self.device_status(host, self.card_status(host, &line));
                     card::Head::new(ui, host, line, &status, None, width)
                 })
                 .collect();
@@ -351,7 +438,7 @@ impl Launcher {
             }
             ui.add_space(CARD_GAP - ui.spacing().item_spacing.y);
         }
-        if let [host] = view.hosts.list.as_slice()
+        if let [host] = visible.as_slice()
             && host.reach == Reach::Offline
             && !host.paired()
             && !replaced(host)
@@ -370,7 +457,7 @@ impl Launcher {
         }
         // A short list may not be all of them: say whether the search goes on (or offer it again
         // when it could not start) and where help is.
-        if view.hosts.list.len() <= columns {
+        if visible.len() <= columns {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
                 let words = if view.hosts.discovering {

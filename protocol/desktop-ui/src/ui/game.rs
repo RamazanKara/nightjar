@@ -116,7 +116,7 @@ impl Launcher {
             self.leave();
             return;
         };
-        let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+        let sources = self.library_sources(view.hosts);
         let source = sources
             .iter()
             .find(|s| s.id == host_id)

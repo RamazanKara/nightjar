@@ -39,6 +39,8 @@ pub enum HostOption {
     Settings,
     Details,
     Rename,
+    HideDevice,
+    UnhideDevice,
     Unpair,
     PairingHelp,
     CheckAgain,
@@ -69,6 +71,8 @@ impl HostOption {
             Self::Settings => Icon::Gear,
             Self::Details => Icon::Info,
             Self::Rename => Icon::Pencil,
+            Self::HideDevice => Icon::EyeOff,
+            Self::UnhideDevice => Icon::Eye,
             Self::Unpair => Icon::Unlink,
             Self::PairingHelp => Icon::Help,
             Self::CheckAgain => Icon::Refresh,
@@ -156,6 +160,8 @@ impl HostOption {
             Self::Settings => en("Customize for this PC"),
             Self::Details => en("View details"),
             Self::Rename => en("Rename"),
+            Self::HideDevice => en("Hide device"),
+            Self::UnhideDevice => en("Unhide device"),
             Self::Unpair => en("Unpair"),
             Self::PairingHelp => en("Pairing help"),
             Self::CheckAgain => en("Check again"),
@@ -223,6 +229,19 @@ impl Launcher {
     /// The options of `page`, without what a TV has no part for (files, a microphone).
     pub(super) fn menu_options(&self, page: HostMenuPage, host: &Host) -> Vec<HostOption> {
         let mut options = page.options(host);
+        if page == HostMenuPage::Manage
+            && self.screen == Screen::Hosts
+            && !host.record.unique_id.is_empty()
+        {
+            options.insert(
+                2,
+                if !self.in_library(host) {
+                    HostOption::UnhideDevice
+                } else {
+                    HostOption::HideDevice
+                },
+            );
+        }
         if self.tv {
             options.retain(|o| !matches!(o, HostOption::Files | HostOption::MicOnly));
         }
@@ -757,6 +776,12 @@ impl Launcher {
                 commands.push(Command::HostSettings(id));
             }
             HostOption::Details => self.open(Screen::HostDetails(id)),
+            HostOption::HideDevice | HostOption::UnhideDevice => {
+                commands.push(Command::SetDeviceHidden {
+                    key: host.record.unique_id.clone(),
+                    hidden: option == HostOption::HideDevice,
+                });
+            }
             HostOption::Rename => {
                 return Some(Dialog::Rename {
                     host: id,

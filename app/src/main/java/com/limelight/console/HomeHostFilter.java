@@ -16,7 +16,7 @@ public final class HomeHostFilter {
     /** The chosen PC's UUID, or null for every PC's. */
     public static String chosen(Context context) {
         String uuid = PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_KEY, null);
-        return uuid == null || uuid.isEmpty() ? null : uuid;
+        return uuid == null || uuid.isEmpty() || com.limelight.computers.HiddenDevices.keys(context).contains(uuid) ? null : uuid;
     }
 
     /** Shows only this PC's games ({@code uuid}), or every PC's (null). */

@@ -172,7 +172,12 @@ impl Launcher {
         view: &View,
         commands: &mut Vec<Command>,
     ) {
-        let paired: Vec<&Host> = view.hosts.list.iter().filter(|h| h.paired()).collect();
+        let paired: Vec<&Host> = view
+            .hosts
+            .list
+            .iter()
+            .filter(|h| h.paired() && self.in_library(h))
+            .collect();
         let ids: Vec<u64> = paired.iter().map(|h| h.id).collect();
         self.split_draft.fill_hosts(&ids);
         ui.label(

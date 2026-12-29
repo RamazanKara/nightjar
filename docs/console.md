@@ -47,6 +47,8 @@ Phones, tablets and TVs keep their usual look until you change it.
 
 **Collections.** When a PC names collections (Steam collections, Playnite categories; Rubylight 3.7 or newer), **Group by** offers **Collection**: a row per collection by name, a game in several in each, then **No collection**. All games has a chip for each. Nothing needs setting up on the PC, and with no collections the option does not appear.
 
+**Hiding a device.** On **PCs**, open a card’s options and choose **Manage PC** → **Hide device**. This works before or after pairing. The PC and its games disappear from browsing on this device only. Pairing, settings and favourites stay saved, and a running game remains accessible on Home. Select **Show hidden** on **PCs** to see hidden cards, even if you hid every PC. Choose **Manage PC** → **Unhide device** to bring one back. A discovered PC that is offline may need to reappear on the network first.
+
 **Hiding a game.** Open a game card's options (on Windows and Linux, right-click it or press **F2**) and choose **Hide game**. It leaves Home, All games and the PC's list on this device only; the PC and your other devices keep it. A running game stays accessible on Home. All games has a **Hidden** chip once a game is hidden, where the same menu has **Show game**.
 
 ## A game's page

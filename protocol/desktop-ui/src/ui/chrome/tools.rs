@@ -111,14 +111,15 @@ impl Launcher {
                 self.hero
                     .as_ref()
                     .and_then(|hero| view.hosts.get(hero.host))
+                    .filter(|host| self.in_library(host))
             })
             .or_else(|| {
                 view.hosts
                     .list
                     .iter()
-                    .find(|h| h.reach == Reach::Online && h.paired())
+                    .find(|h| self.in_library(h) && h.reach == Reach::Online && h.paired())
             })
-            .or_else(|| view.hosts.list.first())
+            .or_else(|| view.hosts.list.iter().find(|h| self.in_library(h)))
     }
 
     /// The picker's width with the whole of its PC's name.
@@ -186,7 +187,13 @@ impl Launcher {
         let id = host.id;
         self.focus_chrome(&response, "top-pc");
         if response.clicked() {
-            let many = view.hosts.list.len() >= 2;
+            let many = view
+                .hosts
+                .list
+                .iter()
+                .filter(|h| self.in_library(h))
+                .nth(1)
+                .is_some();
             let dialog = if many {
                 Dialog::PcSheet { current: id }
             } else {

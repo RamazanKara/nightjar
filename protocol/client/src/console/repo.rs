@@ -40,6 +40,8 @@ pub struct HostDescriptor {
     pub classic_apps: Option<ClassicApps>,
     pub running_app_id: Option<i32>,
     pub running_app_uuid: Option<String>,
+    #[serde(default)]
+    pub resume_only: bool,
 }
 
 /// Network transport used by [`ConsoleRepository::refresh`] and [`ConsoleRepository::add_to_library`].
@@ -504,8 +506,9 @@ impl ConsoleRepository {
                 })
                 .collect();
             let host_states = hosts
-                .iter().zip(&sources)
-                .filter(|(h, _)| h.paired)
+                .iter()
+                .zip(&sources)
+                .filter(|(h, _)| h.paired && !h.resume_only)
                 .map(|(h, source)| {
                     let has_lib = source.library.is_some();
                     let is_classic = source.classic;
@@ -590,6 +593,7 @@ impl HostSource<'_> {
             collections: native.map(|n| &n.collections).filter(|map| !map.is_empty()),
             session: self.session.as_ref(),
             host_control: self.host_control,
+            resume_only: self.host.resume_only,
         }
     }
 

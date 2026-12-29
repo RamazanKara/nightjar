@@ -93,7 +93,10 @@ final class HomeHero {
      */
     static void bindAction(MaterialButton button, ConsoleHomeAdapter.Listener listener,
                            HomeModel.GameCard card, ComputerDetails pc, boolean away) {
-        boolean open = opensPage(card, pc);
+        // A hidden device contributes only a Continue card. Its game page reads the full
+        // session before offering Resume, including for classic hosts without a native API.
+        boolean open = opensPage(card, pc) || (card.source == null
+                && com.limelight.computers.HiddenDevices.keys(button.getContext()).contains(card.hostUuid));
         boolean saved = away && !card.notAdded();
         boolean check = saved && card.hostCount == 1 && pc != null && card.hostUuid.equals(pc.uuid);
         boolean checking = check && listener.checking(pc.uuid);

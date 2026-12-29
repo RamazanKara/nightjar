@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">Скасувати</string>
     <string name="applist_menu_details">Переглянути деталі</string>
     <string name="applist_menu_scut">Створити ярлик</string>
+    <string name="hide_device">Приховати пристрій</string>
+    <string name="unhide_device">Знову показати пристрій</string>
+    <string name="show_hidden_devices">Показати приховані (%1$d)</string>
+    <string name="show_fewer_devices">Показати менше (%1$d)</string>
     <string name="applist_menu_hide_app">Сховати гру</string>
     <string name="applist_quit_app">Закриття</string>
     <string name="applist_quit_success">Успішно закрито</string>

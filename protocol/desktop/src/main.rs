@@ -1188,6 +1188,7 @@ fn init_app_inner(
     launcher.client_commands = nightjar_desktop_media::client_commands::offered();
     launcher.favourites = store.favourites();
     launcher.hidden_games = store.hidden_games();
+    launcher.hidden_devices = store.hidden_devices();
     launcher.system_languages = sdl::preferred_languages();
     startup::configure_display_tearing(window, renderer, &mut launcher, display);
 
@@ -1292,8 +1293,7 @@ fn init_app_inner(
     {
         // Open on Home when it is on and some PC has a library to show.
         let hosts_view = hosts.ui_view();
-        let sources: Vec<console::Source> =
-            hosts_view.list.iter().map(console::Source::of).collect();
+        let sources = launcher.library_sources(&hosts_view);
         if console::opens_on_home(settings.console_home, &sources) {
             launcher.go(Screen::Home);
         }

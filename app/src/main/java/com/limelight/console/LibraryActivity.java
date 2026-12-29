@@ -41,7 +41,7 @@ abstract class LibraryActivity extends NightjarActivity implements HostFeed.List
 
     /** The data behind the screen; the debug demo overrides this with canned hosts. */
     protected ConsoleRepository createRepository(String uniqueId) {
-        return ConsoleRepository.create(this, uniqueId);
+        return ConsoleRepository.forLibrary(this, uniqueId);
     }
 
     /** The screen a game opens; the debug demo returns its own. */

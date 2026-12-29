@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">Abbrechen</string>
     <string name="applist_menu_details">Details anzeigen</string>
     <string name="applist_menu_scut">Verknüpfung erstellen</string>
+    <string name="hide_device">Gerät ausblenden</string>
+    <string name="unhide_device">Gerät wieder einblenden</string>
+    <string name="show_hidden_devices">Ausgeblendete anzeigen (%1$d)</string>
+    <string name="show_fewer_devices">Weniger anzeigen (%1$d)</string>
     <string name="applist_menu_hide_app">Spiel ausblenden</string>
     <string name="applist_quit_app">Wird beendet</string>
     <string name="applist_quit_success">App beendet</string>

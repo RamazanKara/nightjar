@@ -63,7 +63,35 @@ fn host_desc(uuid: &str, name: &str) -> HostDescriptor {
         classic_apps: None,
         running_app_id: None,
         running_app_uuid: None,
+        resume_only: false,
     }
+}
+
+#[test]
+fn hidden_classic_device_keeps_resume_and_direct_game_details() {
+    let dir = temp_dir("hidden-device-resume");
+    let repo = ConsoleRepository::new(&dir);
+    let mut pc = host_desc("pc", "Laptop");
+    pc.is_native = false;
+    pc.classic_apps = Some(nightjar_policy::console::ClassicApps {
+        version: 1,
+        apps: vec![nightjar_policy::console::ClassicApp {
+            id: 7,
+            name: "Desktop".into(),
+            uuid: "game".into(),
+            art_version: String::new(),
+        }],
+    });
+    pc.running_app_id = Some(7);
+    pc.resume_only = true;
+    let home = repo.cached(std::slice::from_ref(&pc));
+    assert!(home.titles.is_empty() && home.host_states.is_empty());
+    assert_eq!(home.continue_playing[0].app_id, 7);
+    pc.resume_only = false;
+    let detail = repo.cached(&[pc]);
+    assert!(detail.titles[0].running());
+    assert_eq!(detail.host_states.len(), 1);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 struct MockTransport {
@@ -502,6 +530,8 @@ fn library_cache_keeps_features_defaults_older_files_and_repairs_broken_json() {
         .unwrap();
     assert_eq!(store.load("broken").unwrap().library.games.len(), 1);
     assert!(has_any_library(&dir));
+    assert!(!store.has_any_except(&["broken".into()]));
+    assert!(store.has_any_except(&["other".into()]));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -144,6 +144,7 @@ pub(super) fn message(
 /// One of the page's actions: how it looks, and how the page knows it.
 pub(super) struct Action {
     pub icon: Option<Icon>,
+    pub count: Option<usize>,
     pub words: &'static str,
     pub tone: Tone,
     pub size: Size,
@@ -153,7 +154,7 @@ pub(super) struct Action {
 
 impl Action {
     pub(super) fn face(&self) -> Face<'static> {
-        Face::new(self.icon, self.words, self.tone, self.size)
+        Face::new(self.icon, self.words, self.tone, self.size).count(self.count)
     }
 }
 
@@ -197,6 +198,7 @@ fn first_run_actions(found: bool, retry: bool, permission: bool) -> Vec<Action> 
         ("first-run-add", Tone::Primary, Size::PLAY)
     };
     let add = Action {
+        count: None,
         icon: Some(Icon::Plus),
         words: tr("Add PC"),
         tone,
@@ -205,6 +207,7 @@ fn first_run_actions(found: bool, retry: bool, permission: bool) -> Vec<Action> 
         key: "first-run-add",
     };
     let again = retry.then(|| Action {
+        count: None,
         icon: Some(Icon::Refresh),
         words: tr("Search again"),
         tone: Tone::Quiet,
@@ -213,6 +216,7 @@ fn first_run_actions(found: bool, retry: bool, permission: bool) -> Vec<Action> 
         key: "first-run-search-again",
     });
     let settings = permission.then(|| Action {
+        count: None,
         icon: Some(Icon::Gear),
         words: tr(OPEN_APP_SETTINGS),
         tone: Tone::Quiet,
@@ -221,6 +225,7 @@ fn first_run_actions(found: bool, retry: bool, permission: bool) -> Vec<Action> 
         key: "first-run-app-settings",
     });
     let help = Action {
+        count: None,
         icon: None,
         words: tr("How to connect"),
         tone: Tone::Bare,
@@ -302,11 +307,12 @@ impl Launcher {
         let (words, searching) = self.search_words(view, elapsed);
         let words = words.to_owned();
         let mut out = Vec::new();
+        let visible = self.visible_devices(view.hosts);
         let scan = if searching && !found {
             Scan::Running
         } else {
             Scan::Still {
-                found: view.hosts.list.len(),
+                found: visible.len(),
             }
         };
         let place = Place {
@@ -323,7 +329,7 @@ impl Launcher {
             y = self.moonlight_card(ui, card, at, commands);
         }
         let foot = if found {
-            self.first_run_found(ui, view, y + TO_FOUND, &words, searching, commands)
+            self.first_run_found(ui, &visible, y + TO_FOUND, &words, searching, commands)
         } else {
             y
         };
@@ -459,7 +465,20 @@ impl Launcher {
         let permission = crate::device::HAS_APP_SETTINGS
             && !self.found_shown
             && words == tr(help::LOCAL_NETWORK_IOS);
-        let actions = first_run_actions(self.found_shown, retry, permission);
+        let mut actions = first_run_actions(self.found_shown, retry, permission);
+        let hidden = self.hidden_count(view.hosts);
+        if hidden > 0 {
+            let (icon, words) = self.visibility_toggle();
+            actions.push(Action {
+                icon: Some(icon),
+                count: Some(hidden),
+                words,
+                tone: Tone::Quiet,
+                size: Size::STAGE,
+                id: Id::unique("show-hidden-devices"),
+                key: "show-hidden-devices",
+            });
+        }
         let places = rows(ui, &actions, plan.across);
         let actions_h = places.iter().map(|r| r.bottom()).fold(0.0, f32::max);
         let hint_h = hint
@@ -480,12 +499,14 @@ impl Launcher {
         for (action, place) in actions.iter().zip(places) {
             let rect = place.translate(vec2(plan.left, y));
             let response = button_in(ui, rect, action.id, action.face(), true);
-            let first = action.key == "first-run-add" && !self.found_shown;
+            let first = (action.key == "first-run-add" && !self.found_shown)
+                || (action.key == "show-hidden-devices" && hidden == view.hosts.list.len());
             self.focus_item(&response, action.key, first);
             if response.clicked() {
                 self.focused_key = Some(action.key.to_owned());
                 match action.key {
                     "first-run-add" => self.add_host_dialog(),
+                    "show-hidden-devices" => self.show_hidden_devices = !self.show_hidden_devices,
                     "first-run-search-again" => {
                         // The page searches again too, from its first second.
                         ui.data_mut(|d| {
@@ -510,7 +531,7 @@ impl Launcher {
     fn first_run_found(
         &mut self,
         ui: &mut Ui,
-        view: &View<'_>,
+        visible: &[&Host],
         mut y: f32,
         words: &str,
         searching: bool,
@@ -540,12 +561,12 @@ impl Launcher {
         y += FOUND_HEAD;
         let (columns, width) = card::grid(page.width());
         let mut first = true;
-        for chunk in view.hosts.list.chunks(columns) {
+        for chunk in visible.chunks(columns) {
             let heads: Vec<card::Head> = chunk
                 .iter()
                 .map(|host| {
                     let line = pc_line_of(host);
-                    let status = line.words().to_owned();
+                    let status = self.device_status(host, line.words());
                     let place = host.connect_address();
                     card::Head::new(ui, host, line, &status, Some(place), width)
                 })
@@ -586,7 +607,8 @@ impl Launcher {
         let card = ui.interact(slot, id, Sense::CLICK);
         let name = host.display_name();
         let line = pc_line_of(host);
-        let said = format!("{name}, {}, {}", line.words(), host.connect_address());
+        let status = self.device_status(host, line.words());
+        let said = format!("{name}, {status}, {}", host.connect_address());
         card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said.clone()));
         let rising = arrive(&ctx, id.with("arrive"));
         let rect = slot.translate(vec2(0.0, RISE * rising));

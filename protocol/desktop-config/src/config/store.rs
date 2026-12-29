@@ -1414,6 +1414,18 @@ impl Store {
         self.save(&FAVOURITES, &favourites)
     }
 
+    /// Discovery-only PCs have no saved host record. Keep their local keys separately.
+    pub fn hidden_devices(&self) -> std::collections::BTreeSet<String> {
+        read_json(&self.dir().join("hidden-devices.json")).unwrap_or_default()
+    }
+
+    pub fn save_hidden_devices(
+        &self,
+        keys: &std::collections::BTreeSet<String>,
+    ) -> std::io::Result<()> {
+        self.write(&self.dir().join("hidden-devices.json"), keys)
+    }
+
     /// The games hidden on this device, like the favourites' file; no other device reads it.
     pub fn hidden_games(&self) -> Vec<Favourite> {
         self.read_games(&HIDDEN_GAMES)

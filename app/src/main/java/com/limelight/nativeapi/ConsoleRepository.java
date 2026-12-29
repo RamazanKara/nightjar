@@ -59,6 +59,7 @@ public final class ConsoleRepository {
     private final byte[] keyPkcs8;
     private final String uniqueId;
     private final boolean useRustTransport;
+    private boolean aggregate;
 
     public ConsoleRepository(File baseDir, NativeApiTransport transport, EndpointFactory endpoints,
                              ClassicAppSource classic, Clock clock, WakeTargets wakeTargets) {
@@ -131,6 +132,13 @@ public final class ConsoleRepository {
                 computer -> HostEndpoint.of(computer, uniqueId, crypto),
                 new CachedAppListSource(app.getCacheDir()), System::currentTimeMillis,
                 new WakeTargets(app), cert, key, uniqueId, cert != null && key != null);
+    }
+
+    /** Home and All games can resume a hidden PC’s session. Direct game reads still need its full app list. */
+    public static ConsoleRepository forLibrary(Context context, String uniqueId) {
+        ConsoleRepository repo = create(context, uniqueId);
+        repo.aggregate = true;
+        return repo;
     }
 
     /** The saved games of {@code computers}, for a reader that talks to no PC. */
@@ -266,7 +274,16 @@ public final class ConsoleRepository {
     }
 
     public static boolean hasAnyLibrary(Context context) {
-        return NightjarConsoleJni.repoHasAnyLibrary(context.getApplicationContext().getFilesDir().getAbsolutePath());
+        return NightjarConsoleJni.repoHasAnyLibrary(context.getApplicationContext().getFilesDir().getAbsolutePath(), null);
+    }
+
+    /** Startup should not land on an empty Home just because a hidden PC has a saved library. */
+    public static boolean hasVisibleLibrary(Context context) {
+        Set<String> hidden = com.limelight.computers.HiddenDevices.keys(context);
+        if (hidden.isEmpty()) return hasAnyLibrary(context);
+        Json.Arr excluded = Json.arr();
+        for (String uuid : hidden) excluded.add(uuid);
+        return NightjarConsoleJni.repoHasAnyLibrary(context.getApplicationContext().getFilesDir().getAbsolutePath(), excluded.toString());
     }
 
     public static boolean hasClassicAppList(Context context) {
@@ -596,11 +613,16 @@ public final class ConsoleRepository {
     private String hostsJson(List<ComputerDetails> computers, boolean network,
                              Map<String, HostEndpoint> endpointMap, Map<String, List<NvApp>> classicHdrOut) {
         Json.Arr arr = Json.arr();
+        Set<String> hidden = aggregate ? com.limelight.computers.HiddenDevices.keys(app) : Collections.emptySet();
         if (computers != null) {
             for (ComputerDetails c : computers) {
                 if (c == null || c.uuid == null) continue;
                 HostEndpoint ep = network && endpointMap != null ? endpointMap.get(c.uuid) : null;
-                arr.add(hostDescriptor(c, ep, network, classicHdrOut));
+                Json.Obj host = hostDescriptor(c, ep, network, classicHdrOut);
+                if (hidden.contains(c.uuid)) {
+                    host.put("resume_only", true);
+                }
+                arr.add(host);
             }
         }
         return arr.toString();

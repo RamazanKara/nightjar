@@ -28,7 +28,7 @@ public final class HomeSettings {
      * live or saved. With only classic hosts the app starts on the list of PCs, as it always did.
      */
     public static boolean opensOnHome(Context context) {
-        return enabled(context) && ConsoleRepository.hasAnyLibrary(context);
+        return enabled(context) && ConsoleRepository.hasVisibleLibrary(context);
     }
 
     /**

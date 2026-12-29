@@ -17,14 +17,22 @@ enum Help<'a> {
 impl Launcher {
     fn help_without_games<'a>(&self, view: &'a View<'_>) -> Help<'a> {
         let hosts = &view.hosts.list;
-        let shares =
-            |host: &&Host| host.reach == Reach::Online && host.paired() && host.library().is_some();
+        let shares = |host: &&Host| {
+            self.in_library(host)
+                && host.reach == Reach::Online
+                && host.paired()
+                && host.library().is_some()
+        };
         let named = self.capsule_host(view).filter(shares);
         if let Some(host) = named.or_else(|| hosts.iter().find(shares)) {
             return Help::Refresh(host);
         }
-        let asleep =
-            |host: &&Host| host.paired() && host.reach == Reach::Offline && self.can_wake(host);
+        let asleep = |host: &&Host| {
+            self.in_library(host)
+                && host.paired()
+                && host.reach == Reach::Offline
+                && self.can_wake(host)
+        };
         match hosts.iter().find(asleep) {
             Some(host) => Help::Wake(host),
             None if hosts.is_empty() => Help::AddPc,
@@ -34,9 +42,9 @@ impl Launcher {
 
     /// Whether All games has none to list, not even hidden ones, and none is on its way.
     pub(in crate::ui) fn all_games_empty(&self, view: &View<'_>) -> bool {
-        let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+        let sources = self.library_sources(view.hosts);
         let library = self.library.get(&sources, &self.hidden_games);
-        library.shown().is_empty() && library.hidden().is_empty() && !library_loading(view)
+        library.shown().is_empty() && library.hidden().is_empty() && !library_loading(self, view)
     }
 
     /// The stage of a page that lists games and has none: one sentence and the one way to some, under the

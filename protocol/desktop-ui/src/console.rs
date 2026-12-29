@@ -54,6 +54,7 @@ pub struct Source<'a> {
     pub(crate) shared_collections: Option<&'a Arc<BTreeMap<String, Vec<String>>>>,
     pub session: Option<&'a Session>,
     pub host_control: bool,
+    pub resume_only: bool,
 }
 
 impl<'a> Source<'a> {
@@ -83,6 +84,7 @@ impl<'a> Source<'a> {
             collections: (!host.native.collections.is_empty())
                 .then_some(host.native.collections.as_ref()),
             session: host.native.session.as_ref(),
+            resume_only: false,
             host_control: host
                 .native
                 .capabilities
@@ -105,6 +107,7 @@ impl<'a> Source<'a> {
             collections: self.collections,
             session: self.session,
             host_control: self.host_control,
+            resume_only: self.resume_only,
         }
     }
 }
@@ -363,6 +366,7 @@ struct SourceSig {
     paired: bool,
     classic: bool,
     host_control: bool,
+    resume_only: bool,
     library: Option<Arc<Library>>,
     last_played: Option<Arc<BTreeMap<String, u64>>>,
     playtime_minutes: Option<Arc<BTreeMap<String, u64>>>,
@@ -392,6 +396,7 @@ impl SourceSig {
             paired: s.paired,
             classic: s.classic,
             host_control: s.host_control,
+            resume_only: s.resume_only,
             library: s
                 .shared_library
                 .cloned()
@@ -420,6 +425,7 @@ impl SourceSig {
             && self.paired == s.paired
             && self.classic == s.classic
             && self.host_control == s.host_control
+            && self.resume_only == s.resume_only
             && self.session.as_ref() == s.session
             && arc_opt_eq(&self.library, s.shared_library, s.library)
             && arc_opt_eq(&self.last_played, s.shared_last_played, s.last_played)

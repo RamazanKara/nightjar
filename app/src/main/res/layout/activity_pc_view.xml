@@ -59,6 +59,9 @@
                             style="@style/Widget.Nightjar.Glass.Link" android:layout_width="wrap_content" android:layout_height="wrap_content"
                             android:minHeight="@dimen/stage_action" android:layout_marginStart="@dimen/nj_space_s"
                             android:nextFocusUp="@id/discovery_add" android:accessibilityTraversalAfter="@id/discovery_add" android:text="@string/discovery_connect_help" />
+                        <com.limelight.ui.GlassButton android:id="@+id/discovery_reveal" style="@style/Widget.Nightjar.Glass.Control"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
+                            android:layout_marginStart="@dimen/nj_space_s" android:accessibilityTraversalAfter="@id/discovery_help" />
                     </com.limelight.ui.WrapRow>
                 </LinearLayout>
                 <!-- Over the PCs found: what they are, and that the search goes on. -->
@@ -89,6 +92,10 @@
                     android:maxLines="1" android:text="@string/title_add_pc" android:contentDescription="@string/title_add_pc"
                     android:nextFocusDown="@id/fragmentView" app:icon="@drawable/ic_glass_plus" />
             </LinearLayout>
+            <com.limelight.ui.GlassButton android:id="@+id/show_hidden_devices" style="@style/Widget.Nightjar.Glass.Control"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
+                android:layout_marginTop="@dimen/space_m" android:nextFocusUp="@id/manuallyAddPc"
+                android:nextFocusDown="@id/fragmentView" app:icon="@drawable/ic_visibility" />
             <include layout="@layout/view_stream_tip" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_m" />
         </LinearLayout>

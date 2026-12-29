@@ -175,23 +175,24 @@ impl Launcher {
                 }
             }
             Dialog::PcSheet { current } => {
-                let (outcome, took) = pc_sheet(
-                    ctx,
-                    self.menu_anchor,
-                    &view.hosts.list,
-                    *current,
-                    focus_first,
-                );
+                let hosts: Vec<_> = view
+                    .hosts
+                    .list
+                    .iter()
+                    .filter(|h| self.in_library(h))
+                    .collect();
+                let (outcome, took) =
+                    pc_sheet(ctx, self.menu_anchor, &hosts, *current, focus_first);
                 focused = took;
                 match outcome {
-                    MenuOutcome::Chosen(n) if n == view.hosts.list.len() => {
+                    MenuOutcome::Chosen(n) if n == hosts.len() => {
                         next = Some(Dialog::AddHost {
                             text: String::new(),
                             error: None,
                         });
                     }
                     MenuOutcome::Chosen(n) => {
-                        let host = &view.hosts.list[n];
+                        let host = hosts[n];
                         // The switcher chooses a PC. Waking it or resuming a game is a separate
                         // action, including when switching between Games and Work.
                         host_clicked(host, false, commands);
@@ -227,7 +228,7 @@ impl Launcher {
                                 self.open_game.as_ref(),
                             ));
                         }
-                        let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+                        let sources = self.library_sources(view.hosts);
                         // From a PC's own list it is for that PC's app alone.
                         let only_here = matches!(self.screen, Screen::Apps(_));
                         let games = self
@@ -403,7 +404,7 @@ impl Launcher {
                 // A row steps through its choices and Home changes behind the menu at once, so
                 // the menu stays open to try the next.
                 let s = &self.settings;
-                let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+                let sources = self.library_sources(view.hosts);
                 let library = self.library.get(&sources, &self.hidden_games);
                 let entries = library.shown();
                 let groups = console::offered_groups(entries);
@@ -457,7 +458,7 @@ impl Launcher {
                 // at once.
                 let host_id = *host;
                 let s = &self.settings;
-                let sources: Vec<Source> = view.hosts.list.iter().map(Source::of).collect();
+                let sources = self.library_sources(view.hosts);
                 let library = self.library.get(&sources, &self.hidden_games);
                 let sorts = match host_id {
                     Some(id) => console::pc_offered_sorts(

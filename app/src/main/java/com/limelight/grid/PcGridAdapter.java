@@ -67,9 +67,13 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
                 .thenComparing(computer -> computer.details.displayName(), String.CASE_INSENSITIVE_ORDER));
     }
 
-    public boolean removeComputer(PcView.ComputerObject computer) {
+    public void showComputers(java.util.Collection<PcView.ComputerObject> computers, boolean showHidden) {
         holdSelection();
-        return itemList.remove(computer);
+        itemList.clear();
+        for (PcView.ComputerObject pc : computers) {
+            if (!pc.hidden || showHidden) itemList.add(pc);
+        }
+        notifyDataSetChanged();
     }
 
     @Override
@@ -334,12 +338,13 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         RowState state = obj.rowState();
         ((TextView) parentView.findViewById(R.id.grid_text)).setText(obj.details.displayName());
         TextView statusView = parentView.findViewById(R.id.grid_status);
-        statusView.setText(shortStatus(context, obj));
+        String prefix = obj.hidden ? context.getString(R.string.console_filter_hidden) + " · " : "";
+        statusView.setText(prefix + shortStatus(context, obj));
         mark(statusView, state == RowState.NOT_PAIRED ? R.drawable.ic_glass_lock : statusDot(state),
                 state == RowState.NOT_PAIRED ? R.dimen.pc_state_lock : R.dimen.pc_state_dot, state == RowState.NOT_PAIRED);
         bindActions(parentView, obj);
 
-        String status = statusText(context, obj);
+        String status = prefix + statusText(context, obj);
         String installable = com.limelight.computers.HostMenu.updateOffer(obj.details, state);
         String update = installable != null
                 ? installable

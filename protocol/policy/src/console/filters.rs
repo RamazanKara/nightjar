@@ -662,6 +662,7 @@ struct MemoSourceSig {
     paired: bool,
     classic: bool,
     host_control: bool,
+    resume_only: bool,
     library: Option<crate::http::native_api::library::Library>,
     last_played: Option<BTreeMap<String, u64>>,
     playtime_minutes: Option<BTreeMap<String, u64>>,
@@ -678,6 +679,7 @@ impl MemoSourceSig {
             && self.paired == source.paired
             && self.classic == source.classic
             && self.host_control == source.host_control
+            && self.resume_only == source.resume_only
             && self.session.as_ref() == source.session
             && self.library.as_ref() == source.library
             && self.last_played.as_ref() == source.last_played
@@ -717,6 +719,7 @@ impl LibraryMemo {
                 paired: s.paired,
                 classic: s.classic,
                 host_control: s.host_control,
+                resume_only: s.resume_only,
                 library: s.library.cloned(),
                 last_played: s.last_played.cloned(),
                 playtime_minutes: s.playtime_minutes.cloned(),

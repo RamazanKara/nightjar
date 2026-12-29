@@ -266,6 +266,62 @@ public class PcViewFirstRunTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = PHONE + "-night-xhdpi")
+    public void hidingAndRevealingKeepsPhoneDiscovery() {
+        checkDiscoveryVisibility(824, 1830, false);
+    }
+
+    @Test
+    @Config(qualifiers = TV + "-night-xhdpi")
+    public void hidingAndRevealingKeepsTvDiscovery() {
+        checkDiscoveryVisibility(1920, 1080, true);
+    }
+
+    private void checkDiscoveryVisibility(int width, int height, boolean tv) {
+        ActivityController<Library> controller = support.emptyScreen(new CountDownLatch(0));
+        try {
+            Library screen = controller.get();
+            if (tv) com.limelight.ui.TvScreensPreviewTest.leaveTouchMode(screen);
+            for (String name : new String[] {"Alpha", "Beta", "Gamma"}) support.report(unpaired(name, name));
+            ScreenShots.fit(screen, width, height);
+            AbsListView list = screen.findViewById(R.id.fragmentView);
+            TextView reveal = screen.findViewById(R.id.discovery_reveal);
+            assertTrue(screen.findViewById(R.id.first_run_found).isShown());
+            assertFalse(reveal.isShown());
+            screen.setDeviceHidden(screen.findComputer("Gamma"), true);
+            for (int expected : new int[] {2, 3}) {
+                ScreenShots.fit(screen, width, height);
+                assertTrue(screen.findViewById(R.id.discovery_message).isShown());
+                assertTrue(screen.findViewById(R.id.first_run_pulse).isShown());
+                assertTrue(reveal.isShown());
+                assertEquals(expected, list.getCount());
+                assertEquals(screen.getString(expected == 3 ? R.string.show_fewer_devices : R.string.show_hidden_devices, 1),
+                        reveal.getText().toString());
+                reveal.performClick();
+            }
+            screen.setDeviceHidden(screen.findComputer("Alpha"), true);
+            screen.setDeviceHidden(screen.findComputer("Beta"), true);
+            ScreenShots.fit(screen, width, height);
+            assertEquals(0, list.getCount());
+            assertTrue(reveal.isShown());
+            assertFalse(((ScanPulseView) screen.findViewById(R.id.first_run_pulse)).isPulsing());
+            if (tv) {
+                assertTrue(reveal.isFocused());
+                com.limelight.ui.TvScreensPreviewTest.key(screen, android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            } else {
+                reveal.performClick();
+            }
+            assertEquals(3, list.getCount());
+            for (String name : new String[] {"Alpha", "Beta", "Gamma"}) screen.setDeviceHidden(screen.findComputer(name), false);
+            assertFalse(reveal.isShown());
+            assertTrue(screen.findViewById(R.id.discovery_message).isShown());
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
     /** Down from the words goes to the first PC and Up from it back to Add PC, though the list has the whole page behind them. */
     @Test
     @Config(qualifiers = TV + "-night-xhdpi")

@@ -212,7 +212,7 @@ impl Launcher {
         let top = ui.cursor().top();
         let staged = self.home_stage(ui, view, sources, data, first, commands);
         if staged.is_none() {
-            if library_loading(view) {
+            if library_loading(self, view) {
                 // The shelves take the stage's place under the bar until the first game is known.
                 ui.add_space(frame::bar_end(ui.ctx()) + space::S);
             } else {
@@ -224,7 +224,9 @@ impl Launcher {
         self.phone_row(ui, view, top);
         // A failed read stays on screen beside the last good data.
         for host in &view.hosts.list {
-            if let Some(error) = &host.native.error {
+            if self.in_library(host)
+                && let Some(error) = &host.native.error
+            {
                 ui.add_space(space::S);
                 ui.label(
                     RichText::new(format!("{}: {}", host.display_name(), tr(error))).color(ERROR),
@@ -294,7 +296,7 @@ impl Launcher {
         let entries = library.shown();
         let home_rows = cached_home_rows(&ctx, library, sources, &self.settings, &self.recents);
         let rows = &home_rows.rows;
-        let loading = library_loading(view);
+        let loading = library_loading(self, view);
         // Keep the original PC for each recent, even if another PC has the same game.
         let entry_for = |host: u64, app: u32| library.shown_entry_for(host, app);
         let recent: Vec<CoverItem<'_>> = slices

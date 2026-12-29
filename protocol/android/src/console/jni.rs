@@ -9,7 +9,7 @@ use jni::sys::{JNI_FALSE, jboolean, jint, jlong, jstring};
 use jni::{JNIEnv, JavaVM};
 use nightjar_core::console::{
     ConsoleRepository, ConsoleSnapshot, Favourite, HostClientTransport, HostDescriptor,
-    NativeTransport, Recent, has_any_library,
+    LibraryCacheStore, NativeTransport, Recent,
 };
 use nightjar_core::http::{AddedGame, NativeCapabilities, NativeLibrary};
 use nightjar_policy::http::native_api::session::Session;
@@ -400,11 +400,15 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_repoHa
     mut env: JNIEnv,
     _: JClass,
     base_dir: JString,
+    excluded_hosts_json: JString,
 ) -> jboolean {
     let Some(dir) = jstr(&mut env, &base_dir) else {
         return JNI_FALSE;
     };
-    jbool(has_any_library(Path::new(&dir)))
+    let excluded = jstr(&mut env, &excluded_hosts_json)
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+        .unwrap_or_default();
+    jbool(LibraryCacheStore::new(Path::new(&dir)).has_any_except(&excluded))
 }
 
 #[unsafe(no_mangle)]

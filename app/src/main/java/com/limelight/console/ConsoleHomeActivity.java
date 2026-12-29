@@ -788,7 +788,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         }
         // The card waits for its PC to be among the hosts and goes when that PC is unpaired or removed. A poll works it
         // out again only then: the settings it speaks for change on other screens, and a resume reads them.
-        String cardFor = SetupCard.host(this);
+        String cardFor = setupCardHost();
         if (cardFor != null && (feed.host(cardFor) != null) != setupCardHostThere) {
             showSetupCard();
         }
@@ -803,7 +803,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
      * pair (the banner stands in the same place and asks for an answer; the card only tells).
      */
     private void showSetupCard() {
-        String uuid = SetupCard.host(this);
+        String uuid = setupCardHost();
         ComputerDetails host = uuid == null ? null : feed.host(uuid);
         setupCardHostThere = host != null;
         SetupCard.Text text = host == null || !waitingToPair.isEmpty() || destinations.showingWork() ? null : SetupCard.text(this, host);
@@ -814,6 +814,11 @@ public class ConsoleHomeActivity extends LibraryActivity {
         ((TextView) setupCard.findViewById(R.id.home_setup_title)).setText(text.title);
         ((TextView) setupCard.findViewById(R.id.home_setup_values)).setText(text.values);
         setupCard.findViewById(R.id.home_setup_text).setContentDescription(text.title + ". " + text.values);
+    }
+
+    private String setupCardHost() {
+        String uuid = SetupCard.host(this);
+        return uuid != null && com.limelight.computers.HiddenDevices.keys(this).contains(uuid) ? null : uuid;
     }
 
     /** "TV wants to pair" while something waits. */

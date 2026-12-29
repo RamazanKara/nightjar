@@ -98,10 +98,11 @@ public final class KnownGames {
     public static KnownGames read(Context context) {
         Map<String, ComputerDetails> pcs = new HashMap<>();
         List<ComputerDetails> paired = new ArrayList<>();
+        java.util.Set<String> hidden = com.limelight.computers.HiddenDevices.keys(context);
         ComputerDatabaseManager saved = new ComputerDatabaseManager(context);
         try {
             for (ComputerDetails pc : saved.getAllComputers()) {
-                if (pc.uuid == null || pc.serverCert == null) continue;
+                if (pc.uuid == null || pc.serverCert == null || hidden.contains(pc.uuid)) continue;
                 pc.caps = HostCapabilityCache.load(context, pc.uuid);
                 // As saved: nobody has asked it anything, and it counts as away.
                 pc.pairState = PairingManager.PairState.PAIRED;

@@ -78,7 +78,7 @@ public final class NightjarConsoleJni {
             String hostId,
             String shownJson,
             String hiddenJson);
-    public static native boolean repoHasAnyLibrary(String baseDir);
+    public static native boolean repoHasAnyLibrary(String baseDir, String excludedHostsJson);
     public static native boolean repoHasLibrary(String baseDir, String hostId);
     public static native String repoFindCachedLibraryCover(
             String baseDir,

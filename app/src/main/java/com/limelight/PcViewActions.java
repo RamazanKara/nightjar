@@ -114,6 +114,11 @@ final class PcViewActions {
 
     private boolean onOtherAction(PcView.ComputerObject computer, int action) {
         switch (action) {
+            case HostMenu.HIDE_DEVICE:
+            case HostMenu.UNHIDE_DEVICE:
+                view.setDeviceHidden(computer, action == HostMenu.HIDE_DEVICE);
+                return true;
+
             case HostMenu.PAIR:
                 view.hostActions.pair(computer.details);
                 return true;

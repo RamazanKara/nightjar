@@ -47,6 +47,7 @@ fn source<'a>(
         shared_collections: None,
         session,
         host_control: false,
+        resume_only: false,
     }
 }
 

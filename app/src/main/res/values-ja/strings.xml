@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">キャンセル</string>
     <string name="applist_menu_details">詳細を表示</string>
     <string name="applist_menu_scut">ショートカットを作成</string>
+    <string name="hide_device">デバイスを非表示にする</string>
+    <string name="unhide_device">デバイスを再表示する</string>
+    <string name="show_hidden_devices">非表示のデバイスを表示 (%1$d)</string>
+    <string name="show_fewer_devices">表示を減らす (%1$d)</string>
     <string name="applist_menu_hide_app">ゲームを非表示</string>
     <string name="applist_quit_app">終了しています</string>
     <string name="applist_quit_success">終了しました</string>

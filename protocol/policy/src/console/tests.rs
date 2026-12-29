@@ -55,6 +55,7 @@ fn source<'a>(id: u64, uid: &'a str, name: &'a str, online: bool, lib: &'a Libra
         collections: None,
         session: None,
         host_control: false,
+        resume_only: false,
     }
 }
 
@@ -208,6 +209,31 @@ fn only_an_online_pc_with_the_game_installed_has_an_update_to_show() {
         json["update"],
         serde_json::json!({"kind": "waiting", "bytes": 12})
     );
+}
+
+#[test]
+fn hidden_device_only_offers_resume_and_keeps_other_copies() {
+    let lib = Library {
+        revision: "r1".into(),
+        games: vec![
+            game("i1", 1, "Running", None, None, None, true),
+            game("i2", 2, "Shared", Some("same"), None, None, false),
+        ],
+    };
+    let mut hidden = source(1, "a", "PC", true, &lib);
+    let star = favourite_for(&[hidden], 1, 2).unwrap();
+    hidden.resume_only = true;
+    assert!(merge_library(&[hidden]).is_empty());
+    assert!(favourite_games(&[hidden], std::slice::from_ref(&star)).is_empty());
+    assert_eq!(continue_playing(&[hidden])[0].app_id, 1);
+    let other = source(2, "b", "PC", true, &lib);
+    assert!(
+        merge_library(&[hidden, other])
+            .iter()
+            .all(|e| e.best().host == 2)
+    );
+    hidden.resume_only = false;
+    assert_eq!(favourite_games(&[hidden], &[star]).len(), 1);
 }
 
 #[test]

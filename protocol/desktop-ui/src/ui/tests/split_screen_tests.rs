@@ -399,6 +399,13 @@ fn home_offers_split_screen_beside_the_pc_picker_with_two_pcs() {
     f.settle();
     assert!(f.ctx.read_response(button).is_none());
     f.l.tv = false;
+    f.l.hidden_devices.insert("Office".into());
+    f.settle();
+    assert!(f.ctx.read_response(button).is_none());
+    f.l.go(Screen::SplitScreen);
+    f.settle();
+    assert!(!f.drawn.iter().any(|t| t == "Start split screen"));
+    f.l.hidden_devices.clear();
     // One PC has nothing to share the screen with.
     f.hosts.list.pop();
     f.l.go(Screen::Home);

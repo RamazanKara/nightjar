@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">İptal</string>
     <string name="applist_menu_details">Ayrıntıları göster</string>
     <string name="applist_menu_scut">Kısayol oluştur</string>
+    <string name="hide_device">Cihazı gizle</string>
+    <string name="unhide_device">Cihazı tekrar göster</string>
+    <string name="show_hidden_devices">Gizlenenleri göster (%1$d)</string>
+    <string name="show_fewer_devices">Daha az göster (%1$d)</string>
     <string name="applist_menu_hide_app">Oyunu gizle</string>
     <string name="applist_quit_app">Çıkılıyor</string>
     <string name="applist_quit_success">Başarıyla çıkıldı</string>

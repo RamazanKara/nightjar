@@ -417,6 +417,27 @@ fn a_star_goes_first_and_the_same_game_on_another_pc_is_its_own_favourite() {
 }
 
 #[test]
+fn hidden_devices_are_local_and_survive_a_restart() {
+    let dir = std::env::temp_dir().join(format!("nightjar-hidden-devices-{}", std::process::id()));
+    let store = Store::at(dir.clone()).unwrap();
+    let mut keys = store.hidden_devices();
+    assert!(keys.is_empty());
+    keys.insert("pc#2".into());
+    store.save_hidden_devices(&keys).unwrap();
+    assert!(
+        Store::at(dir.join("other"))
+            .unwrap()
+            .hidden_devices()
+            .is_empty()
+    );
+    let reopened = Store::at(dir.clone()).unwrap();
+    assert_eq!(reopened.hidden_devices(), keys);
+    reopened.save_hidden_devices(&Default::default()).unwrap();
+    assert!(Store::at(dir.clone()).unwrap().hidden_devices().is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn hidden_games_survive_a_restart_and_show_again() {
     let dir = std::env::temp_dir().join(format!("nightjar-hidden-{}", std::process::id()));
     let store = Store::at(dir.clone()).unwrap();

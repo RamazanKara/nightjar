@@ -246,6 +246,7 @@ mod tests {
             classic_apps: None,
             running_app_id: None,
             running_app_uuid: None,
+            resume_only: false,
         };
 
         let caps = transport.capabilities(&host).unwrap();

@@ -253,7 +253,10 @@ fn every_option_is_reachable_with_the_keyboard() {
         let main = host_options(host);
         let mut pages = vec![
             (None, main.clone()),
-            (Some(HostOption::Manage), HostMenuPage::Manage.options(host)),
+            (
+                Some(HostOption::Manage),
+                frames.l.menu_options(HostMenuPage::Manage, host),
+            ),
         ];
         if main.contains(&HostOption::Power) {
             pages.push((Some(HostOption::Power), HostMenuPage::Power.options(host)));
@@ -371,6 +374,12 @@ fn every_option_is_reachable_with_the_keyboard() {
                     matches!(f.l.screen, Screen::HostDetails(_)) && f.no_dialog()
                 }
                 HostOption::CheckAgain => said(|c| matches!(c, Command::Refresh(_))),
+                HostOption::HideDevice => {
+                    said(|c| matches!(c, Command::SetDeviceHidden { hidden: true, .. }))
+                }
+                HostOption::UnhideDevice => {
+                    said(|c| matches!(c, Command::SetDeviceHidden { hidden: false, .. }))
+                }
                 HostOption::Rename => matches!(f.l.dialog, Dialog::Rename { .. }),
                 HostOption::Unpair => matches!(f.l.dialog, Dialog::ConfirmUnpair { .. }),
                 HostOption::Remove => matches!(f.l.dialog, Dialog::ConfirmRemove { .. }),

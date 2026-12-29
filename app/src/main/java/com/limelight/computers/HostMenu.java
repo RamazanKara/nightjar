@@ -62,6 +62,9 @@ public final class HostMenu {
     public static final int SPEAKERS_ONLY = 29;
     public static final int STOP_SPEAKERS = 30;
 
+    public static final int HIDE_DEVICE = 31;
+    public static final int UNHIDE_DEVICE = 32;
+
     private final Activity activity;
     private final ActionSheet sheet;
     private final IntConsumer onAction;
@@ -146,7 +149,7 @@ public final class HostMenu {
         int detail = webUi ? R.string.host_feature_web_ui
                 : ready ? R.string.pcview_menu_unpair_pc : R.string.pcview_menu_delete_pc;
         page(R.drawable.ic_tune, R.string.host_menu_manage, summary(R.string.host_menu_rename, detail),
-                () -> manage(ready, ready && address, webUi, update));
+                () -> manage(details.uuid, ready, ready && address, webUi, update));
         power(details, caps, webUi);
         if (running && details.hasPermission(ComputerDetails.PERMISSION_LAUNCH)) {
             sheet.addDivider();
@@ -181,8 +184,15 @@ public final class HostMenu {
         }
     }
 
-    private void manage(boolean ready, boolean address, boolean webUi, boolean update) {
+    private void manage(String key, boolean ready, boolean address, boolean webUi, boolean update) {
         action(RENAME, R.drawable.ic_edit, R.string.host_menu_rename);
+        if (activity instanceof com.limelight.PcView && key != null && !key.isEmpty()) {
+            if (HiddenDevices.keys(activity).contains(key)) {
+                action(UNHIDE_DEVICE, R.drawable.ic_visibility, R.string.unhide_device);
+            } else {
+                action(HIDE_DEVICE, R.drawable.ic_visibility_off, R.string.hide_device);
+            }
+        }
         if (address) action(CONNECTION_ADDRESS, R.drawable.ic_network, R.string.host_menu_connection_address);
         if (webUi) action(WEB_UI, R.drawable.ic_web, R.string.host_administration_menu);
         if (update) action(UPDATE_HOST, R.drawable.ic_download, R.string.host_menu_update);

@@ -68,6 +68,10 @@ public class HomeScreenTest {
         assertFalse("classic hosts only: the list of PCs stays the launch screen", HomeSettings.opensOnHome(context));
         cacheALibrary();
         assertTrue(HomeSettings.opensOnHome(context));
+        com.limelight.computers.HiddenDevices.set(context, "tower", true);
+        assertFalse(HomeSettings.opensOnHome(context));
+        com.limelight.computers.HiddenDevices.set(context, "tower", false);
+        assertTrue(HomeSettings.opensOnHome(context));
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(HomeSettings.PREF_KEY, false).commit();
         assertFalse(HomeSettings.enabled(context));
         assertFalse(HomeSettings.opensOnHome(context));

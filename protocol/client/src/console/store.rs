@@ -120,6 +120,11 @@ impl LibraryCacheStore {
     }
 
     pub fn has_any(&self) -> bool {
+        self.has_any_except(&[])
+    }
+
+    pub fn has_any_except(&self, excluded: &[String]) -> bool {
+        let excluded: std::collections::HashSet<_> = excluded.iter().map(|id| self.path_for(id)).collect();
         let _guard = self.lock.lock();
         let Ok(entries) = fs::read_dir(&self.dir) else {
             return false;
@@ -127,6 +132,7 @@ impl LibraryCacheStore {
         entries.flatten().any(|entry| {
             let path = entry.path();
             path.extension().and_then(|e| e.to_str()) == Some("json")
+                && !excluded.contains(&path)
                 && fs::read_to_string(&path)
                     .ok()
                     .and_then(|text| parse_cached_entry(&text))

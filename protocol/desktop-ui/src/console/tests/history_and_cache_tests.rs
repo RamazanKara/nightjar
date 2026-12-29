@@ -499,6 +499,7 @@ fn sources_of(pcs: &[Pc]) -> Vec<Source<'_>> {
             shared_collections: None,
             session: pc.session.as_ref(),
             host_control: pc.host_control,
+            resume_only: false,
         })
         .collect()
 }

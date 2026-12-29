@@ -101,6 +101,10 @@
     <string name="applist_menu_cancel">取消</string>
     <string name="applist_menu_details">查看详情</string>
     <string name="applist_menu_scut">创建快捷方式</string>
+    <string name="hide_device">隐藏设备</string>
+    <string name="unhide_device">取消隐藏设备</string>
+    <string name="show_hidden_devices">显示已隐藏设备 (%1$d)</string>
+    <string name="show_fewer_devices">收起 (%1$d)</string>
     <string name="applist_menu_hide_app">隐藏游戏</string>
     <string name="applist_quit_app">正在退出</string>
     <string name="applist_quit_success">已成功退出</string>

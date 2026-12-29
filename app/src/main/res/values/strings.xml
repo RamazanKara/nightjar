@@ -140,6 +140,10 @@
     <string name="applist_menu_cancel">Cancel</string>
     <string name="applist_menu_details">View details</string>
     <string name="applist_menu_scut">Create shortcut</string>
+    <string name="hide_device">Hide device</string>
+    <string name="unhide_device">Unhide device</string>
+    <string name="show_hidden_devices">Show hidden (%1$d)</string>
+    <string name="show_fewer_devices">Show fewer (%1$d)</string>
     <string name="applist_menu_hide_app">Hide game</string>
     <string name="applist_quit_app">Quitting</string>
     <string name="applist_quit_success">Successfully quit</string>

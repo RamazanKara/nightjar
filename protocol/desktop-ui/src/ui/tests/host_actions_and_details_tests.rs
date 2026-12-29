@@ -1703,6 +1703,114 @@ fn removing_a_pc_asks_first() {
 }
 
 #[test]
+fn hidden_library_does_not_open_home_but_a_live_game_can_resume() {
+    let mut f = home_with_games(2);
+    f.hosts.list[0].info = Some(files::tests::native_answer());
+    assert!(console::opens_on_home(true, &f.l.library_sources(&f.hosts)));
+    f.l.hidden_devices.insert("Desk".into());
+    assert!(!console::opens_on_home(
+        true,
+        &f.l.library_sources(&f.hosts)
+    ));
+    let native = &mut f.hosts.list[0].native;
+    native.library_live = true;
+    Arc::make_mut(native.library.as_mut().unwrap()).games[0].running = true;
+    let sources = f.l.library_sources(&f.hosts);
+    assert_eq!(console::continue_playing(&sources).len(), 1);
+    assert!(console::merge_library(&sources).is_empty());
+}
+
+#[test]
+fn hidden_device_with_only_a_running_uuid_still_supplies_resume() {
+    let mut info = answer(true, 0);
+    info.current_game_uuid = Some("game".into());
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info), vec![]);
+    f.l.hidden_devices.insert("PC".into());
+    let sources = f.l.library_sources(&f.hosts);
+    assert_eq!(sources.len(), 1);
+    assert!(sources[0].resume_only);
+}
+
+#[test]
+fn hide_device_preserves_discovery_when_hidden_and_revealed() {
+    let mut f = Frames::new(record("Desk", false, false), Reach::Online);
+    f.size = vec2(1920.0, 1080.0);
+    f.l.identity_ready = true;
+    f.hosts.discovering = true;
+    f.hosts.list[0].record.manual = false;
+    for (offset, name) in [(1, "Office"), (2, "Laptop")] {
+        let mut pc = Host::new(f.hosts.list[0].id + offset, record(name, false, false));
+        pc.record.address = format!("192.0.2.{offset}");
+        pc.record.manual = false;
+        pc.reach = Reach::Online;
+        f.hosts.list.push(pc);
+    }
+    f.settle();
+    f.l.saved_device_visibility(["Laptop".into()].into());
+    for reveal in [false, true, false] {
+        f.settle();
+        let sees = |text: &str| f.drawn.iter().any(|s| s.contains(text));
+        assert!(
+            sees("Connect to your PC") && sees("192.0.2.7"),
+            "{:?}",
+            f.drawn
+        );
+        assert!(sees("Office") && sees("192.0.2.1"));
+        assert_eq!(sees("Laptop"), reveal);
+        assert_eq!(sees("192.0.2.2"), reveal);
+        assert_eq!(sees("Hidden ·"), reveal);
+        assert!(sees(if reveal { "Show fewer" } else { "Show hidden" }));
+        f.press(Key::Enter);
+    }
+}
+
+#[test]
+fn hide_device_keeps_the_last_pc_reachable_and_follows_its_key() {
+    for paired in [true, false] {
+        let mut pc = record("Laptop", paired, false);
+        pc.manual = paired;
+        let mut f = Frames::new(pc, Reach::Online);
+        f.press(Key::F2);
+        f.select_pc_option(HostOption::Manage);
+        let commands = f.select_pc_option(HostOption::HideDevice);
+        assert!(
+            commands.iter().any(
+                |c| matches!(c, Command::SetDeviceHidden {key, hidden: true} if key == "Laptop")
+            )
+        );
+        f.l.saved_device_visibility(["Laptop".into()].into());
+        f.hosts.list[0].record.name = "Renamed".into();
+        f.hosts.list[0].record.address = "192.0.2.21".into();
+        f.settle();
+        assert_eq!(f.l.hidden_count(&f.hosts), 1);
+        assert!(f.l.library_sources(&f.hosts).is_empty());
+        assert!(!f.drawn.iter().any(|s| s.contains("Renamed")));
+        assert!(
+            f.drawn.iter().any(|s| s.contains("Show hidden")),
+            "{:?}",
+            f.drawn
+        );
+        f.press(Key::Enter);
+        f.settle();
+        assert!(f.l.show_hidden_devices, "{:?}", f.l.focused_key);
+        assert!(f.l.library_sources(&f.hosts).is_empty());
+        assert!(f.drawn.iter().any(|s| s.contains("Renamed")));
+        assert_eq!(f.hosts.list[0].record.server_certificate.is_some(), paired);
+        f.press(Key::ArrowDown);
+        f.press(Key::F2);
+        f.select_pc_option(HostOption::Manage);
+        let commands = f.select_pc_option(HostOption::UnhideDevice);
+        assert!(commands.iter().any(
+            |c| matches!(c, Command::SetDeviceHidden {key, hidden: false} if key == "Laptop")
+        ));
+        f.l.saved_device_visibility(Default::default());
+        f.settle();
+        assert_eq!(f.l.library_sources(&f.hosts).len(), 1);
+        assert!(!f.l.show_hidden_devices);
+    }
+}
+
+#[test]
 fn rename_keeps_the_name_on_this_device() {
     let mut f = Frames::new(record("Gaming PC", true, false), Reach::Online);
     f.press(Key::F2);
