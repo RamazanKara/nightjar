@@ -1017,17 +1017,17 @@ pub enum Edited {
 
 /// Key caps in rows of at most this many.
 const PICKER_COLUMNS: usize = 8;
-/// The space between key caps.
-const PICKER_GAP: f32 = 4.0;
+/// Between a key cap's focus ring and the caps around it.
+const RING_AIR: f32 = 1.0;
 /// The air beside the widest key's name, both sides together.
 const CAP_AIR: f32 = 12.0;
 
 /// How many key caps fit in a row of `available` points, each `widest` wide plus its padding: at
 /// most [`PICKER_COLUMNS`], fewer where the menu is narrow for its text (a TV's larger interface),
 /// so a long cap such as Backspace never pushes its row past the menu's edge.
-fn picker_columns(available: f32, widest: f32, padding: f32) -> usize {
-    let per_cap = widest + padding + PICKER_GAP;
-    (((available + PICKER_GAP) / per_cap).floor() as usize).clamp(1, PICKER_COLUMNS)
+fn picker_columns(available: f32, widest: f32, padding: f32, gap: f32) -> usize {
+    let per_cap = widest + padding + gap;
+    (((available + gap) / per_cap).floor() as usize).clamp(1, PICKER_COLUMNS)
 }
 
 /// The draft's keys the key picker has no cap for, in their order.
@@ -1101,11 +1101,14 @@ pub fn editor_for_platform(
         })
         .fold(0.0, f32::max);
     let available = ui.available_width();
-    let columns = picker_columns(available, widest, CAP_AIR);
-    let width = ((available - PICKER_GAP * (columns as f32 - 1.0)) / columns as f32).floor();
+    let gap = crate::ui::glass::focus_reach(ui.ctx()) + RING_AIR;
+    let columns = picker_columns(available, widest, CAP_AIR, gap);
+    let width = ((available - gap * (columns as f32 - 1.0)) / columns as f32).floor();
+    let row_gap = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = gap;
     for row in caps.chunks(columns) {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = PICKER_GAP;
+            ui.spacing_mut().item_spacing.x = gap;
             for key in row {
                 let picked = draft.keys.iter().any(|k| k == key);
                 let name = format::key_label_for_platform(key, platform);
@@ -1130,6 +1133,7 @@ pub fn editor_for_platform(
             }
         });
     }
+    ui.spacing_mut().item_spacing.y = row_gap;
     if let Some(key) = toggled {
         draft.toggle(&key);
     }

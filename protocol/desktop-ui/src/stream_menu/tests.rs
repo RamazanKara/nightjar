@@ -946,12 +946,49 @@ fn pc_keyboard_tile_is_offered_on_desktop_and_assignable_to_controller_buttons()
 #[test]
 fn the_key_picker_keeps_eight_caps_where_they_fit_and_fewer_where_the_menu_is_narrow() {
     // A desktop menu: 8 caps of a 60-point label fit in 600 points.
-    assert_eq!(picker_columns(600.0, 60.0, 8.0), 8);
+    assert_eq!(picker_columns(600.0, 60.0, 8.0, 4.0), 8);
     // A TV's larger text in the same menu: Backspace at 110 points leaves room for 4.
-    assert_eq!(picker_columns(500.0, 110.0, 8.0), 4);
+    assert_eq!(picker_columns(500.0, 110.0, 8.0, 4.0), 4);
     // Never fewer than one, never more than eight.
-    assert_eq!(picker_columns(50.0, 200.0, 8.0), 1);
-    assert_eq!(picker_columns(5000.0, 10.0, 8.0), 8);
+    assert_eq!(picker_columns(50.0, 200.0, 8.0, 4.0), 1);
+    assert_eq!(picker_columns(5000.0, 10.0, 8.0, 4.0), 8);
+}
+
+/// The ring round a key cap has room on every side, on a TV too, where it is wider.
+#[test]
+fn a_key_caps_focus_ring_touches_no_other_cap() {
+    crate::theme::own_palette();
+    for tv in [false, true] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        crate::theme::apply(&ctx);
+        crate::ui::safe_area::set_tv(&ctx, tv);
+        let mut saved = Shortcuts::default();
+        let mut draft = Draft::default();
+        let mut nodes = Vec::new();
+        for _ in 0..3 {
+            (nodes, _) = frame(&ctx, |ui| {
+                editor(ui, &mut draft, &mut saved, false);
+            });
+        }
+        let caps: Vec<_> = format::PICKER
+            .iter()
+            .map(|key| {
+                let name = format::key_label_for_platform(key, HostPlatform::Windows);
+                let at = nodes.iter().find(|(label, _)| *label == name);
+                (at.unwrap_or_else(|| panic!("no cap {name}")).1, name)
+            })
+            .collect();
+        let reach = crate::ui::glass::focus_reach(&ctx);
+        for (i, (rect, name)) in caps.iter().enumerate() {
+            for (other, beside) in &caps[i + 1..] {
+                assert!(
+                    !rect.expand(reach).intersects(*other),
+                    "tv {tv}: the ring round {name} reaches {beside}"
+                );
+            }
+        }
+    }
 }
 
 /// A tile's button is named as the controller in hand labels it, and not at all without one.

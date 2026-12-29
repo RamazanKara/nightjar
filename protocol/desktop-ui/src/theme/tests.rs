@@ -1009,6 +1009,18 @@ fn definitions_insert_emoji_fallback_after_figtree_and_script_faces() {
     }
 }
 
+/// Each weight has all four arrows, or the ones it lacks come from another face at another size.
+#[test]
+fn every_figtree_weight_draws_the_four_arrows() {
+    use skrifa::MetadataProvider;
+    for (weight, bytes) in [(400, FIGTREE), (600, FIGTREE_SEMIBOLD), (700, FIGTREE_BOLD)] {
+        let face = skrifa::FontRef::new(bytes).expect("a font");
+        for arrow in ['←', '↑', '→', '↓'] {
+            assert!(face.charmap().map(arrow).is_some(), "{weight}: {arrow}");
+        }
+    }
+}
+
 /// Hack with a line gap as large as Yu Gothic's: its Cyrillic stands on the line of Figtree's Latin.
 #[test]
 fn a_system_faces_letters_stand_on_figtrees_line() {
