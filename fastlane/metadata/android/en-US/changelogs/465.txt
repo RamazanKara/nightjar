@@ -1,5 +1,4 @@
-• Play over the internet and Remote wake relay now use OpenDHT (update Rubylight too).
-• Custom Android MediaCodec decoder flags with automatic fallback and diagnostics.
-• Unified Frame generation control, Radial wheel button (Start or Guide), and Desktop text preset.
-• Quick settings Back returns to Screen, in-place pairing refresh, and clearer USB forwarding hints.
-• Faster packet/audio paths, smoother pacing, and fixes for look-stick decay and PlayStation/USB pads.
+• Redesigned Control Center: single bottom bar (or thumb rails on sideways phones) with live bitrate & frame-gen tuning + Undo.
+• Interactive Controller settings: tap a stick, trigger, or motor to tune live and drag dead zones.
+• Up to 16-step timed macros, automatic HDMI display profiles, direct Tailscale pairing & multi-ZeroTier.
+• Faster touch Look-stick response, smoother Balanced pacing, smaller downloads (-45 MB APK / -11 MB Play), and OpenDHT internet play (update Rubylight too).
