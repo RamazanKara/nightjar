@@ -17,7 +17,7 @@
             <ImageButton android:id="@+id/preset_help" style="@style/ToolbarIcon" android:layout_marginEnd="-12dp"
                 android:src="@drawable/ic_info" android:contentDescription="@string/stream_presets_help_title" />
         </LinearLayout>
-        <!-- PresetChips fills it: two lines of two on a phone held upright, one line where there is room. -->
+        <!-- PresetChips fills it: two a line on a phone held upright, up to four where there is room. -->
         <LinearLayout android:id="@+id/preset_chips" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_s" android:orientation="vertical" />
     </LinearLayout>

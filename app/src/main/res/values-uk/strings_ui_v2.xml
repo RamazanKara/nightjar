@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Задати бітрейт</string>
     <string-array name="stream_preset_names">
         <item>Нативний (рекомендовано)</item>
+        <item>Текст на ПК</item>
         <item>Ентузіаст</item>
         <item>Плавно на телевізорі</item>
         <item>Wi-Fi / Поза домом</item>

@@ -12,8 +12,10 @@
 /// A stream preset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Preset {
-    /// This screen's resolution at its top refresh rate, with every latency setting on.
+    /// This screen's resolution at its top refresh rate, with every latency setting on: for games.
     Native,
+    /// This screen's resolution at 60 fps, balanced pacing: for reading and work on the PC's desktop.
+    DesktopText,
     /// Ultra-low-latency enthusiast profile: native resolution & top refresh rate, V-Sync off
     /// (desktop) or VRR on (Android), tightest decode queue, and every latency switch on.
     Enthusiast,
@@ -53,8 +55,8 @@ impl Pacing {
 /// Battery saver's frame rate.
 pub const BATTERY_SAVER_FPS: u32 = 30;
 
-/// Wi-Fi / Away's frame rate, never above the screen's top rate.
-pub const WIFI_AWAY_FPS: u32 = 60;
+/// Desktop text's and Wi-Fi / Away's frame rate, never above the screen's top rate.
+pub const CAPPED_FPS: u32 = 60;
 
 /// Wi-Fi / Away's resolution: two thirds of this screen's (a [`crate::resolution_scale`] step).
 pub const WIFI_AWAY_SCALE: u32 = 67;
@@ -77,7 +79,7 @@ pub struct Current {
     /// thirds, `None` for any other size.
     pub resolution_scale: Option<u32>,
     /// The screen's top rate as a stream frame rate ([`stream_frame_rate`]), where the platform
-    /// knows it; Wi-Fi / Away never streams above it.
+    /// knows it; Desktop text and Wi-Fi / Away never stream above it.
     pub screen_fps: Option<u32>,
     /// The frame rate follows the screen's top refresh rate.
     pub fps_follows_screen: bool,
@@ -107,8 +109,9 @@ pub struct Current {
 
 impl Preset {
     /// The presets in the chips' order; [`chosen`] takes the first that matches.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Native,
+        Self::DesktopText,
         Self::Enthusiast,
         Self::SmoothTv,
         Self::WifiAway,
@@ -119,6 +122,7 @@ impl Preset {
     pub fn label(self) -> &'static str {
         match self {
             Self::Native => "Native (recommended)",
+            Self::DesktopText => "Desktop text",
             Self::Enthusiast => "Enthusiast",
             Self::SmoothTv => "Smooth TV",
             Self::WifiAway => "Wi-Fi / Away",
@@ -127,13 +131,13 @@ impl Preset {
     }
 
     /// The frame rate it streams at: `None` for the screen's own top refresh rate
-    /// ([`stream_frame_rate`]). Wi-Fi / Away's 60 fps is never above `screen_fps`, the screen's
+    /// ([`stream_frame_rate`]). Desktop text's and Wi-Fi / Away's 60 fps is never above `screen_fps`, the screen's
     /// top rate where the platform knows it.
     pub fn fps(self, screen_fps: Option<u32>) -> Option<u32> {
         match self {
             Self::Native | Self::Enthusiast | Self::SmoothTv => None,
-            Self::WifiAway => {
-                Some(screen_fps.map_or(WIFI_AWAY_FPS, |top| WIFI_AWAY_FPS.min(top.max(1))))
+            Self::DesktopText | Self::WifiAway => {
+                Some(screen_fps.map_or(CAPPED_FPS, |top| CAPPED_FPS.min(top.max(1))))
             }
             Self::BatterySaver => Some(BATTERY_SAVER_FPS),
         }
@@ -143,7 +147,11 @@ impl Preset {
     pub fn resolution_scale(self) -> u32 {
         match self {
             Self::WifiAway => WIFI_AWAY_SCALE,
-            Self::Native | Self::Enthusiast | Self::SmoothTv | Self::BatterySaver => 100,
+            Self::Native
+            | Self::DesktopText
+            | Self::Enthusiast
+            | Self::SmoothTv
+            | Self::BatterySaver => 100,
         }
     }
 
@@ -151,13 +159,13 @@ impl Preset {
         match self {
             Self::Native | Self::Enthusiast => Pacing::Latency,
             Self::SmoothTv => Pacing::Smoothness,
-            Self::WifiAway => Pacing::Balanced,
+            Self::DesktopText | Self::WifiAway => Pacing::Balanced,
             Self::BatterySaver => Pacing::CapFps,
         }
     }
 
     /// Whether this preset enables VRR on displays that offer it: Native keeps VRR on, while
-    /// Enthusiast (V-Sync off), Smooth TV, Wi-Fi / Away, and Battery saver turn VRR off so their
+    /// Desktop text, Enthusiast (V-Sync off), Smooth TV, Wi-Fi / Away, and Battery saver turn VRR off so their
     /// immediate presentation or fixed-refresh frame pacing is not overridden by VRR.
     pub fn vrr(self) -> bool {
         self == Self::Native
@@ -178,9 +186,11 @@ impl Preset {
     /// clocks, which are opt-in, alone (`None` there).
     pub fn power(self) -> (bool, bool, Option<bool>) {
         match self {
-            Self::Native | Self::Enthusiast | Self::SmoothTv | Self::WifiAway => {
-                (false, true, None)
-            }
+            Self::Native
+            | Self::DesktopText
+            | Self::Enthusiast
+            | Self::SmoothTv
+            | Self::WifiAway => (false, true, None),
             Self::BatterySaver => (true, false, Some(false)),
         }
     }
@@ -193,7 +203,7 @@ impl Preset {
         };
         let ull_ok = match self {
             Self::Enthusiast => current.ultra_low_latency,
-            Self::Native => !current.ultra_low_latency,
+            Self::Native | Self::DesktopText => !current.ultra_low_latency,
             Self::SmoothTv | Self::WifiAway | Self::BatterySaver => true,
         };
         let pacing_ok = current.pacing == Some(self.pacing())
@@ -266,11 +276,7 @@ mod tests {
             pacing: Some(Pacing::Balanced),
             ..native()
         };
-        assert_eq!(
-            chosen(&balanced),
-            None,
-            "where Low latency is the default"
-        );
+        assert_eq!(chosen(&balanced), None, "where Low latency is the default");
         let windows = Current {
             standard_pacing: Pacing::Balanced,
             ..balanced
@@ -331,6 +337,13 @@ mod tests {
         }
     }
 
+    fn desktop_text() -> Current {
+        Current {
+            resolution_scale: Some(100),
+            ..wifi_away()
+        }
+    }
+
     /// What a platform reads after it set `preset`'s values (`latency_switches_on` as it was).
     fn set(preset: Preset, screen_fps: Option<u32>, latency_switches_on: bool) -> Current {
         let fps = preset.fps(screen_fps);
@@ -353,6 +366,7 @@ mod tests {
         assert_eq!(chosen(&battery()), Some(Preset::BatterySaver));
         assert_eq!(chosen(&smooth_tv()), Some(Preset::SmoothTv));
         assert_eq!(chosen(&wifi_away()), Some(Preset::WifiAway));
+        assert_eq!(chosen(&desktop_text()), Some(Preset::DesktopText));
     }
 
     #[test]
@@ -374,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn the_four_presets_differ_from_each_other() {
+    fn the_presets_differ_from_each_other() {
         let values = |p: Preset| {
             (
                 p.resolution_scale(),
@@ -394,6 +408,7 @@ mod tests {
             Preset::ALL.map(Preset::label),
             [
                 "Native (recommended)",
+                "Desktop text",
                 "Enthusiast",
                 "Smooth TV",
                 "Wi-Fi / Away",
@@ -495,6 +510,31 @@ mod tests {
         }));
     }
 
+    /// Where Balanced is the client's default, a 60 Hz screen's untouched settings stay Native: its
+    /// rate follows the screen, and Desktop text's is fixed.
+    #[test]
+    fn desktop_text_and_the_defaults_stay_apart_on_a_60_hz_screen() {
+        for (screen_fps, fps) in [(None, 60), (Some(50), 50), (Some(60), 60), (Some(144), 60)] {
+            let text = Current {
+                standard_pacing: Pacing::Balanced,
+                ..set(Preset::DesktopText, screen_fps, true)
+            };
+            assert_eq!((text.resolution_scale, text.fps), (Some(100), fps));
+            assert_eq!(chosen(&text), Some(Preset::DesktopText));
+            let without_vsync = Current {
+                ultra_low_latency: true,
+                ..text
+            };
+            assert_eq!(chosen(&without_vsync), None, "Balanced needs V-Sync");
+            let untouched = Current {
+                fps_follows_screen: true,
+                vrr: None,
+                ..text
+            };
+            assert_eq!(chosen(&untouched), Some(Preset::Native));
+        }
+    }
+
     #[test]
     fn any_preset_value_changed_reads_as_custom() {
         let changes: [fn(&mut Current); 8] = [
@@ -518,8 +558,8 @@ mod tests {
                 assert_eq!(chosen(&current), None, "{current:?}");
             }
         }
-        for base in [smooth_tv(), wifi_away()] {
-            // Not the frame rate's source (Wi-Fi / Away's is fixed already) or the latency switches.
+        for base in [smooth_tv(), wifi_away(), desktop_text()] {
+            // Not the frame rate's source (the 60 fps ones' is fixed already) or the latency switches.
             for (_, change) in changes
                 .iter()
                 .enumerate()

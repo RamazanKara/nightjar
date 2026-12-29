@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Bitrate festlegen</string>
     <string-array name="stream_preset_names">
         <item>Nativ (empfohlen)</item>
+        <item>Desktop-Text</item>
         <item>Für Enthusiasten</item>
         <item>Flüssig am TV</item>
         <item>WLAN / Unterwegs</item>

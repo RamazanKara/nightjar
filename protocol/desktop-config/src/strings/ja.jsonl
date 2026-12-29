@@ -1575,6 +1575,8 @@
 ["Frame limit", "フレームレート上限"]
 ["Smooth TV", "なめらか TV"]
 ["Wi-Fi / Away", "Wi-Fi / 外出先"]
+["Desktop text", "デスクトップの文字"]
+["Native suits games. Desktop text suits reading and work; for sharper colored text, also turn on 4:4:4 full color where available.", "「ネイティブ」はゲーム向け、「デスクトップの文字」は読書や作業向けです。色付きの文字をよりくっきり表示するには、利用できる場合は「4:4:4 フルカラー」もオンにします。"]
 ["Frames shown", "表示されるフレーム"]
 ["Frames arrive", "届いたフレーム"]
 ["Screen refresh", "画面のリフレッシュ"]

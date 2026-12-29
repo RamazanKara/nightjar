@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Imposta bitrate</string>
     <string-array name="stream_preset_names">
         <item>Nativo (consigliato)</item>
+        <item>Testo desktop</item>
         <item>Entusiasta</item>
         <item>TV fluida</item>
         <item>Wi-Fi / Fuori casa</item>

@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">ビットレートを設定</string>
     <string-array name="stream_preset_names">
         <item>ネイティブ（おすすめ）</item>
+        <item>デスクトップの文字</item>
         <item>エンスージアスト</item>
         <item>なめらか TV</item>
         <item>Wi-Fi / 外出先</item>

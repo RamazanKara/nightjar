@@ -11,8 +11,10 @@ import com.limelight.binding.video.MediaCodecHelper;
  * {@code nightjar_policy::presets::Preset::ALL} so matching takes the first preset that fits.
  */
 public enum StreamPreset {
-    // The phone's own resolution at the panel's top refresh rate, with the Low latency pacing.
+    // The phone's own resolution at the panel's top refresh rate, with the Low latency pacing: for games.
     NATIVE,
+    // The phone's own resolution at 60 fps (never above the panel), balanced pacing: for reading and work.
+    DESKTOP_TEXT,
     // Ultra-low-latency enthusiast profile: native resolution & top refresh rate, VRR enabled where
     // offered and Low latency pacing.
     ENTHUSIAST,
@@ -23,14 +25,18 @@ public enum StreamPreset {
     // The phone's own resolution at 30 fps, with the panel slowed to match and the GPU left alone.
     BATTERY_SAVER;
 
-    // Wi-Fi / Away's frame rate, never above the panel's top rate.
-    static final int WIFI_AWAY_FPS = 60;
+    // Desktop text's and Wi-Fi / Away's frame rate, never above the panel's top rate.
+    static final int CAPPED_FPS = 60;
+
+    // The Smoothness choice (SimpleProfile) with Desktop text's pacing and VRR.
+    private static final String BALANCED_SMOOTHNESS = "balanced";
 
     int fps(float panelMaxHz) {
         int screen = DisplayFrameRatePolicy.streamFrameRate(panelMaxHz);
         switch (this) {
             case BATTERY_SAVER: return 30;
-            case WIFI_AWAY: return Math.min(WIFI_AWAY_FPS, screen);
+            case DESKTOP_TEXT:
+            case WIFI_AWAY: return Math.min(CAPPED_FPS, screen);
             default: return screen;
         }
     }
@@ -38,6 +44,7 @@ public enum StreamPreset {
     String pacing() {
         switch (this) {
             case SMOOTH_TV: return FramePacingChoice.SMOOTHNESS;
+            case DESKTOP_TEXT:
             case WIFI_AWAY: return FramePacingChoice.BALANCED;
             case BATTERY_SAVER: return FramePacingChoice.CAP_FPS;
             default: return FramePacingChoice.LATENCY;
@@ -45,8 +52,19 @@ public enum StreamPreset {
     }
 
     // Native sets Low latency, and settings nobody changed still read as Native (nightjar-policy's presets).
-    private boolean readsAsOwnPacing(String stored) {
-        return pacing().equals(stored) || this == NATIVE && PreferenceConfiguration.DEFAULT_FRAME_PACING.equals(stored);
+    // Up to 60 Hz those untouched settings hold Desktop text's values too, so there the stored Smoothness tells them
+    // apart: Auto is Native, Balanced (which Desktop text sets) is Desktop text.
+    private boolean readsAsOwnPacing(SharedPreferences preferences, float panelMaxHz) {
+        String stored = FramePacingChoice.read(preferences);
+        boolean sameRate = NATIVE.fps(panelMaxHz) == DESKTOP_TEXT.fps(panelMaxHz);
+        boolean balancedChosen = BALANCED_SMOOTHNESS.equals(preferences.getString(SimpleProfile.SMOOTHNESS, "auto"));
+        if (this == DESKTOP_TEXT && sameRate && !balancedChosen) {
+            return false;
+        }
+        if (this == NATIVE && PreferenceConfiguration.DEFAULT_FRAME_PACING.equals(stored)) {
+            return !sameRate || !balancedChosen;
+        }
+        return pacing().equals(stored);
     }
 
     // The resolution it streams at: the screen's own, or two thirds of it for Wi-Fi / Away.
@@ -86,7 +104,7 @@ public enum StreamPreset {
                 !fps.equals(preferences.getString(PreferenceConfiguration.FPS_PREF_STRING, PreferenceConfiguration.DEFAULT_FPS)) ||
                 preferences.getInt(PreferenceConfiguration.BITRATE_PREF_STRING, bitrate) != bitrate ||
                 vrrMismatch ||
-                !readsAsOwnPacing(FramePacingChoice.read(preferences)) ||
+                !readsAsOwnPacing(preferences, panelMaxHz) ||
                 !"off".equals(preferences.getString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off")) ||
                 preferences.getBoolean("checkbox_reduce_refresh_rate", false) != (this == BATTERY_SAVER)) {
             return false;
@@ -119,6 +137,12 @@ public enum StreamPreset {
                 .putString(PreferenceConfiguration.UPSCALING_PREF_STRING, "off")
                 .putString(PreferenceConfiguration.FRAME_PACING_PREF_STRING, pacing())
                 .putBoolean("checkbox_reduce_refresh_rate", this == BATTERY_SAVER);
+        if (this == DESKTOP_TEXT) {
+            editor.putString(SimpleProfile.SMOOTHNESS, BALANCED_SMOOTHNESS);
+        } else if (this == NATIVE && BALANCED_SMOOTHNESS.equals(preferences.getString(SimpleProfile.SMOOTHNESS, "auto"))) {
+            // Desktop text's choice does not outlive it: Native's pacing reads as Auto.
+            editor.putString(SimpleProfile.SMOOTHNESS, "auto");
+        }
         editor.apply();
     }
 }

@@ -10,14 +10,16 @@ import android.widget.LinearLayout;
 import com.limelight.R;
 
 /**
- * The preset chips of the Presets row (PresetPreference): four outcomes, one tap each. Two by two on a phone held
- * upright and one row where there is room; every chip of a line is as wide and as tall as its neighbours, and a name
- * too long for its chip wraps inside it, so no translation is cut or runs to a third line of chips. The preset in use
- * wears the amber container; none does while the settings are Custom.
+ * The preset chips of the Presets row (PresetPreference): one outcome each, one tap away. Two a line on a phone held
+ * upright, and one row of up to four or lines of three where there is room; every chip of a line is as wide and as
+ * tall as its neighbours, and a name too long for its chip wraps inside it, so no translation is cut. The preset in
+ * use wears the amber container; none does while the settings are Custom.
  */
 final class PresetChips {
-    /** From this width on the four chips share one row. */
-    private static final int ONE_ROW_DP = 600;
+    /** From this width on a line holds more than two chips. */
+    private static final int WIDE_DP = 600;
+    /** The most chips one row holds before their words no longer fit; more of them go in lines of three. */
+    private static final int ONE_ROW_CHIPS = 4;
 
     private PresetChips() { }
 
@@ -28,7 +30,10 @@ final class PresetChips {
 
     /** Chips beside each other on a screen this wide. */
     static int columns(int screenWidthDp, int count) {
-        return screenWidthDp < ONE_ROW_DP ? Math.min(2, count) : count;
+        if (screenWidthDp < WIDE_DP) {
+            return Math.min(2, count);
+        }
+        return count <= ONE_ROW_CHIPS ? count : 3;
     }
 
     /**

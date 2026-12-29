@@ -117,11 +117,14 @@ fn settings_screenshots() {
             f.l.settings_view.section = "Display & image";
             f.l.settings_view.to_top = true;
             shoot(&mut f, "settings-vrr");
-            // Presets at the defaults (Native marked), and the question a chip asks.
+            // Presets at the defaults (Native marked), with Desktop text, and the question a chip asks.
             let mut f = fresh();
             (f.l.settings.fps, f.l.settings.bitrate_kbps) = (0, 0);
             f.l.go(Screen::Settings);
+            f.l.settings_view.section = "Video";
             shoot(&mut f, "settings-presets-native");
+            apply_preset(&mut f.l.settings, Preset::DesktopText, None);
+            shoot(&mut f, "settings-presets-desktop-text");
             f.l.ask(Dialog::ConfirmPreset(Preset::BatterySaver));
             shoot(&mut f, "dialog-preset");
             f.l.dialog = Dialog::None;

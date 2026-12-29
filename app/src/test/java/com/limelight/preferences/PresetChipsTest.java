@@ -30,7 +30,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/** The Presets row's chips: two whole lines of two on a phone, never cut, and the row's one line says the preset in use. */
+/** The Presets row's chips: whole lines of two on a phone, never cut, and the row's one line says the preset in use. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, application = Application.class,
         shadows = com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class,
@@ -60,21 +60,23 @@ public class PresetChipsTest {
     }
 
     @Test
-    public void twoByTwoOnAPhoneAndOneRowWhereThereIsRoom() {
+    public void twoALineOnAPhoneAndMoreWhereThereIsRoom() {
         assertEquals(2, PresetChips.columns(360, 4));
         assertEquals(2, PresetChips.columns(411, 4));
         assertEquals(4, PresetChips.columns(600, 4));
+        assertEquals(3, PresetChips.columns(600, 5));
+        assertEquals(3, PresetChips.columns(839, 6));
         assertEquals(1, PresetChips.columns(360, 1));
     }
 
     @Test
-    public void thePhonesPresetRowHasFourWholeChipsInTwoLines() {
+    public void thePhonesPresetRowHasWholeChipsTwoALine() {
         try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup().visible()) {
             StreamSettings screen = controller.get();
             View row = presetRow(screen);
             String[] allNames = screen.getResources().getStringArray(R.array.stream_preset_names);
             boolean vrrOffered = com.limelight.binding.video.DisplayFrameRatePolicy.vrrOffered(screen);
-            String[] names = vrrOffered ? allNames : new String[] {allNames[0], allNames[2], allNames[3], allNames[4]};
+            String[] names = vrrOffered ? allNames : new String[] {allNames[0], allNames[1], allNames[3], allNames[4], allNames[5]};
             LinearLayout chips = row.findViewById(R.id.preset_chips);
             assertEquals("lines", (names.length + 1) / 2, chips.getChildCount());
             int touch = screen.getResources().getDimensionPixelSize(R.dimen.nj_size_touch_min);
@@ -120,7 +122,7 @@ public class PresetChipsTest {
                     ((TextView) confirmation.findViewById(android.R.id.message)).getText().toString());
             String[] allNames = screen.getResources().getStringArray(R.array.stream_preset_names);
             String[] names = com.limelight.binding.video.DisplayFrameRatePolicy.vrrOffered(screen)
-                    ? allNames : new String[] {allNames[0], allNames[2], allNames[3], allNames[4]};
+                    ? allNames : new String[] {allNames[0], allNames[1], allNames[3], allNames[4], allNames[5]};
             assertEquals(names[3],
                     ((TextView) confirmation.findViewById(androidx.appcompat.R.id.alertTitle)).getText().toString());
             confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();

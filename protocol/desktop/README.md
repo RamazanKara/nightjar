@@ -307,7 +307,7 @@ Everything below works on Windows and Linux unless a platform is named; the [mac
 **Diagnostics and interface**
 
 - Performance overlay in Compact, Statistics and Debug modes, with the host's CPU and GPU readings and pipeline frame rates where offered; the [Stream Doctor](../../docs/stream-health.md) (**Why did my stream stutter?**), which names the cause with the number behind it and offers fixes for this stream with undo; statistics export.
-- Settings presets, including Smooth TV and Wi-Fi / Away; a stream profile kept for each screen (**Profile for this screen**).
+- Settings presets, including Desktop text, Smooth TV and Wi-Fi / Away; a stream profile kept for each screen (**Profile for this screen**).
 - 15 languages ([translations](../../docs/TRANSLATIONS.md#desktop)); settings search (Ctrl+F); UI zoom, high contrast, reduced motion, and screen readers through UI Automation on Windows and AT-SPI on Linux. PIN lock. An automatic update check at most once every 12 hours, and one on request (**Check for updates now**), with a one-click update on Windows, in the AppImage and on a Mac (a portable Windows copy, and a Mac copy that cannot replace itself, link to the release page).
 - Early decode for PyroWave, off by default (see [early decode](../../docs/early-decode.md)).
 

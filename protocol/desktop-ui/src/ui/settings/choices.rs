@@ -6,6 +6,7 @@ use super::*;
 pub(in crate::ui) fn preset_label(preset: Preset) -> &'static str {
     match preset {
         Preset::Native => en("Native (recommended)"),
+        Preset::DesktopText => en("Desktop text"),
         Preset::Enthusiast => en("Enthusiast"),
         Preset::SmoothTv => en("Smooth TV"),
         Preset::WifiAway => en("Wi-Fi / Away"),
@@ -26,6 +27,7 @@ pub(in crate::ui) fn preset_value(preset: Preset) -> String {
 pub(in crate::ui) fn preset_key(preset: Preset) -> &'static str {
     match preset {
         Preset::Native => "preset-native",
+        Preset::DesktopText => "preset-desktop-text",
         Preset::Enthusiast => "preset-enthusiast",
         Preset::SmoothTv => "preset-smooth-tv",
         Preset::WifiAway => "preset-wifi-away",
@@ -47,16 +49,22 @@ fn preset_pacing(pacing: FramePacing) -> Option<presets::Pacing> {
 /// The settings a preset is compared with (`nightjar_policy::presets`). Bitrate, VRR and upscaling
 /// read as the preset's at their defaults: Automatic, VRR where the display has it, bilinear; the
 /// resolution as a Native step (100 % or Wi-Fi / Away's two thirds). The latency switches are the
-/// three the desktop has of Android's. The page doesn't know the display's rate, so Wi-Fi / Away's
-/// 60 fps is not capped by it here.
-pub(in crate::ui) fn preset_current(s: &Settings, vrr_offered: bool) -> presets::Current {
+/// three the desktop has of Android's. `screen_hz` is the rate the display reported, which caps
+/// Desktop text's 60 fps; the desktop's Wi-Fi / Away, known by its smaller scale, is always 60.
+pub(in crate::ui) fn preset_current(
+    s: &Settings,
+    vrr_offered: bool,
+    screen_hz: Option<f32>,
+) -> presets::Current {
     let defaults = Settings::default();
     let scale = crate::stream_types::normalize_native_scale(s.native_scale);
     presets::Current {
         resolution_scale: (s.width == 0 || s.height == 0)
             .then_some(scale)
             .filter(|scale| *scale == 100 || *scale == presets::WIFI_AWAY_SCALE),
-        screen_fps: None,
+        screen_fps: screen_hz
+            .filter(|_| scale == 100)
+            .map(presets::stream_frame_rate),
         fps_follows_screen: s.fps == 0,
         fps: s.fps,
         default_bitrate: s.bitrate_kbps == 0,
@@ -110,11 +118,14 @@ pub(in crate::ui) fn controller_source(
 }
 
 /// What a preset sets, Android's `StreamPreset.apply` on the desktop's settings. The codec, HDR
-/// and 4:4:4 choices stay as they are.
-pub(in crate::ui) fn apply_preset(s: &mut Settings, preset: Preset) {
+/// and 4:4:4 choices stay as they are. `screen_hz` is as in [`preset_current`].
+pub(in crate::ui) fn apply_preset(s: &mut Settings, preset: Preset, screen_hz: Option<f32>) {
     let defaults = Settings::default();
     (s.width, s.height, s.native_scale) = (0, 0, preset.resolution_scale());
-    s.fps = preset.fps(None).unwrap_or(0);
+    let screen_fps = screen_hz
+        .filter(|_| preset == Preset::DesktopText)
+        .map(presets::stream_frame_rate);
+    s.fps = preset.fps(screen_fps).unwrap_or(0);
     s.bitrate_kbps = 0;
     s.vrr = preset.vrr();
     if preset.vrr() {

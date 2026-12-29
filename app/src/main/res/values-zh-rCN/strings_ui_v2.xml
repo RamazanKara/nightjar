@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">设置码率</string>
     <string-array name="stream_preset_names">
         <item>原生（推荐）</item>
+        <item>桌面文字</item>
         <item>发烧友</item>
         <item>流畅电视</item>
         <item>Wi-Fi / 外出</item>

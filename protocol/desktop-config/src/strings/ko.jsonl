@@ -1575,6 +1575,8 @@
 ["Frame limit", "프레임 제한"]
 ["Smooth TV", "부드러운 TV"]
 ["Wi-Fi / Away", "Wi-Fi / 외부"]
+["Desktop text", "데스크톱 텍스트"]
+["Native suits games. Desktop text suits reading and work; for sharper colored text, also turn on 4:4:4 full color where available.", "‘기본 해상도’는 게임에, ‘데스크톱 텍스트’는 읽기와 작업에 알맞습니다. 색이 있는 글자를 더 선명하게 보려면 사용 가능한 경우 ‘4:4:4 풀 컬러’도 켜세요."]
 ["Frames shown", "표시되는 프레임"]
 ["Frames arrive", "도착하는 프레임"]
 ["Screen refresh", "화면 갱신"]

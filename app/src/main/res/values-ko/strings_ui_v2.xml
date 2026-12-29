@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">비트레이트 설정</string>
     <string-array name="stream_preset_names">
         <item>기본 해상도(추천)</item>
+        <item>데스크톱 텍스트</item>
         <item>매니아</item>
         <item>부드러운 TV</item>
         <item>Wi-Fi / 외부</item>

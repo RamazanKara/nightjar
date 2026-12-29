@@ -15,6 +15,7 @@
     <string name="stream_bitrate_manual">Set bitrate</string>
     <string-array name="stream_preset_names">
         <item>Native (recommended)</item>
+        <item>Desktop text</item>
         <item>Enthusiast</item>
         <item>Smooth TV</item>
         <item>Wi-Fi / Away</item>

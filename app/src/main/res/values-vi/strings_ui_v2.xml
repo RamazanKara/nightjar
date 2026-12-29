@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Đặt tốc độ bit</string>
     <string-array name="stream_preset_names">
         <item>Gốc (đề xuất)</item>
+        <item>Văn bản máy tính</item>
         <item>Hiệu năng tối đa</item>
         <item>TV mượt</item>
         <item>Wi-Fi / Đi xa</item>

@@ -86,7 +86,7 @@ Home shows what is running and what you played last. Every game has a page with 
 
 ## Settings and controllers
 
-Search finds a setting by everyday words too, such as "input lag" or "second monitor". **Essentials** holds what most people change. A setting applies to every PC and game until you give one PC, game or profile its own value. **Recommended** has presets if you'd rather not choose: **Native**, **Enthusiast**, **Smooth TV**, **Wi-Fi / Away** and **Battery saver**.
+Search finds a setting by everyday words too, such as "input lag" or "second monitor". **Essentials** holds what most people change. A setting applies to every PC and game until you give one PC, game or profile its own value. **Recommended** has presets if you'd rather not choose: **Native** for games, **Desktop text** for reading and work, **Enthusiast**, **Smooth TV**, **Wi-Fi / Away** and **Battery saver**.
 
 <p align="center">
   <picture>

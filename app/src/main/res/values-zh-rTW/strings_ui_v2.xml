@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">設定位元速率</string>
     <string-array name="stream_preset_names">
         <item>原生 (建議)</item>
+        <item>桌面文字</item>
         <item>發燒友</item>
         <item>流暢電視</item>
         <item>Wi-Fi / 外出</item>

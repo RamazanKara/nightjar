@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Bit hızını ayarla</string>
     <string-array name="stream_preset_names">
         <item>Yerel (önerilen)</item>
+        <item>Masaüstü metni</item>
         <item>Tutkun</item>
         <item>Akıcı TV</item>
         <item>Wi-Fi / Dışarıda</item>

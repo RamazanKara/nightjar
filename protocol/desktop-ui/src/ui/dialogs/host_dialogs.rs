@@ -885,7 +885,11 @@ impl Launcher {
                             focused = true;
                         }
                         if ok.clicked() {
-                            apply_preset(&mut self.settings, preset);
+                            apply_preset(
+                                &mut self.settings,
+                                preset,
+                                self.display.reported_refresh_hz(),
+                            );
                             (self.custom_size, self.custom_fps) = (None, None);
                             commands.push(Command::SaveSettings);
                             close = true;

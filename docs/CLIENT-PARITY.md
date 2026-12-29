@@ -63,7 +63,7 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Window modes (`Fullscreen`, `Borderless`, `Windowed`, macOS `Own Space`) | N/A | Yes | Yes | With the default trackpad mode, **Own Space** keeps three-finger swipes and Mission Control available for switching apps. It also works with screen sharing. During input capture, **Send system keys** sends `Cmd+Tab` and Mission Control’s keys to the PC where macOS allows it. `Borderless` stays the default on MacBooks with a notch. |
 | Settings search | Yes | Yes | Yes | Desktop: the search field or Ctrl+F. |
 | Only the settings changed from their defaults | Yes | Yes | Yes | Android: the **Customized settings** page, whose rows lead to the setting. Desktop: **Customized only** under the search field. |
-| Settings presets (Native, Smooth TV, Wi-Fi / Away, Battery saver) | Yes | Yes | Yes | |
+| Settings presets (Native, Desktop text, Enthusiast, Smooth TV, Wi-Fi / Away, Battery saver) | Yes | Yes | Yes | |
 | Preview pictures for Frame pacing, HDR, Upscaling and Video scaling | Yes | Yes | Yes | |
 | PIN lock | Yes | Yes | Yes | Android can also lock individual PCs. |
 | Launching from a launcher or frontend | Yes | Yes | Yes | Android: TV home screen, Beacon, ES-DE, Daijisho, Pegasus and shortcuts. Desktop: `nightjar --host … [--app …] [--quit-on-exit]`, or moonlight-qt's `nightjar stream … …` with its stream options. |

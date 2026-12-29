@@ -56,14 +56,14 @@ public class StreamPresetTest {
     }
 
     @Test
-    public void presetsFollowPanelRateWithinHostLimitExceptBatterySaver() {
+    public void presetsFollowPanelRateWithinHostLimitExceptTheCappedOnes() {
         for (StreamPreset preset : StreamPreset.values()) {
             for (float rate : new float[] {59.94f, 90, 119.88f, 144, 165, 240, 1200}) {
                 Map<String, Object> values = new HashMap<>();
                 preset.apply(preferences(values, new int[1]), PHONE, rate);
                 int screen = Math.min(1000, Math.round(rate));
                 int expected = preset == StreamPreset.BATTERY_SAVER ? 30
-                        : preset == StreamPreset.WIFI_AWAY ? Math.min(60, screen) : screen;
+                        : preset == StreamPreset.WIFI_AWAY || preset == StreamPreset.DESKTOP_TEXT ? Math.min(60, screen) : screen;
                 assertEquals(Integer.toString(expected), values.get("list_fps"));
             }
         }
@@ -216,9 +216,37 @@ public class StreamPresetTest {
     }
 
     @Test
-    public void theFourPresetsInTheChipsOrder() {
-        assertArrayEquals(new StreamPreset[] {StreamPreset.NATIVE, StreamPreset.ENTHUSIAST, StreamPreset.SMOOTH_TV, StreamPreset.WIFI_AWAY, StreamPreset.BATTERY_SAVER},
+    public void thePresetsInTheChipsOrder() {
+        assertArrayEquals(new StreamPreset[] {StreamPreset.NATIVE, StreamPreset.DESKTOP_TEXT, StreamPreset.ENTHUSIAST, StreamPreset.SMOOTH_TV, StreamPreset.WIFI_AWAY, StreamPreset.BATTERY_SAVER},
                 StreamPreset.values());
+    }
+
+    /** Up to 60 Hz the defaults hold Desktop text's values; they stay Native until Desktop text is chosen. */
+    @Test
+    public void desktopTextIsToldApartFromTheDefaultsAt60Hz() {
+        for (float rate : new float[] {50, 59.94f, 60, 120}) {
+            Map<String, Object> values = new HashMap<>();
+            SharedPreferences preferences = preferences(values, new int[1]);
+            values.put("list_resolution", PHONE);
+            values.put("list_fps", Integer.toString(Math.round(rate)));
+            values.put("frame_pacing", "balanced");
+            assertTrue(rate + " untouched", StreamPreset.NATIVE.matches(preferences, PHONE, rate, true));
+            assertFalse(rate + " untouched", StreamPreset.DESKTOP_TEXT.matches(preferences, PHONE, rate, true));
+
+            StreamPreset.DESKTOP_TEXT.apply(preferences, PHONE, rate);
+            assertEquals(PHONE, values.get("list_resolution"));
+            assertEquals(Integer.toString(Math.min(60, Math.round(rate))), values.get("list_fps"));
+            assertEquals("balanced", values.get("frame_pacing"));
+            assertTrue(StreamPreset.DESKTOP_TEXT.matches(preferences, PHONE, rate, true));
+            assertFalse(StreamPreset.NATIVE.matches(preferences, PHONE, rate, true));
+            values.put("frame_pacing", "smoothness");
+            assertFalse("Custom", StreamPreset.DESKTOP_TEXT.matches(preferences, PHONE, rate, true));
+
+            StreamPreset.NATIVE.apply(preferences, PHONE, rate);
+            assertEquals("Smoothness reads Auto again", "auto", values.get("simple_smoothness"));
+            assertTrue(StreamPreset.NATIVE.matches(preferences, PHONE, rate, true));
+            assertFalse(StreamPreset.DESKTOP_TEXT.matches(preferences, PHONE, rate, true));
+        }
     }
 
     @Test

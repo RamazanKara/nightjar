@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Definir taxa de bits</string>
     <string-array name="stream_preset_names">
         <item>Nativo (recomendado)</item>
+        <item>Texto do desktop</item>
         <item>Entusiasta</item>
         <item>TV fluida</item>
         <item>Wi-Fi / Fora de casa</item>

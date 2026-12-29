@@ -11,7 +11,7 @@
     <string name="crash_report_not_now">以后再说</string>
     <string name="stream_restore_help">串流已中断。\n打开电脑的应用列表即可继续。</string>
     <string name="stream_presets">预设</string>
-    <string name="stream_presets_help">原生：屏幕分辨率与刷新率，启用低延迟默认设置。\n流畅电视：屏幕分辨率与刷新率，以最流畅的画面节奏输出。\nWi-Fi / 外出：2/3 分辨率、60 fps，适合较弱网络。\n省电：2/3 分辨率、30 fps。\n各电脑的单独设置仍然优先。</string>
+    <string name="stream_presets_help">原生：适合游戏；屏幕分辨率与刷新率，启用低延迟默认设置。\n桌面文字：适合阅读和办公；屏幕分辨率、最高 60 fps、均衡的帧速调节。要让彩色文字更清晰，请同时开启“4:4:4 全色彩”。\n流畅电视：屏幕分辨率与刷新率，以最流畅的画面节奏输出。\nWi-Fi / 外出：2/3 分辨率、60 fps，适合较弱网络。\n省电：2/3 分辨率、30 fps。\n各电脑的单独设置仍然优先。</string>
     <string name="summary_frame_pacing">“超低延迟”会立即显示每一帧，但动态可能不够均匀。两帧同时到达时，“低延迟”会让其中一帧稍等片刻。“平衡”和“最流畅的视频”会等待屏幕刷新：画面更平稳，延迟略高。</string>
     <string name="summary_language">Nightjar 菜单的显示语言。</string>
     <string name="overlay_mode_help">“关闭”会隐藏叠加层。“精简”显示一行信息：渲染 fps、网络往返时间（RTT）和丢帧率，前面有一个圆点，串流不稳定时会变为琥珀色或红色。“微型”以更小的文字显示同样的三个数值，不带标签，适合一直开着叠加层。“统计信息”显示实时串流测量数据。“调试”会增加计时百分位数和解码器诊断信息；滚动可查看所有详细信息。也可以在控制中心中更改。</string>

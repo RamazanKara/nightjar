@@ -948,12 +948,17 @@ impl Launcher {
     /// the settings are marked, else the value says Custom as strongly as the label. A chip asks
     /// before it replaces them (`Dialog::ConfirmPreset`). The chips are one line beside the label
     /// where the row has room for both and under it where it has not: one line while they fit,
-    /// then two lines of two with shared columns as on a phone, then a chip a line.
+    /// then lines of three or, as on a phone, two with shared columns, then a chip a line. The
+    /// line under them says which preset is for games and which for text.
     fn presets_row(&mut self, ui: &mut Ui) {
         /// The least the label keeps beside the chips.
         const LABEL_MIN: f32 = 120.0;
         let vrr_capable = self.vrr_capable();
-        let chosen = presets::chosen(&preset_current(&self.settings, vrr_capable));
+        let chosen = presets::chosen(&preset_current(
+            &self.settings,
+            vrr_capable,
+            self.display.reported_refresh_hz(),
+        ));
         let value = chosen.map_or_else(|| tr("Custom").to_owned(), preset_value);
         let mut asked = None;
         group_row(ui, |ui| {
@@ -981,21 +986,20 @@ impl Launcher {
             let gap = ui.spacing().item_spacing.x;
             let room = ui.available_width();
             let line = wide.iter().sum::<f32>() + (N.saturating_sub(1) as f32) * gap;
-            let col0 = wide.iter().step_by(2).copied().fold(0.0f32, f32::max);
-            let col1 = wide
-                .iter()
-                .skip(1)
-                .step_by(2)
-                .copied()
-                .fold(0.0f32, f32::max);
-            let columns = (col0, col1);
+            // The widest chip of a column where `per_line` chips share a line.
+            let column = |per_line: usize, at: usize| {
+                let chips = wide.iter().skip(at).step_by(per_line);
+                chips.copied().fold(0.0f32, f32::max)
+            };
+            let grid_fits = |per_line: &usize| {
+                let chips: f32 = (0..*per_line).map(|at| column(*per_line, at)).sum();
+                chips + (*per_line - 1) as f32 * gap <= room
+            };
             let beside = room - gap - line >= LABEL_MIN;
             let per_line = if line <= room {
                 N
-            } else if columns.0 + gap + columns.1 <= room {
-                2
             } else {
-                1
+                [3, 2].into_iter().find(grid_fits).unwrap_or(1)
             };
             let label = |ui: &mut Ui, width: f32| {
                 ui.vertical(|ui| {
@@ -1055,16 +1059,23 @@ impl Launcher {
                 ui.spacing_mut().item_spacing.y = gap;
                 for first in (0..N).step_by(per_line) {
                     ui.horizontal(|ui| {
-                        for at in first..(first + per_line).min(N) {
+                        let end = (first + per_line).min(N);
+                        for (at, width) in wide.iter().enumerate().take(end).skip(first) {
                             chip(ui, at);
-                            // Multi-line grid of two: the second chips start under each other.
-                            if per_line == 2 && at == first && at + 1 < N {
-                                ui.add_space(columns.0 - wide[first]);
+                            // In a grid the chips of a column start under each other.
+                            if per_line < N && at + 1 < end {
+                                ui.add_space(column(per_line, at - first) - width);
                             }
                         }
                     });
                 }
             }
+            ui.add_space(space::XS);
+            ui.label(
+                RichText::new(tr("Native suits games. Desktop text suits reading and work; for sharper colored text, also turn on 4:4:4 full color where available."))
+                    .font(regular(text::CAPTION))
+                    .color(ON_SURFACE_VARIANT),
+            );
             if measured
                 .iter()
                 .zip(&wide)

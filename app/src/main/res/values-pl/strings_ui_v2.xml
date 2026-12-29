@@ -16,6 +16,7 @@
     <string name="stream_bitrate_manual">Ustaw szybkość transmisji</string>
     <string-array name="stream_preset_names">
         <item>Natywny (zalecany)</item>
+        <item>Tekst na pulpicie</item>
         <item>Entuzjasta</item>
         <item>Płynny TV</item>
         <item>Wi-Fi / Poza domem</item>
