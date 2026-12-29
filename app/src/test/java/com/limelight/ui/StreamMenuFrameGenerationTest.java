@@ -70,6 +70,8 @@ public class StreamMenuFrameGenerationTest {
     /** Runs what is due at once on the test's thread, keeps what waits, and what the stream would show. */
     private final class FakeHost implements StreamMenuFrameGeneration.Host {
         boolean offered = true;
+        // The PC takes its time with everything.
+        boolean slow;
         final List<String> said = new ArrayList<>();
         final ArrayDeque<Runnable> later = new ArrayDeque<>();
         CharSequence[] names;
@@ -85,7 +87,7 @@ public class StreamMenuFrameGenerationTest {
         }
 
         @Override public boolean background(Runnable task, long delayMs) {
-            if (delayMs == 0) task.run();
+            if (delayMs == 0 && !slow) task.run();
             else later.add(task);
             return true;
         }
@@ -213,6 +215,24 @@ public class StreamMenuFrameGenerationTest {
             assertEquals("each asked once", 2, sent.size());
             assertTrue(sent.toString(), sent.get(0).contains("\"enabled\":true") && sent.get(1).contains("\"enabled\":false"));
 
+            // Undo before the PC has answered: the switch goes back at once and stays there.
+            host.slow = true;
+            frames.performClick();
+            assertTrue(frames.isChecked());
+            undo.performClick();
+            assertFalse(frames.isChecked());
+            assertFalse(undo.isEnabled());
+            transport.reply("pc", "session.frame_generation.set", ON);
+            host.later.remove().run();
+            menu.refresh();
+            assertFalse("the change lands after Undo", frames.isChecked());
+            assertFalse(undo.isEnabled());
+            transport.reply("pc", "session.frame_generation.set", OFF);
+            host.later.remove().run();
+            menu.refresh();
+            assertFalse(frames.isChecked());
+            host.slow = false;
+
             // A PC that does not let this device change it keeps the switch on its page, with why.
             menu.back();
             read(status(true, false, "on", 60, BASES, ""));
@@ -220,6 +240,74 @@ public class StreamMenuFrameGenerationTest {
             assertNull(menu.row(FRAME_GENERATION));
             menu.sheet().dismiss();
         }
+    }
+
+    private List<String> sent() {
+        List<String> sent = new ArrayList<>(transport.arguments);
+        sent.removeIf(String::isEmpty);
+        return sent;
+    }
+
+    @Test
+    public void undoCountsOverAChangeThePcHasNotAnsweredYet() {
+        read(OFF);
+        host.slow = true;
+        section.toggle();
+        assertTrue(section.on());
+        section.setEnabled(false);
+        assertFalse("shown at once", section.on());
+        assertEquals("one at a time", 1, host.later.size());
+        int refreshed = host.refreshed;
+        transport.reply("pc", "session.frame_generation.set", ON);
+        host.later.remove().run();
+        assertFalse("the change lands after Undo", section.on());
+        assertTrue(host.refreshed > refreshed);
+        transport.reply("pc", "session.frame_generation.set", OFF);
+        host.later.remove().run();
+        assertFalse(section.on());
+        assertEquals(2, sent().size());
+        assertTrue(sent().toString(), sent().get(0).contains("\"enabled\":true") && sent().get(1).contains("\"enabled\":false"));
+        assertTrue("nothing more waits", host.later.isEmpty());
+        section.toggle();
+        assertTrue("and the switch works on", section.on());
+    }
+
+    @Test
+    public void anUndoTakenBackBeforeTheAnswerAsksForNothing() {
+        read(OFF);
+        host.slow = true;
+        section.toggle();
+        section.setEnabled(false);
+        section.setEnabled(true);
+        assertTrue(section.on());
+        transport.reply("pc", "session.frame_generation.set", ON);
+        host.later.remove().run();
+        assertTrue(section.on());
+        assertEquals(1, sent().size());
+        assertTrue(host.later.isEmpty());
+    }
+
+    @Test
+    public void undoGoesOutAlsoAfterAChangeWithoutAnAnswerAndEndsWithItsStream() {
+        read(OFF);
+        host.slow = true;
+        section.toggle();
+        section.setEnabled(false);
+        // Nobody knows whether the PC did it.
+        transport.reply("pc", "session.frame_generation.set", NativeApiFixtures.error("network", "timeout"));
+        host.later.remove().run();
+        transport.reply("pc", "session.frame_generation.set", OFF);
+        host.later.remove().run();
+        assertFalse(section.on());
+        assertEquals(2, sent().size());
+
+        section.toggle();
+        section.setEnabled(false);
+        section.reset();
+        transport.reply("pc", "session.frame_generation.set", ON);
+        host.later.remove().run();
+        assertFalse("another stream's answer", section.shown());
+        assertTrue("asks nothing of this one", host.later.isEmpty());
     }
 
     @Test

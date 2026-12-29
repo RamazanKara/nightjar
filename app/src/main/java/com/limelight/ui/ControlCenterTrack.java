@@ -23,6 +23,7 @@ final class ControlCenterTrack extends ViewGroup {
     private static final float[] NAME_STEPS = {1f, .9f, .8f, .7f};
     private final int gap, button;
     private final float nameSize;
+    private int valueWide;
 
     ControlCenterTrack(Context context, CharSequence label, StepSlider slider) {
         super(context);
@@ -37,6 +38,9 @@ final class ControlCenterTrack extends ViewGroup {
         nameSize = name.getTextSize();
         value = text(R.style.TextAppearance_Nightjar_Label, R.color.nj_surface_control_center_label);
         value.setFontFeatureSettings("tnum");
+        value.setGravity(android.view.Gravity.END);
+        // A fixed width, valueWide: a TextView as wide as its words asks for a layout with each of them.
+        value.getLayoutParams().width = LayoutParams.MATCH_PARENT;
         // The slider says its name and value itself.
         name.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         slider.setContentDescription(label);
@@ -55,6 +59,20 @@ final class ControlCenterTrack extends ViewGroup {
         view.setEllipsize(android.text.TextUtils.TruncateAt.END);
         addView(view);
         return view;
+    }
+
+    /** Room for this value: the words beside it keep their place and size whatever it shows up to that. */
+    void reserve(CharSequence text) {
+        int wide = (int) Math.ceil(value.getPaint().measureText(text, 0, text.length())) + 1;
+        if (wide <= valueWide) return;
+        valueWide = wide;
+        value.requestLayout();
+    }
+
+    /** The value now. Within its room a step draws the value alone, and nothing is laid out again under the finger. */
+    void show(CharSequence text) {
+        reserve(text);
+        if (!android.text.TextUtils.equals(text, value.getText())) value.setText(text);
     }
 
     private MaterialButton step(int icon, int said, CharSequence label, boolean up) {
@@ -106,7 +124,7 @@ final class ControlCenterTrack extends ViewGroup {
         int width = MeasureSpec.getSize(widthSpec), column = width - 2 * (button + gap);
         measure(less, button, button);
         measure(more, button, button);
-        value.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        measure(value, Math.min(column, valueWide), 0);
         int beside = column - 2 * slider.getTrackSidePadding() - value.getMeasuredWidth() - gap;
         fitName(beside);
         measure(name, beside, 0);

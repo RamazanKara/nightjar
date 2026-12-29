@@ -583,13 +583,42 @@ public class StreamMenuTest {
                 StreamMenu.Item.STREAM_MUTE, StreamMenu.Item.SWITCH_DISPLAY, StreamMenu.Item.SCREENSHOT,
                 StreamMenu.Item.KEEP_PLAYING, StreamMenu.Item.SPLIT_SELECTOR, StreamMenu.Item.SPLIT_LAYOUT,
                 StreamMenu.Item.SPLIT_OUTPUT, StreamMenu.Item.SPLIT_MICROPHONE));
-        // The first page's way to the picture on a PC whose bitrate cannot be set.
+        // The first page's way to the picture on a PC whose bitrate cannot be set, on the menu itself.
         assertFalse(reachable.contains(StreamMenu.Item.PICTURE));
-        reachable.add(StreamMenu.Item.PICTURE);
+        reachable.addAll(shownOnThePictureTileWithoutABitrate());
+        assertTrue(reachable.contains(StreamMenu.Item.PICTURE));
         // Older shortcuts to Automatic bitrate open the Bitrate editor.
         assertFalse(reachable.contains(AUTOMATIC_BITRATE));
         reachable.add(AUTOMATIC_BITRATE);
         assertEquals(EnumSet.allOf(StreamMenu.Item.class), reachable);
+    }
+
+    // Opens the first page over a PC that takes no other bitrate, presses its Picture tile and answers the item it stood for.
+    private static EnumSet<StreamMenu.Item> shownOnThePictureTileWithoutABitrate() {
+        EnumSet<StreamMenu.Item> found = EnumSet.noneOf(StreamMenu.Item.class);
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.StreamTheme);
+            StreamMenu.Options options = options("sunshine-serverinfo.xml", NvApp.Role.STREAM);
+            options.scalingAvailable = true;
+            StreamMenu menu = new StreamMenu(activity, () -> options, item -> { });
+            menu.show();
+            ControlCenterTest.layOut(activity, menu);
+            assertNull("no bitrate to set", menu.row(RATE_CHANGE));
+            assertNull("no bitrate to set", menu.row(BITRATE));
+            com.google.android.material.button.MaterialButton picture = menu.row(StreamMenu.Item.PICTURE);
+            assertNotNull(picture);
+            assertTrue(picture.isShown());
+            assertTrue(menu.sheet().line().endTiles().contains(picture));
+            assertTrue(picture.performClick());
+            ControlCenterTest.layOut(activity, menu);
+            assertNull("no slider", menu.track());
+            assertNull("its module's page", menu.sheet().line());
+            assertEquals(ControlCenterModel.PICTURE, menu.module());
+            found.add(StreamMenu.Item.PICTURE);
+            menu.sheet().dismiss();
+        }
+        return found;
     }
 
     @Test

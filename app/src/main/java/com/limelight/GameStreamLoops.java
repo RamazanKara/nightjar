@@ -117,7 +117,10 @@ final class GameStreamLoops {
                     " ms; the stream goes on from " + game.streamStartBitrateKbps + " kbps");
             game.adaptation.streamBitrateKnown(game.rateChanges, 0);
         }
-        if (!expired.isEmpty()) game.menuActions.refreshBitrate();
+        if (!expired.isEmpty()) {
+            game.adaptation.finishRestore();
+            game.menuActions.refreshBitrate();
+        }
         game.adaptation.scheduleRateChangeExpiry();
     }
 

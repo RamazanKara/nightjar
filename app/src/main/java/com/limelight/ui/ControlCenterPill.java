@@ -40,6 +40,8 @@ final class ControlCenterPill extends ViewGroup {
 
     /** The widest a line about the stream gets before it takes a second one. */
     private static final int NOTES_DP = 480;
+    /** Between the word and the figures. */
+    private static final String AFTER = "  ";
 
     /** The line of facts; a press opens the overlay's page. */
     final MaterialButton facts;
@@ -54,6 +56,12 @@ final class ControlCenterPill extends ViewGroup {
     private int inset;
     private CharSequence state = "";
     private List<String> details = List.of();
+    // How wide the word, what stands after it and the first so many figures are. Taken once as they change: a layout only compares them.
+    private float word, after;
+    private float[] figures = {0f};
+    // What stands in the line now: how many figures, and whether the word before them. -1 for what was said before.
+    private int count = -1;
+    private boolean worded, writing;
 
     ControlCenterPill(Context context) {
         super(context);
@@ -72,7 +80,14 @@ final class ControlCenterPill extends ViewGroup {
         notes.setPadding(gap, gap, gap, 0);
         addView(notes);
         mark = new Mark(context);
-        facts = new MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle);
+        facts = new MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle) {
+            @Override
+            public void requestLayout() {
+                // Written while the line is measured, it is measured itself right after: no second pass over the whole window for that.
+                if (writing) forceLayout();
+                else super.requestLayout();
+            }
+        };
         facts.setAllCaps(false);
         facts.setTextAppearance(context, R.style.TextAppearance_Nightjar_Supporting);
         facts.setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.control_center_pill_facts));
@@ -103,6 +118,11 @@ final class ControlCenterPill extends ViewGroup {
                 && TextUtils.equals(said, facts.getContentDescription())) return;
         this.state = state;
         this.details = List.copyOf(details);
+        count = -1;
+        word = Layout.getDesiredWidth(line(0, true), facts.getPaint());
+        after = Layout.getDesiredWidth(AFTER, facts.getPaint());
+        figures = new float[details.size() + 1];
+        for (int i = 1; i < figures.length; i++) figures[i] = Layout.getDesiredWidth(line(i, false), facts.getPaint());
         mark.show(health);
         facts.setCompoundDrawablesRelative(health == Health.NONE ? null : mark, null, null, null);
         facts.setContentDescription(said);
@@ -148,7 +168,7 @@ final class ControlCenterPill extends ViewGroup {
             text.setSpan(new TextAppearanceSpan(getContext(), R.style.TextAppearance_Nightjar_Name), 0, text.length(), 0);
             text.setSpan(new AbsoluteSizeSpan(Math.round(getResources().getDimension(R.dimen.control_center_pill_state))), 0, text.length(), 0);
             text.setSpan(new ForegroundColorSpan(ContextCompat.getColor(getContext(), R.color.nj_surface_control_center_label)), 0, text.length(), 0);
-            if (count > 0) text.append(television ? "\n" : "  ");
+            if (count > 0) text.append(television ? "\n" : AFTER);
         }
         for (int i = 0; i < count; i++) {
             if (i > 0) text.append(" · ");
@@ -157,22 +177,27 @@ final class ControlCenterPill extends ViewGroup {
         return text;
     }
 
-    private int wide(CharSequence text) {
+    // As wide as line() of the same.
+    private int wide(int count, boolean worded) {
         int beside = facts.getPaddingLeft() + facts.getPaddingRight() + (mark.health == Health.NONE ? 0 : mark.size + facts.getCompoundDrawablePadding());
-        return (int) Math.ceil(Layout.getDesiredWidth(text, facts.getPaint())) + beside + 1;
+        float text = !worded || state.length() == 0 ? figures[count] : count == 0 ? word : television ? Math.max(word, figures[count]) : word + after + figures[count];
+        return (int) Math.ceil(text) + beside + 1;
     }
 
-    /** The most of the line that fits: the word goes before the figures do, and the battery and the codec before the delay. */
-    private CharSequence fitted(int room) {
-        CharSequence shown = null;
-        for (int count = details.size(); count >= 0; count--) {
-            for (boolean word : new boolean[] {true, false}) {
-                if ((word && brief && !details.isEmpty()) || (!word && count == 0)) continue;
-                shown = line(count, word);
-                if (wide(shown) <= room) return shown;
-            }
-        }
-        return shown == null ? line(0, true) : shown;
+    /** Writes the most of the line that fits: the word goes before the figures do, and the battery and the codec before the delay. */
+    private void write(int room) {
+        boolean wordless = brief && !details.isEmpty();
+        int most = details.size();
+        while (most > 0 && (wordless || wide(most, true) > room) && wide(most, false) > room) most--;
+        // The last one stays, cut, rather than nothing.
+        if (most == 0 && wordless) most = 1;
+        boolean before = most == 0 || (!wordless && wide(most, true) <= room);
+        if (count == most && worded == before) return;
+        count = most;
+        worded = before;
+        writing = true;
+        facts.setText(line(most, before));
+        writing = false;
     }
 
     private static void measure(View view, int width, int height) {
@@ -201,10 +226,9 @@ final class ControlCenterPill extends ViewGroup {
             fixed = fix.getMeasuredWidth() + edge;
         }
         // The help stands beside the figures while the first two of them fit with it, else under them.
-        under = fix != null && wide(line(Math.min(2, details.size()), details.isEmpty())) + fixed > most;
-        CharSequence text = fitted(under ? most : most - fixed);
-        if (!TextUtils.equals(text, facts.getText())) facts.setText(text);
-        int line = Math.min(wide(text) + (under ? 0 : fixed), most);
+        under = fix != null && wide(Math.min(2, details.size()), details.isEmpty()) + fixed > most;
+        write(under ? most : most - fixed);
+        int line = Math.min(wide(count, worded) + (under ? 0 : fixed), most);
         boolean noted = noted();
         int width = under ? Math.max(line, Math.min(fixed, most)) : line;
         if (noted) {

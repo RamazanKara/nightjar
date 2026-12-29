@@ -73,6 +73,10 @@ public class ControlCenterLineTest {
         final StreamMenu.Options state;
         final List<StreamMenu.Item> chosen = new ArrayList<>();
         final List<Integer> rates = new ArrayList<>();
+        // What the PC still has to answer, where a test holds its answers back.
+        final ArrayDeque<Runnable> answers = new ArrayDeque<>();
+        boolean slow;
+        int read;
         final StreamMenu menu;
 
         Stream() throws Exception {
@@ -81,25 +85,50 @@ public class ControlCenterLineTest {
 
         Stream(StreamMenu.Options state) {
             this.state = state;
-            if (state.bitrateChange != null) {
-                state.bitrateChange = kbps -> {
-                    rates.add(kbps);
-                    state.bitrateKbps = kbps;
-                    return kbps;
-                };
-            }
+            if (state.bitrateChange != null) state.bitrateChange = this::ask;
+            state.bitrateRestore = (mode, kbps) -> {
+                if (mode != StreamMenuModel.LiveBitrate.AUTO) state.bitrateModeChange.accept(mode);
+                if (kbps > 0) ask(kbps);
+                if (mode == StreamMenuModel.LiveBitrate.AUTO) later(() -> state.bitrateModeChange.accept(mode));
+            };
             state.bitrateModeChange = mode -> {
                 state.automaticBitrateOn = mode == StreamMenuModel.LiveBitrate.AUTO;
                 state.keepBitrateOn = mode == StreamMenuModel.LiveBitrate.KEEP;
             };
             activity.setTheme(R.style.StreamTheme);
-            menu = new StreamMenu(activity, () -> state, item -> {
+            menu = new StreamMenu(activity, () -> {
+                read++;
+                return state;
+            }, item -> {
                 chosen.add(item);
                 if (item == OVERLAY) state.overlayShown = !state.overlayShown;
                 if (item == STREAM_MUTE) state.streamAudioMuted = !state.streamAudioMuted;
             }, null, new SavedShortcuts().add("Snip", "WIN+SHIFT+S"));
             menu.show();
             layOut();
+        }
+
+        private int ask(int kbps) {
+            rates.add(kbps);
+            later(() -> state.bitrateKbps = kbps);
+            return kbps;
+        }
+
+        // In the order it was asked for, as the PC does it.
+        private void later(Runnable change) {
+            if (!slow) {
+                change.run();
+                return;
+            }
+            state.bitrateBusy = true;
+            answers.add(change);
+        }
+
+        /** The PC's next answer; the menu hears of it once nothing else is on its way, as from the stream. */
+        void answer() {
+            answers.remove().run();
+            state.bitrateBusy = !answers.isEmpty();
+            if (answers.isEmpty()) menu.refreshBitrate();
         }
 
         static StreamMenu.Options full() throws Exception {
@@ -520,6 +549,10 @@ public class ControlCenterLineTest {
             stream.menu.refresh();
             stream.layOut();
             MaterialButton facts = stream.line().pill.facts;
+            assertEquals("the battery was read as it opened and not again yet", "Stream good  144 fps · 8 ms · HEVC", name(facts));
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(StreamMenuLinePage.BATTERY_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            stream.menu.refresh();
+            stream.layOut();
             assertEquals("Stream good  144 fps · 8 ms · HEVC · Battery 76%", name(facts));
             String said = facts.getContentDescription().toString();
             for (String part : Arrays.asList("Skybound", "Stream good", "2560 × 1440", "Battery 76%")) assertTrue(said, said.contains(part));
@@ -540,6 +573,37 @@ public class ControlCenterLineTest {
         unknown.connection = null;
         try (Stream stream = new Stream(unknown)) {
             assertEquals("no figure of the stream before it has one", "Stream starting  Battery 76%", name(stream.line().pill.facts));
+        }
+    }
+
+    @Test
+    public void theLineFindsWhatFitsWithoutAskingTheWindowForAnotherPass() throws Exception {
+        for (String screen : new String[] {TABLET, TELEVISION, PHONE_SIDE}) {
+            RuntimeEnvironment.setQualifiers(screen);
+            try (Stream stream = new Stream()) {
+                ControlCenterPill pill = stream.line().pill;
+                MaterialButton facts = pill.facts;
+                boolean television = screen.equals(TELEVISION), rails = screen.equals(PHONE_SIDE);
+                Set<String> seen = new LinkedHashSet<>();
+                String whole = name(facts);
+                int most = pill.getMeasuredWidth();
+                for (int width = most; width > 0; width -= 7) {
+                    pill.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    pill.layout(0, 0, pill.getMeasuredWidth(), pill.getMeasuredHeight());
+                    String shown = name(facts);
+                    seen.add(shown);
+                    assertTrue(screen + " " + shown, pill.getMeasuredWidth() <= width);
+                    assertFalse(screen + ": a pass over the whole window for " + shown, stream.dock().frame().isLayoutRequested());
+                    // All of it stands there but for the very last word, which is cut rather than gone.
+                    if (facts.getLayout().getEllipsisCount(facts.getLayout().getLineCount() - 1) == 0) assertWhole(screen + ": ", facts);
+                    else assertEquals(screen, rails ? "144 fps" : "Stream good", shown);
+                }
+                List<String> steps = new ArrayList<>(seen);
+                assertEquals(whole, steps.get(0));
+                assertEquals(screen + steps, rails ? Arrays.asList("144 fps · 8 ms · HEVC", "144 fps · 8 ms", "144 fps")
+                        : television ? Arrays.asList("Stream good\n144 fps · 8 ms · HEVC", "Stream good\n144 fps · 8 ms", "144 fps · 8 ms", "144 fps", "Stream good")
+                        : Arrays.asList("Stream good  144 fps · 8 ms · HEVC", "144 fps · 8 ms · HEVC", "144 fps · 8 ms", "144 fps", "Stream good"), steps);
+            }
         }
     }
 
@@ -709,7 +773,414 @@ public class ControlCenterLineTest {
         }
     }
 
+    /** The ways off the slider that the player takes, the last three out of the menu. */
+    private static List<java.util.function.Consumer<Stream>> waysOff() {
+        return Arrays.asList(stream -> stream.dock().onBackPressed(), stream -> press(stream.menu, KeyEvent.KEYCODE_BUTTON_B),
+                stream -> stream.line().endTiles().get(1).performClick(),
+                stream -> tap(stream.dock().frame(), stream.picture().centerX(), stream.picture().centerY()),
+                stream -> press(stream.menu, KeyEvent.KEYCODE_BUTTON_MODE), stream -> stream.dock().onDraggedAway());
+    }
+
+    @Test
+    public void aStepThatHasNotSettledIsSentOnceAsThePlayerLeavesTheSlider() throws Exception {
+        for (var way : waysOff()) {
+            try (Stream stream = new Stream()) {
+                stream.click(RATE_CHANGE);
+                StepSlider slider = stream.menu.bitrateSlider();
+                stream.menu.track().more.performClick();
+                stream.menu.track().more.performClick();
+                assertTrue("not settled yet", stream.rates.isEmpty());
+                way.accept(stream);
+                assertEquals("at once, and once", Arrays.asList(24000), stream.rates);
+                settle();
+                settle();
+                assertEquals(Arrays.asList(24000), stream.rates);
+                if (!stream.dock().isShowing()) continue;
+                stream.layOut();
+                assertNull(stream.menu.track());
+                assertEquals("Picture\n24 Mbps", name(stream.menu.row(RATE_CHANGE)));
+                // What is left of the old slider reaches nothing any more.
+                assertTrue(slider.positionChangeListener() instanceof BitrateSlider.Settle);
+                slider.positionChangeListener().onPositionChanged(slider, 3);
+                settle();
+                assertEquals(Arrays.asList(24000), stream.rates);
+            }
+        }
+    }
+
+    @Test
+    public void whatClosesTheMenuByItselfDropsAStepThatHasNotSettled() throws Exception {
+        try (Stream stream = new Stream()) {
+            stream.click(RATE_CHANGE);
+            stream.menu.track().more.performClick();
+            stream.dock().dismiss();
+            settle();
+            settle();
+            assertTrue("the stream ended or its screen went: nothing more goes out", stream.rates.isEmpty());
+        }
+    }
+
+    @Test
+    public void aRefusedOrLoweredStepOfASliderThatIsGoneNeverMovesTheNextOne() throws Exception {
+        for (int answered : new int[] {20000, 15000}) {
+            for (boolean done : new boolean[] {false, true}) {
+                try (Stream stream = new Stream()) {
+                    // It answers later, and with less than was asked for or with nothing changed at all.
+                    stream.state.bitrateChange = kbps -> {
+                        stream.rates.add(kbps);
+                        stream.state.bitrateBusy = true;
+                        stream.answers.add(() -> stream.state.bitrateKbps = answered);
+                        return answered == 20000 ? 20000 : kbps;
+                    };
+                    stream.click(RATE_CHANGE);
+                    ControlCenterTrack first = stream.menu.track();
+                    first.more.performClick();
+                    if (done) stream.line().endTiles().get(1).performClick();
+                    else stream.dock().onBackPressed();
+                    stream.layOut();
+                    stream.click(RATE_CHANGE);
+                    ControlCenterTrack second = stream.menu.track();
+                    assertNotSame(first, second);
+                    String shown = answered == 20000 ? "20 Mbps" : "22 Mbps";
+                    assertEquals("what was asked for, until the PC answers", shown, second.value.getText().toString());
+                    settle();
+                    stream.answer();
+                    settle();
+                    assertEquals(Arrays.asList(22000), stream.rates);
+                    assertEquals(answered / 1000 + " Mbps", second.value.getText().toString());
+                    assertEquals(BitrateSlider.progress(answered), second.slider.getPosition());
+                    // The new one works on, on its own.
+                    second.less.performClick();
+                    settle();
+                    assertEquals(2, stream.rates.size());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void undoCountsOverAStepThePcHasNotAnsweredYet() throws Exception {
+        try (Stream stream = new Stream()) {
+            stream.click(RATE_CHANGE);
+            ControlCenterTrack track = stream.menu.track();
+            MaterialButton undo = stream.line().endTiles().get(0);
+            stream.slow = true;
+            track.more.performClick();
+            settle();
+            assertEquals(Arrays.asList(22000), stream.rates);
+            assertEquals("the stream still says the old one", 20000, stream.state.bitrateKbps);
+            stream.menu.refresh();
+            assertEquals("22 Mbps", track.value.getText().toString());
+            assertTrue(undo.isEnabled());
+            undo.performClick();
+            assertEquals("the old one goes out again", Arrays.asList(22000, 20000), stream.rates);
+            assertEquals("20 Mbps", track.value.getText().toString());
+            assertFalse(undo.isEnabled());
+            stream.answer();
+            assertEquals("the step lands after Undo", 22000, stream.state.bitrateKbps);
+            stream.menu.refresh();
+            assertEquals("and is not shown: Undo's is on its way", "20 Mbps", track.value.getText().toString());
+            assertFalse(undo.isEnabled());
+            stream.answer();
+            assertEquals(20000, stream.state.bitrateKbps);
+            assertEquals("20 Mbps", track.value.getText().toString());
+            assertFalse(undo.isEnabled());
+
+            // Undone before it settled, a step was never sent and nothing is brought back.
+            track.more.performClick();
+            assertTrue(undo.isEnabled());
+            undo.performClick();
+            settle();
+            assertEquals(Arrays.asList(22000, 20000), stream.rates);
+            assertEquals("20 Mbps", track.value.getText().toString());
+
+            // A step after Undo is the newer choice.
+            track.more.performClick();
+            settle();
+            undo.performClick();
+            track.less.performClick();
+            settle();
+            assertEquals(Arrays.asList(22000, 20000, 22000, 20000, 19000), stream.rates);
+            while (!stream.answers.isEmpty()) stream.answer();
+            assertEquals(19000, stream.state.bitrateKbps);
+            assertEquals("19 Mbps", track.value.getText().toString());
+            assertTrue(undo.isEnabled());
+        }
+    }
+
+    @Test
+    public void undoBringsAutoBackOverAStepThePcHasNotAnsweredYet() throws Exception {
+        StreamMenu.Options state = Stream.full();
+        state.automaticBitrateOn = true;
+        try (Stream stream = new Stream(state)) {
+            stream.click(RATE_CHANGE);
+            ControlCenterTrack track = stream.menu.track();
+            MaterialButton undo = stream.line().endTiles().get(0), auto = stream.menu.row(AUTOMATIC_BITRATE);
+            assertTrue(auto.isChecked());
+            auto.performClick();
+            stream.slow = true;
+            track.more.performClick();
+            settle();
+            assertFalse(auto.isChecked());
+            undo.performClick();
+            assertTrue("shown at once", auto.isChecked());
+            assertFalse(track.slider.isEnabled());
+            assertFalse(undo.isEnabled());
+            stream.answer();
+            stream.menu.refresh();
+            assertFalse("not yet", state.automaticBitrateOn);
+            assertTrue(auto.isChecked());
+            stream.answer();
+            stream.answer();
+            assertTrue(state.automaticBitrateOn);
+            assertEquals("from the rate it had", 20000, state.bitrateKbps);
+            assertTrue(auto.isChecked());
+            assertFalse(undo.isEnabled());
+        }
+    }
+
+    @Test
+    public void theSliderIsDrawnAgainForWhatTheStreamCanDoNow() throws Exception {
+        StreamMenu.Options state = Stream.full();
+        state.host.encoderBitrateSupported = false;
+        state.rateChangeBitrate = false;
+        try (Stream stream = new Stream(state)) {
+            byKeys(stream.dock().panel());
+            stream.click(RATE_CHANGE);
+            assertNull("no Auto on this PC", stream.menu.row(AUTOMATIC_BITRATE));
+            StepSlider slider = stream.menu.bitrateSlider();
+            int most = slider.getMax();
+            assertTrue(slider.hasFocus());
+
+            state.rateChangeBitrate = true;
+            stream.menu.refresh();
+            stream.layOut();
+            assertNotNull("Auto came", stream.menu.row(AUTOMATIC_BITRATE));
+            assertTrue("where the focus was", stream.menu.bitrateSlider().hasFocus());
+            state.rateChangeBitrate = false;
+            stream.menu.refresh();
+            assertNull("and went", stream.menu.row(AUTOMATIC_BITRATE));
+
+            state.bitrateLimitKbps = 30000;
+            stream.menu.refresh();
+            assertEquals(BitrateSlider.progress(30000), stream.menu.bitrateSlider().getMax());
+            state.bitrateLimitKbps = 0;
+            stream.menu.refresh();
+            assertEquals(most, stream.menu.bitrateSlider().getMax());
+
+            state.bitratePyroWave = true;
+            stream.menu.refresh();
+            assertTrue("PyroWave takes more", stream.menu.bitrateSlider().getMax() > most);
+            assertEquals("20 Mbps", stream.menu.track().value.getText().toString());
+            state.bitratePyroWave = false;
+            stream.menu.refreshBitrate();
+            assertEquals("also with the PC's answer", most, stream.menu.bitrateSlider().getMax());
+
+            StepSlider same = stream.menu.bitrateSlider();
+            stream.menu.refresh();
+            assertSame("nothing changed", same, stream.menu.bitrateSlider());
+
+            // Undo is still for what was set as the slider opened, and a step under way goes out first.
+            stream.menu.track().more.performClick();
+            state.bitrateLimitKbps = 100000;
+            stream.menu.refresh();
+            assertEquals(Arrays.asList(22000), stream.rates);
+            assertTrue(stream.line().endTiles().get(0).isEnabled());
+            stream.line().endTiles().get(0).performClick();
+            assertEquals(20000, state.bitrateKbps);
+        }
+    }
+
+    @Test
+    public void aStepIsDrawnWithoutReadingTheStreamAgainOrLayingAnythingOut() throws Exception {
+        for (String screen : new String[] {TABLET, PHONE_SIDE, PHONE}) {
+            RuntimeEnvironment.setQualifiers(screen);
+            try (Stream stream = new Stream()) {
+                stream.click(RATE_CHANGE);
+                ControlCenterTrack track = stream.menu.track();
+                track.more.performClick();
+                settle();
+                stream.layOut();
+                int read = stream.read;
+                BitrateSlider.Settle listener = (BitrateSlider.Settle) track.slider.positionChangeListener();
+                listener.onStartTrackingTouch(track.slider);
+                // Up to three figures and back, as a finger sweeps it.
+                for (int position = 0; position <= track.slider.getMax(); position += 5) {
+                    track.slider.setPosition(position);
+                    listener.onPositionChanged(track.slider, position);
+                    assertEquals(BitrateSlider.text(stream.activity, BitrateSlider.kbps(position)), track.value.getText().toString());
+                    assertFalse(screen + ": a layout for " + track.value.getText(), stream.dock().frame().isLayoutRequested() || track.isLayoutRequested());
+                }
+                assertEquals(screen + ": the stream was read again", read, stream.read);
+                listener.onStopTrackingTouch(track.slider);
+                assertEquals(BitrateSlider.kbps(track.slider.getPosition()), (int) stream.rates.get(stream.rates.size() - 1));
+            }
+        }
+    }
+
+    @Test
+    public void aDraggedPanelIsMovedAndNeverPutTogetherAgain() {
+        Context context = new android.view.ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.ControlCenterWindow);
+        int[] calls = new int[2];
+        View panel = new View(context);
+        ControlCenterFrame frame = new ControlCenterFrame(context, panel, new ControlCenterFrame.Listener() {
+            @Override public void onOutsideTap() { }
+            @Override public void onDraggedAway() { }
+            @Override public void onSwipe(boolean forward) { }
+            @Override public void onPanelLaidOut() { calls[0]++; }
+            @Override public void onPanelMoved() { calls[1]++; }
+            @Override public boolean onSurface(float x, float y) { return true; }
+            @Override public void onInsets() { }
+            @Override public void onResized(int width, int height) { }
+        });
+        frame.place(ControlCenterFrame.Place.STACK, true, false, null);
+        frame.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+        frame.layout(0, 0, 400, 800);
+        assertArrayEquals(new int[] {1, 0}, calls);
+        for (int i = 0; i < 20; i++) frame.dragBy(1f);
+        assertEquals("its surfaces are found once for where it rests", 1, calls[0]);
+        assertEquals("what lies under it follows each move", 20, calls[1]);
+        frame.release(0f);
+        settle();
+        assertEquals(0f, panel.getTranslationY(), 0f);
+        assertEquals(1, calls[0]);
+    }
+
     // --- More
+
+    @Test
+    public void howeverLowTheWindowMoreAndTheWaysOutAreThere() throws Exception {
+        for (int wide : new int[] {480, 560, 640, 740, 915}) {
+            for (int high : new int[] {140, 160, 176, 184, 200, 220, 260, 300}) {
+                for (boolean pad : new boolean[] {false, true}) {
+                    RuntimeEnvironment.setQualifiers("w" + wide + "dp-h" + high + "dp-land-xhdpi");
+                    StreamMenu.gamepadForTest = pad;
+                    try (Stream stream = new Stream()) {
+                        String where = wide + "x" + high + (pad ? " with a controller" : "");
+                        List<StreamMenu.Item> shown = itemsOf(stream);
+                        assertTrue(where + shown, shown.containsAll(Arrays.asList(CLOSE, MORE, DISCONNECT, QUIT_GAME)));
+                        // Each stands whole in the page, which scrolls where the window is lower than it.
+                        View page = stream.dock().page().content();
+                        for (StreamMenu.Item item : new StreamMenu.Item[] {CLOSE, MORE, DISCONNECT, QUIT_GAME}) {
+                            View tile = stream.menu.row(item);
+                            int[] at = inWindow(tile), content = inWindow(page);
+                            assertTrue(where + " " + item + " is as high as a finger", tile.getHeight() >= stream.dp(48) - 1);
+                            assertTrue(where + " " + item, at[1] >= content[1] && at[1] + tile.getHeight() <= content[1] + page.getHeight());
+                        }
+                        if (stream.line().form() == ControlCenterLine.Form.RAILS) {
+                            for (View tile : stream.line().endTiles()) {
+                                int[] at = inWindow(tile);
+                                assertTrue(where + " in the window", at[1] >= 0 && at[1] + tile.getHeight() <= stream.dock().frame().getHeight());
+                            }
+                        }
+                        byKeys(stream.dock().panel());
+                        assertTrue(where, reached(stream, stream.menu.row(CLOSE)).contains(stream.menu.row(MORE)));
+                        stream.click(MORE);
+                        assertTrue(where, stream.dock().railEntry(ControlCenterModel.AUDIO).isShown());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void theModulesFollowASecondMonitorAndThePrivacyCurtain() throws Exception {
+        var two = com.limelight.nativeapi.NativeDisplays.Response.parse(com.limelight.nvstream.jni.Json.parseObject(
+                "{\"eligible\":true,\"current_display\":\"One\",\"displays\":[{\"index\":1,\"name\":\"One\",\"width\":3840,\"height\":2160},"
+                        + "{\"index\":2,\"name\":\"Two\",\"width\":2560,\"height\":1440}]}"));
+        assertTrue(two.canSwitch());
+        // A role with no Picture module of its own, on the row, over the modules and on another one's page.
+        for (int level = 0; level < 3; level++) {
+            StreamMenu.Options state = options("sunshine-serverinfo.xml", NvApp.Role.INPUT_ONLY);
+            try (Stream stream = new Stream(state)) {
+                byKeys(stream.dock().panel());
+                assertFalse(stream.menu.modules().toString(), stream.menu.modules().contains(ControlCenterModel.PICTURE));
+                if (level > 0) stream.click(MORE);
+                if (level > 1) {
+                    stream.dock().railEntry(ControlCenterModel.CONTROLLER).performClick();
+                    stream.layOut();
+                }
+                String where = "level " + level, module = stream.menu.module();
+                ControlCenterLine line = stream.line();
+                state.monitorDisplays = two;
+                stream.menu.refresh();
+                stream.layOut();
+                assertTrue(where, stream.menu.modules().contains(ControlCenterModel.PICTURE));
+                assertEquals(where + " stays on what it was on", module, stream.menu.module());
+                assertSame(where + ": the row stays as it is", line, stream.line());
+                if (level == 0) stream.click(MORE);
+                if (level == 2) {
+                    stream.menu.back();
+                    stream.layOut();
+                }
+                assertTrue(where, stream.dock().railEntry(ControlCenterModel.PICTURE).isShown());
+                stream.dock().railEntry(ControlCenterModel.PICTURE).performClick();
+                stream.layOut();
+                assertTrue(where, stream.menu.row(SWITCH_DISPLAY).isShown());
+
+                // It goes while its page is open: another module's page stands there, and nothing leads to it any more.
+                state.monitorDisplays = null;
+                stream.menu.refresh();
+                stream.layOut();
+                assertFalse(where, stream.menu.modules().contains(ControlCenterModel.PICTURE));
+                assertNotEquals(where, ControlCenterModel.PICTURE, stream.menu.module());
+                assertNull(where, stream.menu.row(SWITCH_DISPLAY));
+
+                // The curtain comes and goes on the page of the PC, which every stream has.
+                stream.menu.back();
+                stream.layOut();
+                assertNull(where, stream.dock().railEntry(ControlCenterModel.PICTURE));
+                stream.dock().railEntry(ControlCenterModel.PC).performClick();
+                stream.layOut();
+                assertNull(where, stream.menu.row(PRIVACY_CURTAIN));
+                state.privacyCurtainOffered = true;
+                stream.menu.refresh();
+                stream.layOut();
+                assertTrue(where, stream.menu.row(PRIVACY_CURTAIN).isShown());
+                state.privacyCurtainOffered = false;
+                stream.menu.refresh();
+                assertNull(where, stream.menu.row(PRIVACY_CURTAIN));
+                assertEquals(ControlCenterModel.PC, stream.menu.module());
+            }
+        }
+    }
+
+    @Test
+    public void theFactsOverAModuleAreWholeAndBreakOnlyBetweenTwoOfThem() throws Exception {
+        for (String language : new String[] {"en", "de", "es", "fr", "it", "ja", "ko", "pl", "pt-rBR", "ru", "tr", "uk", "vi", "zh-rCN", "zh-rTW"}) {
+            for (String screen : new String[] {HANDHELD, PHONE_SIDE_LOW, PHONE_SMALL, TELEVISION}) {
+                RuntimeEnvironment.setQualifiers(language + "-" + screen);
+                StreamMenu.gamepadForTest = true;
+                StreamMenu.Options state = Stream.full();
+                state.hdr = true;
+                try (Stream stream = new Stream(state)) {
+                    stream.click(MORE);
+                    for (boolean page : new boolean[] {false, true}) {
+                        if (page) {
+                            stream.dock().railEntry(ControlCenterModel.AUDIO).performClick();
+                            stream.layOut();
+                        }
+                        for (int delay : new int[] {8, 184}) {
+                            state.connection = new ConnectionInfo("Gaming PC", 0x0200, 2560, 1440, 144, 20000, null, delay);
+                            stream.menu.refresh();
+                            stream.layOut();
+                            TextView facts = stream.dock().subtitle();
+                            String said = facts.getText().toString(), where = language + " " + screen + " " + said;
+                            assertTrue(where, said.endsWith(" " + delay + " ms · 2560 × 1440 · 144 fps · HEVC HDR"));
+                            assertFalse("a screen reader hears plain words", said.contains("\u00a0"));
+                            assertWhole(where + ": ", facts);
+                            android.text.Layout layout = facts.getLayout();
+                            assertTrue(where + " in " + layout.getLineCount(), layout.getLineCount() <= (page && delay < 100 && !screen.equals(PHONE_SMALL) ? 2 : 3));
+                            for (int line = 0; line < layout.getLineCount() - 1; line++) {
+                                String until = said.substring(0, layout.getLineEnd(line));
+                                assertTrue(where + " breaks after " + until, until.endsWith(" · "));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     @Test
     public void moreIsAGridOfThreeToARowThatIsMadeOnlyWhenAskedFor() throws Exception {
@@ -1082,19 +1553,18 @@ public class ControlCenterLineTest {
 
     @Test
     public void previews() throws Exception {
+        Shadows.shadowOf((android.os.BatteryManager) RuntimeEnvironment.getApplication().getSystemService(Context.BATTERY_SERVICE))
+                .setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 76);
         File directory = ScreenShots.directory("center-line");
         String[][] screens = {{"phone", PHONE}, {"phone-small", PHONE_SMALL}, {"handheld", HANDHELD}, {"phone-side", PHONE_SIDE}, {"tv", TELEVISION}, {"tablet", TABLET}};
         for (String language : new String[] {"en", "de", "ja"}) {
             for (String[] screen : screens) {
                 RuntimeEnvironment.setQualifiers(language + "-" + screen[1]);
                 for (boolean high : new boolean[] {false, true}) {
-                    if (high && !language.equals("en")) continue;
                     pref(AppTheme.HIGH_CONTRAST, high);
                     StreamMenu.gamepadForTest = screen[0].equals("handheld");
                     StreamMenu.Options state = Stream.full();
                     try (Stream stream = new Stream(state)) {
-                        Shadows.shadowOf((android.os.BatteryManager) stream.activity.getSystemService(Context.BATTERY_SERVICE))
-                                .setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 76);
                         View game = stream.activity.getWindow().getDecorView();
                         game.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                                 new int[] {0xFFBFE3FF, 0xFFFFF4D6, 0xFF7FC8A9}));

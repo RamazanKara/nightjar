@@ -787,4 +787,305 @@ public class GameRateChangeTest {
         assertFalse(Game.healthTrialAllowed(true, false, false));
         assertFalse(Game.healthTrialAllowed(false, false, true));
     }
+
+    // --- The stream menu's Undo while what was set before it is still on its way
+
+    /** The PC's answer to the change that went out at {@code index}: it runs at {@code kbps} now. */
+    private void applied(int index, int kbps) {
+        h.game.rateChange(new RateChangeResult(h.sent.get(index)[0], kbps, 0, STATUS_APPLIED, REASON_NONE, STATUS_UNCHANGED, REASON_NONE));
+        ShadowLooper.idleMainLooper();
+    }
+
+    private List<Integer> sentKbps() {
+        List<Integer> kbps = new ArrayList<>();
+        for (int[] change : h.sent) kbps.add(change[1]);
+        return kbps;
+    }
+
+    private com.limelight.ui.StreamMenu.Options menuOptions() {
+        return ReflectionHelpers.callInstanceMethod(h.game.menuActions, "streamMenuOptions");
+    }
+
+    /** Automatic bitrate as the stream started, turned off in the menu, and a rate set by hand that the PC has not answered. */
+    private void automaticThenByHand() {
+        h.prefs.rateChangeBitrate = true;
+        h.startStream(h.recording());
+        assertTrue(h.game.adaptation.automaticBitrateOn());
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        assertEquals(List.of(32_000), sentKbps());
+    }
+
+    @Test
+    public void undoGoesOutAfterALiveChangeThatIsStillOnItsWay() {
+        h.startStream(h.recording());
+        com.limelight.ui.StreamMenu.Options options = menuOptions();
+        assertFalse(options.bitrateBusy);
+        assertEquals(32_000, options.bitrateChange.applyAsInt(32_000));
+        assertTrue(menuOptions().bitrateBusy);
+        assertEquals("not answered yet", 50_000, menuOptions().bitrateKbps);
+
+        menuOptions().bitrateRestore.accept(LiveBitrate.MANUAL, 50_000);
+        assertEquals("sent although the stream still says that rate", List.of(32_000, 50_000), sentKbps());
+        applied(0, 32_000);
+        assertTrue("Undo's own is on its way", menuOptions().bitrateBusy);
+        applied(1, 50_000);
+        assertFalse(menuOptions().bitrateBusy);
+        assertEquals(50_000, h.game.currentBitrate);
+        assertEquals("a reconnect keeps what the player went back to", 50_000, h.game.sessionManualBitrate);
+        assertEquals("and nothing more", 2, h.sent.size());
+    }
+
+    @Test
+    public void undoAfterTheAnswerSendsOnlyWhatDiffers() {
+        h.startStream(h.recording());
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        applied(0, 32_000);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.MANUAL, 50_000);
+        applied(1, 50_000);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.MANUAL, 50_000);
+        assertEquals("it runs at that rate", List.of(32_000, 50_000), sentKbps());
+        assertFalse(h.game.adaptation.bitrateBusy());
+    }
+
+    @Test
+    public void undoOutlivesAChangeThePcNeverAnswers() {
+        h.startStream(h.recording());
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        Harness.runFor(3);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.MANUAL, 50_000);
+        Harness.runFor(2);
+        assertEquals("the first one is given up on", h.game.getString(R.string.stream_rate_change_no_answer), ShadowToast.getTextOfLatestToast());
+        assertTrue(h.game.adaptation.bitrateBusy());
+        applied(1, 50_000);
+        assertEquals(50_000, h.game.currentBitrate);
+        assertFalse(h.game.adaptation.bitrateBusy());
+        Harness.runFor(6);
+        assertEquals(List.of(32_000, 50_000), sentKbps());
+    }
+
+    @Test
+    public void undoBringsAutomaticBitrateBackOnceThePcAnswered() {
+        automaticThenByHand();
+        h.game.showStreamMenu();
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+        assertEquals(List.of(32_000, 50_000), sentKbps());
+        assertFalse("from the rate the PC is about to answer", h.game.adaptation.automaticBitrateOn());
+        // The menu is closed before any answer: Undo is the stream's, not the menu's.
+        com.limelight.ui.StreamMenu menu = ReflectionHelpers.getField(h.game.menuActions, "streamMenuSheet");
+        menu.sheet().dismiss();
+        ShadowLooper.idleMainLooper();
+        assertFalse(h.game.menuActions.streamMenuOpen());
+        applied(0, 32_000);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        assertTrue(h.game.adaptation.bitrateBusy());
+        applied(1, 50_000);
+        assertTrue(h.game.adaptation.automaticBitrateOn());
+        assertFalse(h.game.adaptation.bitrateBusy());
+        assertEquals(50_000, h.game.currentBitrate);
+        assertEquals("a reconnect starts with it again", 0, h.game.sessionManualBitrate);
+        assertFalse("the PC's rate is nobody's to keep", h.game.bitrateKept);
+    }
+
+    @Test
+    public void undoBringsAutomaticBitrateBackAlsoWithoutAnAnswer() {
+        automaticThenByHand();
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+        Harness.runFor(4);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        Harness.runFor(1);
+        assertTrue(h.game.adaptation.automaticBitrateOn());
+        assertFalse(h.game.adaptation.bitrateBusy());
+    }
+
+    @Test
+    public void whatIsSetAfterAnUndoCountsOverIt() {
+        automaticThenByHand();
+        // Automatic bitrate off again: the rate of the Undo stays.
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        applied(0, 32_000);
+        applied(1, 50_000);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        assertFalse(h.game.adaptation.bitrateBusy());
+        assertEquals(50_000, h.game.currentBitrate);
+
+        // A new rate on the slider.
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.AUTO);
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+        assertEquals(20_000, h.game.adaptation.applyBitrateFromMenu(20_000));
+        assertEquals(List.of(32_000, 50_000, 32_000, 50_000, 20_000), sentKbps());
+        for (int i = 2; i < 5; i++) applied(i, h.sent.get(i)[1]);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        assertFalse(h.game.adaptation.bitrateBusy());
+        assertEquals(20_000, h.game.currentBitrate);
+
+        // One from the dialog.
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.AUTO);
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 20_000);
+        AlertDialog dialog = h.openDialog();
+        Harness.fields(dialog).get(0).setText("40");
+        Harness.send(dialog);
+        for (int i = 5; i < 8; i++) applied(i, h.sent.get(i)[1]);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        assertEquals(40_000, h.game.currentBitrate);
+        assertFalse(h.game.adaptation.bitrateBusy());
+
+        // Keep my bitrate.
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.AUTO);
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 40_000);
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.KEEP);
+        applied(8, 32_000);
+        applied(9, 40_000);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        assertTrue(h.game.adaptation.keepBitrateShown());
+    }
+
+    @Test
+    public void anUndoThatWaitsEndsWithItsStream() {
+        automaticThenByHand();
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+        h.prefs.rateChangeBitrate = false;
+        h.startStream(h.recording());
+        assertFalse(h.game.adaptation.bitrateBusy());
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+
+        h.prefs.rateChangeBitrate = true;
+        h.startStream(h.recording());
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+        h.game.connected = false;
+        int sent = h.sent.size();
+        h.game.adaptation.finishRestore();
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        assertEquals("nothing goes to a stream that ended", sent, h.sent.size());
+    }
+
+    /** A PC that sets the bitrate over HTTP and answers each request when the test says so; a negative answer is a failure. */
+    private final class SlowPc extends NvConnection {
+        final List<Integer> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        final java.util.concurrent.LinkedBlockingQueue<Integer> answers = new java.util.concurrent.LinkedBlockingQueue<>();
+        final ComputerDetails details = TestHosts.details("rubylight-serverinfo.xml");
+
+        SlowPc() {
+            super(null, new ComputerDetails.AddressTuple("192.0.2.1", 47989), 47984, "test",
+                    new StreamConfiguration.Builder().setApp(new NvApp("Game", 73, false)).build(), null, null);
+            details.encoderBitrateSupported = true;
+            details.encoderBitrateKbps = details.initialEncoderBitrateKbps = 50_000;
+            ReflectionHelpers.setField(this, "hostDetails", details);
+            ReflectionHelpers.setField(h.game, "conn", this);
+        }
+
+        @Override public void stop() {}
+
+        @Override public ComputerDetails refreshHostDetails() { return details; }
+
+        @Override public int setBitrate(int kbps) throws java.io.IOException {
+            asked.add(kbps);
+            try {
+                Integer answer = answers.poll(20, TimeUnit.SECONDS);
+                if (answer == null || answer < 0) throw new java.io.IOException("no answer");
+                return answer;
+            } catch (InterruptedException e) {
+                throw new java.io.IOException(e);
+            }
+        }
+
+        void awaitAsked(int count) throws InterruptedException {
+            for (int i = 0; i < 500 && asked.size() < count; i++) {
+                ShadowLooper.idleMainLooper();
+                Thread.sleep(10);
+            }
+            assertEquals(asked.toString(), count, asked.size());
+        }
+    }
+
+    @Test
+    public void overHttpUndoGoesOutAsSoonAsThePcIsDoneWithTheChangeBeforeIt() throws Exception {
+        for (int first : new int[] {32_000, 28_000, -1}) {
+            h.game.currentBitrate = 50_000;
+            SlowPc pc = new SlowPc();
+            h.game.showStreamMenu();
+            assertEquals(32_000, menuOptions().bitrateChange.applyAsInt(32_000));
+            pc.awaitAsked(1);
+            assertTrue(menuOptions().bitrateBusy);
+            menuOptions().bitrateRestore.accept(LiveBitrate.MANUAL, 50_000);
+            com.limelight.ui.StreamMenu menu = ReflectionHelpers.getField(h.game.menuActions, "streamMenuSheet");
+            menu.sheet().dismiss();
+            ShadowLooper.idleMainLooper();
+            assertEquals("the PC takes one at a time", List.of(32_000), pc.asked);
+            assertTrue(h.game.adaptation.bitrateBusy());
+            pc.answers.add(first);
+            pc.answers.add(50_000);
+            h.awaitHostAction();
+            assertEquals("after " + first, List.of(32_000, 50_000), pc.asked);
+            assertEquals(50_000, h.game.currentBitrate);
+            assertFalse(h.game.adaptation.bitrateBusy());
+        }
+    }
+
+    @Test
+    public void overHttpWhatIsSetAfterAnUndoCountsOverIt() throws Exception {
+        SlowPc pc = new SlowPc();
+        h.game.adaptation.applyBitrateFromMenu(32_000);
+        pc.awaitAsked(1);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.MANUAL, 50_000);
+        assertEquals("not refused as busy", 20_000, h.game.adaptation.applyBitrateFromMenu(20_000));
+        pc.answers.add(32_000);
+        pc.answers.add(20_000);
+        h.awaitHostAction();
+        assertEquals(List.of(32_000, 20_000), pc.asked);
+        assertEquals(20_000, h.game.currentBitrate);
+        assertFalse(h.game.adaptation.bitrateBusy());
+    }
+
+    @Test
+    public void overHttpUndoBringsAutomaticBitrateBackFromTheRateItHad() throws Exception {
+        for (boolean undone : new boolean[] {true, false}) {
+            h.game.currentBitrate = 50_000;
+            SlowPc pc = new SlowPc();
+            h.game.adaptation.setAdaptiveBitrateEnabled(true, false);
+            pc.answers.add(50_000);
+            h.awaitHostAction();
+            assertTrue(h.game.adaptation.automaticBitrateOn());
+            h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+            h.game.adaptation.applyBitrateFromMenu(32_000);
+            pc.awaitAsked(2);
+            h.game.adaptation.restoreLiveBitrate(LiveBitrate.AUTO, 50_000);
+            // Turned off again before it came back on: the rate alone is brought back.
+            if (!undone) h.game.adaptation.chooseLiveBitrate(LiveBitrate.MANUAL);
+            assertFalse(h.game.adaptation.automaticBitrateOn());
+            pc.answers.add(32_000);
+            pc.answers.add(50_000);
+            if (undone) pc.answers.add(50_000);
+            h.awaitHostAction();
+            assertEquals(undone ? List.of(50_000, 32_000, 50_000, 50_000) : List.of(50_000, 32_000, 50_000), pc.asked);
+            assertEquals(undone, h.game.adaptation.automaticBitrateOn());
+            assertFalse(h.game.adaptation.bitrateBusy());
+            assertEquals(50_000, h.game.currentBitrate);
+            h.game.adaptation.setAdaptiveBitrateEnabled(false, false);
+        }
+    }
+
+    @Test
+    public void overHttpUndoCountsOverAStepOfAutomaticBitrateThatIsStillOnItsWay() throws Exception {
+        SlowPc pc = new SlowPc();
+        h.game.adaptation.chooseLiveBitrate(LiveBitrate.AUTO);
+        pc.awaitAsked(1);
+        h.game.adaptation.restoreLiveBitrate(LiveBitrate.MANUAL, 50_000);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+        pc.answers.add(30_000);
+        pc.answers.add(50_000);
+        h.awaitHostAction();
+        assertEquals("the same rate goes out again", List.of(50_000, 50_000), pc.asked);
+        assertEquals(50_000, h.game.currentBitrate);
+        assertFalse(h.game.adaptation.automaticBitrateOn());
+    }
 }

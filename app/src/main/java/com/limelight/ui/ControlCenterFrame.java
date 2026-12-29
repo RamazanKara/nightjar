@@ -39,7 +39,10 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         /** A swipe across the page: to the next module, or to the one before. */
         void onSwipe(boolean forward);
 
-        /** The panel moved or changed its size: what lies under it follows. */
+        /** The panel stands where it rests, at its size: its surfaces and what lies under them follow. */
+        void onPanelLaidOut();
+
+        /** A finger or the settling moved the panel as it is, a frame at a time: what lies under it follows. */
         void onPanelMoved();
 
         /** Whether the panel has something there, in its own pixels: between the first page's surfaces it has only the game. */
@@ -244,7 +247,7 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
             int foot = height - insets.bottom - dockEnds;
             panel.layout(left, foot - tall, left + wide, foot);
         }
-        listener.onPanelMoved();
+        listener.onPanelLaidOut();
     }
 
     @Override

@@ -109,6 +109,13 @@ public final class StreamMenu {
          * when nothing could be sent. With no way to send it the slider is left out.
          */
         public java.util.function.IntUnaryOperator bitrateChange;
+        /** A bitrate the player set, or an Undo of one, is still on its way: {@link #bitrateKbps} may not say it yet. */
+        public boolean bitrateBusy;
+        /**
+         * Undo: who sets the bitrate, and to which one, as they were (0 leaves the rate to them). It counts over what is still on its
+         * way, and whatever the player sets after it counts over this.
+         */
+        public java.util.function.ObjIntConsumer<StreamMenuModel.LiveBitrate> bitrateRestore;
         /** The PC has not said yet what it counts the stream's bitrate as: the slider shows it disabled. */
         public boolean bitrateWaiting;
         /** The row under the slider for a bitrate the player set, in its words of now; it answers null for no row. */
@@ -490,7 +497,6 @@ public final class StreamMenu {
         Options current = options.get();
         dock = new ControlCenterDock(activity, activity.getString(title(current.role)));
         view = dock.page();
-        dock.setOnClosing(this::remember);
         dock.setOnClosed(this::stopRadeon);
         dock.setKeyHandler(this::hotkey);
         dock.setNavigation(this::enter, this::step);
@@ -518,6 +524,12 @@ public final class StreamMenu {
         };
         modulePage = new StreamMenuModulePage(activity, dock.getContext(), view, host);
         linePage = new StreamMenuLinePage(activity, dock, host, () -> open(Page.OVERLAY), this::back);
+        // The player's last step on the slider still counts as they close the menu, and not where the stream closes it.
+        dock.setOnLeaving(() -> linePage.leave(true));
+        dock.setOnClosing(() -> {
+            linePage.leave(false);
+            remember();
+        });
         shortcutsPage = new StreamMenuShortcutsPage(activity, view, shortcuts, this::back,
                 () -> render(Page.SHORTCUTS, options.get(), null, false),
                 () -> render(Page.EDITOR, options.get(), null, false));
@@ -701,7 +713,9 @@ public final class StreamMenu {
         if (at != At.MODULE || to != now) select(modules.get(to));
     }
 
-    private void render(Page target, Options o, Item focus, boolean focusSlider) {
+    private void render(Page target, Options read, Item focus, boolean focusSlider) {
+        Options o = linePage.leave(true) ? options.get() : read;
+        linePage.see(o);
         page = target;
         stopRadeon();
         view.clear();
@@ -730,14 +744,7 @@ public final class StreamMenu {
             labels = null;
             refused = String.valueOf(e.getMessage());
         }
-        modules = new ArrayList<>();
-        if (model != null) {
-            for (String key : ControlCenterModel.MODULES) {
-                if (StreamMenuModulePage.shows(pageOf(key), offered, o)) modules.add(key);
-            }
-        }
-        if (modules.isEmpty()) modules.add(ControlCenterModel.QUICK);
-        if (!modules.contains(module)) module = modules.get(0);
+        setModules(modulesOf(offered, o));
         if (model == null) at = At.ROW;
         if (at == At.SLIDER && !StreamMenuLinePage.editable(o)) at = At.ROW;
         dock.setModules(modules, module, states(o));
@@ -778,6 +785,22 @@ public final class StreamMenu {
         }
     }
 
+    private List<String> modulesOf(List<Entry> offered, Options o) {
+        List<String> found = new ArrayList<>();
+        if (model != null) {
+            for (String key : ControlCenterModel.MODULES) {
+                if (StreamMenuModulePage.shows(pageOf(key), offered, o)) found.add(key);
+            }
+        }
+        if (found.isEmpty()) found.add(ControlCenterModel.QUICK);
+        return found;
+    }
+
+    private void setModules(List<String> found) {
+        modules = found;
+        if (!modules.contains(module)) module = modules.get(0);
+    }
+
     // The title and the line under it: the game, More or the module, over the stream's mode; a page a level down has its own name.
     private String[] header(Page target, Options o) {
         if (target == Page.EDITOR) return new String[] {activity.getString(shortcutsPage.editorHeading()), null};
@@ -790,7 +813,7 @@ public final class StreamMenu {
     // What a module says of the stream on its tile: only what this device or the PC really reported.
     private Map<String, CharSequence> states(Options o) {
         Map<String, CharSequence> states = new java.util.HashMap<>();
-        if (o.mediaStream()) states.put(ControlCenterModel.PICTURE, StreamMenuLinePage.rate(activity, o));
+        if (o.mediaStream()) states.put(ControlCenterModel.PICTURE, linePage.rate(o));
         if (o.streamVolumeChange != null || o.streamAudioMuted) states.put(ControlCenterModel.AUDIO, StreamMenuLinePage.volume(activity, o));
         if (o.quickSuspendPaused) states.put(ControlCenterModel.POWER, activity.getString(R.string.console_badge_suspended));
         if (o.padPresetSwitch != null) states.put(ControlCenterModel.CONTROLLER, o.activePadPresetName);
@@ -844,8 +867,10 @@ public final class StreamMenu {
 
     public void refreshBitrate() {
         if (!dock.isShowing()) return;
-        if (modulePage.bitrateSlider() != null) modulePage.refreshBitrate(options.get(), true);
-        else if (dock.line() != null) linePage.refresh(options.get());
+        Options o = options.get();
+        if (modulePage.bitrateSlider() != null) modulePage.refreshBitrate(o, true);
+        else if (dock.line() != null && linePage.matches(o)) linePage.refresh(o);
+        else if (dock.line() != null) refresh();
     }
 
     /** The tile under the slider says whether the next streams start with the bitrate the player set. */
@@ -1109,8 +1134,11 @@ public final class StreamMenu {
         StepSlider volSlider = modulePage.volumeSlider();
         boolean sliding = (slider != null && (slider.isTouching() || slider.isPressed()))
                 || (volSlider != null && (volSlider.isTouching() || volSlider.isPressed()));
-        if (StreamMenuCatalog.items(currentOffered).equals(offeredItems)
+        // A second monitor or the privacy curtain brings a module without an item of its own.
+        List<String> found = modulesOf(currentOffered, o);
+        if (StreamMenuCatalog.items(currentOffered).equals(offeredItems) && (onLine() || found.equals(modules))
                 && (model == null || (onLine() ? linePage.matches(o) : at == At.MODULES || modulePage.notesMatch(module, o)))) {
+            setModules(found);
             if (!sliding) refreshToggles(currentOffered);
             showHeader(o);
             if (at == At.MODULES) dock.setModules(modules, module, states(o));

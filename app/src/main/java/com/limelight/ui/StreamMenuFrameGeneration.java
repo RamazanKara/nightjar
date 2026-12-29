@@ -59,6 +59,8 @@ public final class StreamMenuFrameGeneration {
     private NativeFrameGeneration state;
     // The switch as asked for, until the PC answers.
     private Boolean asked;
+    // What it is to be once that answer is there, where Undo came before it.
+    private Boolean next;
     // The newest question: an older one's answer, or another stream's, is not heard any more.
     private long newest;
 
@@ -71,7 +73,7 @@ public final class StreamMenuFrameGeneration {
     public void reset() {
         newest++;
         state = null;
-        asked = null;
+        asked = next = null;
     }
 
     /** The menu has the switch. */
@@ -81,7 +83,7 @@ public final class StreamMenuFrameGeneration {
 
     /** The PC generates frames, or was asked to. */
     public boolean on() {
-        return asked != null ? asked : state != null && state.on;
+        return next != null ? next : asked != null ? asked : state != null && state.on;
     }
 
     /** Whether the PC allows toggling Lossless Scaling from this device. */
@@ -222,10 +224,14 @@ public final class StreamMenuFrameGeneration {
         if (host.offered() && asked == null) ask(null, 0, LOOKS);
     }
 
-    /** Sets Lossless Scaling on the PC on or off. */
+    /** Sets Lossless Scaling on the PC on or off, after a change that is still on its way. */
     public void setEnabled(boolean on) {
-        if (!shown() || asked != null) return;
-        if (on == on()) return;
+        if (!shown() || on == on()) return;
+        if (asked != null) {
+            next = on == asked ? null : on;
+            host.refreshMenu();
+            return;
+        }
         change(on, state.baseFps);
     }
 
@@ -289,7 +295,8 @@ public final class StreamMenuFrameGeneration {
 
     private void answered(NativeFrameGeneration answer, String failure, int looks) {
         boolean changed = asked != null;
-        asked = null;
+        Boolean then = next;
+        asked = next = null;
         if (answer == null) {
             LimeLog.warning("Generated frames: " + failure);
             // The menu stays as it was last known.
@@ -300,6 +307,8 @@ public final class StreamMenuFrameGeneration {
             if (waited && answer.failed()) host.say(context.getString(R.string.frame_generation_failed));
             if (answer.starting() && looks > 0) ask(null, LOOK_MS, looks - 1);
         }
-        host.refreshMenu();
+        // Without an answer the PC may have changed it all the same.
+        if (then != null && (answer == null || state.on != then)) change(then, state.baseFps);
+        else host.refreshMenu();
     }
 }

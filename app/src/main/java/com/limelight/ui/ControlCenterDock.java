@@ -86,11 +86,13 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     private int windowWidth, windowHeight, pictureWidth = 16, pictureHeight = 9;
     private MaterialButton primary;
     private CharSequence primaryLabel;
-    private Runnable backHandler, onClosed, onClosing;
+    private Runnable backHandler, onClosed, onClosing, onLeaving;
     private IntPredicate keyHandler;
     private Consumer<String> onSelect;
     private Consumer<Boolean> onStep;
     private View startFocus;
+    // Where the row stands in the panel, for its surfaces.
+    private final android.graphics.Rect lineAt = new android.graphics.Rect();
     private boolean capsShown, focusPlaced, guideDown, chordArmed;
     private int held, padVendor, windowHeightDp;
     // A trigger as a key and as an axis: one pull is one step, whichever of them says it, and a trigger already held when
@@ -232,8 +234,6 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
         int gap = partGap();
         // A long name has two lines where the window is tall enough for them.
         header.heading.setMaxLines(low ? 1 : 2);
-        // Beside Return the figures have less width; over the modules, which are never many, they have a second line for it.
-        header.subtitle.setMaxLines(low && level != Level.MODULES ? 1 : 2);
         // The page brings the ring's room itself: it starts and ends this much closer to its neighbours.
         margins(pageBox, -spacing, gap - spacing, footInPage || level == Level.MODULES ? -spacing : gap - spacing);
         placeFooter();
@@ -251,7 +251,8 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     private ControlCenterFrame.Place lineFor(int width) {
         if (isSheet()) return ControlCenterFrame.Place.STACK;
         boolean low = ControlCenterCards.isLowWindow(context, windowHeightDp);
-        boolean rails = low && ControlCenterLine.railsFit(context, frame.lineWidth(ControlCenterFrame.Place.RAILS, width));
+        boolean rails = low && ControlCenterLine.railsFit(context, frame.lineWidth(ControlCenterFrame.Place.RAILS, width),
+                frame.lineHeight(ControlCenterFrame.Place.RAILS, windowHeight));
         if (rails && width >= windowHeight * PHONE_SHAPE) return ControlCenterFrame.Place.RAILS;
         if (ControlCenterLine.rowFits(context, frame.lineWidth(ControlCenterFrame.Place.ROW, width), low)) return ControlCenterFrame.Place.ROW;
         return rails ? ControlCenterFrame.Place.RAILS : ControlCenterFrame.Place.CARD;
@@ -410,6 +411,16 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
         this.onClosed = onClosed;
     }
 
+    /** Runs before {@link #setOnClosing} where the player closes the Control Center, and not where the stream or the app does. */
+    void setOnLeaving(Runnable onLeaving) {
+        this.onLeaving = onLeaving;
+    }
+
+    private void leave() {
+        if (onLeaving != null) onLeaving.run();
+        cancel();
+    }
+
     /** Runs as the Control Center starts to close, its views still in their window: the focus is still where it was. */
     void setOnClosing(Runnable onClosing) {
         this.onClosing = onClosing;
@@ -495,7 +506,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
         footer.setVisibility(level == Level.MODULE || level == Level.PAGE ? View.VISIBLE : View.GONE);
         if (label == null) return null;
         primary = ControlCenterCards.primary(context, footer, label, capsShown && backHandler == null ? "B" : null);
-        primary.setOnClickListener(view -> dismiss());
+        primary.setOnClickListener(view -> leave());
         if (level == Level.LINE) {
             // In the middle of the row, its icon before its words.
             primary.setIconResource(R.drawable.ic_glass_play);
@@ -674,18 +685,18 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     public void onBackPressed() {
         Haptics.feedback(panel, Haptics.Event.BACK);
         if (backHandler != null) backHandler.run();
-        else dismiss();
+        else leave();
     }
 
     @Override
     public void onOutsideTap() {
-        cancel();
+        leave();
     }
 
     @Override
     public void onDraggedAway() {
         if (getWindow() != null) getWindow().setWindowAnimations(0);
-        cancel();
+        leave();
     }
 
     @Override
@@ -694,13 +705,19 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
     }
 
     @Override
-    public void onPanelMoved() {
+    public void onPanelLaidOut() {
         if (surface == null) return;
         List<ControlCenterLine.Part> parts = line == null ? List.of() : line.parts();
-        android.graphics.Rect at = new android.graphics.Rect();
-        if (!parts.isEmpty()) panel.offsetDescendantRectToMyCoords(line, at);
-        glass.setParts(parts, at.left, at.top);
+        lineAt.setEmpty();
+        if (!parts.isEmpty()) panel.offsetDescendantRectToMyCoords(line, lineAt);
+        glass.setParts(parts, lineAt.left, lineAt.top);
         panel.invalidateOutline();
+        surface.place();
+    }
+
+    // Its surfaces move with it: only the blur, a window of its own, has to be told.
+    @Override
+    public void onPanelMoved() {
         surface.place();
     }
 
@@ -800,7 +817,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
                             event.getAction() == KeyEvent.ACTION_DOWN, menuCombo);
                     if (step == 1) return true;
                     if (step == 3) {
-                        dismiss();
+                        leave();
                         return true;
                     }
                     // A combo button held back on its press runs now, as a whole press; not when the release
@@ -853,7 +870,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
             else if (up) {
                 boolean close = guideDown && !event.isCanceled();
                 guideDown = false;
-                if (close) dismiss();
+                if (close) leave();
             }
             return true;
         }
@@ -868,7 +885,7 @@ public final class ControlCenterDock extends Dialog implements ControlCenterFram
                 held &= ~bit;
                 if (chordArmed && held == 0) {
                     chordArmed = false;
-                    dismiss();
+                    leave();
                     return true;
                 }
             }

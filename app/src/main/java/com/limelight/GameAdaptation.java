@@ -73,12 +73,19 @@ final class GameAdaptation {
             }
             game.hostActionInProgress = remaining;
         }
+        if (!game.hostActionInProgress && game.adaptation != null) game.adaptation.finishRestore();
     }
 
     private int adaptiveBitrateClaimFailures;
     // Set once any client bitrate write succeeded on this RTSP session, making the PC's 0x5538 controllers stand back.
     boolean clientTookBitrate;
     private boolean triedSmootherRate;
+    // The stream menu's Undo while it waits for the PC's answer to what was set before it: who is to set the bitrate, and the rate that
+    // is still to go out (0 for none). Null for nothing waiting.
+    private LiveBitrate undoMode;
+    private int undoKbps;
+    // A bitrate set over HTTP that the PC has not answered.
+    private boolean manualSending;
     // A Foundation Sunshine PC's own bitrate controller, on in place of this device's.
     private com.limelight.nvstream.http.FoundationAbr foundationAbr;
 
@@ -244,6 +251,14 @@ final class GameAdaptation {
         if (!game.connected || game.conn == null || game.isFinishing() || game.streamConnection.streamEnding()
                 || game.app.getRole() == NvApp.Role.INPUT_ONLY) return;
         boolean nativeRates = game.rateChanges != null && game.app.getRole() == NvApp.Role.STREAM;
+        if (undoMode != null) {
+            // Newer than the Undo that still waits: who sets the bitrate is this choice's now. Keep sends a rate of its own.
+            undoMode = mode == LiveBitrate.KEEP ? null : mode;
+            if (undoMode != null) {
+                finishRestore();
+                return;
+            }
+        }
         if (mode == LiveBitrate.KEEP) {
             if (nativeRates && !keepBitrateShown()) keepBitrateFromMenu(true);
             return;
@@ -271,6 +286,54 @@ final class GameAdaptation {
             game.messages.alert(game.pyroWaveBitrate != null ? R.string.stream_pyrowave_bitrate_help :
                     R.string.stream_auto_bitrate_help, Toast.LENGTH_LONG);
         }
+    }
+
+    /**
+     * The stream menu's Undo: who sets the bitrate, and the rate they had ({@code kbps}, 0 to leave it to them). It counts over a change
+     * the PC has not answered yet. What cannot go out before that answer goes out with it, whether the menu is still open or not.
+     */
+    void restoreLiveBitrate(LiveBitrate mode, int kbps) {
+        undoMode = null;
+        if (mode != LiveBitrate.AUTO && automaticBitrateOn()) chooseLiveBitrate(mode);
+        // With a request on its way the rate shown now may not stay: the one to bring back goes out after it all the same.
+        boolean onItsWay = game.rateChanges != null ? game.rateChanges.nextExpiryMs() > 0 : game.hostActionInProgress;
+        int now = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;
+        undoKbps = onItsWay || kbps != now ? Math.min(kbps, mostKbps()) : 0;
+        undoMode = mode;
+        finishRestore();
+    }
+
+    /** Goes on with an Undo that waits, once the PC is done with what was asked before it. */
+    void finishRestore() {
+        LiveBitrate mode = undoMode;
+        // Live rate changes run in the order they went out, so one need not wait for another. Over HTTP it does.
+        if (mode == null || (game.rateChanges == null && game.hostActionInProgress)) return;
+        undoMode = null;
+        if (!game.connected || game.conn == null || game.isFinishing() || game.streamConnection.streamEnding()) return;
+        int kbps = undoKbps;
+        undoKbps = 0;
+        if (kbps > 0 && game.rateChanges != null) rateChange.applyBitrateFromMenu(kbps);
+        else if (kbps > 0) sendManualBitrate(kbps);
+        if (mode == LiveBitrate.AUTO) {
+            boolean hint = game.rateChanges != null && game.prefConfig.rateChangeBitrate;
+            if ((!hint && game.hostActionInProgress) || (game.rateChanges != null && game.rateChanges.menuBusy())) {
+                // Automatic bitrate starts from the rate the PC answers.
+                undoMode = mode;
+                return;
+            }
+            chooseLiveBitrate(mode);
+        }
+        game.menuActions.refreshBitrate();
+    }
+
+    /** Something else set the bitrate, or the stream started again: an Undo that still waits is out of date. */
+    void dropRestore() {
+        undoMode = null;
+    }
+
+    /** A bitrate the player set, or an Undo of one, is still on its way: the stream's own may be about to change. */
+    boolean bitrateBusy() {
+        return undoMode != null || manualSending || (game.rateChanges != null && game.rateChanges.menuBusy());
     }
 
     /**
@@ -436,6 +499,13 @@ final class GameAdaptation {
         // A step from a page that has since closed must never displace a newly selected controller.
         if (automaticBitrateOn()) return applied;
         kbps = Math.min(kbps, mostKbps());
+        if (undoMode != null && game.rateChanges == null && game.hostActionInProgress) {
+            // Newer than the Undo that still waits, so it goes out in its place.
+            undoMode = LiveBitrate.MANUAL;
+            undoKbps = kbps;
+            return kbps;
+        }
+        undoMode = null;
         if (game.rateChanges != null) {
             return rateChange.applyBitrateFromMenu(kbps);
         }
@@ -496,10 +566,12 @@ final class GameAdaptation {
         game.qualityAutoBitrate = false;
         final Object actionToken = beginHostAction(game);
         final int generation = game.foregroundGeneration;
+        manualSending = true;
         new Thread(() -> {
             try {
                 int applied = connection.setBitrate(kbps);
                 game.runOnUiThread(() -> {
+                    manualSending = false;
                     if (!game.connected || game.conn != connection || game.isFinishing()) {
                         return;
                     }
@@ -516,6 +588,7 @@ final class GameAdaptation {
                 });
             } catch (IOException | XmlPullParserException | RuntimeException e) {
                 game.runOnUiThread(() -> {
+                    manualSending = false;
                     if (game.connected && game.conn == connection && !game.isFinishing()
                             && restoreAuto && !isAdaptiveBitrateEnabled() && game.sessionManualBitrate == 0) {
                         game.qualityAutoBitrate = prevQualityAuto;

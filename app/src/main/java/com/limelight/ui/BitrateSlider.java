@@ -141,7 +141,7 @@ public final class BitrateSlider {
         Settle settle = new Settle(chosen -> shown.accept(text(context, chosen)), () -> {
             int chosen = kbps(bar.getPosition(), pyrowave);
             int applied = commit.applyAsInt(chosen);
-            if (applied != chosen) {
+            if (applied != chosen && !closed(bar)) {
                 bar.setPosition(progress(applied, pyrowave));
                 shown.accept(text(context, applied));
             }
@@ -168,6 +168,20 @@ public final class BitrateSlider {
     /** A previous answer must not move a newer step still under the player's finger or D-pad. */
     static boolean editing(StepSlider bar) {
         return bar.positionChangeListener() instanceof Settle settle && (settle.pending || settle.tracking);
+    }
+
+    /** Sends a step that still waits to settle now, for what shows it is about to go. False with none. */
+    static boolean flush(StepSlider bar) {
+        return bar.positionChangeListener() instanceof Settle settle && settle.flush();
+    }
+
+    /** The slider's page is gone: a step still waiting is dropped, and nothing of it is sent or shown any more. */
+    static void close(StepSlider bar) {
+        if (bar.positionChangeListener() instanceof Settle settle) settle.close();
+    }
+
+    private static boolean closed(StepSlider bar) {
+        return bar.positionChangeListener() instanceof Settle settle && settle.closed;
     }
 
     /** Ends a slider at this device's limit for mobile data; 0 leaves it as it is. */
@@ -210,7 +224,7 @@ public final class BitrateSlider {
         private final Handler handler;
         private final Runnable settled;
         private final boolean pyrowave;
-        private boolean tracking, pending;
+        private boolean tracking, pending, closed;
 
         Settle(EditText field, Runnable commit, Handler handler) {
             this(kbps -> field.setText(mbpsText(kbps)), commit, handler, false);
@@ -233,9 +247,22 @@ public final class BitrateSlider {
             handler.removeCallbacks(settled);
         }
 
+        boolean flush() {
+            handler.removeCallbacks(settled);
+            if (!pending) return false;
+            settled.run();
+            return true;
+        }
+
+        void close() {
+            closed = true;
+            cancel();
+        }
+
         // Only the user's own changes arrive here.
         @Override
         public void onPositionChanged(StepSlider bar, int progress) {
+            if (closed) return;
             chosen.accept(kbps(progress, pyrowave));
             pending = true;
             handler.removeCallbacks(settled);

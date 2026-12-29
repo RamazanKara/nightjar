@@ -70,6 +70,8 @@ final class ControlCenterLine extends TileGrid {
     private static final int STACK_COLUMNS = 4;
     /** Type larger than this needs a tile's whole width under the thumbs: the rails give way to two rows that scroll. */
     private static final float RAIL_TYPE = 1.3f;
+    /** The shortest rail: More and the two ways out. */
+    private static final int RAIL_LEAST = 3;
 
     final ControlCenterPill pill;
     private final List<Slot> start = new ArrayList<>(), end = new ArrayList<>(), exits = new ArrayList<>();
@@ -191,10 +193,12 @@ final class ControlCenterLine extends TileGrid {
         return Math.max(1f, Math.min(1.5f, res.getConfiguration().fontScale));
     }
 
-    /** Whether the rails can carry names: with very large type they cannot. */
-    static boolean railsFit(Context context, int width) {
+    /** Whether the rails can carry names, which with very large type they cannot, and are long enough for More over the two ways out. */
+    static boolean railsFit(Context context, int width, int height) {
         Resources res = context.getResources();
-        return res.getConfiguration().fontScale <= RAIL_TYPE && width >= Math.round(560 * res.getDisplayMetrics().density);
+        float dp = res.getDisplayMetrics().density;
+        return res.getConfiguration().fontScale <= RAIL_TYPE && width >= Math.round(560 * dp)
+                && height >= RAIL_LEAST * res.getDimensionPixelSize(R.dimen.nj_size_touch_min) + (RAIL_LEAST - 1) * Math.round(4 * dp) + 2 * Math.round(6 * dp);
     }
 
     private static int capacity(Context context, int width) {
@@ -252,7 +256,8 @@ final class ControlCenterLine extends TileGrid {
 
     private void show(int startMost, int endMost) {
         keep(start, startMost);
-        keep(end, endMost - exits.size());
+        // More has the highest rank there, and what has no place is behind it: it stays whatever else goes.
+        keep(end, Math.max(1, endMost - exits.size()));
     }
 
     private static void keep(List<Slot> side, int most) {

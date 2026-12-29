@@ -35,6 +35,9 @@ final class StreamMenuLinePage {
     /** How much a tile is needed: what has no place stays behind More, which always has its own. */
     private static final int MORE = 120, RESUME = 110, ALWAYS = 100, MICROPHONE = 90, OVERLAY = 70, SCREENSHOT = 50, KEYBOARD = 40, PAUSE = 35, OTHER = 30, CLIPBOARD = 20;
 
+    /** How long a reading of the battery counts: each one asks the system, and the line is drawn again far more often than it changes. */
+    static final long BATTERY_MS = 30_000;
+
     private final Activity activity;
     private final Context context;
     private final ControlCenterDock dock;
@@ -51,10 +54,18 @@ final class StreamMenuLinePage {
     private MaterialButton leave;
     private ControlCenterTrack track;
     private boolean pyroWave;
-    // What was set as the slider opened, for Undo.
+    // What was set as the slider opened, for Undo, and whether a rate was sent since.
     private int startKbps;
     private LiveBitrate startMode = LiveBitrate.MANUAL;
     private Boolean startFrames;
+    private boolean sent;
+    // What was asked for here and is still on its way: shown in place of what the stream still says. 0 and null for nothing.
+    private int askedKbps;
+    private Boolean askedAuto;
+    private int batteryPercent;
+    private long batteryRead;
+    // The stream as last read: a step under the finger asks for no new reading.
+    private Options seen;
 
     /** {@code diagnostics} opens the overlay's page, {@code done} leaves the slider for the row. */
     StreamMenuLinePage(Activity activity, ControlCenterDock dock, StreamMenuModulePage.Host host, Runnable diagnostics, Runnable done) {
@@ -67,6 +78,7 @@ final class StreamMenuLinePage {
     }
 
     void clear() {
+        if (track != null) BitrateSlider.close(track.slider);
         tiles.clear();
         reconnect = null;
         shape = null;
@@ -74,6 +86,17 @@ final class StreamMenuLinePage {
         sound = picture = auto = frames = undo = null;
         leave = null;
         track = null;
+    }
+
+    /**
+     * The slider is left: a step that still waits to settle is sent now, or dropped where the menu goes by itself. Nothing of the slider
+     * comes after this. True when something was sent.
+     */
+    boolean leave(boolean send) {
+        if (track == null) return false;
+        boolean flushed = send && BitrateSlider.flush(track.slider);
+        if (track != null) BitrateSlider.close(track.slider);
+        return flushed;
     }
 
     TextView problems() {
@@ -99,9 +122,13 @@ final class StreamMenuLinePage {
     }
 
     // What the page was built from besides the items on offer: a refresh draws it again only when this changed.
-    private static String shape(Options o) {
+    private String shape(Options o) {
         return o.screenshotAvailable + "|" + o.streamMuteAvailable + "|" + unread(o) + "|" + o.problems + "|" + o.launchNotice
-                + "|" + editable(o) + "|" + generates(o);
+                + "|" + editable(o) + "|" + generates(o) + (track == null ? "" : "|" + switchesAuto(o) + "|" + o.bitrateLimitKbps + "|" + o.bitratePyroWave);
+    }
+
+    private static boolean switchesAuto(Options o) {
+        return StreamMenuCatalog.canAuto(o) && o.bitrateModeChange != null;
     }
 
     private static boolean unread(Options o) {
@@ -230,6 +257,7 @@ final class StreamMenuLinePage {
     /** What the stream says now, on the tiles that show a value and in the line over them. */
     void refresh(Options o) {
         if (dock.line() == null) return;
+        see(o);
         if (sound != null) {
             CharSequence state = volume(activity, o);
             sound.setChecked(o.streamAudioMuted);
@@ -238,7 +266,7 @@ final class StreamMenuLinePage {
             // The switch is the mute: on, the sound is off.
             sound.setSaid(sound.label() + ", " + state + ", " + activity.getString(R.string.stream_audio_mute));
         }
-        if (picture != null) ControlCenterCards.write(picture, picture.label(), rate(activity, o));
+        if (picture != null) ControlCenterCards.write(picture, picture.label(), rate(o));
         if (track != null) showBitrate(o);
         showPill(o);
     }
@@ -250,8 +278,24 @@ final class StreamMenuLinePage {
     }
 
     /** The bitrate, or that Auto chooses it; null while neither is known. */
-    static CharSequence rate(Context context, Options o) {
-        return o.automaticBitrateOn ? context.getString(R.string.bitrate_mode_auto) : o.bitrateKbps > 0 ? BitrateSlider.text(context, o.bitrateKbps) : null;
+    CharSequence rate(Options o) {
+        return auto(o) ? activity.getString(R.string.bitrate_mode_auto) : kbps(o) > 0 ? BitrateSlider.text(context, kbps(o)) : null;
+    }
+
+    /** Reads the stream: once nothing asked for is on its way any more, what it says counts again. */
+    void see(Options o) {
+        seen = o;
+        if (o.bitrateBusy) return;
+        askedKbps = 0;
+        askedAuto = null;
+    }
+
+    private int kbps(Options o) {
+        return askedKbps > 0 ? askedKbps : o.bitrateKbps;
+    }
+
+    private boolean auto(Options o) {
+        return askedAuto != null ? askedAuto : o.automaticBitrateOn;
     }
 
     private void showPill(Options o) {
@@ -286,15 +330,19 @@ final class StreamMenuLinePage {
     /** This device's battery, or null for one that has none or does not say. */
     private String battery() {
         if (StreamMenuCatalog.television(context)) return null;
-        BatteryManager battery = (BatteryManager) activity.getSystemService(Context.BATTERY_SERVICE);
-        int percent = battery == null ? 0 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        return percent <= 0 || percent > 100 ? null : activity.getString(R.string.control_center_battery, percent);
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (batteryRead == 0 || now - batteryRead >= BATTERY_MS) {
+            batteryRead = now;
+            BatteryManager battery = (BatteryManager) activity.getSystemService(Context.BATTERY_SERVICE);
+            batteryPercent = battery == null ? 0 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        }
+        return batteryPercent <= 0 || batteryPercent > 100 ? null : activity.getString(R.string.control_center_battery, batteryPercent);
     }
 
     // While something is wrong, the one thing that helps: the PC says when that is connecting again, else Auto where it is off.
     private void showFix(Options o, ControlCenterPill pill) {
         boolean again = o.problems != null && o.problemsReconnect && reconnect != null;
-        boolean automatic = o.problems != null && !again && StreamMenuCatalog.canAuto(o) && !o.automaticBitrateOn && o.bitrateModeChange != null;
+        boolean automatic = o.problems != null && !again && switchesAuto(o) && !auto(o);
         String label = again ? activity.getString(reconnect.label) : automatic ? activity.getString(R.string.control_center_auto_bitrate) : null;
         MaterialButton shown = pill.fix();
         if (label == null ? shown == null : shown != null && label.contentEquals(shown.getText())) return;
@@ -309,28 +357,43 @@ final class StreamMenuLinePage {
                     return;
                 }
                 Haptics.feedback(pressed, Haptics.Event.CONFIRM);
-                choose(LiveBitrate.AUTO);
+                choose(true);
             });
         }
         dock.fitLine();
     }
 
-    // A busy PC can refuse: what is shown is always read back.
-    private void choose(LiveBitrate mode) {
+    // A busy PC can refuse: what is shown is always read back. While an Undo waits for its turn this takes its place instead.
+    private void choose(boolean automatic) {
         Options now = host.current();
-        if (now.bitrateModeChange != null) now.bitrateModeChange.accept(mode);
+        if (now.bitrateModeChange != null) now.bitrateModeChange.accept(automatic ? LiveBitrate.AUTO : LiveBitrate.MANUAL);
+        if (askedAuto != null) {
+            askedAuto = automatic;
+            if (automatic) askedKbps = 0;
+        }
         refresh(host.current());
     }
 
-    private static LiveBitrate mode(Options o) {
-        return o.automaticBitrateOn ? LiveBitrate.AUTO : o.keepBitrateOn ? LiveBitrate.KEEP : LiveBitrate.MANUAL;
+    // Answers the rate the slider is to show, as Options.bitrateChange does.
+    private int send(int kbps) {
+        Options before = host.current();
+        int applied = before.bitrateChange.applyAsInt(kbps);
+        sent = true;
+        Options now = host.current();
+        // Refused because one before it is still on its way: that one stays what was asked for.
+        boolean refused = before.bitrateBusy && applied != kbps && applied == before.bitrateKbps;
+        if (now.bitrateBusy && !refused) askedKbps = applied;
+        see(now);
+        return askedKbps > 0 ? askedKbps : applied;
     }
 
     /** Remembers what is set now: Undo brings it back. */
     void remember(Options o) {
-        startKbps = o.bitrateKbps;
-        startMode = mode(o);
+        see(o);
+        startKbps = kbps(o);
+        startMode = auto(o) ? LiveBitrate.AUTO : o.keepBitrateOn ? LiveBitrate.KEEP : LiveBitrate.MANUAL;
         startFrames = generates(o) ? o.frameGeneration.on() : null;
+        sent = false;
     }
 
     /** The row as one slider for the bitrate, with what sets the picture without a page before it, and Undo and Done after it. */
@@ -338,18 +401,21 @@ final class StreamMenuLinePage {
         begin(o, offered, model, labels, caps);
         ControlCenterLine line = dock.line();
         pyroWave = o.bitratePyroWave;
-        StepSlider slider = BitrateSlider.inline(context, o.bitrateKbps, pyroWave, text -> {
-            track.value.setText(text);
-            showUndo(host.current());
-        }, o.bitrateChange);
+        StepSlider slider = BitrateSlider.inline(context, kbps(o), pyroWave, text -> {
+            if (track == null) return;
+            track.show(text);
+            showUndo(seen);
+        }, this::send);
         BitrateSlider.limit(slider, o.bitrateLimitKbps);
         track = new ControlCenterTrack(context, activity.getString(R.string.stream_bitrate), slider);
-        track.value.setText(BitrateSlider.text(context, o.bitrateKbps));
+        track.reserve(BitrateSlider.text(context, BitrateSlider.kbps(slider.getMax(), pyroWave)));
+        track.show(BitrateSlider.text(context, kbps(o)));
         line.setMiddle(track, true);
-        if (StreamMenuCatalog.canAuto(o) && o.bitrateModeChange != null) {
+        shape = shape(o);
+        if (switchesAuto(o)) {
             // One word beside the bitrate it is for; a screen reader hears what it does.
-            auto = chip(StreamMenuCatalog.entry(Section.QUALITY, Item.AUTOMATIC_BITRATE, R.string.bitrate_mode_auto, R.drawable.ic_speed, o.automaticBitrateOn),
-                    () -> choose(host.current().automaticBitrateOn ? LiveBitrate.MANUAL : LiveBitrate.AUTO));
+            auto = chip(StreamMenuCatalog.entry(Section.QUALITY, Item.AUTOMATIC_BITRATE, R.string.bitrate_mode_auto, R.drawable.ic_speed, auto(o)),
+                    () -> choose(!auto(host.current())));
             auto.setSaid(activity.getString(R.string.control_center_auto_bitrate));
         }
         if (generates(o)) {
@@ -391,23 +457,26 @@ final class StreamMenuLinePage {
     /** The stream's bitrate while the slider shows, without sending anything. */
     void showBitrate(int kbps, boolean usable) {
         if (kbps <= 0) return;
-        if (picture != null && !host.current().automaticBitrateOn) ControlCenterCards.write(picture, picture.label(), BitrateSlider.text(context, kbps));
+        Options o = host.current();
+        see(o);
+        if (askedKbps > 0) kbps = askedKbps;
+        if (picture != null && !auto(o)) ControlCenterCards.write(picture, picture.label(), BitrateSlider.text(context, kbps));
         if (track == null) return;
         BitrateSlider.moveTo(track.slider, kbps, pyroWave);
-        track.value.setText(BitrateSlider.text(context, kbps));
-        use(usable && !host.current().automaticBitrateOn);
-        showUndo(host.current());
+        track.show(BitrateSlider.text(context, kbps));
+        use(usable && !auto(o));
+        showUndo(o);
     }
 
     private void showBitrate(Options o) {
-        if (auto != null) write(auto, o.automaticBitrateOn);
+        if (auto != null) write(auto, auto(o));
         if (frames != null) write(frames, o.frameGeneration != null && o.frameGeneration.on());
         // A step still under the player's finger or waiting to be sent is newer than what the stream says.
-        if (o.bitrateKbps > 0 && (o.automaticBitrateOn || !BitrateSlider.editing(track.slider))) {
-            BitrateSlider.moveTo(track.slider, o.bitrateKbps, pyroWave);
-            track.value.setText(BitrateSlider.text(context, o.bitrateKbps));
+        if (kbps(o) > 0 && (auto(o) || !BitrateSlider.editing(track.slider))) {
+            BitrateSlider.moveTo(track.slider, kbps(o), pyroWave);
+            track.show(BitrateSlider.text(context, kbps(o)));
         }
-        use(!o.automaticBitrateOn && !o.bitrateWaiting);
+        use(!auto(o) && !o.bitrateWaiting);
         showUndo(o);
     }
 
@@ -424,40 +493,39 @@ final class StreamMenuLinePage {
 
     private boolean changed(Options o) {
         if (startFrames != null && o.frameGeneration != null && o.frameGeneration.on() != startFrames) return true;
-        if (mode(o) != startMode) return true;
-        return startMode != LiveBitrate.AUTO && track.slider.getPosition() != BitrateSlider.progress(startKbps, pyroWave);
+        if (auto(o) != (startMode == LiveBitrate.AUTO)) return true;
+        return !auto(o) && track.slider.getPosition() != Math.min(track.slider.getMax(), BitrateSlider.progress(startKbps, pyroWave));
     }
 
     private void showUndo(Options o) {
         if (undo == null) return;
         boolean now = changed(o);
         if (!now && undo.hasFocus()) focusSlider();
-        undo.setEnabled(now);
+        if (undo.isEnabled() != now) undo.setEnabled(now);
         // Left and Right are the slider's own, so Down leads on to what stands after it.
         track.slider.setNextFocusDownId((now || leave == null ? undo : leave).getId());
     }
 
-    /** Brings back what was set as the slider opened. False with nothing to bring back. */
+    /**
+     * Brings back what was set as the slider opened, also when a change since is still on its way to the PC. False with nothing to
+     * bring back.
+     */
     boolean undo() {
         Options o = host.current();
+        see(o);
         if (track == null || !changed(o)) return false;
         Haptics.feedback(track, Haptics.Event.CONFIRM);
-        if (startFrames != null && o.frameGeneration != null) {
-            o.frameGeneration.setEnabled(startFrames);
-            if (frames != null) write(frames, o.frameGeneration.on());
+        if (startFrames != null && o.frameGeneration != null) o.frameGeneration.setEnabled(startFrames);
+        boolean automatic = startMode == LiveBitrate.AUTO;
+        // Drops a step that has not settled: that one was never sent.
+        BitrateSlider.moveTo(track.slider, automatic ? o.bitrateKbps : startKbps, pyroWave);
+        if (auto(o) != automatic || (!automatic && kbps(o) != startKbps)) {
+            o.bitrateRestore.accept(startMode, automatic && !sent ? 0 : startKbps);
+            // Until the PC has all of it, the slider shows what it goes back to.
+            askedKbps = automatic ? 0 : startKbps;
+            askedAuto = automatic;
         }
-        if (startMode == LiveBitrate.AUTO) {
-            BitrateSlider.moveTo(track.slider, o.bitrateKbps, pyroWave);
-            choose(LiveBitrate.AUTO);
-        } else {
-            if (o.automaticBitrateOn) choose(LiveBitrate.MANUAL);
-            BitrateSlider.moveTo(track.slider, startKbps, pyroWave);
-            int kbps = host.current().bitrateKbps == startKbps ? startKbps : host.current().bitrateChange.applyAsInt(startKbps);
-            BitrateSlider.moveTo(track.slider, kbps, pyroWave);
-            track.value.setText(BitrateSlider.text(context, kbps));
-            if (mode(host.current()) != startMode) choose(startMode);
-            showUndo(host.current());
-        }
+        refresh(host.current());
         if (!undo.isEnabled()) focusSlider();
         return true;
     }

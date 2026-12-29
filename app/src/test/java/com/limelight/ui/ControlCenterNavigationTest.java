@@ -126,12 +126,11 @@ public class ControlCenterNavigationTest {
                 assertTrue(dock.subtitle().isShown());
                 assertEquals(facts + " · HEVC HDR", dock.subtitle().getText().toString());
                 android.text.Layout line = dock.subtitle().getLayout();
-                // Beside Return's own button the grid's title is narrower, and has a second line instead.
+                // Whole, the codec too. Beside Return's own button the grid's title is narrower, and may take one line more.
                 int last = line.getLineCount() - 1;
-                assertTrue(last <= (page ? 0 : 1));
-                int end = line.getEllipsisCount(last) == 0 ? line.getLineVisibleEnd(last) : line.getLineStart(last) + line.getEllipsisStart(last);
-                assertTrue("Visible on " + (page ? "a page" : "More") + ": " + line.getText().subSequence(0, end),
-                        end >= facts.length());
+                assertTrue(last <= (page ? 1 : 2));
+                for (int i = 0; i <= last; i++) assertEquals("cut on " + (page ? "a page" : "More") + ": " + line.getText(), 0, line.getEllipsisCount(i));
+                assertEquals((facts + " · HEVC HDR").length(), line.getLineEnd(last));
             }
             menu.sheet().dismiss();
         }

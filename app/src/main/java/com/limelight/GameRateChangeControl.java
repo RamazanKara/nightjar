@@ -138,6 +138,7 @@ final class GameRateChangeControl {
         scheduleRateChangeExpiry();
         LimeLog.info("Rate change: asking for " + kbps + " kbps, " + millihz + " mHz");
         if (kbps != 0) {
+            adaptation.dropRestore();
             // A manual bitrate leaves the frame-rate controller alone.
             adaptation.setAdaptiveBitrateEnabled(false, false);
             game.qualityAutoBitrate = false;
@@ -234,7 +235,10 @@ final class GameRateChangeControl {
             game.reconfigureRequester.rateChanged(result.fpsMillihz);
             game.videoOutput.setStreamFrameRate(result.fpsMillihz);
         }
-        if (!game.rateChanges.menuBusy()) game.menuActions.refreshBitrate();
+        if (!game.rateChanges.menuBusy()) {
+            adaptation.finishRestore();
+            game.menuActions.refreshBitrate();
+        }
         if (answer == StreamRateChanges.Answer.AUTOMATIC_STOPPED) {
             game.bitrateHandler.removeCallbacks(game.updateRateChangeBitrate);
             LimeLog.warning("Automatic bitrate: the host refused a rate change; off for this stream");
@@ -259,6 +263,7 @@ final class GameRateChangeControl {
 
     void startStreamBitrate(StreamRateChanges changes) {
         game.rateChanges = changes;
+        adaptation.dropRestore();
         game.bitrateKept = false;
         game.linkNotice = null;
         adaptation.clientTookBitrate = false;
