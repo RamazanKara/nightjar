@@ -26,6 +26,10 @@ const AUDIO_PCM: i32 = 1;
 const AUDIO_OPUS: i32 = 3;
 const PCM_RATE_48KHZ: i32 = 1;
 
+/// At 120 Hz, normal timing jitter can queue two frames. Ask NDL v2 to drop stale
+/// frames at three so brief two-frame queues don't cause drops (Rubylight #448).
+const FRAME_DROP_THRESHOLD: c_int = 3;
+
 /// Silent 6-channel Opus packet (4 streams, 2 coupled — standard 5.1 layout) used to prime NDL's
 /// hardware Opus pipeline on load and conceal lost packets (matches ss4s `opus_empty_frame_642`).
 pub const OPUS_EMPTY_642: [u8; 15] = [
@@ -138,6 +142,8 @@ struct Api {
     video_play: unsafe extern "C" fn(*mut c_void, u32, i64) -> c_int,
     audio_play: unsafe extern "C" fn(*mut c_void, u32, i64) -> c_int,
     set_hdr_info: Option<unsafe extern "C" fn(HdrInfo) -> c_int>,
+    /// Caps how many decoded frames NDL's video render queue holds before dropping late frames.
+    set_frame_drop_threshold: Option<unsafe extern "C" fn(c_int) -> c_int>,
     /// How many decoded pictures wait in NDL's render buffer for their time (as ss4s reads it).
     render_buffer_length: Option<unsafe extern "C" fn(*mut c_int) -> c_int>,
     audio_support_multichannel: Option<unsafe extern "C" fn(*mut c_int) -> c_int>,
@@ -341,6 +347,10 @@ impl Ndl {
                 video_play: need!(b"NDL_DirectVideoPlay\0"),
                 audio_play: need!(b"NDL_DirectAudioPlay\0"),
                 set_hdr_info: lib.get(b"NDL_DirectVideoSetHDRInfo\0").ok().map(|f| *f),
+                set_frame_drop_threshold: lib
+                    .get(b"NDL_DirectVideoSetFrameDropThreshold\0")
+                    .ok()
+                    .map(|f| *f),
                 render_buffer_length: lib
                     .get(b"NDL_DirectVideoGetRenderBufferLength\0")
                     .ok()
@@ -544,6 +554,18 @@ impl Ndl {
     fn load_once(&self, info: &mut DataInfo) -> c_int {
         LOAD_CONFIRMED.store(false, Ordering::Release);
         LAST_ERROR.store(NO_ERROR, Ordering::Release);
+        if let Some(set) = self.api.set_frame_drop_threshold {
+            // `NDL_DirectMediaUnload` clears the stored threshold and `restart` creates a fresh
+            // player instance, so set it right before each load; refusal is non-fatal.
+            // SAFETY: NDL was initialised before load; plain C call taking an integer threshold.
+            let rc = unsafe { set(FRAME_DROP_THRESHOLD) };
+            if rc != 0 {
+                logf!(
+                    "ndl: frame drop threshold {FRAME_DROP_THRESHOLD} refused ({rc}): {}",
+                    self.error()
+                );
+            }
+        }
         // SAFETY: `info` is a complete DataInfo; all pointers are 'static or null.
         unsafe { (self.api.load)(info, Some(load_callback)) }
     }
@@ -1211,6 +1233,10 @@ pub(crate) mod test_support {
     pub static UNLOAD_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static QUIT_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static HDR_CALLS: AtomicUsize = AtomicUsize::new(0);
+    pub static FRAME_DROP_THRESHOLD_CALLS: AtomicUsize = AtomicUsize::new(0);
+    pub static LAST_FRAME_DROP_THRESHOLD: AtomicI32 = AtomicI32::new(0);
+    pub static LOADS_WITH_THRESHOLD: AtomicUsize = AtomicUsize::new(0);
+    pub static REJECT_FRAME_DROP_THRESHOLD: AtomicBool = AtomicBool::new(false);
     pub static VIDEO_PLAY_CALLS: AtomicUsize = AtomicUsize::new(0);
     pub static VIDEO_FAIL: AtomicBool = AtomicBool::new(false);
     pub static VIDEO_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
@@ -1225,6 +1251,7 @@ pub(crate) mod test_support {
         0
     }
     unsafe extern "C" fn fake_quit() -> c_int {
+        LAST_FRAME_DROP_THRESHOLD.store(0, Ordering::SeqCst);
         QUIT_CALLS.fetch_add(1, Ordering::SeqCst);
         0
     }
@@ -1240,6 +1267,10 @@ pub(crate) mod test_support {
 
     unsafe extern "C" fn fake_load(info: *mut DataInfo, cb: Option<LoadCallback>) -> c_int {
         LOAD_CALLS.fetch_add(1, Ordering::SeqCst);
+        // Consume the setting so a missed call can't hide behind an earlier load.
+        if LAST_FRAME_DROP_THRESHOLD.swap(0, Ordering::SeqCst) == 3 {
+            LOADS_WITH_THRESHOLD.fetch_add(1, Ordering::SeqCst);
+        }
         *CALLBACK.lock().unwrap_or_else(|p| p.into_inner()) = cb;
         // SAFETY: `info` is a live `DataInfo` passed by `Ndl::try_load`.
         let audio_kind = unsafe { (*info).audio.kind };
@@ -1266,6 +1297,8 @@ pub(crate) mod test_support {
         if VIDEO_IN_FLIGHT.load(Ordering::SeqCst) > 0 {
             UNLOAD_SAW_VIDEO_IN_FLIGHT.store(true, Ordering::SeqCst);
         }
+        // Real NDL's `DMPlayer::Unload` clears the stored frame-drop threshold.
+        LAST_FRAME_DROP_THRESHOLD.store(0, Ordering::SeqCst);
         UNLOAD_CALLS.fetch_add(1, Ordering::SeqCst);
         0
     }
@@ -1289,6 +1322,14 @@ pub(crate) mod test_support {
     }
     unsafe extern "C" fn fake_set_hdr(_hdr: HdrInfo) -> c_int {
         HDR_CALLS.fetch_add(1, Ordering::SeqCst);
+        0
+    }
+    unsafe extern "C" fn fake_set_frame_drop_threshold(threshold: c_int) -> c_int {
+        FRAME_DROP_THRESHOLD_CALLS.fetch_add(1, Ordering::SeqCst);
+        if REJECT_FRAME_DROP_THRESHOLD.load(Ordering::SeqCst) {
+            return -1;
+        }
+        LAST_FRAME_DROP_THRESHOLD.store(threshold, Ordering::SeqCst);
         0
     }
     unsafe extern "C" fn fake_render_buffer(out: *mut c_int) -> c_int {
@@ -1371,6 +1412,10 @@ pub(crate) mod test_support {
         UNLOAD_CALLS.store(0, Ordering::SeqCst);
         QUIT_CALLS.store(0, Ordering::SeqCst);
         HDR_CALLS.store(0, Ordering::SeqCst);
+        FRAME_DROP_THRESHOLD_CALLS.store(0, Ordering::SeqCst);
+        LAST_FRAME_DROP_THRESHOLD.store(0, Ordering::SeqCst);
+        LOADS_WITH_THRESHOLD.store(0, Ordering::SeqCst);
+        REJECT_FRAME_DROP_THRESHOLD.store(false, Ordering::SeqCst);
         VIDEO_PLAY_CALLS.store(0, Ordering::SeqCst);
         VIDEO_FAIL.store(false, Ordering::SeqCst);
         VIDEO_IN_FLIGHT.store(0, Ordering::SeqCst);
@@ -1387,6 +1432,7 @@ pub(crate) mod test_support {
             video_play: fake_video_play,
             audio_play: fake_audio_play,
             set_hdr_info: Some(fake_set_hdr),
+            set_frame_drop_threshold: Some(fake_set_frame_drop_threshold),
             render_buffer_length: Some(fake_render_buffer),
             audio_support_multichannel: None,
             has_register_callback: false,
@@ -1667,6 +1713,45 @@ mod tests {
         }
         assert_eq!(VIDEO_PLAY_CALLS.load(Ordering::SeqCst), 3);
         assert!(!TIMED_PLAY.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn frame_drop_threshold_is_applied_before_every_load_and_reload() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let ndl = fake_ndl();
+
+        let generation = ndl.load(3840, 2160, VIDEO_H265, 2).expect("initial load");
+        assert_eq!(ndl.load_again(generation, || {}), Ok(true));
+        assert_eq!(UNLOAD_CALLS.load(Ordering::SeqCst), 1);
+        ndl.set_hdr_generation(generation, Some(HdrInfo::default()));
+        ndl.set_hdr_generation_then(generation, None, || {})
+            .unwrap();
+        assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), 3);
+
+        // Opus load, restart retry, then PCM fallback.
+        REJECT_OPUS_LOAD.store(true, Ordering::SeqCst);
+        ndl.load(3840, 2160, VIDEO_H265, 6)
+            .expect("fallback to pcm");
+        assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), 6);
+        assert_eq!(FRAME_DROP_THRESHOLD_CALLS.load(Ordering::SeqCst), 6);
+        assert_eq!(LOADS_WITH_THRESHOLD.load(Ordering::SeqCst), 6);
+
+        // Refusing the threshold must neither fail nor retry the load.
+        REJECT_OPUS_LOAD.store(false, Ordering::SeqCst);
+        REJECT_FRAME_DROP_THRESHOLD.store(true, Ordering::SeqCst);
+        ndl.load(3840, 2160, VIDEO_H265, 2)
+            .expect("load tolerates threshold refusal");
+        assert_eq!(LOAD_CALLS.load(Ordering::SeqCst), 7);
+        assert_eq!(FRAME_DROP_THRESHOLD_CALLS.load(Ordering::SeqCst), 7);
+        assert_eq!(LOADS_WITH_THRESHOLD.load(Ordering::SeqCst), 6);
+
+        // A library without the optional symbol still loads cleanly.
+        let mut without_sym = fake_ndl();
+        without_sym.api.set_frame_drop_threshold = None;
+        without_sym
+            .load(3840, 2160, VIDEO_H265, 2)
+            .expect("load without optional symbol");
+        assert_eq!(FRAME_DROP_THRESHOLD_CALLS.load(Ordering::SeqCst), 0);
     }
 
     #[test]
