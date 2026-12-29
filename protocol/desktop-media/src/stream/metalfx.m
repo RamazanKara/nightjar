@@ -30,15 +30,6 @@ void *nj_metalfx_slot_buffer(void *context, int slot) {
 void nj_metalfx_free(void *context) { (void)context; }
 #else
 
-static bool nj_metalfx_os_supported(void) {
-#if TARGET_OS_IPHONE
-    NSOperatingSystemVersion version = { 16, 0, 0 };
-#else
-    NSOperatingSystemVersion version = { 13, 0, 0 };
-#endif
-    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:version];
-}
-
 // Output images SDL draws. Rust pools one SDL_Texture per ring slot, so slots rotate round-robin
 // without checking IOSurface use counts (pooled textures keep the IOSurface referenced). When SDL's
 // shared MTLCommandQueue is provided, MetalFX submits asynchronously and relies on same-queue FIFO
@@ -128,10 +119,8 @@ bool nj_metalfx_supported(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         @autoreleasepool {
-            if (nj_metalfx_os_supported()) {
-                id<MTLDevice> device=MTLCreateSystemDefaultDevice();
-                cached = device && [MTLFXSpatialScalerDescriptor supportsDevice:device];
-            }
+            id<MTLDevice> device=MTLCreateSystemDefaultDevice();
+            cached = device && [MTLFXSpatialScalerDescriptor supportsDevice:device];
         }
     });
     return cached;
@@ -176,42 +165,39 @@ static id<MTLComputePipelineState> nj_conversion_pipeline(id<MTLDevice> device) 
 
 void *nj_metalfx_new(void *layer, void *shared_queue, int iw, int ih, int ow, int oh) {
     @autoreleasepool {
-        if (nj_metalfx_os_supported()) {
-            if (!layer || iw <= 0 || ih <= 0 || ow < iw || oh < ih) return NULL;
-            NJSpatial *s = [NJSpatial new];
-            s.device = ((__bridge CAMetalLayer *)layer).device;
-            if (!s.device || ![MTLFXSpatialScalerDescriptor supportsDevice:s.device]) return NULL;
-            atomic_init(&s->lastGpuMsBits, 0);
-            atomic_init(&s->gpuError, false);
-            if (shared_queue) {
-                s.queue = (__bridge id<MTLCommandQueue>)shared_queue;
-                s->sharedQueue = YES;
-            } else {
-                s.queue = [s.device newCommandQueue];
-                s->sharedQueue = NO;
-            }
-            s.convert = nj_conversion_pipeline(s.device);
-            MTLFXSpatialScalerDescriptor *d = [MTLFXSpatialScalerDescriptor new];
-            d.inputWidth=iw; d.inputHeight=ih; d.outputWidth=ow; d.outputHeight=oh;
-            d.colorTextureFormat=MTLPixelFormatBGRA8Unorm;
-            d.outputTextureFormat=MTLPixelFormatBGRA8Unorm;
-            d.colorProcessingMode=MTLFXSpatialScalerColorProcessingModePerceptual;
-            s.scaler=[d newSpatialScalerWithDevice:s.device];
-            if (!s.scaler || !s.convert || !s.queue) return NULL;
-            MTLTextureDescriptor *t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:d.colorTextureFormat width:iw height:ih mipmapped:NO];
-            t.storageMode=MTLStorageModePrivate;
-            t.usage=s.scaler.colorTextureUsage|MTLTextureUsageShaderWrite;
-            s.rgb=[s.device newTextureWithDescriptor:t];
-            // MetalFX writes only private textures; a blit copies the result into an IOSurface image.
-            t.width=ow; t.height=oh; t.usage=s.scaler.outputTextureUsage;
-            s.scaled=[s.device newTextureWithDescriptor:t];
-            CVMetalTextureCacheRef cache=NULL;
-            if (CVMetalTextureCacheCreate(NULL,NULL,s.device,NULL,&cache)!=kCVReturnSuccess) return NULL;
-            s.cache=cache;
-            if (!s.rgb || !s.scaled) return NULL;
-            return (__bridge_retained void *)s;
+        if (!layer || iw <= 0 || ih <= 0 || ow < iw || oh < ih) return NULL;
+        NJSpatial *s = [NJSpatial new];
+        s.device = ((__bridge CAMetalLayer *)layer).device;
+        if (!s.device || ![MTLFXSpatialScalerDescriptor supportsDevice:s.device]) return NULL;
+        atomic_init(&s->lastGpuMsBits, 0);
+        atomic_init(&s->gpuError, false);
+        if (shared_queue) {
+            s.queue = (__bridge id<MTLCommandQueue>)shared_queue;
+            s->sharedQueue = YES;
+        } else {
+            s.queue = [s.device newCommandQueue];
+            s->sharedQueue = NO;
         }
-        return NULL;
+        s.convert = nj_conversion_pipeline(s.device);
+        MTLFXSpatialScalerDescriptor *d = [MTLFXSpatialScalerDescriptor new];
+        d.inputWidth=iw; d.inputHeight=ih; d.outputWidth=ow; d.outputHeight=oh;
+        d.colorTextureFormat=MTLPixelFormatBGRA8Unorm;
+        d.outputTextureFormat=MTLPixelFormatBGRA8Unorm;
+        d.colorProcessingMode=MTLFXSpatialScalerColorProcessingModePerceptual;
+        s.scaler=[d newSpatialScalerWithDevice:s.device];
+        if (!s.scaler || !s.convert || !s.queue) return NULL;
+        MTLTextureDescriptor *t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:d.colorTextureFormat width:iw height:ih mipmapped:NO];
+        t.storageMode=MTLStorageModePrivate;
+        t.usage=s.scaler.colorTextureUsage|MTLTextureUsageShaderWrite;
+        s.rgb=[s.device newTextureWithDescriptor:t];
+        // MetalFX writes only private textures; a blit copies the result into an IOSurface image.
+        t.width=ow; t.height=oh; t.usage=s.scaler.outputTextureUsage;
+        s.scaled=[s.device newTextureWithDescriptor:t];
+        CVMetalTextureCacheRef cache=NULL;
+        if (CVMetalTextureCacheCreate(NULL,NULL,s.device,NULL,&cache)!=kCVReturnSuccess) return NULL;
+        s.cache=cache;
+        if (!s.rgb || !s.scaled) return NULL;
+        return (__bridge_retained void *)s;
     }
 }
 

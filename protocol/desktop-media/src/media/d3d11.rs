@@ -200,7 +200,7 @@ pub(super) unsafe fn open_device_context(
         attach_device_lock(device_context, decode_device)?;
         let bind_textures = bridge.is_none()
             && !pictures.probe_only
-            && crate::stream::direct::bind_decoder_textures(decode_device);
+            && crate::stream::direct::bind_decoder_textures();
         let status = av_hwdevice_ctx_init(reference);
         if status < 0 {
             return Err(super::error(status));

@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Direct3D::{
 };
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGIDevice};
+use windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING;
 use windows::core::{Interface, PCSTR, s};
 
 use super::d3d11::compile;
@@ -49,17 +49,8 @@ fn pass_wanted(setting: Option<&str>) -> bool {
 }
 
 /// Whether the decoder's textures are made readable by shaders, so the pass reads them in place.
-pub fn bind_decoder_textures(device: &ID3D11Device) -> bool {
-    // SAFETY: Plain DXGI queries on a live device.
-    let vendor = unsafe {
-        device
-            .cast::<IDXGIDevice>()
-            .and_then(|d| d.GetAdapter())
-            .and_then(|a| a.GetDesc())
-    }
-    .map_or(0, |desc| desc.VendorId);
+pub fn bind_decoder_textures() -> bool {
     let bind = binds(
-        vendor,
         enabled(),
         std::env::var("NIGHTJAR_D3D11_BIND").ok().as_deref(),
     );
@@ -70,7 +61,7 @@ pub fn bind_decoder_textures(device: &ID3D11Device) -> bool {
     bind
 }
 
-fn binds(_vendor: u32, pass: bool, setting: Option<&str>) -> bool {
+fn binds(pass: bool, setting: Option<&str>) -> bool {
     if !pass {
         return false;
     }
@@ -1201,18 +1192,11 @@ mod tests {
         );
         // Nightjar #112: Intel UHD Graphics removed the device with the decoder's textures bound,
         // so every vendor copies unless told to bind.
-        assert!(!binds(0x8086, true, None), "copies on Intel too");
+        assert!(!binds(true, None));
+        assert!(binds(true, Some("1")));
+        assert!(!binds(true, Some("0")));
         assert!(
-            !binds(0x1002, true, None) && !binds(0x10de, true, None),
-            "and on AMD and NVIDIA"
-        );
-        assert!(
-            binds(0x8086, true, Some("1")) && binds(0x10de, true, Some("1")),
-            "unless told"
-        );
-        assert!(!binds(0x8086, true, Some("0")) && !binds(0x10de, true, Some("0")));
-        assert!(
-            !binds(0x8086, false, Some("1")),
+            !binds(false, Some("1")),
             "without the pass nothing reads the decoder's textures"
         );
     }
