@@ -493,6 +493,33 @@ public class PadTouchZoneHandlerTest {
         assertNeutral("Opposite movements cancel out", sink.stickEvents);
     }
 
+    /** What a finger reported while it aimed alone is no part of the events for both, even in the same millisecond. */
+    @Test
+    public void aFingerThatJoinsWithinAMillisecondIsWaitedFor() {
+        for (int variant = 0; variant < 8; variant++) {
+            boolean moved = (variant & 1) != 0, toldOfLanding = (variant & 2) != 0, newFirst = (variant & 4) == 0;
+            String what = "moved before " + moved + ", told of landing " + toldOfLanding + ", new first " + newFirst;
+            RecordingSink sink = new RecordingSink();
+            PadTouchZoneHandler.AimForwarder aim = stickAim(sink);
+            long time = 100_000_000L;
+            float from = moved ? 4f : 0f;
+            aim.begin(1, 0f, 0f);
+            aim.move(1, from, 0f, time, 2f);
+            aim.begin(2, 0f, 0f);
+            // Android tells the first finger's control of the landing as of a move, though its finger rests.
+            if (toldOfLanding) aim.move(1, from, 0f, time, 2f);
+            int sent = sink.stickEvents.size();
+            for (int event = 1; event <= 2; event++) {
+                for (boolean isNew : new boolean[] {newFirst, !newFirst}) {
+                    assertEquals("No push of one finger alone, " + what, sent, sink.stickEvents.size());
+                    aim.move(isNew ? 2 : 1, isNew ? -16f * event : from + 16f * event, 0f, time, 2f);
+                }
+                assertEquals("One for both, " + what, ++sent, sink.stickEvents.size());
+            }
+            if (!moved) assertNeutral("Opposite movements cancel out, " + what, sink.stickEvents);
+        }
+    }
+
     /** What one finger moved goes out without the other one's report once that cannot or did not come. */
     @Test
     public void aMovementDoesNotWaitForAFingerThatReportsNothing() {

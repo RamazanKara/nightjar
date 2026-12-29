@@ -60,6 +60,8 @@ public final class PadTouchZoneHandler {
         /** The touch event being read, and the slots that have reported it, as bits. */
         private long eventNs;
         private int reported;
+        /** The slot whose finger landed last, as a bit, until the event it landed in is read. */
+        private int landed;
         private int pendingOutX;
         private int pendingOutY;
 
@@ -108,6 +110,9 @@ public final class PadTouchZoneHandler {
                 if (slot < 0) return false;
                 tokens[slot] = token;
                 accels[slot].reset();
+                // What was reported before there was this finger to wait for says nothing about the events to come.
+                reported = 0;
+                landed = 1 << slot;
             }
             lastX[slot] = frameX;
             lastY[slot] = frameY;
@@ -177,6 +182,10 @@ public final class PadTouchZoneHandler {
             if (eventTimeNs != eventNs || (reported & 1 << slot) != 0) reported = 0;
             eventNs = eventTimeNs;
             reported |= 1 << slot;
+            // The event a finger lands in also tells the other finger's control that its finger rests. Landing was the
+            // new one's part of it.
+            if (!pendingStick) reported |= landed;
+            landed = 0;
             for (int i = 0; i < SLOTS; i++) {
                 if (tokens[i] != -1 && (reported & 1 << i) == 0) return false;
             }

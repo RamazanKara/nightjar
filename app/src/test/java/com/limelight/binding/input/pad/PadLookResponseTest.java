@@ -247,7 +247,8 @@ public class PadLookResponseTest extends ModernControllerHarness {
             both(MotionEvent.ACTION_DOWN, new float[] {left});
             both(MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, new float[] {left, right});
             for (int i = 1; i <= 6; i++) {
-                pass(16);
+                // The first move comes in the millisecond the second finger landed in.
+                if (i > 1) pass(16);
                 both(MotionEvent.ACTION_MOVE, new float[] {left + 16 * i - 8, right - 16 * i + 8},
                         new float[] {left + 16 * i, right - 16 * i});
                 // Each view hears of the event on its own, and nothing may reach the PC in between.
