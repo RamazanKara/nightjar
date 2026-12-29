@@ -178,9 +178,17 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
             },
             Dialog::ConfirmUsbGiveBack { count: 2 },
             #[cfg(target_os = "macos")]
-            Dialog::InputMonitoring { can_request: true },
+            Dialog::InputMonitoring {
+                help: crate::ui::InputMonitoringHelp::Request,
+            },
             #[cfg(target_os = "macos")]
-            Dialog::InputMonitoring { can_request: false },
+            Dialog::InputMonitoring {
+                help: crate::ui::InputMonitoringHelp::Settings,
+            },
+            #[cfg(target_os = "macos")]
+            Dialog::InputMonitoring {
+                help: crate::ui::InputMonitoringHelp::Granted,
+            },
             Dialog::BalancedPacing,
             Dialog::PairRequests { only: Some(id) },
             approving("A long name for a television set", false),

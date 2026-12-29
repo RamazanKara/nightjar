@@ -243,6 +243,10 @@ pub enum Command {
     /// Settings → Display & image → Restart now (macOS): Nightjar quits and opens again, so a
     /// change to or from Own Space takes effect.
     RestartNightjar,
+    /// Settings → Controller → Steam Controller access (macOS): the app answers with
+    /// [`Dialog::InputMonitoring`] for the access it has now. It asks macOS for nothing by itself.
+    #[cfg(target_os = "macos")]
+    ShowInputMonitoringHelp,
     #[cfg(target_os = "macos")]
     RequestInputMonitoring,
     #[cfg(target_os = "macos")]
@@ -534,6 +538,18 @@ impl Screen {
     }
 }
 
+/// What [`Dialog::InputMonitoring`] offers, by the access macOS reports.
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputMonitoringHelp {
+    /// macOS has not been asked yet and can still show its own prompt.
+    Request,
+    /// Only System Settings can grant or restore access.
+    Settings,
+    /// Access is on; reached by asking for the help in Settings.
+    Granted,
+}
+
 pub enum Dialog {
     None,
     /// Just the new confirmed clips for this return. The PC must still allow the download.
@@ -786,9 +802,10 @@ pub enum Dialog {
         body: String,
         one_time: bool,
     },
+    /// What to do about the Steam Controller's Input Monitoring access (macOS).
     #[cfg(target_os = "macos")]
     InputMonitoring {
-        can_request: bool,
+        help: InputMonitoringHelp,
     },
     /// After a crash: Nightjar left `count` USB devices shared in usbipd-win. Give back asks
     /// Windows for administrator rights; Not now leaves them to the stream menu's USB section.

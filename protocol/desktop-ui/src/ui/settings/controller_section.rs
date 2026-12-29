@@ -185,6 +185,42 @@ pub(super) fn draw_controller_section(
             response
         },
     );
+    // The way back to the access help, also after "Don't show this again", and with controllers off
+    // or none connected. A folded row, so it is drawn after the section's last main row.
+    rows.always();
+    #[cfg(target_os = "macos")]
+    if !layered {
+        rows.action("steam_controller_access");
+        if s.input_monitoring_help_hidden {
+            let off = en("Automatic reminders are off. Showing the help turns them back on.");
+            rows.note(tr(off).to_owned(), *ON_SURFACE_VARIANT);
+        }
+        setting_row(
+            ui,
+            s,
+            rows,
+            &[],
+            "Steam Controller access",
+            en(
+                "Nightjar needs macOS Input Monitoring to read a Steam Controller. See whether it is on, and how to turn it on.",
+            ),
+            |ui, s| {
+                let label = if s.input_monitoring_help_hidden {
+                    en("Show help and reminders")
+                } else {
+                    en("Show help")
+                };
+                let button = quiet_button(ui, label);
+                if button.clicked() {
+                    if std::mem::take(&mut s.input_monitoring_help_hidden) {
+                        commands.push(Command::SaveSettings);
+                    }
+                    commands.push(Command::ShowInputMonitoringHelp);
+                }
+                button
+            },
+        );
+    }
     // Every controller shortcut in one place (nightjar#452), in the order Android's group has them.
     rows.group(en("Controller shortcuts"));
     rows.when(s.controllers);

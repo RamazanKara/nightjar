@@ -735,39 +735,57 @@ impl Launcher {
                 });
             }
             #[cfg(target_os = "macos")]
-            Dialog::InputMonitoring { can_request } => {
+            Dialog::InputMonitoring { help } => {
                 modal(ctx, "input-monitoring", |ui| {
                     fit_width(ui, 480.0);
                     dialog_title(ui, tr("Steam Controller access"));
-                    ui.label(tr("macOS requires Input Monitoring for Nightjar to read your Steam Controller."));
-                    if !*can_request {
+                    if *help == InputMonitoringHelp::Granted {
+                        ui.label(tr(
+                            "Input Monitoring is on, so Nightjar can read your Steam Controller.",
+                        ));
+                    } else {
+                        ui.label(tr("macOS requires Input Monitoring for Nightjar to read your Steam Controller."));
+                    }
+                    if *help == InputMonitoringHelp::Settings {
                         ui.add_space(space::M);
                         ui.label(tr("In System Settings › Privacy & Security › Input Monitoring, turn on Nightjar. If it’s already on, remove the entry with − and add this copy with +. Use Show in Finder to locate it."));
                     }
                     dialog_buttons(ui, |ui| {
-                        let primary = if *can_request {
-                            primary_button(ui, "Request access")
-                        } else {
-                            primary_button(ui, "Open System Settings")
-                        };
+                        let primary = primary_button(
+                            ui,
+                            if *help == InputMonitoringHelp::Request {
+                                en("Request access")
+                            } else {
+                                en("Open System Settings")
+                            },
+                        );
                         if focus_first {
                             primary.request_focus();
                             focused = true;
                         }
                         if primary.clicked() {
-                            if *can_request {
+                            if *help == InputMonitoringHelp::Request {
                                 commands.push(Command::RequestInputMonitoring);
-                                *can_request = false;
+                                *help = InputMonitoringHelp::Settings;
                             } else {
                                 commands.push(Command::OpenInputMonitoring);
                             }
                         }
-                        if !*can_request && quiet_button(ui, "Show in Finder").clicked() {
+                        if *help == InputMonitoringHelp::Granted {
+                            close |= quiet_button(ui, "Close").clicked();
+                            return;
+                        }
+                        if *help == InputMonitoringHelp::Settings
+                            && quiet_button(ui, "Show in Finder").clicked()
+                        {
                             commands.push(Command::RevealNightjar);
                         }
-                        if quiet_button(ui, "Later").clicked() {
+                        if quiet_button(ui, "Don’t show this again").clicked() {
+                            self.settings.input_monitoring_help_hidden = true;
+                            commands.push(Command::SaveSettings);
                             close = true;
                         }
+                        close |= quiet_button(ui, "Later").clicked();
                     });
                 });
             }

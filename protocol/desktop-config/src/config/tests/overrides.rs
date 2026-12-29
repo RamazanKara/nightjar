@@ -594,12 +594,14 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
     assert!(!old.settings_more_open && old.setup_card_host.is_none() && !old.setup_card_seen);
     assert!(!old.control_center_opened && !old.balanced_pacing_notice);
     assert!(!old.moonlight_offer_seen);
+    assert!(!old.input_monitoring_help_hidden);
     let set = Settings {
         settings_more_open: true,
         setup_card_host: Some(42),
         setup_card_seen: true,
         moonlight_offer_seen: true,
         control_center_opened: true,
+        input_monitoring_help_hidden: true,
         ..Default::default()
     };
     let json = serde_json::to_value(&set).unwrap();
@@ -636,6 +638,8 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
         (120, true, Some(42), true)
     );
     assert!(applied.control_center_opened && applied.moonlight_offer_seen);
+    assert!(applied.input_monitoring_help_hidden);
+    assert!(!crate::config::DESKTOP_OVERRIDE_KEYS.contains(&"input_monitoring_help_hidden"));
 }
 
 #[test]
