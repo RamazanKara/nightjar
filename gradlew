@@ -114,6 +114,29 @@ case "$( uname )" in                #(
   NONSTOP* )        nonstop=true ;;
 esac
 
+# Serialize local POSIX Gradle invocations across worktrees through Rubylight's
+# machine-wide gradle-lane so concurrent agents reuse one warm daemon instead of
+# spawning multiple 3 GB daemons. Skips info/control flags, CI, and standalone
+# checkouts without ../tools/build_lock.py.
+if ! "$cygwin" && ! "$msys" && [ -z "${RUBYLIGHT_GRADLEW_LOCKED:-}" ] \
+        && [ -z "${CI:-}" ] && [ "${RUBYLIGHT_NO_GRADLE_LOCK:-}" != "1" ]; then
+    _rl_skip_lock=false
+    for _rl_arg in "$@"; do
+        case "$_rl_arg" in
+            --status|--stop|--version|-v|--help|-h|-\?)
+                _rl_skip_lock=true
+                break
+                ;;
+        esac
+    done
+    if [ "$_rl_skip_lock" = false ] && [ -f "$APP_HOME/../tools/build_lock.py" ] \
+            && command -v python3 >/dev/null 2>&1; then
+        export RUBYLIGHT_GRADLEW_LOCKED=1
+        exec python3 "$APP_HOME/../tools/build_lock.py" \
+            --lane gradle --label "gradlew $APP_HOME" -- /bin/sh "$APP_HOME/gradlew" "$@"
+    fi
+fi
+
 CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
 
 
