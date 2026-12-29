@@ -47,7 +47,10 @@ with the same output argument and the [tsnet prerequisites](../tsnet/README.md).
 
 Use Go from [tsnet](../tsnet/README.md), Git, CMake and the NDK pinned in
 `client/app/build.gradle`. Set `ANDROID_NDK_HOME` to that NDK. The staging
-script builds both providers and collects their notices. For a single ABI
+script builds both providers, strips them with the NDK's `llvm-strip` and
+collects their notices, which record the hashes of the stripped libraries. The
+unstripped copies for reading crash traces go to `debug-symbols/<ABI>`, which
+Gradle does not package. For a single ABI
 
 ```sh
 sdk="$HOME/.cache/nightjar-overlays"

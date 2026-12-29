@@ -67,6 +67,7 @@ build with the following environment.
 export GOOS=android GOARCH=arm64 CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android25-clang"
 go build -mod=readonly -trimpath -tags ts_omit_logtail,ts_omit_webclient,ts_omit_debugeventbus -buildmode=c-shared -o "$OUT/arm64-v8a/librltsnet.so" .
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$OUT/arm64-v8a/librltsnet.so"
 python3 notices.py "$OUT/arm64-v8a/librltsnet.so" > "$OUT/tsnet-arm64-notices.txt"
 ```
 

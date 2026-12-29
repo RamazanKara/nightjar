@@ -81,6 +81,16 @@ def prepare(work):
     subprocess.run(["git", "apply", "-"], cwd=work, input=patch.encode(), check=True)
 
 
+def strip_android(library):
+    """Strip the library in place and keep the unstripped copy in debug-symbols/ beside it."""
+    symbols = library.with_name("debug-symbols")
+    symbols.mkdir(exist_ok=True)
+    shutil.copy2(library, symbols)
+    ndk = Path(os.environ["ANDROID_NDK_HOME"])
+    (strip,) = ndk.glob("toolchains/llvm/prebuilt/*/bin/llvm-strip*")
+    subprocess.run([strip, "--strip-unneeded", library], check=True)
+
+
 def write_notices(work, destination, notices, windows=False, extra_changes=None):
     print(destination.name, "SHA256", hashlib.sha256(destination.read_bytes()).hexdigest(),
           file=notices)
@@ -142,6 +152,9 @@ def build(work, output, android_abi, webos=False):
     (library,) = (work / "build").rglob(name)
     destination = output / ("libzt-shared.dll" if windows else name)
     shutil.copy2(library, destination)
+    if android_abi:
+        # Before the notices, which record the hash of the packaged bytes.
+        strip_android(destination)
     with (output / (destination.name + ".notices.txt")).open("w", encoding="utf-8") as notices:
         write_notices(work, destination, notices, windows)
     print(destination)
