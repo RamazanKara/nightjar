@@ -142,6 +142,20 @@ fn a_cancelled_password_prompt_stops_the_automatic_attach_until_the_user_acts() 
 }
 
 #[test]
+fn a_refresh_finishing_during_a_click_cannot_change_the_selected_model() {
+    let forwarder = Forwarder::new(|_| Ok(()), |_| Err("unused".into()), || {});
+    let mut panel = Panel::new(forwarder, false, vec![], vec![]);
+    let shown = plugged("1-2", 0x28de, 0x1304, None);
+    let next = plugged("1-2", 0x044f, 0xb10a, None);
+    panel.local = Some(vec![shown.clone()]);
+    *panel.listed.lock().unwrap() = Some(Ok(vec![next.clone()]));
+    panel.set_ignored_busid("1-2", true);
+    assert!(panel.is_ignored(&shown));
+    assert!(!panel.is_ignored(&next));
+    assert_eq!(panel.local(), &[next]);
+}
+
+#[test]
 fn manual_usb_skips_the_worker_and_keeps_automatic_devices_for_other_games() {
     let forwarder = Forwarder::new(|_| Ok(()), |_| Err("unused".into()), || {});
     let puck = plugged("1-2", 0x28de, 0x1304, None);
@@ -330,8 +344,10 @@ fn libusb_errors_become_usbip_ones() {
 fn refusals_and_failures_say_why() {
     let ended = |state, reason| Phase::Ended { state, reason, error: None };
     let refused = ended(UsbState::Refused, UsbReason::Permission);
-    assert_eq!(phase_label(&refused), "The PC has not allowed USB devices for this client.");
+    assert_eq!(phase_label(&refused), "On the PC, open Devices and allow USB forwarding for this client.");
     assert!(phase_failed(&refused));
+    assert!(phase_label(&ended(UsbState::Refused, UsbReason::Disabled)).contains("Settings"));
+    assert!(phase_label(&ended(UsbState::Refused, UsbReason::Driver)).contains("Troubleshoot"));
     assert!(phase_failed(&ended(UsbState::Failed, UsbReason::None)));
     assert!(phase_failed(&ended(UsbState::Detached, UsbReason::DeviceError)));
     let error = Phase::Ended { state: UsbState::Failed, reason: UsbReason::DeviceError, error: Some("the USB tunnel failed".into()) };
@@ -880,7 +896,7 @@ fn macos_takes_a_refused_device_as_root_and_asks_by_itself_once() {
 /// also after the automatic attach's own prompt was cancelled and the user attached the device
 /// by hand, or ticked Automatic for one that was attached already.
 #[test]
-fn macos_counts_an_attached_device_as_tried_for_this_plug_in() {
+fn manual_attach_counts_as_tried_for_this_plug_in() {
     use super::auto::{attached_have_been_tried, auto_due};
     use std::time::{Duration, Instant};
 

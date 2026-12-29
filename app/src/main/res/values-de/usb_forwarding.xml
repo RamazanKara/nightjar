@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">USB-Geräte</string>
     <string name="usb_forwarding_pick_title">USB-Gerät weiterleiten</string>
     <string name="usb_forwarding_auto_button">Automatisch</string>
-    <string name="usb_forwarding_auto_title">Immer weiterleiten, wenn angesteckt</string>
+    <string name="usb_forwarding_auto_title">Alle Geräte dieses Modells automatisch weiterleiten</string>
     <string name="usb_forwarding_none">Kein USB-Gerät zum Weiterleiten. Hubs und Controller, die diese App selbst steuert, werden nicht angezeigt.</string>
     <string name="usb_forwarding_detach">%1$s trennen</string>
     <string name="usb_forwarding_asking">PC wird gebeten, %1$s zu verbinden…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Weiterleiten von %1$s fehlgeschlagen: %2$s</string>
     <string name="usb_forwarding_permission_denied">Keine Berechtigung für %1$s</string>
     <string name="usb_forwarding_list_failed">Der Status der USB-Geräte konnte nicht gelesen werden</string>
-    <string name="usb_forwarding_reason_permission">der PC erlaubt diesem Gerät keine USB-Weiterleitung</string>
-    <string name="usb_forwarding_reason_disabled">USB-Weiterleitung ist am PC ausgeschaltet</string>
+    <string name="usb_forwarding_reason_permission">Öffne am PC „Geräte“ und erlaube diesem Client die USB-Weiterleitung.</string>
+    <string name="usb_forwarding_reason_disabled">Aktiviere am PC die USB-Weiterleitung in den Einstellungen.</string>
     <string name="usb_forwarding_reason_limit">am PC sind so viele USB-Geräte verbunden, wie er erlaubt</string>
-    <string name="usb_forwarding_reason_driver">der USB-Treiber des PCs fehlt oder ist fehlgeschlagen</string>
+    <string name="usb_forwarding_reason_driver">Öffne am PC die Problembehandlung, um den USB/IP-Treiber zu installieren oder zu reparieren.</string>
     <string name="usb_forwarding_reason_timeout">die Verbindung für das Gerät hat das Zeitlimit überschritten</string>
     <string name="usb_forwarding_reason_device">das Gerät antwortet nicht mehr</string>
     <string name="usb_forwarding_reason_session">der Stream wurde beendet</string>

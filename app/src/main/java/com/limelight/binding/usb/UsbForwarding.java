@@ -292,9 +292,16 @@ public final class UsbForwarding {
         return String.format(Locale.ROOT, "%04x:%04x", device.getVendorId(), device.getProductId());
     }
 
-    /** Public model key (`vid:pid`) for deduplicating identical USB models in UI pickers. */
-    public static String modelKey(UsbDevice device) {
-        return autoKey(device);
+    /** Automatic and Hidden store one choice per model, even with multiple copies plugged in. */
+    public List<UsbDevice> models(List<UsbDevice> devices) {
+        Map<String, UsbDevice> unique = new LinkedHashMap<>();
+        for (UsbDevice device : devices) unique.putIfAbsent(autoKey(device), device);
+        return new ArrayList<>(unique.values());
+    }
+
+    public String modelLabel(UsbDevice device) {
+        String label = displayName(device);
+        return label.endsWith(autoKey(device)) ? label : label + " · " + autoKey(device);
     }
 
     /** Whether local drivers must leave this device for automatic forwarding before the stream connects. */
@@ -332,13 +339,13 @@ public final class UsbForwarding {
      */
     public void setAuto(List<UsbDevice> devices, boolean[] ticked) {
         if (stopped || !prefConfig.usbAutoForwarding) return;
-        List<UsbDevice> added = new ArrayList<>();
+        Set<String> added = new HashSet<>();
         boolean ignoredChanged = false;
         for (int i = 0; i < devices.size(); i++) {
             String key = autoKey(devices.get(i));
             if (ticked[i]) {
                 if (ignored.remove(key)) ignoredChanged = true;
-                if (auto.add(key)) added.add(devices.get(i));
+                if (auto.add(key)) added.add(key);
             } else {
                 auto.remove(key);
             }
@@ -348,8 +355,12 @@ public final class UsbForwarding {
         if (ignoredChanged) editor.putStringSet(IGNORED_KEY, new HashSet<>(ignored));
         editor.apply();
         syncPersistentPermission(context, prefConfig.usbForwarding || !auto.isEmpty());
-        if (!added.isEmpty()) autoActive = true;
-        for (UsbDevice device : added) attachIfIdle(device);
+        if (added.isEmpty()) return;
+        autoActive = true;
+        // The picker has one row per model. Match the live non-hub devices just as startAuto does.
+        for (UsbDevice device : candidates()) {
+            if (added.contains(autoKey(device))) attachIfIdle(device);
+        }
     }
 
     /**
@@ -450,7 +461,25 @@ public final class UsbForwarding {
 
     /** The picker's row for it. */
     public CharSequence label(UsbDevice device) {
-        return isForwarded(device) ? context.getString(R.string.usb_forwarding_detach, name(device)) : name(device);
+        String label = displayName(device);
+        Forwarded entry = forwarded.get(device.getDeviceName());
+        if (entry != null) {
+            label = context.getString(entry.attaching ? R.string.usb_forwarding_asking
+                    : R.string.usb_forwarding_detach, label);
+        }
+        if (prefConfig.usbAutoForwarding && isAuto(device)) {
+            label += " · " + context.getString(R.string.usb_forwarding_auto_button);
+        }
+        return label;
+    }
+
+    // Keep extra picker details out of the name sent to the PC.
+    private static String displayName(UsbDevice device) {
+        String product = name(device);
+        String maker = device.getManufacturerName();
+        if (maker == null || maker.trim().isEmpty()) return product;
+        maker = maker.trim();
+        return product.regionMatches(true, 0, maker, 0, maker.length()) ? product : maker + " " + product;
     }
 
     /** The user picked it: attaches it, asking for permission first, or detaches it when it is forwarded. */

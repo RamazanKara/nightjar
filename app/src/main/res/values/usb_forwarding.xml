@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">USB devices</string>
     <string name="usb_forwarding_pick_title">Forward a USB device</string>
     <string name="usb_forwarding_auto_button">Automatic</string>
-    <string name="usb_forwarding_auto_title">Forward whenever plugged in</string>
+    <string name="usb_forwarding_auto_title">Automatically forward all devices of this model</string>
     <string name="usb_forwarding_none">No USB device to forward. Hubs and the controllers this app drives itself are not listed.</string>
     <string name="usb_forwarding_detach">Detach %1$s</string>
     <string name="usb_forwarding_asking">Asking the PC to attach %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Forwarding %1$s failed: %2$s</string>
     <string name="usb_forwarding_permission_denied">No permission to use %1$s</string>
     <string name="usb_forwarding_list_failed">The USB device status could not be read</string>
-    <string name="usb_forwarding_reason_permission">the PC does not let this device forward USB</string>
-    <string name="usb_forwarding_reason_disabled">USB forwarding is off on the PC</string>
+    <string name="usb_forwarding_reason_permission">On the PC, open Devices and allow USB forwarding for this client.</string>
+    <string name="usb_forwarding_reason_disabled">On the PC, enable USB forwarding in Settings.</string>
     <string name="usb_forwarding_reason_limit">the PC has as many USB devices attached as it allows</string>
-    <string name="usb_forwarding_reason_driver">the PC’s USB driver is missing or failed</string>
+    <string name="usb_forwarding_reason_driver">On the PC, open Troubleshoot to install or repair the USB/IP driver.</string>
     <string name="usb_forwarding_reason_timeout">the connection for the device timed out</string>
     <string name="usb_forwarding_reason_device">the device stopped answering</string>
     <string name="usb_forwarding_reason_session">the stream ended</string>

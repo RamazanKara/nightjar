@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">Périphériques USB</string>
     <string name="usb_forwarding_pick_title">Rediriger un périphérique USB</string>
     <string name="usb_forwarding_auto_button">Automatique</string>
-    <string name="usb_forwarding_auto_title">Rediriger dès le branchement</string>
+    <string name="usb_forwarding_auto_title">Rediriger automatiquement tous les appareils de ce modèle</string>
     <string name="usb_forwarding_none">Aucun périphérique USB à rediriger. Les hubs et les manettes que cette application gère elle-même ne sont pas listés.</string>
     <string name="usb_forwarding_detach">Déconnecter %1$s</string>
     <string name="usb_forwarding_asking">Demande au PC de connecter %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Échec de la redirection de %1$s : %2$s</string>
     <string name="usb_forwarding_permission_denied">Aucune autorisation pour utiliser %1$s</string>
     <string name="usb_forwarding_list_failed">Impossible de lire l’état des périphériques USB</string>
-    <string name="usb_forwarding_reason_permission">le PC n’autorise pas cet appareil à rediriger l’USB</string>
-    <string name="usb_forwarding_reason_disabled">la redirection USB est désactivée sur le PC</string>
+    <string name="usb_forwarding_reason_permission">Sur le PC, ouvre Appareils et autorise la redirection USB pour ce client.</string>
+    <string name="usb_forwarding_reason_disabled">Active la redirection USB dans les paramètres du PC.</string>
     <string name="usb_forwarding_reason_limit">le PC a déjà autant de périphériques USB connectés qu’il en autorise</string>
-    <string name="usb_forwarding_reason_driver">le pilote USB du PC est absent ou a échoué</string>
+    <string name="usb_forwarding_reason_driver">Sur le PC, ouvre Dépannage pour installer ou réparer le pilote USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">la connexion du périphérique a expiré</string>
     <string name="usb_forwarding_reason_device">le périphérique ne répond plus</string>
     <string name="usb_forwarding_reason_session">le stream est terminé</string>

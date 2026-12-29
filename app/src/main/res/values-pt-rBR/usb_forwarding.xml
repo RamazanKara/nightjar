@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">Dispositivos USB</string>
     <string name="usb_forwarding_pick_title">Encaminhar um dispositivo USB</string>
     <string name="usb_forwarding_auto_button">Automático</string>
-    <string name="usb_forwarding_auto_title">Encaminhar sempre que conectado</string>
+    <string name="usb_forwarding_auto_title">Encaminhar automaticamente todos os dispositivos deste modelo</string>
     <string name="usb_forwarding_none">Nenhum dispositivo USB para encaminhar. Hubs e os controles que este app gerencia por conta própria não aparecem.</string>
     <string name="usb_forwarding_detach">Desconectar %1$s</string>
     <string name="usb_forwarding_asking">Pedindo ao PC para conectar %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Falha ao encaminhar %1$s: %2$s</string>
     <string name="usb_forwarding_permission_denied">Sem permissão para usar %1$s</string>
     <string name="usb_forwarding_list_failed">Não foi possível ler o estado dos dispositivos USB</string>
-    <string name="usb_forwarding_reason_permission">o PC não permite que este dispositivo encaminhe USB</string>
-    <string name="usb_forwarding_reason_disabled">o encaminhamento USB está desativado no PC</string>
+    <string name="usb_forwarding_reason_permission">No PC, abra Dispositivos e permita o encaminhamento USB para este cliente.</string>
+    <string name="usb_forwarding_reason_disabled">Ative o encaminhamento USB nas configurações do PC.</string>
     <string name="usb_forwarding_reason_limit">o PC já tem conectados todos os dispositivos USB que permite</string>
-    <string name="usb_forwarding_reason_driver">o driver USB do PC está ausente ou falhou</string>
+    <string name="usb_forwarding_reason_driver">No PC, abra Solução de problemas para instalar ou reparar o driver USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">a conexão do dispositivo expirou</string>
     <string name="usb_forwarding_reason_device">o dispositivo parou de responder</string>
     <string name="usb_forwarding_reason_session">a transmissão terminou</string>

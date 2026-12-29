@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">USB 장치</string>
     <string name="usb_forwarding_pick_title">USB 장치 전달</string>
     <string name="usb_forwarding_auto_button">자동</string>
-    <string name="usb_forwarding_auto_title">연결될 때마다 전달</string>
+    <string name="usb_forwarding_auto_title">이 모델의 모든 기기 자동 전달</string>
     <string name="usb_forwarding_none">전달할 USB 장치가 없습니다. 허브와 이 앱이 직접 제어하는 컨트롤러는 표시되지 않습니다.</string>
     <string name="usb_forwarding_detach">%1$s 분리</string>
     <string name="usb_forwarding_asking">PC에 %1$s 연결을 요청하는 중…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">%1$s 전달 실패: %2$s</string>
     <string name="usb_forwarding_permission_denied">%1$s을(를) 사용할 권한이 없습니다</string>
     <string name="usb_forwarding_list_failed">USB 장치 상태를 읽을 수 없습니다</string>
-    <string name="usb_forwarding_reason_permission">PC가 이 기기의 USB 전달을 허용하지 않습니다</string>
-    <string name="usb_forwarding_reason_disabled">PC에서 USB 전달이 꺼져 있습니다</string>
+    <string name="usb_forwarding_reason_permission">PC에서 기기를 열고 이 클라이언트의 USB 전달을 허용하세요.</string>
+    <string name="usb_forwarding_reason_disabled">PC 설정에서 USB 전달을 켜세요.</string>
     <string name="usb_forwarding_reason_limit">PC에 허용된 최대 개수의 USB 장치가 연결되어 있습니다</string>
-    <string name="usb_forwarding_reason_driver">PC의 USB 드라이버가 없거나 실패했습니다</string>
+    <string name="usb_forwarding_reason_driver">PC에서 문제 해결을 열어 USB/IP 드라이버를 설치하거나 복구하세요.</string>
     <string name="usb_forwarding_reason_timeout">장치 연결 시간이 초과되었습니다</string>
     <string name="usb_forwarding_reason_device">장치가 응답하지 않습니다</string>
     <string name="usb_forwarding_reason_session">스트림이 종료되었습니다</string>

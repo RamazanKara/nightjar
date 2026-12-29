@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">Dispositivi USB</string>
     <string name="usb_forwarding_pick_title">Inoltra un dispositivo USB</string>
     <string name="usb_forwarding_auto_button">Automatico</string>
-    <string name="usb_forwarding_auto_title">Inoltra ogni volta che viene collegato</string>
+    <string name="usb_forwarding_auto_title">Inoltra automaticamente tutti i dispositivi di questo modello</string>
     <string name="usb_forwarding_none">Nessun dispositivo USB da inoltrare. Gli hub e i controller che questa app gestisce da sé non sono elencati.</string>
     <string name="usb_forwarding_detach">Scollega %1$s</string>
     <string name="usb_forwarding_asking">Richiesta al PC di collegare %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Inoltro di %1$s non riuscito: %2$s</string>
     <string name="usb_forwarding_permission_denied">Nessuna autorizzazione per usare %1$s</string>
     <string name="usb_forwarding_list_failed">Impossibile leggere lo stato dei dispositivi USB</string>
-    <string name="usb_forwarding_reason_permission">il PC non consente a questo dispositivo l’inoltro USB</string>
-    <string name="usb_forwarding_reason_disabled">l’inoltro USB è disattivato sul PC</string>
+    <string name="usb_forwarding_reason_permission">Sul PC, apri Dispositivi e consenti l’inoltro USB per questo client.</string>
+    <string name="usb_forwarding_reason_disabled">Attiva l’inoltro USB nelle impostazioni del PC.</string>
     <string name="usb_forwarding_reason_limit">il PC ha già collegati tutti i dispositivi USB che consente</string>
-    <string name="usb_forwarding_reason_driver">il driver USB del PC manca o non funziona</string>
+    <string name="usb_forwarding_reason_driver">Sul PC, apri Risoluzione dei problemi per installare o riparare il driver USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">la connessione per il dispositivo è scaduta</string>
     <string name="usb_forwarding_reason_device">il dispositivo non risponde più</string>
     <string name="usb_forwarding_reason_session">lo stream è terminato</string>

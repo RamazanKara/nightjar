@@ -1001,16 +1001,17 @@ final class GameHostActions {
     private void showUsbAuto(java.util.List<android.hardware.usb.UsbDevice> devices) {
         if (!game.connected) return;
         com.limelight.binding.usb.UsbForwarding forwarding = usbForwarding();
-        CharSequence[] labels = new CharSequence[devices.size()];
-        boolean[] ticked = new boolean[devices.size()];
+        java.util.List<android.hardware.usb.UsbDevice> models = forwarding.models(devices);
+        CharSequence[] labels = new CharSequence[models.size()];
+        boolean[] ticked = new boolean[models.size()];
         for (int i = 0; i < labels.length; i++) {
-            labels[i] = com.limelight.binding.usb.UsbForwarding.name(devices.get(i));
-            ticked[i] = forwarding.isAuto(devices.get(i));
+            labels[i] = forwarding.modelLabel(models.get(i));
+            ticked[i] = forwarding.isAuto(models.get(i));
         }
         menu.showStreamDialog(new NavigationDialogBuilder(game)
                 .setTitle(R.string.usb_forwarding_auto_title)
                 .setMultiChoiceItems(labels, ticked, (dialog, which, on) -> ticked[which] = on)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> forwarding.setAuto(devices, ticked))
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> forwarding.setAuto(models, ticked))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create());
     }
@@ -1019,15 +1020,11 @@ final class GameHostActions {
     private void showUsbIgnored(java.util.List<android.hardware.usb.UsbDevice> devices) {
         if (!game.connected) return;
         com.limelight.binding.usb.UsbForwarding forwarding = usbForwarding();
-        java.util.LinkedHashMap<String, android.hardware.usb.UsbDevice> uniqueByModel = new java.util.LinkedHashMap<>();
-        for (android.hardware.usb.UsbDevice device : devices) {
-            uniqueByModel.putIfAbsent(com.limelight.binding.usb.UsbForwarding.modelKey(device), device);
-        }
-        java.util.List<android.hardware.usb.UsbDevice> models = new java.util.ArrayList<>(uniqueByModel.values());
+        java.util.List<android.hardware.usb.UsbDevice> models = forwarding.models(devices);
         CharSequence[] labels = new CharSequence[models.size()];
         boolean[] ticked = new boolean[models.size()];
         for (int i = 0; i < labels.length; i++) {
-            labels[i] = com.limelight.binding.usb.UsbForwarding.name(models.get(i));
+            labels[i] = forwarding.modelLabel(models.get(i));
             ticked[i] = forwarding.isIgnored(models.get(i));
         }
         menu.showStreamDialog(new NavigationDialogBuilder(game)

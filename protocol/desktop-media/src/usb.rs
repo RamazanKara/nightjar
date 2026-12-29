@@ -957,27 +957,33 @@ impl Panel {
         }
     }
 
+    // Resolve clicks against the list the user saw. A refresh that finished while
+    // drawing may already have a different model at this port.
+    fn displayed(&self, busid: &str) -> Option<Local> {
+        self.local.as_ref()?.iter().find(|d| d.busid == busid).cloned()
+    }
+
     pub fn attach_busid(&mut self, busid: &str) {
-        if let Some(device) = self.local().iter().find(|d| d.busid == busid).cloned() {
+        if let Some(device) = self.displayed(busid) {
             self.attach(&device);
         }
     }
 
     pub fn set_auto_busid(&mut self, busid: &str, on: bool) {
-        if let Some(device) = self.local().iter().find(|d| d.busid == busid).cloned() {
+        if let Some(device) = self.displayed(busid) {
             self.set_auto(&device, on);
         }
     }
 
     pub fn set_ignored_busid(&mut self, busid: &str, on: bool) {
-        if let Some(device) = self.local().iter().find(|d| d.busid == busid).cloned() {
+        if let Some(device) = self.displayed(busid) {
             self.set_ignored(&device, on);
         }
     }
 
     /// Forwards `local` through usbipd-win, as the user asked (Windows has another driver on it).
     pub fn attach_usbipd_busid(&mut self, busid: &str) {
-        if let Some(device) = self.local().iter().find(|d| d.busid == busid).cloned() {
+        if let Some(device) = self.displayed(busid) {
             if self.is_ignored(&device) { return; }
             self.unhush(&device);
             self.start_attach(&device, Route::Usbipd);
@@ -1189,10 +1195,10 @@ pub fn phase_label(phase: &Phase) -> String {
         Phase::Attached => tr("Attached").to_owned(),
         Phase::Ended { error: Some(error), .. } => trf("Failed: {}", &[error]),
         Phase::Ended { state, reason, error: None } => match (state, reason) {
-            (_, UsbReason::Permission) => tr("The PC has not allowed USB devices for this client.").to_owned(),
-            (_, UsbReason::Disabled) => tr("USB forwarding is off on the PC.").to_owned(),
+            (_, UsbReason::Permission) => tr("On the PC, open Devices and allow USB forwarding for this client.").to_owned(),
+            (_, UsbReason::Disabled) => tr("On the PC, enable USB forwarding in Settings.").to_owned(),
             (_, UsbReason::Limit) => tr("The PC has as many USB devices attached as it allows.").to_owned(),
-            (_, UsbReason::Driver) => tr("The PC’s USB/IP driver is missing or failed.").to_owned(),
+            (_, UsbReason::Driver) => tr("On the PC, open Troubleshoot to install or repair the USB/IP driver.").to_owned(),
             (_, UsbReason::TunnelTimeout) => tr("The connection to the PC timed out.").to_owned(),
             (_, UsbReason::DeviceError) => tr("The device stopped answering.").to_owned(),
             (_, UsbReason::SessionEnd) => tr("Detached when the stream ended.").to_owned(),

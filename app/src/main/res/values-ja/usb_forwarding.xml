@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">USB デバイス</string>
     <string name="usb_forwarding_pick_title">USB デバイスを転送</string>
     <string name="usb_forwarding_auto_button">自動</string>
-    <string name="usb_forwarding_auto_title">接続時に常に転送</string>
+    <string name="usb_forwarding_auto_title">このモデルのすべての機器を自動転送</string>
     <string name="usb_forwarding_none">転送できる USB デバイスがありません。ハブと、このアプリが直接制御するコントローラーは表示されません。</string>
     <string name="usb_forwarding_detach">%1$s を切断</string>
     <string name="usb_forwarding_asking">%1$s の接続を PC に要求しています…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">%1$s を転送できませんでした: %2$s</string>
     <string name="usb_forwarding_permission_denied">%1$s を使用する権限がありません</string>
     <string name="usb_forwarding_list_failed">USB デバイスの状態を読み取れませんでした</string>
-    <string name="usb_forwarding_reason_permission">PC がこのデバイスの USB 転送を許可していません</string>
-    <string name="usb_forwarding_reason_disabled">PC で USB 転送がオフになっています</string>
+    <string name="usb_forwarding_reason_permission">PC の「デバイス」でこのクライアントの USB 転送を許可してください。</string>
+    <string name="usb_forwarding_reason_disabled">PC の設定で USB 転送を有効にしてください。</string>
     <string name="usb_forwarding_reason_limit">PC に接続できる USB デバイスの上限に達しています</string>
-    <string name="usb_forwarding_reason_driver">PC の USB ドライバーがないか、失敗しました</string>
+    <string name="usb_forwarding_reason_driver">PC の「トラブルシューティング」で USB/IP ドライバーをインストールまたは修復してください。</string>
     <string name="usb_forwarding_reason_timeout">デバイスの接続がタイムアウトしました</string>
     <string name="usb_forwarding_reason_device">デバイスが応答しなくなりました</string>
     <string name="usb_forwarding_reason_session">ストリームが終了しました</string>

@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">Urządzenia USB</string>
     <string name="usb_forwarding_pick_title">Przekaż urządzenie USB</string>
     <string name="usb_forwarding_auto_button">Automatycznie</string>
-    <string name="usb_forwarding_auto_title">Przekazuj po każdym podłączeniu</string>
+    <string name="usb_forwarding_auto_title">Automatycznie przekazuj wszystkie urządzenia tego modelu</string>
     <string name="usb_forwarding_none">Brak urządzeń USB do przekazania. Huby i kontrolery obsługiwane przez tę aplikację nie są wyświetlane.</string>
     <string name="usb_forwarding_detach">Odłącz %1$s</string>
     <string name="usb_forwarding_asking">Wysyłanie prośby o podłączenie: %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Nie udało się przekazać %1$s: %2$s</string>
     <string name="usb_forwarding_permission_denied">Brak uprawnień do użycia %1$s</string>
     <string name="usb_forwarding_list_failed">Nie udało się odczytać stanu urządzeń USB</string>
-    <string name="usb_forwarding_reason_permission">komputer nie pozwala temu urządzeniu przekazywać USB</string>
-    <string name="usb_forwarding_reason_disabled">przekazywanie USB jest wyłączone na komputerze</string>
+    <string name="usb_forwarding_reason_permission">Na komputerze otwórz Urządzenia i zezwól temu klientowi na przekazywanie USB.</string>
+    <string name="usb_forwarding_reason_disabled">Włącz przekazywanie USB w ustawieniach komputera.</string>
     <string name="usb_forwarding_reason_limit">PC ma podłączonych tyle urządzeń USB, ile pozwala</string>
-    <string name="usb_forwarding_reason_driver">brak sterownika USB na komputerze lub wystąpił w nim błąd</string>
+    <string name="usb_forwarding_reason_driver">Na komputerze otwórz Rozwiązywanie problemów, aby zainstalować lub naprawić sterownik USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">upłynął limit czasu połączenia urządzenia</string>
     <string name="usb_forwarding_reason_device">urządzenie przestało odpowiadać</string>
     <string name="usb_forwarding_reason_session">strumień się zakończył</string>

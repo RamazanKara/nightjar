@@ -451,6 +451,30 @@ public class UsbForwardingTest {
     }
 
     @Test
+    public void modelPickerSeparatesIdenticalNamesAndKeepsOneChoicePerModel() {
+        UsbDevice tablet = tablet();
+        ReflectionHelpers.setField(tablet, "mManufacturerName", "Wacom");
+        UsbDevice twin = device("/dev/bus/usb/001/005", "Drawing Tablet", 0, 0x056A, 0x0374);
+        UsbDevice other = device("/dev/bus/usb/001/006", "Drawing Tablet", 0, 0x056A, 0x0375);
+        UsbDevice hub = device("/dev/bus/usb/001/007", "Hub", UsbConstants.USB_CLASS_HUB, 0x056A, 0x0374);
+        for (UsbDevice device : java.util.Arrays.asList(tablet, twin, other, hub)) {
+            shadowUsb().addOrUpdateUsbDevice(device, true);
+        }
+        List<UsbDevice> models = forwarding.models(forwarding.candidates());
+        assertEquals(java.util.Arrays.asList(tablet, other), models);
+        assertEquals("Wacom Drawing Tablet · 056a:0374", forwarding.modelLabel(tablet));
+        assertEquals("Drawing Tablet · 056a:0375", forwarding.modelLabel(other));
+        forwarding.setAuto(models, new boolean[] {true, false});
+        assertTrue(forwarding.isForwarded(tablet));
+        assertTrue(forwarding.isForwarded(twin));
+        assertFalse(forwarding.isForwarded(other));
+        assertFalse(forwarding.isForwarded(hub));
+        assertTrue(forwarding.isAuto(twin));
+        assertFalse(forwarding.isAuto(other));
+        assertTrue(forwarding.label(twin).toString().contains(text(R.string.usb_forwarding_auto_button)));
+    }
+
+    @Test
     public void tickedDevicesAreForwardedOnceThePcTakesThemAndWhenPluggedInAgain() {
         UsbDevice tablet = tablet();
         UsbDevice other = device("/dev/bus/usb/001/005", "Security Key", 0, 0x1050, 0x0407);

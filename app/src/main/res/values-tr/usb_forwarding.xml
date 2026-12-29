@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">USB aygıtları</string>
     <string name="usb_forwarding_pick_title">Bir USB aygıtını yönlendir</string>
     <string name="usb_forwarding_auto_button">Otomatik</string>
-    <string name="usb_forwarding_auto_title">Her takıldığında yönlendir</string>
+    <string name="usb_forwarding_auto_title">Bu modelin tüm cihazlarını otomatik yönlendir</string>
     <string name="usb_forwarding_none">Yönlendirilecek USB aygıtı yok. Hub’lar ve bu uygulamanın kendisinin sürdüğü kumandalar listelenmez.</string>
     <string name="usb_forwarding_detach">%1$s bağlantısını kes</string>
     <string name="usb_forwarding_asking">Bilgisayardan %1$s aygıtını bağlaması isteniyor…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">%1$s yönlendirilemedi: %2$s</string>
     <string name="usb_forwarding_permission_denied">%1$s için izin yok</string>
     <string name="usb_forwarding_list_failed">USB aygıtlarının durumu okunamadı</string>
-    <string name="usb_forwarding_reason_permission">bilgisayar bu cihazın USB yönlendirmesine izin vermiyor</string>
-    <string name="usb_forwarding_reason_disabled">bilgisayarda USB yönlendirme kapalı</string>
+    <string name="usb_forwarding_reason_permission">Bilgisayarda Cihazlar bölümünü açın ve bu istemciye USB yönlendirme izni verin.</string>
+    <string name="usb_forwarding_reason_disabled">Bilgisayarın ayarlarında USB yönlendirmeyi açın.</string>
     <string name="usb_forwarding_reason_limit">bilgisayara izin verdiği kadar USB aygıtı bağlı</string>
-    <string name="usb_forwarding_reason_driver">bilgisayarın USB sürücüsü yok veya başarısız oldu</string>
+    <string name="usb_forwarding_reason_driver">USB/IP sürücüsünü yüklemek veya onarmak için bilgisayarda Sorun giderme bölümünü açın.</string>
     <string name="usb_forwarding_reason_timeout">aygıtın bağlantısı zaman aşımına uğradı</string>
     <string name="usb_forwarding_reason_device">aygıt yanıt vermeyi bıraktı</string>
     <string name="usb_forwarding_reason_session">yayın sona erdi</string>

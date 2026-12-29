@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">Dispositivos USB</string>
     <string name="usb_forwarding_pick_title">Reenviar un dispositivo USB</string>
     <string name="usb_forwarding_auto_button">Automático</string>
-    <string name="usb_forwarding_auto_title">Reenviar siempre que se conecte</string>
+    <string name="usb_forwarding_auto_title">Reenviar automáticamente todos los dispositivos de este modelo</string>
     <string name="usb_forwarding_none">No hay ningún dispositivo USB para reenviar. No se muestran los hubs ni los mandos que esta app controla por sí misma.</string>
     <string name="usb_forwarding_detach">Desconectar %1$s</string>
     <string name="usb_forwarding_asking">Pidiendo al PC que conecte %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">No se pudo reenviar %1$s: %2$s</string>
     <string name="usb_forwarding_permission_denied">Sin permiso para usar %1$s</string>
     <string name="usb_forwarding_list_failed">No se pudo leer el estado de los dispositivos USB</string>
-    <string name="usb_forwarding_reason_permission">el PC no permite que este dispositivo reenvíe dispositivos USB</string>
-    <string name="usb_forwarding_reason_disabled">el reenvío USB está desactivado en el PC</string>
+    <string name="usb_forwarding_reason_permission">Abre Dispositivos en el PC y permite el reenvío USB para este cliente.</string>
+    <string name="usb_forwarding_reason_disabled">Activa el reenvío USB en los ajustes del PC.</string>
     <string name="usb_forwarding_reason_limit">el PC ya tiene conectados todos los dispositivos USB que permite</string>
-    <string name="usb_forwarding_reason_driver">falta el controlador USB del PC o ha fallado</string>
+    <string name="usb_forwarding_reason_driver">Abre Solución de problemas en el PC para instalar o reparar el controlador USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">se agotó el tiempo de la conexión del dispositivo</string>
     <string name="usb_forwarding_reason_device">el dispositivo dejó de responder</string>
     <string name="usb_forwarding_reason_session">la transmisión ha terminado</string>

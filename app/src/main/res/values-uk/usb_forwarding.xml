@@ -5,7 +5,7 @@
     <string name="stream_usb_devices">USB-пристрої</string>
     <string name="usb_forwarding_pick_title">Переспрямувати USB-пристрій</string>
     <string name="usb_forwarding_auto_button">Автоматично</string>
-    <string name="usb_forwarding_auto_title">Передавати щоразу після підключення</string>
+    <string name="usb_forwarding_auto_title">Автоматично переспрямовувати всі пристрої цієї моделі</string>
     <string name="usb_forwarding_none">Немає USB-пристроїв для переспрямування. Хаби й контролери, якими цей застосунок керує сам, не показуються.</string>
     <string name="usb_forwarding_detach">Відключити %1$s</string>
     <string name="usb_forwarding_asking">Запит до ПК на під’єднання %1$s…</string>
@@ -16,10 +16,10 @@
     <string name="usb_forwarding_failed">Не вдалося переспрямувати %1$s: %2$s</string>
     <string name="usb_forwarding_permission_denied">Немає дозволу на використання %1$s</string>
     <string name="usb_forwarding_list_failed">Не вдалося прочитати стан USB-пристроїв</string>
-    <string name="usb_forwarding_reason_permission">ПК не дозволяє цьому пристрою переспрямовувати USB</string>
-    <string name="usb_forwarding_reason_disabled">переадресацію USB вимкнено на ПК</string>
+    <string name="usb_forwarding_reason_permission">На ПК відкрийте «Пристрої» й дозвольте цьому клієнту переспрямування USB.</string>
+    <string name="usb_forwarding_reason_disabled">Увімкніть переспрямування USB в налаштуваннях ПК.</string>
     <string name="usb_forwarding_reason_limit">до ПК підключено найбільшу дозволену кількість USB-пристроїв</string>
-    <string name="usb_forwarding_reason_driver">USB-драйвер ПК відсутній або дав збій</string>
+    <string name="usb_forwarding_reason_driver">На ПК відкрийте «Усунення несправностей», щоб установити або відновити драйвер USB/IP.</string>
     <string name="usb_forwarding_reason_timeout">час очікування з’єднання для пристрою минув</string>
     <string name="usb_forwarding_reason_device">пристрій перестав відповідати</string>
     <string name="usb_forwarding_reason_session">стрим завершено</string>
