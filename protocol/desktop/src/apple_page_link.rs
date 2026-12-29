@@ -1,4 +1,4 @@
-//! Local page links from the iPhone widget and Apple TV Top Shelf.
+//! Local page links from macOS, the iPhone widget and Apple TV Top Shelf.
 
 use crate::{console, ui::Screen};
 
@@ -109,12 +109,12 @@ fn in_session(streaming: bool, reconnecting: bool, device_reconnect: bool, phone
     streaming || reconnecting || device_reconnect || phone
 }
 
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
 impl crate::App {
     pub(crate) fn apple_page_link_blocked(&self) -> bool {
         #[cfg(target_os = "ios")]
         let phone = self.iphone.in_stream;
-        #[cfg(target_os = "tvos")]
+        #[cfg(not(target_os = "ios"))]
         let phone = false;
 
         in_session(
@@ -155,6 +155,22 @@ mod tests {
             );
         }
         assert_eq!(Destination::parse("rubylight://play/continue"), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_command_line_shortcuts_respect_the_reserved_host_and_dialogs() {
+        let links = crate::link_channel::Inbox::default();
+        links.put("rubylight://nightjar/pcs".into());
+        links.put("rubylight://nightjar/games?launch=1".into());
+        assert_eq!(
+            crate::play_link::take_waiting_link(&links, true, || true),
+            None
+        );
+        assert_eq!(
+            crate::play_link::take_waiting_link(&links, true, || false).as_deref(),
+            Some("rubylight://nightjar/pcs")
+        );
     }
 
     #[test]

@@ -10,6 +10,8 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 - Press **Back** (Menu) to go back. Far down **Games** or **All games**, it first goes to the top of the page. On the first page the remote goes to the Home Screen and Nightjar stays open in the background. Back on a game controller or Escape on a keyboard asks before closing Nightjar. During a stream, press **Play/Pause** to open the Control Center.
 - Connect an Xbox, DualSense, DualShock 4 or MFi controller with an extended gamepad profile to play. Nightjar keeps the remote out of the PC’s controller list. Button hints follow the remote, game controller or keyboard you used last.
 
+Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text fields** to open the keyboard manually. With a paired keyboard, **Right Option as Windows key** sends that key to the PC. Search Settings for **Local cursor** to change whether Nightjar draws the pointer when the PC supplies cursor data.
+
 ### Siri Remote as a mouse
 
 A physical Siri Remote (1st or 2nd generation) can move the PC’s mouse during a stream. It is off unless you turn it on.

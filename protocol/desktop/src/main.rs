@@ -10,7 +10,7 @@
 
 mod a11y;
 mod app;
-#[cfg(any(target_os = "ios", target_os = "tvos", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]
 mod apple_page_link;
 mod assist;
 mod autostart;
@@ -144,7 +144,8 @@ struct App {
     pending_replace: Option<Box<LaunchPlan>>,
     /// The client command run of a start restarted automatically after a full-chroma refusal: its
     /// start command already ran and its end command stays with the retried stream.
-    pending_client_commands: Option<Arc<nightjar_desktop_media::client_commands::ClientCommandSide>>,
+    pending_client_commands:
+        Option<Arc<nightjar_desktop_media::client_commands::ClientCommandSide>>,
     /// The PC and game being quit because the player chose quit on leave for it.
     quitting_on_leave: Option<(u64, String)>,
     /// How many PCs had answered when the start's stream tip was last looked for (`tip_step`).

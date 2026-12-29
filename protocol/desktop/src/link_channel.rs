@@ -29,6 +29,13 @@ pub struct Inbox(Mutex<Option<String>>);
 
 impl Inbox {
     pub fn put(&self, link: String) {
+        // Command-line links on a Mac bypass SDL's check of the reserved page host.
+        #[cfg(target_os = "macos")]
+        if crate::apple_page_link::is_page_link(&link)
+            && crate::apple_page_link::Destination::parse(&link).is_none()
+        {
+            return;
+        }
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(link);
     }
 
@@ -36,7 +43,7 @@ impl Inbox {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
-    #[cfg(any(target_os = "ios", target_os = "tvos", test))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]
     pub fn discard_if(&self, kind: impl Fn(&str) -> bool) {
         let mut waiting = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if waiting.as_deref().is_some_and(kind) {

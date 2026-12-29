@@ -556,6 +556,17 @@ impl App {
     /// Shows a link the system opened with Nightjar, once nothing else is in the way: a stream
     /// (this runs only between them), a stream being started, an open dialog or the PIN screen.
     fn open_waiting_link(&mut self) {
+        // A Mac can also receive a shortcut through the command line or another instance,
+        // bypassing the SDL drop handler. A countdown must not keep its own shortcut waiting.
+        #[cfg(target_os = "macos")]
+        if self.open_play.run.is_some()
+            && self
+                .links
+                .waits_with(|url| crate::apple_page_link::Destination::parse(url).is_some())
+            && !self.apple_page_link_blocked()
+        {
+            self.open_play.cancel_unarmed(&mut self.launcher.dialog);
+        }
         let Some(link) = crate::play_link::take_waiting_link(
             &self.links,
             !self.launch_pending() && self.launcher.can_open_link(),
@@ -571,7 +582,7 @@ impl App {
             }
             SDL_RaiseWindow(self.window);
         }
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if let Some(destination) = crate::apple_page_link::Destination::parse(&link) {
             self.open_apple_page(destination);
             return;

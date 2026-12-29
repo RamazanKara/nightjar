@@ -459,6 +459,12 @@ class IosPackagingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_ios_bundle.check_info_plist(broken, platform="device")
 
+    def test_widget_and_top_shelf_offer_the_same_local_pages(self):
+        for path in ("ios/NightjarWidget.swift", "tvos/NightjarTopShelf.swift"):
+            source = (DESKTOP / "packaging" / path).read_text(encoding="utf-8")
+            self.assertCountEqual(re.findall(r'[a-z]+://[^"\s]*', source),
+                                  [f"rubylight://nightjar/{page}" for page in ("continue", "games", "pcs")])
+
     def test_widget_build_and_localization_for_device_and_simulators(self):
         for sdk, arch in (("iphoneos", "arm64"), ("iphonesimulator", "arm64"), ("iphonesimulator", "x86_64")):
             with self.subTest(sdk=sdk, arch=arch), tempfile.TemporaryDirectory() as work:

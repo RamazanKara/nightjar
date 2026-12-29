@@ -148,7 +148,7 @@ const HIDDEN_SECTIONS: &[&str] = &[en("Debug")];
 
 /// An Apple TV streams with the iPhone's media engine, so it keeps what webOS leaves out (picture,
 /// pacing, upscaling, HDR) and leaves out what an iPhone does (`ios::hides`, `ios::is_ios_only`)
-/// and what this box has no part for: a mouse, a keyboard to drive the app, a pasteboard, a
+/// and what this box has no part for: a desktop mouse, a pasteboard, a
 /// microphone, a cellular link, files, and a touch screen for the floating button.
 const APPLE_TV_HIDDEN: &[&str] = &[
     // The PIN store uses a separate file that tvOS can purge while keeping pairings.
@@ -160,11 +160,9 @@ const APPLE_TV_HIDDEN: &[&str] = &[
     "disable_ui_gamepad",
     "mouse_mode",
     "mouse_speed",
-    "keyboard_follows_text_fields",
     "clipboard_sync",
     "capture_system_keys",
     "system_keys_fullscreen_only",
-    "right_alt_as_meta",
     "swap_macos_modifiers",
     "shift_wheel_vertical",
     "raw_mouse",
@@ -199,9 +197,6 @@ const APPLE_TV_HIDDEN: &[&str] = &[
     // Needs the network adapter set to 9000-byte frames, which tvOS does not let an app do.
     "jumbo_frames",
 ];
-
-/// The sections an Apple TV is left with nothing in.
-const APPLE_TV_HIDDEN_SECTIONS: &[&str] = &[en("Mouse & keyboard")];
 
 /// Whether PyroWave is on offer. A webOS TV decodes in its video hardware, which has no PyroWave;
 /// an Apple TV decodes it on its processor as an iPhone does.
@@ -248,18 +243,19 @@ pub(super) fn is_apple_tv_only(id: &str) -> bool {
 }
 
 pub(super) fn hides(id: &str) -> bool {
-    if cfg!(target_os = "tvos") {
+    hides_for(cfg!(target_os = "tvos"), id)
+}
+
+pub(super) fn hides_for(apple_tv: bool, id: &str) -> bool {
+    if apple_tv {
         APPLE_TV_HIDDEN.contains(&id) || super::ios::hides(id)
     } else {
         HIDDEN.contains(&id)
     }
 }
 
-pub(super) fn hides_section(name: &str) -> bool {
-    if cfg!(target_os = "tvos") {
-        return APPLE_TV_HIDDEN_SECTIONS.contains(&name);
-    }
-    HIDDEN_SECTIONS.contains(&name)
+pub(super) fn hides_section(apple_tv: bool, name: &str) -> bool {
+    !apple_tv && HIDDEN_SECTIONS.contains(&name)
 }
 
 /// Whether a TV stream of `width`×`height` at `fps` asks more than 4K at 60 fps: the most a TV's
@@ -325,11 +321,7 @@ mod tests {
         assert!(HIDDEN.contains(&"hdr_calibration"));
         assert!(!APPLE_TV_HIDDEN.contains(&"hdr_calibration"));
         assert!(!hides("sdr_10bit"), "TVs decode 10-bit SDR");
-        // The LG app opens the TV's own keyboard; tvOS has none over a stream.
-        assert_eq!(
-            hides("keyboard_follows_text_fields"),
-            cfg!(target_os = "tvos")
-        );
+        assert!(!hides("keyboard_follows_text_fields"));
         assert!(
             !HIDDEN.contains(&"hide_connection_warnings")
                 && !APPLE_TV_HIDDEN.contains(&"hide_connection_warnings")

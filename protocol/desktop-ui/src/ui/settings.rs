@@ -652,7 +652,7 @@ impl Launcher {
             .filter(|s| {
                 !(layered && (*s == "App" || *s == QUICK_SETTINGS)) && (debug || *s != en("Debug"))
             })
-            .filter(|s| !(self.tv && tv::hides_section(s)))
+            .filter(|s| !(self.tv && tv::hides_section(self.apple_tv, s)))
             .collect();
         // The main settings keep their own section: a PC's, game's or profile's settings, which share
         // the view and open on Video, would otherwise leave it there with the list unfolded.

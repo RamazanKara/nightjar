@@ -50,15 +50,18 @@ private struct QuickPlay: View {
                         .minimumScaleFactor(0.75)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
                 if family == .systemMedium {
                     VStack(alignment: .leading, spacing: 2) {
                         Link(destination: URL(string: "rubylight://nightjar/games")!) {
                             Label("Games", systemImage: "square.grid.2x2.fill")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                         Link(destination: URL(string: "rubylight://nightjar/pcs")!) {
                             Label("PCs", systemImage: "desktopcomputer")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                     }
                     .font(.subheadline.weight(.medium))

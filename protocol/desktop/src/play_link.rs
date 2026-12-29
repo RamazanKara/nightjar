@@ -43,7 +43,7 @@ impl LinkPage {
 
 /// Page links wait until the user finishes any action already underway.
 fn opens_page(text: &str) -> bool {
-    #[cfg(any(target_os = "ios", target_os = "tvos", test))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos", test))]
     if crate::apple_page_link::Destination::parse(text).is_some() {
         return true;
     }
@@ -226,7 +226,7 @@ impl crate::App {
         }
     }
 
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     pub(crate) fn open_apple_page(&mut self, destination: crate::apple_page_link::Destination) {
         self.leave_for_link();
         let hosts: Vec<_> = self.hosts.list.iter().map(Host::ui_view).collect();

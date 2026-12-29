@@ -352,7 +352,6 @@ impl App {
             if let Ok(url) = std::ffi::CStr::from_ptr(event.drop.data).to_str()
                 && cli::is_link(url)
             {
-                #[cfg(any(target_os = "ios", target_os = "tvos"))]
                 if crate::apple_page_link::take_page_link(
                     url,
                     self.apple_page_link_blocked(),

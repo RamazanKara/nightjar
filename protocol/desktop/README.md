@@ -13,6 +13,8 @@ mapped-plane fallback. The client probes HEVC and AV1 with fixtures before offer
 
 ![Home in Nightjar on a computer, with a running game, its Resume button and the games played last](../../docs/assets/readme/desktop-home.webp)
 
+Use the **Open URLs** action in Shortcuts on Mac to open `rubylight://nightjar/pcs`, `rubylight://nightjar/games` or `rubylight://nightjar/continue`. Continue shows the most recent visible game on a paired PC. With no matching game it opens the start page. You still choose when to play.
+
 ### Install
 
 Each release gets a single universal disk image, `nightjar-desktop-<version>-macos-universal.dmg`,
