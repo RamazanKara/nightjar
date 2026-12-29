@@ -27,7 +27,7 @@ pub(super) fn pack_row(row: &mut [[u16; 4]], planes: [&[f32]; 3], fast_x86: bool
     }
 }
 
-/// Packs one luma-only row `(Y, 0.0, 0.0, 1.0)` for inactive 4:2:0 bottom-half chroma rows.
+/// Packs one luma-only row `(Y, 0.0, 0.0, 1.0)` outside the active 4:2:0 chroma bands.
 #[inline]
 pub(super) fn pack_luma_row(row: &mut [[u16; 4]], luma: &[f32], fast_x86: bool) {
     #[cfg(target_arch = "x86_64")]
@@ -166,10 +166,24 @@ fn pack_half_luma_row_neon(row: &mut [[u16; 4]], luma: &[f32]) {
     let mut x = 0;
     // SAFETY: NEON is mandatory on aarch64; `x + 4 <= len` keeps every load and store in bounds.
     unsafe {
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
         let zero = vdup_n_u16(0);
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
         let alpha = vdup_n_u16(0x3c00);
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        let alpha = vdupq_n_u64(0x3c00_0000_0000_0000);
         while x + 4 <= len {
             let y = vreinterpret_u16_f16(vcvt_f16_f32(vld1q_f32(luma.as_ptr().add(x))));
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+            {
+                // On little-endian Apple silicon, widen each half to a zero-filled
+                // RGBA16F pixel and set alpha to 1 without a four-way interleave.
+                let y = vmovl_u16(y);
+                let dst = row.as_mut_ptr().add(x).cast::<u64>();
+                vst1q_u64(dst, vorrq_u64(vmovl_u32(vget_low_u32(y)), alpha));
+                vst1q_u64(dst.add(2), vorrq_u64(vmovl_high_u32(y), alpha));
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
             vst4_u16(
                 row.as_mut_ptr().add(x).cast(),
                 uint16x4x4_t(y, zero, zero, alpha),

@@ -479,17 +479,11 @@ impl Decoder {
                     // 4:2:0 skips level zero for chroma. Its bands occupy only
                     // the top-left quadrant of the padded planes.
                     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-                    let row = if self.chroma444 {
-                        row
+                    let (row, tail) = row.split_at_mut(if self.chroma444 {
+                        self.stride
                     } else {
-                        let (color, luma) = row.split_at_mut(self.stride / 2);
-                        pack::pack_luma_row(
-                            luma,
-                            &self.planes[0][start + color.len()..end],
-                            fast_half,
-                        );
-                        color
-                    };
+                        self.stride / 2
+                    });
                     pack::pack_row(
                         row,
                         [
@@ -499,6 +493,14 @@ impl Decoder {
                         ],
                         fast_half,
                     );
+                    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+                    if !tail.is_empty() {
+                        pack::pack_luma_row(
+                            tail,
+                            &self.planes[0][start + row.len()..end],
+                            fast_half,
+                        );
+                    }
                 } else {
                     pack::pack_luma_row(row, &self.planes[0][start..end], fast_half);
                 }
