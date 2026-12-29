@@ -1964,3 +1964,32 @@ fn windows_bystanders_keep_the_games_remaps_while_another_controller_is_forwarde
         SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
     }
 }
+
+#[test]
+fn partition_resumed_split_pads_restores_each_controller_to_its_owning_side() {
+    // Two identical DualSense controllers (same VID:PID, different `seen` generations),
+    // one owned by primary and one by the other split-screen side, plus a newly attached pad.
+    let primary_suspended = [(0x054c, 0x0ce6, 1), (0x045e, 0x0b12, 3)];
+    let other_suspended = [(0x054c, 0x0ce6, 2)];
+    let resumed = [
+        (0x054c, 0x0ce6, 2), // other's DualSense
+        (0x054c, 0x0ce6, 1), // primary's DualSense
+        (0x28de, 0x1305, 9), // brand-new controller attached during USB open
+        (0x045e, 0x0b12, 3), // primary's Xbox controller
+    ];
+    assert_eq!(
+        super::partition_resumed_split_pads(&resumed, &primary_suspended, &other_suspended),
+        vec![true, false, false, false]
+    );
+
+    // Fallback by (vid, pid) when a controller gets a fresh generation on reconnect.
+    let fallback_resumed = [(0x054c, 0x0ce6, 99), (0x045e, 0x0b12, 100)];
+    assert_eq!(
+        super::partition_resumed_split_pads(
+            &fallback_resumed,
+            &[(0x045e, 0x0b12, 3)],
+            &[(0x054c, 0x0ce6, 2)],
+        ),
+        vec![true, false]
+    );
+}

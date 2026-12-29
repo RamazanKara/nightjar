@@ -1367,6 +1367,43 @@ impl App {
         if !split.both_play() {
             return;
         }
+        // Coordinate Windows USB forwarding SDL_INIT_GAMEPAD suspend/resume across both
+        // Split Screen Gamepads instances before either side runs `drain_notices`, so one side
+        // never quits SDL_INIT_GAMEPAD while the other still holds open `SDL_Gamepad*` handles.
+        let mut resumed_split_pads = false;
+        if let Some((current, _)) = self.streaming.as_mut()
+            && let Some((other, _)) = split.other.as_mut()
+        {
+            let primary_audio = current.controller_audio_available();
+            let primary_input = current
+                .sends_controllers()
+                .then(|| current.session.input_handle());
+            let other_audio = other.controller_audio_available();
+            let other_input = other
+                .sends_controllers()
+                .then(|| other.session.input_handle());
+            let (primary_failed, other_failed, resumed) = Gamepads::arbitrate_split_handle(
+                &mut self.pads,
+                primary_input.as_ref(),
+                primary_audio,
+                &mut split.other_pads,
+                other_input.as_ref(),
+                other_audio,
+            );
+            for why in primary_failed {
+                current.show_toast(why.message());
+            }
+            for why in other_failed {
+                other.show_toast(why.message());
+            }
+            resumed_split_pads = resumed;
+        }
+        if resumed_split_pads {
+            self.split_sync_filter();
+        }
+        let Some(split) = self.split.as_mut() else {
+            return;
+        };
         // SAFETY: a live window.
         let flags = unsafe { SDL_GetWindowFlags(window) };
         let away = flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN) != 0;
