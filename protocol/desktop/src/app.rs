@@ -559,11 +559,12 @@ impl App {
         // A Mac can also receive a shortcut through the command line or another instance,
         // bypassing the SDL drop handler. A countdown must not keep its own shortcut waiting.
         #[cfg(target_os = "macos")]
-        if self.open_play.run.is_some()
+        if self.apple_page_link_blocked() {
+            self.links.discard_if(crate::apple_page_link::is_page_link);
+        } else if self.open_play.run.is_some()
             && self
                 .links
                 .waits_with(|url| crate::apple_page_link::Destination::parse(url).is_some())
-            && !self.apple_page_link_blocked()
         {
             self.open_play.cancel_unarmed(&mut self.launcher.dialog);
         }

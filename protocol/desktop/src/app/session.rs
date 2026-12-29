@@ -722,6 +722,10 @@ impl App {
         let Some((mut streaming, _timer)) = self.streaming.take() else {
             return;
         };
+        // A second Mac process can send a page link during play without an SDL event.
+        // Leave the return page alone, just as for links delivered by Launch Services.
+        #[cfg(target_os = "macos")]
+        self.links.discard_if(crate::apple_page_link::is_page_link);
         // The launcher, and a stream after this one, play with the main mappings again.
         self.pads.set_layers(Default::default());
         // Chosen in the pass that ended the stream, as a step that reconnects is.
