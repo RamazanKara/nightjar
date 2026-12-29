@@ -65,6 +65,9 @@ mod ten_bit;
 mod text_follow;
 #[cfg(target_os = "linux")]
 mod trouble;
+// As above.
+#[cfg(any(target_os = "linux", test))]
+mod vdec_guard;
 
 /// The app id in `appinfo.json`; webOS also passes it to the process as `APPID`.
 #[cfg(target_os = "linux")]

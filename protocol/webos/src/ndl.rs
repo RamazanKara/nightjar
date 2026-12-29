@@ -16,7 +16,7 @@ use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use libloading::Library;
 
-use crate::logf;
+use crate::{logf, vdec_guard};
 
 pub const VIDEO_H264: i32 = 1;
 pub const VIDEO_H265: i32 = 2;
@@ -914,6 +914,8 @@ pub struct LegacyNdl {
     video_play: unsafe extern "C" fn(*mut c_void, u32) -> c_int,
     /// Play that reports each picture back, as SS4S plays on webOS 4 (`webos4/ndl_video.c`).
     reports: Option<PictureReports>,
+    /// Runs between NDL's start and each open of the video plane ([`vdec_guard::open`]).
+    before_open: fn(Option<&Library>),
     state: Mutex<LegacyState>,
 }
 
@@ -1000,6 +1002,7 @@ impl LegacyNdl {
                         set_callback: *set_callback,
                         play: *play,
                     }),
+                before_open: vdec_guard::open,
                 state: Mutex::new(LegacyState::default()),
                 _lib: None,
             })
@@ -1106,6 +1109,7 @@ impl LegacyNdl {
             // SAFETY: plain call; 0 is the foreground state the fork streams with.
             unsafe { set_state(0) };
         }
+        (self.before_open)(self._lib.as_ref());
         let mut info = LegacyVideoInfo {
             width: picture.width,
             height: picture.height,
@@ -1353,6 +1357,7 @@ pub(crate) mod test_support {
                 set_callback: legacy_set_callback,
                 play: legacy_reported_play,
             }),
+            before_open: |_| {},
             state: Mutex::new(LegacyState::default()),
         }
     }
@@ -1785,6 +1790,54 @@ mod tests {
         ));
     }
 
+    /// The decoder library is there once NDL has started, and the open already runs its code.
+    #[test]
+    fn the_decoder_is_looked_at_between_every_start_and_open() {
+        static STEPS: Mutex<Vec<&str>> = Mutex::new(Vec::new());
+        fn step(name: &'static str) {
+            STEPS.lock().unwrap().push(name);
+        }
+        fn steps() -> Vec<&'static str> {
+            std::mem::take(&mut STEPS.lock().unwrap())
+        }
+        unsafe extern "C" fn init(
+            _: *const c_char,
+            _: Option<extern "C" fn(*const c_char)>,
+        ) -> c_int {
+            step("init");
+            0
+        }
+        unsafe extern "C" fn no_init(
+            _: *const c_char,
+            _: Option<extern "C" fn(*const c_char)>,
+        ) -> c_int {
+            -1
+        }
+        unsafe extern "C" fn open(_: *mut LegacyVideoInfo) -> c_int {
+            step("open");
+            0
+        }
+
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let mut legacy = LegacyNdl {
+            init,
+            video_open: open,
+            before_open: |_| step("look"),
+            ..fake_legacy(1920)
+        };
+        let area = (0, 0, 1920, 1080);
+        let owner = legacy.open_video("app", 1920, 1080, area, true).unwrap();
+        assert_eq!(steps(), ["init", "look", "open"]);
+        legacy.reopen_video(owner, "app").unwrap().unwrap();
+        assert_eq!(steps(), ["init", "look", "open"]);
+        assert!(legacy.opens_1080p("app"));
+        assert_eq!(steps(), ["init", "look", "open"]);
+
+        legacy.init = no_init;
+        assert!(legacy.open_video("app", 1920, 1080, area, true).is_err());
+        assert!(steps().is_empty());
+    }
+
     #[test]
     fn legacy_ownership_prevents_stale_close_or_submit_and_tracks_resource_loss() {
         use std::sync::atomic::AtomicUsize;
@@ -1856,6 +1909,7 @@ mod tests {
                 set_callback: ok_set_callback,
                 play: ok_reported_play,
             }),
+            before_open: |_| {},
             state: Mutex::new(LegacyState::default()),
         };
         assert!(legacy.reports_pictures());

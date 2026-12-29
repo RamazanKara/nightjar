@@ -1002,10 +1002,43 @@ struct LegacyVideo {
     /// Retain the mode after the first picture so a restart uses the same reporting rule.
     large_mode: Option<Mode>,
     startup_watch: Option<PictureWatch>,
+    /// What the plane now open has done, for the log.
+    plane: PlaneLog,
     /// The bitrate the stream was started with.
     kbps: u32,
     /// Remembers what the TV shows nothing of.
     refuse: fn(Refused),
+}
+
+/// What a legacy video plane took since it opened. A decoder that freezes says no more than
+/// "refused", so the log needs how far it came.
+#[derive(Default)]
+struct PlaneLog {
+    opened_us: u64,
+    frames: u64,
+    bytes: u64,
+    /// The TV has reported a picture.
+    shown: bool,
+}
+
+impl PlaneLog {
+    /// The TV took a frame of `size` bytes.
+    fn taken(&mut self, size: usize) {
+        self.frames += 1;
+        self.bytes += size as u64;
+    }
+
+    /// The line for a frame of `size` bytes the TV refused.
+    fn refused(&self, number: u32, kind: FrameType, size: usize, error: &str) -> String {
+        let kind = match kind {
+            FrameType::Idr => "key frame",
+            FrameType::P => "P-frame",
+        };
+        format!(
+            "video: legacy NDL refused frame {number} ({kind}, {size} bytes) after taking {} frames, {} bytes since it opened: {error}",
+            self.frames, self.bytes
+        )
+    }
 }
 
 /// Whether the legacy path takes this setup, and if not, why not in words for the user.
@@ -1035,6 +1068,17 @@ fn fit_area(width: i32, height: i32) -> (i32, i32, i32, i32) {
 }
 
 impl LegacyVideo {
+    /// `owner`'s plane is open: its log starts anew, so that an earlier plane's refusals do not
+    /// use up the lines for its own.
+    fn plane_opened(&mut self, owner: u64) {
+        self.owner = Some(owner);
+        self.plane = PlaneLog {
+            opened_us: now_us(),
+            ..Default::default()
+        };
+        self.shared.video_errors.store(0, Ordering::Relaxed);
+    }
+
     /// The TV shows nothing in `mode`: ends the stream with the reason, and the next one asks for
     /// less of what was `refused`.
     fn give_up(&mut self, legacy: &ndl::LegacyNdl, mode: Mode, refused: Refused) {
@@ -1078,13 +1122,14 @@ impl LegacyVideo {
             setup.width,
             setup.height,
             area,
-            // Use the callback feed from the first frame, as on Moonlight TV. Plain
-            // play can stop taking pictures around frame 290 even at 720p on webOS 4.
+            // Use the callback feed from the first frame, as on Moonlight TV, to learn what
+            // the TV shows. The freeze after some 290 frames on webOS 4 (Nightjar #472) comes
+            // with either feed; `vdec_guard` deals with its known cause.
             true,
         );
         match (opened, large) {
             (Ok(owner), _) => {
-                self.owner = Some(owner);
+                self.plane_opened(owner);
                 *self
                     .shared
                     .video_area
@@ -1175,10 +1220,24 @@ impl LegacyVideo {
         let start = nightjar_core::session::now_us();
         let played = legacy.play_video(owner, data);
         let end = nightjar_core::session::now_us();
-        if let Err(e) = &played
-            && self.shared.video_errors.fetch_add(1, Ordering::Relaxed) < 10
-        {
-            logf!("video: legacy NDL refused frame {}: {e}", frame.number);
+        match &played {
+            Ok(()) => self.plane.taken(data.len()),
+            Err(e) if self.shared.video_errors.fetch_add(1, Ordering::Relaxed) < 10 => {
+                let line = self
+                    .plane
+                    .refused(frame.number, frame.frame_type, data.len(), e);
+                logf!("{line}");
+            }
+            Err(_) => {}
+        }
+        if !self.plane.shown && ndl::picture_reported(owner) {
+            self.plane.shown = true;
+            logf!(
+                "video: legacy NDL reported its first picture within {} ms of opening, after taking {} frames, {} bytes",
+                end.saturating_sub(self.plane.opened_us) / 1000,
+                self.plane.frames,
+                self.plane.bytes
+            );
         }
         if self.stays_black(legacy, played.is_ok(), end) {
             return DecodeStatus::Ok;
@@ -1208,7 +1267,7 @@ impl LegacyVideo {
                 match legacy.reopen_video(owner, crate::APP_ID) {
                     Ok(Some(next)) => {
                         self.reopened = true;
-                        self.owner = Some(next);
+                        self.plane_opened(next);
                         self.startup_watch = None;
                         let require_report =
                             self.large_mode.is_some() && legacy.shows_pictures(next).is_some();
@@ -1687,6 +1746,7 @@ pub fn video_decoder(shared: Arc<MediaShared>, kbps: u32) -> Box<dyn VideoDecode
             reopened: false,
             large_mode: None,
             startup_watch: None,
+            plane: PlaneLog::default(),
             kbps,
             refuse: decoder_limit::refuse,
         })
@@ -2139,6 +2199,7 @@ mod tests {
             reopened: false,
             large_mode: None,
             startup_watch: None,
+            plane: PlaneLog::default(),
             kbps,
             refuse: |what| REFUSED.lock().unwrap_or_else(|p| p.into_inner()).push(what),
         };
@@ -2394,6 +2455,51 @@ mod tests {
         ));
         assert!(shared.take_failure().is_none());
         assert!(refused().is_empty());
+    }
+
+    #[test]
+    fn a_refused_frame_is_logged_with_what_the_plane_took_before() {
+        let mut plane = PlaneLog::default();
+        plane.taken(700);
+        plane.taken(60);
+        assert_eq!(
+            plane.refused(288, FrameType::Idr, 512, "why"),
+            "video: legacy NDL refused frame 288 (key frame, 512 bytes) after taking 2 frames, 760 bytes since it opened: why"
+        );
+        let delta = plane.refused(289, FrameType::P, 30, "why");
+        assert!(delta.contains("frame 289 (P-frame, 30 bytes)"), "{delta}");
+    }
+
+    #[test]
+    fn a_reopened_legacy_plane_starts_its_log_anew() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let legacy = fake_legacy(1920);
+        let mut video = legacy_1080p_stream(&legacy);
+        let mut frame = Frame::default();
+        frame.frame_type = FrameType::Idr;
+        for _ in 0..3 {
+            assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
+        }
+        assert!(!video.plane.shown);
+        report_picture(video.owner.unwrap());
+        assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
+        assert!(video.plane.shown);
+        LEGACY_PLAY_FAIL.store(true, Ordering::SeqCst);
+        for _ in 0..12 {
+            assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::NeedIdr);
+        }
+        assert_eq!(video.plane.frames, 4, "refused frames do not count");
+        assert_eq!(video.shared.video_errors.load(Ordering::Relaxed), 12);
+
+        let next = reopen_stalled(&mut video, &legacy);
+        assert_eq!(video.shared.video_errors.load(Ordering::Relaxed), 0);
+        assert_eq!(video.plane.frames, 0);
+        assert!(!video.plane.shown);
+        report_picture(next);
+        assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
+        assert_eq!(video.plane.frames, 1);
+        assert!(video.plane.shown);
+        legacy.close_video();
     }
 
     #[test]
