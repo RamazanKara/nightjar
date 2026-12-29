@@ -263,34 +263,6 @@ final class StreamMenuModulePage {
         return labels.containsKey(id) ? StreamMenuCatalog.label(activity, labels, id) : activity.getString(entry.label);
     }
 
-    /** The small first page reuses the full menu's actions, including their live state and controller labels. */
-    void renderPrimary(List<StreamMenuModel.Cell> primary, Options o, List<Entry> offered,
-                       Map<String, String> labels, boolean capsShown) {
-        if (o.problems != null) problems = view.addProblem(o.problems);
-        if (!android.text.TextUtils.isEmpty(o.launchNotice)) launchNotice = view.addNotice(R.drawable.ic_info, o.launchNotice);
-        if (o.role == com.limelight.nvstream.http.NvApp.Role.STREAM && o.hostAudioUnread) {
-            audioNote = view.addNote(view.addGroup(), activity.getString(R.string.stream_audio_unread), false);
-        }
-        grid = view.addCardGrid();
-        for (StreamMenuModel.Cell cell : primary) {
-            Entry entry = StreamMenuCatalog.find(offered, cell.id);
-            if (entry != null) grid.addView(card(entry, name(entry, labels), cell.on, cell.hotkey, capsShown));
-        }
-        Entry more = StreamMenuCatalog.action(Section.QUICK, Item.MORE, R.string.stream_tile_more, R.drawable.ic_glass_more);
-        grid.addView(card(more, activity.getString(more.label), null, null, capsShown));
-        MaterialButton first = (MaterialButton) grid.getChildAt(0);
-        // A stream with no input or media must never start on a way to interrupt it.
-        view.setFirstAction(!primary.isEmpty() && "reconnect".equals(primary.get(0).id)
-                ? (MaterialButton) grid.getChildAt(grid.getChildCount() - 1) : first);
-    }
-
-    boolean primaryNotesMatch(Options o) {
-        return (o.role == com.limelight.nvstream.http.NvApp.Role.STREAM && o.hostAudioUnread) == (audioNote != null)
-                && android.text.TextUtils.equals(o.problems, problems == null ? null : problems.getText())
-                && android.text.TextUtils.equals(android.text.TextUtils.isEmpty(o.launchNotice) ? null : o.launchNotice,
-                launchNotice == null ? null : launchNotice.getText());
-    }
-
     void render(ControlCenterModel.Page page, Options o, List<Entry> offered, Map<String, String> labels,
                 List<KeyboardShortcuts.Shortcut> saved, boolean capsShown) {
         boolean quick = ControlCenterModel.QUICK.equals(page.module);

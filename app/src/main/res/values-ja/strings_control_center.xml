@@ -8,4 +8,6 @@
     <string name="control_center_controller">コントローラー</string>
     <string name="control_center_guests">ゲスト</string>
     <string name="control_center_power">電源</string>
+    <string name="control_center_auto_bitrate">ビットレートを自動にする</string>
+    <string name="control_center_battery">バッテリー %1$d%%</string>
 </resources>

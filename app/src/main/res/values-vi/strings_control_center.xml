@@ -8,4 +8,6 @@
     <string name="control_center_controller">Tay cầm</string>
     <string name="control_center_guests">Khách</string>
     <string name="control_center_power">Nguồn</string>
+    <string name="control_center_auto_bitrate">Dùng tốc độ bit tự động</string>
+    <string name="control_center_battery">Pin: %1$d%%</string>
 </resources>

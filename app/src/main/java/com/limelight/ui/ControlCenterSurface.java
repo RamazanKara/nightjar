@@ -170,6 +170,11 @@ final class ControlCenterSurface {
     /** Lays the blur under the panel where it is now; a page that changes its height moves it. */
     void place() {
         if (blur == null) return;
+        // Between the first page's surfaces the game stays sharp: there the blur is the one pixel in the corner it opened with.
+        if (!glass.parts.isEmpty()) {
+            blur.cover(0, 0, 1, 1);
+            return;
+        }
         panel.getLocationOnScreen(at);
         blur.cover(at[0], at[1], panel.getWidth(), panel.getHeight());
     }
@@ -277,7 +282,7 @@ final class ControlCenterSurface {
     /**
      * The Control Center's panel: Obsidian Night in every theme. Over a blur the see-through fill, baked the near-opaque
      * one, both under a rim lit from above; under high contrast solid black inside a 2 dp rim. Its colours are the
-     * {@code surface.controlCenter.*} tokens, never the theme's.
+     * {@code surface.controlCenter.*} tokens, never the theme's. The first page has several surfaces in one panel, and nothing between them.
      */
     static final class Glass extends Drawable {
         private final int blurredFill, bakedFill, solidFill, rimTop, solidRim;
@@ -287,6 +292,9 @@ final class ControlCenterSurface {
         private final Path path = new Path();
         private final RectF rect = new RectF();
         private float[] radii = new float[8];
+        // The surfaces it stands on where that is not the whole panel.
+        private java.util.List<ControlCenterLine.Part> parts = java.util.List.of();
+        private int partsX, partsY;
         private String kind = ControlCenterModel.BAKED;
 
         Glass(Context context) {
@@ -311,6 +319,22 @@ final class ControlCenterSurface {
 
         float[] radii() {
             return radii.clone();
+        }
+
+        /** The panel's own surfaces, {@code x} and {@code y} into it; empty for one as large as the panel. */
+        void setParts(java.util.List<ControlCenterLine.Part> parts, int x, int y) {
+            if (parts.isEmpty() && this.parts.isEmpty()) return;
+            this.parts = java.util.List.copyOf(parts);
+            partsX = x;
+            partsY = y;
+            invalidateSelf();
+        }
+
+        /** Whether it paints there. */
+        boolean covers(float x, float y) {
+            if (parts.isEmpty()) return true;
+            for (ControlCenterLine.Part part : parts) if (part.box.contains(x - partsX, y - partsY)) return true;
+            return false;
         }
 
         /** The surface to draw: {@link ControlCenterModel#BLURRED}, {@code BAKED} or {@code SOLID}. */
@@ -348,6 +372,17 @@ final class ControlCenterSurface {
 
         @Override
         public void draw(Canvas canvas) {
+            for (int i = 0; i < parts.size(); i++) {
+                ControlCenterLine.Part part = parts.get(i);
+                rect.set(part.box);
+                rect.offset(partsX, partsY);
+                fill.setColor(fillColor());
+                canvas.drawRoundRect(rect, part.radius, part.radius, fill);
+                float inset = rimWidth() / 2f;
+                rect.inset(inset, inset);
+                canvas.drawRoundRect(rect, part.radius - inset, part.radius - inset, rim);
+            }
+            if (!parts.isEmpty()) return;
             rect.set(getBounds());
             path.rewind();
             path.addRoundRect(rect, radii, Path.Direction.CW);
@@ -364,7 +399,8 @@ final class ControlCenterSurface {
 
         @Override
         public void getOutline(Outline outline) {
-            outline.setRoundRect(getBounds(), radii[0]);
+            if (!parts.isEmpty()) outline.setRect(getBounds());
+            else outline.setRoundRect(getBounds(), radii[0]);
         }
 
         @Override

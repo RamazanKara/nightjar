@@ -8,4 +8,6 @@
     <string name="control_center_controller">Mando</string>
     <string name="control_center_guests">Invitados</string>
     <string name="control_center_power">Energía</string>
+    <string name="control_center_auto_bitrate">Usar tasa de bits automática</string>
+    <string name="control_center_battery">Batería: %1$d %%</string>
 </resources>

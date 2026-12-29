@@ -129,6 +129,12 @@ public class ControlCenterSurfaceTest {
         ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS);
     }
 
+    private static void layOut(StreamMenu menu) {
+        View window = menu.sheet().getWindow().getDecorView();
+        window.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        window.layout(0, 0, 1920, 1080);
+    }
+
     /** Every window of the process, as the window manager counts them. */
     private static int windows() {
         return WindowInspector.getGlobalWindowViews().size();
@@ -178,14 +184,19 @@ public class ControlCenterSurfaceTest {
                 assertEquals("the see-through fill only over a blur",
                         ContextCompat.getColor(activity, R.color.nj_surface_control_center_fill), surface.glass().fillColor());
                 assertEquals("the stream's own window gets nothing", views, views(activity.getWindow().getDecorView()));
-                // Never the whole screen: the blur lies under the panel, at its bounds.
-                View window = menu.sheet().getWindow().getDecorView();
-                window.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
-                window.layout(0, 0, 1920, 1080);
+                // The first page stands on several surfaces: the game between them stays sharp, so nothing is blurred.
+                layOut(menu);
                 View panel = menu.sheet().panel();
-                assertTrue(panel.getWidth() > 0 && panel.getWidth() < 1920 / 2);
                 android.view.WindowManager.LayoutParams at = blur.attributes();
+                assertTrue(panel.getWidth() > 1 && !menu.sheet().line().parts().isEmpty());
+                assertEquals(1, at.width);
+                assertEquals(1, at.height);
+                assertEquals("not even at a radius to see", 1, blur.shownRadius());
+                // Never the whole screen: under a module's panel the blur lies at its bounds.
+                menu.row(StreamMenu.Item.MORE).performClick();
+                menu.sheet().railEntry(menu.module()).performClick();
+                layOut(menu);
+                assertTrue(panel.getWidth() > 0 && panel.getWidth() < 1920 / 2);
                 assertEquals(panel.getWidth(), at.width);
                 assertEquals(panel.getHeight(), at.height);
                 int[] where = new int[2];
@@ -194,6 +205,11 @@ public class ControlCenterSurfaceTest {
                 assertEquals(where[1], at.y);
                 assertNotEquals("it takes no focus", 0, at.flags & android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
                 assertNotEquals("and no touch", 0, at.flags & android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                menu.back();
+                menu.back();
+                layOut(menu);
+                assertEquals("and it is gone from the game again", 1, blur.attributes().width);
+                assertEquals(1, blur.attributes().height);
 
                 menu.sheet().dismiss();
                 settle();

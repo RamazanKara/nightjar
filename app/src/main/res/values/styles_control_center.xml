@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The Control Center's window over a stream: the whole screen, see-through, the night palette whatever the app's
-         theme is. It draws its own scrim around the panel and dims nothing itself. -->
+         theme is. It dims nothing: the game beside the panel stays as it is. -->
     <style name="ControlCenterWindow" parent="Theme.Nightjar.Stream">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowAnimationStyle">@style/NightjarStreamSheetAnimation</item>
+        <item name="android:windowAnimationStyle">@style/ControlCenterAnimation</item>
+    </style>
+    <style name="ControlCenterAnimation" parent="">
+        <item name="android:windowEnterAnimation">@anim/control_center_enter</item>
+        <item name="android:windowExitAnimation">@null</item>
     </style>
 </resources>

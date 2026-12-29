@@ -13,7 +13,7 @@ import com.limelight.R;
  * the tallest. As many columns as fit while each tile stays wide enough for its label (six at most on a handheld,
  * four on a TV), at least two.
  */
-public final class TileGrid extends ViewGroup {
+public class TileGrid extends ViewGroup {
     private final int gap;
     private final int maxColumns;
     private final int minTile;
@@ -29,6 +29,11 @@ public final class TileGrid extends ViewGroup {
         minTile = Math.round(minTileDp * Math.max(1f, scale) * context.getResources().getDisplayMetrics().density);
     }
 
+    /** For a grid that lays its tiles out itself ({@link ControlCenterLine}). */
+    final void setColumns(int columns) {
+        this.columns = columns;
+    }
+
     /** The gap between tiles, in pixels. */
     public int gap() {
         return gap;
@@ -39,12 +44,18 @@ public final class TileGrid extends ViewGroup {
         return columns;
     }
 
+    /** How many tiles share a row {@code room} pixels wide. */
+    final int columnsFor(int room) {
+        int fit = maxColumns;
+        while (fit > 2 && (room - gap * (fit - 1)) / fit < minTile) fit--;
+        return fit;
+    }
+
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
         int room = width - getPaddingLeft() - getPaddingRight();
-        columns = maxColumns;
-        while (columns > 2 && (room - gap * (columns - 1)) / columns < minTile) columns--;
+        columns = columnsFor(room);
         int columnWidth = Math.max(0, (room - gap * (columns - 1)) / columns);
         int count = getChildCount();
         int height = getPaddingTop() + getPaddingBottom();
@@ -93,13 +104,22 @@ public final class TileGrid extends ViewGroup {
         }
     }
 
+    /** Whether every word of it is at most this wide. */
+    static boolean wordsFit(android.text.TextPaint paint, CharSequence text, float room) {
+        for (String word : text.toString().split("\\s+")) if (paint.measureText(word) > room) return false;
+        return true;
+    }
+
     /**
      * A tile. In the Control Center its icon stands before its name and its state ({@link #setCard}); elsewhere the icon stands over a
      * label of up to two lines. The controller button that runs it stands at the end of a Control Center's tile and of a way out under
-     * the pages; a tile too narrow for its name beside it has it under the icon. On, it takes the selected fill and its ink; focused, the app's ring.
+     * the pages; a tile too narrow for its name beside it has it under the icon. On the first page and among the modules the icon stands over
+     * the words and the button in the corner ({@link #setStacked}). On, it takes the selected fill and its ink; focused, the app's ring.
      */
     public static final class Tile extends MaterialButton {
         private static final float[] NAME_STEPS = {1f, .933f, .867f};
+        /** Stacked: beside the words, and between them and the icon. */
+        private static final int STACK_SIDE_DP = 2, STACK_GAP_DP = 3;
         private final KeyCap key;
         private final float dp;
         // A remote has no Y or RB: the keys only show while a controller is there to press them.
@@ -111,6 +131,9 @@ public final class TileGrid extends ViewGroup {
         private android.content.res.ColorStateList cardTint;
         private int iconSize, side, iconGap;
         private float nameSize, leastName;
+        private boolean stacked, stateShown = true;
+        private int above;
+        private CharSequence label, state, said;
 
         public Tile(Context context) {
             this(context, com.google.android.material.R.attr.materialButtonOutlinedStyle);
@@ -150,9 +173,76 @@ public final class TileGrid extends ViewGroup {
         }
 
         private void pad() {
+            if (stacked) {
+                int beside = Math.round(STACK_SIDE_DP * dp);
+                setPaddingRelative(beside, above + iconSize + Math.round(STACK_GAP_DP * dp), beside, above);
+                return;
+            }
             int above = Math.round(6 * dp);
             // The words end before the key, as before the tile's edge.
             setPaddingRelative(side + iconSize + iconGap, above, side + (keyUnder ? 0 : keyRoom()), above);
+        }
+
+        /** The icon over the words, both in the middle, with this much over and under them; the button stands in the corner. */
+        void setStacked(int iconSize, int above) {
+            if (stacked && this.iconSize == iconSize && this.above == above) return;
+            stacked = true;
+            this.iconSize = iconSize;
+            this.above = above;
+            setGravity(android.view.Gravity.CENTER);
+            setTextAlignment(TEXT_ALIGNMENT_CENTER);
+            pad();
+            requestLayout();
+            invalidate();
+        }
+
+        /** The largest size of a stacked tile's name at which none of its words is wider than this cell, or 0. */
+        float wholeAt(int cell) {
+            return nameSize(cell - 2 * Math.round(STACK_SIDE_DP * dp));
+        }
+
+        /** The names of tiles standing together have one size. 0 is the smallest, where a longer word breaks at a syllable. */
+        void setNameSize(float size) {
+            boolean whole = size > 0f;
+            float now = whole ? size : Math.max(leastName, nameSize * NAME_STEPS[NAME_STEPS.length - 1]);
+            int frequency = whole ? android.text.Layout.HYPHENATION_FREQUENCY_NONE : android.text.Layout.HYPHENATION_FREQUENCY_FULL;
+            if (getHyphenationFrequency() != frequency) setHyphenationFrequency(frequency);
+            if (Math.abs(now - getTextSize()) > .1f) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, now);
+        }
+
+        /** What {@link ControlCenterCards#write} puts on it: its name and, where there is room for it, its state. */
+        void setWords(CharSequence label, CharSequence state) {
+            this.label = label;
+            this.state = state;
+        }
+
+        CharSequence label() {
+            return label;
+        }
+
+        /** What a screen reader calls it where that is not the name it shows: Mute audio for Sound. */
+        void setSaid(CharSequence said) {
+            this.said = said;
+            if (label != null) ControlCenterCards.write(this, label, state);
+        }
+
+        CharSequence said() {
+            return said != null ? said : label;
+        }
+
+        /** Its state in words; a tile without the room for it still says it with its fill and to a screen reader. */
+        CharSequence state() {
+            return state;
+        }
+
+        void setStateShown(boolean shown) {
+            if (stateShown == shown) return;
+            stateShown = shown;
+            if (label != null) ControlCenterCards.write(this, label, state);
+        }
+
+        boolean stateShown() {
+            return stateShown;
         }
 
         private int keyRoom() {
@@ -183,6 +273,11 @@ public final class TileGrid extends ViewGroup {
             return card;
         }
 
+        void setCardTint(android.content.res.ColorStateList tint) {
+            cardTint = tint;
+            invalidate();
+        }
+
         @Override
         public void setIconResource(int iconResourceId) {
             if (!card) {
@@ -204,10 +299,7 @@ public final class TileGrid extends ViewGroup {
             int end = text.toString().indexOf('\n');
             android.text.TextPaint paint = new android.text.TextPaint(getPaint());
             paint.setTextSize(size);
-            for (String word : text.subSequence(0, end < 0 ? text.length() : end).toString().split("\\s+")) {
-                if (paint.measureText(word) > room) return false;
-            }
-            return true;
+            return TileGrid.wordsFit(paint, text.subSequence(0, end < 0 ? text.length() : end), room);
         }
 
         /** Whether the button is shown; it works either way. */
@@ -215,6 +307,8 @@ public final class TileGrid extends ViewGroup {
             if (capShown == shown) return;
             capShown = shown;
             if (card) pad();
+            // Said with its button from the moment one is there to press.
+            if (label != null) ControlCenterCards.write(this, label, state);
             if (!card && hotkeyAtEnd && hotkey != null) {
                 int spacing = Math.round(8 * dp);
                 setPaddingRelative(getPaddingStart(), getPaddingTop(), shown ? spacing * 5 : spacing * 3 / 2, getPaddingBottom());
@@ -256,7 +350,8 @@ public final class TileGrid extends ViewGroup {
          */
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
-            if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+            // Stacked, the names' size is chosen for all of them together (setNameSize).
+            if (!stacked && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
                 boolean fits;
                 if (card) {
                     float room = MeasureSpec.getSize(widthSpec) - 2 * side - iconSize - iconGap;
@@ -291,10 +386,16 @@ public final class TileGrid extends ViewGroup {
                 key.draw(canvas, hotkey, rtl ? in : getWidth() - in, hotkeyAtEnd ? getHeight() / 2f : 8 * dp + key.height() / 2f, alpha);
                 return;
             }
-            float middle = side + iconSize / 2f;
-            if (rtl) middle = getWidth() - middle;
+            float middle = stacked ? getWidth() / 2f : side + iconSize / 2f;
+            if (rtl && !stacked) middle = getWidth() - middle;
             float below = cap && keyUnder ? 4 * dp + key.height() : 0f;
             int top = Math.round((getHeight() - iconSize - below) / 2f);
+            if (stacked) {
+                // Right over the words, which stand in the middle of what the icon's own room leaves them.
+                int words = getLayout() == null ? 0 : getLayout().getHeight();
+                top = Math.max(0, getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - words) / 2
+                        - Math.round(STACK_GAP_DP * dp) - iconSize);
+            }
             if (cardIcon != null) {
                 int left = Math.round(middle - iconSize / 2f);
                 if (cardTint != null) cardIcon.setTint(cardTint.getColorForState(getDrawableState(), getCurrentTextColor()));
@@ -303,6 +404,11 @@ public final class TileGrid extends ViewGroup {
                 cardIcon.draw(canvas);
             }
             if (!cap) return;
+            if (stacked) {
+                float corner = STACK_SIDE_DP * dp, half = key.width(hotkey) / 2f;
+                key.draw(canvas, hotkey, rtl ? corner + half : getWidth() - corner - half, corner + key.height() / 2f, alpha);
+                return;
+            }
             float in = side + key.width(hotkey) / 2f;
             if (keyUnder) key.draw(canvas, hotkey, middle, top + iconSize + below - key.height() / 2f, alpha);
             else key.draw(canvas, hotkey, rtl ? in : getWidth() - in, getHeight() / 2f, alpha);

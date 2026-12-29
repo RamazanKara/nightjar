@@ -32,10 +32,29 @@
     <dimen name="control_center_card_pad">14dp</dimen>
     <!-- A tile where the window is low: a handheld, and a phone on its side. -->
     <dimen name="control_center_card_low">50dp</dimen>
-    <!-- The modules: a cell's height, the room around them on their surface, and between two. -->
+    <!-- The side switch of a split screen: a name's height, the room around the two on their surface, and between them. -->
     <dimen name="control_center_module">48dp</dimen>
     <dimen name="control_center_module_pad">4dp</dimen>
     <dimen name="control_center_module_gap">2dp</dimen>
+    <!-- The first page's one row under the game: its padding, a tile at its narrowest, its usual width and its least height, and the names. -->
+    <dimen name="control_center_line_pad">12dp</dimen>
+    <dimen name="control_center_line_tile_least">68dp</dimen>
+    <dimen name="control_center_line_tile">92dp</dimen>
+    <dimen name="control_center_line_tile_height">76dp</dimen>
+    <dimen name="control_center_line_name">13sp</dimen>
+    <dimen name="control_center_line_name_least">11sp</dimen>
+    <!-- Return to stream in the middle of that row, and the row's one slider in its place: at their narrowest and widest. -->
+    <dimen name="control_center_line_home_least">132dp</dimen>
+    <dimen name="control_center_line_home_most">240dp</dimen>
+    <dimen name="control_center_line_track_least">300dp</dimen>
+    <dimen name="control_center_line_track_most">480dp</dimen>
+    <!-- What the stream says of itself, over the row. -->
+    <dimen name="control_center_pill_height">48dp</dimen>
+    <dimen name="control_center_pill_radius">14dp</dimen>
+    <dimen name="control_center_pill_state">14sp</dimen>
+    <dimen name="control_center_pill_facts">14sp</dimen>
+    <!-- A module in the grid behind More. -->
+    <dimen name="control_center_module_tile">68dp</dimen>
     <!-- The sheet: its least height where the window has it, what stays free above it, and how far a drag closes it. -->
     <dimen name="control_center_sheet_least">560dp</dimen>
     <dimen name="control_center_sheet_top_gap">56dp</dimen>

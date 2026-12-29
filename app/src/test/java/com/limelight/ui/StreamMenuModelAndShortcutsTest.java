@@ -318,6 +318,11 @@ public class StreamMenuModelAndShortcutsTest {
                 List<StreamMenu.Item> chosen = new ArrayList<>();
                 StreamMenu menu = new StreamMenu(activity, () -> state, chosen::add);
                 menu.show();
+                assertEquals("the row ends with the same two", Arrays.asList(menu.row(DISCONNECT), menu.row(quit)),
+                        menu.sheet().line().endTiles().subList(menu.sheet().line().endTiles().size() - 2, menu.sheet().line().endTiles().size()));
+                assertNull(menu.row(END_HOST_SESSION));
+                menu.row(StreamMenu.Item.MORE).performClick();
+                menu.sheet().railEntry(menu.module()).performClick();
                 android.view.ViewGroup footer = (android.view.ViewGroup) menu.row(DISCONNECT).getParent();
                 assertTrue(footer instanceof ActionSheet.FooterBar);
                 assertSame(footer, menu.row(quit).getParent());

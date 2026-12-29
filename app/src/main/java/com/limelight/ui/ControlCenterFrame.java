@@ -1,10 +1,10 @@
 /**
- * Where the Control Center stands in its window ({@link ControlCenterDock}), as nightjar-policy's
- * {@code control_center::placement} says: a dock at the end edge on everything wide and a sheet at the bottom on an upright
- * phone. The first page fits its actions. Either floats, with the game around all four sides. It keeps the panel clear of
- * the system bars and a cutout, draws the scrim around it, closes on a tap beside it, and on the sheet follows a finger: a drag down
- * from the header, the modules or the footer, or one the page hands over once it is scrolled to its top, moves the sheet and past a
- * threshold closes it; a swipe across the page steps to the next module.
+ * Where the Control Center stands in its window ({@link ControlCenterDock}): the first page along the bottom, in one row, in a phone's
+ * rails or in the bar under an upright phone's picture ({@link ControlCenterLine}), and what More opens as nightjar-policy's
+ * {@code control_center::placement} says, a dock at the end edge on everything wide and a sheet at the bottom on an upright phone.
+ * It keeps the panel clear of the system bars and a cutout, paints nothing over the game around it, closes on a tap beside what the
+ * panel stands on, and on the sheet follows a finger: a drag down from the header or the footer, or one the page hands over once it is
+ * scrolled to its top, moves the sheet and past a threshold closes it; a swipe across the page steps to the next module.
  */
 package com.limelight.ui;
 
@@ -12,17 +12,13 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Path;
 import android.graphics.Rect;
-import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.NestedScrollingParent2;
 import androidx.core.view.ViewCompat;
@@ -46,10 +42,34 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         /** The panel moved or changed its size: what lies under it follows. */
         void onPanelMoved();
 
+        /** Whether the panel has something there, in its own pixels: between the first page's surfaces it has only the game. */
+        boolean onSurface(float x, float y);
+
+        /** What the system bars and a cutout keep has changed: the first page has another room. */
+        void onInsets();
+
         /** The window has another size: the placement may be another now. */
         void onResized(int width, int height);
     }
 
+    /** Where the panel stands. */
+    enum Place {
+        /** Along the bottom, as high as its row. */
+        ROW,
+        /** From side to side and nearly from top to bottom: rails and what is between them. */
+        RAILS,
+        /** Under an upright phone's picture, as high as its rows; it follows a finger as the sheet does. */
+        STACK,
+        /** The same rows in a wide window with no room for one: in the middle, no wider than a hand. */
+        CARD,
+        /** The modules, as high as their grid: at the end edge or on the sheet. */
+        GRID,
+        /** A module's page or one under it: the dock from top to bottom, or the sheet at its steady height. */
+        PAGE
+    }
+
+    /** The widest a {@link Place#CARD} gets. */
+    private static final int CARD_DP = 480;
     /** The share of the window's height the sheet takes, whatever its page holds: it does not jump between modules. */
     private static final float SHEET_SHARE = 0.64f;
     /** Very large type gets this much more room, at most. */
@@ -58,14 +78,12 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     private final View panel;
     private final Listener listener;
     private final Rect insets = new Rect();
-    private final int scrim, slop, margin, dockSide, dockEnds, foot, least, topGap, dismissAt, flingAway;
+    private final int slop, margin, dockSide, dockEnds, foot, least, topGap, dismissAt, flingAway, ring;
     private final float typeRoom;
     private final long settleMs;
-    private final Path hole = new Path();
-    private final RectF holeRect = new RectF();
     private final int[] at = new int[2], mine = new int[2];
-    private boolean sheet, compact, primary;
-    private float[] radii = new float[8];
+    private boolean sheet, compact;
+    private Place place = Place.PAGE;
     private View page;
     // The sheet's way down from where it rests, in pixels.
     private float offset;
@@ -80,7 +98,6 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         this.panel = panel;
         this.listener = listener;
         android.content.res.Resources res = context.getResources();
-        scrim = ContextCompat.getColor(context, R.color.nj_surface_control_center_scrim);
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         margin = res.getDimensionPixelSize(R.dimen.control_center_margin);
         dockSide = res.getDimensionPixelSize(R.dimen.control_center_dock_side);
@@ -91,8 +108,9 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         topGap = res.getDimensionPixelSize(R.dimen.control_center_sheet_top_gap);
         dismissAt = res.getDimensionPixelSize(R.dimen.control_center_sheet_dismiss);
         flingAway = Math.round(1200 * res.getDisplayMetrics().density);
+        // What the first page keeps around itself for a focus ring lies outside its surfaces: it stands this much further out.
+        ring = Math.round(8 * res.getDisplayMetrics().density);
         settleMs = Motion.reduced(context) ? 0 : res.getInteger(R.integer.motion_base);
-        setWillNotDraw(false);
         setClipChildren(false);
         addView(panel);
         ViewCompat.setOnApplyWindowInsetsListener(this, (view, windowInsets) -> {
@@ -106,7 +124,12 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     void setInsets(int left, int top, int right, int bottom) {
         if (insets.left == left && insets.top == top && insets.right == right && insets.bottom == bottom) return;
         insets.set(left, top, right, bottom);
+        listener.onInsets();
         requestLayout();
+    }
+
+    Rect insets() {
+        return insets;
     }
 
     // Above the gesture bar, and never closer to the edge than the design's foot.
@@ -115,35 +138,58 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     }
 
     /**
-     * A sheet at the bottom, or a dock at the end edge, {@code compact} at a handheld's and a TV's width. {@code radii} are the
-     * panel's corners, {@code page} the part of it that scrolls.
+     * On an upright phone's sheet or in a wide window, {@code compact} at a handheld's and a TV's width of the dock. {@code page} is the
+     * part of the panel that scrolls.
      */
-    void place(boolean sheet, boolean compact, float[] radii, View page) {
+    void place(Place place, boolean sheet, boolean compact, View page) {
+        this.place = place;
         this.sheet = sheet;
         this.compact = compact;
-        this.radii = radii.clone();
         this.page = page;
         cancelSettle();
         offset = 0;
         gone = false;
         panel.setTranslationY(0);
         requestLayout();
-        invalidate();
     }
 
     boolean sheet() {
         return sheet;
     }
 
-    /** The short first page leaves the game in view. More keeps a steady height while stepping between modules. */
-    void setPrimary(boolean primary) {
-        if (this.primary == primary) return;
-        this.primary = primary;
-        requestLayout();
+    Place place() {
+        return place;
     }
 
+    // The first page and the modules leave the game in view. A module's page keeps a steady height while stepping to the next.
     private int panelHeight(int maximum) {
-        return MeasureSpec.makeMeasureSpec(Math.max(0, maximum), primary ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY);
+        return MeasureSpec.makeMeasureSpec(Math.max(0, maximum), place == Place.PAGE ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST);
+    }
+
+    /** The room a first page has across a window this wide, inside its own surfaces' edges. */
+    int lineWidth(Place place, int width) {
+        int free = width - insets.left - insets.right;
+        switch (place) {
+            case RAILS: return free;
+            case STACK: return free - 2 * margin;
+            case CARD: return Math.min(Math.round(typeRoom * CARD_DP * getResources().getDisplayMetrics().density), free - 2 * dockSide);
+            default: return free - 2 * dockSide;
+        }
+    }
+
+    /** And from top to bottom. */
+    int lineHeight(Place place, int height) {
+        int free = height - insets.top - insets.bottom;
+        return place == Place.STACK ? height - insets.top - topGap - sheetFoot() : free - 2 * dockEnds;
+    }
+
+    /** How far over the window's bottom edge the first page ends. */
+    int lineFoot(Place place) {
+        return place == Place.STACK ? sheetFoot() : insets.bottom + dockEnds;
+    }
+
+    private boolean firstPage() {
+        return place != Place.GRID && place != Place.PAGE;
     }
 
     /** How far the sheet is dragged down now, in pixels. */
@@ -166,7 +212,12 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(width, height);
-        if (sheet) {
+        if (firstPage()) {
+            // A stack paints its panel to the edge; the others stand on surfaces of their own inside it.
+            int around = place == Place.ROW || place == Place.RAILS ? 2 * ring : 0, tall = lineHeight(place, height) + around;
+            panel.measure(exactly(lineWidth(place, width) + around), MeasureSpec.makeMeasureSpec(Math.max(0, tall),
+                    place == Place.RAILS ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST));
+        } else if (sheet) {
             int room = height - insets.top - topGap - sheetFoot();
             int tall = Math.max(least, Math.round(height * SHEET_SHARE));
             panel.measure(exactly(width - insets.left - insets.right - margin * 2), panelHeight(Math.min(room, tall)));
@@ -179,13 +230,19 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int width = r - l, height = b - t;
         int wide = panel.getMeasuredWidth(), tall = panel.getMeasuredHeight();
-        if (sheet) {
+        if (firstPage()) {
+            int free = width - insets.left - insets.right, left = insets.left + (free - wide) / 2;
+            int foot = height - lineFoot(place) + (place == Place.ROW || place == Place.RAILS ? ring : 0);
+            panel.layout(left, foot - tall, left + wide, foot);
+        } else if (sheet) {
             int foot = height - sheetFoot();
             panel.layout(insets.left + margin, foot - tall, insets.left + margin + wide, foot);
         } else {
             boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
             int left = rtl ? insets.left + dockSide : width - insets.right - dockSide - wide;
-            panel.layout(left, insets.top + dockEnds, left + wide, insets.top + dockEnds + tall);
+            // The modules' grid stands at the bottom, where the row it was opened from is.
+            int foot = height - insets.bottom - dockEnds;
+            panel.layout(left, foot - tall, left + wide, foot);
         }
         listener.onPanelMoved();
     }
@@ -196,22 +253,9 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         if (oldW != 0 || oldH != 0) listener.onResized(w, h);
     }
 
-    // The scrim around the panel, never under it: the panel's own fill is all that lies over the game there.
-    @Override
-    protected void onDraw(Canvas canvas) {
-        if (android.graphics.Color.alpha(scrim) == 0) return;
-        int save = canvas.save();
-        holeRect.set(panel.getLeft(), panel.getTop() + offset, panel.getRight(), panel.getBottom() + offset);
-        hole.rewind();
-        hole.addRoundRect(holeRect, radii, Path.Direction.CW);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) canvas.clipOutPath(hole);
-        else canvas.clipPath(hole, android.graphics.Region.Op.DIFFERENCE);
-        canvas.drawColor(scrim);
-        canvas.restoreToCount(save);
-    }
-
     private boolean inPanel(float x, float y) {
-        return x >= panel.getLeft() && x < panel.getRight() && y >= panel.getTop() + offset && y < panel.getBottom() + offset;
+        return x >= panel.getLeft() && x < panel.getRight() && y >= panel.getTop() + offset && y < panel.getBottom() + offset
+                && listener.onSurface(x - panel.getLeft(), y - panel.getTop() - offset);
     }
 
     private boolean inside(View view, float x, float y) {
@@ -326,7 +370,6 @@ final class ControlCenterFrame extends ViewGroup implements NestedScrollingParen
         if (to == offset) return;
         offset = to;
         panel.setTranslationY(to);
-        invalidate();
         listener.onPanelMoved();
     }
 

@@ -8,4 +8,6 @@
     <string name="control_center_controller">Kumanda</string>
     <string name="control_center_guests">Konuklar</string>
     <string name="control_center_power">Güç</string>
+    <string name="control_center_auto_bitrate">Otomatik bit hızını kullan</string>
+    <string name="control_center_battery">Pil: %%%1$d</string>
 </resources>

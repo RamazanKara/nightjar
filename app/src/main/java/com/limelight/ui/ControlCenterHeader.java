@@ -1,6 +1,7 @@
 /**
- * The head of the Control Center ({@link ControlCenterDock}): the game's name over one quiet line of facts, the way back on a page a
- * level down, and the two triggers that step through the modules while a controller is there.
+ * The head of what More opens in the Control Center ({@link ControlCenterDock}): the module's name over one quiet line of the stream's
+ * facts, the way back before it, the two triggers that step through the modules while a controller is there, and over the modules' grid
+ * Return to stream behind it.
  */
 package com.limelight.ui;
 
@@ -23,11 +24,13 @@ final class ControlCenterHeader {
     final TextView heading, subtitle;
     final MaterialButton back;
     private final TextView hintBack, hintForward;
+    private final int touch;
+    private MaterialButton home;
 
     ControlCenterHeader(Context context, CharSequence title, Runnable onBack) {
         Resources res = context.getResources();
         float density = res.getDisplayMetrics().density;
-        int touch = res.getDimensionPixelSize(R.dimen.nj_size_touch_min);
+        touch = res.getDimensionPixelSize(R.dimen.nj_size_touch_min);
         view = new LinearLayout(context);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setClipChildren(false);
@@ -82,6 +85,16 @@ final class ControlCenterHeader {
     /** A page a level down has the way back in front of its name. */
     void setOnPage(boolean onPage) {
         back.setVisibility(onPage ? View.VISIBLE : View.GONE);
+    }
+
+    /** Return to stream at the end of the title, where nothing under the page has it; null for none. */
+    void setHome(MaterialButton button) {
+        if (home != null) view.removeView(home);
+        home = button;
+        if (button == null) return;
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(touch, touch);
+        params.setMarginStart(Math.round(8 * view.getResources().getDisplayMetrics().density));
+        view.addView(button, params);
     }
 
     /** The triggers' names while they step through more than one module; the one at an end of the way is faint. */

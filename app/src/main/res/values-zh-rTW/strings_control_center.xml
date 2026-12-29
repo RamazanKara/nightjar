@@ -8,4 +8,6 @@
     <string name="control_center_controller">控制器</string>
     <string name="control_center_guests">訪客</string>
     <string name="control_center_power">電源</string>
+    <string name="control_center_auto_bitrate">使用自動位元速率</string>
+    <string name="control_center_battery">電量 %1$d%%</string>
 </resources>

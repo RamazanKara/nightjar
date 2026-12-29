@@ -8,4 +8,6 @@
     <string name="control_center_controller">Контролер</string>
     <string name="control_center_guests">Гості</string>
     <string name="control_center_power">Живлення</string>
+    <string name="control_center_auto_bitrate">Увімкнути автобітрейт</string>
+    <string name="control_center_battery">Заряд: %1$d %%</string>
 </resources>

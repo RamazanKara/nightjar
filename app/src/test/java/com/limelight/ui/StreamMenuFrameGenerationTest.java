@@ -15,6 +15,7 @@ import android.app.Application;
 import android.content.Context;
 import android.view.View;
 
+import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.KnownCapabilities;
@@ -170,6 +171,55 @@ public class StreamMenuFrameGenerationTest {
         assertEquals(Arrays.asList("{\"enabled\":true}", "{\"enabled\":true,\"base_fps\":90}", "{\"enabled\":true}",
                 "{\"enabled\":false,\"base_fps\":60}"), sent);
         assertTrue(host.said.isEmpty());
+    }
+
+    /** Beside the first page's slider the switch asks the PC at once, and Undo asks for what it was as the slider opened. */
+    @Test @Config(sdk = 34, qualifiers = ControlCenterLineTest.PHONE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void theFirstPagesSliderHasTheSwitchAndUndoBringsItBack() throws Exception {
+        read(OFF);
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.StreamTheme);
+            StreamMenu.Options state = ControlCenterTest.everything(NvApp.Role.STREAM);
+            state.rateChange = state.rateChangeBitrate = true;
+            state.bitrateModeChange = mode -> { };
+            state.frameGeneration = section;
+            StreamMenu menu = new StreamMenu(activity, () -> state, item -> { });
+            menu.show();
+            ControlCenterTest.layOut(activity, menu);
+            menu.row(StreamMenu.Item.RATE_CHANGE).performClick();
+            ControlCenterTest.layOut(activity, menu);
+
+            MaterialButton frames = menu.row(FRAME_GENERATION);
+            List<MaterialButton> row = new ArrayList<>(menu.sheet().line().startTiles());
+            row.addAll(menu.sheet().line().endTiles());
+            assertEquals("Auto, the generated frames, Undo and Done", 4, row.size());
+            assertEquals(frames, row.get(1));
+            for (MaterialButton tile : row) assertEquals("in one row under the slider", row.get(0).getTop(), tile.getTop());
+            MaterialButton undo = row.get(2);
+            assertFalse(frames.isChecked());
+            assertFalse("nothing to bring back yet", undo.isEnabled());
+
+            transport.reply("pc", "session.frame_generation.set", ON);
+            frames.performClick();
+            assertTrue(frames.isChecked());
+            assertTrue(undo.isEnabled());
+            transport.reply("pc", "session.frame_generation.set", OFF);
+            undo.performClick();
+            assertFalse(frames.isChecked());
+            assertFalse(undo.isEnabled());
+            List<String> sent = new ArrayList<>(transport.arguments);
+            sent.removeIf(String::isEmpty);
+            assertEquals("each asked once", 2, sent.size());
+            assertTrue(sent.toString(), sent.get(0).contains("\"enabled\":true") && sent.get(1).contains("\"enabled\":false"));
+
+            // A PC that does not let this device change it keeps the switch on its page, with why.
+            menu.back();
+            read(status(true, false, "on", 60, BASES, ""));
+            menu.row(StreamMenu.Item.RATE_CHANGE).performClick();
+            assertNull(menu.row(FRAME_GENERATION));
+            menu.sheet().dismiss();
+        }
     }
 
     @Test

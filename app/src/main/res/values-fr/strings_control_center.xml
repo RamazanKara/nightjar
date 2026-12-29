@@ -8,4 +8,6 @@
     <string name="control_center_controller">Manette</string>
     <string name="control_center_guests">Invités</string>
     <string name="control_center_power">Énergie</string>
+    <string name="control_center_auto_bitrate">Utiliser le débit automatique</string>
+    <string name="control_center_battery">Batterie : %1$d %%</string>
 </resources>

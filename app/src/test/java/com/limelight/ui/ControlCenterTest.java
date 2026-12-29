@@ -109,6 +109,7 @@ public class ControlCenterTest {
                 new SavedShortcuts().add("Snip", "WIN+SHIFT+S"), session);
         menu.show();
         menu.row(MORE).performClick();
+        menu.sheet().railEntry(menu.module()).performClick();
         settle();
         return menu;
     }
@@ -148,23 +149,35 @@ public class ControlCenterTest {
         return modules;
     }
 
-    /** Four to a row on their surface, over the page, each name whole. */
-    private static void assertModulesInRowsOfFour(ControlCenterDock dock, List<String> modules) {
-        View page = dock.page().scroll(), surface = dock.railView();
+    /** From a module's page back to the modules behind More, laid out. */
+    static void backToModules(Activity activity, StreamMenu menu) {
+        menu.back();
+        layOut(activity, menu);
+        assertTrue("the modules", menu.sheet().railView().isShown());
+    }
+
+    /** Three to a row on a page of their own, each name whole and all in sight at once. */
+    private static void assertModulesInRowsOfThree(ControlCenterDock dock, List<String> modules) {
+        View surface = dock.railView(), page = dock.page().scroll();
         for (int i = 0; i < modules.size(); i++) {
             MaterialButton cell = dock.railEntry(modules.get(i));
-            android.text.Layout name = cell.getLayout();
-            assertEquals(modules.get(i) + "'s name whole", 0, name.getEllipsisCount(name.getLineCount() - 1));
+            assertWholeName(modules.get(i), cell);
             assertOnSurface(surface, cell);
-            if (i % 4 == 0) {
-                if (i > 0) assertTrue("a second row", cell.getTop() >= dock.railEntry(modules.get(i - 1)).getBottom());
+            assertOnSurface(page, cell);
+            if (i % 3 == 0) {
+                if (i > 0) assertTrue("another row", cell.getTop() >= dock.railEntry(modules.get(i - 1)).getBottom());
                 continue;
             }
             MaterialButton before = dock.railEntry(modules.get(i - 1));
-            assertEquals("four to a row", before.getTop(), cell.getTop());
+            assertEquals("three to a row", before.getTop(), cell.getTop());
             assertTrue(cell.getLeft() >= before.getRight());
         }
-        assertTrue("over the page", inWindow(surface)[1] + surface.getHeight() <= inWindow(page)[1]);
+        assertFalse("nothing under the edge", page.canScrollVertically(1));
+    }
+
+    private static void assertWholeName(String what, MaterialButton cell) {
+        android.text.Layout name = cell.getLayout();
+        for (int line = 0; line < name.getLineCount(); line++) assertEquals(what + "'s name whole", 0, name.getEllipsisCount(line));
     }
 
     private static void assertOnSurface(View surface, MaterialButton cell) {
@@ -172,9 +185,9 @@ public class ControlCenterTest {
                 && inWindow(cell)[1] + cell.getHeight() <= inWindow(surface)[1] + surface.getHeight());
     }
 
-    /** Large type and longer words may need fewer to a row, and never lose one under the page. */
+    /** Large type and longer words may need fewer to a row, and never lose one: what does not fit is scrolled to. */
     @Test @Config(qualifiers = PHONE_UPRIGHT)
-    public void everyModuleStandsOverThePageInEachLanguageAndTypeSize() throws Exception {
+    public void everyModuleStandsInTheGridInEachLanguageAndTypeSize() throws Exception {
         try {
             for (String language : new String[] {"en", "de", "ja"}) {
                 for (float font : new float[] {1f, 1.3f, 2f}) {
@@ -183,16 +196,20 @@ public class ControlCenterTest {
                     try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
                         Activity activity = controller.get();
                         StreamMenu menu = open(activity, everything(NvApp.Role.STREAM), new ArrayList<>(), null);
-                        layOut(activity, menu);
+                        backToModules(activity, menu);
                         ControlCenterDock dock = menu.sheet();
                         View surface = dock.railView(), page = dock.page().scroll();
                         MaterialButton first = dock.railEntry(menu.modules().get(0));
                         MaterialButton last = dock.railEntry(menu.modules().get(menu.modules().size() - 1));
                         String what = language + " " + font;
                         assertTrue(what + ": more than one row", last.getTop() >= first.getBottom());
-                        for (String module : menu.modules()) assertOnSurface(surface, dock.railEntry(module));
-                        assertTrue(what, inWindow(surface)[1] + surface.getHeight() <= inWindow(page)[1]);
-                        assertTrue(what + ": the page keeps room", page.getHeight() > 0);
+                        for (String module : menu.modules()) {
+                            assertOnSurface(surface, dock.railEntry(module));
+                            assertWholeName(what + " " + module, dock.railEntry(module));
+                        }
+                        assertTrue(what + ": all in sight or scrolled to", page.canScrollVertically(1)
+                                || inWindow(surface)[1] + surface.getHeight() <= inWindow(page)[1] + page.getHeight());
+                        assertTrue(what + ": the page keeps room", page.getHeight() >= last.getHeight());
                         menu.sheet().dismiss();
                     }
                 }
@@ -332,7 +349,7 @@ public class ControlCenterTest {
     }
 
     @Test @Config(qualifiers = PHONE_UPRIGHT)
-    public void anUprightPhoneGetsTheSheetFromTheBottomWithTheRailAcrossItsTop() throws Exception {
+    public void anUprightPhoneGetsTheSheetFromTheBottomWithTheModulesOnTheirOwnPage() throws Exception {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
             StreamMenu menu = open(activity, everything(NvApp.Role.STREAM), new ArrayList<>(), null);
@@ -354,16 +371,8 @@ public class ControlCenterTest {
 
             List<String> tabs = menu.modules();
             assertEquals(allButClips(), tabs);
-            assertModulesInRowsOfFour(dock, tabs);
-            View bar = dock.railView(), page = dock.page().scroll();
-            assertTrue("the modules span the sheet", bar.getWidth() > panel.getWidth() * 3 / 4);
+            View page = dock.page().scroll();
             assertTrue("the page has room", page.getHeight() > touch * 3);
-            for (String tab : tabs) {
-                MaterialButton entry = dock.railEntry(tab);
-                assertTrue(tab + " is a finger wide", entry.getWidth() >= touch && entry.getHeight() >= touch);
-                assertEquals(activity.getString(ControlCenterCards.label(tab)), String.valueOf(entry.getContentDescription()));
-                assertEquals(tab, tab.equals(menu.module()), entry.isSelected());
-            }
             // Under the page, in sight: Return to stream as wide as the sheet's footer, then the ways out.
             MaterialButton back = dock.primary();
             assertTrue(back.isShown() && back.getHeight() >= touch && back.getWidth() > panel.getWidth() / 2);
@@ -378,12 +387,26 @@ public class ControlCenterTest {
                 assertTrue(card.getHeight() >= res.getDimensionPixelSize(R.dimen.nj_size_control_center_card));
                 assertTrue(card.getWidth() >= touch);
             }
+
+            // The modules have the sheet to themselves, as low on the screen; the one that was open is where the focus starts.
+            backToModules(activity, menu);
+            assertModulesInRowsOfThree(dock, tabs);
+            assertEquals(margin, panel.getLeft());
+            assertEquals(frame.getHeight() - res.getDimensionPixelSize(R.dimen.control_center_sheet_foot), panel.getBottom());
+            assertTrue("the modules span the sheet", dock.railView().getWidth() > panel.getWidth() * 3 / 4);
+            for (String tab : tabs) {
+                MaterialButton entry = dock.railEntry(tab);
+                assertTrue(tab + " is a finger wide", entry.getWidth() >= touch && entry.getHeight() >= touch);
+                String name = activity.getString(ControlCenterCards.label(tab)), state = String.valueOf(((TileGrid.Tile) entry).state());
+                assertEquals(((TileGrid.Tile) entry).state() == null ? name : name + ", " + state, String.valueOf(entry.getContentDescription()));
+                assertEquals(tab, tab.equals(menu.module()), entry == dock.page().firstAction());
+            }
             menu.sheet().dismiss();
         }
     }
 
     @Test @Config(qualifiers = TELEVISION)
-    public void aTvGetsTheDockFloatingAtItsEndEdgeWithTheModulesAcrossItsTop() throws Exception {
+    public void aTvGetsTheDockFloatingAtItsEndEdgeWithTheModulesOnTheirOwnPage() throws Exception {
         StreamMenu.gamepadForTest = true;
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
@@ -403,7 +426,6 @@ public class ControlCenterTest {
 
             List<String> tabs = menu.modules();
             assertEquals(allButClips(), tabs);
-            assertModulesInRowsOfFour(dock, tabs);
             assertEquals(2, menu.grid().columns());
             for (int i = 0; i < menu.grid().getChildCount(); i++) {
                 if (!(menu.grid().getChildAt(i) instanceof TileGrid.Tile)) continue;
@@ -411,6 +433,10 @@ public class ControlCenterTest {
                 assertEquals(card.getText() + " beside its cap, no word broken", android.text.Layout.HYPHENATION_FREQUENCY_NONE,
                         card.getHyphenationFrequency());
             }
+            backToModules(activity, menu);
+            assertModulesInRowsOfThree(dock, tabs);
+            assertEquals("the grid stands in the same corner", frame.getWidth() - side, panel.getRight());
+            assertEquals(frame.getHeight() - ends, panel.getBottom());
             menu.sheet().dismiss();
         }
     }
@@ -459,9 +485,9 @@ public class ControlCenterTest {
         }
     }
 
-    /** With the modules above them the tiles have the panel's whole width, so single words stay whole. */
+    /** The tiles have the panel's whole width and height under its title, so single words stay whole. */
     @Test
-    public void aNarrowCardsNameStaysWholeAndTheModulesStandAboveTheCards() throws Exception {
+    public void aNarrowCardsNameStaysWholeAndTheModulesLeaveThePageToTheCards() throws Exception {
         StreamMenu.gamepadForTest = true;
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
@@ -473,9 +499,13 @@ public class ControlCenterTest {
                 assertEquals(card.getText() + ": no word broken", android.text.Layout.HYPHENATION_FREQUENCY_NONE,
                         card.getHyphenationFrequency());
             }
-            View bar = menu.sheet().railView();
-            assertTrue("the modules are above the grid",
-                    inWindow(bar)[1] + bar.getHeight() <= inWindow(menu.sheet().page().scroll())[1]);
+            ControlCenterDock dock = menu.sheet();
+            assertFalse("the modules are not over the cards", dock.railView().isShown());
+            assertEquals("the title says which module it is", activity.getString(ControlCenterCards.label(menu.module())), dock.heading().toString());
+            View title = (View) dock.subtitle().getParent();
+            int gap = dock.getContext().getResources().getDimensionPixelSize(R.dimen.control_center_part_gap);
+            assertTrue("the cards start right under it",
+                    inWindow(menu.grid().getChildAt(0))[1] - (inWindow(title)[1] + title.getHeight()) <= gap * 2);
             menu.sheet().dismiss();
         }
     }
@@ -681,6 +711,8 @@ public class ControlCenterTest {
             state.overlayShown = true;
             StreamMenu menu = new StreamMenu(activity, () -> state, item -> { }, null, null, null);
             menu.show();
+            menu.row(MORE).performClick();
+            menu.sheet().railEntry(ControlCenterModel.QUICK).performClick();
             settle();
             Context context = menu.sheet().getContext();
             MaterialButton card = menu.row(KEYBOARD), on = menu.row(OVERLAY);
@@ -915,12 +947,10 @@ public class ControlCenterTest {
             assertTrue("second row of TV cards fits above footer (" + thirdBottom + " <= " + scrollBottom + ")",
                     thirdBottom <= scrollBottom);
 
-            // On every module, every card, row, module name, primary button, and exit button has zero ellipsis and >= 14sp text.
+            // On every module, every card, row, primary button, and exit button has zero ellipsis and >= 14sp text.
             for (String module : menu.modules()) {
                 menu.select(module);
                 layOut(activity, menu);
-                MaterialButton tab = dock.railEntry(module);
-                assertNoEllipsisAndTvMinSize("tab " + module, tab, scaled);
                 TileGrid grid = menu.grid();
                 if (grid != null && grid.getVisibility() == View.VISIBLE) {
                     for (int i = 0; i < grid.getChildCount(); i++) {
@@ -942,6 +972,9 @@ public class ControlCenterTest {
             for (View up = (View) controllerSettings.getParent(); up != dock.panel(); up = (View) up.getParent()) {
                 assertNull("no box in the panel", up.getBackground());
             }
+            // So has every module's name behind More.
+            backToModules(activity, menu);
+            for (String module : menu.modules()) assertNoEllipsisAndTvMinSize("module " + module, dock.railEntry(module), scaled);
             dock.dismiss();
         }
         // Standard TV Picture tab (Bitrate slider + Quality + Diagnostics, no extra host-only cards) fits Diagnostics above footer (A-4).

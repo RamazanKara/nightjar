@@ -8,4 +8,6 @@
     <string name="control_center_controller">컨트롤러</string>
     <string name="control_center_guests">게스트</string>
     <string name="control_center_power">전원</string>
+    <string name="control_center_auto_bitrate">자동 비트레이트 사용</string>
+    <string name="control_center_battery">배터리 %1$d%%</string>
 </resources>

@@ -68,7 +68,8 @@ final class ControlCenterCards {
      * neutral selected one; high contrast says it with the rim. Hovered or pressed it lifts, focused the app's ring stands around it.
      */
     static final class Tint extends Drawable {
-        enum Kind { CARD, MODULE }
+        /** {@code TILE} is flat on the panel until it is on: a tile of the first page's row and a module in its grid. */
+        enum Kind { CARD, MODULE, TILE }
 
         private final float radius, rimWidth, onRimWidth;
         private final int fillRest, fillOn, rimRest, rimOn, lift;
@@ -79,20 +80,20 @@ final class ControlCenterCards {
 
         Tint(Context context, Kind kind, float radius) {
             this.radius = radius;
-            boolean card = kind == Kind.CARD;
+            boolean card = kind == Kind.CARD, onRuby = kind != Kind.MODULE;
             boolean contrast = AppTheme.isHighContrast(context);
             float density = context.getResources().getDisplayMetrics().density;
             rimWidth = 2 * density;
-            onRimWidth = card ? 3 * density : rimWidth;
+            onRimWidth = onRuby ? 3 * density : rimWidth;
             ring = new FocusRing(StreamGlass.themed(context));
             lift = MaterialColors.getColor(StreamGlass.themed(context), R.attr.glassHover, 0);
             if (contrast) {
                 fillRest = fillOn = 0;
                 rimRest = card ? ContextCompat.getColor(context, R.color.nj_hc_color_rim) : 0;
-                rimOn = ContextCompat.getColor(context, card ? R.color.nj_hc_color_moon : R.color.nj_hc_color_label);
+                rimOn = ContextCompat.getColor(context, onRuby ? R.color.nj_hc_color_moon : R.color.nj_hc_color_label);
             } else {
                 fillRest = card ? ContextCompat.getColor(context, R.color.nj_surface_control_center_card_fill) : 0;
-                fillOn = ContextCompat.getColor(context, card ? R.color.nj_surface_control_center_card_fill_on : R.color.nj_tint_selected_fill);
+                fillOn = ContextCompat.getColor(context, onRuby ? R.color.nj_surface_control_center_card_fill_on : R.color.nj_tint_selected_fill);
                 rimRest = rimOn = 0;
             }
         }
@@ -204,10 +205,18 @@ final class ControlCenterCards {
     /** A tile: its icon, its name over its state, and the controller button that runs it. {@code on} is null for an action. */
     static TileGrid.Tile card(Context context, int icon, CharSequence label, CharSequence state, Boolean on, String hotkey,
                               boolean capsShown, int windowHeightDp) {
+        // Across the room nothing is under the TV's least size; nearer, a long word may be a little smaller before it breaks.
+        return card(context, icon, label, state, on, hotkey, capsShown, windowHeightDp, 0f,
+                television(context) ? 14 * context.getResources().getDisplayMetrics().scaledDensity : 0f);
+    }
+
+    private static TileGrid.Tile card(Context context, int icon, CharSequence label, CharSequence state, Boolean on, String hotkey,
+                                      boolean capsShown, int windowHeightDp, float size, float least) {
         Resources res = context.getResources();
         TileGrid.Tile card = new TileGrid.Tile(context);
         card.setAllCaps(false);
         card.setTextAppearance(context, R.style.TextAppearance_Nightjar_Label);
+        if (size > 0f) card.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
         card.setTextColor(ContextCompat.getColor(context, R.color.nj_surface_control_center_label));
         card.setSingleLine(false);
         card.setMaxLines(4);
@@ -226,8 +235,6 @@ final class ControlCenterCards {
         int plain = ContextCompat.getColor(context, R.color.nj_surface_control_center_label);
         ColorStateList ink = new ColorStateList(new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
                 new int[] {onInk(context), plain});
-        // Across the room nothing is under the TV's least size; nearer, a long word may be a little smaller before it breaks.
-        float least = television(context) ? 14 * res.getDisplayMetrics().scaledDensity : 0f;
         card.setCard(icon, ink, iconSize(context, windowHeightDp), res.getDimensionPixelSize(R.dimen.control_center_card_pad),
                 res.getDimensionPixelSize(R.dimen.control_center_card_icon_gap), least);
         fitCard(card, windowHeightDp);
@@ -236,6 +243,27 @@ final class ControlCenterCards {
         card.setStateListAnimator(Motion.press(context));
         write(card, label, state);
         return card;
+    }
+
+    /** A tile of the first page's one row, or a module in its grid: flat, its icon over its words. */
+    static TileGrid.Tile stacked(Context context, int icon, CharSequence label, CharSequence state, Boolean on, String hotkey, boolean capsShown) {
+        Resources res = context.getResources();
+        TileGrid.Tile tile = card(context, icon, label, state, on, hotkey, capsShown, 0, res.getDimension(R.dimen.control_center_line_name),
+                res.getDimension(R.dimen.control_center_line_name_least));
+        tile.setMinHeight(0);
+        tile.setMinimumHeight(0);
+        tile.setBackground(new Tint(context, Tint.Kind.TILE, res.getDimension(R.dimen.nj_radius_tile)));
+        tile.setStacked(Math.round(24 * res.getDisplayMetrics().density), Math.round(6 * res.getDisplayMetrics().density));
+        return tile;
+    }
+
+    /** What ends or leaves the stream there: its name and its icon in the danger ink where it ends something. */
+    static void setDanger(TileGrid.Tile tile) {
+        Context context = tile.getContext();
+        int ink = MaterialColors.getColor(StreamGlass.themed(context), R.attr.nightjarDangerText, 0);
+        tile.setTextColor(ink);
+        tile.setCardTint(ColorStateList.valueOf(ink));
+        tile.setBackground(new GlassControlDrawable(context, GlassControlDrawable.Kind.DANGER, context.getResources().getDimension(R.dimen.nj_radius_tile)));
     }
 
     static void fitCard(TileGrid.Tile card, int windowHeightDp) {
@@ -256,7 +284,8 @@ final class ControlCenterCards {
     /** A tile's name and, under it, its state; also what a screen reader says for it. */
     static void write(TileGrid.Tile card, CharSequence label, CharSequence state) {
         Context context = card.getContext();
-        if (state == null || state.length() == 0) {
+        card.setWords(label, state);
+        if (state == null || state.length() == 0 || !card.stateShown()) {
             card.setText(label);
         } else {
             android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(label).append('\n');
@@ -268,8 +297,8 @@ final class ControlCenterCards {
                     : ContextCompat.getColor(context, R.color.nj_surface_control_center_label_secondary)), start, text.length(), 0);
             card.setText(text);
         }
-        StringBuilder said = new StringBuilder(label);
-        // A switch says its own state; anything else says the line under its name.
+        StringBuilder said = new StringBuilder(card.said());
+        // A switch says its own state; anything else says the line under its name, also where there is no room to show it.
         if (!card.isCheckable() && state != null && state.length() > 0) said.append(", ").append(state);
         if (card.hotkey() != null && card.capShown()) said.append(", ").append(card.hotkey());
         card.setContentDescription(said);

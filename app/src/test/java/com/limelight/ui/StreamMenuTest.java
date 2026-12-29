@@ -583,6 +583,9 @@ public class StreamMenuTest {
                 StreamMenu.Item.STREAM_MUTE, StreamMenu.Item.SWITCH_DISPLAY, StreamMenu.Item.SCREENSHOT,
                 StreamMenu.Item.KEEP_PLAYING, StreamMenu.Item.SPLIT_SELECTOR, StreamMenu.Item.SPLIT_LAYOUT,
                 StreamMenu.Item.SPLIT_OUTPUT, StreamMenu.Item.SPLIT_MICROPHONE));
+        // The first page's way to the picture on a PC whose bitrate cannot be set.
+        assertFalse(reachable.contains(StreamMenu.Item.PICTURE));
+        reachable.add(StreamMenu.Item.PICTURE);
         // Older shortcuts to Automatic bitrate open the Bitrate editor.
         assertFalse(reachable.contains(AUTOMATIC_BITRATE));
         reachable.add(AUTOMATIC_BITRATE);

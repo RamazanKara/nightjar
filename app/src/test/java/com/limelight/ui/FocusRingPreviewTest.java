@@ -71,16 +71,23 @@ public class FocusRingPreviewTest {
             ControlCenterDock dock = menu.sheet();
             assertTrue(dock.frame().sheet());
             assertTrue(dock.page().scroll().getHeight() > 0);
+            // One row of four stands under the picture; what has no place there is behind More.
+            int shown = 0;
             for (int i = 0; i < menu.grid().getChildCount(); i++) {
-                if (menu.grid().getChildAt(i) instanceof android.widget.TextView card) assertWholeLabel(card);
+                if (!(menu.grid().getChildAt(i) instanceof android.widget.TextView card) || !card.isShown()) continue;
+                assertWholeLabel(card);
+                shown++;
             }
+            assertTrue("four, Return and the ways out: " + shown, shown == 7);
             assertWholeLabel(dock.primary());
             if (System.getenv("NIGHTJAR_PREVIEW_OUTPUT") != null) {
                 ScreenShots.capture(activity, dock, 720, 1280, new File(ScreenShots.directory("focus"), "cc-phone-de.png"));
             }
+            assertTrue(menu.row(StreamMenu.Item.MORE).isShown());
             menu.row(StreamMenu.Item.MORE).performClick();
             ControlCenterTest.layOut(activity, menu);
             assertTrue(dock.railView().isShown());
+            for (String module : menu.modules()) assertWholeLabel(dock.railEntry(module));
             menu.back();
             ControlCenterTest.layOut(activity, menu);
             assertTrue(menu.row(StreamMenu.Item.MORE).isShown());
@@ -116,14 +123,15 @@ public class FocusRingPreviewTest {
             StreamMenu menu = ControlCenterTest.open(activity, state, new ArrayList<>(), null);
             ControlCenterTest.layOut(activity, menu);
             ControlCenterTest.byKeys(menu.sheet().panel());
-            View tab = menu.sheet().railEntry(menu.modules().get(0));
-            assertTrue(tab.requestFocus());
-            ControlCenterTest.layOut(activity, menu);
-            FocusRingReach.assertWhole(tab);
+            ControlCenterTest.backToModules(activity, menu);
             for (String module : menu.modules()) {
                 android.widget.TextView name = menu.sheet().railEntry(module);
+                assertTrue(name.requestFocus());
+                ControlCenterTest.layOut(activity, menu);
+                FocusRingReach.assertWhole(name);
                 assertWholeLabel(name);
-                if (suffix.isEmpty()) assertTrue("five names fit on one row", name.getTop() == tab.getTop());
+                if (suffix.isEmpty()) assertTrue("three names fit on one row",
+                        name.getTop() == menu.sheet().railEntry(menu.modules().get(menu.modules().indexOf(module) / 3 * 3)).getTop());
             }
             capture(activity, menu.sheet(), "cc-tab" + suffix);
             menu.select(ControlCenterModel.PICTURE);
@@ -156,8 +164,9 @@ public class FocusRingPreviewTest {
             capture(activity, menu.sheet(), "cc-bitrate-modes" + suffix);
             int expandedHeight = menu.sheet().panel().getHeight();
             menu.back();
+            menu.back();
             ControlCenterTest.layOut(activity, menu);
-            assertTrue("the first page needs no module rail", !menu.sheet().railView().isShown());
+            assertTrue("the first page needs no modules", !menu.sheet().railView().isShown());
             assertTrue("the first page fits its choices", menu.sheet().panel().getHeight() < expandedHeight);
             assertTrue("all choices stay visible", !menu.sheet().page().scroll().canScrollVertically(1));
             FocusRingReach.assertWhole(menu.row(StreamMenu.Item.MORE));

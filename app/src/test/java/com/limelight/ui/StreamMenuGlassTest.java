@@ -134,6 +134,15 @@ public class StreamMenuGlassTest {
     public void theLastWayOutThatEndsSomethingIsTheOneRedControl() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             StreamMenu menu = open(controller.get(), null);
+            // On the first page's row it is the last tile.
+            java.util.List<MaterialButton> row = new java.util.ArrayList<>(menu.sheet().line().startTiles());
+            row.addAll(menu.sheet().line().endTiles());
+            java.util.List<MaterialButton> ending = new java.util.ArrayList<>(row);
+            ending.removeIf(tile -> !(tile.getBackground() instanceof GlassControlDrawable glass) || glass.kind() != GlassControlDrawable.Kind.DANGER);
+            assertEquals(java.util.List.of(row.get(row.size() - 1)), ending);
+            // Under a module's page it is the last of the ways out.
+            menu.row(StreamMenu.Item.MORE).performClick();
+            menu.sheet().railEntry(menu.module()).performClick();
             int red = 0;
             MaterialButton last = null;
             android.view.ViewGroup footer = (android.view.ViewGroup) menu.row(DISCONNECT).getParent();

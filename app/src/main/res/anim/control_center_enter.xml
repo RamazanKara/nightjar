@@ -1,0 +1,5 @@
+<!-- The Control Center rises a little as it fades in. It has no way out of its own: closed, its window is gone at once. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@android:interpolator/linear_out_slow_in">
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="@integer/nj_motion_fade_ms" />
+    <translate android:fromYDelta="2%" android:toYDelta="0" android:duration="@integer/nj_motion_fade_ms" />
+</set>

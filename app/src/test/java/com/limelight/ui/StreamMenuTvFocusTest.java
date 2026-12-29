@@ -65,6 +65,7 @@ public class StreamMenuTvFocusTest {
         });
         menu.show();
         menu.row(StreamMenu.Item.MORE).performClick();
+        menu.sheet().railEntry(menu.module()).performClick();
         ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS);
         return menu;
     }
@@ -96,8 +97,8 @@ public class StreamMenuTvFocusTest {
             assertEquals("the header says the stream's mode, as desktop Nightjar's", "2560 × 1440 · 144 fps · HEVC HDR",
                     menu.sheet().subtitle().getText().toString());
             assertSame("Right is the next card", menu.grid().getChildAt(1), focused.focusSearch(View.FOCUS_RIGHT));
-            assertSame("Up from the first row reaches the chosen module",
-                    menu.sheet().railEntry(ControlCenterModel.QUICK), focused.focusSearch(View.FOCUS_UP));
+            assertSame("Up from the first row reaches the way back to the modules",
+                    menu.sheet().panel().findViewById(R.id.action_sheet_back), focused.focusSearch(View.FOCUS_UP));
 
             View next = focused;
             boolean passedReturn = false;
@@ -114,6 +115,8 @@ public class StreamMenuTvFocusTest {
             menu.row(KEYBOARD).jumpDrawablesToCurrentState();
             capture(activity, menu, "tv-stream-menu.png");
 
+            menu.sheet().onBackPressed();
+            assertEquals("Back is on the module it came from", ControlCenterModel.QUICK, menu.sheet().focusedModule());
             menu.sheet().onBackPressed();
             assertNotNull(menu.row(StreamMenu.Item.MORE));
             menu.sheet().onBackPressed();
@@ -150,9 +153,6 @@ public class StreamMenuTvFocusTest {
             View page = menu.sheet().page().scroll(), third = menu.grid().getChildAt(2);
             assertTrue("two rows of cards are in sight: " + (topIn(third, page) + third.getHeight()) / density + " of "
                     + page.getHeight() / density + "dp", topIn(third, page) + third.getHeight() <= page.getHeight());
-            // The modules stand in one row that scrolls, each a full touch target.
-            View lastTab = menu.sheet().railEntry(menu.modules().get(menu.modules().size() - 1));
-            assertTrue("a module is a touch target", lastTab.getHeight() >= 48 * density);
             assertTrue("Return to stream is in sight", menu.sheet().primary().isShown()
                     && menu.sheet().primary().getHeight() >= 48 * density);
             assertEquals("Keyboard", ((android.widget.TextView) tile).getText().toString());
@@ -161,16 +161,25 @@ public class StreamMenuTvFocusTest {
             menu.reveal(SHORTCUTS).performClick();
             layOut(menu);
             capture(activity, menu, "handheld-stream-shortcuts.png");
+            // The modules stand on their own page, each a full touch target with its whole name.
+            menu.back();
+            menu.back();
+            layOut(menu);
+            assertNoModuleCut(menu);
+            for (String module : menu.modules()) {
+                View entry = menu.sheet().railEntry(module);
+                assertTrue(module + " is a touch target", entry.getHeight() >= 48 * density && entry.getWidth() >= 48 * density);
+            }
             menu.sheet().dismiss();
         }
     }
 
     /**
-     * A card, the lit module and Return to stream paint their own colours. A MaterialButton hands a background that is not
-     * its own the tint of its style, clear at rest: that once painted every card and Return to stream away.
+     * A card, the module with the focus and Return to stream paint their own colours. A MaterialButton hands a background that is
+     * not its own the tint of its style, clear at rest: that once painted every card and Return to stream away.
      */
     @Test
-    public void theCardsTheLitModuleAndReturnToStreamPaintTheirOwnColours() throws Exception {
+    public void theCardsTheFocusedModuleAndReturnToStreamPaintTheirOwnColours() throws Exception {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
             StreamMenu menu = open(activity, new ArrayList<>());
@@ -178,8 +187,21 @@ public class StreamMenuTvFocusTest {
             int moon = androidx.core.content.ContextCompat.getColor(activity, R.color.nj_color_moon);
             assertEquals("Return to stream is the ruby action", moon, middle(menu.sheet().primary()));
             assertNotEquals("a card at rest has its tint", 0, android.graphics.Color.alpha(middle(menu.row(KEYBOARD))));
-            assertNotEquals("the lit module has its container", 0,
-                    android.graphics.Color.alpha(middle(menu.sheet().railEntry(ControlCenterModel.QUICK))));
+            menu.back();
+            layOut(menu);
+            View module = menu.sheet().railEntry(ControlCenterModel.QUICK);
+            ControlCenterTest.byKeys(module);
+            assertTrue(menu.sheet().railEntry(ControlCenterModel.PICTURE).requestFocus());
+            module.jumpDrawablesToCurrentState();
+            assertEquals("a module at rest is flat", 0, painted(module));
+            assertTrue(module.requestFocus());
+            module.jumpDrawablesToCurrentState();
+            int ring = Math.round(2 * (module.getWidth() + module.getHeight()) * activity.getResources().getDisplayMetrics().density);
+            assertTrue("the module with the focus paints its ring: " + painted(module) + " of " + ring, painted(module) >= ring);
+            menu.back();
+            layOut(menu);
+            assertEquals("and so has the row", moon, middle(menu.row(CLOSE)));
+            assertNotEquals("and a switch that is on", 0, android.graphics.Color.alpha(middle(menu.row(OVERLAY))));
             menu.sheet().dismiss();
         }
     }
@@ -189,6 +211,21 @@ public class StreamMenuTvFocusTest {
         int top = 0;
         for (View at = view; at != ancestor; at = (View) at.getParent()) top += at.getTop();
         return top;
+    }
+
+    // How many solid pixels a view's background paints, with the ring's room around it.
+    private static int painted(View view) {
+        int room = Math.round(8 * view.getResources().getDisplayMetrics().density), wide = view.getWidth() + 2 * room, high = view.getHeight() + 2 * room;
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(wide, high, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        canvas.translate(room, room);
+        view.getBackground().setBounds(0, 0, view.getWidth(), view.getHeight());
+        view.getBackground().draw(canvas);
+        int[] pixels = new int[wide * high];
+        bitmap.getPixels(pixels, 0, wide, 0, 0, wide, high);
+        int solid = 0;
+        for (int pixel : pixels) if (android.graphics.Color.alpha(pixel) > 200) solid++;
+        return solid;
     }
 
     // What a view's background paints at its middle, in the bounds the view gives it when it draws.
@@ -215,6 +252,9 @@ public class StreamMenuTvFocusTest {
             assertFalse("Quit game stands beside Disconnect, not on a row of its own",
                     ((ActionSheet.FooterBar) menu.row(DISCONNECT).getParent()).split());
             capture(activity, menu, "handheld-stream-menu-de.png");
+            menu.back();
+            layOut(menu);
+            assertNoModuleCut(menu);
             menu.sheet().dismiss();
         }
     }
@@ -241,7 +281,18 @@ public class StreamMenuTvFocusTest {
             labels.add((android.widget.TextView) ((android.view.ViewGroup) footer).getChildAt(i));
         }
         labels.add(menu.sheet().primary());
+        assertWhole(labels);
+    }
+
+    // The same for the modules' names, on the page behind More.
+    private static void assertNoModuleCut(StreamMenu menu) {
+        List<android.widget.TextView> labels = new ArrayList<>();
         for (String module : menu.modules()) labels.add(menu.sheet().railEntry(module));
+        assertTrue(menu.sheet().railView().isShown());
+        assertWhole(labels);
+    }
+
+    private static void assertWhole(List<android.widget.TextView> labels) {
         for (android.widget.TextView label : labels) {
             android.text.Layout layout = label.getLayout();
             assertNotNull(label.getText().toString(), layout);

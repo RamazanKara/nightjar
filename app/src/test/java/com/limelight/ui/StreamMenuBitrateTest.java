@@ -125,7 +125,7 @@ public class StreamMenuBitrateTest {
             menu.show();
             settle();
             byKeys(menu.sheet().panel());
-            menu.row(RATE_CHANGE).performClick();
+            menu.openQuality(RATE_CHANGE);
             layOut(activity, menu);
             StepSlider slider = menu.bitrateSlider();
             assertEquals(BitrateSlider.progress(o.bitrateLimitKbps), slider.getMax());

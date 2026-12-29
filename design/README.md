@@ -107,8 +107,16 @@ One surface per PC, corner 18, in a grid of at least 340 wide. A 56 square at th
 
 What opens over a stream: a dock at the end side on everything wide, a bottom sheet on an upright phone (`control_center::placement`). It floats 12 from the edges with corner 24, opaque `surface.controlCenter.fill`, night in every theme.
 
+On Android the first page is one row at the bottom, and the dock or sheet opens behind its More:
+
+- **Row**: Return to stream (ruby) in the exact middle, quick switches before it, Picture, Clipboard, More and the ways out after it. Icon over a short name, state under it. An upright phone has it in two short rows under the 16:9 picture, a phone on its side as two rails beside it.
+- **Line over the row**: a mark, a word, frame rate, delay, codec and battery. The mark changes its shape with its color.
+- **Picture** replaces the tiles with one slider, with Undo and Done after it.
+- **More** is a grid of the modules, three to a row, each with what it says about the stream now.
+- Nothing is painted beside these surfaces: no scrim, no blur of the whole screen. Labels and focus rings stand on the opaque fill, so a white game cannot weaken them.
+
 - **Header**: the game's name and one line of live figures (frame rate, latency, codec) in secondary ink.
-- **Modules** (Quick, Picture, Audio, Clips, PC, Controller, Guests, Power) are segments with a neutral selected fill. The triggers step through them. A module with nothing offered is not shown.
+- **Modules** (Quick, Picture, Audio, Clips, PC, Controller, Guests, Power) are segments with a neutral selected fill on desktop and the grid behind More on Android. The triggers step through them. A module with nothing offered is not shown.
 - **Tiles** make one even grid: two columns, `size.controlCenterCard` high, 8 apart. A tile left alone in its row spans both columns. Icon, short name, state under it. A tile that is on is `card.fillOn` with ruby ink and the word "On".
 - **Rows** lead one level down and carry a chevron.
 - **Footer**, the same under every module: Return to stream (ruby), then Disconnect (neutral) and Quit game (danger).

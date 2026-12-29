@@ -8,4 +8,6 @@
     <string name="control_center_controller">手柄</string>
     <string name="control_center_guests">访客</string>
     <string name="control_center_power">电源</string>
+    <string name="control_center_auto_bitrate">使用自动码率</string>
+    <string name="control_center_battery">电量 %1$d%%</string>
 </resources>
