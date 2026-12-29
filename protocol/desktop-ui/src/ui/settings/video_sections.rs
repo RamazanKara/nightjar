@@ -61,7 +61,10 @@ pub(super) fn draw_video_sections(
             smoothness_custom || choices.smoothness != simple::Smoothness::Auto,
         );
         rows.defer_reset();
-        rows.line = true;
+        rows.line = Some(pacing_stops::Line {
+            id: "simple-smoothness",
+            stops: SMOOTHNESS.len(),
+        });
         setting_row(
             ui,
             s,
@@ -971,7 +974,10 @@ pub(super) fn draw_video_sections(
     }
     // A main row beside Variable refresh rate, as on Android.
     rows.preview(Preview::FramePacing);
-    rows.line = true;
+    rows.line = Some(pacing_stops::Line {
+        id: "frame-pacing",
+        stops: FramePacing::ALL.len(),
+    });
     setting_row(
         ui,
         s,

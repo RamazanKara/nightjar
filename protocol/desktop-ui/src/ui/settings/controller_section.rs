@@ -79,7 +79,7 @@ pub(super) fn draw_controller_section(
         rows.part = Some((keys, true));
         section(ui, s, rows, links, commands);
         if !layered {
-            controller_card::wheel(ui, s, saved_shortcuts, chosen, rows.tv, links);
+            controller_card::wheel(ui, s, saved_shortcuts, chosen, rows, links);
         }
         // The others are a card of their own.
         rows.section(ui, en("Controller"));

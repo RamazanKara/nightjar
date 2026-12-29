@@ -40,7 +40,7 @@ pub(in crate::ui) struct PresetCards {
     undo: Option<Undo>,
     /// The comparison came or went, and what the focus and the page go to with it.
     land: Option<Land>,
-    /// The frame the cards were last drawn in: the page was left when that was not the one before.
+    /// The frame the cards were last drawn in.
     drawn: u64,
 }
 
@@ -71,6 +71,15 @@ impl PresetCards {
         };
         self.land = Some(Land::Card(preset));
         true
+    }
+
+    /// The cards were last drawn in a frame before `frame`: another section, a search, the list or another
+    /// page is there instead. A comparison goes with them, as nothing out of sight may answer to Back, and
+    /// so does the way back.
+    pub(super) fn leave_before(&mut self, frame: u64) {
+        if self.drawn < frame {
+            *self = Self::default();
+        }
     }
 }
 
@@ -116,9 +125,9 @@ impl Launcher {
         let frame = ui.ctx().cumulative_frame_nr();
         let digest = self.settings.keys_digest(&CHANGES);
         let cards = &mut self.settings_view.presets;
-        if std::mem::replace(&mut cards.drawn, frame) + 1 < frame {
-            (cards.draft, cards.undo, cards.land) = (None, None, None);
-        }
+        // Back on the page after another one.
+        cards.leave_before(frame.saturating_sub(1));
+        cards.drawn = frame;
         if cards.undo.as_ref().is_some_and(|undo| undo.after != digest) {
             cards.undo = None;
         }
@@ -265,8 +274,7 @@ impl Launcher {
                 response.request_focus();
             }
             if response.clicked() {
-                view.undo = None;
-                // The one in use changes nothing.
+                // The one in use changes nothing. Undo stays for when this is closed again.
                 view.draft = (chosen != Some(preset)).then_some(preset);
                 let focus = keys && response.has_focus() && !ui.input(|i| i.pointer.any_released());
                 view.land = view.draft.map(|_| Land::Apply { focus });

@@ -4,7 +4,7 @@
 
 use super::controller_section::studio_labels;
 use super::*;
-use crate::gamepad_types::PadSettings;
+use crate::gamepad_types::{CTYPE_NINTENDO, CTYPE_PS, PadSettings};
 use crate::ui::controller_studio::{
     self as studio, Card, Change, Chosen, ControllerTest, Hand, Part, StudioLayout,
 };
@@ -56,7 +56,11 @@ fn games_controller(s: &Settings, hand: &Hand<'_>) -> StudioLayout {
             StudioLayout::PlayStation
         }
         "nintendo" | "vhf_switch" | "usbip_switch2" => StudioLayout::Nintendo,
-        "" | "auto" if hand.reaches_as_playstation() => StudioLayout::PlayStation,
+        "" | "auto" => match hand.arrives_as() {
+            CTYPE_PS => StudioLayout::PlayStation,
+            CTYPE_NINTENDO => StudioLayout::Nintendo,
+            _ => StudioLayout::Xbox,
+        },
         _ => StudioLayout::Xbox,
     }
 }
@@ -96,7 +100,12 @@ pub(super) fn draw(
 ) {
     let tv = rows.tv;
     let labels = studio_labels();
-    let settings = &*s;
+    // What a hold opens here: another device can have saved the wheel for one that has none.
+    let here = (s.gamepad_radial_wheel && !has_wheel(rows)).then(|| Settings {
+        gamepad_radial_wheel: false,
+        ..s.clone()
+    });
+    let settings = here.as_ref().unwrap_or(&*s);
     let card = Card {
         s: settings,
         style,
@@ -143,7 +152,7 @@ pub(super) fn draw(
                 studio::motion(ui, &shown, s, gyro_button_name(s.gyro_button), tv, links);
             }
             Part::Touchpad => studio::touchpad(ui, &shown, s, links),
-            Part::Shortcuts => studio::holds(ui, &shown, s, tv, links),
+            Part::Shortcuts => studio::holds(ui, &shown, here.as_ref().unwrap_or(&*s), tv, links),
         }
         ui.add_space(space::S);
     });
@@ -199,6 +208,8 @@ fn lead_on(
     let next = preview
         .iter()
         .map(|(_, response)| response)
+        // What is off for now takes no focus: the way goes past it.
+        .filter(|response| crate::ui::navigation::takes_focus(response))
         .filter(|response| away(response.rect) > -1.0)
         .min_by(|a, b| {
             let far =
@@ -221,16 +232,24 @@ fn lead_on(
     ui.ctx().request_repaint();
 }
 
+/// Whether this device has the wheel: the webOS app draws none, so its rows are left out too.
+fn has_wheel(rows: &Rows<'_>) -> bool {
+    !(rows.tv && tv::hides_for(rows.apple_tv, "gamepad_radial_wheel"))
+}
+
 /// The wheel itself under the rows that turn it on, on the main settings: every PC and game shares it.
 pub(super) fn wheel(
     ui: &mut Ui,
     s: &mut Settings,
     saved: &[Shortcut],
     chosen: &mut Chosen,
-    tv: bool,
+    rows: &Rows<'_>,
     links: &mut Links,
 ) {
-    if chosen.part == Part::Shortcuts && s.controllers && s.gamepad_radial_wheel {
-        group_row(ui, |ui| wheel_places::draw(ui, s, saved, chosen, tv, links));
+    let on = s.controllers && s.gamepad_radial_wheel && has_wheel(rows);
+    if chosen.part == Part::Shortcuts && on {
+        group_row(ui, |ui| {
+            wheel_places::draw(ui, s, saved, chosen, rows.tv, links)
+        });
     }
 }

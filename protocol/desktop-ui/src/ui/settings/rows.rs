@@ -772,8 +772,8 @@ pub(in crate::ui) struct Rows<'a> {
     /// The Controller section draws its rows twice: those of the part chosen on the picture (true)
     /// right below it, then all the others.
     pub(super) part: Option<(&'static [&'static str], bool)>,
-    /// The next row's control is a line of stops as wide as the row (`pacing_stops`).
-    pub(super) line: bool,
+    /// The next row's control is this line of stops, as wide as the row.
+    pub(super) line: Option<super::pacing_stops::Line>,
     /// The row drawn last, for the arrow keys' way to it and from it (`walk`).
     pub(super) above: Option<RowSpot>,
     /// Rows drawn, per section.
@@ -858,13 +858,17 @@ pub(super) struct RowSpot {
     pub(super) control: Id,
     /// The control's place; of a line, all its stops'.
     pub(super) rect: Rect,
+    /// Where Down comes onto the row and where Up does: its control, or the ends of an upright line.
+    pub(super) ends: [Id; 2],
     /// The row's "Show details".
     pub(super) details: Option<Id>,
     pub(super) line: bool,
+    /// The control is the link to the row that turns this one on.
+    pub(super) link: bool,
 }
 
 /// Where `focused` stands on the page `ui` draws, not in a list over it.
-fn focus_rect(ui: &Ui, focused: Id) -> Option<Rect> {
+pub(super) fn focus_rect(ui: &Ui, focused: Id) -> Option<Rect> {
     // As in `row::focus_in_row`: `read_response` could take the focus.
     ui.ctx().viewport(|v| {
         let widgets = [&v.this_pass.widgets, &v.prev_pass.widgets];
@@ -921,8 +925,9 @@ impl Rows<'_> {
     }
 
     /// Up and Down between `row`, just drawn, and the one above it. egui looks for the nearest target
-    /// straight ahead, and from a line of stops or a "Show details" on the left the next row's
-    /// control on the right is none: it would pass that row by.
+    /// straight ahead, and from a line of stops, a "Show details" or a link on the left the next row's
+    /// control on the right is none: it would pass that row by. Within an upright line egui's way from
+    /// stop to stop is the right one.
     pub(super) fn walk(&mut self, ui: &Ui, row: RowSpot) {
         let above = self.above.replace(row);
         let ctx = ui.ctx();
@@ -952,19 +957,20 @@ impl Rows<'_> {
         let within = if down {
             row.details.filter(|_| leaves(row))
         } else {
-            (row.line && row.details == Some(focused)).then_some(row.control)
+            (row.line && row.details == Some(focused)).then_some(row.ends[1])
         };
         let to = within.or_else(|| {
             let above = above?;
+            let link = row.link || above.link;
             if down {
                 let from_details = above.details == Some(focused);
                 let past = above.details.is_none() && leaves(above);
-                let onto_line = row.line && focused == above.control && !above.line;
-                (from_details || past || onto_line).then_some(row.control)
+                let onto = (row.line || link) && focused == above.control && !above.line;
+                (from_details || past || onto).then_some(row.ends[0])
             } else {
-                let onto_line = above.line && focused == row.control && !row.line;
+                let onto = (above.line || link) && focused == row.control && !row.line;
                 let past = above.details.is_none() && leaves(row);
-                (onto_line || past).then_some(above.control)
+                (onto || past).then_some(above.ends[1])
             }
         });
         if let Some(to) = to {
@@ -1584,7 +1590,7 @@ mod tests {
                 heading: None,
                 only: &[],
                 part: None,
-                line: false,
+                line: None,
                 above: None,
                 actions: Vec::new(),
                 shown: true,

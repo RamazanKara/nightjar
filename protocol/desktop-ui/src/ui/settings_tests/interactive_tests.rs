@@ -7,14 +7,19 @@ use crate::pads_view::{PadBrand, PadEntry};
 use crate::ui::controller_studio::Part;
 use std::sync::Mutex;
 
-type Raw = Arc<Mutex<(u32, [i16; 6])>>;
+pub(super) type Raw = Arc<Mutex<(u32, [i16; 6])>>;
 
-const DESK: Vec2 = vec2(1280.0, 1800.0);
-const PHONE: Vec2 = vec2(412.0, 2600.0);
-const TV: Vec2 = vec2(1920.0, 1080.0);
+pub(super) const DESK: Vec2 = vec2(1280.0, 1800.0);
+pub(super) const PHONE: Vec2 = vec2(412.0, 2600.0);
+pub(super) const TV: Vec2 = vec2(1920.0, 1080.0);
 
 /// The main settings with one controller, open on `section`, read out for a screen reader.
-fn opened(s: Settings, brand: PadBrand, size: Vec2, section: &'static str) -> (Frames, Raw) {
+pub(super) fn opened(
+    s: Settings,
+    brand: PadBrand,
+    size: Vec2,
+    section: &'static str,
+) -> (Frames, Raw) {
     let mut f = Frames::new(record("PC", true, false), Reach::Online);
     f.size = size;
     f.l.settings = s;
@@ -43,24 +48,24 @@ fn controller(brand: PadBrand) -> (Frames, Raw) {
     opened(Settings::default(), brand, DESK, "Controller")
 }
 
-fn rect(f: &Frames, id: egui::Id) -> Rect {
+pub(super) fn rect(f: &Frames, id: egui::Id) -> Rect {
     f.ctx
         .read_response(id)
         .unwrap_or_else(|| panic!("{id:?} is not drawn"))
         .rect
 }
 
-fn click(f: &mut Frames, id: egui::Id) -> Vec<Command> {
+pub(super) fn click(f: &mut Frames, id: egui::Id) -> Vec<Command> {
     let at = rect(f, id).center();
     f.click_at(at, egui::PointerButton::Primary)
 }
 
-fn choose(f: &mut Frames, part: Part) {
+pub(super) fn choose(f: &mut Frames, part: Part) {
     click(f, egui::Id::unique(part.key()));
     assert_eq!(f.l.settings_view.studio.part, part);
 }
 
-fn node<'f>(f: &'f Frames, name: &str) -> Option<&'f egui::accesskit::Node> {
+pub(super) fn node<'f>(f: &'f Frames, name: &str) -> Option<&'f egui::accesskit::Node> {
     let nodes = &f.access.as_ref().expect("AccessKit is on").nodes;
     nodes
         .iter()
@@ -748,9 +753,12 @@ fn up_and_down_pass_no_row_beside_the_pacing_line() {
             assert_eq!(focus(&f), stop(0), "{size}: back on the chosen stop");
         }
 
-        // Ultra low latency has no picture, so nothing stands between its line and the next row.
+        // Ultra low latency has no picture, so nothing stands between its line and the next row. Apple's
+        // displays have Low latency instead (`FramePacing::ALL`), whose "Show details" comes first.
+        let least = FramePacing::ALL[0];
+        let details = least != FramePacing::Ultra;
         let s = Settings {
-            frame_pacing: FramePacing::Ultra,
+            frame_pacing: least,
             ..Settings::default()
         };
         let (mut f, _raw) = opened(s, PadBrand::Xbox, size, "Display & image");
@@ -760,6 +768,16 @@ fn up_and_down_pass_no_row_beside_the_pacing_line() {
         f.settle();
         f.press(Key::ArrowDown);
         f.settle();
+        if details {
+            let at = focus(&f);
+            let said = node(&f, "Frame pacing: Show details").and_then(|n| n.bounds());
+            let said = said.expect("its details");
+            assert!((rect(&f, at).top() - said.y0 as f32).abs() < 1.0, "{size}");
+            f.press(Key::ArrowUp);
+            assert_eq!(focus(&f), chosen, "{size}: back from the details");
+            f.press(Key::ArrowDown);
+            f.press(Key::ArrowDown);
+        }
         let below = focus(&f);
         assert!(rect(&f, below).top() > rect(&f, chosen).bottom());
         assert!(
@@ -914,11 +932,57 @@ fn cut(f: &Frames) -> Vec<String> {
     out
 }
 
+/// The lines of the names on the wheel that leave their place: past its rim, over the middle or into a
+/// neighbour. Outside the wheel they would be night's ink on the page.
+fn past_its_place(f: &Frames) -> impl Iterator<Item = String> {
+    use nightjar_policy::radial_wheel::place_from_vector;
+    fn texts(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                for row in &text.galley.rows {
+                    let at = row.rect().translate(text.pos.to_vec2());
+                    out.push((row.text(), at));
+                }
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, out)),
+            _ => {}
+        }
+    }
+    let place = |n: usize| rect(f, egui::Id::unique(("wheel-place", n)));
+    let center = place(0).center().lerp(place(4).center(), 0.5);
+    // `radial_wheel::editor`: a place's target is this much of the wheel's radius.
+    let radius = place(0).width() / 0.46;
+    let mut rows = Vec::new();
+    for clipped in &f.shapes {
+        texts(&clipped.shape, &mut rows);
+    }
+    rows.into_iter().filter_map(move |(words, at)| {
+        let from_center = (at.center() - center).length();
+        if from_center > radius * 1.1 || from_center < radius * 0.3 {
+            // Not the wheel's, or the name in its middle.
+            return None;
+        }
+        let corners = [
+            at.left_top(),
+            at.right_top(),
+            at.left_bottom(),
+            at.right_bottom(),
+        ]
+        .map(|corner| corner - center);
+        let own = place_from_vector(corners[0].x, corners[0].y);
+        let inside = corners.iter().all(|to| {
+            (radius * 0.44..=radius).contains(&to.length()) && place_from_vector(to.x, to.y) == own
+        });
+        (!inside).then(|| format!("{words:?} at {at:?}, the wheel {center:?} {radius}"))
+    })
+}
+
 /// In all languages, with the values that take the most room: a suggestion beside the curve's button,
 /// the wheel under its rows, a comparison under the presets.
 fn no_word_is_cut(size: Vec2) {
     use crate::config::Language;
-    let mut lost = Vec::new();
+    use nightjar_policy::wheel_slots::Wheel;
+    let (mut lost, mut off) = (Vec::new(), Vec::new());
     let mut look = |f: &Frames, what: String| {
         assert_fits(f, &what, false);
         let words = cut(f);
@@ -941,11 +1005,20 @@ fn no_word_is_cut(size: Vec2) {
                 f.settle();
                 look(&f, format!("{language:?} {size} {brand:?} {part:?}"));
             }
-            // The wheel shortens the names on it as in a stream; the list beside it has them whole.
             f.l.settings.gamepad_radial_wheel = true;
             f.l.settings_view.studio.part = Part::Shortcuts;
-            f.settle();
-            assert_fits(&f, &format!("{language:?} {size} the wheel"), false);
+            for wheel in [Wheel::default(), Wheel::windows()] {
+                f.l.settings.radial_wheel_slots = wheel.encode();
+                f.settle();
+                // The chosen place's name is bold, and so wider.
+                for place in 0..8 {
+                    f.l.settings_view.studio.place = place;
+                    f.frame(Vec::new());
+                    let what = format!("{language:?} {size} the wheel, place {place}");
+                    look(&f, what.clone());
+                    off.extend(past_its_place(&f).map(|words| format!("{what}: {words}")));
+                }
+            }
         }
         for section in ["Quick settings", "Mouse & keyboard", "Display & image"] {
             let (mut f, _raw) = opened(s.clone(), PadBrand::Xbox, size, section);
@@ -954,7 +1027,7 @@ fn no_word_is_cut(size: Vec2) {
             look(&f, format!("{language:?} {size} {section}"));
         }
     }
-    assert!(lost.is_empty(), "{lost:#?}");
+    assert!(lost.is_empty() && off.is_empty(), "{lost:#?} {off:#?}");
 }
 
 #[test]

@@ -189,6 +189,44 @@ fn handle(ui: &Ui, at: Pos2, id: Id) -> Response {
     .on_hover_cursor(CursorIcon::Grab)
 }
 
+/// A handle in the hand: where it was taken, at which value, and whether it has been moved since.
+#[derive(Clone, Copy)]
+struct Grip {
+    from: Pos2,
+    value: u8,
+    moves: bool,
+}
+
+/// The value `handle` is dragged to, up to `most`: the one it had when it was taken and one more for every
+/// `percent` points the pointer went `along` since. A press alone changes nothing, wherever on the handle it
+/// is, nor does the tremble of a finger that holds it.
+fn dragged(
+    ui: &Ui,
+    handle: &Response,
+    value: u8,
+    along: egui::Vec2,
+    percent: f32,
+    most: u32,
+) -> Option<u32> {
+    const TREMBLE: f32 = 6.0;
+    let id = handle.id.with("grip");
+    let held = handle.is_pointer_button_down_on();
+    let Some(at) = held.then(|| handle.interact_pointer_pos()).flatten() else {
+        ui.data_mut(|d| d.remove::<Grip>(id));
+        return None;
+    };
+    let mut grip = ui.data(|d| d.get_temp(id)).unwrap_or(Grip {
+        from: at,
+        value,
+        moves: false,
+    });
+    grip.moves |= at.distance(grip.from) > TREMBLE;
+    ui.data_mut(|d| d.insert_temp(id, grip));
+    let to = f32::from(grip.value) + (at - grip.from).dot(along) / percent;
+    grip.moves
+        .then(|| to.round().clamp(0.0, most as f32) as u32)
+}
+
 fn paint_handle(ui: &Ui, at: Pos2, response: &Response) {
     let held = response.is_pointer_button_down_on();
     let r = if held || response.hovered() { 9.5 } else { 8.0 };
@@ -263,24 +301,20 @@ pub(in crate::ui) fn sticks(
     let outer = 1.0 - f32::from(zones.stick_outer) / 100.0;
     let inner_at = center + to_inner * (zone * radius + INNER_STEM);
     let outer_at = center + to_outer * (outer * radius + OUTER_STEM);
-    let along = |response: &Response, stem: f32| {
-        let pos = response
-            .is_pointer_button_down_on()
-            .then(|| response.interact_pointer_pos())
-            .flatten()?;
-        Some((((pos - center).length() - stem) / radius).clamp(0.0, 1.0))
-    };
     let inner_grip = (!own).then(|| handle(ui, inner_at, id.with("inner")));
     let outer_grip =
         (shown.map.stick_outer_deadzone == 0).then(|| handle(ui, outer_at, id.with("outer")));
-    if let Some(to) = inner_grip.as_ref().and_then(|r| along(r, INNER_STEM)) {
-        let most = *crate::config::DEADZONE.end();
-        change = Some(Change::Stick(((to * 100.0).round() as u32).min(most)));
+    // Both grow along the same slant: the inner one away from the middle, the outer one towards it.
+    let percent = radius / 100.0;
+    let most = *crate::config::DEADZONE.end();
+    let to = |grip: &Response| dragged(ui, grip, zones.stick, to_inner, percent, most);
+    if let Some(to) = inner_grip.as_ref().and_then(to) {
+        change = Some(Change::Stick(to));
     }
-    if let Some(to) = outer_grip.as_ref().and_then(|r| along(r, OUTER_STEM)) {
-        let most = u32::from(crate::gamepad_types::MAX_STICK_OUTER_DEADZONE);
-        let value = 100 - (to * 100.0).round() as u32;
-        change = Some(Change::StickOuter(value.min(most)));
+    let most = u32::from(crate::gamepad_types::MAX_STICK_OUTER_DEADZONE);
+    let to = |grip: &Response| dragged(ui, grip, zones.stick_outer, to_inner, percent, most);
+    if let Some(to) = outer_grip.as_ref().and_then(to) {
+        change = Some(Change::StickOuter(to));
     }
 
     let pressed = tried
@@ -543,15 +577,11 @@ pub(in crate::ui) fn triggers(
         let to = |x: f32| ((x - track_x) / track_w).clamp(0.0, 1.0);
         let mark = pos2(track_x + track_w * f32::from(zone) / 100.0, pull.center().y);
         let grip = (!own).then(|| handle(ui, mark, id.with("mark")));
-        if let Some(pos) = grip
-            .as_ref()
-            .filter(|r| r.is_pointer_button_down_on())
-            .and_then(Response::interact_pointer_pos)
-        {
-            let most = u32::from(crate::gamepad_types::MAX_TRIGGER_DEADZONE);
-            change = Some(Change::Trigger(
-                ((to(pos.x) * 100.0).round() as u32).min(most),
-            ));
+        let most = u32::from(crate::gamepad_types::MAX_TRIGGER_DEADZONE);
+        let right = egui::Vec2::X;
+        let pulled = |grip: &Response| dragged(ui, grip, zone, right, track_w / 100.0, most);
+        if let Some(to) = grip.as_ref().and_then(pulled) {
+            change = Some(Change::Trigger(to));
         }
         let (raw, sent) = match tried
             .is_pointer_button_down_on()

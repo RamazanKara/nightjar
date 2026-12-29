@@ -2791,6 +2791,8 @@ fn graphics_card_here() -> bool {
 mod controller_layers_tests;
 #[path = "settings_tests/controller_test_tests.rs"]
 mod controller_test_tests;
+#[path = "settings_tests/interactive_limits_tests.rs"]
+mod interactive_limits_tests;
 #[path = "settings_tests/interactive_shots.rs"]
 mod interactive_shots;
 #[path = "settings_tests/interactive_tests.rs"]

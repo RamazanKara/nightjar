@@ -887,13 +887,17 @@ pub(in crate::ui) fn setting_row(
         rows.focus_first = false;
         response.request_focus();
     }
+    let line = line.filter(|_| parent.is_none());
+    let upright = line.and_then(|line| line.upright(ui));
     rows.walk(
         ui,
         super::rows::RowSpot {
             control: response.id,
             rect: response.rect,
+            ends: upright.unwrap_or([response.id; 2]),
             details,
-            line: line && parent.is_none(),
+            line: line.is_some(),
+            link: parent.is_some(),
         },
     );
     // Follow the moving parent without taking focus back from the next D-pad press.

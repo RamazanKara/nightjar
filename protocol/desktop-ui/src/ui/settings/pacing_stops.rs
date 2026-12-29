@@ -4,6 +4,7 @@
 //! stands upright, one stop a row.
 
 use super::*;
+use crate::ui::widgets::longest_word;
 use std::sync::Arc;
 
 const SIDE: f32 = 6.0;
@@ -33,18 +34,24 @@ pub(super) struct Stops<'a> {
     pub tv: bool,
 }
 
-/// The width of the longest piece of `words` that a line break cannot divide.
-fn longest_word(ui: &Ui, words: &str, font: &egui::FontId) -> f32 {
-    // Chinese, Japanese and Korean break between any two characters.
-    words
-        .split(|c: char| c.is_whitespace() || c >= '\u{2E80}')
-        .map(|word| {
-            ui.painter()
-                .layout_no_wrap(word.to_owned(), font.clone(), Color32::PLACEHOLDER)
-                .size()
-                .x
-        })
-        .fold(0.0, f32::max)
+/// A line for the row about to be drawn: its [`Stops::id`] and how many stops it has.
+#[derive(Clone, Copy)]
+pub(super) struct Line {
+    pub id: &'static str,
+    pub stops: usize,
+}
+
+impl Line {
+    /// The first and the last stop of the line just drawn, where it stands upright.
+    pub(super) fn upright(self, ui: &Ui) -> Option<[Id; 2]> {
+        let ends = [0, self.stops - 1].map(|n| stop_id(self.id, n));
+        let [first, last] = ends.map(|id| super::rows::focus_rect(ui, id));
+        (last?.top() > first?.top()).then_some(ends)
+    }
+}
+
+fn stop_id(line: &str, n: usize) -> Id {
+    Id::unique((line, n))
 }
 
 fn centered(ui: &Ui, words: &str, font: egui::FontId, room: f32) -> Arc<egui::Galley> {
@@ -153,7 +160,7 @@ impl Stops<'_> {
             .enumerate()
             .map(|(n, slot)| {
                 let response = ui
-                    .interact(*slot, Id::unique((self.id, n)), Sense::click())
+                    .interact(*slot, stop_id(self.id, n), Sense::click())
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 let said = format!("{}: {}", self.name, self.labels[n]);
                 response.widget_info(|| {

@@ -47,11 +47,15 @@ pub(in crate::ui) struct Hand<'a> {
 }
 
 impl Hand<'_> {
-    /// Whether the PC sees a PlayStation controller where no model is chosen for it.
-    pub fn reaches_as_playstation(&self) -> bool {
-        use crate::gamepad_types::{CTYPE_PS, CTYPE_UNKNOWN};
-        self.map.connect_as == CTYPE_PS
-            || self.map.connect_as == CTYPE_UNKNOWN && self.layout == StudioLayout::PlayStation
+    /// The kind of controller the PC is told of (`LI_CTYPE_*`), which decides what a game sees where no
+    /// model is chosen: the one set for this controller, else its own.
+    pub fn arrives_as(&self) -> u8 {
+        use crate::gamepad_types::{CTYPE_NINTENDO, CTYPE_PS, CTYPE_XBOX};
+        self.map.arrival_type(match self.layout {
+            StudioLayout::PlayStation => CTYPE_PS,
+            StudioLayout::Nintendo => CTYPE_NINTENDO,
+            StudioLayout::Xbox | StudioLayout::SteamDeck => CTYPE_XBOX,
+        })
     }
 }
 

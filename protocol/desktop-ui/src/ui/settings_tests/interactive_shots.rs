@@ -147,7 +147,7 @@ fn choices(device: &str, size: Vec2) {
             (
                 "wheel",
                 Part::Shortcuts,
-                egui::Id::unique(("wheel-place", 2)),
+                egui::Id::unique(("wheel-place", 4)),
             ),
             ("curve", Part::Sticks, egui::Id::unique(Part::Sticks.key())),
         ] {
@@ -161,6 +161,12 @@ fn choices(device: &str, size: Vec2) {
             f.settle();
             f.ctx.memory_mut(|m| m.request_focus(focus));
             for _ in 0..4 {
+                f.settle();
+            }
+            if part == Part::Shortcuts {
+                // All of the wheel is in sight now; on its left the longest name in many languages.
+                let left = egui::Id::unique(("wheel-place", 6));
+                f.ctx.memory_mut(|m| m.request_focus(left));
                 f.settle();
             }
             f.shoot(&dir, &format!("{device}-{name}-{look}"));

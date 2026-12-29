@@ -13,6 +13,12 @@ pub(super) struct SettingsReturn {
     pub(super) row: Option<&'static str>,
 }
 
+/// Whether the focus stays on `response` when it is given. A button that is off for now senses no clicks,
+/// yet reads as enabled: egui would drop the focus, and the one turn to hand it out would be spent.
+pub(super) fn takes_focus(response: &Response) -> bool {
+    response.enabled() && response.sense.is_focusable()
+}
+
 impl Launcher {
     /// Brings egui's style, the zoom and the language in line with the settings. Cheap when
     /// nothing changed: the style is rebuilt only for a new palette or motion setting.
@@ -317,9 +323,7 @@ impl Launcher {
         if response.clicked() {
             self.pressed_key = Some(key.to_owned());
         }
-        // A button that is off for now senses no clicks, yet reads as enabled: egui would drop the focus it
-        // is given, and the page's one turn to hand it out would be spent.
-        if !response.enabled() || !response.sense.is_focusable() {
+        if !takes_focus(response) {
             return;
         }
         if self.restore_key.as_deref() == Some(key) {

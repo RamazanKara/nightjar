@@ -24,6 +24,7 @@ use nightjar_policy::wheel_slots::Seat;
 use super::control_center_cards::{line, lines};
 use super::design_tokens as tokens;
 use super::safe_area;
+use super::widgets::longest_word;
 use crate::glyphs::{self, Icon};
 use crate::input_source::InputSource;
 use crate::strings::{en, tr, trf};
@@ -37,6 +38,15 @@ const SECTOR_GAP_DEG: f32 = 2.6;
 const EDITOR_SIZE: f32 = 380.0;
 const EDITOR_MARGIN: f32 = 6.0;
 const EDITOR_FOCUS: f32 = 3.0;
+/// Between a place's icon and its name, and around the name inside its place.
+const ICON_GAP: f32 = 4.0;
+const NAME_AIR: f32 = 3.0;
+/// How far out a place's icon and name stand, in parts of the ring's two radii together: a little nearer
+/// the rim or the middle where the name has more room there.
+const STANDS: [f32; 3] = [0.53, 0.57, 0.49];
+/// The size of a name, and the smaller one that keeps a long word whole.
+const NAME_SIZES: [f32; 2] = [1.0, 0.9];
+const NAME_ROWS: usize = 3;
 /// Tessellation subdivisions along each wedge's inner and outer arcs.
 const WEDGE_ARC_STEPS: usize = 16;
 
@@ -90,8 +100,6 @@ pub struct Shown<'a> {
     pub available: bool,
     /// What the countdown says for a way out; None for all that runs at once.
     pub leaving: Option<&'a str>,
-    /// The lines the label may take. The wheel's own actions keep to one, as they always did.
-    pub rows: usize,
 }
 
 /// How `seat` shows. `offered`: whether the stream has this Control Center tile now.
@@ -106,7 +114,6 @@ pub fn shown<'a>(
         active: false,
         available,
         leaving: None,
-        rows: 2,
     };
     match seat {
         Seat::Action(sector) => Shown {
@@ -117,7 +124,6 @@ pub fn shown<'a>(
             leaving: sector
                 .requires_countdown()
                 .then(|| sector_label(sector, toggles)),
-            rows: 1,
         },
         Seat::Tile(id) => {
             let label = tile_label(id);
@@ -127,7 +133,6 @@ pub fn shown<'a>(
                 active: false,
                 available: offered(id),
                 leaving: (id == "quit_game").then_some(label),
-                rows: 2,
             }
         }
         Seat::BuiltIn { id, keys } => chord(crate::stream_menu::built_in_label(id), keys.is_some()),
@@ -138,7 +143,6 @@ pub fn shown<'a>(
             active: false,
             available: false,
             leaving: None,
-            rows: 1,
         },
     }
 }
@@ -283,6 +287,14 @@ impl Geometry {
         }
     }
 
+    fn icon_size(self) -> f32 {
+        (self.outer_r * 0.115).clamp(16.0, 22.0)
+    }
+
+    fn name_size(self) -> f32 {
+        (self.outer_r * 0.068).clamp(11.0, 14.0)
+    }
+
     /// Hit-tests `pos` against the wheel: `Some(Some(place))` inside a wedge, `Some(None)` on
     /// the center cancel hub, or `None` outside the wheel ring.
     pub fn hit_test(self, pos: Pos2) -> Option<Option<Place>> {
@@ -357,7 +369,11 @@ pub const fn sector_available(sector: Sector, toggles: WheelToggles) -> bool {
 
 /// Dynamic button name for the Start button from the active controller style.
 pub fn start_button_label(input: InputSource, pad_style: Option<Style>) -> &'static str {
-    hold_button_label(input, pad_style, nightjar_policy::radial_wheel::HoldButton::Start)
+    hold_button_label(
+        input,
+        pad_style,
+        nightjar_policy::radial_wheel::HoldButton::Start,
+    )
 }
 
 /// Dynamic button name for the active radial wheel hold button (`Start` or `Guide`).
@@ -480,6 +496,133 @@ fn arc_polyline(
     Shape::line(pts, stroke)
 }
 
+/// From where to where a line of text between `top` and `bottom`, both under the wheel's middle, stays in
+/// a place: inside the rim, beside the hub and clear of the neighbours.
+fn room(geom: Geometry, place: &SectorUnitGeom, top: f32, bottom: f32) -> (f32, f32) {
+    let (mut left, mut right) = (f32::NEG_INFINITY, f32::INFINITY);
+    for y in [top, bottom] {
+        let rim = (geom.outer_r.powi(2) - y * y).max(0.0).sqrt();
+        (left, right) = (left.max(-rim), right.min(rim));
+        // The place's two sides, straight from the middle: which way of each lies its own middle?
+        for side in [place.arc[0], place.arc[WEDGE_ARC_STEPS]] {
+            let at = side.x * y / side.y;
+            if place.mid.x > side.x * place.mid.y / side.y {
+                left = left.max(at);
+            } else {
+                right = right.min(at);
+            }
+        }
+    }
+    // The hub's edge is the furthest out where the line passes its middle the closest.
+    let nearest = if top <= 0.0 && bottom >= 0.0 {
+        0.0
+    } else {
+        top.abs().min(bottom.abs())
+    };
+    let hub = (geom.inner_r.powi(2) - nearest * nearest).max(0.0).sqrt();
+    if place.mid.x.abs() > 0.1 && hub > 0.0 {
+        if place.mid.x > 0.0 {
+            left = left.max(hub);
+        } else {
+            right = right.min(-hub);
+        }
+    }
+    (left + NAME_AIR, right - NAME_AIR)
+}
+
+/// A place's name with the icon over it, laid out inside the place.
+struct Name {
+    /// Its lines are centered on their own zero.
+    galley: std::sync::Arc<egui::Galley>,
+    /// The middle of the icon and the name, and the top of the icon.
+    x: f32,
+    top: f32,
+}
+
+/// `words` as large and in as few lines as leaves every word whole. A name of the player's own can be too
+/// long for that and ends in an ellipsis.
+fn name_in(
+    ui: &Ui,
+    geom: Geometry,
+    place: &SectorUnitGeom,
+    words: &str,
+    chosen: bool,
+    ink: Color32,
+) -> Name {
+    let (icon, size) = (geom.icon_size(), geom.name_size());
+    let ways = NAME_SIZES
+        .into_iter()
+        .flat_map(|size| (1..=NAME_ROWS).flat_map(move |rows| STANDS.map(|out| (size, rows, out))));
+    let mut last = None;
+    for (scale, rows, out) in ways {
+        // Measured in bold, so that a name keeps its lines when its place is chosen.
+        let bold = semibold(size * scale);
+        let anchor = place.mid * ((geom.inner_r + geom.outer_r) * out);
+        let row = ui.painter().layout_no_wrap("X".into(), bold.clone(), ink);
+        let tall = row.size().y * rows as f32;
+        let top = anchor.y - (icon + ICON_GAP + tall) / 2.0;
+        let from = top + icon + ICON_GAP;
+        let (left, right) = room(geom, place, from, from + tall);
+        let width = right - left;
+        let lay = |font: &egui::FontId, width: f32| {
+            let width = width.max(1.0);
+            let mut job = egui::text::LayoutJob::simple(words.to_owned(), font.clone(), ink, width);
+            job.halign = egui::Align::Center;
+            job.wrap.max_rows = rows;
+            ui.painter().layout_job(job)
+        };
+        let whole = lay(&bold, width);
+        let reads = !whole.elided && longest_word(ui, words, &bold) <= width;
+        let kept = (scale, rows, out) == (NAME_SIZES[0], 2, STANDS[0]);
+        if !reads && !kept {
+            continue;
+        }
+        // Japanese breaks almost anywhere: wrap a little earlier where that reads better.
+        let mut wrap = width;
+        while reads && breaks_badly(&lay(&bold, wrap)) {
+            let less = lay(&bold, wrap - size * scale * 0.5);
+            if less.elided || less.rows.len() > whole.rows.len() {
+                break;
+            }
+            wrap -= size * scale * 0.5;
+        }
+        let font = if chosen { bold } else { regular(size * scale) };
+        let galley = lay(&font, wrap.max(longest_word(ui, words, &font).min(width)));
+        let half = galley.size().x / 2.0;
+        let x = anchor.x.clamp(left + half, (right - half).max(left + half));
+        // The icon needs its room as well.
+        let (left, right) = room(geom, place, top, top + icon);
+        let fits = reads && left <= x - icon / 2.0 && x + icon / 2.0 <= right;
+        if !fits && !kept {
+            continue;
+        }
+        let name = Name {
+            x: geom.center.x + x,
+            top: geom.center.y + top,
+            galley,
+        };
+        if fits {
+            return name;
+        }
+        last = Some(name);
+    }
+    last.expect("one of the ways is kept")
+}
+
+/// Whether a character or two stand alone in the last line, or a line begins with a small kana or the
+/// long mark, which belong to the character before them.
+fn breaks_badly(galley: &egui::Galley) -> bool {
+    let width = |row: &egui::epaint::text::PlacedRow| row.rect().width();
+    let widest = galley.rows.iter().map(width).fold(0.0, f32::max);
+    let mut below = galley.rows.iter().skip(1);
+    let torn = below.any(|row| {
+        let first = row.glyphs.first();
+        first.is_some_and(|glyph| "ぁぃぅぇぉっゃゅょァィゥェォッャュョー".contains(glyph.chr))
+    });
+    let last = galley.rows.last().filter(|_| galley.rows.len() > 1);
+    torn || last.is_some_and(|row| width(row) * 3.0 < widest)
+}
+
 /// Paints the 8 places of the wheel, clockwise from the top, with `selected` highlighted.
 fn paint_places(
     ui: &Ui,
@@ -491,10 +634,7 @@ fn paint_places(
     let painter = ui.painter();
     // Paint all 8 annular sectors clockwise from North (-90 deg) with a single batched fill mesh.
     let unit_geom = &*WHEEL_UNIT_GEOM;
-    let icon_size = (geom.outer_r * 0.115).clamp(16.0, 22.0);
-    let label_font_size = (geom.outer_r * 0.068).clamp(11.0, 14.0);
-    let label_max_w = (geom.outer_r - geom.inner_r) * 1.05;
-    let content_r = (geom.inner_r + geom.outer_r) * 0.53;
+    let icon_size = geom.icon_size();
 
     let mut wedges_mesh = Mesh::default();
     wedges_mesh
@@ -557,8 +697,6 @@ fn paint_places(
         let Some(icon) = shown.icon else {
             continue;
         };
-        // Position icon + crisp label centered inside the wedge.
-        let anchor = geom.center + ug.mid * content_r;
         let ink = if !is_available {
             pal.unavailable_ink
         } else if is_selected {
@@ -577,28 +715,16 @@ fn paint_places(
         } else {
             pal.icon_ink
         };
-        let label_font = if is_selected {
-            semibold(label_font_size)
-        } else {
-            regular(label_font_size)
-        };
-        let galley = if shown.rows > 1 {
-            // A shortcut's own name may be long: two lines, then an ellipsis.
-            lines(ui, shown.label, label_font, ink, label_max_w, shown.rows)
-        } else {
-            line(ui, shown.label, label_font, ink, label_max_w)
-        };
-        let gap = 4.0;
-        let total_h = icon_size + gap + galley.size().y;
-        let top_y = anchor.y - total_h * 0.5;
+        // Icon and name stand one over the other inside the wedge.
+        let name = name_in(ui, geom, ug, shown.label, is_selected, ink);
         let icon_rect = Rect::from_center_size(
-            pos2(anchor.x, top_y + icon_size * 0.5),
+            pos2(name.x, name.top + icon_size * 0.5),
             vec2(icon_size, icon_size),
         );
         glyphs::icon(painter, icon_rect, icon, icon_ink);
         painter.galley(
-            pos2(anchor.x - galley.size().x * 0.5, top_y + icon_size + gap),
-            galley,
+            pos2(name.x, icon_rect.bottom() + ICON_GAP),
+            name.galley,
             ink,
         );
 
@@ -842,7 +968,8 @@ pub fn draw(ctx: &Context, view: &View<'_>) -> Action {
                     Some(shown) if shown.icon.is_none() => String::new(),
                     Some(shown) if !shown.available => tr("Unavailable").to_owned(),
                     Some(_) => {
-                        let button = hold_button_label(view.input, view.pad_style, view.hold_button);
+                        let button =
+                            hold_button_label(view.input, view.pad_style, view.hold_button);
                         trf(en("Release {}"), &[&button])
                     }
                     None => tr(en("Stick or D-pad")).to_owned(),
@@ -1040,6 +1167,80 @@ mod tests {
         assert_eq!(cancel_glyph_label(InputSource::None, None, false), None);
     }
 
+    /// Over a stream the wheel is smaller or larger than in the settings, and a player's own name can be
+    /// anything: no icon and no line leaves its place, and a name with room for its words has them all.
+    #[test]
+    fn a_name_and_its_icon_stay_in_their_place_at_every_size() {
+        crate::theme::own_palette();
+        let ctx = Context::default();
+        crate::theme::apply(&ctx);
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 800.0))),
+            ..Default::default()
+        };
+        let own = "Donaudampfschifffahrtsgesellschaftskapitän and everything else on this PC";
+        let mut output = ctx.run_ui(raw, |ui| {
+            for outer_r in [132.0, 150.0, 166.0, 184.0, 212.0] {
+                let geom = Geometry {
+                    center: pos2(400.0, 400.0),
+                    outer_r,
+                    inner_r: outer_r * 0.44,
+                    hub_r: outer_r * 0.44 * 0.86,
+                };
+                for (index, place) in Place::ALL.into_iter().enumerate() {
+                    for words in [
+                        "Maus",
+                        "Kontrollzentrum",
+                        "Mikrofon stummschalten",
+                        "マイクをミュート",
+                        own,
+                    ] {
+                        for chosen in [false, true] {
+                            let unit = &WHEEL_UNIT_GEOM[index];
+                            let name = name_in(ui, geom, unit, words, chosen, Color32::WHITE);
+                            let icon = geom.icon_size();
+                            let icon_at = Rect::from_min_size(
+                                pos2(name.x - icon / 2.0, name.top),
+                                Vec2::splat(icon),
+                            );
+                            let origin = vec2(name.x, icon_at.bottom() + ICON_GAP);
+                            for row in &name.galley.rows {
+                                let middle = row.rect().center().x;
+                                assert!(middle.abs() < 2.5, "{words}: under its icon");
+                            }
+                            let rows = name.galley.rows.iter().map(|r| r.rect().translate(origin));
+                            for at in rows.chain([icon_at]) {
+                                for corner in [
+                                    at.left_top(),
+                                    at.right_top(),
+                                    at.left_bottom(),
+                                    at.right_bottom(),
+                                ] {
+                                    let to = corner - geom.center;
+                                    assert!(
+                                        (geom.inner_r..=outer_r).contains(&to.length())
+                                            && place_from_vector(to.x, to.y) == place,
+                                        "{words} on {place:?} of {outer_r}: {at:?}"
+                                    );
+                                }
+                            }
+                            // As small as on a phone in the settings, and larger.
+                            assert!(
+                                words == own || outer_r < 166.0 || !name.galley.elided,
+                                "{words} on {place:?} of {outer_r} is cut"
+                            );
+                            assert!(
+                                outer_r < 166.0 || !breaks_badly(&name.galley),
+                                "{words} on {place:?} of {outer_r} breaks badly"
+                            );
+                        }
+                    }
+                }
+            }
+        });
+        output.textures_delta.clear();
+    }
+
     #[test]
     fn hit_test_maps_all_8_sectors_and_center_hub() {
         let g = Geometry::fit(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0)));
@@ -1202,7 +1403,6 @@ mod tests {
             assert_eq!(shown.active, sector_active(sector, toggles));
             assert_eq!(shown.available, sector_available(sector, toggles));
             assert_eq!(shown.leaving.is_some(), sector == Sector::Disconnect);
-            assert_eq!(shown.rows, 1);
         }
     }
 

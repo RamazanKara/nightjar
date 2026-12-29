@@ -749,6 +749,8 @@ impl Launcher {
         self.page_scrolled = page_scroll(ui, ("settings", open), to_top, |ui| {
             self.settings_body(ui, view, &sections, layered, commands)
         });
+        let frame = ui.ctx().cumulative_frame_nr();
+        self.settings_view.presets.leave_before(frame);
     }
 
     /// What scrolls on a settings page. The side list stays in its place below the chrome while the
@@ -1216,7 +1218,7 @@ impl Launcher {
             heading: None,
             only: &[],
             part: None,
-            line: false,
+            line: None,
             above: None,
             actions: Vec::new(),
             found: [0; SECTION_COUNT],
