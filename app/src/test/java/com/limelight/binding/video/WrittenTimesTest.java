@@ -1,19 +1,31 @@
 package com.limelight.binding.video;
 
+import android.app.Activity;
 import android.app.Application;
+import android.graphics.SurfaceTexture;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
+import android.view.Surface;
+import android.view.SurfaceControl;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowSurfaceView;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -34,6 +46,9 @@ public class WrittenTimesTest {
         final ArrayDeque<long[]> answers = new ArrayDeque<>();
         Runnable whileAsking = () -> { };
         boolean surface = true;
+        Handler ui;
+
+        @Override public Handler askHandler() { return ui; }
 
         @Override public boolean ask(int id) {
             whileAsking.run();
@@ -175,6 +190,161 @@ public class WrittenTimesTest {
         times.start(3 * MS, SCREEN);
         assertEquals(0, times.lagNs());
         assertNull(times.describe());
+    }
+
+    private ActivityController<Activity> activity;
+    private VideoView video;
+
+    private VideoView videoView() {
+        activity = Robolectric.buildActivity(Activity.class).setup();
+        video = new VideoView(activity.get());
+        return video;
+    }
+
+    @After public void releaseView() {
+        if (video != null) {
+            video.getHolder().getSurface().release();
+            video.texture.release();
+        }
+        if (activity != null) activity.close();
+    }
+
+    private static final class VideoView extends SurfaceView {
+        private final SurfaceTexture texture = new SurfaceTexture(false);
+        // Robolectric's default holder returns null even for an attached view.
+        private final SurfaceHolder holder = new ShadowSurfaceView.FakeSurfaceHolder() {
+            private final Surface surface = new Surface(texture);
+            @Override public Surface getSurface() { return surface; }
+        };
+        boolean fail;
+        int applied;
+
+        VideoView(Activity activity) {
+            super(activity);
+            activity.setContentView(this);
+            ShadowLooper.idleMainLooper();
+        }
+
+        @Override public SurfaceHolder getHolder() { return holder; }
+
+        @Override public void applyTransactionToFrame(SurfaceControl.Transaction transaction) {
+            assertSame(Looper.getMainLooper(), Looper.myLooper());
+            if (fail) throw new IllegalStateException();
+            applied++;
+        }
+    }
+
+    private static final class TestProbe extends WrittenTimes.SurfaceProbe {
+        int registrations;
+        boolean accept = true;
+        Looper polledOn;
+
+        TestProbe(VideoView view) { super(view); }
+
+        @Override boolean register(SurfaceControl.Transaction transaction, int id) {
+            assertSame(Looper.getMainLooper(), Looper.myLooper());
+            registrations++;
+            return accept;
+        }
+
+        @Override public boolean poll(long[] out) {
+            polledOn = Looper.myLooper();
+            return false;
+        }
+    }
+
+    private static final class Transaction extends SurfaceControl.Transaction {
+        int closes;
+        @Override public void close() {
+            closes++;
+            super.close();
+        }
+    }
+
+    @Test public void onlyTransactionsStillOwnedByTheProbeAreClosed() {
+        VideoView view = videoView();
+        TestProbe probe = new TestProbe(view);
+        Transaction rejected = new Transaction(), failed = new Transaction(), sent = new Transaction();
+        probe.accept = false;
+        assertFalse(probe.submit(rejected, 1));
+        assertEquals(1, rejected.closes);
+        probe.accept = true;
+        view.fail = true;
+        assertFalse(probe.submit(failed, 2));
+        assertEquals(1, failed.closes);
+        view.fail = false;
+        assertTrue(probe.submit(sent, 3));
+        assertEquals(0, sent.closes);
+        sent.close();
+    }
+
+    @Test public void registrationRunsOnMainAndPollingStaysOnLatency() throws Exception {
+        VideoView view = videoView();
+        TestProbe probe = new TestProbe(view);
+        times.start(0, probe, SCREEN);
+        HandlerThread thread = new HandlerThread("Test latency");
+        thread.start();
+        try {
+            Handler latency = new Handler(thread.getLooper());
+            FutureTask<Void> tick = new FutureTask<>(() -> times.tick(nowNs), null);
+            latency.post(tick);
+            tick.get(5, TimeUnit.SECONDS);
+            assertSame(thread.getLooper(), probe.polledOn);
+            assertEquals(0, probe.registrations);
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, probe.registrations);
+            assertEquals(1, view.applied);
+        } finally {
+            thread.quitSafely();
+        }
+    }
+
+    @Test public void destroyedSurfaceSkipsNativeRegistration() {
+        VideoView view = videoView();
+        TestProbe probe = new TestProbe(view);
+        times.start(0, probe, SCREEN);
+        times.tick(nowNs);
+        view.getHolder().getSurface().release();
+        assertFalse(view.getHolder().getSurface().isValid());
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, probe.registrations);
+    }
+
+    @Test public void restartAndStopCancelQueuedRegistrationEvenWithTheSameProbe() {
+        VideoView view = videoView();
+        TestProbe probe = new TestProbe(view);
+        times.start(0, probe, SCREEN);
+        times.tick(nowNs);
+        times.start(0, probe, SCREEN);
+        ShadowLooper.idleMainLooper();
+        times.tick(nowNs);
+        times.stop();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, probe.registrations);
+    }
+
+    @Test public void handoffWhileQueuedMakesTheAnswerAmbiguous() {
+        system.ui = new Handler(Looper.getMainLooper());
+        for (int i = 0; i < WrittenTimes.ENOUGH; i++) {
+            times.tick(nowNs += 100 * MS);
+            times.handedOver(1, nowNs + MS, 0, null);
+            times.tick(nowNs + 3 * MS);
+            ShadowLooper.idleMainLooper();
+            assertEquals(i + 1, system.asked.size());
+            times.handedOver(2, nowNs + 5 * MS, 0, null);
+            system.answer(nowNs + 7 * MS, nowNs + 9 * MS);
+        }
+        times.tick(nowNs += 100 * MS);
+        assertNull(times.describe());
+
+        // Once the round trip ends before handoff, the same probe must produce usable samples.
+        for (int i = 0; i < WrittenTimes.ENOUGH; i++) {
+            ShadowLooper.idleMainLooper();
+            times.handedOver(2, nowNs + 5 * MS, 0, null);
+            system.answer(nowNs + 7 * MS, nowNs + 9 * MS);
+            times.tick(nowNs += 100 * MS);
+        }
+        assertEquals(2 * MS, times.lagNs());
     }
 
     @Test @Config(sdk = 32) public void upToAndroid12AnOpenPictureNeedsAllOfTheTime() {
