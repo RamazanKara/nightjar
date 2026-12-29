@@ -701,6 +701,70 @@ fn click_last(f: &mut Frames, text: &str) -> Vec<Command> {
     f.click_at(at, egui::PointerButton::Primary)
 }
 
+/// The stops of the line in the row labelled `label`: their words, whether each is the marked one, and
+/// where they are.
+fn stops(f: &mut Frames, label: &str) -> Vec<(String, bool, Rect)> {
+    f.ctx.enable_accesskit();
+    f.frame(Vec::new());
+    let name = format!("{label}: ");
+    let nodes = &f.access.as_ref().expect("AccessKit is on").nodes;
+    nodes
+        .iter()
+        .filter(|(_, node)| node.role() == egui::Role::RadioButton)
+        .filter_map(|(_, node)| {
+            let words = node.label()?.strip_prefix(&name)?;
+            let at = node.bounds().expect("laid out");
+            let at = Rect::from_min_max(
+                pos2(at.x0 as f32, at.y0 as f32),
+                pos2(at.x1 as f32, at.y1 as f32),
+            );
+            let on = node.toggled() == Some(egui::accesskit::Toggled::True);
+            Some((words.to_owned(), on, at))
+        })
+        .collect()
+}
+
+/// The marked stop of the line in the row labelled `label`; None while the settings match none.
+fn marked_stop(f: &mut Frames, label: &str) -> Option<String> {
+    let stops = stops(f, label);
+    assert!(!stops.is_empty(), "{label} has no line: {:?}", f.drawn);
+    let mut marked = stops.into_iter().filter(|(_, on, _)| *on);
+    let first = marked.next().map(|(words, ..)| words);
+    assert!(marked.next().is_none(), "{label}: one stop at most");
+    first
+}
+
+/// Clicks the stop `words` of the line in the row labelled `label`.
+fn click_stop(f: &mut Frames, label: &str, words: &str) -> Vec<Command> {
+    let stops = stops(f, label);
+    let at = stops
+        .iter()
+        .find(|(name, ..)| name == words)
+        .unwrap_or_else(|| panic!("{words:?} is not on {label}: {stops:?}"))
+        .2
+        .center();
+    f.click_at(at, egui::PointerButton::Primary)
+}
+
+/// Clicks the Reset of the row labelled `label` whose line stands under its name; false where it has none.
+fn reset_line(f: &mut Frames, label: &str) -> bool {
+    let stops = stops(f, label);
+    let line = stops
+        .iter()
+        .map(|(.., at)| *at)
+        .reduce(|a, b| a | b)
+        .unwrap_or_else(|| panic!("{label} has no line: {:?}", f.drawn));
+    let at = f
+        .placed
+        .iter()
+        .find(|(t, at, _)| t == "Reset" && line.y_range().contains(at.center().y))
+        .map(|(_, at, _)| at.center());
+    if let Some(at) = at {
+        f.click_at(at, egui::PointerButton::Primary);
+    }
+    at.is_some()
+}
+
 /// Selecting the current scope gives focus back to its trigger. On webOS
 /// the Magic Remote pointer hides the ring, the remote arrows and D-pad restore it.
 #[test]
@@ -1099,7 +1163,7 @@ fn controller_overlay_and_color_tuning_open_with_their_sections_more_row() {
         (
             "Controller",
             "rumble_feel",
-            &["deadzone", "trigger_deadzone"][..],
+            &["trigger_deadzone", "stream_menu_buttons"][..],
         ),
         (
             "Streaming",
@@ -2727,6 +2791,10 @@ fn graphics_card_here() -> bool {
 mod controller_layers_tests;
 #[path = "settings_tests/controller_test_tests.rs"]
 mod controller_test_tests;
+#[path = "settings_tests/interactive_shots.rs"]
+mod interactive_shots;
+#[path = "settings_tests/interactive_tests.rs"]
+mod interactive_tests;
 #[path = "settings_tests/network_and_layout_tests.rs"]
 mod network_and_layout_tests;
 #[path = "settings_tests/overrides_and_vrr_tests.rs"]

@@ -3,6 +3,14 @@
 use super::*;
 use nightjar_policy::video_codec::hdr::HdrFormatChoice;
 
+/// Stream smoothness along its line: Auto beside it, then from the least delay to the smoothest.
+const SMOOTHNESS: [simple::Smoothness; 4] = [
+    simple::Smoothness::Auto,
+    simple::Smoothness::LowestDelay,
+    simple::Smoothness::Balanced,
+    simple::Smoothness::Smoothest,
+];
+
 pub(super) fn draw_video_sections(
     ui: &mut Ui,
     view: &View<'_>,
@@ -11,6 +19,7 @@ pub(super) fn draw_video_sections(
     ctx: &mut SectionsCtx<'_, '_>,
 ) {
     let display = ctx.display;
+    let tv = rows.tv;
     let wayland = ctx.wayland;
     let open = ctx.open;
     let vrr_offered = ctx.vrr_offered;
@@ -43,11 +52,16 @@ pub(super) fn draw_video_sections(
         };
         let pacing_pic = settings_previews::recommended_pacing_picture(s, vrr_capable, windowed);
         rows.preview_with(Preview::FramePacing, pacing_pic, smoothness_text);
+        if smoothness_custom {
+            // No stop is marked then.
+            rows.note(tr("Custom").to_owned(), *ON_SURFACE);
+        }
         rows.custom_reset(
             simple_smoothness_name(simple::Smoothness::Auto),
             smoothness_custom || choices.smoothness != simple::Smoothness::Auto,
         );
         rows.defer_reset();
+        rows.line = true;
         setting_row(
             ui,
             s,
@@ -56,15 +70,19 @@ pub(super) fn draw_video_sections(
             "Stream smoothness",
             "Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately.",
             |ui, s| {
-                let (response, picked) = widgets::choice_with_text(
-                    ui,
-                    "simple-smoothness",
-                    smoothness_text,
-                    &mut choices.smoothness,
-                    simple::Smoothness::ALL,
-                    |value| tr(simple_smoothness_name(value)),
-                );
-                if picked {
+                let labels = SMOOTHNESS.map(|value| tr(simple_smoothness_name(value)));
+                let at = SMOOTHNESS.iter().position(|v| *v == choices.smoothness);
+                let (picked, response) = pacing_stops::Stops {
+                    id: "simple-smoothness",
+                    name: tr("Stream smoothness"),
+                    labels: &labels,
+                    current: at.filter(|_| !smoothness_custom),
+                    auto_first: true,
+                    tv,
+                }
+                .show(ui);
+                if let Some(at) = picked {
+                    choices.smoothness = SMOOTHNESS[at];
                     simple_apply_row(s, &display, &caps, choices, SimpleRow::Smoothness);
                 }
                 response
@@ -953,6 +971,7 @@ pub(super) fn draw_video_sections(
     }
     // A main row beside Variable refresh rate, as on Android.
     rows.preview(Preview::FramePacing);
+    rows.line = true;
     setting_row(
         ui,
         s,
@@ -974,16 +993,19 @@ pub(super) fn draw_video_sections(
         },
         |ui, s| {
             let before = s.frame_pacing;
-            let mut picked = before.offered();
-            let response = Combo::from_id_salt("frame-pacing")
-                .selected_text(tr(s.frame_pacing.label()))
-                .show_ui(ui, |ui| {
-                    for &each in FramePacing::ALL {
-                        ui.selectable_value(&mut picked, each, tr(each.label()));
-                    }
-                })
-                .response;
-            if picked != before.offered() {
+            let labels: Vec<&str> = FramePacing::ALL.iter().map(|p| tr(p.label())).collect();
+            let (picked, response) = pacing_stops::Stops {
+                id: "frame-pacing",
+                name: tr("Frame pacing"),
+                labels: &labels,
+                current: FramePacing::ALL.iter().position(|p| *p == before.offered()),
+                auto_first: false,
+                tv,
+            }
+            .show(ui);
+            if let Some(picked) = picked.map(|at| FramePacing::ALL[at])
+                && picked != before.offered()
+            {
                 s.frame_pacing = picked;
             }
             // Picking a refresh-paced mode turns V-Sync on as its default; the user can still flip

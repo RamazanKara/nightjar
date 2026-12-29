@@ -934,16 +934,16 @@ fn the_side_list_stays_below_the_chrome_while_the_rows_scroll() {
     demo_page(&mut f, Page::Settings);
     f.l.settings_view.section = "Video";
     f.settle();
-    let (entry, row) = (top_of(&f, "Audio"), top_of(&f, "Frame Warp"));
+    let (entry, row) = (top_of(&f, "Audio"), top_of(&f, "Bitrate"));
     wheel(&mut f, Pos2::new(1500.0, 600.0), -200.0);
-    assert!(top_of(&f, "Frame Warp") < row - 50.0, "the rows move");
+    assert!(top_of(&f, "Bitrate") < row - 50.0, "the rows move");
     assert!(
         (top_of(&f, "Audio") - entry).abs() < 0.5,
         "the sections do not"
     );
     wheel(&mut f, Pos2::new(120.0, 680.0), 200.0);
     assert!(
-        (top_of(&f, "Frame Warp") - row).abs() < 0.5,
+        (top_of(&f, "Bitrate") - row).abs() < 0.5,
         "the wheel over the list scrolls the page too"
     );
 

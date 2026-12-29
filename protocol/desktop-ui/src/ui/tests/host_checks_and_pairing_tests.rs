@@ -559,9 +559,9 @@ fn settings_scroll_beside_their_column_on_a_wide_window() {
     let top = |f: &Frames| {
         f.placed
             .iter()
-            .find(|(t, ..)| t == "Frame Warp")
+            .find(|(t, ..)| t == "Bitrate")
             .map(|p| p.1.top())
-            .expect("the Frame Warp row")
+            .expect("the Bitrate row")
     };
     let before = top(&f);
     let beside = Pos2::new(1500.0, 600.0);

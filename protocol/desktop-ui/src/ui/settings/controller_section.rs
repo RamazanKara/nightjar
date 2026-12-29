@@ -1,14 +1,15 @@
 //! The Controller section, the controller editor: every controller setting in one place. Its main rows
 //! (Controllers, the buttons page and its test, the dead zones and vibration), then the
-//! Controller shortcuts, Controllers, Control Center and USB groups. Android's Controller section shows the same rows
-//! (`StreamSettings.SECTIONS`, "controller") directly in the top-level settings rail.
+//! Controller shortcuts, Controllers, Control Center and USB groups. The rows of the part chosen on the
+//! controller's picture stand right under it (`controller_card`), the others below. Android's
+//! Controller section shows the same rows (`StreamSettings.SECTIONS`, "controller") directly in the
+//! top-level settings rail.
 
 use super::*;
 
 pub(in crate::ui) fn studio_labels() -> crate::ui::controller_studio::Labels<'static> {
     crate::ui::controller_studio::Labels {
         title: tr("Controller Studio"),
-        scope: tr("Applies to every game"),
         stick_response: tr("Stick response"),
         stick_deadzone: tr("Stick dead zone"),
         trigger_deadzone: tr("Trigger dead zone"),
@@ -18,6 +19,8 @@ pub(in crate::ui) fn studio_labels() -> crate::ui::controller_studio::Labels<'st
     }
 }
 
+/// The section while it is open: the controller with the chosen part's rows, then all the others. A
+/// search and "Customized only" list every row once, in the section's order.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_controller_section(
     ui: &mut Ui,
@@ -33,28 +36,77 @@ pub(super) fn draw_controller_section(
     links: &mut Vec<(&'static str, Response)>,
     style: crate::glyphs::Style,
     commands: &mut Vec<Command>,
+    chosen: &mut crate::ui::controller_studio::Chosen,
+    saved_shortcuts: &[nightjar_policy::shortcuts::Shortcut],
     test: &mut crate::ui::controller_studio::ControllerTest,
     open_controllers: &mut Option<bool>,
     open_page: &mut Option<Screen>,
 ) {
-    let tv = rows.tv;
     rows.section(ui, en("Controller"));
+    let mut section =
+        |ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>, links: &mut _, commands: &mut _| {
+            controller_rows(
+                ui,
+                hosts,
+                screen,
+                pads,
+                s,
+                rows,
+                layered,
+                layers,
+                links,
+                style,
+                commands,
+                open_controllers,
+                open_page,
+            );
+        };
     if open == en("Controller") && !rows.listing() {
-        if let Some(pad_key) = crate::ui::controller_studio::show(
+        controller_card::draw(
             ui,
             s,
-            style,
+            rows,
             pads,
-            test,
             pad_rumble_support,
-            layered,
             layers,
-            &studio_labels(),
-        ) {
-            commands.push(Command::TestControllerRumble { pad_key });
+            style,
+            chosen,
+            test,
+            links,
+            commands,
+        );
+        let keys = chosen.part.rows();
+        rows.part = Some((keys, true));
+        section(ui, s, rows, links, commands);
+        if !layered {
+            controller_card::wheel(ui, s, saved_shortcuts, chosen, rows.tv, links);
         }
-        ui.add_space(space::M);
+        // The others are a card of their own.
+        rows.section(ui, en("Controller"));
+        ui.add_space(space::XL);
+        rows.part = Some((keys, false));
     }
+    section(ui, s, rows, links, commands);
+    rows.part = None;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn controller_rows(
+    ui: &mut Ui,
+    hosts: &Hosts,
+    screen: Screen,
+    pads: &crate::pads_view::PadsView,
+    s: &mut Settings,
+    rows: &mut Rows<'_>,
+    layered: bool,
+    layers: &crate::controller_layers::MappingLayers,
+    links: &mut Vec<(&'static str, Response)>,
+    style: crate::glyphs::Style,
+    commands: &mut Vec<Command>,
+    open_controllers: &mut Option<bool>,
+    open_page: &mut Option<Screen>,
+) {
+    let tv = rows.tv;
     setting_row(
         ui,
         s,

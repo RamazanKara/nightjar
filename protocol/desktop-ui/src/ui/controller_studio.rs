@@ -5,7 +5,12 @@
 //! scrubbable Stick Deadzone & Response Curve plot, spring-back stick physics, press ripples,
 //! live numeric telemetry, and an interactive Rumble / Haptics visual pulse test.
 
+mod card;
+mod dial;
+mod feel;
+mod holds;
 mod input;
+mod parts;
 mod remap;
 mod test_mode;
 
@@ -23,11 +28,18 @@ use crate::theme::{
 use crate::ui::settings_previews::Ink;
 use crate::ui::widgets::{Face, Size, Tone, button_in, group_fill, segments};
 use crate::ui::{glass, spring};
+pub(in crate::ui) use card::{Card, Hand};
+pub(in crate::ui) use dial::{Change, pick, sticks, triggers};
 use egui::{
     Align2, CornerRadius, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
     Vec2, pos2, vec2,
 };
+pub(in crate::ui) use feel::{
+    arrow, buttons, motion, paddle_names, paddles, play, playing, touch, touchpad, vibration,
+};
+pub(in crate::ui) use holds::holds;
 use input::{ControlTarget, Geometry, Reading};
+pub(in crate::ui) use parts::{Chosen, Part};
 pub(in crate::ui) use remap::{Point, picture};
 pub(in crate::ui) use test_mode::{ControllerTest, page_line};
 
@@ -51,7 +63,6 @@ const STICK_SPRING: spring::Tune = spring::Tune {
 #[derive(Clone, Copy)]
 pub(in crate::ui) struct Labels<'a> {
     pub title: &'a str,
-    pub scope: &'a str,
     pub stick_response: &'a str,
     pub stick_deadzone: &'a str,
     pub trigger_deadzone: &'a str,
@@ -380,42 +391,6 @@ fn response_curve_points(dz_anim: f32, outer_anim: f32) -> Vec<(f32, f32)> {
     pts[..len].to_vec()
 }
 
-/// Renders the Visual Controller Studio card at the top of `Controls` / `Controller`.
-/// While `test` runs it shows the controller used last and says how to stop.
-/// Returns `Some(pad_key)` when the user triggers the Rumble Test button for a connected
-/// controller that supports hardware rumble.
-#[allow(clippy::too_many_arguments)]
-pub(in crate::ui) fn show(
-    ui: &mut Ui,
-    s: &Settings,
-    style: Style,
-    pads: &PadsView,
-    test: &mut ControllerTest,
-    pad_rumble_support: &std::collections::BTreeMap<String, bool>,
-    layered: bool,
-    layers: &crate::controller_layers::MappingLayers,
-    labels: &Labels<'_>,
-) -> Option<Option<String>> {
-    let pad = test.shown(pads).map(|pad| test.as_read(pad));
-    let pad = pad.as_ref();
-    let map = pad.map_or_else(Mapping::default, |p| {
-        layers.resolve(&p.key, pads.mappings.get(&p.key))
-    });
-    let layout = StudioLayout::detect(pad, style);
-    let rumble_supported = pad.map(|p| pad_rumble_support.get(&p.key).copied().unwrap_or(true));
-    studio(
-        ui,
-        s,
-        pad,
-        &map,
-        layout,
-        rumble_supported,
-        layered,
-        labels,
-        Some((test, pads)),
-    )
-}
-
 /// The test page previews unsaved changes for the selected controller, including saved
 /// mappings whose device is currently disconnected.
 /// Returns `Some(pad_key)` when the user triggers the Rumble Test button for a rumble-capable pad.
@@ -435,9 +410,7 @@ pub(in crate::ui) fn test_pad(
         map,
         layout,
         rumble_supported,
-        true,
         &super::settings::controller_section::studio_labels(),
-        None,
     )
 }
 
@@ -513,7 +486,14 @@ fn format_curve_footer_single(zones: DeadZones, labels: &Labels<'_>) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The picture chosen for a controller: its own until the player looks at another one.
+fn layout_id(ui: &Ui, pad: Option<&PadEntry>) -> Id {
+    pad.map_or_else(
+        || Id::unique("controller-studio-layout"),
+        |p| ui.scope_id().with(("controller-studio-layout", &p.key)),
+    )
+}
+
 fn studio(
     ui: &mut Ui,
     s: &Settings,
@@ -521,14 +501,9 @@ fn studio(
     map: &Mapping,
     default_layout: StudioLayout,
     rumble_supported: Option<bool>,
-    layered: bool,
     labels: &Labels<'_>,
-    test: Option<(&mut ControllerTest, &PadsView)>,
 ) -> Option<Option<String>> {
-    let pick_id = pad.map_or_else(
-        || Id::unique("controller-studio-layout"),
-        |p| ui.scope_id().with(("controller-studio-layout", &p.key)),
-    );
+    let pick_id = layout_id(ui, pad);
     let anim_id = pick_id.with("studio-anim");
     let curve_id = pick_id.with("studio-curve-scrub");
     let active_layout = ui.data(|d| d.get_temp(pick_id)).unwrap_or(default_layout);
@@ -538,18 +513,7 @@ fn studio(
     let title =
         ui.painter()
             .layout_no_wrap(labels.title.to_owned(), semibold(text::BODY), *ON_SURFACE);
-    let scope = (!layered).then(|| {
-        ui.painter().layout_no_wrap(
-            labels.scope.to_owned(),
-            regular(text::LABEL),
-            *ON_SURFACE_VARIANT,
-        )
-    });
-    let title_w = title
-        .size()
-        .x
-        .max(scope.as_ref().map_or(0.0, |g| g.size().x));
-    let title_h = title.size().y + scope.as_ref().map_or(0.0, |g| 2.0 + g.size().y);
+    let (title_w, title_h) = title.size().into();
     let layouts: Vec<StudioLayout> = StudioLayout::offered().collect();
     // As wide as the layouts were drawn last; before that, a guess that fits them.
     let picker_id = pick_id.with("picker-width");
@@ -568,11 +532,7 @@ fn studio(
     } else {
         PANEL_H * 2.0 + space::XL
     };
-    let row = test
-        .as_ref()
-        .map(|(test, pads)| test_mode::Row::new(ui, inner_w, test, pads, s.swap_face_buttons));
-    let row_h = row.as_ref().map_or(0.0, |row| space::M + row.height);
-    let card_h = CARD_PAD * 2.0 + header_h + row_h + space::M + body_h;
+    let card_h = CARD_PAD * 2.0 + header_h + space::M + body_h;
     let (card_rect, _) = ui.allocate_exact_size(vec2(avail, card_h), Sense::hover());
 
     if ui.is_rect_visible(card_rect) {
@@ -593,16 +553,8 @@ fn studio(
     } else {
         inner.top() + (header_h - title_h) / 2.0
     };
-    let title_size = title.size().y;
     ui.painter()
         .galley(pos2(inner.left(), words_top), title, *ON_SURFACE);
-    if let Some(scope) = scope {
-        ui.painter().galley(
-            pos2(inner.left(), words_top + title_size + 2.0),
-            scope,
-            *ON_SURFACE_VARIANT,
-        );
-    }
     let picker = if header_stacked {
         Rect::from_min_size(
             pos2(inner.left(), words_top + title_h + space::S),
@@ -635,19 +587,7 @@ fn studio(
         }
     }
 
-    if let (Some(row), Some((test, pads))) = (row, test) {
-        let at = Rect::from_min_size(
-            pos2(inner.left(), inner.top() + header_h + space::M),
-            vec2(inner.width(), row.height),
-        );
-        // The test goes on while the player can see it.
-        if ui.is_rect_visible(card_rect) {
-            test.drawn();
-        }
-        row.show(ui, at, test, pads);
-    }
-
-    let body_top = inner.top() + header_h + row_h + space::M;
+    let body_top = inner.top() + header_h + space::M;
     let (pad_rect, curve_rect) = if side_by_side {
         let gap = space::XL;
         let pad_w = ((inner.width() - gap) * 0.58).round();
@@ -687,18 +627,25 @@ fn studio(
             .unwrap_or_default();
         let mut keep_animating = anim.step(now, &reading, motion);
 
-        let rumble_clicked = paint_controller_panel(
+        paint_telemetry_strip(
+            ui.painter(),
+            pad_rect,
+            s,
+            active_layout,
+            labels,
+            &reading,
+            anim.rumble_progress(now),
+            rumble_supported,
+        );
+        paint_picture(ui, s, active_layout, &geom, &reading, &anim, pick_id, true);
+        // Under it, what the controller can do and the vibration test.
+        let rumble_clicked = footer(
             ui,
             pad_rect,
             s,
             active_layout,
             labels,
-            &geom,
-            &reading,
-            &anim,
             pick_id,
-            now,
-            motion,
             rumble_supported,
         );
         if rumble_clicked {
@@ -719,6 +666,15 @@ fn studio(
     rumble_hardware_request
 }
 
+/// What is pressed or pointed at, in words, and its value.
+struct Telemetry {
+    words: String,
+    value: String,
+    /// Something on the controller is pressed or moved, not only pointed at.
+    live: bool,
+    lit: bool,
+}
+
 /// The line over the controller: what is pressed or pointed at, and its value at the end.
 #[allow(clippy::too_many_arguments)]
 fn paint_telemetry_strip(
@@ -731,9 +687,60 @@ fn paint_telemetry_strip(
     rumble_progress: Option<f32>,
     rumble_supported: Option<bool>,
 ) {
-    let strip_y = rect.top();
-    let (left_x, right_x) = (rect.left(), rect.right());
+    let telemetry = telemetry(
+        s,
+        layout,
+        labels,
+        reading,
+        rumble_progress,
+        rumble_supported,
+    );
+    let value_w = paint_value(painter, rect, &telemetry);
+    paint_words(painter, rect.with_max_x(rect.right() - value_w), &telemetry);
+}
 
+/// The value at the right end of `rect`; the width it takes with its gap.
+fn paint_value(painter: &Painter, rect: Rect, telemetry: &Telemetry) -> f32 {
+    if telemetry.value.is_empty() {
+        return 0.0;
+    }
+    let ink = telemetry.ink();
+    let g = painter.layout_no_wrap(telemetry.value.clone(), semibold(text::LABEL), ink);
+    let width = g.size().x + space::M;
+    painter.galley(pos2(rect.right() - g.size().x, rect.top()), g, ink);
+    width
+}
+
+fn paint_words(painter: &Painter, rect: Rect, telemetry: &Telemetry) {
+    let font = if telemetry.live {
+        semibold(text::LABEL)
+    } else {
+        regular(text::LABEL)
+    };
+    let ink = telemetry.ink();
+    let mut job = egui::text::LayoutJob::simple_singleline(telemetry.words.clone(), font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width().max(40.0));
+    painter.galley(rect.min, painter.layout_job(job), ink);
+}
+
+impl Telemetry {
+    fn ink(&self) -> egui::Color32 {
+        if self.lit {
+            *ON_SURFACE
+        } else {
+            *ON_SURFACE_VARIANT
+        }
+    }
+}
+
+fn telemetry(
+    s: &Settings,
+    layout: StudioLayout,
+    labels: &Labels<'_>,
+    reading: &Reading,
+    rumble_progress: Option<f32>,
+    rumble_supported: Option<bool>,
+) -> Telemetry {
     // Collect currently pressed short button glyphs on the stack (zero heap allocation).
     let face = layout.face_labels(s.swap_face_buttons);
     let mut pressed_buf = [""; BUTTON_MAP.len()];
@@ -809,20 +816,8 @@ fn paint_telemetry_strip(
         String::new()
     };
 
-    let ink = if any_live || reading.hovered.is_some() {
-        *ON_SURFACE
-    } else {
-        *ON_SURFACE_VARIANT
-    };
-    let mut right_w = 0.0_f32;
-    if !right_text.is_empty() {
-        let g = painter.layout_no_wrap(right_text, semibold(text::LABEL), ink);
-        right_w = g.size().x + space::M;
-        painter.galley(pos2(right_x - g.size().x, strip_y), g, ink);
-    }
-
     // Left-hand live callout text.
-    let callout = if rumble_progress.is_some() {
+    let words = if rumble_progress.is_some() {
         if rumble_supported == Some(false) {
             format!("{} · {}", labels.vibration, tr("Not supported"))
         } else {
@@ -841,45 +836,31 @@ fn paint_telemetry_strip(
         layout.label().to_owned()
     };
 
-    let font = if any_live {
-        semibold(text::LABEL)
-    } else {
-        regular(text::LABEL)
-    };
-    let mut job = egui::text::LayoutJob::simple_singleline(callout, font, ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width((right_x - left_x - right_w).max(40.0));
-    painter.galley(pos2(left_x, strip_y), painter.layout_job(job), ink);
+    Telemetry {
+        words,
+        value: right_text,
+        live: any_live,
+        lit: any_live || reading.hovered.is_some(),
+    }
 }
 
+/// The controller itself, live. `travel` writes how far the triggers are pulled beside them.
 #[allow(clippy::too_many_arguments)]
-fn paint_controller_panel(
-    ui: &mut Ui,
-    rect: Rect,
+fn paint_picture(
+    ui: &Ui,
     s: &Settings,
     layout: StudioLayout,
-    labels: &Labels<'_>,
     geom: &Geometry,
     reading: &Reading,
     anim: &StudioAnim,
     pick_id: Id,
-    now: f64,
-    motion: bool,
-    rumble_supported: Option<bool>,
-) -> bool {
+    travel_words: bool,
+) {
     let painter = ui.painter();
     let hc = high_contrast();
+    let now = ui.input(|i| i.time);
+    let motion = spring::motion(ui.ctx());
     let rumble_p = anim.rumble_progress(now);
-
-    paint_telemetry_strip(
-        painter,
-        rect,
-        s,
-        layout,
-        labels,
-        reading,
-        rumble_p,
-        rumble_supported,
-    );
 
     // Damped harmonic vibration offset during Rumble Test (disabled in Reduced Motion).
     let shake = match (rumble_p, motion) {
@@ -1034,6 +1015,9 @@ fn paint_controller_panel(
             bump_stroke,
             StrokeKind::Inside,
         );
+        if !travel_words {
+            continue;
+        }
         let value_buf;
         let value: &str = if travel == 0 {
             "0%"
@@ -1493,13 +1477,10 @@ fn paint_controller_panel(
             bc,
             Align2::CENTER_CENTER,
             glyph,
-            semibold((9.5 * u).clamp(8.0, 11.5)),
+            semibold((9.5 * u).clamp(8.0, if travel_words { 11.5 } else { 15.0 })),
             ink,
         );
     }
-
-    // Under it, what the controller can do and the vibration test.
-    footer(ui, rect, s, layout, labels, pick_id, rumble_supported)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1835,7 +1816,6 @@ mod tests {
     fn test_labels() -> Labels<'static> {
         Labels {
             title: "Controller Studio",
-            scope: "Applies to every game",
             stick_response: "Stick response",
             stick_deadzone: "Stick dead zone",
             trigger_deadzone: "Trigger dead zone",
@@ -1843,6 +1823,21 @@ mod tests {
             touchpad: "Touchpad input",
             vibration: "Vibration",
         }
+    }
+
+    /// The picture as the test page shows it for the first controller.
+    fn page(
+        ui: &mut Ui,
+        s: &Settings,
+        style: Style,
+        pads: &PadsView,
+        support: &std::collections::BTreeMap<String, bool>,
+    ) -> Option<Option<String>> {
+        let pad = pads.pads.first();
+        let layout = StudioLayout::detect(pad, style);
+        let supported = pad.map(|p| support.get(&p.key).copied().unwrap_or(true));
+        let labels = test_labels();
+        studio(ui, s, pad, &Mapping::default(), layout, supported, &labels)
     }
 
     #[test]
@@ -2005,17 +2000,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let _ = show(
-                        ui,
-                        &settings,
-                        Style::Xbox,
-                        &pads,
-                        &mut ControllerTest::default(),
-                        &support,
-                        false,
-                        &Default::default(),
-                        &labels,
-                    );
+                    let _ = page(ui, &settings, Style::Xbox, &pads, &support);
                 },
             );
             out.textures_delta.clear();
@@ -2045,17 +2030,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        if let Some(r) = show(
-                            ui,
-                            &settings,
-                            Style::Xbox,
-                            &pads,
-                            &mut ControllerTest::default(),
-                            &support,
-                            false,
-                            &Default::default(),
-                            &labels,
-                        ) {
+                        if let Some(r) = page(ui, &settings, Style::Xbox, &pads, &support) {
                             req = Some(r);
                         }
                     },
@@ -2106,16 +2081,12 @@ mod tests {
                     },
                     |ui| {
                         let drawn = ui.vertical(|ui| {
-                            let _ = show(
+                            let _ = page(
                                 ui,
                                 &Settings::default(),
                                 Style::Xbox,
                                 &PadsView::default(),
-                                &mut ControllerTest::default(),
                                 &std::collections::BTreeMap::new(),
-                                false,
-                                &Default::default(),
-                                &test_labels(),
                             );
                             next = ui.label("the next row").rect;
                         });
@@ -2135,7 +2106,6 @@ mod tests {
     #[test]
     fn layout_pills_tab_left_to_right_in_wide_and_stacked_headers() {
         crate::theme::own_palette();
-        let labels = test_labels();
         let settings = Settings::default();
         let pads = PadsView::default();
         for width in [680.0_f32, 420.0_f32] {
@@ -2153,16 +2123,12 @@ mod tests {
                     ..Default::default()
                 };
                 let mut out = ctx.run_ui(raw.take(), |ui| {
-                    let _ = show(
+                    let _ = page(
                         ui,
                         &settings,
                         Style::Xbox,
                         &pads,
-                        &mut ControllerTest::default(),
                         &std::collections::BTreeMap::new(),
-                        false,
-                        &Default::default(),
-                        &labels,
                     );
                 });
                 out.textures_delta.clear();
@@ -2274,17 +2240,23 @@ mod tests {
                                     .inner_margin(16.0),
                             )
                             .show(ui, |ui| {
-                                let _ = show(
-                                    ui,
-                                    &settings,
-                                    layout_style,
-                                    &pads,
-                                    &mut test,
-                                    &std::collections::BTreeMap::new(),
-                                    false,
-                                    &Default::default(),
-                                    &labels,
-                                );
+                                if !testing {
+                                    let none = std::collections::BTreeMap::new();
+                                    let _ = page(ui, &settings, layout_style, &pads, &none);
+                                    return;
+                                }
+                                let card = Card {
+                                    s: &settings,
+                                    style: layout_style,
+                                    pads: &pads,
+                                    layers: &Default::default(),
+                                    rumble: &Default::default(),
+                                    labels: &labels,
+                                    tv: false,
+                                    device_motion: false,
+                                    value: &|_, _| "10%".to_owned(),
+                                };
+                                card.show(ui, &mut Chosen::default(), &mut test);
                             });
                     },
                 );

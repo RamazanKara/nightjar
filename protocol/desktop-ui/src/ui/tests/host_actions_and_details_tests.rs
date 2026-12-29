@@ -2066,7 +2066,7 @@ fn a_games_page_opens_that_games_controller_settings() {
         );
         assert_eq!(f.l.settings_view.section, "Controller");
         assert!(
-            shows(&f, "Button remapping"),
+            shows(&f, "Stick dead zone"),
             "{size:?}: its rows show: {:?}",
             f.drawn
         );

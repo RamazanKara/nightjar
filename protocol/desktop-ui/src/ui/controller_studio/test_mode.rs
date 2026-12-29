@@ -6,7 +6,6 @@
 //! The press that starts the test and the one that ends it belong to neither side: controllers stay
 //! captured, and show nothing yet, until everything on them is let go.
 
-use super::BUTTON_H;
 use crate::gamepad_types::sdl_button_index::{EAST, SOUTH};
 use crate::glyphs::{Face as FaceButton, Style};
 use crate::pads_view::{PadEntry, PadsView};
@@ -16,7 +15,7 @@ use crate::ui::design_tokens::SIZE_SLIDER_TRACK;
 use crate::ui::widgets::{Face, Size, Tone, button_in};
 use crate::ui::work::rows::progress;
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Galley, Id, Rect, Ui, UiBuilder, pos2, vec2};
+use egui::{Galley, Id, Pos2, Rect, Ui, UiBuilder, pos2, vec2};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,8 +25,6 @@ pub(in crate::ui) const HOLD_SECS: f64 = 1.0;
 const SETTLE_SECS: f64 = 3.0;
 /// Sticks and triggers count as let go below this: the least travel at which the menus let go.
 const AT_REST: u16 = 8_000;
-/// Beside the button the words need this much room, else they stand below it.
-const WORDS_BESIDE: f32 = 220.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Phase {
@@ -244,104 +241,81 @@ fn wrapped(ui: &Ui, mut job: LayoutJob, width: f32) -> Arc<Galley> {
     ui.painter().layout_job(job)
 }
 
-/// The row that starts the test and says how to stop it. Its room is the same before and during the
-/// test, so nothing moves when it starts.
-pub(super) struct Row {
-    button_w: f32,
-    beside: bool,
+/// The button that starts and ends the test, as wide for either of its words.
+pub(super) fn button_width(ui: &Ui) -> f32 {
+    [tr("Test controller"), tr("Done")]
+        .map(|words| face(words, false).width(ui))
+        .into_iter()
+        .fold(0.0, f32::max)
+}
+
+pub(super) fn button(ui: &mut Ui, rect: Rect, test: &mut ControllerTest, pads: &PadsView) {
+    let running = test.running();
+    let words = if running {
+        tr("Done")
+    } else {
+        tr("Test controller")
+    };
+    let id = Id::unique("controller-test-button");
+    let enabled = running || !pads.pads.is_empty();
+    let response = button_in(ui, rect, id, face(words, running), enabled);
+    if !running {
+        let what = tr("Try every button without moving the menus.");
+        ui.ctx()
+            .accesskit_node_builder(id, |node| node.set_description(what));
+        response.clone().on_hover_text(what);
+    }
+    if std::mem::take(&mut test.focus) && enabled {
+        response.request_focus();
+    }
+    if response.clicked() {
+        if running {
+            test.finish();
+        } else {
+            test.start();
+        }
+        ui.ctx().request_repaint();
+    }
+}
+
+const fn face(words: &str, running: bool) -> Face<'_> {
+    let tone = if running { Tone::Primary } else { Tone::Quiet };
+    Face::new(None, words, tone, Size::CONTROL)
+}
+
+/// The line under the controller's name: what the picture is for, and during the test how to stop it.
+/// Its room is the same before and during the test, so nothing moves when it starts.
+pub(super) struct Line {
     words: Arc<Galley>,
-    words_h: f32,
     pub height: f32,
 }
 
-impl Row {
+impl Line {
     pub fn new(ui: &Ui, width: f32, test: &ControllerTest, pads: &PadsView, swap: bool) -> Self {
-        let button_w = [tr("Test controller"), tr("Done")]
-            .map(|words| face(words).width(ui))
-            .into_iter()
-            .fold(0.0, f32::max)
-            .min(width);
-        let left = width - button_w - space::L;
-        let beside = left >= WORDS_BESIDE;
-        let room = if beside { left } else { width };
+        let change = tr("Press a control on the picture to change it.");
         let idle = if pads.pads.is_empty() {
-            tr("Connect a controller and press any button.")
+            let connect = tr("Connect a controller and press any button.");
+            plain(&format!("{change}\n{connect}"))
         } else {
-            tr("Try every button without moving the menus.")
+            plain(change)
         };
-        let idle = wrapped(ui, plain(idle), room);
-        let running = wrapped(ui, how_to_finish(test.shown(pads), swap), room);
-        let words_h = idle.size().y.max(running.size().y);
-        let under_button = words_h + space::S + SIZE_SLIDER_TRACK;
+        let idle = wrapped(ui, idle, width);
+        let running = wrapped(ui, how_to_finish(test.shown(pads), swap), width);
+        let height = (running.size().y + space::S + SIZE_SLIDER_TRACK).max(idle.size().y);
         Self {
-            button_w,
-            beside,
             words: if test.running() { running } else { idle },
-            words_h,
-            height: if beside {
-                under_button.max(BUTTON_H)
-            } else {
-                BUTTON_H + space::S + under_button
-            },
+            height,
         }
     }
 
-    pub fn show(self, ui: &mut Ui, rect: Rect, test: &mut ControllerTest, pads: &PadsView) {
-        let running = test.running();
-        let button = Rect::from_min_size(
-            if self.beside {
-                pos2(rect.left(), rect.center().y - BUTTON_H / 2.0)
-            } else {
-                rect.min
-            },
-            vec2(self.button_w, BUTTON_H),
-        );
-        let words = if running {
-            tr("Done")
-        } else {
-            tr("Test controller")
-        };
-        let id = Id::unique("controller-test-button");
-        let enabled = running || !pads.pads.is_empty();
-        let response = button_in(ui, button, id, face(words), enabled);
-        if std::mem::take(&mut test.focus) && enabled {
-            response.request_focus();
-        }
-        let left = if self.beside {
-            button.right() + space::L
-        } else {
-            rect.left()
-        };
-        let block = if running {
-            self.words.size().y + space::S + SIZE_SLIDER_TRACK
-        } else {
-            self.words.size().y
-        };
-        let top = if self.beside {
-            rect.center().y - block / 2.0
-        } else {
-            button.bottom() + space::S
-        };
+    pub fn show(self, ui: &mut Ui, at: Pos2, width: f32, test: &ControllerTest) {
         let said = self.words.text().to_owned();
-        let size = vec2(rect.right() - left, self.words.size().y.min(self.words_h));
-        let at = Rect::from_min_size(pos2(left, top), size);
+        let at = Rect::from_min_size(at, vec2(width, self.words.size().y));
         words_at(ui, at, self.words);
-        if running {
+        if test.running() {
             hold_line(ui, at, test.held_for, &said);
         }
-        if response.clicked() {
-            if running {
-                test.finish();
-            } else {
-                test.start();
-            }
-            ui.ctx().request_repaint();
-        }
     }
-}
-
-const fn face(words: &str) -> Face<'_> {
-    Face::new(None, words, Tone::Primary, Size::CONTROL)
 }
 
 fn words_at(ui: &mut Ui, at: Rect, words: Arc<Galley>) {
@@ -382,7 +356,7 @@ pub(in crate::ui) fn page_line(
 mod tests {
     use super::*;
     use crate::pads_view::PadBrand;
-    use egui::{Pos2, RawInput};
+    use egui::RawInput;
     use std::sync::Mutex;
 
     type Raw = Arc<Mutex<(u32, [i16; 6])>>;

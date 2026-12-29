@@ -399,10 +399,9 @@ fn recommended_rows_remove_static_preview_strip_and_contextualize_details_on_int
         "{:?}",
         row_words(&f, "Picture quality")
     );
-    assert!(
-        row_words(&f, "Stream smoothness").contains(&"Auto (recommended)"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Auto (recommended)")
     );
     assert!(
         row_words(&f, "HDR").contains(&"Off"),
@@ -411,8 +410,7 @@ fn recommended_rows_remove_static_preview_strip_and_contextualize_details_on_int
     );
 
     // Picking Stream smoothness -> Smoothest reveals its contextual pacing diagram with the new value.
-    click_value(&mut f, "Stream smoothness", "Auto (recommended)");
-    click_last(&mut f, "Smoothest");
+    click_stop(&mut f, "Stream smoothness", "Smoothest");
     f.settle();
     assert_eq!(f.l.settings.bitrate_kbps, 150_000);
     assert!(!simple_row_custom(
@@ -429,10 +427,9 @@ fn recommended_rows_remove_static_preview_strip_and_contextualize_details_on_int
         true,
         SimpleRow::Picture
     ));
-    assert!(
-        row_words(&f, "Stream smoothness").contains(&"Smoothest"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Smoothest")
     );
     assert!(
         row_words(&f, "Picture quality").contains(&"Custom"),
@@ -725,11 +722,11 @@ fn the_setup_section_shows_the_simple_layer_and_back_applies_it() {
     ] {
         assert!(shows(&f, row), "{row} is not drawn: {:?}", f.drawn);
     }
-    assert!(
-        !row_words(&f, "Stream smoothness").contains(&"Custom"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Auto (recommended)")
     );
+    assert!(!shows(&f, "Custom"), "{:?}", f.drawn);
     f.l.settings.frame_pacing = FramePacing::CapFps;
     assert!(
         simple_state(
@@ -741,14 +738,10 @@ fn the_setup_section_shows_the_simple_layer_and_back_applies_it() {
         .1
     );
     f.settle();
-    assert!(
-        row_words(&f, "Stream smoothness").contains(&"Custom"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
-    );
-    // Picking the stored choice while Custom applies the profile (it is what the row shows).
-    let _ = click_value(&mut f, "Stream smoothness", "Custom");
-    let _ = click_last(&mut f, "Auto (recommended)");
+    assert!(shows(&f, "Custom"), "{:?}", f.drawn);
+    assert_eq!(marked_stop(&mut f, "Stream smoothness"), None);
+    // Picking the stored choice while Custom applies the profile.
+    let _ = click_stop(&mut f, "Stream smoothness", "Auto (recommended)");
     f.settle();
     assert_eq!(FramePacing::STANDARD, f.l.settings.frame_pacing);
     f.l.settings.frame_pacing = FramePacing::CapFps;
@@ -777,11 +770,11 @@ fn the_setup_section_shows_the_simple_layer_and_back_applies_it() {
     assert!(saved.iter().any(|c| matches!(c, Command::SaveSettings)));
     f.settle();
     assert_eq!(f.l.settings.frame_pacing, FramePacing::STANDARD);
-    assert!(
-        !row_words(&f, "Stream smoothness").contains(&"Custom"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Auto (recommended)")
     );
+    assert!(!shows(&f, "Custom"), "{:?}", f.drawn);
 }
 
 #[test]
@@ -814,15 +807,15 @@ fn custom_recommended_rows_reset_independently_even_when_auto_was_last_chosen() 
     });
     f.l.settings_view.section = "Quick settings";
     f.settle();
-    for row in ["Stream smoothness", "Picture quality"] {
-        assert!(row_words(&f, row).contains(&"Custom"));
-        assert!(row_words(&f, row).contains(&"Reset"));
-    }
+    let customs = f.drawn.iter().filter(|t| *t == "Custom").count();
+    assert_eq!(customs, 2, "each row says it: {:?}", f.drawn);
+    assert_eq!(marked_stop(&mut f, "Stream smoothness"), None);
+    assert!(row_words(&f, "Picture quality").contains(&"Reset"));
     click_value(&mut f, "Picture quality", "Reset");
     f.settle();
     assert_eq!(f.l.settings.bitrate_kbps, 0);
     assert_eq!(f.l.settings.frame_pacing, FramePacing::CapFps);
-    click_value(&mut f, "Stream smoothness", "Reset");
+    assert!(reset_line(&mut f, "Stream smoothness"));
     f.settle();
     assert_eq!(f.l.settings.frame_pacing, FramePacing::STANDARD);
     assert_eq!(f.l.settings.fps, 90);
@@ -838,28 +831,22 @@ fn recommended_row_reset_reapplies_simple_profile_without_corrupting_to_custom()
     f.settle();
 
     // Pick Smoothest, then click per-row Reset on Stream smoothness.
-    click_value(&mut f, "Stream smoothness", "Auto (recommended)");
-    click_last(&mut f, "Smoothest");
+    click_stop(&mut f, "Stream smoothness", "Smoothest");
     f.settle();
     assert_eq!(f.l.settings.frame_pacing, FramePacing::Smoothness);
-    assert!(
-        row_words(&f, "Stream smoothness").contains(&"Reset"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
-    );
-    click_value(&mut f, "Stream smoothness", "Reset");
+    assert!(reset_line(&mut f, "Stream smoothness"), "{:?}", f.drawn);
     f.settle();
     assert_eq!(f.l.settings.simple_smoothness, simple::Smoothness::Auto);
     assert_eq!(f.l.settings.frame_pacing, FramePacing::STANDARD);
-    assert!(
-        !row_words(&f, "Stream smoothness").contains(&"Custom"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
+    assert_eq!(
+        marked_stop(&mut f, "Stream smoothness").as_deref(),
+        Some("Auto (recommended)")
     );
+    assert!(!shows(&f, "Custom"), "{:?}", f.drawn);
     assert!(
-        !row_words(&f, "Stream smoothness").contains(&"Reset"),
-        "{:?}",
-        row_words(&f, "Stream smoothness")
+        !reset_line(&mut f, "Stream smoothness"),
+        "nothing left to reset: {:?}",
+        f.drawn
     );
 
     // Pick Save data, then click per-row Reset on Picture quality.

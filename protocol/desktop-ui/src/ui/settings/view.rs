@@ -82,6 +82,10 @@ pub(in crate::ui) struct SettingsView {
     pub(in crate::ui) hdr_probed: bool,
     /// Previewable rows whose visual details diagram is currently expanded.
     pub(in crate::ui) open_previews: Vec<&'static str>,
+    /// The preset looked at and the way back from the one just applied.
+    pub(in crate::ui) presets: preset_cards::PresetCards,
+    /// The part chosen on the controller's picture, until Nightjar closes.
+    pub(in crate::ui) studio: controller_studio::Chosen,
 }
 
 /// Fold state is stored by its original section name. Renaming a page keeps old clients and

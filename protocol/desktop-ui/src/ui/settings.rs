@@ -285,11 +285,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["mcp_human_takeover_cooldown_ms"],
         &["mcp_max_actions_per_sec"],
     ],
-    &[
-        &["error_correction"],
-        &["pyrowave_decoder"],
-        &["decoder"],
-    ],
+    &[&["error_correction"], &["pyrowave_decoder"], &["decoder"]],
 ];
 
 /// The Resolution menu after Native: Android's 16:9 sizes with common PC and laptop ones, then
@@ -360,11 +356,15 @@ mod advanced_sections;
 mod assist_card;
 mod bitrate;
 mod choices;
+mod controller_card;
 pub(super) mod controller_section;
 mod controls_sections;
 mod finger_tap_rows;
 pub(in crate::ui) mod ios;
 mod narrow;
+mod pacing_stops;
+mod pointer_pad;
+mod preset_cards;
 mod private_networks;
 mod profiles;
 mod row;
@@ -373,6 +373,7 @@ mod scope;
 mod tv;
 mod video_sections;
 mod view;
+mod wheel_places;
 mod widgets;
 
 /// The codec name a TV shows for a PyroWave saved on another device, for the tests.
@@ -402,11 +403,10 @@ pub(super) use choices::{
     set_vrr_choice, sharp_color, video_driver, vrr_choice, vrr_tear_free_applies,
 };
 #[cfg(test)]
+pub(super) use rows::{ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text};
 pub(super) use rows::{
-    ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, value_text,
-};
-pub(super) use rows::{
-    Rows, network_test_pc, set_start_screen, start_screen, test_pcs, value_text_for,
+    Rows, guide_hold_name, network_test_pc, set_start_screen, start_screen, test_pcs,
+    value_text_for,
 };
 pub(in crate::ui) use tv::starts_games;
 pub use tv::{decoder_falling_behind_warning, fall_behind_warning, stream_may_fall_behind};
@@ -428,9 +428,9 @@ use choices::{
 use frame::Form;
 use row::{LayerState, PreviewSlot, settings_row};
 use rows::{
-    audio_name, drawable_language_name, guide_hold_name, gyro_button_name, menu_combo_name,
-    mobile_bitrate_name, network_grace_name, offline, reduce_motion_name, start_screen_name,
-    stream_menu_button, test_pc_choice,
+    audio_name, drawable_language_name, gyro_button_name, menu_combo_name, mobile_bitrate_name,
+    network_grace_name, offline, reduce_motion_name, start_screen_name, stream_menu_button,
+    test_pc_choice,
 };
 #[cfg(test)]
 use rows::{stream_menu_button_choice, stream_menu_button_name};
@@ -438,7 +438,7 @@ use view::{search_id, section_index, simple_picture_name};
 pub(in crate::ui) use view::{simple_hdr_name, simple_smoothness_name};
 #[cfg(test)]
 use widgets::banner;
-use widgets::{ListPlace, notice, section_chip};
+use widgets::{ListPlace, notice};
 
 /// A title's line in the page heads' type, a little smaller where `width` is short of it.
 fn title_line(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Galley> {
@@ -498,6 +498,9 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) reset_all: bool,
     pub(super) reset_stream: bool,
     pub(super) controller_test: &'a mut controller_studio::ControllerTest,
+    /// The part of the controller chosen on its picture.
+    pub(super) studio: &'a mut controller_studio::Chosen,
+    pub(super) saved_shortcuts: &'a [nightjar_policy::shortcuts::Shortcut],
     pub(super) open_controllers: Option<bool>,
     pub(super) open_help: bool,
     /// Settings' Restart now, after a change to or from a Mac's Own Space.
@@ -559,7 +562,7 @@ impl Launcher {
     }
 
     /// Escape or B dismisses one layer at a time: the menu of who the settings are for, an inline
-    /// confirmation, the search field, its results, "Customized only", then on a narrow window a section's page for the
+    /// confirmation, a preset's comparison, the search field, its results, "Customized only", then on a narrow window a section's page for the
     /// list. True when the page stays.
     pub(super) fn escape_search(&mut self) -> bool {
         // A row's "…" menu, whose button takes the focus back.
@@ -588,6 +591,9 @@ impl Launcher {
         }
         if std::mem::take(&mut view.confirm_reset) {
             view.focus_reset = true;
+            return true;
+        }
+        if view.presets.cancel() {
             return true;
         }
         if view.search_focused {
@@ -912,7 +918,7 @@ impl Launcher {
         // Android's Presets, under the section's title and above the rows they change; a PC's,
         // game's or profile's settings, a search and "Customized only" have none.
         if !layered && !self.settings_view.listing() && preset_section(self.settings_view.section) {
-            self.presets_row(&mut column);
+            self.presets_row(&mut column, commands);
             // A card of its own: the rows' group would otherwise join it.
             column.add_space(space::L);
         }
@@ -956,153 +962,6 @@ impl Launcher {
                 self.left_to_sections(ui, rows_rect, &entries);
                 self.right_to_rows(ui, &entries);
             }
-        }
-    }
-
-    /// Presets: Android's chips for one-tap sets of resolution, frame rate and bitrate, the one
-    /// the settings are marked, else the value says Custom as strongly as the label. A chip asks
-    /// before it replaces them (`Dialog::ConfirmPreset`). The chips are one line beside the label
-    /// where the row has room for both and under it where it has not: one line while they fit,
-    /// then lines of three or, as on a phone, two with shared columns, then a chip a line. The
-    /// line under them says which preset is for games and which for text.
-    fn presets_row(&mut self, ui: &mut Ui) {
-        /// The least the label keeps beside the chips.
-        const LABEL_MIN: f32 = 120.0;
-        let vrr_capable = self.vrr_capable();
-        let chosen = presets::chosen(&preset_current(
-            &self.settings,
-            vrr_capable,
-            self.display.reported_refresh_hz(),
-        ));
-        let value = chosen.map_or_else(|| tr("Custom").to_owned(), preset_value);
-        let mut asked = None;
-        group_row(ui, |ui| {
-            // The chips' widths decide where they go, and beside the label they end at the row's
-            // right edge: a wider row would widen the whole page of rows below it. The widths are
-            // the last frame's, their labels' before the first.
-            const N: usize = Preset::ALL.len();
-            let chips_id = Id::unique("settings-preset-chips");
-            let wide = ui
-                .data(|d| d.get_temp::<[f32; N]>(chips_id))
-                .unwrap_or_else(|| {
-                    let font = semibold(text::CAPTION);
-                    Preset::ALL.map(|p| {
-                        ui.painter()
-                            .layout_no_wrap(
-                                tr(preset_label(p)).to_owned(),
-                                font.clone(),
-                                Color32::WHITE,
-                            )
-                            .size()
-                            .x
-                            + 40.0
-                    })
-                });
-            let gap = ui.spacing().item_spacing.x;
-            let room = ui.available_width();
-            let line = wide.iter().sum::<f32>() + (N.saturating_sub(1) as f32) * gap;
-            // The widest chip of a column where `per_line` chips share a line.
-            let column = |per_line: usize, at: usize| {
-                let chips = wide.iter().skip(at).step_by(per_line);
-                chips.copied().fold(0.0f32, f32::max)
-            };
-            let grid_fits = |per_line: &usize| {
-                let chips: f32 = (0..*per_line).map(|at| column(*per_line, at)).sum();
-                chips + (*per_line - 1) as f32 * gap <= room
-            };
-            let beside = room - gap - line >= LABEL_MIN;
-            let per_line = if line <= room {
-                N
-            } else {
-                [3, 2].into_iter().find(grid_fits).unwrap_or(1)
-            };
-            let label = |ui: &mut Ui, width: f32| {
-                ui.vertical(|ui| {
-                    ui.set_width(width);
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(
-                        RichText::new(tr("Presets"))
-                            .font(semibold(text::BODY))
-                            .color(ON_SURFACE),
-                    );
-                    // No preset: the settings are the player's own.
-                    let words = RichText::new(value.as_str());
-                    ui.label(if chosen.is_some() {
-                        words.font(regular(text::CAPTION)).color(ON_SURFACE_VARIANT)
-                    } else {
-                        words.font(semibold(text::CAPTION)).color(ON_SURFACE)
-                    });
-                });
-            };
-            let mut measured = wide;
-            let mut chip = |ui: &mut Ui, at: usize| {
-                let preset = Preset::ALL[at];
-                // An Apple TV runs on mains power: nothing for Battery saver to save.
-                if cfg!(target_os = "tvos") && preset == Preset::BatterySaver {
-                    measured[at] = 0.0;
-                    return;
-                }
-                let chip = section_chip(
-                    ui,
-                    preset_label(preset),
-                    chosen == Some(preset),
-                    Size::COMPACT,
-                );
-                name_for_readers(
-                    ui,
-                    &chip,
-                    preset_label(preset),
-                    en("One-tap sets of resolution, frame rate and bitrate."),
-                );
-                self.focus_item(&chip, preset_key(preset), false);
-                measured[at] = chip.rect.width();
-                if chip.clicked() {
-                    asked = Some(preset);
-                }
-            };
-            if beside {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(design_tokens::SIZE_ROW_HEIGHT - 2.0 * 8.0);
-                    label(ui, room - gap - line);
-                    for at in 0..N {
-                        chip(ui, at);
-                    }
-                });
-            } else {
-                label(ui, room);
-                ui.add_space(space::XS);
-                ui.spacing_mut().item_spacing.y = gap;
-                for first in (0..N).step_by(per_line) {
-                    ui.horizontal(|ui| {
-                        let end = (first + per_line).min(N);
-                        for (at, width) in wide.iter().enumerate().take(end).skip(first) {
-                            chip(ui, at);
-                            // In a grid the chips of a column start under each other.
-                            if per_line < N && at + 1 < end {
-                                ui.add_space(column(per_line, at - first) - width);
-                            }
-                        }
-                    });
-                }
-            }
-            ui.add_space(space::XS);
-            ui.label(
-                RichText::new(tr("Native suits games. Desktop text suits reading and work; for sharper colored text, also turn on 4:4:4 full color where available."))
-                    .font(regular(text::CAPTION))
-                    .color(ON_SURFACE_VARIANT),
-            );
-            if measured
-                .iter()
-                .zip(&wide)
-                .any(|(now, before)| (now - before).abs() > 0.5)
-            {
-                ui.data_mut(|d| d.insert_temp(chips_id, measured));
-                ui.ctx().request_repaint();
-            }
-        });
-        if let Some(preset) = asked {
-            self.dialog = Dialog::ConfirmPreset(preset);
-            self.focus_dialog = true;
         }
     }
 
@@ -1356,6 +1215,9 @@ impl Launcher {
             group: "",
             heading: None,
             only: &[],
+            part: None,
+            line: false,
+            above: None,
             actions: Vec::new(),
             found: [0; SECTION_COUNT],
             shown: true,
@@ -1513,6 +1375,8 @@ impl Launcher {
                 reset_all,
                 reset_stream: false,
                 controller_test: &mut self.controller_test,
+                studio: &mut self.settings_view.studio,
+                saved_shortcuts: &self.shortcuts.data,
                 open_controllers,
                 open_help,
                 restart,

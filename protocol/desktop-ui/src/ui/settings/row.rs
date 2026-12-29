@@ -87,6 +87,8 @@ pub(super) struct PreviewSlot {
     pub(super) caption: &'static str,
     pub(super) open: bool,
     pub(super) toggled: bool,
+    /// "Show details", once it is drawn.
+    pub(super) toggle: Option<Id>,
 }
 
 /// What a row says beside its control.
@@ -303,9 +305,9 @@ fn state_words(ui: &Ui, state: &LayerState, width: f32) -> Vec<WordLine> {
 
 fn details(ui: &mut Ui, text: &RowText<'_>, slot: &mut PreviewSlot) {
     let label = text.label;
-    if preview_toggle(ui, label, slot.open).clicked() {
-        slot.toggled = true;
-    }
+    let toggle = preview_toggle(ui, label, slot.open);
+    slot.toggle = Some(toggle.id);
+    slot.toggled |= toggle.clicked();
     if !slot.open {
         return;
     }

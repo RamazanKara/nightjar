@@ -2,11 +2,11 @@
 
 use super::*;
 
-/// Presets sit above the main settings' rows: the defaults read Native, a chip asks before it
-/// replaces the stream settings and sets them on OK, and a changed value reads Custom. A PC's
+/// Presets sit above the main settings' rows: the defaults read Native, a card compares before it
+/// replaces the stream settings and sets them on Apply, and a changed value reads Custom. A PC's
 /// settings and a search have none.
 #[test]
-fn presets_ask_first_set_their_values_and_read_custom_once_changed() {
+fn presets_compare_first_set_their_values_and_read_custom_once_changed() {
     let mut f = settings_with(Settings::default());
     assert!(
         shows(&f, "Presets") && shows(&f, "Native (recommended)") && shows(&f, "Battery saver"),
@@ -19,24 +19,23 @@ fn presets_ask_first_set_their_values_and_read_custom_once_changed() {
         f.drawn
     );
     click_text(&mut f, "Battery saver");
-    assert!(matches!(
-        f.l.dialog,
-        Dialog::ConfirmPreset(Preset::BatterySaver)
-    ));
-    assert!(shows(
-        &f,
-        "This replaces resolution, frame rate, bitrate, frame pacing, upscaling, VRR and performance settings with this preset’s values. Codec and HDR choices stay as they are."
-    ));
-    click_text(&mut f, "Cancel");
     assert!(
-        matches!(f.l.dialog, Dialog::None) && f.l.settings == Settings::default(),
+        f.no_dialog() && shows(&f, "Apply") && shows(&f, "Cancel"),
+        "the comparison stands on the page: {:?}",
+        f.drawn
+    );
+    assert_eq!(f.l.settings, Settings::default(), "nothing changed yet");
+    click_text(&mut f, "Cancel");
+    f.settle();
+    assert!(
+        !shows(&f, "Apply") && f.l.settings == Settings::default(),
         "Cancel changes nothing"
     );
     f.l.settings.codec = CodecPreference::Hevc;
     f.l.settings.hdr = true;
     f.settle();
     click_text(&mut f, "Battery saver");
-    let commands = click_text(&mut f, "OK");
+    let commands = click_text(&mut f, "Apply");
     assert!(
         commands.iter().any(|c| matches!(c, Command::SaveSettings)),
         "saved at once"
@@ -69,10 +68,10 @@ fn presets_ask_first_set_their_values_and_read_custom_once_changed() {
     assert!(!shows(&f, "Presets"), "a PC's settings have none");
 }
 
-/// Desktop text asks first, reads as itself and keeps the picture choices that are the player's;
+/// Desktop text compares first, reads as itself and keeps the picture choices that are the player's;
 /// Native takes the settings back to the games' choice.
 #[test]
-fn desktop_text_and_native_are_chosen_from_the_chips() {
+fn desktop_text_and_native_are_chosen_from_the_cards() {
     let start = Settings {
         codec: CodecPreference::Av1,
         hdr: true,
@@ -92,7 +91,7 @@ fn desktop_text_and_native_are_chosen_from_the_chips() {
     click_text(&mut f, "Cancel");
     assert_eq!(f.l.settings, start, "Cancel changes nothing");
     click_text(&mut f, "Desktop text");
-    click_text(&mut f, "OK");
+    click_text(&mut f, "Apply");
     assert_eq!(chosen(&f), Some(Preset::DesktopText));
     assert_eq!(
         f.l.settings,
@@ -107,7 +106,7 @@ fn desktop_text_and_native_are_chosen_from_the_chips() {
     f.settle();
     assert!(shows(&f, "Custom"), "{:?}", f.drawn);
     click_text(&mut f, "Native (recommended)");
-    click_text(&mut f, "OK");
+    click_text(&mut f, "Apply");
     assert_eq!(chosen(&f), Some(Preset::Native));
     assert_eq!((f.l.settings.fps, f.l.settings.vrr), (0, true));
 }
@@ -126,7 +125,7 @@ fn desktop_text_follows_a_slower_display_and_needs_vsync() {
             ("Desktop text", Preset::DesktopText, text_fps),
         ] {
             click_text(&mut f, chip);
-            click_text(&mut f, "OK");
+            click_text(&mut f, "Apply");
             f.settle();
             assert_eq!(f.l.settings.fps, fps, "{chip} at {hz}");
             let value = preset_value(preset);
@@ -190,8 +189,8 @@ fn presets_show_only_on_the_sections_they_change_with_chips_of_one_size() {
     assert!(shows(&f, "Presets"), "{:?}", f.drawn);
 }
 
-/// The presets stand under their label: lines of three, or of two on a phone, whose chips start
-/// under each other. No chip leaves the window.
+/// The presets stand under their label: lines of three, or of two where a card would have no room for
+/// its words, whose cards start under each other. No card leaves the window.
 #[test]
 fn the_presets_are_lines_of_three_and_of_two_on_a_phone() {
     const CHIPS: [&str; 6] = [
@@ -225,13 +224,12 @@ fn the_presets_are_lines_of_three_and_of_two_on_a_phone() {
     };
     let one_line = |chips: &[Rect]| {
         chips.windows(2).all(|pair| {
-            (pair[0].center().y - pair[1].center().y).abs() < 1.0
-                && pair[0].right() < pair[1].left()
+            (pair[0].top() - pair[1].top()).abs() < 1.0 && pair[0].right() < pair[1].left()
         })
     };
     // The chips' words start under the label's last line when they are under it.
     let under = |chips: &[Rect; 6], label: Rect| chips[0].top() > label.bottom() + 12.0;
-    for (width, per_line) in [(1280.0, 3), (960.0, 3), (520.0, 3), (412.0, 2)] {
+    for (width, per_line) in [(1280.0, 3), (960.0, 3), (520.0, 2), (412.0, 2)] {
         let (chips, label) = chips_at(width);
         let lines: Vec<&[Rect]> = chips.chunks(per_line).collect();
         assert!(
@@ -803,8 +801,11 @@ fn vsync_and_fractional_vsync_are_independent_overridable_switches() {
     );
 
     // Picking Balanced turns V-Sync on automatically while keeping the user's Fractional V-Sync and Display phase lock.
-    click_value(&mut f, "Frame pacing", "Low latency");
-    click_last(&mut f, "Balanced");
+    assert_eq!(
+        marked_stop(&mut f, "Frame pacing").as_deref(),
+        Some("Low latency")
+    );
+    click_stop(&mut f, "Frame pacing", "Balanced");
     f.settle();
     assert_eq!(
         f.l.settings.frame_pacing,

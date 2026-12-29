@@ -912,7 +912,15 @@ fn settings_show_a_sections_main_rows_then_a_counted_fold() {
             f.l.settings_view.section = section;
             f.l.settings_view.more = [false; crate::ui::settings::SECTION_COUNT];
             f.settle();
-            let closed = f.l.settings_view.drawn.clone();
+            // The rows of the part chosen on the controller's picture stand on top, folded or not.
+            let studio = section == "Controller";
+            let part = f.l.settings_view.studio.part.rows();
+            let rest = |f: &Frames| {
+                let mut rows = f.l.settings_view.drawn.clone();
+                rows.retain(|(key, _)| !(studio && part.contains(key)));
+                rows
+            };
+            let closed = rest(&f);
             assert!(!closed.is_empty(), "{section} draws rows");
             let any_main = closed.iter().any(|(key, _)| main_row(key));
             assert!(
@@ -922,7 +930,7 @@ fn settings_show_a_sections_main_rows_then_a_counted_fold() {
             let more = fold(&f);
             f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
             f.settle();
-            let open = f.l.settings_view.drawn.clone();
+            let open = rest(&f);
             let folded = open.iter().filter(|(_, folded)| *folded).count();
             // A section without main rows here (Advanced without a second GPU) lists its rows directly.
             if any_main && folded > 0 {

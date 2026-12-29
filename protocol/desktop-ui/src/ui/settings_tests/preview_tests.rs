@@ -152,11 +152,17 @@ fn each_card_stays_collapsed_until_opened_and_shows_the_value_and_legend() {
         words.extend(card.legend().iter().map(|(_, meaning)| *meaning));
         assert_eq!(card_words(&f, label), words, "{label}");
         // The card says the value the row's own control says. A switch says none.
-        assert!(
-            card == Preview::Hdr || row_words(&f, label).contains(&value),
-            "{label}: {:?}",
-            row_words(&f, label)
-        );
+        match card {
+            Preview::Hdr => {}
+            Preview::FramePacing => {
+                assert_eq!(marked_stop(&mut f, label).as_deref(), Some(value));
+            }
+            _ => assert!(
+                row_words(&f, label).contains(&value),
+                "{label}: {:?}",
+                row_words(&f, label)
+            ),
+        }
         click_details_toggle(&mut f, label, "Hide details");
         assert_eq!(
             details_toggle(&f, label).0,
@@ -185,8 +191,11 @@ fn a_card_opens_and_shows_the_new_value_in_the_frame_that_chose_it() {
     assert_eq!(f.l.settings.video_scaling, VideoScaling::Stretch);
     assert_eq!(card_words(&f, "Video scaling")[0], "Stretch");
     // Frame pacing: changing its choice contextualizes the preview on the same frame.
-    click_value(&mut f, "Frame pacing", Preview::FramePacing.caption(&start));
-    click_last(&mut f, "Balanced");
+    assert_eq!(
+        marked_stop(&mut f, "Frame pacing").as_deref(),
+        Some(Preview::FramePacing.caption(&start))
+    );
+    click_stop(&mut f, "Frame pacing", "Balanced");
     assert_eq!(f.l.settings.frame_pacing, FramePacing::Balanced);
     assert_eq!(card_words(&f, "Frame pacing")[0], "Balanced");
     f.l.settings.frame_pacing = FramePacing::Smoothness;
@@ -222,15 +231,13 @@ fn ultra_low_latency_has_words_and_no_picture() {
     in_section(&mut f, "Display & image");
     click_details_toggle(&mut f, "Frame pacing", "Show details");
     assert!(shows(&f, "Frames shown"), "{:?}", f.drawn);
-    click_value(&mut f, "Frame pacing", "Low latency");
-    click_last(&mut f, "Ultra low latency");
+    click_stop(&mut f, "Frame pacing", "Ultra low latency");
     for _ in 0..2 {
         assert_eq!(f.l.settings.frame_pacing, FramePacing::Ultra);
         assert!(!shows(&f, "Frames shown"), "{:?}", f.drawn);
         f.settle();
     }
-    click_value(&mut f, "Frame pacing", "Ultra low latency");
-    click_last(&mut f, "Smoothest video (more delay)");
+    click_stop(&mut f, "Frame pacing", "Smoothest video (more delay)");
     assert!(shows(&f, "Frames shown"), "{:?}", f.drawn);
 }
 

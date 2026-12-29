@@ -512,6 +512,7 @@ pub(in crate::ui) fn setting_row(
         std::mem::take(&mut rows.defer_reset),
         rows.custom_reset.take(),
     );
+    let line = std::mem::take(&mut rows.line);
     let id = keys.first().copied().or(action).unwrap_or_default();
     let scope_keys = super::rows::scope_keys(keys);
     let parent = reason.as_ref().and_then(|idle| idle.parent);
@@ -621,6 +622,7 @@ pub(in crate::ui) fn setting_row(
                 caption,
                 open: was_preview_open || opened_now,
                 toggled: false,
+                toggle: None,
             });
         }
     };
@@ -868,9 +870,9 @@ pub(in crate::ui) fn setting_row(
     if auto_open_preview {
         rows.reveal_preview(id);
     }
-    if let Some(slot) = card.into_inner()
-        && slot.toggled
-    {
+    let slot = card.into_inner();
+    let details = slot.as_ref().and_then(|slot| slot.toggle);
+    if let Some(slot) = slot.filter(|slot| slot.toggled) {
         if let Some(pos) = rows
             .open_previews
             .iter()
@@ -885,6 +887,15 @@ pub(in crate::ui) fn setting_row(
         rows.focus_first = false;
         response.request_focus();
     }
+    rows.walk(
+        ui,
+        super::rows::RowSpot {
+            control: response.id,
+            rect: response.rect,
+            details,
+            line: line && parent.is_none(),
+        },
+    );
     // Follow the moving parent without taking focus back from the next D-pad press.
     if landing.is_some() && response.has_focus() {
         crate::gui::scroll_into_view(ui, response.rect, frame::page_top(ui.ctx()));
@@ -1120,15 +1131,6 @@ pub(super) fn rail_fold_item(ui: &mut Ui, open: bool, place: ListPlace) -> Respo
         false,
     );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, words));
-    response
-}
-
-/// A preset or another choice of several in a line: the current one is a stronger neutral.
-pub(super) fn section_chip(ui: &mut Ui, name: &str, current: bool, size: Size) -> Response {
-    let words = tr(name);
-    let tone = if current { Tone::Selected } else { Tone::Quiet };
-    let response = button(ui, None, words, tone, size);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, words));
     response
 }
 

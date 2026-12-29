@@ -165,6 +165,9 @@ struct MomentaryPulse {
 pub(super) struct Geometry {
     pub center: Pos2,
     pub unit: f32,
+    /// The keyboard and a screen reader reach the controls themselves. Not on the settings card, where
+    /// the buttons around the picture lead to the same settings.
+    pub focusable: bool,
     pub sticks: [Pos2; 2],
     pub triggers: [Rect; 2],
     pub shoulders: [Rect; 2],
@@ -184,6 +187,18 @@ impl Geometry {
         let u = (stage.width() / 234.0)
             .min(stage.height() / 128.0)
             .clamp(0.55, 1.5);
+        Self::at(c, u, layout)
+    }
+
+    /// The picture for the settings card, whose controls only a pointer presses.
+    pub fn card(center: Pos2, unit: f32, layout: StudioLayout) -> Self {
+        Self {
+            focusable: false,
+            ..Self::at(center, unit, layout)
+        }
+    }
+
+    fn at(c: Pos2, u: f32, layout: StudioLayout) -> Self {
         let p = |x, y| c + vec2(x, y) * u;
         let (ls, dpad, rs) = match layout {
             StudioLayout::PlayStation => (p(-28.0, 10.0), p(-56.0, -10.0), p(28.0, 10.0)),
@@ -230,6 +245,7 @@ impl Geometry {
         Self {
             center: c,
             unit: u,
+            focusable: true,
             sticks: [ls, rs],
             menu,
             dpad,
@@ -313,6 +329,11 @@ impl Geometry {
         };
 
         let interact = |ui: &mut Ui, key: usize, target: Rect, cursor: CursorIcon| {
+            if !self.focusable {
+                return ui
+                    .interact(target, id.with(key), Sense::CLICK | Sense::DRAG)
+                    .on_hover_cursor(cursor);
+            }
             let response = ui
                 .interact(target, id.with(key), Sense::click_and_drag())
                 .on_hover_cursor(cursor);

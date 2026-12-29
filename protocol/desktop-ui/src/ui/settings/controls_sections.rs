@@ -38,11 +38,17 @@ pub(super) fn draw_controls_sections(
         links,
         style,
         commands,
+        ctx.studio,
+        ctx.saved_shortcuts,
         ctx.controller_test,
         &mut open_controllers,
         &mut open_page,
     );
     rows.section(ui, en("Mouse & keyboard"));
+    // An Apple TV takes no mouse.
+    if open == en("Mouse & keyboard") && !rows.listing() && !rows.apple_tv {
+        super::pointer_pad::draw(ui, s, rows, links);
+    }
     if rows.ios {
         setting_row(
             ui,

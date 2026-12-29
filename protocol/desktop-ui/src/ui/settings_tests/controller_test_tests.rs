@@ -42,11 +42,23 @@ fn focused(f: &Frames) -> bool {
 fn it_starts_and_ends_where_its_button_stands() {
     for size in [vec2(1280.0, 800.0), vec2(960.0, 540.0), vec2(412.0, 915.0)] {
         let (mut f, raw) = studio(size, PadBrand::PlayStation);
+        f.ctx.enable_accesskit();
         open_page(&mut f, "Controller");
+        f.settle();
         assert!(
-            shows(&f, "Try every button without moving the menus."),
+            shows(&f, "Press a control on the picture to change it."),
             "{size}: {:?}",
             f.drawn
+        );
+        let nodes = &f.access.as_ref().expect("AccessKit is on").nodes;
+        let said = nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Test controller"))
+            .and_then(|(_, node)| node.description());
+        assert_eq!(
+            said,
+            Some("Try every button without moving the menus."),
+            "{size}: what the button is for"
         );
         let place = |f: &Frames, text: &str| {
             let found = f.placed.iter().find(|(t, ..)| t == text);
@@ -140,7 +152,9 @@ fn without_a_controller_the_button_waits_for_one() {
     f.pads.pads.clear();
     f.settle();
     assert!(
-        shows(&f, "Connect a controller and press any button."),
+        f.drawn
+            .iter()
+            .any(|t| t.ends_with("Connect a controller and press any button.")),
         "{:?}",
         f.drawn
     );

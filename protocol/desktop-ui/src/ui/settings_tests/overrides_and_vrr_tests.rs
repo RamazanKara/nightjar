@@ -134,6 +134,12 @@ fn the_section_key_table_is_what_the_page_draws() {
                 .map(|keys| keys[0])
                 .filter(|k| only_here(k, vrr))
                 .collect();
+            let mut listed = listed;
+            if *section == "Controller" {
+                // The rows of the part chosen on the picture come first.
+                let part = f.l.settings_view.studio.part.rows();
+                listed.sort_by_key(|key| !part.contains(key));
+            }
             assert_eq!(drawn, listed, "{section}, VRR {vrr}");
         }
     }
@@ -860,10 +866,10 @@ fn the_controller_rows_open_their_page_and_controllers_is_one_choice() {
     f.settle();
     assert!(
         shows(&f, "Controller Studio")
-            && !shows(&f, "Stick dead zone")
+            && shows(&f, "Stick dead zone")
             && !shows(&f, "Trigger dead zone")
             && shows(&f, "Vibration"),
-        "its main rows: {:?}",
+        "the chosen part's rows and its main rows: {:?}",
         f.drawn
     );
     for (button, test) in [("Button remapping", false), ("Test", true)] {

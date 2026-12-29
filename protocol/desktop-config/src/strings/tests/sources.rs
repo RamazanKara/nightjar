@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 190] = [
+pub(super) const SOURCES: [(&str, &str); 200] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -229,6 +229,26 @@ pub(super) const SOURCES: [(&str, &str); 190] = [
         include_str!("../../../../desktop-ui/src/ui/settings/choices.rs"),
     ),
     (
+        "ui/settings/controller_card.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/controller_card.rs"),
+    ),
+    (
+        "ui/settings/pacing_stops.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/pacing_stops.rs"),
+    ),
+    (
+        "ui/settings/pointer_pad.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/pointer_pad.rs"),
+    ),
+    (
+        "ui/settings/preset_cards.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/preset_cards.rs"),
+    ),
+    (
+        "ui/settings/wheel_places.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/wheel_places.rs"),
+    ),
+    (
         "ui/settings/controller_section.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/controller_section.rs"),
     ),
@@ -251,6 +271,26 @@ pub(super) const SOURCES: [(&str, &str); 190] = [
     (
         "ui/controller_studio.rs",
         include_str!("../../../../desktop-ui/src/ui/controller_studio.rs"),
+    ),
+    (
+        "ui/controller_studio/card.rs",
+        include_str!("../../../../desktop-ui/src/ui/controller_studio/card.rs"),
+    ),
+    (
+        "ui/controller_studio/dial.rs",
+        include_str!("../../../../desktop-ui/src/ui/controller_studio/dial.rs"),
+    ),
+    (
+        "ui/controller_studio/feel.rs",
+        include_str!("../../../../desktop-ui/src/ui/controller_studio/feel.rs"),
+    ),
+    (
+        "ui/controller_studio/holds.rs",
+        include_str!("../../../../desktop-ui/src/ui/controller_studio/holds.rs"),
+    ),
+    (
+        "ui/controller_studio/parts.rs",
+        include_str!("../../../../desktop-ui/src/ui/controller_studio/parts.rs"),
     ),
     (
         "ui/controller_studio/input.rs",

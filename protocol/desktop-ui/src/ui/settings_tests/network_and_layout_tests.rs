@@ -125,23 +125,21 @@ fn settings_screenshots() {
             shoot(&mut f, "settings-presets-native");
             apply_preset(&mut f.l.settings, Preset::DesktopText, None);
             shoot(&mut f, "settings-presets-desktop-text");
-            f.l.ask(Dialog::ConfirmPreset(Preset::BatterySaver));
-            shoot(&mut f, "dialog-preset");
-            f.l.dialog = Dialog::None;
+            click_text(&mut f, "Battery saver");
+            shoot(&mut f, "settings-preset-comparison");
+            click_text(&mut f, "Cancel");
             // The microphone's rows.
             f.l.settings.microphone = true;
             f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
             f.l.settings_view.section = "Audio";
             f.l.settings_view.to_top = true;
             shoot(&mut f, "settings-microphone");
-            // Frame pacing's list on a screen without VRR.
+            // Frame pacing's line on a screen without VRR.
             let mut f = fresh();
             f.l.go(Screen::Settings);
             f.l.settings_view.section = "Display & image";
             f.l.settings_view.to_top = true;
-            f.settle();
-            click_value(&mut f, "Frame pacing", "Low latency");
-            shoot(&mut f, "settings-frame-pacing-list");
+            shoot(&mut f, "settings-frame-pacing-line");
             // About: the version, the source link and the credits, top and end.
             let mut f = fresh();
             f.l.go(Screen::Settings);
@@ -976,10 +974,11 @@ fn a_settings_dialog_gives_the_focus_back_to_its_row() {
     let mut f = settings_with_pcs(&[("Studio", true, Reach::Online)]);
     let host = f.hosts.list[0].id;
     in_section(&mut f, "Video");
-    f.l.ask(Dialog::ConfirmPreset(Preset::BatterySaver));
+    click_text(&mut f, "Battery saver");
     f.settle();
+    assert!(shows(&f, "Apply"));
     f.press(Key::Escape);
-    assert!(f.no_dialog());
+    assert!(f.no_dialog() && !shows(&f, "Apply"));
     assert_eq!(f.l.focused_key.as_deref(), Some("preset-battery-saver"));
 
     f.l.settings_view.query = "connection test".into();
