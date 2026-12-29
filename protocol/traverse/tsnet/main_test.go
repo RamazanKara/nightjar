@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"tailscale.com/types/key"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"tailscale.com/client/local"
@@ -454,4 +455,91 @@ func TestBoundPairingRequiresRegistration(t *testing.T) {
 	}) != nil || !called {
 		t.Fatal("must register before dial and fail closed")
 	}
+}
+
+func TestPairingIdleDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, remote := net.Pipe()
+		local, host := net.Pipe()
+		defer client.Close()
+		defer host.Close()
+		done := make(chan struct{})
+		go func() { splicePairing(local, remote); close(done) }()
+		synctest.Wait()
+		// More than one full idle window of one-way traffic, then reverse.
+		for _, from := range []net.Conn{client, host} {
+			to := host
+			if from == host {
+				to = client
+			}
+			for range 4 {
+				time.Sleep(pairingIdle / 2)
+				if _, err := from.Write([]byte{1}); err != nil {
+					t.Fatal(err)
+				}
+				var b [1]byte
+				if _, err := io.ReadFull(to, b[:]); err != nil || b[0] != 1 {
+					t.Fatal("active transfer interrupted", err)
+				}
+				synctest.Wait()
+			}
+		}
+		start := time.Now()
+		<-done
+		if elapsed := time.Since(start); elapsed != pairingIdle {
+			t.Fatalf("idle splice closed after %s", elapsed)
+		}
+	})
+}
+
+// Set the bind to a local interface on the Windows lab host. Never dial an
+// address until a listener on this machine has successfully bound it.
+func TestBoundPairingDial(t *testing.T) {
+	bind := os.Getenv("RUBYLIGHT_TEST_BIND")
+	if bind == "" {
+		t.Skip("requires a local non-loopback IPv4 address")
+	}
+	addr := netip.MustParseAddr(bind)
+	if !addr.Is4() || addr.IsLoopback() || addr.IsUnspecified() {
+		t.Fatal("expected a specific non-loopback IPv4 address")
+	}
+	listen := func() *net.TCPListener {
+		l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: addr.AsSlice()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	target := listen()
+	defer target.Close()
+	target.SetDeadline(time.Now().Add(5 * time.Second))
+	ip := binary.BigEndian.Uint32(addr.AsSlice())
+	const alias = 0x7f4e0102
+	var reserved uint16
+	var admitted bool
+	c := dialPairing(ip, alias, uint16(target.Addr().(*net.TCPAddr).Port), func(b, a uint32, p uint16) uint16 {
+		if b != ip || a != alias {
+			t.Fatal("bound dial failed or changed identity")
+		}
+		if p == 0 {
+			source := listen()
+			reserved = uint16(source.Addr().(*net.TCPAddr).Port)
+			source.Close()
+			return reserved
+		}
+		conn, err := target.AcceptTCP()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if p != reserved || conn.RemoteAddr().(*net.TCPAddr).AddrPort() != netip.AddrPortFrom(addr, reserved) {
+			t.Fatal("dial did not use registered source")
+		}
+		admitted = true
+		return 1
+	})
+	if c == nil || !admitted {
+		t.Fatal("bound dial returned before admission")
+	}
+	c.Close()
 }

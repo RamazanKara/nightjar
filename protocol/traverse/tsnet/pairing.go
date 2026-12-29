@@ -81,7 +81,7 @@ func rlts_resolve(handle uintptr, host *C.char) uint32 {
 	return binary.BigEndian.Uint32(ip.AsSlice())
 }
 
-func splice(a, b net.Conn) {
+func splice(a, b net.Conn, expired <-chan time.Time) {
 	defer a.Close()
 	defer b.Close()
 	done := make(chan struct{})
@@ -91,7 +91,31 @@ func splice(a, b net.Conn) {
 	select {
 	case <-done:
 	case <-done2:
+	case <-expired:
 	}
+}
+
+// Allow five minutes for manual PIN entry. HTTPS transfers may run much
+// longer, even when only one direction is making progress.
+const pairingIdle = 6 * time.Minute
+
+type pairingConn struct {
+	net.Conn
+	idle *time.Timer
+}
+
+func (c pairingConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if n > 0 {
+		c.idle.Reset(pairingIdle)
+	}
+	return n, err
+}
+
+func splicePairing(local, remote net.Conn) {
+	idle := time.NewTimer(pairingIdle)
+	defer idle.Stop()
+	splice(pairingConn{local, idle}, pairingConn{remote, idle}, idle.C)
 }
 
 // Connect back to the caller's single-use loopback listener. Rust verifies
@@ -117,7 +141,7 @@ func rlts_dial(handle uintptr, ip uint32, port, local uint16, timeout uint32) ui
 		return 0
 	}
 	source := bridge.LocalAddr().(*net.TCPAddr).Port
-	go splice(bridge, remote)
+	go splice(bridge, remote, nil)
 	return uint16(source)
 }
 
@@ -219,9 +243,8 @@ func (n *node) forwardPairing(remote net.Conn, bind uint32, port uint16, registe
 	if local == nil {
 		return
 	}
-	// Leave time for manual PIN entry, but bound both halves of a stalled splice.
-	deadline := time.Now().Add(6 * time.Minute)
-	if local.SetDeadline(deadline) != nil || remote.SetDeadline(deadline) != nil {
+	// The initial probe deadline no longer applies to the data stream.
+	if remote.SetDeadline(time.Time{}) != nil {
 		local.Close()
 		return
 	}
@@ -229,7 +252,7 @@ func (n *node) forwardPairing(remote net.Conn, bind uint32, port uint16, registe
 		local.Close()
 		return
 	}
-	splice(local, remote)
+	splicePairing(local, remote)
 }
 
 func (n *node) servePairing(listener net.Listener, bind uint32, port uint16, register registerSource) {

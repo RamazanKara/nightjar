@@ -48,7 +48,8 @@ pub fn pairing_peer(source: SocketAddr) -> SocketAddr {
 
 // Called by tsnet/pairing.go. Port zero begins a reservation. Completing
 // a failed dial cancels it immediately. A successful dial waits for accept.
-pub(crate) extern "C" fn pairing_source(bind: u32, alias: u32, port: u16) -> u16 {
+#[doc(hidden)]
+pub extern "C" fn pairing_source(bind: u32, alias: u32, port: u16) -> u16 {
     use socket2::{Domain, Socket, Type};
     use std::net::Ipv4Addr;
     let ip = IpAddr::V4(Ipv4Addr::from(bind));

@@ -953,7 +953,7 @@ fn unstamped_ended_session_stays_blocked_and_starting_deduplicates_per_tag() {
 }
 
 #[test]
-fn pairing_on_a_single_address_is_wan_before_connect_and_after_close() {
+fn pairing_source_is_wan_before_connect_and_after_close() {
     use std::net::Ipv4Addr;
     let bind = Ipv4Addr::LOCALHOST;
     let alias = Ipv4Addr::new(127, 78, 4, 5);
@@ -972,4 +972,30 @@ fn pairing_on_a_single_address_is_wan_before_connect_and_after_close() {
     assert_ne!(port, 0);
     assert_eq!(pairing_source(bind.into(), 0, port), 0);
     assert!(!crate::peers::is_tunnelled((bind, port).into()));
+}
+
+#[test]
+fn pairing_source_bound_dial_uses_the_registered_port() {
+    use socket2::{Domain, Socket, Type};
+    use std::net::{Ipv4Addr, TcpListener};
+    let bind =
+        std::env::var("RUBYLIGHT_TEST_BIND").map_or(Ipv4Addr::LOCALHOST, |v| v.parse().unwrap());
+    let alias = Ipv4Addr::new(127, 78, 4, 6);
+    let listener = TcpListener::bind((bind, 0)).unwrap();
+    let port = pairing_source(bind.into(), alias.into(), 0);
+    assert_ne!(port, 0);
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+    socket.bind(&SocketAddr::from((bind, port)).into()).unwrap();
+    socket
+        .connect_timeout(
+            &listener.local_addr().unwrap().into(),
+            Duration::from_secs(3),
+        )
+        .unwrap();
+    let (_, source) = listener.accept().unwrap();
+    assert_eq!(source, SocketAddr::from((bind, port)));
+    assert!(crate::peers::is_tunnelled(source));
+    assert_eq!(pairing_peer(source).ip(), alias);
+    assert_eq!(pairing_source(bind.into(), alias.into(), port), 1);
+    assert!(!crate::peers::is_tunnelled(source));
 }

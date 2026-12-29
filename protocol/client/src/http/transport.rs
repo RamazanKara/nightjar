@@ -43,16 +43,52 @@ pub(super) fn user_agent() -> &'static str {
     USER_AGENT.get().map_or("Nightjar", String::as_str)
 }
 
+#[derive(Clone, Debug)]
+enum Route {
+    Native,
+    Bridge(Destination),
+}
+
+#[derive(Debug, Default)]
+struct Routes {
+    confirmed: Option<Route>,
+    // A pairing or launch can span several connections. Keep even a
+    // transient fallback fixed until the last overlapping operation ends.
+    pinned: Option<Route>,
+    pins: usize,
+}
+
+pub(super) struct RoutePin<'a>(&'a Mutex<Routes>);
+
+impl Drop for RoutePin<'_> {
+    fn drop(&mut self) {
+        let mut routes = self.0.lock().unwrap();
+        routes.pins -= 1;
+        if routes.pins == 0 {
+            routes.pinned = None;
+        }
+    }
+}
+
 /// A host address: an IP literal (IPv6 may carry a `%scope`, the number of an interface or, except
 /// on Windows, its name) or a host name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Host {
     /// Without brackets or scope.
     pub name: String,
     pub scope_id: u32,
-    // Shared with detached requests. Never change paths mid-pairing.
-    route: Arc<OnceLock<Option<Destination>>>,
+    route: Arc<Mutex<Routes>>,
 }
+
+// Idle-connection settings are keyed by host, port and certificate.
+// The last probe result is not part of the address.
+impl PartialEq for Host {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.scope_id == other.scope_id
+    }
+}
+
+impl Eq for Host {}
 
 impl Host {
     pub fn parse(address: &str) -> Result<Self, Error> {
@@ -92,13 +128,25 @@ impl Host {
         })
     }
 
+    pub(super) fn pin_route(&self) -> RoutePin<'_> {
+        self.route.lock().unwrap().pins += 1;
+        RoutePin(&self.route)
+    }
+
+    fn invalidate(&self, peer: &Destination) {
+        let mut routes = self.route.lock().unwrap();
+        if matches!(&routes.confirmed, Some(Route::Bridge(current)) if current == peer) {
+            routes.confirmed = None;
+        }
+    }
+
     // A peer-map match alone includes system Tailscale and LAN namesakes.
     // Confirm the embedded bridge before sending any application data.
     fn select_route(
         &self,
         port: u16,
         budget: Duration,
-    ) -> (Option<&Destination>, Option<TcpStream>) {
+    ) -> (Option<Destination>, Option<TcpStream>) {
         self.select_route_with(budget, |timeout| {
             overlay::tailscale_connect(&self.name, None, port, timeout)
         })
@@ -108,23 +156,42 @@ impl Host {
         &self,
         budget: Duration,
         dial: impl FnOnce(Duration) -> std::io::Result<(Destination, TcpStream)>,
-    ) -> (Option<&Destination>, Option<TcpStream>) {
+    ) -> (Option<Destination>, Option<TcpStream>) {
+        let mut routes = self.route.lock().unwrap();
         let mut first = None;
-        let peer = self.route.get_or_init(|| {
+        if routes.pinned.is_none() && routes.confirmed.is_none() {
             let timeout = budget.min(Duration::from_secs(2));
             let started = std::time::Instant::now();
-            let (peer, mut tcp) = dial(timeout).ok()?;
-            let remaining = timeout.saturating_sub(started.elapsed());
-            if !confirm_bridge(&mut tcp, remaining) {
-                return None;
+            if let Ok((peer, mut tcp)) = dial(timeout) {
+                // A sleeping PC, a slow relay or a profile still starting
+                // must get another chance on the next poll.
+                routes.confirmed =
+                    match confirm_bridge(&mut tcp, timeout.saturating_sub(started.elapsed())) {
+                        Ok(true) => {
+                            first = Some(tcp);
+                            Some(Route::Bridge(peer))
+                        }
+                        Ok(false) => Some(Route::Native),
+                        Err(_) => None,
+                    };
             }
-            first = Some(tcp);
-            Some(peer)
-        });
-        (peer.as_ref(), first)
+        }
+        let route = routes
+            .pinned
+            .as_ref()
+            .or(routes.confirmed.as_ref())
+            .cloned()
+            .unwrap_or(Route::Native);
+        if routes.pins != 0 {
+            routes.pinned = Some(route.clone());
+        }
+        match route {
+            Route::Native => (None, None),
+            Route::Bridge(peer) => (Some(peer), first),
+        }
     }
 
-    pub(super) fn launch_peer(&self, port: u16) -> Option<&Destination> {
+    pub(super) fn launch_peer(&self, port: u16) -> Option<Destination> {
         self.select_route(port, super::LONG_CONNECT_TIMEOUT).0
     }
 
@@ -155,15 +222,15 @@ impl Host {
     }
 }
 
-fn confirm_bridge(tcp: &mut TcpStream, timeout: Duration) -> bool {
+fn confirm_bridge(tcp: &mut TcpStream, timeout: Duration) -> std::io::Result<bool> {
     let mut reply = [0; 5];
-    tcp.set_write_timeout(Some(timeout)).is_ok()
-        && tcp.set_read_timeout(Some(timeout)).is_ok()
-        && tcp.write_all(&[0]).is_ok()
-        && tcp.read_exact(&mut reply).is_ok()
-        && &reply == b"RLTS1"
-        && tcp.set_read_timeout(None).is_ok()
-        && tcp.set_write_timeout(None).is_ok()
+    tcp.set_write_timeout(Some(timeout))?;
+    tcp.set_read_timeout(Some(timeout))?;
+    tcp.write_all(&[0])?;
+    tcp.read_exact(&mut reply)?;
+    tcp.set_read_timeout(None)?;
+    tcp.set_write_timeout(None)?;
+    Ok(&reply == b"RLTS1")
 }
 
 /// Percent-encodes a query component.
@@ -820,9 +887,15 @@ pub(crate) fn connect_with_cancels(
     }
     if let Some(peer) = peer {
         let result = first.map_or_else(
-            || overlay::tailscale_connect(&host.name, Some(peer), port, budget).map(|(_, tcp)| tcp),
+            || {
+                overlay::tailscale_connect(&host.name, Some(&peer), port, budget)
+                    .map(|(_, tcp)| tcp)
+            },
             Ok,
         );
+        if result.is_err() {
+            host.invalidate(&peer);
+        }
         if cancels.iter().any(|c| c.is_cancelled()) {
             return Err(Error::Cancelled);
         }

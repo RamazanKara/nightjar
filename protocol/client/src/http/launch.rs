@@ -328,6 +328,7 @@ impl super::HostClient {
         }
         // The bootstrap TCP peer is a single-use local bridge. Launch on
         // the authenticated tunnel so RTSP and media see that same peer.
+        let _route = self.host.pin_route();
         let mut tunnel;
         let client = if let Some(peer) = self.host.launch_peer(self.http_port) {
             let info = self.server_info_https()?;
@@ -338,7 +339,7 @@ impl super::HostClient {
                     _ => Error::Io(std::io::ErrorKind::NotConnected.into()),
                 })?;
             let (http, https) =
-                crate::internet::tailscale_stream(&info.unique_id, reply, peer, || {
+                crate::internet::tailscale_stream(&info.unique_id, reply, &peer, || {
                     self.is_cancelled()
                 })
                 .map_err(|e| {

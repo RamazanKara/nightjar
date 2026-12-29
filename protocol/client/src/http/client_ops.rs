@@ -164,6 +164,7 @@ impl HostClient {
         passphrase: Option<&str>,
         fingerprint: Option<[u8; 32]>,
     ) -> Result<PairResult, Error> {
+        let _route = self.host.pin_route();
         self.take_pairing_refusal();
         let major = server_info.major_version()?;
         if major < 7 {

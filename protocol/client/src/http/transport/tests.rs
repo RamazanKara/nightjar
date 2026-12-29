@@ -1046,6 +1046,95 @@ fn a_completed_launch_read_or_expired_timeout_never_waits() {
     }
 }
 
+fn tailnet_candidate() -> Destination {
+    Destination::parse(&serde_json::json!([{
+        "id":"1234567890abcdef1234567890abcdef","address":"100.64.1.1:47998"
+    }]))
+    .pop()
+    .unwrap()
+}
+
+#[test]
+fn pooled_client_retries_a_failed_or_slow_probe_and_rechecks_lost_peers() {
+    use crate::hosts::client_pool::HostClientPool;
+    let pool = HostClientPool::new(Arc::new(crate::http::identity::tests::fixture()));
+    let name = "100.64.1.1";
+    let budget = Duration::from_secs(2);
+    let (client, generation) = pool.take(name, 47989, 0, None).unwrap();
+    let (peer, _) = client
+        .host
+        .select_route_with(budget, |_| Err(ErrorKind::ConnectionRefused.into()));
+    assert!(peer.is_none());
+    pool.give_back(name, 47989, None, generation, client);
+
+    let (client, generation) = pool.take(name, 47989, 0, None).unwrap();
+    let (port, slow) = host(|mut socket| {
+        let mut buf = [0];
+        // Wait until the client's read timeout closes the probe socket.
+        socket.read_exact(&mut buf).unwrap();
+        assert_eq!(socket.read(&mut buf).unwrap(), 0);
+    });
+    let (peer, _) = client
+        .host
+        .select_route_with(Duration::from_millis(100), |_| {
+            Ok((
+                tailnet_candidate(),
+                TcpStream::connect(("127.0.0.1", port))?,
+            ))
+        });
+    assert!(peer.is_none());
+    slow.join().unwrap();
+    pool.give_back(name, 47989, None, generation, client);
+
+    let (client, _) = pool.take(name, 47989, 0, None).unwrap();
+    let (port, awake) = host(|mut socket| {
+        let mut probe = [1];
+        socket.read_exact(&mut probe).unwrap();
+        assert_eq!(probe, [0]);
+        socket.write_all(b"RLTS1").unwrap();
+    });
+    let (peer, first) = client.host.select_route_with(budget, |_| {
+        Ok((
+            tailnet_candidate(),
+            TcpStream::connect(("127.0.0.1", port))?,
+        ))
+    });
+    assert_eq!(peer, Some(tailnet_candidate()));
+    assert!(first.is_some());
+    awake.join().unwrap();
+
+    // A mapped peer vanishes before the next dial. Do not send the rest
+    // of an active exchange over a different path, even on a detached client.
+    let pin = client.host.pin_route();
+    let detached = client.detached();
+    assert!(
+        matches!(connect(&detached.host, 47989, budget, None), Err(Error::Io(e)) if e.kind() == ErrorKind::NotConnected)
+    );
+    assert_eq!(client.host.launch_peer(47989), peer);
+    drop(pin);
+    let (peer, _) = client
+        .host
+        .select_route_with(budget, |_| Err(ErrorKind::NotConnected.into()));
+    assert!(peer.is_none());
+}
+
+#[test]
+fn pairing_keeps_a_transient_native_fallback_only_until_the_exchange_ends() {
+    let host = Host::parse("pc").unwrap();
+    let budget = Duration::from_secs(2);
+    let pin = host.pin_route();
+    let (peer, _) = host.select_route_with(budget, |_| Err(ErrorKind::TimedOut.into()));
+    assert!(peer.is_none());
+    host.select_route_with(budget, |_| panic!("changed paths during pairing"));
+    drop(pin);
+    let mut retried = false;
+    host.select_route_with(budget, |_| {
+        retried = true;
+        Err(ErrorKind::TimedOut.into())
+    });
+    assert!(retried);
+}
+
 #[test]
 fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
     use crate::http::{HostCapabilities, LaunchRequest, serverinfo, tests::https_host};
@@ -1061,11 +1150,7 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
         }
     });
     client.host = Host::parse("dual-stack.test").unwrap();
-    let candidate = Destination::parse(&serde_json::json!([{
-        "id":"1234567890abcdef1234567890abcdef","address":"100.64.1.1:47998"
-    }]))
-    .pop()
-    .unwrap();
+    let candidate = tailnet_candidate();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let system = std::thread::spawn(move || {
@@ -1080,6 +1165,9 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
     });
     assert!(peer.is_none() && bridge.is_none());
     system.join().unwrap();
+    client.host.select_route_with(Duration::from_secs(2), |_| {
+        panic!("definite native reply was not cached")
+    });
     client.server_info_https().unwrap();
     let launch = client
         .launch_with_capabilities(
