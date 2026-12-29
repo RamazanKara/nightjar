@@ -3,19 +3,16 @@
 [Nightjar docs](index.md) › [Engineering notes](index.md#engineering-notes)
 
 A captured mouse (relative mode) sends its motion from SDL's raw input thread as each report
-arrives (`protocol/desktop-media/src/stream/direct_motion.rs`), and streams on Wi-Fi put the adapter in
+arrives (`protocol/desktop/src/stream/direct_motion.rs`), and streams on Wi-Fi put the adapter in
 Windows' media streaming mode (`stream/wlan.rs`). Android already does both: it asks for unbuffered
 input dispatch and holds a low-latency Wi-Fi lock. On Linux, SDL's X11, Wayland and KMSDRM backends
 push mouse events on the main thread while it pumps events; during the present a thread of
 Nightjar's own reads them ([below](#linux-reading-the-devices-during-the-present)). On macOS,
-Metal's present waits also read the application's queue so keys, pointer motion and clicks can
-reach the PC sooner
+Metal's present waits also read the application's queue so keys and clicks reach the PC on time
 ([below](#macos-reading-the-queue-during-a-metal-present)).
 
-Keys, clicks and wheel turns leave the same filter while V-Sync holds the main loop
-in the present ([below](#keys-clicks-and-controllers)), on Windows, Linux and macOS; on Windows
-and Linux controllers leave that filter too, while on macOS the AppKit path reads keyboard and
-pointer events only.
+Keys, clicks, wheel turns and controllers leave the same filter while V-Sync holds the main loop
+in the present ([below](#keys-clicks-and-controllers)), on Windows, Linux and macOS.
 
 ## Why
 
@@ -144,23 +141,19 @@ average); it has not been measured on a device.
 
 ### macOS: reading the queue during a Metal present
 
-macOS hands every key, pointer move and click to the main thread's run loop. Before, the main
-thread slept through Metal's present, so a key press or button could wait up to a refresh before
-the loop read it (`protocol/desktop-media/src/stream/macos_metal_present/present.rs`). The waits
-in `protocol/desktop-media/src/stream/direct_motion/waits.rs` now peek at the application's queue
-in a private `NightjarPresentWait` run-loop mode (`NSApplication::nextEvent` with `dequeue: false`
-and `untilDate:` set to the full remaining read window of `ns − 0.5 ms`), dequeue a supported
-event when one is at the front, and only sleep the final 0.5 ms as a plain sleep so late AppKit
-or SDL event handling cannot hold the present back. SDL turns each dequeued event into an SDL
-event and the filter sends it on the same thread.
+macOS hands every key and click to the main thread's run loop. Before, the main thread slept
+through Metal's present, so a key press or button could wait up to a refresh before the loop read
+it (`protocol/desktop/src/stream/macos_metal_present/present.rs`). Both waits now read the
+application's queue from the front (`NSApplication::nextEvent` with a tiny timeout), as Windows
+already does, and sleep only the last 0.5 ms before the present (`direct_motion/waits.rs`). SDL
+turns each dequeued event into an SDL event and the filter sends it on the same thread.
 
-- Only keyboard, pointer motion (including drags), mouse clicks and scroll events are taken, and
-  only while the stream can receive them. Trackpad gestures, system events and the first other
-  event (a focus change, a window command, a menu shortcut, a click on the window's frame) are
-  left on the queue for the main loop, and the run loop still runs its ordinary handlers outside
-  the present.
-- The 0.5 ms tail is a plain sleep, so after the last peek the present goes in without any more
-  AppKit or SDL event work queued behind it.
+- Only keys, mouse clicks and scroll events are taken, and only while the stream can receive them.
+  The first other event (a focus change, a window command, a menu shortcut, a click on the window's
+  frame) is left on the queue for the main loop, so nothing is overtaken and the run loop still
+  runs its ordinary handlers outside the present.
+- The 0.5 ms tail sleep keeps the wait's own timing predictable, since macOS can round short waits
+  up; a longer tail was measured as net worse because it delayed the present itself.
 
 By calculation a key, click or wheel turn waited up to a refresh before (16.7 ms at 60 Hz, 8.3 ms
 on average); it has not been measured on a device.
