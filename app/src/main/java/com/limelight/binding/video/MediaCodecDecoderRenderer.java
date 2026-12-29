@@ -579,13 +579,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     session.wantsAndroidLowLatency, vendorLowLatency);
             boolean autoRate = MediaCodecReconfigure.streamRateIsOperatingRate(mediaFormat);
             CustomDecoderFlags.ApplyResult customResult = customFlagsActive ? customFlags.apply(mediaFormat) : null;
+            boolean customRate = customResult != null && customResult.operatingRateApplied;
             session.recordCustomFlagsAttempt(customFlags, customResult, customFlagsDropped);
             firstTryKeys = session.recordTryKeys(mediaFormat, selectedDecoderInfo, mimeType, tryNumber, vendorLowLatency,
                     firstTryKeys, customFlagsActive ? customFlags : CustomDecoderFlags.empty());
             if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat,
                     !newFormat && !customFlagsActive && upscaler == null && throwOnCodecError && !dolbyVision && !coveringApplied &&
                             !(hdr10PlusProfileApplied && !hdr10PlusProfileRefused))) {
-                operatingRateFollowsStream = autoRate && (customResult == null || !customResult.operatingRateApplied);
+                operatingRateFollowsStream = autoRate && !customRate;
                 session.onConfigureTrySucceeded(selectedDecoderInfo, mimeType, mediaFormat, tryNumber, retryWithoutUpscaling, dolbyVision);
                 break;
             }
