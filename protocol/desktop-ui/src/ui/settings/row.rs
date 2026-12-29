@@ -4,6 +4,56 @@
 
 use super::*;
 
+/// The saved value is read-only. Only the link and (where present) Reset take focus.
+pub(super) fn inactive(
+    ui: &mut Ui,
+    layer: Id,
+    id: &'static str,
+    label: &str,
+    saved: &str,
+    (key, title): (&'static str, &'static str),
+    note: Option<&(String, Color32)>,
+) -> Response {
+    ui.add_enabled(
+        false,
+        egui::Label::new(RichText::new(saved).font(semibold(text::BODY))),
+    );
+    let link = button_with(
+        ui,
+        Some(layer.with(("parent", id))),
+        Some(Icon::Right),
+        tr(title),
+        None,
+        Tone::Plain,
+        Size::COMPACT,
+    );
+    ui.ctx().accesskit_node_builder(link.id, |node| {
+        if let Some((reason, _)) = note {
+            node.set_description(format!("{}: {saved}. {reason}", tr(label)));
+        }
+    });
+    if link.clicked() {
+        ui.data_mut(|d| d.insert_temp(layer.with("open parent"), key));
+    }
+    link
+}
+
+/// Resolve once after all sections, including links across sections (HDR format → Video).
+pub(super) fn parent_jump(ui: &Ui, layer: Id) -> Option<&'static str> {
+    let key = ui.data_mut(|d| d.remove_temp::<&'static str>(layer.with("open parent")))?;
+    let at = SECTION_KEYS
+        .iter()
+        .position(|section| section.iter().any(|keys| keys[0] == key))?;
+    let pass = ui.ctx().cumulative_pass_nr() + 1;
+    ui.data_mut(|d| d.insert_temp(layer.with("focus parent"), (pass, key)));
+    Some(SETTINGS_SECTIONS[at])
+}
+
+pub(super) fn parent_target(ui: &Ui, layer: Id) -> Option<&'static str> {
+    let (pass, key) = ui.data(|d| d.get_temp::<(u64, &'static str)>(layer.with("focus parent")))?;
+    (ui.ctx().cumulative_pass_nr() == pass).then_some(key)
+}
+
 /// How a row in a scoped settings page (PC, game, or profile) relates to the inherited value.
 pub(super) enum LayerState {
     /// Inherited from main settings, a PC, or a profile.
@@ -28,6 +78,7 @@ pub(super) struct PreviewSlot {
 /// What a row says beside its control.
 pub(super) struct RowText<'a> {
     pub(super) label: &'a str,
+    pub(super) inactive: bool,
     /// Put the explanation inside Show details with its illustration.
     pub(super) guide: bool,
     pub(super) hint: &'a str,
@@ -159,7 +210,18 @@ pub(super) fn settings_row(
             },
         };
         let words = |ui: &Ui, width: f32| {
-            let mut lines = vec![WordLine::name(ui, tr(label), width)];
+            let name = if text.inactive {
+                WordLine::new(
+                    ui,
+                    tr(label),
+                    semibold(text::BODY),
+                    *ON_SURFACE_VARIANT,
+                    width,
+                )
+            } else {
+                WordLine::name(ui, tr(label), width)
+            };
+            let mut lines = vec![name];
             if let Some(state) = &text.state {
                 lines.extend(state_words(ui, state, width));
             }

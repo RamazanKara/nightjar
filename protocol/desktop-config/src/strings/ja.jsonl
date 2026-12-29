@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "この PC からプライベートネットワークのアドレスを受け取りました。"]
 ["A private network was still connecting. Check its status on the PC.", "プライベートネットワークへの接続がまだ完了していませんでした。PC で状態を確認してください。"]
 ["Allow traffic outside the assigned subnet", "割り当てられたサブネット外との通信を許可する"]
+["Turn on Controller mouse.", "コントローラーマウスをオンにしてください。"]
+["Turn on the radial wheel.", "ラジアルホイールをオンにしてください。"]
+["Turn on USB forwarding.", "USB 転送をオンにしてください。"]
+["Turn on Computer Use.", "MCP コンピューター操作をオンにしてください。"]

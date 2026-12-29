@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "Bu bilgisayar bir özel ağ adresi paylaştı."]
 ["A private network was still connecting. Check its status on the PC.", "Özel ağ bağlantısı henüz kurulmamıştı. Bilgisayarda bağlantı durumunu kontrol edin."]
 ["Allow traffic outside the assigned subnet", "Atanan alt ağ dışındaki trafiğe izin ver"]
+["Turn on Controller mouse.", "Kumanda faresini açın."]
+["Turn on the radial wheel.", "Hızlı menüyü açın."]
+["Turn on USB forwarding.", "USB yönlendirmeyi açın."]
+["Turn on Computer Use.", "MCP Bilgisayar Kullanımı’nı açın."]

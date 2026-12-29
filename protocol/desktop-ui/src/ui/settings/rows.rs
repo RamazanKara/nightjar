@@ -269,9 +269,10 @@ pub(in crate::ui) fn value_text_for(
             .map(|(key, id)| format!("{}: {}", key.cap(), stream_menu_button_name(Some(id))))
             .collect::<Vec<_>>()
             .join(", "),
-        "gamepad_radial_wheel_button" => {
-            tr(crate::config::radial_wheel_button_label(s.gamepad_radial_wheel_button)).to_owned()
-        }
+        "gamepad_radial_wheel_button" => tr(crate::config::radial_wheel_button_label(
+            s.gamepad_radial_wheel_button,
+        ))
+        .to_owned(),
         "radial_wheel_slots" if s.radial_wheel_slots.is_empty() => tr("Default").to_owned(),
         "radial_wheel_slots" => tr("Custom").to_owned(),
         "analog_scrolling" => scrolling_name(s.analog_scrolling).to_owned(),
@@ -514,7 +515,10 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("rumble_feel", "list_rumble_feel"),
     ("controller_mouse", "checkbox_mouse_emulation"),
     ("gamepad_radial_wheel", "gamepad_radial_wheel"),
-    ("gamepad_radial_wheel_button", "list_gamepad_radial_wheel_button"),
+    (
+        "gamepad_radial_wheel_button",
+        "list_gamepad_radial_wheel_button",
+    ),
     ("radial_wheel_slots", "radial_wheel_places"),
     ("analog_scrolling", "analog_scrolling"),
     ("mouse_fixed_step", "checkbox_mouse_emulation_fixed_step"),
@@ -721,6 +725,13 @@ pub(super) fn scope_keys<'a>(keys: &'a [&'static str]) -> &'a [&'static str] {
     }
 }
 
+/// An advisory applies to one row. A parent blocks its entire group until `always`.
+#[derive(Clone)]
+pub(super) struct Idle {
+    pub(super) reason: String,
+    pub(super) parent: Option<(&'static str, &'static str)>,
+}
+
 /// The settings page's rows as it draws them: the open section's while browsing, every row the
 /// search finds while searching, each section's and group's heading over its first row drawn.
 pub(in crate::ui) struct Rows<'a> {
@@ -802,7 +813,7 @@ pub(in crate::ui) struct Rows<'a> {
     pub(super) room: f32,
     /// Why the next row does nothing now (`applies`): it is left out while it holds its default,
     /// and search finds it with this reason. `held` says an action row holds a value of its own.
-    pub(super) idle: Option<String>,
+    pub(super) idle: Option<Idle>,
     pub(super) held: bool,
     /// When set for the next row, a click on Reset sets `reset_clicked` instead of resetting only
     /// the row's own keys (used by Recommended's `simple_*` rows and individual stream buttons).
@@ -915,6 +926,33 @@ impl Rows<'_> {
 
     pub(super) fn always(&mut self) {
         self.shown = true;
+        self.idle = None;
+    }
+
+    /// Like `when`, but search and saved values still show the children, with a link to the
+    /// first unmet parent. Device and scope exclusions still go through `accepts`.
+    pub(super) fn requires(
+        &mut self,
+        active: bool,
+        key: &'static str,
+        label: &'static str,
+        reason: impl FnOnce() -> String,
+    ) {
+        if !active && self.idle.is_none() {
+            self.idle = Some(Idle {
+                parent: Some((key, label)),
+                reason: reason(),
+            });
+        }
+    }
+
+    /// Only the one-row advisory is consumed. A parent can have several children.
+    pub(super) fn row_reason(&mut self) -> Option<Idle> {
+        if self.idle.as_ref()?.parent.is_some() {
+            self.idle.clone()
+        } else {
+            self.idle.take()
+        }
     }
 
     /// The next row is the action `id`.
@@ -973,7 +1011,12 @@ impl Rows<'_> {
     /// The main settings alone decide, as on Android: for a PC, game or profile whose own choice
     /// makes the row act, search opens it.
     pub(super) fn applies(&mut self, applies: bool, reason: impl FnOnce() -> String) {
-        self.idle = (!applies).then(reason);
+        if self.idle.as_ref().is_none_or(|idle| idle.parent.is_none()) {
+            self.idle = (!applies).then(|| Idle {
+                parent: None,
+                reason: reason(),
+            });
+        }
     }
 
     /// The next row is never left out, since a running stream can make it act without its page

@@ -395,7 +395,8 @@ fn frame_pacing_is_one_row_when_vrr_is_off() {
     for (vrr, pacing, frame_pacing_shown, vsync_shown) in [
         (false, crate::config::FramePacing::Latency, true, true),
         (false, crate::config::FramePacing::Balanced, true, true),
-        (true, crate::config::FramePacing::Latency, false, true),
+        (true, FramePacing::STANDARD, false, true),
+        (true, FramePacing::Smoothness, true, true),
     ] {
         let mut f = settings_with(Settings {
             vrr,

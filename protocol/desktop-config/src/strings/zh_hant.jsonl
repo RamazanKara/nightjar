@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "這台電腦已分享一個私人網路位址。"]
 ["A private network was still connecting. Check its status on the PC.", "上次檢查時，有一個私人網路仍在連線中。請在電腦上查看其狀態。"]
 ["Allow traffic outside the assigned subnet", "允許與獲配子網路以外的位址通訊"]
+["Turn on Controller mouse.", "請開啟控制器滑鼠。"]
+["Turn on the radial wheel.", "請開啟快速輪盤。"]
+["Turn on USB forwarding.", "請開啟 USB 轉送。"]
+["Turn on Computer Use.", "請開啟 MCP 電腦操作。"]

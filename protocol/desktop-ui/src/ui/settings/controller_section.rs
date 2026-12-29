@@ -300,7 +300,15 @@ pub(super) fn draw_controller_section(
         "Hold Start to toggle between gamepad and mouse mode. Turn off if triggered accidentally; the Control Center Mouse tile still works.",
         |ui, s| toggle(ui, &mut s.controller_mouse),
     );
-    rows.when(s.controller_mouse);
+    rows.always();
+    let controllers = || trf("Not used without {}", &[&tr("Controllers")]);
+    rows.requires(s.controllers, "controllers", en("Controllers"), controllers);
+    rows.requires(
+        s.controller_mouse,
+        "controller_mouse",
+        en("Controller mouse mode"),
+        || tr("Turn on Controller mouse.").to_owned(),
+    );
     setting_row(
         ui,
         s,
@@ -364,7 +372,14 @@ pub(super) fn draw_controller_section(
         "Hold Start for shortcuts to the stream menu, mouse mode, keyboard, stats, screenshot, clip, microphone and Leave. Tap Start to send it to the game. With the wheel off, holding Start still controls mouse mode.",
         |ui, s| toggle(ui, &mut s.gamepad_radial_wheel),
     );
-    rows.when(s.controllers && s.gamepad_radial_wheel);
+    rows.always();
+    rows.requires(s.controllers, "controllers", en("Controllers"), controllers);
+    rows.requires(
+        s.gamepad_radial_wheel,
+        "gamepad_radial_wheel",
+        en("Hold Start radial wheel"),
+        || tr("Turn on the radial wheel.").to_owned(),
+    );
     setting_row(
         ui,
         s,
@@ -383,7 +398,6 @@ pub(super) fn draw_controller_section(
         },
     );
     if !layered {
-        rows.when(s.controllers && s.gamepad_radial_wheel);
         setting_row(
             ui,
             s,
@@ -400,9 +414,9 @@ pub(super) fn draw_controller_section(
                 places
             },
         );
-        rows.always();
-        rows.when(s.controllers);
     }
+    rows.always();
+    rows.when(s.controllers);
     if !layered {
         rows.action("controller_combos");
         setting_row(
@@ -788,7 +802,12 @@ pub(super) fn draw_controller_section(
         "Forward plugged-in USB devices (such as drawing tablets or security keys) to the PC from the Control Center. Requires PC support.",
         |ui, s| toggle(ui, &mut s.usb_forwarding),
     );
-    rows.when(s.usb_forwarding);
+    rows.requires(
+        s.usb_forwarding,
+        "usb_forwarding",
+        en("USB forwarding"),
+        || tr("Turn on USB forwarding.").to_owned(),
+    );
     setting_row(
         ui,
         s,

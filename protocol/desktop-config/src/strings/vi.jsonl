@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "PC này đã chia sẻ một địa chỉ mạng riêng."]
 ["A private network was still connecting. Check its status on the PC.", "Một mạng riêng vẫn đang kết nối. Hãy kiểm tra trạng thái trên PC."]
 ["Allow traffic outside the assigned subnet", "Cho phép lưu lượng ngoài mạng con được chỉ định"]
+["Turn on Controller mouse.", "Bật chuột bằng tay cầm."]
+["Turn on the radial wheel.", "Bật vòng tròn nhanh."]
+["Turn on USB forwarding.", "Bật chuyển tiếp USB."]
+["Turn on Computer Use.", "Bật điều khiển máy tính qua MCP."]

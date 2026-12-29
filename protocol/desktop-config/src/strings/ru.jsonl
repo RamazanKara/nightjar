@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "Этот ПК передал адрес в частной сети."]
 ["A private network was still connecting. Check its status on the PC.", "Подключение к частной сети ещё не завершилось. Проверьте его состояние на ПК."]
 ["Allow traffic outside the assigned subnet", "Разрешить трафик за пределами назначенной подсети"]
+["Turn on Controller mouse.", "Включите мышь с контроллера."]
+["Turn on the radial wheel.", "Включите круговое меню."]
+["Turn on USB forwarding.", "Включите проброс USB."]
+["Turn on Computer Use.", "Включите управление ПК через MCP."]

@@ -1516,3 +1516,181 @@ fn quick_smoothness_guide_follows_the_details_disclosure_on_phones() {
         assert!(!shows(&f, &explanation) && !shows(&f, tr("Frames shown")));
     }
 }
+
+#[test]
+fn inactive_computer_use_limits_remain_read_only_and_survive_reenabling() {
+    let saved = Settings {
+        mcp_require_session_approval: false,
+        mcp_human_takeover_cooldown_ms: 8500,
+        mcp_max_actions_per_sec: 17,
+        ..Settings::default()
+    };
+    let mut f = settings_with(saved.clone());
+    in_section(&mut f, "Expert");
+    for (row, value) in [
+        ("Require session approval", "Off"),
+        ("Human takeover cooldown", "8500 ms"),
+        ("Max agent actions per second", "17"),
+    ] {
+        assert!(shows(&f, "Turn on Computer Use."));
+        assert!(row_words(&f, row).contains(&"Reset"));
+        click_value(&mut f, row, value);
+        assert_eq!(f.l.settings, saved);
+    }
+    open_folds(&mut f);
+    f.l.settings.mcp_computer_use_enabled = true;
+    f.settle();
+    assert!(!shows(&f, "Turn on Computer Use."));
+    f.l.settings.mcp_computer_use_enabled = false;
+    f.settle();
+    assert_eq!(f.l.settings, saved);
+    click_value(&mut f, "Require session approval", "Reset");
+    assert!(f.l.settings.mcp_require_session_approval);
+    assert!(!f.l.settings.mcp_computer_use_enabled);
+    assert_eq!(f.l.settings.mcp_max_actions_per_sec, 17);
+}
+
+#[test]
+fn inactive_video_choices_follow_the_effective_display_and_codec() {
+    use crate::config::{HostDisplay, PyroWaveDecoder, VideoScaling};
+    let saved = Settings {
+        codec: CodecPreference::PyroWave444,
+        decoder: DecoderPreference::Software,
+        pyrowave_decoder: match PyroWaveDecoder::default() {
+            PyroWaveDecoder::Cpu => PyroWaveDecoder::Gpu,
+            PyroWaveDecoder::Gpu => PyroWaveDecoder::Cpu,
+        },
+        sdr_10bit: true,
+        prefer_yuv444: true,
+        hdr_format: nightjar_policy::video_codec::hdr::HdrFormatChoice::Hdr10,
+        video_scaling: VideoScaling::Fill,
+        align_video_top: true,
+        host_display: HostDisplay::Physical,
+        virtual_display: true,
+        virtual_display_scale: 125,
+        frame_pacing: FramePacing::Smoothness,
+        vrr: true,
+        ..Settings::default()
+    };
+    let mut f = settings_with(saved.clone());
+    f.l.tearing_supported = true;
+    for (section, row, value, reason) in [
+        ("Expert", "HDR format", "HDR10 only", "Not used without HDR"),
+        ("Expert", "4:4:4 full color", "On", "Not used with PyroWave"),
+        ("Expert", "10-bit SDR color", "On", "Not used with PyroWave"),
+        (
+            "Debug",
+            "Video decoding",
+            "Software",
+            "Not used with PyroWave",
+        ),
+        (
+            "Display & image",
+            "Video position",
+            "Top",
+            "Not used with Fill",
+        ),
+        (
+            "Display & image",
+            "PC render resolution",
+            "125%",
+            "Not used without Virtual display",
+        ),
+        (
+            "Display & image",
+            "Frame pacing",
+            FramePacing::Smoothness.label(),
+            "Not used with Variable refresh rate",
+        ),
+    ] {
+        in_section(&mut f, section);
+        assert!(
+            f.drawn.iter().any(|text| text.starts_with(reason)),
+            "{row}: {:?}",
+            f.drawn
+        );
+        assert!(row_words(&f, row).contains(&"Reset"));
+        click_value(&mut f, row, value);
+        assert!(!egui::Popup::is_any_open(&f.ctx));
+        assert_eq!(f.l.settings, saved);
+    }
+    f.l.settings.codec = CodecPreference::Auto;
+    f.l.settings.hdr = true;
+    in_section(&mut f, "Debug");
+    assert!(shows(&f, "Not used without PyroWave"));
+    assert!(row_words(&f, "PyroWave decoder").contains(&"Reset"));
+    in_section(&mut f, "Expert");
+    assert!(shows(&f, "Not used with HDR"));
+    assert!(!shows(&f, "Not used without HDR"));
+    assert_eq!(f.l.settings.hdr_format, saved.hdr_format);
+    assert!(f.l.settings.sdr_10bit);
+    f.l.settings.video_scaling = VideoScaling::Fit;
+    f.l.settings.host_display = HostDisplay::HostDefault;
+    f.l.tearing_supported = false;
+    in_section(&mut f, "Display & image");
+    assert!(!shows(&f, "Not used without Virtual display"));
+    assert!(!shows(&f, "Not used with Variable refresh rate"));
+    assert_eq!(f.l.settings.frame_pacing, saved.frame_pacing);
+    assert_eq!(
+        f.l.settings.virtual_display_scale,
+        saved.virtual_display_scale
+    );
+}
+
+#[test]
+fn inactive_search_obeys_device_eligibility_even_with_overrides() {
+    let mut f = settings_with(Settings {
+        hdr_max_brightness: true,
+        hdr_desktop_brightness: true,
+        usb_auto_forwarding: false,
+        mcp_max_actions_per_sec: 7,
+        ..Settings::default()
+    });
+    for (ios, tv, apple_tv) in [
+        (true, false, false),
+        (false, true, true),
+        (false, true, false),
+        (false, false, false),
+    ] {
+        (f.l.ios, f.l.tv, f.l.apple_tv) = (ios, tv, apple_tv);
+        // Keep focus in the search as the user types. A TV recovers a missing row's focus
+        // by reopening the page, which clears a query injected while that row had focus.
+        f.press_with(Key::F, egui::Modifiers::COMMAND);
+        for (query, key, eligible) in [
+            ("Max brightness in HDR", "hdr_max_brightness", ios),
+            (
+                "Automatic USB forwarding",
+                "usb_auto_forwarding",
+                !ios && !tv,
+            ),
+            (
+                "Max agent actions per second",
+                "mcp_max_actions_per_sec",
+                !ios && !tv,
+            ),
+            ("HDR format", "hdr_format", !tv || apple_tv),
+        ] {
+            f.l.settings_view.query = query.into();
+            f.settle();
+            assert_eq!(
+                setting_keys(&f).contains(&key),
+                eligible,
+                "{key} iOS={ios} TV={tv} Apple TV={apple_tv}: {:?}",
+                f.drawn
+            );
+            if key == "hdr_max_brightness" && eligible {
+                assert!(shows(&f, "Not used without HDR"));
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    for wayland in [false, true] {
+        f.l.wayland = wayland;
+        f.l.settings_view.query = "Match desktop HDR brightness".into();
+        f.settle();
+        assert_eq!(
+            setting_keys(&f).contains(&"hdr_desktop_brightness"),
+            wayland
+        );
+    }
+}

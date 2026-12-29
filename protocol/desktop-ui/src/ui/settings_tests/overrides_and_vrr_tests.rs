@@ -350,7 +350,7 @@ fn the_vrr_rows_follow_their_own_gates() {
         let f = display(
             Settings {
                 vrr,
-                frame_pacing: crate::config::FramePacing::Latency,
+                frame_pacing: FramePacing::STANDARD,
                 ..Settings::default()
             },
             true,
@@ -513,10 +513,9 @@ fn the_vrr_rows_follow_their_own_gates() {
     }
 }
 
-/// Sharper colored text is one choice, Off or On; under PyroWave it has
-/// no row, nor has Less color banding or Video decoding (in Debug).
+/// PyroWave owns its 4:4:4 choice. A saved preference for other codecs stays resettable.
 #[test]
-fn sharper_colored_text_is_one_choice_hidden_under_pyrowave() {
+fn sharper_colored_text_is_one_choice_and_rests_under_pyrowave() {
     let mut f = settings_with(Settings {
         prefer_yuv444: true,
         ..Settings::default()
@@ -551,8 +550,11 @@ fn sharper_colored_text_is_one_choice_hidden_under_pyrowave() {
         ..Settings::default()
     });
     open_folds(&mut f);
+    in_section(&mut f, "Expert");
+    assert!(shows(&f, "Not used with PyroWave"));
+    assert!(row_words(&f, "4:4:4 full color").contains(&"Reset"));
     assert!(
-        !shows(&f, "4:4:4 full color") && !shows(&f, "10-bit SDR color"),
+        shows(&f, "4:4:4 full color") && !shows(&f, "10-bit SDR color"),
         "{:?}",
         f.drawn
     );
@@ -565,10 +567,9 @@ fn sharper_colored_text_is_one_choice_hidden_under_pyrowave() {
     );
 }
 
-/// A PC's own value on a row its codec hides (4:4:4 full color under PyroWave) still counts;
-/// once the codec is reset back to main settings, the row reappears customized with its own Reset.
+/// The PC's saved choice can be reset before or after going back to its inherited codec.
 #[test]
-fn a_pcs_own_value_on_a_hidden_row_comes_back_with_its_row() {
+fn a_pcs_own_value_keeps_its_reset_under_pyrowave() {
     use egui::accesskit::Role;
     let mut f = Frames::new(record("PC", true, false), Reach::Online);
     f.size = vec2(1280.0, 4000.0);
@@ -593,7 +594,7 @@ fn a_pcs_own_value_on_a_hidden_row_comes_back_with_its_row() {
             .map(|(_, n)| n.bounds().expect("laid out"))
     };
     assert!(
-        row_reset(&f, "4:4:4 full color").is_none() && shows(&f, "2 settings are set here."),
+        row_reset(&f, "4:4:4 full color").is_some() && shows(&f, "2 settings are set here."),
         "{:?}",
         f.drawn
     );
@@ -1592,4 +1593,164 @@ fn layered_quit_and_menu_combo_conflict_captures_override_and_survives_untick() 
         GamepadMenuCombo::StartSelect
     );
     assert!(f.l.edit_overrides.has(&["gamepad_menu_combo"]));
+}
+
+/// A search can reach the parent even across sections and behind a closed fold. Escape from
+/// the field, select and directional moves are shared by keys, the D-pad and the Siri Remote.
+#[test]
+fn inactive_search_results_hand_focus_to_the_parent_without_changing_it() {
+    use crate::input_source::InputSource;
+    for source in [
+        InputSource::Keyboard,
+        InputSource::Pad(crate::glyphs::Style::Xbox),
+        InputSource::Remote,
+    ] {
+        let mut f = settings_with(Settings::default());
+        f.l.input_source = source;
+        f.l.apple_tv = source == InputSource::Remote;
+        f.l.tv = f.l.apple_tv;
+        for (query, reason, parent, section) in [
+            ("HDR format", "Not used without HDR", "HDR", "Video"),
+            (
+                "Radial wheel button",
+                "Turn on the radial wheel.",
+                "Hold Start radial wheel",
+                "Controller",
+            ),
+        ] {
+            f.press_with(Key::F, egui::Modifiers::COMMAND);
+            f.frame(vec![egui::Event::Text(query.into())]);
+            f.settle();
+            f.press(Key::Escape);
+            assert!(shows(&f, reason), "{source:?} {query}: {:?}", f.drawn);
+            assert!(
+                focus_shows(&f, parent),
+                "{source:?} {parent}: {:?}",
+                f.drawn
+            );
+            f.press(Key::Enter);
+            assert!(f.l.settings_view.query.is_empty());
+            assert_eq!(f.l.settings_view.section, section);
+            assert!(!f.l.settings.hdr && !f.l.settings.gamepad_radial_wheel);
+            assert!(shows(&f, parent), "{source:?} {parent}: {:?}", f.drawn);
+            f.press(Key::Enter);
+            assert!(
+                if section == "Video" {
+                    f.l.settings.hdr
+                } else {
+                    f.l.settings.gamepad_radial_wheel
+                },
+                "{source:?} {parent}: {:?}",
+                f.drawn
+            );
+            f.press(Key::Enter);
+            assert!(!f.l.settings.hdr && !f.l.settings.gamepad_radial_wheel);
+            let before = f.ctx.memory(|m| m.focused()).unwrap();
+            f.press(Key::ArrowUp);
+            assert!(f.ctx.memory(|m| m.focused()).is_some_and(|id| id != before));
+        }
+    }
+}
+
+#[test]
+fn disabled_controller_children_are_read_only_until_enabled_and_reset_individually() {
+    let saved = Settings {
+        controller_mouse: false,
+        mouse_emulation_sensitivity: 135,
+        mouse_fixed_step: true,
+        gamepad_radial_wheel_button: nightjar_policy::radial_wheel::HoldButton::Guide,
+        radial_wheel_slots: "keyboard".into(),
+        usb_auto_forwarding: false,
+        ..Settings::default()
+    };
+    let mut f = settings_with(saved.clone());
+    in_section(&mut f, "Controller");
+    assert!(!shows(&f, "Mouse-mode scroll stick"));
+    for (row, value, reason) in [
+        (
+            "Controller mouse sensitivity",
+            "135%",
+            "Turn on Controller mouse.",
+        ),
+        (
+            "Step-based controller mouse",
+            "On",
+            "Turn on Controller mouse.",
+        ),
+        ("Radial wheel button", "Guide", "Turn on the radial wheel."),
+        ("Places on the wheel", "Custom", "Turn on the radial wheel."),
+        ("Automatic USB forwarding", "Off", "Turn on USB forwarding."),
+    ] {
+        assert!(shows(&f, reason), "{row}: {:?}", f.drawn);
+        assert!(row_words(&f, row).contains(&"Reset"));
+        click_value(&mut f, row, value);
+        assert!(!egui::Popup::is_any_open(&f.ctx));
+        assert_eq!(f.l.screen, Screen::Settings);
+        assert_eq!(f.l.settings, saved);
+    }
+    open_folds(&mut f);
+    for on in [true, false, true] {
+        f.l.settings.controller_mouse = on;
+        f.l.settings.gamepad_radial_wheel = on;
+        f.l.settings.usb_forwarding = on;
+        f.settle();
+        assert_eq!(shows(&f, "Mouse-mode scroll stick"), on);
+        assert_eq!(shows(&f, "Turn on Controller mouse."), !on);
+        assert_eq!(shows(&f, "Turn on USB forwarding."), !on);
+        assert_eq!(shows(&f, "Turn on the radial wheel."), !on);
+        assert_eq!(f.l.settings.mouse_emulation_sensitivity, 135);
+        assert!(!f.l.settings.usb_auto_forwarding);
+        assert_eq!(f.l.settings.radial_wheel_slots, saved.radial_wheel_slots);
+    }
+    f.l.settings.controllers = false;
+    f.settle();
+    assert!(shows(&f, "Not used without Controllers"));
+    click_value(&mut f, "Controller mouse sensitivity", "Reset");
+    assert_eq!(
+        f.l.settings.mouse_emulation_sensitivity,
+        Settings::default().mouse_emulation_sensitivity
+    );
+    assert!(f.l.settings.mouse_fixed_step);
+}
+
+#[test]
+fn inactive_scope_override_at_default_can_be_inherited_but_not_created() {
+    let mut f = settings_with(Settings::default());
+    f.hosts.list[0].record.settings =
+        Some(serde_json::from_str(r#"{"usb_auto_forwarding":true}"#).unwrap());
+    let host = &f.hosts.list[0];
+    f.l.open_host_settings(host.id, host);
+    in_section(&mut f, "Controller");
+    let row = "Automatic USB forwarding";
+    assert!(row_words(&f, row).contains(&"Use default"));
+    click_value(&mut f, row, "On");
+    assert!(f.l.edit_overrides.has(&["usb_auto_forwarding"]));
+    click_value(&mut f, row, "Use default");
+    assert!(f.l.edit_overrides.is_empty());
+    f.l.settings_view.query = row.into();
+    f.settle();
+    assert!(shows(&f, "Turn on USB forwarding."));
+    assert!(!row_words(&f, row).contains(&"Keep this value"));
+}
+
+#[test]
+fn inactive_reset_returns_focus_to_the_link_then_navigation_leaves_the_row() {
+    let mut f = settings_with(Settings {
+        usb_auto_forwarding: false,
+        ..Settings::default()
+    });
+    f.l.input_source = crate::input_source::InputSource::Keyboard;
+    f.press_with(Key::F, egui::Modifiers::COMMAND);
+    f.frame(vec![egui::Event::Text("Automatic USB forwarding".into())]);
+    f.settle();
+    f.press(Key::Escape);
+    assert!(focus_shows(&f, "USB forwarding"));
+    f.press(Key::ArrowLeft);
+    assert!(focus_shows(&f, "Reset"));
+    f.press(Key::Enter);
+    assert!(f.l.settings.usb_auto_forwarding && !f.l.settings.usb_forwarding);
+    assert!(focus_shows(&f, "USB forwarding"));
+    f.press(Key::ArrowUp);
+    assert!(!focus_shows(&f, "USB forwarding"));
+    assert!(f.ctx.memory(|m| m.focused()).is_some());
 }

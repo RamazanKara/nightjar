@@ -190,9 +190,12 @@ pub(super) fn draw_advanced_sections(
         if mcp_on && drew_mcp_toggle {
             draw_mcp_setup_card(ui, ctx.mcp_bridge_status, &mut ctx.toast, commands);
         }
-        rows.applies(mcp_on, || {
-            trf("Not used without {}", &[&tr("Enable MCP computer use")])
-        });
+        rows.requires(
+            mcp_on,
+            "mcp_computer_use_enabled",
+            en("Enable MCP computer use"),
+            || tr("Turn on Computer Use.").to_owned(),
+        );
         setting_row(
             ui,
             s,
@@ -204,9 +207,6 @@ pub(super) fn draw_advanced_sections(
             ),
             |ui, s| toggle(ui, &mut s.mcp_require_session_approval),
         );
-        rows.applies(mcp_on, || {
-            trf("Not used without {}", &[&tr("Enable MCP computer use")])
-        });
         setting_row(
             ui,
             s,
@@ -228,9 +228,6 @@ pub(super) fn draw_advanced_sections(
                 )
             },
         );
-        rows.applies(mcp_on, || {
-            trf("Not used without {}", &[&tr("Enable MCP computer use")])
-        });
         setting_row(
             ui,
             s,
@@ -252,6 +249,7 @@ pub(super) fn draw_advanced_sections(
                 )
             },
         );
+        rows.always();
     }
     // Only list a provider the player asked for or already uses. Keep even the last
     // cleared field until it loses focus, so removing an account is saved too.
@@ -389,7 +387,7 @@ pub(super) fn draw_advanced_sections(
             "Choose GPU or CPU PyroWave decoding. GPU gives lower latency; switch to CPU if GPU decoding is unavailable.",
         )
     };
-    rows.applies(s.codec.is_pyrowave(), || {
+    rows.requires(s.codec.is_pyrowave(), "codec", en("Video codec"), || {
         trf("Not used without {}", &[&tr("PyroWave")])
     });
     setting_row(
@@ -413,7 +411,9 @@ pub(super) fn draw_advanced_sections(
         },
     );
     rows.group(en("Decoder"));
-    rows.when(!s.codec.is_pyrowave());
+    rows.requires(!s.codec.is_pyrowave(), "codec", en("Video codec"), || {
+        not_used_with(tr("PyroWave"))
+    });
     setting_row(
         ui,
         s,
@@ -530,6 +530,9 @@ pub(super) fn draw_advanced_sections(
         );
     }
     ctx.open_page = open_page;
+    if let Some(section) = row::parent_jump(ui, rows.layer_id) {
+        ctx.jump_section = Some((section, None));
+    }
 }
 
 /// Renders the MCP Setup Card directly under "Enable MCP computer use" when enabled:

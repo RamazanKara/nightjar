@@ -426,7 +426,9 @@ pub(super) fn draw_video_sections(
         },
     );
     if rows.ios {
-        rows.when(s.hdr);
+        rows.requires(s.hdr, "hdr", en("HDR"), || {
+            trf("Not used without {}", &[&tr("HDR")])
+        });
         setting_row(
             ui,
             s,
@@ -679,7 +681,10 @@ pub(super) fn draw_video_sections(
     rows.always();
     // Only a Wayland desktop's HDR description has the choice; Windows maps HDR itself.
     if cfg!(target_os = "linux") {
-        rows.when(s.hdr && wayland);
+        rows.when(wayland);
+        rows.requires(s.hdr, "hdr", en("HDR"), || {
+            trf("Not used without {}", &[&tr("HDR")])
+        });
         setting_row(
             ui,
             s,
@@ -918,7 +923,9 @@ pub(super) fn draw_video_sections(
     rows.always();
     let vrr = s.vrr && vrr_capable;
     let vrr_active = vrr && !windowed;
-    rows.when(!vrr_active);
+    rows.requires(!vrr_active, "vrr", en("Variable refresh rate"), || {
+        not_used_with(tr("Variable refresh rate"))
+    });
     if !vrr_active && !s.vsync && s.frame_pacing.forces_vsync() {
         rows.note(
             trf("Not used without {}", &[&tr("V-Sync")]),
@@ -1125,10 +1132,15 @@ pub(super) fn draw_video_sections(
         rows.reveal_preview("upscaling");
     }
     rows.always();
-    rows.when(matches!(
-        s.video_scaling,
-        crate::config::VideoScaling::Fit | crate::config::VideoScaling::Native
-    ));
+    rows.requires(
+        matches!(
+            s.video_scaling,
+            crate::config::VideoScaling::Fit | crate::config::VideoScaling::Native
+        ),
+        "video_scaling",
+        en("Video scaling"),
+        || not_used_with(tr(s.video_scaling.label())),
+    );
     let mut position_changed = false;
     setting_row(
         ui,
@@ -1227,7 +1239,12 @@ pub(super) fn draw_video_sections(
                 .response
         },
     );
-    rows.when(display_choice(s, modes).1);
+    rows.requires(
+        display_choice(s, modes).1,
+        "host_display",
+        en("PC display mode"),
+        || trf("Not used without {}", &[&tr("Virtual display")]),
+    );
     setting_row(
         ui,
         s,
@@ -1376,7 +1393,9 @@ pub(super) fn draw_codec_row(
 }
 
 pub(super) fn draw_color_rows(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
-    rows.when(s.hdr);
+    rows.requires(s.hdr, "hdr", en("HDR"), || {
+        trf("Not used without {}", &[&tr("HDR")])
+    });
     setting_row(
         ui,
         s,
@@ -1400,7 +1419,10 @@ pub(super) fn draw_color_rows(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>
     );
     rows.always();
     // PyroWave's 4:4:4 is a codec of its own.
-    rows.when(!s.codec.is_pyrowave());
+    let pyrowave = super::tv::pyrowave_offered(rows.tv) && s.codec.is_pyrowave();
+    rows.requires(!pyrowave, "codec", en("Video codec"), || {
+        not_used_with(tr("PyroWave"))
+    });
     setting_row(
         ui,
         s,
@@ -1418,7 +1440,7 @@ pub(super) fn draw_color_rows(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>
             response
         },
     );
-    rows.when(!s.hdr && !s.codec.is_pyrowave());
+    rows.requires(!s.hdr, "hdr", en("HDR"), || not_used_with(tr("HDR")));
     setting_row(
         ui,
         s,

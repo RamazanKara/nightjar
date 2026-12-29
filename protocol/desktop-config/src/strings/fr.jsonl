@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "Ce PC a partagé une adresse de réseau privé."]
 ["A private network was still connecting. Check its status on the PC.", "Un réseau privé était encore en cours de connexion. Vérifiez son état sur le PC."]
 ["Allow traffic outside the assigned subnet", "Autoriser le trafic en dehors du sous-réseau attribué"]
+["Turn on Controller mouse.", "Active la souris à la manette."]
+["Turn on the radial wheel.", "Active la roue rapide."]
+["Turn on USB forwarding.", "Active la redirection USB."]
+["Turn on Computer Use.", "Active le contrôle MCP de l’ordinateur."]

@@ -3648,3 +3648,7 @@
 ["This PC shared a private network address.", "이 PC가 사설 네트워크 주소를 공유했습니다."]
 ["A private network was still connecting. Check its status on the PC.", "아직 사설 네트워크에 연결하는 중이었습니다. PC에서 상태를 확인하세요."]
 ["Allow traffic outside the assigned subnet", "할당된 서브넷 외부와의 트래픽 허용"]
+["Turn on Controller mouse.", "컨트롤러 마우스를 켜세요."]
+["Turn on the radial wheel.", "방사형 휠을 켜세요."]
+["Turn on USB forwarding.", "USB 전달을 켜세요."]
+["Turn on Computer Use.", "MCP 컴퓨터 제어를 켜세요."]
