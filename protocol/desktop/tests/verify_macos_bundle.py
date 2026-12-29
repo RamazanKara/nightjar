@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 
+from macos_icns import check_icns
+
 BUNDLE_ID = "io.github.ramazankara.nightjar.macos"
 USB_HELPER = "nightjar-usb-helper"
 USB_HELPER_ID = "io.github.ramazankara.nightjar.usb-helper"
@@ -241,9 +243,7 @@ def verify_app(app_source, *, arch, kosmickrisp, pyrowave_metal, inspect_only, r
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         validate_info_plist(info)
         icns_path = contents / "Resources" / info["CFBundleIconFile"]
-        icns = icns_path.read_bytes()
-        if not icns.startswith(b"icns") or b"ic10" not in icns:
-            raise ValueError(f"{icns_path.name} is missing the icns header or 1024px ic10 entry")
+        check_icns(icns_path, Path(__file__).resolve().parents[1] / "packaging/icons/macos")
         binary = contents / "MacOS" / info["CFBundleExecutable"]
         frameworks = contents / "Frameworks"
         if os.environ.get("RUBYLIGHT_NETWORK_SDKS") == "1":

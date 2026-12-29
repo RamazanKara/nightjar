@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -30,9 +31,16 @@ def _load_module(name: str, path: Path):
 _load_module("macos_dmg", DESKTOP_DIR / "macos_dmg.py")
 pkg_macos = _load_module("package_macos", DESKTOP_DIR / "package-macos.py")
 pkg_univ = _load_module("package_macos_universal", DESKTOP_DIR / "package-macos-universal.py")
+icns_mod = _load_module("macos_icns", TESTS_DIR / "macos_icns.py")
 verify_mod = _load_module("verify_macos_bundle", TESTS_DIR / "verify_macos_bundle.py")
 
+ARTWORK = DESKTOP_DIR / "packaging/icons/macos"
 MACHO_64_LE = bytes.fromhex("cffaedfe") + b"\x00" * 12
+
+
+def _icns(entries: list[tuple[str, bytes]]) -> bytes:
+    data = b"".join(struct.pack(">4sI", tag.encode(), len(body) + 8) + body for tag, body in entries)
+    return struct.pack(">4sI", b"icns", len(data) + 8) + data
 
 
 def _make_bundle(
@@ -543,6 +551,85 @@ class PackageMacosUniversalTest(unittest.TestCase):
             self.assertEqual(release[release.index("--target") + 1], triple)
             self.assertIn("--release", release)
             self.assertIn("--remap-path-prefix=sysroot=/rust", release[release.index("--config") + 1])
+
+
+class MacosIconTest(unittest.TestCase):
+    """Nightjar.icns, whose small pictures were coloured noise in System Settings up to 8.1.7."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _packed_by_hand(self, small: tuple[str, str]) -> Path:
+        """The file up to 8.1.7: every entry the PNG itself, the two small ones as `small`."""
+        entries = [*zip(small, (16, 32)), ("icp6", 64), ("ic07", 128), ("ic08", 256), ("ic09", 512),
+                   ("ic10", 1024), ("ic11", 32), ("ic12", 64), ("ic13", 256), ("ic14", 512)]
+        icns = self.root / "by-hand.icns"
+        icns.write_bytes(_icns([(tag, (ARTWORK / f"{size}.png").read_bytes()) for tag, size in entries]))
+        return icns
+
+    def test_png_data_in_the_small_run_length_encoded_entries_is_refused(self):
+        for small in (("icp4", "icp5"), ("ic04", "ic05")):
+            with self.subTest(small), self.assertRaisesRegex(ValueError, f"{small[0]}, {small[1]}"):
+                icns_mod.check_icns(self._packed_by_hand(small), ARTWORK)
+
+    def test_a_damaged_container_is_refused(self):
+        whole = _icns([("ic07", b"picture")])
+        for data in (b"", b"icns", b"PNG!" + whole[4:], whole[:-1], whole + b"more", whole[:8] + bytes(8)):
+            with self.subTest(data), self.assertRaisesRegex(ValueError, "not a whole icns file"):
+                icns_mod.entries(data)
+
+    def test_pictures_are_compared_as_they_look(self):
+        size, artwork = 2, bytes([200, 0, 0, 255] * 3 + [0, 0, 0, 0])
+        # The colour of a clear pixel shows nowhere.
+        icns_mod.compare("same", (size, size, artwork[:-4] + bytes([9, 9, 9, 0])), (size, size, artwork))
+        for name, (width, pixels) in {
+            "colour": (size, bytes([0, 200, 0, 255] * 3 + [0, 0, 0, 0])),
+            "transparency": (size, artwork[:-1] + b"\xff"),
+            "size": (1, artwork[:4]),
+        }.items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, name):
+                icns_mod.compare("icon", (width, width, pixels), (size, size, artwork))
+
+    @unittest.skipUnless(sys.platform == "darwin", "iconutil comes with macOS")
+    def test_every_packaged_picture_decodes_to_its_artwork(self):
+        icns = self.root / "Nightjar.icns"
+        pkg_macos.build_icns(ARTWORK, icns, self.root)
+        icns_mod.check_icns(icns, ARTWORK)
+
+        # The universal merge wants the same file from both slices.
+        other = self.root / "other"
+        other.mkdir()
+        pkg_macos.build_icns(ARTWORK, other / "Nightjar.icns", other)
+        self.assertEqual(icns.read_bytes(), (other / "Nightjar.icns").read_bytes())
+
+    @unittest.skipUnless(sys.platform == "darwin", "iconutil comes with macOS")
+    def test_a_missing_or_wrong_picture_is_found_after_decoding(self):
+        icns = self.root / "Nightjar.icns"
+        pkg_macos.build_icns(ARTWORK, icns, self.root)
+        entries = icns_mod.entries(icns.read_bytes())
+        retina = [body for tag, body in entries if tag == "ic11"]
+        self.assertEqual(len(retina), 1)
+
+        icns.write_bytes(_icns([(tag, body) for tag, body in entries if tag != "ic10"]))
+        with self.assertRaisesRegex(ValueError, "icon_512x512@2x"):
+            icns_mod.check_icns(icns, ARTWORK)
+
+        # The 32 pixel picture where the 64 pixel one belongs.
+        icns.write_bytes(_icns([(tag, retina[0] if tag == "ic12" else body) for tag, body in entries]))
+        with self.assertRaisesRegex(ValueError, "icon_32x32@2x: size"):
+            icns_mod.check_icns(icns, ARTWORK)
+
+        # Well-formed small pictures in the wrong colours: red and blue swapped.
+        for small, size in (("ic04", 16), ("ic05", 32)):
+            pixels = icns_mod.read_png(ARTWORK / f"{size}.png")[2]
+            planes = [pixels[channel::4] for channel in (3, 2, 1, 0)]
+            swapped = b"ARGB" + b"".join(bytes([len(run) - 1]) + run for plane in planes
+                                         for run in (plane[i:i + 128] for i in range(0, len(plane), 128)))
+            icns.write_bytes(_icns([(tag, swapped if tag == small else body) for tag, body in entries]))
+            with self.subTest(small), self.assertRaisesRegex(ValueError, f"icon_{size}x{size}: colour"):
+                icns_mod.check_icns(icns, ARTWORK)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,6 @@ import platform
 import plistlib
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -139,6 +138,21 @@ def add_library(source, frameworks):
         if not name.startswith(("/usr/lib/", "/System/Library/")):
             raise RuntimeError(f"{target.name} links {name}, outside the system")
     return target
+
+
+def build_icns(artwork, icns, work):
+    """Packs the macOS artwork into `icns` with Apple's iconutil, through an .iconset in `work`.
+
+    Use iconutil's native encoding for the 16 and 32 pixel standard-display icons.
+    Hand-packed PNGs there showed as coloured noise in System Settings.
+    """
+    iconset = work / "Nightjar.iconset"
+    iconset.mkdir()
+    # The last one, 512pt@2x, is the 1024 pixel picture of the Retina Dock and Finder (nightjar#270).
+    for points in (16, 32, 128, 256, 512):
+        shutil.copyfile(artwork / f"{points}.png", iconset / f"icon_{points}x{points}.png")
+        shutil.copyfile(artwork / f"{points * 2}.png", iconset / f"icon_{points}x{points}@2x.png")
+    subprocess.run(["iconutil", "--convert", "icns", "--output", icns, iconset], check=True)
 
 
 def minimum_version(binary):
@@ -273,16 +287,7 @@ def main():
         # The upscaling pass (metal/upscale.metal) carries AMD FSR 1 and Qualcomm SGSR 1 code.
         for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt"):
             shutil.copy2(ROOT / "app/src/main/assets" / notice, notices)
-        # ICNS stores the macOS HIG PNG directly for these standard and Retina sizes, including
-        # ic10 (1024x1024) for 512pt@2x Retina Dock and Finder rendering (nightjar#270).
-        chunks = []
-        for tag, size in (("icp4", 16), ("icp5", 32), ("icp6", 64), ("ic07", 128),
-                          ("ic08", 256), ("ic09", 512), ("ic10", 1024), ("ic11", 32),
-                          ("ic12", 64), ("ic13", 256), ("ic14", 512)):
-            png = (DESKTOP / f"packaging/icons/macos/{size}.png").read_bytes()
-            chunks.append(struct.pack(">4sI", tag.encode(), len(png) + 8) + png)
-        data = b"".join(chunks)
-        (resources / "Nightjar.icns").write_bytes(struct.pack(">4sI", b"icns", len(data) + 8) + data)
+        build_icns(DESKTOP / "packaging/icons/macos", resources / "Nightjar.icns", work)
         shutil.copytree(prefix / "licenses", notices, dirs_exist_ok=True)
         shutil.copy2(DESKTOP_MEDIA / "macos-deps.sh", notices / "media-sources.sh")
         libs = bundle_libraries(binary, frameworks, prefix)
