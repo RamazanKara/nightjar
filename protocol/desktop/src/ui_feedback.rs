@@ -488,6 +488,21 @@ pub(crate) fn rumble_params(haptic: Haptic) -> (u16, u16, u32) {
     }
 }
 
+/// What a phone answers a frame's feedback with while a finger works the launcher, as a style of
+/// `ios_bridge::tap_haptic`. The last event counts, as for sounds: a Back button reports a press,
+/// then Back. A finger moves no focus itself, so a focus move is not felt.
+pub(crate) fn touch_style(items: &[Feedback]) -> Option<i32> {
+    let felt = items.iter().rev().filter_map(|f| f.haptic);
+    felt.filter_map(|haptic| match haptic {
+        Haptic::Tick => None,
+        Haptic::Click => Some(0),
+        Haptic::Press => Some(1),
+        Haptic::Double => Some(3),
+        Haptic::Rise => Some(4),
+    })
+    .next()
+}
+
 fn pulse_connected_gamepads(haptic: Haptic) {
     // SAFETY: querying SDL subsystem state and currently-opened gamepads on the main thread.
     unsafe {
@@ -683,6 +698,26 @@ mod tests {
         let rise = rumble_params(Haptic::Rise);
         assert!(tick.2 < click.2 && click.2 < press.2 && press.2 < rise.2);
         assert!(tick.1 < click.1 && click.1 < press.1 && press.1 < rise.1);
+    }
+
+    #[test]
+    fn a_phone_feels_the_last_event_and_no_focus_move() {
+        let felt = |haptics: &[Haptic]| {
+            let items: Vec<_> = haptics
+                .iter()
+                .map(|haptic| Feedback {
+                    haptic: Some(*haptic),
+                    sound: None,
+                })
+                .collect();
+            touch_style(&items)
+        };
+        assert_eq!(felt(&[]), None);
+        assert_eq!(felt(&[Haptic::Tick]), None, "a focus move");
+        assert_eq!(felt(&[Haptic::Press, Haptic::Tick]), Some(1), "a button");
+        assert_eq!(felt(&[Haptic::Press, Haptic::Click]), Some(0), "Back");
+        assert_eq!(felt(&[Haptic::Double]), Some(3), "no");
+        assert_eq!(felt(&[Haptic::Press, Haptic::Rise]), Some(4), "a game");
     }
 
     #[test]

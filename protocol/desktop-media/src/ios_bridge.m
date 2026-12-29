@@ -1216,24 +1216,34 @@ void nj_ios_haptics_stop(void) {
 }
 
 #if !TARGET_OS_TV
-// style: 0=Light, 1=Medium, 2=Rigid
+// style: 0=Light, 1=Medium, 2=Rigid, 3=Error, 4=Heavy
 void nj_ios_haptics_tap(int32_t style) {
     dispatch_async(dispatch_get_main_queue(), ^{
         @autoreleasepool {
             static UIImpactFeedbackGenerator *g_tap_light = nil;
             static UIImpactFeedbackGenerator *g_tap_medium = nil;
             static UIImpactFeedbackGenerator *g_tap_rigid = nil;
+            static UIImpactFeedbackGenerator *g_tap_heavy = nil;
+            static UINotificationFeedbackGenerator *g_tap_notice = nil;
             static dispatch_once_t onceToken;
             dispatch_once(&onceToken, ^{
                 g_tap_light = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
                 g_tap_medium = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
                 g_tap_rigid = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleRigid];
+                g_tap_heavy = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
+                g_tap_notice = [[UINotificationFeedbackGenerator alloc] init];
             });
+            if (style == 3) {
+                [g_tap_notice notificationOccurred:UINotificationFeedbackTypeError];
+                return;
+            }
             UIImpactFeedbackGenerator *gen = g_tap_light;
             if (style == 1) {
                 gen = g_tap_medium;
             } else if (style == 2) {
                 gen = g_tap_rigid;
+            } else if (style == 4) {
+                gen = g_tap_heavy;
             }
             [gen impactOccurred];
         }

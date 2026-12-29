@@ -38,6 +38,12 @@ pub(super) fn menu_request_going(
         return Some(Anchor::Below(dots.rect));
     }
     if card.secondary_clicked() || dots.is_some_and(Response::secondary_clicked) {
+        if card.long_touched() || dots.is_some_and(Response::long_touched) {
+            super::feedback_hook::report_touch(
+                ui.ctx(),
+                nightjar_policy::ui_feedback_contract::Event::Confirm,
+            );
+        }
         let at = ui
             .input(|i| i.pointer.interact_pos())
             .unwrap_or(card.rect.center());

@@ -153,6 +153,10 @@ impl Launcher {
         let back = button_in(ui, at, Id::unique("back"), face, true);
         self.focus_item(&back, "back", false);
         if back.clicked() {
+            feedback_hook::report_touch(
+                ui.ctx(),
+                nightjar_policy::ui_feedback_contract::Event::Back,
+            );
             self.back_from_section();
         }
         let room = Rect::from_min_max(Pos2::new(at.right() + space::S, row.top()), row.max);

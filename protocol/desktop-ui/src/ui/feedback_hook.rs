@@ -3,11 +3,11 @@
 //! the contract's rate `Limiter` and its hard gate, so nothing answers while a stream is on screen.
 //!
 //! Emitted [`Feedback`] items are queued per frame and drained by the desktop host (`ui_feedback.rs`)
-//! to play synthesized UI sounds (when `ui_sounds` is enabled) and subtle controller micro-rumble
-//! outside streams.
+//! to play synthesized UI sounds (when `ui_sounds` is enabled) and subtle controller micro-rumble,
+//! or a touch of the iPhone's own motor while a finger works the launcher, outside streams.
 
 use egui::{Context, Id};
-use nightjar_policy::ui_feedback_contract::{Event, Feedback, Gate, Limiter};
+use nightjar_policy::ui_feedback_contract::{Event, Feedback, Gate, Haptic, Limiter};
 
 #[derive(Clone, Debug)]
 struct Hook {
@@ -65,12 +65,51 @@ pub fn set_sounds_enabled(ctx: &Context, enabled: bool) {
 /// Reports `event` and returns what it answers with: [`Feedback::NONE`] while a stream is on
 /// screen, or when the same event was felt too recently.
 pub fn report(ctx: &Context, event: Event) -> Feedback {
+    queue(ctx, event, true)
+}
+
+/// Reports what a finger did that has no sound of its own: a phone answers it with a touch, and
+/// nothing else changes. Nothing with a controller, a mouse or keys.
+pub fn report_touch(ctx: &Context, event: Event) {
+    if super::safe_area::mobile_context(ctx).finger {
+        queue(ctx, event, false);
+    }
+}
+
+/// Reports the control a finger pressed in this pass, unless that already reported more than a focus
+/// move. Every control tells screen readers of its press, so this knows of a cover, a tab and a
+/// menu's row alike. A text field answers with its keyboard. Call it once all is drawn.
+pub fn report_taps(ctx: &Context) {
+    use egui::{Role, output::OutputEvent};
+    let answered = with(ctx, |hook| {
+        let felt = |item: &Feedback| item.haptic.is_some_and(|haptic| haptic > Haptic::Tick);
+        hook.pending.iter().any(felt)
+    });
+    if answered {
+        return;
+    }
+    let pressed = ctx.output(|o| {
+        o.events.iter().find_map(|event| match event {
+            OutputEvent::Clicked(info) => match info.role {
+                Role::TextInput => None,
+                Role::Switch | Role::CheckBox => Some(Event::Toggle),
+                _ => Some(Event::Confirm),
+            },
+            _ => None,
+        })
+    });
+    if let Some(event) = pressed {
+        report_touch(ctx, event);
+    }
+}
+
+fn queue(ctx: &Context, event: Event, heard: bool) -> Feedback {
     let now_ms = (ctx.input(|i| i.time).max(0.0) * 1000.0) as u64;
     with(ctx, |hook| {
         let gate = Gate {
             stream_active: hook.stream_active,
             haptics: true,
-            sounds: hook.sounds_enabled,
+            sounds: heard && hook.sounds_enabled,
         };
         let feedback = hook.limiter.feedback(event, gate, now_ms);
         if !feedback.is_none() {
@@ -103,7 +142,7 @@ pub fn last(ctx: &Context) -> Option<(Event, Feedback)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nightjar_policy::ui_feedback_contract::{Haptic, Sound};
+    use nightjar_policy::ui_feedback_contract::Sound;
 
     fn at(ctx: &Context, seconds: f64) {
         let input = egui::RawInput {

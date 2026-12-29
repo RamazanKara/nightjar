@@ -638,7 +638,8 @@ pub fn stop_haptics() {
     }
 }
 
-/// Fires a crisp tactile feedback click (`0` light, `1` medium, `2` rigid) for on-screen buttons.
+/// Fires a crisp tactile feedback click (`0` light, `1` medium, `2` rigid, `3` an error, `4` heavy) for
+/// on-screen buttons and the launcher.
 pub fn tap_haptic(style: i32) {
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     // SAFETY: Dispatches `UIImpactFeedbackGenerator` on main queue.

@@ -1120,6 +1120,7 @@ impl Launcher {
             self.draw_pc_recheck(&ctx, view.hosts);
         }
         self.draw_toast(&ctx);
+        feedback_hook::report_taps(&ctx);
         commands
     }
 

@@ -2216,6 +2216,13 @@ impl App {
             sounds_enabled,
             pad_rumble_ok,
         );
+        if !stream_active
+            && !self.launcher.settings.disable_rumble
+            && ui::safe_area::mobile_context(&self.gui.ctx).finger
+            && let Some(style) = ui_feedback::touch_style(&feedback_batch)
+        {
+            ios_bridge::tap_haptic(style);
+        }
         self.sync_settings_display(false);
         let calibrating_after = self.launcher.screen == Screen::HdrCalibration;
         // Before the frame's commands, so a cover it asks for is sized for this window.
