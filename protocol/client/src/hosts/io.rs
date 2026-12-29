@@ -13,12 +13,34 @@ use std::sync::{Arc, Mutex, OnceLock};
 static DIR_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
 static FILE_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
 type BackupOnSave = fn(&Path, &[u8]) -> io::Result<()>;
+type BackupOnRemove = fn(&Path) -> io::Result<()>;
 static BACKUP_ON_SAVE: OnceLock<BackupOnSave> = OnceLock::new();
+static BACKUP_ON_REMOVE: OnceLock<BackupOnRemove> = OnceLock::new();
 
 /// Installs the app's backup hook for stores on purgeable volumes (tvOS). The hook sees the
 /// exact bytes committed under the store lock, and must not re-enter the store.
 pub fn set_backup_on_save(backup: BackupOnSave) {
     let _ = BACKUP_ON_SAVE.set(backup);
+}
+
+/// Installs the app's backup removal hook for stores on purgeable volumes (tvOS), so deleting a
+/// file such as `pin_lock.json` also clears its Keychain copy and never resurrects it later.
+pub fn set_backup_on_remove(backup: BackupOnRemove) {
+    let _ = BACKUP_ON_REMOVE.set(backup);
+}
+
+pub(crate) fn notify_backup_save(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(backup) = BACKUP_ON_SAVE.get() {
+        backup(path, bytes)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn notify_backup_remove(path: &Path) -> io::Result<()> {
+    if let Some(backup) = BACKUP_ON_REMOVE.get() {
+        backup(path)?;
+    }
+    Ok(())
 }
 
 static NEXT_TMP: AtomicU64 = AtomicU64::new(0);
@@ -140,9 +162,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> 
     let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
     cleanup_stale_tmps(parent, &name);
     replace(path, bytes, private)?;
-    if let Some(backup) = BACKUP_ON_SAVE.get() {
-        backup(path, bytes)?;
-    }
+    notify_backup_save(path, bytes)?;
     Ok(())
 }
 

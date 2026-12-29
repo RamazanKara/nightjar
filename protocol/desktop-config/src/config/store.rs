@@ -315,6 +315,9 @@ pub struct Backup {
     pub save: fn(&str, &[u8]) -> bool,
     /// The bytes last kept for the named file.
     pub load: fn(&str) -> std::io::Result<Option<Vec<u8>>>,
+    /// Removes the kept copy of the named file (e.g. when the PIN lock is cleared); false on
+    /// storage failure.
+    pub remove: fn(&str) -> bool,
 }
 
 static BACKUP: std::sync::OnceLock<Backup> = std::sync::OnceLock::new();
@@ -326,11 +329,12 @@ pub fn set_backup(backup: Backup) {
 
 const TIPS_FILE: &str = "tips.json";
 
-/// The files worth keeping a copy of: the pairing identity, the PC list and what the player set up.
-/// Recents, window placement and the like are left to be rebuilt.
+/// The files worth keeping a copy of: the pairing identity, the PC list, the PIN lock and what the
+/// player set up. Recents, window placement and the like are left to be rebuilt.
 pub const BACKED_UP_FILES: &[&str] = &[
     "identity.json",
     "hosts.json",
+    crate::pin_lock::FILE,
     "settings.json",
     "profiles.json",
     "hdr-calibration.json",
@@ -345,7 +349,7 @@ pub const BACKED_UP_FILES: &[&str] = &[
 /// Which controller combo sends which saved shortcut, this device's own: never in a shortcut export.
 pub(super) const PAD_SHORTCUTS_FILE: &str = "shortcut-combos.json";
 
-/// Called after a successful write, both here and by the shared host and identity stores.
+/// Called after a successful write, both here and by the shared host, identity and PIN stores.
 pub fn back_up_copy(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let Some(backup) = BACKUP.get() else {
         return Ok(());
@@ -356,6 +360,23 @@ pub fn back_up_copy(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if BACKED_UP_FILES.contains(&name) && !(backup.save)(name, bytes) {
         return Err(std::io::Error::other(format!(
             "could not keep a backup of {name}"
+        )));
+    }
+    Ok(())
+}
+
+/// Called when a backed-up file (such as `pin_lock.json`) is intentionally cleared, so the
+/// platform copy is removed too and does not reappear after a cache purge.
+pub fn remove_backed_up_copy(path: &Path) -> std::io::Result<()> {
+    let Some(backup) = BACKUP.get() else {
+        return Ok(());
+    };
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return Ok(());
+    };
+    if BACKED_UP_FILES.contains(&name) && !(backup.remove)(name) {
+        return Err(std::io::Error::other(format!(
+            "could not remove the backup of {name}"
         )));
     }
     Ok(())

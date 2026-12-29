@@ -733,16 +733,17 @@ pub(crate) fn utc_offset(secs: u64) -> i64 {
     0
 }
 
-/// tvOS can empty Library/Caches. The pairing key and the hosts' Internet Play rendezvous
-/// secrets belong in the Keychain. Only bounded preferences go into NSUserDefaults.
+/// tvOS can empty Library/Caches. The pairing key, the hosts' Internet Play rendezvous secrets
+/// and the PIN lock belong in the Keychain. Only bounded preferences go into NSUserDefaults.
 #[cfg(target_os = "tvos")]
 mod tvos_backup {
     use super::ios_bridge::{self, Stored};
 
     fn place(name: &str) -> Stored {
-        match name {
-            "identity.json" | "hosts.json" => Stored::Keychain,
-            _ => Stored::Defaults,
+        if crate::tv_pin::uses_keychain(name) {
+            Stored::Keychain
+        } else {
+            Stored::Defaults
         }
     }
 
@@ -758,6 +759,13 @@ mod tvos_backup {
     pub(super) fn load(name: &str) -> std::io::Result<Option<Vec<u8>>> {
         ios_bridge::stored_read(place(name), name)
     }
+
+    pub(super) fn remove(name: &str) -> bool {
+        match place(name) {
+            Stored::Keychain => crate::tv_pin::keychain_delete(name),
+            Stored::Defaults => true,
+        }
+    }
 }
 
 /// Registers crate-level callback hooks before SDL and the UI initialize.
@@ -767,8 +775,10 @@ pub(crate) fn register_hooks() {
         config::set_backup(config::Backup {
             save: tvos_backup::save,
             load: tvos_backup::load,
+            remove: tvos_backup::remove,
         });
         nightjar_core::hosts::io::set_backup_on_save(config::back_up_copy);
+        nightjar_core::hosts::io::set_backup_on_remove(config::remove_backed_up_copy);
     }
     nightjar_desktop_config::register_internet_hook(private_networks::setting_changed);
     shortcuts_runtime::register_hooks();

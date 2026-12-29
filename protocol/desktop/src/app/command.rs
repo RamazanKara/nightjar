@@ -434,6 +434,7 @@ impl App {
                 self.hosts.cancel_wake();
                 self.waking.end();
                 self.away_wake.clear();
+                self.launcher.refocus();
                 // A start from the command line waits for this wake, and ends with it.
                 if let Some(cli) = self.cli.as_mut() {
                     cli.cancel();

@@ -584,15 +584,24 @@ impl FailurePage<'_> {
         let face = Face::new(icon, label, Tone::Primary, Size::PLAY);
         let rect = stage_button(ui, placed.actions, &face);
         let main = button_in(ui, rect, Id::unique(id), face, true);
-        // The PC can be unpaired while the page is up: Pair takes over from the button that went.
-        let orphaned =
-            self.primary == Remedy::Pair && ui.memory(|memory| memory.focused().is_none());
+        // The PC state can change while the failure card is up (unpaired, app exited, wake from
+        // sleep), swapping out the primary button id; recover focus to the new primary control.
+        let focused = ui.memory(|m| m.focused());
+        let dead_focus = focused.is_some_and(|id| {
+            id != main.id
+                && id != Id::unique("launch-details")
+                && id != Id::unique("launch-settings")
+                && id != Id::unique("launch-test")
+                && id != Id::unique("launch-back")
+        });
+        let orphaned = (self.primary == Remedy::Pair || safe_area::is_tv(ui.ctx()))
+            && focused.is_none();
         let newly_back = self.primary == Remedy::Back
-            && ui.memory(|m| m.focused() != Some(Id::unique("launch-details")));
-        if first || orphaned || newly_back {
+            && focused != Some(Id::unique("launch-details"));
+        if first || dead_focus || orphaned || newly_back {
             main.request_focus();
         }
-        if first || orphaned {
+        if first || dead_focus || orphaned {
             // Under a long reason in a low window it starts below the edge.
             let still = egui::style::ScrollAnimation::none();
             ui.scroll_to_rect_animation(rect.expand(space::S), None, still);

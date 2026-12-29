@@ -657,22 +657,45 @@ impl Launcher {
 
     fn keep_tv_focus(&mut self, ctx: &egui::Context, focus_before: Option<Id>) {
         // Its keys act on the measurement itself, with nothing focused (as in `controller_key`).
-        if self.screen == Screen::HdrCalibration {
+        if self.screen == Screen::HdrCalibration
+            || egui::Popup::is_any_open(ctx)
+            || self.library_popover.is_some()
+            || self.split_pick.is_some()
+            || numpad::is_open(ctx)
+            || self.work_ui.has_open_dialog()
+        {
             return;
         }
         let last_id = Id::unique("tv-last-focus");
-        match focus_before {
-            // A page's or the chrome's item, not a list's option or a menu's row: those are
-            // gone once it closes, and focus goes back to what opened it.
-            Some(id)
-                if ctx
-                    .read_response(id)
-                    .is_some_and(|r| r.layer_id.order <= egui::Order::Middle) =>
+        let live_focus = focus_before.and_then(|id| {
+            ctx.read_response(id)
+                .filter(|r| r.enabled() && r.sense.is_focusable())
+                .map(|r| (id, r.layer_id.order))
+        });
+        match live_focus {
+            // A page's or the chrome's live item, not a list's option or a menu's row: those are
+            // gone once it closes, and focus goes back to what opened it. Never record a covered
+            // page widget while a dialog is up over the page.
+            Some((id, order))
+                if order <= egui::Order::Middle && matches!(self.dialog, Dialog::None) =>
             {
                 ctx.data_mut(|d| d.insert_temp(last_id, id));
             }
             Some(_) => {}
             None => {
+                // Clear any dead or newly disabled focus id so `tv_focus` and egui never stay
+                // pinned to a vanished or non-interactive control.
+                if let Some(dead) = focus_before {
+                    ctx.memory_mut(|m| m.surrender_focus(dead));
+                }
+                // Respect an explicit screen, dialog or search focus transition already queued.
+                if self.focus_screen
+                    || self.restore_key.is_some()
+                    || self.search_focus
+                    || (!matches!(self.dialog, Dialog::None) && self.focus_dialog)
+                {
+                    return;
+                }
                 let pressed = ctx.input(|i| {
                     i.events.iter().any(|e| {
                         matches!(
@@ -689,20 +712,35 @@ impl Launcher {
                         )
                     })
                 });
-                let last = ctx
-                    .data(|d| d.get_temp::<Id>(last_id))
-                    .filter(|id| ctx.read_response(*id).is_some());
-                if !egui::Popup::is_any_open(ctx) && (pressed || last.is_some()) {
-                    // Back at once on what opened the list or menu that closed; a press
-                    // with that gone puts it on the page's or dialog's first item.
-                    match last {
-                        Some(id) => ctx.memory_mut(|m| {
-                            m.request_focus(id);
-                            m.move_focus(egui::FocusDirection::None);
-                        }),
-                        None if matches!(self.dialog, Dialog::None) => self.focus_screen = true,
-                        None => self.focus_dialog = true,
+                // While a dialog is up, never steal focus back to a covered page widget.
+                if !matches!(self.dialog, Dialog::None) {
+                    self.focus_dialog = true;
+                    if pressed {
+                        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
                     }
+                    return;
+                }
+                let last = ctx.data(|d| d.get_temp::<Id>(last_id)).filter(|id| {
+                    ctx.read_response(*id).is_some_and(|r| {
+                        r.layer_id.order <= egui::Order::Middle
+                            && r.enabled()
+                            && r.sense.is_focusable()
+                    })
+                });
+                // Back at once on what opened the list or menu that closed; if that widget is
+                // gone or disabled (e.g. removed PC, hidden game, controller disconnect, wake),
+                // recover immediately to the page's first live item.
+                match last {
+                    Some(id) => ctx.memory_mut(|m| {
+                        m.request_focus(id);
+                        m.move_focus(egui::FocusDirection::None);
+                    }),
+                    None => {
+                        ctx.data_mut(|d| d.remove::<Id>(last_id));
+                        self.focus_screen = true;
+                    }
+                }
+                if pressed {
                     ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
                 }
             }
@@ -730,9 +768,12 @@ impl Launcher {
         // A TV never leaves nothing focused, or the remote has nothing to move from: egui drops
         // focus on Escape (an Apple TV's Menu) and with a list's option when the list closes. Focus
         // goes back at once to the page's item it was last on (what opened the list or menu); with
-        // that gone, a press puts it on the page's or dialog's first item, and does only that (a
-        // controller's first press does the same, `controller_key`).
-        if cfg!(target_os = "tvos") {
+        // that gone, focus recovers immediately to the page's or dialog's first item.
+        if self.apple_tv
+            && view.connecting.is_none()
+            && view.waking.is_none()
+            && !self.pin.as_ref().is_some_and(crate::pin_ui::PinLock::up)
+        {
             self.keep_tv_focus(&ctx, focus_before);
         }
         if self.screen == Screen::HdrCalibration {
@@ -1107,7 +1148,7 @@ impl Launcher {
             && !self.controller_test.running();
         // An Apple TV moves focus by row and column, past what egui's cone reaches. Menus,
         // dialogs, the numpad and open lists keep their own keys.
-        if cfg!(target_os = "tvos")
+        if self.apple_tv
             && !self.panel_is_up(&view)
             && !egui::Popup::is_any_open(&ctx)
             && self.library_popover.is_none()

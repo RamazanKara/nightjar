@@ -56,6 +56,8 @@ mod queued_event;
 mod self_update;
 mod startup;
 mod tray;
+#[cfg(any(target_os = "tvos", test))]
+mod tv_pin;
 mod ui_feedback;
 mod update_check;
 mod update_net;
@@ -596,6 +598,7 @@ mod ios_main {
                 streaming.resume_from_foreground(window);
             } else {
                 app.ui_feedback.resume_after_stream();
+                app.resume_launcher_from_foreground();
             }
         }
         if state.need_low_mem.swap(false, Ordering::SeqCst) {

@@ -70,6 +70,7 @@ class TopShelfTests(unittest.TestCase):
                 mutate(app, app / self.APPEX)
             compiled = json.dumps([{"Name": name} for name in images])
             with mock.patch.object(verify_ios_bundle, "check_binary"), \
+                    mock.patch.object(verify_ios_bundle, "check_top_shelf_links"), \
                     mock.patch.object(verify_ios_bundle, "check_principal_class"), \
                     mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=compiled):
                 info = plistlib.loads(plistlib.dumps(self.info))
@@ -204,9 +205,26 @@ class TopShelfTests(unittest.TestCase):
         self.assertIn("displayAction", source)
         # A whole word: "displayAction" ends in the same letters.
         self.assertIsNone(re.search(r"\bplayAction\b", source))
-        for banned in ("URLSession", "import Network", "UserDefaults", "appGroup",
-                       "containerURL", "FileManager", "Keychain"):
+        for banned in ("URLSession", "import Network", "import Security", "SecItem",
+                       "CFNetwork", "UserDefaults", "appGroup", "containerURL",
+                       "FileManager", "FileHandle", "NSHomeDirectory", "NSSearchPath",
+                       "Keychain"):
             self.assertNotIn(banned, source)
+
+    def test_top_shelf_link_verifier_rejects_security_and_network_frameworks(self):
+        clean = (
+            "NightjarTopShelf:\n"
+            "\t/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 1.0.0)\n"
+            "\t/System/Library/Frameworks/TVServices.framework/TVServices (compatibility version 1.0.0)\n"
+        )
+        with mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=clean):
+            verify_ios_bundle.check_top_shelf_links(Path("NightjarTopShelf"))
+        for fw in ("Security", "Network", "CFNetwork"):
+            linked = clean + f"\t/System/Library/Frameworks/{fw}.framework/{fw} (compatibility version 1.0.0)\n"
+            with self.subTest(framework=fw), \
+                    mock.patch.object(verify_ios_bundle.subprocess, "check_output", return_value=linked), \
+                    self.assertRaises(ValueError):
+                verify_ios_bundle.check_top_shelf_links(Path("NightjarTopShelf"))
 
     def test_only_the_top_shelf_build_matches_the_release_glob(self):
         target = Path("target")
@@ -224,6 +242,7 @@ class TopShelfTests(unittest.TestCase):
             with mock.patch.object(sys, "argv", argv), mock.patch.object(verify_ios_bundle, "verify_ipa") as check:
                 verify_ios_bundle.main()
                 self.assertEqual(check.call_args.kwargs["top_shelf"], required)
+                self.assertEqual(check.call_args.kwargs["max_minos"], (17, 0, 0))
 
     def test_resigned_phone_supports_a_new_bundle_identifier(self):
         argv = ["verify", "Nightjar.ipa", "--platform", "device", "--resigned", "--bundle-id", "org.test.phone"]
@@ -406,7 +425,11 @@ class IosPackagingTests(unittest.TestCase):
         self.assertNotIn("NSCameraUsageDescription", info)
         for key, wrong in (("DTPlatformName", "iphoneos"), ("UIDeviceFamily", [1, 2]),
                            ("CFBundleSupportedPlatforms", ["iPhoneOS"]), ("GCSupportedGameControllers", []),
-                           ("GCSupportsMultipleMicroGamepads", False)):
+                           ("GCSupportsControllerUserInteraction", False),
+                           ("GCSupportsMultipleMicroGamepads", False),
+                           ("NSMicrophoneUsageDescription", "mic"),
+                           ("NSCameraUsageDescription", "cam"),
+                           ("NSPhotoLibraryAddUsageDescription", "photos")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify_ios_bundle.check_info_plist({**info, key: wrong}, platform="tvos")
 

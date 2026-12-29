@@ -658,6 +658,23 @@ impl App {
         self.cancel_sc26_launcher_pointer_buttons();
     }
 
+    /// Resumes the launcher cleanly after returning from sleep or background on Apple mobile/TV:
+    /// clears stale held navigation, restores SDL launcher focus, switches Apple TV hints back to
+    /// the Siri Remote if the last gamepad disconnected while asleep, and recovers living-room
+    /// focus so the first clickpad press always works.
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    pub(crate) fn resume_launcher_from_foreground(&mut self) {
+        self.drop_launcher_pad_holds();
+        self.gui.set_launcher_focus(true);
+        if self.launcher.apple_tv
+            && self.pads.connected_count() == 0
+            && matches!(self.launcher.input_source, input_source::InputSource::Pad(_))
+        {
+            self.launcher.input_source = input_source::InputSource::Remote;
+        }
+        self.launcher.resume_from_foreground();
+    }
+
     /// Cancels any SC26 trackpad mouse button currently held in `self.gui` (for example on focus
     /// loss, controller removal / USB arbitration, or disabling controllers) without activating
     /// hovered launcher buttons (`nightjar#418`).
@@ -969,6 +986,14 @@ impl App {
                     // Split screen's other side may have it, while neither side plays.
                     self.split_route_event(event);
                     self.pads.removed(event.gdevice.which);
+                    // On Apple TV, once the last gamepad disconnects, button hints return to the
+                    // Siri Remote immediately rather than staying stuck on controller glyphs.
+                    if self.launcher.apple_tv
+                        && self.pads.connected_count() == 0
+                        && matches!(self.launcher.input_source, input_source::InputSource::Pad(_))
+                    {
+                        self.launcher.input_source = input_source::InputSource::Remote;
+                    }
                 }
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN
                 | SDL_EVENT_GAMEPAD_BUTTON_UP

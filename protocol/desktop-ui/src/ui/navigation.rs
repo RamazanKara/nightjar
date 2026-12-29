@@ -163,9 +163,11 @@ impl Launcher {
             || view.connecting.is_some()
             || view.waking.is_some()
             || numpad::is_open(ctx);
+        let was_running = self.controller_test.running();
         let swap = self.settings.swap_face_buttons;
         let held_back = self.controller_test.step(ctx, view.pads, swap, covered);
-        if held_back && self.screen == Screen::Controllers {
+        let ended_on_page = was_running && !self.controller_test.running() && !covered;
+        if (held_back || ended_on_page) && self.screen == Screen::Controllers {
             self.focus_screen = true;
         }
     }
@@ -370,6 +372,27 @@ impl Launcher {
     /// Gives the screen's first item focus again (after a stream or a dialog).
     pub fn refocus(&mut self) {
         self.focus_screen = true;
+    }
+
+    /// Recovers living-room focus after returning from sleep or background (tvOS / TV layout).
+    /// Keeps an open dialog focused, or returns to the item the player was last on (falling back
+    /// to the screen's first item if that item disappeared while asleep).
+    pub fn resume_from_foreground(&mut self) {
+        if !(self.tv || self.apple_tv) || self.screen == Screen::HdrCalibration {
+            return;
+        }
+        if !matches!(self.dialog, Dialog::None) {
+            self.focus_dialog = true;
+            return;
+        }
+        if self.searching() {
+            self.search_focus = true;
+            return;
+        }
+        self.focus_screen = true;
+        if let Some(key) = self.focused_key.clone() {
+            self.restore_key = Some(key);
+        }
     }
 
     /// The events a controller's D-pad, stick or A (as `key`) gives egui. With nothing focused (the

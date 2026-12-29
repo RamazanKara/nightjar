@@ -589,6 +589,7 @@ impl Launcher {
             // Treat returning from this prompt like a settings subpage. Initial screen focus
             // would clear the search, collapse previews and jump to the first row.
             self.dialog = Dialog::None;
+            self.focus_dialog = false;
             self.restore_key = Some(key.to_owned());
             return;
         }
@@ -625,6 +626,7 @@ impl Launcher {
                 | Dialog::Picture(_)
         );
         self.dialog = Dialog::None;
+        self.focus_dialog = false;
         // The first item takes the focus where the one it came from has gone (a deleted profile).
         self.focus_screen = true;
         if let Some(key) = self.focused_key.clone().filter(|_| from_item) {

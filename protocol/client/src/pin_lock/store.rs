@@ -640,6 +640,9 @@ fn read_into(path: &Path, cache: &Mutex<Cache>, crypto: &dyn PinCrypto) {
 
 fn write_file(path: &Path, saved: &Saved) -> std::io::Result<()> {
     if saved.hash.is_none() {
+        // Clear any platform Keychain backup first so a failed delete never drops the local file
+        // while leaving a stale PIN copy that would resurrect after a tvOS cache purge.
+        crate::hosts::io::notify_backup_remove(path)?;
         return match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
@@ -649,5 +652,6 @@ fn write_file(path: &Path, saved: &Saved) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let text = serde_json::to_vec_pretty(saved).map_err(std::io::Error::other)?;
-    crate::hosts::io::replace(path, &text, true)
+    crate::hosts::io::replace(path, &text, true)?;
+    crate::hosts::io::notify_backup_save(path, &text)
 }

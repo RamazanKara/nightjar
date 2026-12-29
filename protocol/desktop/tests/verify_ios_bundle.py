@@ -74,6 +74,13 @@ def check_info_plist(info, *, platform, bundle_id=None):
     if tvos:
         if "NSSupportsLiveActivities" in info:
             raise ValueError("Apple TV does not use Live Activities")
+        for ios_only in (
+            "NSMicrophoneUsageDescription",
+            "NSCameraUsageDescription",
+            "NSPhotoLibraryAddUsageDescription",
+        ):
+            if ios_only in info:
+                raise ValueError(f"Apple TV must not declare iOS-only key {ios_only}")
         if info.get("UIDeviceFamily") != [3] or info["DTPlatformName"] != "appletvos":
             raise ValueError("Expected the Apple TV device family and platform")
         if not info["DTSDKBuild"] or info["DTSDKName"] != "appletvos" + info["DTPlatformVersion"]:
@@ -81,6 +88,8 @@ def check_info_plist(info, *, platform, bundle_id=None):
         profiles = {controller.get("ProfileName") for controller in info["GCSupportedGameControllers"]}
         if not {"MicroGamepad", "ExtendedGamepad"} <= profiles:
             raise ValueError("Both the Siri Remote and extended gamepads must be supported")
+        if info.get("GCSupportsControllerUserInteraction") is not True:
+            raise ValueError("Apple TV must enable GCSupportsControllerUserInteraction for remote/pad UI")
         if info.get("GCSupportsMultipleMicroGamepads") is not True:
             raise ValueError("The Siri Remote must be separate from the Apple TV Remote app")
     elif info["NSSupportsLiveActivities"] is not True:
@@ -107,10 +116,23 @@ def check_info_plist(info, *, platform, bundle_id=None):
 def check_links(binary):
     """Ensures an Apple binary links exclusively against Apple system frameworks and /usr/lib."""
     lines = subprocess.check_output(["otool", "-L", str(binary)], text=True).splitlines()[1:]
+    names = []
     for line in lines:
         name = line.strip().rsplit(" (compatibility version ", 1)[0]
         if not name.startswith(("/usr/lib/", "/System/Library/")):
             raise ValueError(f"{binary.name} links a non-system dynamic library: {name}")
+        names.append(name)
+    return names
+
+
+def check_top_shelf_links(binary):
+    """Privacy contract: the Top Shelf extension never accesses the Keychain or network."""
+    for name in check_links(binary):
+        for forbidden in ("/Security.framework/", "/Network.framework/", "/CFNetwork.framework/"):
+            if forbidden in name:
+                raise ValueError(
+                    f"Top Shelf extension {binary.name} must stay offline and Keychain-free (linked {name})"
+                )
 
 
 def check_vtool(binary, *, platform, max_minos):
@@ -324,6 +346,7 @@ def check_tvos_extensions(app, info, *, top_shelf, platform, arch, max_minos):
     check_top_shelf_info(info, extension)
     binary = bundle / extension["CFBundleExecutable"]
     check_binary(binary, platform=platform, arch=arch, max_minos=max_minos)
+    check_top_shelf_links(binary)
     check_principal_class(binary, extension["NSExtension"]["NSExtensionPrincipalClass"])
     check_top_shelf_resources(bundle)
     return bundle
@@ -429,7 +452,11 @@ def main():
         help="expected Mach-O platform (device=IOS, simulator=IOSSIMULATOR, tvos=TVOS)",
     )
     parser.add_argument("--arch", choices=("arm64", "x86_64"), default="arm64")
-    parser.add_argument("--max-minos", default="16.0")
+    parser.add_argument(
+        "--max-minos",
+        default=None,
+        help="maximum allowed deployment target (defaults to 17.0 for tvos, 16.0 for iOS)",
+    )
     parser.add_argument(
         "--top-shelf", action=argparse.BooleanOptionalAction,
         help="require the Top Shelf extension on Apple TV (default on, disable for single-profile builds)")
@@ -443,7 +470,8 @@ def main():
         parser.error("--top-shelf needs --platform tvos")
     if args.top_shelf is None:
         args.top_shelf = args.platform == "tvos"
-    max_minos = parse_version_tuple(args.max_minos)
+    max_minos_raw = args.max_minos or ("17.0" if args.platform == "tvos" else "16.0")
+    max_minos = parse_version_tuple(max_minos_raw)
     if args.target.suffix.lower() == ".ipa":
         verify_ipa(args.target, platform=args.platform, arch=args.arch, max_minos=max_minos,
                    top_shelf=args.top_shelf, bundle_id=args.bundle_id, resigned=args.resigned)
