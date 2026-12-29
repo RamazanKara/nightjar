@@ -609,6 +609,32 @@ impl RtpQueue {
         }
     }
 
+    /// Complete blocks are permutations of the data offsets. Each swap puts one
+    /// packet in its final slot without comparing or moving the ordered prefix.
+    fn order_data_packets(&mut self) {
+        let lowest = self.buffer_lowest_seq;
+        let offset = |p: &Packet| usize::from(p.seq.wrapping_sub(lowest));
+        let packets = &mut self.pending;
+        if packets.len() != self.buffer_data_packets as usize {
+            // Incomplete PyroWave blocks retain their gaps.
+            packets.sort_unstable_by_key(offset);
+            return;
+        }
+        let mut i = usize::from(self.next_contiguous_seq.wrapping_sub(lowest));
+        while i < packets.len() {
+            let target = offset(&packets[i]);
+            if target == i {
+                i += 1;
+            } else if target >= packets.len() || offset(&packets[target]) == target {
+                // Out-of-range or duplicate offsets cannot make progress.
+                packets.sort_unstable_by_key(offset);
+                return;
+            } else {
+                packets.swap(i, target);
+            }
+        }
+    }
+
     /// Moves the block's data packets to the completed list in sequence order and drops the
     /// parity packets. With early records the packets not yet forwarded go straight on to the
     /// depacketizer, so the envelope stays in packet order across blocks.
@@ -626,9 +652,7 @@ impl RtpQueue {
             });
         }
         if !self.use_fast_queue_path {
-            let lowest = self.buffer_lowest_seq;
-            self.pending
-                .sort_unstable_by_key(|p| p.seq.wrapping_sub(lowest));
+            self.order_data_packets();
         }
         if self.early {
             let forwarded = std::mem::take(&mut self.forwarded) as usize;
