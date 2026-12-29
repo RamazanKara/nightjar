@@ -126,6 +126,32 @@ public class ControllerStudioCardViewTest {
         assertTrue(ColorUtils.calculateContrast(hcAccent, oledSurface) >= 7.0);
     }
 
+    /** The chosen part and strength stand out by their edge: the fills of a chosen and another tile are nearly the same. */
+    @Test
+    public void theChosenTilesEdgeStandsOutInEveryTheme() {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
+        try {
+            for (boolean high : new boolean[] {false, true}) {
+                prefs.edit().putBoolean(AppTheme.HIGH_CONTRAST, high).commit();
+                for (int night : new int[] {Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES}) {
+                    Configuration cfg = new Configuration();
+                    cfg.uiMode = night;
+                    Context context = new android.view.ContextThemeWrapper(RuntimeEnvironment.getApplication().createConfigurationContext(cfg), R.style.AppTheme);
+                    if (high) context.getTheme().applyStyle(R.style.ThemeOverlay_Nightjar_HighContrast, true);
+                    PartTile tile = new PartTile(context);
+                    int card = new StudioInk(tile).card | 0xFF000000;
+                    for (int fill : new int[] {R.attr.glassSelectedFill, R.attr.glassControlFill}) {
+                        int behind = ColorUtils.compositeColors(com.google.android.material.color.MaterialColors.getColor(context, fill, 0), card);
+                        double contrast = ColorUtils.calculateContrast(tile.edgeColor(), behind);
+                        assertTrue("high contrast " + high + ", mode " + night + ": " + contrast, contrast >= 3);
+                    }
+                }
+            }
+        } finally {
+            prefs.edit().clear().commit();
+        }
+    }
+
     @Test
     public void cardHeightScalesWithLargeFontWithoutClipping() {
         Context base = RuntimeEnvironment.getApplication();

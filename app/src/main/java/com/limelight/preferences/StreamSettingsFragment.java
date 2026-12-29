@@ -311,11 +311,13 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
             }
 
             @Override public void onTune(String key, int value, boolean done) {
-                if (done) ((SeekBarPreference) allPreferences.get(key)).acceptValue(value);
+                SeekBarPreference row = (SeekBarPreference) allPreferences.get(key);
+                if (done && row.isEnabled()) row.acceptValue(value);
             }
 
             @Override public void onStrength(String value) {
                 ListPreference vibration = (ListPreference) allPreferences.get(FoldedChoice.VIBRATION.listKey);
+                if (!vibration.isEnabled()) return;
                 Preference.OnPreferenceChangeListener asked = vibration.getOnPreferenceChangeListener();
                 if (asked == null || asked.onPreferenceChange(vibration, value)) vibration.setValue(value);
             }
@@ -328,6 +330,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
             ((SeekBarPreference) allPreferences.get(key)).setOnMoved(value -> card.previewSetting(key, value));
         }
         card.setOnTest(() -> startActivity(ControllerTestActivity.testNow(getActivity())));
+        card.setActive(isResumed());
         return card;
     }
 
@@ -357,7 +360,9 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         }
         if (visible && getPreferenceManager() != null) {
             com.limelight.ui.ControllerPart part = ((StreamSettings) getActivity()).controllerPart;
-            studioCard.setTunable(!blocked.containsKey(TUNED_ON_CARD[0]));
+            // The card's controls follow their rows, which SettingRules turns off with Controllers.
+            studioCard.setTunable(allPreferences.get(TUNED_ON_CARD[0]).isEnabled());
+            studioCard.setVibrates(allPreferences.get(FoldedChoice.VIBRATION.listKey).isEnabled());
             studioCard.setPart(part);
             studioCard.syncFromPreferences(getPreferenceManager().getSharedPreferences());
         }
@@ -687,6 +692,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (studioCard != null) studioCard.setActive(true);
         boolean firstResume = initialStateApplied;
         initialStateApplied = false;
         if (!firstResume) {
@@ -772,7 +778,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     @Override
     public void onPause() {
         dismissRecommendedReset();
-        if (studioCard != null) studioCard.clearInput();
+        if (studioCard != null) studioCard.setActive(false);
         getPreferenceManager().getSharedPreferences().unregisterOnSharedPreferenceChangeListener(summaryUpdater);
         PrivateNetworks.offered().removeObserver(privateNetworksChanged);
         android.hardware.input.InputManager input = (android.hardware.input.InputManager)

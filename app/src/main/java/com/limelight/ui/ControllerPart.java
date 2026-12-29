@@ -31,6 +31,11 @@ public enum ControllerPart {
         this.keys = Arrays.asList(keys);
     }
 
+    /** The part at a stored place, or the first one where a version with other parts stored it. */
+    public static ControllerPart at(int ordinal) {
+        return ordinal < 0 || ordinal >= values().length ? STICKS : values()[ordinal];
+    }
+
     /** The part a setting belongs to, or null. */
     public static ControllerPart of(String key) {
         for (ControllerPart part : values()) if (part.keys.contains(key)) return part;

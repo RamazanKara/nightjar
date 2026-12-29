@@ -78,18 +78,60 @@ public class RumbleTestStrengthTest {
 
     @Test
     @Config(shadows = {FakeSystemVibratorShadow.class, FakeSystemVibratorManagerShadow.class})
-    public void oneMotorCanBeTriedAndOneWithoutLevelsKeepsItsOwn() {
+    public void oneMotorCanBeTriedAlone() {
         VibratorManager manager = ControllerBluetoothRumbleTest.manager(true, true);
         assertTrue(RumbleTest.play(manager, new int[] {1}, 600, Feel.SUBTLE));
         SparseArray<VibrationEffect> effects = played(manager);
         assertEquals(1, effects.size());
         assertEquals(RumbleTest.amplitudes(2, Feel.SUBTLE)[1] / 255f, amplitude(effects.get(1)), .001f);
 
-        VibratorManager onOff = ControllerBluetoothRumbleTest.manager(false, false);
-        assertTrue(RumbleTest.play(onOff, null, 350, Feel.SUBTLE));
-        assertEquals(VibrationEffect.DEFAULT_AMPLITUDE, amplitude(played(onOff).get(0)), .001f);
-
         assertFalse("a controller without motors", RumbleTest.play(ControllerBluetoothRumbleTest.manager(), null, 350, Feel.STANDARD));
+    }
+
+    /** How long each segment of a pattern runs, and whether the motor is on in it. */
+    private static long[][] pulses(VibrationEffect effect) {
+        List<?> segments = ReflectionHelpers.callInstanceMethod(effect, "getSegments");
+        long[][] out = new long[segments.size()][];
+        for (int i = 0; i < out.length; i++) {
+            float level = ReflectionHelpers.callInstanceMethod(segments.get(i), "getAmplitude");
+            long duration = ((Number) ReflectionHelpers.callInstanceMethod(segments.get(i), "getDuration")).longValue();
+            out[i] = new long[] {duration, level == 0 ? 0 : 1};
+        }
+        assertEquals("played once", -1, (int) ReflectionHelpers.callInstanceMethod(effect, "getRepeatIndex"));
+        return out;
+    }
+
+    @Test
+    @Config(shadows = {FakeSystemVibratorShadow.class, FakeSystemVibratorManagerShadow.class})
+    public void motorsWithoutLevelsArePulsedByTheChosenStrength() {
+        long[][] onPerPeriod = new long[2][Feel.values().length];
+        for (Feel feel : Feel.values()) {
+            // The first motor has levels, the others only switch on and off.
+            VibratorManager mixed = ControllerBluetoothRumbleTest.manager(true, false);
+            assertTrue(RumbleTest.play(mixed, null, 350, feel));
+            assertEquals(RumbleTest.amplitudes(2, feel)[0] / 255f, amplitude(played(mixed).get(0)), .001f);
+
+            VibratorManager onOff = ControllerBluetoothRumbleTest.manager(false, false);
+            assertTrue(RumbleTest.play(onOff, null, 350, feel));
+            for (int motor = 0; motor < 2; motor++) {
+                long[] timings = RumblePolicy.pwmTimings(RumbleTest.amplitudes(2, feel)[motor], feel);
+                long total = 0;
+                boolean on = false;
+                for (long[] pulse : pulses(played(onOff).get(motor))) {
+                    total += pulse[0];
+                    if (pulse[0] == 0) continue;
+                    assertEquals("on and off take turns", !on, pulse[1] == 1);
+                    on = !on;
+                    assertEquals(feel + " motor " + motor, timings[on ? 0 : 1], pulse[0]);
+                }
+                assertTrue("as long as asked for: " + total, total > 350 - 2 * RumblePolicy.PWM_PERIOD_MS && total <= 350);
+                onPerPeriod[motor][feel.ordinal()] = timings[0];
+            }
+        }
+        for (long[] on : onPerPeriod) {
+            assertTrue(java.util.Arrays.toString(on), 0 < on[Feel.SUBTLE.ordinal()] && on[Feel.SUBTLE.ordinal()] < on[Feel.STANDARD.ordinal()]
+                    && on[Feel.STANDARD.ordinal()] < on[Feel.STRONG.ordinal()] && on[Feel.STRONG.ordinal()] < RumblePolicy.PWM_PERIOD_MS);
+        }
     }
 
     @Test

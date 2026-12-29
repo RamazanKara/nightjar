@@ -128,6 +128,30 @@ public class ControllerPartsTest {
         return group == null ? Arrays.asList() : SettingsStructureTest.keys((PreferenceGroup) group);
     }
 
+    private void touch(int action, float x, float y) {
+        view().dispatchTouchEvent(MotionEvent.obtain(1, 1, action, x, y, 0));
+    }
+
+    /** Two fingers on the view, the first with id 0; {@code index} is the one the action is about. */
+    private void touch(int action, int index, float x0, float y0, float x1, float y1) {
+        MotionEvent.PointerProperties[] fingers = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
+        MotionEvent.PointerCoords[] at = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
+        fingers[0].id = 0;
+        fingers[1].id = 1;
+        at[0].x = x0;
+        at[0].y = y0;
+        at[1].x = x1;
+        at[1].y = y1;
+        MotionEvent event = MotionEvent.obtain(1, 5, action | index << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 2, fingers, at,
+                0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+        view().dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    private float slop() {
+        return android.view.ViewConfiguration.get(controller.get()).getScaledTouchSlop();
+    }
+
     private void drag(float fromX, float fromY, float toX, float toY) {
         View view = view();
         view.dispatchTouchEvent(MotionEvent.obtain(1, 1, MotionEvent.ACTION_DOWN, fromX, fromY, 0));
@@ -211,7 +235,7 @@ public class ControllerPartsTest {
         open(null);
         float inner = view().getWidth() / 2f * .92f / 100;
         android.graphics.RectF at = handle("innerHandle");
-        float x = at.centerX(), y = at.centerY(), step = 6 * inner * (float) Math.sqrt(.5);
+        float x = at.centerX(), y = at.centerY(), step = (slop() + 6 * inner) * (float) Math.sqrt(.5);
         // Up and right widens it from 7.
         view().dispatchTouchEvent(MotionEvent.obtain(1, 1, MotionEvent.ACTION_DOWN, x, y, 0));
         view().dispatchTouchEvent(MotionEvent.obtain(1, 9, MotionEvent.ACTION_MOVE, x + step, y - step, 0));
@@ -227,13 +251,91 @@ public class ControllerPartsTest {
         at = handle("outerHandle");
         drag(at.centerX(), at.centerY(), at.centerX() + 2 * step, at.centerY() - 2 * step);
         int outer = prefs().getInt(OUTER, -99);
-        assertTrue("inward is more: " + outer, outer >= 10 && outer <= 14);
+        float expected = 6 * 2 + slop() / inner;
+        assertEquals("inward is more", expected, outer, 1.5f);
         assertEquals("the other one is left alone", shown, prefs().getInt(INNER, -99));
 
         choose(ControllerPart.TRIGGERS);
         at = handle("innerHandle");
+        // The value moves with the finger from where the drag began, without a jump of the way before it.
+        touch(MotionEvent.ACTION_DOWN, at.centerX(), at.centerY());
+        touch(MotionEvent.ACTION_MOVE, at.centerX() + slop() + 1, at.centerY());
+        assertEquals(2, card().triggerDeadzonePercent());
+        touch(MotionEvent.ACTION_CANCEL, at.centerX(), at.centerY());
         drag(at.centerX(), at.centerY(), at.centerX() + 5000, at.centerY());
         assertEquals("the slider's own end", 30, prefs().getInt(TRIGGER, -99));
+    }
+
+    @Test public void aTapOnAValueLeavesItHoweverTheFingerShakes() {
+        for (ControllerPart part : new ControllerPart[] {ControllerPart.STICKS, ControllerPart.TRIGGERS}) {
+            if (controller != null) controller.close();
+            open(null);
+            if (part != ControllerPart.STICKS) choose(part);
+            for (String field : part == ControllerPart.STICKS ? new String[] {"innerHandle", "outerHandle"} : new String[] {"innerHandle"}) {
+                String before = tile(part).getText().toString();
+                android.graphics.RectF at = handle(field);
+                float x = at.centerX(), y = at.centerY(), shake = slop() * .69f;
+                touch(MotionEvent.ACTION_DOWN, x, y);
+                touch(MotionEvent.ACTION_MOVE, x + shake, y - shake);
+                touch(MotionEvent.ACTION_MOVE, x - shake, y + shake);
+                assertEquals(before, tile(part).getText().toString());
+                touch(MotionEvent.ACTION_UP, x + shake, y - shake);
+                settle();
+                assertEquals(before, tile(part).getText().toString());
+                for (String key : new String[] {INNER, OUTER, TRIGGER}) assertFalse(field + " stored " + key, prefs().contains(key));
+            }
+        }
+    }
+
+    @Test public void aSecondFingerNeitherMovesNorEndsADrag() {
+        open(null);
+        choose(ControllerPart.TRIGGERS);
+        android.graphics.RectF at = handle("innerHandle");
+        float x = at.centerX(), y = at.centerY(), percent = (view().getWidth() - 24) / 100f, to = x + slop() + 10 * percent;
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        touch(MotionEvent.ACTION_MOVE, to, y);
+        int dragged = card().triggerDeadzonePercent();
+        assertEquals(12, dragged, 1);
+        touch(MotionEvent.ACTION_POINTER_DOWN, 1, to, y, x + 300, y);
+        touch(MotionEvent.ACTION_MOVE, 1, to, y, x + 500, y);
+        assertEquals("the other finger moves", dragged, card().triggerDeadzonePercent());
+        touch(MotionEvent.ACTION_POINTER_UP, 1, to, y, x + 500, y);
+        assertFalse("and leaves", prefs().contains(TRIGGER));
+        touch(MotionEvent.ACTION_MOVE, to + 5 * percent, y);
+        assertEquals("the first one still drags", dragged + 5, card().triggerDeadzonePercent(), 1);
+
+        // Up first, it stores the value, and the finger that stays does not take it over.
+        touch(MotionEvent.ACTION_POINTER_DOWN, 1, to, y, x, y);
+        touch(MotionEvent.ACTION_POINTER_UP, 0, to, y, x, y);
+        settle();
+        assertEquals(dragged, prefs().getInt(TRIGGER, -99));
+        MotionEvent.PointerProperties[] left = {new MotionEvent.PointerProperties()};
+        left[0].id = 1;
+        MotionEvent.PointerCoords[] there = {new MotionEvent.PointerCoords()};
+        there[0].x = x + 400;
+        there[0].y = y;
+        for (int action : new int[] {MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP}) {
+            view().dispatchTouchEvent(MotionEvent.obtain(1, 30, action, 1, left, there, 0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0));
+        }
+        settle();
+        assertEquals(dragged, prefs().getInt(TRIGGER, -99));
+        assertEquals(dragged, card().triggerDeadzonePercent());
+    }
+
+    /** A value drawn on a tile is a new line of text, not a new layout of the page. */
+    @Test public void draggingLaysThePageOutOnlyWhenATileGrows() {
+        open(null);
+        choose(ControllerPart.TRIGGERS);
+        android.graphics.RectF at = handle("innerHandle");
+        float x = at.centerX(), y = at.centerY(), percent = (view().getWidth() - 24) / 100f;
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        String before = tile(ControllerPart.TRIGGERS).getText().toString();
+        for (int i = 1; i <= 20; i++) {
+            touch(MotionEvent.ACTION_MOVE, x + slop() + i * percent, y);
+            assertFalse("step " + i, card().isLayoutRequested() || list().isLayoutRequested());
+        }
+        assertFalse(before.equals(tile(ControllerPart.TRIGGERS).getText().toString()));
+        touch(MotionEvent.ACTION_CANCEL, x, y);
     }
 
     @Test public void aNegativeDeadZoneKeepsItsMeaningAndACancelledDragChangesNothing() {
@@ -285,6 +387,126 @@ public class ControllerPartsTest {
         settle();
         assertTrue(page().findPreference(INNER).isEnabled());
         assertEquals(Arrays.asList(INNER, OUTER, "controller_stick_calibration"), rows());
+    }
+
+    private View strength(String value) {
+        for (int i = 0; i < card().getChildCount(); i++) if (value.equals(card().getChildAt(i).getTag())) return card().getChildAt(i);
+        throw new AssertionError(value);
+    }
+
+    /** Controllers off turns the Vibration row off, so its choices and the test on the card go with it. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    public void controllersOffLeavesNoVibrationToPickOrTryAndNoRemoteStuckOnIt() {
+        prefs().edit().putString("list_rumble_feel", "strong").putBoolean("checkbox_send_controllers", false).commit();
+        StreamSettings screen = open(null);
+        TvScreensPreviewTest.leaveTouchMode(screen);
+        settle();
+        choose(ControllerPart.VIBRATION);
+        String[] values = {"off", "subtle", "standard", "strong"};
+        assertFalse(page().findPreference("list_rumble_feel").isEnabled());
+        for (String value : values) {
+            assertFalse(value, strength(value).isEnabled() || strength(value).isFocusable());
+            strength(value).performClick();
+            settle();
+            assertEquals(value + " is not picked", "strong", prefs().getString("list_rumble_feel", null));
+        }
+        assertFalse(card().rumbleButton().isEnabled());
+        card().triggerRumblePreview();
+        assertEquals("nothing plays", 0L, (long) org.robolectric.util.ReflectionHelpers.<Long>getField(view(), "testUntil"));
+
+        // Up from the tile passes the strengths by, and the way back down is open.
+        assertTrue(card().focusChosenPart());
+        press(KeyEvent.KEYCODE_DPAD_UP);
+        for (String value : values) assertFalse(value, strength(value).isFocused());
+        assertFalse(card().rumbleButton().isFocused());
+        for (int i = 0; i < 4 && focused() != tile(ControllerPart.VIBRATION); i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue("back on the card or the rows below", focused() == list() || card().hasFocus());
+
+        // On again they work; and going off under the focus leaves it on the part.
+        prefs().edit().putBoolean("checkbox_send_controllers", true).commit();
+        settle();
+        assertTrue(strength("subtle").isEnabled() && strength("subtle").isFocusable() && card().rumbleButton().isEnabled());
+        strength("subtle").performClick();
+        settle();
+        assertEquals("subtle", prefs().getString("list_rumble_feel", null));
+        assertTrue(strength("subtle").requestFocus());
+        prefs().edit().putBoolean("checkbox_send_controllers", false).commit();
+        settle();
+        assertSame(tile(ControllerPart.VIBRATION), focused());
+    }
+
+    /** Button remapping and Vibration are main rows: their part holds them all the same, so a result has to choose it. */
+    @Test public void aSearchResultForAMainRowChoosesItsPartToo() {
+        StreamSettings screen = open(null);
+        for (Object[] row : new Object[][] {{"controller_button_mapping", ControllerPart.BUTTONS}, {"list_rumble_feel", ControllerPart.VIBRATION}}) {
+            String key = (String) row[0];
+            screen.controllerPart = ControllerPart.STICKS;
+            CharSequence title = page().findPreference(key).getTitle();
+            Preference link = SettingsStructureTest.search(screen, title.toString()).getPreferenceScreen().findPreference("search_result_" + key);
+            assertNotNull(key, link);
+            link.getOnPreferenceClickListener().onPreferenceClick(link);
+            settle();
+            assertEquals(key, row[1], screen.controllerPart);
+            assertTrue(key + " stands with its part", rows().contains(key));
+            assertFalse(screen.moreOpen.contains(StreamSettings.CONTROLLER_SECTION));
+            controller.close();
+            screen = open(key);
+            assertEquals("a link too", row[1], screen.controllerPart);
+        }
+    }
+
+    /** An input device whose motion sensors are the test's. */
+    @org.robolectric.annotation.Implements(android.view.InputDevice.class)
+    public static class PadWithSensors extends org.robolectric.shadows.ShadowInputDevice {
+        static android.hardware.SensorManager sensors;
+
+        @org.robolectric.annotation.Implementation
+        protected android.hardware.SensorManager getSensorManager() {
+            return sensors;
+        }
+    }
+
+    @Test @Config(shadows = {com.limelight.PcViewLifecycleTest.NoNativeMoonBridge.class, PadWithSensors.class})
+    public void theControllersGyroscopeAndMotorsStopWhilePaused() {
+        PadWithSensors.sensors = (android.hardware.SensorManager) RuntimeEnvironment.getApplication().getSystemService(android.content.Context.SENSOR_SERVICE);
+        org.robolectric.shadows.ShadowSensorManager shadow = org.robolectric.Shadows.shadowOf(PadWithSensors.sensors);
+        shadow.addSensor(org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_GYROSCOPE));
+        android.view.InputDevice pad = org.robolectric.shadows.ShadowInputDevice.makeInputDeviceNamed("Test gamepad");
+        org.robolectric.util.ReflectionHelpers.setField(pad, "mId", 43);
+        prefs().edit().putBoolean("checkbox_gamepad_motion_sensors", true).commit();
+        open(null);
+        controller.visible();
+        settle();
+        card().setRumbleDevice(pad);
+        assertTrue("only for the part that shows it", shadow.getListeners().isEmpty());
+        choose(ControllerPart.MOTION);
+        assertEquals(1, shadow.getListeners().size());
+
+        card().triggerRumblePreview();
+        assertTrue(org.robolectric.util.ReflectionHelpers.<Long>getField(view(), "testUntil") > 0);
+        ControllerStudioCardView card = card();
+        ControllerPartView view = view();
+        controller.pause();
+        assertTrue("paused", shadow.getListeners().isEmpty());
+        assertEquals(0L, (long) org.robolectric.util.ReflectionHelpers.<Long>getField(view, "testUntil"));
+        // Nothing that arrives while it is paused brings it back.
+        card.setPart(ControllerPart.STICKS);
+        card.setPart(ControllerPart.MOTION);
+        card.syncFromPreferences(prefs());
+        assertTrue(shadow.getListeners().isEmpty());
+
+        controller.resume();
+        settle();
+        assertEquals("back in front", 1, shadow.getListeners().size());
+        controller.pause().stop();
+        assertTrue(shadow.getListeners().isEmpty());
+        controller.restart().start().resume();
+    }
+
+    @Test public void aStoredPartThisVersionDoesNotHaveIsTheFirstOne() {
+        assertEquals(ControllerPart.STICKS, ControllerPart.at(-1));
+        assertEquals(ControllerPart.STICKS, ControllerPart.at(ControllerPart.values().length));
+        for (ControllerPart part : ControllerPart.values()) assertEquals(part, ControllerPart.at(part.ordinal()));
     }
 
     @Test public void aLinkOrSearchResultChoosesThePartAndItSurvivesRecreation() {

@@ -424,7 +424,7 @@ public class StreamSettings extends NightjarActivity {
             if (open != null) moreOpen.addAll(open);
             ArrayList<String> shownRows = savedInstanceState.getStringArrayList("revealed");
             if (shownRows != null) revealed.addAll(shownRows);
-            controllerPart = com.limelight.ui.ControllerPart.values()[savedInstanceState.getInt("controller_part")];
+            controllerPart = com.limelight.ui.ControllerPart.at(savedInstanceState.getInt("controller_part"));
         } else {
             String named = getIntent().getStringExtra(EXTRA_SECTION);
             String focusKey = currentKey(getIntent().getStringExtra(EXTRA_FOCUS_KEY));

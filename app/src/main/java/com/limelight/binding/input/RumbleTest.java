@@ -1,6 +1,6 @@
 /**
- * The vibration a controller test plays: one level of a game's rumble, shaped by the chosen Vibration strength exactly as a
- * stream shapes it. The levels are the desktop's ({@code Gamepads::test_rumble_pad}). They sit in the middle of the range on
+ * The vibration a controller test plays: one level of a game's rumble, shaped by the chosen Vibration strength with the curve
+ * a stream uses. The levels are the desktop's ({@code Gamepads::test_rumble_pad}). They sit in the middle of the range on
  * purpose: at full level Strong and Standard are the same.
  */
 package com.limelight.binding.input;
@@ -45,10 +45,11 @@ public final class RumbleTest {
         for (int i = 0; i < ids.length; i++) {
             if (amplitudes[i] <= 0 || only != null && !contains(only, ids[i])) continue;
             Vibrator motor = manager.getVibrator(ids[i]);
-            // A motor that only switches on and off runs at its own level, as in a stream.
-            boolean scales = motor != null && motor.hasAmplitudeControl();
-            all.addVibrator(ids[i], VibrationEffect.createOneShot(durationMs,
-                    scales ? amplitudes[i] : VibrationEffect.DEFAULT_AMPLITUDE));
+            // A motor that only switches on and off is pulsed, so the strengths can be told apart on it too. In a stream such a
+            // motor of a VibratorManager runs at its own level whatever the strength (ControllerRumbleRouter.motorEffect).
+            all.addVibrator(ids[i], motor != null && motor.hasAmplitudeControl()
+                    ? VibrationEffect.createOneShot(durationMs, amplitudes[i])
+                    : VibrationEffect.createWaveform(pulses(amplitudes[i], durationMs, feel), -1));
             any = true;
         }
         if (any) manager.vibrate(all.combine());

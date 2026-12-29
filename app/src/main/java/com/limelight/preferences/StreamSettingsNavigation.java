@@ -505,12 +505,15 @@ final class StreamSettingsNavigation {
         state.edit().putStringSet(MORE_STATE_OPEN, remembered).apply();
     }
 
-    /** A search result or a link that lands on a folded row opens its section's More row first, or its part of the controller. */
+    /**
+     * What a search result or a link lands on has to be in the list: a row of a part of the controller chooses that part,
+     * whether or not it folds, and any other folded row opens its section's More row.
+     */
     void unfoldFor(String keySection, String key) {
-        if (keySection == null || !StreamSettings.foldsInSection(activity, keySection, key)) return;
-        com.limelight.ui.ControllerPart part = com.limelight.ui.ControllerPart.of(key);
+        com.limelight.ui.ControllerPart part = StreamSettings.CONTROLLER_SECTION.equals(keySection)
+                ? com.limelight.ui.ControllerPart.of(key) : null;
         if (part != null) activity.controllerPart = part;
-        else activity.moreOpen.add(keySection);
+        else if (keySection != null && StreamSettings.foldsInSection(activity, keySection, key)) activity.moreOpen.add(keySection);
     }
 
     void openQuickDetail(String section, String row) {

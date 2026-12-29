@@ -71,6 +71,7 @@ public class ControllerStudioPreviewTest {
         store().putString(AppTheme.THEME, AppTheme.THEME_LIGHT).commit();
         page("phone-day", ControllerPart.STICKS, false);
         page("phone-day-triggers", ControllerPart.TRIGGERS, false);
+        page("phone-day-vibration", ControllerPart.VIBRATION, false);
     }
 
     @Test @Config(qualifiers = TV)
@@ -78,6 +79,12 @@ public class ControllerStudioPreviewTest {
         store().putBoolean(AppTheme.HIGH_CONTRAST, true).commit();
         page("tv-contrast", ControllerPart.STICKS, false);
         page("tv-contrast-vibration", ControllerPart.VIBRATION, false);
+    }
+
+    @Test @Config(qualifiers = PHONE)
+    public void highContrastPhone() throws IOException {
+        store().putBoolean(AppTheme.HIGH_CONTRAST, true).commit();
+        page("phone-contrast-vibration", ControllerPart.VIBRATION, false);
     }
 
     /** The dead zone's dialog, which is where a remote sets it. */

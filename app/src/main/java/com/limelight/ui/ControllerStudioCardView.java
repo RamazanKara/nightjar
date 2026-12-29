@@ -253,6 +253,7 @@ public final class ControllerStudioCardView extends FrameLayout {
             strength.show(names[i], "");
             // Picking one plays it, so the choice is felt.
             strength.setOnClickListener(v -> {
+                if (!vibrates) return;
                 stopRumble();
                 parts.onStrength(value);
                 triggerRumblePreview();
@@ -309,12 +310,33 @@ public final class ControllerStudioCardView extends FrameLayout {
         partView.setTunable(tunable);
     }
 
+    /** Whether the Vibration setting does anything now (not with Controllers off): else no strength can be picked or tried. */
+    private boolean vibrates = true;
+
+    public void setVibrates(boolean vibrates) {
+        if (this.vibrates == vibrates) return;
+        this.vibrates = vibrates;
+        partView.setVibrates(vibrates);
+        if (!vibrates) stopRumble();
+        updateTiles();
+    }
+
+    /** The page came to the front, or left it: behind another one no motor runs and no sensor is read. */
+    public void setActive(boolean active) {
+        if (!active) {
+            stopRumble();
+            clearInput();
+        }
+        partView.setActive(active);
+    }
+
     /** Shows a dead zone's value while it is still being moved. */
     public void previewSetting(String key, int value) {
         previewDeadzones(PREF_STICK_DZ.equals(key) ? value : stickDeadzonePercent,
                 PREF_STICK_OUTER_DZ.equals(key) ? value : stickOuterDeadzonePercent,
                 PREF_TRIGGER_DZ.equals(key) ? value : triggerDeadzonePercent);
-        updateTiles();
+        ControllerPart part = ControllerPart.of(key);
+        for (PartTile tile : tiles) if (tile.getTag() == part) tile.show(getResources().getString(part.title), partView.value(part));
     }
 
     private void updateTiles() {
@@ -324,13 +346,18 @@ public final class ControllerStudioCardView extends FrameLayout {
             tile.setChecked(part == partView.part());
             tile.show(getResources().getString(part.title), partView.value(part));
         }
-        boolean vibration = partView.part() == ControllerPart.VIBRATION;
+        boolean vibration = partView.part() == ControllerPart.VIBRATION, tries = vibrates && !partView.vibrationOff();
+        // A remote is not left on a control that goes out of use: the platform would give the focus to another part of the page.
+        View focused = findFocus();
+        if (!tries && focused == rumbleButton || strengths.contains(focused) && !(vibration && vibrates)) focusChosenPart();
         String chosen = partView.vibrationOff() ? "off" : partView.feel().key;
         for (PartTile strength : strengths) {
             strength.setVisibility(vibration ? VISIBLE : GONE);
             strength.setChecked(chosen.equals(strength.getTag()));
+            strength.setAvailable(vibrates);
         }
-        rumbleButton.setEnabled(!partView.vibrationOff());
+        rumbleButton.setEnabled(tries);
+        rumbleButton.setFocusable(tries);
     }
 
     /** The view of the chosen part, for the tests. */
@@ -495,17 +522,18 @@ public final class ControllerStudioCardView extends FrameLayout {
                 canvas.drawCircle(193, 113, 27, strokePaint);
                 break;
             case TRIGGERS:
-                for (float x : new float[] {42, 168}) {
-                    pillRect.set(x, -1, x + 90, 22.5f);
-                    canvas.drawRoundRect(pillRect, 6, 6, strokePaint);
-                }
+                pillRect.set(42, -1, 132, 22.5f);
+                canvas.drawRoundRect(pillRect, 6, 6, strokePaint);
+                pillRect.set(168, -1, 258, 22.5f);
+                canvas.drawRoundRect(pillRect, 6, 6, strokePaint);
                 break;
             case BUTTONS:
                 canvas.drawCircle(243, 87, 38, strokePaint);
                 break;
             case VIBRATION:
-                for (float x : new float[] {30, 270}) {
-                    for (int i = 1; i <= 3; i++) canvas.drawCircle(x, 128, 5 * i, strokePaint);
+                for (int i = 1; i <= 3; i++) {
+                    canvas.drawCircle(30, 128, 5 * i, strokePaint);
+                    canvas.drawCircle(270, 128, 5 * i, strokePaint);
                 }
                 break;
             case MOTION:
@@ -700,7 +728,7 @@ public final class ControllerStudioCardView extends FrameLayout {
     public void triggerRumblePreview() {
         stopHardwareRumble();
         // The test page still tries the motors with Vibration off, and says so; here Off is what a stream does.
-        if (parts != null && partView.vibrationOff()) return;
+        if (parts != null && (!vibrates || partView.vibrationOff())) return;
         long now = SystemClock.uptimeMillis();
         rumbleStartMs = now;
         rumbleEndMs = now + RUMBLE_DURATION_MS;
