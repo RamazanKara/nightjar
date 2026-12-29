@@ -290,8 +290,7 @@ desktop-pcs 600x760@3 night input=keyboard | go pcs
 - **Order of the sources.** When a `<picture>` has both a small and a light version, the sources for wide pages come first, the
   light one at the top. For a reader with a fixed theme, GitHub switches a source with `prefers-color-scheme` on or off as a
   whole and drops the width beside it, so a light phone picture at the top would show on computers too.
-- **Other pages that show them.** Rubylight's README shows `showcase.webp` and, by day, `showcase-light.webp`, an older picture
-  that Nightjar's README doesn't use. The Linux store entry
+- **Other pages that show them.** Rubylight's README also shows `showcase.webp`. The Linux store entry
   (`protocol/desktop/packaging/linux/io.github.ramazankara.nightjar.metainfo.xml`) loads `desktop-home`, `desktop-center`,
   `desktop-pcs` and `desktop-settings` from the tag `v8.1.0`. The last three are cuts for the README since then, so look at them
   before you raise the tag.

@@ -154,6 +154,9 @@ public final class ControllerStudioCardView extends FrameLayout {
     private final RectF pillRect = new RectF();
     private final RectF plotRect = new RectF();
     private final RectF rumblePillRect = new RectF();
+    private int lastIoRaw = -1;
+    private int lastIoMapped = -1;
+    private String lastIoText = "";
 
     private int stickDeadzonePercent = 7;
     private int stickOuterDeadzonePercent = 0;
@@ -2126,8 +2129,14 @@ public final class ControllerStudioCardView extends FrameLayout {
             canvas.drawCircle(px, py, 3.8f * dp, fillPaint);
 
             // Live "raw% → out%" pill tucked cleanly away from the active crosshair line.
-            String io = PERCENT[clamp(Math.round(travel * 100f), 0, 100)] + " → "
-                    + PERCENT[clamp(Math.round(mapped * 100f), 0, 100)];
+            int rawPct = clamp(Math.round(travel * 100f), 0, 100);
+            int mappedPct = clamp(Math.round(mapped * 100f), 0, 100);
+            if (rawPct != lastIoRaw || mappedPct != lastIoMapped) {
+                lastIoRaw = rawPct;
+                lastIoMapped = mappedPct;
+                lastIoText = PERCENT[rawPct] + " → " + PERCENT[mappedPct];
+            }
+            String io = lastIoText;
             textPaint.setTextSize(10f * sp);
             float ioW = textPaint.measureText(io);
             float ioH = (textPaint.descent() - textPaint.ascent()) + 4 * dp;

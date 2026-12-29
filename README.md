@@ -40,7 +40,7 @@ Nightjar works with **Rubylight**, **Sunshine**, **Apollo**, **Vibepollo** and a
 
 <p align="center">
   <a href="#why-nightjar-feels-fast">Why&nbsp;it&nbsp;feels&nbsp;fast</a> ·
-  <a href="#picture-and-latency">Picture</a> ·
+  <a href="#picture-and-sound">Picture</a> ·
   <a href="#a-control-center-that-stays-out-of-the-way">Control&nbsp;Center</a> ·
   <a href="#controls-and-settings-that-show-what-they-do">Controls</a> ·
   <a href="#every-screen-you-own">Every&nbsp;screen</a> ·
@@ -70,7 +70,7 @@ Two things give a stream away: input that waits for the screen, and frames that 
 
 [Input at the mouse’s pace](docs/mouse-pace.md) · [Real VRR](docs/real-vrr.md) · [Frame Warp](docs/video-and-latency.md#frame-warp) · [Which one do I need?](docs/video-and-latency.md#which-one-do-i-need)
 
-## Picture and latency
+## Picture and sound
 
 One streaming engine, written in Rust, runs in every version of Nightjar. You decide how it uses your network and your screen.
 
