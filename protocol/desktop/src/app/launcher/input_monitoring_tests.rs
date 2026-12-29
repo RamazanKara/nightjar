@@ -76,3 +76,45 @@ fn input_monitoring_hidden_or_disabled_preserves_pending() {
         }
     }
 }
+
+#[test]
+fn input_monitoring_granted_never_opens_an_automatic_dialog() {
+    let dir = Folder::new("granted-help");
+    let mut launcher = relaunch(&dir);
+    launcher.settings.controllers = true;
+    assert!(!launcher.settings.input_monitoring_help_hidden);
+
+    // A pending offer can outlive a permission change while the launcher is busy.
+    let mut checked = false;
+    let shown = offer_input_monitoring_help(&mut launcher, || {
+        checked = true;
+        Some(Action::Granted)
+    });
+    assert!(checked, "the permission check must be reached");
+    assert!(!shown);
+    assert!(matches!(launcher.dialog, Dialog::None));
+
+    // An explicit request from Settings may still show the current status.
+    show_input_monitoring_help(&mut launcher, Action::Granted);
+    assert!(matches!(
+        launcher.dialog,
+        Dialog::InputMonitoring {
+            help: ui::InputMonitoringHelp::Granted
+        }
+    ));
+}
+
+#[test]
+fn input_monitoring_denied_opens_recovery_when_reminders_are_enabled() {
+    let dir = Folder::new("denied-help");
+    let mut launcher = relaunch(&dir);
+    launcher.settings.controllers = true;
+    let shown = offer_input_monitoring_help(&mut launcher, || Some(Action::Settings));
+    assert!(shown);
+    assert!(matches!(
+        launcher.dialog,
+        Dialog::InputMonitoring {
+            help: ui::InputMonitoringHelp::Settings
+        }
+    ));
+}

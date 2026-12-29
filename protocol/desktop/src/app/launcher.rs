@@ -31,7 +31,9 @@ fn offer_input_monitoring_help(
     if !launcher.settings.controllers || launcher.settings.input_monitoring_help_hidden {
         return false;
     }
-    let Some(action) = take_action() else {
+    // Granted is a status page only when the user opens help from Settings.
+    use input_monitoring::Action;
+    let Some(action @ (Action::Request | Action::Settings)) = take_action() else {
         return false;
     };
     show_input_monitoring_help(launcher, action);

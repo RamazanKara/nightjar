@@ -1639,3 +1639,25 @@ fn input_monitoring_leaves_restart_to_macos() {
     assert!(click(&mut f, "Close").is_empty());
     assert!(f.no_dialog());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn input_monitoring_later_closes_without_silencing_future_reminders() {
+    use crate::ui::InputMonitoringHelp::{Request, Settings};
+
+    for help in [Request, Settings] {
+        let mut f = Frames::new(record("Desk", true, false), Reach::Online);
+        f.l.settings.controllers = true;
+        f.l.settings.input_monitoring_help_hidden = false;
+        f.l.ask(Dialog::InputMonitoring { help });
+        f.settle();
+        assert!(click_text(&mut f, "Later").is_empty());
+        assert!(f.no_dialog());
+
+        // Even an unrelated save at shutdown must leave reminders enabled.
+        let saved = serde_json::to_vec(&f.l.settings).unwrap();
+        let restored: crate::config::Settings = serde_json::from_slice(&saved).unwrap();
+        assert!(restored.controllers);
+        assert!(!restored.input_monitoring_help_hidden);
+    }
+}
