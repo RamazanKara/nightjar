@@ -221,6 +221,20 @@ Java_com_limelight_binding_video_VulkanRendererBridge_nativeTakePresentedFrames(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_limelight_binding_video_VulkanRendererBridge_nativeTakeDrawCounts(JNIEnv* env, jclass, jlong handle,
+                                                                           jlongArray out) {
+    VulkanRenderer* renderer = fromHandle(handle);
+    if (!renderer || !out || env->GetArrayLength(out) < 5) {
+        return JNI_FALSE;
+    }
+    const vkr::DrawCounts::Taken counts = renderer->takeDrawCounts();
+    const jlong values[5] = {counts.queueOverflows, counts.pacerSkips, counts.failedDraws, counts.acquireTimeouts,
+                             renderer->presentsTimed()};
+    env->SetLongArrayRegion(out, 0, 5, values);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_limelight_binding_video_VulkanRendererBridge_nativeIsFrontBufferUnavailable(JNIEnv*, jclass, jlong handle) {
     VulkanRenderer* renderer = fromHandle(handle);
     return renderer && renderer->frontBufferUnavailable() ? JNI_TRUE : JNI_FALSE;

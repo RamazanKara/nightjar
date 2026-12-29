@@ -71,6 +71,8 @@ final class MediaCodecVulkanHelper {
     private long lastVulkanDiagnosticsNs;
     // The Vulkan renderer's last diagnostics line, for this stream's row in the problem report
     volatile String vulkanDiagnostics;
+    // Why Vulkan draws this stream and what it never showed, for the same row
+    final VulkanStreamReport report = new VulkanStreamReport();
     // Whether HDR10+ reached the screen at some time in this stream, for the same row
     volatile boolean hdr10PlusSeen;
     // The HDR format this stream had before the PC switched to SDR, for the same row
@@ -307,6 +309,7 @@ final class MediaCodecVulkanHelper {
             return false;
         }
         VulkanRendererBridge vulkan = r.vulkanRenderer;
+        report.drain(r, vulkan);  // Stopped, it answers nothing any more
         boolean stopFinished = vulkan == null || vulkan.stop();
         // A stop that gave up after RendererGate.STOP_WAIT_MS is still running, and its native part
         // may not have let go of the output window: MediaCodec must not configure onto that same
@@ -413,6 +416,9 @@ final class MediaCodecVulkanHelper {
         if (choice.renderer == VideoRendererChoice.Renderer.VULKAN) {
             r.wantVulkan = true;
             frameWarp = choice.frameWarp && warpOffered;
+            report.chosenBy(VulkanStreamReport.reasons(r.prefs.vulkanRender, warpOffered && r.prefs.frameWarp,
+                    warpOffered && r.prefs.motionCover, generates,
+                    colorLutRequested && (hdrOrTenBit || choiceUpscaling == UpscalingPolicy.Mode.OFF), hdrOrTenBit));
             r.upscalingPolicy.fail(UpscalingPolicy.Reason.DISABLED);
             if (choice.upscalingOverridden) {
                 notifyVulkan(r.context.getString(R.string.vulkan_overrides_upscaling));
@@ -683,7 +689,8 @@ final class MediaCodecVulkanHelper {
             configureVulkanHdr10Plus();
             vulkanPresentReports = renderer.reportsPresentTimes();
             LimeLog.info("Using Vulkan renderer, presentation timing " +
-                    (vulkanPresentReports ? "supported for queued frames" : "unavailable"));
+                    (vulkanPresentReports ? "supported for queued frames" : "unavailable") +
+                    ", chosen by " + report.started(vulkanPresentReports));
             renderer.setVsyncOffset(r.outputDisplay.getAppVsyncOffsetNanos());
             renderer.setAdaptiveRefresh(r.vsyncPacer.holdsNothingForVrr());
             if (r.streamFrameRateMilliHz >= FramePacingPolicy.MIN_FPS_MILLI_HZ

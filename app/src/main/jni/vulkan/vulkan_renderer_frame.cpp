@@ -1,6 +1,7 @@
 // VulkanRenderer frame draw/present submission, VK_GOOGLE_display_timing collection,
 // and capture/present latency reporting.
 // Adapted from MoreOrLessSoftware/moonlight-android (see SOURCE).
+// Modified 2026-12-29 for RamazanKara/Rubylight to count swapchain acquire timeouts and failed draws.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
 // Modified 2026-12-28 for RamazanKara/Rubylight to sample Frame Warp input just before drawing.
 // Modified 2026-12-26 for RamazanKara/Rubylight to count a picture at its first successful present.
@@ -150,7 +151,10 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     }
     if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
         // A timeout is the compositor not taking frames (the screen is off, say), not a failure
-        if (result != VK_TIMEOUT && result != VK_NOT_READY) {
+        if (result == VK_TIMEOUT || result == VK_NOT_READY) {
+            drawCounts_.acquireTimedOut(fillNs != 0, quit_);
+        }
+        else {
             ALOGE("Swapchain acquire/status failed: %d", result);
             if (sharedImage_ && result != VK_ERROR_DEVICE_LOST) hasSharedPresentExt_ = false;
             swapchainDirty_ = true;
@@ -501,6 +505,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
         presentTimes.swapchainCount = 1;
         presentTimes.pTimes = &presentTime;
         present.pNext = &presentTimes;
+        drawCounts_.timedPresent();
 
         // Slack from commit (render wait can take ms on Pixel 10 Pro and skew the learned guard).
         PendingPresent entry {plan.hwVsyncNs, presentScheduler_.delayVsyncs(), ahead,
@@ -597,6 +602,7 @@ bool VulkanRenderer::renderFrame(const FramePtr& frame, uint64_t presentId, int6
     lastPresentNs_ = afterPresentNs;
     if (frame != current_) {
         lastNewFrameNs_ = lastPresentNs_;
+        if (current_ && !current_->presentQueued) drawCounts_.replacedUnpresented();
     }
     current_ = frame;
     lensDrawn_ = lensVersion;

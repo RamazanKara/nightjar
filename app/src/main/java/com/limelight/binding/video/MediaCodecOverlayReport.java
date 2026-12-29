@@ -35,8 +35,8 @@ final class MediaCodecOverlayReport {
         r.streamStartMs = -1;
         VulkanRendererBridge vulkan = r.vulkanRenderer;
         // The last stats window's presents, which flipStatsWindow has not taken yet.
+        r.vulkanHelper.report.drain(r, vulkan);
         r.activeWindowVideoStats.totalFramesRendered += r.pendingRenderedFrames.getAndSet(0);
-        if (vulkan != null) r.activeWindowVideoStats.totalFramesRendered += vulkan.takePresentedFrames();
         VideoStats total = new VideoStats();
         total.add(r.globalVideoStats);
         total.add(r.activeWindowVideoStats);
@@ -48,6 +48,7 @@ final class MediaCodecOverlayReport {
         String vulkanLine = vulkan != null ? vulkan.getDiagnosticsText() : null;
         if (vulkanLine == null) vulkanLine = r.vulkanHelper.vulkanDiagnostics;
         r.vulkanHelper.vulkanDiagnostics = null;
+        String vulkanUse = r.vulkanHelper.report.takeRowPart();
         String directHdr10PlusLine = describeDirectHdr10Plus(r);
         String customFlagsSummary = describeCustomFlags(r);
         String picture = describePicture(r);
@@ -75,6 +76,7 @@ final class MediaCodecOverlayReport {
                 ", input buffer " + r.telemetry.inputBufferBytes + " B, " + r.telemetry.receiveBufferStats() +
                 " | output " + (output == null ? "none" : FullRangePolicy.outputDescription(output)) +
                 (directHdr10PlusLine != null ? " | " + directHdr10PlusLine : "") +
+                (vulkanUse != null ? " | " + vulkanUse : "") +
                 (vulkanLine != null ? " | " + vulkanLine : "") +
                 " | hottest " + thermalName(r.hottestThermalLevel) + ", thermal protection " + onOff(r.prefs.thermalProtection);
         RecentStreams.add(row);

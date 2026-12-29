@@ -68,9 +68,13 @@ final class FrameLatencyMetrics {
     private final java.util.TreeMap<String, int[]> dropCounts = new java.util.TreeMap<>();
 
     void recordDropReason(String reason) {
+        recordDrops(reason, 1);
+    }
+
+    void recordDrops(String reason, int pictures) {
         int[] count = dropCounts.get(reason);
         if (count == null) dropCounts.put(reason, count = new int[1]);
-        count[0]++;
+        count[0] += pictures;
     }
 
     String describeDrops(long notShown) {

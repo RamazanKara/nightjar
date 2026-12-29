@@ -24,6 +24,7 @@
 #include "../lens_draw.h"
 #include "../window-dataspace/window_dataspace.h"
 #include "decoder_fence.h"
+#include "draw_counts.h"
 #include "fixed_rings.h"
 #include "frame_pacer.h"
 #include "hdr10plus_window.h"
@@ -182,6 +183,10 @@ public:
 
     // Frames presented since the last call
     uint32_t takePresentedFrames() { return presentedFrames_.exchange(0); }
+    // Pictures never shown since the last call, by reason, and swapchain images that never came
+    DrawCounts::Taken takeDrawCounts() { return drawCounts_.take(); }
+    // Whether a present used VK_GOOGLE_display_timing, which reportsPresentTimes() only says is there
+    bool presentsTimed() const { return drawCounts_.presentsTimed(); }
     // A front buffer was asked for but the swapchain couldn't have one, so the normal one is used
     bool frontBufferUnavailable() const { return frontBufferUnavailable_; }
     // The swapchain is a front buffer
@@ -885,6 +890,7 @@ private:
     PacerTrace trace_;
     std::deque<FramePtr> pending_;
     uint64_t queueOverflowDrops_ = 0;
+    DrawCounts drawCounts_;
 
     // Running totals of skipped frames as the overlay last sampled them, for a count over the
     // last kRecentSkipsNs

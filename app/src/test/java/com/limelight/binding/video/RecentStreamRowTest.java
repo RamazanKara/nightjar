@@ -82,6 +82,27 @@ public class RecentStreamRowTest {
         }
     }
 
+    /** Vulkan's renderer with counts of its own, which a stopped one no longer gives. */
+    @Implements(value = VulkanRendererBridge.class, isInAndroidSdk = false)
+    public static class CountingVulkan {
+        private boolean stopped, taken;
+
+        @Implementation protected int getHdr10PlusState() { return VulkanRendererBridge.HDR10_PLUS_NONE; }
+        @Implementation protected String getDiagnosticsText() { return stopped ? null : "Vulkan output test"; }
+        @Implementation protected int takePresentedFrames() { return stopped || taken ? 0 : 90; }
+        @Implementation protected boolean takeDrawCounts(long[] out) {
+            if (stopped) return false;
+            long[] counts = taken ? new long[] {0, 0, 0, 0, 1} : new long[] {4, 3, 2, 1, 1};
+            System.arraycopy(counts, 0, out, 0, counts.length);
+            taken = true;
+            return true;
+        }
+        @Implementation protected boolean stop() {
+            stopped = true;
+            return true;
+        }
+    }
+
     private ActivityController<Activity> activity;
     private SurfaceTexture texture;
     private Surface surface;
@@ -408,6 +429,49 @@ public class RecentStreamRowTest {
         assertEquals("4:2:0 10-bit, HDR10+", picture());
         renderer.vulkanRenderer = null;
         renderer.cleanup();
+    }
+
+    @Test
+    @Config(shadows = CountingVulkan.class)
+    public void theRowSaysWhyVulkanWasChosenAndWhatItNeverShowed() {
+        stream("AFTNE4E43F", "c2.mtk.hevc.decoder", 512);
+        renderer.numFramesOut = 100;
+        renderer.vulkanRenderer = new VulkanRendererBridge(0);
+        renderer.vulkanHelper.report.chosenBy(VulkanStreamReport.reasons(true, true, false, false, false, false));
+        assertEquals("setting + Frame Warp", renderer.vulkanHelper.report.started(true));
+        renderer.prepareForStop();
+        // A second stop asks a renderer that no longer answers.
+        renderer.prepareForStop();
+        picture();
+        String section = RecentStreams.section();
+        for (String part : new String[] {" out 100 rendered 90 ",
+                " | dropped failed_draw 2, pacer_skip 3, queue_overflow 4, other 1 | ",
+                " | Vulkan chosen by setting + Frame Warp, VK_GOOGLE_display_timing active, acquire timeouts 1 | " +
+                        "Vulkan output test | "}) {
+            assertTrue(part + " in " + section, section.contains(part));
+        }
+        renderer.vulkanRenderer = null;
+        // Only of its own stream.
+        picture();
+        assertFalse(RecentStreams.section(), RecentStreams.section().contains("Vulkan"));
+        renderer.cleanup();
+    }
+
+    @Test
+    public void vulkansReasonsAndDisplayTimingAreNamed() {
+        assertEquals("setting", VulkanStreamReport.reasons(true, false, false, false, false, true));
+        assertEquals("motion cover + frame generation + HDR color LUT",
+                VulkanStreamReport.reasons(false, false, true, true, true, true));
+        assertEquals("color LUT", VulkanStreamReport.reasons(false, false, false, false, true, false));
+
+        VulkanStreamReport report = new VulkanStreamReport();
+        report.chosenBy(VulkanStreamReport.FULL_RANGE);
+        assertNull("Chosen, but it never ran", report.takeRowPart());
+        report.started(false);
+        assertEquals("Vulkan chosen by SDR full range fallback, VK_GOOGLE_display_timing unavailable, acquire timeouts 0",
+                report.takeRowPart());
+        report.started(true);
+        assertTrue(report.takeRowPart().contains("VK_GOOGLE_display_timing available, not used"));
     }
 
     @Test

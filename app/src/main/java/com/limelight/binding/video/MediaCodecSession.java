@@ -950,6 +950,7 @@ final class MediaCodecSession {
             String diagnostics = vulkan.getDiagnosticsText();
             if (diagnostics != null) r.vulkanHelper.vulkanDiagnostics = diagnostics;
             r.vulkanHelper.noteHdr10PlusSeen();
+            r.vulkanHelper.report.drain(r, vulkan);
             vulkan.stop();
         }
         // Volatile read, never the recovery monitor: a publish racing this stop is either seen

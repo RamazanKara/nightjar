@@ -666,6 +666,11 @@ class FrameLatencyStats {
         metrics.recordDropReason(reason);
     }
 
+    /** Pictures the Vulkan renderer never showed, which it counts itself. */
+    synchronized void addDrops(String reason, long pictures) {
+        if (pictures > 0) metrics.recordDrops(reason, (int) pictures);
+    }
+
     /**
      * The stream's drops by reason for its problem-report row, "other" for decoded frames not shown
      * without one (flushes, failed releases): notShown is frames out of the decoder minus rendered.

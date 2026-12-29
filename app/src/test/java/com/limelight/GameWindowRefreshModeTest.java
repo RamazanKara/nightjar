@@ -370,6 +370,67 @@ public class GameWindowRefreshModeTest {
         }
     }
 
+    /** A drop that stage 1 ended, then the seconds the screen holds the rate (a look at each), then the next drop. */
+    private static void dropAgainAfterHolding(PanelFixture fx, Display.Mode m60, Display.Mode m144, int... heldSeconds) {
+        begin(fx);
+        RefreshSwitchMonitorTest.FakePanel.set(m60, m60, m144);
+        settle(fx);
+        assertEquals(1, recoveryStage(fx));
+        for (int i = 0; i < heldSeconds.length; i++) {
+            if (i > 0) {
+                RefreshSwitchMonitorTest.FakePanel.set(m60, m60, m144);
+                lookAgain(fx);
+            }
+            RefreshSwitchMonitorTest.FakePanel.set(m144, m60, m144);
+            // The first look starts the hold.
+            for (int second = 0; second <= heldSeconds[i]; second++) lookAgain(fx);
+        }
+        RefreshSwitchMonitorTest.FakePanel.set(m60, m60, m144);
+        GameFrameRateTest.FrameRateSurface vote = Shadow.extract(fx.surface);
+        vote.frameRate = 0f;
+        lookAgain(fx);
+        ShadowSystemClock.advanceBy(Duration.ofMillis(RefreshSwitchDiagnosis.Watcher.SETTLE_MS));
+        fx.activity.videoOutput.refresh.pollRefreshSwitchTick();
+        assertVotes(fx, 144f, "Every stage votes again");
+    }
+
+    private static int recoveryStage(PanelFixture fx) {
+        return ReflectionHelpers.getField(fx.activity.videoOutput.refresh, "refreshRecoveryStage");
+    }
+
+    @Test
+    @Config(sdk = 35, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
+    public void aDropAfterThirtySecondsAtTheRateStartsRecoveryOver() {
+        Display.Mode m60 = RefreshSwitchMonitorTest.mode(1, 60f);
+        Display.Mode m144 = RefreshSwitchMonitorTest.mode(2, 144f);
+        try (PanelFixture fx = PanelFixture.openForRecovery(120, 144f, m144, m60, m144)) {
+            dropAgainAfterHolding(fx, m60, m144, 30);
+            assertEquals(1, recoveryStage(fx));
+            assertNull("The pinned mode is tried first", fx.activity.videoOutput.refresh.refreshHeartbeat);
+
+            // It didn't help this time: the heartbeat still follows.
+            ShadowSystemClock.advanceBy(Duration.ofMillis(RefreshSwitchDiagnosis.Watcher.SETTLE_MS));
+            fx.activity.videoOutput.refresh.pollRefreshSwitchTick();
+            assertEquals(2, recoveryStage(fx));
+            assertNotNull(fx.activity.videoOutput.refresh.refreshHeartbeat);
+        }
+    }
+
+    @Test
+    @Config(sdk = 35, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
+    public void aDropWithinThirtySecondsAtTheRateGoesOnToTheHeartbeat() {
+        Display.Mode m60 = RefreshSwitchMonitorTest.mode(1, 60f);
+        Display.Mode m144 = RefreshSwitchMonitorTest.mode(2, 144f);
+        // The second time a short dip lies between: only an unbroken hold counts.
+        for (int[] held : new int[][] {{29}, {20, 20}}) {
+            try (PanelFixture fx = PanelFixture.openForRecovery(120, 144f, m144, m60, m144)) {
+                dropAgainAfterHolding(fx, m60, m144, held);
+                assertEquals(2, recoveryStage(fx));
+                assertNotNull(fx.activity.videoOutput.refresh.refreshHeartbeat);
+            }
+        }
+    }
+
     @Test
     @Config(sdk = 35, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
     public void refreshDropRecoveryDoesNotEngageOnAndroidTvOrBatterySaver() {

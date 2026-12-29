@@ -472,6 +472,7 @@ final class MediaCodecFramePresenter {
             if (r.stopping) return;
             r.wantVulkan = r.rebuildForVulkan = true;
             r.fullRangeVulkanPending = true;
+            r.vulkanHelper.report.chosenBy(VulkanStreamReport.FULL_RANGE);
             r.fullRangeVulkanActive = false;
             r.codecRecoveryAttempts = 0;
             LimeLog.warning("Decoder " + decoderName + " " + reason + "; switching this stream to the Vulkan renderer");

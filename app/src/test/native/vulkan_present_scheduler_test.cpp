@@ -1,12 +1,35 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include "../../main/jni/vulkan/draw_counts.h"
 #include "../../main/jni/vulkan/frame_pacer.cpp"
 #include "../../main/jni/vulkan/present_scheduler.cpp"
 
 using namespace vkr;
 
 constexpr int64_t kPeriodNs = 16'666'667;
+
+static void neverShownPicturesAreCountedByReason() {
+    DrawCounts counts;
+    counts.queueOverflow();
+    counts.pacerSkipped(0);
+    counts.pacerSkipped(2);
+    counts.drew(true, false);
+    counts.drew(false, false);
+    counts.drew(false, true);  // The stream ended
+    counts.replacedUnpresented();
+    counts.acquireTimedOut(false, false);
+    counts.acquireTimedOut(true, false);  // A fill doesn't wait
+    counts.acquireTimedOut(false, true);
+    assert(!counts.presentsTimed());
+    counts.timedPresent();
+
+    const DrawCounts::Taken taken = counts.take();
+    assert(taken.queueOverflows == 1 && taken.pacerSkips == 2 && taken.failedDraws == 2 && taken.acquireTimeouts == 1);
+    const DrawCounts::Taken again = counts.take();
+    assert(again.queueOverflows == 0 && again.pacerSkips == 0 && again.failedDraws == 0 && again.acquireTimeouts == 0);
+    assert(counts.presentsTimed());
+}
 
 // What Android's loader (AOSP frameworks/native vulkan/libvulkan/swapchain.cpp, release branches
 // 11 to 16) reports and returns for a FIFO swapchain, given the compositor's minimum undequeued
@@ -53,6 +76,7 @@ static void presentLate(PresentScheduler& scheduler, int count) {
 }
 
 int main() {
+    neverShownPicturesAreCountedByReason();
     bool queued = false;
     assert(!firstPresent(false, queued)); // Out of date, the previous picture stays.
     assert(firstPresent(true, queued));   // Rebuilt, same picture.

@@ -523,6 +523,16 @@ public class VulkanRendererBridge {
         }
     }
 
+    /** Fills {@code out} with what {@link VulkanStreamReport} reads, counted since the last call; false without a renderer. */
+    boolean takeDrawCounts(long[] out) {
+        if (!gate.enter()) return false;
+        try {
+            return handle != 0 && nativeTakeDrawCounts(handle, out);
+        } finally {
+            gate.exit();
+        }
+    }
+
     /**
      * Whether a front buffer was asked for but the device couldn't give one, so frames go
      * through the compositor's queue as usual. Known once the first frame is drawn.
@@ -917,6 +927,7 @@ public class VulkanRendererBridge {
     private static native void nativeSetStreamFrameRateMilliHz(long handle, int fpsMilliHz);
     private static native void nativeSetVsyncOffset(long handle, long offsetNs);
     private static native int nativeTakePresentedFrames(long handle);
+    private static native boolean nativeTakeDrawCounts(long handle, long[] out);
     private static native boolean nativeIsFrontBufferUnavailable(long handle);
     private static native boolean nativeIsFrontBufferActive(long handle);
     private static native boolean nativePictureInWindow(long handle);

@@ -48,10 +48,13 @@ final class GameVideoRefresh {
     // stage 3 pauses after an ineffective heartbeat and re-arms after REFRESH_RECOVERY_COOLDOWN_MS.
     // Once two such rounds failed, the stream takes a lower rate that fits it (RefusedRefreshRate), if there is one.
     private static final long REFRESH_RECOVERY_COOLDOWN_MS = 18_000L;
+    // Once stage 1 brought the rate back and it held this long, a later drop is a new one and starts at stage 1 again.
+    private static final long REFRESH_RECOVERY_FORGET_MS = 30_000L;
     private int refreshRecoveryStage;
     private float refreshRecoveryVoteHz;
     private long refreshRecoveryAtMs;
     private boolean refreshRecoveredAfterReapply;
+    private long refreshHeldSinceMs = -1L;
     private final RefusedRefreshRate refusedRate = new RefusedRefreshRate();
     CompositorHeartbeat refreshHeartbeat;
     // Android's own refresh rate limit, once it has held a screen below the vote: there it drops a wish above it whole,
@@ -450,13 +453,18 @@ final class GameVideoRefresh {
             refreshRecoveredAfterReapply = false;
             LimeLog.info("Refresh drop recovery: cooldown elapsed, re-arming recovery for " + voteHz + " Hz");
         }
-        if (settled == null) {
-            if (refreshRecoveryStage == 1 && display != null &&
-                    RefreshSwitchDiagnosis.holds(voteHz, display.getMode().getRefreshRate())) {
-                refreshRecoveredAfterReapply = true;
+        if (refreshRecoveryStage != 1 || display == null ||
+                !RefreshSwitchDiagnosis.holds(voteHz, display.getMode().getRefreshRate())) {
+            refreshHeldSinceMs = -1L;
+        } else if (settled == null) {
+            refreshRecoveredAfterReapply = true;
+            if (refreshHeldSinceMs < 0L) refreshHeldSinceMs = nowMs;
+            if (nowMs - refreshHeldSinceMs >= REFRESH_RECOVERY_FORGET_MS) {
+                resetRefreshRecovery();
+                LimeLog.info("Refresh drop recovery: the display held " + voteHz + " Hz, the next drop starts over");
             }
-            return;
         }
+        if (settled == null) return;
         if (!canRecoverPinnedRefresh(settled)) return;
         if (refreshRecoveryStage == 0) {
             reapplyPinnedDisplayMode(voteHz);
@@ -549,6 +557,7 @@ final class GameVideoRefresh {
         refreshRecoveryVoteHz = 0f;
         refreshRecoveryAtMs = 0L;
         refreshRecoveredAfterReapply = false;
+        refreshHeldSinceMs = -1L;
     }
 
     // Under ARR the refresh switch check above cannot tell what the screen runs at, so watch what it
