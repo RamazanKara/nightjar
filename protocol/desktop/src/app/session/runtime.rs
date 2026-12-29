@@ -125,6 +125,7 @@ impl App {
         if let Err(e) = self.store.save_recents(&self.launcher.recents) {
             eprintln!("nightjar: could not save recent games: {e}");
         }
+        self.tell_top_shelf();
     }
 
     /// Shows the message of a stream the PC failed once the poll after it answered, with the

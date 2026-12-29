@@ -190,6 +190,8 @@ fn main() {
         if !tvos {
             println!("cargo:rerun-if-changed=src/ios_bridge/edge_swipe.h");
             objc_sources.push(("ios_launcher", "src/ios_bridge/launcher.m", true));
+        } else {
+            objc_sources.push(("top_shelf", "src/ios_bridge/top_shelf.m", true));
         }
         if tvos {
             objc_sources.push(("ios_siri_remote", "src/ios_bridge/siri_remote.m", true));
@@ -280,9 +282,10 @@ fn main() {
         if !ios_sim {
             println!("cargo:rustc-link-lib=framework=MetalFX");
         }
-        // The TV's HDR display mode (`AVDisplayManager`).
+        // The TV's HDR display mode (`AVDisplayManager`) and its Top Shelf.
         if tvos {
             println!("cargo:rustc-link-lib=framework=AVKit");
+            println!("cargo:rustc-link-lib=framework=TVServices");
         }
         // Device motion (the gyro fallback for controllers without one) and Spotlight are iPhone
         // and iPad only.

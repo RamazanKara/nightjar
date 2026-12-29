@@ -87,6 +87,7 @@ pub use about::SOURCE as ABOUT_SOURCE;
 pub use cards::focus_has_options;
 use cards::*;
 pub(crate) use chrome::BACK_SIZE;
+pub use covers::{is_no_game, tile_ends};
 use covers::*;
 #[cfg(any(target_os = "ios", test))]
 pub use dialogs::MenuOutcome;

@@ -81,6 +81,15 @@ pub(crate) fn id_of(apps: &[(i32, &str)], game: &OpenGame) -> String {
     }
 }
 
+/// The link to `game`, with what the PC's app list calls it where that list is here.
+pub(crate) fn link_to(apps: &Apps, game: &OpenGame) -> Option<String> {
+    let listed: Vec<(i32, &str)> = match apps {
+        Apps::Loaded(apps) => apps.iter().map(|a| (a.id, a.uuid.as_str())).collect(),
+        _ => Vec::new(),
+    };
+    PlayUri::make(&game.host, &id_of(&listed, game), &game.title)
+}
+
 /// The page that shows the game a link names, among what this device knows of its PC.
 fn find_game(host: &Host, link: &PlayUri) -> Option<Screen> {
     let number = link.app_number();
@@ -122,15 +131,7 @@ impl crate::App {
             .list
             .iter()
             .find(|h| h.record.unique_id == game.host);
-        let app = match host.map(|h| &h.apps) {
-            Some(Apps::Loaded(apps)) => {
-                let pairs: Vec<(i32, &str)> =
-                    apps.iter().map(|a| (a.id, a.uuid.as_str())).collect();
-                id_of(&pairs, game)
-            }
-            _ => id_of(&[], game),
-        };
-        match PlayUri::make(&game.host, &app, &game.title) {
+        match link_to(host.map_or(&Apps::NotLoaded, |h| &h.apps), game) {
             #[cfg(target_os = "ios")]
             Some(link) if crate::ios_bridge::launcher::share_link(&link) => {}
             Some(link) if crate::sdl::copy_text(&link) => self.launcher.toast(tr("Link copied")),

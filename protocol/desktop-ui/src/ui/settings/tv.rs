@@ -151,7 +151,7 @@ const HIDDEN_SECTIONS: &[&str] = &[en("Debug")];
 /// and what this box has no part for: a desktop mouse, a pasteboard, a
 /// microphone, a cellular link, files, and a touch screen for the floating button.
 const APPLE_TV_HIDDEN: &[&str] = &[
-    // The PIN store uses a separate file that tvOS can purge while keeping pairings.
+    // PIN setup remains unavailable on Apple TV.
     "pin_lock",
     // There is no file picker on Apple TV to import a .cube file, or to keep a backup.
     "color_lut",
@@ -197,6 +197,11 @@ const APPLE_TV_HIDDEN: &[&str] = &[
     // Needs the network adapter set to 9000-byte frames, which tvOS does not let an app do.
     "jumbo_frames",
 ];
+
+/// Whether an Apple TV has this row of the iPhone's: its Top Shelf shows games outside the app.
+pub(super) fn shares_with_ios(apple_tv: bool, id: &str) -> bool {
+    apple_tv && id == "games_outside"
+}
 
 /// Whether PyroWave is on offer. A webOS TV decodes in its video hardware, which has no PyroWave;
 /// an Apple TV decodes it on its processor as an iPhone does.
@@ -307,7 +312,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tv_skips_file_import_and_cache_only_pin_lock() {
+    fn apple_tv_shares_the_games_outside_switch_with_ios() {
+        assert!(shares_with_ios(true, "games_outside"));
+        assert!(!hides_for(true, "games_outside"));
+        assert!(!shares_with_ios(false, "games_outside"));
+        assert!(!shares_with_ios(true, "pin_lock"));
+    }
+
+    #[test]
+    fn tv_skips_file_import_and_pin_setup() {
         for hidden in [HIDDEN, APPLE_TV_HIDDEN] {
             assert!(hidden.contains(&"color_lut"));
             assert!(hidden.contains(&"pin_lock"));

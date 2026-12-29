@@ -370,7 +370,7 @@ pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[
 /// Generated default values for [`Settings`].
 pub(super) fn default_settings() -> Settings {
     Settings {
-        settings_version: 6,
+        settings_version: 7,
         width: 0,
         height: 0,
         native_scale: 100,
@@ -512,7 +512,7 @@ pub(super) fn default_settings() -> Settings {
         home_layout: HomeLayout::Rows,
         home_group: HomeGroup::Store,
         home_card_size: CardSize::Medium,
-        games_outside: false,
+        games_outside: cfg!(target_os = "tvos"),
         duo_rail_right: true,
         external_display: true,
         home_sort: HomeSort::Title,

@@ -997,6 +997,7 @@ impl Rows<'_> {
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
             && (self.ios
                 || !super::ios::is_ios_only(id)
+                || super::tv::shares_with_ios(self.apple_tv, id)
                 || super::finger_tap_rows::here(id, self.touch_screen))
             && if self.essentials() {
                 !self.elsewhere(id)

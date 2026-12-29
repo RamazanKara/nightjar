@@ -4317,7 +4317,7 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 desktop_key = "games_outside"
-advice = "Off by default. Lets the names of your PCs' games show outside Nightjar: in the search of Android TV, in a Continue playing channel on its home screen, and as the three games played last under Nightjar's icon, which many launchers also search. On an iPhone or iPad the games show in Spotlight. A search result opens the game's page; an entry on the home screen or under the icon starts the game and wakes its PC. Hidden games never show, Nightjar sends the names nowhere, and a PIN lock turns it off. The home screen of Google TV asks no app for search results and shows no channels of apps."
+advice = "Off by default, on for Apple TV. Lets the names of your PCs' games show outside Nightjar: in the search of Android TV, in a Continue playing channel on its home screen, and as the three games played last under Nightjar's icon, which many launchers also search. On an iPhone or iPad the games show in Spotlight, and on an Apple TV up to 12 played last show above Nightjar on the Home Screen. A search result opens the game's page; an entry on the home screen or under the icon starts the game and wakes its PC. Hidden games never show, Nightjar sends the names nowhere, and a PIN lock turns it off. The home screen of Google TV asks no app for search results and shows no channels of apps."
 
 [[android_setting]]
 key = "backup_and_sync"
@@ -4665,7 +4665,7 @@ advice = "Open to create, rename, duplicate or delete named profiles (sets of st
 [[desktop_setting]]
 key = "settings_version"
 rust_type = "u32"
-default_expr = "6"
+default_expr = "7"
 scope = "migration"
 override_allowed = false
 
@@ -5782,7 +5782,7 @@ android_key = "checkbox_small_icon_mode"
 [[desktop_setting]]
 key = "games_outside"
 rust_type = "bool"
-default_expr = "false"
+default_expr = "cfg!(target_os = \"tvos\")"
 scope = "global"
 override_allowed = false
 android_key = "checkbox_games_outside"

@@ -207,4 +207,23 @@ fn apple_tv_only_offers_keyboard_options_the_stream_can_use() {
     open_folds(&mut f);
     let keys = setting_keys(&f);
     assert_eq!(keys, ["keyboard_follows_text_fields", "right_alt_as_meta"]);
+    in_section(&mut f, "Debug");
+    open_folds(&mut f);
+    // Cursor shapes now follow the host capability automatically on every platform.
+    assert!(!setting_keys(&f).contains(&"cursor_shapes"));
+    f.l.apple_tv = false;
+    f.settle();
+    assert!(!setting_keys(&f).contains(&"cursor_shapes"));
+}
+
+#[test]
+fn only_apple_tv_offers_top_shelf_sharing_on_a_tv() {
+    let mut f = settings_read_with(Settings::default());
+    f.l.tv = true;
+    for apple_tv in [true, false] {
+        f.l.apple_tv = apple_tv;
+        in_section(&mut f, "App");
+        open_folds(&mut f);
+        assert_eq!(setting_keys(&f).contains(&"games_outside"), apple_tv);
+    }
 }

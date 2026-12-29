@@ -1382,6 +1382,7 @@ impl App {
             state_changed = true;
         }
         self.search_step();
+        self.top_shelf_step();
         self.take_search_press();
         self.open_waiting_link();
         if !had_dialog && !matches!(self.launcher.dialog, Dialog::None) {

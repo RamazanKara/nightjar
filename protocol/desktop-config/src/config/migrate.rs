@@ -42,7 +42,7 @@ pub(super) fn mcp_max_actions_per_sec<'de, D: serde::Deserializer<'de>>(
 impl Settings {
     /// What every load does to settings saved by an earlier version. Idempotent.
     pub(crate) fn migrate(&mut self) {
-        self.settings_version = self.settings_version.max(6);
+        self.settings_version = self.settings_version.max(7);
         normalize_values(&mut SettingsValues(self));
     }
 }
@@ -53,9 +53,9 @@ impl Settings {
 /// 8.1.1 (`overlay_opacity` -> `overlay_panel_opacity`), runs one-time default
 /// transitions (`auto_reconnect`, `ui_zoom` 100% -> Auto, `mouse_mode` Capture -> Automatic, and
 /// `hide_connection_warnings` false -> true, `wifi_keepawake` true -> false, and on a Mac with Apple
-/// silicon `pyrowave_decoder` Cpu -> Gpu) using `settings_version`, notes a Low latency frame pacing
-/// that may only be the old default, and drops retired keys so old files load cleanly without
-/// `.bad` backups.
+/// silicon `pyrowave_decoder` Cpu -> Gpu, and on an Apple TV `games_outside` false -> true) using
+/// `settings_version`, notes a Low latency frame pacing that may only be the old default, and drops
+/// retired keys so old files load cleanly without `.bad` backups.
 pub(super) fn migrate_raw_settings(values: &mut serde_json::Map<String, serde_json::Value>) {
     let version = values
         .get("settings_version")
@@ -133,8 +133,14 @@ pub(super) fn migrate_raw_settings(values: &mut serde_json::Map<String, serde_js
         }
         values.insert("settings_version".to_owned(), 6.into());
     }
-    // A saved Off may be a deliberate opt-out. Only a missing choice gets the new default.
+    if version < 7 {
+        if cfg!(target_os = "tvos") {
+            games_on_the_top_shelf(values);
+        }
+        values.insert("settings_version".to_owned(), 7.into());
+    }
     fold_earlier_keys(values);
+    // A saved Off may be a deliberate opt-out. Only a missing choice gets the new default.
     let new_default = !values.contains_key("native_decoding");
     values
         .entry("native_decoding")
@@ -164,6 +170,14 @@ fn fold_native_decoders(values: &mut serde_json::Map<String, serde_json::Value>)
 pub(super) fn pyrowave_on_the_gpu(values: &mut serde_json::Map<String, serde_json::Value>) {
     if let Some(decoder) = values.get_mut("pyrowave_decoder").filter(|d| *d == "Cpu") {
         *decoder = "Gpu".into();
+    }
+}
+
+/// An Apple TV had no row for `games_outside` before the Top Shelf, but every save wrote it with all
+/// settings, so a saved off was never chosen and becomes on once.
+pub(super) fn games_on_the_top_shelf(values: &mut serde_json::Map<String, serde_json::Value>) {
+    if let Some(shown) = values.get_mut("games_outside") {
+        *shown = true.into();
     }
 }
 

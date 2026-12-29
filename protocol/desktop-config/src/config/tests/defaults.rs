@@ -355,7 +355,7 @@ fn the_old_default_zoom_moves_to_auto_once() {
     std::fs::write(dir.join("settings.json"), r#"{"ui_zoom":100}"#).unwrap();
     let mut old = store.settings();
     assert_eq!(old.ui_zoom, 0, "the old default 100 % becomes Auto");
-    assert_eq!(old.settings_version, 6);
+    assert_eq!(old.settings_version, 7);
     old.ui_zoom = 100;
     store.save_settings(&old).unwrap();
     assert_eq!(
@@ -381,7 +381,7 @@ fn the_old_default_zoom_moves_to_auto_once() {
     assert_eq!(Settings::default().ui_zoom, 0, "new installs start on Auto");
     assert_eq!(
         Settings::default().settings_version,
-        6,
+        7,
         "and do not migrate their choice later"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -406,7 +406,7 @@ fn the_old_default_captured_mouse_mode_moves_to_automatic_once() {
         MouseMode::Automatic,
         "the old default Captured becomes Automatic"
     );
-    assert_eq!(old.settings_version, 6);
+    assert_eq!(old.settings_version, 7);
     old.mouse_mode = MouseMode::Capture;
     store.save_settings(&old).unwrap();
     assert_eq!(
@@ -452,7 +452,7 @@ fn the_old_default_hide_connection_warnings_moves_to_on_once() {
         old.hide_connection_warnings,
         "the old default false becomes true once on upgrade"
     );
-    assert_eq!(old.settings_version, 6);
+    assert_eq!(old.settings_version, 7);
     old.hide_connection_warnings = false;
     store.save_settings(&old).unwrap();
     assert!(
@@ -464,7 +464,7 @@ fn the_old_default_hide_connection_warnings_moves_to_on_once() {
         Settings::default().hide_connection_warnings,
         "new installs hide automatic stream warnings by default"
     );
-    assert_eq!(Settings::default().settings_version, 6);
+    assert_eq!(Settings::default().settings_version, 7);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -491,7 +491,7 @@ fn a_saved_lowest_latency_stays_and_is_asked_about_once_unless_it_was_chosen() {
     let load = |json: &str| {
         std::fs::write(dir.join("settings.json"), json).unwrap();
         let settings = store.settings();
-        assert_eq!(settings.settings_version, 6, "{json}");
+        assert_eq!(settings.settings_version, 7, "{json}");
         (settings.frame_pacing, settings.balanced_pacing_notice)
     };
     let latency = FramePacing::Latency;
@@ -1041,7 +1041,7 @@ fn files_round_trip() {
     // A settings file from an older version keeps the new fields' defaults.
     std::fs::write(dir.join("settings.json"), r#"{"fps": 90}"#).unwrap();
     assert_eq!(store.settings().fps, 90);
-    assert_eq!(store.settings().settings_version, 6);
+    assert_eq!(store.settings().settings_version, 7);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -1735,4 +1735,24 @@ fn siri_remote_pointer_defaults_off_and_round_trips() {
         !DESKTOP_OVERRIDE_KEYS.contains(&"siri_remote_pointer"),
         "global"
     );
+}
+
+#[test]
+fn an_apple_tv_shows_recent_games_unless_it_is_turned_off() {
+    let tv = cfg!(target_os = "tvos");
+    assert_eq!(Settings::default().games_outside, tv);
+
+    let mut saved = serde_json::Map::new();
+    super::super::migrate::games_on_the_top_shelf(&mut saved);
+    assert!(saved.is_empty(), "nothing saved follows the default");
+    saved.insert("games_outside".into(), false.into());
+    super::super::migrate::games_on_the_top_shelf(&mut saved);
+    assert_eq!(saved["games_outside"], true);
+
+    for (version, shown) in [(6, tv), (7, false)] {
+        let mut file = serde_json::json!({ "settings_version": version, "games_outside": false });
+        super::super::migrate::tidy_settings(&mut file);
+        assert_eq!(file["games_outside"], shown, "version {version}");
+        assert_eq!(file["settings_version"], 7);
+    }
 }

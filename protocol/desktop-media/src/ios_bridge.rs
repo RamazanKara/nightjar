@@ -68,6 +68,18 @@ mod ffi {
         );
     }
 
+    #[cfg(target_os = "tvos")]
+    unsafe extern "C" {
+        pub fn nj_tv_top_shelf_show(
+            games: *const c_char,
+            images: *const *const c_char,
+            pictures: *const *const u8,
+            lens: *const usize,
+            count: usize,
+        ) -> bool;
+        pub fn nj_tv_top_shelf_clear();
+    }
+
     unsafe extern "C" {
         pub fn nj_ios_on_main(work: extern "C" fn());
         pub fn nj_ios_watch_pads(moved: extern "C" fn());
@@ -1210,6 +1222,56 @@ pub fn show_in_search(games: &str) {
     #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     {
         let _ = games;
+    }
+}
+
+/// Whether this device has a Top Shelf: Apple TV.
+pub const fn has_top_shelf() -> bool {
+    cfg!(target_os = "tvos")
+}
+
+/// Shows games on the Apple TV's Top Shelf in place of those before: a JSON list of
+/// `{"title", "link", "image"}`, where `image` names the file of one of `pictures`, each a name and
+/// its bytes. False when the app was signed without the folder it shares with its extension. Any
+/// thread, one at a time.
+pub fn show_on_top_shelf(games: &str, pictures: &[(String, Vec<u8>)]) -> bool {
+    #[cfg(target_os = "tvos")]
+    {
+        let names: Result<Vec<_>, _> = pictures
+            .iter()
+            .map(|(name, _)| std::ffi::CString::new(name.as_str()))
+            .collect();
+        let (Ok(games), Ok(names)) = (std::ffi::CString::new(games), names) else {
+            return false;
+        };
+        let images: Vec<_> = names.iter().map(|name| name.as_ptr()).collect();
+        let bytes: Vec<_> = pictures.iter().map(|(_, bytes)| bytes.as_ptr()).collect();
+        let lens: Vec<_> = pictures.iter().map(|(_, bytes)| bytes.len()).collect();
+        // SAFETY: NUL-terminated strings and three arrays of `count` entries, whose pointers and
+        // lengths are those of live slices, all read before the call returns.
+        unsafe {
+            ffi::nj_tv_top_shelf_show(
+                games.as_ptr(),
+                images.as_ptr(),
+                bytes.as_ptr(),
+                lens.as_ptr(),
+                pictures.len(),
+            )
+        }
+    }
+    #[cfg(not(target_os = "tvos"))]
+    {
+        let _ = (games, pictures);
+        false
+    }
+}
+
+/// Takes the games off the Top Shelf, also those an earlier run left there.
+pub fn clear_top_shelf() {
+    #[cfg(target_os = "tvos")]
+    // SAFETY: a call without arguments.
+    unsafe {
+        ffi::nj_tv_top_shelf_clear();
     }
 }
 

@@ -3641,3 +3641,4 @@
 ["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "选择长按打开快捷轮盘的按键。默认为 Start；选择 Guide 可将 Start 长按留给游戏，并替代长按 Guide 打开控制中心。"]
 ["Overlay & diagnostics", "叠加层和诊断"]
 ["Zoom", "缩放"]
+["The games you played last show at the top of the Home Screen while Nightjar is selected in the top row. Selecting one opens its page. Their names and covers stay on this device.", "在顶行选中 Nightjar 时，你最近玩的游戏会显示在主屏幕顶部。选择其中一个即可打开它的页面。游戏名称和封面只留在此设备上。"]
