@@ -3675,7 +3675,6 @@
 ["Continue my last game in {}", "{}で前回のゲームを続ける"]
 ["Show games in {}", "{}でゲームを表示"]
 ["Show PCs in {}", "{}でPCを表示"]
-["Host default", "PC のデフォルト"]
 ["Monitor {}", "モニター {}"]
 ["Monitor: {}", "モニター: {}"]
 ["Play on monitor…", "モニターを選んでプレイ…"]

@@ -3675,7 +3675,6 @@
 ["Continue my last game in {}", "Kontynuuj ostatnią grę w {}"]
 ["Show games in {}", "Pokaż gry w {}"]
 ["Show PCs in {}", "Pokaż komputery w {}"]
-["Host default", "Domyślny komputera"]
 ["Monitor {}", "Monitor {}"]
 ["Monitor: {}", "Monitor: {}"]
 ["Play on monitor…", "Graj na monitorze…"]

@@ -3675,7 +3675,6 @@
 ["Continue my last game in {}", "在{}中继续上次的游戏"]
 ["Show games in {}", "在{}中显示游戏"]
 ["Show PCs in {}", "在{}中显示电脑"]
-["Host default", "电脑默认"]
 ["Monitor {}", "显示器 {}"]
 ["Monitor: {}", "显示器：{}"]
 ["Play on monitor…", "在显示器上开始玩…"]

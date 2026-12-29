@@ -3675,7 +3675,6 @@
 ["Continue my last game in {}", "{}에서 마지막 게임 계속하기"]
 ["Show games in {}", "{}에서 게임 보기"]
 ["Show PCs in {}", "{}에서 PC 보기"]
-["Host default", "PC 기본값"]
 ["Monitor {}", "모니터 {}"]
 ["Monitor: {}", "모니터: {}"]
 ["Play on monitor…", "모니터를 골라 플레이…"]
