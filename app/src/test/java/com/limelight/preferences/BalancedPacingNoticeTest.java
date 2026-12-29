@@ -32,6 +32,9 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.lang.ref.WeakReference;
 
 /** An older install that stored Low latency is asked once about Balanced; a new one, or a chosen pacing, never. */
 @RunWith(RobolectricTestRunner.class)
@@ -51,8 +54,15 @@ public class BalancedPacingNoticeTest {
         }
     }
 
+    private static WeakReference<AlertDialog> shown() {
+        return ReflectionHelpers.getStaticField(BalancedPacingNotice.class, "shown");
+    }
+
     @Before
     public void setUp() {
+        // ShadowDialog.reset() leaves app statics from other screens in the same sandbox intact.
+        shown().clear();
+        DisplayFrameRatePolicy.vrrOfferedOverride = null;
         context = RuntimeEnvironment.getApplication();
         prefs = PreferenceManager.getDefaultSharedPreferences(context);
         clear();
@@ -63,6 +73,8 @@ public class BalancedPacingNoticeTest {
     public void tearDown() {
         DisplayFrameRatePolicy.vrrOfferedOverride = null;
         controller.pause().stop().destroy();
+        ShadowLooper.idleMainLooper();
+        assertNull("destroy releases the notice", shown().get());
         clear();
     }
 
@@ -287,6 +299,21 @@ public class BalancedPacingNoticeTest {
             assertEquals("latency", pacing());
             assertNull(ask());
         }
+    }
+
+    @Test
+    public void aLateDismissDoesNotForgetTheReplacement() {
+        prefs.edit().putString("frame_pacing", "latency").commit();
+        AlertDialog first = ask();
+        assertNotNull(first);
+        first.dismiss();
+        AlertDialog replacement = ask();
+        assertNotNull(replacement);
+        assertNull("one question at a time", ask());
+        replacement.dismiss();
+        ShadowLooper.idleMainLooper();
+        assertNull(shown().get());
+        assertFalse(BalancedPacingNotice.settled(context));
     }
 
     @Test

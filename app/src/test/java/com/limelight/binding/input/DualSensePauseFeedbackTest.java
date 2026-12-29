@@ -33,6 +33,8 @@ import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 
@@ -55,9 +57,20 @@ public class DualSensePauseFeedbackTest {
 
     @Implements(MoonBridge.class)
     public static class MoonBridgeWithUsbAudio extends com.limelight.PcViewLifecycleTest.NoNativeMoonBridge {
+        // Hold the first USB transfer so the playback thread cannot consume either test queue.
+        static CountDownLatch writing;
+        static CountDownLatch release;
+
         @Implementation
         protected static boolean writeUsbHaptics(long handle, byte[] samples) {
-            return true;
+            writing.countDown();
+            try {
+                release.await();
+                return true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
 
         @Implementation
@@ -202,22 +215,25 @@ public class DualSensePauseFeedbackTest {
             RecordingConnection conn = new RecordingConnection();
             ControllerHandler handler = new ControllerHandler(
                     activity.get(), conn, null, new PreferenceConfiguration());
+            MoonBridgeWithUsbAudio.writing = new CountDownLatch(1);
+            MoonBridgeWithUsbAudio.release = new CountDownLatch(1);
             AutoCloseable haptics = newReadyDualSenseHaptics();
-            DualSenseController pad = newAttachedDualSense(handler, 70, (short) 0, haptics);
-            RecordingCompanionSink companion = new RecordingCompanionSink();
-            handler.companionWaveformSinks.put((short) 1, companion);
+            DualSenseController pad = null;
             try {
+                pad = newAttachedDualSense(handler, 70, (short) 0, haptics);
+                RecordingCompanionSink companion = new RecordingCompanionSink();
+                handler.companionWaveformSinks.put((short) 1, companion);
+                assertTrue("USB playback started", MoonBridgeWithUsbAudio.writing.await(5, TimeUnit.SECONDS));
                 // Queue headphone audio (must survive menu pause) and waveform haptics (must clear).
                 Object headphonesQueue = ReflectionHelpers.getField(haptics, "headphones");
-                ReflectionHelpers.callInstanceMethod(headphonesQueue, "setFloorMs",
-                        ReflectionHelpers.ClassParameter.from(int.class, 60));
                 short[] headphonePcm = new short[480];
                 Arrays.fill(headphonePcm, (short) 1000);
                 ReflectionHelpers.callInstanceMethod(haptics, "headphones",
                         ReflectionHelpers.ClassParameter.from(short[].class, headphonePcm),
                         ReflectionHelpers.ClassParameter.from(int.class, headphonePcm.length),
                         ReflectionHelpers.ClassParameter.from(float.class, 1.0f));
-                assertTrue((int) ReflectionHelpers.callInstanceMethod(headphonesQueue, "queuedFrames") > 0);
+                int headphoneFrames = (int) ReflectionHelpers.callInstanceMethod(headphonesQueue, "queuedFrames");
+                assertTrue(headphoneFrames > 0);
 
                 byte[] hapticPcm = new byte[960];
                 Arrays.fill(hapticPcm, (byte) 0x22);
@@ -233,12 +249,13 @@ public class DualSensePauseFeedbackTest {
                 assertEquals((byte) 0x06, (byte) ReflectionHelpers.getField(pad, "triggerTypeRight"));
 
                 // Menu open / Release input pauses feedback.
-                pauseRumble(handler, true);
                 Object hapticsQueue = ReflectionHelpers.getField(haptics, "queue");
+                assertTrue((int) ReflectionHelpers.callInstanceMethod(hapticsQueue, "queuedFrames") > 0);
+                pauseRumble(handler, true);
                 assertEquals("USB waveform haptics queue must clear on pause",
                         0, (int) ReflectionHelpers.callInstanceMethod(hapticsQueue, "queuedFrames"));
-                assertTrue("Headphone audio must keep playing across menu pause",
-                        (int) ReflectionHelpers.callInstanceMethod(headphonesQueue, "queuedFrames") > 0);
+                assertEquals("Headphone audio must keep playing across menu pause",
+                        headphoneFrames, (int) ReflectionHelpers.callInstanceMethod(headphonesQueue, "queuedFrames"));
                 assertEquals("Companion waveform sink must discard on pause", 1, companion.discards);
                 assertEquals("Left trigger must turn off (0x05) on pause",
                         TRIGGER_OFF, (byte) ReflectionHelpers.getField(pad, "triggerTypeLeft"));
@@ -271,7 +288,8 @@ public class DualSensePauseFeedbackTest {
                 handler.handleControllerHaptics((short) 1, 3, hapticPcm);
                 assertEquals(2, companion.offers);
             } finally {
-                pad.stop();
+                MoonBridgeWithUsbAudio.release.countDown();
+                if (pad != null) pad.stop();
                 haptics.close();
                 handler.destroy();
             }

@@ -81,7 +81,10 @@ public final class BalancedPacingNotice {
         // A stray tap beside it is no answer.
         dialog.setCanceledOnTouchOutside(false);
         shown = new WeakReference<>(dialog);
-        UiHelper.showDialog(activity, dialog);
+        UiHelper.showDialog(activity, dialog, dismissed -> {
+            // Dismissal is posted to the main looper. A replacement may already be showing.
+            if (shown.get() == dismissed) shown.clear();
+        });
     }
 
     private static boolean latencyMayBeTheOldDefault(Context context, SharedPreferences prefs) {

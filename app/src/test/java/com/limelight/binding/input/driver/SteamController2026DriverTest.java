@@ -108,6 +108,12 @@ public class SteamController2026DriverTest {
         return dev;
     }
 
+    // A CopyOnWriteArrayList iterator is stable, but a subList view expires on the next USB write.
+    private static List<byte[]> reportsFrom(int start) {
+        List<byte[]> snapshot = new ArrayList<>(UsbPads.Connection.controlOuts);
+        return snapshot.subList(start, snapshot.size());
+    }
+
     private static int countSent(byte[] featureReport) {
         int count = 0;
         for (byte[] sent : UsbPads.Connection.controlOuts) {
@@ -777,8 +783,7 @@ public class SteamController2026DriverTest {
         driver.stop();
         UsbPads.await(() -> UsbPads.Connection.closes.get() == 1 && listener.has("removed"));
 
-        List<byte[]> stopReports = new ArrayList<>(
-                UsbPads.Connection.controlOuts.subList(beforeStop, UsbPads.Connection.controlOuts.size()));
+        List<byte[]> stopReports = reportsFrom(beforeStop);
         assertEquals("stop must send load-defaults, default-mappings, and restore-lizard reports",
                 3, stopReports.size());
         assertEquals(SteamController2026Driver.CMD_LOAD_DEFAULT_SETTINGS, stopReports.get(0)[1]);
@@ -1214,7 +1219,7 @@ public class SteamController2026DriverTest {
             byte[] lizardOff = SteamController2026Driver.buildFeatureRequest(
                     SteamController2026Driver.CMD_SET_SETTINGS_VALUES,
                     SteamController2026Driver.SETTING_LIZARD_MODE, (byte) 0, (byte) 0);
-            for (byte[] report : UsbPads.Connection.controlOuts.subList(linkedAt, linkedAt + 3)) {
+            for (byte[] report : reportsFrom(linkedAt).subList(0, 3)) {
                 assertArrayEquals(lizardOff, report);
             }
 
@@ -1344,7 +1349,10 @@ public class SteamController2026DriverTest {
             // No motion wanted: lizard mode off alone, and the IMU mode is not written at all.
             int idleFrom = UsbPads.Connection.controlOuts.size();
             UsbPads.await(() -> UsbPads.Connection.controlOuts.size() >= idleFrom + 3);
-            for (byte[] report : UsbPads.Connection.controlOuts.subList(idleFrom, idleFrom + 3)) {
+            List<byte[]> idle = reportsFrom(idleFrom);
+            // Force a watchdog append between taking the sample and iterating it.
+            UsbPads.await(() -> UsbPads.Connection.controlOuts.size() > idleFrom + idle.size());
+            for (byte[] report : idle) {
                 assertArrayEquals(lizardOff, report);
             }
 
