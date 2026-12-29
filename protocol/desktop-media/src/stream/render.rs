@@ -73,10 +73,10 @@ pub(super) struct Shown {
 /// costs about 20 us (measured on Wayland), and the loop reads its events right after.
 const LENDS_FROM_NS: u64 = 100_000;
 
-/// Lends `rules` for a `delay` of `ns` and takes them back. The time lending takes comes off the
-/// delay, so what waits for its end is late only by the taking back, about 10 us. Without keys to
-/// lend (the menu has them, or the capture is gone) there are no clicks either, and it is a plain
-/// delay.
+/// Lends `rules` for a `delay` of `ns` and takes them back. Setup time comes off the delay on both
+/// paths, so the wake is late only by teardown and scheduler jitter (around 13 us median on
+/// Wayland, higher under load). Without keys to lend (the menu has them, or the capture is gone)
+/// there are no clicks either, and it falls back to a plain delay for the remaining time.
 ///
 /// Controllers stay the main loop's: they are lent on their own, around a present only
 /// (`direct_motion::DirectMotion::lend`).
@@ -86,14 +86,19 @@ pub(super) fn delay_lent(
     lend: impl Fn(Option<direct_motion::Rules>),
     delay: impl FnOnce(u64),
 ) {
-    let begun = Instant::now();
-    let rules = (ns >= LENDS_FROM_NS)
-        .then(rules)
-        .filter(|rules| rules.keys.is_some());
-    let Some(rules) = rules else {
+    if ns < LENDS_FROM_NS {
         delay(ns);
         return;
-    };
+    }
+    let begun = Instant::now();
+    let rules = rules();
+    if rules.keys.is_none() {
+        let spent = u64::try_from(begun.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        if let Some(left) = ns.checked_sub(spent).filter(|left| *left > 0) {
+            delay(left);
+        }
+        return;
+    }
     lend(Some(direct_motion::Rules {
         pads: false,
         ..rules
@@ -110,7 +115,8 @@ impl Streaming {
     /// place of `SDL_DelayNS`, which reads none: keys, clicks and the pointer leave during it as
     /// they do during a present, instead of up to 1.5 ms later. The loop changes nothing
     /// meanwhile, and reads its events right before and after: a stream shortcut or a focus change
-    /// that comes now is handled then, before anything that follows it.
+    /// that comes now holds subsequent keys and clicks until the main loop handles it (pointer
+    /// motion may still pass before a menu opens).
     pub fn delay_lending(&self, window: *mut SDL_Window, ns: u64) {
         delay_lent(
             ns,

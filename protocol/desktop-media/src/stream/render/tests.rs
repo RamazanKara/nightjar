@@ -776,8 +776,24 @@ fn a_tiny_wait_and_one_without_keys_to_lend_are_plain() {
         clicks: None,
         ..playing()
     };
-    assert_eq!(
-        lent_steps(1_400_000, menu, Duration::ZERO),
-        [Step::Delay(1_400_000)]
+    let steps = lent_steps(1_400_000, menu, Duration::ZERO);
+    assert!(
+        matches!(steps.as_slice(), [Step::Delay(left)] if *left > 0 && *left <= 1_400_000),
+        "expected plain delay for remaining time without lending: {steps:?}"
+    );
+    let waited = std::cell::Cell::new(None);
+    delay_lent(
+        1_400_000,
+        || {
+            std::thread::sleep(Duration::from_micros(400));
+            menu
+        },
+        |_| panic!("lent without keys"),
+        |left| waited.set(Some(left)),
+    );
+    assert!(
+        matches!(waited.get(), Some(left) if left <= 1_000_000),
+        "expected rule setup time deducted on no-keys fallback: {:?}",
+        waited.get()
     );
 }
