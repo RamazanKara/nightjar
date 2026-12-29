@@ -1683,6 +1683,8 @@ fn transfer_hw_frame_to_cpu(decoded: &DecodedMediaFrame) -> Option<CpuTransferre
         return None;
     }
     let kind = frame_kind_from_av_pix_fmt(format)?;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    decoded.readback(crate::media::Readback::Work, format, "Work surface requires CPU planes");
     let yuvj_full_range = is_yuvj_full_range(format);
     Some((
         dst,

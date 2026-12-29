@@ -195,11 +195,25 @@ fn planar_cache_budget_counts_padded_storage_and_permits_uncached_pictures() {
     assert_eq!(PlanarFrames::limit_for(usize::MAX), 0);
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[derive(Clone, Copy)]
+pub(crate) enum Readback {
+    Decoder,
+    #[cfg(target_os = "linux")]
+    Presenter,
+    #[cfg(target_os = "linux")]
+    Hlg,
+    Work,
+}
+
 /// The empty `AVFrame` structures a decoder and its presenter pass back and forth: the decoder
 /// makes its pictures from them, and the presenter gives each back when it lets the picture go
 /// instead of freeing it. Bounded, so a presenter that stops taking pictures cannot keep more
 /// than a few.
 pub(super) struct FramePool {
+    // Shared by the decoder and presenter. Only successful CPU fallbacks touch these.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    readbacks: [std::sync::atomic::AtomicU64; Readback::Work as usize + 1],
     free: std::sync::Mutex<Vec<NonNull<AVFrame>>>,
     /// The structures made and the ones taken back, for the tests that count allocations.
     #[cfg(test)]
@@ -224,6 +238,8 @@ unsafe impl Sync for FramePool {}
 impl FramePool {
     pub(super) fn new() -> Self {
         Self {
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            readbacks: Default::default(),
             free: std::sync::Mutex::default(),
             #[cfg(test)]
             made: std::sync::atomic::AtomicU64::new(0),
@@ -232,6 +248,18 @@ impl FramePool {
             #[cfg(test)]
             given: std::sync::atomic::AtomicU64::new(0),
         }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(super) fn finish_readbacks(&self) -> u64 {
+        let total = self.readbacks
+            .iter()
+            .map(|count| count.swap(0, std::sync::atomic::Ordering::Relaxed))
+            .sum::<u64>();
+        if total != 0 {
+            eprintln!("nightjar: hardware video CPU readbacks for texture upload: {total}");
+        }
+        total
     }
 
     /// An empty frame: one a picture gave back, or a new one.
@@ -295,6 +323,8 @@ impl FramePool {
 
 impl Drop for FramePool {
     fn drop(&mut self) {
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.finish_readbacks();
         // SAFETY: Empty structures of `av_frame_alloc`, and no picture holds them: it holds the
         // pool instead.
         for raw in self
@@ -464,6 +494,29 @@ impl Frame {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn mapped_readback(&self, path: Readback, memory: &Self, reason: &'static str) {
+        if let Some(raw) = memory.raw {
+            // SAFETY: the live mapped frame owns its AVFrame.
+            self.readback(path, unsafe { raw.as_ref().format } as AVPixelFormat, reason);
+        }
+    }
+
+    /// Count completed transfers, even when the presenter later drops the picture.
+    /// Format lookup and logging happen once per path, never on a native GPU handoff.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(crate) fn readback(&self, path: Readback, format: AVPixelFormat, reason: &'static str) {
+        let Some(pool) = &self.pool else { return };
+        if pool.readbacks[path as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+            let info = self.info();
+            let output = Self::pixel_format_name(format);
+            eprintln!(
+                "nightjar: {} {}x{} CPU readback to {output} for texture upload: {reason}",
+                self.format_name(), info.width, info.height
+            );
+        }
+    }
+
     /// A VAAPI picture mapped for reading, not transferred: the driver's copy of the surface goes
     /// to the presenter's texture upload as it is, where a transfer copies it once more into a new
     /// frame first. The mapping holds the surface until the picture is dropped, as a D3D11
@@ -574,8 +627,14 @@ impl Frame {
         let Some(raw) = self.raw else {
             return "unknown".into();
         };
+        // SAFETY: the live frame owns its AVFrame.
+        Self::pixel_format_name(unsafe { raw.as_ref().format } as AVPixelFormat)
+    }
+
+    fn pixel_format_name(format: AVPixelFormat) -> String {
+        // SAFETY: FFmpeg returns a static terminated name or null for an unknown format.
         unsafe {
-            let name = av_get_pix_fmt_name(raw.as_ref().format as AVPixelFormat);
+            let name = av_get_pix_fmt_name(format);
             if name.is_null() {
                 "unknown".into()
             } else {

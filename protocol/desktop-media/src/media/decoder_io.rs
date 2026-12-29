@@ -509,7 +509,15 @@ impl VideoDecoder {
                 return Received::Frame(frame);
             }
             Ok(None) => match frame.map_to_memory() {
-                Some(memory) => return Received::Frame(memory),
+                Some(memory) => {
+                    let why = if self.dmabuf.is_some() {
+                        "DRM PRIME scanout declined"
+                    } else {
+                        "DRM PRIME scanout unavailable"
+                    };
+                    frame.readback(super::Readback::Decoder, AV_PIX_FMT_NV12, why);
+                    return Received::Frame(memory);
+                }
                 None => "NV12 transfer failed",
             },
             Err(why) => why,
@@ -629,6 +637,15 @@ impl VideoDecoder {
                     }
                 }
                 let mapped = frame.map_to_memory();
+                #[cfg(target_os = "linux")]
+                if let Some(memory) = &mapped {
+                    let why = if self.dmabuf.is_some() {
+                        "DMA-BUF export or import declined"
+                    } else {
+                        "no active VAAPI Vulkan or DMA-BUF import"
+                    };
+                    frame.mapped_readback(super::Readback::Decoder, memory, why);
+                }
                 av_frame_unref(raw.as_ptr());
                 self.spare = Some(frame);
                 return mapped.map_or(Received::Error, Received::Frame);
@@ -666,6 +683,10 @@ impl VideoDecoder {
                 };
                 let ok = av_hwframe_transfer_data(memory_raw.as_ptr(), raw.as_ptr(), 0) >= 0
                     && av_frame_copy_props(memory_raw.as_ptr(), raw.as_ptr()) >= 0;
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                if ok {
+                    frame.readback(super::Readback::Decoder, memory_raw.as_ref().format as AVPixelFormat, "no active CUDA Vulkan interop");
+                }
                 av_frame_unref(raw.as_ptr());
                 self.spare = Some(frame);
                 return if ok { Received::Frame(memory) } else { Received::Error };

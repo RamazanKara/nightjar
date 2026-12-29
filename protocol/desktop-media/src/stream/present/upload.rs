@@ -2413,6 +2413,7 @@ impl VideoTexture {
             );
             return false;
         };
+        source.frame().mapped_readback(media::Readback::Presenter, &mapped, "DMA-BUF texture import unavailable");
         self.upload_nv(renderer, &mapped.info(), space, white_level)
     }
 
@@ -2444,6 +2445,8 @@ impl VideoTexture {
                 );
                 return false;
             };
+            #[cfg(target_os = "linux")]
+            frame.mapped_readback(media::Readback::Hlg, &mapped, "HLG shader requires CPU planes");
             Some(mapped)
         } else {
             None

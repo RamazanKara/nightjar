@@ -54,6 +54,8 @@ pub use decoder::{packet_timebase, D3d11Removal, Received, VideoDecoder, AGAIN};
 pub use finish::{Finish, Finished, FrameEnds};
 #[cfg(windows)]
 pub use frame::{D3d11Surface, D3d12Meta, DolbyVision};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) use frame::Readback;
 pub use frame::{Frame, Picture, VkMeta};
 #[cfg(target_os = "linux")]
 pub use frame::V4l2Meta;

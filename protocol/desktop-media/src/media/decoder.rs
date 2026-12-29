@@ -881,6 +881,15 @@ impl VideoDecoder {
         }
         self.lent = None;
         self.spare = None;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        if self.sw.is_none() {
+            // A late presenter may still map a picture of the previous stream.
+            if std::sync::Arc::strong_count(&self.frames) == 1 {
+                self.frames.finish_readbacks();
+            } else {
+                self.frames = std::sync::Arc::new(FramePool::new());
+            }
+        }
         self.refused = false;
         self.told = false;
         self._format.software.set(false);

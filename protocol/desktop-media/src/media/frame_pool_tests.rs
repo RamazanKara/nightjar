@@ -93,3 +93,51 @@ fn flush_buffers_decodes_the_next_key_frame_and_keeps_refused_state() {
     };
     assert_eq!(picture.info().pts, 2);
 }
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[test]
+fn readbacks_follow_the_stream_even_when_a_presenter_holds_an_old_picture() {
+    use super::Readback;
+
+    let mut decoder = VideoDecoder::open(Codec::Hevc, Hardware::None, 1, false).unwrap();
+    let old = decoder.frames.clone();
+    let picture = Frame::pooled(&old).unwrap();
+    assert!(picture.map_to_memory().is_none());
+    assert_eq!(old.finish_readbacks(), 0);
+    picture.readback(Readback::Decoder, AV_PIX_FMT_NV12, "test transfer");
+    decoder.flush_buffers();
+    picture.readback(Readback::Decoder, AV_PIX_FMT_NV12, "test transfer");
+    decoder.flush();
+    picture.readback(Readback::Work, AV_PIX_FMT_NV12, "late transfer");
+    assert_eq!(old.finish_readbacks(), 3);
+    assert_eq!(old.finish_readbacks(), 0);
+    assert_eq!(decoder.frames.finish_readbacks(), 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires VAAPI HEVC Main10 decoding with DMA-BUF export"]
+fn vaapi_counts_only_the_pictures_after_dmabuf_is_declined() {
+    let bytes = include_bytes!("../../../../app/src/main/assets/packed444/hevc-10.bin").as_slice();
+    let mut decoder = VideoDecoder::open_for(
+        Codec::Hevc,
+        super::Pictures { ten_bit: true, ..Default::default() },
+        Hardware::Vaapi,
+        1,
+        true,
+    ).unwrap();
+    assert!(decoder.export_dmabuf());
+    for number in 0..3 {
+        assert_eq!(decoder.send(bytes, number), 0);
+        let Received::Frame(picture) = decoder.receive() else {
+            panic!("no VAAPI picture {number}");
+        };
+        if number == 0 {
+            picture.dmabuf().expect("exported surface").decline();
+            assert_eq!(decoder.frames.finish_readbacks(), 0);
+        } else {
+            assert_eq!(picture.info().kind, super::FRAME_P010);
+        }
+    }
+    assert_eq!(decoder.frames.finish_readbacks(), 2);
+}
