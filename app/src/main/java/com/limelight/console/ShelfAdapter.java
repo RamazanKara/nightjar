@@ -212,9 +212,14 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         grid.getRecycledViewPool().setMaxRecycledViews(cardType, Math.max(5, 3 * columns));
     }
 
+    /** From this font size a cover's name has two lines. */
+    private static final float LARGE_TYPE = 1.5f;
+
+    static boolean largeType(Context context) {
+        return context.getResources().getConfiguration().fontScale >= LARGE_TYPE;
+    }
+
     static final class CardHolder extends RecyclerView.ViewHolder {
-        /** From this font size a cover's name has two lines. */
-        private static final float LARGE_TYPE = 1.5f;
         private final Env env;
         final ImageView image;
         final TextView imageText;
@@ -239,8 +244,6 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             subtitle = view.findViewById(R.id.console_subtitle);
             badge = view.findViewById(R.id.console_badge);
             more = view.findViewById(R.id.console_more);
-            // Large type leaves room for a word or less on one line; always two, so a row's covers stay level.
-            if (cover && view.getResources().getConfiguration().fontScale >= LARGE_TYPE) title.setLines(2);
             view.setOnHoverListener((card, event) -> {
                 card.setHovered(event.getActionMasked() != android.view.MotionEvent.ACTION_HOVER_EXIT);
                 return false;
@@ -303,6 +306,17 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             }
         }
 
+        /**
+         * Large type leaves room for a word or less on one line. A shelf always keeps two for a name, so its height holds as it scrolls;
+         * in a grid's row the cards may differ, and what a game is doing stands right under its name.
+         */
+        private void setLargeLines() {
+            boolean grid = env.cardWidthPx > 0;
+            title.setMinLines(grid ? 1 : 2);
+            title.setMaxLines(2);
+            badge.setMaxLines(grid ? 2 : 1);
+        }
+
         /** The line under a game's name: offline, running, suspended, not installed or not added; null when there is nothing to say. */
         static CharSequence lineOf(Env env, HomeModel.GameCard card) {
             if (OfflineLook.allAway(card.hostUuids, env.hosts)) return env.context.getString(R.string.console_host_offline);
@@ -321,6 +335,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             if (itemView instanceof com.limelight.ui.CoverCard) {
                 ((com.limelight.ui.CoverCard) itemView).reset();
                 setFrameHeight();
+                if (largeType(context)) setLargeLines();
             }
             image.setImageTintList(null);
             // Set once here, never animated: the art that loads later is drawn through it.

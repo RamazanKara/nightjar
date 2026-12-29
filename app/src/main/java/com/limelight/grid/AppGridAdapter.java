@@ -480,6 +480,10 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
             setIcon(roleView, role == NvApp.Role.REMOTE_MONITOR ? R.drawable.ic_remote_monitor : R.drawable.ic_input_only,
                     title != null ? 16 : view.size == HomeView.Size.SMALL ? 10 : 12);
         }
+        // A row's chip stands beside its small cover, a grid's on it.
+        if (txtView instanceof com.limelight.ui.NoArtTile) {
+            ((com.limelight.ui.NoArtTile) txtView).setFoot(roleLabel == 0 || title != null ? 0 : footOf(roleView));
+        }
 
         parentView.setActivated(obj.isRunning);
         TextView status = parentView.findViewById(R.id.grid_status);
@@ -492,6 +496,13 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
             description = context.getString(R.string.library_item_description, description, status.getText());
         }
         parentView.setContentDescription(description);
+    }
+
+    /** The room a chip takes at a cover's foot, with its margin on both sides. */
+    private static int footOf(TextView chip) {
+        int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        chip.measure(free, free);
+        return chip.getMeasuredHeight() + 2 * ((ViewGroup.MarginLayoutParams) chip.getLayoutParams()).bottomMargin;
     }
 
     /**

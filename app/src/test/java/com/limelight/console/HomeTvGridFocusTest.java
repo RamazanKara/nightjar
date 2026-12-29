@@ -212,7 +212,9 @@ public class HomeTvGridFocusTest {
             assertRingOverFoot(list, first);
             View heading = laidOut(list, 0);
             assertNotNull(where + "the heading is laid out", heading);
-            int words = heading.getTop() + heading.findViewById(R.id.section_title).getTop();
+            android.graphics.Rect title = new android.graphics.Rect();
+            list.offsetDescendantRectToMyCoords(heading.findViewById(R.id.section_title), title);
+            int words = title.top;
             float gone = HomeChrome.HEADING_FADE_DP * home.getResources().getDisplayMetrics().density;
             assertEquals(where + "the heading's words start at " + words, words >= -gone / 2 ? 1f : HomeChrome.HEADING_GONE, heading.getAlpha(), .0001f);
             return first.getHeight();

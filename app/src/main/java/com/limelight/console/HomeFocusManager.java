@@ -1,6 +1,7 @@
 package com.limelight.console;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.Configuration;
 import android.view.View;
 import android.view.ViewParent;
@@ -10,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.limelight.R;
+import com.limelight.ui.GlassForm;
 import com.limelight.ui.InputSource;
 import com.limelight.ui.Motion;
 import com.limelight.ui.PageMetrics;
@@ -75,6 +77,18 @@ final class HomeFocusManager {
         }
     }
 
+    /**
+     * How wide a grid's card should be for a cover {@code scale} times a shelf's, the space to its neighbours included. Where names stand
+     * under the covers, large type gets the next size up, at a shelf's width one long word would break. No cover grows past a large one:
+     * a taller one and its focus ring would not fit a low window.
+     */
+    static int cardWidth(Context context, float scale) {
+        PageMetrics metrics = PageMetrics.of(context);
+        float large = HomeView.Size.LARGE.scale;
+        if (metrics.form != GlassForm.TELEVISION && ShelfAdapter.largeType(context)) scale = Math.min(large, scale * large);
+        return metrics.px(metrics.cover * scale) + 2 * context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+    }
+
     /** As many columns as come closest to a shelf's covers at the chosen size, at least two. A cover fills its column. */
     static int columnsFor(int contentPx, int cardPx) {
         return Math.max(2, Math.round((float) contentPx / Math.max(1, cardPx)));
@@ -124,9 +138,9 @@ final class HomeFocusManager {
         host.setGrid(grid);
         list.setLayoutManager(grid);
         list.setItemAnimator(null);
-        // Without names under them a TV's covers would touch the next row's, which drew over the foot of the focus ring. The list ends
-        // with its last row: more under that is a way to scroll no key goes.
-        if (host.isTelevision()) list.addItemDecoration(new RecyclerView.ItemDecoration() {
+        // A TV's covers would touch the next row's, which drew over the foot of the focus ring, and elsewhere what stands under a cover
+        // would. The list ends with its last row: more under that is a way to scroll no key goes.
+        list.addItemDecoration(new RecyclerView.ItemDecoration() {
             private final int between = PageMetrics.of(activity).px(AllGamesFrame.BETWEEN_ROWS_DP);
 
             @Override public void getItemOffsets(android.graphics.Rect out, View view, RecyclerView parent, RecyclerView.State state) {
@@ -253,9 +267,7 @@ final class HomeFocusManager {
         Activity activity = host.activity();
         RecyclerView list = host.list();
         int content = widthPx - list.getPaddingLeft() - list.getPaddingRight();
-        PageMetrics metrics = PageMetrics.of(activity);
-        int card = metrics.px(metrics.cover * host.view().coverScale(activity)) + 2 * activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-        int count = columnsFor(content, card);
+        int count = columnsFor(content, cardWidth(activity, host.view().coverScale(activity)));
         int columnWidth = content / count;
         list.post(() -> {
             if (count != columns) {

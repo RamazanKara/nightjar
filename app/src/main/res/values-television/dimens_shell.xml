@@ -6,6 +6,7 @@
     <dimen name="shelf_view_end">0dp</dimen>
     <dimen name="shelf_head_look_side">-6dp</dimen>
     <dimen name="shelf_head_ring_edge">9dp</dimen>
+    <integer name="shelf_head_lines">1</integer>
     <dimen name="section_head_gap">2dp</dimen>
     <!-- The shell bar's first tab, the top app bar's title and the page content share one edge, 80dp from the screen. -->
     <dimen name="shell_inset">@dimen/space_s</dimen>

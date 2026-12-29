@@ -29,10 +29,11 @@
         <item name="lineHeight">12sp</item>
     </style>
 
-    <!-- One chip over a poster: a pill, its text or glyph white. -->
+    <!-- One chip over a poster: a pill, its text or glyph white. It grows with the reader's type instead of cutting its word. -->
     <style name="Widget.Nightjar.CardChip" parent="">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">@dimen/card_chip_height</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/card_chip_height</item>
         <item name="android:minWidth">@dimen/card_chip_height</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingStart">6dp</item>
@@ -53,7 +54,7 @@
     </style>
 
     <style name="Widget.Nightjar.CardChip.Small">
-        <item name="android:layout_height">@dimen/card_chip_height_small</item>
+        <item name="android:minHeight">@dimen/card_chip_height_small</item>
         <item name="android:minWidth">@dimen/card_chip_height_small</item>
         <item name="android:paddingStart">3dp</item>
         <item name="android:paddingEnd">4dp</item>

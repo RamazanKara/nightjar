@@ -69,9 +69,6 @@ public final class ConnectingScreen {
 
     /** Wide art fills the window as it is; a cover is taller than wide. */
     private static final float WIDE_ART = 1.2f;
-    /** A hyphen inside a word, and the sign without a width after which a line may end. */
-    private static final java.util.regex.Pattern HYPHEN = java.util.regex.Pattern.compile("(?<=\\p{L})-(?=\\p{L})");
-    private static final String BREAK = "\u200B";
     private static final float[] TITLE_STEPS = {1f, .85f, .7f, .6f, .5f};
     private static final long FADE_MS = 220;
     /** A phone's words end this far below a failure's art. */
@@ -763,22 +760,9 @@ public final class ConnectingScreen {
         view.setLayoutParams(p);
     }
 
-    /** Android breaks a word wider than its line at any letter. One with a hyphen breaks behind that instead; read aloud it stays one. */
-    private static void breakAtHyphens(TextView view, float textSize, int width) {
-        String plain = view.getText().toString().replace(BREAK, "");
-        TextPaint paint = new TextPaint(view.getPaint());
-        paint.setTextSize(textSize);
-        boolean fits = true;
-        for (String word : plain.split("\\s+")) fits &= paint.measureText(word) <= width;
-        String shown = fits ? plain : HYPHEN.matcher(plain).replaceAll("-" + BREAK);
-        if (shown.contentEquals(view.getText())) return;
-        view.setText(shown);
-        view.setContentDescription(fits ? null : plain);
-    }
-
     /** The largest step of the title that breaks no word and stays on the lines a stage has for it: two, and three on a phone. */
     private void fitTitle(TextView view, int width) {
-        breakAtHyphens(view, titleSize, width);
+        HyphenBreaks.fit(view, titleSize, width);
         CharSequence text = view.getText();
         int lines = metrics.phone() ? 3 : 2;
         TextPaint paint = new TextPaint(view.getPaint());
@@ -787,7 +771,7 @@ public final class ConnectingScreen {
             size = titleSize * step;
             paint.setTextSize(size);
             boolean whole = true;
-            for (String part : text.toString().split("[\\s" + BREAK + "]+")) whole &= paint.measureText(part) <= width;
+            for (String part : text.toString().split("[\\s" + HyphenBreaks.BREAK + "]+")) whole &= paint.measureText(part) <= width;
             if (whole && StaticLayout.Builder.obtain(text, 0, text.length(), paint, width).build().getLineCount() <= lines) break;
         }
         if (view.getTextSize() != size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
@@ -811,6 +795,13 @@ public final class ConnectingScreen {
         return Math.round(reach);
     }
 
+    /** The dot belongs to the first line of what it stands before, however many there are. Answers how high the two are. */
+    private int fitDot(LinearLayout status, TextView line, int words) {
+        int dot = px(8), high = measured(status, words, false);
+        margins(status.getChildAt(0), 0, (line.getLayout().getLineBottom(0) - dot) / 2, dot, 0);
+        return high;
+    }
+
     /** The words stand at the foot of the window with Cancel under them. What does not fit scrolls; the buttons stay. */
     private void fitProgress(int width, int height, int start, int end, int room, int words) {
         boolean phone = metrics.phone();
@@ -818,6 +809,8 @@ public final class ConnectingScreen {
         View text = dialog.findViewById(R.id.conn_text_scroll);
         LinearLayout actions = dialog.findViewById(R.id.conn_actions);
         fitTitle(dialog.findViewById(R.id.conn_title), words);
+        LinearLayout attention = dialog.findViewById(R.id.conn_attention);
+        if (attention.getVisibility() == View.VISIBLE) fitDot(attention, dialog.findViewById(R.id.conn_attention_line), words);
         resize(steps, phone ? ViewGroup.LayoutParams.MATCH_PARENT
                 : Math.min(words, steps.getResources().getDimensionPixelSize(R.dimen.connecting_steps_width)), ViewGroup.LayoutParams.WRAP_CONTENT);
         fitButtons(room, phone);
@@ -935,11 +928,8 @@ public final class ConnectingScreen {
 
         int statusHigh = 0;
         if (status.getVisibility() == View.VISIBLE) {
-            int dot = px(8);
-            breakAtHyphens(what, what.getTextSize(), words - 2 * dot);
-            statusHigh = measured(status, words, false);
-            // The dot belongs to the first line, however many there are.
-            margins(status.getChildAt(0), 0, (what.getLayout().getLineBottom(0) - dot) / 2, dot, 0);
+            HyphenBreaks.fit(what, what.getTextSize(), words - 2 * px(8));
+            statusHigh = fitDot(status, what, words);
         }
         int titleHigh = measured(heading, words, true) + px(metrics.titleTop);
         int messageHigh = measured(message, words, true) + px(metrics.factsTop);

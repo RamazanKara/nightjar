@@ -282,8 +282,7 @@ final class HomeSearch {
     private void fitColumns() {
         int width = results.getWidth() > 0 ? results.getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
         width -= results.getPaddingLeft() + results.getPaddingRight();
-        int inset = activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-        int columns = HomeFocusManager.columnsFor(width, metrics.px(metrics.cover) + 2 * inset);
+        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(activity, 1f));
         int slot = width / columns;
         if (grid.getSpanCount() == columns && env.cardWidthPx == slot) return;
         grid.setSpanCount(columns);

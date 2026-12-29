@@ -725,7 +725,9 @@ public class HomeShellNavigationTest extends HomeShellCase {
                 View card = cards.getChildAt(0);
                 float density = home.getResources().getDisplayMetrics().density;
                 float grown = card.getHeight() * 0.06f + 2 * density;
-                int titleBottom = shelf.findViewById(R.id.shelf_head).getTop() + title.getBottom();
+                android.graphics.Rect words = new android.graphics.Rect(0, 0, title.getWidth(), title.getHeight());
+                ((ViewGroup) shelf).offsetDescendantRectToMyCoords(title, words);
+                int titleBottom = words.bottom;
                 assertTrue("title ends at " + titleBottom + ", the ring starts at " + (cards.getTop() - grown),
                         titleBottom <= cards.getTop() - grown);
             }

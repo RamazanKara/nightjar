@@ -16,13 +16,15 @@ import com.limelight.R;
 
 /**
  * A cover on the canvas: its art with one hairline rim, whatever stands under it, and the focus ring around the art alone. Nothing
- * zooms or dims; a press pushes it in. The art's slot keeps its size whatever is loading, so nothing jumps.
+ * zooms or dims; a pointer lifts the art one step, as it does a control's fill, and a press pushes it in. The art's slot keeps its
+ * size whatever is loading, so nothing jumps.
  */
 public class CoverCard extends LinearLayout {
     private View frame;
     private final Motion.Feedback feedback = new Motion.Feedback();
     private final float radius;
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lift = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float pressScale;
     private final FocusRing focusRing;
     private final RectF rect = new RectF();
@@ -44,6 +46,7 @@ public class CoverCard extends LinearLayout {
         rim.setColor(MaterialColors.getColor(context, R.attr.glassSeparator, 0));
         rim.setStrokeWidth(AppTheme.isHighContrast(context) ? res.getDimension(R.dimen.nj_glass_chrome_solid_rim_width)
                 : Math.max(1f, res.getDisplayMetrics().density));
+        lift.setColor(MaterialColors.getColor(context, R.attr.glassHover, 0));
         pressScale = Motion.pressScale(context);
         focusRing = new FocusRing(context);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) setDefaultFocusHighlightEnabled(false);
@@ -91,6 +94,13 @@ public class CoverCard extends LinearLayout {
         if (changed) feedback.move(this, pressed ? pressScale : 1f, 1f, false, false);
     }
 
+    @Override
+    public void setHovered(boolean hovered) {
+        boolean changed = hovered != isHovered();
+        super.setHovered(hovered);
+        if (changed) invalidate();
+    }
+
     void finishFeedback() {
         feedback.finish();
     }
@@ -128,6 +138,10 @@ public class CoverCard extends LinearLayout {
         float t = frame.getTop();
         float r = frame.getRight();
         float b = frame.getBottom();
+        if (isHovered()) {
+            rect.set(l, t, r, b);
+            canvas.drawRoundRect(rect, radius, radius, lift);
+        }
         float half = rim.getStrokeWidth() / 2f;
         rect.set(l + half, t + half, r - half, b - half);
         canvas.drawRoundRect(rect, radius - half, radius - half, rim);

@@ -5,13 +5,18 @@
     android:layout_marginTop="12dp" android:layout_marginBottom="@dimen/section_head_gap"
     android:paddingStart="@dimen/cover_inset" android:paddingEnd="@dimen/cover_inset"
     android:orientation="horizontal" android:gravity="center_vertical" android:clipChildren="false" android:clipToPadding="false">
-    <TextView android:id="@+id/section_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:maxLines="1" android:ellipsize="end" android:accessibilityHeading="true"
-        android:textAppearance="@style/TextAppearance.Nightjar.Title" android:textColor="?attr/colorOnSurface" />
-    <TextView android:id="@+id/section_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="8dp" android:maxLines="1" android:fontFeatureSettings="tnum"
-        android:textAppearance="@style/TextAppearance.Nightjar.Count" android:textColor="?attr/colorOnSurfaceVariant" />
-    <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+    <!-- A long name gives way, as on a shelf: its count stays beside it and the button on the page. -->
+    <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView android:id="@+id/section_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_weight="1" android:maxLines="@integer/shelf_head_lines" android:ellipsize="end" android:accessibilityHeading="true"
+                android:textAppearance="@style/TextAppearance.Nightjar.Title" android:textColor="?attr/colorOnSurface" />
+            <TextView android:id="@+id/section_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:maxLines="1" android:fontFeatureSettings="tnum"
+                android:textAppearance="@style/TextAppearance.Nightjar.Count" android:textColor="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+    </FrameLayout>
     <com.limelight.ui.GlassIconButton android:id="@+id/shelf_view" android:layout_width="@dimen/touch_target" android:layout_height="@dimen/touch_target"
         android:layout_marginEnd="@dimen/shelf_view_end" android:src="@drawable/ic_glass_grid" android:padding="13dp" android:scaleType="fitCenter"
         android:contentDescription="@string/home_view" android:visibility="gone" />

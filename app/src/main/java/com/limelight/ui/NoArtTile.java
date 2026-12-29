@@ -71,6 +71,7 @@ public class NoArtTile extends AppCompatTextView {
     private String shapedTitle;
     private int fittedWidth;
     private String fittedTitle;
+    private int foot;
 
     public NoArtTile(Context context) {
         this(context, null);
@@ -100,6 +101,14 @@ public class NoArtTile extends AppCompatTextView {
         this.besideName = besideName;
         shapedTitle = null;
         invalidate();
+    }
+
+    /** Keeps the title over what stands on the tile's foot, {@code px} high: a chip. 0 while nothing does. */
+    public void setFoot(int px) {
+        if (foot == px) return;
+        foot = px;
+        fittedTitle = null;
+        requestLayout();
     }
 
     /** False while the symbol alone stands for {@code title}. */
@@ -186,7 +195,7 @@ public class NoArtTile extends AppCompatTextView {
         fittedWidth = width;
         fittedTitle = title;
         int inset = Math.round(width * insetScale);
-        setPadding(inset, inset, inset, inset);
+        setPadding(inset, inset, inset, Math.max(inset, foot));
         float size = width * titleScale;
         Paint measure = new Paint(getPaint());
         measure.setTextSize(size);

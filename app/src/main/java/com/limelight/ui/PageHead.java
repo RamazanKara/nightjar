@@ -166,7 +166,10 @@ public final class PageHead extends ViewGroup {
         }
         int words = Math.max(1, room - (tools == null || stacked ? 0 : needed + metrics.px(BETWEEN_DP)));
         count.measure(free, free);
-        title.measure(MeasureSpec.makeMeasureSpec(Math.max(1, words - count.getMeasuredWidth() - gap()), MeasureSpec.AT_MOST), free);
+        int line = Math.max(1, words - count.getMeasuredWidth() - gap());
+        // The page's name is often a PC's: "Living-room PC". What is said of a game stands on one line.
+        if (title.getMaxLines() > 1) HyphenBreaks.fit(title, title.getTextSize(), line);
+        title.measure(MeasureSpec.makeMeasureSpec(line, MeasureSpec.AT_MOST), free);
         name.measure(MeasureSpec.makeMeasureSpec(words, MeasureSpec.AT_MOST), free);
         setMeasuredDimension(width, stacked ? wordsHeight() + metrics.px(UNDER_DP) + tools.getMeasuredHeight()
                 : Math.max(Math.max(wordsHeight(), leastWords), tools == null ? 0 : tools.getMeasuredHeight()));

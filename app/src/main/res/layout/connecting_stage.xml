@@ -11,7 +11,7 @@
     </LinearLayout>
     <!-- The launch curtain's question, while a launcher or Windows on the PC wants the player: it takes the status line's place. -->
     <LinearLayout android:id="@+id/conn_attention" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical" android:accessibilityLiveRegion="polite" android:visibility="gone">
+        android:orientation="horizontal" android:accessibilityLiveRegion="polite" android:visibility="gone">
         <View android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="8dp"
             android:background="@drawable/connecting_dot" android:backgroundTint="?attr/glassWarn" />
         <TextView android:id="@+id/conn_attention_line" android:layout_width="wrap_content" android:layout_height="wrap_content"

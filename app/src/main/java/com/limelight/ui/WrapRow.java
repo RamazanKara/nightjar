@@ -10,7 +10,8 @@ import com.limelight.R;
 /**
  * A row of pills that starts a new line when the next one does not fit, instead of squeezing it. Each child keeps its
  * own width (a long German label stays one line), its start margin is the gap within a line and is dropped at a
- * line's start, and lines sit {@code @dimen/space_m} apart. Children wider than the row are measured to its width.
+ * line's start, and lines sit {@code @dimen/space_m} apart. A link has no fill to stand on the row's edge, so one that
+ * starts a new line has its words there. Children wider than the row are measured to its width.
  */
 public class WrapRow extends ViewGroup {
     private final int lineGap;
@@ -48,7 +49,7 @@ public class WrapRow extends ViewGroup {
                 height += lineHeight + lineGap;
                 x = 0;
                 lineHeight = 0;
-                gap = 0;
+                gap = newLine(child);
             } else if (!any) {
                 gap = 0;
             }
@@ -80,7 +81,7 @@ public class WrapRow extends ViewGroup {
                 y += lineHeight + lineGap;
                 x = 0;
                 lineHeight = 0;
-                gap = 0;
+                gap = newLine(child);
             }
             int start = x + gap;
             int left = rtl ? getWidth() - getPaddingRight() - start - w : getPaddingLeft() + start;
@@ -90,6 +91,10 @@ public class WrapRow extends ViewGroup {
             lineHeight = Math.max(lineHeight, child.getMeasuredHeight() + lp.topMargin + lp.bottomMargin);
             any = true;
         }
+    }
+
+    private static int newLine(View child) {
+        return child instanceof GlassButton && ((GlassButton) child).isLink() ? -child.getPaddingStart() : 0;
     }
 
     @Override

@@ -62,6 +62,11 @@ public class GlassButton extends MaterialButton {
         applyLook();
     }
 
+    /** Whether this is the quiet kind, whose words alone show while nothing is on it. */
+    boolean isLink() {
+        return link;
+    }
+
     /** A button that cannot be pressed keeps its shape and fades its words, so nothing around it moves. */
     @Override
     public void setEnabled(boolean enabled) {

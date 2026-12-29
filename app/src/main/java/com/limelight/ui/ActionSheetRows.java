@@ -68,7 +68,9 @@ final class ActionSheetRows {
         back.setOnClickListener(view -> onBack.run());
         back.setVisibility(android.view.View.GONE);
         LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(spacing * 6, spacing * 6);
-        backParams.setMarginEnd(spacing);
+        // Its box starts where the rows' do, and its ring ends short of the title.
+        if (!panel) backParams.setMarginStart(-spacing);
+        backParams.setMarginEnd(panel ? spacing : PageMetrics.ringReach(context) + spacing);
         header.addView(back, backParams);
         if (panel) {
             int disc = context.getResources().getDimensionPixelSize(R.dimen.stream_menu_close);

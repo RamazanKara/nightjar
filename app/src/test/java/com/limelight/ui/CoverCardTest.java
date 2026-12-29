@@ -84,6 +84,25 @@ public class CoverCardTest {
         assertFalse(c.showsFocus());
     }
 
+    /** A pointer lifts a cover as it lifts a button: its art one step, for as long as it is there. */
+    @Test
+    public void aPointerLiftsTheArtAndLeavesItAsItWas() {
+        a.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        a.layout(0, 0, 200, a.getMeasuredHeight());
+        int rest = middle(a);
+        a.setHovered(true);
+        assertTrue("pointed at, the art is lifted", rest != middle(a));
+        a.setHovered(false);
+        assertEquals(rest, middle(a));
+    }
+
+    private static int middle(CoverCard card) {
+        View art = card.findViewById(R.id.console_cover_frame);
+        Bitmap drawn = Bitmap.createBitmap(card.getWidth(), card.getHeight(), Bitmap.Config.ARGB_8888);
+        card.draw(new android.graphics.Canvas(drawn));
+        return drawn.getPixel(art.getWidth() / 2, art.getTop() + art.getHeight() / 2);
+    }
+
     @Test
     public void thePlaceholderIsPaintedOnlyWhereNoOpaqueArtHidesIt() {
         PosterImageView art = a.findViewById(R.id.console_cover);

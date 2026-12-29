@@ -153,8 +153,7 @@ final class AllGamesFrame {
         int width = list.getWidth() - list.getPaddingLeft() - list.getPaddingRight();
         if (list.getWidth() <= 0 || width == fittedWidth) return;
         fittedWidth = width;
-        int inset = activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-        int columns = HomeFocusManager.columnsFor(width, metrics.px(metrics.cover) + 2 * inset);
+        int columns = HomeFocusManager.columnsFor(width, HomeFocusManager.cardWidth(activity, 1f));
         env.cardWidthPx = width / columns;
         env.coverHeightPx = ShelfAdapter.coverHeight(activity, television, env.cardWidthPx);
         grid.setSpanCount(columns);

@@ -272,6 +272,72 @@ public class AppGridAdapterTest {
         }
     }
 
+    /** At 2x a chip's word was cut top and bottom: the pill grows with it, and at normal type keeps its height. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-television-xhdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void aRoleChipGrowsWithTheReadersType() {
+        try {
+            for (float type : new float[] {1f, 1.3f, 2f}) {
+                org.robolectric.RuntimeEnvironment.setFontScale(type);
+                android.content.Context context = new android.view.ContextThemeWrapper(
+                        org.robolectric.RuntimeEnvironment.getApplication(), R.style.AppTheme);
+                float dp = context.getResources().getDisplayMetrics().density;
+                int[][] cases = {{R.layout.app_grid_item, 24}, {R.layout.app_grid_item_small, 20}};
+                for (int[] c : cases) {
+                    android.widget.TextView role = android.view.LayoutInflater.from(context).inflate(c[0], null).findViewById(R.id.grid_role);
+                    role.setText(R.string.role_view_only);
+                    int free = android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED);
+                    role.measure(free, free);
+                    assertTrue("the word is whole at " + type, role.getMeasuredHeight() >= role.getLayout().getHeight());
+                    if (type == 1f) assertEquals(Math.round(c[1] * dp), role.getMeasuredHeight());
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f);
+        }
+    }
+
+    /** "Remote Monitor" had its second line under "View only". A card that comes back without a role has its title at the foot again. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-television-xhdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void aCoverWithoutArtHasItsTitleOverTheRoleChip() {
+        try (var controller = Robolectric.buildActivity(com.limelight.ui.UiNavigationTest.Screen.class).setup()) {
+            com.limelight.nvstream.http.ComputerDetails computer = new com.limelight.nvstream.http.ComputerDetails();
+            computer.uuid = "adapter-host";
+            computer.name = "PC";
+            AppGridAdapter adapter = new AppGridAdapter(controller.get(), computer, "test", false);
+            org.robolectric.util.ReflectionHelpers.setField(adapter, "loader",
+                    new com.limelight.grid.assets.CachedAppAssetLoader(computer, 1, null,
+                            new com.limelight.grid.assets.MemoryAssetLoader(), null, null) {
+                        @Override public void queueCacheLoad(NvApp app) { }
+                        @Override public boolean populateImageView(NvApp app, android.widget.ImageView image, android.widget.TextView text) {
+                            text.setText(app.getAppName());
+                            text.setVisibility(android.view.View.VISIBLE);
+                            return true;
+                        }
+                    });
+            android.view.View card = android.view.LayoutInflater.from(controller.get()).inflate(R.layout.app_grid_item_small, null);
+            android.widget.TextView tile = card.findViewById(R.id.grid_text), role = card.findViewById(R.id.grid_role);
+            int width = Math.round(80 * card.getResources().getDisplayMetrics().density);
+            card.findViewById(R.id.console_cover_frame).getLayoutParams().height = width * 3 / 2;
+            for (NvApp app : new NvApp[] {new NvApp("Remote Monitor", 2147483505, false), new NvApp("Game", 10, false)}) {
+                adapter.populateView(card, card.findViewById(R.id.grid_image), null, tile, new com.limelight.AppView.AppObject(app));
+                card.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
+                card.layout(0, 0, width, card.getMeasuredHeight());
+                int foot = tile.getHeight() - tile.getPaddingBottom();
+                if (AppGridAdapter.roleLabel(app) != 0) {
+                    assertTrue("the title ends at " + foot + ", the chip starts at " + role.getTop(), foot <= role.getTop());
+                    assertTrue("the title has its lines", tile.getLayout().getHeight() <= foot - tile.getPaddingTop());
+                } else {
+                    assertEquals("the same inset all round", tile.getPaddingLeft(), tile.getPaddingBottom());
+                }
+            }
+        }
+    }
+
     /** The grid keeps focus and moves a selection: the card with the selection lifts and rings, and only while the grid has focus. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-television-xhdpi")

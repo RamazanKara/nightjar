@@ -34,6 +34,34 @@ public class ActionSheetTest {
         }
     }
 
+    /** On a TV the ring of the way back touched the page's title, and its arrow stood further in than the rows' icons. */
+    @Test @Config(qualifiers = "w960dp-h540dp-television-xhdpi")
+    public void theWayBackStartsWithTheRowsAndKeepsItsRingOffTheTitle() {
+        try (var controller = Robolectric.buildActivity(ToolbarIconTintTest.Screen.class).setup().visible()) {
+            for (boolean large : new boolean[] {false, true}) {
+                ActionSheet sheet = new ActionSheet(controller.get(), "Power");
+                View row = sheet.addAction(R.drawable.ic_power, "Restart PC");
+                sheet.setBackHandler(() -> { });
+                if (large) sheet.sizeActionsForTelevision();
+                sheet.show();
+                var root = (android.view.ViewGroup) sheet.getWindow().getDecorView();
+                root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, 1920, 1080);
+                View back = sheet.findViewById(R.id.action_sheet_back);
+                View title = ((android.view.ViewGroup) back.getParent()).getChildAt(1);
+                android.graphics.Rect box = new android.graphics.Rect(0, 0, back.getWidth(), back.getHeight()),
+                        first = new android.graphics.Rect(0, 0, row.getWidth(), row.getHeight());
+                root.offsetDescendantRectToMyCoords(back, box);
+                root.offsetDescendantRectToMyCoords(row, first);
+                assertEquals("its box starts where the rows' do", first.left, box.left);
+                int reach = PageMetrics.ringReach(back.getContext());
+                assertTrue("the title is clear of the ring", title.getLeft() - back.getRight() >= reach + reach / 2);
+                FocusRingReach.assertWhole(back);
+                sheet.dismiss();
+            }
+        }
+    }
+
     /** On a handheld the ring around a row that leads to another page was cut down to its corners: the row has a frame of its own. */
     @Test
     public void everyRowLetsItsRingOut() {

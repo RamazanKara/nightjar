@@ -10,6 +10,7 @@ import android.app.Activity;
 import android.graphics.Rect;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -602,6 +603,32 @@ public class ConnectingScreenTest {
             screen.dismiss();
         } finally {
             RuntimeEnvironment.setFontScale(1f);
+        }
+    }
+
+    /** The dot of "a launcher wants you to sign in" stood between its two lines, where a failure's stands on the first. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "de-w360dp-h640dp-port-xhdpi")
+    public void theDotOfAQuestionStandsOnItsFirstLine() {
+        for (float type : new float[] {1f, 2f}) {
+            RuntimeEnvironment.setFontScale(type);
+            try (var controller = Robolectric.buildActivity(Stream.class).setup().visible()) {
+                Activity activity = controller.get();
+                ConnectingScreen screen = ConnectingScreen.show(activity, "Racing Game", "Studio-PC",
+                        activity.getString(R.string.launch_curtain_opening), null, () -> { });
+                screen.showCurtain(null, activity.getString(R.string.launch_curtain_sign_in_any), "Racing Game", () -> { });
+                ShadowLooper.idleMainLooper();
+                ViewGroup question = screen.dialog().findViewById(R.id.conn_attention);
+                TextView line = question.findViewById(R.id.conn_attention_line);
+                View dot = question.getChildAt(0);
+                if (type == 2f) assertTrue("too long for one line", line.getLineCount() > 1);
+                assertEquals("on the first line's middle at " + type, line.getTop() + line.getLayout().getLineBottom(0) / 2f,
+                        (dot.getTop() + dot.getBottom()) / 2f, 1f);
+                screen.dismiss();
+            } finally {
+                RuntimeEnvironment.setFontScale(1f);
+            }
         }
     }
 
