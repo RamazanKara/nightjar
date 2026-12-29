@@ -101,7 +101,7 @@ pub(super) fn keep_readable_profiles(profiles: &mut serde_json::Value) {
         ids.extend(entries.iter().filter_map(|entry| entry["id"].as_u64()));
     }
     // A new profile may get a lost one's number; no rule may pick it up.
-    for key in ["active", "mobile", "home", "wifi"] {
+    for key in ["active", "external", "mobile", "home", "wifi"] {
         if let Some(id) = map.get_mut(key)
             && !id.as_u64().is_some_and(|id| ids.contains(&id))
         {
@@ -674,7 +674,12 @@ impl Store {
     }
 
     pub fn profiles(&self) -> Profiles {
-        self.read_shared(&PROFILES, keep_readable_profiles)
+        let mut profiles: Profiles = self.read_shared(&PROFILES, keep_readable_profiles);
+        // Another window or an older client may have deleted the bound profile.
+        profiles.external = profiles
+            .external
+            .filter(|id| profiles.entries.iter().any(|p| p.id == *id));
+        profiles
     }
 
     pub fn save_profiles(&self, profiles: &Profiles) -> std::io::Result<()> {

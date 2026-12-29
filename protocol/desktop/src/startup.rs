@@ -3,6 +3,8 @@
 
 use super::*;
 
+pub(crate) mod external_display;
+
 #[cfg(target_os = "linux")]
 mod steam_overlay;
 

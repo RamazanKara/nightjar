@@ -672,6 +672,7 @@ impl App {
         {
             self.launcher.input_source = input_source::InputSource::Remote;
         }
+        external_display::refresh(&mut self.launcher.profiles, true);
         self.launcher.resume_from_foreground();
     }
 
@@ -905,6 +906,7 @@ impl App {
             self.launcher.fullscreen_modes =
                 fullscreen_modes(unsafe { SDL_GetDisplayForWindow(self.window) });
             self.launcher.profiles.screen = screen_of(self.window);
+            external_display::refresh(&mut self.launcher.profiles, true);
             #[cfg(target_os = "macos")]
             crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
         }
@@ -1242,6 +1244,10 @@ impl App {
     pub(crate) fn launcher_frame(&mut self) {
         // The last UI pass can queue a Work action after this loop's event wait.
         let mut state_changed = !self.launcher.work_intents().is_empty();
+        // A compositor can hide hotplug from SDL, particularly in handheld game mode.
+        if self.streaming.is_none() && !self.launch_pending() {
+            state_changed |= external_display::refresh(&mut self.launcher.profiles, false);
+        }
         // Ending attempts that their workers let go of since the last frame (a stuck one stays):
         // the settings below must see what is still in use, not what ended moments ago.
         let was_busy = self.attempts.is_busy();

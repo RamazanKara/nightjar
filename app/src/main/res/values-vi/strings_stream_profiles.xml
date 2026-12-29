@@ -124,4 +124,6 @@
     <string name="profiles_marker_screen">Dành cho %1$s</string>
     <string name="profiles_screen_forget">Quên màn hình</string>
     <string name="layers_part_profile_screen">hồ sơ %1$s, dành cho màn hình này</string>
+    <string name="profiles_external">Hồ sơ màn hình ngoài (HDMI)</string>
+    <string name="profiles_external_summary">Các phiên phát mới dùng hồ sơ này khi màn hình được kết nối. Ngắt kết nối màn hình để trở về hồ sơ trước đó.</string>
 </resources>

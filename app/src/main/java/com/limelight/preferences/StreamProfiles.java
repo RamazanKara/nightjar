@@ -2,6 +2,7 @@ package com.limelight.preferences;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.Display;
 
 import java.util.Collections;
 import java.util.EnumMap;
@@ -24,6 +25,7 @@ public final class StreamProfiles {
     static final String NAME = "name.";
     static final String VALUES = "values.";
     static final String ACTIVE = "active";
+    static final String EXTERNAL = "rule.external";
     static final String AUTO = "auto";
     static final String RULE_MOBILE = "rule.mobile";
     static final String RULE_HOME_WIFI = "rule.home_wifi";
@@ -56,6 +58,8 @@ public final class StreamProfiles {
         public final Map<String, String> names;
         final Map<String, String> values;
         public final String activeId;
+        final String externalId;
+        final int externalDisplay;
         public final boolean auto;
         final Map<StreamLayers.Network, String> rules;
         public final Set<String> homeWifi;
@@ -64,11 +68,13 @@ public final class StreamProfiles {
 
         private Snapshot(Map<String, String> names, Map<String, String> values, String activeId, boolean auto,
                          Map<StreamLayers.Network, String> rules, Set<String> homeWifi,
-                         Map<String, StreamScreen> screens) {
+                         Map<String, StreamScreen> screens, String externalId, int externalDisplay) {
             this.names = Collections.unmodifiableMap(names);
             this.values = values;
             this.activeId = activeId;
             this.auto = auto;
+            this.externalId = externalId;
+            this.externalDisplay = externalDisplay;
             this.rules = rules;
             this.homeWifi = Collections.unmodifiableSet(homeWifi);
             this.screens = Collections.unmodifiableMap(screens);
@@ -110,8 +116,11 @@ public final class StreamProfiles {
                     screens.put(id, new StreamScreen((String) screen, screenName instanceof String ? (String) screenName : ""));
                 }
             }
+            Object external = stored.get(EXTERNAL);
             return new Snapshot(names, values, active instanceof String && !((String) active).isEmpty() ?
-                    (String) active : null, Boolean.TRUE.equals(auto), rules, homeWifi, screens);
+                    (String) active : null, Boolean.TRUE.equals(auto), rules, homeWifi, screens,
+                    external instanceof String && names.containsKey(external) ? (String) external : null,
+                    Display.INVALID_DISPLAY);
         }
 
         /**
@@ -121,7 +130,7 @@ public final class StreamProfiles {
         public Snapshot pinned(String id) {
             if (id == null || !names.containsKey(id)) return this;
             return new Snapshot(new LinkedHashMap<>(names), values, id, false,
-                    new EnumMap<>(StreamLayers.Network.class), homeWifi, Collections.emptyMap());
+                    new EnumMap<>(StreamLayers.Network.class), homeWifi, Collections.emptyMap(), null, Display.INVALID_DISPLAY);
         }
 
         /** The screen profile {@code id} is kept for; null for none. */
@@ -185,7 +194,15 @@ public final class StreamProfiles {
     }
 
     public static Snapshot load(Context context) {
-        return Snapshot.from(prefs(context).getAll());
+        Snapshot saved = Snapshot.from(prefs(context).getAll());
+        if (saved.externalId == null) return saved;
+        int display = ExternalDisplayProfile.connected(context);
+        if (display == Display.INVALID_DISPLAY) {
+            ExternalDisplayProfile.clear();
+            return saved;
+        }
+        return new Snapshot(saved.names, saved.values, ExternalDisplayProfile.selected(display, saved),
+                saved.auto, saved.rules, saved.homeWifi, saved.screens, saved.externalId, display);
     }
 
     private static String order(Snapshot snapshot, String added) {
@@ -239,15 +256,29 @@ public final class StreamProfiles {
         SharedPreferences.Editor editor = prefs(context).edit()
                 .remove(NAME + id).remove(VALUES + id).remove(SCREEN + id).remove(SCREEN_NAME + id)
                 .putString(ORDER, order.toString());
-        if (id.equals(snapshot.activeId)) editor.remove(ACTIVE);
+        if (id.equals(prefs(context).getString(ACTIVE, null))) editor.remove(ACTIVE);
+        if (id.equals(snapshot.externalId)) {
+            editor.remove(EXTERNAL);
+            ExternalDisplayProfile.clear();
+        }
         for (StreamLayers.Network network : StreamLayers.Network.values()) {
             if (id.equals(snapshot.rule(network))) editor.remove(ruleKey(network));
         }
         editor.apply();
     }
 
-    /** The profile in use when no network choice applies; null for none. */
+    static void setExternal(Context context, String id) {
+        ExternalDisplayProfile.clear();
+        prefs(context).edit().putString(EXTERNAL, id).apply();
+    }
+
+    /** A manual choice while connected lasts until disconnect. */
     public static void setActive(Context context, String id) {
+        Snapshot profiles = load(context);
+        if (profiles.externalDisplay != Display.INVALID_DISPLAY) {
+            ExternalDisplayProfile.choose(profiles.externalDisplay, id);
+            return;
+        }
         SharedPreferences.Editor editor = prefs(context).edit();
         if (id == null) editor.remove(ACTIVE);
         else editor.putString(ACTIVE, id);

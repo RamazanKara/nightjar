@@ -60,6 +60,7 @@ public final class StreamProfilePicker {
 
     /** A profile kept for this screen, or "Choose by network" for this network, decides instead of the player's pick. */
     private static boolean byNetwork(StreamProfiles.Snapshot profiles, StreamLayers.Input input) {
+        if (profiles.externalDisplay != android.view.Display.INVALID_DISPLAY) return false;
         return StreamLayers.screenProfile(profiles, input.screen) != null
                 || profiles.auto && profiles.rule(input.network) != null;
     }

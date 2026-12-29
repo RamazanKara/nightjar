@@ -124,4 +124,6 @@
     <string name="profiles_marker_screen">%1$s용</string>
     <string name="profiles_screen_forget">화면 지정 해제</string>
     <string name="layers_part_profile_screen">프로필 %1$s(이 화면용)</string>
+    <string name="profiles_external">외부 디스플레이 프로필(HDMI)</string>
+    <string name="profiles_external_summary">연결 중에 시작하는 스트림에 이 프로필을 사용합니다. 연결을 해제하면 이전 프로필로 돌아갑니다.</string>
 </resources>

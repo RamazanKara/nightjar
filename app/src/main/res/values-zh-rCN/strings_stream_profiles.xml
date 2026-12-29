@@ -124,4 +124,6 @@
     <string name="profiles_marker_screen">用于 %1$s</string>
     <string name="profiles_screen_forget">忘记屏幕</string>
     <string name="layers_part_profile_screen">配置 %1$s（用于此屏幕）</string>
+    <string name="profiles_external">外接显示器配置文件 (HDMI)</string>
+    <string name="profiles_external_summary">连接外接显示器后，新开启的串流将使用此配置文件。断开连接后将恢复之前的配置文件。</string>
 </resources>

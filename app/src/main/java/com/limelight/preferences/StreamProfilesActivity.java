@@ -2,6 +2,7 @@ package com.limelight.preferences;
 
 import android.Manifest;
 import android.content.Context;
+import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
@@ -87,7 +88,7 @@ public class StreamProfilesActivity extends NightjarActivity {
         }
     }
 
-    public static class ProfilesFragment extends PreferenceFragment {
+    public static class ProfilesFragment extends PreferenceFragment implements DisplayManager.DisplayListener {
         private StreamProfilesActivity activity;
         private PreferenceCategory list, choice, home;
         private Preference footer;
@@ -160,7 +161,19 @@ public class StreamProfilesActivity extends NightjarActivity {
         @Override
         public void onResume() {
             super.onResume();
-            if (activity != null) refresh();
+            activity.getSystemService(DisplayManager.class).registerDisplayListener(this, null);
+            refresh();
+        }
+
+        @Override public void onPause() {
+            activity.getSystemService(DisplayManager.class).unregisterDisplayListener(this);
+            super.onPause();
+        }
+
+        @Override public void onDisplayAdded(int id) { if (isResumed()) refresh(); }
+        @Override public void onDisplayRemoved(int id) { if (isResumed()) refresh(); }
+        @Override public void onDisplayChanged(int id) {
+            if (isResumed() && id != android.view.Display.DEFAULT_DISPLAY) refresh();
         }
 
         private PreferenceCategory category(PreferenceScreen screen, int title) {
@@ -217,6 +230,13 @@ public class StreamProfilesActivity extends NightjarActivity {
             choice.removeAll();
             choiceRow("in_use", getString(R.string.profiles_in_use),
                     profileName(profiles, profiles.activeId, R.string.profiles_none), this::pickInUse);
+            if (!profiles.names.isEmpty()) {
+                choiceRow("external", getString(R.string.profiles_external),
+                        profileName(profiles, profiles.externalId, R.string.mobile_bitrate_off)
+                                + "\n" + getString(R.string.profiles_external_summary),
+                        () -> pickProfile(R.string.profiles_external, R.string.mobile_bitrate_off,
+                                profiles.externalId, id -> StreamProfiles.setExternal(activity, id)));
+            }
             StreamScreen screen = StreamScreen.of(activity);
             if (screen != null) {
                 choiceRow("screen", getString(R.string.profiles_screen),

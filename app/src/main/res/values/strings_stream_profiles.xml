@@ -126,4 +126,6 @@
     <string name="profiles_marker_screen">Kept for %1$s</string>
     <string name="profiles_screen_forget">Forget screen</string>
     <string name="layers_part_profile_screen">profile %1$s, kept for this screen</string>
+    <string name="profiles_external">External display profile (HDMI)</string>
+    <string name="profiles_external_summary">New streams use this profile while connected. Unplug to return to your previous profile.</string>
 </resources>

@@ -3668,3 +3668,5 @@
 ["Wait (ms)", "대기(ms)"]
 ["Use 1–16 steps, hold 10–5000 ms, wait 0–10000 ms, up to 30 s total.", "1~16단계로 설정하세요. 누르기는 10~5000ms, 대기는 0~10000ms이며 총 30초까지 가능합니다."]
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "Ctrl + Alt + Shift + 1~9로 목록의 첫 9개 매크로를 순서대로 선택해 실행합니다. 중지하려면 숫자 대신 0을 누르세요."]
+["External display profile (HDMI)", "외부 디스플레이 프로필(HDMI)"]
+["New streams use this profile while connected. Unplug to return to your previous profile.", "연결 중에 시작하는 스트림에 이 프로필을 사용합니다. 연결을 해제하면 이전 프로필로 돌아갑니다."]

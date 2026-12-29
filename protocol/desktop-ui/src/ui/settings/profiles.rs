@@ -118,6 +118,7 @@ impl Launcher {
         ];
         if !self.tv {
             labels.extend([
+                tr("External display profile (HDMI)"),
                 tr("Network choices"),
                 tr("Other Wi-Fi"),
                 tr("Choose automatically"),
@@ -230,7 +231,8 @@ impl Launcher {
         let mut dirty = false;
         if !self.profiles.entries.is_empty() {
             ui.add_space(space::S);
-            let before = self.profiles.active;
+            let before = self.profiles.active_choice();
+            let mut choice = before;
             let active = profile_control(
                 ui,
                 en("Active profile"),
@@ -240,13 +242,39 @@ impl Launcher {
                         ui,
                         "active-profile",
                         &self.profiles.entries,
-                        &mut self.profiles.active,
+                        &mut choice,
                         en("Main settings"),
                     )
                 },
             );
             self.focus_item(&active, "active-profile", returning.is_none());
-            dirty |= self.profiles.active != before;
+            if choice != before {
+                self.profiles.choose(choice);
+                dirty = true;
+            }
+            if !self.tv {
+                let mut external = self.profiles.external;
+                profile_control(
+                    ui,
+                    en("External display profile (HDMI)"),
+                    en(
+                        "New streams use this profile while connected. Unplug to return to your previous profile.",
+                    ),
+                    |ui| {
+                        profile_choice(
+                            ui,
+                            "external-profile",
+                            &self.profiles.entries,
+                            &mut external,
+                            en("Off"),
+                        )
+                    },
+                );
+                if external != self.profiles.external {
+                    self.profiles.bind_external(external);
+                    dirty = true;
+                }
+            }
             section(ui, "Saved profiles");
             dirty |= self.saved_profiles(ui, selected, returning, commands);
         }
@@ -340,7 +368,10 @@ impl Launcher {
                 tr("Saved profile")
             }
             .to_owned();
-            if current && self.profiles.active != selected && self.profiles.for_screen().is_none() {
+            if current
+                && self.profiles.active_choice() != selected
+                && self.profiles.for_screen().is_none()
+            {
                 state.push_str(" · ");
                 state.push_str(network_name(self.network.kind(&self.profiles.home_wifi)));
             }

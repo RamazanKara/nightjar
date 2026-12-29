@@ -717,3 +717,24 @@ fn the_bitrate_picker_preserves_custom_rates_until_a_different_mode_is_chosen() 
         assert!(!drawn.contains(&"lower_bitrate"));
     }
 }
+
+#[test]
+fn external_profile_picker_sets_a_rule_and_keeps_the_saved_active_profile() {
+    let (mut f, desk, travel) = with_profiles(420.0);
+    assert!(shows(&f, "External display profile (HDMI)"));
+    click_text(&mut f, "Off");
+    let commands = click_last(&mut f, "Travel");
+    assert!(commands.iter().any(|c| matches!(c, Command::SaveProfiles)));
+    assert_eq!(f.l.profiles.external, Some(travel));
+    assert_eq!(f.l.active_profile().unwrap().id, desk);
+    f.l.profiles.external_session.update(true);
+    f.settle();
+    assert!(shows(
+        &f,
+        "Your next stream uses Travel with any custom PC and game settings."
+    ));
+    assert_eq!(f.l.profiles.active, Some(desk));
+    f.l.profiles.external_session.update(false);
+    f.settle();
+    assert_eq!(f.l.active_profile().unwrap().id, desk);
+}

@@ -1,5 +1,6 @@
 //! Per-PC/per-game setting overrides, named profiles, and untrusted scan-sync displays.
 
+use nightjar_policy::display_profile::ExternalSession;
 use serde::{Deserialize, Serialize};
 
 pub use nightjar_policy::display_profile::DisplayMatcher;
@@ -227,6 +228,11 @@ impl Profile {
 #[serde(default)]
 pub struct Profiles {
     pub active: Option<u64>,
+    /// Optional rule for any connected external display. The undocked choice stays in active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external: Option<u64>,
+    #[serde(skip)]
+    pub external_session: ExternalSession<u64>,
     pub entries: Vec<Profile>,
     pub automatic: bool,
     pub mobile: Option<u64>,
@@ -241,11 +247,45 @@ pub struct Profiles {
 }
 
 impl Profiles {
+    fn using_external(&self) -> bool {
+        self.external.is_some() && self.external_session != ExternalSession::Disconnected
+    }
+
+    pub fn bind_external(&mut self, id: Option<u64>) {
+        self.external = id;
+        if self.external_session != ExternalSession::Disconnected {
+            self.external_session = ExternalSession::Connected;
+        }
+    }
+
+    /// The choice shown by the manual picker, including Main settings.
+    pub fn active_choice(&self) -> Option<u64> {
+        self.external_session.select(self.external, || self.active)
+    }
+
+    pub fn choose(&mut self, id: Option<u64>) {
+        if self.using_external() {
+            self.external_session = ExternalSession::Manual(id);
+        } else {
+            self.active = id;
+        }
+    }
+
     pub fn selected(&self, network: crate::network_types::Kind) -> Option<u64> {
+        self.automatic_choice(network)
+            .or_else(|| self.active_choice())
+    }
+
+    /// Screen and network rules send the quick picker to Profiles. While docked the
+    /// player can pick directly, overriding the external rule for this connection.
+    pub fn automatic_choice(&self, network: crate::network_types::Kind) -> Option<u64> {
+        if self.using_external() {
+            return None;
+        }
         if let Some(id) = self.for_screen() {
             return Some(id);
         }
-        let rule = if self.automatic {
+        if self.automatic {
             match network {
                 crate::network_types::Kind::Mobile => self.mobile,
                 crate::network_types::Kind::HomeWifi => self.home,
@@ -254,8 +294,7 @@ impl Profiles {
             }
         } else {
             None
-        };
-        rule.or(self.active)
+        }
     }
 
     /// The profile kept for the screen the window is on now, which a stream there uses ahead of
@@ -290,9 +329,8 @@ impl Profiles {
 
     /// The profile a stream on `network` uses, None for the main settings.
     pub fn profile(&self, network: crate::network_types::Kind) -> Option<&Profile> {
-        self.entries
-            .iter()
-            .find(|p| Some(p.id) == self.selected(network))
+        let selected = self.selected(network)?;
+        self.entries.iter().find(|p| p.id == selected)
     }
 
     pub fn profile_mut(&mut self, network: crate::network_types::Kind) -> Option<&mut Profile> {
@@ -353,6 +391,11 @@ impl Profiles {
 
     pub fn delete(&mut self, id: u64) {
         self.entries.retain(|p| p.id != id);
+        if self.external == Some(id) {
+            self.bind_external(None);
+        } else if self.external_session == ExternalSession::Manual(Some(id)) {
+            self.external_session = ExternalSession::Connected;
+        }
         if self.active == Some(id) {
             self.active = None;
         }

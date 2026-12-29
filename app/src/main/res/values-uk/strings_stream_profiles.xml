@@ -130,4 +130,6 @@
     <string name="profiles_marker_screen">Для екрана %1$s</string>
     <string name="profiles_screen_forget">Забути екран</string>
     <string name="layers_part_profile_screen">профіль %1$s, для цього екрана</string>
+    <string name="profiles_external">Профіль зовнішнього екрана (HDMI)</string>
+    <string name="profiles_external_summary">Поки екран під’єднано, нові трансляції використовують цей профіль. Від’єднайте екран, щоб повернутися до попереднього профілю.</string>
 </resources>

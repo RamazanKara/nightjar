@@ -126,4 +126,6 @@
     <string name="profiles_marker_screen">Tenuto per %1$s</string>
     <string name="profiles_screen_forget">Dimentica schermo</string>
     <string name="layers_part_profile_screen">profilo %1$s, tenuto per questo schermo</string>
+    <string name="profiles_external">Profilo per schermo esterno (HDMI)</string>
+    <string name="profiles_external_summary">I nuovi streaming usano questo profilo finché lo schermo è collegato. Scollegalo per tornare al profilo precedente.</string>
 </resources>

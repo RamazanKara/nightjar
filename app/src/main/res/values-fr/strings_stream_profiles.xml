@@ -126,4 +126,6 @@
     <string name="profiles_marker_screen">Gardé pour %1$s</string>
     <string name="profiles_screen_forget">Oublier l’écran</string>
     <string name="layers_part_profile_screen">profil %1$s, gardé pour cet écran</string>
+    <string name="profiles_external">Profil pour écran externe (HDMI)</string>
+    <string name="profiles_external_summary">Les nouveaux flux utilisent ce profil tant que l’écran est branché. Débranchez-le pour revenir au profil précédent.</string>
 </resources>

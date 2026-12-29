@@ -126,4 +126,6 @@
     <string name="profiles_marker_screen">%1$s için saklandı</string>
     <string name="profiles_screen_forget">Ekranı unut</string>
     <string name="layers_part_profile_screen">profil %1$s, bu ekran için saklandı</string>
+    <string name="profiles_external">Harici ekran profili (HDMI)</string>
+    <string name="profiles_external_summary">Ekran bağlıyken yeni yayınlarda bu profil kullanılır. Önceki profile dönmek için ekranın bağlantısını kesin.</string>
 </resources>

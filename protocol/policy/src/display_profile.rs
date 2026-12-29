@@ -87,9 +87,40 @@ pub fn pick<'a, T>(
     fallback
 }
 
+/// Only the binding is saved. The current connection owns any manual choice, including
+/// "Main settings". Rechecking the same connection must not overwrite that choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalSession<T> {
+    #[default]
+    Disconnected,
+    Connected,
+    Manual(Option<T>),
+}
+
+impl<T> ExternalSession<T> {
+    pub fn update(&mut self, connected: bool) {
+        if !connected {
+            *self = Self::Disconnected;
+        } else if matches!(self, Self::Disconnected) {
+            *self = Self::Connected;
+        }
+    }
+
+    /// The external rule takes priority while connected. The normal screen/network/active
+    /// selection remains untouched, so it resumes on disconnect or when the rule is disabled.
+    pub fn select(self, binding: Option<T>, normal: impl FnOnce() -> Option<T>) -> Option<T> {
+        match (self, binding) {
+            (Self::Manual(choice), Some(_)) => choice,
+            (Self::Connected, Some(id)) => Some(id),
+            _ => normal(),
+        }
+    }
+}
+
 /// One JSON request in, one JSON answer out, for Android's `StreamLayers`.
 pub mod json {
-    use super::{DisplayMatcher, pick};
+    use super::{DisplayMatcher, ExternalSession, pick};
     use serde::Deserialize;
 
     #[derive(Deserialize)]
@@ -103,6 +134,9 @@ pub mod json {
         #[serde(default)]
         rules: Vec<Rule>,
         screen: Option<DisplayMatcher>,
+        external: Option<String>,
+        #[serde(default)]
+        session: ExternalSession<String>,
     }
 
     /// `{"rules":[{"profile":"3","display":{"id":"builtin","name":"…"}}],"screen":{"id":"builtin"}}`
@@ -111,13 +145,16 @@ pub mod json {
     pub fn call(request: &str) -> String {
         match serde_json::from_str::<Request>(request) {
             Ok(request) => {
-                let picked = pick(
-                    request
-                        .rules
-                        .iter()
-                        .map(|r| (r.profile.as_str(), r.display.as_ref())),
-                    request.screen.as_ref(),
-                );
+                let picked = request.session.select(request.external, || {
+                    pick(
+                        request
+                            .rules
+                            .iter()
+                            .map(|r| (r.profile.as_str(), r.display.as_ref())),
+                        request.screen.as_ref(),
+                    )
+                    .map(str::to_owned)
+                });
                 serde_json::json!({ "profile": picked }).to_string()
             }
             Err(e) => {
@@ -157,6 +194,19 @@ mod tests {
         assert!(!blank.matches(&blank));
         assert_eq!(pick([(1u64, Some(&blank))], Some(&blank)), None);
         assert_eq!(DisplayMatcher::new(" DELL ", " ").unwrap().name, "DELL");
+    }
+
+    #[test]
+    fn external_session_requests_keep_a_manual_choice_until_disconnect() {
+        for (session, expected) in [
+            (r#""connected""#, r#"{"profile":"2"}"#),
+            (r#"{"manual":"3"}"#, r#"{"profile":"3"}"#),
+            (r#"{"manual":null}"#, r#"{"profile":null}"#),
+            (r#""disconnected""#, r#"{"profile":"1"}"#),
+        ] {
+            let request = r#"{"rules":[{"profile":"1","display":{"id":"builtin"}}],"screen":{"id":"builtin"},"external":"2","session":SESSION}"#;
+            assert_eq!(json::call(&request.replace("SESSION", session)), expected);
+        }
     }
 
     #[test]

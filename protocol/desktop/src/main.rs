@@ -1139,6 +1139,7 @@ fn init_app_inner(
     launcher.tv = cfg!(target_os = "tvos");
     launcher.hdr_display = sdl::display_hdr_capable(window, renderer);
     launcher.profiles.screen = screen_of(window);
+    external_display::refresh(&mut launcher.profiles, true);
     launcher.hdr_calibration_store = store.hdr_calibrations();
     launcher.color_lut_store = store.color_luts();
     if let Some(screen) = &launcher.profiles.screen {

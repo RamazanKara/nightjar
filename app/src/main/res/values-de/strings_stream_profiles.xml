@@ -126,4 +126,6 @@
     <string name="profiles_marker_screen">Für %1$s gemerkt</string>
     <string name="profiles_screen_forget">Bildschirm vergessen</string>
     <string name="layers_part_profile_screen">Profil %1$s, für diesen Bildschirm gemerkt</string>
+    <string name="profiles_external">Profil für externe Bildschirme (HDMI)</string>
+    <string name="profiles_external_summary">Solange der Bildschirm angeschlossen ist, nutzen neue Streams dieses Profil. Nach dem Trennen gilt wieder dein vorheriges Profil.</string>
 </resources>

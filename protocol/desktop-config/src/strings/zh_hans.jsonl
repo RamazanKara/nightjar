@@ -3668,3 +3668,5 @@
 ["Wait (ms)", "等待（毫秒）"]
 ["Use 1–16 steps, hold 10–5000 ms, wait 0–10000 ms, up to 30 s total.", "可设置 1–16 步，按住 10–5000 毫秒，等待 0–10000 毫秒，总时长不超过 30 秒。"]
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "按 Ctrl + Alt + Shift + 1–9 可按列表顺序运行前九个宏。将数字换成 0 即可停止。"]
+["External display profile (HDMI)", "外接显示器配置文件 (HDMI)"]
+["New streams use this profile while connected. Unplug to return to your previous profile.", "连接外接显示器后，新开启的串流将使用此配置文件。断开连接后将恢复之前的配置文件。"]

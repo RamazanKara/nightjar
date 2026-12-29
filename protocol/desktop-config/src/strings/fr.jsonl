@@ -3668,3 +3668,5 @@
 ["Wait (ms)", "Attente (ms)"]
 ["Use 1–16 steps, hold 10–5000 ms, wait 0–10000 ms, up to 30 s total.", "Utilisez 1 à 16 étapes, avec un appui de 10 à 5000 ms et une attente de 0 à 10000 ms, pour un total de 30 s maximum."]
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "Ctrl + Alt + Maj + 1–9 lance les neuf premières macros dans l’ordre de la liste. Utilisez 0 pour arrêter."]
+["External display profile (HDMI)", "Profil pour écran externe (HDMI)"]
+["New streams use this profile while connected. Unplug to return to your previous profile.", "Les nouveaux flux utilisent ce profil tant que l’écran est branché. Débranchez-le pour revenir au profil précédent."]

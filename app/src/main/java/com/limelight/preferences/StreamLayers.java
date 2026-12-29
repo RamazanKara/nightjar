@@ -11,7 +11,7 @@ import java.util.Set;
 
 /**
  * The stream values a stream starts with. Layers, highest first: this game, this PC, a named
- * profile (the one kept for this screen, else the one chosen for the network, else the one in use),
+ * profile (external display, else this screen, else the one chosen for the network, else the one in use),
  * then the main settings. Each value comes from the highest layer that sets it. On mobile data, the
  * optional bitrate limit then caps the bitrate. A layer that is missing or can't be read is skipped
  * and reported, never silently.
@@ -117,10 +117,11 @@ public final class StreamLayers {
         result.network = in.network;
         result.screen = in.screen;
         StreamProfiles.Snapshot profiles = in.profiles;
-        String picked = screenProfile(profiles, in.screen);
+        boolean external = profiles.externalDisplay != android.view.Display.INVALID_DISPLAY;
+        String picked = external ? profiles.activeId : screenProfile(profiles, in.screen);
         if (picked != null) {
             result.reason = Reason.SCREEN;
-        } else if (profiles.auto) {
+        } else if (!external && profiles.auto) {
             if (in.network == Network.WIFI && !in.wifiNameKnown && !profiles.homeWifi.isEmpty() &&
                     profiles.rule(Network.HOME_WIFI) != null) {
                 result.problems.add(Problem.HOME_WIFI_UNKNOWN);

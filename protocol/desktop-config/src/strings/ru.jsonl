@@ -3668,3 +3668,5 @@
 ["Wait (ms)", "Пауза (мс)"]
 ["Use 1–16 steps, hold 10–5000 ms, wait 0–10000 ms, up to 30 s total.", "От 1 до 16 шагов, удержание 10–5000 мс, пауза 0–10000 мс, всего до 30 с."]
 ["Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop.", "Ctrl + Alt + Shift + 1–9 запускает первые девять макросов в порядке списка. Для остановки используйте 0."]
+["External display profile (HDMI)", "Профиль внешнего экрана (HDMI)"]
+["New streams use this profile while connected. Unplug to return to your previous profile.", "Пока экран подключён, новые трансляции используют этот профиль. Отключите экран, чтобы вернуться к предыдущему профилю."]

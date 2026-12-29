@@ -116,3 +116,50 @@ fn a_profile_with_a_screen_reads_as_7_0_saved_it() {
         Some("LG TV SSCR2")
     );
 }
+
+#[test]
+fn external_connection_is_temporary_and_manual_choices_survive_refresh() {
+    let mut profiles: Profiles = serde_json::from_str(PROFILES_64).unwrap();
+    profiles.external_session.update(true);
+    assert_eq!(profiles.selected(Kind::Other), Some(1));
+    profiles.bind_external(Some(2));
+    profiles.screen = Some(screen("Panel"));
+    profiles.keep_for_screen(1, Some(&screen("Panel")));
+    assert_eq!(profiles.selected(Kind::Other), Some(2));
+    let stream = profiles.settings(&Settings::default(), Kind::Other);
+    let saved = serde_json::to_string(&profiles).unwrap();
+    profiles.choose(Some(1));
+    profiles.external_session.update(true);
+    assert_eq!(profiles.selected(Kind::Mobile), Some(1));
+    profiles.choose(None);
+    assert_eq!(profiles.selected(Kind::Mobile), None);
+    assert_eq!(serde_json::to_string(&profiles).unwrap(), saved);
+    profiles.external_session.update(false);
+    assert_eq!(profiles.selected(Kind::Other), Some(1));
+    assert_eq!(stream.fps, 60);
+    profiles.external_session.update(true);
+    assert_eq!(profiles.selected(Kind::Other), Some(2));
+    profiles.bind_external(None);
+    assert_eq!(profiles.selected(Kind::Other), Some(1));
+
+    let mut restarted: Profiles = serde_json::from_str(&saved).unwrap();
+    assert_eq!(restarted.selected(Kind::Other), Some(1));
+    restarted.external_session.update(true);
+    assert_eq!(restarted.selected(Kind::Other), Some(2));
+    restarted.delete(2);
+    assert_eq!(restarted.external, None);
+    assert_eq!(restarted.selected(Kind::Other), Some(1));
+}
+
+#[test]
+fn deleting_a_temporary_or_previous_choice_never_restores_a_missing_profile() {
+    let mut profiles: Profiles = serde_json::from_str(PROFILES_64).unwrap();
+    profiles.bind_external(Some(2));
+    profiles.external_session.update(true);
+    profiles.choose(Some(1));
+    profiles.delete(1);
+    assert_eq!(profiles.selected(Kind::Other), Some(2));
+    profiles.external_session.update(false);
+    assert_eq!(profiles.selected(Kind::Other), None);
+    assert_eq!(profiles.selected(Kind::Mobile), Some(2));
+}
