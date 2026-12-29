@@ -260,8 +260,19 @@ impl Gamepads {
             return;
         }
         self.sc26_rescan = false;
-        // Exclude Steam Virtual Gamepad (`28de:11ff`) from reserved SDL slots so a newly linked
-        // physical SC26 claims its slot cleanly before the duplicate virtual pad is evicted below.
+        #[cfg(target_os = "macos")]
+        self.sc26.set_puck_slots(self.apple_puck_slots());
+        // Exclude Steam Virtual Gamepad (`28de:11ff`) and Apple's copy of a Puck from reserved SDL
+        // slots so a newly linked physical SC26 claims its slot cleanly before the duplicate pad
+        // is evicted below.
+        #[cfg(target_os = "macos")]
+        let used: Vec<u8> = self
+            .pads
+            .iter()
+            .filter(|p| !p.apple_puck && !p.is_steam_virtual())
+            .map(|p| p.index)
+            .collect();
+        #[cfg(not(target_os = "macos"))]
         let used: Vec<u8> = self
             .pads
             .iter()
@@ -276,6 +287,9 @@ impl Gamepads {
             true,
         );
         self.sc26.probe_needed();
+        #[cfg(target_os = "macos")]
+        self.evict_duplicate_pads(&mut |_| {}, &mut Vec::new());
+        #[cfg(not(target_os = "macos"))]
         if self.suppresses_steam_virtual_gamepad() {
             let virtual_ids: Vec<SDL_JoystickID> = self
                 .pads
@@ -399,12 +413,33 @@ impl Gamepads {
         local_actions: bool,
         mut with_queue: impl FnMut(&mut dyn FnMut(&mut InputQueue)),
     ) -> Option<Action> {
+        #[cfg(target_os = "macos")]
+        self.return_apple_pucks(send_live, &mut with_queue);
         if self.sc26_disabled && self.sc26.is_empty() {
+            #[cfg(target_os = "macos")]
+            {
+                // Split screen's other side may have begun to read a Puck.
+                let mut suppressed_slots = Vec::new();
+                self.evict_duplicate_pads(&mut with_queue, &mut suppressed_slots);
+                if !suppressed_slots.is_empty() {
+                    with_queue(&mut |q| {
+                        for &slot in &suppressed_slots {
+                            self.send_removed(slot, q);
+                        }
+                    });
+                }
+            }
             return None;
         }
+        #[cfg(target_os = "macos")]
+        self.sc26.set_puck_slots(self.apple_puck_slots());
         let mut used_buf = [0u8; MAX_PADS];
         let mut used_len = 0;
         for pad in &self.pads {
+            #[cfg(target_os = "macos")]
+            if pad.apple_puck {
+                continue;
+            }
             if !pad.is_steam_virtual() && used_len < MAX_PADS {
                 used_buf[used_len] = pad.index;
                 used_len += 1;
@@ -421,16 +456,26 @@ impl Gamepads {
         );
         self.sc26.probe_needed();
         let mut suppressed_slots = Vec::new();
+        #[cfg(target_os = "macos")]
+        self.evict_duplicate_pads(&mut with_queue, &mut suppressed_slots);
+        #[cfg(not(target_os = "macos"))]
         self.evict_steam_virtual_gamepads(&mut with_queue, &mut suppressed_slots);
         if !scan_removed_indices.is_empty() || self.sc26.count() != before_scan {
             self.assign_slots();
         }
+        // An intervening assignment resets the scan context. A Puck may still link on
+        // the first input report below and must be able to replace its Apple slot.
+        #[cfg(target_os = "macos")]
+        self.sc26.set_puck_slots(self.apple_puck_slots());
         let before_drain = self.sc26.count();
         let mut drained = self
             .sc26
             .drain_reports_with_local_pointer(self.motion, !send_live);
         let after_drain = self.sc26.count();
         let drain_removed_any = after_drain < before_drain || !drained.removed_slots.is_empty();
+        #[cfg(target_os = "macos")]
+        self.evict_duplicate_pads(&mut with_queue, &mut suppressed_slots);
+        #[cfg(not(target_os = "macos"))]
         self.evict_steam_virtual_gamepads(&mut with_queue, &mut suppressed_slots);
         if drained.linked_any || after_drain > before_drain {
             self.assign_slots();
@@ -526,6 +571,7 @@ impl Gamepads {
         action
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn evict_steam_virtual_gamepads(
         &mut self,
         with_queue: &mut impl FnMut(&mut dyn FnMut(&mut InputQueue)),
@@ -550,6 +596,66 @@ impl Gamepads {
                 suppressed.push(slot);
             }
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    /// The slots of Apple's copies of a Puck, which only a Puck's controller may take over.
+    fn apple_puck_slots(&self) -> [bool; MAX_PADS] {
+        let mut slots = [false; MAX_PADS];
+        for pad in self.pads.iter().filter(|pad| pad.apple_puck) {
+            if let Some(slot) = slots.get_mut(usize::from(pad.index)) {
+                *slot = true;
+            }
+        }
+        slots
+    }
+
+    /// Closes the SDL pads that are a directly read Steam Controller (2026) a second time: Steam's
+    /// virtual gamepad and Apple's copy of a Puck. The slots the PC knew them by go to `suppressed`.
+    #[cfg(target_os = "macos")]
+    fn evict_duplicate_pads(
+        &mut self,
+        with_queue: &mut impl FnMut(&mut dyn FnMut(&mut InputQueue)),
+        suppressed: &mut Vec<u8>,
+    ) {
+        let steam = self.suppresses_steam_virtual_gamepad();
+        let puck = self.direct_puck_linked();
+        if !steam && !puck {
+            return;
+        }
+        let duplicates: Vec<(SDL_JoystickID, bool)> = self
+            .pads
+            .iter()
+            .filter(|p| (steam && p.is_steam_virtual()) || (puck && p.apple_puck))
+            .map(|p| (p.id, p.apple_puck))
+            .collect();
+        if duplicates.is_empty() {
+            return;
+        }
+        self.apple_puck.removing_duplicates = true;
+        for (id, apple_puck) in duplicates {
+            let what = if apple_puck {
+                "Apple's copy of the Steam Controller Puck"
+            } else {
+                "duplicate Steam Virtual Gamepad (28de:11ff)"
+            };
+            eprintln!(
+                "nightjar: controller {}: closing {what} while physical Steam Controller HID is active",
+                id.0
+            );
+            with_queue(&mut |q| self.release_mouse(id, q));
+            if let Some(slot) = self.removed(id) {
+                suppressed.push(slot);
+            }
+            if apple_puck {
+                self.hold_apple_puck(id);
+                // Clear navigation repeat held by the SDL copy before the handover.
+                self.push_sc26_event(synth_removed_event(id));
+            }
+        }
+        self.apple_puck.removing_duplicates = false;
+        // Once for all: a duplicate still open would push a direct controller out of its slot.
+        self.assign_slots();
     }
 
     fn push_sc26_event(&mut self, event: SDL_Event) {
@@ -1296,6 +1402,13 @@ impl Gamepads {
 
     fn close_all_with_resume(&mut self, resume_suspend: impl FnOnce()) {
         self.forget_opened();
+        #[cfg(target_os = "macos")]
+        {
+            self.release_direct_puck();
+            self.apple_puck.held.clear();
+            self.apple_puck.gone_since = None;
+            self.apple_puck.returned = false;
+        }
         self.sc26.shutdown();
         #[cfg(windows)]
         {

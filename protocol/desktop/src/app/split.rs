@@ -280,6 +280,17 @@ pub(super) fn other_side_plan<'a>(
     }
 }
 
+#[cfg(target_os = "macos")]
+/// A queued event can belong to either side, regardless of which side opened the menu.
+pub(super) fn suppresses_puck_event(
+    split: Option<&SplitScreen>,
+    pads: &Gamepads,
+    event: &SDL_Event,
+) -> bool {
+    pads.suppresses_puck_event(event)
+        || split.is_some_and(|s| s.other_pads.suppresses_puck_event(event))
+}
+
 /// The controllers that drive the Control Center: the presenting side's (`pads`), or the other
 /// side's where that side opened it.
 pub(crate) fn menu_pads<'a>(split: Option<&'a SplitScreen>, pads: &'a Gamepads) -> &'a Gamepads {

@@ -32,6 +32,9 @@ pub struct Pad {
     /// True when SDL's underlying joystick GUID identifies this pad as Steam Input's virtual
     /// gamepad (`28de:11ff`), even when `virtualgamepadinfo.txt` rewrites `usb_id`.
     pub(super) steam_virtual: bool,
+    #[cfg(target_os = "macos")]
+    /// Apple's copy of a Steam Controller Puck ([`super::apple_puck`]).
+    pub(super) apple_puck: bool,
     /// The Switch 2 controllers' C button (SDL's Misc 2) is down. It sits outside the button
     /// mapping and goes as `button::C`, which only a host that takes controller identities
     /// gets (its flag is a Steam Controller's left grip touch, nightjar#125).

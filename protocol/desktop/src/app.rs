@@ -1310,6 +1310,10 @@ impl App {
     }
 
     fn poll_stream_event(&mut self, event: &SDL_Event) -> bool {
+        #[cfg(target_os = "macos")]
+        if split::suppresses_puck_event(self.split.as_ref(), &self.pads, event) {
+            return false;
+        }
         let kind = SDL_EventType(unsafe { event.r#type });
         self.note_polled(event);
         let pad_allowed = self.stream_controllers_allowed();
@@ -1335,6 +1339,10 @@ impl App {
     }
 
     fn poll_launcher_event(&mut self, event: &SDL_Event) -> bool {
+        #[cfg(target_os = "macos")]
+        if split::suppresses_puck_event(self.split.as_ref(), &self.pads, event) {
+            return false;
+        }
         self.note_polled(event);
         let controller_test = self.launcher.controllers_captured();
         let woke = launcher_event_wakes_frame(event, controller_test, self.stick_nav.any_held());

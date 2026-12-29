@@ -344,6 +344,8 @@ impl Gamepads {
             raw_axes: [0; 6],
             usb_id: (0, 0),
             steam_virtual: false,
+            #[cfg(target_os = "macos")]
+            apple_puck: false,
             c_down: false,
             mouse,
             touchpad: crate::controller_mouse::Touchpad::default(),

@@ -487,8 +487,14 @@ impl Sc26Manager {
                             continue;
                         }
                     }
+                    #[cfg(target_os = "macos")]
+                    let is_puck = sc26_hid::is_sc26_puck(info.vid, info.pid);
                     let (index, sent_as, refused) = if linked {
                         let Some(index) = (0..MAX_PADS as u8).find(|slot| {
+                            #[cfg(target_os = "macos")]
+                            if !is_puck && self.puck_slots[usize::from(*slot)] {
+                                return false;
+                            }
                             !sdl_used_indices.contains(slot)
                                 && !self
                                     .controllers
