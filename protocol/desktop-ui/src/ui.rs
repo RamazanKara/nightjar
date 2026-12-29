@@ -23,7 +23,7 @@ pub mod doctor_card;
 pub mod feedback_hook;
 pub mod files;
 mod first_run;
-mod frame;
+pub(crate) mod frame;
 pub mod frame_generation;
 mod from_moonlight;
 mod game;

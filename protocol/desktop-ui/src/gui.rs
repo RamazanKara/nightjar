@@ -41,9 +41,13 @@ fn follow_focus_inset(ui: &mut egui::Ui, last: &mut Option<egui::Id>, top_inset:
 /// top edge.
 pub fn scroll_into_view(ui: &egui::Ui, rect: egui::Rect, top_inset: f32) {
     // Clear of the screen's bottom safe area too (a TV's overscan, a phone's home indicator),
-    // and a little more, so the focus ring is not cut at the edge.
-    let below = crate::ui::safe_area::safe_area(ui.ctx()).bottom;
-    let below = if below > 0.0 { below + 16.0 } else { 0.0 };
+    // or the bottom fade above controller/TV button hints, so the focus ring and labels stay clear.
+    let safe = crate::ui::safe_area::safe_area(ui.ctx()).bottom;
+    let below = if safe > 0.0 && crate::ui::frame::foot(ui.ctx()) == 0.0 {
+        safe + 16.0
+    } else {
+        crate::ui::frame::focus_foot(ui.ctx())
+    };
     ui.scroll_to_rect(
         rect.with_min_y(rect.top() - top_inset)
             .with_max_y(rect.bottom() + below),

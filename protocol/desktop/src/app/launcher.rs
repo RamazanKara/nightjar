@@ -2314,11 +2314,12 @@ impl App {
             let read_back = self.screenshot_requested || self.gui.glass_timing();
             sdl::read_back_frames(renderer, read_back);
             let pattern = was_calibrating.then(|| self.launcher.hdr_calibration.pattern());
+            let hdr_white_nits = self.launcher.settings.hdr_white_nits;
             let painter = &mut self.hdr_cal_painter;
             // SAFETY: drawing on the live renderer.
             let drew = self.gui.paint_if_changed(renderer, output, must_draw, || {
                 if let Some(pattern) = &pattern {
-                    painter.paint(renderer, pattern);
+                    painter.paint(renderer, pattern, hdr_white_nits);
                 } else {
                     unsafe {
                         SDL_SetRenderDrawColor(renderer, 0x14, 0x16, 0x1F, 255);

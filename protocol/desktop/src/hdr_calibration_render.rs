@@ -115,6 +115,7 @@ pub(crate) struct Painter {
     texture: Option<*mut SDL_Texture>,
     mode: Option<TextureMode>,
     renderer: usize,
+    white_nits: u32,
 }
 
 impl Painter {
@@ -126,24 +127,31 @@ impl Painter {
         }
         self.mode = None;
         self.renderer = 0;
+        self.white_nits = 0;
     }
 
     fn ensure_hdr_texture(
         &mut self,
         renderer: *mut SDL_Renderer,
+        hdr_white_nits: u32,
     ) -> Option<(*mut SDL_Texture, TextureMode)> {
         let key = renderer as usize;
-        if self.renderer != key {
+        let white_nits = hdr_white_nits.clamp(
+            nightjar_policy::hdr_white::MIN_NITS,
+            nightjar_policy::hdr_white::MAX_NITS,
+        );
+        if self.renderer != key || self.white_nits != white_nits {
             self.release();
             self.renderer = key;
+            self.white_nits = white_nits;
         }
         if let (Some(tex), Some(mode)) = (self.texture, self.mode) {
             return Some((tex, mode));
         }
-        let created = create_swatch_texture(renderer, TextureMode::Pq10)
+        let created = create_swatch_texture(renderer, TextureMode::Pq10, white_nits)
             .map(|t| (t, TextureMode::Pq10))
             .or_else(|| {
-                create_swatch_texture(renderer, TextureMode::ScRgb16)
+                create_swatch_texture(renderer, TextureMode::ScRgb16, white_nits)
                     .map(|t| (t, TextureMode::ScRgb16))
             });
         if let Some((tex, mode)) = created {
@@ -156,13 +164,18 @@ impl Painter {
     }
 
     /// Paints `pattern` across the full render target, returning whether true HDR output was used.
-    pub(crate) fn paint(&mut self, renderer: *mut SDL_Renderer, pattern: &PatternLevels) -> bool {
+    pub(crate) fn paint(
+        &mut self,
+        renderer: *mut SDL_Renderer,
+        pattern: &PatternLevels,
+        hdr_white_nits: u32,
+    ) -> bool {
         let (mut w, mut h) = (0, 0);
         // SAFETY: live renderer with valid out-pointers.
         unsafe { SDL_GetCurrentRenderOutputSize(renderer, &mut w, &mut h) };
         let rects = pattern_rects(w, h, pattern.full_frame);
         let hdr_live = crate::sdl::hdr_available(renderer);
-        if hdr_live && let Some((tex, mode)) = self.ensure_hdr_texture(renderer) {
+        if hdr_live && let Some((tex, mode)) = self.ensure_hdr_texture(renderer, hdr_white_nits) {
             upload_swatches(tex, mode, pattern);
             let px = |idx: usize| SDL_FRect {
                 x: idx as f32,
@@ -207,13 +220,22 @@ impl Painter {
 /// inner square never disappears. iPhone Duo claims none, so the screen itself clips the pattern,
 /// and takes the stream's SDR white, so the step ends at the brightest level a stream can show.
 /// Apple TV claims none either: the TV maps the PQ it is sent.
-const fn pattern_reference(pass_through: bool) -> (f32, f32) {
-    if pass_through { (203.0, 1.0) } else { (80.0, 125.0) }
+fn pattern_reference(pass_through: bool, hdr_white_nits: u32) -> (f32, f32) {
+    if pass_through {
+        let white = hdr_white_nits.clamp(
+            nightjar_policy::hdr_white::MIN_NITS,
+            nightjar_policy::hdr_white::MAX_NITS,
+        ) as f32;
+        (white, 1.0)
+    } else {
+        (80.0, 125.0)
+    }
 }
 
 fn create_swatch_texture(
     renderer: *mut SDL_Renderer,
     mode: TextureMode,
+    hdr_white_nits: u32,
 ) -> Option<*mut SDL_Texture> {
     let (format, space) = match mode {
         TextureMode::Pq10 => (SDL_PIXELFORMAT_ABGR2101010, SDL_COLORSPACE_HDR10),
@@ -240,7 +262,10 @@ fn create_swatch_texture(
             i64::from(space.0),
         );
         if mode == TextureMode::Pq10 {
-            let (white, headroom) = pattern_reference(crate::ios_bridge::known_foldable() || cfg!(target_os = "tvos"));
+            let (white, headroom) = pattern_reference(
+                crate::ios_bridge::known_foldable() || cfg!(target_os = "tvos"),
+                hdr_white_nits,
+            );
             SDL_SetFloatProperty(props, SDL_PROP_TEXTURE_CREATE_SDR_WHITE_POINT_FLOAT, white);
             SDL_SetFloatProperty(props, SDL_PROP_TEXTURE_CREATE_HDR_HEADROOM_FLOAT, headroom);
         }
@@ -304,16 +329,23 @@ mod tests {
     #[test]
     fn duo_and_apple_tv_show_the_hdr_pattern_without_sdl_tone_mapping() {
         assert_eq!(
-            pattern_reference(false),
+            pattern_reference(false, nightjar_policy::hdr_white::DEFAULT_NITS),
             (80.0, 125.0),
             "the author's, on every other device"
         );
-        let (white, headroom) = pattern_reference(true);
+        let (white, headroom) = pattern_reference(true, nightjar_policy::hdr_white::DEFAULT_NITS);
         assert!(
             headroom <= 1.0,
             "no screen has less, so SDL leaves the pattern as it is"
         );
-        assert_eq!(white, 203.0, "the white a PQ stream is drawn with");
+        assert_eq!(white, 203.0, "the default white a PQ stream is drawn with");
+        assert_eq!(
+            pattern_reference(true, 110),
+            (110.0, 1.0),
+            "custom HDR white level matches the stream's SDR white"
+        );
+        assert_eq!(pattern_reference(true, 0), (80.0, 1.0));
+        assert_eq!(pattern_reference(true, 999), (300.0, 1.0));
     }
 
     #[test]

@@ -196,7 +196,7 @@ pub(super) fn runs_under_hints(ctx: &Context) -> bool {
 
 /// How far over the page's end what has the focus comes to rest, so its own words are never in the fade
 /// over the button hints.
-pub(super) fn focus_foot(ctx: &Context) -> f32 {
+pub(crate) fn focus_foot(ctx: &Context) -> f32 {
     if hints_at(ctx).is_none() {
         0.0
     } else if runs_under_hints(ctx) {

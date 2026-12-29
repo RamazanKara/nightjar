@@ -70,7 +70,12 @@ pub(super) struct Shown {
 }
 
 /// The main loop keeps the input in a wait shorter than this: handing it over and taking it back
-/// costs about 20 us (measured on Wayland), and the loop reads its events right after.
+/// costs about 20 us (measured on Wayland), and the loop reads its events right after. On macOS,
+/// `direct_motion::waits::cocoa` only reads input for waits strictly above its 500 us tail sleep
+/// (`SLEPT_NS`), so shorter waits skip rule lookup and lending locks altogether.
+#[cfg(target_os = "macos")]
+const LENDS_FROM_NS: u64 = 500_001;
+#[cfg(not(target_os = "macos"))]
 const LENDS_FROM_NS: u64 = 100_000;
 
 /// Lends `rules` for a `delay` of `ns` and takes them back. Setup time comes off the delay on both

@@ -804,6 +804,7 @@ The iPhone and iPad app has the rows above that apply to it, and these in the sa
 | Setting | Tier | Default | Choices | Notes |
 | --- | --- | --- | --- | --- |
 | Max brightness in HDR<br>`hdr_max_brightness` | More | Off | On, Off | Temporarily raises display brightness during HDR streams for peak highlights and restores it afterward. |
+| HDR white level<br>`hdr_white_nits` | More | 203 nits | 80–300 nits | How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark. |
 | Mobile data bitrate cap<br>`mobile_bitrate_kbps` | More | Off | Off, 3, 5, 10, 15, 20, 30, 50 Mbps | Maximum bitrate used on mobile data or metered hotspots to save data. Off sets no limit. |
 | Stream orientation<br>`stream_orientation` | Main | Automatic | Automatic, Landscape, Portrait, Rotate freely, Reverse landscape, Landscape (both ways) | Lock the screen orientation while streaming or let it follow your device. |
 | Avoid display cutouts<br>`safe_area_fit` | More | Off | On, Off | Inset stream video inside the safe area so notches, Dynamic Island, and the home bar do not cover the picture. |
