@@ -86,6 +86,7 @@ impl IsoTransferPool {
         direction: Direction,
         total: usize,
         out_data: &[u8],
+        packets: &[IsoPacket],
     ) -> Vec<u8> {
         let mut buf = self
             .buffers
@@ -97,7 +98,14 @@ impl IsoTransferPool {
         buf.clear();
         match direction {
             Direction::In => buf.resize(total, 0),
-            Direction::Out => buf.extend_from_slice(&out_data[..total]),
+            Direction::Out => {
+                // USB/IP may leave padding between packets. libusb reads them back to back.
+                buf.reserve(total);
+                for packet in packets {
+                    let start = packet.offset as usize;
+                    buf.extend_from_slice(&out_data[start..start + packet.length as usize]);
+                }
+            }
         }
         buf
     }
@@ -148,6 +156,12 @@ pub fn iso_plan(transfer: &Transfer) -> Result<usize, i32> {
     }
     let mut total = 0usize;
     for packet in &transfer.iso {
+        if transfer.direction == Direction::Out {
+            let end = packet.offset.checked_add(packet.length).ok_or(wire::EINVAL)?;
+            if end > transfer.length || end as usize > transfer.data.len() {
+                return Err(wire::EINVAL);
+            }
+        }
         total = total.checked_add(packet.length as usize).ok_or(wire::EINVAL)?;
     }
     if total == 0 || total > transfer.length as usize || c_int::try_from(total).is_err() {
@@ -227,7 +241,32 @@ pub fn pack_iso_reply(
 mod pool_tests {
     use nightjar_core::usb::Direction;
 
-    use super::{CompletedPacket, IsoTransferPool};
+    use super::{CompletedPacket, IsoPacket, IsoTransferPool, Transfer, iso_plan, wire};
+
+    #[test]
+    fn iso_out_skips_padding_and_rejects_packets_outside_the_payload() {
+        let packet = |offset| IsoPacket { offset, length: 2, ..IsoPacket::default() };
+        let mut transfer = Transfer {
+            seqnum: 1,
+            endpoint: 1,
+            direction: Direction::Out,
+            flags: 0,
+            length: 6,
+            setup: [0; 8],
+            data: vec![1, 2, 0, 0, 3, 4],
+            start_frame: 0,
+            interval: 1,
+            iso: vec![packet(0), packet(4)],
+        };
+        let total = iso_plan(&transfer).unwrap();
+        let mut pool = IsoTransferPool::default();
+        let buf = pool.take_buffer(transfer.direction, total, &transfer.data, &transfer.iso);
+        assert_eq!(buf, [1, 2, 3, 4]);
+        for offset in [5, u32::MAX] {
+            transfer.iso[1].offset = offset;
+            assert_eq!(iso_plan(&transfer), Err(wire::EINVAL));
+        }
+    }
 
     #[test]
     fn iso_transfer_pool_reuses_raw_buffers_and_completed_scratch() {
@@ -252,14 +291,15 @@ mod pool_tests {
         assert_eq!(cap4, 16);
         pool.put_raw(raw4, cap4);
 
-        let buf1 = pool.take_buffer(Direction::In, 4096, &[]);
+        let buf1 = pool.take_buffer(Direction::In, 4096, &[], &[]);
         assert_eq!(buf1.len(), 4096);
         let ptr1 = buf1.as_ptr();
         let cap_b1 = buf1.capacity();
         pool.put_buffer(buf1);
 
         let out_payload = vec![0xA5u8; 2048];
-        let buf2 = pool.take_buffer(Direction::Out, 2048, &out_payload);
+        let packet = IsoPacket { length: 2048, ..IsoPacket::default() };
+        let buf2 = pool.take_buffer(Direction::Out, 2048, &out_payload, &[packet]);
         assert_eq!(buf2.len(), 2048);
         assert_eq!(buf2.as_ptr(), ptr1);
         assert_eq!(buf2.capacity(), cap_b1);

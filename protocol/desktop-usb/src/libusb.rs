@@ -50,6 +50,7 @@ pub fn open_device(
     let mut alt_configs = HashMap::new();
     for index in 0..descriptor.num_configurations() {
         match device.config_descriptor(index) {
+            Ok(c) if c.number() == configuration => continue,
             Ok(c) => {
                 let alt = AltConfig::from_descriptor(&c);
                 configs.insert(
@@ -58,22 +59,11 @@ pub fn open_device(
                 );
                 alt_configs.insert(c.number(), alt);
             }
-            Err(e) => eprintln!("nightjar: USB {busid}: configuration descriptor {index} could not be read, so the host can't set it: {e}"),
+            Err(e) => eprintln!("nightjar: USB {busid}: configuration descriptor {index} could not be read: {e}"),
         }
     }
-    alt_configs.entry(configuration).or_insert_with(|| active_alt.clone());
-    let state = DeviceState {
-        inner: State {
-            configuration,
-            active: configuration,
-            claimed: Vec::new(),
-            endpoints: active_alt.initial_endpoints(),
-            configs,
-            closed: false,
-        },
-        alt_configs,
-        active_alts: HashMap::new(),
-    };
+    let interfaces: Vec<u8> = config.interfaces().map(|i| i.number()).collect();
+    let state = DeviceState::new(configuration, &interfaces, active_alt, configs, alt_configs);
     let class = match descriptor.class_code() {
         0 => config.interfaces().next().and_then(|i| i.descriptors().next()).map_or(0, |s| s.class_code()),
         class => class,
@@ -111,7 +101,6 @@ pub fn open_device(
             unlink_wake: Condvar::new(),
         }),
     };
-    let interfaces: Vec<u8> = config.interfaces().map(|i| i.number()).collect();
     claim(&opened.inner.handle, &mut opened.inner.state().inner, &interfaces)?;
     Ok(Arc::new(opened))
 }
@@ -373,6 +362,33 @@ struct DeviceState {
     inner: State,
     alt_configs: HashMap<u8, AltConfig>,
     active_alts: HashMap<u8, u8>,
+}
+
+impl DeviceState {
+    fn new(
+        configuration: u8,
+        interfaces: &[u8],
+        active_alt: AltConfig,
+        mut configs: HashMap<u8, Config>,
+        mut alt_configs: HashMap<u8, AltConfig>,
+    ) -> Self {
+        // The active descriptor is already known even if a later indexed read failed.
+        let endpoints = active_alt.initial_endpoints();
+        configs.insert(configuration, Config { interfaces: interfaces.to_vec(), endpoints: endpoints.clone() });
+        alt_configs.insert(configuration, active_alt);
+        Self {
+            inner: State {
+                configuration,
+                active: configuration,
+                claimed: Vec::new(),
+                endpoints,
+                configs,
+                closed: false,
+            },
+            alt_configs,
+            active_alts: HashMap::new(),
+        }
+    }
 }
 
 /// Alternate-setting selection on a libusb handle (kept separate from [`Configure`] for test fakes).
@@ -697,8 +713,8 @@ impl Inner {
         self.iso_pools.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn take_iso_buffer(&self, direction: Direction, total: usize, out_data: &[u8]) -> Vec<u8> {
-        self.iso_pools().take_buffer(direction, total, out_data)
+    fn take_iso_buffer(&self, transfer: &Transfer, total: usize) -> Vec<u8> {
+        self.iso_pools().take_buffer(transfer.direction, total, &transfer.data, &transfer.iso)
     }
 
     fn put_iso_buffer(&self, buffer: Vec<u8>) {
@@ -1657,9 +1673,7 @@ impl UsbDevice for Libusb {
                 Ok(total) => total,
                 Err(status) => return done.complete(Reply::failed(status)),
             };
-            let buffer = self
-                .inner
-                .take_iso_buffer(transfer.direction, total, &transfer.data);
+            let buffer = self.inner.take_iso_buffer(&transfer, total);
             PendingAsync {
                 seqnum: transfer.seqnum,
                 lane: lane_key,
@@ -2053,6 +2067,23 @@ mod unit_tests {
         assert_eq!(dev.inner.endpoints.get(&0x81), Some(&(TransferType::Interrupt, 8)));
         assert!(!dev.inner.endpoints.contains_key(&0x02));
         assert_eq!(dev.inner.endpoints.get(&0x83), Some(&(TransferType::Interrupt, 64)));
+    }
+
+    #[test]
+    fn active_descriptor_survives_failed_indexed_read_on_reset_and_reconfigure() {
+        let mut alt = AltConfig::default();
+        alt.add_setting(2, 0, [(0x81, (TransferType::Interrupt, 64))]);
+        alt.add_setting(4, 0, []);
+        let mut state = DeviceState::new(1, &[2, 4], alt, HashMap::new(), HashMap::new()).inner;
+        let handle = ReleaseLog::default();
+        claim(&handle, &mut state, &[2, 4]).unwrap();
+        assert_eq!(reset_port(&handle, &mut state, "1-2").status, 0);
+        assert_eq!(state.claimed, [2, 4]);
+        assert_eq!(set_configuration(&handle, &mut state, 0, "1-2").status, 0);
+        assert_eq!(set_configuration(&handle, &mut state, 1, "1-2").status, 0);
+        assert_eq!(state.endpoints[&0x81], (TransferType::Interrupt, 64));
+        close_state(&handle, &mut state, "1-2");
+        assert_eq!(*handle.0.borrow(), [2, 4]);
     }
 
     #[test]
