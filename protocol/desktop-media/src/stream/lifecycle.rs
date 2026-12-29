@@ -933,6 +933,18 @@ impl Streaming {
         self.remote_pointer.suspended = false;
         self.shared.background_muted.store(false, Ordering::Relaxed);
         self.mobile.resumed_at = Some(Instant::now());
+        #[cfg(target_os = "ios")]
+        {
+            self.mobile.awaiting_picture =
+                !self.audio_only() && self.facts.role != AppRole::InputOnly;
+            if self.focused
+                && self.captured
+                && !self.overlay_capture.any_open()
+                && !self.agent_approval_holds_cursor
+            {
+                self.set_capture(window, true);
+            }
+        }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
             let with_mic = self.settings.microphone

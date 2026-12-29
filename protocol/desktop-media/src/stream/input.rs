@@ -448,6 +448,10 @@ impl Streaming {
                 SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED => {
                     #[cfg(target_os = "ios")]
                     {
+                        // Release contacts in the old coordinate space once per resize gesture.
+                        if self.mobile.resize_at.replace(Instant::now()).is_none() {
+                            self.raise_all_keys_with_pad_mask(pads.active_mask());
+                        }
                         // Rotation can swap the edges without changing the physical panel.
                         self.mobile.last_video_rect = None;
                         self.text_field.cancel_tap();
@@ -747,6 +751,24 @@ impl Streaming {
                     // touchscreens may drive on-screen controls or screen-touch input.
                     if SDL_GetTouchDeviceType(f.touchID) != SDL_TOUCH_DEVICE_DIRECT {
                         return;
+                    }
+                    #[cfg(target_os = "ios")]
+                    if kind == SDL_EVENT_FINGER_DOWN
+                        && self.captured
+                        && !self.absolute
+                        && !self.overlay_capture.any_open()
+                        && !self.agent_approval_holds_cursor
+                        && self.mobile.retry_mouse
+                        && SDL_HasMouse()
+                        && !SDL_GetWindowRelativeMouseMode(window)
+                    {
+                        self.set_capture(window, true);
+                        // A refused retry must leave touch controls usable.
+                        self.mobile.retry_mouse = false;
+                        if SDL_GetWindowRelativeMouseMode(window) {
+                            self.show_toast(tr("Mouse: captured for games"));
+                            return;
+                        }
                     }
                     if cfg!(any(target_os = "ios", target_os = "tvos")) {
                         let mut win_size = (0, 0);

@@ -182,6 +182,13 @@ pub struct MobileRuntime {
     /// What a slow finger moved the pointer by less than a whole step: it goes with the next move.
     touch_move_rest: (f32, f32),
     pub pad_runtime: OnScreenPadRuntime,
+    #[cfg(target_os = "ios")]
+    pub awaiting_picture: bool,
+    #[cfg(target_os = "ios")]
+    pub retry_mouse: bool,
+    #[cfg(target_os = "ios")]
+    pub resize_at: Option<std::time::Instant>,
+    pub game_pads: Option<crate::config::GamePads>,
     pub pad_layout_landscape: PadLayout,
     pub pad_layout_portrait: PadLayout,
     pub last_pad_state: VirtualGamepadState,
@@ -248,6 +255,13 @@ impl MobileRuntime {
             touch_sm: TouchStateMachine::new(),
             touch_move_rest: (0.0, 0.0),
             pad_runtime: OnScreenPadRuntime::new(),
+            #[cfg(target_os = "ios")]
+            awaiting_picture: false,
+            #[cfg(target_os = "ios")]
+            retry_mouse: false,
+            #[cfg(target_os = "ios")]
+            resize_at: None,
+            game_pads: None,
             pad_layout_landscape: PadLayout::default_landscape(),
             pad_layout_portrait: PadLayout::default_portrait(),
             last_pad_state: VirtualGamepadState::default(),

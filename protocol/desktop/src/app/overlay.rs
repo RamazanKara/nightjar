@@ -2159,6 +2159,7 @@ pub(crate) fn draw_overlay(
                 _ => ui::onscreen_pad::FaceGlyphStyle::Xbox,
             };
             if overlay.osc_editor.active {
+                overlay.osc_editor.preset = s.mobile.game_pads.as_ref().map(|pads| pads.selected());
                 let layout = s.mobile.active_layout_mut(portrait);
                 match ui::onscreen_pad::draw_editor(
                     &ctx,
@@ -2174,12 +2175,16 @@ pub(crate) fn draw_overlay(
                         overlay.osc_layout_dirty = true;
                     }
                     ui::onscreen_pad::EditorAction::Reset => {
-                        *layout = if portrait {
-                            nightjar_policy::onscreen_pad::PadLayout::default_portrait()
-                        } else {
-                            nightjar_policy::onscreen_pad::PadLayout::default_landscape()
-                        };
+                        *layout = overlay.osc_editor.preset.unwrap_or_default().layout(portrait);
                         overlay.osc_layout_dirty = true;
+                    }
+                    ui::onscreen_pad::EditorAction::Switch(next) => {
+                        let mobile = &mut s.mobile;
+                        if let Some(pads) = &mut mobile.game_pads {
+                            pads.switch(next, &mut mobile.pad_layout_landscape, &mut mobile.pad_layout_portrait);
+                            overlay.osc_layout_dirty = true;
+                            s.needs_redraw = true;
+                        }
                     }
                     ui::onscreen_pad::EditorAction::Done => {
                         overlay.osc_layout_dirty = true;

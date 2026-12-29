@@ -597,6 +597,7 @@ impl PendingSave {
 
 type OscLayouts = (
     Store,
+    Option<config::GamePads>,
     nightjar_policy::onscreen_pad::PadLayout,
     nightjar_policy::onscreen_pad::PadLayout,
 );
@@ -650,8 +651,11 @@ impl DiskIoWorker {
                         let _ = error_tx.send(e.to_string());
                         waker();
                     }
-                    if let Some((store, landscape, portrait)) = osc_job
-                        && let Err(e) = store.save_osc_layouts(&landscape, &portrait)
+                    if let Some((store, game, landscape, portrait)) = osc_job
+                        && let Err(e) = match game {
+                            Some(pads) => store.save_game_pads(pads, landscape, portrait),
+                            None => store.save_osc_layouts(&landscape, &portrait),
+                        }
                     {
                         let _ = error_tx.send(e.to_string());
                         waker();
@@ -675,12 +679,13 @@ impl DiskIoWorker {
     fn enqueue_osc(
         &self,
         store: Store,
+        game: Option<config::GamePads>,
         landscape: nightjar_policy::onscreen_pad::PadLayout,
         portrait: nightjar_policy::onscreen_pad::PadLayout,
     ) {
         let (lock, cvar) = &*self.shared;
         let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
-        queue.osc = Some((store, landscape, portrait));
+        queue.osc = Some((store, game, landscape, portrait));
         cvar.notify_one();
     }
 
@@ -858,6 +863,7 @@ impl StreamDiskIo {
                 match self.ensure_worker(waker) {
                     Ok(worker) => worker.enqueue_osc(
                         store.clone(),
+                        streaming.mobile.game_pads.clone(),
                         streaming.mobile.pad_layout_landscape.clone(),
                         streaming.mobile.pad_layout_portrait.clone(),
                     ),
@@ -896,6 +902,7 @@ impl StreamDiskIo {
                 match self.ensure_worker(waker) {
                     Ok(worker) => worker.enqueue_osc(
                         store.clone(),
+                        streaming.mobile.game_pads.clone(),
                         streaming.mobile.pad_layout_landscape.clone(),
                         streaming.mobile.pad_layout_portrait.clone(),
                     ),
@@ -978,7 +985,7 @@ mod disk_io_tests {
         let mut land = PadLayout::default_landscape();
         land.controls.values_mut().for_each(|c| c.scale = 1.25);
         let port = PadLayout::default_portrait();
-        worker.enqueue_osc(store.clone(), land.clone(), port.clone());
+        worker.enqueue_osc(store.clone(), None, land.clone(), port.clone());
 
         io.flush_and_join(&settings, &store, None, &waker);
         assert!(io.take_settings_error().is_none());
@@ -1029,7 +1036,7 @@ mod disk_io_tests {
         let waker: hosts::Waker = std::sync::Arc::new(|| {});
         let mut io = StreamDiskIo::default();
         let worker = io.ensure_worker(&waker).unwrap();
-        worker.enqueue_osc(store.clone(), moved, port);
+        worker.enqueue_osc(store.clone(), None, moved, port);
         io.flush_and_join(&store.settings(), &store, None, &waker);
         allow(0o700);
 

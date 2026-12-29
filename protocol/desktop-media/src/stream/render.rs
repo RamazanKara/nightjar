@@ -1096,6 +1096,16 @@ impl Streaming {
     /// the timing CSV's row and the latencies. Both sides of a split screen count theirs after
     /// the one present that showed them.
     pub(super) fn record_shown(&mut self, p: present::Pending, at: Shown) {
+        #[cfg(target_os = "ios")]
+        if std::mem::take(&mut self.mobile.awaiting_picture)
+            && self
+                .toast
+                .as_ref()
+                .is_some_and(|(text, _)| text == tr("Reconnecting…"))
+        {
+            self.toast = None;
+            self.needs_redraw = true;
+        }
         let presented = at.returned_us;
         let w = &mut self.window;
         w.shown += 1;

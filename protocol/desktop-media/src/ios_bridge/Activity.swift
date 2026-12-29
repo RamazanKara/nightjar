@@ -19,13 +19,22 @@ struct StreamAttributes: ActivityAttributes {
 @MainActor
 private enum StreamActivity {
     static var current: Activity<StreamAttributes>?
+    // ActivityKit calls suspend. Preserve callback order across rapid app switches and exits.
+    static var pending: Task<Void, Never>?
 
     static func update(_ value: Int32) {
         guard let state = StreamAttributes.ContentState(rawValue: value) else {
             // This also runs once at start, in case the last process was killed.
+            var ending = Activity<StreamAttributes>.activities
+            if let current, !ending.contains(where: { $0.id == current.id }) {
+                ending.append(current)
+            }
             current = nil
-            for activity in Activity<StreamAttributes>.activities {
-                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            pending = Task { [pending, ending] in
+                await pending?.value
+                for activity in ending {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
             }
             return
         }
@@ -35,7 +44,11 @@ private enum StreamActivity {
         if let activity = current {
             // A swipe to dismiss is final for this stream.
             if activity.activityState == .active || activity.activityState == .stale {
-                Task { await activity.update(content) }
+                pending = Task { [pending] in
+                    await pending?.value
+                    guard current?.id == activity.id else { return }
+                    await activity.update(content)
+                }
             }
         } else if state == .playing && ActivityAuthorizationInfo().areActivitiesEnabled {
             current = try? Activity.request(

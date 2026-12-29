@@ -487,7 +487,10 @@ class IosPackagingTests(unittest.TestCase):
                 self.assertTrue(all(Path(item).is_file() for item in command if item.endswith(".swift")))
                 check.assert_called_once_with(bundle / "NightjarWidget", arch, "ios", sim, "16.0")
                 self.assertEqual(sign, ["codesign", "--force", "--sign", "-", str(bundle)])
-                for locale in ("en", "de", "pt-BR", "zh-Hans", "zh-Hant"):
+                locales = {path.stem for path in bundle.glob("*.lproj")}
+                self.assertEqual(locales, {"en", "de", "es", "fr", "it", "ja", "ko", "pl", "pt-BR",
+                                           "ru", "tr", "uk", "vi", "zh-Hans", "zh-Hant"})
+                for locale in locales:
                     strings = plistlib.loads((bundle / f"{locale}.lproj/Localizable.strings").read_bytes())
                     for key in ("Continue", "Games", "PCs", "Recently played", "Streaming",
                                 "Open", "Reconnecting…", "Return to stream"):

@@ -1,5 +1,7 @@
 //! Persistent JSON config directory store, atomic private writes, and recovery backups.
 
+mod game_pads;
+pub use game_pads::{GamePads, PadPreset};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

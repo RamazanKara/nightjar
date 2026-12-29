@@ -115,11 +115,15 @@ private struct NowPlaying: Widget {
 
     private func symbol(_ context: ActivityViewContext<StreamAttributes>) -> String {
         if context.isStale { return "gamecontroller" }
-        return context.state == .reconnecting ? "wifi.exclamationmark" : "gamecontroller.fill"
+        switch context.state {
+        case .playing: return "gamecontroller.fill"
+        case .reconnecting: return "wifi.exclamationmark"
+        case .background: return "pause.circle"
+        }
     }
 
     @ViewBuilder private func elapsed(_ context: ActivityViewContext<StreamAttributes>) -> some View {
-        if !context.isStale {
+        if !context.isStale && context.state == .playing {
             Text(context.attributes.started, style: .timer)
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
@@ -157,8 +161,8 @@ private struct NowPlaying: Widget {
             } compactLeading: {
                 Image(systemName: symbol(context)).accessibilityLabel(Text(title(context)))
             } compactTrailing: {
-                if context.isStale {
-                    Image(systemName: "arrow.up.right")
+                if context.isStale || context.state != .playing {
+                    Image(systemName: "arrow.up.right").accessibilityLabel(Text(title(context)))
                 } else {
                     elapsed(context).font(.caption2).frame(width: 50)
                 }

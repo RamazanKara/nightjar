@@ -236,6 +236,16 @@ impl App {
             streaming.mobile.pad_layout_landscape,
             streaming.mobile.pad_layout_portrait,
         ) = self.store.osc_layouts();
+        #[cfg(target_os = "ios")]
+        if let Some(host) = self.hosts.get(streaming.plan.host_id) {
+            let mobile = &mut streaming.mobile;
+            mobile.game_pads = self.store.game_pads(
+                &host.record.unique_id,
+                streaming.plan.app.id,
+                &mut mobile.pad_layout_landscape,
+                &mut mobile.pad_layout_portrait,
+            );
+        }
         self.overlay
             .magnifier
             .begin(streaming.plan.reconnecting, || self.store.magnifier());

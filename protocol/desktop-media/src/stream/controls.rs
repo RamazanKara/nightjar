@@ -752,8 +752,8 @@ impl Streaming {
                     }
                 }
             } else {
-                SDL_SetWindowRelativeMouseMode(window, on);
-                if on {
+                let relative = SDL_SetWindowRelativeMouseMode(window, on);
+                if on && (!cfg!(target_os = "ios") || relative) {
                     // `sync_cursor_mode` -> `cursor.clear()` resets to SDL's default arrow and
                     // calls `SDL_ShowCursor()`; when relative mouse mode was already active,
                     // `SDL_SetWindowRelativeMouseMode` is a no-op and would otherwise leave
@@ -766,7 +766,23 @@ impl Streaming {
             }
             let grab = system_keys::keyboard_grab(on, self.system_keys());
             let sdl_grab = self.direct_motion.keyboard_grab(window, grab);
-            system_keys::log_keyboard_grab_result(SDL_SetWindowKeyboardGrab(window, sdl_grab));
+            let _keyboard =
+                system_keys::log_keyboard_grab_result(SDL_SetWindowKeyboardGrab(window, sdl_grab));
+            #[cfg(target_os = "ios")]
+            {
+                self.mobile.retry_mouse = on
+                    && self.focused
+                    && !self.absolute
+                    && SDL_HasMouse()
+                    && !SDL_GetWindowRelativeMouseMode(window);
+                if self.mobile.retry_mouse {
+                    SDL_ShowCursor();
+                    self.add_toast(tr("Mouse capture failed. Tap the stream to try again."));
+                }
+                if self.focused && sdl_grab && !_keyboard && SDL_HasKeyboard() {
+                    self.add_toast(tr("System shortcuts stay on this device."));
+                }
+            }
             // The Mac's shortcuts are the session's: only while this window is in front.
             #[cfg(target_os = "macos")]
             self.direct_motion

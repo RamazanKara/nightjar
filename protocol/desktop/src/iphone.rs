@@ -60,6 +60,8 @@ impl crate::App {
 
     pub(crate) fn phone_away(&mut self, quitting: bool) {
         crate::ios_bridge::launcher::detach();
+        // A transfer can start in the same pass that presents the system picker.
+        crate::ios_bridge::finish_in_background(!quitting && self.launcher.transfer_needs_screen());
         self.phone_status(if !quitting && self.iphone.in_stream {
             Status::Background
         } else {
@@ -71,8 +73,21 @@ impl crate::App {
         use crate::ios_bridge::launcher;
         use crate::ui::Dialog;
 
+        if let Some((stream, _)) = self.streaming.as_mut()
+            && stream.mobile.awaiting_picture
+            && !stream.network_lost
+            && stream
+                .mobile
+                .resumed_at
+                .is_some_and(|at| at.elapsed() >= Duration::from_secs(1))
+            && stream.toast.is_none()
+        {
+            stream.show_toast(crate::strings::tr("Reconnecting…"));
+        }
         let status = match self.streaming.as_ref() {
-            Some((stream, _)) if stream.network_lost => Status::Reconnecting,
+            Some((stream, _)) if stream.network_lost || stream.mobile.awaiting_picture => {
+                Status::Reconnecting
+            }
             Some(_) => Status::Playing,
             None if self
                 .attempts
@@ -126,6 +141,20 @@ mod tests {
         assert_eq!(text_scale(42.0, 568.0, 320.0), Some(123));
         assert_eq!(text_scale(42.0, 1024.0, 768.0), Some(180));
         assert_eq!(text_scale(0.0, 0.0, 0.0), None);
+    }
+
+    #[test]
+    fn background_never_heartbeats_and_disconnect_ends_even_while_reconnecting() {
+        use Status::*;
+        let mut phone = Phone::default();
+        let now = Instant::now();
+        let later = now + Duration::from_secs(181);
+        assert_eq!(phone.report(Playing, false, now), Some(Playing));
+        assert_eq!(phone.report(Background, false, now), Some(Background));
+        assert_eq!(phone.report(Background, false, later), None);
+        assert_eq!(phone.report(Reconnecting, false, later), Some(Reconnecting));
+        assert_eq!(phone.report(Idle, false, later), Some(Idle));
+        assert!(!phone.in_stream);
     }
 
     #[test]

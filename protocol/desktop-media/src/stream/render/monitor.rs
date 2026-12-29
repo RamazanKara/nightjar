@@ -138,11 +138,27 @@ impl Streaming {
         if !cfg!(target_os = "ios") {
             return;
         }
+        #[cfg(target_os = "ios")]
+        if self
+            .mobile
+            .resize_at
+            .is_some_and(|at| at.elapsed() >= Duration::from_millis(300))
+        {
+            self.mobile.resize_at = None;
+            if self.focused
+                && self.captured
+                && !self.overlay_capture.any_open()
+                && !self.agent_approval_holds_cursor
+            {
+                self.set_capture(window, true);
+            }
+        }
         self.follow_brightness(window);
         let setting = self.settings.external_display;
         if !setting {
             // Switched on again, a buried monitor gets another chance.
             self.monitor.buried = Buried::default();
+            self.monitor.failed = false;
         }
         let has_video = self.facts.role != AppRole::InputOnly && !self.audio_only();
         let now = self.started.elapsed().as_millis() as u64;
@@ -152,8 +168,8 @@ impl Streaming {
         let scene = bridge::scene(ui_window);
         // Switched off, iOS 27 no longer says whether there is one: the choice stays to switch back.
         self.monitor.offered = has_video
-            && !self.monitor.failed
-            && ((self.monitor.offered && !setting)
+            && (self.monitor.failed
+                || self.monitor.offered && !setting
                 || scene.map_or_else(bridge::available, |scene| !scene.app_window_on_it));
         let still_there = setting && scene.is_some();
         let buried = &mut self.monitor.buried;
@@ -174,6 +190,15 @@ impl Streaming {
         match change {
             Some(Change::Show(monitor)) => {
                 if bridge::show() {
+                    self.add_toast(format!(
+                        "{} · {}",
+                        tr("Active monitor"),
+                        trf(
+                            "{0} × {1} at {2} Hz",
+                            &[&monitor.width, &monitor.height, &monitor.refresh_hz]
+                        )
+                    ));
+
                     eprintln!(
                         "nightjar: the picture goes to a monitor, {}x{} at {} Hz",
                         monitor.width, monitor.height, monitor.refresh_hz
@@ -181,6 +206,7 @@ impl Streaming {
                 } else {
                     eprintln!("nightjar: iOS took the monitor away before the picture was on it");
                     self.monitor.follow.refused();
+                    self.add_toast(tr("Video is back on this device."));
                 }
                 self.picture_moved(window, renderer, device);
             }
@@ -191,7 +217,7 @@ impl Streaming {
                 // Hidden behind another app, or put back between two passes: a new connection would
                 // start on that monitor again, and again. The stream goes on as it is, scaled.
                 self.monitor.asks &= !still_there;
-                self.show_toast(tr("Video is back on this device."));
+                self.add_toast(tr("Video is back on this device."));
             }
             // The window a reconnect kept, with the monitor or the setting gone meanwhile.
             None if settled => {
@@ -486,6 +512,9 @@ impl Streaming {
     fn give_up_monitor(&mut self, why: &str) {
         eprintln!("nightjar: the picture cannot go to the monitor: {why}");
         self.monitor.failed = true;
+        self.add_toast(tr(
+            "Monitor unavailable. Turn Video output off and on to retry.",
+        ));
         // `follow_monitor` takes the window away on the next pass.
         self.needs_redraw = true;
     }
