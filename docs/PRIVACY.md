@@ -148,20 +148,19 @@ answer, so the servers are asked for it too, at home as well, and again about
 every two minutes while Nightjar is open and looking for it.
 
 The servers are `stun.moonlight-stream.org` and `stun.cloudflare.com`, which
-tell this device its public address, and the Mainline DHT, where it meets the
-PC: a public peer-to-peer directory that BitTorrent apps also use (joined
-through `router.bittorrent.com`, `dht.transmissionbt.com`,
-`router.utorrent.com` and `dht.libtorrent.org`). Nightjar only reads and
-leaves encrypted notes there; nothing is downloaded or shared through it.
-Directory nodes, run by anyone, see your public IP address and store notes
-encrypted with keys only this device and the PC hold; they cannot read them.
-A node that sees a note published can link that device's notes within the
-same hour, but not across hours: the signing key changes every hour and
-only this device and the PC can derive the next one. Notes published by
-older versions keep their one static signing key until they expire, so
-those stay linkable across hours until then. On a punched path the encrypted
-stream travels directly between this device and the PC. Turn the setting off
-to stop these lookups.
+tell this device its public address, and OpenDHT, where it meets the PC: a
+public peer-to-peer directory also used by Jami and other OpenDHT apps (joined
+through `bootstrap.jami.net:4222`). Nightjar runs in client/read-only mode
+(it does not store data for others or route queries) and only reads and leaves
+opaque encrypted notes there. Third-party OpenDHT nodes, run by volunteers and
+others, see your public IP address and port, queries for hashes that change
+every hour, and encrypted notes sealed with keys only this device and the PC
+hold; they cannot read their contents. Notes refresh while online and expire
+shortly after going offline. A node that sees a note published can link
+refreshes within the same hour, but not across hours: the target hash changes
+every hour and only this device and the PC can derive the next one. On a
+punched path the encrypted stream travels directly between this device and the
+PC. Turn the setting off to stop these lookups.
 
 ### Private networks
 
