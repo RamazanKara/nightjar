@@ -7,6 +7,7 @@
 //! patches. `protocol/difftest` checks it against that C.
 //! Modified 2026-12-27 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to check for a drained socket after a block of live audio.
+//! Modified 2026-12-29 by [Rubylight](https://github.com/RamazanKara/Rubylight) to drain borrowed packets.
 
 pub mod passthrough;
 mod queue;
@@ -79,7 +80,6 @@ pub struct AudioReceiver {
     /// Read clock and remaining packets when the current run of paced audio began.
     paced_since: Option<(u64, u32)>,
     received_data: bool,
-    packet: Vec<u8>,
     plain: Vec<u8>,
     /// AC3 and E-AC3 streams: the frames their packets carry.
     frames: Option<Frames>,
@@ -108,7 +108,6 @@ impl AudioReceiver {
             packets_to_drop: INITIAL_DROP_MS / config.packet_duration_ms.max(1),
             paced_since: None,
             received_data: false,
-            packet: Vec::with_capacity(MAX_PACKET_SIZE),
             plain: Vec::with_capacity(MAX_PACKET_SIZE + 16),
             frames: None,
             max_packet: MAX_PACKET_SIZE,
@@ -162,7 +161,6 @@ impl AudioReceiver {
     pub fn unchunked_frames(&mut self) {
         self.frames = Some(Frames::Unchunked(passthrough::UnchunkedFrames::default()));
         self.max_packet = MAX_UNCHUNKED_PACKET_SIZE;
-        self.packet.reserve(MAX_UNCHUNKED_PACKET_SIZE);
         self.plain.reserve(MAX_UNCHUNKED_PACKET_SIZE + 16);
     }
 
@@ -271,20 +269,13 @@ impl AudioReceiver {
     }
 
     fn drain_ready(&mut self, out: &mut impl FnMut(AudioOutput<'_>)) {
-        while let Some(next) = self.queue.next_packet(&mut self.packet) {
-            match next {
-                Queued::Lost => out(AudioOutput::Lost),
-                Queued::Plain => out(AudioOutput::Packet(&self.packet)),
-                Queued::Packet { seq } => Self::play(
-                    &mut self.decryptor,
-                    &mut self.plain,
-                    &mut self.queue.stats,
-                    seq,
-                    &self.packet,
-                    out,
-                ),
+        self.queue.drain_ready(|next, stats| match next {
+            Queued::Lost => out(AudioOutput::Lost),
+            Queued::Plain(bytes) => out(AudioOutput::Packet(bytes)),
+            Queued::Packet { seq, bytes } => {
+                Self::play(&mut self.decryptor, &mut self.plain, stats, seq, bytes, out)
             }
-        }
+        });
     }
 
     /// A chunk is only part of a frame, so its count cannot measure elapsed audio.

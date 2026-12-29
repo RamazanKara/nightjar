@@ -4,6 +4,7 @@
 //! microseconds).
 //! Modified 2026-12-24 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to share the negotiated packet duration with the startup check.
+//! Modified 2026-12-29 by [Rubylight](https://github.com/RamazanKara/Rubylight) to drain borrowed packets.
 
 use std::collections::VecDeque;
 
@@ -31,16 +32,16 @@ pub(super) enum AddResult {
     HandleNow,
     /// Play the packet now, then drain the contiguous packets already buffered behind it.
     HandleNowAndDrain,
-    /// Packets are ready in [`AudioQueue::next_packet`].
+    /// Packets are ready in [`AudioQueue::drain_ready`].
     Ready,
 }
 
 /// A packet released by the queue.
-pub(super) enum Queued {
+pub(super) enum Queued<'a> {
     /// The next packet, with this sequence number (unencrypted, CBC, or FEC-recovered AEAD).
-    Packet { seq: u16 },
+    Packet { seq: u16, bytes: &'a [u8] },
     /// The next packet's plaintext, already authenticated on arrival before queueing.
-    Plain,
+    Plain(&'a [u8]),
     /// The next packet was lost and could not be recovered.
     Lost,
 }
@@ -144,8 +145,10 @@ pub(super) const MAX_AEAD_FEC_LOOKAHEAD_SEQS: u16 = (MAX_FEC_BLOCKS * DATA_SHARD
 
 pub(super) struct AudioQueue {
     /// Blocks in sequence order.
-    blocks: VecDeque<FecBlock>,
-    free_blocks: Vec<FecBlock>,
+    // Move only pointers when recycling blocks or inserting late packets.
+    blocks: VecDeque<Box<FecBlock>>,
+    #[expect(clippy::vec_box, reason = "reuse the queue's boxed blocks")]
+    free_blocks: Vec<Box<FecBlock>>,
     rs: ReedSolomon,
     next_rtp_seq: u16,
     oldest_rtp_base_seq: Option<u16>,
@@ -226,7 +229,7 @@ impl AudioQueue {
         self.blocks.len()
     }
 
-    fn allocate_block(&mut self, block_size: u16) -> FecBlock {
+    fn allocate_block(&mut self, block_size: u16) -> Box<FecBlock> {
         let size =
             DATA_SHARDS * (RTP_HEADER + block_size as usize) + FEC_SHARDS * block_size as usize;
         if let Some(mut block) = self.free_blocks.pop() {
@@ -235,7 +238,7 @@ impl AudioQueue {
             block.block_size = block_size;
             return block;
         }
-        FecBlock {
+        Box::new(FecBlock {
             storage: vec![0; size],
             plain: std::array::from_fn(|_| Vec::new()),
             has_plain: [false; DATA_SHARDS],
@@ -251,7 +254,7 @@ impl AudioQueue {
             next_data_index: 0,
             allow_discontinuity: false,
             block_size,
-        }
+        })
     }
 
     fn free_block_head(&mut self) {
@@ -656,8 +659,10 @@ impl AudioQueue {
             let in_order = header.seq == self.next_rtp_seq;
             let finishes_block =
                 in_order && next_seq == block.base_seq.wrapping_add(DATA_SHARDS as u16);
-            // The 4th in-order head packet plays straight from `datagram` and frees the block.
-            if !finishes_block {
+            // The last arriving data shard needs no FEC copy if it plays directly,
+            // even when earlier arrivals are still waiting behind it.
+            if !in_order || (!finishes_block && usize::from(block.data_received) + 1 < DATA_SHARDS)
+            {
                 block.data_packet_mut(pos).copy_from_slice(packet);
                 if !in_order && let Some(plain_bytes) = plain {
                     block.plain[pos].clear();
@@ -716,51 +721,30 @@ impl AudioQueue {
         }
     }
 
-    /// `RtpaGetQueuedPacket`: the next packet to play, copied to `out` (RTP header and
-    /// payload), or `None` when waiting.
-    pub(super) fn next_packet(&mut self, out: &mut Vec<u8>) -> Option<Queued> {
-        if self
-            .blocks
-            .front()
-            .is_some_and(|head| head.allow_discontinuity)
-        {
-            let head = &mut self.blocks[0];
-            let lost = head.marks[head.next_data_index as usize];
-            if lost {
-                // Conceal this packet.
-                head.next_data_index += 1;
-                self.next_rtp_seq = self.next_rtp_seq.wrapping_add(1);
-            }
-            if usize::from(self.blocks[0].next_data_index) == DATA_SHARDS {
-                self.free_block_head();
-            }
-            if lost {
-                return Some(Queued::Lost);
-            }
-        }
-
-        if self.has_packet_ready() {
+    /// Lend queued bytes to the renderer before recycling their block.
+    pub(super) fn drain_ready(&mut self, mut play: impl FnMut(Queued<'_>, &mut AudioStats)) {
+        while self.has_packet_ready() {
             let head = &mut self.blocks[0];
             let index = head.next_data_index as usize;
-            let queued = if head.has_plain[index] {
-                head.has_plain[index] = false;
-                std::mem::swap(out, &mut head.plain[index]);
-                Queued::Plain
+            let seq = head.base_seq.wrapping_add(index as u16);
+
+            let queued = if head.marks[index] {
+                // Only a discontinuity can make a missing shard ready.
+                Queued::Lost
+            } else if head.has_plain[index] {
+                Queued::Plain(&head.plain[index])
             } else {
-                out.clear();
-                out.extend_from_slice(head.data_packet(index));
                 Queued::Packet {
-                    seq: head.base_seq.wrapping_add(index as u16),
+                    seq,
+                    bytes: head.data_packet(index),
                 }
             };
+            play(queued, &mut self.stats);
             head.next_data_index += 1;
-            let done = usize::from(head.next_data_index) == DATA_SHARDS;
             self.next_rtp_seq = self.next_rtp_seq.wrapping_add(1);
-            if done {
+            if usize::from(head.next_data_index) == DATA_SHARDS {
                 self.free_block_head();
             }
-            return Some(queued);
         }
-        None
     }
 }

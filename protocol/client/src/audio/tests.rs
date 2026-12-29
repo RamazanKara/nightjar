@@ -1518,3 +1518,94 @@ fn sound_returns_after_a_long_outage_under_aead() {
     assert_eq!(played, pts[40_016..].to_vec());
     assert_eq!(rx.stats().decrypt_failures, 0);
 }
+
+#[test]
+#[ignore = "release microbenchmark"]
+fn bench_audio_receive() {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    for size in [120, 960] {
+        let packets = stream(2148, size);
+        for (case, order) in [
+            ("ordered", &[0, 1, 2, 3, 4, 5][..]),
+            ("reordered", &[1, 0, 3, 2, 4, 5]),
+            ("repair", &[0, 2, 3, 4, 5]),
+        ] {
+            let mut times = Vec::new();
+            for _ in 0..15 {
+                let mut elapsed = std::time::Duration::ZERO;
+                for _ in 0..100 {
+                    let mut rx = AudioReceiver::new(config());
+                    for packet in &packets[..150] {
+                        rx.receive(packet, 0, &mut |_| unreachable!());
+                    }
+                    let mut count = 0;
+                    let start = Instant::now();
+                    for block in packets[150..].as_chunks::<6>().0 {
+                        for &i in order {
+                            rx.receive(black_box(&block[i]), 0, &mut |output| {
+                                let AudioOutput::Packet(bytes) = output else {
+                                    panic!()
+                                };
+                                black_box(bytes);
+                                count += 1;
+                            });
+                        }
+                    }
+                    elapsed += start.elapsed();
+                    assert_eq!(count, 2048);
+                }
+                times.push(elapsed.as_nanos() as f64 / 204800.0);
+            }
+            times.sort_by(f64::total_cmp);
+            eprintln!("{case} {size} bytes {:.2} ns/audio packet", times[7]);
+        }
+    }
+}
+
+#[test]
+fn every_four_shard_arrival_order_drains_exact_bytes_across_reused_blocks() {
+    use rubylight_wire::aead_media::MediaSuite;
+
+    // All 6P4 orders include both parity rows, either alone, and no loss.
+    const BLOCKS: usize = 6 * 5 * 4 * 3;
+    let key = [0x42; 16];
+    let (plain, sealed) = make_aead_audio_packets(key, 7, (BLOCKS + 1) * 4, 120);
+    for encrypted in [false, true] {
+        let mut rx = AudioReceiver::new(config());
+        rx.packets_to_drop = 0;
+        let packets = if encrypted {
+            rx.enable_aead(MediaSuite::Aes128Gcm, key, 7);
+            stream_of(sealed.iter().map(|packet| packet[12..].to_vec()).collect())
+        } else {
+            stream_of(plain.clone())
+        };
+        rx.receive(&packets[0], 0, &mut |_| unreachable!());
+        let mut recovered = 0;
+        let mut block = 1;
+        for n in 0..6_usize.pow(4) {
+            let order = [n / 216, n / 36 % 6, n / 6 % 6, n % 6];
+            if order
+                .iter()
+                .enumerate()
+                .any(|(i, v)| order[..i].contains(v))
+            {
+                continue;
+            }
+            let mut next = block * 4;
+            for shard in order {
+                recovered += u32::from(shard >= 4);
+                rx.receive(&packets[block * 6 + shard], 0, &mut |output| {
+                    assert_eq!(output, AudioOutput::Packet(&plain[next]), "{order:?}");
+                    next += 1;
+                });
+            }
+            block += 1;
+            assert_eq!(next, block * 4, "{order:?}");
+        }
+        assert_eq!(block, BLOCKS + 1);
+        assert_eq!(rx.stats().packet_count_fec_recovered, recovered);
+        assert_eq!(rx.stats().decrypt_failures, 0);
+    }
+}
