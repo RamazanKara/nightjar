@@ -8,7 +8,7 @@ import struct
 import tarfile
 import zipfile
 
-from build_networks import ROOT, TAGS, WEBOS_TAGS
+from build_networks import ANDROID_TAGS, ROOT, TAGS, WEBOS_TAGS
 from libzt.build import REVISION
 
 
@@ -43,7 +43,7 @@ def check_inventory(library, binary, record, arch, platform=None):
         if len(binary) < 32 or struct.unpack_from("<II4xI", binary) != (0xFEEDFACF, cpu, 6):
             raise ValueError(f"{library}: expected an Apple {arch} framework")
     elif platform != "darwin":
-        platform = "android"
+        platform, tags = "android", ANDROID_TAGS
         arch, machine = {"arm64-v8a": ("arm64", 183), "armeabi-v7a": ("arm", 40),
                          "x86": ("386", 3), "x86_64": ("amd64", 62)}[library.split("/")[-2]]
         if binary[:4] != b"\x7fELF" or binary[18:20] != struct.pack("<H", machine):

@@ -42,6 +42,8 @@ The test uses Tailscale's local test control, DERP and STUN servers with
 temporary identities. It checks login, reuse after restart, isolation, port
 selection, timeout and UDP exchange in both directions. It needs no account.
 The port mapper is omitted in tests to avoid contacting a gateway.
+Android leaves out more features. Test its build with
+`-tags "$TAGS,ts_omit_portmapper"` and `TAGS` as set in the Android build below.
 
 Install the library beside the desktop executable. On Windows build with
 a target MinGW-w64 compiler and name the output `rltsnet.dll`. On macOS
@@ -61,12 +63,17 @@ Android uses the app's native library directory, with `librltsnet.so` for
 each ABI. The Android-only import enables Tailscale's interface fallback
 when the OS denies interface enumeration. For arm64-v8a with NDK r29 on
 a Linux x86-64 build machine, set `ANDROID_NDK_HOME` and run the same
-build with the following environment.
+build with the following environment. `ANDROID_TAGS` in
+[build_networks.py](../build_networks.py) lists the features left out on
+Android. Never add `ts_omit_bakedroots` (the fallback for Android versions
+without current root certificates), `ts_omit_tailnetlock` (the check of peer
+key signatures) or the DNS, route and NAT traversal tags.
 
 ```sh
 export GOOS=android GOARCH=arm64 CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android25-clang"
-go build -mod=readonly -trimpath -tags ts_omit_logtail,ts_omit_webclient,ts_omit_debugeventbus -buildmode=c-shared -o "$OUT/arm64-v8a/librltsnet.so" .
+TAGS="$(cd .. && python3 -c 'from build_networks import ANDROID_TAGS; print(ANDROID_TAGS)')"
+go build -mod=readonly -trimpath -tags "$TAGS" -buildmode=c-shared -o "$OUT/arm64-v8a/librltsnet.so" .
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$OUT/arm64-v8a/librltsnet.so"
 python3 notices.py "$OUT/arm64-v8a/librltsnet.so" > "$OUT/tsnet-arm64-notices.txt"
 ```

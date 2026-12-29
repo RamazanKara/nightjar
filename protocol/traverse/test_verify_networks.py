@@ -9,7 +9,7 @@ import unittest
 from zipfile import ZipFile
 
 from test_macos_networks import ZT_RECORD
-from verify_networks import ROOT, TAGS, check_inventory, check_payload, verify, verify_linux, verify_linux_tar
+from verify_networks import ANDROID_TAGS, ROOT, TAGS, check_inventory, check_payload, verify, verify_linux, verify_linux_tar
 
 
 class NetworkPayloadTest(unittest.TestCase):
@@ -90,6 +90,16 @@ class NetworkPayloadTest(unittest.TestCase):
             check_inventory(name, elf, inventory, "arm", "webos")
         with self.assertRaisesRegex(ValueError, "32-bit ARM"):
             check_inventory(name, elf[:4] + b"\x02" + elf[5:], inventory, "arm", "webos")
+
+    def test_android_requires_its_own_tags_for_every_abi(self):
+        for abi, arch, machine in (("arm64-v8a", "arm64", 183), ("armeabi-v7a", "arm", 40),
+                                   ("x86", "386", 3), ("x86_64", "amd64", 62)):
+            elf = b"\x7fELF" + bytes(14) + struct.pack("<H", machine) + self.pe
+            name = f"lib/{abi}/librltsnet.so"
+            inventory = self.inventory.replace("windows amd64", f"android {arch}")
+            check_inventory(name, elf, inventory.replace(TAGS, ANDROID_TAGS), None)
+            with self.assertRaisesRegex(ValueError, "unexpected tsnet build"):
+                check_inventory(name, elf, inventory, None)
 
     def test_linux_rejects_symlinked_provider(self):
         with tempfile.TemporaryDirectory() as temp:

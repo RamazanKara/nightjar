@@ -14,6 +14,15 @@ ROOT = Path(__file__).resolve().parent
 TAGS = "ts_omit_logtail,ts_omit_webclient,ts_omit_debugeventbus"
 # The TV image does not guarantee glibc's optional libresolv.so.2.
 WEBOS_TAGS = TAGS + ",netgo"
+# Nightjar on Android also leaves out features that tsnet/main.go cannot reach.
+ANDROID_TAGS = ",".join((
+    TAGS,
+    "ts_omit_appconnectors",  # advertising this device as an app connector
+    "ts_omit_debug",  # profiling and debug endpoints
+    "ts_omit_drive",  # Taildrive file sharing
+    "ts_omit_oauthkey",  # OAuth client secrets, which rlts_start_v2 refuses
+    "ts_omit_serve",  # publishing local services with Serve and Funnel
+))
 
 
 def prepare_go(tsnet, env, offline=False):

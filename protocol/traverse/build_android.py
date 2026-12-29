@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import platform
-from build_networks import stage
+from build_networks import ANDROID_TAGS, stage
 
 ABIS = {
     "arm64-v8a": ("arm64", "aarch64-linux-android"),
@@ -35,4 +35,4 @@ if __name__ == "__main__":
     parser.add_argument("--abi", choices=ABIS, action="append", help="repeat to select ABIs")
     args = parser.parse_args()
     for abi in args.abi or ABIS:
-        stage(args.output, abi, compiler_env(abi))
+        stage(args.output, abi, compiler_env(abi), tags=ANDROID_TAGS)

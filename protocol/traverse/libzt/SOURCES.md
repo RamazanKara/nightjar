@@ -8,6 +8,8 @@ application source, the bundled libraries and their target-specific notices.
 * Tailscale Inc. and contributors provide tsnet v1.106.8 under BSD-3-Clause.
   The GPL shim, Go module checksums and vendored packages are in `tsnet/`.
   The build omits log uploads, the web client and the event bus debug UI.
+  Android builds also omit app connectors, debug endpoints, Taildrive, OAuth
+  client secrets, Serve and Funnel.
 * ZeroTier, Inc. and contributors provide libzt at
   `a707ea6ae0910efdc1125d04758c411e2e9ea4f9` and the ZeroTierOne core.
   Their BSL 1.1 terms specify Apache-2.0 change dates of 2026-01-01 and

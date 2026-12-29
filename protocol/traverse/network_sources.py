@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from build_networks import ROOT, TAGS, WEBOS_TAGS, prepare_go
+from build_networks import ANDROID_TAGS, ROOT, TAGS, WEBOS_TAGS, prepare_go
 from libzt.build import checkout
 
 
@@ -33,7 +33,9 @@ def collect_go(sdk):
         if system == "linux":
             archs += ("arm",)
         for arch in archs:
-            tags = WEBOS_TAGS if (system, arch) == ("linux", "arm") else TAGS
+            tags = ANDROID_TAGS if system == "android" else TAGS
+            if (system, arch) == ("linux", "arm"):
+                tags = WEBOS_TAGS
             subprocess.run(["go", "list", "-mod=vendor", "-deps", "-tags", tags, "."],
                            cwd=tsnet, env=dict(env, GOOS=system, GOARCH=arch, GOARM="7", GOPROXY="off"),
                            check=True, stdout=subprocess.DEVNULL)
