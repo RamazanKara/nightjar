@@ -9,4 +9,8 @@
     <string name="controller_live_save">Сохранить</string>
     <string name="controller_test_finish">Удерживайте %1$s одну секунду, чтобы завершить</string>
     <string name="controller_test_try">Проверьте каждую кнопку, не перемещаясь по меню.</string>
+    <string name="controller_parts_hint">Нажмите на часть, чтобы изменить её</string>
+    <string name="controller_part_sticks">Стики</string>
+    <string name="controller_part_triggers">Триггеры</string>
+    <string name="controller_radial_wheel">Круговое меню</string>
 </resources>

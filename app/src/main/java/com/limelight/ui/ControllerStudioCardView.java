@@ -7,9 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Build;
-import android.os.CombinedVibration;
 import android.os.SystemClock;
-import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.preference.PreferenceManager;
@@ -25,16 +23,15 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
 import com.limelight.preferences.ControllerMapLayers;
 import com.limelight.binding.input.ControllerAxisMap;
 import com.limelight.binding.input.ControllerTestModel;
+import com.limelight.binding.input.RumblePolicy;
+import com.limelight.binding.input.RumbleTest;
 import com.limelight.nvstream.input.ControllerPacket;
 
 /**
@@ -62,7 +59,8 @@ public final class ControllerStudioCardView extends FrameLayout {
     interface RumbleBackend {
         boolean supportsRumble(@Nullable InputDevice device);
 
-        boolean vibrate(@Nullable InputDevice device, long durationMs);
+        /** Plays the test with the chosen Vibration strength ({@link RumbleTest}). */
+        boolean vibrate(@Nullable InputDevice device, long durationMs, RumblePolicy.Feel feel);
 
         void stop();
     }
@@ -88,25 +86,20 @@ public final class ControllerStudioCardView extends FrameLayout {
         }
 
         @Override
-        public boolean vibrate(@Nullable InputDevice device, long durationMs) {
+        public boolean vibrate(@Nullable InputDevice device, long durationMs, RumblePolicy.Feel feel) {
             stop();
             if (device == null || device.isVirtual() || durationMs <= 0L) return false;
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     VibratorManager vm = device.getVibratorManager();
-                    if (vm != null) {
-                        int[] ids = vm.getVibratorIds();
-                        if (ids.length > 0) {
-                            vibrateApi31(vm, ids, durationMs);
-                            activeManager = vm;
-                            return true;
-                        }
+                    if (vm != null && RumbleTest.play(vm, null, durationMs, feel)) {
+                        activeManager = vm;
+                        return true;
                     }
                 }
                 @SuppressWarnings("deprecation")
                 Vibrator v = device.getVibrator();
-                if (v != null && v.hasVibrator()) {
-                    vibrateLegacy(v, durationMs);
+                if (v != null && v.hasVibrator() && RumbleTest.play(v, durationMs, feel)) {
                     activeVibrator = v;
                     return true;
                 }
@@ -114,27 +107,6 @@ public final class ControllerStudioCardView extends FrameLayout {
                 stop();
             }
             return false;
-        }
-
-        @RequiresApi(Build.VERSION_CODES.S)
-        private static void vibrateApi31(VibratorManager vm, int[] ids, long durationMs) {
-            CombinedVibration.ParallelCombination combo = CombinedVibration.startParallel();
-            VibrationEffect effect = VibrationEffect.createOneShot(
-                    durationMs, VibrationEffect.DEFAULT_AMPLITUDE);
-            for (int id : ids) {
-                combo.addVibrator(id, effect);
-            }
-            vm.vibrate(combo.combine());
-        }
-
-        @SuppressWarnings("deprecation")
-        private static void vibrateLegacy(Vibrator v, long durationMs) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createOneShot(
-                        durationMs, VibrationEffect.DEFAULT_AMPLITUDE));
-            } else {
-                v.vibrate(durationMs);
-            }
         }
 
         @Override
@@ -209,6 +181,7 @@ public final class ControllerStudioCardView extends FrameLayout {
     private float tx, ty, downX, downY;
     private boolean dragged;
     private boolean scrubbingCurve;
+    @Nullable private ControllerPart pressed;
     private float curveScrub = -1f;
     private java.util.function.IntConsumer editControl, buttonsChanged;
 
@@ -239,6 +212,320 @@ public final class ControllerStudioCardView extends FrameLayout {
     private final float[] trailRx = new float[TRAIL_CAP], trailRy = new float[TRAIL_CAP];
     private final long[] trailAtL = new long[TRAIL_CAP], trailAtR = new long[TRAIL_CAP];
     private int trailLenL, trailLenR;
+
+    /** What the settings do with the card once it shows the controller's parts ({@link #showParts}). */
+    public interface Parts {
+        /** The player chose a part: its rows go below the card. */
+        void onPart(ControllerPart part);
+
+        /** A dead zone was dragged to a value; {@code done} once it is to be stored. */
+        void onTune(String key, int value, boolean done);
+
+        /** A vibration strength was picked (a value of the list_rumble_feel setting). */
+        void onStrength(String value);
+
+        /** Down was pressed on the card's last row of controls: whether a row below took the focus. */
+        boolean onDown();
+    }
+
+    /** Set on the settings' card only: the test and mapping pages show the whole controller. */
+    @Nullable private Parts parts;
+    private final ControllerPartView partView;
+    private final java.util.List<PartTile> tiles = new java.util.ArrayList<>(), strengths = new java.util.ArrayList<>();
+    private final RectF captionRect = new RectF(), gaugeRect = new RectF();
+
+    /** Turns the card into the controller settings' editor: a tile per part, and the chosen part's live view. */
+    public void showParts(ControllerPart first, Parts host) {
+        parts = host;
+        for (ControllerPart part : ControllerPart.values()) {
+            PartTile tile = new PartTile(getContext());
+            tile.setTag(part);
+            tile.setOnClickListener(v -> choosePart(part));
+            tiles.add(tile);
+            addView(tile);
+        }
+        String[] names = getResources().getStringArray(R.array.rumble_feel_names);
+        String[] values = getResources().getStringArray(R.array.rumble_feel_values);
+        for (int i = 0; i < values.length; i++) {
+            String value = values[i];
+            PartTile strength = new PartTile(getContext());
+            strength.setTag(value);
+            strength.show(names[i], "");
+            // Picking one plays it, so the choice is felt.
+            strength.setOnClickListener(v -> {
+                stopRumble();
+                parts.onStrength(value);
+                triggerRumblePreview();
+            });
+            strengths.add(strength);
+            addView(strength);
+        }
+        addView(partView);
+        partView.setListener(new ControllerPartView.Listener() {
+            @Override public void onTune(String key, int value, boolean done) {
+                previewSetting(key, value);
+                parts.onTune(key, value, done);
+            }
+
+            @Override public void onPlay(int control, float x, float y) {
+                touched = control;
+                tx = x;
+                ty = y;
+                updateInput();
+            }
+        });
+        setPart(first);
+    }
+
+    /** Shows a part without telling the settings, which chose it themselves. */
+    public void setPart(ControllerPart part) {
+        partView.show(part);
+        partView.setDevice(resolveRumbleDevice());
+        updateTiles();
+        updateInput();
+        requestLayout();
+    }
+
+    private void choosePart(ControllerPart part) {
+        if (partView.part() == part) return;
+        setPart(part);
+        parts.onPart(part);
+    }
+
+    /** Takes the focus from the rows below: on the part whose rows they are. */
+    public boolean focusChosenPart() {
+        for (PartTile tile : tiles) if (tile.isChecked()) return take(tile, FOCUS_UP);
+        return false;
+    }
+
+    private static boolean take(View view, int direction) {
+        if (!view.requestFocus(direction)) return false;
+        view.requestRectangleOnScreen(new android.graphics.Rect(0, 0, view.getWidth(), view.getHeight()));
+        return true;
+    }
+
+    /** Whether the stick and trigger settings do anything now; else they are only shown. */
+    public void setTunable(boolean tunable) {
+        partView.setTunable(tunable);
+    }
+
+    /** Shows a dead zone's value while it is still being moved. */
+    public void previewSetting(String key, int value) {
+        previewDeadzones(PREF_STICK_DZ.equals(key) ? value : stickDeadzonePercent,
+                PREF_STICK_OUTER_DZ.equals(key) ? value : stickOuterDeadzonePercent,
+                PREF_TRIGGER_DZ.equals(key) ? value : triggerDeadzonePercent);
+        updateTiles();
+    }
+
+    private void updateTiles() {
+        if (parts == null) return;
+        for (PartTile tile : tiles) {
+            ControllerPart part = (ControllerPart) tile.getTag();
+            tile.setChecked(part == partView.part());
+            tile.show(getResources().getString(part.title), partView.value(part));
+        }
+        boolean vibration = partView.part() == ControllerPart.VIBRATION;
+        String chosen = partView.vibrationOff() ? "off" : partView.feel().key;
+        for (PartTile strength : strengths) {
+            strength.setVisibility(vibration ? VISIBLE : GONE);
+            strength.setChecked(chosen.equals(strength.getTag()));
+        }
+        rumbleButton.setEnabled(!partView.vibrationOff());
+    }
+
+    /** The view of the chosen part, for the tests. */
+    ControllerPartView partView() {
+        return partView;
+    }
+
+    private float height(StaticLayout words) {
+        return words == null ? 0 : words.getHeight();
+    }
+
+    /** Whether {@link #arrange} lays the controls out, or only measures them. */
+    private boolean placing;
+
+    private void put(View view, int left, int top, int width, int height) {
+        if (placing) view.layout(left, top, left + width, top + height);
+    }
+
+    /** Arranges everything of the parts card for a width, and says how high it gets. The height is the same for every part. */
+    private int arrange(int width) {
+        int touch = getResources().getDimensionPixelSize(R.dimen.nj_size_touch_min), gap = buttonGap();
+        int left = Math.round(22 * dp), right = width - left, inner = Math.max(1, right - left);
+        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        boolean wide = width >= Math.round(520 * dp), tv = ControlCenterCards.television(getContext());
+        float more = fontScale - 1;
+        MaterialButton[] buttons = testButton == null ? new MaterialButton[] {rumbleButton}
+                : new MaterialButton[] {testButton, rumbleButton};
+        int together = -gap, high = touch;
+        for (MaterialButton button : buttons) {
+            button.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED);
+            together += button.getMeasuredWidth() + gap;
+            high = Math.max(high, button.getMeasuredHeight());
+        }
+        float y = (tv ? 14 : 18) * dp;
+        // The buttons stand beside the words where there is room for both, and below the picture elsewhere.
+        boolean beside = wide && inner - together >= 130 * dp * fontScale;
+        int wordsWidth = beside ? inner - together - 2 * gap : inner;
+        float words = height(wrap(getResources().getString(R.string.controller_parts_hint), wordsWidth));
+        float headHeight = beside ? Math.max(high, words) : words;
+        float wordsLeft = beside && rtl ? right - wordsWidth : left;
+        captionRect.set(wordsLeft, y + (headHeight - words) / 2, wordsLeft + wordsWidth, y + (headHeight + words) / 2);
+        if (beside) placeRow(buttons, rtl ? left : right - together, Math.round(y + (headHeight - high) / 2), high, gap, rtl);
+        y += headHeight + (tv ? 8 : 10) * dp;
+
+        float gaugeHeight = (wide ? tv ? 146 : 190 : 172) * dp + 60 * dp * more;
+        if (wide) {
+            float half = (inner - 18 * dp) / 2;
+            padRect.set(rtl ? right - half : left, y, rtl ? right : left + half, y + gaugeHeight);
+            gaugeRect.set(rtl ? left : right - half, y, rtl ? left + half : right, y + gaugeHeight);
+            y += gaugeHeight + 12 * dp;
+        } else {
+            float picture = Math.min(inner * 164f / 300, 160 * dp);
+            padRect.set(left, y, right, y + picture);
+            y += picture + 10 * dp;
+        }
+        if (!beside) {
+            if (together <= inner) {
+                placeRow(buttons, rtl ? right - together : left, Math.round(y), high, gap, rtl);
+                y += high;
+            } else {
+                for (MaterialButton button : buttons) {
+                    int w = button.getMeasuredWidth(), h = Math.max(touch, button.getMeasuredHeight()), at = rtl ? right - w : left;
+                    put(button, at, Math.round(y), w, h);
+                    y += h + gap;
+                }
+                y -= gap;
+            }
+            y += 12 * dp;
+        }
+        int columns = inner >= 6 * 86 * dp * fontScale ? 6 : inner >= 3 * 92 * dp * fontScale ? 3 : 2;
+        y += grid(tiles, columns, left, Math.round(y), inner, gap, rtl);
+        if (!wide) {
+            y += 12 * dp;
+            gaugeRect.set(left, y, right, y + gaugeHeight);
+            y += gaugeHeight;
+        }
+        placeGauge(gap, rtl);
+        return Math.round(y + 24 * dp);
+    }
+
+    /** The part's view, beside the response curve for the sticks and above the strengths for vibration. */
+    private void placeGauge(int gap, boolean rtl) {
+        float left = gaugeRect.left, right = gaugeRect.right, bottom = gaugeRect.bottom;
+        chartRect.setEmpty();
+        if (partView.part() == ControllerPart.STICKS) {
+            float dial = Math.min(gaugeRect.height(), gaugeRect.width() * .5f - 6 * dp);
+            chartRect.set(gaugeRect);
+            if (rtl) {
+                left = right - dial;
+                chartRect.right = left - 12 * dp;
+            } else {
+                right = left + dial;
+                chartRect.left = right + 12 * dp;
+            }
+        } else if (partView.part() == ControllerPart.VIBRATION) {
+            int columns = gaugeRect.width() >= 4 * 76 * dp * fontScale ? 4 : 2;
+            int height = grid(strengths, columns, Math.round(left), 0, Math.round(gaugeRect.width()), gap, rtl);
+            bottom -= height + 8 * dp;
+            grid(strengths, columns, Math.round(left), Math.round(bottom + 8 * dp), Math.round(gaugeRect.width()), gap, rtl);
+        }
+        int w = Math.round(right - left), h = Math.max(0, Math.round(bottom - gaugeRect.top));
+        partView.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+        put(partView, Math.round(left), Math.round(gaugeRect.top), w, h);
+    }
+
+    private void placeRow(View[] views, int left, int top, int height, int gap, boolean rtl) {
+        for (int i = 0; i < views.length; i++) {
+            View view = views[rtl ? views.length - 1 - i : i];
+            view.measure(MeasureSpec.makeMeasureSpec(view.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            put(view, left, top, view.getMeasuredWidth(), height);
+            left += view.getMeasuredWidth() + gap;
+        }
+    }
+
+    /** Lays tiles out in equal columns, every row as high as the highest tile; returns the height. */
+    private int grid(java.util.List<PartTile> tiles, int columns, int left, int top, int width, int gap, boolean rtl) {
+        int column = (width - (columns - 1) * gap) / columns, high = 0;
+        for (PartTile tile : tiles) {
+            tile.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);
+            high = Math.max(high, tile.getMeasuredHeight());
+        }
+        int rows = (tiles.size() + columns - 1) / columns;
+        for (int i = 0; i < tiles.size(); i++) {
+            int at = i % columns, x = left + (rtl ? columns - 1 - at : at) * (column + gap), y = top + i / columns * (high + gap);
+            PartTile tile = tiles.get(i);
+            // Measured again at the height it gets, or its text would stand at the top of it.
+            tile.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY));
+            put(tile, x, y, column, high);
+        }
+        return rows * high + (rows - 1) * gap;
+    }
+
+    /** The D-pad stays among the card's own controls while there is one in its direction. */
+    private boolean moveFocus(KeyEvent event) {
+        int direction;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: direction = FOCUS_UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: direction = FOCUS_DOWN; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: direction = FOCUS_LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: direction = FOCUS_RIGHT; break;
+            default: return false;
+        }
+        View from = findFocus();
+        if (from == null || from == this) return false;
+        View to = android.view.FocusFinder.getInstance().findNextFocus(this, from, direction);
+        if (to == null || to == from) return direction == FOCUS_DOWN && parts.onDown();
+        // Sideways only along a row: past its end is the way back to the list of sections.
+        if ((direction == FOCUS_LEFT || direction == FOCUS_RIGHT) && (to.getBottom() <= from.getTop() || to.getTop() >= from.getBottom())) {
+            return false;
+        }
+        return take(to, direction);
+    }
+
+    /** The parts the picture stands for, outlined on it. */
+    private void drawChosenPart(Canvas canvas) {
+        strokePaint.setColor(accentInkColor);
+        strokePaint.setStrokeWidth(2f);
+        switch (partView.part()) {
+            case STICKS:
+                canvas.drawCircle(61, 79, 30, strokePaint);
+                canvas.drawCircle(193, 113, 27, strokePaint);
+                break;
+            case TRIGGERS:
+                for (float x : new float[] {42, 168}) {
+                    pillRect.set(x, -1, x + 90, 22.5f);
+                    canvas.drawRoundRect(pillRect, 6, 6, strokePaint);
+                }
+                break;
+            case BUTTONS:
+                canvas.drawCircle(243, 87, 38, strokePaint);
+                break;
+            case VIBRATION:
+                for (float x : new float[] {30, 270}) {
+                    for (int i = 1; i <= 3; i++) canvas.drawCircle(x, 128, 5 * i, strokePaint);
+                }
+                break;
+            case MOTION:
+                // It is the whole controller that turns.
+                canvas.drawPath(bodyPath, strokePaint);
+                break;
+            default:
+                canvas.drawCircle(150, 63, 15.5f, strokePaint);
+                pillRect.set(166.5f, 50.5f, 195.5f, 75.5f);
+                canvas.drawRoundRect(pillRect, 12.5f, 12.5f, strokePaint);
+                break;
+        }
+    }
+
+    /** The part a finger landed on: a control's, or the grips, which are what vibrates. */
+    @Nullable private ControllerPart partAt(float x, float y) {
+        int control = hit(x, y);
+        if (control != 0) return ControllerPart.ofControl(control);
+        return y >= 96 && y <= 164 && (x >= 0 && x <= 66 || x >= 234 && x <= 300) ? ControllerPart.VIBRATION : null;
+    }
 
     public void setOnButtonsChanged(java.util.function.IntConsumer listener) {
         buttonsChanged = listener;
@@ -331,6 +618,7 @@ public final class ControllerStudioCardView extends FrameLayout {
         testButton.setText(R.string.controller_test_open);
         testButton.setOnClickListener(v -> open.run());
         addView(testButton, 0);
+        if (parts != null) return;
         testWords = new android.widget.TextView(getContext());
         testWords.setText(R.string.controller_test_try);
         androidx.core.widget.TextViewCompat.setTextAppearance(testWords, R.style.TextAppearance_Nightjar_Label);
@@ -342,6 +630,7 @@ public final class ControllerStudioCardView extends FrameLayout {
     /** Left and right go between the two buttons: the settings take an unused left as the way back to their sections. */
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (super.dispatchKeyEvent(event)) return true;
+        if (parts != null) return event.getAction() == KeyEvent.ACTION_DOWN && event.hasNoModifiers() && moveFocus(event);
         if (testButton == null || event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false;
         boolean stacked = testButton.getBottom() <= rumbleButton.getTop();
         View left = testButton.getLeft() < rumbleButton.getLeft() ? testButton : rumbleButton;
@@ -354,8 +643,10 @@ public final class ControllerStudioCardView extends FrameLayout {
     /** Refreshes the Rumble Test button label and accessibility state after controller changes. */
     public void refreshRumbleButtonState() {
         InputDevice target = resolveRumbleDevice();
+        partView.setDevice(target);
         boolean supported = usbRumble != null || target != null && rumbleBackend.supportsRumble(target);
-        rumbleButton.setText(supported
+        // The settings' card is short of room, and its description still says when nothing will shake.
+        rumbleButton.setText(supported || parts != null
                 ? R.string.controller_studio_rumble_test
                 : R.string.controller_studio_rumble_visual_only);
         if (supported) {
@@ -408,14 +699,17 @@ public final class ControllerStudioCardView extends FrameLayout {
     /** Fires the interactive visual wave and, when supported, a short bounded hardware rumble pulse. */
     public void triggerRumblePreview() {
         stopHardwareRumble();
+        // The test page still tries the motors with Vibration off, and says so; here Off is what a stream does.
+        if (parts != null && partView.vibrationOff()) return;
         long now = SystemClock.uptimeMillis();
         rumbleStartMs = now;
         rumbleEndMs = now + RUMBLE_DURATION_MS;
+        partView.setTestUntil(rumbleEndMs);
         refreshRumbleButtonState();
         InputDevice target = resolveRumbleDevice();
         if (usbRumble != null) {
             usbRumble.run();
-        } else if (target != null && rumbleBackend.vibrate(target, HARDWARE_RUMBLE_MS)) {
+        } else if (target != null && rumbleBackend.vibrate(target, HARDWARE_RUMBLE_MS, partView.feel())) {
             hardwareRumbleActive = true;
             postDelayed(stopHardwareRumbleTask, HARDWARE_RUMBLE_MS + 40L);
         } else {
@@ -428,6 +722,7 @@ public final class ControllerStudioCardView extends FrameLayout {
     public void stopRumble() {
         stopHardwareRumble();
         rumbleStartMs = rumbleEndMs = -1L;
+        partView.setTestUntil(0);
         invalidate();
     }
 
@@ -453,6 +748,7 @@ public final class ControllerStudioCardView extends FrameLayout {
         stopHardwareRumble();
         pointer = -1;
         touched = 0;
+        pressed = null;
         scrubbingCurve = false;
         curveScrub = -1f;
         visLx = visLy = visRx = visRy = 0f;
@@ -499,7 +795,9 @@ public final class ControllerStudioCardView extends FrameLayout {
     private void updateInput() {
         input.update(stickDeadzonePercent, stickOuterDeadzonePercent, triggerDeadzonePercent,
                 swapFaceButtons, touched, tx, ty, curveScrub);
-        int nextHint = editControl == null ? R.string.controller_live_try : R.string.controller_live_edit;
+        partView.invalidate();
+        int nextHint = parts != null ? R.string.controller_parts_hint
+                : editControl == null ? R.string.controller_live_try : R.string.controller_live_edit;
         int flags = input.output.buttons;
         long now = SystemClock.uptimeMillis();
         for (int i = 0; i < TRACKED_FLAGS.length; i++) {
@@ -575,8 +873,12 @@ public final class ControllerStudioCardView extends FrameLayout {
 
             // 2. Interactive Controller hardware diagram controls.
             if (diagramScale > 0) {
-                touched = hit((downX - diagramLeft) / diagramScale, (downY - diagramTop) / diagramScale);
-                if (touched == 0) return super.onTouchEvent(event);
+                float x = (downX - diagramLeft) / diagramScale, y = (downY - diagramTop) / diagramScale;
+                touched = hit(x, y);
+                pressed = parts == null ? null : partAt(x, y);
+                // A stick or trigger shows its view while it is played; a press elsewhere may still become a scroll.
+                if (pressed != null && analogTouch()) setPart(pressed);
+                if (touched == 0 && pressed == null) return super.onTouchEvent(event);
                 pointer = event.getPointerId(0);
                 if (analogTouch() && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             } else {
@@ -620,8 +922,14 @@ public final class ControllerStudioCardView extends FrameLayout {
         if (cancel || action == MotionEvent.ACTION_UP ||
                 (action == MotionEvent.ACTION_POINTER_UP && event.getActionIndex() == index)) {
             int control = touched;
+            ControllerPart chosen = !cancel || analogTouch() ? pressed : null;
             touched = 0;
             pointer = -1;
+            pressed = null;
+            if (chosen != null) {
+                setPart(chosen);
+                parts.onPart(chosen);
+            }
             if (!cancel && !dragged && editControl != null) {
                 performClick();
                 editControl.accept(control);
@@ -677,6 +985,7 @@ public final class ControllerStudioCardView extends FrameLayout {
         setWillNotDraw(false);
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
         input = new ControllerStudioInput(context);
+        partView = new ControllerPartView(context, input);
         dp = context.getResources().getDisplayMetrics().density;
         sp = context.getResources().getDisplayMetrics().scaledDensity;
         strokePaint.setStyle(Paint.Style.STROKE);
@@ -709,32 +1018,20 @@ public final class ControllerStudioCardView extends FrameLayout {
     }
 
     private void resolveThemeColors() {
-        Context ctx = getContext();
-        highContrast = AppTheme.isHighContrast(ctx);
-        reducedMotion = Motion.reduced(ctx);
-        inkColor = highContrast
-                ? 0xFFFFFFFF
-                : MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0xFFF5F7FA);
-        mutedColor = highContrast
-                ? 0xFFFFFFFF
-                : MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFFB8C0CC);
-        moonColor = highContrast
-                ? ContextCompat.getColor(ctx, R.color.nj_hc_color_moon)
-                : MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary,
-                        ContextCompat.getColor(ctx, R.color.nj_color_moon));
-        onMoonColor = resolvePrimaryButtonInk(
-                MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary, 0xFF111318),
-                moonColor);
-        int surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFF171B24);
-        rimColor = highContrast
-                ? ContextCompat.getColor(ctx, R.color.nj_hc_color_rim)
-                : MaterialColors.getColor(this, R.attr.glassGroupRim, ColorUtils.setAlphaComponent(inkColor, 0x24));
-        cardFillColor = highContrast ? 0xFF000000 : ColorUtils.setAlphaComponent(surface, 0xEB);
-        accentInkColor = resolveAccentInk(moonColor, cardFillColor, inkColor, highContrast);
+        StudioInk colors = new StudioInk(this);
+        highContrast = colors.highContrast;
+        reducedMotion = Motion.reduced(getContext());
+        inkColor = colors.ink;
+        mutedColor = colors.muted;
+        moonColor = colors.moon;
+        onMoonColor = colors.onMoon;
+        rimColor = colors.rim;
+        cardFillColor = colors.card;
+        accentInkColor = colors.accent;
         fontScale = Math.max(1f, getResources().getConfiguration().fontScale);
     }
 
-    private static int percentage(SharedPreferences prefs, String key, int fallback, int min, int max) {
+    static int percentage(SharedPreferences prefs, String key, int fallback, int min, int max) {
         try {
             return clamp(prefs.getInt(key, fallback), min, max);
         } catch (ClassCastException oldPreference) {
@@ -758,6 +1055,8 @@ public final class ControllerStudioCardView extends FrameLayout {
         badges = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 ? new String[] {order, getResources().getString(R.string.controller_studio_gyro), touchpad}
                 : new String[] {order, touchpad};
+        partView.read(prefs);
+        updateTiles();
         refreshRumbleButtonState();
         lastButtons = -1;
         deadzoneTitle = getResources().getString(R.string.title_seekbar_deadzone);
@@ -775,6 +1074,9 @@ public final class ControllerStudioCardView extends FrameLayout {
         triggerDeadzonePercent = trigger;
         readout = deadzoneReadout();
         updateInput();
+        partView.preview(PREF_STICK_DZ, inner);
+        partView.preview(PREF_STICK_OUTER_DZ, outer);
+        partView.preview(PREF_TRIGGER_DZ, trigger);
         updateAccessibilitySummary();
     }
 
@@ -900,6 +1202,8 @@ public final class ControllerStudioCardView extends FrameLayout {
     }
 
     String deadzoneReadout() {
+        // The triggers have a view of their own there.
+        if (parts != null) return partView.value(ControllerPart.STICKS);
         if (stickOuterDeadzonePercent > 0) {
             return getResources().getString(
                     R.string.controller_studio_deadzone_readout_outer,
@@ -915,6 +1219,10 @@ public final class ControllerStudioCardView extends FrameLayout {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         if (getVisibility() == GONE) {
             setMeasuredDimension(width, 0);
+            return;
+        }
+        if (parts != null) {
+            setMeasuredDimension(width, resolveSize(arrange(width), heightMeasureSpec));
             return;
         }
         int minTouch = getResources().getDimensionPixelSize(R.dimen.nj_size_touch_min);
@@ -986,6 +1294,14 @@ public final class ControllerStudioCardView extends FrameLayout {
         return captionLayout;
     }
 
+    private StaticLayout wrap(String words, int width) {
+        textPaint.setTextSize(13 * sp);
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        return StaticLayout.Builder.obtain(words, 0, words.length(), textPaint, Math.max(1, width))
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
+                .setIncludePad(false).build();
+    }
+
     private int buttonGap() {
         return getResources().getDimensionPixelSize(R.dimen.space_s);
     }
@@ -1000,6 +1316,12 @@ public final class ControllerStudioCardView extends FrameLayout {
         int h = bottom - top;
         if (w <= 0 || h <= 0 || getVisibility() == GONE) {
             rumblePillRect.setEmpty();
+            return;
+        }
+        if (parts != null) {
+            placing = true;
+            arrange(w);
+            placing = false;
             return;
         }
         int minTouch = getResources().getDimensionPixelSize(R.dimen.nj_size_touch_min);
@@ -1183,6 +1505,22 @@ public final class ControllerStudioCardView extends FrameLayout {
         strokePaint.setColor(rim);
         canvas.drawRoundRect(cardRect, radius, radius, strokePaint);
 
+        if (parts != null) {
+            StaticLayout words = captionLayout(Math.round(captionRect.width()));
+            textPaint.setTextSize(13 * sp);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            textPaint.setColor(lastButtons == 0 ? ink : accentInk);
+            canvas.save();
+            canvas.translate(captionRect.left, captionRect.centerY() - words.getHeight() / 2f);
+            words.draw(canvas);
+            canvas.restore();
+            drawControllerDiagram(canvas, padRect, now, reduced, ink, muted, moon, accentInk, onMoon, highContrast);
+            if (chartRect.isEmpty()) plotRect.setEmpty();
+            else drawDeadzoneCurve(canvas, chartRect, ink, muted, moon, accentInk, highContrast);
+            if (keepAnimating) postInvalidateOnAnimation();
+            return;
+        }
+
         float innerPad = 14 * dp;
 
         // Live right-aligned numeric stick/trigger telemetry pill in the header when active.
@@ -1283,7 +1621,7 @@ public final class ControllerStudioCardView extends FrameLayout {
             probeX += w + badgeGap;
         }
         float badgeBlockH = badgeRows * badgeH + (badgeRows - 1) * rowGap;
-        float diagramBottom = area.bottom - badgeBlockH - 5 * dp;
+        float diagramBottom = parts != null ? area.bottom : area.bottom - badgeBlockH - 5 * dp;
         diagramScale = Math.min(area.width() / 300f, (diagramBottom - area.top) / 164f);
         diagramLeft = area.centerX() - 150 * diagramScale;
         diagramTop = (area.top + diagramBottom) * .5f - 82 * diagramScale;
@@ -1380,7 +1718,10 @@ public final class ControllerStudioCardView extends FrameLayout {
                     (showSwapped ? SWAPPED : FACE)[i], (showSwapped ? SWAPPED_KEYS : FACE_KEYS)[i],
                     now, reduced, ink, face, edge, moon, accentInk, onMoon, highContrast);
         }
+        if (parts != null) drawChosenPart(canvas);
         canvas.restoreToCount(saved);
+        // The tiles say what the pills would.
+        if (parts != null) return;
 
         // Studio capability pills along the bottom of the diagram pane (Rumble Test is promoted
         // to the real >=48 dp focusable MaterialButton in the footer below).

@@ -136,6 +136,8 @@ public class StreamSettings extends NightjarActivity {
      * visit, so the value they hold can be seen and changed.
      */
     final Set<String> revealed = new HashSet<>();
+    /** The part of the controller whose view and rows the Controller page shows. */
+    com.limelight.ui.ControllerPart controllerPart = com.limelight.ui.ControllerPart.STICKS;
     /** What this device has that rows act on; tests replace it. */
     SettingDevices devices;
     /** Reads the saved PCs off the UI thread; tests replace it. */
@@ -422,6 +424,7 @@ public class StreamSettings extends NightjarActivity {
             if (open != null) moreOpen.addAll(open);
             ArrayList<String> shownRows = savedInstanceState.getStringArrayList("revealed");
             if (shownRows != null) revealed.addAll(shownRows);
+            controllerPart = com.limelight.ui.ControllerPart.values()[savedInstanceState.getInt("controller_part")];
         } else {
             String named = getIntent().getStringExtra(EXTRA_SECTION);
             String focusKey = currentKey(getIntent().getStringExtra(EXTRA_FOCUS_KEY));

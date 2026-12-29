@@ -41,10 +41,14 @@ public final class GroupedListView extends ListView {
     private boolean plain;
     private boolean bottomFade;
     private int ringedAt = INVALID_POSITION;
+    private boolean rowsChanged;
+    private boolean holding;
+    private java.util.function.BooleanSupplier onUp;
     private final RowMotion motion = new RowMotion(this);
     private final DataSetObserver rows = new DataSetObserver() {
         @Override
         public void onChanged() {
+            rowsChanged = true;
             motion.changed();
         }
 
@@ -78,6 +82,54 @@ public final class GroupedListView extends ListView {
         // Scrolled, the rows fade out at the top as they do into the page's foot, not cut off under the title (#61).
         setVerticalFadingEdgeEnabled(true);
         setFadingEdgeLength(getResources().getDimensionPixelSize(R.dimen.settings_top_fade));
+    }
+
+    /** Set again while a layout waits, even the same padding makes the platform put the rows back where they were before it. */
+    @Override
+    public void setPadding(int left, int top, int right, int bottom) {
+        if (left == getPaddingLeft() && top == getPaddingTop() && right == getPaddingRight() && bottom == getPaddingBottom()) return;
+        super.setPadding(left, top, right, bottom);
+    }
+
+    /**
+     * Keeps the controller card and the focus in it where they are while the rows below change. The platform cannot select a
+     * header: it selects the first row instead, puts that where the card was, and takes the focus itself.
+     */
+    @Override
+    protected void layoutChildren() {
+        View card = isInTouchMode() ? null : getFocusedChild();
+        View focused = card instanceof com.limelight.ui.ControllerStudioCardView ? card.findFocus() : null;
+        int first = focused != null && rowsChanged ? StreamSettingsFragment.firstRow(this) : INVALID_POSITION;
+        rowsChanged = false;
+        if (first != INVALID_POSITION) {
+            int top = card.getBottom() + getDividerHeight() - getListPaddingTop();
+            for (int i = 1; i < first; i++) top += StreamSettingsFragment.rowHeight(this, i);
+            holding = true;
+            setSelectionFromTop(first, top);
+            holding = false;
+        }
+        super.layoutChildren();
+        if (focused != null && !focused.isFocused()) focused.requestFocus();
+    }
+
+    /** Not for the place {@link #layoutChildren} asks for: that layout is already running. */
+    @Override
+    public void requestLayout() {
+        if (!holding) super.requestLayout();
+    }
+
+    /** Asked first for Up on a row. A key listener would not do: the preference fragment sets its own. */
+    void setOnUp(java.util.function.BooleanSupplier onUp) {
+        this.onUp = onUp;
+    }
+
+    /** The controller card moves the focus among its own controls; the list would jump to another row of them. */
+    @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        boolean sideways = keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (sideways && getFocusedChild() instanceof com.limelight.ui.ControllerStudioCardView) return false;
+        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.hasNoModifiers() && isFocused() && onUp != null && onUp.getAsBoolean()) return true;
+        return super.onKeyDown(keyCode, event);
     }
 
     /** The platform draws the press and the ring where their row was laid out: they go with it while it moves. */

@@ -9,4 +9,8 @@
     <string name="controller_live_save">Kaydet</string>
     <string name="controller_test_finish">Bitirmek için %1$s düğmesini bir saniye basılı tutun</string>
     <string name="controller_test_try">Menülerde gezinmeden her düğmeyi deneyin.</string>
+    <string name="controller_parts_hint">Değiştirmek için bir parçaya basın</string>
+    <string name="controller_part_sticks">Çubuklar</string>
+    <string name="controller_part_triggers">Tetikler</string>
+    <string name="controller_radial_wheel">Hızlı menü</string>
 </resources>

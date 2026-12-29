@@ -56,6 +56,9 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     private List<PreferenceCategory> essentialGroups;
     /** Unavailable features are absent from browsing, search and Customized. */
     final Set<String> hidden = new HashSet<>();
+    /** The key of the group that holds the rows of the chosen part of the controller. */
+    static final String PART_GROUP = "controller_part";
+    private static final String[] TUNED_ON_CARD = {"seekbar_deadzone", "seekbar_stick_outer_deadzone", "seekbar_trigger_deadzone"};
     /** Settings behind Customize or their section's More row while it is closed: out of the list, still found by search. */
     final Set<String> folded = new HashSet<>();
     /**
@@ -81,6 +84,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     private com.limelight.binding.audio.MicProcessing.Availability micEffects;
     private com.limelight.ui.ControllerStudioCardView studioCard;
     private boolean studioCardAdded;
+    /** The rows of the chosen part of the controller, right below the card. */
+    private PreferenceCategory partGroup;
     private AlertDialog recommendedReset;
     CharSequence[] baseResolutionEntries;
     CharSequence[] baseResolutionEntryValues;
@@ -127,7 +132,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                         !SettingRules.changed(screen, rowKey, prefs)) {
                     boolean idleRow = SettingRules.idle(screen, rowKey, prefs, screen.devices());
                     String rowSection = StreamSettings.sectionOfKey(screen, rowKey);
-                    boolean foldedRow = rowSection != null &&
+                    boolean foldedRow = rowSection != null && !inPart(rowKey) &&
                             StreamSettings.foldsInSection(screen, rowSection, rowKey) &&
                             !screen.moreOpen.contains(rowSection);
                     if (idleRow || foldedRow) {
@@ -225,7 +230,66 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         syncStudioCard();
     }
 
-    private boolean wantsControllerStudio() {
+    /** Whether a row stands with the chosen part of the controller now, instead of in its own group. */
+    private boolean inPart(String key) {
+        return showsParts() && ((StreamSettings) getActivity()).controllerPart.keys.contains(key);
+    }
+
+    /** Made once, with a screen's preference manager as {@link #essentialGroups} are. */
+    PreferenceCategory partGroup() {
+        if (partGroup == null) {
+            partGroup = new PreferenceCategory(getActivity());
+            partGroup.setKey(PART_GROUP);
+            // Before the section's own groups, which count from 0.
+            partGroup.setOrder(-1);
+            getPreferenceManager().createPreferenceScreen(getActivity()).addPreference(partGroup);
+        }
+        return partGroup;
+    }
+
+    /** The first row below the card that can be selected, or -1. */
+    static int firstRow(ListView list) {
+        for (int i = 1; i < list.getCount(); i++) if (list.getAdapter().isEnabled(i)) return i;
+        return -1;
+    }
+
+    /** From the card to the first row below it, which stays where it is unless it does not fit. */
+    private boolean focusBelowCard() {
+        ListView list = getView() == null ? null : getView().findViewById(android.R.id.list);
+        int first = list == null ? -1 : firstRow(list);
+        if (first < 0) return false;
+        int most = lowest(list, first);
+        View row = list.getChildAt(first - list.getFirstVisiblePosition());
+        list.requestFocus();
+        list.setSelectionFromTop(first, row == null ? most : Math.min(row.getTop() - list.getListPaddingTop(), most));
+        return true;
+    }
+
+    /** How far down a row can stand and still show whole. */
+    static int lowest(ListView list, int position) {
+        int room = list.getHeight() - list.getListPaddingTop() - list.getListPaddingBottom();
+        return Math.max(list.getVerticalFadingEdgeLength(), room - rowHeight(list, position));
+    }
+
+    /** From the first row below the card up to the chosen part, bringing the card back where it was scrolled away. */
+    private boolean focusCard(ListView list) {
+        com.limelight.ui.ControllerStudioCardView card = visibleHeader();
+        int first = firstRow(list);
+        if (card == null || first < 0 || list.getSelectedItemPosition() != first) return false;
+        if (card.getParent() == list && card.getBottom() > list.getListPaddingTop() + list.getVerticalFadingEdgeLength()) {
+            return card.focusChosenPart();
+        }
+        list.setSelectionFromTop(first, lowest(list, first));
+        androidx.core.view.OneShotPreDrawListener.add(list, card::focusChosenPart);
+        return true;
+    }
+
+    private com.limelight.ui.ControllerStudioCardView visibleHeader() {
+        return studioCardAdded && showsParts() ? studioCard : null;
+    }
+
+    /** Whether the Controller page is shown, with the card and the rows of its chosen part. */
+    boolean showsParts() {
         if (!(getActivity() instanceof StreamSettings)) return false;
         StreamSettings activity = (StreamSettings) getActivity();
         if (!activity.searchQuery.isEmpty()) return false;
@@ -239,12 +303,36 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
 
     private com.limelight.ui.ControllerStudioCardView newStudioCard() {
         com.limelight.ui.ControllerStudioCardView card = new com.limelight.ui.ControllerStudioCardView(getActivity());
+        StreamSettings activity = (StreamSettings) getActivity();
+        card.showParts(activity.controllerPart, new com.limelight.ui.ControllerStudioCardView.Parts() {
+            @Override public void onPart(com.limelight.ui.ControllerPart part) {
+                activity.controllerPart = part;
+                refreshState();
+            }
+
+            @Override public void onTune(String key, int value, boolean done) {
+                if (done) ((SeekBarPreference) allPreferences.get(key)).acceptValue(value);
+            }
+
+            @Override public void onStrength(String value) {
+                ListPreference vibration = (ListPreference) allPreferences.get(FoldedChoice.VIBRATION.listKey);
+                Preference.OnPreferenceChangeListener asked = vibration.getOnPreferenceChangeListener();
+                if (asked == null || asked.onPreferenceChange(vibration, value)) vibration.setValue(value);
+            }
+
+            @Override public boolean onDown() {
+                return focusBelowCard();
+            }
+        });
+        for (String key : TUNED_ON_CARD) {
+            ((SeekBarPreference) allPreferences.get(key)).setOnMoved(value -> card.previewSetting(key, value));
+        }
         card.setOnTest(() -> startActivity(ControllerTestActivity.testNow(getActivity())));
         return card;
     }
 
     void syncStudioCard() {
-        boolean visible = wantsControllerStudio();
+        boolean visible = showsParts();
         ListView list = getView() == null ? null : getView().findViewById(android.R.id.list);
         if (visible && studioCard == null && list != null && getActivity() != null) {
             studioCard = newStudioCard();
@@ -268,6 +356,9 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
             studioCard.requestLayout();
         }
         if (visible && getPreferenceManager() != null) {
+            com.limelight.ui.ControllerPart part = ((StreamSettings) getActivity()).controllerPart;
+            studioCard.setTunable(!blocked.containsKey(TUNED_ON_CARD[0]));
+            studioCard.setPart(part);
             studioCard.syncFromPreferences(getPreferenceManager().getSharedPreferences());
         }
     }
@@ -277,19 +368,24 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         return shown ? hidden.remove(key) : hidden.add(key);
     }
 
-    /** Puts a row into its own category, or into its group on Essentials, which shows rows of several sections; or out of both. */
+    /**
+     * Puts a row into its own category, into its group on Essentials, which shows rows of several sections, or to the chosen part of
+     * the controller; or out of all of them.
+     */
     private void place(String key, boolean attached, boolean essentials) {
         Preference pref = allPreferences.get(key);
         PreferenceGroup home = homes.get(key);
         if (pref == null || home == null) return;
         int index = SettingsEssentials.KEYS.indexOf(key);
         PreferenceGroup borrowed = index < 0 ? null : essentialGroups().get(SettingsEssentials.groupOf(key));
-        PreferenceGroup target = !attached ? null : essentials ? borrowed : home;
+        PreferenceGroup part = com.limelight.ui.ControllerPart.of(key) == null ? null : partGroup();
+        PreferenceGroup target = !attached ? null : essentials ? borrowed : inPart(key) ? part : home;
         if (home != target) home.removePreference(pref);
+        if (part != null && part != target) part.removePreference(pref);
         if (borrowed != null && borrowed != target) borrowed.removePreference(pref);
         if (target == null || target.findPreference(key) == pref) return;
         // Rows stand in their order in XML, on Essentials in the order they are listed there.
-        pref.setOrder(essentials ? index : orders.get(key));
+        pref.setOrder(essentials ? index : part != null && target == part ? com.limelight.ui.ControllerPart.of(key).keys.indexOf(key) : orders.get(key));
         target.addPreference(pref);
     }
 
@@ -401,7 +497,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                     }
                     customized = surfacedOutsideFold(activity, key, prefs, snapshot);
                 }
-                boolean inFold = behindMore && !customized;
+                boolean inFold = behindMore && !customized && !inPart(key);
                 if (inFold && !hidden.contains(key) && !idle.contains(key)) foldedCount.merge(rowSection, 1, Integer::sum);
                 if (inFold && !activity.moreOpen.contains(rowSection)) {
                     folded.add(key);
@@ -426,6 +522,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
             }
         }
         boolean essentials = SettingsEssentials.showing(activity);
+        partGroup().setTitle(activity.controllerPart.title);
         for (Map.Entry<PreferenceCategory, List<Preference>> entry : searchCategories.entrySet()) {
             for (Preference pref : entry.getValue()) {
                 String key = pref.getKey();
@@ -450,7 +547,10 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
                 || !((StreamSettings) getActivity()).searchQuery.isEmpty()) return;
         List<Preference> groups = new ArrayList<>();
         if (SettingsEssentials.SECTION.equals(section)) groups.addAll(essentialGroups());
-        else for (String key : StreamSettings.SECTIONS.get(section)) groups.add(allPreferences.get(key));
+        else {
+            if (showsParts()) groups.add(partGroup());
+            for (String key : StreamSettings.SECTIONS.get(section)) groups.add(allPreferences.get(key));
+        }
         for (Preference group : groups) {
             if (!(group instanceof PreferenceGroup)) continue;
             if (((PreferenceGroup) group).getPreferenceCount() > 0) screen.addPreference(group);
@@ -736,7 +836,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     }
 
     /** The height a row will take, asked before the list has laid it out. */
-    private static int rowHeight(ListView list, int position) {
+    static int rowHeight(ListView list, int position) {
         View row = list.getAdapter().getView(position, null, list);
         row.measure(View.MeasureSpec.makeMeasureSpec(list.getWidth() - list.getListPaddingLeft() - list.getListPaddingRight(),
                 View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
@@ -765,6 +865,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
             studioCard = null;
             studioCardAdded = false;
         }
+        if (list instanceof GroupedListView) ((GroupedListView) list).setOnUp(() -> focusCard(list));
         return view;
     }
 

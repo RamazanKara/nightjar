@@ -9,4 +9,8 @@
     <string name="controller_live_save">保存</string>
     <string name="controller_test_finish">按住 %1$s 一秒即可结束</string>
     <string name="controller_test_try">试按每个按键，菜单不会跟着动。</string>
+    <string name="controller_parts_hint">按下要更改的部分</string>
+    <string name="controller_part_sticks">摇杆</string>
+    <string name="controller_part_triggers">扳机</string>
+    <string name="controller_radial_wheel">快捷轮盘</string>
 </resources>

@@ -15,9 +15,7 @@ import android.hardware.lights.LightsRequest;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
-import android.os.CombinedVibration;
 import android.os.Handler;
-import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.view.InputDevice;
@@ -33,6 +31,7 @@ import com.limelight.R;
 import com.limelight.binding.input.ControllerButtonMap;
 import com.limelight.binding.input.ControllerTestModel;
 import com.limelight.binding.input.RumblePolicy;
+import com.limelight.binding.input.RumbleTest;
 import com.limelight.binding.input.driver.AbstractController;
 import com.limelight.binding.input.driver.WiredXboxRumble;
 import com.limelight.binding.input.haptics.GameSirHidRumbleSink;
@@ -690,13 +689,13 @@ final class ControllerTestOutputs {
         short caps = usbController != null ? usbController.getCapabilities() : 0;
         if (usbController != null) {
             if ((caps & MoonBridge.LI_CCAP_RUMBLE) != 0) {
-                addAction(rumbleActions, R.string.controller_test_rumble_strong, v -> usbRumble((short) 0xFFFF, (short) 0));
-                addAction(rumbleActions, R.string.controller_test_rumble_weak, v -> usbRumble((short) 0, (short) 0xFFFF));
+                addAction(rumbleActions, R.string.controller_test_rumble_strong, v -> usbRumble(RumbleTest.STRONG_MOTOR, (short) 0));
+                addAction(rumbleActions, R.string.controller_test_rumble_weak, v -> usbRumble((short) 0, RumbleTest.WEAK_MOTOR));
                 addAction(rumbleActions, R.string.controller_test_rumble_all, v -> testUsbRumble());
             }
             if ((caps & MoonBridge.LI_CCAP_TRIGGER_RUMBLE) != 0) {
-                addAction(rumbleActions, R.string.controller_test_rumble_left_trigger, v -> usbTriggerRumble((short) 0xFFFF, (short) 0));
-                addAction(rumbleActions, R.string.controller_test_rumble_right_trigger, v -> usbTriggerRumble((short) 0, (short) 0xFFFF));
+                addAction(rumbleActions, R.string.controller_test_rumble_left_trigger, v -> usbTriggerRumble(RumbleTest.STRONG_MOTOR, (short) 0));
+                addAction(rumbleActions, R.string.controller_test_rumble_right_trigger, v -> usbTriggerRumble((short) 0, RumbleTest.STRONG_MOTOR));
             }
             if ((caps & MoonBridge.LI_CCAP_RGB_LED) != 0) {
                 for (int i = 0; i < LIGHT_COLORS.length; i++) {
@@ -716,13 +715,13 @@ final class ControllerTestOutputs {
             addVibratorActions();
         }
         else if (vibrator != null) {
-            addAction(rumbleActions, R.string.controller_test_rumble_any, v -> vibrate(vibrator));
+            addAction(rumbleActions, R.string.controller_test_rumble_any, v -> RumbleTest.play(vibrator, RUMBLE_MS, rumbleFeel));
         }
         else if (device != null && companionRumbleSink != null && companionRumbleSink.isOperational()) {
             showingCompanionRumbleActions = true;
-            addAction(rumbleActions, R.string.controller_test_rumble_strong, v -> companionRumble((short) 0xFFFF, (short) 0));
-            addAction(rumbleActions, R.string.controller_test_rumble_weak, v -> companionRumble((short) 0, (short) 0xFFFF));
-            addAction(rumbleActions, R.string.controller_test_rumble_all, v -> companionRumble((short) 0xFFFF, (short) 0xFFFF));
+            addAction(rumbleActions, R.string.controller_test_rumble_strong, v -> companionRumble(RumbleTest.STRONG_MOTOR, (short) 0));
+            addAction(rumbleActions, R.string.controller_test_rumble_weak, v -> companionRumble((short) 0, RumbleTest.WEAK_MOTOR));
+            addAction(rumbleActions, R.string.controller_test_rumble_all, v -> companionRumble(RumbleTest.STRONG_MOTOR, RumbleTest.WEAK_MOTOR));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !rgbLights.isEmpty()) {
             for (int i = 0; i < LIGHT_COLORS.length; i++) {
@@ -855,25 +854,11 @@ final class ControllerTestOutputs {
         if (ids == null || ids.length == 0) {
             return;
         }
-        CombinedVibration.ParallelCombination combination = CombinedVibration.startParallel();
-        for (int id : ids) {
-            combination.addVibrator(id, VibrationEffect.createOneShot(RUMBLE_MS, VibrationEffect.DEFAULT_AMPLITUDE));
-        }
-        vibratorManager.vibrate(combination.combine());
-    }
-
-    @SuppressWarnings("deprecation")
-    private static void vibrate(Vibrator vibrator) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(RUMBLE_MS, VibrationEffect.DEFAULT_AMPLITUDE));
-        }
-        else {
-            vibrator.vibrate(RUMBLE_MS);
-        }
+        RumbleTest.play(vibratorManager, ids, RUMBLE_MS, rumbleFeel);
     }
 
     void testUsbRumble() {
-        usbRumble((short) 0xFFFF, (short) 0xFFFF);
+        usbRumble(RumbleTest.STRONG_MOTOR, RumbleTest.WEAK_MOTOR);
     }
 
     private void usbRumble(short strong, short weak) {

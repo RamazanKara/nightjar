@@ -9,4 +9,8 @@
     <string name="controller_live_save">保存</string>
     <string name="controller_test_finish">%1$s を 1 秒間長押しすると終了します</string>
     <string name="controller_test_try">メニューを動かさずに、すべてのボタンを試せます。</string>
+    <string name="controller_parts_hint">変更する部分を押してください</string>
+    <string name="controller_part_sticks">スティック</string>
+    <string name="controller_part_triggers">トリガー</string>
+    <string name="controller_radial_wheel">ホイール</string>
 </resources>

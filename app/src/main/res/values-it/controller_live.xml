@@ -9,4 +9,8 @@
     <string name="controller_live_save">Salva</string>
     <string name="controller_test_finish">Tieni premuto %1$s per un secondo per terminare</string>
     <string name="controller_test_try">Prova tutti i pulsanti senza spostarti nei menu.</string>
+    <string name="controller_parts_hint">Premi una parte per modificarla</string>
+    <string name="controller_part_sticks">Stick</string>
+    <string name="controller_part_triggers">Grilletti</string>
+    <string name="controller_radial_wheel">Ruota radiale</string>
 </resources>

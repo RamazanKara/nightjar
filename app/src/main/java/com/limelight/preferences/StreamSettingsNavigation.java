@@ -291,6 +291,8 @@ final class StreamSettingsNavigation {
         // Customized settings with nothing changed has no row to stand on: the focus stays where it shows.
         if (SettingsCustomized.showing(activity) && adapter != null
                 && PaneFocus.target(-1, adapter.getCount(), adapter::isEnabled) < 0) return;
+        // Taking the focus may scroll the list already: where it stood counts.
+        boolean atTop = list.getFirstVisiblePosition() == 0;
         list.requestFocus();
         if (adapter == null) return;
         Integer remembered = activity.section == null ? null : paneSelection.get(activity.section);
@@ -303,9 +305,11 @@ final class StreamSettingsNavigation {
             int fade = list.getVerticalFadingEdgeLength();
             int offset = fade;
             View row = list.getChildAt(position - list.getFirstVisiblePosition());
-            if (list.getFirstVisiblePosition() == 0 && row != null
-                    && row.getBottom() <= list.getHeight() - list.getListPaddingBottom()) {
-                offset = Math.max(fade, row.getTop() - list.getListPaddingTop());
+            // A row the header leaves too little room for comes up just far enough to show whole.
+            if (atTop && list.getFirstVisiblePosition() == 0 && row != null) {
+                offset = Math.max(fade, Math.min(row.getTop() - list.getListPaddingTop(), StreamSettingsFragment.lowest(list, position)));
+            } else if (atTop && list.isLaidOut() && position == PaneFocus.target(-1, adapter.getCount(), adapter::isEnabled)) {
+                offset = StreamSettingsFragment.lowest(list, position);
             }
             list.setSelectionFromTop(position, offset);
             // ListView may apply its own selection after the initial focus transfer.
@@ -501,11 +505,12 @@ final class StreamSettingsNavigation {
         state.edit().putStringSet(MORE_STATE_OPEN, remembered).apply();
     }
 
-    /** A search result or a link that lands on a folded row opens its section's More row first. */
+    /** A search result or a link that lands on a folded row opens its section's More row first, or its part of the controller. */
     void unfoldFor(String keySection, String key) {
-        if (keySection != null && StreamSettings.foldsInSection(activity, keySection, key)) {
-            activity.moreOpen.add(keySection);
-        }
+        if (keySection == null || !StreamSettings.foldsInSection(activity, keySection, key)) return;
+        com.limelight.ui.ControllerPart part = com.limelight.ui.ControllerPart.of(key);
+        if (part != null) activity.controllerPart = part;
+        else activity.moreOpen.add(keySection);
     }
 
     void openQuickDetail(String section, String row) {
@@ -602,6 +607,7 @@ final class StreamSettingsNavigation {
         outState.putString("search_result", activity.searchResultKey);
         outState.putStringArrayList(stateMoreOpen, new ArrayList<>(activity.moreOpen));
         outState.putStringArrayList("revealed", new ArrayList<>(activity.revealed));
+        outState.putInt("controller_part", activity.controllerPart.ordinal());
     }
 
     void onDestroy() {

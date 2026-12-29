@@ -9,4 +9,8 @@
     <string name="controller_live_save">Lưu</string>
     <string name="controller_test_finish">Giữ %1$s trong một giây để kết thúc</string>
     <string name="controller_test_try">Thử mọi nút mà không làm menu di chuyển.</string>
+    <string name="controller_parts_hint">Nhấn vào một phần để thay đổi</string>
+    <string name="controller_part_sticks">Cần analog</string>
+    <string name="controller_part_triggers">Cò</string>
+    <string name="controller_radial_wheel">Vòng tròn nhanh</string>
 </resources>

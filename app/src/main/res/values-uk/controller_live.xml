@@ -9,4 +9,8 @@
     <string name="controller_live_save">Зберегти</string>
     <string name="controller_test_finish">Утримуйте %1$s одну секунду, щоб завершити</string>
     <string name="controller_test_try">Перевірте кожну кнопку, не рухаючись по меню.</string>
+    <string name="controller_parts_hint">Натисніть на частину, щоб змінити її</string>
+    <string name="controller_part_sticks">Стіки</string>
+    <string name="controller_part_triggers">Тригери</string>
+    <string name="controller_radial_wheel">Кругове меню</string>
 </resources>

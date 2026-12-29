@@ -270,7 +270,8 @@ public class ControllerStudioCardViewTest {
             @Override public boolean supportsRumble(android.view.InputDevice device) {
                 return device != null && supported[0];
             }
-            @Override public boolean vibrate(android.view.InputDevice device, long durationMs) {
+            @Override public boolean vibrate(android.view.InputDevice device, long durationMs,
+                                             com.limelight.binding.input.RumblePolicy.Feel feel) {
                 if (device == null || !supported[0]) return false;
                 vibrateCalls[0]++;
                 lastDuration[0] = durationMs;
@@ -309,6 +310,70 @@ public class ControllerStudioCardViewTest {
         btn.performClick();
         assertEquals("Unsupported controller must not fire hardware vibration", 2, vibrateCalls[0]);
         assertTrue("Visual rumble wave still runs for unsupported controller", card.isRumblePreviewActive());
+    }
+
+    /** The vibration test once played the controller's own level, whatever Vibration was set to. */
+    @Test
+    public void rumbleTestPlaysTheChosenVibrationStrength() {
+        Context base = RuntimeEnvironment.getApplication();
+        base.setTheme(R.style.AppTheme);
+        android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(base);
+        android.view.InputDevice pad = org.robolectric.shadows.ShadowInputDevice.makeInputDeviceNamed("Test gamepad");
+        org.robolectric.util.ReflectionHelpers.setField(pad, "mId", 43);
+        java.util.List<com.limelight.binding.input.RumblePolicy.Feel> played = new java.util.ArrayList<>();
+        ControllerStudioCardView.RumbleBackend motors = new ControllerStudioCardView.RumbleBackend() {
+            @Override public boolean supportsRumble(android.view.InputDevice device) { return true; }
+            @Override public boolean vibrate(android.view.InputDevice device, long durationMs,
+                                             com.limelight.binding.input.RumblePolicy.Feel feel) {
+                return played.add(feel);
+            }
+            @Override public void stop() { }
+        };
+        String[] picked = {null};
+        ControllerStudioCardView settings = new ControllerStudioCardView(base), testPage = new ControllerStudioCardView(base);
+        settings.showParts(ControllerPart.VIBRATION, new ControllerStudioCardView.Parts() {
+            @Override public void onPart(ControllerPart part) { }
+            @Override public void onTune(String key, int value, boolean done) { }
+            @Override public boolean onDown() { return false; }
+            @Override public void onStrength(String value) {
+                picked[0] = value;
+                prefs.edit().putString("list_rumble_feel", value).commit();
+                settings.syncFromPreferences(prefs);
+            }
+        });
+        try {
+            for (ControllerStudioCardView card : new ControllerStudioCardView[] {settings, testPage}) {
+                card.setRumbleBackendForTest(motors);
+                card.setRumbleDevice(pad);
+                for (com.limelight.binding.input.RumblePolicy.Feel feel : com.limelight.binding.input.RumblePolicy.Feel.values()) {
+                    prefs.edit().putString("list_rumble_feel", feel.key).commit();
+                    card.syncFromPreferences(prefs);
+                    assertTrue(card.rumbleButton().isEnabled());
+                    card.rumbleButton().performClick();
+                    assertEquals(feel, played.get(played.size() - 1));
+                }
+            }
+            // Picking a strength on the card stores it and plays it.
+            for (int i = 0; i < settings.getChildCount(); i++) {
+                android.view.View child = settings.getChildAt(i);
+                if ("subtle".equals(child.getTag())) child.performClick();
+            }
+            assertEquals("subtle", picked[0]);
+            assertEquals(com.limelight.binding.input.RumblePolicy.Feel.SUBTLE, played.get(played.size() - 1));
+
+            // Off: silent in the settings, as in a stream. The test page still tries the motors and says so.
+            int before = played.size();
+            prefs.edit().putString("list_rumble_feel", "off").commit();
+            settings.syncFromPreferences(prefs);
+            settings.triggerRumblePreview();
+            assertTrue(!settings.rumbleButton().isEnabled());
+            assertEquals(before, played.size());
+            testPage.syncFromPreferences(prefs);
+            testPage.triggerRumblePreview();
+            assertEquals(before + 1, played.size());
+        } finally {
+            prefs.edit().clear().commit();
+        }
     }
 
     @Test

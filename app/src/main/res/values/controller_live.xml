@@ -9,4 +9,8 @@
     <string name="controller_live_save">Save</string>
     <string name="controller_test_finish">Hold %1$s for a second to finish</string>
     <string name="controller_test_try">Try every button without moving the menus.</string>
+    <string name="controller_parts_hint">Press a part to change it</string>
+    <string name="controller_part_sticks">Sticks</string>
+    <string name="controller_part_triggers">Triggers</string>
+    <string name="controller_radial_wheel">Radial wheel</string>
 </resources>

@@ -88,7 +88,7 @@ public class ControllerBluetoothRumbleTest {
         }
     }
 
-    private static VibratorManager manager(boolean... ampControls) {
+    static VibratorManager manager(boolean... ampControls) {
         try {
             VibratorManager vm = (VibratorManager) Shadow.newInstanceOf(Class.forName("android.os.SystemVibratorManager"));
             FakeSystemVibratorManagerShadow.STATES.put(vm, new ManagerState(ampControls));
@@ -98,7 +98,7 @@ public class ControllerBluetoothRumbleTest {
         }
     }
 
-    private static ManagerState stateOf(VibratorManager vm) {
+    static ManagerState stateOf(VibratorManager vm) {
         return FakeSystemVibratorManagerShadow.STATES.get(vm);
     }
 

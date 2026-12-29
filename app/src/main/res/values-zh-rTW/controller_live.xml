@@ -9,4 +9,8 @@
     <string name="controller_live_save">儲存</string>
     <string name="controller_test_finish">按住 %1$s 一秒即可結束</string>
     <string name="controller_test_try">試按每個按鈕，選單不會跟著動。</string>
+    <string name="controller_parts_hint">按下要變更的部分</string>
+    <string name="controller_part_sticks">搖桿</string>
+    <string name="controller_part_triggers">扳機</string>
+    <string name="controller_radial_wheel">快速輪盤</string>
 </resources>

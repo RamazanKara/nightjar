@@ -9,4 +9,8 @@
     <string name="controller_live_save">Enregistrer</string>
     <string name="controller_test_finish">Maintenez %1$s une seconde pour terminer</string>
     <string name="controller_test_try">Essayez chaque bouton sans faire bouger les menus.</string>
+    <string name="controller_parts_hint">Appuyez sur une partie pour la régler</string>
+    <string name="controller_part_sticks">Sticks</string>
+    <string name="controller_part_triggers">Gâchettes</string>
+    <string name="controller_radial_wheel">Roue rapide</string>
 </resources>

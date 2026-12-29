@@ -115,6 +115,11 @@ final class ControllerStudioInput {
         if (selected(id)) reload(null);
     }
 
+    /** What the game gets for a button of this controller, with the player's mapping. */
+    int mapped(int flag, boolean swap) {
+        return buttons.mapButtonFlags(flag, swap);
+    }
+
     InputDevice activeDevice() {
         return activeDevice;
     }

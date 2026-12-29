@@ -91,6 +91,7 @@ final class StreamSettingsSearchAndSummaries {
         } else if (customized) {
             SettingsCustomized.fill(fragment, screen);
         } else if (query.isEmpty()) {
+            if (fragment.showsParts() && fragment.partGroup().getPreferenceCount() > 0) screen.addPreference(fragment.partGroup());
             for (PreferenceCategory category : fragment.searchCategories.keySet()) {
                 // A group whose rows are all folded waits for its More row (showGroups).
                 if ((categories == null || Arrays.asList(categories).contains(category.getKey())) &&

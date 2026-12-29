@@ -297,12 +297,16 @@ public class SettingsStructureTest {
                     "category_keyboard_shortcuts", "category_onscreen_controls"), Arrays.asList(StreamSettings.SECTIONS.get("input")));
             // The controller editor: every controller setting in one place, its main rows first.
             PreferenceScreen controller = open(screen, StreamSettings.CONTROLLER_SECTION).getPreferenceScreen();
-            assertEquals(Arrays.asList("category_controller_main", "category_more_controller"), keys(controller).subList(0, 2));
+            // Before them the rows of the chosen part, the sticks at first (ControllerPartsTest).
+            assertEquals(Arrays.asList("controller_part", "category_controller_main", "category_more_controller"),
+                    keys(controller).subList(0, 3));
+            assertEquals(Arrays.asList("seekbar_deadzone", "seekbar_stick_outer_deadzone", "controller_stick_calibration"),
+                    keys((PreferenceGroup) controller.getPreference(0)));
             assertEquals(Arrays.asList(StreamSettings.CONTROLLERS_KEY, "controller_button_mapping", "controller_test",
                     "list_rumble_feel"),
-                    keys((PreferenceGroup) controller.getPreference(0)));
-            assertEquals(Arrays.asList("seekbar_deadzone", "seekbar_stick_outer_deadzone", "seekbar_trigger_deadzone"),
-                    keys((PreferenceGroup) controller.findPreference("category_gamepad_settings")).subList(0, 3));
+                    keys((PreferenceGroup) controller.getPreference(1)));
+            assertEquals("seekbar_trigger_deadzone",
+                    keys((PreferenceGroup) controller.findPreference("category_gamepad_settings")).get(0));
             assertEquals(Arrays.asList("category_controller_main", "category_more_controller", "category_controller_shortcuts",
                     "category_gamepad_settings", "category_stream_menu", "category_usb_controllers"),
                     Arrays.asList(StreamSettings.SECTIONS.get(StreamSettings.CONTROLLER_SECTION)));

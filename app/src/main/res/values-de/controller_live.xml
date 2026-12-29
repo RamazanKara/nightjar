@@ -9,4 +9,8 @@
     <string name="controller_live_save">Speichern</string>
     <string name="controller_test_finish">Halte %1$s zum Beenden eine Sekunde lang gedrückt</string>
     <string name="controller_test_try">Probiere jede Taste aus, ohne dass sich die Menüs bewegen.</string>
+    <string name="controller_parts_hint">Zum Ändern einen Teil antippen</string>
+    <string name="controller_part_sticks">Sticks</string>
+    <string name="controller_part_triggers">Trigger</string>
+    <string name="controller_radial_wheel">Radialmenü</string>
 </resources>

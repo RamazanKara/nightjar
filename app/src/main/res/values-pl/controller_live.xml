@@ -9,4 +9,8 @@
     <string name="controller_live_save">Zapisz</string>
     <string name="controller_test_finish">Przytrzymaj %1$s przez sekundę, aby zakończyć</string>
     <string name="controller_test_try">Wypróbuj każdy przycisk bez poruszania się po menu.</string>
+    <string name="controller_parts_hint">Naciśnij część, aby ją zmienić</string>
+    <string name="controller_part_sticks">Drążki</string>
+    <string name="controller_part_triggers">Spusty</string>
+    <string name="controller_radial_wheel">Koło szybkich akcji</string>
 </resources>

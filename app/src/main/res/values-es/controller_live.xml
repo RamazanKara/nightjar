@@ -9,4 +9,8 @@
     <string name="controller_live_save">Guardar</string>
     <string name="controller_test_finish">Mantén %1$s un segundo para terminar</string>
     <string name="controller_test_try">Prueba todos los botones sin que se muevan los menús.</string>
+    <string name="controller_parts_hint">Pulsa una parte para cambiarla</string>
+    <string name="controller_part_sticks">Sticks</string>
+    <string name="controller_part_triggers">Gatillos</string>
+    <string name="controller_radial_wheel">Rueda radial</string>
 </resources>

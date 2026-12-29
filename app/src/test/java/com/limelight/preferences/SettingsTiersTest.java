@@ -166,6 +166,18 @@ public class SettingsTiersTest {
         }
     }
 
+    /** The Controller page starts with the rows of the chosen part, whichever tier they are of; the rest stands as in every section. */
+    private static List<String> besideThePart(StreamSettings screen, String section, StreamSettings.SettingsFragment fragment) {
+        List<String> rows = visible(fragment);
+        if (!StreamSettings.CONTROLLER_SECTION.equals(section)) return rows;
+        List<String> part = SettingsStructureTest.keys((PreferenceGroup) fragment.getPreferenceScreen().getPreference(0));
+        assertFalse(part.isEmpty());
+        assertTrue(part + " are of the chosen part", screen.controllerPart.keys.containsAll(part));
+        List<String> rest = rows.subList(part.size(), rows.size());
+        assertTrue("no row stands twice", java.util.Collections.disjoint(part, rest));
+        return new ArrayList<>(rest);
+    }
+
     @Test
     public void eachSectionOpensOnItsMainRowsAndItsMoreRowShowsEveryOtherInPlace() throws Exception {
         shadowOf(context().getPackageManager()).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true);
@@ -175,7 +187,7 @@ public class SettingsTiersTest {
             for (String section : StreamSettings.SECTIONS.keySet()) {
                 String moreKey = StreamSettings.MORE_PREFIX + section;
                 StreamSettings.SettingsFragment fragment = openFolded(screen, section);
-                List<String> folded = visible(fragment);
+                List<String> folded = besideThePart(screen, section, fragment);
                 Preference more = fragment.findPreference(moreKey);
                 if (SettingsEssentials.SECTION.equals(section)) {
                     assertNull(more);
@@ -205,7 +217,7 @@ public class SettingsTiersTest {
 
                 click(more);
                 settle(screen);
-                List<String> open = visible(fragment);
+                List<String> open = besideThePart(screen, section, fragment);
                 // Nothing is lost: every row of the section is main or behind the More row (or behind Customize, or
                 // does not apply on this device or with these values).
                 List<String> unfolded = new ArrayList<>(open);
@@ -223,7 +235,7 @@ public class SettingsTiersTest {
 
                 click(more);
                 settle(screen);
-                assertEquals(section + " folds again", folded, visible(fragment));
+                assertEquals(section + " folds again", folded, besideThePart(screen, section, fragment));
             }
         }
     }
