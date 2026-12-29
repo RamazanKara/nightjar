@@ -30,7 +30,6 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
-import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -392,11 +391,7 @@ public class SteamControllerBleDriver extends AbstractSteamController2026Driver 
         LimeLog.info("SteamControllerBle: connecting to " + device.getAddress());
         BluetoothGatt connected = null;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                connected = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
-            } else {
-                connected = device.connectGatt(context, false, gattCallback);
-            }
+            connected = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
         } catch (SecurityException e) {
             LimeLog.warning("SteamControllerBle: no Bluetooth permission: " + e.getMessage());
         }

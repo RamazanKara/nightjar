@@ -25,14 +25,14 @@ public final class StreamPresentation extends Presentation {
     private final View performanceOverlayScroll;
     private final TextView performanceOverlayView;
 
-    public StreamPresentation(Context context, Display display, boolean texture) {
+    public StreamPresentation(Context context, Display display) {
         super(context, display);
         Context displayContext = new ContextThemeWrapper(getContext(), R.style.StreamTheme);
         AppTheme.applyFace(displayContext);
         root = new FrameLayout(displayContext);
         root.setBackgroundColor(android.graphics.Color.BLACK);
         videoView = new StreamView(getContext());
-        videoView.initializeSurface(texture);
+        videoView.initializeSurface();
         root.addView(videoView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         performanceOverlayScroll = LayoutInflater.from(displayContext)

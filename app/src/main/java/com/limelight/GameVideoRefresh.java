@@ -125,7 +125,7 @@ final class GameVideoRefresh {
             LimeLog.info("Best display mode: " + bestMode.getPhysicalWidth() + "x" +
                     bestMode.getPhysicalHeight() + "x" + bestMode.getRefreshRate());
             DisplayFrameRatePolicy.configureWindowDisplayMode(
-                    output.getVideoWindow(), currentMode, bestMode, false,
+                    output.getVideoWindow(), currentMode, bestMode,
                     television, game.externalPresentation != null);
             displayRefreshRate = bestMode.getRefreshRate();
         }
@@ -297,7 +297,7 @@ final class GameVideoRefresh {
 
     void syncWindowDisplayMode(float targetHz, boolean seamlessOnly) {
         DisplayFrameRatePolicy.syncWindowDisplayMode(output.getVideoWindow(), output.getVideoDisplay(),
-                targetHz, rateLimit(), output.mayReduceRefreshRate(), seamlessOnly, game.useArr, false,
+                targetHz, rateLimit(), output.mayReduceRefreshRate(), seamlessOnly, game.useArr,
                 output.isTelevision(), game.externalPresentation != null,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && game.isInPictureInPictureMode());
     }
@@ -428,7 +428,7 @@ final class GameVideoRefresh {
             return false;
         }
         return DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(
-                game.useArr, false, output.isTelevision(), game.externalPresentation != null);
+                game.useArr, output.isTelevision(), game.externalPresentation != null);
     }
 
     private void recoverPinnedRefresh(long nowMs, Display display, Float voteHz, RefreshSwitchDiagnosis.Result settled) {
@@ -616,9 +616,7 @@ final class GameVideoRefresh {
             return;
         }
         android.view.SurfaceView surfaceView = game.renderView == null ? null : game.renderView.getSurfaceView();
-        boolean hasVideoView = surfaceView != null
-                || (game.renderView != null && game.renderView.getTextureView() != null);
-        if (!game.foreground || game.isInPictureInPictureMode() || (hasVideoView && !game.surfaceCreated)) {
+        if (!game.foreground || game.isInPictureInPictureMode() || (surfaceView != null && !game.surfaceCreated)) {
             game.decoderRenderer.resetCompositorWatchWindow();
             if (!game.decoderRenderer.isCompositorKeepaliveLockedOn()) {
                 output.clearAutoCompositorKeepalive();
@@ -783,7 +781,7 @@ final class GameVideoRefresh {
         return DisplayFrameRatePolicy.followsContentRate(Build.VERSION.SDK_INT,
                 game.prefConfig.contentRateFrameRate,
                 MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_CLOCK_SYNC),
-                game.useArr, game.prefConfig.vrr, false);
+                game.useArr, game.prefConfig.vrr);
     }
 
     // Moves the surface's frame rate vote to the rate the game presents at once that held steady,

@@ -31,19 +31,18 @@ public class DisplayFrameRatePolicyTest {
 
     @Test
     public void contentRateVoteNeedsTheSettingARubylightHostAndASeamlessSurface() {
-        assertTrue(DisplayFrameRatePolicy.followsContentRate(31, true, true, false, false, false));
-        assertTrue(DisplayFrameRatePolicy.followsContentRate(30, true, true, false, false, false));
-        assertTrue(DisplayFrameRatePolicy.followsContentRate(36, true, true, false, false, false));
+        assertTrue(DisplayFrameRatePolicy.followsContentRate(31, true, true, false, false));
+        assertTrue(DisplayFrameRatePolicy.followsContentRate(30, true, true, false, false));
+        assertTrue(DisplayFrameRatePolicy.followsContentRate(36, true, true, false, false));
         // Off, and a host that sends no clock sync (Sunshine, GFE, older Rubylight).
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(31, false, true, false, false, false));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(31, true, false, false, false, false));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(31, false, true, false, false));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(31, true, false, false, false));
         // Below API 30 there is no frame rate vote.
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(29, true, true, false, false, false));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(21, true, true, false, false, false));
-        // ARR keeps the stream rate vote, a TextureView does not vote.
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(36, true, true, true, false, false));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(36, true, true, true, true, false));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(31, true, true, false, false, true));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(29, true, true, false, false));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(21, true, true, false, false));
+        // ARR keeps the stream rate vote.
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(36, true, true, true, false));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(36, true, true, true, true));
     }
 
     @Test
@@ -53,29 +52,25 @@ public class DisplayFrameRatePolicyTest {
         for (int sdk : new int[] {30, 31, 33, 35, 36}) {
             boolean arr = DisplayFrameRatePolicy.useAdaptiveRefreshRate(sdk, true, false);
             assertFalse(arr);
-            assertTrue(DisplayFrameRatePolicy.followsContentRate(sdk, false, true, arr, true, false));
-            assertTrue(DisplayFrameRatePolicy.followsContentRate(sdk, true, true, arr, true, false));
+            assertTrue(DisplayFrameRatePolicy.followsContentRate(sdk, false, true, arr, true));
+            assertTrue(DisplayFrameRatePolicy.followsContentRate(sdk, true, true, arr, true));
         }
-        // Still only with a host's frame times, a seamless vote and a SurfaceView.
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(33, false, false, false, true, false));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(29, false, true, false, true, false));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(33, false, true, false, true, true));
+        // Still only with a host's frame times and a seamless vote.
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(33, false, false, false, true));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(29, false, true, false, true));
         // Under ARR it stays off.
         assertTrue(DisplayFrameRatePolicy.useAdaptiveRefreshRate(36, true, true));
-        assertFalse(DisplayFrameRatePolicy.followsContentRate(36, false, true, true, true, false));
+        assertFalse(DisplayFrameRatePolicy.followsContentRate(36, false, true, true, true));
     }
 
     @Test
     public void theRendererTracksTheContentRateForVrrOrTheSettingWithLowerRefresh() {
-        assertTrue(DisplayFrameRatePolicy.tracksContentRate(true, true, false, false));
-        assertFalse(DisplayFrameRatePolicy.tracksContentRate(true, false, false, false));
-        assertFalse(DisplayFrameRatePolicy.tracksContentRate(false, true, false, false));
+        assertTrue(DisplayFrameRatePolicy.tracksContentRate(true, true, false));
+        assertFalse(DisplayFrameRatePolicy.tracksContentRate(true, false, false));
+        assertFalse(DisplayFrameRatePolicy.tracksContentRate(false, true, false));
         // VRR turns lower refresh off and stands in for both.
-        assertTrue(DisplayFrameRatePolicy.tracksContentRate(false, false, true, false));
-        assertTrue(DisplayFrameRatePolicy.tracksContentRate(true, false, true, false));
-        // A TextureView does not vote.
-        assertFalse(DisplayFrameRatePolicy.tracksContentRate(true, true, false, true));
-        assertFalse(DisplayFrameRatePolicy.tracksContentRate(false, false, true, true));
+        assertTrue(DisplayFrameRatePolicy.tracksContentRate(false, false, true));
+        assertTrue(DisplayFrameRatePolicy.tracksContentRate(true, false, true));
     }
 
     @Test
@@ -381,26 +376,23 @@ public class DisplayFrameRatePolicyTest {
     @Test
     public void internalNonTvDisplaysPinTheWindowModeEvenWhenAlreadyActiveOnAndroid12Plus() {
         // Phone/tablet without ARR: always pins, even if the panel started at 120 Hz from touch boost.
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, false, false, false, false));
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, false, false, true, false));
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(31, false, true, false, false, false, false));
+        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, false, false, false));
+        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, false, true, false));
         // Android 16 ARR never pins a fixed window mode.
-        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(36, true, false, false, false, true, true));
+        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(36, true, false, false, true, true));
         // TV and external HDMI displays keep the setFrameRate()-only path for same-resolution switches on API 31+.
-        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(31, false, false, true, false, true, false));
-        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, true, false, false, false));
-        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, false, true, true, false));
-        // TV / external still pin when resolution changes, on TextureView, or before Android 12.
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, true, false, true, true));
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, true, true, false, true, false));
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(30, false, false, true, false, true, false));
-        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, false, true, true, true));
+        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(31, false, true, false, true, false));
+        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, true, false, false, false));
+        assertFalse(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, true, true, false));
+        // TV / external still pin when resolution changes, or before Android 12.
+        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, true, false, true, true));
+        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(30, false, true, false, true, false));
+        assertTrue(DisplayFrameRatePolicy.pinsWindowDisplayMode(35, false, false, true, true, true));
 
-        assertTrue(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, false, false, false));
-        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(true, false, false, false));
-        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, true, false, false));
-        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, false, true, false));
-        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, false, false, true));
+        assertTrue(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, false, false));
+        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(true, false, false));
+        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, true, false));
+        assertFalse(DisplayFrameRatePolicy.syncsWindowDisplayModeWithVote(false, false, true));
     }
 
     @Test

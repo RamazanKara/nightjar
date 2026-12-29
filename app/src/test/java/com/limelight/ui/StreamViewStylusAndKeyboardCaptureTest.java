@@ -37,16 +37,10 @@ public class StreamViewStylusAndKeyboardCaptureTest {
         StreamView surfaceStream = new StreamView(context);
         assertFalse("StreamView must opt out of Android 13+ auto-handwriting",
                 surfaceStream.isAutoHandwritingEnabled());
-        surfaceStream.initializeSurface(false);
+        surfaceStream.initializeSurface();
         assertNotNull(surfaceStream.getSurfaceView());
         assertFalse("Child SurfaceView must opt out of auto-handwriting",
                 surfaceStream.getSurfaceView().isAutoHandwritingEnabled());
-
-        StreamView textureStream = new StreamView(context);
-        textureStream.initializeSurface(true);
-        assertNotNull(textureStream.getTextureView());
-        assertFalse("Child TextureView must opt out of auto-handwriting",
-                textureStream.getTextureView().isAutoHandwritingEnabled());
     }
 
     @Test

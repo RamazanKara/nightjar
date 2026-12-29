@@ -3,10 +3,9 @@ package com.limelight;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.SurfaceTexture;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
-import android.view.Surface;
+import android.view.SurfaceHolder;
 
 import com.limelight.binding.video.DisplayFrameRatePolicy;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
@@ -78,7 +77,7 @@ public class GameDisplayLifecycleTest {
                 ReflectionHelpers.ClassParameter.from(int.class, 1080),
                 ReflectionHelpers.ClassParameter.from(float.class, 90f));
         ShadowDisplayManager.setSupportedModes(displayId, externalMode);
-        StreamPresentation presentation = new StreamPresentation(game, external, false);
+        StreamPresentation presentation = new StreamPresentation(game, external);
         ReflectionHelpers.setField(game, "externalPresentation", presentation);
         ReflectionHelpers.setField(game, "renderView", presentation.videoView());
 
@@ -216,7 +215,7 @@ public class GameDisplayLifecycleTest {
         Game game = Robolectric.buildActivity(Game.class).get();
         int displayId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp");
         Display external = ((DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(displayId);
-        StreamPresentation presentation = new StreamPresentation(game, external, false);
+        StreamPresentation presentation = new StreamPresentation(game, external);
         ReflectionHelpers.setField(game, "externalPresentation", presentation);
         ReflectionHelpers.setField(game, "renderView", presentation.videoView());
         // A detach or output selection changes the next activity's intent before teardown ends.
@@ -230,7 +229,7 @@ public class GameDisplayLifecycleTest {
                 ((Display) ReflectionHelpers.callInstanceMethod(game.videoOutput, "getVideoDisplay")).getDisplayId());
     }
 
-    @Test public void externalTextureDestructionStopsDecoderBeforeFallbackAndOnlyOnce() {
+    @Test public void externalSurfaceDestructionStopsDecoderBeforeFallbackAndOnlyOnce() {
         RecordingGame game = Robolectric.buildActivity(RecordingGame.class).get();
         PreferenceConfiguration prefs = new PreferenceConfiguration();
         ReflectionHelpers.setStaticField(MediaCodecHelper.class, "initialized", true);
@@ -239,28 +238,22 @@ public class GameDisplayLifecycleTest {
             @Override public void prepareForStop() { game.events.add("decoder-stop"); }
         };
         StreamPresentation presentation = new StreamPresentation(game,
-                game.getWindowManager().getDefaultDisplay(), true);
-        SurfaceTexture texture = new SurfaceTexture(0);
-        Surface surface = new Surface(texture);
+                game.getWindowManager().getDefaultDisplay());
+        SurfaceHolder holder = presentation.videoView().getHolder();
         ReflectionHelpers.setField(game, "prefConfig", prefs);
         ReflectionHelpers.setField(game, "decoderRenderer", renderer);
         ReflectionHelpers.setField(game, "externalPresentation", presentation);
         ReflectionHelpers.setField(game, "surfaceCreated", true);
         ReflectionHelpers.setField(game, "attemptedConnection", true);
-        ReflectionHelpers.setField(game, "videoSurface", surface);
-        try {
-            // Background detach must finish without launching a new stream.
-            assertTrue(game.onSurfaceTextureDestroyed(texture));
-            assertEquals(Arrays.asList("decoder-stop", "finish"), game.events);
-            assertEquals(Boolean.FALSE, ReflectionHelpers.getField(game, "surfaceCreated"));
-            assertNull(ReflectionHelpers.getField(game, "videoSurface"));
-            assertNull(org.robolectric.Shadows.shadowOf(game).getNextStartedActivity());
-            assertTrue(game.onSurfaceTextureDestroyed(texture));
-            assertEquals(Arrays.asList("decoder-stop", "finish"), game.events);
-        } finally {
-            surface.release();
-            texture.release();
-        }
+        ReflectionHelpers.setField(game, "videoSurface", holder.getSurface());
+        // Background detach must finish without launching a new stream.
+        game.surfaceDestroyed(holder);
+        assertEquals(Arrays.asList("decoder-stop", "finish"), game.events);
+        assertEquals(Boolean.FALSE, ReflectionHelpers.getField(game, "surfaceCreated"));
+        assertNull(ReflectionHelpers.getField(game, "videoSurface"));
+        assertNull(org.robolectric.Shadows.shadowOf(game).getNextStartedActivity());
+        game.surfaceDestroyed(holder);
+        assertEquals(Arrays.asList("decoder-stop", "finish"), game.events);
     }
 
     @Test public void displayDismissedBeforeConnectionSetupCannotStartAReplacementStream() {

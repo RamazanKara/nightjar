@@ -343,7 +343,7 @@ public final class NightjarPolicyJni {
 
     public static native int displayIntGate(int op, int a, int b, int c, int d, int e, int f, boolean flag, float hz);
     public static native boolean displayBoolGate(int op, int sdk, boolean a, boolean b, boolean c,
-                                                 boolean d, boolean e, boolean f);
+                                                 boolean d, boolean e);
     public static native float displayRateCalc(int op, float a, float b, float c, boolean mayReduce, float[] seamlessHz);
     public static native int displayWindowModeForVote(int sdk, float voteHz, int flags, int[] activeMeta, float activeHz,
                                                       float[] activeAlts, int[] modeIds, int[] modeWs, int[] modeHs,

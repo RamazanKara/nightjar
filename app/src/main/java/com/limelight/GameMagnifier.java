@@ -185,7 +185,7 @@ final class GameMagnifier implements MagnifierView.Host {
     /** Before each frame of the interface: pinch zoom, rotation, a keyboard or a new video size move the picture. */
     private void followPicture() {
         View parent = (View) view.getParent();
-        View video = game.streamView.getTextureView() != null ? game.streamView.getTextureView() : game.streamView.getSurfaceView();
+        View video = game.streamView.getSurfaceView();
         if (parent == null || video == null) return;
         float scale = 1, x = game.streamView.getX(), y = game.streamView.getY();
         if (game.desktopGestures != null) {

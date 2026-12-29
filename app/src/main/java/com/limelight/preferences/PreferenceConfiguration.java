@@ -430,7 +430,7 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
         this.ultraLowLatency = !this.vrr && baseUltraLowLatency;
         this.reduceRefreshRate = !this.vrr && baseReduceRefreshRate;
         this.contentRateFrameRate = com.limelight.binding.video.DisplayFrameRatePolicy.tracksContentRate(
-                baseContentRateFrameRate, this.reduceRefreshRate, this.vrr, false);
+                baseContentRateFrameRate, this.reduceRefreshRate, this.vrr);
     }
 
     /**

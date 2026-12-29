@@ -284,7 +284,7 @@ public class GameQualityTest {
             int displayId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp");
             Display external = ((DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(displayId);
             setDisplayMode(external, 1920, 1080, 120);
-            StreamPresentation presentation = new StreamPresentation(game, external, false);
+            StreamPresentation presentation = new StreamPresentation(game, external);
             ReflectionHelpers.setField(game, "externalPresentation", presentation);
             ReflectionHelpers.setField(game, "renderView", presentation.videoView());
             ReflectionHelpers.setField(game.videoOutput, "displaySignature",

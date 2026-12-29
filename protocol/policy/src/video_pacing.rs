@@ -567,18 +567,11 @@ pub fn arr_state(sdk: i32, vrr: bool, arr: bool) -> ArrState {
     }
 }
 
-pub fn tracks_content_rate(en: bool, reduce: bool, vrr: bool, tv: bool) -> bool {
-    !tv && (vrr || (en && reduce))
+pub fn tracks_content_rate(en: bool, reduce: bool, vrr: bool) -> bool {
+    vrr || (en && reduce)
 }
-pub fn follows_content_rate(
-    sdk: i32,
-    en: bool,
-    sync: bool,
-    arr: bool,
-    vrr: bool,
-    tv: bool,
-) -> bool {
-    (en || vrr) && sync && sdk >= 30 && !arr && !tv
+pub fn follows_content_rate(sdk: i32, en: bool, sync: bool, arr: bool, vrr: bool) -> bool {
+    (en || vrr) && sync && sdk >= 30 && !arr
 }
 fn rate_tol(hz: f32) -> f32 {
     0.5_f32.max(0.01_f32 * hz)
@@ -724,17 +717,16 @@ impl ContentRateVote {
 pub fn pins_window_display_mode(
     sdk: i32,
     arr: bool,
-    tv_v: bool,
     tv: bool,
     ext: bool,
     mod_c: bool,
     res_c: bool,
 ) -> bool {
-    !arr && ((!tv && !ext) || (mod_c && (tv_v || sdk < 31 || res_c)))
+    !arr && ((!tv && !ext) || (mod_c && (sdk < 31 || res_c)))
 }
 
-pub fn syncs_window_display_mode_with_vote(arr: bool, tv_view: bool, tv: bool, ext: bool) -> bool {
-    !arr && !tv_view && !tv && !ext
+pub fn syncs_window_display_mode_with_vote(arr: bool, tv: bool, ext: bool) -> bool {
+    !arr && !tv && !ext
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1471,11 +1463,11 @@ mod tests {
         assert_eq!(arr_state(36, true, false), ArrState::PanelWithoutArr);
         assert_eq!(arr_state(36, true, true), ArrState::InUse);
         let p = pins_window_display_mode;
-        assert!(p(35, false, false, false, false, false, false));
-        assert!(!p(36, true, false, false, false, true, true));
-        assert!(!p(35, false, false, true, false, true, false));
+        assert!(p(35, false, false, false, false, false));
+        assert!(!p(36, true, false, false, true, true));
+        assert!(!p(35, false, true, false, true, false));
         let s = syncs_window_display_mode_with_vote;
-        assert!(s(false, false, false, false) && !s(true, false, false, false));
+        assert!(s(false, false, false) && !s(true, false, false));
         let v = vrr_content_vote;
         assert_eq!(v(90.0, 120.0, false, &[120.0, 60.0, 90.0]), 90.0);
         assert_eq!(v(50.0, 120.0, false, &[120.0, 60.0, 90.0]), 120.0);

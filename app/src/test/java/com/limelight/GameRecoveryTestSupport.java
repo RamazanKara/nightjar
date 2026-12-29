@@ -204,7 +204,7 @@ final class GameRecoveryTestSupport {
     /** The stream's view with video on its surface, and the notice banner, as on screen. */
     static void showVideo(Game game) {
         com.limelight.ui.StreamView view = new com.limelight.ui.StreamView(game);
-        view.initializeSurface(false);
+        view.initializeSurface();
         view.layout(0, 0, 160, 90);
         game.streamView = game.renderView = view;
         game.videoSurface = new android.view.Surface(new android.graphics.SurfaceTexture(1));

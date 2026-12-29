@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -240,7 +239,6 @@ public final class WorkWindowSwitcher extends LinearLayout {
 
     /** True when the Android device advertises system freeform window management. */
     public static boolean supportsFreeformWindows(@NonNull Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
         return context.getPackageManager().hasSystemFeature(
                 PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
     }
@@ -268,7 +266,7 @@ public final class WorkWindowSwitcher extends LinearLayout {
         if (!supportsFreeformWindows(context)) return false;
         Intent intent = freeformWindowIntent(context, appId);
         try {
-            if (bounds != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            if (bounds != null) {
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchBounds(bounds);
                 Bundle bundle = options.toBundle();

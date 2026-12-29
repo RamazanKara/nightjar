@@ -107,7 +107,7 @@ public class GameDisplayCapsTest {
             Display external = ((DisplayManager) game.getSystemService(Context.DISPLAY_SERVICE))
                     .getDisplay(externalId);
             panel(external, 1, 1968, 2184, 120, 1600);
-            StreamPresentation presentation = new StreamPresentation(game, external, false);
+            StreamPresentation presentation = new StreamPresentation(game, external);
             ReflectionHelpers.setField(game, "externalPresentation", presentation);
             ReflectionHelpers.setField(game, "renderView", presentation.videoView());
             report(game);

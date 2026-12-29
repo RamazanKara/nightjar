@@ -363,7 +363,7 @@ public class StreamScreenshotTest {
         };
         List<String> failures = new ArrayList<>();
         try {
-            StreamScreenshot.capture(RuntimeEnvironment.getApplication(), surface, null, null, 8, 8, "fail",
+            StreamScreenshot.capture(RuntimeEnvironment.getApplication(), surface, null, 8, 8, "fail",
                     new StreamScreenshot.Callback() {
                         @Override public void onSaved(String name) { throw new AssertionError(name); }
                         @Override public void onFailed(String reason) { failures.add(reason); }

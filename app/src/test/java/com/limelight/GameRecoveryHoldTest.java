@@ -81,7 +81,7 @@ public class GameRecoveryHoldTest {
     private static StreamPresentation onAnotherDisplay(Game game) {
         int id = ShadowDisplayManager.addDisplay("w1920dp-h1080dp");
         Display display = game.getSystemService(DisplayManager.class).getDisplay(id);
-        return new StreamPresentation(game, display, false);
+        return new StreamPresentation(game, display);
     }
 
     /** Drops {@code game}, which shows a picture, and returns the intent of its first attempt. */

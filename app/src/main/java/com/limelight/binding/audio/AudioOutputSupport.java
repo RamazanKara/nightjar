@@ -62,7 +62,7 @@ final class AudioOutputSupport {
 
     /** Has a playing track use {@code device}, or Android's own choice with null. */
     static boolean moveTrack(AudioTrack track, AudioDeviceInfo device) {
-        if (track == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
+        if (track == null) return false;
         try {
             if (track.setPreferredDevice(device)) return true;
             LimeLog.warning("Audio output: Android refused to move the track");
@@ -116,7 +116,7 @@ final class AudioOutputSupport {
 
     /** Resolves the preferred Android {@link AudioDeviceInfo} for playback, or {@code null} for system default. */
     static AudioDeviceInfo findPreferredOutputDevice(Context context, String preference) {
-        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        if (context == null) {
             return null;
         }
         try {

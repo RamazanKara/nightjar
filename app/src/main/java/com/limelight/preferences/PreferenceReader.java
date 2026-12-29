@@ -121,7 +121,7 @@ final class PreferenceReader {
         config.contentRateFrameRate = com.limelight.binding.video.DisplayFrameRatePolicy.tracksContentRate(
                 PreferenceManager.getDefaultSharedPreferences(context)
                         .getBoolean(CONTENT_RATE_FRAME_RATE_PREF_STRING, false), config.reduceRefreshRate,
-                config.vrr, false);
+                config.vrr);
         return config;
     }
 

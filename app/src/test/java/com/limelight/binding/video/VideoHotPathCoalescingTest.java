@@ -71,7 +71,7 @@ public class VideoHotPathCoalescingTest {
                 for (int c = 0; c < 2; c++) {
                     boolean ba = a != 0, bb = b != 0, bc = c != 0;
                     assertEquals(
-                            NightjarPolicyJni.displayBoolGate(0, 0, ba, bb, bc, false, false, false),
+                            NightjarPolicyJni.displayBoolGate(0, 0, ba, bb, bc, false, false),
                             DisplayFrameRatePolicy.adaptiveInUse(ba, bb, bc));
                 }
             }

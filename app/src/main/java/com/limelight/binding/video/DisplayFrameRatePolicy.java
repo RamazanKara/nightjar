@@ -127,15 +127,14 @@ public final class DisplayFrameRatePolicy {
         }
     }
 
-    public static boolean tracksContentRate(boolean enabled, boolean reduceRefreshRate, boolean vrr,
-            boolean textureView) {
-        return NightjarPolicyJni.displayBoolGate(1, 0, enabled, reduceRefreshRate, vrr, textureView, false, false);
+    public static boolean tracksContentRate(boolean enabled, boolean reduceRefreshRate, boolean vrr) {
+        return NightjarPolicyJni.displayBoolGate(1, 0, enabled, reduceRefreshRate, vrr, false, false);
     }
 
     public static boolean followsContentRate(int sdk, boolean enabled, boolean hostAnnouncesClockSync,
-            boolean arr, boolean vrr, boolean textureView) {
+            boolean arr, boolean vrr) {
         return NightjarPolicyJni.displayBoolGate(
-                2, sdk, enabled, hostAnnouncesClockSync, arr, vrr, textureView, false);
+                2, sdk, enabled, hostAnnouncesClockSync, arr, vrr, false);
     }
 
     public static float vrrContentVote(float contentHz, float panelMaxHz, boolean mayReduce, float[] seamlessHz) {
@@ -274,16 +273,16 @@ public final class DisplayFrameRatePolicy {
         return maxRefreshRate(display, 0, 0);
     }
 
-    public static boolean pinsWindowDisplayMode(int sdk, boolean useArr, boolean useTextureView,
+    public static boolean pinsWindowDisplayMode(int sdk, boolean useArr,
             boolean television, boolean externalDisplay, boolean modeChanged, boolean resolutionChanged) {
         return NightjarPolicyJni.displayBoolGate(
-                3, sdk, useArr, useTextureView, television, externalDisplay, modeChanged, resolutionChanged);
+                3, sdk, useArr, television, externalDisplay, modeChanged, resolutionChanged);
     }
 
-    public static boolean syncsWindowDisplayModeWithVote(boolean useArr, boolean useTextureView,
+    public static boolean syncsWindowDisplayModeWithVote(boolean useArr,
             boolean television, boolean externalDisplay) {
         return NightjarPolicyJni.displayBoolGate(
-                4, 0, useArr, useTextureView, television, externalDisplay, false, false);
+                4, 0, useArr, television, externalDisplay, false, false);
     }
 
     public static RefreshSwitchDiagnosis.PanelMode windowModeForVote(int sdk, float voteHz, float userLimitHz,
@@ -364,16 +363,16 @@ public final class DisplayFrameRatePolicy {
 
     /** Applies the chosen non-ARR display mode to {@code window} according to {@link #pinsWindowDisplayMode}. */
     public static void configureWindowDisplayMode(Window window, Display.Mode currentMode, Display.Mode bestMode,
-            boolean useTextureView, boolean television, boolean externalDisplay) {
+            boolean television, boolean externalDisplay) {
         if (window == null) return;
         WindowManager.LayoutParams attrs = window.getAttributes();
         boolean modeChanged = currentMode.getModeId() != bestMode.getModeId();
         boolean resolutionChanged = currentMode.getPhysicalWidth() != bestMode.getPhysicalWidth() ||
                 currentMode.getPhysicalHeight() != bestMode.getPhysicalHeight();
-        boolean pinWindowMode = pinsWindowDisplayMode(Build.VERSION.SDK_INT, false, useTextureView,
+        boolean pinWindowMode = pinsWindowDisplayMode(Build.VERSION.SDK_INT, false,
                 television, externalDisplay, modeChanged, resolutionChanged);
         int targetModeId = pinWindowMode ? bestMode.getModeId() : attrs.preferredDisplayModeId;
-        float targetHz = (pinWindowMode && !television && !externalDisplay) || useTextureView ?
+        float targetHz = pinWindowMode && !television && !externalDisplay ?
                 bestMode.getRefreshRate() : attrs.preferredRefreshRate;
         if (!pinWindowMode && modeChanged) {
             LimeLog.info("Using setFrameRate() instead of preferredDisplayModeId due to matching resolution");
@@ -388,10 +387,10 @@ public final class DisplayFrameRatePolicy {
      * non-TV SurfaceView streams, and clears stale mode IDs after a foldable panel change.
      */
     public static void syncWindowDisplayMode(Window window, Display display, float targetHz, float userLimitHz,
-            boolean mayReduceRefreshRate, boolean seamlessOnly, boolean useArr, boolean useTextureView,
+            boolean mayReduceRefreshRate, boolean seamlessOnly, boolean useArr,
             boolean television, boolean externalDisplay, boolean inPictureInPicture) {
         if (window == null || display == null || inPictureInPicture ||
-                !syncsWindowDisplayModeWithVote(useArr, useTextureView, television, externalDisplay)) {
+                !syncsWindowDisplayModeWithVote(useArr, television, externalDisplay)) {
             return;
         }
         RefreshSwitchDiagnosis.PanelMode match = windowModeForVote(Build.VERSION.SDK_INT, targetHz, userLimitHz,

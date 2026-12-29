@@ -54,7 +54,7 @@ public class LatencyOverlaySmokeActivity extends Activity {
         StreamView stream = findViewById(R.id.surfaceView);
         // This rendering fixture has no text input.
         stream.setFocusable(false);
-        stream.initializeSurface(false);
+        stream.initializeSurface();
         mode = savedInstanceState != null ? savedInstanceState.getString("mode") : getIntent().getStringExtra("mode");
         wifi = com.limelight.utils.WifiDiagnostics.read(this);
         // The dialog does not survive recreation; the launch intent decides, so rotation shows it again.

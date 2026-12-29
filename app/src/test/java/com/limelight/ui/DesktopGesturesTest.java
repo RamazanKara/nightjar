@@ -55,7 +55,7 @@ public class DesktopGesturesTest {
     private static DesktopGestures newGestures(AtomicInteger cancels, AtomicInteger rightClicks) {
         Application app = RuntimeEnvironment.getApplication();
         StreamView view = new StreamView(app);
-        view.initializeSurface(false);
+        view.initializeSurface();
         view.layout(0, 0, 800, 400);
         DesktopGestures gestures = new DesktopGestures(app, view, cancels::incrementAndGet, rightClicks::incrementAndGet);
         gestures.viewport().resize(800, 400);
@@ -245,7 +245,7 @@ public class DesktopGesturesTest {
         Application app = RuntimeEnvironment.getApplication();
         android.widget.FrameLayout parent = new android.widget.FrameLayout(app);
         StreamView view = new StreamView(app);
-        view.initializeSurface(false);
+        view.initializeSurface();
         assertFalse(view.getClipChildren());
         assertFalse(view.getClipToPadding());
         parent.addView(view);
@@ -395,7 +395,7 @@ public class DesktopGesturesTest {
         Application app = RuntimeEnvironment.getApplication();
         android.widget.FrameLayout parent = new android.widget.FrameLayout(app);
         StreamView view = new StreamView(app);
-        view.initializeSurface(false);
+        view.initializeSurface();
         parent.addView(view, new android.widget.FrameLayout.LayoutParams(1920, 1080));
         parent.measure(android.view.View.MeasureSpec.makeMeasureSpec(2400, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY));

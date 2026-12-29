@@ -14,7 +14,6 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.SurfaceView;
 import android.view.SurfaceHolder;
-import android.view.TextureView;
 import android.view.ViewGroup;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
@@ -23,7 +22,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
 /**
- * Container hosting the stream {@link SurfaceView} or {@link TextureView}, managing video
+ * Container hosting the stream {@link SurfaceView}, managing video
  * scaling, picture offset, keyboard pan, and soft-keyboard IME input.
  */
 public class StreamView extends FrameLayout {
@@ -38,7 +37,6 @@ public class StreamView extends FrameLayout {
     private boolean textInputEnabled;
     private boolean pressPosted;
     private SurfaceView surfaceView;
-    private TextureView textureView;
     private HeldPicture heldPicture;
 
     /** A copy of the whole decoded picture, with the padding it had around the stream ({@link #setDecodedPadding}). */
@@ -53,16 +51,10 @@ public class StreamView extends FrameLayout {
         }
     }
 
-    public void initializeSurface(boolean useTextureView) {
-        if (useTextureView) {
-            textureView = new TextureView(getContext());
-            disableAutoHandwriting(textureView);
-            addView(textureView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        } else {
-            surfaceView = new SurfaceView(getContext());
-            disableAutoHandwriting(surfaceView);
-            addView(surfaceView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        }
+    public void initializeSurface() {
+        surfaceView = new SurfaceView(getContext());
+        disableAutoHandwriting(surfaceView);
+        addView(surfaceView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     public SurfaceHolder getHolder() {
@@ -73,14 +65,10 @@ public class StreamView extends FrameLayout {
         return surfaceView;
     }
 
-    public TextureView getTextureView() {
-        return textureView;
-    }
-
     /**
      * Requests a frame rate on this container and its child video view on Android 15+ (API 35+).
      * Android does not propagate {@code View.setRequestedFrameRate()} from a parent {@code ViewGroup}
-     * to its {@code SurfaceView} or {@code TextureView}, and some OEM ROMs also watch UI container
+     * to its {@code SurfaceView}, and some OEM ROMs also watch UI container
      * votes alongside the video child, so this sets both.
      */
     public void setVideoRequestedFrameRate(float frameRate) {
@@ -88,18 +76,16 @@ public class StreamView extends FrameLayout {
             return;
         }
         setRequestedFrameRate(frameRate);
-        android.view.View video = textureView != null ? textureView : surfaceView;
-        if (video != null) {
-            video.setRequestedFrameRate(frameRate);
+        if (surfaceView != null) {
+            surfaceView.setRequestedFrameRate(frameRate);
         }
     }
 
     public void setVideoTransform(float scale, float x, float y) {
-        android.view.View video = textureView != null ? textureView : surfaceView;
-        if (video == null) return;
-        video.setPivotX(0); video.setPivotY(0);
-        video.setScaleX(scale); video.setScaleY(scale);
-        video.setTranslationX(x); video.setTranslationY(y);
+        if (surfaceView == null) return;
+        surfaceView.setPivotX(0); surfaceView.setPivotY(0);
+        surfaceView.setScaleX(scale); surfaceView.setScaleY(scale);
+        surfaceView.setTranslationX(x); surfaceView.setTranslationY(y);
     }
 
     /**
@@ -107,8 +93,7 @@ public class StreamView extends FrameLayout {
      * layout, and where Android scales the window to the panel (a TV drawing its apps at 1080p in a 4K mode).
      */
     public int[] drawnSize(android.view.Display display) {
-        android.view.View video = textureView != null ? textureView : surfaceView;
-        if (video == null || display == null) return new int[2];
+        if (surfaceView == null || display == null) return new int[2];
         android.graphics.Point window = new android.graphics.Point();
         display.getRealSize(window);
         android.view.Display.Mode panel = display.getMode();
@@ -117,7 +102,7 @@ public class StreamView extends FrameLayout {
                 Math.min(window.x, window.y) != Math.min(panel.getPhysicalWidth(), panel.getPhysicalHeight())) {
             return new int[2];
         }
-        return new int[] {Math.round(getWidth() * video.getScaleX()), Math.round(getHeight() * video.getScaleY())};
+        return new int[] {Math.round(getWidth() * surfaceView.getScaleX()), Math.round(getHeight() * surfaceView.getScaleY())};
     }
 
     /**
@@ -193,10 +178,9 @@ public class StreamView extends FrameLayout {
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
         if (heldPicture == null) return;
-        android.view.View video = textureView != null ? textureView : surfaceView;
         canvas.save();
         // The desktop zoom moves only the video in this view.
-        if (video != null) canvas.concat(video.getMatrix());
+        if (surfaceView != null) canvas.concat(surfaceView.getMatrix());
         canvas.clipRect(0, 0, getWidth(), getHeight());
         canvas.drawBitmap(heldPicture.copy, null, new Rect(0, 0, Math.round(getWidth() * heldPicture.paddedScaleX),
                 Math.round(getHeight() * heldPicture.paddedScaleY)), new Paint(Paint.FILTER_BITMAP_FLAG));
@@ -554,16 +538,15 @@ public class StreamView extends FrameLayout {
     // The video child keeps the top-left at this view's origin, so its padding hangs off the right
     // and bottom, where the clip (and on Android 13+ the SurfaceView's own surface crop) hides it.
     private void measurePaddedVideo() {
-        android.view.View video = textureView != null ? textureView : surfaceView;
-        if (video == null) return;
+        if (surfaceView == null) return;
         int width = getMeasuredWidth(), height = getMeasuredHeight();
         if (paddedScaleX == 1 && paddedScaleY == 1) {
-            video.setClipBounds(null);
+            surfaceView.setClipBounds(null);
             return;
         }
-        video.measure(MeasureSpec.makeMeasureSpec(Math.round(width * paddedScaleX), MeasureSpec.EXACTLY),
+        surfaceView.measure(MeasureSpec.makeMeasureSpec(Math.round(width * paddedScaleX), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(Math.round(height * paddedScaleY), MeasureSpec.EXACTLY));
-        video.setClipBounds(new android.graphics.Rect(0, 0, width, height));
+        surfaceView.setClipBounds(new android.graphics.Rect(0, 0, width, height));
     }
 
     @Override

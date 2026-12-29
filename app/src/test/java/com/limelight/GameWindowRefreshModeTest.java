@@ -545,7 +545,7 @@ public class GameWindowRefreshModeTest {
     private static com.limelight.ui.StreamPresentation onAnotherDisplay(Game game) {
         int id = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h1080dp");
         return new com.limelight.ui.StreamPresentation(game,
-                game.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(id), false);
+                game.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(id));
     }
 
     private static String limitNote(PanelFixture fx, String wanted, String active, String limit) {
@@ -1186,7 +1186,7 @@ public class GameWindowRefreshModeTest {
             RefreshSwitchMonitorTest.FakePanel.set(current, modes);
             Game activity = Robolectric.buildActivity(Game.class).get();
             StreamView view = new StreamView(activity);
-            view.initializeSurface(false);
+            view.initializeSurface();
             ReflectionHelpers.setField(activity, "prefConfig", prefs);
             ReflectionHelpers.setField(activity, "streamView", view);
             ReflectionHelpers.setField(activity, "renderView", view);
@@ -1216,7 +1216,7 @@ public class GameWindowRefreshModeTest {
             prefs.fps = fps;
             android.widget.FrameLayout holder = new android.widget.FrameLayout(activity);
             StreamView view = new StreamView(activity);
-            view.initializeSurface(false);
+            view.initializeSurface();
             holder.addView(view);
             attachOverlayViews(activity, holder);
             ReflectionHelpers.setField(activity, "prefConfig", prefs);
@@ -1236,7 +1236,7 @@ public class GameWindowRefreshModeTest {
             Game activity = Robolectric.buildActivity(Game.class).get();
             activity.setContentView(R.layout.activity_game);
             StreamView view = activity.findViewById(R.id.surfaceView);
-            view.initializeSurface(false);
+            view.initializeSurface();
             ReflectionHelpers.setField(activity, "prefConfig", prefs);
             ReflectionHelpers.setField(activity, "streamView", view);
             ReflectionHelpers.setField(activity, "renderView", view);

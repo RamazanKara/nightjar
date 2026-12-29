@@ -115,7 +115,7 @@ public class GameFoldReconfigureTest {
         // On an external presentation, facts() must report the presentation window's size, not the phone window's.
         int extId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp");
         Display external = activity.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(extId);
-        com.limelight.ui.StreamPresentation presentation = new com.limelight.ui.StreamPresentation(activity, external, false);
+        com.limelight.ui.StreamPresentation presentation = new com.limelight.ui.StreamPresentation(activity, external);
         presentation.show();
         presentation.getWindow().getDecorView().layout(0, 0, 1920, 1080);
         activity.getWindow().getDecorView().layout(0, 0, 800, 720);

@@ -64,7 +64,7 @@ public class GameExternalPresentationOverlayTest {
         prefs.overlayOpacity = 50;
         game.prefConfig = prefs;
         game.app = new NvApp("Game", 73, false);
-        game.externalPresentation = new StreamPresentation(game, display, false);
+        game.externalPresentation = new StreamPresentation(game, display);
         game.renderView = game.externalPresentation.videoView();
         game.overlayCorner = OverlayPlacement.Corner.TOP_RIGHT;
         game.overlays.bindPerformanceOverlay();

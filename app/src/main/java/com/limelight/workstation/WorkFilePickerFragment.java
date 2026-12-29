@@ -6,7 +6,6 @@ import android.app.Fragment;
 import android.app.FragmentManager;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 
 import androidx.annotation.NonNull;
@@ -93,12 +92,7 @@ public final class WorkFilePickerFragment extends Fragment {
             return (WorkFilePickerFragment) existing;
         }
         WorkFilePickerFragment fragment = new WorkFilePickerFragment();
-        if (Build.VERSION.SDK_INT >= 24) {
-            manager.beginTransaction().add(fragment, TAG).commitNowAllowingStateLoss();
-        } else {
-            manager.beginTransaction().add(fragment, TAG).commitAllowingStateLoss();
-            manager.executePendingTransactions();
-        }
+        manager.beginTransaction().add(fragment, TAG).commitNowAllowingStateLoss();
         return fragment;
     }
 

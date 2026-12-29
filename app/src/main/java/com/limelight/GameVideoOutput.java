@@ -33,7 +33,6 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Point;
 import android.graphics.Rect;
-import android.graphics.SurfaceTexture;
 import android.graphics.drawable.Icon;
 import android.media.MediaFormat;
 import android.os.Build;
@@ -209,7 +208,7 @@ final class GameVideoOutput {
         if (display.getDisplayId() != getActivityDisplay().getDisplayId()) {
             com.limelight.ui.StreamPresentation presentation = null;
             try {
-                presentation = new com.limelight.ui.StreamPresentation(game, display, false);
+                presentation = new com.limelight.ui.StreamPresentation(game, display);
                 game.externalPresentation = presentation;
                 game.renderView = presentation.videoView();
                 presentation.setOnDismissListener(ignored -> {
@@ -255,7 +254,7 @@ final class GameVideoOutput {
         // A hot-unplug can happen between reading preferences and creating the
         // presentation. Do not retain the missing monitor's VRR/FPS launch values.
         updateDisplayRefreshConfig(getVideoDisplay());
-        game.streamView.initializeSurface(false);
+        game.streamView.initializeSurface();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !(game instanceof GameSplitSide)
                 && !DualScreen.isSecond(game.getIntent())) {
             // Keep the actual decoder target while the attached window is briefly invisible.
@@ -474,10 +473,8 @@ final class GameVideoOutput {
         android.view.ViewParent parent = game.renderView == null ? null : game.renderView.getParent();
         android.view.ViewGroup holder = parent instanceof android.view.ViewGroup ? (android.view.ViewGroup) parent : null;
         android.view.SurfaceView surfaceView = game.renderView == null ? null : game.renderView.getSurfaceView();
-        boolean hasVideoView = surfaceView != null
-                || (game.renderView != null && game.renderView.getTextureView() != null);
         boolean activeWindow = game.foreground && !game.isInPictureInPictureMode()
-                && (!hasVideoView || game.surfaceCreated);
+                && (surfaceView == null || game.surfaceCreated);
         if (!activeWindow && game.decoderRenderer != null) {
             game.decoderRenderer.resetCompositorWatchWindow();
             if (!game.decoderRenderer.isCompositorKeepaliveLockedOn()) {

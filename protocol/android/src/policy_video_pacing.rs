@@ -555,22 +555,20 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_display
     c: jboolean,
     d: jboolean,
     e: jboolean,
-    f: jboolean,
 ) -> jboolean {
-    let (ba, bb, bc, bd, be, bf) = (
+    let (ba, bb, bc, bd, be) = (
         a != JNI_FALSE,
         b != JNI_FALSE,
         c != JNI_FALSE,
         d != JNI_FALSE,
         e != JNI_FALSE,
-        f != JNI_FALSE,
     );
     jbool(match op {
         0 => video_pacing::adaptive_in_use(ba, bb, bc),
-        1 => video_pacing::tracks_content_rate(ba, bb, bc, bd),
-        2 => video_pacing::follows_content_rate(sdk, ba, bb, bc, bd, be),
-        3 => video_pacing::pins_window_display_mode(sdk, ba, bb, bc, bd, be, bf),
-        _ => video_pacing::syncs_window_display_mode_with_vote(ba, bb, bc, bd),
+        1 => video_pacing::tracks_content_rate(ba, bb, bc),
+        2 => video_pacing::follows_content_rate(sdk, ba, bb, bc, bd),
+        3 => video_pacing::pins_window_display_mode(sdk, ba, bb, bc, bd, be),
+        _ => video_pacing::syncs_window_display_mode_with_vote(ba, bb, bc),
     })
 }
 

@@ -293,8 +293,7 @@ final class GameMenuActions {
                     ? renderView.getSurfaceView().getHolder().getSurface() : null;
             android.view.Surface target = fallback != null && source != fallback && (source == null || !source.isValid())
                     ? fallback : source;
-            android.view.TextureView textureView = renderView != null ? renderView.getTextureView() : null;
-            StreamScreenshot.capture(game, target, renderer, textureView, size[0], size[1], appLabel, current,
+            StreamScreenshot.capture(game, target, renderer, size[0], size[1], appLabel, current,
                 new StreamScreenshot.Callback() {
                     private boolean captured;
 

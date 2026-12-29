@@ -87,7 +87,7 @@ public class GameMagnifierTest {
     private static FrameLayout stream(Game game) {
         FrameLayout frame = new FrameLayout(game);
         game.streamView = new StreamView(game);
-        game.streamView.initializeSurface(false);
+        game.streamView.initializeSurface();
         game.streamView.setOnTouchListener(game);
         game.streamView.setOnGenericMotionListener(game);
         frame.addView(game.streamView, new FrameLayout.LayoutParams(1600, 720));

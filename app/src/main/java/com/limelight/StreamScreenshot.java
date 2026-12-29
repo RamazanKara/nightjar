@@ -20,7 +20,6 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.PixelCopy;
 import android.view.Surface;
-import android.view.TextureView;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 
 import java.io.File;
@@ -104,15 +103,14 @@ public final class StreamScreenshot {
     }
 
     /**
-     * Captures the pure video surface via {@link PixelCopy} (or {@link TextureView#getBitmap} when
-     * no {@link Surface} is available) and writes the PNG into {@code Pictures/Nightjar}.
+     * Captures the pure video surface via {@link PixelCopy} and writes the PNG into {@code Pictures/Nightjar}.
      */
     public static void capture(Context context, Surface surface, MediaCodecDecoderRenderer renderer,
-                               TextureView textureView, int width, int height, String appName, Callback callback) {
-        capture(context, surface, renderer, textureView, width, height, appName, () -> true, callback);
+                               int width, int height, String appName, Callback callback) {
+        capture(context, surface, renderer, width, height, appName, () -> true, callback);
     }
 
-    static void capture(Context context, Surface surface, MediaCodecDecoderRenderer renderer, TextureView textureView,
+    static void capture(Context context, Surface surface, MediaCodecDecoderRenderer renderer,
                         int width, int height, String appName, BooleanSupplier current, Callback callback) {
         Handler mainHandler = new Handler(Looper.getMainLooper());
         if (!isSupported()) {
@@ -125,30 +123,12 @@ public final class StreamScreenshot {
         }
         Context appContext = context.getApplicationContext();
         String filename = buildFilename(appName, System.currentTimeMillis());
-        if (surface != null && (textureView == null || surface.isValid())) {
+        if (surface != null) {
             HandlerThread thread = new HandlerThread("StreamScreenshot");
             thread.start();
             Handler copyHandler = new Handler(thread.getLooper());
             captureWithSurface(appContext, surface, width, height, filename,
                     copierFor(renderer, current), copyHandler, mainHandler, thread::quitSafely, callback);
-            return;
-        }
-        if (textureView != null && textureView.isAvailable()) {
-            Bitmap bitmap;
-            try {
-                bitmap = textureView.getBitmap(width, height);
-            } catch (OutOfMemoryError | RuntimeException e) {
-                LimeLog.warning("Stream screenshot TextureView capture failed: " + e.getMessage());
-                deliverFailure(mainHandler, callback, String.valueOf(e.getMessage()));
-                return;
-            }
-            if (bitmap == null) {
-                deliverFailure(mainHandler, callback, "TextureView returned no bitmap");
-                return;
-            }
-            deliverCaptured(mainHandler, callback);
-            new Thread(() -> saveAndDeliver(appContext, bitmap, filename, mainHandler, null, callback),
-                    "StreamScreenshotSave").start();
             return;
         }
         deliverFailure(mainHandler, callback, "Video surface unavailable");

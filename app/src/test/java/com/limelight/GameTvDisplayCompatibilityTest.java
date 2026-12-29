@@ -278,7 +278,7 @@ public class GameTvDisplayCompatibilityTest {
     @Test
     public void surfaceViewTargetWaitsForSurfaceCreatedAndStopsOnDestroy() {
         Game game = connecting();
-        game.streamView.initializeSurface(false);
+        game.streamView.initializeSurface();
         assertFalse(game.surfaceCreated);
         start(game);
         game.videoOutput.setAutoCompositorKeepalive(true);
@@ -299,13 +299,13 @@ public class GameTvDisplayCompatibilityTest {
     }
 
     @Test
-    public void textureViewWaitsForSurfaceCreatedAndPauseClearsUnlockedAutoKeepalive() {
+    public void surfaceViewWaitsForSurfaceCreatedAndPauseClearsUnlockedAutoKeepalive() {
         Game game = connecting();
-        game.streamView.initializeSurface(true);
+        game.streamView.initializeSurface();
         start(game);
         game.videoOutput.setAutoCompositorKeepalive(true);
         shadowOf(Looper.getMainLooper()).idle();
-        assertNull("TextureView must wait until surfaceCreated is true",
+        assertNull("SurfaceView must wait until surfaceCreated is true",
                 game.videoOutput.compositorHeartbeat);
 
         game.surfaceCreated = true;
@@ -426,7 +426,7 @@ public class GameTvDisplayCompatibilityTest {
             shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
                     .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
             Game game = connecting();
-            game.streamView.initializeSurface(false);
+            game.streamView.initializeSurface();
             game.surfaceCreated = true;
             surfaceControl(game, true);
             // Two recoveries on record: the watch would start its own trial with this stream.
@@ -508,7 +508,7 @@ public class GameTvDisplayCompatibilityTest {
     @Test
     public void failedRememberedLayerClearsItsRecordAndLeavesTheNormalFirstAttemptAvailable() {
         Game game = connecting();
-        game.streamView.initializeSurface(false);
+        game.streamView.initializeSurface();
         game.surfaceCreated = true;
         game.tombstonePrefs = game.getSharedPreferences("DecoderTombstone", 0);
         start(game);
@@ -533,7 +533,7 @@ public class GameTvDisplayCompatibilityTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void stopThenSecondKeepOnEscalatesFromSurfaceControlTo100MsViewBlack() throws Exception {
         Game game = connecting();
-        game.streamView.initializeSurface(false);
+        game.streamView.initializeSurface();
         game.surfaceCreated = true;
         start(game);
 

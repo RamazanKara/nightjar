@@ -28,7 +28,7 @@ public class StreamViewHeldPictureTest {
     private static StreamView inWindow(int scalingMode, int videoWidth, int videoHeight) {
         FrameLayout window = new FrameLayout(RuntimeEnvironment.getApplication());
         StreamView view = new StreamView(window.getContext());
-        view.initializeSurface(true);
+        view.initializeSurface();
         window.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
         view.setVideoScaling(scalingMode, VideoScaling.CENTER, videoWidth, videoHeight);

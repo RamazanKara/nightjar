@@ -17,7 +17,7 @@ import static org.junit.Assert.*;
 public class StreamViewPaddingTest {
     private static StreamView laidOut(int width, int height) {
         StreamView view = new StreamView(RuntimeEnvironment.getApplication());
-        view.initializeSurface(true);
+        view.initializeSurface();
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, width, height);
@@ -33,7 +33,7 @@ public class StreamViewPaddingTest {
                 View.MeasureSpec.makeMeasureSpec(1968, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, 2184, 1968);
 
-        View video = view.getTextureView();
+        View video = view.getSurfaceView();
         assertFalse(view.getClipChildren());
         assertFalse(view.getClipToPadding());
         assertEquals(2184, view.getWidth());
@@ -54,7 +54,7 @@ public class StreamViewPaddingTest {
                 View.MeasureSpec.makeMeasureSpec(972, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, 1080, 972);
 
-        View video = view.getTextureView();
+        View video = view.getSurfaceView();
         assertEquals(1080, video.getWidth());
         assertEquals(972, video.getHeight());
         assertNull(video.getClipBounds());
