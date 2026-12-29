@@ -11,16 +11,8 @@ pub(super) fn defer() {
     PENDING.store(true, Ordering::Release);
 }
 
-pub fn automatic_offer_pending(controllers_enabled: bool, help_hidden: bool) -> bool {
-    should_offer_automatically(&PENDING, controllers_enabled, help_hidden)
-}
-
-fn should_offer_automatically(
-    pending: &AtomicBool,
-    controllers_enabled: bool,
-    help_hidden: bool,
-) -> bool {
-    controllers_enabled && !help_hidden && pending.load(Ordering::Acquire)
+pub fn pending() -> bool {
+    PENDING.load(Ordering::Acquire)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,22 +80,6 @@ mod tests {
         for requested in [false, true] {
             assert_eq!(action(Denied, requested), Action::Settings);
             assert_eq!(action(Granted, requested), Action::Granted);
-        }
-    }
-
-    #[test]
-    fn input_monitoring_hidden_or_disabled_preserves_pending() {
-        for pending in [false, true] {
-            let deferred = AtomicBool::new(pending);
-            for enabled in [false, true] {
-                for hidden in [false, true] {
-                    assert_eq!(
-                        should_offer_automatically(&deferred, enabled, hidden),
-                        pending && enabled && !hidden,
-                    );
-                    assert_eq!(deferred.load(Ordering::Acquire), pending);
-                }
-            }
         }
     }
 
