@@ -17,9 +17,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -50,6 +52,26 @@ int64_t nowNs() {
     timespec t {};
     clock_gettime(CLOCK_MONOTONIC, &t);
     return int64_t(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
+}
+
+bool waitFence(int fd, int64_t timeoutNs) {
+    const int64_t deadline = nowNs() + std::max<int64_t>(0, timeoutNs);
+    for (;;) {
+        const int64_t remainingNs = deadline - nowNs();
+        const int timeoutMs = remainingNs <= 0
+                ? 0
+                : static_cast<int>(std::min<int64_t>(
+                        (remainingNs + 999'999) / 1'000'000,
+                        std::numeric_limits<int>::max()));
+        pollfd fence {fd, POLLIN, 0};
+        const int ready = poll(&fence, 1, timeoutMs);
+        if (ready < 0) {
+            if (errno == EINTR && remainingNs > 0) continue;
+            return false;
+        }
+        if (ready == 0) return false;
+        return (fence.revents & POLLIN) != 0;
+    }
 }
 
 bool hasWord(const char* list, const char* word) {
@@ -424,8 +446,9 @@ bool QcomMotion::State::measureEmpty() {
 bool QcomMotion::State::search(const SearchPicture& picture) {
     if (picture.fence >= 0) {
         // Written by now or in a moment: the renderer drew it already
-        pollfd fence {picture.fence, POLLIN, 0};
-        if (poll(&fence, 1, int(kGpuTimeoutNs / 1'000'000)) <= 0) return fail("the decoder did not finish a picture");
+        if (!waitFence(picture.fence, static_cast<int64_t>(kGpuTimeoutNs))) {
+            return fail("the decoder did not finish a picture");
+        }
     }
     if (picture.written && !picture.written()) return fail("the renderer did not finish a picture");
     const int64_t start = nowNs();
