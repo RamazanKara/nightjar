@@ -56,6 +56,19 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_privateNetwor
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_privateNetworksSetRoutes(
+    mut env: JNIEnv,
+    _: JClass,
+    id: JString,
+    routes: jboolean,
+) -> jstring {
+    let result = native_api::string(&mut env, &id)
+        .ok_or_else(|| "Missing membership ID".to_owned())
+        .and_then(|id| networks::set_routes(&id, routes != 0));
+    network_result(&mut env, result)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_privateNetworksRemove(
     mut env: JNIEnv,
     _: JClass,

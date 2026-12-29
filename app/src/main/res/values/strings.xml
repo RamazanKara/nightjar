@@ -107,7 +107,7 @@
     <string name="conn_terminated_title">Stream ended</string>
 
     <!-- General strings -->
-    <string name="ip_hint">IP address or PC name</string>
+    <string name="ip_hint">IP address or name (including Tailscale)</string>
     <string name="searching_pc">Searching for PCs…</string>
     <string name="yes">Yes</string>
     <string name="lost_connection">Lost connection to PC</string>

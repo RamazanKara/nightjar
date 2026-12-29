@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">透過網際網路遊玩</string>
-    <string name="summary_internet_play">無需設定連接埠轉送，即可從家用網路外連線至電腦。請先在家用網路中或透過 VPN 連線一次。</string>
+    <string name="summary_internet_play">無需設定連接埠轉送，即可從家用網路外連線至電腦。</string>
     <string name="internet_path_label">連線方式：%1$s</string>
     <string name="internet_path_ipv6">網際網路 (IPv6)</string>
     <string name="internet_path_mapped">網際網路（已轉送的連接埠）</string>

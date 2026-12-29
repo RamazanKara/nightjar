@@ -70,7 +70,7 @@
     <string name="conn_starting">시작 중</string>
     <string name="conn_error_title">연결할 수 없음</string>
     <string name="conn_terminated_title">스트리밍 종료됨</string>
-    <string name="ip_hint">IP 주소 또는 PC 이름</string>
+    <string name="ip_hint">IP 주소 또는 이름(Tailscale 포함)</string>
     <string name="searching_pc">PC 검색 중…</string>
     <string name="yes">예</string>
     <string name="lost_connection">PC와의 연결이 끊어졌습니다</string>

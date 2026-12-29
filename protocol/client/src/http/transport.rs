@@ -754,6 +754,18 @@ pub(crate) fn connect_with_cancels(
     deadline: Option<std::time::Instant>,
     cancels: &[&Cancel],
 ) -> Result<TcpStream, Error> {
+    if cancels.iter().any(|c| c.is_cancelled()) {
+        return Err(Error::Cancelled);
+    }
+    let budget = deadline.map_or(timeout, |d| {
+        timeout.min(d.saturating_duration_since(std::time::Instant::now()))
+    });
+    if let Some(result) = rubylight_traverse::overlay::tailscale_connect(&host.name, port, budget) {
+        if cancels.iter().any(|c| c.is_cancelled()) {
+            return Err(Error::Cancelled);
+        }
+        return result.map_err(Error::Io);
+    }
     let mut addresses = host.socket_addrs(port)?;
     for address in &mut addresses {
         *address = local_end(*address, Protocol::Tcp);

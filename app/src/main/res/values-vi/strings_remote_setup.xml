@@ -24,13 +24,13 @@
     <string name="remote_measurements">Trung bình yêu cầu HTTPS: %1$.1f ms\nYêu cầu thất bại: %2$.0f %%\nĐây là số đo yêu cầu ứng dụng, không phải mất gói video hay độ trễ đầu vào.</string>
     <string name="remote_verify_ready">Thử từ mạng khác\n\nHãy kết nối thiết bị này với một mạng không phải mạng gia đình, chẳng hạn điểm phát sóng của điện thoại hoặc dữ liệu di động, rồi chọn “Kiểm tra PC này”. Bài kiểm tra chỉ xem PC có trả lời không và không bắt đầu stream.</string>
     <string name="private_networks_title">Mạng riêng</string>
-    <string name="private_networks_help">Tham gia cùng mạng với PC, chỉ dành cho Nightjar. Trước tiên hãy bật “Chơi qua internet” ở đây và trên PC. Khi cả hai đều hiện địa chỉ, hãy kết nối một lần tại nhà.</string>
+    <string name="private_networks_help">Bật tính năng chơi qua Internet trên cả hai thiết bị rồi tham gia cùng một mạng. Trong Nightjar, hãy thêm PC bằng tên hoặc địa chỉ IP Tailscale của PC.</string>
     <string name="private_networks_advanced">Nâng cao</string>
     <string name="private_networks_shared">PC này đã chia sẻ một địa chỉ mạng riêng.</string>
     <string name="private_networks_pending">Một mạng riêng vẫn đang kết nối. Hãy kiểm tra trạng thái trên PC.</string>
     <string name="private_networks_server">Máy chủ điều khiển (HTTPS, không bắt buộc)</string>
     <string name="private_networks_id">ID mạng (16 chữ số thập lục phân)</string>
-    <string name="private_networks_zerotier_routes">Cho phép lưu lượng ngoài mạng con được chỉ định</string>
+    <string name="private_networks_zerotier_routes">Chấp nhận các tuyến mạng con được quảng bá</string>
     <string name="private_networks_routes">Chấp nhận tuyến mạng con</string>
     <string name="private_networks_login">Đăng nhập</string>
     <string name="private_networks_login_again">Đăng nhập lại</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Thiếu thành phần mạng</string>
     <string name="private_networks_error_enable">Hãy bật “Chơi qua internet” trước</string>
     <string name="private_networks_error_limit">Hãy xóa một mạng trước khi thêm mạng khác</string>
-    <string name="private_networks_error_zerotier_limit">Hãy xóa mạng ZeroTier hiện tại trước khi tham gia mạng khác</string>
     <string name="private_networks_error_duplicate">Mạng này đã được thêm</string>
     <string name="private_networks_error_directory">Không thể tạo thư mục lưu dữ liệu mạng</string>
     <string name="private_networks_error_removing">Đang xóa mạng</string>

@@ -1,16 +1,19 @@
 //! In-process tsnet carrier. The C ABI is defined in ../../tsnet/main.go.
 
-use super::{Config, PacketSocket, Status};
+use super::{Config, Destination, PacketSocket, Status};
 use libloading::Library;
 use std::ffi::{CString, c_char};
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 
 struct Api {
     start: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> usize,
+    resolve: unsafe extern "C" fn(usize, *const c_char) -> u32,
+    dial: unsafe extern "C" fn(usize, u32, u16, u16, u32) -> u16,
+    pairing: unsafe extern "C" fn(usize, u32, u16, u16) -> i32,
     login: unsafe extern "C" fn(usize) -> i32,
     poll: unsafe extern "C" fn(usize, u16, u8, *mut u32, *mut u16, *mut u8, i32, *mut u8) -> i32,
     send: unsafe extern "C" fn(usize, *const u8, i32, u32, u16) -> i32,
@@ -58,6 +61,9 @@ fn load(path: &Path) -> io::Result<Api> {
     unsafe {
         Ok(Api {
             start: *lib.get(b"rlts_start_v2").map_err(io::Error::other)?,
+            resolve: *lib.get(b"rlts_resolve").map_err(io::Error::other)?,
+            dial: *lib.get(b"rlts_dial").map_err(io::Error::other)?,
+            pairing: *lib.get(b"rlts_pairing").map_err(io::Error::other)?,
             login: *lib.get(b"rlts_login").map_err(io::Error::other)?,
             poll: *lib.get(b"rlts_poll").map_err(io::Error::other)?,
             send: *lib.get(b"rlts_send").map_err(io::Error::other)?,
@@ -119,7 +125,7 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
             (socket.api.poll)(
                 handle,
                 config.port,
-                config.accept_routes.into(),
+                config.accept_routes.load(Ordering::Acquire).into(),
                 &mut ip,
                 &mut port,
                 buf.as_mut_ptr(),
@@ -147,6 +153,14 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
             }
             1 => {
                 socket.local = (Ipv4Addr::from(ip), port).into();
+                if config.port == super::PORT
+                    && let Some((bind, http, https)) = *PAIRING.lock().unwrap()
+                {
+                    // SAFETY: the live node owns both listeners until close.
+                    if unsafe { (socket.api.pairing)(handle, bind.into(), http, https) } != 0 {
+                        return Err(io::ErrorKind::AddrInUse.into());
+                    }
+                }
                 return Ok(Arc::new(socket));
             }
             n if n > 1 && n as usize <= buf.len() => {
@@ -181,7 +195,97 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
     Err(io::ErrorKind::Interrupted.into())
 }
 
+static PAIRING: Mutex<Option<(Ipv4Addr, u16, u16)>> = Mutex::new(None);
+
+/// Only the host sets these, before enabling membership workers.
+pub fn pairing_ports(bind: IpAddr, http: u16, https: u16) {
+    let service = if bind.is_unspecified() {
+        Some(Ipv4Addr::LOCALHOST)
+    } else if let IpAddr::V4(ip) = bind {
+        Some(ip)
+    } else {
+        None
+    };
+    *PAIRING.lock().unwrap() = service.map(|ip| (ip, http, https));
+}
+
+// Never ask the OS resolver to expand a short name before the joined
+// tailnets have been checked. IP literals outside Tailscale stay native.
+fn lookup(name: &str) -> Option<(Arc<super::Profile>, Ipv4Addr)> {
+    let reg = super::REGISTRY.get()?;
+    if reg.host || !reg.enabled.load(Ordering::Acquire) {
+        return None;
+    }
+    if let Ok(ip) = name.parse::<IpAddr>() {
+        match ip {
+            IpAddr::V4(ip) if ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]) => (),
+            IpAddr::V6(ip) if ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0] => (),
+            _ => return None,
+        }
+    }
+    let mut found = None;
+    for p in super::profiles() {
+        if p.provider != "tailscale" || p.config.stop.load(Ordering::Acquire) {
+            continue;
+        }
+        let ip = p
+            .socket
+            .read()
+            .unwrap()
+            .as_ref()
+            .and_then(|s| s.resolve_peer(name));
+        if let Some(ip) = ip {
+            if found.is_some() {
+                return None;
+            }
+            found = Some((p, ip));
+        }
+    }
+    found
+}
+
+pub fn tailscale_peer(name: &str) -> Option<Destination> {
+    let (p, ip) = lookup(name)?;
+    Some(Destination::peer(p.id.clone(), ip))
+}
+
+pub fn tailscale_connect(
+    name: &str,
+    port: u16,
+    timeout: Duration,
+) -> Option<io::Result<TcpStream>> {
+    let (p, ip) = lookup(name)?;
+    let socket = p.socket.read().unwrap();
+    Some(socket.as_ref()?.dial_peer(ip, port, timeout))
+}
+
 impl PacketSocket for Socket {
+    fn resolve_peer(&self, name: &str) -> Option<Ipv4Addr> {
+        let name = CString::new(name).ok()?;
+        // SAFETY: resolve copies the input and never retains the pointer.
+        let ip = unsafe { (self.api.resolve)(self.handle, name.as_ptr()) };
+        (ip != 0).then(|| ip.into())
+    }
+
+    fn dial_peer(&self, peer: Ipv4Addr, port: u16, timeout: Duration) -> io::Result<TcpStream> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let local = listener.local_addr()?.port();
+        let ms = timeout.as_millis().min(u32::MAX.into()) as u32;
+        // SAFETY: the handle stays live during the bounded dial. The shim
+        // returns the source port only after connecting to this listener.
+        let source = unsafe { (self.api.dial)(self.handle, peer.into(), port, local, ms) };
+        if source == 0 {
+            return Err(io::ErrorKind::ConnectionRefused.into());
+        }
+        listener.set_nonblocking(true)?;
+        let (stream, from) = listener.accept()?;
+        if from != SocketAddr::from((Ipv4Addr::LOCALHOST, source)) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        stream.set_nonblocking(false)?;
+        Ok(stream)
+    }
+
     fn local_addr(&self) -> io::Result<SocketAddr> {
         Ok(self.local)
     }

@@ -70,7 +70,7 @@
     <string name="conn_starting">正在啟動</string>
     <string name="conn_error_title">無法連線</string>
     <string name="conn_terminated_title">串流已結束</string>
-    <string name="ip_hint">IP 位址或電腦名稱</string>
+    <string name="ip_hint">IP 位址或名稱（含 Tailscale）</string>
     <string name="searching_pc">正在搜尋電腦…</string>
     <string name="yes">是</string>
     <string name="lost_connection">與電腦的連線中斷</string>

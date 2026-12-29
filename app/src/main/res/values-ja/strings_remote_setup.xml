@@ -24,13 +24,13 @@
     <string name="remote_measurements">HTTPS リクエストの平均: %1$.1f ms\n失敗したリクエスト: %2$.0f %%\nこれはアプリのリクエストの測定値であり、映像のパケット損失や入力遅延ではありません。</string>
     <string name="remote_verify_ready">別のネットワークから試す\n\nこのデバイスを、スマートフォンのテザリングやモバイルデータなど、自宅以外のネットワークに接続してから、「この PC をテスト」を選んでください。PC が応答するかどうかだけを確認し、ストリームは開始しません。</string>
     <string name="private_networks_title">プライベートネットワーク</string>
-    <string name="private_networks_help">Nightjar 専用で PC と同じネットワークに参加します。先にこの端末と PC の両方で「インターネット経由でプレイ」をオンにしてください。両方にアドレスが表示されたら、自宅で一度接続してください。</string>
+    <string name="private_networks_help">両方のデバイスで「インターネット経由でプレイ」をオンにして、同じネットワークに参加します。Nightjar で PC の Tailscale 名または IP アドレスを入力して追加します。</string>
     <string name="private_networks_advanced">詳細設定</string>
     <string name="private_networks_shared">この PC からプライベートネットワークのアドレスを受け取りました。</string>
     <string name="private_networks_pending">プライベートネットワークへの接続がまだ完了していませんでした。PC で状態を確認してください。</string>
     <string name="private_networks_server">制御サーバー（HTTPS、任意）</string>
     <string name="private_networks_id">ネットワーク ID（16 桁の 16 進数）</string>
-    <string name="private_networks_zerotier_routes">割り当てられたサブネット外との通信を許可する</string>
+    <string name="private_networks_zerotier_routes">通知されたサブネットルートを受け入れる</string>
     <string name="private_networks_routes">サブネットルートを受け入れる</string>
     <string name="private_networks_login">ログイン</string>
     <string name="private_networks_login_again">もう一度サインイン</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">ネットワークコンポーネントが見つかりません</string>
     <string name="private_networks_error_enable">先に「インターネット経由でプレイ」をオンにしてください</string>
     <string name="private_networks_error_limit">別のネットワークを追加する前に、ネットワークを 1 つ削除してください</string>
-    <string name="private_networks_error_zerotier_limit">別のネットワークに参加する前に、現在の ZeroTier ネットワークを削除してください</string>
     <string name="private_networks_error_duplicate">このネットワークはすでに追加されています</string>
     <string name="private_networks_error_directory">ネットワーク用のフォルダーを作成できません</string>
     <string name="private_networks_error_removing">ネットワークを削除しています</string>

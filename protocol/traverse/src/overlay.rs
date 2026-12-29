@@ -28,6 +28,7 @@ mod zerotier;
 pub use keychain::register_keychain;
 pub use routing::{Destination, is_virtual, provider, route};
 pub(crate) use routing::{LOST, Probes, RETRY, Receiver, answer, listen, send, watch};
+pub use tailscale::{pairing_ports, tailscale_connect, tailscale_peer};
 
 const PORT: u16 = 47998;
 const LIMIT: usize = 8;
@@ -38,6 +39,7 @@ static FAKE_PROVIDERS: OnceLock<fn()> = OnceLock::new();
 static NO_HARD_LINKS: AtomicBool = AtomicBool::new(false);
 static ONLINE_EPOCH: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Clone)]
 pub struct Config {
     pub library: PathBuf,
     pub state: PathBuf,
@@ -45,7 +47,7 @@ pub struct Config {
     pub network: String,
     pub hostname: String,
     pub planet: Option<PathBuf>,
-    pub accept_routes: bool,
+    pub accept_routes: Arc<AtomicBool>,
     pub stop: Arc<AtomicBool>,
     pub refresh_login: Arc<AtomicBool>,
     pub login_seq: Arc<AtomicU64>,
@@ -68,6 +70,17 @@ pub trait PacketSocket: Send + Sync {
     /// Runs on a separate worker so the SDK cannot stall media I/O.
     fn healthy(&self) -> bool {
         true
+    }
+    fn resolve_peer(&self, _name: &str) -> Option<std::net::Ipv4Addr> {
+        None
+    }
+    fn dial_peer(
+        &self,
+        _peer: std::net::Ipv4Addr,
+        _port: u16,
+        _timeout: Duration,
+    ) -> io::Result<std::net::TcpStream> {
+        Err(io::ErrorKind::Unsupported.into())
     }
     fn path(&self, _peer: IpAddr) -> &'static str {
         "unknown"
@@ -489,6 +502,39 @@ pub fn set_enabled(enabled: bool) {
     }
 }
 
+/// Update a joined network without rotating its node or interrupting siblings.
+pub fn set_routes(id: &str, accept: bool) -> Result<(), String> {
+    let reg = REGISTRY.get().ok_or(messages::UNAVAILABLE)?;
+    #[cfg(not(target_os = "tvos"))]
+    let _inventory = reg.lock_inventory(inventory::EDIT_WAIT)?;
+    let _edit = reg.edits.lock().unwrap();
+    let p = profiles()
+        .into_iter()
+        .find(|p| p.provider == "zerotier" && p.id == id)
+        .ok_or(messages::UNKNOWN)?;
+    p.check_lease()?;
+    if !p.ready || p.removing.load(Ordering::Acquire) {
+        return Err(messages::REMOVING.into());
+    }
+    #[cfg(target_os = "tvos")]
+    keychain::get()?.set_routes(id, accept)?;
+    #[cfg(not(target_os = "tvos"))]
+    {
+        use io::Write as _;
+        let dir = reg.root.join(id);
+        let mut data = inventory::verified(&dir, id, false).ok_or(messages::SAVE)?;
+        data["acceptRoutes"] = json!(accept);
+        staged_write(
+            &dir,
+            |file| file.write_all(data.to_string().as_bytes()),
+            |tmp| fs::rename(tmp, dir.join("profile.json")),
+        )
+        .map_err(|_| messages::SAVE)?;
+    }
+    p.config.accept_routes.store(accept, Ordering::Release);
+    Ok(())
+}
+
 pub fn configure(provider: &str, network: &str, accept_routes: bool) -> Result<(), String> {
     let reg = REGISTRY.get().ok_or(messages::UNAVAILABLE)?;
     #[cfg(not(target_os = "tvos"))]
@@ -637,15 +683,24 @@ fn open_profile(
         if list.len() >= LIMIT {
             return Err(messages::LIMIT.into());
         }
-        if provider == "zerotier" && list.iter().any(|p| p.provider == "zerotier") {
-            return Err(messages::ZEROTIER_LIMIT.into());
-        }
         // Preserve access to both pre-existing nodes if both forms were saved.
-        if list
-            .iter()
-            .any(|p| p.id == id || (save && matches_selector(&p.id, &id)))
-        {
+        if list.iter().any(|p| {
+            p.id == id
+                || (save && matches_selector(&p.id, &id))
+                || (provider == "zerotier" && p.provider == provider && p.config.network == network)
+        }) {
             return Err(messages::DUPLICATE.into());
+        }
+        // Shared node state must not be copied from an identity another process
+        // owns or a membership whose retirement is incomplete.
+        if save
+            && provider == "zerotier"
+            && list.iter().any(|p| {
+                p.provider == "zerotier"
+                    && (!p.ready || p.check_lease().is_err() || p.removing.load(Ordering::Acquire))
+            })
+        {
+            return Err(messages::IN_USE.into());
         }
     }
     let dir = reg.root.join(&id);
@@ -676,7 +731,7 @@ fn open_profile(
         network,
         hostname: reg.hostname.clone(),
         planet,
-        accept_routes,
+        accept_routes: Arc::new(AtomicBool::new(accept_routes)),
         stop: Arc::new(AtomicBool::new(false)),
         refresh_login: Arc::new(AtomicBool::new(false)),
         login_seq: Arc::new(AtomicU64::new(0)),
@@ -912,7 +967,7 @@ pub fn status() -> String {
                 "id": p.id,
                 "provider": p.provider,
                 "network": p.config.network,
-                "acceptRoutes": p.config.accept_routes,
+                "acceptRoutes": p.config.accept_routes.load(Ordering::Acquire),
                 "state": state,
                 "detail": detail,
             });

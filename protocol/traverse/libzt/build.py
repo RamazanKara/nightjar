@@ -88,6 +88,7 @@ def write_notices(work, destination, notices, windows=False, extra_changes=None)
     print((work / "REVISIONS").read_text(encoding="utf-8"), end="", file=notices)
     print("Rubylight changes, 2026-12-28: build flags, service teardown, Windows UTF-8 paths and socket ABI checks.",
           file=notices)
+    print("Rubylight changes, 2026-12-29: per-network socket binding and IPv4 subnet routes.", file=notices)
     if extra_changes:
         print(extra_changes, file=notices)
     write_licenses(work, windows, notices)

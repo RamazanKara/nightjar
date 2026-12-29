@@ -16,6 +16,7 @@ use rubylight_traverse::{
         BOTH_SYMMETRIC, CONNECT_WAIT, ClientConfig, ClientTunnel, PC_SILENT, RECORD_NOT_FOUND,
         RECORD_NOT_STORED, Status, UDP_BLOCKED,
     },
+    overlay::Destination,
     path::{self, Path},
 };
 use std::{
@@ -43,6 +44,7 @@ struct Entry {
     tunnel: ClientTunnel,
     started: Instant,
     retired: bool,
+    selected: Option<Destination>,
     /// Started by [`start_beside`], and nobody waited for it since: [`end_beside`] ends it.
     beside: bool,
 }
@@ -129,7 +131,7 @@ fn tunnel_with(
     info: &InternetPlay,
     configure: impl FnOnce(ClientConfig) -> ClientConfig,
 ) -> Result<ClientTunnel, String> {
-    reserve_tunnel(host_id, info, None, false, configure)
+    reserve_tunnel(host_id, info, None, false, None, configure)
 }
 
 /// Starts the path to `host_id` beside a round that asks the host's own addresses, and returns at
@@ -142,9 +144,11 @@ fn tunnel_with(
 /// which ends every path.
 pub fn start_beside(host_id: &str, info: &InternetPlay, poll: &PollCancel) {
     if info.enabled {
-        let _ = reserve_tunnel(host_id, info, Some(poll), true, |config| ClientConfig {
-            head_start: HEAD_START,
-            ..config
+        let _ = reserve_tunnel(host_id, info, Some(poll), true, None, |config| {
+            ClientConfig {
+                head_start: HEAD_START,
+                ..config
+            }
         });
     }
 }
@@ -174,6 +178,7 @@ fn reserve_tunnel(
     info: &InternetPlay,
     poll: Option<&PollCancel>,
     beside: bool,
+    selected: Option<&Destination>,
     configure: impl FnOnce(ClientConfig) -> ClientConfig,
 ) -> Result<ClientTunnel, String> {
     let secret = info.secret.ok_or_else(|| {
@@ -197,12 +202,18 @@ fn reserve_tunnel(
         }
         let mut retry = None;
         if let Some(entry) = tunnels.get_mut(host_id).filter(|entry| !entry.retired) {
-            if entry.tunnel.is_active() {
+            // An explicit Tailscale launch cannot inherit an unrelated
+            // automatic path or a failed public lookup's retry delay.
+            let matches = selected.is_none_or(|target| {
+                entry.selected.as_ref() == Some(target)
+                    || matches!(entry.tunnel.status(), Status::Connected { peer, .. } if target.carries(peer))
+            });
+            if matches && entry.tunnel.is_active() {
                 // Whoever waits for it keeps it.
                 entry.beside &= beside;
                 return Ok(entry.tunnel.clone());
             }
-            if entry.cooling_down(Instant::now()) {
+            if selected.is_none() && entry.cooling_down(Instant::now()) {
                 retry = Some(&entry.tunnel);
             }
         }
@@ -236,6 +247,7 @@ fn reserve_tunnel(
                 tunnel: tunnel.clone(),
                 started: Instant::now(),
                 retired: false,
+                selected: selected.cloned(),
                 beside,
             },
         );
@@ -621,6 +633,27 @@ pub fn path_failure(words: &str) -> PathFailure {
     }
 }
 
+/// A manually addressed peer has already answered over pinned HTTPS.
+/// Its selected membership is sufficient, without a public rendezvous.
+pub(crate) fn tailscale_stream(
+    host_id: &str,
+    mut reply: InternetPlay,
+    peer: &Destination,
+    cancelled: impl FnMut() -> bool,
+) -> Result<(SocketAddr, u16), String> {
+    reply.networks.retain(|d| d.same_peer(peer));
+    if !reply.enabled || reply.networks.is_empty() {
+        return Err(PC_SILENT.into());
+    }
+    reply.endpoints.clear();
+    let tunnel = reserve_tunnel(host_id, &reply, None, false, Some(peer), |mut config| {
+        config.stun_servers.clear();
+        config.bootstrap.clear();
+        config
+    })?;
+    wait_http(&tunnel, PUNCH_WAIT, cancelled)
+}
+
 /// The punched path to `host_id` as one blocking step: the tunnel, then its loopback address,
 /// or the words for every path when it does not come through.
 pub fn punch(host_id: &str, reply: &InternetPlay, tried: Tried) -> Result<SocketAddr, String> {
@@ -663,8 +696,8 @@ fn punch_with(
     if !enabled() || !reply.enabled || reply.secret.is_none() {
         return Err(unreachable(reply, tried, None));
     }
-    let tunnel =
-        reserve_tunnel(host_id, reply, poll, false, std::convert::identity).map_err(|reason| {
+    let tunnel = reserve_tunnel(host_id, reply, poll, false, None, std::convert::identity)
+        .map_err(|reason| {
             if reason == "cancelled" {
                 reason
             } else {
@@ -827,7 +860,7 @@ pub mod networks {
     pub use rubylight_traverse::overlay::register_keychain;
     pub use rubylight_traverse::overlay::{
         available, check_libraries, configure, init, init_with_name, login_again, online_epoch,
-        remove, set_enabled, status,
+        remove, set_enabled, set_routes, status,
     };
 }
 
@@ -1073,6 +1106,7 @@ mod tests {
         // failure still sets both sides of the retry boundary.
         let failure = first.retry_since().unwrap();
         let late = Entry {
+            selected: None,
             tunnel: first,
             started: failure + Duration::from_secs(55),
             retired: false,
@@ -1278,7 +1312,7 @@ mod tests {
         previous.cancel();
         assert!(retire_for_invite(id).is_none());
         let stale = || {
-            reserve_tunnel(id, &old_reply, Some(&worker), false, |_| {
+            reserve_tunnel(id, &old_reply, Some(&worker), false, None, |_| {
                 panic!("a stale poll started a tunnel")
             })
         };
@@ -1287,7 +1321,7 @@ mod tests {
         let mut reply = old_reply.clone();
         reply.secret = Some([5; 32]);
         let current = PollCancel::new();
-        let renewed = reserve_tunnel(id, &reply, Some(&current), false, offline).unwrap();
+        let renewed = reserve_tunnel(id, &reply, Some(&current), false, None, offline).unwrap();
         assert_bound(&renewed);
         assert_eq!(stale().err().as_deref(), Some("cancelled"));
         assert!(active(id));

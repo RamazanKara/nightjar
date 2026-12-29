@@ -24,13 +24,13 @@
     <string name="remote_measurements">HTTPS-Anfragen im Mittel: %1$.1f ms\nFehlgeschlagene Anfragen: %2$.0f %%\nDies sind Anwendungsmessungen, kein Video-Paketverlust und keine Eingabelatenz.</string>
     <string name="remote_verify_ready">Aus einem anderen Netzwerk ausprobieren\n\nVerbinde dieses Gerät mit einem anderen Netzwerk als deinem Heimnetz, etwa einem Smartphone-Hotspot oder mobilen Daten, und wähle dann „Diesen PC testen“. Der Test prüft nur, ob dein PC antwortet. Er startet keinen Stream.</string>
     <string name="private_networks_title">Private Netzwerke</string>
-    <string name="private_networks_help">Tritt nur für Nightjar demselben Netzwerk wie dein PC bei. Schalte zuerst hier und auf dem PC „Über das Internet spielen“ ein. Sobald beide eine Adresse zeigen, verbinde dich einmal zu Hause.</string>
+    <string name="private_networks_help">Schalte auf beiden Geräten „Über das Internet spielen“ ein und tritt demselben Netzwerk bei. Füge den PC in Nightjar über seinen Tailscale-Namen oder seine IP-Adresse hinzu.</string>
     <string name="private_networks_advanced">Erweitert</string>
     <string name="private_networks_shared">Dieser PC hat eine private Netzwerkadresse übermittelt.</string>
     <string name="private_networks_pending">Ein privates Netzwerk wurde noch verbunden. Prüfe den Status auf dem PC.</string>
     <string name="private_networks_server">Steuerungsserver (HTTPS, optional)</string>
     <string name="private_networks_id">Netzwerk-ID (16 Hex-Ziffern)</string>
-    <string name="private_networks_zerotier_routes">Datenverkehr außerhalb des zugewiesenen Subnetzes zulassen</string>
+    <string name="private_networks_zerotier_routes">Angekündigte Subnetzrouten akzeptieren</string>
     <string name="private_networks_routes">Subnetzrouten akzeptieren</string>
     <string name="private_networks_login">Anmelden</string>
     <string name="private_networks_login_again">Erneut anmelden</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Netzwerkkomponente fehlt</string>
     <string name="private_networks_error_enable">Aktiviere zuerst „Über das Internet spielen“</string>
     <string name="private_networks_error_limit">Entferne ein Netzwerk, bevor du ein weiteres hinzufügst</string>
-    <string name="private_networks_error_zerotier_limit">Entferne das aktuelle ZeroTier-Netzwerk, bevor du einem anderen beitrittst</string>
     <string name="private_networks_error_duplicate">Netzwerk bereits hinzugefügt</string>
     <string name="private_networks_error_directory">Das Verzeichnis für die Netzwerkdaten kann nicht erstellt werden</string>
     <string name="private_networks_error_removing">Netzwerk wird entfernt</string>

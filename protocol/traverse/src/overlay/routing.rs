@@ -37,6 +37,23 @@ pub struct Destination {
 }
 
 impl Destination {
+    pub(super) fn peer(id: String, ip: Ipv4Addr) -> Self {
+        Self {
+            id,
+            addr: (ip, PORT).into(),
+        }
+    }
+
+    /// Match an already connected tunnel without querying either SDK.
+    pub fn carries(&self, peer: SocketAddr) -> bool {
+        socket_for(peer)
+            .is_some_and(|(p, addr)| self.addr == addr && super::matches_selector(&self.id, &p.id))
+    }
+
+    pub fn same_peer(&self, peer: &Self) -> bool {
+        self.addr == peer.addr && super::matches_selector(&self.id, &peer.id)
+    }
+
     // Key attempts by the actual local identity and the paired destination.
     // A replacement socket or a different address on this device is the same attempt.
     fn ready(&self, profile: &Profile, tried: &[Self]) -> Option<Self> {

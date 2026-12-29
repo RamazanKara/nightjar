@@ -367,6 +367,111 @@ mod tests {
         host_with_identity(fixture(), pin)
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires tsnet test control and an isolated network namespace"]
+    fn direct_tailnet_pairing() {
+        use crate::http::{
+            HostClient, identity::tests::fixture_host, serverinfo, tests::https_host,
+        };
+        use rubylight_traverse::overlay;
+        use std::{
+            env,
+            io::{BufRead, BufReader, Write},
+            net::{Ipv4Addr, TcpListener},
+            process::Command,
+            sync::Arc,
+            thread,
+            time::{Duration, Instant},
+        };
+        let control = env::var("TSNET_CONTROL").unwrap();
+        assert!(control.starts_with("https://127.0.0.1:"));
+        let root = std::path::PathBuf::from(env::var_os("TSNET_ROOT").unwrap());
+        let client = env::var_os("TSNET_CLIENT").is_some();
+        let http = 47989;
+        let server = if client {
+            overlay::init(&root.join("client")).unwrap();
+            None
+        } else {
+            let (tls, server) = https_host(1, |head| {
+                assert!(head.contains("phrase=pairchallenge"));
+                ("200 OK", reply(&[("paired", "1".into())]))
+            });
+            let https = tls.https_port_cached();
+            overlay::pairing_ports(Ipv4Addr::LOCALHOST.into(), http, https);
+            overlay::init_host(&root.join("host")).unwrap();
+            Some((https, server))
+        };
+        overlay::set_enabled(true);
+        overlay::configure("tailscale", &control, false).unwrap();
+        let until = Instant::now() + Duration::from_secs(30);
+        while overlay::destinations()[0].is_null() {
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(100));
+        }
+        if let Some((https, server)) = server {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, http)).unwrap();
+            let mut child = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--ignored",
+                    "--exact",
+                    thread::current().name().unwrap(),
+                    "--nocapture",
+                ])
+                .env("TSNET_CLIENT", "1")
+                .spawn()
+                .unwrap();
+            let mut pc = host("1234");
+            for step in 0..5 {
+                let (mut stream, peer) = listener.accept().unwrap();
+                assert!(rubylight_traverse::peers::is_tunnelled(peer));
+                let mut head = BufReader::new(&stream);
+                let mut line = String::new();
+                head.read_line(&mut line).unwrap();
+                let body = if step == 0 {
+                    assert!(line.starts_with("GET /serverinfo?"));
+                    serverinfo::tests::RUBYLIGHT
+                        .replace("<PairStatus>1<", "<PairStatus>0<")
+                        .replace("<HttpsPort>47984<", &format!("<HttpsPort>{https}<"))
+                } else {
+                    let query = line
+                        .split_once('?')
+                        .unwrap()
+                        .1
+                        .split_whitespace()
+                        .next()
+                        .unwrap();
+                    pc.pair_command(query, true).unwrap()
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+            assert!(pc.paired);
+            assert!(child.wait().unwrap().success());
+            server.join().unwrap();
+        } else {
+            while overlay::tailscale_peer("rubylight").is_none() {
+                assert!(Instant::now() < until);
+                thread::sleep(Duration::from_millis(100));
+            }
+            let client = HostClient::new("rubylight", http, Arc::new(fixture_host())).unwrap();
+            assert!(client.server_certificate_der().is_none());
+            let info = client.server_info(false).unwrap();
+            assert!(!info.paired);
+            let result = client.pair(&info, "1234").unwrap();
+            assert!(matches!(result, PairResult::Paired { .. }));
+            assert_eq!(
+                client.server_certificate_der().unwrap(),
+                fixture().certificate_der()
+            );
+        }
+        overlay::set_enabled(false);
+    }
+
     #[test]
     fn pairs_and_pins_the_host_certificate() {
         let client = fixture();

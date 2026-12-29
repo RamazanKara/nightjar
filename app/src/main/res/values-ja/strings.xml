@@ -70,7 +70,7 @@
     <string name="conn_starting">開始しています</string>
     <string name="conn_error_title">接続できませんでした</string>
     <string name="conn_terminated_title">ストリームが終了しました</string>
-    <string name="ip_hint">IP アドレスまたは PC 名</string>
+    <string name="ip_hint">IP アドレスまたは名前（Tailscale も可）</string>
     <string name="searching_pc">PC を検索しています…</string>
     <string name="yes">はい</string>
     <string name="lost_connection">PC との接続が切断されました</string>

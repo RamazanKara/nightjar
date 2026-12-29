@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/pem"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/cgo"
+	"strconv"
+	"tailscale.com/types/key"
 	"testing"
 	"time"
 
@@ -167,14 +170,37 @@ func TestHostname(t *testing.T) {
 	}
 }
 
+func TestPeerAddress(t *testing.T) {
+	v4 := netip.MustParseAddr("100.64.3.8")
+	v6 := netip.MustParseAddr("fd7a:115c:a1e0::17")
+	peers := map[key.NodePublic]*ipnstate.PeerStatus{
+		key.NewNode().Public(): {DNSName: "my-pc.tail1234.ts.net.", TailscaleIPs: []netip.Addr{v6, v4}},
+	}
+	status := &ipnstate.Status{Peer: peers}
+	for _, name := range []string{"my-pc", "MY-PC.TAIL1234.TS.NET.", v4.String(), v6.String()} {
+		if peerAddress(status, name) != v4 {
+			t.Fatalf("unresolved %s", name)
+		}
+	}
+	for _, name := range []string{"my-pc.wrong.ts.net", "not-my-pc", "100.64.3.9", "fd7a:115c:a1e0::18", "192.0.2.1"} {
+		if peerAddress(status, name).IsValid() {
+			t.Fatalf("unrelated address matched %s", name)
+		}
+	}
+	peers[key.NewNode().Public()] = &ipnstate.PeerStatus{DNSName: "my-pc.other.ts.net.", TailscaleIPs: []netip.Addr{v4.Next()}}
+	if peerAddress(status, "my-pc").IsValid() {
+		t.Fatal("ambiguous short name")
+	}
+}
+
 func TestOverlay(t *testing.T) {
 	for _, key := range []string{"TS_AUTHKEY", "TS_AUTH_KEY", "TS_CLIENT_SECRET", "TS_CLIENT_ID", "TS_ID_TOKEN", "TSNET_FORCE_LOGIN"} {
 		t.Setenv(key, "")
 	}
 	control := &testcontrol.Server{
 		DERPMap:     integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"),
-		RequireAuth: true,
-		Logf:        logger.Discard,
+		RequireAuth: true, MagicDNSDomain: "tail1234.ts.net",
+		Logf: logger.Discard,
 	}
 	control.HTTPTestServer = httptest.NewUnstartedServer(control)
 	control.HTTPTestServer.Start()
@@ -227,6 +253,73 @@ func TestOverlay(t *testing.T) {
 		t.Fatal("profile isolation or persistence failed")
 	}
 
+	// Before any UDP exchange or LAN discovery, connect by the joined
+	// tailnet's MagicDNS name. The host sees an untrusted WAN peer.
+	listen := func() (*net.TCPListener, uint16) {
+		l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		l.SetDeadline(time.Now().Add(12 * time.Second))
+		return l, uint16(l.Addr().(*net.TCPAddr).Port)
+	}
+	plain, httpPort := listen()
+	secure, httpsPort := listen()
+	if rlts_pairing(host.id, 0x7f000001, httpPort, httpsPort) != 0 {
+		t.Fatal("pairing listeners")
+	}
+	for _, pair := range []struct {
+		listener *net.TCPListener
+		port     uint16
+	}{{plain, httpPort}, {secure, httpsPort}} {
+		local, localPort := listen()
+		n := cgo.Handle(client.id).Value().(*node)
+		var addr netip.Addr
+		for until := time.Now().Add(8 * time.Second); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
+			status, err := n.client.Status(t.Context())
+			if err == nil {
+				addr = peerAddress(status, "rubylight-test.tail1234.ts.net")
+			}
+			if addr.IsValid() {
+				break
+			}
+		}
+		if !addr.IsValid() || addr.String() != ipv4(host.ip).String() {
+			t.Fatal("MagicDNS peer absent")
+		}
+		source := rlts_dial(client.id, host.ip, pair.port, localPort, 5000)
+		if source == 0 {
+			t.Fatalf("dial failed %s", strconv.Itoa(int(pair.port)))
+		}
+		c, err := local.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.RemoteAddr().(*net.TCPAddr).Port != int(source) {
+			t.Fatal("wrong bridge source")
+		}
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		c.Write([]byte("GET /pair"))
+		h, err := pair.listener.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.RemoteAddr().(*net.TCPAddr).IP.String() != "127.78.255.254" {
+			t.Fatal("trusted local peer")
+		}
+		h.SetDeadline(time.Now().Add(5 * time.Second))
+		buf := make([]byte, 9)
+		if _, err = io.ReadFull(h, buf); err != nil || string(buf) != "GET /pair" {
+			t.Fatal("request", err)
+		}
+		h.Write([]byte("serverkey"))
+		if _, err = io.ReadFull(c, buf); err != nil || string(buf) != "serverkey" {
+			t.Fatal("response", err)
+		}
+		h.Close()
+		c.Close()
+	}
 	var ip uint32
 	var port uint16
 	var buf [16]byte
@@ -273,6 +366,10 @@ func TestOverlay(t *testing.T) {
 // sharing only the disposable control service and the paired device secret.
 func TestPairedInternetPlay(t *testing.T) {
 	exe := os.Getenv("TSNET_TRAVERSE_TEST")
+	test := "paired"
+	if pairing := os.Getenv("TSNET_PAIRING_TEST"); pairing != "" {
+		exe, test = pairing, "http::pairing::tests::direct_tailnet_pairing"
+	}
 	if exe == "" {
 		t.Skip("set TSNET_TRAVERSE_TEST to the isolated Rust test executable")
 	}
@@ -281,8 +378,8 @@ func TestPairedInternetPlay(t *testing.T) {
 		t.Fatal("run in a network namespace with only loopback")
 	}
 	control := &testcontrol.Server{
-		DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"),
-		Logf:    logger.Discard,
+		MagicDNSDomain: "tail1234.ts.net", DERPMap: integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"),
+		Logf: logger.Discard,
 	}
 	control.HTTPTestServer = httptest.NewUnstartedServer(control)
 	control.HTTPTestServer.StartTLS()
@@ -296,7 +393,7 @@ func TestPairedInternetPlay(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, "--ignored", "--exact", "paired", "--nocapture")
+	cmd := exec.CommandContext(ctx, exe, "--ignored", "--exact", test, "--nocapture")
 	cmd.Env = []string{"HOME=" + root, "TMPDIR=" + root, "TSNET_ROOT=" + root, "SSL_CERT_FILE=" + cert,
 		"TSNET_CONTROL=" + control.HTTPTestServer.URL}
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

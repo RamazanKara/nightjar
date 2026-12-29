@@ -432,11 +432,14 @@ impl Launcher {
                     let edit = ui
                         .add(
                             egui::TextEdit::singleline(text)
-                                .hint_text(hint(tr("IP address or name"), regular(text::BODY)))
+                                .hint_text(hint(
+                                    tr("IP address or name (including Tailscale)"),
+                                    regular(text::BODY),
+                                ))
                                 .desired_width(f32::INFINITY)
                                 .margin(Margin::symmetric(12, 10)),
                         )
-                        .accessible_name(tr("IP address or name"));
+                        .accessible_name(tr("IP address or name (including Tailscale)"));
                     if edit.changed() {
                         *error = None;
                     }

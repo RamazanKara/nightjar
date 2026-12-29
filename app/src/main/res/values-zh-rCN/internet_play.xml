@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">通过互联网游玩</string>
-    <string name="summary_internet_play">无需端口转发，从家庭网络外连接到电脑。首次需先在家庭网络下或通过 VPN 连接一次。</string>
+    <string name="summary_internet_play">无需端口转发，从家庭网络外连接到电脑。</string>
     <string name="internet_path_label">连接方式：%1$s</string>
     <string name="internet_path_ipv6">互联网 (IPv6)</string>
     <string name="internet_path_mapped">互联网（已转发端口）</string>

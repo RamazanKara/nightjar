@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">Гра через інтернет</string>
-    <string name="summary_internet_play">Під’єднуйтеся до ПК ззовні домашньої мережі без переадресації портів. Спершу під’єднайтеся один раз у домашній мережі або через VPN.</string>
+    <string name="summary_internet_play">Під’єднуйтеся до ПК ззовні домашньої мережі без переадресації портів.</string>
     <string name="internet_path_label">Підключено через: %1$s</string>
     <string name="internet_path_ipv6">Інтернет (IPv6)</string>
     <string name="internet_path_mapped">Інтернет (переадресований порт)</string>

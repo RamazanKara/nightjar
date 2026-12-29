@@ -94,7 +94,7 @@ def bundle(output):
             "build_networks.py", "build_android.py", "webos_networks.py", "apple_networks.py",
             "libzt/build.py", "libzt/rubylight.patch",
             "libzt/README.md", "tsnet/README.md", "tsnet/notices.py", "tsnet/go.mod",
-            "tsnet/go.sum", "tsnet/main.go", "tsnet/interfaces_android.go", "tsnet/main_test.go",
+            "tsnet/go.sum", "tsnet/main.go", "tsnet/pairing.go", "tsnet/interfaces_android.go", "tsnet/main_test.go",
         ):
             (sdk / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, sdk / name)

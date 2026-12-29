@@ -24,13 +24,13 @@
     <string name="remote_measurements">Media delle richieste HTTPS: %1$.1f ms\nRichieste non riuscite: %2$.0f %%\nSono misurazioni di richieste dell’applicazione, non perdita di pacchetti video o latenza dell’input.</string>
     <string name="remote_verify_ready">Prova da un’altra rete\n\nCollega questo dispositivo a una rete diversa da quella di casa, come l’hotspot di un telefono o i dati mobili, poi scegli «Testa questo PC». Il test verifica solo che il PC risponda. Non avvia uno streaming.</string>
     <string name="private_networks_title">Reti private</string>
-    <string name="private_networks_help">Unisciti alla stessa rete del PC, solo per Nightjar. Attiva prima «Gioca via internet» qui e sul PC. Quando entrambi mostrano un indirizzo, connettiti una volta da casa.</string>
+    <string name="private_networks_help">Attiva «Gioca via Internet» su entrambi i dispositivi e accedi alla stessa rete. In Nightjar aggiungi il PC tramite il nome o l’indirizzo IP di Tailscale.</string>
     <string name="private_networks_advanced">Avanzate</string>
     <string name="private_networks_shared">Questo PC ha condiviso un indirizzo di rete privata.</string>
     <string name="private_networks_pending">La connessione a una rete privata era ancora in corso. Controlla lo stato sul PC.</string>
     <string name="private_networks_server">Server di controllo (HTTPS, facoltativo)</string>
     <string name="private_networks_id">ID rete (16 cifre esadecimali)</string>
-    <string name="private_networks_zerotier_routes">Consenti il traffico al di fuori della sottorete assegnata</string>
+    <string name="private_networks_zerotier_routes">Accetta le route di sottorete annunciate</string>
     <string name="private_networks_routes">Accetta percorsi di sottorete</string>
     <string name="private_networks_login">Accedi</string>
     <string name="private_networks_login_again">Accedi di nuovo</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Manca il componente di rete</string>
     <string name="private_networks_error_enable">Attiva prima «Gioca via internet»</string>
     <string name="private_networks_error_limit">Rimuovi una rete prima di aggiungerne un’altra</string>
-    <string name="private_networks_error_zerotier_limit">Rimuovi la rete ZeroTier attuale prima di unirti a un’altra</string>
     <string name="private_networks_error_duplicate">Rete già aggiunta</string>
     <string name="private_networks_error_directory">Impossibile creare la cartella dei dati della rete</string>
     <string name="private_networks_error_removing">Rimozione della rete in corso</string>

@@ -44,6 +44,7 @@ pub(super) fn open(store: &Store, enabled: bool) {
         return;
     }
     networks::set_enabled(enabled);
+    let _ = platform_hooks::PRIVATE_NETWORK_ROUTES.set(networks::set_routes);
     let _ = platform_hooks::PRIVATE_NETWORKS.set(platform_hooks::PrivateNetworks {
         tailscale: networks::available("tailscale"),
         zerotier: networks::available("zerotier"),

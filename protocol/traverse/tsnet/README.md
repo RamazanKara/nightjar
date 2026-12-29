@@ -1,4 +1,4 @@
-# Embedded Tailscale UDP
+# Embedded Tailscale
 
 The GPL-3.0-only shim links the official [Tailscale tsnet](https://github.com/tailscale/tailscale/tree/v1.106.8/tsnet)
 module at v1.106.8 (Tailscale Inc & contributors, BSD-3-Clause). Rubylight
@@ -13,7 +13,10 @@ before using it. Sign-in URLs go to the local UI. Startup rejects inherited
 Tailscale authentication variables and builds with log uploads enabled.
 The node waits for sign-in and any device approval before binding its tailnet
 IPv4 address. The host chooses the tunnel port and clients request port zero.
-Accepting advertised subnets applies only to the embedded stack.
+The host also exposes its GameStream HTTP and HTTPS TCP ports to the
+tailnet for pairing. The client matches full and short MagicDNS names and
+Tailscale IP literals against its authenticated peer map. TLS and pairing
+run end to end. Accepting advertised subnets applies only to the embedded stack.
 A separate worker checks the local node's authorization and assigned address
 with a 200 ms deadline. A lost address or logout invalidates that socket on
 the next check. A controller outage or a local status timeout leaves an
@@ -92,7 +95,13 @@ ip addr add 192.0.2.1/32 dev lo
 exec "$1" -test.v -test.run "^TestPairedInternetPlay$" -test.timeout=180s' sh "$OUT/control.test"
 ```
 
-In each round the host sends 120 synthetic frames in four UDP packets each.
+To exercise a first PIN pairing, also build the `nightjar-core` library
+test executable with `RUBYLIGHT_NETWORK_SDKS=1`, copy it beside the shared
+library and set `TSNET_PAIRING_TEST` to its absolute path in place of
+`TSNET_TRAVERSE_TEST`. The two fresh profiles meet by short MagicDNS name
+without any cached host records and complete the pinned HTTPS challenge.
+
+In each paired tunnel round the host sends 120 synthetic frames in four UDP packets each.
 The client verifies their contents and returns one input update per frame
 through the control channel. The second round restarts the client with its
 saved identity. Both ends check the Tailscale route. This exercises the

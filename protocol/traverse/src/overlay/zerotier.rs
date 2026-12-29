@@ -1,14 +1,17 @@
-//! A single libzt node and IPv4 UDP endpoint. All socket calls enter libzt's
+//! One shared libzt node and an IPv4 UDP endpoint per membership. All socket calls enter libzt's
 //! private lwIP stack. No native interface or OS route is installed.
 
 use super::{Config, PacketSocket, Status};
 use libloading::Library;
-use std::ffi::{CString, c_char};
-use std::io::Read;
+use std::fs;
 use std::io::{self, Error, ErrorKind};
+use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, atomic::Ordering};
+use std::sync::{
+    Arc, Mutex, Weak,
+    atomic::{AtomicBool, Ordering},
+};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -97,7 +100,12 @@ macro_rules! api {
 
 api! {
     rubylight_zt_idle() -> i32;
-    zts_init_from_storage(*const c_char) -> i32;
+    rubylight_zt_interface(u64) -> i32;
+    rubylight_zt_bind(i32, u32) -> i32;
+    rubylight_zt_prefix(u64, u32) -> i32;
+    zts_id_new(*mut u8, *mut u32) -> i32;
+    zts_id_pair_is_valid(*const u8, u32) -> i32;
+    zts_init_from_memory(*const u8, u32) -> i32;
     zts_init_allow_net_cache(u32) -> i32;
     zts_init_allow_roots_cache(u32) -> i32;
     zts_init_allow_port_mapping(u32) -> i32;
@@ -166,23 +174,6 @@ fn acquire(path: &Path) -> io::Result<Arc<Api>> {
 
 static SDK: Mutex<Option<Arc<Api>>> = Mutex::new(None);
 
-/// Only called by the retirement thread after the sole node owner has exited.
-pub(super) fn wait_idle() {
-    let Some(api) = SDK.lock().unwrap().clone() else {
-        return;
-    };
-    // SAFETY: the pinned helper takes libzt's service lock. A timeout in Node::drop
-    // must not release the identity while that service still owns its state.
-    while unsafe { (api.rubylight_zt_idle)() } == 0 {
-        // SAFETY: retry a stop rejected during startup. This profile retains the
-        // sole ZeroTier slot until the SDK confirms completion.
-        unsafe {
-            (api.zts_node_stop)();
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-}
-
 fn load(path: &Path, exclusive: bool) -> io::Result<Arc<Api>> {
     let mut slot = SDK.lock().unwrap();
     let api = match slot.as_ref() {
@@ -203,23 +194,48 @@ fn load(path: &Path, exclusive: bool) -> io::Result<Arc<Api>> {
     Ok(api.clone())
 }
 
-struct Node {
+// One libzt service and one local node identity. Keep a copy with each
+// membership so removing the original does not revoke a sibling or strand
+// the key after the last removal. The SDK never owns a profile directory.
+static SERVICE: Mutex<Weak<Service>> = Mutex::new(Weak::new());
+
+struct Service {
     api: Arc<Api>,
+    key: [u8; 384],
+    planet: Vec<u8>,
+    _lease: fs::File,
+}
+
+struct Node {
+    service: Arc<Service>,
     joined: Option<u64>,
+}
+
+impl std::ops::Deref for Node {
+    type Target = Service;
+    fn deref(&self) -> &Service {
+        &self.service
+    }
 }
 
 impl Drop for Node {
     fn drop(&mut self) {
-        // SAFETY: the service lease is exclusive and all sockets are closed.
-        unsafe {
-            if let Some(network) = self.joined {
+        if let Some(network) = self.joined {
+            // SAFETY: this membership's socket has closed. Siblings retain the service.
+            unsafe {
                 (self.api.zts_net_leave)(network);
             }
-            // A cancellation can arrive before libzt starts its worker. Retry
-            // a rejected stop until startup finishes, then wait for deletion.
-            let deadline = Instant::now() + Duration::from_secs(3);
+        }
+    }
+}
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        // SAFETY: the last membership owns the SDK lease until asynchronous
+        // shutdown completes. A cancellation can precede worker startup.
+        unsafe {
             let mut stopping = false;
-            while (self.api.rubylight_zt_idle)() == 0 && Instant::now() < deadline {
+            while (self.api.rubylight_zt_idle)() == 0 {
                 if !stopping {
                     stopping = (self.api.zts_node_stop)() == 0;
                 }
@@ -227,6 +243,104 @@ impl Drop for Node {
             }
         }
     }
+}
+
+fn saved_key(state: &Path) -> io::Result<Option<Vec<u8>>> {
+    let path = state.join("identity.secret");
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() && meta.len() < 384 => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        _ => return Err(ErrorKind::InvalidData.into()),
+    }
+    let bytes = fs::read(path)?;
+    if bytes.len() >= 384 || bytes.contains(&0) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    Ok(Some(bytes))
+}
+
+fn provision(config: &Config, planet: Vec<u8>) -> io::Result<Arc<Service>> {
+    let mut slot = SERVICE.lock().unwrap();
+    let saved = saved_key(&config.state)?;
+    let service = if let Some(service) = slot.upgrade() {
+        if service.planet != planet || service.api.path != config.library {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        service
+    } else {
+        let root = config
+            .state
+            .parent()
+            .and_then(Path::parent)
+            .ok_or(ErrorKind::InvalidInput)?;
+        let lease = super::lifecycle::lease(root, "zerotier").map_err(Error::other)?;
+        let api = acquire(&config.library)?;
+        let mut existing = saved.clone();
+        if existing.is_none() {
+            for p in super::profiles() {
+                if p.provider == "zerotier"
+                    && p.ready
+                    && p.check_lease().is_ok()
+                    && !p.removing.load(Ordering::Acquire)
+                    && let Some(bytes) = saved_key(&p.config.state)?
+                {
+                    existing = Some(bytes);
+                    break;
+                }
+            }
+        }
+        let mut key = [0; 384];
+        if let Some(existing) = existing {
+            key[..existing.len()].copy_from_slice(&existing);
+        } else {
+            let mut size = key.len() as u32;
+            // SAFETY: libzt requires a writable ZT_IDENTITY_STRING_BUFFER_LENGTH.
+            check("identity", unsafe {
+                (api.zts_id_new)(key.as_mut_ptr(), &mut size)
+            })?;
+        }
+        // SAFETY: the validated buffer has the fixed SDK size and a NUL terminator.
+        if key[383] != 0 || unsafe { (api.zts_id_pair_is_valid)(key.as_ptr(), 384) } != 1 {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        // SAFETY: the SDK copies the key and roots. No cached joins or OS port mapping.
+        unsafe {
+            check("identity", (api.zts_init_from_memory)(key.as_ptr(), 384))?;
+            check("membership cache", (api.zts_init_allow_net_cache)(0))?;
+            check("port mapping", (api.zts_init_allow_port_mapping)(0))?;
+            #[cfg(all(test, target_os = "windows"))]
+            offline::disable_tcp_relay(&api)?;
+            if !planet.is_empty() {
+                check("roots cache", (api.zts_init_allow_roots_cache)(0))?;
+                check(
+                    "planet",
+                    (api.zts_init_set_roots)(planet.as_ptr(), planet.len() as u32),
+                )?;
+            }
+            check("start", (api.zts_node_start)())?;
+        }
+        let service = Arc::new(Service {
+            api,
+            key,
+            planet,
+            _lease: lease,
+        });
+        *slot = Arc::downgrade(&service);
+        service
+    };
+    let key = service.key.split(|b| *b == 0).next().unwrap();
+    if let Some(existing) = saved {
+        if existing != key {
+            return Err(ErrorKind::InvalidData.into());
+        }
+    } else {
+        super::publish_new(
+            &config.state,
+            &config.state.join("identity.secret"),
+            |file| file.write_all(key),
+        )?;
+    }
+    Ok(service)
 }
 
 pub(super) fn network_id(value: &str) -> io::Result<u64> {
@@ -246,7 +360,6 @@ fn start(config: &Config) -> io::Result<(Node, u64)> {
     if config.stop.load(Ordering::Acquire) {
         return Err(ErrorKind::Interrupted.into());
     }
-    let state = CString::new(config.state.to_str().ok_or(ErrorKind::InvalidInput)?)?;
     let mut planet = Vec::new();
     if let Some(path) = &config.planet {
         std::fs::File::open(path)?
@@ -259,26 +372,10 @@ fn start(config: &Config) -> io::Result<(Node, u64)> {
             ));
         }
     }
-    let api = acquire(&config.library)?;
-    // SAFETY: libzt copies both arguments before returning. Disable the
-    // networks.d scan before starting so old memberships cannot auto-join.
-    unsafe {
-        check("storage", (api.zts_init_from_storage)(state.as_ptr()))?;
-        check("membership cache", (api.zts_init_allow_net_cache)(0))?;
-        check("port mapping", (api.zts_init_allow_port_mapping)(0))?;
-        #[cfg(all(test, target_os = "windows"))]
-        offline::disable_tcp_relay(&api)?;
-        if !planet.is_empty() {
-            // A custom planet must not replace the default roots on disk.
-            check("roots cache", (api.zts_init_allow_roots_cache)(0))?;
-            check(
-                "planet",
-                (api.zts_init_set_roots)(planet.as_ptr(), planet.len() as u32),
-            )?;
-        }
-        check("start", (api.zts_node_start)())?;
-    }
-    let node = Node { api, joined: None };
+    let node = Node {
+        service: provision(config, planet)?,
+        joined: None,
+    };
     let api = &node.api;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
@@ -316,7 +413,17 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
     report(Status::Approve(format!("{id:010x}")));
     while !config.stop.load(Ordering::Acquire) {
         if let Some(assignment) = node.assignment()? {
-            return Socket::bind(node, assignment, config.port, config.accept_routes);
+            // SAFETY: query this active membership under the SDK core lock.
+            let index = check("interface", unsafe {
+                (node.api.rubylight_zt_interface)(network)
+            })?;
+            return Socket::bind(
+                node,
+                assignment,
+                config.port,
+                config.accept_routes.clone(),
+                Some(index as u32),
+            );
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -406,7 +513,7 @@ struct Socket {
     fd: i32,
     local: SocketAddrV4,
     assignment: Assignment,
-    mask: u32,
+    accept_routes: Arc<AtomicBool>,
     // libzt builds lwIP without LWIP_NETCONN_FULLDUPLEX. Serialize operations
     // on the netconn, leaving its independently synchronized poll outside.
     io: Mutex<()>,
@@ -417,15 +524,10 @@ impl Socket {
         node: Node,
         assignment: Assignment,
         port: u16,
-        accept_routes: bool,
+        accept_routes: Arc<AtomicBool>,
+        interface: Option<u32>,
     ) -> io::Result<Arc<dyn PacketSocket>> {
         let local = SocketAddrV4::new(assignment.ip, port);
-        // Keep the managed prefix even when route filtering is disabled.
-        let mask = if accept_routes {
-            0
-        } else {
-            u32::MAX << (32 - assignment.prefix)
-        };
         // SAFETY: use only the SDK's IPv4 ABI. Socket owns the descriptor
         // immediately, including when bind or getsockname fails.
         unsafe {
@@ -435,10 +537,13 @@ impl Socket {
                 fd,
                 local,
                 assignment,
-                mask,
+                accept_routes,
                 io: Mutex::new(()),
             };
             let api = &socket.node.api;
+            if let Some(index) = interface {
+                check("bind interface", (api.rubylight_zt_bind)(fd, index))?;
+            }
             let mut address = Address::new(local);
             check("bind", (api.zts_bsd_bind)(fd, &address, 16))?;
             let mut len = 16;
@@ -462,11 +567,41 @@ impl Drop for Socket {
     }
 }
 
-fn allowed(local: Ipv4Addr, remote: Ipv4Addr, mask: u32) -> bool {
-    (u32::from(local) ^ u32::from(remote)) & mask == 0
-        && !remote.is_unspecified()
-        && !remote.is_multicast()
-        && !remote.is_broadcast()
+impl Socket {
+    fn allowed(&self, remote: Ipv4Addr) -> bool {
+        allowed(
+            self.assignment,
+            remote,
+            self.accept_routes.load(Ordering::Acquire),
+            || {
+                // SAFETY: query this membership only, under the SDK core lock.
+                unsafe {
+                    (self.node.api.rubylight_zt_prefix)(
+                        self.node.joined.unwrap(),
+                        u32::from_ne_bytes(remote.octets()),
+                    )
+                }
+            },
+        )
+    }
+}
+
+fn allowed(
+    local: Assignment,
+    remote: Ipv4Addr,
+    routes: bool,
+    advertised: impl FnOnce() -> i32,
+) -> bool {
+    if remote.is_unspecified()
+        || remote.is_multicast()
+        || remote.is_broadcast()
+        || remote.is_loopback()
+    {
+        return false;
+    }
+    let mask = u32::MAX << (32 - local.prefix);
+    (u32::from(local.ip) ^ u32::from(remote)) & mask == 0
+        || (routes && (1..=32).contains(&advertised()))
 }
 
 impl PacketSocket for Socket {
@@ -484,7 +619,7 @@ impl PacketSocket for Socket {
         let SocketAddr::V4(to) = to else {
             return Err(ErrorKind::InvalidInput.into());
         };
-        if !allowed(*self.local.ip(), *to.ip(), self.mask) {
+        if !self.allowed(*to.ip()) {
             return Err(ErrorKind::PermissionDenied.into());
         }
         let _io = self.io.lock().unwrap();
@@ -530,7 +665,7 @@ impl PacketSocket for Socket {
         let n = usize::try_from(n)
             .map_err(|_| Error::other(format!("ZeroTier receive failed ({n})")))?;
         let from = address.decode()?;
-        if !allowed(*self.local.ip(), *from.ip(), self.mask) || n > data.len() {
+        if !self.allowed(*from.ip()) || n > data.len() {
             return Err(ErrorKind::WouldBlock.into());
         }
         Ok((n, from.into()))
@@ -618,12 +753,34 @@ mod tests {
         assert_eq!(addr.ip.to_ne_bytes(), [192, 0, 2, 1]);
         assert_eq!(addr.port.to_ne_bytes(), [0x12, 0x34]);
         assert_eq!(addr.decode().unwrap(), local);
-        let mask = u32::MAX << 7;
-        assert!(allowed(*local.ip(), Ipv4Addr::new(192, 0, 2, 126), mask));
-        assert!(!allowed(*local.ip(), Ipv4Addr::new(192, 0, 2, 128), mask));
-        assert!(allowed(*local.ip(), Ipv4Addr::new(192, 0, 2, 128), 0));
-        assert!(!allowed(*local.ip(), Ipv4Addr::BROADCAST, 0));
-        assert!(!allowed(*local.ip(), Ipv4Addr::UNSPECIFIED, 0));
+        let a = Assignment {
+            ip: *local.ip(),
+            prefix: 25,
+        };
+        let b = Assignment {
+            ip: Ipv4Addr::new(198, 51, 100, 1),
+            prefix: 24,
+        };
+        let subnet = Ipv4Addr::new(203, 0, 113, 7);
+        assert!(allowed(
+            a,
+            Ipv4Addr::new(192, 0, 2, 126),
+            false,
+            || unreachable!()
+        ));
+        assert!(!allowed(
+            a,
+            Ipv4Addr::new(192, 0, 2, 128),
+            false,
+            || unreachable!()
+        ));
+        assert!(allowed(a, subnet, true, || 24));
+        assert!(!allowed(b, subnet, false, || 24));
+        for prefix in [-1, 0, 33, 128] {
+            assert!(!allowed(a, subnet, true, || prefix));
+        }
+        assert!(!allowed(a, Ipv4Addr::BROADCAST, true, || 24));
+        assert!(!allowed(a, Ipv4Addr::UNSPECIFIED, true, || 24));
     }
 }
 

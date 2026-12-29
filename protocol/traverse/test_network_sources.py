@@ -26,7 +26,7 @@ def check(path):
 
         for name in ("build_networks.py", "build_android.py", "webos_networks.py", "apple_networks.py",
                      "libzt/build.py", "libzt/rubylight.patch",
-                     "tsnet/main.go", "tsnet/interfaces_android.go", "tsnet/go.mod", "tsnet/go.sum"):
+                     "tsnet/main.go", "tsnet/pairing.go", "tsnet/interfaces_android.go", "tsnet/go.mod", "tsnet/go.sum"):
             if content(name) != (ROOT / name).read_bytes():
                 raise ValueError(f"Stale {name}")
         for name in ("LICENSE.txt", "tsnet/vendor/tailscale.com/tsnet/tsnet.go",

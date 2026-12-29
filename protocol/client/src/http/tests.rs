@@ -132,7 +132,7 @@ fn the_pictures_a_host_brings_itself_are_no_covers() {
 
 /// A paired PC on loopback: answers `requests` HTTPS requests, one a connection, with the status
 /// and body `answer` gives for the request head.
-fn https_host(
+pub(super) fn https_host(
     requests: usize,
     answer: impl Fn(&str) -> (&'static str, String) + Send + 'static,
 ) -> (HostClient, std::thread::JoinHandle<()>) {

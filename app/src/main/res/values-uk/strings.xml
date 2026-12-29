@@ -70,7 +70,7 @@
     <string name="conn_starting">Запуск</string>
     <string name="conn_error_title">Не вдалося підключитися</string>
     <string name="conn_terminated_title">Трансляцію завершено</string>
-    <string name="ip_hint">IP-адреса або ім’я ПК</string>
+    <string name="ip_hint">IP-адреса або ім’я (зокрема Tailscale)</string>
     <string name="searching_pc">Пошук ПК…</string>
     <string name="yes">Так</string>
     <string name="lost_connection">З’єднання з ПК втрачено</string>

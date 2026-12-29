@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">İnternet üzerinden oyna</string>
-    <string name="summary_internet_play">Port yönlendirme olmadan ev ağınızın dışından bilgisayarınıza bağlanın. Önce ev ağınızdayken veya bir VPN üzerinden bir kez bağlanın.</string>
+    <string name="summary_internet_play">Port yönlendirme olmadan ev ağınızın dışından bilgisayarınıza bağlanın.</string>
     <string name="internet_path_label">Bağlantı yolu: %1$s</string>
     <string name="internet_path_ipv6">İnternet (IPv6)</string>
     <string name="internet_path_mapped">İnternet (yönlendirilmiş port)</string>

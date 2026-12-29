@@ -73,6 +73,8 @@ pub struct PrivateNetworks {
     pub login_again: fn(&str) -> Result<String, String>,
 }
 
+pub type RoutePreference = fn(&str, bool) -> Result<(), String>;
+pub static PRIVATE_NETWORK_ROUTES: OnceLock<RoutePreference> = OnceLock::new();
 pub static PRIVATE_NETWORKS: OnceLock<PrivateNetworks> = OnceLock::new();
 
 static LOGIN_GENERATION: AtomicUsize = AtomicUsize::new(0);

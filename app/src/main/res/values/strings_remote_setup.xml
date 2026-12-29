@@ -24,13 +24,13 @@
     <string name="remote_measurements">HTTPS request average: %1$.1f ms\nFailed requests: %2$.0f %%\nThese are application-request measurements, not video packet loss or input latency.</string>
     <string name="remote_verify_ready">Try it from another network\n\nConnect this device to a network other than your home one, such as a phone’s hotspot or mobile data, then choose Test this PC. The test only checks that your PC answers. It doesn’t start a stream.</string>
     <string name="private_networks_title">Private networks</string>
-    <string name="private_networks_help">Join the same network as your PC, for Nightjar only. Turn on Play over the internet here and on the PC first. Once both show an address, connect once at home.</string>
+    <string name="private_networks_help">Turn on Play over the internet on both devices and join the same network. In Nightjar, add the PC by its Tailscale name or IP address.</string>
     <string name="private_networks_advanced">Advanced</string>
     <string name="private_networks_shared">This PC shared a private network address.</string>
     <string name="private_networks_pending">A private network was still connecting. Check its status on the PC.</string>
     <string name="private_networks_server">Control server (HTTPS, optional)</string>
     <string name="private_networks_id">Network ID (16 hex digits)</string>
-    <string name="private_networks_zerotier_routes">Allow traffic outside the assigned subnet</string>
+    <string name="private_networks_zerotier_routes">Accept advertised subnet routes</string>
     <string name="private_networks_routes">Accept subnet routes</string>
     <string name="private_networks_login">Sign in</string>
     <string name="private_networks_login_again">Sign in again</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Network component is missing</string>
     <string name="private_networks_error_enable">Turn on Play over the internet first</string>
     <string name="private_networks_error_limit">Remove a network before adding another</string>
-    <string name="private_networks_error_zerotier_limit">Remove the current ZeroTier network before joining another</string>
     <string name="private_networks_error_duplicate">Network already added</string>
     <string name="private_networks_error_directory">Cannot create network directory</string>
     <string name="private_networks_error_removing">Network is being removed</string>

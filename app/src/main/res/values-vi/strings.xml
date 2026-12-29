@@ -70,7 +70,7 @@
     <string name="conn_starting">Đang bắt đầu</string>
     <string name="conn_error_title">Không thể kết nối</string>
     <string name="conn_terminated_title">Đã kết thúc stream</string>
-    <string name="ip_hint">Địa chỉ IP hoặc tên PC</string>
+    <string name="ip_hint">Địa chỉ IP hoặc tên (kể cả Tailscale)</string>
     <string name="searching_pc">Đang tìm PC…</string>
     <string name="yes">Có</string>
     <string name="lost_connection">Mất kết nối với PC</string>

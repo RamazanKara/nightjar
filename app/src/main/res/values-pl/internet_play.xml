@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">Graj przez internet</string>
-    <string name="summary_internet_play">Łącz się z komputerem spoza sieci domowej bez przekierowania portów. Najpierw połącz się raz w sieci domowej lub przez VPN.</string>
+    <string name="summary_internet_play">Łącz się z komputerem spoza sieci domowej bez przekierowania portów.</string>
     <string name="internet_path_label">Połączono przez: %1$s</string>
     <string name="internet_path_ipv6">Internet (IPv6)</string>
     <string name="internet_path_mapped">Internet (przekierowany port)</string>

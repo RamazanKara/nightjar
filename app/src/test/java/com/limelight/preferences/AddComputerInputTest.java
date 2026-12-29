@@ -29,6 +29,15 @@ public class AddComputerInputTest {
         @Override public boolean bindService(Intent intent, ServiceConnection connection, int flags) { return false; }
     }
 
+    @Test public void tailscalePeersNeedNoLocalDiscoveryOrExplicitPort() {
+        for (String host : new String[]{"100.64.1.2", "fd7a:115c:a1e0::17", "my-pc.tail1234.ts.net", "my-pc"}) {
+            AddComputerManually.HostPort parsed = AddComputerManually.parseHostInput(host);
+            assertNotNull(host, parsed);
+            assertEquals(host, parsed.host.replace("[", "").replace("]", ""));
+            assertEquals(-1, parsed.port);
+        }
+    }
+
     @Test public void unavailableDiscoveryDoesNotLeaveSubmitDisabled() {
         try (var controller = Robolectric.buildActivity(UnavailableScreen.class).setup()) {
             UnavailableScreen activity = controller.get();

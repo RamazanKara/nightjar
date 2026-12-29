@@ -52,7 +52,7 @@ fn isolated_libzt() {
         planet: Some(std::env::var_os("LIBZT_TEST_PLANET").unwrap().into()),
         #[cfg(target_os = "linux")]
         planet: None,
-        accept_routes: false,
+        accept_routes: Default::default(),
         hostname: "nightjar".into(),
         stop: Arc::new(AtomicBool::new(false)),
         port: 0,
@@ -62,7 +62,7 @@ fn isolated_libzt() {
     #[cfg(target_os = "windows")]
     check_socket_abi(&config.library).unwrap();
     let (mut node, id) = start(&config).unwrap();
-    assert!(config.state.join("identity.public").is_file());
+
     assert!(config.state.join("identity.secret").is_file());
     assert!(acquire(&config.library).is_err());
     node.join(network_id(&config.network).unwrap()).unwrap();
@@ -70,11 +70,31 @@ fn isolated_libzt() {
         ip: Ipv4Addr::new(192, 0, 2, 1),
         prefix: 24,
     };
-    let socket = Socket::bind(node, assignment, 0, false).unwrap();
+    let second = Config {
+        network: "1234567890abcdee".to_owned(),
+        state: root.join("second"),
+        ..config.clone()
+    };
+    std::fs::create_dir(&second.state).unwrap();
+    let (mut other, other_id) = start(&second).unwrap();
+    assert_eq!(id, other_id);
+    other.join(network_id(&second.network).unwrap()).unwrap();
+    assert!(node.assignment().unwrap().is_none());
+    drop(other);
+    std::fs::remove_dir_all(&second.state).unwrap();
+    let socket = Socket::bind(node, assignment, 0, Default::default(), None).unwrap();
     assert!(!socket.healthy(), "offline join cannot authorize a socket");
     let bound = socket.local_addr().unwrap();
     assert_eq!(bound.ip(), assignment.ip);
     assert_ne!(bound.port(), 0);
+    // No v6 carrier, even with an advertised ::/0 default.
+    assert_eq!(
+        socket
+            .send_to(b"probe", "[2001:db8::1]:1234".parse().unwrap())
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidInput
+    );
     let remote = SocketAddr::from(([198, 51, 100, 1], 1234));
     assert_eq!(
         socket.send_to(b"probe", remote).unwrap_err().kind(),

@@ -132,7 +132,7 @@ public final class PrivateNetworks {
     private final View add;
     private boolean zeroTier;
     private boolean full;
-    private boolean joinedZeroTier;
+    private final List<String> joinedZeroTier = new ArrayList<>();
     private final EditText network;
     private final CheckBox routes;
     private final Runnable poll = this::refresh;
@@ -203,7 +203,7 @@ public final class PrivateNetworks {
             form.addView(advanced, form.indexOfChild(zeroTier ? routes : label));
             resetForm();
             problem.setVisibility(View.GONE);
-            if (zeroTier && !full && !joinedZeroTier && group.isShown() && !television()) network.requestFocus();
+            if (zeroTier && !full && group.isShown() && !television()) network.requestFocus();
         });
         providers.check(tailscale ? ts.getId() : zt.getId());
         add.setOnClickListener(v -> {
@@ -246,7 +246,8 @@ public final class PrivateNetworks {
         boolean valid = !zeroTier || (id.matches("[0-9a-fA-F]{16}")
                 && !id.equals("0000000000000000") && !id.regionMatches(true, 0, "ff", 0, 2));
         int limit = full ? R.string.private_networks_error_limit
-                : zeroTier && joinedZeroTier ? R.string.private_networks_error_zerotier_limit : 0;
+                : zeroTier && valid && joinedZeroTier.stream().anyMatch(id::equalsIgnoreCase)
+                ? R.string.private_networks_error_duplicate : 0;
         hint.setText(limit != 0 ? limit : R.string.private_networks_error_zerotier_id);
         hint.setVisibility(limit != 0 || (!valid && !id.isEmpty()) ? View.VISIBLE : View.GONE);
         add.setEnabled(internet.isChecked() && limit == 0 && valid);
@@ -307,10 +308,10 @@ public final class PrivateNetworks {
             signInButtons.clear();
             memberships.removeAllViews();
             full = profiles.length() >= PROFILE_LIMIT;
-            joinedZeroTier = false;
+            joinedZeroTier.clear();
             for (int i = 0; i < profiles.length(); i++) {
                 JSONObject profile = profiles.getJSONObject(i);
-                joinedZeroTier |= "zerotier".equals(profile.optString("provider"));
+                if ("zerotier".equals(profile.optString("provider"))) joinedZeroTier.add(profile.optString("network"));
                 profile(profile);
             }
             updateAdd();
@@ -364,8 +365,6 @@ public final class PrivateNetworks {
                 return activity.getString(R.string.private_networks_error_enable);
             case "Remove a network before adding another":
                 return activity.getString(R.string.private_networks_error_limit);
-            case "Remove the current ZeroTier network before joining another":
-                return activity.getString(R.string.private_networks_error_zerotier_limit);
             case "Network already added":
                 return activity.getString(R.string.private_networks_error_duplicate);
             case "Cannot create network directory":
@@ -426,12 +425,23 @@ public final class PrivateNetworks {
         summary.setTextAppearance(R.style.TextAppearance_Nightjar_Body);
         summary.setPadding(0, activity.getResources().getDimensionPixelSize(R.dimen.space_l), 0, 0);
         summary.setText(name.trim());
-        if (profile.optBoolean("acceptRoutes")) {
-            summary.append("\n" + activity.getString("zerotier".equals(profile.getString("provider"))
-                    ? R.string.private_networks_zerotier_routes : R.string.private_networks_routes));
+        boolean zt = "zerotier".equals(profile.getString("provider"));
+        if (!zt && profile.optBoolean("acceptRoutes")) {
+            summary.append("\n" + activity.getString(R.string.private_networks_routes));
         }
         if (!status.isEmpty()) summary.append("\n" + status);
         memberships.addView(summary);
+        if (zt) {
+            CheckBox accept = new CheckBox(activity);
+            accept.setText(R.string.private_networks_zerotier_routes);
+            accept.setMinHeight(activity.getResources().getDimensionPixelSize(R.dimen.touch_target));
+            accept.setChecked(profile.optBoolean("acceptRoutes"));
+            accept.setOnCheckedChangeListener((button, checked) -> {
+                previous = null;
+                edit(() -> NightjarJni.privateNetworksSetRoutes(id, checked), false);
+            });
+            memberships.addView(accept);
+        }
         if ("login".equals(state)) {
             Button signInButton = action(again ? R.string.private_networks_login_again : R.string.private_networks_login,
                     v -> signIn(id, detail));

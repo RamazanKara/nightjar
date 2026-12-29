@@ -24,13 +24,13 @@
     <string name="remote_measurements">Ortalama HTTPS isteği: %1$.1f ms\nBaşarısız istekler: %%%2$.0f\nBunlar uygulama isteği ölçümleridir; video paket kaybı veya giriş gecikmesi değildir.</string>
     <string name="remote_verify_ready">Başka bir ağdan deneyin\n\nBu cihazı ev ağınız dışında bir ağa, örneğin bir telefonun erişim noktasına veya mobil veriye bağlayın, ardından “Bu bilgisayarı test et” seçeneğini seçin. Test yalnızca bilgisayarınızın yanıt verip vermediğini kontrol eder. Yayın başlatmaz.</string>
     <string name="private_networks_title">Özel ağlar</string>
-    <string name="private_networks_help">Yalnızca Nightjar için bilgisayarınızla aynı ağa katılın. Önce burada ve bilgisayarda “İnternet üzerinden oyna” seçeneğini açın. İkisi de bir adres gösterdiğinde evde bir kez bağlanın.</string>
+    <string name="private_networks_help">Her iki cihazda da internet üzerinden oynamayı açıp aynı ağa katılın. Nightjar’da bilgisayarı Tailscale adı veya IP adresiyle ekleyin.</string>
     <string name="private_networks_advanced">Gelişmiş</string>
     <string name="private_networks_shared">Bu bilgisayar bir özel ağ adresi paylaştı.</string>
     <string name="private_networks_pending">Özel ağ bağlantısı henüz kurulmamıştı. Bilgisayarda bağlantı durumunu kontrol edin.</string>
     <string name="private_networks_server">Denetim sunucusu (HTTPS, isteğe bağlı)</string>
     <string name="private_networks_id">Ağ kimliği (16 onaltılık basamak)</string>
-    <string name="private_networks_zerotier_routes">Atanan alt ağ dışındaki trafiğe izin ver</string>
+    <string name="private_networks_zerotier_routes">Duyurulan alt ağ rotalarını kabul et</string>
     <string name="private_networks_routes">Alt ağ rotalarını kabul et</string>
     <string name="private_networks_login">Oturum aç</string>
     <string name="private_networks_login_again">Yeniden oturum aç</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Ağ bileşeni eksik</string>
     <string name="private_networks_error_enable">Önce “İnternet üzerinden oyna” seçeneğini açın</string>
     <string name="private_networks_error_limit">Yeni bir ağ eklemeden önce mevcut ağlardan birini kaldırın</string>
-    <string name="private_networks_error_zerotier_limit">Başka bir ağa katılmadan önce mevcut ZeroTier ağını kaldırın</string>
     <string name="private_networks_error_duplicate">Bu ağ zaten eklenmiş</string>
     <string name="private_networks_error_directory">Ağ verileri için klasör oluşturulamıyor</string>
     <string name="private_networks_error_removing">Ağ kaldırılıyor</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">Jogar pela internet</string>
-    <string name="summary_internet_play">Conecte-se ao seu PC fora de casa sem encaminhamento de portas. Conecte-se primeiro uma vez na sua rede doméstica ou por uma VPN.</string>
+    <string name="summary_internet_play">Conecte-se ao seu PC fora de casa sem encaminhamento de portas.</string>
     <string name="internet_path_label">Conectado por: %1$s</string>
     <string name="internet_path_ipv6">Internet (IPv6)</string>
     <string name="internet_path_mapped">Internet (porta encaminhada)</string>

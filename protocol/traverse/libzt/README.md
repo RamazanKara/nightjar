@@ -4,14 +4,16 @@ Rubylight and Nightjar use [ZeroTier Sockets](https://docs.zerotier.com/sockets/
 in process. Configure a managed 16-digit network ID, authorize the displayed
 10-digit node ID with its controller and assign an IPv4 address. The provider
 needs no controller credentials. Keep the node state private. In particular,
-`identity.secret` grants access as this node. Removing a profile deletes its local
-identity. Rejoining then requires approval of the new node.
+`identity.secret` grants access as this node. All joined ZeroTier
+networks share a node ID. Approve it separately
+on each network. Removing the last membership deletes the local identity.
 
-One libzt node owns the process-wide lwIP stack. Only one ZeroTier network can
-be active. The provider disables cached joins and port mapping, binds the
-assigned IPv4 address and filters both directions to its prefix unless routes
-are allowed. Enabling routes permits destinations reachable through this
-private stack. It does not configure system routes. To supply custom roots,
+One libzt node owns the process-wide lwIP stack. Each network uses its own
+assigned IPv4 address and UDP socket bound to that network’s virtual interface.
+A membership can opt in to its advertised IPv4 subnet routes. Assigned
+subnets take precedence over routed ones, followed by the longest matching
+non-default route on that network. No OS routes are installed. All memberships
+must use the same roots. To supply custom roots,
 place libzt's binary root set (1–4096 bytes) in a file named `planet` next
 to the network's `profile.json` before startup. The SDK cannot reliably
 map a managed IP to a peer ID, so path type stays unknown.
@@ -73,8 +75,22 @@ python3 tools/dev.py cargo --client -- test -p rubylight-traverse --lib overlay:
 
 Use the test executable path printed on the `Running unittests` line in
 `unshare -Urn /path/to/test-executable --ignored isolated_libzt`. It checks
-persistence across restart, exclusive access, an ephemeral virtual UDP bind,
+persistence across restart, two concurrent joins, an ephemeral virtual UDP bind,
 receive timeout, route filtering and cancelling a pending enrollment.
+
+The Linux test in `offline_routes.cpp` uses the pinned SDK’s C++ test
+interfaces to inject two synthetic controller configurations into lwIP.
+It checks both default routes, assigned subnet precedence, longest prefix
+selection and ARP for each bound socket’s own next hop. From the patched
+SDK checkout with a CMake Makefiles build in `build`, run the following
+with `TEST` set to the absolute path of `offline_routes.cpp`.
+
+```sh
+flags=build/CMakeFiles/zt-shared.dir/flags.make
+c++ $(sed -n 's/^CXX_\(INCLUDES\|FLAGS\) = //p' "$flags") -UNDEBUG "$TEST" \
+  -Lbuild/lib -Wl,-rpath,"$PWD/build/lib" -lzt -pthread -o build/routes
+unshare -Urn timeout 40s build/routes
+```
 
 ## Offline SDK check on Windows
 

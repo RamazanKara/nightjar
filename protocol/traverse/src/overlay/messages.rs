@@ -13,8 +13,6 @@ pub(super) const PLATFORM: &str = en("Unsupported platform");
 pub(super) const MISSING: &str = en("Network component is missing");
 pub(super) const ENABLE: &str = en("Turn on Play over the internet first");
 pub(super) const LIMIT: &str = en("Remove a network before adding another");
-pub(super) const ZEROTIER_LIMIT: &str =
-    en("Remove the current ZeroTier network before joining another");
 pub(super) const DUPLICATE: &str = en("Network already added");
 pub(super) const DIRECTORY: &str = en("Cannot create network directory");
 pub(super) const REMOVING: &str = en("Network is being removed");

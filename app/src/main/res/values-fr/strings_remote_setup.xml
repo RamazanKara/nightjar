@@ -24,13 +24,13 @@
     <string name="remote_measurements">Moyenne des requêtes HTTPS : %1$.1f ms\nRequêtes échouées : %2$.0f %%\nCe sont des mesures de requêtes applicatives, pas de la perte de paquets vidéo ni de la latence de saisie.</string>
     <string name="remote_verify_ready">Essayer depuis un autre réseau\n\nConnectez cet appareil à un autre réseau que celui de votre domicile, comme le partage de connexion d’un téléphone ou les données mobiles, puis choisissez « Tester ce PC ». Le test vérifie seulement que votre PC répond. Il ne lance aucun stream.</string>
     <string name="private_networks_title">Réseaux privés</string>
-    <string name="private_networks_help">Rejoignez le même réseau que votre PC, uniquement pour Nightjar. Activez d’abord « Jouer par internet » ici et sur le PC. Une fois que les deux affichent une adresse, connectez-vous une fois chez vous.</string>
+    <string name="private_networks_help">Activez « Jouer par internet » sur les deux appareils et rejoignez le même réseau. Dans Nightjar, ajoutez le PC avec son nom ou son adresse IP Tailscale.</string>
     <string name="private_networks_advanced">Avancé</string>
     <string name="private_networks_shared">Ce PC a partagé une adresse de réseau privé.</string>
     <string name="private_networks_pending">Un réseau privé était encore en cours de connexion. Vérifiez son état sur le PC.</string>
     <string name="private_networks_server">Serveur de contrôle (HTTPS, facultatif)</string>
     <string name="private_networks_id">ID du réseau (16 chiffres hexadécimaux)</string>
-    <string name="private_networks_zerotier_routes">Autoriser le trafic en dehors du sous-réseau attribué</string>
+    <string name="private_networks_zerotier_routes">Accepter les routes de sous-réseau annoncées</string>
     <string name="private_networks_routes">Accepter les routes de sous-réseau</string>
     <string name="private_networks_login">Se connecter</string>
     <string name="private_networks_login_again">Se reconnecter</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Composant réseau manquant</string>
     <string name="private_networks_error_enable">Activez d’abord « Jouer par internet »</string>
     <string name="private_networks_error_limit">Retirez un réseau avant d’en ajouter un autre</string>
-    <string name="private_networks_error_zerotier_limit">Retirez le réseau ZeroTier actuel avant d’en rejoindre un autre</string>
     <string name="private_networks_error_duplicate">Ce réseau a déjà été ajouté</string>
     <string name="private_networks_error_directory">Impossible de créer le dossier des données du réseau</string>
     <string name="private_networks_error_removing">Retrait du réseau en cours</string>

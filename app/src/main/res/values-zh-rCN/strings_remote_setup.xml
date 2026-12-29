@@ -24,13 +24,13 @@
     <string name="remote_measurements">HTTPS 请求平均耗时：%1$.1f ms\n失败请求：%2$.0f %%\n这些是应用请求的测量结果，并非视频丢包或输入延迟。</string>
     <string name="remote_verify_ready">从其他网络试一试\n\n将此设备连接到家庭网络以外的网络，例如手机热点或移动数据，然后选择“测试此电脑”。测试只检查电脑是否响应，不会开始串流。</string>
     <string name="private_networks_title">专用网络</string>
-    <string name="private_networks_help">仅让 Nightjar 加入与电脑相同的网络。请先在此处和电脑上开启“通过互联网游玩”。两者都显示地址后，在家中连接一次。</string>
+    <string name="private_networks_help">在两台设备上开启“通过互联网游玩”并加入同一网络。在 Nightjar 中，使用电脑的 Tailscale 名称或 IP 地址添加电脑。</string>
     <string name="private_networks_advanced">高级</string>
     <string name="private_networks_shared">这台电脑已共享一个专用网络地址。</string>
     <string name="private_networks_pending">上次检查时，有一个专用网络仍在连接中。请在电脑上查看其状态。</string>
     <string name="private_networks_server">控制服务器（HTTPS，可选）</string>
     <string name="private_networks_id">网络 ID（16 位十六进制数）</string>
-    <string name="private_networks_zerotier_routes">允许与所分配子网以外的地址通信</string>
+    <string name="private_networks_zerotier_routes">接受通告的子网路由</string>
     <string name="private_networks_routes">接受子网路由</string>
     <string name="private_networks_login">登录</string>
     <string name="private_networks_login_again">重新登录</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">缺少网络组件</string>
     <string name="private_networks_error_enable">请先开启“通过互联网游玩”</string>
     <string name="private_networks_error_limit">请先移除一个网络，再添加其他网络</string>
-    <string name="private_networks_error_zerotier_limit">请先移除当前的 ZeroTier 网络，再加入其他网络</string>
     <string name="private_networks_error_duplicate">已添加此网络</string>
     <string name="private_networks_error_directory">无法创建用于存储网络数据的文件夹</string>
     <string name="private_networks_error_removing">正在移除网络</string>

@@ -24,13 +24,13 @@
     <string name="remote_measurements">Media de solicitudes HTTPS: %1$.1f ms\nSolicitudes fallidas: %2$.0f %%\nSon mediciones de solicitudes de la aplicación, no pérdida de paquetes de vídeo ni latencia de entrada.</string>
     <string name="remote_verify_ready">Pruébalo desde otra red\n\nConecta este dispositivo a una red que no sea la de tu casa, como el punto de acceso de un teléfono o los datos móviles, y elige «Probar este PC». La prueba solo comprueba que tu PC responde. No inicia ninguna transmisión.</string>
     <string name="private_networks_title">Redes privadas</string>
-    <string name="private_networks_help">Únete a la misma red que tu PC, solo para Nightjar. Activa primero «Jugar por internet» aquí y en el PC. Cuando ambos muestren una dirección, conéctate una vez en casa.</string>
+    <string name="private_networks_help">Activa «Jugar por internet» en ambos dispositivos y únete a la misma red. En Nightjar, añade el PC con su nombre o dirección IP de Tailscale.</string>
     <string name="private_networks_advanced">Avanzado</string>
     <string name="private_networks_shared">Este PC compartió una dirección de red privada.</string>
     <string name="private_networks_pending">Una red privada aún se estaba conectando. Comprueba su estado en el PC.</string>
     <string name="private_networks_server">Servidor de control (HTTPS, opcional)</string>
     <string name="private_networks_id">ID de red (16 dígitos hexadecimales)</string>
-    <string name="private_networks_zerotier_routes">Permitir tráfico fuera de la subred asignada</string>
+    <string name="private_networks_zerotier_routes">Aceptar rutas de subred anunciadas</string>
     <string name="private_networks_routes">Aceptar rutas de subred</string>
     <string name="private_networks_login">Iniciar sesión</string>
     <string name="private_networks_login_again">Volver a iniciar sesión</string>
@@ -44,7 +44,6 @@
     <string name="private_networks_error_missing">Falta el componente de red</string>
     <string name="private_networks_error_enable">Activa primero «Jugar por internet»</string>
     <string name="private_networks_error_limit">Elimina una red antes de añadir otra</string>
-    <string name="private_networks_error_zerotier_limit">Elimina la red actual de ZeroTier antes de unirte a otra</string>
     <string name="private_networks_error_duplicate">Esta red ya se ha añadido</string>
     <string name="private_networks_error_directory">No se puede crear el directorio de datos de la red</string>
     <string name="private_networks_error_removing">Se está eliminando la red</string>

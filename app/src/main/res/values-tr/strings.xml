@@ -70,7 +70,7 @@
     <string name="conn_starting">Başlatılıyor</string>
     <string name="conn_error_title">Bağlanılamadı</string>
     <string name="conn_terminated_title">Yayın sona erdi</string>
-    <string name="ip_hint">IP adresi veya bilgisayar adı</string>
+    <string name="ip_hint">IP adresi veya ad (Tailscale dâhil)</string>
     <string name="searching_pc">Bilgisayarlar aranıyor…</string>
     <string name="yes">Evet</string>
     <string name="lost_connection">Bilgisayarla bağlantı kesildi</string>

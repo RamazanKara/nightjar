@@ -228,7 +228,11 @@ fn add_and_rename_say_what_a_field_takes_in_its_placeholder() {
     let mut f = Frames::new(record("Desk", true, false), Reach::Online);
     f.l.add_host_dialog();
     f.settle();
-    assert!(shows(&f, "IP address or name"), "{:?}", f.drawn);
+    assert!(
+        shows(&f, "IP address or name (including Tailscale)"),
+        "{:?}",
+        f.drawn
+    );
     assert!(
         shows(
             &f,

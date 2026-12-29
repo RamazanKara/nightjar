@@ -70,7 +70,7 @@
     <string name="conn_starting">Démarrage</string>
     <string name="conn_error_title">Connexion impossible</string>
     <string name="conn_terminated_title">Stream terminé</string>
-    <string name="ip_hint">Adresse IP ou nom du PC</string>
+    <string name="ip_hint">Adresse IP ou nom (y compris Tailscale)</string>
     <string name="searching_pc">Recherche de PC…</string>
     <string name="yes">Oui</string>
     <string name="lost_connection">Connexion perdue avec le PC</string>

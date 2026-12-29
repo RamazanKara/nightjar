@@ -27,10 +27,11 @@ SDKS = {
 PROVIDERS = {"tailscale": "rltsnet", "zerotier": "zt"}
 EXPORTS = {
     "rltsnet": """
-        rlts_start_v2 rlts_login rlts_poll rlts_send rlts_recv rlts_healthy rlts_path rlts_close
+        rlts_start_v2 rlts_login rlts_resolve rlts_dial rlts_pairing rlts_poll rlts_send rlts_recv rlts_healthy rlts_path rlts_close
     """.split(),
     "zt": """
-        rubylight_zt_idle zts_init_from_storage zts_init_allow_net_cache zts_init_allow_roots_cache
+        rubylight_zt_idle rubylight_zt_interface rubylight_zt_bind rubylight_zt_prefix
+        zts_init_from_memory zts_id_new zts_id_pair_is_valid zts_init_allow_net_cache zts_init_allow_roots_cache
         zts_init_allow_port_mapping zts_init_set_roots zts_node_start zts_node_stop zts_node_get_id
         zts_node_is_online zts_net_join zts_net_leave zts_net_get_status zts_addr_get zts_bsd_socket
         zts_bsd_bind zts_bsd_getsockname zts_bsd_poll zts_bsd_sendto zts_bsd_recvfrom zts_bsd_close

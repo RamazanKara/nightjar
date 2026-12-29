@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">Jugar por internet</string>
-    <string name="summary_internet_play">Conéctate a tu PC desde fuera de tu red doméstica sin abrir puertos. Conéctate primero una vez en tu red doméstica o a través de una VPN.</string>
+    <string name="summary_internet_play">Conéctate a tu PC desde fuera de tu red doméstica sin abrir puertos.</string>
     <string name="internet_path_label">Conectado por: %1$s</string>
     <string name="internet_path_ipv6">Internet (IPv6)</string>
     <string name="internet_path_mapped">Internet (puerto redirigido)</string>

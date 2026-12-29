@@ -62,6 +62,41 @@ fn answer(hosts: &Hosts, id: u64, old_https: Option<u16>) -> Event {
 }
 
 #[test]
+fn first_manual_tailnet_pair_keeps_its_address_and_pin_after_reopen() {
+    for address in [
+        "100.71.2.3",
+        "fd7a:115c:a1e0::3",
+        "my-pc",
+        "my-pc.tail1234.ts.net",
+    ] {
+        let mut hosts = Hosts::without_discovery(Vec::new(), Arc::new(|| {}));
+        let id = hosts.add_manual(address, Some(FIRST));
+        assert!(hosts.apply_info(
+            id,
+            address.into(),
+            InfoPath::Plain,
+            Ok(Box::new(native_info_of("pc", false)))
+        ));
+        hosts.pairing_generation = 7;
+        send(
+            &mut hosts,
+            Event::Paired {
+                id,
+                request: 7,
+                result: Ok(PEM.into()),
+            },
+        );
+        let (store, dir) = covers::art_store("tailnet-pair");
+        store.save_hosts(&hosts.records()).unwrap();
+        let saved = store.hosts();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].address, address);
+        assert_eq!(saved[0].server_certificate.as_deref(), Some(PEM));
+    }
+}
+
+#[test]
 fn a_completed_ipv6_sighting_cannot_move_a_distinct_live_ipv4_service() {
     let v6 = "fd00::7";
     for (old_https, distinct) in [(Some(47983), true), (Some(47984), false), (None, false)] {

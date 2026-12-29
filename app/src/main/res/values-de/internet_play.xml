@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">Über das Internet spielen</string>
-    <string name="summary_internet_play">Verbinde dich von außerhalb deines Heimnetzes ohne Portweiterleitung mit deinem PC. Zuerst einmal im Heimnetz oder über ein VPN verbinden.</string>
+    <string name="summary_internet_play">Verbinde dich von außerhalb deines Heimnetzes ohne Portweiterleitung mit deinem PC.</string>
     <string name="internet_path_label">Verbunden über: %1$s</string>
     <string name="internet_path_ipv6">Internet (IPv6)</string>
     <string name="internet_path_mapped">Internet (weitergeleiteter Port)</string>

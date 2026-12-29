@@ -147,7 +147,7 @@ fn interrupt_removal() -> Arc<Profile> {
 fn assert_y_rejected(root: &Path) {
     assert_eq!(
         configure("zerotier", Y, false).unwrap_err(),
-        messages::ZEROTIER_LIMIT
+        messages::IN_USE
     );
     assert!(!directory(root, Y).exists());
 }
@@ -250,8 +250,8 @@ fn pause_writer() {
 fn assert_enrolled(root: &Path, winner: &str) {
     let loser = if winner == X { Y } else { X };
     assert_eq!(
-        configure("zerotier", loser, loser == X).unwrap_err(),
-        messages::ZEROTIER_LIMIT
+        configure("zerotier", winner, winner == X).unwrap_err(),
+        messages::DUPLICATE
     );
     let dir = directory(root, winner);
     let expected = json!({"provider":"zerotier","network":winner,"acceptRoutes":winner == X});
@@ -293,7 +293,7 @@ fn competing_adds_to_an_empty_inventory_save_exactly_one_network() {
             // The inventory is available, but the writer still owns the node.
             assert_eq!(
                 configure("zerotier", loser, loser == X).unwrap_err(),
-                messages::ZEROTIER_LIMIT
+                messages::IN_USE
             );
             let busy = rows();
             assert_eq!(busy.len(), 1);
@@ -348,7 +348,7 @@ fn confirmed_removal_clears_a_busy_conflict_despite_an_unreadable_neighbor() {
         assert!(
             before
                 .iter()
-                .any(|v| v["network"] == Y && v["detail"] == messages::ZEROTIER_LIMIT)
+                .any(|v| v["network"] == Y && v["state"] == "approve")
         );
         writeln!(owner.0.stdin.as_mut().unwrap(), "remove").unwrap();
         drop(owner);
@@ -377,7 +377,7 @@ fn saved(root: &Path, provider: &str, network: &str) -> PathBuf {
 }
 
 #[test]
-fn conflicting_old_memberships_require_an_explicit_choice() {
+fn saved_memberships_resume_together() {
     isolated(|root| {
         drop(peer(root, "hold"));
         let node = saved(root, "zerotier", Y);
@@ -385,13 +385,9 @@ fn conflicting_old_memberships_require_an_explicit_choice() {
         fs::write(node.join("identity"), "other").unwrap();
         init(root).unwrap();
         set_enabled(true);
-        let conflicts = rows();
-        assert_eq!(conflicts.len(), 2);
-        assert!(
-            conflicts
-                .iter()
-                .all(|v| v["detail"] == messages::ZEROTIER_LIMIT)
-        );
+        let members = rows();
+        assert_eq!(members.len(), 2);
+        assert!(members.iter().all(|v| v["state"] == "approve"));
         assert_eq!(fs::read(node.join("identity")).unwrap(), b"other");
         remove(&selector("zerotier", Y)).unwrap();
         assert_recovered(root);
@@ -399,7 +395,7 @@ fn conflicting_old_memberships_require_an_explicit_choice() {
 }
 
 #[test]
-fn overflow_cannot_hide_a_zerotier_conflict_before_or_after_removal() {
+fn mixed_memberships_respect_the_total_limit() {
     isolated(|root| {
         for i in 0..7 {
             saved(root, "tailscale", &format!("https://{i}.invalid"));
@@ -413,13 +409,13 @@ fn overflow_cannot_hide_a_zerotier_conflict_before_or_after_removal() {
             assert_eq!(list.len(), count + 2);
             assert_eq!(
                 list.iter().filter(|v| v["state"] == "approve").count(),
-                count
+                LIMIT
             );
             assert_eq!(
                 list.iter()
-                    .filter(|v| v["detail"] == messages::ZEROTIER_LIMIT)
+                    .filter(|v| v["detail"] == messages::LIMIT)
                     .count(),
-                2
+                count + 2 - LIMIT
             );
             if count == 7 {
                 remove(&selector("tailscale", "https://0.invalid")).unwrap();
@@ -453,48 +449,45 @@ fn overflow_remains_visible_without_starting_extra_workers() {
 }
 
 #[test]
-fn late_conflict_drains_a_running_worker_before_reusing_its_identity() {
+fn second_join_keeps_the_first_online_and_route_changes_are_per_network() {
     isolated(|root| {
         drop(peer(root, "hold"));
         init(root).unwrap();
         set_enabled(true);
         let p = profiles().pop().unwrap();
         *p.status.lock().unwrap() = Status::Online("192.0.2.1:47998".parse().unwrap());
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        *p.worker.lock().unwrap() = Some(thread::spawn(move || {
-            let _ = wait.recv();
-        }));
-        set_enabled(true);
-        assert_eq!(rows()[0]["state"], "online");
-        saved(root, "zerotier", Y);
-        while_held(release, || {
-            set_enabled(true);
-            assert!(p.config.stop.load(Ordering::Acquire));
-            assert_eq!(destinations(), json!([]));
-            set_enabled(false);
-            set_enabled(true);
-            assert!(matches!(
-                p.display_status(),
-                Status::Error(messages::STOPPING)
-            ));
-            assert!(lifecycle::lease(&root.join("networks"), &p.id).is_err());
-        });
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !matches!(p.display_status(), Status::Error(messages::ZEROTIER_LIMIT)) {
-            assert!(
-                Instant::now() < deadline,
-                "conflicting worker did not retire"
-            );
-            thread::sleep(Duration::from_millis(5));
-        }
+        configure("zerotier", Y, false).unwrap();
+        assert_eq!(rows().len(), 2);
+        assert!(matches!(p.display_status(), Status::Online(_)));
+        assert_eq!(rows()[0]["acceptRoutes"], true);
+        assert_eq!(rows()[1]["acceptRoutes"], false);
+        set_routes(&selector("zerotier", Y), true).unwrap();
+        assert_eq!(rows()[1]["acceptRoutes"], true);
         assert!(
-            rows()
-                .iter()
-                .all(|v| v["detail"] == messages::ZEROTIER_LIMIT)
+            read_record(
+                &directory(root, Y).join("profile.json"),
+                &selector("zerotier", Y)
+            )
+            .unwrap()
+            .unwrap()
+            .routes
+        );
+        assert_eq!(
+            configure("zerotier", Y, false).unwrap_err(),
+            messages::DUPLICATE
+        );
+        configure("tailscale", "", false).unwrap();
+        for n in 1..=5 {
+            configure("zerotier", &format!("{n:016x}"), false).unwrap();
+        }
+        assert_eq!(rows().len(), LIMIT);
+        assert_eq!(
+            configure("zerotier", "1234123412341234", false).unwrap_err(),
+            messages::LIMIT
         );
         remove(&selector("zerotier", Y)).unwrap();
-        assert_recovered(root);
         assert!(Arc::ptr_eq(&p, &profiles()[0]));
+        assert!(matches!(p.display_status(), Status::Online(_)));
     });
 }
 

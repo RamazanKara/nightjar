@@ -70,7 +70,7 @@
     <string name="conn_starting">Iniciando</string>
     <string name="conn_error_title">No se pudo conectar</string>
     <string name="conn_terminated_title">Transmisión finalizada</string>
-    <string name="ip_hint">Dirección IP o nombre del PC</string>
+    <string name="ip_hint">Dirección IP o nombre (incluido Tailscale)</string>
     <string name="searching_pc">Buscando PC…</string>
     <string name="yes">Sí</string>
     <string name="lost_connection">Se ha perdido la conexión con el PC</string>

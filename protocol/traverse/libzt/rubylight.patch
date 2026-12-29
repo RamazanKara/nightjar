@@ -211,3 +211,143 @@ index 0da980e..4f9bbc0 100644
 +#endif
 +
  #if defined(__ANDROID__)
+diff --git a/src/NodeService.cpp b/src/NodeService.cpp
+index 05c27f8..0ea0915 100644
+--- a/src/NodeService.cpp
++++ b/src/NodeService.cpp
+@@ -647,2 +647,17 @@ void NodeService::syncManagedStuff(NetworkState& n)
+     n.managedIps.swap(newManagedIps);
++    // Rubylight, 2026-12-29. No default or IPv6 routes in the IPv4 carrier.
++    std::vector<VirtualTap::Route4> routes;
++    for (unsigned int i = 0; i < n.config.routeCount; ++i) {
++        const auto& route = n.config.routes[i];
++        if (route.target.ss_family != AF_INET) continue;
++        const auto& dst = reinterpret_cast<const sockaddr_in&>(route.target);
++        unsigned int bits = ntohs(dst.sin_port);
++        if (!bits || bits > 32) continue;
++        uint32_t via = 0;
++        if (route.via.ss_family == AF_INET) {
++            via = reinterpret_cast<const sockaddr_in&>(route.via).sin_addr.s_addr;
++        } else if (route.via.ss_family != 0) continue;
++        routes.push_back({dst.sin_addr.s_addr, bits, via});
++    }
++    n.tap->updateRoutes(routes);
+ }
+diff --git a/src/Sockets.cpp b/src/Sockets.cpp
+index 4f9bbc0..47f04d0 100644
+--- a/src/Sockets.cpp
++++ b/src/Sockets.cpp
+@@ -25,2 +25,4 @@
+ #include "lwip/netdb.h"
++#include "lwip/netif.h"
++#include "lwip/tcpip.h"
+ 
+@@ -47,2 +49,14 @@ extern "C" {
+ 
++// Rubylight, 2026-12-29. Pin UDP output and input to the same virtual tap.
++extern "C" ZTS_API int ZTCALL rubylight_zt_bind(int fd, unsigned int index)
++{
++    struct ifreq iface = {};
++    if (!index || index > 255) return -1;
++    LOCK_TCPIP_CORE();
++    bool found = netif_index_to_name(index, iface.ifr_name) != nullptr;
++    UNLOCK_TCPIP_CORE();
++    if (!found) return -1;
++    return lwip_setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, &iface, sizeof(iface));
++}
++
+ int zts_bsd_socket(const int socket_family, const int socket_type, const int protocol)
+diff --git a/src/VirtualTap.cpp b/src/VirtualTap.cpp
+index 933a4d7..50e46e3 100644
+--- a/src/VirtualTap.cpp
++++ b/src/VirtualTap.cpp
+@@ -487,2 +487,72 @@ bool zts_lwip_is_netif_up(void* n)
+ 
++// Rubylight, 2026-12-29. Bind both directions to the joined tap, even
++// when managed prefixes overlap. Never install a route in the OS.
++void VirtualTap::updateRoutes(std::vector<Route4>& routes)
++{
++    LOCK_TCPIP_CORE();
++    routes4.swap(routes);
++    UNLOCK_TCPIP_CORE();
++}
++
++extern "C" ZTS_API int ZTCALL rubylight_zt_interface(uint64_t id)
++{
++    int index = -1;
++    LOCK_TCPIP_CORE();
++    struct netif* n;
++    NETIF_FOREACH(n) {
++        if (n->name[0] == '4' && n->state && ((VirtualTap*)n->state)->_net_id == id) {
++            index = netif_get_index(n);
++            break;
++        }
++    }
++    UNLOCK_TCPIP_CORE();
++    return index;
++}
++
++static const VirtualTap::Route4* subnet4(struct netif* n, const ip4_addr_t* dst)
++{
++    const VirtualTap::Route4* best = nullptr;
++    for (const auto& r : ((VirtualTap*)n->state)->routes4) {
++        if ((!best || r.prefix > best->prefix) &&
++            (lwip_ntohl(dst->addr ^ r.target) >> (32 - r.prefix)) == 0) best = &r;
++    }
++    return best;
++}
++
++// Only called for peers outside the socket's own managed prefix. A
++// directly assigned subnet on any other tap takes precedence.
++extern "C" ZTS_API int ZTCALL rubylight_zt_prefix(uint64_t id, uint32_t remote)
++{
++    ip4_addr_t dst = {remote};
++    int bits = 0;
++    LOCK_TCPIP_CORE();
++    struct netif* n;
++    NETIF_FOREACH(n) {
++        if (n->name[0] != '4' || !n->state || !netif_is_up(n)) continue;
++        if (ip4_addr_netcmp(&dst, netif_ip4_addr(n), netif_ip4_netmask(n))) {
++            bits = 0;
++            break;
++        }
++        if (((VirtualTap*)n->state)->_net_id == id) {
++            const auto* r = subnet4(n, &dst);
++            if (r) bits = r->prefix;
++        }
++    }
++    UNLOCK_TCPIP_CORE();
++    return bits;
++}
++
++static err_t route4(struct netif* n, struct pbuf* packet, const ip4_addr_t* dst)
++{
++    if (ip4_addr_netcmp(dst, netif_ip4_addr(n), netif_ip4_netmask(n)) ||
++        ip4_addr_ismulticast(dst) || ip4_addr_isbroadcast(dst, n))
++        return etharp_output(n, packet, dst);
++    const auto* r = subnet4(n, dst);
++    if (!r) return ERR_RTE;
++    ip4_addr_t hop = {r->via};
++    if (!r->via) return etharp_query(n, dst, packet);
++    if (!ip4_addr_netcmp(&hop, netif_ip4_addr(n), netif_ip4_netmask(n))) return ERR_RTE;
++    return etharp_output(n, packet, &hop);
++}
++
+ static err_t zts_netif_init4(struct netif* n)
+@@ -498,3 +568,3 @@ static err_t zts_netif_init4(struct netif* n)
+     n->linkoutput = zts_lwip_eth_tx;
+-    n->output = etharp_output;
++    n->output = route4;
+     n->mtu = std::min(LWIP_MTU, (int)tap->_mtu);
+diff --git a/src/VirtualTap.hpp b/src/VirtualTap.hpp
+index 69cd8d7..12b29aa 100644
+--- a/src/VirtualTap.hpp
++++ b/src/VirtualTap.hpp
+@@ -142,2 +142,7 @@ class VirtualTap {
+ 
++    // Rubylight, 2026-12-29. Accessed under the lwIP core lock.
++    struct Route4 { uint32_t target, prefix, via; };
++    std::vector<Route4> routes4;
++    void updateRoutes(std::vector<Route4>& routes);
++
+     void* netif4 = NULL;

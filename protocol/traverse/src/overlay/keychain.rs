@@ -587,6 +587,17 @@ impl Store {
             .collect()
     }
 
+    pub(super) fn set_routes(&self, id: &str, accept: bool) -> Result<(), &'static str> {
+        let mut index = self.index.lock().unwrap();
+        let mut next = index.clone();
+        let entry = next.get_mut(id).ok_or(messages::UNKNOWN)?;
+        if is_removing(entry) {
+            return Err(messages::REMOVING);
+        }
+        entry["acceptRoutes"] = json!(accept);
+        self.commit(&mut index, next)
+    }
+
     fn commit(&self, index: &mut Index, next: Index) -> Result<(), &'static str> {
         let bytes = serde_json::to_vec(&next).map_err(|_| SAVE)?;
         if !(self.write)(KEY, &bytes) {
@@ -880,7 +891,7 @@ mod tests {
                 network: network.into(),
                 hostname: "rubylight".into(),
                 planet: None,
-                accept_routes: false,
+                accept_routes: Default::default(),
                 stop: Arc::new(AtomicBool::new(false)),
                 refresh_login: Arc::new(AtomicBool::new(false)),
                 login_seq: Arc::new(AtomicU64::new(0)),
@@ -979,6 +990,26 @@ mod tests {
 
     fn key_file(state: &Path, provider: &str) -> PathBuf {
         state.join(filename(provider))
+    }
+
+    #[test]
+    fn subnet_route_changes_survive_reopen_per_membership_and_failed_writes() {
+        let root = fixture();
+        let mock = Arc::new(Mock::default());
+        let store = mock.open();
+        let a = "1122334455667788";
+        let b = "1122334455667789";
+        enroll(&store, &root.join("a"), "zerotier", a);
+        let id = enroll(&store, &root.join("b"), "zerotier", b);
+        store.set_routes(&id, false).unwrap();
+        mock.fail.store(true, Ordering::Release);
+        assert_eq!(store.set_routes(&id, true), Err(SAVE));
+        mock.fail.store(false, Ordering::Release);
+        let members = mock.open().members();
+        assert!(members.contains(&("zerotier".into(), a.into(), true)));
+        assert!(members.contains(&("zerotier".into(), b.into(), false)));
+        assert_eq!(store.members(), members);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2587,14 +2618,10 @@ mod tests {
             reg.stop_keychain(&zt);
             assert!(matches!(zt.display_status(), Status::Error(messages::SAVE)));
 
-            // Limits and duplicate detection still see the failed saved network.
-            assert_eq!(
-                open_profile(reg, "zerotier", "2233445566778899", false, false).err(),
-                Some(messages::ZEROTIER_LIMIT.into())
-            );
+            // Duplicate detection still sees a failed saved network.
             assert_eq!(
                 open_profile(reg, "zerotier", zt_net, false, false).err(),
-                Some(messages::ZEROTIER_LIMIT.into())
+                Some(messages::DUPLICATE.into())
             );
 
             // User can still remove the failed network (even on a full disk).

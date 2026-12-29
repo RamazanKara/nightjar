@@ -70,7 +70,7 @@
     <string name="conn_starting">Uruchamianie</string>
     <string name="conn_error_title">Nie udało się połączyć</string>
     <string name="conn_terminated_title">Strumień zakończony</string>
-    <string name="ip_hint">Adres IP lub nazwa komputera</string>
+    <string name="ip_hint">Adres IP lub nazwa (także Tailscale)</string>
     <string name="searching_pc">Wyszukiwanie komputerów…</string>
     <string name="yes">Tak</string>
     <string name="lost_connection">Utracono połączenie z komputerem</string>

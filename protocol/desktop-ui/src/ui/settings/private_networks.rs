@@ -12,7 +12,7 @@ const PROFILE_LIMIT: usize = 8;
 
 fn route_label(zerotier: bool) -> &'static str {
     if zerotier {
-        tr("Allow traffic outside the assigned subnet")
+        tr("Accept advertised subnet routes")
     } else {
         tr("Accept subnet routes")
     }
@@ -110,7 +110,7 @@ pub(super) fn show(ui: &mut Ui, settings: &mut Settings, rows: &mut Rows<'_>) {
             &[],
             en("Private networks"),
             en(
-                "Join the same network as your PC, for Nightjar only. Turn on Play over the internet here and on the PC first. Once both show an address, connect once at home.",
+                "Turn on Play over the internet on both devices and join the same network. In Nightjar, add the PC by its Tailscale name or IP address.",
             ),
             |ui, _| {
                 let button = quiet_button(
@@ -283,10 +283,16 @@ impl Form {
     fn limit(&self) -> Option<&'static str> {
         if self.profiles.len() >= PROFILE_LIMIT {
             Some(tr("Remove a network before adding another"))
-        } else if self.zerotier && self.profiles.iter().any(|p| p["provider"] == "zerotier") {
-            Some(tr(
-                "Remove the current ZeroTier network before joining another",
-            ))
+        } else if self.zerotier
+            && self.valid_id()
+            && self.profiles.iter().any(|p| {
+                p["provider"] == "zerotier"
+                    && p["network"]
+                        .as_str()
+                        .is_some_and(|id| id.eq_ignore_ascii_case(&self.network))
+            })
+        {
+            Some(tr("Network already added"))
         } else {
             None
         }
@@ -389,7 +395,15 @@ impl Form {
         ui.push_id(id, |ui| {
             ui.separator();
             ui.strong(name.trim());
-            if profile["acceptRoutes"] == true {
+            let mut accept = profile["acceptRoutes"] == true;
+            if provider == ZEROTIER
+                && let Some(&set_routes) = crate::platform_hooks::PRIVATE_NETWORK_ROUTES.get()
+            {
+                if ui.checkbox(&mut accept, route_label(true)).changed() {
+                    let id = id.to_owned();
+                    self.edit(ui.ctx(), false, move || set_routes(&id, accept));
+                }
+            } else if accept {
                 ui.label(route_label(provider == ZEROTIER));
             }
             match profile["state"].as_str().unwrap_or_default() {
@@ -605,7 +619,7 @@ mod tests {
                 .map(|id| {
                     serde_json::json!({
                         "provider": if id == 0 { "zerotier" } else { "tailscale" },
-                        "id": id.to_string(), "state": "online"
+                        "id": id.to_string(), "state": "online", "network":"0123456789ABCDEF"
                     })
                 })
                 .collect();
@@ -616,6 +630,11 @@ mod tests {
                 zerotier: true,
                 ..Default::default()
             };
+            if count == 1 {
+                form.network = "1123456789abcdef".into();
+                assert!(form.limit().is_none());
+                form.network = "0123456789abcdef".into();
+            }
             let mut draw = |events| {
                 let mut frame = ctx.run_ui(
                     egui::RawInput {
@@ -629,7 +648,7 @@ mod tests {
             };
             let frame = draw(vec![]);
             let reason = if count == 1 {
-                tr("Remove the current ZeroTier network before joining another")
+                tr("Network already added")
             } else {
                 tr("Remove a network before adding another")
             };

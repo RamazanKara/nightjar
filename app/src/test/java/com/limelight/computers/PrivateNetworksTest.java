@@ -132,20 +132,26 @@ public class PrivateNetworksTest {
     @Test @Config(qualifiers = "television")
     public void limitsBlockOnlyAddAndRefreshAfterRemoval() {
         try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
-            String zt = "{\"id\":\"a\",\"provider\":\"zerotier\",\"state\":\"online\",\"acceptRoutes\":true}";
+            String zt = "{\"id\":\"a\",\"provider\":\"zerotier\",\"network\":\"0123456789ABCDEF\",\"state\":\"online\",\"acceptRoutes\":true}";
             AtomicReference<String> status = new AtomicReference<>("[" + zt + "]");
             new PrivateNetworks(controller.get(), true, true, status::get);
             Dialog dialog = ShadowDialog.getLatestDialog();
             View add = dialog.findViewById(R.id.network_add);
             TextView hint = dialog.findViewById(R.id.network_hint);
             LinearLayout rows = dialog.findViewById(R.id.network_memberships);
-            assertTrue(((TextView) rows.getChildAt(0)).getText().toString().contains(
-                    controller.get().getString(R.string.private_networks_zerotier_routes)));
+            assertTrue(((CheckBox) rows.getChildAt(1)).isChecked());
             assertTrue(add.isEnabled());
             dialog.findViewById(R.id.network_zerotier).performClick();
             ((EditText) dialog.findViewById(R.id.network_value)).setText("0123456789abcdef");
             assertFalse(add.isEnabled());
-            assertEquals(controller.get().getString(R.string.private_networks_error_zerotier_limit), hint.getText());
+            assertEquals(controller.get().getString(R.string.private_networks_error_duplicate), hint.getText());
+            ((EditText) dialog.findViewById(R.id.network_value)).setText("1123456789abcdef");
+            assertTrue(add.isEnabled());
+            status.set("[" + zt + "," + zt.replace("\"a\"", "\"b\"").replace("01234", "11234").replace("true", "false") + "]");
+            ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS);
+            assertTrue(((CheckBox) rows.getChildAt(1)).isChecked());
+            assertFalse(((CheckBox) rows.getChildAt(4)).isChecked());
+            assertFalse(add.isEnabled());
             dialog.findViewById(R.id.network_tailscale).performClick();
             assertTrue(add.isEnabled());
             StringBuilder full = new StringBuilder("[").append(zt);

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="title_internet_play">インターネット経由でプレイ</string>
-    <string name="summary_internet_play">ポート開放なしで自宅ネットワークの外から PC に接続します。先に自宅ネットワーク内または VPN 経由で一度接続してください。</string>
+    <string name="summary_internet_play">ポート開放なしで自宅ネットワークの外から PC に接続します。</string>
     <string name="internet_path_label">接続経路: %1$s</string>
     <string name="internet_path_ipv6">インターネット (IPv6)</string>
     <string name="internet_path_mapped">インターネット (転送ポート)</string>

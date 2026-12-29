@@ -100,7 +100,7 @@ fn profile(provider: &str, network: &str) -> Arc<Profile> {
             library: Default::default(),
             port: 0,
             planet: None,
-            accept_routes: false,
+            accept_routes: Default::default(),
             hostname: "nightjar".into(),
             stop: Arc::new(AtomicBool::new(false)),
             refresh_login: Default::default(),
@@ -227,7 +227,7 @@ fn stale_session_without_stun_or_dht_connects_and_revoke_ends_the_path() {
         let saved = serde_json::json!({
             "provider": active.provider,
             "network": active.config.network,
-            "acceptRoutes": active.config.accept_routes,
+            "acceptRoutes": active.config.accept_routes.load(Ordering::Acquire),
         });
         std::fs::write(dir.join("profile.json"), saved.to_string()).unwrap();
         let file = super::super::lifecycle::lease(&root, &active.id).unwrap();

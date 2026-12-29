@@ -428,24 +428,8 @@ impl Profile {
     }
 }
 
-// An older build could save competing networks. Show all the rows, reserve
-// no worker slots for conflicting ZeroTier nodes, and never pick one to run.
 fn activation_error(list: &[Arc<Profile>], p: &Profile) -> Option<&'static str> {
-    let conflict = list
-        .iter()
-        .filter(|row| row.provider == "zerotier")
-        .nth(1)
-        .is_some();
-    if conflict && p.provider == "zerotier" {
-        return Some(messages::ZEROTIER_LIMIT);
-    }
-    if list.len() > LIMIT
-        && !list
-            .iter()
-            .filter(|row| !conflict || row.provider != "zerotier")
-            .take(LIMIT)
-            .any(|row| row.id == p.id)
-    {
+    if list.len() > LIMIT && !list.iter().take(LIMIT).any(|row| row.id == p.id) {
         return Some(messages::LIMIT);
     }
     None
@@ -493,7 +477,7 @@ impl Registry {
             }
             if matches!(
                 *p.status.lock().unwrap(),
-                Status::Error(messages::OFF | messages::ZEROTIER_LIMIT | messages::LIMIT)
+                Status::Error(messages::OFF | messages::LIMIT)
             ) {
                 self.resume(p);
             } else if activation_error(&list, p).is_some() {
@@ -556,9 +540,6 @@ impl Registry {
                     // removal marker for the next process start.
                     return;
                 }
-                if profile.provider == "zerotier" {
-                    zerotier::wait_idle();
-                }
                 let _edit = self.edits.lock().unwrap();
                 self.finish(&profile);
             });
@@ -589,9 +570,6 @@ impl Registry {
                 let worker = profile.worker.lock().unwrap().take().unwrap();
                 if worker.join().is_err() {
                     return;
-                }
-                if profile.provider == "zerotier" {
-                    zerotier::wait_idle();
                 }
                 #[cfg(target_os = "tvos")]
                 self.after_join(&profile, || keychain::snapshot(&profile, true));
@@ -843,7 +821,7 @@ mod tests {
                 library: root.join("missing.dll"),
                 port: PORT,
                 planet: None,
-                accept_routes: false,
+                accept_routes: Default::default(),
                 hostname: "rubylight".into(),
                 stop: Arc::new(AtomicBool::new(false)),
                 refresh_login: Default::default(),

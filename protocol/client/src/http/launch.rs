@@ -326,8 +326,40 @@ impl super::HostClient {
             query.push_str("&rlPauseAndPlay=");
             query.push_str(generation);
         }
+        // The bootstrap TCP peer is a single-use local bridge. Launch on
+        // the authenticated tunnel so RTSP and media see that same peer.
+        let mut tunnel;
+        let client =
+            if let Some(peer) = rubylight_traverse::overlay::tailscale_peer(&self.host.name) {
+                let info = self.server_info_https()?;
+                let (_, reply) =
+                    self.internet_play(&info.capabilities)
+                        .map_err(|err| match err {
+                            super::HostApiError::Host(cause) => cause,
+                            _ => Error::Io(std::io::ErrorKind::NotConnected.into()),
+                        })?;
+                let (http, https) =
+                    crate::internet::tailscale_stream(&info.unique_id, reply, &peer, || {
+                        self.is_cancelled()
+                    })
+                    .map_err(|e| {
+                        if self.is_cancelled() {
+                            Error::Cancelled
+                        } else {
+                            Error::Io(std::io::Error::other(e))
+                        }
+                    })?;
+                tunnel = self.detached();
+                tunnel.cancel = self.cancel.clone();
+                tunnel.host = super::Host::parse(&http.ip().to_string())?;
+                tunnel.http_port = http.port();
+                tunnel.set_https_port(https);
+                &tunnel
+            } else {
+                self
+            };
         let started = std::time::Instant::now();
-        let (body, peer) = self
+        let (body, peer) = client
             .request(
                 Scheme::Https,
                 route,
