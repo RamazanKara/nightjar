@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "AMD 저지연 디코딩"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "AMD 비디오 디코딩 시간을 약간 줄여 주지만 GPU 전력을 더 많이 사용해 배터리가 더 빨리 닳습니다. 자동은 배터리가 있는 기기에서는 끄고 데스크톱에서는 켜며, 다음 실행 시 적용됩니다."]
 ["The PC", "PC"]
+["Radial wheel button", "방사형 휠 버튼"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "길게 눌러 방사형 휠을 여는 버튼입니다. 기본값은 Start이며, Guide로 설정하면 게임에서 Start 길게 누르기를 쓸 수 있고 컨트롤 센터의 Guide 길게 누르기를 대신합니다."]

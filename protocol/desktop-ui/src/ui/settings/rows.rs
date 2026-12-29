@@ -269,6 +269,9 @@ pub(in crate::ui) fn value_text_for(
             .map(|(key, id)| format!("{}: {}", key.cap(), stream_menu_button_name(Some(id))))
             .collect::<Vec<_>>()
             .join(", "),
+        "gamepad_radial_wheel_button" => {
+            tr(crate::config::radial_wheel_button_label(s.gamepad_radial_wheel_button)).to_owned()
+        }
         "radial_wheel_slots" if s.radial_wheel_slots.is_empty() => tr("Default").to_owned(),
         "radial_wheel_slots" => tr("Custom").to_owned(),
         "analog_scrolling" => scrolling_name(s.analog_scrolling).to_owned(),
@@ -512,6 +515,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("rumble_feel", "list_rumble_feel"),
     ("controller_mouse", "checkbox_mouse_emulation"),
     ("gamepad_radial_wheel", "gamepad_radial_wheel"),
+    ("gamepad_radial_wheel_button", "list_gamepad_radial_wheel_button"),
     ("radial_wheel_slots", "radial_wheel_places"),
     ("analog_scrolling", "analog_scrolling"),
     ("mouse_fixed_step", "checkbox_mouse_emulation_fixed_step"),

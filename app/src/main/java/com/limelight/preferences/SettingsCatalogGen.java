@@ -101,6 +101,7 @@ public class SettingsCatalogGen {
     static final String BIND_ALL_USB_STRING = "checkbox_usb_bind_all";
     static final String MOUSE_EMULATION_STRING = "checkbox_mouse_emulation";
     static final String GAMEPAD_RADIAL_WHEEL_PREF_STRING = "gamepad_radial_wheel";
+    static final String GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING = "list_gamepad_radial_wheel_button";
     static final String MOUSE_EMULATION_FIXED_STEP_STRING = "checkbox_mouse_emulation_fixed_step";
     static final String MOUSE_EMULATION_SENSITIVITY_PREF_STRING = "seekbar_mouse_emulation_sensitivity";
     static final String BACK_AS_META_PREF_STRING = "checkbox_back_as_meta";

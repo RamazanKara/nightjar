@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "Декодування AMD з низькою затримкою"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "Трохи пришвидшує декодування відео AMD, але збільшує споживання енергії GPU та швидше розряджає батарею. «Автоматично» залишає його вимкненим на пристроях із батареєю та ввімкненим на настільних ПК; застосовується під час наступного запуску."]
 ["The PC", "ПК"]
+["Radial wheel button", "Кнопка радіального колеса"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "Яка кнопка відкриває радіальне колесо при утриманні. Типово — Start; Guide звільняє довге натискання Start для ігор і замінює утримання Guide для Центру керування."]

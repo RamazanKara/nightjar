@@ -330,14 +330,34 @@ final class ControllerUsbRouter {
         return buttonFlags;
     }
 
+    private boolean radialWheelOwnsGuide() {
+        return handler.prefConfig.gamepadRadialWheel
+                && handler.prefConfig.radialWheelUsesGuide()
+                && handler.radialWheelHost != null;
+    }
+
+    private int radialWheelButtonFlag() {
+        return handler.prefConfig.radialWheelUsesGuide()
+                ? ControllerPacket.SPECIAL_BUTTON_FLAG : ControllerPacket.PLAY_FLAG;
+    }
+
     /**
      * Hold Guide to open the stream menu on a pad the USB driver owns, whose reports carry Guide as
      * a flag: Guide stays out of them while held back, and a short press goes out as a tap. Not while
-     * the stream menu or a capture has the pad: there Guide does what it always did.
+     * the stream menu or a capture has the pad, or while the radial wheel owns Guide hold.
      */
     private int guideHoldButtonsLocked(ControllerHandler.UsbDeviceContext context, int buttonFlags, int chordButtons) {
         int touchOnlyButtons = buttonFlags & ~chordButtons;
         int outButtons = chordButtons | touchOnlyButtons;
+        if (radialWheelOwnsGuide()) {
+            if (context.guideDown || context.guideHold.stateBits() != 0 || context.guideTapping) {
+                context.guideDown = false;
+                context.guideHold.setStateBits(0);
+                context.guideTapping = false;
+                handler.mainThreadHandler.removeCallbacks(context.guideHoldRunnable);
+            }
+            return outButtons;
+        }
         int actionBits = 0;
         if ((chordButtons & ControllerPacket.SPECIAL_BUTTON_FLAG) != 0
                 || context.guideDown
@@ -432,7 +452,7 @@ final class ControllerUsbRouter {
             boolean cancelHoldRunnable = false;
             // Only a new Guide press or Guide chord can need an extra report
             // before this one. Ordinary stick reports skip the extra monitor.
-            if ((buttonFlags & ControllerPacket.SPECIAL_BUTTON_FLAG) != 0) {
+            if (!radialWheelOwnsGuide() && (buttonFlags & ControllerPacket.SPECIAL_BUTTON_FLAG) != 0) {
                 synchronized (context) {
                     if (context.guideTapping) {
                         canceledTapEnd = context.guideTapEnd;
@@ -535,21 +555,22 @@ final class ControllerUsbRouter {
             if (buttonFlags != context.lastRawButtons) chordQuitFlags = chordButtonMask(context, buttonFlags);
             int buttons = context.buttonMap.mapButtonFlags(buttonFlags, handler.prefConfig.flipFaceButtons);
             ControllerHandler.RadialWheelHost wheel = handler.radialWheelHost;
+            int wheelFlag = radialWheelButtonFlag();
             // A change-only USB pad may send no other neutral report before the next press.
-            if (!handler.inputEnabled && context.usbStartDown && (buttons & ControllerPacket.PLAY_FLAG) == 0) {
+            if (!handler.inputEnabled && context.usbStartDown && (buttons & wheelFlag) == 0) {
                 context.usbStartDown = false;
                 if (wheel != null) wheel.continuingDismissedStart(context, false);
             }
             if (wheel != null && handler.inputEnabled && handler.padCapture == null) {
-                boolean startPressed = (buttons & ControllerPacket.PLAY_FLAG) != 0;
+                boolean startPressed = (buttons & wheelFlag) != 0;
                 boolean prevStart = context.usbStartDown;
                 context.usbStartDown = startPressed;
                 if (startPressed && !prevStart) {
                     // A neutral report may have preceded dismiss(true) while focus was leaving.
                     // This edge proves the old hold ended even if dismissal ran second.
                     wheel.continuingDismissedStart(context, false);
-                    // Cancel any in-flight tap holdover from a prior rapid Start release so the
-                    // fresh press does not leak PLAY_FLAG while the radial hold timer is armed.
+                    // Cancel any in-flight tap holdover from a prior rapid release so the
+                    // fresh press does not leak the wheel button while the radial hold timer is armed.
                     if (context.usbStartTapEnd != null) {
                         handler.mainThreadHandler.removeCallbacks(context.usbStartTapEnd);
                         context.usbStartTapEnd = null;
@@ -557,23 +578,23 @@ final class ControllerUsbRouter {
                     context.usbStartTapping = false;
                     StartRadialWheelState.StartDownAction action = wheel.onStartDown(context, false);
                     if (action != StartRadialWheelState.StartDownAction.PASS) {
-                        buttons &= ~ControllerPacket.PLAY_FLAG;
+                        buttons &= ~wheelFlag;
                     }
                 } else if (startPressed) {
                     StartRadialWheelState.StartDownAction action = wheel.onStartDown(context, true);
                     if (action != StartRadialWheelState.StartDownAction.PASS) {
-                        buttons &= ~ControllerPacket.PLAY_FLAG;
+                        buttons &= ~wheelFlag;
                     }
                 } else if (prevStart) {
                     StartRadialWheelState.StartUpAction action = wheel.onStartUp(context);
                     if (action == StartRadialWheelState.StartUpAction.TAP) {
                         context.usbStartTapping = true;
-                        buttons |= ControllerPacket.PLAY_FLAG;
+                        buttons |= wheelFlag;
                     }
                 }
-                if (startPressed && (chordButtonMask(context, buttons) & ~ControllerPacket.PLAY_FLAG) != 0) {
+                if (startPressed && (chordButtonMask(context, buttons) & ~wheelFlag) != 0) {
                     if (wheel.onChord(context)) {
-                        buttons |= ControllerPacket.PLAY_FLAG;
+                        buttons |= wheelFlag;
                     }
                 }
                 if (wheel.isOverlayVisible()) {
@@ -617,7 +638,7 @@ final class ControllerUsbRouter {
                     }
                 }
                 if (context.usbStartTapping) {
-                    buttons |= ControllerPacket.PLAY_FLAG;
+                    buttons |= wheelFlag;
                     if (context.usbStartTapEnd == null && !handler.stopped) {
                         Runnable endTap = new Runnable() {
                             @Override

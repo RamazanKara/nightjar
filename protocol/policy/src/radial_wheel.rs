@@ -20,6 +20,41 @@ pub const SECTOR_COUNT: usize = 8;
 /// Identifier of a connected controller (SDL instance ID, Android `InputDevice` ID, etc.).
 pub type ControllerId = u32;
 
+/// Which controller button is held to open the radial quick wheel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldButton {
+    /// Hold Start / Options / + (default).
+    #[default]
+    Start,
+    /// Hold Guide / PS / Home (suppresses `guide_hold_ms` Control Center hold; short press and
+    /// chords still pass Guide through to the PC).
+    Guide,
+}
+
+impl HoldButton {
+    pub const ALL: [Self; 2] = [Self::Start, Self::Guide];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Guide => "guide",
+        }
+    }
+
+    pub fn from_key(key: Option<&str>) -> Self {
+        match key {
+            Some("guide") => Self::Guide,
+            _ => Self::Start,
+        }
+    }
+}
+
+/// Whether holding Guide opens the radial wheel instead of Control Center (`guide_hold_ms`).
+pub const fn suppresses_guide_menu_hold(wheel_enabled: bool, button: HoldButton) -> bool {
+    wheel_enabled && matches!(button, HoldButton::Guide)
+}
+
 const DPAD_UP: u8 = 1 << 0;
 const DPAD_DOWN: u8 = 1 << 1;
 const DPAD_LEFT: u8 = 1 << 2;
@@ -797,6 +832,21 @@ mod tests {
         assert_eq!(wheel.selected_place(), None);
         assert_eq!(wheel.on_start_up(1, 500), StartUpAction::Cancel);
         assert_eq!(wheel.phase(), Phase::Idle);
+    }
+
+    #[test]
+    fn hold_button_defaults_to_start_and_suppresses_guide_menu_hold_only_when_guide_and_enabled() {
+        assert_eq!(HoldButton::default(), HoldButton::Start);
+        assert_eq!(HoldButton::from_key(None), HoldButton::Start);
+        assert_eq!(HoldButton::from_key(Some("start")), HoldButton::Start);
+        assert_eq!(HoldButton::from_key(Some("guide")), HoldButton::Guide);
+        assert_eq!(HoldButton::from_key(Some("other")), HoldButton::Start);
+        assert_eq!(HoldButton::Start.as_str(), "start");
+        assert_eq!(HoldButton::Guide.as_str(), "guide");
+        assert!(!suppresses_guide_menu_hold(false, HoldButton::Start));
+        assert!(!suppresses_guide_menu_hold(false, HoldButton::Guide));
+        assert!(!suppresses_guide_menu_hold(true, HoldButton::Start));
+        assert!(suppresses_guide_menu_hold(true, HoldButton::Guide));
     }
 
     #[test]

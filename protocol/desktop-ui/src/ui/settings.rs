@@ -153,6 +153,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["mouse_fixed_step"],
         &["mouse_emulation_sensitivity"],
         &["gamepad_radial_wheel"],
+        &["gamepad_radial_wheel_button"],
         &["radial_wheel_slots"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],

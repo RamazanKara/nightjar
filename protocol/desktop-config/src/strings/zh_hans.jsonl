@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "AMD 低延迟解码"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "略微缩短 AMD 视频解码时间，但会增加 GPU 功耗并加快耗电。自动模式在带电池的设备上保持关闭、在台式机上开启；下次启动时生效。"]
 ["The PC", "电脑"]
+["Radial wheel button", "快捷轮盘按键"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "选择长按打开快捷轮盘的按键。默认为 Start；选择 Guide 可将 Start 长按留给游戏，并替代长按 Guide 打开控制中心。"]

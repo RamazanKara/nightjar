@@ -1187,6 +1187,12 @@ type = "String"
 value = "gamepad_radial_wheel"
 
 [[android_const]]
+name = "GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING"
+vis = "package"
+type = "String"
+value = "list_gamepad_radial_wheel_button"
+
+[[android_const]]
 name = "MOUSE_EMULATION_FIXED_STEP_STRING"
 vis = "package"
 type = "String"
@@ -2970,7 +2976,18 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 desktop_key = "gamepad_radial_wheel"
-advice = "Hold Start for about 0.4 seconds to open the wheel. You can open Control Center, switch mouse mode, open the PC keyboard, change the performance overlay, take a screenshot, save a clip, mute the mic, or disconnect with a chance to cancel. A short press still goes to the game, with no added delay when the wheel is off."
+advice = "Hold Start (or Guide, if chosen below) for about 0.4 seconds to open the wheel. You can open Control Center, switch mouse mode, open the PC keyboard, change the performance overlay, take a screenshot, save a clip, mute the mic, or disconnect with a chance to cancel. A short press still goes to the game, with no added delay when the wheel is off."
+
+[[android_setting]]
+key = "list_gamepad_radial_wheel_button"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "start"
+scope = "global"
+desktop_key = "gamepad_radial_wheel_button"
+shown_while = { parent = "gamepad_radial_wheel", on = true }
+advice = "Choose which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center (a short press and chords still pass Guide to the PC)."
 
 [[android_setting]]
 key = "radial_wheel_places"
@@ -5172,6 +5189,14 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "gamepad_radial_wheel"
+
+[[desktop_setting]]
+key = "gamepad_radial_wheel_button"
+rust_type = "nightjar_policy::radial_wheel::HoldButton"
+default_expr = "nightjar_policy::radial_wheel::HoldButton::Start"
+scope = "layer"
+override_allowed = true
+android_key = "list_gamepad_radial_wheel_button"
 
 [[desktop_setting]]
 key = "radial_wheel_slots"

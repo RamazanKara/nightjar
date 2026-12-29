@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Atalhos integrados</string>
     <string name="wheel_place_top">Topo</string>
     <string name="wheel_place_bottom">Base</string>
+    <string name="title_list_gamepad_radial_wheel_button">Botão da roda radial</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Qual botão abre a roda radial ao manter pressionado. Start é o padrão; Guide libera o pressionamento longo de Start para os jogos e substitui segurar Guide para o Centro de Controle.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Solte Guide</string>
 </resources>

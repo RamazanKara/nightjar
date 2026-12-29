@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "Giải mã AMD độ trễ thấp"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "Rút ngắn nhẹ thời gian giải mã video AMD, nhưng tiêu tốn nhiều điện năng GPU hơn và làm hao pin nhanh hơn. Tự động tắt trên thiết bị dùng pin và bật trên máy tính để bàn; áp dụng vào lần mở tiếp theo."]
 ["The PC", "PC"]
+["Radial wheel button", "Nút vòng chọn nhanh"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "Nút nào mở vòng chọn nhanh khi giữ. Mặc định là Start; Guide giải phóng nhấn giữ Start cho trò chơi và thay thế giữ Guide để mở Trung tâm điều khiển."]

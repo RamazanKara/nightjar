@@ -156,8 +156,10 @@ pub struct View<'a> {
     /// What sits in each place, clockwise from the top ([`shown`]).
     pub places: [Shown<'a>; SECTOR_COUNT],
     pub input: InputSource,
-    /// Style of the controller holding Start (if known), used for Start/Back glyph names.
+    /// Style of the controller holding the wheel button (if known), used for button glyph names.
     pub pad_style: Option<Style>,
+    /// Which button is held to open the radial wheel (`Start` or `Guide`).
+    pub hold_button: nightjar_policy::radial_wheel::HoldButton,
     pub swap_face_buttons: bool,
 }
 
@@ -355,9 +357,22 @@ pub const fn sector_available(sector: Sector, toggles: WheelToggles) -> bool {
 
 /// Dynamic button name for the Start button from the active controller style.
 pub fn start_button_label(input: InputSource, pad_style: Option<Style>) -> &'static str {
-    match input {
-        InputSource::Pad(style) => style.0.start(),
-        _ => pad_style.unwrap_or(Style::Xbox).start(),
+    hold_button_label(input, pad_style, nightjar_policy::radial_wheel::HoldButton::Start)
+}
+
+/// Dynamic button name for the active radial wheel hold button (`Start` or `Guide`).
+pub fn hold_button_label(
+    input: InputSource,
+    pad_style: Option<Style>,
+    hold_button: nightjar_policy::radial_wheel::HoldButton,
+) -> &'static str {
+    let style = match input {
+        InputSource::Pad(style) => style.0,
+        _ => pad_style.unwrap_or(Style::Xbox),
+    };
+    match hold_button {
+        nightjar_policy::radial_wheel::HoldButton::Start => style.start(),
+        nightjar_policy::radial_wheel::HoldButton::Guide => style.guide(),
     }
 }
 
@@ -827,8 +842,8 @@ pub fn draw(ctx: &Context, view: &View<'_>) -> Action {
                     Some(shown) if shown.icon.is_none() => String::new(),
                     Some(shown) if !shown.available => tr("Unavailable").to_owned(),
                     Some(_) => {
-                        let start = start_button_label(view.input, view.pad_style);
-                        trf(en("Release {}"), &[&start])
+                        let button = hold_button_label(view.input, view.pad_style, view.hold_button);
+                        trf(en("Release {}"), &[&button])
                     }
                     None => tr(en("Stick or D-pad")).to_owned(),
                 };
@@ -1091,6 +1106,7 @@ mod tests {
             }),
             input: InputSource::Pad(UiStyle::Xbox),
             pad_style: Some(Style::Xbox),
+            hold_button: nightjar_policy::radial_wheel::HoldButton::Start,
             swap_face_buttons: false,
         };
 
@@ -1279,6 +1295,7 @@ mod tests {
                 }),
                 input: InputSource::Pad(style),
                 pad_style: Some(style.0),
+                hold_button: nightjar_policy::radial_wheel::HoldButton::Start,
                 swap_face_buttons: false,
             };
 
@@ -1311,5 +1328,42 @@ mod tests {
             canvas.save(&dir.join(file));
         }
         crate::theme::own_palette();
+    }
+
+    #[test]
+    fn hold_button_label_tracks_start_and_guide_across_brands() {
+        use nightjar_policy::radial_wheel::HoldButton;
+        assert_eq!(
+            hold_button_label(InputSource::Pad(UiStyle::Xbox), None, HoldButton::Start),
+            "Start"
+        );
+        assert_eq!(
+            hold_button_label(
+                InputSource::Pad(UiStyle::PlayStation),
+                None,
+                HoldButton::Start
+            ),
+            "Options"
+        );
+        assert_eq!(
+            hold_button_label(InputSource::Pad(UiStyle::Nintendo), None, HoldButton::Start),
+            "+"
+        );
+        assert_eq!(
+            hold_button_label(InputSource::Pad(UiStyle::Xbox), None, HoldButton::Guide),
+            "Guide"
+        );
+        assert_eq!(
+            hold_button_label(
+                InputSource::Pad(UiStyle::PlayStation),
+                None,
+                HoldButton::Guide
+            ),
+            "PS"
+        );
+        assert_eq!(
+            hold_button_label(InputSource::Pad(UiStyle::Nintendo), None, HoldButton::Guide),
+            "Home"
+        );
     }
 }

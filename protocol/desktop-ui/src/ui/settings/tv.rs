@@ -69,6 +69,7 @@ const HIDDEN: &[&str] = &[
     "disable_ui_gamepad",
     // The webOS app has no Hold Start wheel.
     "gamepad_radial_wheel",
+    "gamepad_radial_wheel_button",
     "radial_wheel_slots",
     "stream_menu_buttons",
     "controller_audio",

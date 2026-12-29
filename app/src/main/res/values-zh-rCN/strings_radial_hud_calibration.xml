@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">内置快捷键</string>
     <string name="wheel_place_top">顶部</string>
     <string name="wheel_place_bottom">底部</string>
+    <string name="title_list_gamepad_radial_wheel_button">快捷轮盘按键</string>
+    <string name="summary_list_gamepad_radial_wheel_button">选择长按打开快捷轮盘的按键。默认为 Start；选择 Guide 可将 Start 长按留给游戏，并替代长按 Guide 打开控制中心。</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">松开 Guide 执行</string>
 </resources>

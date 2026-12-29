@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Wbudowane skróty</string>
     <string name="wheel_place_top">Góra</string>
     <string name="wheel_place_bottom">Dół</string>
+    <string name="title_list_gamepad_radial_wheel_button">Przycisk koła szybkiego wyboru</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Który przycisk otwiera koło szybkiego wyboru po przytrzymaniu. Domyślnie jest to Start; Guide zwalnia długie przytrzymanie Start dla gier i zastępuje przytrzymanie Guide dla Centrum sterowania.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Puść Guide</string>
 </resources>

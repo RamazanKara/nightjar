@@ -75,6 +75,8 @@ public final class RadialQuickWheelView extends View {
     private final boolean[] danger = new boolean[StartRadialWheelState.SECTOR_COUNT];
     /** In the settings: no scrim, and the hub only names the place. */
     private boolean editing;
+    /** Whether Guide (rather than Start) is the button held to open the wheel. */
+    private boolean holdGuide;
     private int selectedSector = StartRadialWheelState.SECTOR_NONE;
     private boolean disconnectCountdown;
     private long disconnectRemainingMs;
@@ -280,6 +282,14 @@ public final class RadialQuickWheelView extends View {
         invalidate();
     }
 
+    /** Sets whether Guide (true) or Start (false) is held to open the wheel, updating the hub release hint. */
+    public void setHoldButton(boolean useGuide) {
+        if (this.holdGuide != useGuide) {
+            this.holdGuide = useGuide;
+            invalidate();
+        }
+    }
+
     /** Draws the wheel as a picture for the settings: every place can be tapped, and nothing runs. */
     public void setEditing(boolean editing) {
         this.editing = editing;
@@ -457,7 +467,7 @@ public final class RadialQuickWheelView extends View {
                     : editing ? "" : getContext().getString(R.string.radial_wheel_cancel);
             String sub = editing || (selectedSector >= 0 && labels[selectedSector].isEmpty()) ? "" : selectedSector >= 0
                     ? getContext().getString(isSectorEnabled(selectedSector)
-                            ? R.string.radial_wheel_release_to_run
+                            ? (holdGuide ? R.string.radial_wheel_release_guide : R.string.radial_wheel_release_to_run)
                             : R.string.radial_wheel_unavailable)
                     : getContext().getString(R.string.radial_wheel_flick_hint);
             drawFittedMultiline(canvas, title, centerX, centerY - hubSubPaint.getTextSize() * 0.5f,

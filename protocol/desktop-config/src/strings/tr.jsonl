@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "AMD düşük gecikmeli kod çözme"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "AMD video kod çözmeyi biraz kısaltır, ancak daha fazla GPU gücü tüketir ve pili daha hızlı bitirir. Otomatik, pilli cihazlarda kapalı, masaüstü bilgisayarlarda açık tutar; bir sonraki açılışta uygulanır."]
 ["The PC", "Bilgisayar"]
+["Radial wheel button", "Hızlı çark düğmesi"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "Basılı tutulduğunda hızlı çarkı hangi düğmenin açacağını seçer. Varsayılan Start’tır; Guide, oyunlar için Start uzun basımını serbest bırakır ve Kontrol Merkezi için Guide basılı tutmanın yerini alır."]

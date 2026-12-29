@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">內建快速鍵</string>
     <string name="wheel_place_top">頂部</string>
     <string name="wheel_place_bottom">底部</string>
+    <string name="title_list_gamepad_radial_wheel_button">快捷輪盤按鍵</string>
+    <string name="summary_list_gamepad_radial_wheel_button">選擇長按開啟快捷輪盤的按鍵。預設為 Start；選擇 Guide 可將 Start 長按留給遊戲，並取代長按 Guide 開啟控制中心。</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">放開 Guide 執行</string>
 </resources>

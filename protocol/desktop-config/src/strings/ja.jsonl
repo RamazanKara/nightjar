@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "AMD 低遅延デコード"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "AMD の動画デコードをわずかに短縮しますが、GPU の消費電力が増えバッテリーの減りが早くなります。自動ではバッテリー搭載機器でオフ、デスクトップでオンになり、次回起動時に適用されます。"]
 ["The PC", "PC"]
+["Radial wheel button", "ラジアルホイールのボタン"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "長押しでラジアルホイールを開くボタンです。既定は Start です。Guide にするとゲーム側で Start 長押しを使えるようになり、コントロールセンターの Guide 長押しに代わります。"]

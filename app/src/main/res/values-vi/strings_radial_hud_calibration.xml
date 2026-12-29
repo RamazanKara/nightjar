@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Phím tắt có sẵn</string>
     <string name="wheel_place_top">Trên cùng</string>
     <string name="wheel_place_bottom">Dưới cùng</string>
+    <string name="title_list_gamepad_radial_wheel_button">Nút vòng chọn nhanh</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Nút nào mở vòng chọn nhanh khi giữ. Mặc định là Start; Guide giải phóng nhấn giữ Start cho trò chơi và thay thế giữ Guide để mở Trung tâm điều khiển.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Thả Guide để chạy</string>
 </resources>

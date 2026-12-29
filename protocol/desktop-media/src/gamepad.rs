@@ -529,7 +529,11 @@ impl Gamepads {
         self.forced_ctype = forced_ctype;
         self.sc26.set_forced_ctype(forced_ctype);
         self.assign_slots();
-        self.guide_hold = (settings.guide_hold_ms > 0)
+        self.guide_hold = (settings.guide_hold_ms > 0
+            && !nightjar_policy::radial_wheel::suppresses_guide_menu_hold(
+                settings.gamepad_radial_wheel,
+                settings.gamepad_radial_wheel_button,
+            ))
             .then(|| std::time::Duration::from_millis(u64::from(settings.guide_hold_ms)));
         if self.guide_hold.is_none() {
             // Turned off mid-press: the held Guide is forgotten (the PC never had it), a tap still goes up on the tick.

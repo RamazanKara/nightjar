@@ -681,6 +681,13 @@
             android:title="@string/title_gamepad_radial_wheel"
             android:dialogMessage="@string/summary_gamepad_radial_wheel"
             android:defaultValue="false" />
+        <com.limelight.preferences.MaterialListPreference
+            android:key="list_gamepad_radial_wheel_button"
+            android:title="@string/title_list_gamepad_radial_wheel_button"
+            android:dialogMessage="@string/summary_list_gamepad_radial_wheel_button"
+            android:entries="@array/gamepad_radial_wheel_button_names"
+            android:entryValues="@array/gamepad_radial_wheel_button_values"
+            android:defaultValue="start" />
         <Preference
             android:key="radial_wheel_places"
             android:title="@string/wheel_places_title"

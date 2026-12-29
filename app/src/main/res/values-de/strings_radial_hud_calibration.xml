@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Eingebaute Tastenkombinationen</string>
     <string name="wheel_place_top">Oben</string>
     <string name="wheel_place_bottom">Unten</string>
+    <string name="title_list_gamepad_radial_wheel_button">Taste für das Schnellwahlrad</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Welche Taste das Schnellwahlrad beim Gedrückthalten öffnet. Start ist Standard; Guide gibt langes Drücken von Start für Spiele frei und ersetzt das Gedrückthalten von Guide für das Kontrollzentrum.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Guide loslassen</string>
 </resources>

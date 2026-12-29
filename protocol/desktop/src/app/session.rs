@@ -882,8 +882,8 @@ impl App {
         self.overlay.agent_banner_rect = None;
         let _ = self.overlay.reset_agent_banner_all();
         self.overlay.forget_pc();
-        if let Some((which, _)) = self.overlay.pending_radial_start_tap.take() {
-            let up_ev = Self::synthetic_start_event(which, false);
+        if let Some((which, button, _)) = self.overlay.pending_radial_start_tap.take() {
+            let up_ev = Self::synthetic_gamepad_button_event(which, button, false);
             streaming.handle(&up_ev, self.window, self.renderer, &mut self.pads);
         }
         self.overlay.radial_wheel = nightjar_policy::radial_wheel::RadialWheelState::new();
@@ -1365,7 +1365,7 @@ impl App {
             streaming.kms_overlay_engaged(),
         );
         let tap_wait = next_radial_tap_release_wait(
-            self.overlay.pending_radial_start_tap.map(|(_, at)| at),
+            self.overlay.pending_radial_start_tap.map(|(_, _, at)| at),
             Instant::now(),
         );
         let wait = if renderer_lost
@@ -2324,7 +2324,7 @@ impl App {
             if self
                 .overlay
                 .pending_radial_start_tap
-                .is_some_and(|(w, _)| w.0 == pad_id)
+                .is_some_and(|(w, _, _)| w.0 == pad_id)
             {
                 self.flush_pending_radial_start_tap();
             }
@@ -2909,11 +2909,20 @@ impl App {
             && streaming.settings.gamepad_radial_wheel
     }
 
+    fn radial_wheel_button(&self) -> SDL_GamepadButton {
+        let choice = self
+            .streaming
+            .as_ref()
+            .map(|(streaming, _)| streaming.settings.gamepad_radial_wheel_button)
+            .unwrap_or(self.launcher.settings.gamepad_radial_wheel_button);
+        radial_wheel_sdl_button(choice)
+    }
+
     fn flush_pending_radial_start_tap(&mut self) {
-        let Some((which, _)) = self.overlay.pending_radial_start_tap.take() else {
+        let Some((which, button, _)) = self.overlay.pending_radial_start_tap.take() else {
             return;
         };
-        let up_ev = Self::synthetic_start_event(which, false);
+        let up_ev = Self::synthetic_gamepad_button_event(which, button, false);
         if let Some((streaming, _)) = self.streaming.as_mut() {
             streaming.handle(&up_ev, self.window, self.renderer, &mut self.pads);
         }
@@ -2923,7 +2932,7 @@ impl App {
         if self
             .overlay
             .pending_radial_start_tap
-            .is_some_and(|(_, at)| now >= at)
+            .is_some_and(|(_, _, at)| now >= at)
         {
             self.flush_pending_radial_start_tap();
         }
@@ -2955,7 +2964,11 @@ impl App {
         streaming.needs_redraw = true;
     }
 
-    fn synthetic_start_event(which: SDL_JoystickID, down: bool) -> SDL_Event {
+    fn synthetic_gamepad_button_event(
+        which: SDL_JoystickID,
+        button: SDL_GamepadButton,
+        down: bool,
+    ) -> SDL_Event {
         SDL_Event {
             gbutton: SDL_GamepadButtonEvent {
                 r#type: if down {
@@ -2964,7 +2977,7 @@ impl App {
                     SDL_EVENT_GAMEPAD_BUTTON_UP
                 },
                 which,
-                button: SDL_GAMEPAD_BUTTON_START.0 as u8,
+                button: button.0 as u8,
                 down,
                 ..Default::default()
             },
@@ -3049,17 +3062,16 @@ impl App {
                 let pad_id = gb.which.0;
                 let down = kind == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
 
-                if button == SDL_GAMEPAD_BUTTON_START {
+                let wheel_button = self.radial_wheel_button();
+                if button == wheel_button {
                     let now_ms = self.overlay.radial_now_ms();
                     if down {
-                        // Flush any earlier deferred Start tap release before a new Start press.
+                        // Flush any earlier deferred button tap release before a new press.
                         self.flush_pending_radial_start_tap();
-                        // If another non-Start button is already held on this controller (e.g.
-                        // Select+Start or Select+LB+RB+Start chords), pass Start straight through.
+                        // If another non-wheel button is already held on this controller (e.g.
+                        // Select+Start or Guide chords), pass this button straight through.
                         let other_held = phase == Phase::Idle
-                            && self
-                                .pads
-                                .has_other_button_held(gb.which, SDL_GAMEPAD_BUTTON_START);
+                            && self.pads.has_other_button_held(gb.which, wheel_button);
                         let allow_hold = radial_allow_start_hold(enabled, phase, other_held);
                         if phase == Phase::Idle {
                             let slots = &self.launcher.settings.radial_wheel_slots;
@@ -3092,10 +3104,11 @@ impl App {
                         match self.overlay.radial_wheel.on_start_up(pad_id, now_ms) {
                             StartUpAction::Pass => return false,
                             StartUpAction::Tap => {
-                                // Send synthetic Start down immediately and defer Start release by
-                                // ~55 ms so games polling at 30-60 Hz reliably observe the tap.
+                                // Send synthetic down immediately and defer release by ~55 ms so
+                                // games polling at 30-60 Hz reliably observe the short press.
                                 self.flush_pending_radial_start_tap();
-                                let down_ev = Self::synthetic_start_event(gb.which, true);
+                                let down_ev =
+                                    Self::synthetic_gamepad_button_event(gb.which, wheel_button, true);
                                 if let Some((streaming, _)) = self.streaming.as_mut() {
                                     streaming.handle(
                                         &down_ev,
@@ -3104,8 +3117,11 @@ impl App {
                                         &mut self.pads,
                                     );
                                 }
-                                self.overlay.pending_radial_start_tap =
-                                    Some((gb.which, Instant::now() + RADIAL_START_TAP_HOLD));
+                                self.overlay.pending_radial_start_tap = Some((
+                                    gb.which,
+                                    wheel_button,
+                                    Instant::now() + RADIAL_START_TAP_HOLD,
+                                ));
                                 return true;
                             }
                             StartUpAction::Commit(place) => {
@@ -3122,12 +3138,12 @@ impl App {
                     }
                 }
 
-                // Another button pressed while Start is in `HoldPending`: cancel the hold and
-                // replay Start down ahead of this button so Start+Select / Start+Select+LB+RB
-                // chords still trigger immediately.
+                // Another button pressed while the wheel button is in `HoldPending`: cancel the
+                // hold and replay its press ahead of this button so chords still trigger at once.
                 if down && phase == Phase::HoldPending && self.overlay.radial_wheel.on_chord(pad_id)
                 {
-                    let down_ev = Self::synthetic_start_event(gb.which, true);
+                    let down_ev =
+                        Self::synthetic_gamepad_button_event(gb.which, wheel_button, true);
                     if let Some((streaming, _)) = self.streaming.as_mut() {
                         streaming.handle(&down_ev, self.window, self.renderer, &mut self.pads);
                     }
@@ -4504,7 +4520,16 @@ const KMS_CAPTURE_UNSUPPORTED_MSG: &str =
 /// Whether Start may be withheld for a radial-wheel hold: disabled when the feature is off or
 /// when another non-Start button is already held while `Idle` (so Select+Start / Select+LB+RB+Start
 /// chords pass straight through immediately).
-pub(crate) fn radial_allow_start_hold(
+pub(crate) fn radial_wheel_sdl_button(
+    choice: nightjar_policy::radial_wheel::HoldButton,
+) -> SDL_GamepadButton {
+    match choice {
+        nightjar_policy::radial_wheel::HoldButton::Start => SDL_GAMEPAD_BUTTON_START,
+        nightjar_policy::radial_wheel::HoldButton::Guide => SDL_GAMEPAD_BUTTON_GUIDE,
+    }
+}
+
+fn radial_allow_start_hold(
     enabled: bool,
     phase: nightjar_policy::radial_wheel::Phase,
     other_button_held: bool,
@@ -6605,6 +6630,22 @@ mod pc_keyboard_routing_tests {
         assert!(!radial_is_cancel_button(SDL_GAMEPAD_BUTTON_EAST, true));
         assert!(radial_is_cancel_button(SDL_GAMEPAD_BUTTON_BACK, false));
         assert!(radial_is_cancel_button(SDL_GAMEPAD_BUTTON_BACK, true));
+    }
+
+    #[test]
+    fn radial_wheel_button_selects_start_or_guide_and_suppresses_guide_menu_hold() {
+        use nightjar_policy::radial_wheel::{HoldButton, suppresses_guide_menu_hold};
+        assert_eq!(
+            radial_wheel_sdl_button(HoldButton::Start).0,
+            SDL_GAMEPAD_BUTTON_START.0
+        );
+        assert_eq!(
+            radial_wheel_sdl_button(HoldButton::Guide).0,
+            SDL_GAMEPAD_BUTTON_GUIDE.0
+        );
+        assert!(!suppresses_guide_menu_hold(true, HoldButton::Start));
+        assert!(suppresses_guide_menu_hold(true, HoldButton::Guide));
+        assert!(!suppresses_guide_menu_hold(false, HoldButton::Guide));
     }
 
     #[test]

@@ -132,6 +132,15 @@
         <item>hdr10</item>
     </string-array>
 
+    <string-array name="gamepad_radial_wheel_button_names" translatable="false">
+        <item>@string/radial_wheel_button_start</item>
+        <item>@string/radial_wheel_button_guide</item>
+    </string-array>
+    <string-array name="gamepad_radial_wheel_button_values" translatable="false">
+        <item>start</item>
+        <item>guide</item>
+    </string-array>
+
     <!-- The order is FrameGenerationChoice's. -->
     <string-array name="frame_generation_choice_names" translatable="false">
         <item>@string/upscaling_off</item>

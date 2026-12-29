@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Вбудовані комбінації клавіш</string>
     <string name="wheel_place_top">Угорі</string>
     <string name="wheel_place_bottom">Внизу</string>
+    <string name="title_list_gamepad_radial_wheel_button">Кнопка радіального колеса</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Яка кнопка відкриває радіальне колесо при утриманні. Типово — Start; Guide звільняє довге натискання Start для ігор і замінює утримання Guide для Центру керування.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Відпустіть Guide</string>
 </resources>

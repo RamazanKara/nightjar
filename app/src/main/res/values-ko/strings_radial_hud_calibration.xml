@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">기본 제공 단축키</string>
     <string name="wheel_place_top">위쪽</string>
     <string name="wheel_place_bottom">아래쪽</string>
+    <string name="title_list_gamepad_radial_wheel_button">방사형 휠 버튼</string>
+    <string name="summary_list_gamepad_radial_wheel_button">길게 눌러 방사형 휠을 여는 버튼입니다. 기본값은 Start이며, Guide로 설정하면 게임에서 Start 길게 누르기를 쓸 수 있고 컨트롤 센터의 Guide 길게 누르기를 대신합니다.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Guide에서 손을 떼세요</string>
 </resources>

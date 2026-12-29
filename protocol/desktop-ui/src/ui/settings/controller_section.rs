@@ -370,8 +370,26 @@ pub(super) fn draw_controller_section(
         "Hold Start for shortcuts to the stream menu, mouse mode, keyboard, stats, screenshot, clip, microphone and Leave. Tap Start to send it to the game. With the wheel off, holding Start still controls mouse mode.",
         |ui, s| toggle(ui, &mut s.gamepad_radial_wheel),
     );
+    rows.when(s.controllers && s.gamepad_radial_wheel);
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["gamepad_radial_wheel_button"],
+        "Radial wheel button",
+        "Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.",
+        |ui, s| {
+            widgets::choice(
+                ui,
+                "gamepad-radial-wheel-button",
+                &mut s.gamepad_radial_wheel_button,
+                nightjar_policy::radial_wheel::HoldButton::ALL,
+                |each| tr(crate::config::radial_wheel_button_label(each)).to_owned(),
+            )
+        },
+    );
     if !layered {
-        rows.when(s.gamepad_radial_wheel);
+        rows.when(s.controllers && s.gamepad_radial_wheel);
         setting_row(
             ui,
             s,

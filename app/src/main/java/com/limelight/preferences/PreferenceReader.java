@@ -409,6 +409,8 @@ final class PreferenceReader {
         config.bindAllUsb = prefs.getBoolean(BIND_ALL_USB_STRING, DEFAULT_BIND_ALL_USB);
         config.mouseEmulation = prefs.getBoolean(MOUSE_EMULATION_STRING, DEFAULT_MOUSE_EMULATION);
         config.gamepadRadialWheel = prefs.getBoolean(GAMEPAD_RADIAL_WHEEL_PREF_STRING, false);
+        config.gamepadRadialWheelButton = "guide".equals(
+                prefs.getString(GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING, "start")) ? "guide" : "start";
         config.mouseEmulationFixedStep = prefs.getBoolean(MOUSE_EMULATION_FIXED_STEP_STRING, false);
         config.mouseEmulationSensitivity = Math.max(25, Math.min(200,
                 prefs.getInt(MOUSE_EMULATION_SENSITIVITY_PREF_STRING, DEFAULT_MOUSE_EMULATION_SENSITIVITY)));

@@ -347,6 +347,15 @@ impl GraphicsCard {
 }
 
 /// How Tear-free VRR (`vrr_tear_free`, Windows) waits for a scan under way, "Whole frames under
+/// The name of a radial wheel hold button in the settings.
+pub fn radial_wheel_button_label(button: nightjar_policy::radial_wheel::HoldButton) -> &'static str {
+    use nightjar_policy::radial_wheel::HoldButton;
+    match button {
+        HoldButton::Start => crate::strings::en("Start"),
+        HoldButton::Guide => crate::strings::en("Guide"),
+    }
+}
+
 /// The name of a rumble feel in the settings.
 pub fn rumble_feel_label(feel: nightjar_policy::rumble::RumbleFeel) -> &'static str {
     use nightjar_policy::rumble::RumbleFeel;

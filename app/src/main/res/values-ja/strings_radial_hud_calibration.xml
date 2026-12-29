@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">内蔵ショートカット</string>
     <string name="wheel_place_top">上</string>
     <string name="wheel_place_bottom">下</string>
+    <string name="title_list_gamepad_radial_wheel_button">ラジアルホイールのボタン</string>
+    <string name="summary_list_gamepad_radial_wheel_button">長押しでラジアルホイールを開くボタンです。既定は Start です。Guide にするとゲーム側で Start 長押しを使えるようになり、コントロールセンターの Guide 長押しに代わります。</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Guideを離して実行</string>
 </resources>

@@ -3636,3 +3636,5 @@
 ["AMD low-latency decode", "AMD-Dekodierung mit geringer Latenz"]
 ["Shortens AMD video decoding slightly, but uses more GPU power and drains battery faster. Automatic keeps it off on devices with a battery and on for desktops; applies on next launch.", "Verkürzt die AMD-Videodekodierung leicht, verbraucht aber mehr GPU-Strom und leert den Akku schneller. Automatisch lässt es auf Geräten mit Akku aus und auf Desktops an; gilt ab dem nächsten Start."]
 ["The PC", "Der PC"]
+["Radial wheel button", "Taste für das Schnellwahlrad"]
+["Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.", "Welche Taste das Schnellwahlrad beim Gedrückthalten öffnet. Start ist Standard; Guide gibt langes Drücken von Start für Spiele frei und ersetzt das Gedrückthalten von Guide für das Kontrollzentrum."]

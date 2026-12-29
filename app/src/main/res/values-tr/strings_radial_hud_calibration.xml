@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Yerleşik kısayollar</string>
     <string name="wheel_place_top">Üst</string>
     <string name="wheel_place_bottom">Alt</string>
+    <string name="title_list_gamepad_radial_wheel_button">Hızlı çark düğmesi</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Basılı tutulduğunda hızlı çarkı hangi düğmenin açacağını seçer. Varsayılan Start’tır; Guide, oyunlar için Start uzun basımını serbest bırakır ve Kontrol Merkezi için Guide basılı tutmanın yerini alır.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Guide\'ı bırakın</string>
 </resources>

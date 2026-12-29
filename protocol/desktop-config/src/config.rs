@@ -204,9 +204,11 @@ pub struct Settings {
     /// "Remote as mouse": every new stream on an Apple TV starts with the Siri Remote as the PC's
     /// mouse. The Control Center changes only the running stream. Off by default.
     pub siri_remote_pointer: bool,
-    /// Hold Start (400 ms) 8-sector radial quick wheel. Off by default so Hold-Start controller
-    /// mouse mode (750 ms) is preserved unless opted in.
+    /// Hold Start (or Guide, 400 ms) 8-sector radial quick wheel. Off by default so Hold-Start
+    /// controller mouse mode (750 ms) is preserved unless opted in.
     pub gamepad_radial_wheel: bool,
+    /// Which controller button opens the radial wheel when held (`Start` [default] or `Guide`).
+    pub gamepad_radial_wheel_button: nightjar_policy::radial_wheel::HoldButton,
     /// What sits in the wheel's 8 places (`nightjar_policy::wheel_slots::Wheel`), for every PC and
     /// game alike. Empty is the usual wheel.
     pub radial_wheel_slots: String,

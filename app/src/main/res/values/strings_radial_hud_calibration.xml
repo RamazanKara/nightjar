@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Built-in shortcuts</string>
     <string name="wheel_place_top">Top</string>
     <string name="wheel_place_bottom">Bottom</string>
+    <string name="title_list_gamepad_radial_wheel_button">Radial wheel button</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Release Guide</string>
 </resources>

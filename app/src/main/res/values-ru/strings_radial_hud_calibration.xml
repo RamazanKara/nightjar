@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Встроенные сочетания клавиш</string>
     <string name="wheel_place_top">Сверху</string>
     <string name="wheel_place_bottom">Снизу</string>
+    <string name="title_list_gamepad_radial_wheel_button">Кнопка радиального колеса</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Какая кнопка открывает радиальное колесо при удержании. По умолчанию — Start; Guide освобождает долгое нажатие Start для игр и заменяет удержание Guide для Центра управления.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Отпустите Guide</string>
 </resources>

@@ -347,7 +347,7 @@ public class SettingsStructureTest {
             assertEquals(Arrays.asList("controller_shortcuts_help", "list_gamepad_menu_combo", "list_guide_menu_hold",
                     "back_button", "list_gamepad_quit_combo", "checkbox_mouse_emulation", "analog_scrolling",
                     "checkbox_mouse_emulation_fixed_step", "seekbar_mouse_emulation_sensitivity", "gamepad_radial_wheel",
-                    "radial_wheel_places", "controller_shortcut_combos", "list_stream_menu_button_y",
+                    "list_gamepad_radial_wheel_button", "radial_wheel_places", "controller_shortcut_combos", "list_stream_menu_button_y",
                     "list_stream_menu_button_x", "list_stream_menu_button_lb", "list_stream_menu_button_rb"),
                     keys(shortcuts));
             // The first line only says how to open the Control Center: no arrow that promises a page.

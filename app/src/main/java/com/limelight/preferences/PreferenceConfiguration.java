@@ -184,6 +184,12 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public boolean bindAllUsb;
     public boolean mouseEmulation;
     public boolean gamepadRadialWheel;
+    /** Which button is held to open the radial wheel ({@code "start"} [default] or {@code "guide"}). */
+    public String gamepadRadialWheelButton = "start";
+
+    public boolean radialWheelUsesGuide() {
+        return "guide".equals(gamepadRadialWheelButton);
+    }
     public boolean mouseEmulationFixedStep;
     public int mouseEmulationSensitivity = DEFAULT_MOUSE_EMULATION_SENSITIVITY;
     public boolean disableRumble;

@@ -1008,6 +1008,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "mouse_fixed_step",
             "mouse_emulation_sensitivity",
             "gamepad_radial_wheel",
+            "gamepad_radial_wheel_button",
             "radial_wheel_slots",
             "stream_menu_buttons",
             "emulated_controller",

@@ -75,6 +75,14 @@ impl Style {
         }
     }
 
+    pub fn guide(self) -> &'static str {
+        match self {
+            Style::PlayStation => "PS",
+            Style::Nintendo => "Home",
+            Style::Xbox => "Guide",
+        }
+    }
+
     pub fn select(self) -> &'static str {
         match self {
             Style::PlayStation => "Share",

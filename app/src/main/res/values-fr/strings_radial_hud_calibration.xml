@@ -56,4 +56,9 @@
     <string name="wheel_places_built_in">Raccourcis intégrés</string>
     <string name="wheel_place_top">En haut</string>
     <string name="wheel_place_bottom">En bas</string>
+    <string name="title_list_gamepad_radial_wheel_button">Bouton de la roue radiale</string>
+    <string name="summary_list_gamepad_radial_wheel_button">Quel bouton ouvre la roue radiale lorsqu’il est maintenu. Start est le choix par défaut ; Guide libère l’appui long sur Start pour les jeux et remplace l’appui long sur Guide pour le Centre de contrôle.</string>
+    <string name="radial_wheel_button_start">Start</string>
+    <string name="radial_wheel_button_guide">Guide</string>
+    <string name="radial_wheel_release_guide">Relâcher Guide</string>
 </resources>

@@ -325,6 +325,7 @@ public class SettingsKeysTest {
         reads.put("checkbox_flip_face_buttons", new Read(false, true, c -> c.flipFaceButtons));
         reads.put("checkbox_mouse_emulation", new Read(true, false, c -> c.mouseEmulation));
         reads.put("gamepad_radial_wheel", new Read(false, true, c -> c.gamepadRadialWheel));
+        reads.put("list_gamepad_radial_wheel_button", new Read("start", "guide", c -> c.gamepadRadialWheelButton));
         reads.put("analog_scrolling", new Read("right", "left", c -> c.analogStickForScrolling));
         reads.put("checkbox_mouse_emulation_fixed_step", new Read(false, true, c -> c.mouseEmulationFixedStep));
         reads.put("seekbar_mouse_emulation_sensitivity", new Read(100, 150, c -> c.mouseEmulationSensitivity));

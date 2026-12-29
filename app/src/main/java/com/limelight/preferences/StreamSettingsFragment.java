@@ -328,7 +328,9 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         boolean controllers = SettingRules.controllersOn(prefs);
         for (String key : SettingRules.CONTROLLER_ROWS) setShown(key, controllers);
         boolean controllerMouse = SettingRules.controllerMouseApplies(prefs);
-        setShown("radial_wheel_places", SettingRules.radialWheelApplies(prefs));
+        boolean radialWheel = SettingRules.radialWheelApplies(prefs);
+        setShown(PreferenceConfiguration.GAMEPAD_RADIAL_WHEEL_BUTTON_PREF_STRING, radialWheel);
+        setShown("radial_wheel_places", radialWheel);
         setShown("analog_scrolling", controllerMouse);
         setShown("checkbox_mouse_emulation_fixed_step", controllerMouse);
         setShown(PreferenceConfiguration.MOUSE_EMULATION_SENSITIVITY_PREF_STRING, controllerMouse);

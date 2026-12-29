@@ -656,8 +656,8 @@ pub(crate) struct StreamOverlay {
     /// Only this stream's guidance can enable the action, even after its toast expires.
     native_note_offered: bool,
     turn_off_native: bool,
-    /// Deferred synthetic Start release after a short tap when Hold-Start radial wheel is enabled.
-    pub(crate) pending_radial_start_tap: Option<(SDL_JoystickID, Instant)>,
+    /// Deferred synthetic button release after a short tap when the radial wheel is enabled.
+    pub(crate) pending_radial_start_tap: Option<(SDL_JoystickID, SDL_GamepadButton, Instant)>,
 }
 
 /// Classification of a stream-window mouse event for [`StreamOverlay::route_agent_banner_mouse`].
@@ -2252,6 +2252,7 @@ pub(crate) fn draw_overlay(
                 }),
                 input: overlay.input,
                 pad_style: overlay.radial_wheel_pad_style,
+                hold_button: s.settings.gamepad_radial_wheel_button,
                 swap_face_buttons: pads.swap_face_buttons,
             };
             let radial_action = ui::radial_wheel::draw(&ctx, &view);
