@@ -45,6 +45,22 @@ final class MediaCodecTelemetry {
 
     VideoStats lastWindowVideoStats;
     volatile VideoStatsFps overlayFps;
+
+    // Retained by the problem report after shutdown. Never capture the renderer or Activity.
+    static final class InputPressure {
+        final AtomicLong misses = new AtomicLong();
+        final AtomicLong missMs = new AtomicLong();
+        final AtomicLong fetchMs = new AtomicLong();
+        final AtomicLong copies = new AtomicLong();
+
+        String summary() {
+            return "Decoder input: receive misses=" + misses.get()
+                    + ", receive miss ms=" + missMs.get() + ", buffer fetch ms=" + fetchMs.get()
+                    + ", handoff copies=" + copies.get();
+        }
+    }
+
+    final InputPressure inputPressure = new InputPressure();
     final InputStallLine inputStalls = new InputStallLine();
     volatile int keyframesReceived;
     volatile int largestKeyframeBytes;
@@ -633,7 +649,7 @@ final class MediaCodecTelemetry {
                         (r.session.lowLatencyKeysExperimental
                                 ? "\nVendor keys not run on this hardware" : "");
         ProblemReport.setDecoderDiagnostics(r.initialWidth + "x" + r.initialHeight + " @ " + r.refreshRate + " FPS\n" +
-                decoderDiagnostics + keyReport + '\n' + r.codecSelector.partialFrames);
+                decoderDiagnostics + keyReport + '\n' + r.codecSelector.partialFrames, inputPressure::summary);
     }
 
     static String describeKeys(List<String> keys) {

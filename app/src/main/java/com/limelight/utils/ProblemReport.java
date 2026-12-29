@@ -22,13 +22,14 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Supplier;
 
 /**
  * Collects redacted decoder, audio, microphone, controller, USB, and crash diagnostics and
  * exports or sends problem reports and latency CSVs to a paired PC.
  */
 public final class ProblemReport {
-    private static volatile String decoderDiagnostics = "No decoder configured in this app process.";
+    private static volatile Supplier<String> decoderDiagnostics = () -> "No decoder configured in this app process.";
     private static volatile String audioDiagnostics = "No audio output configured in this app process.";
     private static volatile String microphoneDiagnostics = "";
     private static volatile String streamDiagnostics = "";
@@ -54,9 +55,9 @@ public final class ProblemReport {
         return out.append('\n').toString();
     }
 
-    public static void setDecoderDiagnostics(String diagnostics) {
+    public static void setDecoderDiagnostics(String diagnostics, Supplier<String> inputPressure) {
         // Only local codec capabilities/settings belong here, never host replies or stream metadata.
-        decoderDiagnostics = diagnostics;
+        decoderDiagnostics = () -> diagnostics + "\n" + inputPressure.get();
     }
 
     public static void setAudioDiagnostics(String diagnostics) {
@@ -366,7 +367,7 @@ public final class ProblemReport {
                 + RecentStreams.section()
                 + engineSection()
                 + streamDiagnosticsSection()
-                + "Last decoder configuration:\n" + decoderDiagnostics + "\n\n"
+                + "Last decoder configuration:\n" + decoderDiagnostics.get() + "\n\n"
                 + "Last audio configuration:\n" + audioDiagnostics + "\n\n"
                 + microphoneDiagnosticsSection()
                 + usbDriverSection()

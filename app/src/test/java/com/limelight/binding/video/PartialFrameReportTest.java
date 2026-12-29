@@ -87,7 +87,11 @@ public class PartialFrameReportTest {
             renderer.videoDecoder = codec = MediaCodec.createByCodecName("c2.acme.hevc.decoder");
             renderer.configuredFormat = MediaFormat.createVideoFormat("video/hevc", 1920, 1080);
             renderer.telemetry.updateDecoderDiagnostics();
-            String report = ReflectionHelpers.getStaticField(ProblemReport.class, "decoderDiagnostics");
+            java.util.function.Supplier<String> diagnostics =
+                    ReflectionHelpers.getStaticField(ProblemReport.class, "decoderDiagnostics");
+            renderer.telemetry.inputPressure.copies.incrementAndGet();
+            String report = diagnostics.get();
+            assertTrue(report, report.contains("handoff copies=1"));
             assertTrue(report, report.contains('\n' + LINE));
             assertFalse("not in the overlay", renderer.telemetry.decoderDiagnostics.contains("partial-frame"));
         } finally {

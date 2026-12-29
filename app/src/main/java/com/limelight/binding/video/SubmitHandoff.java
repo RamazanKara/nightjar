@@ -17,8 +17,8 @@ import java.util.function.Supplier;
  * (up to the hang limit, see {@link InputBufferWait}) held every datagram in the socket meanwhile:
  * a vendor codec's hiccup became a stall of the whole stream, frames arriving late in bursts.
  *
- * <p>A unit is submitted in place when the decoder has a buffer for it within
- * {@link InputBufferWait#RECEIVE_WAIT_MS}, and only if nothing is waiting before it. Otherwise
+ * <p>A unit is submitted in place when the decoder has a buffer for it on the
+ * first attempt, and only if nothing is waiting before it. Otherwise
  * it is copied and queued for a worker thread, which submits the queue in order with the wait
  * and the hang detection the in-place path has. A decoder that keeps up stays on the in-place
  * path, except for an H.264/HEVC key frame whose parameter sets need buffers of their own: the

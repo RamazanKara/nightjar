@@ -57,6 +57,9 @@ public class ReceiveThreadSubmitTest {
     @Implements(MediaCodec.class)
     public static class StallingCodec extends ShadowMediaCodec {
         static volatile boolean free;
+        // Only charge the requested timeout up to the scripted release time. Excludes IPC and copy costs.
+        static long remainingUs;
+        static long occupiedUs;
         /** Each try of the worker takes a second of the simulated clock: the 5 s hang limit passes in a few. */
         static volatile boolean hung;
         static final AtomicInteger receiveThreadTries = new AtomicInteger();
@@ -70,13 +73,25 @@ public class ReceiveThreadSubmitTest {
             if (free) return 0;
             if (Thread.currentThread().getName().equals(WORKER)) {
                 workerTries.incrementAndGet();
+                if (remainingUs <= timeoutUs) {
+                    ShadowSystemClock.advanceBy(Duration.ofNanos(remainingUs * 1000));
+                    free = true;
+                    return 0;
+                }
                 // Unless a test wants the hang, the simulated clock stands still here: however late a
                 // busy machine lets the test free a buffer, the hang limit has not passed.
                 if (hung) ShadowSystemClock.advanceBy(Duration.ofMillis(1000));
                 else LockSupport.parkNanos(1_000_000);
             } else {
                 receiveThreadTries.incrementAndGet();
-                ShadowSystemClock.advanceBy(Duration.ofMillis(timeoutUs / 1000));
+                long elapsed = Math.min(timeoutUs, remainingUs);
+                occupiedUs += elapsed;
+                remainingUs -= elapsed;
+                ShadowSystemClock.advanceBy(Duration.ofNanos(elapsed * 1000));
+                if (remainingUs == 0) {
+                    free = true;
+                    return 0;
+                }
             }
             return MediaCodec.INFO_TRY_AGAIN_LATER;
         }
@@ -102,6 +117,8 @@ public class ReceiveThreadSubmitTest {
     public void setUp() {
         ReflectionHelpers.setStaticField(MediaCodecHelper.class, "initialized", true);
         StallingCodec.free = false;
+        StallingCodec.remainingUs = Long.MAX_VALUE;
+        StallingCodec.occupiedUs = 0;
         StallingCodec.hung = false;
         StallingCodec.receiveThreadTries.set(0);
         StallingCodec.workerTries.set(0);
@@ -143,8 +160,12 @@ public class ReceiveThreadSubmitTest {
     }
 
     private int submitPFrame() {
+        return submitPFrame(200);
+    }
+
+    private int submitPFrame(int size) {
         frame++;
-        byte[] picture = new byte[200];
+        byte[] picture = new byte[size];
         picture[3] = 1;
         return renderer.submitDecodeUnit(picture, picture.length, MoonBridge.BUFFER_TYPE_PICDATA, frame,
                 MoonBridge.FRAME_TYPE_PFRAME, (char) 0, frame * 16_000L, frame * 16_000L, frame * 16_000_000L,
@@ -167,13 +188,53 @@ public class ReceiveThreadSubmitTest {
     }
 
     @Test
+    public void shortDelayStaysInPlace() {
+        StallingCodec.remainingUs = 500;
+        assertEquals(MoonBridge.DR_OK, submitPFrame());
+        assertEquals(500, StallingCodec.occupiedUs);
+        assertEquals(0, renderer.telemetry.inputPressure.copies.get());
+        assertEquals(List.of(Thread.currentThread().getName()), StallingCodec.queueThreads);
+    }
+
+    @Test
+    public void delayedAdmission() throws Exception {
+        StallingCodec.remainingUs = 2000;
+        assertEquals(MoonBridge.DR_OK, submitPFrame());
+        await(() -> !renderer.submitHandoff.busy(), "drain");
+        assertEquals(1000, StallingCodec.occupiedUs);
+        assertEquals(List.of(WORKER), StallingCodec.queueThreads);
+        assertEquals(1, renderer.telemetry.inputPressure.copies.get());
+        assertEquals(1, renderer.telemetry.inputPressure.misses.get());
+        assertEquals(1, renderer.telemetry.inputPressure.missMs.get());
+        assertEquals(1, renderer.telemetry.inputPressure.fetchMs.get());
+    }
+
+    @Test
+    public void starvationAndRecovery() throws Exception {
+        assertEquals(MoonBridge.DR_OK, submitPFrame());
+        await(() -> StallingCodec.workerTries.get() > 0, "worker waiting");
+        for (int i = 1; i <= 7; i++) assertEquals(MoonBridge.DR_OK, submitPFrame(200 + i));
+        int depth = ReflectionHelpers.getField(renderer.submitHandoff, "queuedFrames");
+        StallingCodec.free = true;
+        await(() -> !renderer.submitHandoff.busy(), "drain");
+        assertEquals(MoonBridge.DR_OK, submitPFrame());
+        assertEquals(1000, StallingCodec.occupiedUs);
+        assertEquals(7, depth);
+        assertEquals(8, renderer.telemetry.inputPressure.copies.get());
+        assertEquals(1, renderer.telemetry.inputPressure.misses.get());
+        assertEquals(List.of(200, 201, 202, 203, 204, 205, 206, 207, 200), StallingCodec.queuedSizes);
+        assertEquals(9, StallingCodec.queueThreads.size());
+        for (int i = 0; i < 8; i++) assertEquals(WORKER, StallingCodec.queueThreads.get(i));
+        assertEquals(Thread.currentThread().getName(), StallingCodec.queueThreads.get(8));
+        assertEquals(0, drops());
+    }
+
+    @Test
     public void aDecoderWithoutAFreeBufferDoesNotHoldTheReceiveThread() throws Exception {
         long startNs = System.nanoTime();
         assertEquals(MoonBridge.DR_OK, submitPFrame());
         long tookMs = (System.nanoTime() - startNs) / 1_000_000;
-        // At most the receive bound's tries, where it waited up to 5 s for a buffer before.
-        assertTrue("tries " + StallingCodec.receiveThreadTries.get(),
-                StallingCodec.receiveThreadTries.get() <= InputBufferWait.RECEIVE_TRIES);
+        assertEquals(1, StallingCodec.receiveThreadTries.get());
         assertTrue("took " + tookMs + " ms", tookMs < 1000);
         assertTrue(StallingCodec.queuedSizes.isEmpty());
 
@@ -190,6 +251,9 @@ public class ReceiveThreadSubmitTest {
     public void aDecoderWithABufferIsSubmittedInPlace() {
         StallingCodec.free = true;
         assertEquals(MoonBridge.DR_OK, submitPFrame());
+        assertEquals(0, StallingCodec.occupiedUs);
+        assertEquals(0, renderer.telemetry.inputPressure.copies.get());
+        assertFalse(renderer.submitHandoff.busy());
         assertEquals(1, StallingCodec.queuedSizes.size());
         assertEquals(0, StallingCodec.receiveThreadTries.get());
     }

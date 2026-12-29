@@ -206,6 +206,7 @@ final class MediaCodecDecodeLoop {
             return false;
         } finally {
             waitedMs = SystemClock.uptimeMillis() - startTime;
+            if (!prefetch && waitedMs > 0) r.telemetry.inputPressure.fetchMs.addAndGet(waitedMs);
             if (nextInputBuffer == null && waitedMs >= InputBufferWait.HANG_MS) {
                 // A wait as long as a hang is no decoder running well. Cleared while the wait still
                 // shows: recordVendorKeyHang could take the moment before the hang check below.
@@ -269,31 +270,22 @@ final class MediaCodecDecodeLoop {
         }
         long start = SystemClock.uptimeMillis();
         if (r.asyncMode.isActive()) {
-            // Event-driven async mode: check the callback ring non-blockingly so VideoRecv never
-            // stalls waiting on Binder/MediaCodec and stays free to drain UDP packets.
             nextInputBufferIndex = r.asyncMode.pollInputIndexImmediate();
-            if (nextInputBufferIndex >= 0) {
-                noInputSinceMs = -1;
+        } else {
+            // Allow a short wait to avoid copying a nearly ready frame. Only the worker retries
+            // so VideoRecv can drain the socket while the codec is backed up.
+            try {
+                nextInputBufferIndex = decoder.dequeueInputBuffer(InputBufferWait.WAIT_STEP_US);
+            } catch (IllegalStateException e) {
                 return true;
             }
-            if (noInputSinceMs < 0) noInputSinceMs = start;
-            return r.stopping || r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE;
-        }
-        try {
-            int attempts = 0;
-            while (nextInputBufferIndex < 0 && !r.stopping &&
-                    r.codecRecoveryType.get() == MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE &&
-                    InputBufferWait.askAgainOnReceive(attempts, SystemClock.uptimeMillis() - start)) {
-                nextInputBufferIndex = decoder.dequeueInputBuffer(InputBufferWait.WAIT_STEP_US);
-                attempts++;
-            }
-        } catch (IllegalStateException e) {
-            return true;
         }
         if (nextInputBufferIndex >= 0) {
             noInputSinceMs = -1;
             return true;
         }
+        r.telemetry.inputPressure.misses.incrementAndGet();
+        r.telemetry.inputPressure.missMs.addAndGet(SystemClock.uptimeMillis() - start);
         if (noInputSinceMs < 0) noInputSinceMs = start;
         return r.stopping || r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE;
     }
@@ -303,6 +295,7 @@ final class MediaCodecDecodeLoop {
                           long receiveTimeUs, long enqueueTimeUs, long receiveTimeNs, long presentationTimeUs,
                           int frames, boolean keyUnit) {
         byte[] bytes = copyOfUnit(decodeUnitData, decodeUnitLength);
+        if (bytes != null) r.telemetry.inputPressure.copies.incrementAndGet();
         HandedUnit unit = bytes == null ? null : acquireHandedUnit(bytes, decodeUnitLength, decodeUnitType,
                 frameNumber, frameType, frameHostProcessingLatency, receiveTimeUs, enqueueTimeUs,
                 receiveTimeNs, presentationTimeUs);
