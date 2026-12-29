@@ -17,6 +17,7 @@ impl Streaming {
     /// until a network returns; `away`: the window is minimized or hidden.
     pub(super) fn network_lost(&mut self, away: bool) {
         eprintln!("nightjar: the stream's network was lost");
+        self.release_shortcut();
         self.network_lost = true;
         self.show_toast(tr(lost_notice(
             &self.settings,
@@ -459,6 +460,7 @@ impl Streaming {
     /// Records the window's input-focus state when the stream starts before any SDL focus event
     /// arrives (including while the Launch Curtain defers `set_capture`).
     pub fn set_focused(&mut self, focused: bool) {
+        if !focused { self.release_shortcut(); }
         self.focused = focused;
     }
 
@@ -1734,7 +1736,9 @@ impl Streaming {
         let system_keys = self
             .system_keys_toggled
             .unwrap_or(self.settings.capture_system_keys);
-        if let Some(why) = shortcut_refusal(ready, system_keys, &shortcut.keys) {
+        if let Some(why) = shortcut_refusal(ready, system_keys, &shortcut.keys).or_else(|| {
+            shortcut.steps.iter().find_map(|step| shortcut_refusal(ready, system_keys, &step.keys))
+        }) {
             self.show_toast(tr(why));
             return;
         }
@@ -1747,15 +1751,11 @@ impl Streaming {
             ));
             return;
         }
-        match self
-            .session
-            .input(|q| crate::shortcuts_runtime::press(&shortcut.keys, &self.keys_down, q))
-        {
-            Ok(chord) => {
-                self.shortcut_held = Some((
-                    chord,
-                    Instant::now() + Duration::from_millis(crate::shortcuts::HOLD_MS),
-                ));
+        let now = Instant::now();
+        match crate::shortcuts_runtime::Playback::new(shortcut, now) {
+            Ok(playback) => {
+                self.shortcut_held = Some(Box::new(playback));
+                self.advance_shortcut(now, false);
             }
             Err(error) => self.show_toast(trf(MSG_SHORTCUT_NOT_SENT, &[&error])),
         }
@@ -1772,38 +1772,52 @@ impl Streaming {
         }
     }
 
-    /// Lets go of the held shortcut's keys once its hold is over; `pump` calls this.
     pub(super) fn release_shortcut_when_due(&mut self, now: Instant) {
-        if self
-            .shortcut_held
-            .as_ref()
-            .is_some_and(|(_, due)| now >= *due)
-        {
-            self.release_shortcut();
+        if self.shortcut_release_in(now).is_some_and(|wait| wait.is_zero()) {
+            self.advance_shortcut(now, !self.focused || !self.captured || self.menu_visible);
         }
     }
 
-    /// When the held shortcut's keys go up, for the loop's wait.
     pub(super) fn shortcut_release_in(&self, now: Instant) -> Option<Duration> {
-        self.shortcut_held
-            .as_ref()
-            .map(|(_, due)| due.saturating_duration_since(now))
+        self.shortcut_held.as_ref().map(|playback| playback.due_in(now))
+    }
+
+    /// Wait for the keyboard trigger's modifiers to go up before pressing the first macro key.
+    pub fn queue_macro(&mut self, shortcut: Option<&crate::shortcuts::Shortcut>) -> bool {
+        if !self.focused || !self.captured || self.menu_visible || self.curtain_down() || self.audio_only() {
+            return false;
+        }
+        if shortcut.is_none() && self.pending_macro.is_none() && self.shortcut_held.is_none() {
+            return false;
+        }
+        self.release_shortcut();
+        self.pending_macro = shortcut.cloned().map(Box::new);
+        true
+    }
+
+    pub fn finish_macro_hotkey(&mut self) {
+        if let Some(shortcut) = self.pending_macro.take() {
+            self.send_shortcut(&shortcut);
+        }
     }
 
     fn release_shortcut(&mut self) {
-        let Some((mut chord, due)) = self.shortcut_held.take() else {
-            return;
-        };
-        match self
-            .session
-            .input(|q| crate::shortcuts_runtime::release(&mut chord, q))
-        {
-            Ok(()) => {}
-            // Keys left down would stay down on the PC: the queue drains, so the next pump tries again.
-            Err(nightjar_core::input::InputError::QueueFull) => {
-                self.shortcut_held = Some((chord, due))
+        self.pending_macro = None;
+        if self.shortcut_held.is_some() {
+            self.advance_shortcut(Instant::now(), true);
+        }
+    }
+
+    fn advance_shortcut(&mut self, now: Instant, cancel: bool) {
+        let Some(mut playback) = self.shortcut_held.take() else { return };
+        let result = self.session.input(|q| playback.advance(now, cancel, &self.keys_down, q));
+        match result {
+            // Only a full queue can recover. A stopped stream must never spin on a past deadline.
+            Ok(()) | Err(nightjar_core::input::InputError::QueueFull) if !playback.finished() => {
+                self.shortcut_held = Some(playback);
             }
-            Err(error) => eprintln!("nightjar: shortcut keys not released: {error}"),
+            Err(error) => self.show_toast(trf(MSG_SHORTCUT_NOT_SENT, &[&error])),
+            Ok(()) => {}
         }
     }
 

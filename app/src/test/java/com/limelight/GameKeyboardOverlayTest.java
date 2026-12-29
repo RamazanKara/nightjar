@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.binding.input.KeyboardShortcuts;
 import com.limelight.binding.input.KeyboardAccessibilityService;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.binding.input.capture.InputCaptureProvider;
@@ -575,6 +576,57 @@ public class GameKeyboardOverlayTest {
         }
     }
 
+    private static KeyboardShortcuts.Shortcut macro() {
+        return KeyboardShortcuts.parse("""
+                {"data":[{"id":"a","name":"A","steps":[{"keys":["C","CTRL"],"delay_ms":100},
+                {"keys":["ALT","TAB"],"hold_ms":20}]}]}
+                """).get(0);
+    }
+
+    @Test public void macroEdgesFollowSharedDeadlinesAndRetriggerReleasesBeforePress() {
+        RecordingConnection connection = new RecordingConnection();
+        Game game = game(connection);
+        game.keyboardInput.sendMenuShortcut(macro());
+        holdShortcut(39);
+        assertEquals(2, connection.keys.size());
+        holdShortcut(1);
+        assertEquals(4, connection.keys.size());
+        assertArrayEquals(new int[] {0x8043, KeyboardPacket.KEY_UP, KeyboardPacket.MODIFIER_CTRL}, connection.keys.get(2));
+        assertArrayEquals(new int[] {0x80A2, KeyboardPacket.KEY_UP, 0}, connection.keys.get(3));
+        holdShortcut(99);
+        assertEquals(4, connection.keys.size());
+        holdShortcut(1);
+        assertEquals(6, connection.keys.size());
+        game.keyboardInput.sendPadShortcut(macro());
+        assertEquals(10, connection.keys.size());
+        assertArrayEquals(new int[] {0x8009, KeyboardPacket.KEY_UP, KeyboardPacket.MODIFIER_ALT}, connection.keys.get(6));
+        assertArrayEquals(new int[] {0x80A4, KeyboardPacket.KEY_UP, 0}, connection.keys.get(7));
+        holdShortcut(160);
+        assertEquals(16, connection.keys.size());
+        assertEquals(KeyboardPacket.KEY_UP, connection.keys.get(15)[1]);
+    }
+
+    @Test public void focusLossDisconnectAndCancelReleaseTheWholeMacroAndForgetTheWait() {
+        for (int reason = 0; reason < 3; reason++) {
+            RecordingConnection connection = new RecordingConnection();
+            Game game = game(connection);
+            game.keyboardInput.sendPadShortcut(macro());
+            if (reason == 0) game.lifecycle.onWindowFocusChanged(false);
+            if (reason == 1) game.streamConnection.stopConnection();
+            if (reason == 2) {
+                holdShortcut(41);
+                game.keyboardInput.cancelShortcutReleases();
+            }
+            holdShortcut(1000);
+            assertEquals(4, connection.keys.size());
+            assertEquals(KeyboardPacket.KEY_UP, connection.keys.get(2)[1]);
+            assertEquals(KeyboardPacket.KEY_UP, connection.keys.get(3)[1]);
+            Map<Short, Byte> pressed = ReflectionHelpers.getField(game.keyboardInput, "pressedKeys");
+            assertTrue(pressed.isEmpty());
+            ReflectionHelpers.setField(game, "conn", null);
+        }
+    }
+
     /** AAU-19: stopConnection releases held keys while input can still send and cancels pending shortcut release. */
     @Test
     public void stopConnectionReleasesHeldShortcutKeysAndCancelsPendingRelease() {
@@ -583,11 +635,11 @@ public class GameKeyboardOverlayTest {
         try {
             sendShortcut(game, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_TAB);
             assertEquals(2, connection.keys.size());
-            assertNotNull(ReflectionHelpers.getField(game.keyboardInput, "pendingShortcutRelease"));
+            ShortcutPlayback playback = ReflectionHelpers.getField(game.keyboardInput, "playback");
+            assertTrue(playback.pending());
 
             game.streamConnection.stopConnection();
-            assertNull("pending shortcut release cleared on stop",
-                    ReflectionHelpers.getField(game.keyboardInput, "pendingShortcutRelease"));
+            assertFalse("pending shortcut release cleared on stop", playback.pending());
             assertEquals("KEY_UP sent for both ALT and TAB before teardown closes input", 4, connection.keys.size());
             assertEquals(KeyboardPacket.KEY_UP, connection.keys.get(2)[1]);
             assertEquals(KeyboardPacket.KEY_UP, connection.keys.get(3)[1]);

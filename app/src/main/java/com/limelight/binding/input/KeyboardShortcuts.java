@@ -34,8 +34,18 @@ public final class KeyboardShortcuts {
         public final String id;
         public final String name;
         private final int[] keys;
+        public final TimedMacro macro;
+
+        public static Shortcut timed(String id, String name, TimedMacro macro) {
+            return new Shortcut(id, name, macro.keys(0), macro);
+        }
 
         public Shortcut(String id, String name, int[] keys) {
+            this(id, name, keys, null);
+        }
+
+        private Shortcut(String id, String name, int[] keys, TimedMacro macro) {
+            this.macro = macro;
             if (id == null || !id.matches("[A-Za-z0-9_-]{1,64}") || name == null ||
                     name.trim().isEmpty() || name.length() > 80 || hasControlCharacter(name) ||
                     keys == null || keys.length == 0 || keys.length > MAX_KEYS) {
@@ -53,6 +63,14 @@ public final class KeyboardShortcuts {
         }
 
         public int[] keys() { return keys.clone(); }
+        public String summary() { return macro == null ? format(keys) : macro.summary(); }
+
+        JSONArray bindingKeys() {
+            JSONArray names = new JSONArray();
+            if (macro != null) return names.put(macro.binding);
+            for (int key : keys) names.put(keyName(key));
+            return names;
+        }
     }
 
     public static List<Shortcut> load(Context context) {
@@ -121,8 +139,15 @@ public final class KeyboardShortcuts {
         return parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
     }
 
+    static int[] parseKeys(JSONArray codes) throws JSONException {
+        if (codes.length() == 0 || codes.length() > MAX_KEYS) throw new IllegalArgumentException("Invalid chord length");
+        int[] keys = new int[codes.length()];
+        for (int k = 0; k < keys.length; k++) keys[k] = parseKey(codes.getString(k));
+        return keys;
+    }
+
     public static List<Shortcut> parse(String json) {
-        if (json == null || json.length() > MAX_BYTES) throw new IllegalArgumentException("Shortcut file is too large");
+        if (json == null || json.length() > MAX_BYTES || json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new IllegalArgumentException("Shortcut file is too large");
         try {
             JSONObject document = ImportedJson.object(json);
             if (document.has("version") && document.getInt("version") != 1) {
@@ -134,13 +159,18 @@ public final class KeyboardShortcuts {
             Set<String> ids = new HashSet<>();
             for (int i = 0; i < data.length(); i++) {
                 JSONObject item = data.getJSONObject(i);
-                JSONArray codes = item.getJSONArray("keys");
-                if (codes.length() == 0 || codes.length() > MAX_KEYS) throw new IllegalArgumentException("Invalid chord length");
-                int[] keys = new int[codes.length()];
-                for (int k = 0; k < keys.length; k++) keys[k] = parseKey(codes.getString(k));
-                Shortcut entry = new Shortcut(item.getString("id"), item.getString("name"), keys);
+                if (item.has("keys") == item.has("steps")) throw new IllegalArgumentException("Invalid shortcut");
+                String id = item.getString("id"), name = item.getString("name");
+                Shortcut entry = item.has("steps") ? Shortcut.timed(id, name, TimedMacro.parse(item.getJSONArray("steps")))
+                        : new Shortcut(id, name, parseKeys(item.getJSONArray("keys")));
                 if (!ids.add(entry.id)) throw new IllegalArgumentException("Repeated shortcut id");
                 entries.add(entry);
+            }
+            for (Shortcut entry : entries) {
+                if (entry.macro != null) {
+                    encode(entries); // Expanded aliases and timing defaults must still fit.
+                    break;
+                }
             }
             return entries;
         } catch (JSONException e) {
@@ -155,11 +185,16 @@ public final class KeyboardShortcuts {
             Set<String> ids = new HashSet<>();
             for (Shortcut entry : entries) {
                 if (!ids.add(entry.id)) throw new IllegalArgumentException("Repeated shortcut id");
-                JSONArray keys = new JSONArray();
-                for (int key : entry.keys) keys.put(keyName(key));
-                data.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("keys", keys));
+                JSONObject item = new JSONObject().put("id", entry.id).put("name", entry.name);
+                if (entry.macro == null) item.put("keys", entry.bindingKeys());
+                else item.put("steps", entry.macro.steps());
+                data.put(item);
             }
-            return new JSONObject().put("version", 1).put("data", data).toString(2);
+            JSONObject document = new JSONObject().put("version", 1).put("data", data);
+            String text = document.toString(2);
+            if (text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) text = document.toString();
+            if (text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) throw new IllegalArgumentException("Shortcut file is too large");
+            return text;
         } catch (JSONException e) {
             throw new IllegalArgumentException("Invalid shortcut", e);
         }

@@ -421,6 +421,7 @@ public final class StreamMenu {
 
         /** Closes the menu and presses {@code keys} on the PC once the stream has focus again. */
         void send(int[] keys);
+        default void send(KeyboardShortcuts.Shortcut shortcut) { send(shortcut.keys()); }
     }
 
     static final List<String> FALLBACK_FOOTER = StreamMenuCatalog.FALLBACK_FOOTER;
@@ -501,7 +502,7 @@ public final class StreamMenu {
             }
 
             @Override public void send(KeyboardShortcuts.Shortcut shortcut) {
-                shortcuts.send(shortcut.keys());
+                shortcuts.send(shortcut);
             }
 
             @Override public void addShortcut() {

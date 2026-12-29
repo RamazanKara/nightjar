@@ -38,6 +38,7 @@ public class DesktopControlsPanel extends LinearLayout {
 
     public interface Sink {
         void sendKeys(int[] keys);
+        default void sendSaved(com.limelight.binding.input.KeyboardShortcuts.Shortcut saved) { sendKeys(saved.keys()); }
         /** Relative screen pixels, with panel sensitivity already applied. */
         void move(float dx, float dy);
         /** High-resolution wheel units (120 per notch); positive vertical means wheel up. */
@@ -352,6 +353,11 @@ public class DesktopControlsPanel extends LinearLayout {
     boolean offersSecurityScreen() {
         String platform = sink.hostPlatform();
         return !"linux".equals(platform) && !"macos".equals(platform);
+    }
+
+    void sendSaved(com.limelight.binding.input.KeyboardShortcuts.Shortcut saved) {
+        sink.sendSaved(saved);
+        if (!config.lockModifiers) resetModifiers();
     }
 
     void sendChord(int[] keys) {

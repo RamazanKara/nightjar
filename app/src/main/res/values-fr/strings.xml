@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Enregistrer</string>
     <string name="keyboard_shortcuts_delete">Supprimer</string>
     <string name="keyboard_shortcuts_name">Nom du bouton</string>
+    <string name="macro_add">Ajouter une étape</string>
+    <string name="macro_remove">Retirer cette étape</string>
+    <string name="macro_step">Étape %1$d</string>
+    <string name="macro_hold">Appui (ms)</string>
+    <string name="macro_wait">Attente (ms)</string>
+    <string name="macro_limits">Utilisez 1 à 16 étapes, avec un appui de 10 à 5000 ms et une attente de 0 à 10000 ms, pour un total de 30 s maximum.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Maj + 1–9 lance les neuf premières macros dans l’ordre de la liste. Utilisez 0 pour arrêter.</string>
     <string name="keyboard_shortcuts_chord">Touches, par exemple CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Saisissez un nom et de 1 à 8 touches prises en charge, sans doublon.</string>
     <string name="keyboard_shortcuts_import">Importer des raccourcis</string>

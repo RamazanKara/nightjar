@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">저장</string>
     <string name="keyboard_shortcuts_delete">삭제</string>
     <string name="keyboard_shortcuts_name">버튼 이름</string>
+    <string name="macro_add">단계 추가</string>
+    <string name="macro_remove">단계 삭제</string>
+    <string name="macro_step">%1$d단계</string>
+    <string name="macro_hold">누르기(ms)</string>
+    <string name="macro_wait">대기(ms)</string>
+    <string name="macro_limits">1~16단계로 설정하세요. 누르기는 10~5000ms, 대기는 0~10000ms이며 총 30초까지 가능합니다.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1~9로 목록의 첫 9개 매크로를 순서대로 선택해 실행합니다. 중지하려면 숫자 대신 0을 누르세요.</string>
     <string name="keyboard_shortcuts_chord">키(예: CTRL + C)</string>
     <string name="keyboard_shortcuts_invalid">이름과 지원되는 키 1~8개를 중복 없이 입력하세요.</string>
     <string name="keyboard_shortcuts_import">단축키 가져오기</string>

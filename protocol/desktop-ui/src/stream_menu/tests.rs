@@ -657,6 +657,7 @@ fn the_saved_shortcuts_come_before_the_built_ins() {
     ctx.enable_accesskit();
     let mut saved = Shortcuts::default();
     saved.data.push(Shortcut {
+        steps: vec![],
         id: "s".into(),
         name: "Steam overlay".into(),
         keys: vec!["SHIFT".into(), "TAB".into()],

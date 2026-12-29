@@ -544,6 +544,7 @@ pub mod json {
                 let saved: Vec<_> = saved
                     .into_iter()
                     .map(|keys| shortcuts::Shortcut {
+                        steps: vec![],
                         id: String::new(),
                         name: String::new(),
                         keys,

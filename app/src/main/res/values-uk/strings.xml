@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Зберегти</string>
     <string name="keyboard_shortcuts_delete">Видалити</string>
     <string name="keyboard_shortcuts_name">Назва кнопки</string>
+    <string name="macro_add">Додати крок</string>
+    <string name="macro_remove">Вилучити крок</string>
+    <string name="macro_step">Крок %1$d</string>
+    <string name="macro_hold">Утримання (мс)</string>
+    <string name="macro_wait">Пауза (мс)</string>
+    <string name="macro_limits">Від 1 до 16 кроків, утримання 10–5000 мс, пауза 0–10000 мс, загалом до 30 с.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1–9 запускає перші дев’ять макросів у порядку списку. Щоб зупинити макрос, використайте 0.</string>
     <string name="keyboard_shortcuts_chord">Клавіші, наприклад CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Введіть назву і 1–8 підтримуваних клавіш без повторів.</string>
     <string name="keyboard_shortcuts_import">Імпортувати комбінації</string>

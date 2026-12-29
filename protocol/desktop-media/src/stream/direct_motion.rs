@@ -995,7 +995,7 @@ fn direct_key(
     mods: SDL_Keymod,
     down: bool,
 ) -> Option<KeyInput> {
-    if is_panic_kill_chord(scancode, mods, down) {
+    if is_panic_kill_chord(scancode, mods, down) || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some()) {
         return None;
     }
     let keys = rules?.keys.filter(|_| held == (0, 0))?;

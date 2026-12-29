@@ -173,7 +173,7 @@ fn usable(name: &str, value: &Value) -> bool {
         "profiles.json" => kept(keep_readable_profiles)
             .is_some_and(|kept| serde_json::from_value::<Profiles>(kept).is_ok()),
         "controllers.json" => kept(keep_readable_controller_mappings).is_some(),
-        "shortcuts.json" => crate::shortcuts::parse(&text()).is_ok(),
+        "shortcuts.json" => crate::shortcuts::parse(&value.to_string()).is_ok(),
         PAD_SHORTCUTS_FILE => nightjar_policy::shortcuts::pad::PadShortcuts::parse(&text()).is_ok(),
         HOTKEYS_FILE => read_hotkeys(&Ok(text())).is_ok(),
         _ => false,
@@ -394,7 +394,7 @@ fn replace(
     }
     keep_local_settings(dir, &mut files);
     let cut_off = files.iter().any(|(name, value)| {
-        let bytes = serde_json::to_vec_pretty(value);
+        let bytes = super::files::stored_text(name, value).map(String::into_bytes);
         bytes.is_ok_and(|bytes| std::fs::read(dir.join(name)).is_ok_and(|had| had == bytes))
     });
     let mut steps = Vec::new();
@@ -446,7 +446,9 @@ fn prepare(dir: &Path, files: &Map<String, Value>, steps: &mut Vec<Step>) -> std
             None
         };
         let new = dir.join(format!("{name}.restoring"));
-        let bytes = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
+        let bytes = super::files::stored_text(name, value)
+            .map_err(std::io::Error::other)?
+            .into_bytes();
         write_private(&new, &bytes)?;
         steps.push(Step {
             file,

@@ -33,6 +33,7 @@ mod hdr_calibration;
 mod help;
 mod home;
 mod host_details_limiter;
+pub mod macro_editor;
 pub mod hub_conflict;
 mod icons;
 mod latency_bench;

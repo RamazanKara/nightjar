@@ -557,6 +557,7 @@ impl Streaming {
             quit_on_leave: false,
             shortcut_sheet: None,
             keys_down: HashSet::new(),
+            pending_macro: None,
             shortcut_held: None,
             mouse_down: HashSet::new(),
             physical_left_in_mouse_down: false,

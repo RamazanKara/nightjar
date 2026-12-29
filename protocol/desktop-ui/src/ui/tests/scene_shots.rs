@@ -501,6 +501,7 @@ fn asked(name: &str) -> Result<Dialog, String> {
         },
         "moonlight" => Dialog::FromMoonlight,
         "shortcut" => Dialog::Shortcut {
+            steps: Default::default(),
             id: None,
             name: "Show the desktop".into(),
             chord: "Win + D".into(),

@@ -133,8 +133,8 @@ final class DesktopControlsKeyBanks {
         int index = 0;
         for (KeyboardShortcuts.Shortcut shortcut : saved) {
             if (index++ % 2 == 0) row = panel.keyRow(keys);
-            MaterialButton button = panel.button(shortcut.name, () -> panel.sendChord(shortcut.keys()));
-            button.setContentDescription(shortcut.name + ": " + KeyboardShortcuts.format(shortcut.keys()));
+            MaterialButton button = panel.button(shortcut.name, () -> panel.sendSaved(shortcut));
+            button.setContentDescription(shortcut.name + ": " + shortcut.summary());
             panel.addKeyView(row, button, 1);
         }
         MaterialButton edit = panel.button(context.getString(R.string.desktop_controls_edit_shortcuts), panel::editShortcuts);

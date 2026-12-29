@@ -108,7 +108,7 @@ final class DesktopControlsDialogs {
             KeyboardShortcuts.Shortcut shortcut = entries.get(i);
             LinearLayout row = new LinearLayout(context);
             MaterialButton edit = panel.button(shortcut.name, () -> editShortcut(shortcut));
-            edit.setContentDescription(shortcut.name + ": " + KeyboardShortcuts.format(shortcut.keys()));
+            edit.setContentDescription(shortcut.name + ": " + shortcut.summary());
             row.addView(edit, new LinearLayout.LayoutParams(0, panel.dp(48), 1));
             for (int step : new int[] {-1, 1}) {
                 int target = i + step;
@@ -165,16 +165,8 @@ final class DesktopControlsDialogs {
         name.setHint(R.string.keyboard_shortcuts_name);
         name.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(80)});
         FieldLook.add(fields, name);
-        EditText chord = new EditText(context);
-        chord.setSingleLine(true);
-        chord.setHint(R.string.keyboard_shortcuts_chord);
-        chord.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        chord.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(256)});
-        FieldLook.add(fields, chord);
-        if (existing != null) {
-            name.setText(existing.name);
-            chord.setText(KeyboardShortcuts.format(existing.keys()));
-        }
+        if (existing != null) name.setText(existing.name);
+        MacroEditor steps = new MacroEditor(fields, existing, () -> { });
         ScrollView editorScroll = new ScrollView(context);
         editorScroll.addView(fields);
         MaterialAlertDialogBuilder builder = new NavigationDialogBuilder(context)
@@ -191,9 +183,8 @@ final class DesktopControlsDialogs {
         shortcutEdit.setOnDismissListener(dialog -> shortcutEdit = null);
         shortcutEdit.setOnShowListener(dialog -> shortcutEdit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
-                KeyboardShortcuts.Shortcut shortcut = new KeyboardShortcuts.Shortcut(existing == null ?
-                        UUID.randomUUID().toString() : existing.id, name.getText().toString(),
-                        KeyboardShortcuts.parseChord(chord.getText().toString()));
+                KeyboardShortcuts.Shortcut shortcut = steps.build(existing == null ?
+                        UUID.randomUUID().toString() : existing.id, name.getText().toString());
                 List<KeyboardShortcuts.Shortcut> entries = KeyboardShortcuts.load(context);
                 int index = indexOf(entries, shortcut.id);
                 if (index >= 0) entries.set(index, shortcut);
@@ -205,7 +196,7 @@ final class DesktopControlsDialogs {
                 previous.dismiss();
                 refreshShortcutList();
             } catch (IllegalArgumentException error) {
-                chord.setError(context.getString(R.string.keyboard_shortcuts_invalid));
+                steps.showError();
             }
         }));
         StreamGlass.show(shortcutEdit);

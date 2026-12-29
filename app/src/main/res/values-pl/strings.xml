@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Zapisz</string>
     <string name="keyboard_shortcuts_delete">Usuń</string>
     <string name="keyboard_shortcuts_name">Nazwa przycisku</string>
+    <string name="macro_add">Dodaj krok</string>
+    <string name="macro_remove">Usuń krok</string>
+    <string name="macro_step">Krok %1$d</string>
+    <string name="macro_hold">Przytrzymanie (ms)</string>
+    <string name="macro_wait">Przerwa (ms)</string>
+    <string name="macro_limits">Ustaw 1–16 kroków, przytrzymanie 10–5000 ms i przerwę 0–10000 ms, łącznie do 30 s.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1–9 uruchamia pierwszych dziewięć makr w kolejności z listy. Zamiast cyfry użyj 0, aby zatrzymać makro.</string>
     <string name="keyboard_shortcuts_chord">Klawisze, np. CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Wpisz nazwę i 1–8 obsługiwanych klawiszy bez powtórzeń.</string>
     <string name="keyboard_shortcuts_import">Importuj skróty</string>

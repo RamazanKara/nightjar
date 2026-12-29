@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">儲存</string>
     <string name="keyboard_shortcuts_delete">刪除</string>
     <string name="keyboard_shortcuts_name">按鈕名稱</string>
+    <string name="macro_add">新增步驟</string>
+    <string name="macro_remove">移除步驟</string>
+    <string name="macro_step">第 %1$d 步</string>
+    <string name="macro_hold">按住（毫秒）</string>
+    <string name="macro_wait">等待（毫秒）</string>
+    <string name="macro_limits">可設定 1–16 步，按住 10–5000 毫秒，等待 0–10000 毫秒，總時間不得超過 30 秒。</string>
+    <string name="macro_hotkeys">按 Ctrl + Alt + Shift + 1–9 可依清單順序執行前九個巨集。將數字換成 0 即可停止。</string>
     <string name="keyboard_shortcuts_chord">按鍵，例如 CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">請輸入名稱和 1–8 個支援的按鍵，且不可重複。</string>
     <string name="keyboard_shortcuts_import">匯入快速鍵</string>

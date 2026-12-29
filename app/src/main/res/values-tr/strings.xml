@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Kaydet</string>
     <string name="keyboard_shortcuts_delete">Sil</string>
     <string name="keyboard_shortcuts_name">Düğme adı</string>
+    <string name="macro_add">Adım ekle</string>
+    <string name="macro_remove">Adımı kaldır</string>
+    <string name="macro_step">Adım %1$d</string>
+    <string name="macro_hold">Basılı tut (ms)</string>
+    <string name="macro_wait">Bekle (ms)</string>
+    <string name="macro_limits">1–16 adım kullanın. Basılı tutma süresi 10–5000 ms, bekleme süresi 0–10000 ms ve toplam süre en fazla 30 sn olmalıdır.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1–9 listedeki ilk dokuz makroyu liste sırasına göre çalıştırır. Durdurmak için rakam yerine 0 kullanın.</string>
     <string name="keyboard_shortcuts_chord">Tuşlar, örneğin CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Bir ad ve tekrarsız 1–8 desteklenen tuş girin.</string>
     <string name="keyboard_shortcuts_import">Kısayolları içe aktar</string>

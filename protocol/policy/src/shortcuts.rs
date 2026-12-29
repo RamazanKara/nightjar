@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use crate::http::HostPlatform;
 
 pub mod pad;
+pub mod timed;
+pub use timed::MacroStep;
 
 pub const MAX_SHORTCUTS: usize = 32;
 pub const MAX_KEYS: usize = 8;
@@ -23,6 +25,7 @@ pub const MAX_CHORD: usize = 256;
 /// Why a shortcut file or a shortcut was refused. Each client words it in its own language.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShortcutError {
+    Timing,
     TooLarge,
     /// Not the file's JSON shape; the parser's own words.
     Invalid(String),
@@ -42,6 +45,7 @@ impl ShortcutError {
     /// A stable name for the error, for clients that look up their own wording.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::Timing => "timing",
             Self::TooLarge => "too_large",
             Self::Invalid(_) => "invalid",
             Self::Version => "version",
@@ -76,11 +80,108 @@ impl std::fmt::Display for ShortcutError {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "SavedShortcut")]
 pub struct Shortcut {
     pub id: String,
     pub name: String,
+    /// Chord names for a classic shortcut, or a device binding fingerprint for a macro.
+    /// Always dispatch through the steps when present.
     pub keys: Vec<String>,
+    pub steps: Vec<MacroStep>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedShortcut {
+    id: String,
+    name: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    keys: Option<Vec<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    steps: Option<Vec<MacroStep>>,
+}
+
+// Missing is allowed, explicit null is not.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+impl TryFrom<SavedShortcut> for Shortcut {
+    type Error = ShortcutError;
+
+    fn try_from(saved: SavedShortcut) -> Result<Self, Self::Error> {
+        let SavedShortcut {
+            id,
+            name,
+            keys,
+            steps,
+        } = saved;
+        match (keys, steps) {
+            (Some(keys), None) => Ok(Self {
+                id,
+                name,
+                keys,
+                steps: vec![],
+            }),
+            (None, Some(mut steps)) => {
+                timed::validate(&mut steps)?;
+                Ok(Self {
+                    id,
+                    name,
+                    keys: vec![timed::binding(&steps)],
+                    steps,
+                })
+            }
+            _ => Err(ShortcutError::Timing),
+        }
+    }
+}
+
+impl Serialize for Shortcut {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut entry = serializer.serialize_struct("Shortcut", 3)?;
+        entry.serialize_field("id", &self.id)?;
+        entry.serialize_field("name", &self.name)?;
+        if self.steps.is_empty() {
+            entry.serialize_field("keys", &self.keys)?;
+        } else {
+            entry.serialize_field("steps", &self.steps)?;
+        }
+        entry.end()
+    }
+}
+
+impl Shortcut {
+    pub fn summary(&self) -> String {
+        if self.steps.is_empty() {
+            return self.keys.join(" + ");
+        }
+        self.steps
+            .iter()
+            .map(|step| {
+                let mut label = step.keys.join(" + ");
+                if step.hold_ms != timed::DEFAULT_HOLD_MS {
+                    label.push_str(&format!(" ({} ms)", step.hold_ms));
+                }
+                if step.delay_ms != 0 {
+                    label.push_str(&format!(" → {} ms", step.delay_ms));
+                }
+                label
+            })
+            .collect::<Vec<_>>()
+            .join(" → ")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,14 +223,24 @@ impl Shortcuts {
                 return Err(ShortcutError::BadId);
             }
             validate_name(&entry.name)?;
-            entry.keys = normalize_keys(&entry.keys)?;
+            if entry.steps.is_empty() {
+                entry.keys = normalize_keys(&entry.keys)?;
+            }
             entry.name = entry.name.trim().into();
+        }
+        // Normalization can expand aliases and fill in omitted durations.
+        if entries.data.iter().any(|e| !e.steps.is_empty()) && entries.encode().len() > MAX_BYTES {
+            return Err(ShortcutError::TooLarge);
         }
         Ok(entries)
     }
 
     pub fn encode(&self) -> String {
-        serde_json::to_string_pretty(self).expect("shortcuts serialize")
+        if self.data.iter().any(|entry| !entry.steps.is_empty()) {
+            serde_json::to_string(self).expect("shortcuts serialize")
+        } else {
+            serde_json::to_string_pretty(self).expect("shortcuts serialize")
+        }
     }
 
     /// Saves a chord typed as text (`CTRL + SHIFT + ESC`): over the shortcut `id`, or as a new one
@@ -160,33 +271,66 @@ impl Shortcuts {
         keys: &[String],
         prefix: &str,
     ) -> Result<String, ShortcutError> {
+        self.save_steps(
+            id,
+            name,
+            vec![MacroStep {
+                keys: keys.to_vec(),
+                hold_ms: timed::DEFAULT_HOLD_MS,
+                delay_ms: 0,
+            }],
+            prefix,
+        )
+    }
+
+    pub fn save_steps(
+        &mut self,
+        id: Option<&str>,
+        name: &str,
+        mut steps: Vec<MacroStep>,
+        prefix: &str,
+    ) -> Result<String, ShortcutError> {
         validate_name(name)?;
-        let keys = normalize_keys(keys)?;
-        if let Some(id) = id {
-            let entry = self
+        timed::validate(&mut steps)?;
+        let keys = if steps.len() == 1 && steps[0].is_default() {
+            steps.remove(0).keys
+        } else {
+            vec![timed::binding(&steps)]
+        };
+        let mut next = self.clone();
+        let id = if let Some(id) = id {
+            let entry = next
                 .data
                 .iter_mut()
                 .find(|e| e.id == id)
                 .ok_or(ShortcutError::Gone)?;
             entry.name = name.trim().into();
             entry.keys = keys;
-            return Ok(id.into());
+            entry.steps = steps;
+            id.to_owned()
+        } else {
+            if next.data.len() >= MAX_SHORTCUTS {
+                return Err(ShortcutError::TooMany);
+            }
+            let id = (1..)
+                .map(|i| format!("{prefix}-{i}"))
+                .find(|id| !next.data.iter().any(|e| &e.id == id))
+                .unwrap();
+            if !valid_id(&id) {
+                return Err(ShortcutError::BadId);
+            }
+            next.data.push(Shortcut {
+                id: id.clone(),
+                name: name.trim().into(),
+                keys,
+                steps,
+            });
+            id
+        };
+        if next.encode().len() > MAX_BYTES {
+            return Err(ShortcutError::TooLarge);
         }
-        if self.data.len() >= MAX_SHORTCUTS {
-            return Err(ShortcutError::TooMany);
-        }
-        let id = (1..)
-            .map(|i| format!("{prefix}-{i}"))
-            .find(|id| !self.data.iter().any(|e| &e.id == id))
-            .unwrap();
-        if !valid_id(&id) {
-            return Err(ShortcutError::BadId);
-        }
-        self.data.push(Shortcut {
-            id: id.clone(),
-            name: name.trim().into(),
-            keys,
-        });
+        *self = next;
         Ok(id)
     }
 

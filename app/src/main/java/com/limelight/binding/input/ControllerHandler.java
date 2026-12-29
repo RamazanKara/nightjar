@@ -353,6 +353,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         boolean takesPadShortcuts();
         /** Presses the keys on the PC. On the main thread. */
         void sendPadShortcut(int[] keys);
+        default void sendPadShortcut(KeyboardShortcuts.Shortcut saved) { sendPadShortcut(saved.keys()); }
     }
 
     /** What a controller's battery reported, in BatteryState's terms. */

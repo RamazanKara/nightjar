@@ -34,7 +34,7 @@ public final class PadShortcuts {
     /** The combos a stream listens for, and the keys each one sends. */
     static final class Table {
         static final Table EMPTY = new Table();
-        final int[][] keys = new int[COUNT][];
+        final KeyboardShortcuts.Shortcut[] shortcuts = new KeyboardShortcuts.Shortcut[COUNT];
         /** A bit for each combo in use; 0 leaves the controllers' input untouched. */
         int assigned;
     }
@@ -48,7 +48,7 @@ public final class PadShortcuts {
         for (int combo = 0; combo < COUNT; combo++) {
             for (KeyboardShortcuts.Shortcut shortcut : shortcuts) {
                 if (!shortcut.id.equals(owners[combo])) continue;
-                table.keys[combo] = shortcut.keys();
+                table.shortcuts[combo] = shortcut;
                 table.assigned |= 1 << combo;
             }
         }
@@ -118,8 +118,7 @@ public final class PadShortcuts {
         try {
             JSONArray saved = new JSONArray();
             for (KeyboardShortcuts.Shortcut shortcut : shortcuts) {
-                JSONArray keys = new JSONArray();
-                for (int key : shortcut.keys()) keys.put(KeyboardShortcuts.keyName(key));
+                JSONArray keys = shortcut.bindingKeys();
                 saved.put(new JSONObject().put("id", shortcut.id).put("keys", keys));
             }
             return new JSONObject(NightjarInputJni.padShortcutAssignments(text, saved.toString(), id, combo));

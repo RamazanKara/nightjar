@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Speichern</string>
     <string name="keyboard_shortcuts_delete">Löschen</string>
     <string name="keyboard_shortcuts_name">Name der Schaltfläche</string>
+    <string name="macro_add">Schritt hinzufügen</string>
+    <string name="macro_remove">Schritt entfernen</string>
+    <string name="macro_step">Schritt %1$d</string>
+    <string name="macro_hold">Halten (ms)</string>
+    <string name="macro_wait">Warten (ms)</string>
+    <string name="macro_limits">1–16 Schritte, 10–5000 ms halten, 0–10000 ms warten, insgesamt höchstens 30 s.</string>
+    <string name="macro_hotkeys">Strg + Alt + Umschalt + 1–9 startet die ersten neun Makros in Listenreihenfolge. Mit 0 statt der Zahl stoppst du das Makro.</string>
     <string name="keyboard_shortcuts_chord">Tasten, zum Beispiel CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Gib einen Namen und 1–8 unterstützte Tasten ohne Wiederholungen ein.</string>
     <string name="keyboard_shortcuts_import">Tastenkürzel importieren</string>

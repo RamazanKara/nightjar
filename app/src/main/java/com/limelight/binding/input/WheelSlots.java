@@ -43,6 +43,7 @@ public final class WheelSlots {
         public final StartRadialWheelState.Sector action;
         /** For {@link Kind#KEYS} and {@link Kind#SHORTCUT}; null when the PC's system has no such chord. */
         private final int[] keys;
+        public final KeyboardShortcuts.Shortcut shortcut;
         /** Ends the stream or the game: it counts down first. */
         public final boolean countdown;
         /** The wheel's last way to the Control Center or out of the stream, which has to stay one. */
@@ -50,6 +51,12 @@ public final class WheelSlots {
 
         private Seat(Kind kind, String text, String id, String name, StartRadialWheelState.Sector action, int[] keys,
                      boolean countdown, boolean lastWayOut) {
+            this(kind, text, id, name, action, keys, countdown, lastWayOut, null);
+        }
+
+        private Seat(Kind kind, String text, String id, String name, StartRadialWheelState.Sector action, int[] keys,
+                     boolean countdown, boolean lastWayOut, KeyboardShortcuts.Shortcut shortcut) {
+            this.shortcut = shortcut;
             this.kind = kind;
             this.text = text;
             this.id = id;
@@ -145,7 +152,7 @@ public final class WheelSlots {
             case "shortcut":
                 for (KeyboardShortcuts.Shortcut shortcut : shortcuts) {
                     if (shortcut.id.equals(id)) {
-                        return new Seat(Kind.SHORTCUT, text, null, shortcut.name, null, shortcut.keys(), countdown, last);
+                        return new Seat(Kind.SHORTCUT, text, null, shortcut.name, null, shortcut.keys(), countdown, last, shortcut);
                     }
                 }
                 break;
@@ -247,8 +254,7 @@ public final class WheelSlots {
     private static JSONArray json(List<KeyboardShortcuts.Shortcut> shortcuts) throws JSONException {
         JSONArray saved = new JSONArray();
         for (KeyboardShortcuts.Shortcut shortcut : shortcuts) {
-            JSONArray keys = new JSONArray();
-            for (int key : shortcut.keys()) keys.put(KeyboardShortcuts.keyName(key));
+            JSONArray keys = shortcut.bindingKeys();
             saved.put(new JSONObject().put("id", shortcut.id).put("name", shortcut.name).put("keys", keys));
         }
         return saved;

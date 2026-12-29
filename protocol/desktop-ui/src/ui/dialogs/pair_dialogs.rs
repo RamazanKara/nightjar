@@ -503,85 +503,115 @@ impl Launcher {
                 id,
                 name,
                 chord,
+                steps,
                 combo,
                 error,
             } => {
                 let keys_before = chord.clone();
                 modal(ctx, "shortcut-editor", |ui| {
-                    fit_width(ui, 420.0);
-                    dialog_title(
-                        ui,
-                        if id.is_some() {
-                            tr("Edit shortcut")
-                        } else {
-                            tr("New shortcut")
-                        },
-                    );
-                    ui.add_space(space::S);
-                    let edit = dialog_field(
-                        ui,
-                        egui::TextEdit::singleline(name)
-                            .hint_text(hint(tr("Shortcut name"), regular(text::BODY))),
-                    );
-                    let chord_edit = dialog_field(
-                        ui,
-                        egui::TextEdit::singleline(chord)
-                            .hint_text(hint("CTRL + ALT + DELETE", regular(text::BODY))),
-                    );
-                    ui.label(RichText::new(tr("Use letters, digits, F1–F24, CTRL, SHIFT, ALT, WIN, TAB, ENTER, ESC, arrows or other key names.")).font(regular(text::CAPTION)).color(ON_SURFACE_VARIANT));
-                    let pad_target_id = Id::unique("shortcut-pad-target");
-                    let mut target = ui.data(|d| d.get_temp::<u8>(pad_target_id)).unwrap_or(0);
-                    // Not `gained_focus`, which egui never reports for a move of the D-pad. A dialog
-                    // opened anew starts at the name, not where the last one was left.
-                    if focus_first || edit.has_focus() || edit.clicked() {
-                        target = 0;
-                    } else if chord_edit.has_focus() || chord_edit.clicked() {
-                        target = 1;
-                    }
-                    ui.data_mut(|d| d.insert_temp(pad_target_id, target));
-                    if keys_on_screen {
-                        let field = if target == 0 { &edit } else { &chord_edit };
-                        pad_field(ui, field);
-                        ui.add_space(space::S);
-                        let first = if target == 0 {
-                            text_pad(ui, name, None)
-                        } else {
-                            text_pad(ui, chord, None)
-                        };
-                        // A on a field goes on to the keys that type into it.
-                        if focus_first
-                            || (field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
-                        {
-                            first.request_focus();
-                            focused = true;
-                        }
-                    } else if focus_first {
-                        edit.request_focus();
-                        focused = true;
-                    }
-                    if *chord != keys_before {
-                        // Other keys are another shortcut: its combo goes, and the row shows it.
-                        *combo = None;
-                    }
-                    if let Some(pads) = &self.pad_shortcuts {
-                        shortcut_combo::row(
-                            ui,
-                            crate::glyphs::Style::of(view.pads),
-                            combo,
-                            &shortcut_combo::taken(pads, &self.shortcuts, id.as_deref()),
-                        );
-                    }
-                    if let Some(error) = error {
-                        ui.label(RichText::new(error.as_str()).color(ERROR));
-                    }
+                    fit_width(ui, 440.0);
+                    let room = super::super::safe_area::mobile_context(ctx)
+                        .safe
+                        .inset_rect(ctx.content_rect());
+                    let height = (room.height() - 2.0 * (DIALOG_MARGIN + space::M)).max(120.0);
+                    ui.set_max_height(height);
+                    let body = egui::ScrollArea::vertical()
+                        .max_height((height - Size::CONTROL.height - space::L - space::S).max(64.0))
+                        .show(ui, |ui| {
+                            let follow = Id::unique("shortcut-editor-focus");
+                            let mut last = ui.data(|d| d.get_temp::<Option<Id>>(follow)).flatten();
+                            crate::gui::follow_focus(ui, &mut last);
+                            ui.data_mut(|d| d.insert_temp(follow, last));
+                            dialog_title(
+                                ui,
+                                if id.is_some() {
+                                    tr("Edit shortcut")
+                                } else {
+                                    tr("New shortcut")
+                                },
+                            );
+                            ui.add_space(space::S);
+                            let edit = dialog_field(
+                                ui,
+                                egui::TextEdit::singleline(name)
+                                    .hint_text(hint(tr("Shortcut name"), regular(text::BODY))),
+                            );
+                            name_for_readers(ui, &edit, tr("Shortcut name"), "");
+                            let chord_edit = dialog_field(
+                                ui,
+                                egui::TextEdit::singleline(chord)
+                                    .hint_text(hint("CTRL + ALT + DELETE", regular(text::BODY))),
+                            );
+                            name_for_readers(ui, &chord_edit, tr("Keyboard shortcuts"), "");
+                            ui.label(RichText::new(tr("Use letters, digits, F1–F24, CTRL, SHIFT, ALT, WIN, TAB, ENTER, ESC, arrows or other key names.")).font(regular(text::CAPTION)).color(ON_SURFACE_VARIANT));
+                            let pad_target_id = Id::unique("shortcut-pad-target");
+                            let mut target = ui.data(|d| d.get_temp::<u8>(pad_target_id)).unwrap_or(0);
+                            // Not `gained_focus`, which egui never reports for a move of the D-pad. A dialog
+                            // opened anew starts at the name, not where the last one was left.
+                            if focus_first || edit.has_focus() || edit.clicked() {
+                                target = 0;
+                            } else if chord_edit.has_focus() || chord_edit.clicked() {
+                                target = 1;
+                            }
+                            ui.data_mut(|d| d.insert_temp(pad_target_id, target));
+                            if keys_on_screen {
+                                let field = if target == 0 { &edit } else { &chord_edit };
+                                pad_field(ui, field);
+                                ui.add_space(space::S);
+                                let first = if target == 0 {
+                                    text_pad(ui, name, None)
+                                } else {
+                                    text_pad(ui, chord, None)
+                                };
+                                // A on a field goes on to the keys that type into it.
+                                if focus_first
+                                    || (field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
+                                {
+                                    first.request_focus();
+                                    focused = true;
+                                }
+                            } else if focus_first {
+                                edit.request_focus();
+                                focused = true;
+                            }
+                            let edited = *chord != keys_before;
+                            let previous = chord.clone();
+                            let step_changed = steps.show(ui, chord, keys_on_screen || safe_area::is_tv(ctx));
+                            if *chord != previous {
+                                chord_edit.request_focus();
+                                chord_edit.scroll_to_me(None);
+                            }
+                            if edited || step_changed {
+                                // Other keys are another shortcut: its combo goes, and the row shows it.
+                                *combo = None;
+                            }
+                            if let Some(pads) = &self.pad_shortcuts {
+                                shortcut_combo::row(
+                                    ui,
+                                    crate::glyphs::Style::of(view.pads),
+                                    combo,
+                                    &shortcut_combo::taken(pads, &self.shortcuts, id.as_deref()),
+                                );
+                            }
+                            if let Some(error) = error {
+                                ui.label(RichText::new(error.as_str()).color(ERROR));
+                            }
+                        });
+                    crate::ui::coast::note(ui, &body);
                     dialog_buttons(ui, |ui| {
                         if primary_button(ui, "Save").clicked() {
-                            match crate::shortcuts::save(
-                                &mut self.shortcuts,
-                                id.as_deref(),
-                                name,
-                                chord,
-                            ) {
+                            let save = steps
+                                .steps(chord)
+                                .map_err(|e| crate::shortcuts::error_text(&e))
+                                .and_then(|steps| {
+                                    crate::shortcuts::save_steps(
+                                        &mut self.shortcuts,
+                                        id.as_deref(),
+                                        name,
+                                        steps,
+                                    )
+                                });
+                            match save {
                                 Ok(()) => {
                                     self.assign_shortcut_combo(id.as_deref(), *combo);
                                     commands.push(Command::SaveShortcuts);
@@ -653,7 +683,7 @@ impl Launcher {
                         .max_height(180.0)
                         .show(ui, |ui| {
                             for entry in &entries.data {
-                                ui.label(format!("{} · {}", entry.name, entry.keys.join(" + ")));
+                                ui.label(format!("{} · {}", entry.name, entry.summary()));
                             }
                             // Nothing in the list takes the focus: Up and Down read on in it.
                             let direction = ui.input(|i| {

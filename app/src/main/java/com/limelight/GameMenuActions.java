@@ -343,6 +343,11 @@ final class GameMenuActions {
             com.limelight.binding.input.KeyboardShortcuts.save(game, shortcuts);
         }
 
+        @Override public void send(com.limelight.binding.input.KeyboardShortcuts.Shortcut saved) {
+            game.streamMenuAction = () -> game.keyboardInput.sendMenuShortcut(saved);
+            if (streamMenuSheet != null) streamMenuSheet.sheet().dismiss();
+        }
+
         @Override public void send(int[] keys) {
             game.streamMenuAction = () -> game.keyboardInput.sendMenuShortcut(keys);
             if (streamMenuSheet != null) streamMenuSheet.sheet().dismiss();
@@ -363,6 +368,7 @@ final class GameMenuActions {
         if (!game.foreground || !game.connected || game.streamMenu != null) {
             return;
         }
+        game.keyboardInput.cancelShortcutReleases();
         if (splitSide() != null && !splitSide().splitStage.ready()) {
             SplitStage stage = splitSide().splitStage;
             if (!stage.opening()) stage.with(() -> {

@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Salvar</string>
     <string name="keyboard_shortcuts_delete">Excluir</string>
     <string name="keyboard_shortcuts_name">Nome do botão</string>
+    <string name="macro_add">Adicionar etapa</string>
+    <string name="macro_remove">Remover etapa</string>
+    <string name="macro_step">Etapa %1$d</string>
+    <string name="macro_hold">Pressionar (ms)</string>
+    <string name="macro_wait">Aguardar (ms)</string>
+    <string name="macro_limits">Use 1–16 etapas, pressione por 10–5000 ms e aguarde 0–10000 ms, até 30 s no total.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1–9 executa as primeiras nove macros na ordem da lista. Use 0 para parar.</string>
     <string name="keyboard_shortcuts_chord">Teclas, por exemplo CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Insira um nome e de 1 a 8 teclas compatíveis, sem repetições.</string>
     <string name="keyboard_shortcuts_import">Importar atalhos</string>

@@ -238,7 +238,9 @@ public class DesktopControlsPanelTest {
             AlertDialog edit = (AlertDialog) ShadowDialog.getLatestDialog();
             List<EditText> fields = new ArrayList<>();
             collect(edit.getWindow().getDecorView(), EditText.class, fields);
-            assertEquals(2, fields.size());
+            assertEquals(4, fields.size());
+            assertEquals("40", fields.get(2).getText().toString());
+            assertEquals("0", fields.get(3).getText().toString());
             fields.get(0).setText("My copy");
             fields.get(1).setText("CTRL+CTRL");
             edit.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
@@ -248,6 +250,7 @@ public class DesktopControlsPanelTest {
             edit.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             shadowOf(Looper.getMainLooper()).idle();
             assertEquals("My copy", KeyboardShortcuts.load(screen.get()).get(0).name);
+            assertNull(KeyboardShortcuts.load(screen.get()).get(0).macro);
             assertTrue(sink.keys.isEmpty());
             assertTrue(sink.mouse.isEmpty());
             assertNull(shadowOf(screen.get()).getNextStartedActivity());

@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Guardar</string>
     <string name="keyboard_shortcuts_delete">Eliminar</string>
     <string name="keyboard_shortcuts_name">Nombre del botón</string>
+    <string name="macro_add">Añadir paso</string>
+    <string name="macro_remove">Quitar paso</string>
+    <string name="macro_step">Paso %1$d</string>
+    <string name="macro_hold">Mantener (ms)</string>
+    <string name="macro_wait">Esperar (ms)</string>
+    <string name="macro_limits">Usa 1–16 pasos, mantén 10–5000 ms y espera 0–10000 ms, hasta 30 s en total.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Mayús + 1–9 ejecuta las primeras nueve macros en el orden de la lista. Usa 0 para detenerlas.</string>
     <string name="keyboard_shortcuts_chord">Teclas, por ejemplo CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Introduce un nombre y de 1 a 8 teclas compatibles sin repetir.</string>
     <string name="keyboard_shortcuts_import">Importar atajos</string>

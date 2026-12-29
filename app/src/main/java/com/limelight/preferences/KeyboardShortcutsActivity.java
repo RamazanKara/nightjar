@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
+import com.limelight.ui.MacroEditor;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
@@ -54,6 +54,7 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
     private AlertDialog importDialog;
     private AlertDialog editDialog, comboDialog;
     private EditText editName, editChord;
+    private MacroEditor editSteps;
     private MaterialButton editComboRow;
     private int editCombo = PadShortcuts.NONE;
     private String editId;
@@ -99,7 +100,8 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
             if (id == null || existing != null) {
                 edit(existing);
                 editName.setText(draft.getString("name", ""));
-                editChord.setText(draft.getString("chord", ""));
+                editSteps.restore(draft);
+                editChord = editSteps.firstChord();
                 // Last: the keys above took the combo away.
                 showCombo(draft.getInt("combo", PadShortcuts.NONE));
             }
@@ -113,6 +115,12 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
         page.text(getText(R.string.keyboard_shortcuts_help));
         boolean busy = Boolean.TRUE.equals(work.busy.getValue());
         List<Shortcut> entries = KeyboardShortcuts.load(this);
+        for (Shortcut entry : entries) {
+            if (entry.macro != null) {
+                page.text(getText(R.string.macro_hotkeys));
+                break;
+            }
+        }
         LinearLayout last = null;
         if (!entries.isEmpty()) {
             RowGroup rows = page.group(null);
@@ -203,7 +211,7 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
         grip.setMarginEnd(getResources().getDimensionPixelSize(R.dimen.space_s));
         handle.setPaddingRelative(0, handle.getPaddingTop(), 0, handle.getPaddingBottom());
         row.addView(handle, grip);
-        View edit = page.action(row, entry.name, KeyboardShortcuts.format(entry.keys()), page.open(row), () -> edit(entry));
+        View edit = page.action(row, entry.name, entry.summary(), page.open(row), () -> edit(entry));
         edit.setPaddingRelative(0, edit.getPaddingTop(), edit.getPaddingEnd(), edit.getPaddingBottom());
         RowPage.enable(edit, enabled);
         edit.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -347,16 +355,10 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
         name.setSingleLine(true);
         name.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(80)});
         com.limelight.ui.FieldLook.add(fields, name);
-        EditText chord = new EditText(this);
-        chord.setHint(R.string.keyboard_shortcuts_chord);
-        chord.setSingleLine(true);
-        chord.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        chord.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(256)});
-        com.limelight.ui.FieldLook.add(fields, chord);
-        if (existing != null) {
-            name.setText(existing.name);
-            chord.setText(KeyboardShortcuts.format(existing.keys()));
-        }
+        if (existing != null) name.setText(existing.name);
+        MacroEditor steps = new MacroEditor(fields, existing, () -> {
+            if (editComboRow != null) showCombo(PadShortcuts.NONE);
+        });
         MaterialButton comboRow = new MaterialButton(this, null, R.attr.nightjarButtonTonalStyle);
         comboRow.setAllCaps(false);
         comboRow.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
@@ -369,12 +371,6 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
         editComboRow = comboRow;
         showCombo(existing == null ? PadShortcuts.NONE
                 : PadShortcuts.comboOf(PadShortcuts.owners(this, KeyboardShortcuts.load(this)), existing.id));
-        // Other keys are another shortcut: its combo goes, and the row shows that before Save does it.
-        chord.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
-            @Override public void afterTextChanged(android.text.Editable s) { showCombo(PadShortcuts.NONE); }
-        });
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(fields);
         MaterialAlertDialogBuilder builder = new NavigationDialogBuilder(this)
@@ -390,18 +386,20 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
         AlertDialog dialog = builder.create();
         editDialog = dialog;
         editName = name;
-        editChord = chord;
+        editSteps = steps;
+        editChord = steps.firstChord();
         editId = existing == null ? null : existing.id;
         dialog.setOnDismissListener(ignored -> {
             editDialog = null;
             editName = editChord = null;
+            editSteps = null;
             editComboRow = null;
             editId = null;
         });
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try {
-                Shortcut entry = new Shortcut(existing == null ? UUID.randomUUID().toString() : existing.id,
-                        name.getText().toString(), KeyboardShortcuts.parseChord(chord.getText().toString()));
+                Shortcut entry = steps.build(existing == null ? UUID.randomUUID().toString() : existing.id,
+                        name.getText().toString());
                 List<Shortcut> entries = KeyboardShortcuts.load(this);
                 int index = -1;
                 for (int i = 0; i < entries.size(); i++) if (entries.get(i).id.equals(entry.id)) index = i;
@@ -412,7 +410,7 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
                 dialog.dismiss();
                 refresh();
             } catch (IllegalArgumentException e) {
-                chord.setError(getString(R.string.keyboard_shortcuts_invalid));
+                steps.showError();
             }
         }));
         dialog.show();
@@ -478,7 +476,7 @@ public final class KeyboardShortcutsActivity extends NightjarActivity {
             Bundle draft = new Bundle();
             draft.putString("id", editId);
             draft.putString("name", editName.getText().toString());
-            draft.putString("chord", editChord.getText().toString());
+            editSteps.save(draft);
             draft.putInt("combo", editCombo);
             state.putBundle(STATE_DRAFT, draft);
         }

@@ -402,6 +402,7 @@ fn typing_with_a_pad(dialog: Dialog) -> Frames {
 #[test]
 fn a_controller_writes_both_fields_of_a_shortcut_and_a_new_one_starts_at_the_name() {
     let new = || Dialog::Shortcut {
+        steps: Default::default(),
         id: None,
         name: String::new(),
         chord: String::new(),
@@ -589,6 +590,7 @@ fn a_controller_reads_a_long_list_of_shortcuts_before_importing_it() {
     let mut entries = crate::shortcuts::Shortcuts::default();
     entries.data = (1..=40)
         .map(|n| crate::shortcuts::Shortcut {
+            steps: vec![],
             id: n.to_string(),
             name: format!("Shortcut {n}"),
             keys: vec!["F1".into()],
@@ -605,4 +607,56 @@ fn a_controller_reads_a_long_list_of_shortcuts_before_importing_it() {
         pad_press(&mut f, Key::ArrowUp);
     }
     assert!(shows(&f, "Shortcut 1 · F1"), "{:?}", f.drawn);
+}
+
+#[test]
+fn shortcut_steps_can_be_added_reordered_and_removed_in_the_dialog() {
+    let mut f = Frames::new(record("Studio", true, false), Reach::Online);
+    f.l.ask(Dialog::Shortcut {
+        steps: Default::default(),
+        id: None,
+        name: "Paste".into(),
+        chord: "CTRL + C".into(),
+        combo: None,
+        error: None,
+    });
+    f.settle();
+    click_in_dialog(&mut f, "Add step");
+    f.settle();
+    let Dialog::Shortcut { chord, .. } = &mut f.l.dialog else {
+        panic!("editor closed")
+    };
+    assert!(chord.is_empty());
+    *chord = "CTRL + V".into();
+    f.settle();
+    click_in_dialog(&mut f, "Move up");
+    f.settle();
+    assert!(shows(&f, "Move down"));
+    click_in_dialog(&mut f, "Remove step");
+    f.settle();
+    assert!(matches!(&f.l.dialog, Dialog::Shortcut {chord,..} if chord == "CTRL + C"));
+    click_in_dialog(&mut f, "Save");
+    f.settle();
+    assert_eq!(f.l.shortcuts.data[0].keys, ["CTRL", "C"]);
+    assert!(f.l.shortcuts.data[0].steps.is_empty());
+}
+
+#[test]
+fn controller_opens_a_timing_keypad_and_back_keeps_the_shortcut_dialog() {
+    let mut f = typing_with_a_pad(Dialog::Shortcut {
+        steps: Default::default(),
+        id: None,
+        name: "Paste".into(),
+        chord: "CTRL + V".into(),
+        combo: None,
+        error: None,
+    });
+    let field = Id::unique(("shortcut-duration", "Hold (ms)"));
+    f.ctx.memory_mut(|m| m.request_focus(field));
+    f.settle();
+    pad_press(&mut f, Key::Enter);
+    assert!(numpad::is_open(&f.ctx));
+    pad_press(&mut f, Key::Escape);
+    assert!(!numpad::is_open(&f.ctx));
+    assert!(matches!(f.l.dialog, Dialog::Shortcut { .. }));
 }

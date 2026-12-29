@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Lưu</string>
     <string name="keyboard_shortcuts_delete">Xóa</string>
     <string name="keyboard_shortcuts_name">Tên nút</string>
+    <string name="macro_add">Thêm bước</string>
+    <string name="macro_remove">Xóa bước</string>
+    <string name="macro_step">Bước %1$d</string>
+    <string name="macro_hold">Giữ (ms)</string>
+    <string name="macro_wait">Chờ (ms)</string>
+    <string name="macro_limits">Dùng 1–16 bước, giữ 10–5000 ms, chờ 0–10000 ms, tổng cộng tối đa 30 giây.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1–9 chạy chín macro đầu tiên theo thứ tự danh sách. Dùng số 0 để dừng.</string>
     <string name="keyboard_shortcuts_chord">Phím, ví dụ CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Nhập tên và 1–8 phím được hỗ trợ, không trùng lặp.</string>
     <string name="keyboard_shortcuts_import">Nhập phím tắt</string>

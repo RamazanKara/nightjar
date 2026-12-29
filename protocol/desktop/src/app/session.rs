@@ -8,6 +8,18 @@ mod runtime;
 pub(crate) use runtime::{PendingEnd, StreamDiskIo, TimerResolution};
 use runtime::{REASON_WAIT, StreamAgain, save_stream_settings};
 
+fn numbered_macro(saved: &shortcuts::Shortcuts, digit: usize) -> Option<&shortcuts::Shortcut> {
+    saved.data.iter().filter(|s| !s.steps.is_empty()).nth(digit.checked_sub(1)?)
+}
+
+#[test]
+fn keyboard_macro_numbers_skip_classic_chords_and_reserve_zero_for_cancel() {
+    let saved = shortcuts::Shortcuts::parse(r#"{"data":[{"id":"a","name":"A","keys":["A"]},{"id":"b","name":"B","steps":[{"keys":["B"],"hold_ms":50}]}]}"#).unwrap();
+    assert!(numbered_macro(&saved, 0).is_none());
+    assert_eq!(numbered_macro(&saved, 1).unwrap().id, "b");
+    assert!(numbered_macro(&saved, 2).is_none());
+}
+
 impl App {
     fn connected_pad_style(&self) -> crate::glyphs::Style {
         crate::glyphs::Style::of_brands(self.pads.pads.iter().map(gamepad::Pad::brand))
@@ -2864,7 +2876,24 @@ impl App {
             streaming.needs_redraw = true;
         }
         let stream_event = self.overlay.mask_forwarded_pen_event(event);
+        if kind == SDL_EVENT_KEY_DOWN && key_action.is_none() && !repeat {
+            // SAFETY: the event is a key press.
+            let k = unsafe { event.key };
+            if let Some(digit) = shortcuts_runtime::macro_digit(k.scancode, k.r#mod) {
+                let shortcut = numbered_macro(&self.launcher.shortcuts, digit);
+                if (digit == 0 || shortcut.is_some()) && streaming.queue_macro(shortcut) {
+                    return;
+                }
+            }
+        }
         streaming.handle(&stream_event, self.window, self.renderer, &mut self.pads);
+        if kind == SDL_EVENT_KEY_UP {
+            // SAFETY: the event is a key release. Forward the last modifier up before starting.
+            let mods = unsafe { event.key.r#mod };
+            if mods.0 & (SDL_KMOD_SHIFT.0 | SDL_KMOD_CTRL.0 | SDL_KMOD_ALT.0) == 0 {
+                streaming.finish_macro_hotkey();
+            }
+        }
         // What opened the Control Center (or acts on the Launch Curtain) names its hints from its first frame on.
         if (streaming.menu_visible || streaming.curtain_down())
             && let Some(source) = input_source::of(event, |id| self.pads.real_pad_type(id))
@@ -3353,6 +3382,7 @@ impl App {
                 id,
                 keys: Some(keys),
             } => shortcuts::Shortcut {
+                steps: vec![],
                 id: id.to_owned(),
                 name: String::new(),
                 keys: keys.iter().map(|key| (*key).to_owned()).collect(),

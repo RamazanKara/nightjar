@@ -623,7 +623,11 @@ fn tile(
         }
         Cell::Shortcut(n) => {
             let shortcut = &saved.data[*n];
-            let keys = keys_under_for_platform(&shortcut.name, &shortcut.keys, platform);
+            let keys = if shortcut.steps.is_empty() {
+                keys_under_for_platform(&shortcut.name, &shortcut.keys, platform)
+            } else {
+                Some(shortcut.summary())
+            };
             let id = egui::Id::unique(("control-center-shortcut", *n));
             shortcut_tile(ui, id, width, &shortcut.name, keys.as_deref())
         }
@@ -906,7 +910,11 @@ pub fn shortcuts_page_for_platform(
     cards::grid(ui, count, |ui, index, width| {
         let id = egui::Id::unique(("stream-shortcut", index));
         let response = if let Some(s) = saved.data.get(index) {
-            let keys = keys_under_for_platform(&s.name, &s.keys, platform);
+            let keys = if s.steps.is_empty() {
+                keys_under_for_platform(&s.name, &s.keys, platform)
+            } else {
+                Some(s.summary())
+            };
             shortcut_tile(ui, id, width, &s.name, keys.as_deref())
         } else if let Some(b) = built.get(index - saved.data.len()) {
             let keys: Vec<String> = b.keys.iter().map(|k| k.to_string()).collect();
@@ -928,6 +936,7 @@ pub fn shortcuts_page_for_platform(
             ShortcutChoice::Send(s.clone())
         } else if let Some(b) = built.get(index - saved.data.len()) {
             ShortcutChoice::Send(Shortcut {
+                steps: vec![],
                 id: b.id.into(),
                 name: built_in_label(b.id).into(),
                 keys: b.keys.iter().map(|k| k.to_string()).collect(),
@@ -942,7 +951,11 @@ pub fn shortcuts_page_for_platform(
             if menu_style::opens(
                 ui,
                 &shortcut.name,
-                Some(&format::chord_label_for_platform(&shortcut.keys, platform)),
+                Some(&if shortcut.steps.is_empty() {
+                    format::chord_label_for_platform(&shortcut.keys, platform)
+                } else {
+                    shortcut.summary()
+                }),
             )
             .clicked()
             {
@@ -961,6 +974,7 @@ pub struct Draft {
     pub id: Option<String>,
     pub name: String,
     pub keys: Vec<String>,
+    pub steps: crate::ui::macro_editor::MacroEditor,
     pub error: Option<String>,
 }
 
@@ -969,7 +983,12 @@ impl Draft {
         Self {
             id: Some(shortcut.id.clone()),
             name: shortcut.name.clone(),
-            keys: shortcut.keys.clone(),
+            steps: crate::ui::macro_editor::MacroEditor::edit(&shortcut.steps),
+            keys: shortcut
+                .steps
+                .first()
+                .map_or(&shortcut.keys, |step| &step.keys)
+                .clone(),
             error: None,
         }
     }
@@ -1002,7 +1021,11 @@ impl Draft {
         } else {
             self.name.clone()
         };
-        match saved.save(self.id.as_deref(), &name, &self.keys, "desktop") {
+        match self
+            .steps
+            .steps(&self.keys.join(" + "))
+            .and_then(|steps| saved.save_steps(self.id.as_deref(), &name, steps, "desktop"))
+        {
             Ok(_) => true,
             Err(error) => {
                 self.error = Some(crate::shortcuts::error_text(&error));
@@ -1142,6 +1165,15 @@ pub fn editor_for_platform(
     ui.spacing_mut().item_spacing.y = row_gap;
     if let Some(key) = toggled {
         draft.toggle(&key);
+    }
+    let mut selected = draft.keys.join(" + ");
+    draft.steps.show(ui, &mut selected, false);
+    if selected != draft.keys.join(" + ") {
+        draft.keys = selected
+            .split(" + ")
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .collect();
     }
     if let Some(error) = &draft.error {
         ui.add_space(space::S);

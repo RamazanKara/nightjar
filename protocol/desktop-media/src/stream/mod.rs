@@ -737,8 +737,10 @@ pub struct Streaming {
     /// The shortcut sheet over the stream controls, and how it was opened.
     pub shortcut_sheet: Option<Sheet>,
     keys_down: HashSet<u16>,
-    /// A shortcut's chord held on the PC, and when it goes up.
-    shortcut_held: Option<(crate::shortcuts_runtime::Held, Instant)>,
+    /// A keyboard trigger waiting for the physical modifiers to be released.
+    pending_macro: Option<Box<crate::shortcuts::Shortcut>>,
+    /// Allocated only for the lifetime of a chord or timed sequence.
+    shortcut_held: Option<Box<crate::shortcuts_runtime::Playback>>,
     mouse_down: HashSet<u8>,
     physical_left_in_mouse_down: bool,
     touch: touch::Touch,

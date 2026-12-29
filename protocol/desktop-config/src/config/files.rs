@@ -48,6 +48,15 @@ pub(super) struct Kind {
     pub check: Option<Check>,
 }
 
+/// Keep large shortcut collections within the same byte limit as the import and merge checks.
+pub(super) fn stored_text(name: &str, value: &Value) -> serde_json::Result<String> {
+    let pretty = serde_json::to_string_pretty(value)?;
+    if name == super::kinds::SHORTCUTS.name && pretty.len() > crate::shortcuts::MAX_BYTES {
+        return serde_json::to_string(value);
+    }
+    Ok(pretty)
+}
+
 /// What this window last read or saved of a file.
 #[derive(Clone)]
 struct Seen {
@@ -314,7 +323,7 @@ impl Files {
         if let Some(stored) = kind.stored {
             stored(&mut value);
         }
-        let text = serde_json::to_string_pretty(&value).map_err(io::Error::other)?;
+        let text = stored_text(kind.name, &value).map_err(io::Error::other)?;
         std::fs::create_dir_all(&self.dir)?;
         write_private(&path, text.as_bytes())?;
         let kept = back_up_copy(&path, text.as_bytes());
@@ -322,4 +331,18 @@ impl Files {
         lock(&self.seen).insert(kind.name, Seen { value: now, text });
         kept
     }
+}
+
+#[test]
+fn large_macro_lists_fit_the_same_limit_on_disk_as_in_the_editor() {
+    let mut list = crate::shortcuts::Shortcuts::default();
+    let step = nightjar_policy::shortcuts::MacroStep::from_chord("CTRL + V", 50, 20).unwrap();
+    for _ in 0..32 {
+        list.save_steps(None, "Paste", vec![step.clone(); 16], "macro")
+            .unwrap();
+    }
+    let value = serde_json::to_value(&list).unwrap();
+    assert!(serde_json::to_string_pretty(&value).unwrap().len() > crate::shortcuts::MAX_BYTES);
+    let text = stored_text(super::kinds::SHORTCUTS.name, &value).unwrap();
+    assert_eq!(crate::shortcuts::parse(&text).unwrap(), list);
 }

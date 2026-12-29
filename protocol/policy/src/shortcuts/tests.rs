@@ -119,6 +119,7 @@ fn a_shortcut_added_in_the_stream_gets_a_free_id_and_the_limit_holds() {
 fn a_saved_chord_replaces_the_built_in_with_the_same_keys() {
     assert_eq!(built_ins(&[]).len(), BUILT_INS.len());
     let saved = [Shortcut {
+        steps: vec![],
         id: "a".into(),
         name: "Taskmgr".into(),
         keys: vec!["ESC".into(), "SHIFT".into(), "CTRL".into()],
@@ -211,6 +212,7 @@ fn modifiers_go_first_whatever_order_the_keys_were_picked_in() {
 #[test]
 fn a_saved_chord_with_an_unknown_key_does_not_hide_a_built_in() {
     let saved = [Shortcut {
+        steps: vec![],
         id: "a".into(),
         name: "Old".into(),
         keys: vec![
@@ -222,6 +224,7 @@ fn a_saved_chord_with_an_unknown_key_does_not_hide_a_built_in() {
     }];
     assert_eq!(built_ins(&saved).len(), BUILT_INS.len());
     let saved = [Shortcut {
+        steps: vec![],
         id: "a".into(),
         name: "Old".into(),
         keys: vec!["ANDROID_KEYCODE_300".into()],

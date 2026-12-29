@@ -364,7 +364,8 @@ final class GameRadialWheel implements ControllerHandler.RadialWheelHost {
             if (seat.kind == WheelSlots.Kind.TILE) {
                 game.menuActions.runWheelTile(seat.id);
             } else if (seat.keys() != null && game.conn != null && game.conn.canSendInput()) {
-                game.keyboardInput.sendMenuShortcut(seat.keys());
+                if (seat.shortcut != null) game.keyboardInput.sendMenuShortcut(seat.shortcut);
+                else game.keyboardInput.sendMenuShortcut(seat.keys());
             }
         });
     }

@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Сохранить</string>
     <string name="keyboard_shortcuts_delete">Удалить</string>
     <string name="keyboard_shortcuts_name">Название кнопки</string>
+    <string name="macro_add">Добавить шаг</string>
+    <string name="macro_remove">Удалить шаг</string>
+    <string name="macro_step">Шаг %1$d</string>
+    <string name="macro_hold">Удержание (мс)</string>
+    <string name="macro_wait">Пауза (мс)</string>
+    <string name="macro_limits">От 1 до 16 шагов, удержание 10–5000 мс, пауза 0–10000 мс, всего до 30 с.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1–9 запускает первые девять макросов в порядке списка. Для остановки используйте 0.</string>
     <string name="keyboard_shortcuts_chord">Клавиши, например CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Введите название и от 1 до 8 поддерживаемых клавиш без повторов.</string>
     <string name="keyboard_shortcuts_import">Импортировать сочетания</string>

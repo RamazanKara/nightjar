@@ -577,6 +577,7 @@ fn every_settings_page_fits(mut f: Frames) {
             error: None,
         },
         Dialog::Shortcut {
+            steps: Default::default(),
             id: None,
             name: String::new(),
             chord: String::new(),

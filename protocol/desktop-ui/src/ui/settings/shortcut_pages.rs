@@ -151,6 +151,7 @@ impl Launcher {
                     id: None,
                     name: String::new(),
                     chord: String::new(),
+                    steps: Default::default(),
                     combo: None,
                     error: None,
                 };
@@ -167,6 +168,14 @@ impl Launcher {
         });
         ui.add_space(space::L);
         column(ui, design_tokens::LAYOUT_SETTINGS_MAX_WIDTH, |ui| {
+            if self
+                .shortcuts
+                .data
+                .iter()
+                .any(|entry| !entry.steps.is_empty())
+            {
+                ui.label(tr("Ctrl + Alt + Shift + 1–9 runs the first nine macros in list order. Use 0 instead to stop."));
+            }
             let last = self.shortcuts.data.len().saturating_sub(1);
             let rows: Vec<(Response, Response)> = self
                 .shortcuts
@@ -175,11 +184,16 @@ impl Launcher {
                 .map(|shortcut| {
                     let id = |what: &str| Id::unique((what, &shortcut.id));
                     let (edit, more) = (id("shortcut-edit"), id("shortcut-more"));
+                    let (note, keys) = if shortcut.steps.is_empty() {
+                        (String::new(), caps(&shortcut.keys))
+                    } else {
+                        (shortcut.summary(), Vec::new())
+                    };
                     keys_row(
                         ui,
                         &shortcut.name,
-                        "",
-                        &caps(&shortcut.keys),
+                        &note,
+                        &keys,
                         en("Edit"),
                         edit,
                         Some(more),
@@ -196,7 +210,12 @@ impl Launcher {
                     self.dialog = Dialog::Shortcut {
                         id: Some(shortcut.id.clone()),
                         name: shortcut.name.clone(),
-                        chord: shortcut.keys.join(" + "),
+                        chord: shortcut
+                            .steps
+                            .first()
+                            .map_or(&shortcut.keys, |step| &step.keys)
+                            .join(" + "),
+                        steps: crate::ui::macro_editor::MacroEditor::edit(&shortcut.steps),
                         combo: self
                             .pad_shortcuts
                             .as_ref()

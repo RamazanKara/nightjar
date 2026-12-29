@@ -548,6 +548,9 @@ final class GameStreamUiSetup {
         game.controllerHandler.setRadialWheelHost(game.radialWheel);
         game.controllerHandler.setPadShortcutHost(new ControllerHandler.PadShortcutHost() {
             @Override public boolean takesPadShortcuts() { return game.keyboardInput.takesPadShortcuts(); }
+            @Override public void sendPadShortcut(com.limelight.binding.input.KeyboardShortcuts.Shortcut saved) {
+                game.keyboardInput.sendPadShortcut(saved);
+            }
             @Override public void sendPadShortcut(int[] keys) { game.keyboardInput.sendPadShortcut(keys); }
         });
         game.conn.setControllerPreparation(() -> {

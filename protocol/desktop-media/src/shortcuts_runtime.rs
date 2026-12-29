@@ -1,6 +1,9 @@
 //! SDL3 and `nightjar-core` input runtime helpers for `nightjar-desktop-config::shortcuts`:
 //! scancode lookup, keyboard-layout key naming, modifier masks, hotkey dispatch and chord press/release.
 
+mod playback;
+pub(crate) use playback::Playback;
+
 use std::collections::HashSet;
 
 use nightjar_core::input::packets::modifier;
@@ -189,6 +192,16 @@ fn modifier_bits(mods: SDL_Keymod) -> u8 {
     .into_iter()
     .filter(|(flag, _)| has(*flag))
     .fold(0, |mask, (_, bit)| mask | bit)
+}
+
+/// Numbered macro hotkeys pass through the event loop so configured stream actions win.
+pub fn macro_digit(scancode: SDL_Scancode, mods: SDL_Keymod) -> Option<usize> {
+    if modifier_bits(mods) != 7 { return None; }
+    match scancode {
+        _ if (SDL_SCANCODE_1.0..=SDL_SCANCODE_9.0).contains(&scancode.0) => Some((scancode.0 - SDL_SCANCODE_1.0 + 1) as usize),
+        SDL_SCANCODE_0 => Some(0),
+        _ => None,
+    }
 }
 
 /// The stream hotkey a key press does: its key with exactly the chord's modifiers held.

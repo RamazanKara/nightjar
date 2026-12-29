@@ -263,6 +263,7 @@ public final class NightjarInputJni {
      * none is left), {@code owners} (each combo's shortcut ID or null), and {@code ok}, false when the combo is taken.
      */
     public static native String padShortcutAssignments(String text, String saved, String id, int combo);
+    public static native String macroSchedule(String steps);
 
     /** A combo's name on a controller of this USB vendor: {@code Select+X}. {@code direction} names its D-pad direction. */
     public static native String padShortcutLabel(int combo, int vendor, String direction);

@@ -56,6 +56,7 @@ fn layout_char(code: u16) -> Option<char> {
 /// Why a shortcut file or chord was refused, in the user's language.
 pub fn error_text(error: &ShortcutError) -> String {
     match error {
+        ShortcutError::Timing => tr("Use 1–16 steps, hold 10–5000 ms, wait 0–10000 ms, up to 30 s total.").into(),
         ShortcutError::TooLarge => tr("Shortcut file is larger than 64 KiB.").into(),
         ShortcutError::Invalid(detail) => trf("Invalid shortcut file: {}", &[detail]),
         ShortcutError::Version => tr("Unsupported shortcut file version.").into(),
@@ -93,13 +94,24 @@ pub fn save(
     name: &str,
     chord: &str,
 ) -> Result<(), String> {
+    let step = policy::MacroStep::from_chord(chord, policy::timed::DEFAULT_HOLD_MS, 0)
+        .map_err(|e| error_text(&e))?;
+    save_steps(shortcuts, id, name, vec![step])
+}
+
+pub fn save_steps(
+    shortcuts: &mut Shortcuts,
+    id: Option<&str>,
+    name: &str,
+    steps: Vec<policy::MacroStep>,
+) -> Result<(), String> {
     // The time in a new one's ID: another window may add one before either sees the other's, and
     // the two would be one in the file.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos());
     shortcuts
-        .save_chord(id, name, chord, &format!("desktop-{now:x}"))
+        .save_steps(id, name, steps, &format!("desktop-{now:x}"))
         .map(drop)
         .map_err(|e| error_text(&e))
 }

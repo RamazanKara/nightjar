@@ -693,6 +693,7 @@ pub enum Dialog {
         id: Option<String>,
         name: String,
         chord: String,
+        steps: super::macro_editor::MacroEditor,
         combo: Option<nightjar_policy::controller::pad_shortcut::Combo>,
         error: Option<String>,
     },

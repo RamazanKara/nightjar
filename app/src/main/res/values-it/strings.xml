@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">Salva</string>
     <string name="keyboard_shortcuts_delete">Elimina</string>
     <string name="keyboard_shortcuts_name">Nome del pulsante</string>
+    <string name="macro_add">Aggiungi passaggio</string>
+    <string name="macro_remove">Rimuovi passaggio</string>
+    <string name="macro_step">Passaggio %1$d</string>
+    <string name="macro_hold">Pressione (ms)</string>
+    <string name="macro_wait">Attesa (ms)</string>
+    <string name="macro_limits">Usa 1–16 passaggi con pressione di 10–5000 ms e attesa di 0–10000 ms, per un massimo di 30 s in totale.</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Maiusc + 1–9 esegue le prime nove macro in ordine di elenco. Usa 0 per interrompere.</string>
     <string name="keyboard_shortcuts_chord">Tasti, ad esempio CTRL + C</string>
     <string name="keyboard_shortcuts_invalid">Inserisci un nome e da 1 a 8 tasti supportati senza duplicati.</string>
     <string name="keyboard_shortcuts_import">Importa scorciatoie</string>

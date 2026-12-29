@@ -348,6 +348,9 @@ final class GamePcKeyboardInput {
         hidePcKeyboard();
         if (game.keyboardOverlay == null) {
             game.keyboardOverlay = new KeyboardOverlay(game, new DesktopControlsPanel.Sink() {
+                @Override public void sendSaved(com.limelight.binding.input.KeyboardShortcuts.Shortcut saved) {
+                    if (game.touchInput.canSendDesktopInput()) owner.sendPadShortcut(saved);
+                }
                 @Override public void sendKeys(int[] keys) {
                     if (game.touchInput.canSendDesktopInput()) owner.sendKeyboardShortcut(keys);
                 }

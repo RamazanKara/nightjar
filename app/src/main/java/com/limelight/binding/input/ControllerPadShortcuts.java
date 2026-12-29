@@ -109,7 +109,7 @@ final class ControllerPadShortcuts {
     }
 
     private void fired(int combo) {
-        int[] keys = combo < 0 ? null : table.keys[combo];
+        KeyboardShortcuts.Shortcut keys = combo < 0 ? null : table.shortcuts[combo];
         ControllerHandler.PadShortcutHost host = this.host;
         if (keys == null || host == null) return;
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) host.sendPadShortcut(keys);

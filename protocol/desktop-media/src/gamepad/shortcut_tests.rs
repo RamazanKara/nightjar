@@ -19,6 +19,7 @@ struct Stream {
 
 fn shortcut(id: &str, keys: &[&str]) -> crate::shortcuts::Shortcut {
     crate::shortcuts::Shortcut {
+        steps: vec![],
         id: id.into(),
         name: id.into(),
         keys: keys.iter().map(|key| (*key).to_owned()).collect(),

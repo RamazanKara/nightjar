@@ -556,6 +556,7 @@ fn a_refused_controller_moves_no_mouse_and_sends_no_shortcut() {
         pads.set_shortcuts(vec![(
             Combo::X,
             crate::shortcuts::Shortcut {
+                steps: vec![],
                 id: "win".into(),
                 name: "win".into(),
                 keys: vec!["WIN".into()],

@@ -13,6 +13,7 @@ mod pad_shortcut;
 mod sc26;
 mod slots;
 mod state;
+mod timed;
 mod wheel_slots;
 
 use jni::JNIEnv;

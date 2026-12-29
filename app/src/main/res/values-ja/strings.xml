@@ -397,6 +397,13 @@
     <string name="keyboard_shortcuts_save">保存</string>
     <string name="keyboard_shortcuts_delete">削除</string>
     <string name="keyboard_shortcuts_name">ボタン名</string>
+    <string name="macro_add">ステップを追加</string>
+    <string name="macro_remove">ステップを削除</string>
+    <string name="macro_step">ステップ %1$d</string>
+    <string name="macro_hold">長押し（ミリ秒）</string>
+    <string name="macro_wait">待機（ミリ秒）</string>
+    <string name="macro_limits">1～16 ステップで、長押しは 10～5000 ミリ秒、待機は 0～10000 ミリ秒、合計 30 秒以内にしてください。</string>
+    <string name="macro_hotkeys">Ctrl + Alt + Shift + 1～9 でリストの先頭から 9 個のマクロを実行します。停止するには数字を 0 にします。</string>
     <string name="keyboard_shortcuts_chord">キー（例: CTRL + C）</string>
     <string name="keyboard_shortcuts_invalid">名前と、重複のない 1～8 個の対応キーを入力してください。</string>
     <string name="keyboard_shortcuts_import">ショートカットをインポート</string>
