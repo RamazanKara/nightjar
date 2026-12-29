@@ -173,29 +173,6 @@ pub(super) struct Overlay {
     pub(super) select_guests: bool,
 }
 
-impl Overlay {
-    /// Both the remote and a controller send Back here. Only Back at the root closes the menu.
-    pub(super) fn back(&mut self, ctx: &egui::Context) -> bool {
-        if numpad::dismiss(ctx) {
-            return true;
-        }
-        let Some(page) = self.page.back() else {
-            return false;
-        };
-        self.page = page;
-        self.focus_first = true;
-        true
-    }
-
-    pub(super) fn close(&mut self, ctx: &egui::Context) {
-        numpad::clear(ctx);
-        self.open = false;
-        self.center.closed();
-        self.page = MenuPage::Grid;
-        self.menu_focus = None;
-    }
-}
-
 impl Default for Overlay {
     fn default() -> Self {
         Self {
