@@ -2,8 +2,10 @@
 <!-- A stream tip (TipCard) on Home and on the PC list. On a wide window the card puts the words beside the buttons. A
      screen reader hears the heading and the sentence, also when the sentence changes, then the buttons. -->
 <com.limelight.tips.TipCard xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/stream_tip_card" android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/glass_notice"
+    android:clipChildren="false" android:clipToPadding="false"
     android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
     android:paddingTop="@dimen/space_m" android:paddingBottom="@dimen/space_m" android:visibility="gone">
     <LinearLayout android:id="@+id/stream_tip_text" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -20,7 +22,7 @@
             android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurface" />
     </LinearLayout>
     <com.limelight.ui.WrapRow android:id="@+id/stream_tip_buttons" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_s" android:clipChildren="false" android:clipToPadding="false">
+        android:layout_marginTop="@dimen/space_s" android:clipChildren="false" android:clipToPadding="false" app:linksOnEdge="true">
         <com.limelight.ui.GlassButton android:id="@+id/stream_tip_main" style="@style/Widget.Nightjar.Glass.Control"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_target" />
         <com.limelight.ui.GlassButton android:id="@+id/stream_tip_leave" style="@style/Widget.Nightjar.Glass.Link"

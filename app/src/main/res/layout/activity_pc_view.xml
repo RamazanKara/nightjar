@@ -50,7 +50,8 @@
                         android:layout_marginTop="@dimen/nj_space_s" android:text="@string/discovery_start" android:accessibilityLiveRegion="polite"
                         android:textAppearance="@style/TextAppearance.Nightjar.Body" android:textColor="?attr/colorOnSurfaceVariant" />
                     <com.limelight.ui.WrapRow android:id="@+id/first_run_actions" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/first_run_actions_top" android:clipChildren="false" android:clipToPadding="false">
+                        android:layout_marginTop="@dimen/first_run_actions_top" android:clipChildren="false" android:clipToPadding="false"
+                        app:linksOnEdge="true">
                         <com.limelight.ui.GlassButton android:id="@+id/discovery_add"
                             style="@style/Widget.Nightjar.Glass.Play" android:layout_width="wrap_content" android:layout_height="wrap_content"
                             android:nextFocusDown="@+id/discovery_help" android:text="@string/title_add_pc" app:icon="@drawable/ic_glass_plus" />

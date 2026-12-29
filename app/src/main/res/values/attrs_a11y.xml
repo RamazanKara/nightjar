@@ -50,6 +50,10 @@
         <!-- No fill at rest: a link, More, a back button on a plain page. -->
         <attr name="glassLink" format="boolean" />
     </declare-styleable>
+    <declare-styleable name="WrapRow">
+        <!-- A link that starts a new line has its words on the row's edge. The row needs 16dp beside it: the least margin of a page. -->
+        <attr name="linksOnEdge" format="boolean" />
+    </declare-styleable>
     <!-- The glass colours that differ between the looks. The themes point them at the design tokens. -->
     <attr name="glassCanvas" format="color" />
     <attr name="glassPlaceholder" format="color" />
