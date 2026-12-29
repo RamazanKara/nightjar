@@ -116,6 +116,20 @@ public class ModernControllerPointerPadTest extends ModernControllerHarness {
         assertTrue("and turns it further at 200 %: " + turned[0] + " vs " + turned[1], turned[1] > turned[0]);
     }
 
+    /** Nightjar #497: landing again while the last swipe still turns must not leave the stick pushed. */
+    @Test public void aFingerRestingOnTheCameraTouchpadStopsTheTurn() {
+        PadControlView pad = pointerController(true).view(PadLayout.Control.POINTER_PAD);
+        float x = pad.getWidth() / 2f, y = pad.getHeight() / 2f;
+        pad.down(0, x, y, 1000);
+        for (int i = 1; i <= 4; i++) pad.move(0, x + 40 * i, y, 1_000_000_000L + i * 8_000_000L);
+        pad.up(0, 1033);
+        assertTrue("The flick is still turning", last()[3] > 0);
+        pad.down(0, x, y, 1040);
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS);
+        assertEquals("The resting finger caught the camera", 0, last()[3]);
+        pad.up(0, 1300);
+    }
+
     /** M6: a scroll is never a right click, even when the first finger lifts before the scroll starts. */
     @Test public void aScrollNeverRightClicksAfterTheFirstFingerLifts() {
         pointerButtons.clear();

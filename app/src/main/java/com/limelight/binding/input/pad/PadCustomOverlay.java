@@ -100,6 +100,7 @@ final class PadCustomOverlay {
         this.safeTop = frame.getPaddingTop();
         this.safeRight = frame.getPaddingRight();
         this.safeBottom = frame.getPaddingBottom();
+        PadCameraTicker.drive(aimForwarder);
     }
 
     void setPointerSink(ModernController.PointerSink sink) {

@@ -188,4 +188,14 @@ public class PadGyroTest {
         aim.sample(235_000_001, 0, 1, 0);
         assertArrayEquals(new float[2], stick, 0);
     }
+
+    /** A Look zone's touch sensitivity reaches 800 %, but older versions drop a gyro outside 25 to 400 %. */
+    @Test public void theGyroKeepsTheRangeOlderVersionsRead() {
+        PadTouchZone zone = new PadTouchZone();
+        zone.setSensitivityPercent(1000);
+        assertEquals(800, zone.sensitivityPercent);
+        assertEquals(400, PadGyroConfig.always().tune(800, PadGyroCurve.LINEAR).sensitivity);
+        assertNull(PadGyroConfig.parse("g1:a:500:0"));
+        assertEquals(400, PadGyroConfig.parse("g1:a:400:0").sensitivity);
+    }
 }

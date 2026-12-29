@@ -7,53 +7,51 @@ import com.limelight.nvstream.input.MouseButtonPacket;
 
 /**
  * Handles pointer touchpad ({@link PadLayout.Shape#TOUCHPAD}) gestures for {@link PadControlView}: relative mouse
- * motion or smoothed right-stick camera motion with release decay, single-finger tap left-click, two-finger tap
+ * motion or right-stick camera motion as a Look (Stick) zone's, single-finger tap left-click, two-finger tap
  * right-click and two-finger vertical/horizontal scrolling.
  */
 final class PadPointerHandler {
     private static final float SCROLL_DP_PER_NOTCH = 24, SCROLL_UNITS_PER_NOTCH = 120, HORIZONTAL_SCROLL_RATIO = .5f;
-    private static final int CAMERA_TICK_MS = 16;
+    private static final int CAMERA_TOKEN = 0;
 
     private final PadControlView view;
     private final int[] pointerIds = {-1, -1};
     /** Where the pointer touchpad's mouse movement, clicks and scrolls go; it sends nothing without one. */
     private ModernController.PointerSink pointerSink;
-    private boolean pointerCamera;
+    /** Camera mode's right stick; null in mouse mode. */
+    private PadTouchZoneHandler.AimForwarder camera;
     private final MouseDeltaAccumulator scrollV = new MouseDeltaAccumulator();
     private final MouseDeltaAccumulator scrollH = new MouseDeltaAccumulator();
     private final int[] pointerDelta = new int[2];
-    private long pointerTickNs;
     private float pointerTravel;
     private final float[] pointerLastX = new float[2], pointerLastY = new float[2];
     private final long[] pointerDownAt = new long[2];
     private boolean pointerScrolled, pointerSecondDown, pointerTap;
     private float pendingScrollDx, pendingScrollDy;
     private Runnable pendingTapUp;
-    private final Runnable cameraTick = new Runnable() {
-        @Override
-        public void run() {
-            PadPointerMotion motion = view.pointerMotion;
-            if (motion == null || !pointerCamera) return;
-            long now = System.nanoTime();
-            motion.tick(now - pointerTickNs);
-            pointerTickNs = now;
-            view.gamepad().setStick(view.slot(), TouchLayout.RIGHT, motion.cameraX(), motion.cameraY());
-            view.notifyGamepadChanged();
-            if (motion.cameraMagnitude() > PadPointerMotion.CAMERA_STOP) view.postDelayed(this, CAMERA_TICK_MS);
-        }
-    };
 
     PadPointerHandler(PadControlView view) {
         this.view = view;
     }
 
     /**
-     * Builds the pointer touchpad's motion model: the camera's mapping, or the pointer's with the user's curve.
-     * {@code speedPercent} is the Trackpad speed setting, which sets how far a swipe turns the camera.
+     * Builds the pointer touchpad's motion model with the user's curve: the camera stick's, or the pointer's.
+     * {@code speedPercent} is the Trackpad speed setting, which sets how far a swipe turns the camera; the pointer's
+     * own speed is applied where its movement is sent ({@link PointerMove}).
      */
     void configure(boolean camera, String curve, int speedPercent) {
-        pointerCamera = camera;
-        view.pointerMotion = new PadPointerMotion(PointerAcceleration.forCurve(curve), speedPercent);
+        if (this.camera != null) this.camera.cancelAll();
+        this.camera = null;
+        view.pointerMotion = new PadPointerMotion(PointerAcceleration.forCurve(curve));
+        if (!camera) return;
+        PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+        aim.reconfigure(curve, speedPercent, false, true);
+        aim.setSinks(null, (right, x, y) -> {
+            view.gamepad().setStick(view.slot(), TouchLayout.RIGHT, x, y);
+            view.notifyGamepadChanged();
+        });
+        PadCameraTicker.drive(aim);
+        this.camera = aim;
     }
 
     void setSink(ModernController.PointerSink sink) {
@@ -74,7 +72,10 @@ final class PadPointerHandler {
             pointerLastX[0] = x;
             pointerLastY[0] = y;
             if (view.pointerMotion != null) view.pointerMotion.reset();
-            view.removeCallbacks(cameraTick);
+            if (camera != null) {
+                camera.begin(CAMERA_TOKEN, x, y);
+                camera.catchTurn();
+            }
             view.touchAt(x, y, true);
             view.applyAlpha();
             view.redraw();
@@ -86,12 +87,7 @@ final class PadPointerHandler {
             pointerDownAt[1] = time;
             pointerLastX[1] = x;
             pointerLastY[1] = y;
-            view.removeCallbacks(cameraTick);
-            if (pointerCamera && view.pointerMotion != null) {
-                view.pointerMotion.stopCamera();
-                view.gamepad().setStick(view.slot(), TouchLayout.RIGHT, 0, 0);
-                view.notifyGamepadChanged();
-            }
+            if (camera != null) camera.cancel(CAMERA_TOKEN);
         }
     }
 
@@ -131,18 +127,12 @@ final class PadPointerHandler {
         } else if (pointerSlot == 0) {
             view.touchAt(x, y, false);
             PadPointerMotion motion = view.pointerMotion;
-            if (motion != null) {
+            if (camera != null) {
+                camera.move(CAMERA_TOKEN, x, y, eventTimeNs, view.density(), historical);
+            } else if (motion != null) {
                 motion.move(dx, dy, eventTimeNs, view.density(), pointerDelta);
-                if (pointerCamera) {
-                    if (!historical) {
-                        pointerTickNs = System.nanoTime();
-                        view.gamepad().setStick(view.slot(), TouchLayout.RIGHT, motion.cameraX(), motion.cameraY());
-                        view.notifyGamepadChanged();
-                        view.removeCallbacks(cameraTick);
-                        view.postDelayed(cameraTick, CAMERA_TICK_MS);
-                    }
-                } else if (pointerDelta[0] != 0 || pointerDelta[1] != 0) {
-                    if (pointerSink != null) pointerSink.move(pointerDelta[0], pointerDelta[1]);
+                if ((pointerDelta[0] != 0 || pointerDelta[1] != 0) && pointerSink != null) {
+                    pointerSink.move(pointerDelta[0], pointerDelta[1]);
                 }
             }
             if (!historical) view.redraw();
@@ -178,12 +168,8 @@ final class PadPointerHandler {
         state.touchY = Float.NaN;
         scrollV.reset();
         scrollH.reset();
-        if (pointerCamera && view.pointerMotion != null) {
-            // Let go: the camera eases back to the center over the next few frames, not with a jump.
-            pointerTickNs = System.nanoTime();
-            view.removeCallbacks(cameraTick);
-            view.postDelayed(cameraTick, CAMERA_TICK_MS);
-        }
+        // Let go: the camera finishes the swipe's turn and eases back to the center, not with a jump.
+        if (camera != null) camera.end(CAMERA_TOKEN);
         view.applyAlpha();
         view.redraw();
     }
@@ -191,8 +177,7 @@ final class PadPointerHandler {
     void release() {
         flushPendingTapUp();
         // A pointer touchpad stops at once when input is taken away; nothing can carry on.
-        view.removeCallbacks(cameraTick);
-        if (pointerCamera) view.gamepad().setStick(view.slot(), TouchLayout.RIGHT, 0, 0);
+        if (camera != null) camera.cancelAll();
         pointerSecondDown = pointerScrolled = pointerTap = false;
         pointerIds[0] = pointerIds[1] = -1;
         if (view.pointerMotion != null) view.pointerMotion.reset();

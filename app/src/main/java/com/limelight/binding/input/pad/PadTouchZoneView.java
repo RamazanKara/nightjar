@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -20,8 +19,6 @@ import com.limelight.binding.input.TouchGyroSensor;
  */
 @SuppressLint("ViewConstructor")
 final class PadTouchZoneView extends View {
-    private static final int DECAY_TICK_MS = 16;
-
     final PadTouchZone zone;
     TouchGyroSensor gyro;
     final PadTouchZoneHandler handler;
@@ -33,20 +30,7 @@ final class PadTouchZoneView extends View {
     private float effectiveBoxOpacity;
     private float effectiveIndicatorOpacity;
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
-    private long decayTickNs;
     private Runnable pendingTapUp;
-
-    private final Runnable decayTick = new Runnable() {
-        @Override
-        public void run() {
-            long now = SystemClock.elapsedRealtimeNanos();
-            long elapsed = Math.max(1_000_000L, now - decayTickNs);
-            decayTickNs = now;
-            if (handler.tickDecay(elapsed)) {
-                postDelayed(this, DECAY_TICK_MS);
-            }
-        }
-    };
 
     PadTouchZoneView(Context context, PadTouchZone zone, PadTouchZoneHandler handler, PadSkin70 skin) {
         super(context);
@@ -106,7 +90,6 @@ final class PadTouchZoneView extends View {
                     int index = 0;
                     int id = event.getPointerId(index);
                     activePointerId = id;
-                    removeCallbacks(decayTick);
                     float lx = event.getX(index);
                     float ly = event.getY(index);
                     float travel = PadTouchZoneHandler.defaultTravelRadius(getWidth(), getHeight(), density);
@@ -122,7 +105,6 @@ final class PadTouchZoneView extends View {
                     int index = event.getActionIndex();
                     int id = event.getPointerId(index);
                     activePointerId = id;
-                    removeCallbacks(decayTick);
                     float lx = event.getX(index);
                     float ly = event.getY(index);
                     float travel = PadTouchZoneHandler.defaultTravelRadius(getWidth(), getHeight(), density);
@@ -149,9 +131,6 @@ final class PadTouchZoneView extends View {
                 float ly = event.getY(index);
                 handler.move(activePointerId, lx, ly, getLeft() + lx, getTop() + ly,
                         PadControlView.eventTimeNs(event, -1), density, false);
-                if (zone.kind == PadTouchZone.Kind.LOOK_STICK) {
-                    startDecayIfNeeded();
-                }
                 redraw();
                 return true;
             }
@@ -160,7 +139,6 @@ final class PadTouchZoneView extends View {
                 if (id == activePointerId) {
                     activePointerId = MotionEvent.INVALID_POINTER_ID;
                     handler.up(id, event.getEventTime());
-                    startDecayIfNeeded();
                     redraw();
                 }
                 return true;
@@ -170,7 +148,6 @@ final class PadTouchZoneView extends View {
                 if (id == activePointerId) {
                     activePointerId = MotionEvent.INVALID_POINTER_ID;
                     handler.up(id, event.getEventTime());
-                    startDecayIfNeeded();
                     redraw();
                 } else if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
                     releaseInput();
@@ -335,18 +312,9 @@ final class PadTouchZoneView extends View {
 
     void releaseInput() {
         activePointerId = MotionEvent.INVALID_POINTER_ID;
-        removeCallbacks(decayTick);
         flushPendingTapUp();
         handler.release();
         redraw();
-    }
-
-    private void startDecayIfNeeded() {
-        removeCallbacks(decayTick);
-        if (handler.isDecayActive()) {
-            decayTickNs = SystemClock.elapsedRealtimeNanos();
-            postDelayed(decayTick, DECAY_TICK_MS);
-        }
     }
 
     private void flushPendingTapUp() {

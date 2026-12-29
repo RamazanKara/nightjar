@@ -173,9 +173,9 @@ public class PadTouchZoneHandlerTest {
         h.up(0, 140L);
         assertEquals(0f, h.stickX(), 1e-4f);
         assertEquals(0f, h.stickY(), 1e-4f);
-        assertTrue(h.isDecayActive());
-        h.tickDecay(500_000_000L);
-        assertFalse(h.isDecayActive());
+        assertTrue(aim.isDecaying());
+        aim.tickDecay(500_000_000L);
+        assertFalse(aim.isDecaying());
         assertEquals(0f, sink.lastStickX, 0f);
         assertEquals(0f, sink.lastStickY, 0f);
     }
@@ -297,13 +297,11 @@ public class PadTouchZoneHandlerTest {
         h.move(0, 980f, 360f, 980f, 360f, 132_000_000L, 2f, false);
         float peakX = sink.lastStickX;
         assertTrue("LOOK_STICK must deflect right during drag", peakX > 0f);
-        assertTrue("Idle decay must arm while finger stays on screen", h.isDecayActive());
 
-        // Finger pauses without lifting: idle decay eases stick back to center.
-        assertTrue(h.tickDecay(20_000_000L));
-        assertTrue("Stick must ease down while finger pauses", sink.lastStickX < peakX);
-        assertFalse(h.tickDecay(200_000_000L));
-        assertFalse(h.isDecayActive());
+        // Finger pauses without lifting: the camera finishes the swipe's turn, then the stick eases to the center.
+        assertTrue("The turn is not over with the last report", aim.tickDecay(20_000_000L));
+        assertTrue(sink.lastStickX > 0f);
+        assertFalse(aim.tickDecay(200_000_000L));
         assertTrue("Finger remains active after pausing", h.isActive());
         assertEquals(0f, sink.lastStickX, 0f);
         assertEquals(0f, sink.lastStickY, 0f);
@@ -313,5 +311,48 @@ public class PadTouchZoneHandlerTest {
         h.move(0, 900f, 360f, 900f, 360f, 416_000_000L, 2f, false);
         assertTrue("Resuming drag left deflects stick negative", sink.lastStickX < 0f);
         h.up(0, 420L);
+    }
+
+    /** Every Look (Stick) zone pushes a stick of its own in the report, so one that hands over must let go first. */
+    @Test
+    public void aSecondLookStickZoneLetsTheFirstOnesStickGo() {
+        RecordingSink firstSink = new RecordingSink(), secondSink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+        PadTouchZoneHandler first = new PadTouchZoneHandler(
+                new PadTouchZone("a", PadTouchZone.Kind.LOOK_STICK, 0f, 0f, 0.5f, 1f), new PadHeldInputs(firstSink), aim, 1);
+        PadTouchZoneHandler second = new PadTouchZoneHandler(
+                new PadTouchZone("b", PadTouchZone.Kind.LOOK_STICK, 0.5f, 0f, 1f, 1f), new PadHeldInputs(secondSink), aim, 2);
+        first.setSinks(null, firstSink);
+        second.setSinks(null, secondSink);
+
+        first.down(0, 100f, 360f, 100f, 360f, 800f, 720f, 100f, 100L);
+        first.move(0, 200f, 360f, 200f, 360f, 108_000_000L, 2f);
+        first.move(0, 300f, 360f, 300f, 360f, 116_000_000L, 2f);
+        first.up(0, 117L);
+        assertTrue("The swipe still turns", firstSink.lastStickX > 0f && aim.isDecaying());
+
+        second.down(1, 100f, 360f, 900f, 360f, 800f, 720f, 100f, 130L);
+        assertEquals(0f, firstSink.lastStickX, 0f);
+        assertFalse(aim.tickDecay(300_000_000L));
+        assertEquals(0f, secondSink.lastStickX, 0f);
+        second.up(1, 500L);
+    }
+
+    /** Hiding another button cancels its touch; that must not cut short a swipe it had no part in. */
+    @Test
+    public void cancellingAnotherControlLeavesTheTurnAlone() {
+        RecordingSink sink = new RecordingSink();
+        PadTouchZoneHandler.AimForwarder aim = new PadTouchZoneHandler.AimForwarder();
+        aim.setSinks(sink, sink);
+        aim.reconfigure(null, 100, false, true);
+        aim.begin(1, 100f, 100f);
+        aim.move(1, 200f, 100f, 108_000_000L, 2f);
+        aim.move(1, 300f, 100f, 116_000_000L, 2f);
+        assertTrue(aim.end(1));
+        aim.cancel(2);
+        assertTrue(aim.isDecaying());
+        aim.cancel(1);
+        assertFalse(aim.isDecaying());
+        assertEquals(0f, sink.lastStickX, 0f);
     }
 }

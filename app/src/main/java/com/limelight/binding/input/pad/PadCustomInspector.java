@@ -256,10 +256,10 @@ final class PadCustomInspector {
         gyroOptions.setOrientation(LinearLayout.VERTICAL);
         gyroValue = new TextView(context);
         gyroSensitivity = makeSeekRow(gyroOptions, context.getString(R.string.touch_gyro_sensitivity),
-                gyroValue, PadTouchZone.MAX_SENSITIVITY - PadTouchZone.MIN_SENSITIVITY, progress -> {
+                gyroValue, PadGyroConfig.MAX_SENSITIVITY - PadGyroConfig.MIN_SENSITIVITY, progress -> {
                     PadTouchZone z = editor.selectedZone();
                     if (z == null || z.gyro == null) return;
-                    z.gyro = z.gyro.tune(progress + PadTouchZone.MIN_SENSITIVITY, z.gyro.curve);
+                    z.gyro = z.gyro.tune(progress + PadGyroConfig.MIN_SENSITIVITY, z.gyro.curve);
                 });
         String gyroCurveTitle = context.getString(R.string.touch_gyro_accel);
         gyroOptions.addView(makeSectionLabel(gyroCurveTitle), marginLp(0, gap, 0, dp(4)));
@@ -490,7 +490,7 @@ final class PadCustomInspector {
             gyroMode.setText(PadGyroPicker.label(context, zone.gyro));
             gyroOptions.setVisibility(zone.gyro == null ? View.GONE : View.VISIBLE);
             if (zone.gyro != null) {
-                gyroSensitivity.setProgress(zone.gyro.sensitivity - PadTouchZone.MIN_SENSITIVITY);
+                gyroSensitivity.setProgress(zone.gyro.sensitivity - PadGyroConfig.MIN_SENSITIVITY);
                 gyroValue.setText(java.text.NumberFormat.getPercentInstance().format(zone.gyro.sensitivity / 100d));
                 for (PadGyroCurve curve : PadGyroCurve.values()) {
                     setChipSelected(gyroCurveChips[curve.ordinal()], curve == zone.gyro.curve);

@@ -8,6 +8,8 @@ import java.util.List;
 final class PadGyroConfig {
     /** Starts the id of a built-in control. No custom button's id can hold it, and an older version reads Off. */
     private static final char CONTROL = '@';
+    /** Older versions refuse a layout's gyro outside this range, so it does not follow the zone's own. */
+    static final int MIN_SENSITIVITY = 25, MAX_SENSITIVITY = 400;
     final int sensitivity;
     final PadGyroCurve curve;
     // Ids of custom buttons and built-in controls. Empty only for an explicit Always selection.
@@ -25,8 +27,7 @@ final class PadGyroConfig {
     }
 
     PadGyroConfig tune(int percent, PadGyroCurve curve) {
-        return new PadGyroConfig(Math.max(PadTouchZone.MIN_SENSITIVITY,
-                Math.min(PadTouchZone.MAX_SENSITIVITY, percent)), curve, buttons);
+        return new PadGyroConfig(Math.max(MIN_SENSITIVITY, Math.min(MAX_SENSITIVITY, percent)), curve, buttons);
     }
 
     PadGyroConfig hold(List<String> ids) {
@@ -105,7 +106,7 @@ final class PadGyroConfig {
         } catch (NumberFormatException ignored) {
             return null;
         }
-        if (sensitivity < PadTouchZone.MIN_SENSITIVITY || sensitivity > PadTouchZone.MAX_SENSITIVITY
+        if (sensitivity < MIN_SENSITIVITY || sensitivity > MAX_SENSITIVITY
                 || !Integer.toString(sensitivity).equals(parts[2])) return null;
         List<String> ids = new ArrayList<>();
         for (int i = 4; i < parts.length; i++) {

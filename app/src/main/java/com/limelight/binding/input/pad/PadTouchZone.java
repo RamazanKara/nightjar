@@ -16,7 +16,7 @@ public final class PadTouchZone {
     public static final int MIN_OPACITY = 0, MAX_OPACITY = 100, DEFAULT_OPACITY = 0;
     /** Sentinel for {@link #indicatorOpacity}: inherit the zone's box {@link #opacity} for backward compatibility. */
     public static final int INDICATOR_OPACITY_INHERIT = -1;
-    public static final int MIN_SENSITIVITY = 25, MAX_SENSITIVITY = 400, DEFAULT_SENSITIVITY = 100;
+    public static final int MIN_SENSITIVITY = 25, MAX_SENSITIVITY = 800, DEFAULT_SENSITIVITY = 100;
     public static final float MIN_DEADZONE = 0f, MAX_DEADZONE = 0.90f, DEFAULT_DEADZONE = 0.08f;
     public static final float MIN_SPRINT_THRESHOLD = 0.50f, MAX_SPRINT_THRESHOLD = 1.00f;
     public static final float DEFAULT_SPRINT_THRESHOLD = 0.85f;

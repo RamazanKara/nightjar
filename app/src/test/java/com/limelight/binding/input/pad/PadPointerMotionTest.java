@@ -6,7 +6,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.*;
 
-/** The pointer touchpad's smoothing, acceleration, carried fraction and right-stick mapping. */
+/** The pointer touchpad's smoothing, acceleration and carried fraction. */
 public class PadPointerMotionTest {
     private static final float DENSITY = 2;
 
@@ -84,74 +84,6 @@ public class PadPointerMotionTest {
         assertEquals(4, total);
     }
 
-    @Test public void theCameraMappingHasNoDeadzoneAndReachesFullAtASpeed() {
-        PadPointerMotion tracker = new PadPointerMotion();
-        int[] out = new int[2];
-        tracker.move(.01f, 0, 0, DENSITY, out);
-        tracker.move(.01f, 0, 10_000_000L, DENSITY, out);
-        tracker.move(.01f, 0, 20_000_000L, DENSITY, out);
-        assertTrue("a tiny movement still deflects", tracker.cameraMagnitude() > 0);
-        assertTrue(tracker.cameraMagnitude() < .05f);
-
-        tracker.reset();
-        tracker.move(100, 0, 0, DENSITY, out);
-        tracker.move(100, 0, 10_000_000L, DENSITY, out);
-        tracker.move(100, 0, 20_000_000L, DENSITY, out);
-        assertTrue("a fast flick is nearly full", tracker.cameraMagnitude() > .9f);
-        assertTrue(tracker.cameraX() > 0);
-        assertEquals(0, tracker.cameraY(), 1e-5f);
-
-        tracker.reset();
-        tracker.move(0, 100, 0, DENSITY, out);
-        tracker.move(0, 100, 10_000_000L, DENSITY, out);
-        tracker.move(0, 100, 20_000_000L, DENSITY, out);
-        assertTrue("a finger moving down looks down", tracker.cameraY() < -.9f);
-    }
-
-    /** Trackpad speed sets how far a swipe turns the camera: 200 % turns further, and 100 % keeps today's mapping. */
-    @Test public void trackpadSpeedSetsHowFarASwipeTurnsTheCamera() {
-        PointerAcceleration linear = PointerAcceleration.forCurve(PointerAcceleration.LINEAR);
-        PadPointerMotion before = new PadPointerMotion(linear);
-        PadPointerMotion normal = new PadPointerMotion(PointerAcceleration.forCurve(PointerAcceleration.LINEAR), 100);
-        PadPointerMotion fast = new PadPointerMotion(PointerAcceleration.forCurve(PointerAcceleration.LINEAR), 200);
-        int[] out = new int[2];
-        // 4 px every 10 ms at density 2: 200 dp/s.
-        for (int i = 0; i < 3; i++) {
-            before.move(4, 0, i * 10_000_000L, DENSITY, out);
-            normal.move(4, 0, i * 10_000_000L, DENSITY, out);
-            fast.move(4, 0, i * 10_000_000L, DENSITY, out);
-        }
-        assertEquals(1 - (float) Math.exp(-200 / 300f), before.cameraX(), 1e-5f);
-        assertEquals("100 % is the mapping the camera always had", before.cameraX(), normal.cameraX(), 0);
-        assertEquals("200 % turns as far as a swipe twice as fast", 1 - (float) Math.exp(-200 / 150f), fast.cameraX(), 1e-5f);
-        assertTrue(fast.cameraX() > normal.cameraX());
-
-        // Outside the setting's range, the range's ends.
-        PadPointerMotion tooFast = new PadPointerMotion(PointerAcceleration.forCurve(PointerAcceleration.LINEAR), 1000);
-        PadPointerMotion tooSlow = new PadPointerMotion(PointerAcceleration.forCurve(PointerAcceleration.LINEAR), 0);
-        for (int i = 0; i < 3; i++) {
-            tooFast.move(4, 0, i * 10_000_000L, DENSITY, out);
-            tooSlow.move(4, 0, i * 10_000_000L, DENSITY, out);
-        }
-        assertEquals(1 - (float) Math.exp(-200 / 75f), tooFast.cameraX(), 1e-5f);
-        assertEquals(1 - (float) Math.exp(-200 / 1200f), tooSlow.cameraX(), 1e-5f);
-    }
-
-    @Test public void theCameraReturnsToTheCenterWithinFiftyMilliseconds() {
-        PadPointerMotion tracker = new PadPointerMotion();
-        int[] out = new int[2];
-        for (int i = 0; i < 3; i++) tracker.move(100, 100, i * 10_000_000L, DENSITY, out);
-        assertTrue(tracker.cameraMagnitude() > .9f);
-        tracker.tick(20_000_000L);
-        assertTrue("still partly held after 20 ms", tracker.cameraMagnitude() > .1f);
-        tracker.tick(30_000_000L);
-        assertTrue("gone within 50 ms", tracker.cameraMagnitude() < .05f);
-        tracker.tick(100_000_000L);
-        assertEquals(0, tracker.cameraMagnitude(), 1e-6f);
-        assertEquals(0, tracker.cameraX(), 0);
-        assertEquals(0, tracker.cameraY(), 0);
-    }
-
     @Test public void repeatedTimesAndOutOfOrderSamplesDoNotBreakTheSpeed() {
         PadPointerMotion tracker = new PadPointerMotion();
         int[] out = new int[2];
@@ -159,15 +91,5 @@ public class PadPointerMotionTest {
         tracker.move(5, 0, 10_000_000L, DENSITY, out);
         tracker.move(5, 0, 5_000_000L, DENSITY, out);
         assertTrue(Float.isFinite(tracker.speed()));
-        assertFalse(Float.isNaN(tracker.cameraX()) || Float.isNaN(tracker.cameraY()));
-    }
-
-    @Test public void stopCameraCentersItAtOnce() {
-        PadPointerMotion tracker = new PadPointerMotion();
-        int[] out = new int[2];
-        for (int i = 0; i < 3; i++) tracker.move(100, 0, i * 10_000_000L, DENSITY, out);
-        assertTrue(tracker.cameraMagnitude() > 0);
-        tracker.stopCamera();
-        assertEquals(0, tracker.cameraMagnitude(), 0);
     }
 }
