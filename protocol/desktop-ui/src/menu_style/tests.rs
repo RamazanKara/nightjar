@@ -640,6 +640,7 @@ fn stream_overlay_source() -> (String, String) {
     let center = [
         include_str!("../../../desktop/src/app/control_center.rs"),
         include_str!("../../../desktop/src/app/control_center/pages.rs"),
+        include_str!("../../../desktop/src/app/control_center/tuning.rs"),
     ]
     .concat();
     (overlay, center)
@@ -767,10 +768,10 @@ fn a_closed_menu_adds_nothing_to_the_stream() {
     );
 }
 
-/// The ways out sit under every page: the module's page, then the footer with Return to stream
-/// and Leave, each drawn once. Reconnect is one row, on Power and under a problem it solves.
+/// The ways out stand on the row beside Return to stream, after More, each drawn once; every one but a plain
+/// Leave asks first. Reconnect is one row, on Power and under a problem it solves.
 #[test]
-fn leaving_sits_right_under_the_grid() {
+fn leaving_sits_on_the_row_after_more() {
     let (overlay, center) = stream_overlay_source();
     let drawer = compact_ws(&function_source(&center, "fn drawer(")).replace("( ", "(");
     let at = |needle: &str| {
@@ -779,8 +780,12 @@ fn leaving_sits_right_under_the_grid() {
             .unwrap_or_else(|| panic!("{needle} in the Control Center"))
     };
     assert!(
-        at("body(ui,") < at("stream_menu::dock_footer_with_policy("),
-        "the page, then the footer"
+        at("menu.page.question(quits)") < at("stream_menu::row("),
+        "an open question stands in the row's place"
+    );
+    assert!(
+        at("stream_menu::row_leave(id)") < at("next = Some(Page::Confirm(exit))"),
+        "a way out of the row goes through its question"
     );
     assert_eq!(
         center.matches("Exit::Reconnect").count(),
@@ -788,28 +793,31 @@ fn leaving_sits_right_under_the_grid() {
         "Reconnect is one row"
     );
     let menu = include_str!("../stream_menu.rs");
-    let footer = function_source(menu, "pub fn dock_footer_with_policy(");
+    let row = function_source(menu, "pub fn row<'a>(");
     let at = |needle: &str| {
-        footer
-            .find(needle)
-            .unwrap_or_else(|| panic!("{needle} in the footer"))
+        row.find(needle)
+            .unwrap_or_else(|| panic!("{needle} on the row"))
     };
     assert!(
-        at("tr(\"Return to stream\")") < at("tr(\"Leave\")"),
-        "Return to stream, then Leave"
+        at("right.push(more)") < at("way_out(id, disconnect_quits)"),
+        "More, then the ways out"
     );
+    assert_eq!(row.matches("way_out(").count(), 1, "one set of ways out");
+    let ways = function_source(menu, "fn way_out(");
     assert_eq!(
-        footer.matches("tr(\"Leave\")").count(),
+        ways.matches("tr(\"Leave\")").count(),
         1,
         "Leave is drawn once"
     );
     assert_eq!(
-        footer.matches("tr(\"Quit game\")").count(),
+        ways.matches("tr(\"Quit game\")").count(),
         1,
         "one exit when leaving quits"
     );
     for source in [overlay.as_str(), center.as_str()] {
-        assert!(!source.contains("tr(\"Leave\")"), "Leave is the footer's");
+        for name in ["tr(\"Leave\")", "tr(\"Return to stream\")"] {
+            assert!(!source.contains(name), "{name} is the row's");
+        }
     }
     let cards = function_source(menu, "pub fn tab_cards_for_platform(");
     assert!(

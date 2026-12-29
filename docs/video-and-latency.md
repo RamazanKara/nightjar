@@ -474,7 +474,7 @@ Choose **Bitrate** in **Quick settings** or **Video**. The same choice controls 
 
 ### Bitrate, frame rate and error correction with a Rubylight PC
 
-Open **Quality** in the stream menu or choose **More → Picture → Bitrate**. The editor shows the choices available on this stream.
+Open **Quality** (Android) or **Picture** (other devices) in the stream menu, or choose **More → Picture → Bitrate**. The editor shows the choices available on this stream.
 
 - **Auto** lets Nightjar adjust the rate while you play.
 - **Manual** lets you move the slider or select its value to enter an exact rate in Mbps. A PC that only takes manual changes shows the slider directly.

@@ -3653,3 +3653,7 @@
 ["Turn on Computer Use.", "請開啟 MCP 電腦操作。"]
 ["HDR white level", "HDR 白階"]
 ["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "設定 HDR 畫面中多少尼特顯示為一般白色。數值越低畫面越亮，但亮部細節會混在一起。除非 HDR 看起來太暗，否則請保持 203。"]
+["Stream good", "串流良好"]
+["Stream fair", "串流普通"]
+["Stream struggling", "串流不穩定"]
+["Use Auto bitrate", "使用自動位元速率"]

@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 184] = [
+pub(super) const SOURCES: [(&str, &str); 190] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -415,6 +415,10 @@ pub(super) const SOURCES: [(&str, &str); 184] = [
         include_str!("../../../../desktop/src/app/control_center/pages.rs"),
     ),
     (
+        "app/control_center/tuning.rs",
+        include_str!("../../../../desktop/src/app/control_center/tuning.rs"),
+    ),
+    (
         "stream_overlay_widgets.rs",
         include_str!("../../../../desktop-ui/src/stream_overlay_widgets.rs"),
     ),
@@ -564,6 +568,26 @@ pub(super) const SOURCES: [(&str, &str); 184] = [
     (
         "ui/control_center.rs",
         include_str!("../../../../desktop-ui/src/ui/control_center.rs"),
+    ),
+    (
+        "ui/control_center/line.rs",
+        include_str!("../../../../desktop-ui/src/ui/control_center/line.rs"),
+    ),
+    (
+        "ui/control_center/modules.rs",
+        include_str!("../../../../desktop-ui/src/ui/control_center/modules.rs"),
+    ),
+    (
+        "ui/control_center/pill.rs",
+        include_str!("../../../../desktop-ui/src/ui/control_center/pill.rs"),
+    ),
+    (
+        "ui/control_center/row.rs",
+        include_str!("../../../../desktop-ui/src/ui/control_center/row.rs"),
+    ),
+    (
+        "ui/control_center/tile.rs",
+        include_str!("../../../../desktop-ui/src/ui/control_center/tile.rs"),
     ),
     (
         "ui/stream_hud.rs",

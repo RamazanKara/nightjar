@@ -3653,3 +3653,7 @@
 ["Turn on Computer Use.", "MCP コンピューター操作をオンにしてください。"]
 ["HDR white level", "HDR の白レベル"]
 ["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "HDR 映像の何ニトを通常の白として表示するかを決めます。下げると明るくなりますが、明るい部分の細部が見えにくくなります。HDR が暗すぎる場合以外は 203 のままにしてください。"]
+["Stream good", "ストリームは良好"]
+["Stream fair", "ストリームはやや不安定"]
+["Stream struggling", "ストリームが不安定"]
+["Use Auto bitrate", "自動ビットレートを使う"]

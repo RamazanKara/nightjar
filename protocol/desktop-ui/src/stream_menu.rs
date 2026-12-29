@@ -4,6 +4,7 @@
 //! nothing but a controller.
 
 use crate::platform_hooks::MenuNavButton;
+use crate::ui::control_center::{Ask, Item, Row};
 use crate::ui::control_center_cards as cards;
 use egui::{Response, RichText, Ui, vec2};
 use nightjar_policy::control_center::{Dock, Gates, Module};
@@ -412,7 +413,8 @@ pub enum Chosen {
     Add,
 }
 
-fn chosen(cell: &Cell) -> Chosen {
+/// What a tile of the dock gives when it is chosen.
+pub fn chosen(cell: &Cell) -> Chosen {
     match cell {
         Cell::Tile { id, .. } => Chosen::Tile(id),
         Cell::Shortcut(index) => Chosen::Shortcut(*index),
@@ -499,48 +501,6 @@ pub fn remote_pointer_tile(on: bool) -> AppTile<'static> {
 /// A card's own id, so the focus finds it again the next time the Control Center opens.
 pub fn card_id(id: &str) -> egui::Id {
     egui::Id::unique(("control-center-card", id))
-}
-
-/// Shortcuts to cards in the same dock. More opens its full module rail.
-pub fn primary_cards(
-    ui: &mut Ui,
-    dock: &Dock,
-    saved: &Shortcuts,
-    hotkey: Option<Hotkey>,
-    focus_first: bool,
-    platform: HostPlatform,
-) -> Option<Chosen> {
-    let mut picked = None;
-    cards::grid(ui, dock.primary.len() + 1, |ui, index, width| {
-        let (response, choice) = if let Some(cell) = dock.primary.get(index) {
-            (tile(ui, cell, saved, width, platform), chosen(cell))
-        } else {
-            let more = cards::Card {
-                icon: Some(Icon::More),
-                label: tr("More"),
-                state: None,
-                on: None,
-                cap: None,
-            };
-            (
-                cards::card(ui, card_id("more"), width, &more),
-                Chosen::Tile("more"),
-            )
-        };
-        if focus_first && index == 0 {
-            response.request_focus();
-            response.ctx.request_repaint();
-        }
-        if response.clicked() {
-            response.request_focus();
-            picked = Some(choice);
-        }
-    });
-    hotkey
-        .and_then(|key| dock.hotkey(key))
-        .and_then(|(module, index)| dock.page(module)?.cards.get(index))
-        .map(chosen)
-        .or(picked)
 }
 
 /// The chosen module's tiles two to a row, then the rows that lead one level down.
@@ -717,151 +677,192 @@ pub fn card_text(id: &str, on: Option<bool>) -> (&'static str, Option<&'static s
     }
 }
 
-/// The Control Center's footer, under every page: Return to stream, the main action (`back` is the
-/// key or button that also returns), then the ways out side by side: Disconnect, quiet, and Quit
-/// game in danger's tone.
-pub fn dock_footer(ui: &mut Ui, dock: &Dock, back: Option<&str>) -> Option<Leave> {
-    dock_footer_with_policy(ui, dock, back, false)
+/// How the row's tiles stand that only the app knows.
+#[derive(Clone, Debug, Default)]
+pub struct Now {
+    /// This device plays the stream's sound: whether it is muted, and what stands under the tile.
+    pub sound: Option<(bool, String)>,
+    /// A picture of the stream can be taken and kept.
+    pub screenshot: bool,
+    /// What stands under Picture: the bitrate.
+    pub picture: Option<String>,
 }
 
-/// When the launch already requests a quit, show one destructive exit. Keep the
-/// original hotkey bindings and the separate host session actions intact.
-pub fn dock_footer_with_policy(
-    ui: &mut Ui,
+/// The tile that turns the stream's sound off and on.
+pub const MUTE_AUDIO: &str = "mute_audio";
+pub const SCREENSHOT: &str = "screenshot";
+/// The row's tiles that lead on.
+pub const PICTURE: &str = "picture";
+pub const MORE: &str = "more";
+
+/// The Control Center's row for what `dock` offers: at the left of Return to stream what is switched while
+/// playing, at its right the picture, the clipboard, More and the ways out. `back` returns to the stream too.
+/// When the launch already requests a quit, Leave does it, and there is one way out.
+pub fn row<'a>(
+    ctx: &egui::Context,
     dock: &Dock,
-    back: Option<&str>,
+    now: &'a Now,
     disconnect_quits: bool,
-) -> Option<Leave> {
-    let mut picked = menu_style::primary(ui, tr("Return to stream"), back)
-        .clicked()
-        .then_some(Leave::Close);
-    let exits: Vec<Leave> = dock
-        .footer
-        .iter()
-        .filter_map(|id| leave(id))
-        .filter(|leave| {
-            *leave != Leave::Close
-                && !(disconnect_quits
-                    && matches!(leave, Leave::Exit(HostExit::CloseGame | HostExit::QuitApp)))
-        })
-        .collect();
-    if exits.is_empty() {
-        return picked;
-    }
-    let ctx = ui.ctx().clone();
-    let cap = |way: Leave| {
-        dock.buttons
+    back: Option<&'a str>,
+) -> Row<'a> {
+    let offered = |id: &str| {
+        dock.pages
             .iter()
-            .find(|(_, id)| leave(id) == Some(way))
-            .and_then(|(key, _)| hotkey_cap(&ctx, *key))
+            .flat_map(|page| &page.cards)
+            .find_map(|cell| match cell {
+                Cell::Tile { id: tile, on, .. } if *tile == id => Some((*tile, *on)),
+                _ => None,
+            })
     };
-    menu_style::clear_ring(ui);
-    let count = exits.len() as f32;
-    let width = ((ui.available_width() - menu_style::TILE_GAP * (count - 1.0)) / count).floor();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = menu_style::TILE_GAP;
-        for way in exits {
-            let response = match way {
-                Leave::Disconnect => {
-                    // The button the user gave it shows instead of the keyboard's chord, as on a card.
-                    let keys = cap(way).map(str::to_owned).or_else(|| {
-                        crate::shortcuts::chord_for(
-                            crate::shortcuts::Scope::Stream,
-                            crate::shortcuts::Action::Disconnect,
-                        )
-                        .map(crate::shortcuts::Chord::text)
-                    });
-                    if disconnect_quits {
-                        menu_style::exit_button(
-                            ui,
-                            width,
-                            Some(Icon::Power),
-                            tr("Quit game"),
-                            keys.as_deref(),
-                            Tone::Danger,
-                        )
-                    } else {
-                        menu_style::exit_button(
-                            ui,
-                            width,
-                            Some(Icon::Leave),
-                            tr("Leave"),
-                            keys.as_deref(),
-                            Tone::Quiet,
-                        )
-                    }
-                }
-                Leave::Exit(exit) => menu_style::exit_button(
-                    ui,
-                    width,
-                    Some(Icon::Power),
-                    tr(exit.label()),
-                    cap(way),
-                    Tone::Danger,
-                ),
-                Leave::Close => continue,
+    // The button the user gave it, if there is one.
+    let cap = |id: &str| {
+        let mut buttons = dock.buttons.iter();
+        let (key, _) = buttons.find(|(_, tile)| **tile == id)?;
+        hotkey_cap(ctx, *key)
+    };
+    let tile = |id: &str, yields: u8| {
+        let (id, on) = offered(id)?;
+        let (label, state) = card_text(id, on);
+        Some(Item {
+            state: state.map(Into::into),
+            on,
+            cap: cap(id),
+            yields,
+            ..Item::new(id, icon(id), label)
+        })
+    };
+    let keyboard = tile("keyboard", 4).or_else(|| tile("pc_keyboard", 4));
+    let screenshot = now.screenshot.then(|| Item {
+        yields: 3,
+        ..Item::new(SCREENSHOT, Icon::Camera, tr("Screenshot"))
+    });
+    let sound = now.sound.as_ref().map(|(muted, state)| Item {
+        state: Some(state.as_str().into()),
+        ..Item::new(
+            MUTE_AUDIO,
+            if *muted { Icon::Muted } else { Icon::Speaker },
+            tr("Sound"),
+        )
+    });
+    let left = [
+        keyboard,
+        screenshot,
+        tile("overlay", 2),
+        tile("microphone", 1),
+        sound,
+    ];
+    let picture = Item {
+        state: now.picture.as_deref().map(Into::into),
+        cap: cap(SLIDER),
+        ..Item::new(PICTURE, Icon::Picture, tr("Picture"))
+    };
+    let more = Item::new(MORE, Icon::More, tr("More"));
+    let mut right = vec![picture];
+    right.extend(tile("clipboard_send", 5));
+    right.push(more);
+    right.extend(
+        dock.footer
+            .iter()
+            .filter_map(|id| way_out(id, disconnect_quits))
+            .map(|item| {
+                // The button the user gave it stands for the keyboard's chord, as on a card.
+                let cap = cap(item.id);
+                let keys = item.keys.clone().filter(|_| cap.is_none());
+                Item { cap, keys, ..item }
+            }),
+    );
+    Row {
+        left: left.into_iter().flatten().collect(),
+        right,
+        back,
+        ..Row::default()
+    }
+}
+
+/// The tile of a way out of the stream.
+fn way_out(id: &str, disconnect_quits: bool) -> Option<Item<'static>> {
+    Some(match leave(id)? {
+        Leave::Close => return None,
+        Leave::Disconnect => {
+            let (icon, label) = if disconnect_quits {
+                (Icon::Power, tr("Quit game"))
+            } else {
+                (Icon::Leave, tr("Leave"))
             };
-            if response.clicked() {
-                picked = Some(way);
+            Item {
+                keys: crate::shortcuts::chord_for(
+                    crate::shortcuts::Scope::Stream,
+                    crate::shortcuts::Action::Disconnect,
+                )
+                .map(crate::shortcuts::Chord::text),
+                danger: disconnect_quits,
+                ..Item::new("disconnect", icon, label)
             }
         }
-    });
-    picked
+        Leave::Exit(HostExit::CloseGame | HostExit::QuitApp) if disconnect_quits => return None,
+        Leave::Exit(exit) => Item {
+            danger: true,
+            ..Item::new(exit_id(exit), Icon::Power, tr(exit.label()))
+        },
+    })
 }
 
-/// Asks before `exit` runs, in the words the Session and graphics page uses: Some(true) to go on,
-/// Some(false) to go back to the grid.
-pub fn confirm(ui: &mut Ui, exit: HostExit, focus_first: bool) -> Option<bool> {
-    ask(ui, tr(exit.confirm()), tr(exit.label()), focus_first)
+/// The way out a tile of the [`row`] is.
+pub fn row_leave(id: &str) -> Option<Leave> {
+    leave(id).filter(|leave| *leave != Leave::Close)
 }
 
-/// Clarify what happens on the PC before accepting a controller or destructive exit.
-pub fn confirm_disconnect(ui: &mut Ui, disconnect_quits: bool, focus_first: bool) -> Option<bool> {
-    if disconnect_quits {
-        ask(
-            ui,
-            tr("This game is set to quit when you leave. Unsaved progress will be lost."),
-            tr("Quit game"),
-            focus_first,
-        )
-    } else {
-        ask(
-            ui,
-            tr("Nightjar won’t quit the game. You can resume if the PC keeps the session open."),
-            tr("Leave"),
-            focus_first,
-        )
+/// What is asked before something that ends the stream or the game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub text: std::borrow::Cow<'static, str>,
+    /// What goes on.
+    pub yes: &'static str,
+    pub icon: Icon,
+}
+
+impl Question {
+    /// `back` is the key or button that goes back without doing it.
+    pub fn ask<'a>(&'a self, back: Option<&'a str>) -> Ask<'a> {
+        Ask {
+            question: &self.text,
+            yes: self.yes,
+            icon: self.icon,
+            back,
+        }
     }
 }
 
-/// Asks before installing a host update from inside a live stream, with Cancel focused by default.
-pub fn confirm_update_host(ui: &mut Ui, version: &str, focus_first: bool) -> Option<bool> {
-    let question = crate::strings::trf(
-        "This ends your stream and restarts the PC’s streaming app to install version {}.",
-        &[&version],
-    );
-    ask(ui, &question, tr("Update"), focus_first)
-}
-
-fn ask(ui: &mut Ui, question: &str, action: &str, focus_first: bool) -> Option<bool> {
-    menu_style::question(ui, question);
-    let mut answer = None;
-    let width = ((ui.available_width() - menu_style::TILE_GAP) / 2.0).floor();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = menu_style::TILE_GAP;
-        let cancel = menu_style::exit_button(ui, width, None, tr("Cancel"), None, Tone::Quiet);
-        // Cancel takes the focus, so A pressed twice never ends the game.
-        if focus_first {
-            cancel.request_focus();
-        }
-        if cancel.clicked() {
-            answer = Some(false);
-        }
-        if menu_style::exit_button(ui, width, None, action, None, Tone::Danger).clicked() {
-            answer = Some(true);
-        }
-    });
-    answer
+impl Page {
+    /// The question this page is, in the words the Session and graphics page uses for a way out; None for a
+    /// page that asks nothing. Leaving says what happens on the PC, where it ends the game too.
+    pub fn question(&self, disconnect_quits: bool) -> Option<Question> {
+        let (text, yes, icon) = match self {
+            Page::Confirm(exit) => (tr(exit.confirm()).into(), tr(exit.label()), Icon::Power),
+            Page::ConfirmDisconnect if disconnect_quits => (
+                tr("This game is set to quit when you leave. Unsaved progress will be lost.").into(),
+                tr("Quit game"),
+                Icon::Power,
+            ),
+            Page::ConfirmDisconnect => (
+                tr("Nightjar won’t quit the game. You can resume if the PC keeps the session open.")
+                    .into(),
+                tr("Leave"),
+                Icon::Leave,
+            ),
+            Page::ConfirmUpdateHost { version } => (
+                crate::strings::trf(
+                    "This ends your stream and restarts the PC’s streaming app to install version {}.",
+                    &[version],
+                )
+                .into(),
+                tr("Update"),
+                Icon::Download,
+            ),
+            _ => return None,
+        };
+        Some(Question { text, yes, icon })
+    }
 }
 
 /// What was chosen on the Shortcuts page.

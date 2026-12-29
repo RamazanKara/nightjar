@@ -3653,3 +3653,7 @@
 ["Turn on Computer Use.", "Включите управление ПК через MCP."]
 ["HDR white level", "Уровень белого HDR"]
 ["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "Сколько нит HDR-изображения показывается как обычный белый. Чем ниже, тем ярче, но светлые детали сливаются. Оставьте 203, если HDR не слишком тёмный."]
+["Stream good", "Трансляция стабильна"]
+["Stream fair", "Трансляция неровная"]
+["Stream struggling", "Трансляция с перебоями"]
+["Use Auto bitrate", "Включить автоматический битрейт"]

@@ -302,7 +302,7 @@ impl App {
             repeat,
             streaming.shortcut_sheet.is_some(),
             self.overlay.session_page.is_some(),
-            page || self.overlay.menu.more,
+            self.overlay.menu.is_nested(),
         ) {
             MenuStep::Pass => {}
             MenuStep::Swallow => return true,
@@ -345,7 +345,7 @@ impl App {
                 return true;
             }
         }
-        // Y, X, LB and RB run their assigned tiles (LT and RT step the 4-pill tab bar).
+        // Y, X, LB and RB run their assigned tiles (LT and RT step from group to group).
         if kind == SDL_EVENT_GAMEPAD_BUTTON_DOWN
             && !page
             && self.overlay.session_page.is_none()
@@ -360,7 +360,7 @@ impl App {
                 return true;
             }
         }
-        // LT and RT step along the Control Center's rail, one module for each pull; on a page a
+        // LT and RT step through the Control Center's groups, one for each pull; on a page a
         // card opened, on the Session page and on the sheet they do nothing.
         if kind == SDL_EVENT_GAMEPAD_AXIS_MOTION {
             // SAFETY: union member read by event type.

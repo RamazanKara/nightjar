@@ -91,6 +91,49 @@ pub fn plan_source_change(
     actions
 }
 
+/// Where the generated frames can come from on this stream, by place, and where they come from now.
+pub struct Sources {
+    device_on: bool,
+    pc_on: bool,
+    pc_free: bool,
+    pc_base_fps: Option<u32>,
+    active: Source,
+    offered: Vec<Source>,
+}
+
+impl Sources {
+    pub fn names(&self) -> Vec<&'static str> {
+        self.offered.iter().map(|s| source_text(*s)).collect()
+    }
+
+    /// The one the frames come from now.
+    pub fn chosen(&self) -> usize {
+        let at = self.offered.iter().position(|s| *s == self.active);
+        at.unwrap_or(0)
+    }
+
+    /// Whether the one at `at` can be chosen now.
+    pub fn allows(&self, at: usize) -> bool {
+        self.offered.get(at).is_some_and(|source| match source {
+            Source::Pc => self.pc_free || self.pc_on,
+            Source::Device => true,
+            Source::Off => !self.pc_on || self.pc_free,
+        })
+    }
+
+    pub fn pick(&self, at: usize) -> Vec<UnifiedAction> {
+        self.offered.get(at).map_or(Vec::new(), |source| {
+            plan_source_change(
+                *source,
+                self.device_on,
+                self.pc_on,
+                self.pc_free,
+                self.pc_base_fps,
+            )
+        })
+    }
+}
+
 /// Lossless Scaling waits for the game's window, which can take a while to come: looked at this
 /// often, for this long.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -210,54 +253,62 @@ impl Control {
         heard.then_some(toast)
     }
 
-    /// Draws the unified Frame generation entry (`Off` / `This device` / `The PC`), with
-    /// device method sub-choices when `This device` is active and `Game frame rate` only when
-    /// `The PC` is active.
-    pub fn show_unified(&self, ui: &mut Ui, device: &DeviceView<'_>) -> Vec<UnifiedAction> {
+    /// Where the frames can come from. `device` says whether this device generates them now, `None` where it
+    /// cannot. `None` where the PC cannot either.
+    pub fn sources(&self, device: Option<bool>) -> Option<Sources> {
         let status = self.status.as_ref().filter(|status| rules::shown(status));
-        let pc_offered = status.is_some();
-        if !device.offered && !pc_offered {
-            return Vec::new();
+        if device.is_none() && status.is_none() {
+            return None;
         }
-        let device_on = device.offered && device.choice.on();
+        let device_on = device == Some(true);
         let pc_on = status.is_some_and(|status| {
             self.asked
                 .as_ref()
                 .map_or(rules::is_on(status), |asked| asked.enabled)
         });
-        let pc_free = status.is_some_and(|status| status.can_change && self.asked.is_none());
-        let pc_base_fps = status.and_then(|status| status.base_fps);
-        let active = rules::active_source(device_on, pc_on);
-        let sources = rules::sources(device.offered, pc_offered);
+        Some(Sources {
+            device_on,
+            pc_on,
+            pc_free: status.is_some_and(|status| status.can_change && self.asked.is_none()),
+            pc_base_fps: status.and_then(|status| status.base_fps),
+            active: rules::active_source(device_on, pc_on),
+            offered: rules::sources(device.is_some(), status.is_some()),
+        })
+    }
+
+    /// Draws the unified Frame generation entry (`Off` / `This device` / `The PC`), with
+    /// device method sub-choices when `This device` is active and `Game frame rate` only when
+    /// `The PC` is active.
+    pub fn show_unified(&self, ui: &mut Ui, device: &DeviceView<'_>) -> Vec<UnifiedAction> {
+        let Some(sources) = self.sources(device.offered.then_some(device.choice.on())) else {
+            return Vec::new();
+        };
+        let status = self.status.as_ref().filter(|status| rules::shown(status));
+        let Sources {
+            device_on,
+            pc_on,
+            pc_free,
+            active,
+            ..
+        } = sources;
         let mut actions = Vec::new();
-        let mut picked_source = active;
+        let chosen = sources.chosen();
+        let mut picked = chosen;
         menu_style::group(ui, |ui| {
             cards::choice(ui, tr("Frame generation"), |ui, width| {
                 Combo::from_id_salt("stream-frame-generation-unified")
                     .width(width)
                     .selected_text(source_text(active))
                     .show_ui(ui, |ui| {
-                        for each in &sources {
-                            let enabled = match each {
-                                Source::Pc => pc_free || pc_on,
-                                Source::Off | Source::Device => {
-                                    !pc_on || pc_free || *each == Source::Device
-                                }
-                            };
-                            ui.add_enabled_ui(enabled, |ui| {
-                                ui.selectable_value(&mut picked_source, *each, source_text(*each));
+                        for (at, name) in sources.names().into_iter().enumerate() {
+                            ui.add_enabled_ui(sources.allows(at), |ui| {
+                                ui.selectable_value(&mut picked, at, name);
                             });
                         }
                     });
             });
-            if picked_source != active {
-                actions.extend(plan_source_change(
-                    picked_source,
-                    device_on,
-                    pc_on,
-                    pc_free,
-                    pc_base_fps,
-                ));
+            if picked != chosen {
+                actions.extend(sources.pick(picked));
             }
             if device_on {
                 let mut method = device.choice;

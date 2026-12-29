@@ -12,11 +12,21 @@ Hosts with per-device permissions must grant this device each input type it uses
 
 The Control Center opens over a running stream. On Android, open it with **Back** (swipe back from the screen edge with gesture navigation), **Ctrl+Alt+Shift+Tab** on a keyboard, **Start+Back+LB+RB** on a controller, released together (USB-driver controllers too), or by holding the controller's **Guide** for a second (**Hold Guide to open the Control Center**; a short press still goes to the PC). The first stream shows a one-line hint naming the ways this device has; tap it to close it. On Windows and Linux, open it with **Ctrl+Alt+Shift+Tab**, **Start+Back** or a held **Guide**; on macOS the key is **Control+Option+Shift+Tab** (see [Nightjar for Windows and Linux](#nightjar-for-windows-and-linux)).
 
-The first page shows four to six actions plus **More**. The shortcuts depend on what this stream allows. For example, **Keyboard** opens the keyboard, **Quality** goes straight to the bitrate control, and **Pause** pauses the game on a PC that supports it. A paused game offers **Resume game**.
+On Windows, Linux, macOS, iPhone, iPad, Apple TV and LG TVs the Control Center is one row along the bottom of the game, with **Return to stream** in the middle. The game around it stays as bright as it is, so you see at once what a change does. An upright phone has the same actions on a sheet, a phone held sideways has them at both edges.
+
+- **Left:** what you switch while playing. **PC keyboard**, **Screenshot**, **Overlay**, **Microphone** and **Sound**.
+- **Right:** **Picture**, **Send clipboard**, **More** and the ways out.
+- **Above:** how the stream is doing, with its frame rate, delay and codec, and this device's battery. Choose it for **Overlay & diagnostics**. When the stream struggles and the PC can set the bitrate by itself, **Use Auto bitrate** stands beside it. What the PC or this device finds wrong shows there too.
+
+Only what this stream allows is shown. A small window leaves out the clipboard, the keyboard and the screenshot first; everything stays under **More**.
+
+**Picture** puts the settings you can change during the stream on one line in the row's place: **Bitrate**, **Video scaling** and **Frame generation**, where the PC and this device offer them. Left and Right change the setting, Up and Down go to the next one. **Undo** (**X** on a controller, **Ctrl+Z** on a keyboard) takes back everything you changed on the line, and **Done** returns to the row.
+
+On Android the first page shows four to six actions plus **More**. The shortcuts depend on what this stream allows. For example, **Keyboard** opens the keyboard, **Quality** goes straight to the bitrate control, and **Pause** pauses the game on a PC that supports it. A paused game offers **Resume game**.
 
 **Return to stream** closes the menu. **Leave** ends your stream and keeps the game running on the PC. **Quit game** ends the game after confirmation. If you set a game to [quit when you leave](#leaving-a-game), the menu shows **Quit game** in place of **Leave**.
 
-Choose **More** for all the controls listed below. On Android, swipe between sections or tap a section. A controller's triggers (**LT** and **RT**) move between sections, as do **Ctrl+Tab** and **Ctrl+Shift+Tab** on desktop. **Back**, **Esc** or the controller's **B** retraces your steps through the menu and closes it from the first page. **Return to stream** closes it from anywhere. On Android you can also tap outside the panel or drag down a bottom sheet.
+Choose **More** for all the controls listed below. On Android, swipe between sections or tap a section. Elsewhere the sections are tiles, three to a row. A controller's triggers (**LT** and **RT**) move between sections, as do **Ctrl+Tab** and **Ctrl+Shift+Tab** on desktop; on the desktop's row the triggers jump from group to group. **Back**, **Esc** or the controller's **B** retraces your steps through the menu and closes it from the first page. **Return to stream** closes it from anywhere, as does a click or tap on the game beside it. On Android you can also drag down a bottom sheet.
 
 For the PC’s own menu, choose **More → PC → Couch menu**. Moonlight players can still open the Couch menu by holding **L3+R3** or pressing **Ctrl+Alt+Backspace** when the PC offers it.
 
@@ -35,7 +45,7 @@ For the PC’s own menu, choose **More → PC → Couch menu**. Moonlight player
 | Guests | Who plays along, what they may use, and letting them in or out ([play together](console.md#play-together)). |
 | Power | **Pause** or **Resume game** ([Pause a game](console.md#quick-suspend)) when the PC allows it, **Reconnect** and **Leave and restore PC** on supporting PCs. Restoring gives the PC its screen and sound back while the game keeps running. |
 | Split screen | Add a second PC’s game beside yours. In [split screen](split-screen.md), choose **Who plays where**, change the layout or adjust the bitrate share, sound output and microphone for the selected side. Use the switch above the sections, **L3** or **F6** to select the other side. **Leave** stops streaming the selected side. The other game takes the whole screen. |
-| Under every section | **Return to stream**, **Leave** and, when allowed, **Quit game**. In Remote Monitor or Input-only, leaving ends that session. |
+| Under every section on Android, on the row elsewhere | **Return to stream**, **Leave** and, when allowed, **Quit game**. In Remote Monitor or Input-only, leaving ends that session. |
 
 While the Control Center is open, a controller's **Y** opens the keyboard, **X** switches the controller mouse, **RB** toggles the overlay and **LB** opens the shortcuts; each tile shows its button. **Y in the Control Center**, **X in the Control Center**, **LB in the Control Center** and **RB in the Control Center** (**Settings → Controller → Controller shortcuts**, on Android and desktop) give a button another tile or turn it off; buttons assigned to **Leave** or **Quit game** ask first. **Shortcuts** holds Task Manager, Switch window, Close window, Start menu, Show desktop, Game Bar (Win+G), Record that (Win+Alt+G, the Game Bar's clip of the last moments) and Security screen (Ctrl+Alt+Del, for a PC that asks for it before you sign in) beside your own; **Add shortcut** picks the keys with the D-pad or a tap, and the name may stay empty to use the keys as the name. A shortcut saved this way shows up in Settings too.
 

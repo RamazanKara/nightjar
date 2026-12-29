@@ -1,7 +1,7 @@
 //! The live bitrate editor, shared by the stream, the demo and the menu previews.
 
 use super::{
-    Combo, Ui, bitrate_label, bitrate_slider_bar_for, menu_style, slider_ceiling,
+    Combo, Ui, bitrate_label, bitrate_on_line, bitrate_slider_bar_for, menu_style, slider_ceiling,
     take_pending_bitrate_slider, tr,
 };
 use crate::glyphs::Icon;
@@ -36,6 +36,43 @@ fn label(mode: LiveBitrate) -> &'static str {
 }
 
 impl Editor<'_> {
+    /// How it stands, for the tile that opens it: the bitrate, or that it is chosen by itself.
+    pub fn standing(&self, kbps: u32) -> String {
+        match self.modes.selected {
+            LiveBitrate::Auto => tr("Auto").to_owned(),
+            _ => bitrate_label(kbps),
+        }
+    }
+
+    /// The slider on the Control Center's tuning line, with Auto beside it where the stream can have it.
+    pub fn on_line(&self, ui: &mut Ui, kbps: &mut u32, focus_first: bool) -> Option<Action> {
+        let ceiling = slider_ceiling(ui.ctx(), self.max_kbps, *kbps);
+        let auto = self.modes.selected == LiveBitrate::Auto;
+        if auto {
+            take_pending_bitrate_slider(ui.ctx());
+        }
+        let (send, toggled) = bitrate_on_line(
+            ui,
+            kbps,
+            ceiling,
+            !auto && !self.waiting,
+            self.modes.auto.then_some(auto),
+            auto || !self.busy,
+            focus_first,
+        );
+        if toggled {
+            take_pending_bitrate_slider(ui.ctx());
+            let mode = if auto {
+                LiveBitrate::Manual
+            } else {
+                LiveBitrate::Auto
+            };
+            Some(Action::Mode(mode))
+        } else {
+            send.then_some(Action::Change)
+        }
+    }
+
     pub fn show(&self, ui: &mut Ui, kbps: &mut u32, focus_first: bool) -> Option<Action> {
         menu_style::group(ui, |ui| {
             let mut selected = self.modes.selected;

@@ -1585,7 +1585,9 @@ impl App {
             return false;
         }
         // The pages open on this side are its own; the Control Center itself carries on.
+        let center = self.overlay.menu.center.clone();
         self.overlay.sync_to_stream(current);
+        self.overlay.menu.center = center;
         self.split_swap();
         self.split_follow_host();
         self.overlay.split_card = self.split_card_view();

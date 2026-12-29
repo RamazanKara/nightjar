@@ -12,9 +12,9 @@ use nightjar_policy::stream_menu::{Cell, Hotkey};
 
 use super::*;
 
-/// The app's own tiles, by what choosing one gives.
-const SCREENSHOT: &str = "screenshot";
-const MUTE_AUDIO: &str = "mute_audio";
+use stream_menu::{MUTE_AUDIO, SCREENSHOT};
+
+/// A tile of the app's own, by what choosing it gives.
 const PRIVACY_CURTAIN: &str = "privacy_curtain";
 
 /// Reconnect, a tile on Power and under a problem a reconnect solves.
@@ -54,22 +54,31 @@ fn show_frame_generation(
         note: says.as_ref().map(|says| says.text.as_str()),
         action_label,
     };
-    for action in pc.show_unified(ui, &view) {
+    let actions = pc.show_unified(ui, &view);
+    if actions.contains(&UnifiedAction::DeviceStep) {
+        if step == Some(Step::SwitchPacing) {
+            s.settings.pace_for_frame_generation();
+        }
+        reconnect(s);
+    }
+    generate_frames(s, pc, actions);
+}
+
+/// Turns generated frames on or off, on this device and on the PC.
+pub(super) fn generate_frames(
+    s: &mut Streaming,
+    pc: &mut nightjar_desktop_ui::ui::frame_generation::Control,
+    actions: Vec<nightjar_desktop_ui::ui::frame_generation::UnifiedAction>,
+) {
+    use nightjar_desktop_ui::ui::frame_generation::UnifiedAction;
+    for action in actions {
         match action {
             UnifiedAction::Device(next) => s.set_frame_generation(next),
-            UnifiedAction::DeviceStep => {
-                if step == Some(Step::SwitchPacing) {
-                    s.settings.pace_for_frame_generation();
-                }
-                reconnect(s);
-            }
+            UnifiedAction::DeviceStep => {}
             UnifiedAction::Pc(request) => {
                 if let Some(client) = s.host_client() {
-                    pc.change(
-                        request,
-                        super::ask_frame_generation(client),
-                        s.shared.waker(),
-                    );
+                    let ask = super::ask_frame_generation(client);
+                    pc.change(request, ask, s.shared.waker());
                 }
             }
         }
@@ -183,15 +192,13 @@ pub(super) struct Host<'a> {
     pub(super) audio_fold_drawn: bool,
 }
 
-/// The drawer supplies the active page and the current device's Back hint.
+/// The drawer supplies the active page.
 pub(super) struct Input<'a> {
     pub(super) dock: &'a Dock,
-    pub(super) primary: bool,
     pub(super) tab: Module,
     pub(super) page: &'a mut Page,
     pub(super) pressed: Option<Hotkey>,
     pub(super) focus_first: bool,
-    pub(super) back: Option<&'a str>,
 }
 
 /// The menu reads only the names and shortcuts it can show. A selection is handed back
@@ -214,45 +221,44 @@ pub(super) enum Choice {
     Run(usize),
     Send(shortcuts::Shortcut),
     Saved,
-    InstallUpdate,
+}
+
+impl Choice {
+    /// What a card leads to: a page of its own, or what the stream does at once.
+    pub(super) fn of(chosen: stream_menu::Chosen) -> Self {
+        use stream_menu::Chosen;
+        match chosen {
+            Chosen::Tile("shortcuts") => Choice::Open(Page::Shortcuts),
+            Chosen::Tile("server_commands") => Choice::Open(Page::Commands),
+            Chosen::Tile("overlay_page") => Choice::Open(Page::Overlay),
+            chosen => Choice::Card(chosen),
+        }
+    }
 }
 
 impl Controls<'_> {
     pub(super) fn page(&mut self, ui: &mut egui::Ui, input: Input<'_>) -> Choice {
         let Input {
             dock,
-            primary,
             tab,
             page,
             pressed,
             focus_first,
-            back,
         } = input;
         use stream_menu::{Chosen, Edited, ShortcutChoice};
 
-        let choice = match page {
+        match page {
             Page::Grid => {
-                let chosen = if primary {
-                    stream_menu::primary_cards(
-                        ui,
-                        dock,
-                        self.shortcuts,
-                        pressed,
-                        focus_first,
-                        self.platform,
-                    )
-                } else {
-                    stream_menu::tab_cards_for_platform(
-                        ui,
-                        dock,
-                        tab,
-                        self.shortcuts,
-                        pressed,
-                        focus_first,
-                        self.platform,
-                        self.tiles,
-                    )
-                };
+                let chosen = stream_menu::tab_cards_for_platform(
+                    ui,
+                    dock,
+                    tab,
+                    self.shortcuts,
+                    pressed,
+                    focus_first,
+                    self.platform,
+                    self.tiles,
+                );
                 // A pointer activation does not give the card keyboard focus. Remember the
                 // actual opener before the drawer falls back to focusing the active tab.
                 if let Some(Chosen::Tile(
@@ -262,22 +268,10 @@ impl Controls<'_> {
                     ui.ctx()
                         .memory_mut(|m| m.request_focus(stream_menu::card_id(id)));
                 }
-                return match chosen {
-                    Some(Chosen::Tile("more")) => Choice::Open(Page::Grid),
-                    Some(Chosen::Tile("shortcuts")) => Choice::Open(Page::Shortcuts),
-                    Some(Chosen::Tile("server_commands")) => Choice::Open(Page::Commands),
-                    Some(Chosen::Tile("overlay_page")) => Choice::Open(Page::Overlay),
-                    Some(chosen) => Choice::Card(chosen),
-                    None => Choice::Stay,
-                };
+                chosen.map_or(Choice::Stay, Choice::of)
             }
-            Page::Confirm(_) | Page::ConfirmDisconnect => unreachable!("answered by the drawer"),
-            Page::ConfirmUpdateHost { version } => {
-                return match stream_menu::confirm_update_host(ui, version, focus_first) {
-                    Some(true) => Choice::InstallUpdate,
-                    Some(false) => Choice::Open(Page::Grid),
-                    None => Choice::Stay,
-                };
+            Page::Confirm(_) | Page::ConfirmDisconnect | Page::ConfirmUpdateHost { .. } => {
+                unreachable!("answered by the drawer")
             }
             Page::Shortcuts => match stream_menu::shortcuts_page_for_platform(
                 ui,
@@ -307,12 +301,6 @@ impl Controls<'_> {
             },
             Page::Commands => self.commands(ui, focus_first),
             Page::PartyAudio | Page::Overlay => Choice::Stay,
-        };
-        ui.add_space(theme::space::M);
-        if menu_style::back(ui, tr("Back"), back).clicked() {
-            super::back(page, self.pending_command).map_or(Choice::Stay, Choice::Open)
-        } else {
-            choice
         }
     }
 
@@ -378,17 +366,44 @@ impl Controls<'_> {
 }
 
 impl Host<'_> {
-    pub(super) fn page(&mut self, ui: &mut egui::Ui, mut input: Input<'_>) {
-        let (dock, tab, grid) = (input.dock, input.tab, *input.page == Page::Grid);
-        let on_module = grid && !input.primary;
+    /// Draws what the drawer asks for. Answers the page to show next.
+    pub(super) fn draw(&mut self, ui: &mut egui::Ui, part: super::Part<'_>) {
+        match part {
+            super::Part::Page(input) => self.page(ui, input),
+            super::Part::Setting(id, focus_first) => self.setting(ui, id, focus_first),
+        }
+    }
+
+    /// Runs what was pressed outside a page. `before` is how the picture stood when the tuning line came up.
+    pub(super) fn act(&mut self, act: super::Act, before: Option<&super::tuning::Standing>) {
+        match act {
+            super::Act::Card(chosen) => self.run(Choice::of(chosen)),
+            super::Act::AutoBitrate => {
+                let auto = nightjar_policy::stream_menu::LiveBitrate::Auto;
+                self.s.choose_live_bitrate(auto);
+            }
+            super::Act::Undo => {
+                if let Some(before) = before {
+                    self.undo(before);
+                }
+            }
+            super::Act::InstallUpdate => {
+                *self.install_host_update = true;
+                self.s.exit = Some(Exit::User);
+            }
+        }
+    }
+
+    fn page(&mut self, ui: &mut egui::Ui, mut input: Input<'_>) {
+        let (dock, tab, on_module) = (input.dock, input.tab, *input.page == Page::Grid);
         if *input.page == Page::PartyAudio {
             self.party_audio(ui, input.focus_first);
         } else if *input.page == Page::Overlay {
             self.overlay_diagnostics(ui);
         }
-        if grid && (input.primary || tab == Module::Quick) {
-            self.news(ui, on_module);
-            self.problems(ui, on_module);
+        if on_module && tab == Module::Quick {
+            self.news(ui);
+            self.problems(ui);
         }
         if on_module
             && tab == Module::Picture
@@ -415,6 +430,13 @@ impl Host<'_> {
             command_focus: self.command_focus,
         }
         .page(ui, input);
+        self.run(choice);
+        if on_module {
+            self.module_page(ui, dock, tab);
+        }
+    }
+
+    fn run(&mut self, choice: Choice) {
         match choice {
             Choice::Stay => {}
             Choice::Open(next) => self.next = Some(next),
@@ -428,26 +450,18 @@ impl Host<'_> {
                 self.shortcuts_changed = true;
                 self.next = Some(Page::Shortcuts);
             }
-            Choice::InstallUpdate => {
-                *self.install_host_update = true;
-                self.s.exit = Some(Exit::User);
-                self.next = Some(Page::Grid);
-            }
-        }
-        if on_module {
-            self.module_page(ui, dock, tab);
         }
     }
 
     /// What the stream or the PC has to say, over Quick's tiles: the notice from the start, and an
     /// update the PC offers.
-    fn news(&mut self, ui: &mut egui::Ui, actions: bool) {
+    fn news(&mut self, ui: &mut egui::Ui) {
         let gap = cards::GAP - ui.spacing().item_spacing.y;
         if let Some(notice) = self.s.launch_notice() {
             cards::notice_row(ui, notice);
             ui.add_space(gap);
         }
-        if actions && let Some(version) = self.host_update {
+        if let Some(version) = self.host_update {
             let title = trf("Update host to {}", &[&version]);
             if cards::update_banner(
                 ui,
@@ -507,13 +521,13 @@ impl Host<'_> {
     /// Reconnect under them where a reconnect helps. The picture's colours come last, each with the
     /// button for the PC's remedy or its undo. A line goes with its cause: this device's at once,
     /// the PC's with its next answer.
-    fn problems(&mut self, ui: &mut egui::Ui, actions: bool) {
+    fn problems(&mut self, ui: &mut egui::Ui) {
         use nightjar_desktop_ui::ui::doctor_card::{colour_line, copy};
         for text in self.s.problems_here(self.pads) {
             cards::notice_row(ui, &text);
             ui.add_space(cards::GAP);
         }
-        if actions && self.s.controllers_off_here(self.pads).is_some() {
+        if self.s.controllers_off_here(self.pads).is_some() {
             let words = tr("Turn on controllers for this stream");
             if menu_style::action(ui, Icon::Controller, words, None).clicked() {
                 self.s.turn_on_controllers(self.pads);
@@ -532,7 +546,7 @@ impl Host<'_> {
             cards::notice_row(ui, text);
             ui.add_space(cards::GAP);
         }
-        if actions && page.reconnect {
+        if page.reconnect {
             if menu_style::action(ui, Icon::Reconnect, tr("Reconnect"), None).clicked() {
                 reconnect(self.s);
             }
@@ -541,10 +555,10 @@ impl Host<'_> {
         for line in &page.colour {
             cards::notice_row(ui, &copy::colour(line));
             ui.add_space(cards::GAP);
-            if actions && let Some(press) = colour_line(ui, line) {
+            if let Some(press) = colour_line(ui, line) {
                 self.s.doctor_pick(stream::doctor_v2::Pick::Colour(press));
             }
-            if actions && line.press().is_some() {
+            if line.press().is_some() {
                 ui.add_space(cards::GAP);
             }
         }
@@ -698,10 +712,7 @@ impl Host<'_> {
     /// One live editor regardless of transport. Native rate changes can share a
     /// request with the frame rate below, so they are sent at the end of the page.
     fn bitrate_card(&mut self, ui: &mut egui::Ui, focus_first: bool) -> bool {
-        use nightjar_desktop_ui::stream_overlay_widgets::{
-            bitrate_label,
-            live_bitrate::{Action, Editor},
-        };
+        use nightjar_desktop_ui::stream_overlay_widgets::{bitrate_label, live_bitrate::Action};
         let s = &mut *self.s;
         let controls = s.menu_controls();
         if !controls.http_bitrate && !controls.rate_change {
@@ -722,26 +733,9 @@ impl Host<'_> {
                     trf("The next stream starts with {}", &[&bitrate_label(kbps)])
                 }
             });
-        let editor = Editor {
-            modes: s.live_bitrate(),
-            max_kbps: s.most_kbps(),
-            limit_kbps: s.plan.bitrate_limit_kbps,
-            waiting: s
-                .rate_change
-                .as_ref()
-                .is_some_and(|rates| rates.bitrate_locked()),
-            busy: s.bitrate_busy
-                || s.rate_change
-                    .as_ref()
-                    .is_some_and(|rates| rates.menu_busy()),
-            start: start.as_deref(),
-        };
+        let editor = super::tuning::editor(s, start.as_deref());
         self.slider_drawn = true;
-        let value = match &mut s.rate_change {
-            Some(rates) => &mut rates.menu_kbps,
-            None => &mut s.bitrate_kbps,
-        };
-        match editor.show(ui, value, focus_first) {
+        match editor.show(ui, super::tuning::asked_kbps(s), focus_first) {
             Some(Action::Mode(mode)) => s.choose_live_bitrate(mode),
             Some(Action::Change) if controls.rate_change => return true,
             Some(Action::Change) => s.set_bitrate(s.bitrate_kbps),
@@ -1778,7 +1772,7 @@ mod control_center_80_shots {
             theme::apply(&ctx);
             theme::set_over_video(&ctx, true);
             let mut state = center::State::default();
-            state.tab = tab;
+            state.select(&ctx, tab);
             let frame = center::Frame {
                 title: "Cyber Drift 2099",
                 line: "120 fps · 4.2 ms · HEVC 10-bit HDR",
@@ -1802,11 +1796,12 @@ mod control_center_80_shots {
                     let rect = ui.ctx().content_rect();
                     ui.painter()
                         .rect_filled(rect, 0, egui::Color32::from_rgb(0x16, 0x1D, 0x2B));
-                    let _ = center::show(
+                    let _ = center::page(
                         ui.ctx(),
                         &mut state,
                         &dock,
                         &frame,
+                        Some("B"),
                         |ui, active_tab| {
                             let tiles = match active_tab {
                                 Module::Quick => vec![screenshot_tile()],
@@ -1835,10 +1830,6 @@ mod control_center_80_shots {
                                 }
                                 _ => {}
                             }
-                        },
-                        |ui| {
-                            let _ =
-                                stream_menu::dock_footer_with_policy(ui, &dock, Some("B"), false);
                         },
                     );
                 });

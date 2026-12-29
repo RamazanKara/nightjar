@@ -3653,3 +3653,7 @@
 ["Turn on Computer Use.", "MCP 컴퓨터 제어를 켜세요."]
 ["HDR white level", "HDR 흰색 수준"]
 ["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "HDR 화면에서 몇 니트를 일반 흰색으로 표시할지 정합니다. 낮추면 더 밝아지지만 밝은 부분의 세부가 뭉개집니다. HDR이 너무 어둡지 않다면 203으로 두세요."]
+["Stream good", "스트림 양호"]
+["Stream fair", "스트림 보통"]
+["Stream struggling", "스트림 불안정"]
+["Use Auto bitrate", "자동 비트레이트 사용"]

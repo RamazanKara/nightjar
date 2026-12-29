@@ -3653,3 +3653,7 @@
 ["Turn on Computer Use.", "Ative o uso do computador via MCP."]
 ["HDR white level", "Nível de branco HDR"]
 ["How many nits of an HDR picture show as normal white. Lower is brighter but blends bright detail together. Leave it on 203 unless HDR looks too dark.", "Quantos nits de uma imagem HDR aparecem como branco normal. Mais baixo é mais claro, mas mistura os detalhes claros. Deixe em 203, a menos que o HDR pareça escuro demais."]
+["Stream good", "Transmissão boa"]
+["Stream fair", "Transmissão regular"]
+["Stream struggling", "Transmissão com problemas"]
+["Use Auto bitrate", "Usar taxa de bits automática"]

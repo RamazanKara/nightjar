@@ -212,6 +212,37 @@ pub fn bitrate_slider_bar_for(
     bitrate_slider_inner(ui, value, max_kbps, enabled, false, focus_first)
 }
 
+/// The bitrate on the Control Center's tuning line ([`crate::ui::control_center::scale`]). `auto` is whether
+/// it is chosen by itself, where it can be. Answers whether the new value should be sent, and whether Auto was
+/// pressed.
+pub fn bitrate_on_line(
+    ui: &mut egui::Ui,
+    value: &mut u32,
+    max_kbps: u32,
+    enabled: bool,
+    auto: Option<bool>,
+    auto_enabled: bool,
+    focus_first: bool,
+) -> (bool, bool) {
+    let shown = bitrate_label(*value);
+    let mut toggled = false;
+    let send = scrubbed(ui, value, max_kbps, enabled, false, |ui, at, steps| {
+        let scale = crate::ui::control_center::Scale {
+            label: tr("Bitrate"),
+            shown: &shown,
+            last: steps.last(),
+            auto,
+            auto_enabled,
+            enabled,
+            focus_first,
+        };
+        let (slider, pressed) = crate::ui::control_center::scale(ui, at, &scale);
+        toggled = pressed;
+        slider
+    });
+    (send && !toggled, toggled)
+}
+
 fn bitrate_slider_inner(
     ui: &mut egui::Ui,
     value: &mut u32,
@@ -220,21 +251,8 @@ fn bitrate_slider_inner(
     show_label: bool,
     focus_first: bool,
 ) -> bool {
-    let ceiling = ceiling_for(max_kbps);
-    // Keep an off-step value exact until an edit. Rounding on display would repeatedly send
-    // the PC's own answer back, and would swallow a typed change to the nearest whole step.
-    let held = *value;
-    let before = position_for(held, ceiling);
-    let mut at = before;
-    let mbps = move |at: f64| {
-        f64::from(if at == before {
-            held
-        } else {
-            kbps_for(at, ceiling)
-        }) / 1000.0
-    };
-    let response = ui
-        .horizontal(|ui| {
+    let draw = |ui: &mut egui::Ui, at: &mut f64, steps: Steps| {
+        ui.horizontal(|ui| {
             if show_label {
                 ui.add_space(menu_style::PAD);
                 ui.label(tr("Bitrate"));
@@ -242,25 +260,73 @@ fn bitrate_slider_inner(
             ui.add_enabled_ui(enabled, |ui| {
                 crate::theme::column_slider(
                     ui,
-                    &mut at,
-                    0.0..=f64::from(positions_for(ceiling)),
+                    at,
+                    0.0..=steps.last(),
                     1.0,
-                    |at| trf("{} Mbps", &[&mbps(at)]),
+                    |at| trf("{} Mbps", &[&steps.mbps(at)]),
                     |rail| rail.step_by(1.0).clamping(egui::SliderClamping::Edits),
                     |field| {
                         field
                             .speed(0.25)
                             .suffix(" Mbps")
-                            .custom_formatter(move |at, _| mbps(at).to_string())
+                            .custom_formatter(move |at, _| steps.mbps(at).to_string())
                             .custom_parser(move |text| {
-                                parse_bitrate_for(text, ceiling).map(|k| position_for(k, ceiling))
+                                parse_bitrate_for(text, steps.ceiling)
+                                    .map(|k| position_for(k, steps.ceiling))
                             })
                     },
                 )
             })
             .inner
         })
-        .inner;
+        .inner
+    };
+    scrubbed(ui, value, max_kbps, enabled, focus_first, draw)
+}
+
+/// The steps of a bitrate slider.
+#[derive(Clone, Copy)]
+struct Steps {
+    /// The bitrate as it was, and where on the steps that is. It stays exact until an edit: rounding on
+    /// display would repeatedly send the PC's own answer back, and would swallow a typed change to the
+    /// nearest whole step.
+    held: u32,
+    before: f64,
+    ceiling: u32,
+}
+
+impl Steps {
+    fn last(self) -> f64 {
+        f64::from(positions_for(self.ceiling))
+    }
+
+    fn mbps(self, at: f64) -> f64 {
+        f64::from(if at == self.before {
+            self.held
+        } else {
+            kbps_for(at, self.ceiling)
+        }) / 1000.0
+    }
+}
+
+/// Moves `value` with the slider that `draw` shows along its steps; true when the new value should be sent.
+fn scrubbed(
+    ui: &mut egui::Ui,
+    value: &mut u32,
+    max_kbps: u32,
+    enabled: bool,
+    focus_first: bool,
+    draw: impl FnOnce(&mut egui::Ui, &mut f64, Steps) -> egui::Response,
+) -> bool {
+    let ceiling = ceiling_for(max_kbps);
+    let before = position_for(*value, ceiling);
+    let mut at = before;
+    let steps = Steps {
+        held: *value,
+        before,
+        ceiling,
+    };
+    let response = draw(ui, &mut at, steps);
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(tr("Bitrate")));
     if focus_first && enabled {

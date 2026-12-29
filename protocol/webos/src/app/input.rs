@@ -8,6 +8,7 @@ use nightjar_desktop_config::config::MouseMode;
 use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::input_source::InputSource;
 use nightjar_desktop_ui::nav_repeat;
+use nightjar_desktop_ui::ui::control_center::View;
 use nightjar_desktop_ui::ui::{Launcher, Screen};
 use rubylight_protocol::text_input::NoticeKind;
 
@@ -471,7 +472,13 @@ impl<'a> App<'a> {
                 } else {
                     // The Controller test page shows what the controller sends.
                     self.pads.observe_button(which, button, down);
-                    if down && !self.in_controller_test() {
+                    let tuning = self.overlay.open
+                        && self.overlay.page == MenuPage::Grid
+                        && self.overlay.center.view() == View::Tune;
+                    if down && tuning && button == sdl::pad::X {
+                        self.note_input(LauncherInput::Pad(self.pad_input_source(which)));
+                        self.overlay.center.request_undo();
+                    } else if down && !self.in_controller_test() {
                         let step = launcher_button(&mut self.launcher, button);
                         self.note_input(LauncherInput::Pad(self.pad_input_source(which)));
                         if let Some(forward) = step {

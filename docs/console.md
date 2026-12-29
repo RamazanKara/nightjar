@@ -172,7 +172,7 @@ The device needs the **Can join co-op games** permission in the host's web UI. A
 
 ## Session and graphics
 
-Open the [Control Center](controls.md#the-control-center) during a stream. The first page shows the actions available now. **Quality** opens bitrate controls on compatible PCs. **More → PC → Session and graphics** shows what this PC offers.
+Open the [Control Center](controls.md#the-control-center) during a stream. The first page shows the actions available now. **Quality** on Android and **Picture** elsewhere open bitrate controls on compatible PCs. **More → PC → Session and graphics** shows what this PC offers.
 
 - **Session.** **Leave** stops this stream. **Leave and restore PC** also gives the PC its screen and sound back. Both keep the game open unless a rule closes it. **Quit game** asks to close the game and requires permission and confirmation.
 - **Connection.** The host, codec, resolution, frame rate and bitrate, and your link: Wi-Fi generation, band and speed, Ethernet or mobile data, with the round-trip time.
@@ -208,7 +208,7 @@ With a PC that offers it (Rubylight with **Launch curtain** on), the game's cove
 
 ## Pause a game
 
-On the PC, turn on **Settings → Games → App behavior → Pause games → Allow from devices**. This is off by default. In Nightjar’s Control Center, choose **Pause** or **More → Power → Pause**. The game stops running temporarily and the stream stays open. Choose **Resume game** to continue. To keep the game paused while you go elsewhere, choose **Leave** after pausing.
+On the PC, turn on **Settings → Games → App behavior → Pause games → Allow from devices**. This is off by default. In Nightjar’s Control Center, choose **More → Power → Pause**, or **Pause** on Android’s first page. The game stops running temporarily and the stream stays open. Choose **Resume game** to continue. To keep the game paused while you go elsewhere, choose **Leave** after pausing.
 
 Only the device that started the game or one with **Host control** can pause it. Other players or viewers, a protected process, anti-cheat or a game still starting or stopping can prevent pausing. Nightjar shows the PC’s reason. Save progress before leaving a game paused.
 

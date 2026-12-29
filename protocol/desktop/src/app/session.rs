@@ -2889,10 +2889,12 @@ impl App {
             return false;
         }
         let points = self.gui.ctx.pixels_per_point();
-        let panel = ui::control_center::panel(&self.gui.ctx) * points;
+        let ctx = &self.gui.ctx;
+        let covered =
+            |x: f32, y: f32| ui::control_center::covers(ctx, egui::pos2(x / points, y / points));
         self.overlay
             .magnifier
-            .takes_beside(event, kind, Scale::of(self.window), panel)
+            .takes_beside(event, kind, Scale::of(self.window), covered)
     }
 
     fn send_pc_keyboard_events(streaming: &mut Streaming, events: &[ui::pc_keyboard::PcKeyEvent]) {
@@ -3394,10 +3396,7 @@ impl App {
             }
             "bitrate" => {
                 s.toggle_menu(self.window, &mut self.pads);
-                self.overlay.menu.select(
-                    &self.gui.ctx,
-                    nightjar_policy::control_center::Module::Picture,
-                );
+                self.overlay.menu.tune(&self.gui.ctx);
             }
             "native_page" => {
                 s.toggle_menu(self.window, &mut self.pads);

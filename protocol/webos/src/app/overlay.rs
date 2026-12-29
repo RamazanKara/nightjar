@@ -9,17 +9,29 @@ use nightjar_desktop_ui::glyphs::Icon;
 use nightjar_desktop_ui::input_source::InputSource;
 use nightjar_desktop_ui::menu_style;
 use nightjar_desktop_ui::session_page::HostExit;
-use nightjar_desktop_ui::stream_menu::{self, Chosen};
-use nightjar_desktop_ui::stream_overlay_widgets::{bitrate_label, bitrate_slider};
+use nightjar_desktop_ui::stream_menu::{self, Chosen, Leave};
+use nightjar_desktop_ui::stream_overlay_widgets::{bitrate_label, bitrate_on_line, bitrate_slider};
+use nightjar_desktop_ui::theme;
 use nightjar_desktop_ui::ui::control_center as center;
 use nightjar_desktop_ui::ui::control_center_cards as cards;
 use nightjar_desktop_ui::ui::stream_hud;
 use nightjar_policy::control_center::{Gates, Module, Surface};
 use nightjar_policy::http::AppRole;
+use nightjar_policy::overlay::Health;
 use nightjar_policy::stream_menu::Cell;
 
 use super::App;
 use super::session::stream_controls_hint;
+
+/// What the tuning line sets here: the bitrate, and which source the generated frames come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Tuned {
+    kbps: u32,
+    frames: Option<usize>,
+}
+
+const BITRATE: &str = "bitrate";
+const FRAME_GENERATION: &str = "frame_generation";
 
 /// The Control Center's page during a stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +96,10 @@ pub(super) struct Overlay {
     pub(super) triggers: crate::input::Triggers,
     pub(super) toast: Option<(String, Instant)>,
     pub(super) stats: Vec<(String, String)>,
+    /// How the stream stands and its frame rate and delay, for the Control Center's pill.
+    pub(super) standing: Option<(Health, String)>,
+    /// How the picture stood when the tuning line came up, for Undo.
+    pub(super) before: Option<Tuned>,
     pub(super) sample: Option<(Instant, u64, u64)>,
     pub(super) timing: crate::media::Timing,
     pub(super) poor: bool,
@@ -147,6 +163,8 @@ impl Default for Overlay {
             triggers: crate::input::Triggers::default(),
             toast: None,
             stats: Vec::new(),
+            standing: None,
+            before: None,
             sample: None,
             timing: crate::media::Timing::default(),
             poor: false,
@@ -268,8 +286,12 @@ impl<'a> App<'a> {
         let problems = self.stream_problems();
         let problems_shown = self.overlay.open
             && self.overlay.page == MenuPage::Grid
-            && self.overlay.center.tab == Module::Quick;
-        // The Control Center's first page says it itself, with Reconnect.
+            && match self.overlay.center.view() {
+                center::View::Row | center::View::Tune => true,
+                center::View::More => false,
+                center::View::Module => self.overlay.center.tab == Module::Quick,
+            };
+        // The Control Center says it itself, over its row, and on Quick with Reconnect.
         if self.overlay.stalled && !problems_shown {
             stream_hud::toast(ctx, tr(DECODER_BUSY));
         } else if should_show_poor_connection_toast(
@@ -329,10 +351,12 @@ impl<'a> App<'a> {
         let page = self.overlay.page;
         let focus_first = std::mem::take(&mut self.overlay.focus_first);
         let heading = match page {
-            MenuPage::Grid => title.clone(),
-            MenuPage::Confirm(_) | MenuPage::ConfirmDisconnect => {
-                tr("Quit the game on the PC?").to_owned()
-            }
+            MenuPage::Grid => match self.overlay.center.view() {
+                center::View::More => tr("More").to_owned(),
+                center::View::Module => center::tab_label(self.overlay.center.tab).to_owned(),
+                center::View::Row | center::View::Tune => title.clone(),
+            },
+            MenuPage::Confirm(_) | MenuPage::ConfirmDisconnect => title.clone(),
             MenuPage::Shortcuts => tr("Keyboard shortcuts").to_owned(),
             MenuPage::Editor if draft.id.is_some() => tr("Edit shortcut").to_owned(),
             MenuPage::Editor => tr("New shortcut").to_owned(),
@@ -394,17 +418,27 @@ impl<'a> App<'a> {
             || self.overlay.doctor_undo_kbps.is_some()
             || self.overlay.auto_trial.original_kbps() > 0;
         let mut doctor_action = None;
+        let (health, line) = match &self.overlay.standing {
+            Some((health, now)) => (*health, format!("{now} · {}", running.codec)),
+            None => (Health::Unknown, line),
+        };
+        let health_dot = match health {
+            Health::Good => Some(*theme::OK),
+            Health::Fair => Some(*theme::WARN),
+            Health::Poor => Some(*theme::ERROR),
+            Health::Unknown => None,
+        };
         let frame = center::Frame {
             title: &heading,
             line: &line,
-            telemetry_dot: None,
+            telemetry_dot: health_dot.map(|dot| [dot.r(), dot.g(), dot.b()]),
             surface: Surface::Baked,
             input: self.input_source,
             sub_page: page != MenuPage::Grid,
             side: None,
             sides: None,
         };
-        let (mut chosen, mut confirmed, mut leave) = (None, None, None);
+        let (mut chosen, mut confirmed, mut leave) = (None, None, None::<Leave>);
         let mut disconnect_answer = None;
         let (mut send, mut run, mut next) = (None, None, None);
         let mut kbps = self.overlay.bitrate_kbps;
@@ -456,13 +490,129 @@ impl<'a> App<'a> {
         menu_style::set_keys_named(ctx, false);
         let mut generated = None;
         let frame_generation = &self.overlay.frame_generation;
+        let sources = frame_generation
+            .sources(None)
+            .filter(|sources| sources.names().len() > 1);
+        let tuned = Tuned {
+            kbps,
+            frames: sources.as_ref().map(|sources| sources.chosen()),
+        };
+        let mut settings = Vec::new();
+        if runtime_bitrate {
+            settings.push((BITRATE, tr("Bitrate")));
+        }
+        if sources.is_some() {
+            settings.push((FRAME_GENERATION, tr("Frame generation")));
+        }
+        let center = &mut self.overlay.center;
+        if focus_first {
+            // The page that had the focus is gone.
+            center.restore_focus(ctx);
+        }
+        if page == MenuPage::Grid && center.view() == center::View::Tune {
+            if settings.is_empty() {
+                center.back(ctx);
+            }
+        } else {
+            self.overlay.before = None;
+        }
+        let vitals = center::Vitals {
+            health,
+            ..Default::default()
+        };
+        let notice = problems.lines.first().map(String::as_str);
+        let now = stream_menu::Now {
+            picture: runtime_bitrate.then(|| bitrate_label(kbps)),
+            ..Default::default()
+        };
+        let question = match page {
+            MenuPage::Confirm(exit) => stream_menu::Page::Confirm(exit).question(disconnect_quits),
+            MenuPage::ConfirmDisconnect => {
+                stream_menu::Page::ConfirmDisconnect.question(disconnect_quits)
+            }
+            _ => None,
+        };
+        let back = Some(back_hint.as_str());
         let menu_focus = &mut self.overlay.menu_focus;
-        let shown = center::show(
-            ctx,
-            &mut self.overlay.center,
-            &dock,
-            &frame,
-            |ui, tab| {
+        let shown = match center.view() {
+            _ if let Some(question) = &question => {
+                let (shown, answer) = center::question(ctx, center, &frame, &question.ask(back));
+                let yes = match answer {
+                    Some(center::Answer::Yes) => Some(true),
+                    Some(center::Answer::No) => Some(false),
+                    Some(center::Answer::Resume) => {
+                        leave = Some(Leave::Close);
+                        None
+                    }
+                    None => None,
+                };
+                match page {
+                    MenuPage::Confirm(exit) => confirmed = yes.map(|yes| (exit, yes)),
+                    _ => disconnect_answer = yes,
+                }
+                shown
+            }
+            center::View::Row if page == MenuPage::Grid => {
+                let mut row = stream_menu::row(ctx, &dock, &now, disconnect_quits, back);
+                (row.notice, row.vitals) = (notice, vitals);
+                center::row(ctx, center, &frame, &row)
+            }
+            center::View::Tune if page == MenuPage::Grid => {
+                let before = *self.overlay.before.get_or_insert(tuned);
+                let undo = match self.input_source {
+                    InputSource::Pad(style) => {
+                        Some(style.face(nightjar_policy::input_glyphs::Face::West))
+                    }
+                    _ => None,
+                };
+                let tuning = center::Tuning {
+                    settings: &settings,
+                    can_undo: before != tuned,
+                    undo,
+                    back,
+                    notice,
+                    vitals,
+                };
+                center::line(ctx, center, &frame, &tuning, |ui, id, focus_first| {
+                    if id == BITRATE {
+                        let most = nightjar_policy::bitrate::MAX_BITRATE_KBPS;
+                        let enabled = slider_enabled;
+                        (slid, _) =
+                            bitrate_on_line(ui, &mut kbps, most, enabled, None, false, focus_first);
+                    } else if let Some(sources) = &sources {
+                        let names = sources.names();
+                        let values: Vec<_> = names
+                            .iter()
+                            .enumerate()
+                            .map(|(at, name)| center::Value {
+                                name,
+                                enabled: sources.allows(at),
+                            })
+                            .collect();
+                        let chosen = sources.chosen();
+                        // Turning it on asks the PC: only a press does.
+                        if let Some(at) = center::values(ui, &values, chosen, false, focus_first) {
+                            generated = on_the_pc(sources.pick(at));
+                        }
+                    }
+                })
+            }
+            center::View::More if page == MenuPage::Grid => {
+                let mut opened = None;
+                let shown = center::page(ctx, center, &dock, &frame, back, |ui, _| {
+                    opened = center::grid(ui, &dock, |module| {
+                        let bitrate = now.picture.as_deref().filter(|_| module == Module::Picture);
+                        bitrate.map(Into::into)
+                    });
+                });
+                if let Some(module) = opened {
+                    center.select(ctx, module);
+                }
+                shown
+            }
+            _ => center::page(ctx, center, &dock, &frame, back, |ui, tab| {
+                // A page that was opened by a card starts on its first control.
+                let focus_first = ctx.memory(|m| m.focused().is_none());
                 nightjar_desktop_ui::gui::follow_focus(ui, menu_focus);
                 match page {
                     MenuPage::Grid => {
@@ -655,22 +805,9 @@ impl<'a> App<'a> {
                             });
                         }
                     }
-                    MenuPage::Confirm(exit) => {
-                        confirmed =
-                            stream_menu::confirm(ui, exit, focus_first).map(|yes| (exit, yes));
-                    }
-                    MenuPage::ConfirmDisconnect => {
-                        disconnect_answer =
-                            stream_menu::confirm_disconnect(ui, disconnect_quits, focus_first);
-                    }
+                    // Asked in the row's place.
+                    MenuPage::Confirm(_) | MenuPage::ConfirmDisconnect => {}
                     MenuPage::Doctor => {
-                        let back = menu_style::back(ui, tr("Back"), None);
-                        if focus_first {
-                            back.request_focus();
-                        }
-                        if back.clicked() {
-                            next = Some(MenuPage::Grid);
-                        }
                         if let Some(diagnosis) = &diagnosis {
                             doctor_action = nightjar_desktop_ui::ui::doctor_card::show(
                                 ui,
@@ -716,10 +853,6 @@ impl<'a> App<'a> {
                         }
                     }
                     MenuPage::Commands => {
-                        let back = menu_style::back(ui, tr("Back"), None);
-                        if back.clicked() {
-                            next = Some(MenuPage::Grid);
-                        }
                         let mut focused_first = false;
                         for (index, name) in commands.iter().enumerate() {
                             if !name.is_empty() {
@@ -732,9 +865,6 @@ impl<'a> App<'a> {
                                     next = Some(MenuPage::ConfirmCommand(index));
                                 }
                             }
-                        }
-                        if focus_first && !focused_first {
-                            back.request_focus();
                         }
                     }
                     MenuPage::ConfirmCommand(index) => {
@@ -755,18 +885,39 @@ impl<'a> App<'a> {
                         });
                     }
                 }
-            },
-            |ui| {
-                if page == MenuPage::Grid {
-                    leave = stream_menu::dock_footer_with_policy(
-                        ui,
-                        &dock,
-                        Some(back_hint.as_str()),
-                        disconnect_quits,
-                    );
+            }),
+        };
+        let mut back_pressed = false;
+        match shown.press {
+            Some(center::Press::Resume) => leave = Some(Leave::Close),
+            Some(center::Press::Back) => back_pressed = true,
+            Some(center::Press::Health) => next = Some(MenuPage::Doctor),
+            Some(center::Press::Notice) => center.select(ctx, Module::Quick),
+            Some(center::Press::Undo) => {
+                if let Some(before) = self.overlay.before {
+                    if before.kbps != kbps {
+                        kbps = before.kbps;
+                        slid = true;
+                    }
+                    if let (Some(sources), Some(frames)) = (&sources, before.frames)
+                        && sources.chosen() != frames
+                    {
+                        generated = on_the_pc(sources.pick(frames));
+                    }
                 }
+            }
+            Some(center::Press::Item(stream_menu::PICTURE)) if settings.is_empty() => {
+                center.select(ctx, Module::Picture);
+            }
+            Some(center::Press::Item(stream_menu::PICTURE)) => center.go(ctx, center::View::Tune),
+            Some(center::Press::Item(stream_menu::MORE)) => center.go(ctx, center::View::More),
+            Some(center::Press::Item(id)) => match stream_menu::row_leave(id) {
+                Some(way) => leave = Some(way),
+                None => chosen = Some(Chosen::Tile(id)),
             },
-        );
+            // A TV's bitrate is never chosen by itself.
+            Some(center::Press::AutoBitrate) | None => {}
+        }
         let acted = slid
             || keep_bitrate
             || kbps != self.overlay.bitrate_kbps
@@ -776,6 +927,7 @@ impl<'a> App<'a> {
             || !guest_actions.is_empty()
             || row_chosen.is_some()
             || shown.scrim_clicked
+            || shown.press.is_some()
             || chosen.is_some()
             || confirmed.is_some()
             || disconnect_answer.is_some()
@@ -846,8 +998,10 @@ impl<'a> App<'a> {
             Some("reconnect") => self.reconnect(),
             _ => {}
         }
-        if shown.scrim_clicked {
+        if shown.scrim_clicked && question.is_none() {
             self.close_menu();
+        } else if back_pressed {
+            self.menu_back();
         }
         if let Some(Chosen::Tile("bitrate")) = chosen {
             self.overlay.center.select(ctx, Module::Picture);
@@ -892,6 +1046,17 @@ impl<'a> App<'a> {
             self.dirty = true;
         }
     }
+}
+
+/// The change of the PC's generated frames in `actions`: a TV makes none itself.
+fn on_the_pc(
+    actions: Vec<nightjar_desktop_ui::ui::frame_generation::UnifiedAction>,
+) -> Option<nightjar_core::http::native_api::frame_generation::FrameGenerationRequest> {
+    use nightjar_desktop_ui::ui::frame_generation::UnifiedAction;
+    actions.into_iter().find_map(|action| match action {
+        UnifiedAction::Pc(request) => Some(request),
+        _ => None,
+    })
 }
 
 /// Shown for as long as the TV takes no frames (`MediaShared::stalled`).

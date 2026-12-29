@@ -43,7 +43,7 @@ Open the **Control Center** without leaving your game.
 | [Apple TV](tvos.md) | Press **Play/Pause** on the remote. | See [Apple TV controls](tvos.md#controls). |
 | [LG webOS](webos.md) | Hold **BACK** on the remote. | **Start+Back** |
 
-The first page shows the most useful actions for this stream. On a compatible PC, **Quality** opens bitrate controls. Choose **More** for the [full Control Center](controls.md#the-control-center).
+The first page shows the most useful actions for this stream. On a compatible PC, **Quality** on Android and **Picture** elsewhere open bitrate controls. Choose **More** for the [full Control Center](controls.md#the-control-center).
 
 - **Leave** stops this stream. The game stays open unless you or the host chose to quit on leaving. Select the same game to resume.
 - **Pause** pauses the game and keeps the stream connected. See [Pause a game](console.md#quick-suspend) for setup or [Pause and play](console.md#a-games-page) to switch games.
