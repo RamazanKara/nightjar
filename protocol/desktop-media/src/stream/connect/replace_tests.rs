@@ -1006,6 +1006,7 @@ pub(super) fn connecting(
         result,
         progress: Instant::now(),
         worker,
+        audio_session: None,
     }
 }
 

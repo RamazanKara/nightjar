@@ -374,6 +374,8 @@ pub(super) use nightjar_policy::recovery::{automatic_bitrate_start, reconnect_bi
 pub struct Streaming {
     // Disarm and release before the session closes even when finish() is bypassed.
     remote_pointer: remote_pointer::RemotePointer,
+    /// Owned iOS/tvOS `AVAudioSession` hold moved from `Connecting`, released on finish/background/drop.
+    audio_session: Option<crate::ios_bridge::AudioSessionGuard>,
     pub session: Session,
     pub shared: Arc<Shared>,
     pub mobile: mobile_runtime::MobileRuntime,

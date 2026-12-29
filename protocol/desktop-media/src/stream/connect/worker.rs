@@ -39,6 +39,10 @@ pub struct Connecting {
     pub(in crate::stream) progress: Instant,
     /// The worker, joined when the app leaves (`end_all_before`); None if it could not be started.
     pub(in crate::stream) worker: Option<std::thread::JoinHandle<()>>,
+    /// Owned iOS/tvOS `AVAudioSession` hold, transferred into `Streaming` on success and released
+    /// automatically on cancel, failure, timeout, or late-result reap without clobbering newer
+    /// attempts.
+    pub(in crate::stream) audio_session: Option<crate::ios_bridge::AudioSessionGuard>,
 }
 
 /// How long leaving waits for a launch in progress to end after cancelling it.
@@ -204,7 +208,7 @@ impl Connecting {
         previous: Vec<crate::stream::Teardown>,
     ) -> Self {
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
-        {
+        let mut audio_session = {
             let with_mic = ios_start_uses_mic(
                 &plan.app,
                 plan.small_stream_input_only,
@@ -212,11 +216,17 @@ impl Connecting {
                 plan.mic_only(),
                 plan.microphone_muted,
             );
-            crate::ios_bridge::configure_audio_session(with_mic, plan.settings.mic_allow_bluetooth);
+            let guard = crate::ios_bridge::AudioSessionGuard::acquire(
+                with_mic,
+                plan.settings.mic_allow_bluetooth,
+            );
             if with_mic {
                 crate::ios_bridge::request_mic_permission();
             }
-        }
+            Some(guard)
+        };
+        #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+        let mut audio_session: Option<crate::ios_bridge::AudioSessionGuard> = None;
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         unsafe {
             if SDL_WasInit(SDL_INIT_AUDIO).0 == 0 && !SDL_InitSubSystem(SDL_INIT_AUDIO) {
@@ -259,11 +269,7 @@ impl Connecting {
                 let result: Result<(Session, Facts, LaunchPlan), ConnectError> = {
                     let mut worker_plan = worker_plan;
                     match wait_for_previous(previous, &worker_shared, &worker_interrupt) {
-                        Err(message) => {
-                            #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                            crate::ios_bridge::deactivate_audio_session();
-                            Err(message.into())
-                        }
+                        Err(message) => Err(message.into()),
                         Ok(()) => {
                             let teardown_shared = worker_shared.clone();
                             match connect_with_recovery(
@@ -276,34 +282,25 @@ impl Connecting {
                                         lock(&teardown_shared.teardowns)
                                             .push(crate::stream::Teardown::abandoned());
                                     }
-                                    #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                                    crate::ios_bridge::deactivate_audio_session();
                                     Err("Cancelled.".into())
                                 }
                                 Ok((session, facts)) => Ok((session, facts, worker_plan)),
-                                Err(e) => {
-                                    #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                                    crate::ios_bridge::deactivate_audio_session();
-                                    Err(e)
-                                }
+                                Err(e) => Err(e),
                             }
                         }
                     }
                 };
-                if let Err(err) = sender.send(result) {
-                    if let Ok((session, _, _)) = err.0 {
-                        session.stop();
-                    }
-                    #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                    crate::ios_bridge::deactivate_audio_session();
+                if let Err(err) = sender.send(result)
+                    && let Ok((session, _, _)) = err.0
+                {
+                    session.stop();
                 }
                 waker();
             })
             .inspect_err(|e| eprintln!("nightjar: the connect thread cannot start: {e}"))
             .ok();
         if worker.is_none() {
-            #[cfg(any(target_os = "ios", target_os = "tvos"))]
-            crate::ios_bridge::deactivate_audio_session();
+            audio_session = None;
             lock(&shared.teardowns).append(&mut lock(&stopping));
         }
         Self {
@@ -319,6 +316,7 @@ impl Connecting {
             result,
             progress: Instant::now(),
             worker,
+            audio_session,
         }
     }
 
@@ -360,8 +358,8 @@ impl Connecting {
                 wait.as_millis()
             );
         }
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
-        crate::ios_bridge::deactivate_audio_session();
+        // `self.audio_session` drops here, deactivating `AVAudioSession` only if no newer attempt
+        // or stream holds it.
         worker_ended && stopped
     }
 
@@ -422,8 +420,7 @@ impl Connecting {
                 if expired {
                     lock(&self.shared.roam_watch).take();
                     lock(&self.shared.teardowns).push(crate::stream::reap_session(session));
-                    #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                    crate::ios_bridge::deactivate_audio_session();
+                    self.audio_session = None;
                     Err(ConnectFailed::Message(recovery_gave_up(
                         lock(&self.shared.last_failure).as_deref(),
                     )))
@@ -432,35 +429,37 @@ impl Connecting {
                     Ok(Some((session, facts)))
                 }
             }
-            Ok(Err(e)) => Err(if let Some(device) = e.moved_to {
-                ConnectFailed::Moved {
-                    host: self.host_id,
-                    app: self.plan.app.id,
-                    device,
-                }
-            } else if e.refusal == Some(LaunchFailureKind::AppMissing) {
-                ConnectFailed::AppMissing(e.message)
-            } else if expired {
-                ConnectFailed::Message(recovery_gave_up(lock(&self.shared.last_failure).as_deref()))
-            } else if e.asks_replace && self.plan.pause_and_play.is_none() {
-                let mut plan = Box::new(self.plan.clone());
-                plan.pause_and_play = lock(&self.shared.pause_offer).take();
-                ConnectFailed::ConfirmReplace {
-                    plan,
-                    played: lock(&self.shared.replaces).take(),
-                }
-            } else if e.packed_refused {
-                // The app already started. The next request resumes it.
-                let mut plan = Box::new(self.plan.clone());
-                plan.pause_and_play = None;
-                ConnectFailed::PackedRefused(plan)
-            } else {
-                ConnectFailed::Message(decoder_failed.unwrap_or(e.message))
-            }),
+            Ok(Err(e)) => {
+                self.audio_session = None;
+                Err(if let Some(device) = e.moved_to {
+                    ConnectFailed::Moved {
+                        host: self.host_id,
+                        app: self.plan.app.id,
+                        device,
+                    }
+                } else if e.refusal == Some(LaunchFailureKind::AppMissing) {
+                    ConnectFailed::AppMissing(e.message)
+                } else if expired {
+                    ConnectFailed::Message(recovery_gave_up(lock(&self.shared.last_failure).as_deref()))
+                } else if e.asks_replace && self.plan.pause_and_play.is_none() {
+                    let mut plan = Box::new(self.plan.clone());
+                    plan.pause_and_play = lock(&self.shared.pause_offer).take();
+                    ConnectFailed::ConfirmReplace {
+                        plan,
+                        played: lock(&self.shared.replaces).take(),
+                    }
+                } else if e.packed_refused {
+                    // The app already started. The next request resumes it.
+                    let mut plan = Box::new(self.plan.clone());
+                    plan.pause_and_play = None;
+                    ConnectFailed::PackedRefused(plan)
+                } else {
+                    ConnectFailed::Message(decoder_failed.unwrap_or(e.message))
+                })
+            }
             Err(std::sync::mpsc::TryRecvError::Empty) => Ok(None),
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                crate::ios_bridge::deactivate_audio_session();
+                self.audio_session = None;
                 Err(ConnectFailed::Message(
                     "The connection attempt ended.".into(),
                 ))

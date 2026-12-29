@@ -544,6 +544,94 @@ pub fn request_orientation(
     }
 }
 
+/// Refcounted owner state for iOS/tvOS `AVAudioSession` and SDL's `EXTERNAL_AUDIO_SESSION` latch.
+///
+/// Multiple `Connecting` attempts (e.g. a cancelled attempt still draining its worker thread while
+/// a fresh attempt starts) and `Streaming` sessions can overlap briefly. Tracking active holds
+/// guarantees an ending attempt never deactivates a newer attempt's `AVAudioSession` or clears
+/// `EXTERNAL_AUDIO_SESSION`, while dropping any cancelled/reaped attempt releases its hold cleanly
+/// with zero leaks.
+#[derive(Default)]
+struct AudioSessionTracker {
+    active_holds: usize,
+}
+
+impl AudioSessionTracker {
+    fn acquire(&mut self) -> bool {
+        self.active_holds = self.active_holds.saturating_add(1);
+        true
+    }
+
+    /// Returns `true` when the last active hold was released and `AVAudioSession` should deactivate.
+    fn release(&mut self) -> bool {
+        if self.active_holds == 0 {
+            return false;
+        }
+        self.active_holds -= 1;
+        self.active_holds == 0
+    }
+}
+
+fn audio_session_tracker() -> &'static std::sync::Mutex<AudioSessionTracker> {
+    static TRACKER: std::sync::OnceLock<std::sync::Mutex<AudioSessionTracker>> =
+        std::sync::OnceLock::new();
+    TRACKER.get_or_init(|| std::sync::Mutex::new(AudioSessionTracker::default()))
+}
+
+/// RAII hold on the shared iOS/tvOS `AVAudioSession` configuration.
+///
+/// Acquired by `Connecting::start`, transferred into `Streaming` on success, and released on
+/// background pause, stream end, or drop of any cancelled/failed/reaped attempt. Only deactivates
+/// `AVAudioSession` and clears `EXTERNAL_AUDIO_SESSION` when the last live hold releases.
+pub struct AudioSessionGuard {
+    held: bool,
+}
+
+impl AudioSessionGuard {
+    /// Acquires a hold and configures `AVAudioSession` for playback (and optional mic capture).
+    pub fn acquire(with_mic: bool, allow_bluetooth: bool) -> Self {
+        let mut tracker = audio_session_tracker()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        tracker.acquire();
+        configure_audio_session(with_mic, allow_bluetooth);
+        Self { held: true }
+    }
+
+    /// Reconfigures `AVAudioSession` (re-acquiring the hold if previously released for background).
+    pub fn reconfigure(&mut self, with_mic: bool, allow_bluetooth: bool) {
+        let mut tracker = audio_session_tracker()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if !self.held {
+            tracker.acquire();
+            self.held = true;
+        }
+        configure_audio_session(with_mic, allow_bluetooth);
+    }
+
+    /// Releases this hold; deactivates `AVAudioSession` only when no other live attempt or stream
+    /// holds it.
+    pub fn release(&mut self) {
+        if !self.held {
+            return;
+        }
+        self.held = false;
+        let mut tracker = audio_session_tracker()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if tracker.release() {
+            deactivate_audio_session();
+        }
+    }
+}
+
+impl Drop for AudioSessionGuard {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
 /// Configures and activates `AVAudioSession` for low-latency playback (and optional mic capture).
 pub fn configure_audio_session(with_mic: bool, allow_bluetooth: bool) -> bool {
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -1456,5 +1544,24 @@ mod tests {
                 IpAddr::V6("fe80::3".parse::<Ipv6Addr>().unwrap()),
             ]
         );
+    }
+
+    #[test]
+    fn audio_session_tracker_avoids_overlapping_attempt_deactivation_and_leaks() {
+        let mut tracker = AudioSessionTracker::default();
+        // Attempt #1 starts.
+        assert!(tracker.acquire());
+        // Attempt #1 is cancelled while worker still runs, and Attempt #2 starts immediately.
+        assert!(tracker.acquire());
+        // Late worker / reaped Attempt #1 drops its hold: MUST NOT deactivate Attempt #2's session.
+        assert!(!tracker.release());
+        // Attempt #2 finishes or is reaped: last hold drops -> deactivates cleanly.
+        assert!(tracker.release());
+        // Redundant release never underflows or double-deactivates.
+        assert!(!tracker.release());
+
+        // Single cancelled/reaped attempt releases cleanly with no leak.
+        assert!(tracker.acquire());
+        assert!(tracker.release());
     }
 }

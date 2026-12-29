@@ -29,7 +29,7 @@ impl Streaming {
     /// `locked`: the computer is locked as the stream begins (a reconnect during it), so it is
     /// silent and its microphone stays closed until the unlock.
     pub fn new(
-        connecting: Connecting,
+        mut connecting: Connecting,
         mut session: Session,
         facts: Facts,
         display: Display,
@@ -333,6 +333,7 @@ impl Streaming {
         );
         let mut streaming = Self {
             remote_pointer,
+            audio_session: connecting.audio_session.take(),
             usb,
             usb_refused,
             direct_motion,
@@ -716,7 +717,7 @@ impl Streaming {
             crate::ios_bridge::stop_haptics();
             crate::ios_bridge::set_device_motion_enabled(false);
             crate::ios_bridge::set_hdr_brightness(ui_win, false);
-            crate::ios_bridge::deactivate_audio_session();
+            self.audio_session = None;
         }
         #[cfg(windows)]
         {
@@ -921,7 +922,9 @@ impl Streaming {
         crate::ios_bridge::set_device_motion_enabled(false);
         crate::ios_bridge::set_hdr_brightness(ui_window, false);
         self.mobile.brightness_boosted = false;
-        crate::ios_bridge::deactivate_audio_session();
+        if let Some(hold) = &mut self.audio_session {
+            hold.release();
+        }
     }
 
     /// Resumes stream sensors, audio session/playback and mic, and requests a fresh
@@ -936,7 +939,15 @@ impl Streaming {
                 && !self.microphone_muted
                 && self.facts.role != AppRole::RemoteMonitor
                 && self.session.microphone_available();
-            crate::ios_bridge::configure_audio_session(with_mic, self.settings.mic_allow_bluetooth);
+            match &mut self.audio_session {
+                Some(hold) => hold.reconfigure(with_mic, self.settings.mic_allow_bluetooth),
+                None => {
+                    self.audio_session = Some(crate::ios_bridge::AudioSessionGuard::acquire(
+                        with_mic,
+                        self.settings.mic_allow_bluetooth,
+                    ));
+                }
+            }
             self.mobile.ios_audio_mic_state = Some((with_mic, self.settings.mic_allow_bluetooth));
         }
         self.shared
