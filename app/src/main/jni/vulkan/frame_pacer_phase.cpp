@@ -42,32 +42,40 @@ void FramePacer::updateSlot(const FrameTiming& frame) {
     if (lastPtsNs_ != 0) {
         const int64_t delta = frame.hostPtsNs - lastPtsNs_;
         if (delta > 0 && delta < 1'000'000'000) {
-            ptsDeltas_.push_back(delta);
-            if (ptsDeltas_.size() > kSlotDeltaWindow) {
-                ptsDeltas_.pop_front();
-            }
+            ptsDeltas_[nextDelta_] = delta;
+            if (++nextDelta_ == kSlotDeltaWindow) nextDelta_ = 0;
+            if (deltaCount_ < kSlotDeltaWindow) ++deltaCount_;
         }
     }
     lastPtsNs_ = frame.hostPtsNs;
 
     int64_t slot = 1;
-    if (ptsDeltas_.size() >= 8) {
+    if (deltaCount_ >= 8) {
         // The mean spacing, since a fixed refresh host display shows frames at uneven
         // spacings around it (a 71.82 fps game on a 165 Hz display alternates two and three
         // refreshes). Gaps from a host hitch are left out.
-        std::vector<int64_t>& sorted = deltaScratch_;
-        sorted.assign(ptsDeltas_.begin(), ptsDeltas_.end());
-        std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
-        const int64_t median = sorted[sorted.size() / 2];
-        int64_t sum = 0;
-        int64_t n = 0;
-        for (int64_t delta : ptsDeltas_) {
-            if (delta <= median * 2) {
-                sum += delta;
-                n++;
+        int64_t smallest = ptsDeltas_[0], largest = smallest, sum = 0;
+        for (size_t i = 0; i < deltaCount_; ++i) {
+            const int64_t delta = ptsDeltas_[i];
+            smallest = std::min(smallest, delta);
+            largest = std::max(largest, delta);
+            sum += delta;
+        }
+        // If even twice the minimum covers the window, twice the median excludes nothing.
+        int64_t n = static_cast<int64_t>(deltaCount_);
+        if (largest > smallest * 2) {
+            std::array<int64_t, kSlotDeltaWindow> sorted;
+            std::copy_n(ptsDeltas_.begin(), deltaCount_, sorted.begin());
+            std::nth_element(sorted.begin(), sorted.begin() + deltaCount_ / 2, sorted.begin() + deltaCount_);
+            const int64_t median = sorted[deltaCount_ / 2];
+            for (size_t i = deltaCount_ / 2 + 1; i < deltaCount_; ++i) {
+                if (sorted[i] > median * 2) {
+                    sum -= sorted[i];
+                    --n;
+                }
             }
         }
-        const int64_t mean = sum / std::max<int64_t>(n, 1);
+        const int64_t mean = sum / n;
 
         // Only a whole number of vsyncs makes a slot. A frame rate between two of them has no
         // steady place on the vsync grid.

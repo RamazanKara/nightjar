@@ -729,7 +729,7 @@ void FramePacer::setStreamFrameRateMilliHz(int fpsMilliHz) {
     nextBalancedDueNs_ = 0;
     balancedEarlyScore_ = 0;
     earlySinceNs_ = 0;
-    ptsDeltas_.clear();
+    deltaCount_ = nextDelta_ = 0;
     lastPtsNs_ = 0;
     resetPhase();
 }
@@ -1447,7 +1447,7 @@ void FramePacer::onFrameArrived(FrameTiming& frame) {
     }
 
     if (!timeline_.checkContinuity(frame.hostPtsNs)) {
-        ptsDeltas_.clear();
+        deltaCount_ = nextDelta_ = 0;
         lastPtsNs_ = 0;
         resetPhase();
     }

@@ -32,7 +32,6 @@ inline constexpr double kSoonerKeepNs = 60e9;
 // 60 fps): stretches of late host timestamps come back, and a buffer that forgot them between
 // stretches left the frames at the start of each one late
 inline constexpr int64_t kLineDecayDivisor = 1024;
-inline constexpr size_t kSlotDeltaWindow = 63;
 
 // Vsyncs the period is measured over
 inline constexpr size_t kVsyncWindow = 480;

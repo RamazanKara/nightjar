@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdint>
 #include <deque>
+#include <numeric>
 #include <random>
 #include <string>
 #include <tuple>
@@ -265,6 +266,39 @@ void testJitterSkipsNothing() {
         assert(drifting.skipped == 0);
         assert(drifting.overflowed == 0);
         assert(drifting.count(1) <= 15 && drifting.count(1) + drifting.count(2) + 1 >= drifting.gaps.size());
+    }
+}
+
+// Compare slot selection against a chronological full sort, including window wrap,
+// a timeline restart, a cadence change and gaps exactly at and above twice the median.
+void testSlotHistoryMatchesSortedWindow() {
+    constexpr int64_t period = 8'000'000;
+    FramePacer pacer(PacingMode::HostTimed, 60, period, JitterBuffer::Balanced);
+    std::deque<int64_t> history;
+    FrameTiming frame{};
+    for (int i = 0; i < 500; ++i) {
+        if (i == 0 || i == 217) {
+            frame.hostPtsNs = kStartNs;
+            history.clear();
+        } else {
+            const int64_t base = (i / 80 % 2 + 1) * period;
+            const int64_t delta = i % 13 == 0 ? 2 * base + 1 : i % 7 == 0 ? 2 * base : base;
+            frame.hostPtsNs += delta;
+            history.push_back(delta);
+            if (history.size() > 63) history.pop_front();
+        }
+        frame.arrivalNs = frame.hostPtsNs + kMs;
+        pacer.onFrameArrived(frame);
+        int64_t expected = 1;
+        if (history.size() >= 8) {
+            std::vector<int64_t> sorted(history.begin(), history.end());
+            std::sort(sorted.begin(), sorted.end());
+            const auto end = std::upper_bound(sorted.begin(), sorted.end(), 2 * sorted[sorted.size() / 2]);
+            const int64_t mean = std::accumulate(sorted.begin(), end, int64_t{0}) / (end - sorted.begin());
+            const int64_t nearest = (mean + period / 2) / period;
+            if (std::llabs(mean - nearest * period) * 100 <= period * 15) expected = nearest;
+        }
+        assert(pacer.slotVsyncs() == expected);
     }
 }
 
@@ -915,6 +949,7 @@ int main() {
     testMuchFasterHostSkipsNothing();
     testStalledFramesWaitNoLongerThanTwoVsyncs();
     testJitterSkipsNothing();
+    testSlotHistoryMatchesSortedWindow();
     testScratchStopsGrowingAfterWarmUp();
     testPeriodFitFollowsTheVsyncsWithGatedRefits();
     testSteadyVsyncWindowKeepsTransitionHistory();

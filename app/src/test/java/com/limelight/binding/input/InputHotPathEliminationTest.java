@@ -477,6 +477,20 @@ public class InputHotPathEliminationTest {
     }
 
     @Test
+    public void desktopMotionReusesBothAxesAcrossZoomAndOrientationChanges() {
+        float[] scale = new float[2];
+        for (int i = 0; i < 1000; i++) {
+            boolean portrait = (i & 1) != 0;
+            boolean isotropic = (i & 2) != 0;
+            float speed = (i & 4) == 0 ? 1f : .5f;
+            assertSame(scale, com.limelight.binding.input.touch.RelativeTouchContext.motionScale(
+                    1920, 1080, portrait ? 500 : 1000, portrait ? 1000 : 500, speed, isotropic, scale));
+            assertEquals(1.92f * speed, scale[0], 1e-6f);
+            assertEquals((portrait || isotropic ? 1.92f : 2.16f) * speed, scale[1], 1e-6f);
+        }
+    }
+
+    @Test
     public void relativeTouchContextAppliesMotionScaleInTouchDownWithoutDuplicateCompute() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
             ComputerDetails details = new ComputerDetails();

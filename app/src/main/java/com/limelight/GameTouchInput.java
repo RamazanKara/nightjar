@@ -38,6 +38,7 @@ final class GameTouchInput {
     private boolean hadExternalMouse;
 
     private int desktopHeldButtons;
+    private final float[] desktopMotionScale = new float[2];
     private MouseDeltaAccumulator desktopDeltaX = new MouseDeltaAccumulator();
     private MouseDeltaAccumulator desktopDeltaY = new MouseDeltaAccumulator();
     private MouseDeltaAccumulator desktopScrollV = new MouseDeltaAccumulator();
@@ -532,7 +533,7 @@ final class GameTouchInput {
             boolean inputOnly = game.app != null && game.app.getRole() == com.limelight.nvstream.http.NvApp.Role.INPUT_ONLY;
             float[] scale = com.limelight.binding.input.touch.RelativeTouchContext.motionScale(
                     game.prefConfig.width, game.prefConfig.height,
-                    game.streamView.getWidth(), game.streamView.getHeight(), 1f / zoom, inputOnly);
+                    game.streamView.getWidth(), game.streamView.getHeight(), 1f / zoom, inputOnly, desktopMotionScale);
             dx *= scale[0];
             dy *= scale[1];
             game.trackpadPointer.stopMomentum();

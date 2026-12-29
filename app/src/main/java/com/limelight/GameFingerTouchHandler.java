@@ -69,9 +69,7 @@ final class GameFingerTouchHandler {
         if (!motionScaleValid || rw != cachedRefWidth || rh != cachedRefHeight
                 || vw != cachedViewWidth || vh != cachedViewHeight
                 || speed != cachedTrackpadSpeed || isotropic != cachedIsotropic) {
-            float[] scale = RelativeTouchContext.motionScale(rw, rh, vw, vh, speed, isotropic);
-            motionScaleCache[0] = scale[0];
-            motionScaleCache[1] = scale[1];
+            RelativeTouchContext.motionScale(rw, rh, vw, vh, speed, isotropic, motionScaleCache);
             cachedRefWidth = rw;
             cachedRefHeight = rh;
             cachedViewWidth = vw;

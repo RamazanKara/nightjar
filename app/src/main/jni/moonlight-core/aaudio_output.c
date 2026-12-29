@@ -844,16 +844,21 @@ static uint32_t writeAudioChunks(JNIEnv* env, AudioOutput* output, jshortArray s
         uint32_t pieceFrames = frames - position;
         uint32_t chunkFrames = AUDIO_WRITE_CHUNK_SAMPLES / channels;
         if (pieceFrames > chunkFrames) pieceFrames = chunkFrames;
+        const int16_t* pcm = chunk;
         if (samples) {
             (*env)->GetShortArrayRegion(env, samples, (jsize)(position * channels),
                     (jsize)(pieceFrames * channels), chunk);
+        } else if (gain == 0.0f) {
+            // Keep normal queue timing while muted, without reading or scaling decoder PCM.
+            static const int16_t silence[AUDIO_WRITE_CHUNK_SAMPLES] = {0};
+            pcm = silence;
         } else {
             const int16_t* src = direct + (size_t)position * channels;
             for (uint32_t i = 0; i < pieceFrames * channels; ++i) {
                 chunk[i] = scaleSteadySample(src[i], gain);
             }
         }
-        uint32_t done = writeAudioFrames(output, chunk, pieceFrames, &stallStartNs);
+        uint32_t done = writeAudioFrames(output, pcm, pieceFrames, &stallStartNs);
         position += done;
         if (done < pieceFrames) break;
     }

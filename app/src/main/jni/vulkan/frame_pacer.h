@@ -1,7 +1,9 @@
 #pragma once
 // Moonlight-X (see SOURCE), modified 2026-12-21 for RamazanKara/Rubylight to track stable vsync runs.
 
+// 2026-12-29 RamazanKara/Rubylight: fixed storage for slot timing history.
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -534,7 +536,11 @@ private:
     // Instant: consecutive frames that could have been shown a vsync before their slot
     int instantEarlyFrames_ = 0;
     static constexpr int kInstantEarlyFrames = 4;
-    std::deque<int64_t> ptsDeltas_;
+    // Only the median and mean matter, so the oldest slot can be overwritten in place.
+    static constexpr size_t kSlotDeltaWindow = 63;
+    std::array<int64_t, kSlotDeltaWindow> ptsDeltas_{};
+    size_t deltaCount_ = 0;
+    size_t nextDelta_ = 0;
     int64_t lastPtsNs_ = 0;
 
     // Recent frames the schedule is fitted to, over kPhaseWindowNs
@@ -556,7 +562,6 @@ private:
 
     // Scratch for the per-frame medians and percentiles, so the decode/present thread does not
     // allocate per frame; each is assigned into before use. Mutable for the const queries.
-    std::vector<int64_t> deltaScratch_;
     mutable std::vector<double> spacingScratch_;
     mutable std::vector<int64_t> costScratch_;
 
@@ -565,7 +570,7 @@ public:
 
     // Capacity of the scratch vectors, for the test that they stop growing after warm-up
     size_t scratchCapacityForTest() const {
-        return deltaScratch_.capacity() + spacingScratch_.capacity() + costScratch_.capacity();
+        return spacingScratch_.capacity() + costScratch_.capacity();
     }
 };
 

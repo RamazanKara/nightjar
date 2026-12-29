@@ -691,6 +691,26 @@ static void directAttenuationRoundsLikeJavaAndPreservesInput(void) {
     }
 }
 
+// A muted 5 ms 7.1.4 packet spans two chunks and wraps in the queue.
+static void mutedDirectSurroundKeepsQueueTiming(void) {
+    static AudioOutput output;
+    static int16_t ring[512 * 12], input[240 * 12];
+    initDirectStereo(&output, ring, 512, 240, 48000);
+    audioQueueInitChannels(&output.queue, ring, 512, 240, 12);
+    memset(ring, 1, sizeof(ring));
+    memset(input, 2, sizeof(input));
+    atomic_store(&output.queue.readFrames, 400);
+    atomic_store(&output.queue.writtenFrames, 400);
+    jlong result = Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioDirectSubmit(
+            NULL, NULL, (jlong)(intptr_t)&output, (jlong)(intptr_t)input, 240, 0, 240,
+            40, 2000, JNI_FALSE, JNI_FALSE, 0.0f);
+    assert(directStatus(result) == AUDIO_DIRECT_DONE && directQueued(result) == 0);
+    assert(atomic_load(&output.queue.writtenFrames) == 640);
+    for (int i = 0; i < 512 * 12; ++i) {
+        assert(ring[i] == (i < 128 * 12 || i >= 400 * 12 ? 0 : 0x101));
+    }
+}
+
 static void setDirectQueued(AudioOutput* output, uint32_t queued) {
     atomic_store(&output->queue.readFrames, 0);
     atomic_store(&output->queue.writtenFrames, queued);
@@ -1378,7 +1398,7 @@ static aaudio_result_t fakeOpen(AAudioStreamBuilder* builder, AAudioStream** str
     return -1;
 }
 
-static void opensAsAGameOrAsMediaBothWithLowLatency(void) {
+static void loadFakeAAudioLibrary(void) {
     aaudioLibrary.AAudio_createStreamBuilder = fakeBuilder;
     aaudioLibrary.AAudioStreamBuilder_delete = fakeDelete;
     aaudioLibrary.AAudioStreamBuilder_setDirection = ignoreInt;
@@ -1392,6 +1412,11 @@ static void opensAsAGameOrAsMediaBothWithLowLatency(void) {
     aaudioLibrary.AAudioStreamBuilder_openStream = fakeOpen;
     aaudioLibrary.setUsage = fakeUsage;
     aaudioLibrary.loaded = true;
+}
+
+static void opensAsAGameOrAsMediaBothWithLowLatency(void) {
+    // Use the same once guard as nativeOpenAudio so a real Android library cannot replace the fake.
+    pthread_once(&aaudioLibraryOnce, loadFakeAAudioLibrary);
     for (int media = 0; media < 2; media++) {
         askedUsage = askedMode = askedOpens = 0;
         assert(Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeOpenAudio(NULL, NULL, 48000, 2, 3, 0, 0,
@@ -1405,6 +1430,7 @@ static void opensAsAGameOrAsMediaBothWithLowLatency(void) {
 
 int main(void) {
     directAttenuationRoundsLikeJavaAndPreservesInput();
+    mutedDirectSurroundKeepsQueueTiming();
     AudioOutput output = {0};
     int16_t ring[4096 * 2], input[48000 * 2], pcm[192 * 2];
     for (int i = 0; i < 48000 * 2; i++) input[i] = (int16_t)(1 + i % 30000);

@@ -106,7 +106,8 @@ public class RelativeTouchContext implements TouchContext {
         return motionScale(refWidth, refHeight, viewWidth, viewHeight, speed, isotropic, new float[2]);
     }
 
-    private static float[] motionScale(int refWidth, int refHeight, int viewWidth, int viewHeight,
+    /** Writes both axes into the caller’s reusable two-element buffer. */
+    public static float[] motionScale(int refWidth, int refHeight, int viewWidth, int viewHeight,
                                        float speed, boolean isotropic, float[] out) {
         float vw = Math.max(1, viewWidth);
         float vh = Math.max(1, viewHeight);
