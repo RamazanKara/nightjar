@@ -2443,6 +2443,10 @@ impl App {
         if self.streaming.is_none() {
             return;
         }
+        #[cfg(target_os = "macos")]
+        if startup::mac_display_reconfigured(kind) {
+            startup::invalidate_mac_display_caches();
+        }
         if matches!(
             kind,
             SDL_EVENT_WINDOW_RESIZED
@@ -2450,6 +2454,10 @@ impl App {
                 | SDL_EVENT_WINDOW_DISPLAY_CHANGED
                 | SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED
                 | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED
+                | SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED
+                | SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED
+                | SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED
+                | SDL_EVENT_DISPLAY_MOVED
                 | SDL_EVENT_DISPLAY_ADDED
                 | SDL_EVENT_DISPLAY_REMOVED
                 | SDL_EVENT_WINDOW_HDR_STATE_CHANGED
@@ -2464,13 +2472,23 @@ impl App {
             && unsafe { event.window.data2 } == startup::HEADROOM_ONLY;
         #[cfg(not(target_os = "ios"))]
         let headroom_only = false;
-        if matches!(
+        let mac_hotplug = cfg!(target_os = "macos")
+            && matches!(
+                kind,
+                SDL_EVENT_DISPLAY_ADDED
+                    | SDL_EVENT_DISPLAY_REMOVED
+                    | SDL_EVENT_DISPLAY_MOVED
+                    | SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED
+            );
+        if (matches!(
             kind,
             SDL_EVENT_WINDOW_HDR_STATE_CHANGED
                 | SDL_EVENT_WINDOW_DISPLAY_CHANGED
                 | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED
+                | SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED
                 | SDL_EVENT_DISPLAY_ORIENTATION
-        ) && !headroom_only
+        ) || mac_hotplug)
+            && !headroom_only
             && let Some((streaming, _)) = self.streaming.as_mut()
         {
             streaming.display_changed(self.renderer);

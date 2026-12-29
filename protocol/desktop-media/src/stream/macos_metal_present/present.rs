@@ -36,6 +36,8 @@ pub struct Said {
     changes: u32,
     learned: u32,
     depth_changes: u32,
+    #[cfg(target_os = "macos")]
+    telemetry: crate::mac_display::DisplayTelemetryTracker,
 }
 
 impl Said {
@@ -246,9 +248,17 @@ impl Streaming {
     /// Asks this stream's display whether Real VRR applies there: false where it cannot refresh at any
     /// moment, unless `NIGHTJAR_MAC_VRR=1` asks for it by hand.
     pub(in crate::stream) fn ask_display_to_follow(&mut self, renderer: *mut SDL_Renderer) -> bool {
-        // SAFETY: null or SDL's live `NSWindow`, on the main thread.
         #[cfg(target_os = "macos")]
-        let timing = unsafe { crate::mac_display::of_window(self.native_window(renderer)) };
+        let (timing, edr) = {
+            let native_window = self.native_window(renderer);
+            // SAFETY: null or SDL's live `NSWindow`, on the main thread.
+            unsafe {
+                (
+                    crate::mac_display::of_window(native_window),
+                    crate::mac_display::edr_of_window(native_window),
+                )
+            }
+        };
         // No Real VRR on iOS and tvOS, whose displays go by fixed steps.
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         let timing: Option<crate::mac_display::DisplayTiming> = {
@@ -265,6 +275,18 @@ impl Streaming {
                     us(timing.maximum_refresh_interval),
                 )
             });
+        #[cfg(target_os = "macos")]
+        {
+            let telemetry = crate::mac_display::DisplayTelemetry {
+                timing,
+                edr,
+                notch_rows: 0,
+                real_vrr_offered: range_us.is_some(),
+            };
+            if self.one_waiting_said.telemetry.update(telemetry) {
+                eprintln!("nightjar: macOS stream display: {}", telemetry.summary());
+            }
+        }
         self.follows.asked(range_us, switch == Some(true));
         native::tell_shown_times();
         range_us.is_some()

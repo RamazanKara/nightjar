@@ -290,8 +290,10 @@ pub(crate) fn refreshes_hdr_display(kind: SDL_EventType) -> bool {
         SDL_EVENT_WINDOW_HDR_STATE_CHANGED
             | SDL_EVENT_WINDOW_DISPLAY_CHANGED
             | SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED
+            | SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED
             | SDL_EVENT_DISPLAY_ADDED
             | SDL_EVENT_DISPLAY_REMOVED
+            | SDL_EVENT_DISPLAY_MOVED
             | SDL_EVENT_WINDOW_FOCUS_GAINED
     )
 }
@@ -866,6 +868,10 @@ impl App {
             self.launcher.system_light = sdl::system_light();
             self.window_changed = true;
         }
+        #[cfg(target_os = "macos")]
+        if startup::mac_display_reconfigured(kind) {
+            startup::invalidate_mac_display_caches();
+        }
         if !cfg!(any(target_os = "ios", target_os = "tvos"))
             && (kind == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || another_display(kind))
         {
@@ -875,8 +881,20 @@ impl App {
             }
         }
         if another_display(kind) {
-            self.gui.set_refresh(display_of(self.window).refresh_hz);
+            let display = stream_display_of(self.window);
+            self.launcher.display = display;
+            self.gui.set_refresh(display.refresh_hz);
+            // SAFETY: live window on the main thread.
+            self.launcher.fullscreen_modes =
+                fullscreen_modes(unsafe { SDL_GetDisplayForWindow(self.window) });
             self.launcher.profiles.screen = screen_of(self.window);
+            #[cfg(target_os = "macos")]
+            crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
+        }
+        #[cfg(target_os = "macos")]
+        if !another_display(kind) && startup::mac_display_reconfigured(kind) {
+            self.launcher.display = stream_display_of(self.window);
+            crate::startup::refresh_mac_vrr_support(self.window, &mut self.launcher);
         }
         // A phone that folds (iPhone Duo) changes screens as a resize of its window: the size
         // Settings shows follows it.

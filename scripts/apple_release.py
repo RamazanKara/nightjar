@@ -170,7 +170,7 @@ def release(tag):
 
 def uploaded(found):
     """The release's packages by name, with their SHA-256. An upload that broke off leaves a file in another state."""
-    return {asset["name"]: (asset.get("digest") or "").removeprefix("sha256:") for asset in found["assets"]
+    return {asset["name"]: (asset.get("digest") or "").removeprefix("sha256:").lower() for asset in found["assets"]
             if asset.get("state", "uploaded") == "uploaded"}
 
 
@@ -223,6 +223,8 @@ def digest(path):
 
 
 def publish(args):
+    if not TAG.fullmatch(args.tag):
+        raise SystemExit(f"::error::{args.tag} is no release tag")
     version = args.tag[1:]
     found = release(args.tag)
     have = uploaded(found)

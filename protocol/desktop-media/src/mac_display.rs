@@ -161,6 +161,28 @@ pub fn modes_at(x: f64, y: f64) -> Vec<Mode> {
     }
 }
 
+/// Classification of a macOS display's refresh behavior from `NSScreen` timing properties.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefreshKind {
+    /// Fixed refresh rate (`minimum_refresh_interval == maximum_refresh_interval`).
+    Fixed,
+    /// Discrete variable refresh steps (Apple ProMotion: `display_update_granularity > 0`).
+    ProMotionStepped,
+    /// Continuous variable refresh (Adaptive-Sync / FreeSync / HDMI VRR: `display_update_granularity == 0`).
+    ContinuousAdaptiveSync,
+}
+
+impl RefreshKind {
+    /// Concise diagnostic label for logs and telemetry.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fixed => "Fixed",
+            Self::ProMotionStepped => "ProMotion (stepped)",
+            Self::ContinuousAdaptiveSync => "Adaptive-Sync (continuous)",
+        }
+    }
+}
+
 /// What `NSScreen` says about a display's refreshes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DisplayTiming {
@@ -193,9 +215,255 @@ impl DisplayTiming {
         self.variable_refresh() && self.display_update_granularity == 0.0
     }
 
+    /// Classifies a valid timing into fixed refresh, stepped ProMotion, or continuous Adaptive-Sync.
+    pub fn refresh_kind(&self) -> Option<RefreshKind> {
+        if !self.valid() {
+            return None;
+        }
+        if !self.variable_refresh() {
+            Some(RefreshKind::Fixed)
+        } else if self.any_moment() {
+            Some(RefreshKind::ContinuousAdaptiveSync)
+        } else {
+            Some(RefreshKind::ProMotionStepped)
+        }
+    }
+
     /// The slowest and the fastest refresh rate (Hz), of a valid timing.
     pub fn range_hz(&self) -> (f64, f64) {
         (1.0 / self.maximum_refresh_interval, 1.0 / self.minimum_refresh_interval)
+    }
+
+    /// Concise refresh-mode summary for logs.
+    pub fn describe(&self) -> Option<String> {
+        let kind = self.refresh_kind()?;
+        let (slowest, fastest) = self.range_hz();
+        Some(match kind {
+            RefreshKind::Fixed => format!("{} {fastest:.0} Hz", kind.label()),
+            RefreshKind::ContinuousAdaptiveSync => {
+                format!("{} {slowest:.0} to {fastest:.0} Hz", kind.label())
+            }
+            RefreshKind::ProMotionStepped => format!(
+                "{} {slowest:.0} to {fastest:.0} Hz ({:.2} ms steps)",
+                kind.label(),
+                self.display_update_granularity * 1000.0
+            ),
+        })
+    }
+}
+
+/// Extended Dynamic Range headroom reported by `NSScreen` on macOS.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EdrHeadroom {
+    /// Current EDR headroom (`maximumExtendedDynamicRangeColorComponentValue`, >= 1.0).
+    pub current: f64,
+    /// Maximum potential EDR headroom (`maximumPotentialExtendedDynamicRangeColorComponentValue`, macOS 12+).
+    pub potential: f64,
+    /// Reference mode EDR headroom (`maximumReferenceExtendedDynamicRangeColorComponentValue`, 0.0 outside reference modes).
+    pub reference: f64,
+}
+
+impl EdrHeadroom {
+    /// Epsilon above SDR white (1.0) required to consider EDR headroom active.
+    const ACTIVE_EPSILON: f64 = 1.001;
+
+    /// Whether the EDR values are finite and within valid macOS ranges.
+    pub fn valid(&self) -> bool {
+        self.current.is_finite()
+            && self.current >= 1.0
+            && self.potential.is_finite()
+            && self.potential >= 1.0
+            && self.reference.is_finite()
+            && self.reference >= 0.0
+    }
+
+    /// Effective potential headroom (never less than `current` on valid snapshots).
+    pub fn effective_potential(&self) -> f64 {
+        self.potential.max(self.current)
+    }
+
+    /// Whether the screen currently offers headroom above SDR white (`1.0`).
+    pub fn hdr_active(&self) -> bool {
+        self.valid() && self.current > Self::ACTIVE_EPSILON
+    }
+
+    /// Whether the screen can display HDR/EDR now or at lower ambient/brightness settings.
+    pub fn hdr_capable(&self) -> bool {
+        self.valid() && self.effective_potential() > Self::ACTIVE_EPSILON
+    }
+
+    /// Concise EDR headroom summary for logs and diagnostics.
+    pub fn describe(&self) -> Option<String> {
+        if !self.valid() {
+            return None;
+        }
+        let potential = self.effective_potential();
+        let mut text = if self.hdr_capable() {
+            format!("EDR {:.2}x (potential {:.2}x)", self.current, potential)
+        } else {
+            format!("EDR {:.2}x (SDR)", self.current)
+        };
+        if self.reference > Self::ACTIVE_EPSILON {
+            text.push_str(&format!(", ref {:.2}x", self.reference));
+        }
+        Some(text)
+    }
+}
+
+/// Unified macOS display telemetry snapshot for startup and hotplug/reconfiguration logs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DisplayTelemetry {
+    pub timing: Option<DisplayTiming>,
+    pub edr: Option<EdrHeadroom>,
+    pub notch_rows: u32,
+    pub real_vrr_offered: bool,
+}
+
+impl DisplayTelemetry {
+    /// Concise one-line diagnostic summary covering refresh classification, Real VRR, EDR headroom,
+    /// and notch rows when present.
+    pub fn summary(&self) -> String {
+        let timing = self
+            .timing
+            .and_then(|t| t.describe())
+            .unwrap_or_else(|| "no refresh range".to_owned());
+        let edr = self
+            .edr
+            .and_then(|e| e.describe())
+            .unwrap_or_else(|| "EDR unavailable".to_owned());
+        let vrr = if self.real_vrr_offered {
+            "Real VRR on offer"
+        } else {
+            "Real VRR off"
+        };
+        if self.notch_rows > 0 {
+            format!("{timing}, {vrr}, {edr}, notch {} px", self.notch_rows)
+        } else {
+            format!("{timing}, {vrr}, {edr}")
+        }
+    }
+}
+
+/// Deduplicates macOS display telemetry logs across repeated reconfiguration events while reporting
+/// genuine display switches, refresh mode transitions, notch changes, and meaningful EDR shifts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DisplayTelemetryTracker {
+    last: Option<TelemetryKey>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TelemetryKey {
+    refresh_kind: Option<RefreshKind>,
+    min_hz_tenths: u32,
+    max_hz_tenths: u32,
+    granularity_us: u32,
+    edr_current_hundredths: Option<u32>,
+    edr_potential_hundredths: Option<u32>,
+    edr_reference_hundredths: Option<u32>,
+    notch_rows: u32,
+    real_vrr_offered: bool,
+}
+
+impl TelemetryKey {
+    fn from_telemetry(t: DisplayTelemetry) -> Self {
+        let timing = t.timing.filter(DisplayTiming::valid);
+        let (min_hz_tenths, max_hz_tenths, granularity_us) = match timing {
+            Some(timing) => {
+                let (slowest, fastest) = timing.range_hz();
+                (
+                    (slowest * 10.0).round().clamp(0.0, f64::from(u32::MAX)) as u32,
+                    (fastest * 10.0).round().clamp(0.0, f64::from(u32::MAX)) as u32,
+                    (timing.display_update_granularity * 1_000_000.0)
+                        .round()
+                        .clamp(0.0, f64::from(u32::MAX)) as u32,
+                )
+            }
+            None => (0, 0, 0),
+        };
+        let edr = t.edr.filter(EdrHeadroom::valid);
+        let quant = |v: f64| (v * 100.0).round().clamp(0.0, f64::from(u32::MAX)) as u32;
+        Self {
+            refresh_kind: timing.and_then(|t| t.refresh_kind()),
+            min_hz_tenths,
+            max_hz_tenths,
+            granularity_us,
+            edr_current_hundredths: edr.map(|e| quant(e.current)),
+            edr_potential_hundredths: edr.map(|e| quant(e.effective_potential())),
+            edr_reference_hundredths: edr
+                .filter(|e| e.reference > EdrHeadroom::ACTIVE_EPSILON)
+                .map(|e| quant(e.reference)),
+            notch_rows: t.notch_rows,
+            real_vrr_offered: t.real_vrr_offered,
+        }
+    }
+}
+
+impl DisplayTelemetryTracker {
+    /// Creates an empty tracker with no logged telemetry yet.
+    pub const fn new() -> Self {
+        Self { last: None }
+    }
+
+    /// Records `next` and returns `true` when the quantized display telemetry changed.
+    pub fn update(&mut self, next: DisplayTelemetry) -> bool {
+        let key = TelemetryKey::from_telemetry(next);
+        if self.last == Some(key) {
+            return false;
+        }
+        self.last = Some(key);
+        true
+    }
+}
+
+/// Invalidatable cache for macOS native panel resolution and camera-notch rows.
+///
+/// Display reconfiguration, clamshell open/close, mirroring toggles, and external-monitor hotplug
+/// can reuse CoreGraphics display IDs or alter a display's mode list and safe-area insets. Calling
+/// [`Self::invalidate`] on display reconfiguration ensures stale metrics are never reused.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DisplayMetricsCache {
+    generation: u64,
+    panel: Option<(u32, Option<(u32, u32)>)>,
+    notch: Option<(u32, u32, u32, u32)>,
+}
+
+impl DisplayMetricsCache {
+    pub const fn new() -> Self {
+        Self {
+            generation: 0,
+            panel: None,
+            notch: None,
+        }
+    }
+
+    /// Drops all cached panel and notch metrics and advances the cache generation.
+    pub fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.panel = None;
+        self.notch = None;
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn panel_pixels(&self, display_id: u32) -> Option<Option<(u32, u32)>> {
+        self.panel
+            .and_then(|(known, pixels)| (known == display_id).then_some(pixels))
+    }
+
+    pub fn set_panel_pixels(&mut self, display_id: u32, pixels: Option<(u32, u32)>) {
+        self.panel = Some((display_id, pixels));
+    }
+
+    pub fn notch_rows(&self, display_id: u32, width: u32, height: u32) -> Option<u32> {
+        self.notch.and_then(|(known, known_w, known_h, rows)| {
+            (known == display_id && known_w == width && known_h == height).then_some(rows)
+        })
+    }
+
+    pub fn set_notch_rows(&mut self, display_id: u32, width: u32, height: u32, rows: u32) {
+        self.notch = Some((display_id, width, height, rows));
     }
 }
 
@@ -321,6 +589,59 @@ pub unsafe fn of_window(cocoa_window: *mut std::ffi::c_void) -> Option<DisplayTi
     timing.valid().then_some(timing)
 }
 
+/// Extended Dynamic Range headroom of the screen SDL's Cocoa window is on. `None` when the window
+/// has no screen or reports no valid EDR values.
+///
+/// # Safety
+/// `cocoa_window` is null or SDL's live `NSWindow`, and this is the main thread, where the window
+/// and its screen live.
+#[cfg(target_os = "macos")]
+pub unsafe fn edr_of_window(cocoa_window: *mut std::ffi::c_void) -> Option<EdrHeadroom> {
+    use objc2::runtime::AnyObject;
+    use objc2::{msg_send, sel};
+    let window = cocoa_window.cast::<AnyObject>();
+    if window.is_null() {
+        return None;
+    }
+    // SAFETY: Caller guarantees `cocoa_window` is a live `NSWindow` on the main thread.
+    let edr = unsafe {
+        let screen: *mut AnyObject = msg_send![window, screen];
+        if screen.is_null() {
+            return None;
+        }
+        let has_current: bool =
+            msg_send![screen, respondsToSelector: sel!(maximumExtendedDynamicRangeColorComponentValue)];
+        if !has_current {
+            return None;
+        }
+        let current: f64 = msg_send![screen, maximumExtendedDynamicRangeColorComponentValue];
+        let has_potential: bool = msg_send![
+            screen,
+            respondsToSelector: sel!(maximumPotentialExtendedDynamicRangeColorComponentValue)
+        ];
+        let potential: f64 = if has_potential {
+            msg_send![screen, maximumPotentialExtendedDynamicRangeColorComponentValue]
+        } else {
+            current
+        };
+        let has_reference: bool = msg_send![
+            screen,
+            respondsToSelector: sel!(maximumReferenceExtendedDynamicRangeColorComponentValue)
+        ];
+        let reference: f64 = if has_reference {
+            msg_send![screen, maximumReferenceExtendedDynamicRangeColorComponentValue]
+        } else {
+            0.0
+        };
+        EdrHeadroom {
+            current,
+            potential,
+            reference,
+        }
+    };
+    edr.valid().then_some(edr)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -426,5 +747,155 @@ mod tests {
         assert!(!timing(120, 1.0 / 120.0, f64::INFINITY, 0.0).variable_refresh());
         assert!(!timing(120, 1.0 / 120.0, 1.0 / 24.0, -1.0).variable_refresh());
         assert!(!timing(120, f64::NAN, 1.0 / 24.0, 0.0).variable_refresh());
+    }
+
+    #[test]
+    fn refresh_kind_distinguishes_fixed_promotion_stepped_and_continuous_adaptive_sync() {
+        let fixed = timing(60, 1.0 / 60.0, 1.0 / 60.0, 1.0 / 60.0);
+        assert_eq!(fixed.refresh_kind(), Some(RefreshKind::Fixed));
+        assert_eq!(fixed.describe().as_deref(), Some("Fixed 60 Hz"));
+
+        let promotion = timing(120, 1.0 / 120.0, 1.0 / 24.0, 1.0 / 240.0);
+        assert_eq!(promotion.refresh_kind(), Some(RefreshKind::ProMotionStepped));
+        assert_eq!(
+            promotion.describe().as_deref(),
+            Some("ProMotion (stepped) 24 to 120 Hz (4.17 ms steps)")
+        );
+
+        let adaptive = timing(144, 1.0 / 144.0, 1.0 / 48.0, 0.0);
+        assert_eq!(
+            adaptive.refresh_kind(),
+            Some(RefreshKind::ContinuousAdaptiveSync)
+        );
+        assert_eq!(
+            adaptive.describe().as_deref(),
+            Some("Adaptive-Sync (continuous) 48 to 144 Hz")
+        );
+
+        assert_eq!(DisplayTiming::default().refresh_kind(), None);
+        assert_eq!(DisplayTiming::default().describe(), None);
+    }
+
+    #[test]
+    fn edr_headroom_validates_and_describes_sdr_hdr_and_reference_modes() {
+        let sdr = EdrHeadroom {
+            current: 1.0,
+            potential: 1.0,
+            reference: 0.0,
+        };
+        assert!(sdr.valid() && !sdr.hdr_active() && !sdr.hdr_capable());
+        assert_eq!(sdr.describe().as_deref(), Some("EDR 1.00x (SDR)"));
+
+        let xdr = EdrHeadroom {
+            current: 4.0,
+            potential: 16.0,
+            reference: 0.0,
+        };
+        assert!(xdr.valid() && xdr.hdr_active() && xdr.hdr_capable());
+        assert_eq!(
+            xdr.describe().as_deref(),
+            Some("EDR 4.00x (potential 16.00x)")
+        );
+
+        let dimmed_xdr = EdrHeadroom {
+            current: 1.0,
+            potential: 8.0,
+            reference: 0.0,
+        };
+        assert!(dimmed_xdr.valid() && !dimmed_xdr.hdr_active() && dimmed_xdr.hdr_capable());
+        assert_eq!(
+            dimmed_xdr.describe().as_deref(),
+            Some("EDR 1.00x (potential 8.00x)")
+        );
+
+        let reference_mode = EdrHeadroom {
+            current: 10.0,
+            potential: 16.0,
+            reference: 10.0,
+        };
+        assert_eq!(
+            reference_mode.describe().as_deref(),
+            Some("EDR 10.00x (potential 16.00x), ref 10.00x")
+        );
+
+        for invalid in [
+            EdrHeadroom { current: 0.5, potential: 1.0, reference: 0.0 },
+            EdrHeadroom { current: f64::NAN, potential: 1.0, reference: 0.0 },
+            EdrHeadroom { current: 1.0, potential: f64::INFINITY, reference: 0.0 },
+            EdrHeadroom { current: 1.0, potential: 1.0, reference: -0.1 },
+        ] {
+            assert!(!invalid.valid() && invalid.describe().is_none());
+        }
+    }
+
+    #[test]
+    fn display_telemetry_tracker_deduplicates_jitter_and_reports_hotplug_switches() {
+        let mut tracker = DisplayTelemetryTracker::default();
+        let mbp_builtin = DisplayTelemetry {
+            timing: Some(timing(120, 1.0 / 120.0, 1.0 / 24.0, 1.0 / 240.0)),
+            edr: Some(EdrHeadroom {
+                current: 4.001,
+                potential: 16.0,
+                reference: 0.0,
+            }),
+            notch_rows: 74,
+            real_vrr_offered: false,
+        };
+        assert!(tracker.update(mbp_builtin));
+        assert_eq!(
+            mbp_builtin.summary(),
+            "ProMotion (stepped) 24 to 120 Hz (4.17 ms steps), Real VRR off, EDR 4.00x (potential 16.00x), notch 74 px"
+        );
+        // Sub-0.01x ambient headroom jitter does not re-log.
+        let minor_jitter = DisplayTelemetry {
+            edr: Some(EdrHeadroom {
+                current: 4.004,
+                potential: 16.0,
+                reference: 0.0,
+            }),
+            ..mbp_builtin
+        };
+        assert!(!tracker.update(minor_jitter));
+
+        // Hotplug to external 4K 144 Hz Adaptive-Sync monitor (clamshell / external switch).
+        let external_vrr = DisplayTelemetry {
+            timing: Some(timing(144, 1.0 / 144.0, 1.0 / 48.0, 0.0)),
+            edr: Some(EdrHeadroom {
+                current: 2.5,
+                potential: 4.0,
+                reference: 0.0,
+            }),
+            notch_rows: 0,
+            real_vrr_offered: true,
+        };
+        assert!(tracker.update(external_vrr));
+        assert_eq!(
+            external_vrr.summary(),
+            "Adaptive-Sync (continuous) 48 to 144 Hz, Real VRR on offer, EDR 2.50x (potential 4.00x)"
+        );
+        assert!(!tracker.update(external_vrr));
+    }
+
+    #[test]
+    fn display_metrics_cache_clears_stale_panel_and_notch_entries_on_invalidate() {
+        let mut cache = DisplayMetricsCache::new();
+        assert_eq!(cache.generation(), 0);
+        cache.set_panel_pixels(1, Some((3024, 1964)));
+        cache.set_notch_rows(1, 3024, 1964, 74);
+        assert_eq!(cache.panel_pixels(1), Some(Some((3024, 1964))));
+        assert_eq!(cache.notch_rows(1, 3024, 1964), Some(74));
+        assert_eq!(cache.panel_pixels(2), None);
+        assert_eq!(cache.notch_rows(1, 3840, 2160), None);
+
+        // Display reconfiguration / clamshell / hotplug reuses display ID 1 with new panel.
+        cache.invalidate();
+        assert_eq!(cache.generation(), 1);
+        assert_eq!(cache.panel_pixels(1), None);
+        assert_eq!(cache.notch_rows(1, 3024, 1964), None);
+
+        cache.set_panel_pixels(1, Some((3840, 2160)));
+        cache.set_notch_rows(1, 3840, 2160, 0);
+        assert_eq!(cache.panel_pixels(1), Some(Some((3840, 2160))));
+        assert_eq!(cache.notch_rows(1, 3840, 2160), Some(0));
     }
 }

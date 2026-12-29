@@ -53,8 +53,8 @@ const SENTENCES: &[&str] = &[
     "nightjar: {} failed {frames} frames in a row over {for_ms} ms after it was opened again, without a picture; trying the next decoder",
     // Showing the pictures.
     "nightjar: renderer {}, display {}x{} at {:.2} Hz{}",
-    "nightjar: the display refreshes at {slowest:.0} to {fastest:.0} Hz, steps of {:.2} ms, Real VRR {}",
-    "nightjar: the display reports no refresh range",
+    "nightjar: macOS display: {}",
+    "nightjar: macOS stream display: {}",
     "nightjar: frame pacing {:?} without VRR at {stream_fps} fps",
     "nightjar: pacing: fractional V-Sync, each picture shown for {} refreshes",
     "nightjar: pacing: sync interval {interval}, present mode {}",
@@ -89,9 +89,11 @@ const WORDS: &[&str] = &[
     "nvdec", "cuvid", "vaapi", "va-api", "videotoolbox", "v4l2", "m2m", "dav1d", "libdav1d",
     "rav1d", "openh264", "libde265", "metal", "opengl", "software", "hardware", "gpu", "cpu",
     "video", "sdr", "hdr", "hdr10",
-    // Pacing.
+    // Pacing and macOS display telemetry.
     "ultra", "latency", "balanced", "smoothest", "off", "on", "offer", "vsync", "v-sync", "vrr", "fifo",
     "mailbox", "immediate", "tearing", "true", "false", "none",
+    "fixed", "promotion", "stepped", "adaptive-sync", "continuous", "refresh", "range", "steps",
+    "real", "edr", "potential", "ref", "unavailable", "notch", "px",
     // What the check of a stream found (`doctor::log_line`).
     "no", "findings", "network", "decoder", "host", "presentation", "heat", "periodic", "bursts",
     "over", "samples", "worst", "loss", "decode", "p95", "to", "display", "stalls", "every",
@@ -99,7 +101,7 @@ const WORDS: &[&str] = &[
     // Units that stand alone.
     "ms", "us", "s", "hz", "fps", "kbps", "%", "avg", "max",
 ];
-const UNITS: &[&str] = &["", "ms", "us", "µs", "s", "%", "hz", "fps", "kbps"];
+const UNITS: &[&str] = &["", "ms", "us", "µs", "s", "%", "hz", "fps", "kbps", "x"];
 const OMITTED: &str = "[omitted]";
 /// More words than any value here has.
 const MAX_WORDS: usize = 60;
@@ -178,8 +180,8 @@ fn known(word: &str) -> bool {
     if WORDS.contains(&word.as_str()) {
         return true;
     }
-    // 1920x1080, 1920x1080@120, 8.3ms, -0.5, 99%
-    word.split(['x', '@']).all(figure)
+    // 1920x1080, 1920x1080@120, 8.3ms, 4.00x, -0.5, 99%
+    figure(&word) || word.split(['x', '@']).all(figure)
 }
 
 fn figure(text: &str) -> bool {
@@ -212,6 +214,8 @@ mod tests {
             "nightjar: stream health: NETWORK,PERIODIC over 120 samples, worst loss 1.2 %, decode 3.0 ms, host p95 4.1 ms (to network), display p95 8.3 ms, 7 stalls every 5000 ms, late frames in 3 samples, the Wi-Fi pauses for 80 ms every 5000 ms, 4 ms apart",
             "nightjar: stream health: no findings over 9 samples, worst loss 0.0 %, decode 3.0 ms, host p95 4.1 ms, display p95 8.3 ms, 0 stalls, late frames in 0 samples",
             "nightjar: renderer direct3d11, display 2560x1440 at 143.97 Hz, tearing true",
+            "nightjar: macOS display: ProMotion (stepped) 24 to 120 Hz (4.17 ms steps), Real VRR off, EDR 4.00x (potential 16.00x), notch 74 px",
+            "nightjar: macOS stream display: Adaptive-Sync (continuous) 48 to 144 Hz, Real VRR on offer, EDR 2.50x (potential 4.00x), ref 10.00x",
             "nightjar: the stream's network was lost",
         ] {
             assert_eq!(said(line).as_deref(), Some(line));

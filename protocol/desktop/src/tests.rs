@@ -1337,18 +1337,58 @@ fn a_launch_waits_for_an_app_list_being_read_again_instead_of_dropping() {
 
 #[test]
 fn the_window_on_another_display_or_mode_is_told_apart() {
-    assert!(another_display(SDL_EVENT_WINDOW_DISPLAY_CHANGED));
-    assert!(another_display(SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED));
+    for kind in [
+        SDL_EVENT_WINDOW_DISPLAY_CHANGED,
+        SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED,
+        SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED,
+        SDL_EVENT_DISPLAY_ADDED,
+        SDL_EVENT_DISPLAY_REMOVED,
+        SDL_EVENT_DISPLAY_MOVED,
+    ] {
+        assert!(another_display(kind), "{:#x}", kind.0);
+    }
     assert!(!another_display(SDL_EVENT_WINDOW_MOVED) && !another_display(SDL_EVENT_WINDOW_RESIZED));
 }
 
-// #315: on a Mac an SDR picture's layer names its display's color space, which three events change.
+#[test]
+fn mac_display_reconfigured_covers_hotplug_clamshell_scale_notch_and_hdr_events() {
+    for kind in [
+        SDL_EVENT_WINDOW_DISPLAY_CHANGED,
+        SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED,
+        SDL_EVENT_WINDOW_HDR_STATE_CHANGED,
+        SDL_EVENT_WINDOW_ICCPROF_CHANGED,
+        SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED,
+        SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED,
+        SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED,
+        SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED,
+        SDL_EVENT_DISPLAY_ORIENTATION,
+        SDL_EVENT_DISPLAY_ADDED,
+        SDL_EVENT_DISPLAY_REMOVED,
+        SDL_EVENT_DISPLAY_MOVED,
+    ] {
+        assert!(mac_display_reconfigured(kind), "{:#x}", kind.0);
+    }
+    for kind in [
+        SDL_EVENT_WINDOW_MOVED,
+        SDL_EVENT_WINDOW_RESIZED,
+        SDL_EVENT_MOUSE_MOTION,
+        SDL_EVENT_KEY_DOWN,
+    ] {
+        assert!(!mac_display_reconfigured(kind), "{:#x}", kind.0);
+    }
+}
+
+// #315: on a Mac an SDR picture's layer names its display's color space, which display/mode/profile events change.
 #[test]
 fn a_new_color_profile_counts_as_other_display_colors_like_another_display_or_mode() {
     for kind in [
         SDL_EVENT_WINDOW_ICCPROF_CHANGED,
         SDL_EVENT_WINDOW_DISPLAY_CHANGED,
         SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED,
+        SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED,
+        SDL_EVENT_DISPLAY_ADDED,
+        SDL_EVENT_DISPLAY_REMOVED,
+        SDL_EVENT_DISPLAY_MOVED,
     ] {
         assert!(other_display_colors(kind), "{:#x}", kind.0);
     }
@@ -1372,8 +1412,12 @@ fn hdr_display_refreshes_on_hdr_display_hotplug_and_focus_events() {
     assert!(app::refreshes_hdr_display(
         SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED
     ));
+    assert!(app::refreshes_hdr_display(
+        SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED
+    ));
     assert!(app::refreshes_hdr_display(SDL_EVENT_DISPLAY_ADDED));
     assert!(app::refreshes_hdr_display(SDL_EVENT_DISPLAY_REMOVED));
+    assert!(app::refreshes_hdr_display(SDL_EVENT_DISPLAY_MOVED));
     assert!(app::refreshes_hdr_display(SDL_EVENT_WINDOW_FOCUS_GAINED));
     assert!(!app::refreshes_hdr_display(SDL_EVENT_WINDOW_MOVED));
     assert!(!app::refreshes_hdr_display(SDL_EVENT_KEY_DOWN));

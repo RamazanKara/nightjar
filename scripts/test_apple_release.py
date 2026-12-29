@@ -161,6 +161,14 @@ class PublishTest(unittest.TestCase):
         calls, _, _ = self.publish([IPA, apple.IOS_SOURCE], prerelease=True)
         self.assertEqual(calls[1], ["release", "upload", "v8.0.3", "--clobber", SUMS])
 
+    def test_publish_rejects_foreign_tags_and_normalizes_uppercase_digests(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "no release tag"):
+                apple.publish(types.SimpleNamespace(tag="8.0.3", dir=Path(folder)))
+        calls, sums, _ = self.publish([IPA], [(DMG, "sha256:" + "A" * 64)])
+        self.assertEqual(calls[0], ["release", "upload", "v8.0.3", IPA])
+        self.assertIn(f"{'a' * 64}  {DMG}\n", sums)
+
 
 class TestedCommitTest(unittest.TestCase):
     """main: 1 (older code), 2 (the release), 3 (only docs outside client/), 4 (newer code)."""

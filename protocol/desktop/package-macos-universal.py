@@ -27,9 +27,31 @@ import tempfile
 from macos_dmg import create_dmg
 
 REQUIRED_ARCHS = frozenset({"arm64", "x86_64"})
+# Canonical macOS bundle identifier kept identical across arm64, x86_64 and upgrades so TCC grants survive.
+BUNDLE_ID = "io.github.ramazankara.nightjar.macos"
+DEFAULT_ENTITLEMENTS = Path(__file__).resolve().parent / "packaging/macos/entitlements.plist"
 # The USB helper beside Nightjar and the name it is signed under (package-macos.py).
 USB_HELPER = "nightjar-usb-helper"
 USB_HELPER_ID = "io.github.ramazankara.nightjar.usb-helper"
+
+
+def codesign_command(
+    sign_identity: str,
+    target: Path,
+    *,
+    identifier: str | None = None,
+    entitlements: Path | None = None,
+) -> list[str]:
+    """Builds a `codesign` command for ad-hoc (`-`) or notarization-ready Developer ID signing."""
+    cmd = ["codesign", "--force", "--sign", sign_identity]
+    if sign_identity != "-":
+        cmd += ["--options", "runtime", "--timestamp"]
+        if entitlements is not None:
+            cmd += ["--entitlements", str(entitlements)]
+    if identifier is not None:
+        cmd += ["--identifier", identifier]
+    cmd.append(str(target))
+    return cmd
 MACH_MAGIC = frozenset(
     bytes.fromhex(magic)
     for magic in (
@@ -115,6 +137,10 @@ def merge_info_plist(arm_bytes: bytes, intel_bytes: bytes) -> bytes:
     disallowed = differences - PLIST_BUILD_KEYS - {"LSMinimumSystemVersion"}
     if disallowed:
         raise ValueError(f"mismatched Info.plist keys: {sorted(disallowed)}")
+    if left.get("CFBundleIdentifier") != BUNDLE_ID:
+        raise ValueError(
+            f"unexpected CFBundleIdentifier {left.get('CFBundleIdentifier')!r}; expected {BUNDLE_ID!r}"
+        )
     merged = dict(left)
     if "LSMinimumSystemVersion" in differences:
         left_min = str(left.get("LSMinimumSystemVersion", "13.0"))
@@ -198,6 +224,7 @@ def merge_bundles(
     output_app: Path,
     *,
     sign_identity: str | None = "-",
+    entitlements: Path | None = None,
     run_cmd=_default_run,
     cmd_output=_default_output,
 ) -> dict[str, object]:
@@ -302,10 +329,17 @@ def merge_bundles(
         shutil.copystat(arm, staged)
 
         if sign_identity is not None:
+            resolved_entitlements = entitlements
+            if (
+                sign_identity != "-"
+                and resolved_entitlements is None
+                and DEFAULT_ENTITLEMENTS.is_file()
+            ):
+                resolved_entitlements = DEFAULT_ENTITLEMENTS
             frameworks = staged / "Contents" / "Frameworks"
             if frameworks.is_dir():
                 for dylib in sorted(frameworks.glob("*.dylib")):
-                    run_cmd(["codesign", "--force", "--sign", sign_identity, str(dylib)])
+                    run_cmd(codesign_command(sign_identity, dylib))
             if (frameworks / "librltsnet.dylib").exists() or (frameworks / "libzt.dylib").exists():
                 verifier = Path(__file__).resolve().parents[1] / "traverse/macos_networks.py"
                 run_cmd([sys.executable, str(verifier), str(staged), "universal", "--refresh"])
@@ -313,8 +347,15 @@ def merge_bundles(
             # package-macos.py signs it: its installed copy runs as root on this signature.
             helper = staged / "Contents" / "MacOS" / USB_HELPER
             if helper.is_file():
-                run_cmd(["codesign", "--force", "--sign", sign_identity, "--identifier", USB_HELPER_ID, str(helper)])
-            run_cmd(["codesign", "--force", "--sign", sign_identity, str(staged)])
+                run_cmd(codesign_command(sign_identity, helper, identifier=USB_HELPER_ID))
+            run_cmd(
+                codesign_command(
+                    sign_identity,
+                    staged,
+                    identifier=BUNDLE_ID,
+                    entitlements=resolved_entitlements,
+                )
+            )
             run_cmd(["codesign", "--verify", "--deep", "--strict", str(staged)])
 
         info = plistlib.loads((staged / "Contents/Info.plist").read_bytes())
@@ -343,7 +384,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--sign-identity",
         default="-",
-        help="codesign identity (default: '-' ad-hoc)",
+        help="codesign identity (default: '-' ad-hoc; Developer ID enables Hardened Runtime)",
+    )
+    parser.add_argument(
+        "--entitlements",
+        type=Path,
+        help="Hardened Runtime entitlements plist for Developer ID signing",
     )
     args = parser.parse_args(argv)
 
@@ -374,7 +420,13 @@ def main(argv: list[str] | None = None) -> None:
     if keep_app and app_path is not None:
         if app_path.exists():
             shutil.rmtree(app_path)
-        summary = merge_bundles(arm_app, intel_app, app_path, sign_identity=args.sign_identity)
+        summary = merge_bundles(
+            arm_app,
+            intel_app,
+            app_path,
+            sign_identity=args.sign_identity,
+            entitlements=args.entitlements,
+        )
         print(
             f"Merged Universal Nightjar {summary['version']}: "
             f"{len(summary['universal_macho'])} universal Mach-O, "
@@ -388,7 +440,13 @@ def main(argv: list[str] | None = None) -> None:
         dmg_path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dmg_path.parent, prefix=".nightjar-univ-") as temp:
             staged_app = Path(temp) / "Nightjar.app"
-            summary = merge_bundles(arm_app, intel_app, staged_app, sign_identity=args.sign_identity)
+            summary = merge_bundles(
+                arm_app,
+                intel_app,
+                staged_app,
+                sign_identity=args.sign_identity,
+                entitlements=args.entitlements,
+            )
             print(
                 f"Merged Universal Nightjar {summary['version']}: "
                 f"{len(summary['universal_macho'])} universal Mach-O, "

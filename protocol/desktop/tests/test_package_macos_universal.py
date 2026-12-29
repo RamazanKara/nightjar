@@ -185,6 +185,7 @@ class PackageMacosUniversalTest(unittest.TestCase):
         # The USB helper is signed under its own name, the last thing before the bundle.
         self.assertEqual(Path(sign_cmds[-2][-1]).parts[-3:], ("Contents", "MacOS", "nightjar-usb-helper"))
         self.assertEqual(sign_cmds[-2][-3:-1], ["--identifier", "io.github.ramazankara.nightjar.usb-helper"])
+        self.assertEqual(sign_cmds[-1][-3:-1], ["--identifier", "io.github.ramazankara.nightjar.macos"])
         self.assertTrue(sign_cmds[-1][-1].endswith("Nightjar.app"))
         self.assertEqual(commands[-1][:4], ["codesign", "--verify", "--deep", "--strict"])
 
@@ -334,6 +335,193 @@ class PackageMacosUniversalTest(unittest.TestCase):
         enabled_gc_flag = dict(info, GCSupportsGameMode=True)
         with self.assertRaisesRegex(ValueError, "GCSupportsGameMode=False"):
             verify_mod.validate_info_plist(enabled_gc_flag)
+
+        # Pre-release versions still keep a strictly numeric CFBundleVersion.
+        rc_info = pkg_macos.build_info_plist("8.1.0-rc.2", (13, 0, 0))
+        self.assertEqual(rc_info["CFBundleVersion"], "8.1.0")
+        verify_mod.validate_info_plist(rc_info)
+
+    def test_validate_info_plist_enforces_bundle_identity_permissions_and_metadata(self):
+        info = pkg_macos.build_info_plist("8.1.0", (13, 0, 0))
+        verify_mod.validate_info_plist(info)
+
+        with self.assertRaisesRegex(ValueError, "CFBundleIdentifier"):
+            verify_mod.validate_info_plist(dict(info, CFBundleIdentifier="com.example.other"))
+
+        with self.assertRaisesRegex(ValueError, "CFBundleExecutable"):
+            verify_mod.validate_info_plist(dict(info, CFBundleExecutable="other"))
+
+        with self.assertRaisesRegex(ValueError, "CFBundleVersion"):
+            verify_mod.validate_info_plist(dict(info, CFBundleVersion="8.1.0-rc.1"))
+
+        with self.assertRaisesRegex(ValueError, "LSMinimumSystemVersion"):
+            verify_mod.validate_info_plist(dict(info, LSMinimumSystemVersion="12.0"))
+
+        with self.assertRaisesRegex(ValueError, "NSHighResolutionCapable"):
+            verify_mod.validate_info_plist(dict(info, NSHighResolutionCapable=False))
+
+        with self.assertRaisesRegex(ValueError, "NSCameraUsageDescription"):
+            verify_mod.validate_info_plist(dict(info, NSCameraUsageDescription="Unused"))
+
+        with self.assertRaisesRegex(ValueError, "NSBonjourServices"):
+            verify_mod.validate_info_plist(dict(info, NSBonjourServices=[]))
+
+        with self.assertRaisesRegex(ValueError, "CFBundleURLTypes"):
+            verify_mod.validate_info_plist(dict(info, CFBundleURLTypes=[]))
+
+        for tcc_key in sorted(verify_mod.TCC_USAGE_KEYS):
+            missing = dict(info)
+            missing.pop(tcc_key)
+            with self.assertRaisesRegex(ValueError, tcc_key):
+                verify_mod.validate_info_plist(missing)
+
+    def test_merge_info_plist_rejects_non_canonical_bundle_identifier(self):
+        bad = plistlib.dumps(
+            {
+                "CFBundleExecutable": "nightjar",
+                "CFBundleIdentifier": "io.github.ramazankara.nightjar.wrong",
+                "CFBundleShortVersionString": "8.1.0",
+                "LSMinimumSystemVersion": "13.0",
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "unexpected CFBundleIdentifier"):
+            pkg_univ.merge_info_plist(bad, bad)
+
+    def test_codesign_command_and_entitlements_support_adhoc_and_notarization_ready_developer_id(self):
+        entitlements_path = DESKTOP_DIR / "packaging" / "macos" / "entitlements.plist"
+        entitlements = plistlib.loads(entitlements_path.read_bytes())
+        self.assertEqual(
+            entitlements,
+            {
+                "com.apple.security.device.audio-input": True,
+                "com.apple.security.device.bluetooth": True,
+            },
+        )
+
+        app = Path("/tmp/Nightjar.app")
+        dev_id = "Developer ID Application: Example (TEAM123456)"
+        for module in (pkg_macos, pkg_univ):
+            adhoc = module.codesign_command("-", app, identifier=module.BUNDLE_ID, entitlements=entitlements_path)
+            self.assertEqual(
+                adhoc,
+                ["codesign", "--force", "--sign", "-", "--identifier", module.BUNDLE_ID, str(app)],
+            )
+            self.assertNotIn("--options", adhoc)
+            self.assertNotIn("--timestamp", adhoc)
+            self.assertNotIn("--entitlements", adhoc)
+
+            signed = module.codesign_command(dev_id, app, identifier=module.BUNDLE_ID, entitlements=entitlements_path)
+            self.assertIn("--options", signed)
+            self.assertEqual(signed[signed.index("--options") + 1], "runtime")
+            self.assertIn("--timestamp", signed)
+            self.assertEqual(signed[signed.index("--entitlements") + 1], str(entitlements_path))
+            self.assertEqual(signed[signed.index("--identifier") + 1], module.BUNDLE_ID)
+
+        # Universal merge with a Developer ID applies Hardened Runtime, timestamp, and entitlements.
+        arm = _make_bundle(self.root / "devid", "arm64")
+        intel = _make_bundle(self.root / "devid", "x86_64")
+        commands: list[list[str]] = []
+
+        def fake_run(cmd: list[str]) -> None:
+            commands.append(cmd)
+            if cmd[:2] == ["lipo", "-create"]:
+                Path(cmd[cmd.index("-output") + 1]).write_bytes(MACHO_64_LE + b"universal")
+
+        pkg_univ.merge_bundles(
+            arm,
+            intel,
+            self.root / "devid" / "Universal.app",
+            sign_identity=dev_id,
+            run_cmd=fake_run,
+            cmd_output=lambda cmd: "x86_64" if "x86_64" in cmd[2] else "arm64",
+        )
+        sign_cmds = [c for c in commands if c[0] == "codesign" and "--force" in c]
+        self.assertTrue(all("--options" in c and "runtime" in c and "--timestamp" in c for c in sign_cmds))
+        self.assertIn("--entitlements", sign_cmds[-1])
+        self.assertNotIn("--entitlements", sign_cmds[-2])
+
+    def test_check_codesign_identity_verifies_identifier_and_notarization_flags(self):
+        adhoc_out = (
+            "Executable=/tmp/Nightjar.app/Contents/MacOS/nightjar\n"
+            "Identifier=io.github.ramazankara.nightjar.macos\n"
+            "Format=app bundle with Mach-O universal (x86_64 arm64)\n"
+            "CodeDirectory v=20400 size=512 flags=0x2(adhoc) hashes=9+7 location=embedded\n"
+            "Signature=adhoc\n"
+        )
+        details = verify_mod.check_codesign_identity(
+            Path("Nightjar.app"),
+            verify_mod.BUNDLE_ID,
+            run_codesign=lambda _: adhoc_out,
+        )
+        self.assertEqual(details["identifier"], verify_mod.BUNDLE_ID)
+
+        with self.assertRaisesRegex(ValueError, "codesign Identifier"):
+            verify_mod.check_codesign_identity(
+                Path("Nightjar.app"),
+                "io.github.ramazankara.nightjar.other",
+                run_codesign=lambda _: adhoc_out,
+            )
+
+        with self.assertRaisesRegex(ValueError, "ad-hoc signature cannot be notarized"):
+            verify_mod.check_codesign_identity(
+                Path("Nightjar.app"),
+                verify_mod.BUNDLE_ID,
+                require_notarization_ready=True,
+                run_codesign=lambda _: adhoc_out,
+            )
+
+        dev_out = (
+            "Executable=/tmp/Nightjar.app/Contents/MacOS/nightjar\n"
+            "Identifier=io.github.ramazankara.nightjar.macos\n"
+            "CodeDirectory v=20500 size=512 flags=0x10000(runtime) hashes=9+7 location=embedded\n"
+            "Authority=Developer ID Application: Example (TEAM123456)\n"
+            "Authority=Developer ID Certification Authority\n"
+            "Authority=Apple Root CA\n"
+            "Timestamp=2026-12-29 04:00:00 +0000\n"
+        )
+        dev_details = verify_mod.check_codesign_identity(
+            Path("Nightjar.app"),
+            verify_mod.BUNDLE_ID,
+            require_notarization_ready=True,
+            run_codesign=lambda _: dev_out,
+        )
+        self.assertIn("runtime", dev_details["flags"])
+        self.assertTrue(dev_details["timestamp"])
+
+        no_runtime = dev_out.replace("flags=0x10000(runtime)", "flags=0x0(none)")
+        with self.assertRaisesRegex(ValueError, "Hardened Runtime"):
+            verify_mod.check_codesign_identity(
+                Path("Nightjar.app"),
+                verify_mod.BUNDLE_ID,
+                require_notarization_ready=True,
+                run_codesign=lambda _: no_runtime,
+            )
+
+        no_timestamp = "\n".join(line for line in dev_out.splitlines() if not line.startswith("Timestamp="))
+        with self.assertRaisesRegex(ValueError, "secure timestamp"):
+            verify_mod.check_codesign_identity(
+                Path("Nightjar.app"),
+                verify_mod.BUNDLE_ID,
+                require_notarization_ready=True,
+                run_codesign=lambda _: no_timestamp,
+            )
+
+    def test_bundle_and_helper_identifiers_stay_consistent_across_macos_upgrade_paths(self):
+        client_root = DESKTOP_DIR.parent.parent
+        self.assertEqual(pkg_macos.BUNDLE_ID, verify_mod.BUNDLE_ID)
+        self.assertEqual(pkg_univ.BUNDLE_ID, verify_mod.BUNDLE_ID)
+        self.assertEqual(pkg_macos.USB_HELPER_ID, verify_mod.USB_HELPER_ID)
+        self.assertEqual(pkg_univ.USB_HELPER_ID, verify_mod.USB_HELPER_ID)
+        for rel_path in (
+            DESKTOP_DIR / "src" / "self_update" / "mac_app.rs",
+            DESKTOP_DIR / "src" / "autostart.rs",
+            client_root / "packaging" / "homebrew" / "Casks" / "nightjar.rb.in",
+        ):
+            self.assertIn(verify_mod.BUNDLE_ID, rel_path.read_text(encoding="utf-8"), str(rel_path))
+        self.assertIn(
+            verify_mod.USB_HELPER_ID,
+            (client_root / "packaging" / "homebrew" / "Casks" / "nightjar.rb.in").read_text(encoding="utf-8"),
+        )
 
     def test_only_distributed_bundles_remap_cargo_paths(self):
         target = Path("target")

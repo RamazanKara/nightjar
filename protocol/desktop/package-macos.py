@@ -20,10 +20,27 @@ WORKSPACE = DESKTOP.parent
 DESKTOP_MEDIA = WORKSPACE / "desktop-media"
 ROOT = WORKSPACE.parent
 RUST_TARGETS = {"arm64": "aarch64-apple-darwin", "x86_64": "x86_64-apple-darwin"}
+# Bundle identifier kept stable across upgrades so macOS TCC grants (Local Network,
+# Microphone, Bluetooth, Input Monitoring) survive updates.
+BUNDLE_ID = "io.github.ramazankara.nightjar.macos"
+DEFAULT_ENTITLEMENTS = DESKTOP / "packaging/macos/entitlements.plist"
 # The USB helper beside Nightjar (nightjar-desktop-usb's NAME and LABEL), which an
 # administrator installs to run as root.
 USB_HELPER = "nightjar-usb-helper"
 USB_HELPER_ID = "io.github.ramazankara.nightjar.usb-helper"
+
+
+def codesign_command(sign_identity, target, *, identifier=None, entitlements=None):
+    """Builds the `codesign` invocation for ad-hoc or notarization-ready Developer ID signing."""
+    cmd = ["codesign", "--force", "--sign", sign_identity]
+    if sign_identity != "-":
+        cmd += ["--options", "runtime", "--timestamp"]
+        if entitlements is not None:
+            cmd += ["--entitlements", str(entitlements)]
+    if identifier is not None:
+        cmd += ["--identifier", identifier]
+    cmd.append(str(target))
+    return cmd
 
 
 def build_info_plist(version, minimum):
@@ -168,6 +185,10 @@ def main():
                         help="Apple silicon: bundle the Vulkan loader and KosmicKrisp from macos-vulkan.sh's prefix")
     parser.add_argument("--pyrowave-sdk", type=Path, metavar="FOLDER",
                         help="bundle libpyrowave-shared.dylib from build-pyrowave-sdk.sh's output folder")
+    parser.add_argument("--sign-identity", default="-",
+                        help="codesign identity (default: '-' ad-hoc; Developer ID enables Hardened Runtime)")
+    parser.add_argument("--entitlements", type=Path,
+                        help="Hardened Runtime entitlements plist for Developer ID signing")
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("build the app on macOS with the Xcode Command Line Tools")
@@ -304,15 +325,29 @@ def main():
         info = build_info_plist(version, minimum)
         with (contents / "Info.plist").open("wb") as plist:
             plistlib.dump(info, plist)
+        entitlements = args.entitlements
+        if args.sign_identity != "-" and entitlements is None and DEFAULT_ENTITLEMENTS.is_file():
+            entitlements = DEFAULT_ENTITLEMENTS
         for lib in libs:
-            subprocess.run(["codesign", "--force", "--sign", "-", lib], check=True)
+            subprocess.run(codesign_command(args.sign_identity, lib), check=True)
         if env.get("RUBYLIGHT_NETWORK_SDKS") == "1":
             subprocess.run([sys.executable, WORKSPACE / "traverse/macos_networks.py",
                             app, arch, "--refresh"], check=True)
         # Signed before the app that holds it, and under its own name: the installed copy keeps
         # this signature, without which Apple silicon runs nothing.
-        subprocess.run(["codesign", "--force", "--sign", "-", "--identifier", USB_HELPER_ID, helper], check=True)
-        subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+        subprocess.run(
+            codesign_command(args.sign_identity, helper, identifier=USB_HELPER_ID),
+            check=True,
+        )
+        subprocess.run(
+            codesign_command(
+                args.sign_identity,
+                app,
+                identifier=BUNDLE_ID,
+                entitlements=entitlements,
+            ),
+            check=True,
+        )
         subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
         if arch == host and output(binary, "--version") != f"Nightjar {version}":
             raise RuntimeError("The packaged executable did not report the built version")
