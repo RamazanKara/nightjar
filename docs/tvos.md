@@ -27,7 +27,7 @@ Use the remote for quick actions like returning to a game from the desktop or di
 
 Nightjar adds no controller to the PC for this. Controller mouse mode pauses the remote pointer. With a Bluetooth keyboard connected, you can also press **Control+Option+Shift+Tab** to open the Control Center. There is no right click or scrolling. The switch is not offered for the Apple TV Remote in an iPhone’s Control Center or for other TV remotes.
 
-Settings lists each section separately. Apple TV leaves out Work, touch controls, microphone and clipboard sharing, USB forwarding, file pickers, PIN setup and battery and mobile data options. When a link needs a browser, Nightjar shows the address so you can open it on another device.
+Settings lists each section separately. Apple TV leaves out Work, touch controls, microphone and clipboard sharing, USB forwarding, file pickers, battery options and mobile data options. When a link needs a browser, Nightjar shows the address so you can open it on another device.
 
 Nightjar looks for a new stable release when it starts, at most every 12 hours, and says so. Download and sign it on your computer as before. Turn this off under Settings › App › **Check for updates automatically**.
 
@@ -84,7 +84,7 @@ The `aarch64-apple-tvos` target has no prebuilt standard library. The packager u
 
 Select Nightjar in the top row of the Home Screen to see up to 12 recently played games. Selecting a game opens its page. Press Play in Nightjar to start streaming. Games without a cover use a colored tile. The PC’s desktop and Steam Big Picture are left out.
 
-Everyone who uses the Apple TV can see these titles and images. Sharing is on by default, including on the first upgrade from versions without this setting. To turn it off, go to **Settings › App › Show games outside Nightjar**. Hidden games are excluded and a PIN lock disables sharing.
+Everyone who uses the Apple TV can see these titles and images. Sharing is on by default, including on the first upgrade from versions without this setting. To turn it off, go to **Settings › App › Show games outside Nightjar**. Hidden games are excluded. Enabling a PIN lock disables game sharing and saves the lock in the tvOS Keychain.
 
 With no game to show, with sharing off or a PIN lock on, or without access to shared storage, three shortcuts show instead. They name no game or PC:
 

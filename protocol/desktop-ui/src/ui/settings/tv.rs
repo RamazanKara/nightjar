@@ -151,8 +151,6 @@ const HIDDEN_SECTIONS: &[&str] = &[en("Debug")];
 /// and what this box has no part for: a desktop mouse, a pasteboard, a
 /// microphone, a cellular link, files, and a touch screen for the floating button.
 const APPLE_TV_HIDDEN: &[&str] = &[
-    // PIN setup remains unavailable on Apple TV.
-    "pin_lock",
     // There is no file picker on Apple TV to import a .cube file, or to keep a backup.
     "color_lut",
     "backup_and_sync",
@@ -320,16 +318,16 @@ mod tests {
     }
 
     #[test]
-    fn tv_skips_file_import_and_pin_setup() {
-        for hidden in [HIDDEN, APPLE_TV_HIDDEN] {
-            assert!(hidden.contains(&"color_lut"));
-            assert!(hidden.contains(&"pin_lock"));
+    fn both_tvs_skip_file_import_but_only_apple_tv_offers_pin_setup() {
+        for apple_tv in [false, true] {
+            assert!(hides_for(apple_tv, "color_lut"));
+            assert_eq!(hides_for(apple_tv, "pin_lock"), !apple_tv);
         }
         for shown in ["check_updates", "check_updates_now"] {
             assert!(!APPLE_TV_HIDDEN.contains(&shown), "{shown}");
         }
         assert!(hides("color_lut"));
-        assert!(hides("pin_lock"));
+        assert_eq!(hides("pin_lock"), !cfg!(target_os = "tvos"));
         assert_eq!(hides("hdr_calibration"), !cfg!(target_os = "tvos"));
         assert!(HIDDEN.contains(&"hdr_calibration"));
         assert!(!APPLE_TV_HIDDEN.contains(&"hdr_calibration"));

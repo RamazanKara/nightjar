@@ -569,9 +569,8 @@ struct AudioSessionTracker {
 }
 
 impl AudioSessionTracker {
-    fn acquire(&mut self) -> bool {
+    fn acquire(&mut self) {
         self.active_holds = self.active_holds.saturating_add(1);
-        true
     }
 
     /// Returns `true` when the last active hold was released and `AVAudioSession` should deactivate.
@@ -1614,18 +1613,24 @@ mod tests {
     fn audio_session_tracker_avoids_overlapping_attempt_deactivation_and_leaks() {
         let mut tracker = AudioSessionTracker::default();
         // Attempt #1 starts.
-        assert!(tracker.acquire());
+        tracker.acquire();
+        assert_eq!(tracker.active_holds, 1);
         // Attempt #1 is cancelled while worker still runs, and Attempt #2 starts immediately.
-        assert!(tracker.acquire());
+        tracker.acquire();
+        assert_eq!(tracker.active_holds, 2);
         // Late worker / reaped Attempt #1 drops its hold: MUST NOT deactivate Attempt #2's session.
         assert!(!tracker.release());
+        assert_eq!(tracker.active_holds, 1);
         // Attempt #2 finishes or is reaped: last hold drops -> deactivates cleanly.
         assert!(tracker.release());
+        assert_eq!(tracker.active_holds, 0);
         // Redundant release never underflows or double-deactivates.
         assert!(!tracker.release());
 
         // Single cancelled/reaped attempt releases cleanly with no leak.
-        assert!(tracker.acquire());
+        tracker.acquire();
+        assert_eq!(tracker.active_holds, 1);
         assert!(tracker.release());
+        assert_eq!(tracker.active_holds, 0);
     }
 }
