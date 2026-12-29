@@ -1025,7 +1025,7 @@ fn down_reaches_each_inactive_parent_link_in_order() {
         radial_wheel_slots: "keyboard".into(),
         usb_auto_forwarding: false,
         vrr: true,
-        frame_pacing: FramePacing::Ultra,
+        frame_pacing: FramePacing::Smoothness,
         video_scaling: crate::config::VideoScaling::Fill,
         align_video_top: true,
         virtual_display_scale: 125,
