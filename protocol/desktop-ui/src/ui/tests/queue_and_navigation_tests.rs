@@ -1580,7 +1580,7 @@ fn keeping_another_game_open_requires_a_separate_explicit_answer() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn input_monitoring_keeps_recovery_available_until_restart_or_later() {
+fn input_monitoring_leaves_restart_to_macos() {
     fn click(f: &mut Frames, label: &str) -> Vec<Command> {
         f.settle();
         click_text(f, label)
@@ -1607,9 +1607,8 @@ fn input_monitoring_keeps_recovery_available_until_restart_or_later() {
     assert!(click(&mut f, "Later").is_empty());
     assert!(f.no_dialog());
     f.l.ask(Dialog::InputMonitoring { can_request: false });
-    assert!(matches!(
-        click(&mut f, "Restart Nightjar").as_slice(),
-        [Command::RestartNightjar]
-    ));
+    f.settle();
+    assert!(!f.drawn.iter().any(|text| text.contains("Restart Nightjar")));
+    assert!(click(&mut f, "Later").is_empty());
     assert!(f.no_dialog());
 }

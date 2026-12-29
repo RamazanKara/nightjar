@@ -743,8 +743,6 @@ impl Launcher {
                     if !*can_request {
                         ui.add_space(space::M);
                         ui.label(tr("In System Settings › Privacy & Security › Input Monitoring, turn on Nightjar. If it’s already on, remove the entry with − and add this copy with +. Use Show in Finder to locate it."));
-                        ui.add_space(space::M);
-                        ui.label(tr("Restart Nightjar after changing access."));
                     }
                     dialog_buttons(ui, |ui| {
                         let primary = if *can_request {
@@ -766,12 +764,6 @@ impl Launcher {
                         }
                         if !*can_request && quiet_button(ui, "Show in Finder").clicked() {
                             commands.push(Command::RevealNightjar);
-                        }
-                    });
-                    dialog_buttons(ui, |ui| {
-                        if !*can_request && quiet_button(ui, "Restart Nightjar").clicked() {
-                            commands.push(Command::RestartNightjar);
-                            close = true;
                         }
                         if quiet_button(ui, "Later").clicked() {
                             close = true;

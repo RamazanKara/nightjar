@@ -387,9 +387,15 @@ impl Gamepads {
         })
     }
 
-    /// Takes a one-time notice when raw HID access to a physical SC26 controller was denied
-    /// (macOS Input Monitoring, `nightjar#336`, or Linux `/dev/hidraw*` permissions, `nightjar#410`).
+    /// Linux shows the hidraw permission notice. On macOS the launcher owns the dialog,
+    /// so drain the notice without displaying a second banner in the launcher or stream.
     pub fn take_sc26_permission_notice(&mut self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = self.sc26.take_permission_notice();
+            None
+        }
+        #[cfg(not(target_os = "macos"))]
         self.sc26.take_permission_notice()
     }
 
@@ -1882,6 +1888,48 @@ mod tests {
             SDL_DetachVirtualJoystick(id);
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn input_monitoring_does_not_also_show_a_permission_banner() {
+        use crate::steam_controller_2026::{HidBackend, HidDevice, HidDeviceInfo, Sc26Manager};
+        use crate::usb_arbitration::Registry;
+
+        struct Denied;
+        impl HidBackend for Denied {
+            fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
+                vec![HidDeviceInfo {
+                    path: "denied".into(),
+                    vid: 0x28DE,
+                    pid: 0x1302,
+                    usage_page: 0xFF00,
+                    interface_number: 2,
+                    busid: None,
+                }]
+            }
+            fn open(&self, _: &str) -> Result<Box<dyn HidDevice>, String> {
+                Err("Operation not permitted".into())
+            }
+            fn input_monitoring_access_raw(&self) -> i32 {
+                1
+            }
+            fn input_monitoring_missing(&self) -> bool {
+                true
+            }
+        }
+
+        let mut control = Sc26Manager::with_backend(std::sync::Arc::new(Denied));
+        control.scan(&Registry::default(), &[], false, 4, true);
+        assert!(control.take_permission_notice().is_some());
+
+        let mut pads = Gamepads {
+            sc26: Sc26Manager::with_backend(std::sync::Arc::new(Denied)),
+            ..Default::default()
+        };
+        pads.sc26.scan(&Registry::default(), &[], false, 4, true);
+        assert_eq!(pads.take_sc26_permission_notice(), None);
+        assert_eq!(pads.sc26.take_permission_notice(), None);
     }
 
     #[test]
