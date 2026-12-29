@@ -1084,11 +1084,6 @@ pub fn show(
             let turn = transition::Arrival::start(ui, turned, vec2(0.0, transition::PAGE));
             // Paint the page before the modules so the first card claims default focus on open.
             if page_rect.height() > 8.0 {
-                let fade_fill = if high_contrast() {
-                    ob::GLASS_SOLID_FILL
-                } else {
-                    ob::DRAWER_PANEL_FILL
-                };
                 ui.scope_builder(UiBuilder::new().max_rect(page_rect), |ui| {
                     // The bar stands in the ring's margin, so a page that scrolls is as wide as the
                     // footer under it.
@@ -1132,7 +1127,9 @@ pub fn show(
                                 });
                         });
                     page_height = Some(list.content_size.y);
-                    super::widgets::scroll_fades(ui, &list, fade_fill);
+                    if !high_contrast() {
+                        super::widgets::scroll_fades(ui, &list, ob::DRAWER_PANEL_FILL);
+                    }
                 });
             }
             turn.end(ui);

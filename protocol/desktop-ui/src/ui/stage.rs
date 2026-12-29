@@ -442,20 +442,43 @@ pub(super) fn title(ui: &Ui, words: &str, width: f32) -> std::sync::Arc<egui::Ga
     title_galley(ui, words, plan(ui.ctx()).title, width)
 }
 
+/// Home on a short TV keeps one line for game information above a smaller title.
+/// Include the bar, focus clearance, title and action gaps, and the stage foot.
+pub(super) fn compact_height(ctx: &egui::Context) -> f32 {
+    frame::bar_end(ctx) + 4.0 + t::TYPE_BODY_LINE + 8.0 + HERO.1 + 16.0 + Size::STAGE.height + 12.0
+}
+
 impl Stage<'_> {
     /// Paints the stage at the top of a page that starts at the window's top, and leaves the page where it
     /// goes on. The caller puts the actions in their room.
     pub(super) fn show(self, ui: &mut Ui) -> Placed {
+        self.show_above(ui, None)
+    }
+
+    /// Give up spare art above the actions when Home needs space for a shelf.
+    pub(super) fn show_above(mut self, ui: &mut Ui, limit: Option<f32>) -> Placed {
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
         let page = ui.available_rect_before_wrap();
         let top = page.top();
         let form = Form::of(&ctx);
         let mut plan = plan(&ctx);
+        let compact = limit.is_some_and(|end| {
+            end < compact_height(&ctx) + DISPLAY.1 - HERO.1 + t::TYPE_BODY_LINE + plan.gaps.1
+        });
+        if compact {
+            plan.title.sizes = &[HERO, LARGE];
+            if let Some(status) = &mut self.status
+                && self.lines.first().is_some_and(|line| line.rows == 1)
+            {
+                status.words.push_str(" · ");
+                status.words.push_str(&self.lines.remove(0).words);
+            }
+        }
         let share = |share: f32| (page.width() * share).min(WORDS_MOST);
         let width = if plan.upright {
             share(1.0)
-        } else if frame::is_narrow(&ctx) {
+        } else if compact || frame::is_narrow(&ctx) {
             share(WORDS_SHARE_NARROW)
         } else {
             share(WORDS_SHARE)
@@ -503,7 +526,8 @@ impl Stage<'_> {
             Form::Handheld | Form::Tv => (16.0, 24.0),
         };
         let least = under + self.over.max(air) + height;
-        let actions = if bare { least } else { plan.actions.max(least) };
+        let end = limit.map_or(plan.end, |limit| limit.min(plan.end));
+        let actions = if bare { least } else { (end - foot).max(least) };
         plan.art += actions - plan.actions;
         plan.actions = actions;
         plan.end = actions + foot;

@@ -1482,3 +1482,37 @@ fn displayed_refresh_rate_matches_stream_mode_for_every_preset_and_high_refresh_
         );
     }
 }
+
+#[test]
+fn quick_smoothness_guide_follows_the_details_disclosure_on_phones() {
+    use crate::config::Language;
+    for language in [Language::English, Language::German, Language::Japanese] {
+        let mut f = fresh_settings(412.0);
+        f.ctx.enable_accesskit();
+        f.l.settings.language = language;
+        f.l.open_settings_section("Quick settings");
+        f.settle();
+        let explanation = f
+            .access
+            .as_ref()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| node.description())
+            .find(|description| description.contains("VRR") && description.contains("V-Sync"))
+            .expect("smoothness choices remain available to screen readers")
+            .to_owned();
+        assert!(shows(&f, tr("Stream smoothness")) && shows(&f, tr("Auto (recommended)")));
+        assert!(!shows(&f, &explanation));
+        click_text(&mut f, tr("Show details"));
+        f.settle();
+        assert!(
+            shows(&f, &explanation) && shows(&f, tr("Frames shown")),
+            "{language:?}: {:?}",
+            f.drawn
+        );
+        click_text(&mut f, tr("Hide details"));
+        f.settle();
+        assert!(!shows(&f, &explanation) && !shows(&f, tr("Frames shown")));
+    }
+}

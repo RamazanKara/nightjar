@@ -405,7 +405,13 @@ impl Launcher {
 
     /// The width of a cover on a shelf, at the player's size for covers.
     fn shelf_cover(&self, ctx: &egui::Context) -> f32 {
-        (shelves::cover_width(ctx) * self.settings.home_card_size.scale()).round()
+        let preferred = (shelves::cover_width(ctx) * self.settings.home_card_size.scale()).round();
+        let Some(room) = shelves::tv_room(ctx) else {
+            return preferred;
+        };
+        // Size every shelf alike, independent of which game's title the stage follows.
+        let available = room - stage::compact_height(ctx);
+        preferred.min((available * t::COVER_ASPECT).floor().max(72.0))
     }
 
     /// Covers side by side under their heading.

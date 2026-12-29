@@ -39,6 +39,17 @@ pub(in crate::ui) fn cover_width(ctx: &egui::Context) -> f32 {
     }
 }
 
+/// Height left for the stage and covers together. Always allow both caption lines so
+/// starting a game or moving focus between covers cannot shift the shelf.
+pub(super) fn tv_room(ctx: &egui::Context) -> Option<f32> {
+    if Form::of(ctx) != Form::Tv || frame::hints_at(ctx).is_none() {
+        return None;
+    }
+    let heading = shelf_gap(ctx, true) + HEAD_H;
+    let captions = Caption { lines: 2 }.height();
+    Some(frame::page_rect(ctx).height() - frame::NAMES_AIR - heading - captions)
+}
+
 /// The air over a shelf's heading: less under a stage, whose foot is air already.
 pub(super) fn shelf_gap(ctx: &egui::Context, under_stage: bool) -> f32 {
     let gap = match (under_stage, crate::ui::stage::is_upright(ctx)) {

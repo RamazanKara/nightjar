@@ -88,7 +88,7 @@ const CASES: [(&str, Look, Color32); 4] = [
 #[test]
 #[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
 fn hud_overlay_screenshots() {
-    let line = "120 fps · 4 ms · HEVC";
+    let line = "DEMO · 120 fps · 4 ms · HEVC";
     let lines: Vec<(String, String)> = [
         ("fps", "119.9 shown · 120.0 received"),
         ("Video", "58.2 Mbps · 71.0 on the wire"),
@@ -135,7 +135,7 @@ fn hud_overlay_screenshots() {
             video,
             |ctx| {
                 let what = Stats::Lines {
-                    title: "2560 × 1440 120 fps, HEVC · 10-bit",
+                    title: "DEMO · 2560 × 1440 120 fps, HEVC · 10-bit",
                     lines: &lines,
                 };
                 let look = StatsLook::default();
@@ -151,7 +151,7 @@ fn hud_overlay_screenshots() {
                 let what = Stats::Micro {
                     mark: "●",
                     health,
-                    text: "120 · 4ms · 0%",
+                    text: "DEMO · 120 · 4ms · 0%",
                     notice: Some("The PC lowered the bitrate"),
                 };
                 let look = StatsLook::default();
@@ -174,7 +174,7 @@ fn size_overlay_screenshots() {
     };
     let statistics = lines(&STATISTICS);
     let debug = lines(&DEBUG);
-    let stream = "3840 × 2160 120 fps, AV1";
+    let stream = "DEMO · 3840 × 2160 120 fps, AV1";
     let heading = format!("{stream} · 10-bit");
     for (screen, points, height, scale) in [
         ("4k-200", 2.0, 1080.0, 0),
@@ -191,7 +191,7 @@ fn size_overlay_screenshots() {
                 Stats::Compact {
                     mark: "●",
                     health: [0x69, 0xdb, 0x7c],
-                    text: "119.9 fps · 1 ms RTT · 0.0% loss",
+                    text: "DEMO · 119.9 fps · 1 ms RTT · 0.0% loss",
                     notice: None,
                 },
             ),
@@ -200,7 +200,7 @@ fn size_overlay_screenshots() {
                 Stats::Micro {
                     mark: "●",
                     health: [0x69, 0xdb, 0x7c],
-                    text: "120 · 1ms · 0%",
+                    text: "DEMO · 120 · 1ms · 0%",
                     notice: None,
                 },
             ),

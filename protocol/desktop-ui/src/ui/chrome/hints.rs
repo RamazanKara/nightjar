@@ -24,7 +24,6 @@ impl Launcher {
     pub(in crate::ui) fn paint_hints(&self, page: &Ui, view: &View<'_>) {
         const BETWEEN: f32 = 24.0;
         const CAP_GAP: f32 = 8.0;
-        const PLATE: f32 = 0.92;
         const PLATE_PAD: Vec2 = vec2(10.0, 16.0);
         const PLATE_ROUND: f32 = 12.0;
         let ctx = page.ctx();
@@ -64,7 +63,7 @@ impl Launcher {
         // Covers and their words pass beneath a TV's hints.
         if frame::runs_under_hints(ctx) && x > left {
             let words = Rect::from_min_max(pos2(left, y), pos2(x - BETWEEN, y));
-            let fill = frame::canvas(ctx).gamma_multiply(PLATE * frame::under_hints(ctx));
+            let fill = frame::canvas(ctx).gamma_multiply(frame::under_hints(ctx));
             let bounds = words.expand2(PLATE_PAD);
             // The plate extends above the footer into the last clickable part of the page.
             page.interact(bounds, Id::unique("hint-plate"), Sense::CLICK | Sense::DRAG);

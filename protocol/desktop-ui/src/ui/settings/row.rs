@@ -28,6 +28,8 @@ pub(super) struct PreviewSlot {
 /// What a row says beside its control.
 pub(super) struct RowText<'a> {
     pub(super) label: &'a str,
+    /// Put the explanation inside Show details with its illustration.
+    pub(super) guide: bool,
     pub(super) hint: &'a str,
     /// A line that always shows, such as a warning about the value.
     pub(super) note: Option<&'a (String, Color32)>,
@@ -135,7 +137,7 @@ pub(super) fn settings_row(
         let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         // A narrow row's hint always shows, as nothing hovers there. A scoped one says where its value
         // comes from instead.
-        let shows = open || !(wide || scoped || text.quiet);
+        let shows = !text.guide && (open || !(wide || scoped || text.quiet));
         let t = spring::animate(
             ui.ctx(),
             Id::unique(("settings-hint", label, scoped)),
@@ -145,7 +147,7 @@ pub(super) fn settings_row(
         .clamp(0.0, 1.0);
         let sharing = Sharing {
             key: Id::unique(("settings-control", label, scoped)),
-            words_min: if wide || text.quiet {
+            words_min: if wide || text.quiet || text.guide {
                 name_width(ui, tr(label)).min(NAME_MIN)
             } else {
                 NAME_MIN
@@ -185,7 +187,7 @@ pub(super) fn settings_row(
             crate::gui::scroll_into_view(ui, lines, frame::page_top(ui.ctx()));
         }
         if let Some(slot) = card.borrow_mut().as_mut() {
-            details(ui, label, slot);
+            details(ui, text, slot);
         }
         // Under a finger a row that grew would take its control along.
         let row = ui.min_rect().expand2(margin);
@@ -223,12 +225,24 @@ fn state_words(ui: &Ui, state: &LayerState, width: f32) -> Vec<WordLine> {
     }
 }
 
-fn details(ui: &mut Ui, label: &str, slot: &mut PreviewSlot) {
+fn details(ui: &mut Ui, text: &RowText<'_>, slot: &mut PreviewSlot) {
+    let label = text.label;
     if preview_toggle(ui, label, slot.open).clicked() {
         slot.toggled = true;
     }
     if !slot.open {
         return;
+    }
+    if text.guide {
+        ui.add_space(space::XS);
+        ui.label(
+            RichText::new(tr(text.hint))
+                .font(regular(text::LABEL))
+                .color(*ON_SURFACE_VARIANT),
+        );
+        if !slot.picture.tells_the_value() {
+            return;
+        }
     }
     let legend: Vec<(Mark, &str)> = slot
         .kind

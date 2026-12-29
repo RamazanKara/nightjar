@@ -588,6 +588,7 @@ pub(in crate::ui) fn setting_row(
         }
         return None;
     }
+    let guide = id == "simple_smoothness" && preview.is_some();
     let was_preview_open =
         preview.is_some() && (rows.open_previews.contains(&id) || preview_matched);
     let card = std::cell::RefCell::new(None::<PreviewSlot>);
@@ -602,7 +603,7 @@ pub(in crate::ui) fn setting_row(
             } else {
                 (kind.picture(s), kind.caption(s))
             };
-            if !picture.tells_the_value() {
+            if !guide && !picture.tells_the_value() {
                 return;
             }
             *card.borrow_mut() = Some(PreviewSlot {
@@ -682,6 +683,7 @@ pub(in crate::ui) fn setting_row(
                 &row::RowText {
                     label,
                     hint: description,
+                    guide,
                     note,
                     state: Some(state),
                     quiet: false,
@@ -764,6 +766,7 @@ pub(in crate::ui) fn setting_row(
             let text = row::RowText {
                 label,
                 hint: description,
+                guide,
                 note,
                 state: None,
                 quiet: true,
@@ -799,6 +802,7 @@ pub(in crate::ui) fn setting_row(
                 &row::RowText {
                     label,
                     hint: description,
+                    guide,
                     note,
                     state: None,
                     quiet: false,
@@ -848,6 +852,7 @@ pub(in crate::ui) fn setting_row(
             &row::RowText {
                 label,
                 hint: description,
+                guide,
                 note,
                 state: None,
                 quiet: false,

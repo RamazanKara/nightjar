@@ -2483,3 +2483,33 @@ fn a_close_panels_foot_glides_to_the_next_pages_height() {
         last.bottom()
     );
 }
+
+#[test]
+fn high_contrast_scrolled_labels_stay_legible_at_the_footer() {
+    theme::own_look(Look::HighContrast);
+    let ctx = Context::default();
+    theme::apply(&ctx);
+    theme::set_over_video(&ctx, true);
+    let mut demo = Demo::new();
+    demo.size = vec2(720.0, 480.0);
+    demo.desktop_stream(crate::strings::Lang::De);
+    demo.down_to_return(&ctx);
+    let labels = texts_at(&demo.settle(&ctx));
+    let canvas = paint(&ctx, &mut demo);
+    // Measure rendered white glyphs over the solid black panel, including any
+    // overlays painted after the text. Skip antialiased edges of each glyph.
+    for label in ["Bildschirmfoto", "Kürzel", "Hilfe"] {
+        let rect = labels.iter().find(|(word, _)| word == label).unwrap().1;
+        let mut brightest = 0.0_f32;
+        for y in rect.top().ceil() as usize..rect.bottom() as usize {
+            for x in rect.left().ceil() as usize..rect.right() as usize {
+                let [r, g, b, _] = canvas.pixel(x, y);
+                brightest = brightest.max(r.min(g).min(b));
+            }
+        }
+        let luminance = ((brightest + 0.055) / 1.055).powf(2.4);
+        let ratio = (luminance + 0.05) / 0.05;
+        assert!(ratio >= 7.0, "{label} at {rect:?}: {ratio:.2}:1");
+    }
+    theme::own_palette();
+}
