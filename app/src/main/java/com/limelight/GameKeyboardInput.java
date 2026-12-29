@@ -2,6 +2,8 @@
 package com.limelight;
 
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.binding.input.InputArrival;
+import com.limelight.binding.input.KeyboardAccessibilityService;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.binding.input.StreamHotkeys;
 import com.limelight.binding.input.StylusButtonMapper;
@@ -38,11 +40,39 @@ final class GameKeyboardInput {
     final android.util.SparseBooleanArray pcKeyboardKeys = new android.util.SparseBooleanArray();
     // The pad whose stick or hat is steering the on-screen keyboard, or -1.
     int pcKeyboardAxisDevice = -1;
+    private final KeyboardAccessibilityService.StreamKeyTarget accessibilityKeyTarget;
 
     GameKeyboardInput(Game game) {
         this.game = game;
         this.hostTextInput = new GameHostTextInput(game, hostKeyboard, this);
         this.pcKeyboard = new GamePcKeyboardInput(game, this);
+        this.accessibilityKeyTarget = new KeyboardAccessibilityService.StreamKeyTarget() {
+            @Override
+            public boolean isCapturingSystemKeys() {
+                return game.isCapturingAccessibilitySystemKeys();
+            }
+
+            @Override
+            public boolean onAccessibilityKeyDown(KeyEvent event) {
+                InputArrival.note(game.conn, event);
+                return game.handleKeyDown(event);
+            }
+
+            @Override
+            public boolean onAccessibilityKeyUp(KeyEvent event) {
+                InputArrival.note(game.conn, event);
+                return game.handleKeyUp(event);
+            }
+        };
+    }
+
+    /** Registers or clears this stream as the active target for {@link KeyboardAccessibilityService}. */
+    void setAccessibilityKeyTargetActive(boolean active) {
+        if (active) {
+            KeyboardAccessibilityService.setActiveTarget(accessibilityKeyTarget);
+        } else {
+            KeyboardAccessibilityService.clearActiveTarget(accessibilityKeyTarget);
+        }
     }
 
     void requestTextInput() {

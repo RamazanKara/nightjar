@@ -11,6 +11,14 @@
     <string name="system_keys_always">Sempre</string>
     <string name="system_keys_full_screen">A schermo intero</string>
     <string name="summary_system_keys">Invia scorciatoie di sistema come Alt+Tab e tasto Windows al PC dove Android lo consente. «A schermo intero» le cattura solo in quella modalità.</string>
+    <string name="keyboard_accessibility_service_label">Acquisizione tastiera Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Invia i tasti di sistema della tastiera fisica al PC durante lo streaming</string>
+    <string name="keyboard_accessibility_service_description">Cattura i tasti di sistema della tastiera fisica come Windows, Alt+Tab e Home solo mentre uno streaming di Nightjar è in primo piano e «Invia i tasti di sistema» è attivo. Nightjar non legge i contenuti dello schermo e non intercetta tasti fuori dallo streaming.</string>
+    <string name="system_keys_needs_android_16_1">La cattura nativa dei tasti di sistema richiede Android 16.1 o versioni successive (o Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">La cattura nativa richiede Android 16.1 o versioni successive. Attiva il servizio di accessibilità tastiera di Nightjar nelle impostazioni di Android per catturare i tasti di sistema su questa versione.</string>
+    <string name="system_keys_accessibility_active">Il servizio di accessibilità tastiera è attivo per i tasti di sistema durante lo streaming.</string>
+    <string name="system_keys_accessibility_help">Su versioni di Android precedenti alla 16.1, o per catturare tasti ancora riservati da Android come Home, puoi attivare il servizio opzionale di accessibilità tastiera di Nightjar nelle impostazioni di Android. Intercetta i tasti fisici solo mentre uno streaming è in primo piano e «Invia i tasti di sistema» è attivo.</string>
+    <string name="system_keys_open_accessibility_settings">Impostazioni accessibilità</string>
     <string name="roaming_not_metered">Tranne i dati mobili</string>
     <string name="roaming_any_network">Qualsiasi rete</string>
     <string name="summary_roaming">Mantiene attivo lo stream quando cambi rete invece di interromperlo. Qualsiasi rete passa anche ai dati mobili; richiede il supporto del PC.</string>

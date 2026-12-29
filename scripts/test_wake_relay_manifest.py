@@ -29,6 +29,24 @@ class WakeRelayManifestTest(unittest.TestCase):
                     self.assertEqual(declared[0].get(ANDROID + "foregroundServiceType"), "connectedDevice")
                 self.assertEqual([entry.get(TOOLS + "node") for entry in store.findall(selector)], ["remove"])
 
+    def test_store_removes_keyboard_accessibility_service_and_bind_permission(self):
+        main = ElementTree.parse(SRC / "main/AndroidManifest.xml")
+        store = ElementTree.parse(SRC / "store/AndroidManifest.xml")
+        selector = f"application/service[@{ANDROID}name='.binding.input.KeyboardAccessibilityService']"
+        declared = main.findall(selector)
+        self.assertEqual(len(declared), 1)
+        self.assertEqual(declared[0].get(ANDROID + "exported"), "true")
+        self.assertEqual(
+            declared[0].get(ANDROID + "permission"),
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+        )
+        self.assertEqual([entry.get(TOOLS + "node") for entry in store.findall(selector)], ["remove"])
+        # No other service in main declares BIND_ACCESSIBILITY_SERVICE that store would leave behind.
+        all_bind = main.findall(
+            f"application/service[@{ANDROID}permission='android.permission.BIND_ACCESSIBILITY_SERVICE']"
+        )
+        self.assertEqual([s.get(ANDROID + "name") for s in all_bind], [".binding.input.KeyboardAccessibilityService"])
+
 
 if __name__ == "__main__":
     unittest.main()

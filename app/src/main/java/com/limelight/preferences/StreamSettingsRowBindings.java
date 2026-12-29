@@ -392,16 +392,21 @@ final class StreamSettingsRowBindings {
 
     private static void showChoices(Activity activity, int title, CharSequence[] names, int selected, int help,
             java.util.function.IntConsumer onPick) {
+        showChoices(activity, title, names, selected, help != 0 ? () -> showInfo(activity, title, help) : null, onPick);
+    }
+
+    private static void showChoices(Activity activity, int title, CharSequence[] names, int selected, Runnable onHelp,
+            java.util.function.IntConsumer onPick) {
         com.google.android.material.dialog.MaterialAlertDialogBuilder builder = new NavigationDialogBuilder(activity).setTitle(title)
                 .setSingleChoiceItems(names, selected, (dialog, which) -> {
                     onPick.accept(which);
                     dialog.dismiss();
                 }).setNegativeButton(android.R.string.cancel, null);
-        if (help != 0) builder.setNeutralButton(R.string.help, null);
+        if (onHelp != null) builder.setNeutralButton(R.string.help, null);
         AlertDialog picker = builder.create();
         UiHelper.showDialog(activity, picker);
-        if (help != 0) {
-            picker.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> showInfo(activity, title, help));
+        if (onHelp != null) {
+            picker.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> onHelp.run());
         }
     }
 
@@ -453,7 +458,8 @@ final class StreamSettingsRowBindings {
                     names[i] = all[order[i]];
                     if (order[i] == pair.read(prefs)) current = i;
                 }
-                showChoices(fragment.getActivity(), pair.title, names, current, pair.help, which -> {
+                showChoices(fragment.getActivity(), pair.title, names, current,
+                        () -> pair.showHelp(fragment.getActivity()), which -> {
                     SharedPreferences.Editor editor = prefs.edit();
                     pair.save(editor, order[which]);
                     editor.apply();

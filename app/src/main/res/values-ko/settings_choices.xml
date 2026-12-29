@@ -11,6 +11,14 @@
     <string name="system_keys_always">항상</string>
     <string name="system_keys_full_screen">전체 화면에서</string>
     <string name="summary_system_keys">Android가 허용하는 범위에서 Alt+Tab, Windows 키 같은 시스템 단축키를 PC로 보냅니다. 전체 화면에서만은 전체 화면일 때만 가로챕니다.</string>
+    <string name="keyboard_accessibility_service_label">Nightjar 키보드 캡처</string>
+    <string name="keyboard_accessibility_service_summary">스트림 중 하드웨어 키보드 시스템 키를 PC로 전송</string>
+    <string name="keyboard_accessibility_service_description">Nightjar 스트림에 포커스가 있고 시스템 키 보내기가 켜져 있을 때만 Windows, Alt+Tab, 홈 같은 하드웨어 키보드 시스템 키를 가로챕니다. Nightjar는 화면 내용을 읽지 않으며 스트림 밖에서는 키를 가로채지 않습니다.</string>
+    <string name="system_keys_needs_android_16_1">기본 시스템 키 캡처에는 Android 16.1 이상(또는 Samsung One UI)이 필요합니다.</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">기본 캡처에는 Android 16.1 이상이 필요합니다. 이 Android 버전에서 시스템 키를 캡처하려면 Android 설정에서 Nightjar 키보드 접근성 서비스를 켜세요.</string>
+    <string name="system_keys_accessibility_active">스트림 중 시스템 키용 키보드 접근성 서비스가 켜져 있습니다.</string>
+    <string name="system_keys_accessibility_help">Android 16.1 미만 버전이거나 홈처럼 Android가 계속 예약하는 키를 캡처하려면 Android 설정에서 Nightjar의 선택형 키보드 접근성 서비스를 켤 수 있습니다. 스트림에 포커스가 있고 시스템 키 보내기가 켜져 있을 때만 하드웨어 키보드 키를 가로챕니다.</string>
+    <string name="system_keys_open_accessibility_settings">접근성 설정</string>
     <string name="roaming_not_metered">모바일 데이터 제외</string>
     <string name="roaming_any_network">모든 네트워크</string>
     <string name="summary_roaming">네트워크가 바뀔 때 연결을 끊지 않고 스트림을 유지합니다. ‘모든 네트워크’를 선택하면 모바일 데이터로도 전환됩니다. PC 지원이 필요합니다.</string>

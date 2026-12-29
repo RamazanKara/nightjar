@@ -11,6 +11,14 @@
     <string name="system_keys_always">Всегда</string>
     <string name="system_keys_full_screen">На полном экране</string>
     <string name="summary_system_keys">Отправляет на ПК системные сочетания вроде Alt+Tab и клавишу Windows, где это разрешает Android. «На полном экране» перехватывает их только в полноэкранном режиме.</string>
+    <string name="keyboard_accessibility_service_label">Перехват клавиатуры Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Отправлять системные клавиши физической клавиатуры на ПК во время стрима</string>
+    <string name="keyboard_accessibility_service_description">Перехватывает системные клавиши физической клавиатуры (Windows, Alt+Tab, Домой) только пока окно стрима Nightjar в фокусе и включена настройка «Отправлять системные клавиши». Nightjar не читает содержимое экрана и не перехватывает клавиши вне стрима.</string>
+    <string name="system_keys_needs_android_16_1">Системный перехват клавиш требует Android 16.1 или выше (либо Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Системный перехват требует Android 16.1 или выше. Включите службу специальных возможностей клавиатуры Nightjar в настройках Android, чтобы перехватывать системные клавиши на этой версии.</string>
+    <string name="system_keys_accessibility_active">Служба специальных возможностей клавиатуры включена для системных клавиш во время стрима.</string>
+    <string name="system_keys_accessibility_help">На версиях Android ниже 16.1 или для клавиш, которые Android по-прежнему резервирует (например, Домой), можно включить дополнительную службу специальных возможностей клавиатуры Nightjar в настройках Android. Она перехватывает физические клавиши только пока стрим в фокусе и включена настройка «Отправлять системные клавиши».</string>
+    <string name="system_keys_open_accessibility_settings">Специальные возможности</string>
     <string name="roaming_not_metered">Кроме мобильных данных</string>
     <string name="roaming_any_network">Любая сеть</string>
     <string name="summary_roaming">Сохраняет поток при переключении сети вместо разрыва. Любая сеть также переходит на мобильные данные; требует поддержки ПК.</string>

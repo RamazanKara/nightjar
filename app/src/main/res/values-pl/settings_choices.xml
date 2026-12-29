@@ -11,6 +11,14 @@
     <string name="system_keys_always">Zawsze</string>
     <string name="system_keys_full_screen">Na pełnym ekranie</string>
     <string name="summary_system_keys">Wysyłaj skróty systemowe jak Alt+Tab i klawisz Windows do komputera, gdy Android na to pozwala. Tylko na pełnym ekranie przechwytuje je wyłącznie w trybie pełnoekranowym.</string>
+    <string name="keyboard_accessibility_service_label">Przechwytywanie klawiatury Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Wysyłaj klawisze systemowe klawiatury fizycznej do komputera podczas strumienia</string>
+    <string name="keyboard_accessibility_service_description">Przechwytuje klawisze systemowe klawiatury fizycznej, takie jak Windows, Alt+Tab i Ekran główny, wyłącznie gdy strumień Nightjar ma fokus i włączona jest opcja „Wysyłaj klawisze systemowe”. Nightjar nie odczytuje zawartości ekranu ani nie przechwytuje klawiszy poza strumieniem.</string>
+    <string name="system_keys_needs_android_16_1">Natywne przechwytywanie klawiszy systemowych wymaga Androida 16.1 lub nowszego (albo Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Natywne przechwytywanie wymaga Androida 16.1 lub nowszego. Włącz usługę ułatwień dostępu klawiatury Nightjar w ustawieniach Androida, aby przechwytywać klawisze systemowe na tej wersji.</string>
+    <string name="system_keys_accessibility_active">Usługa ułatwień dostępu klawiatury jest włączona dla klawiszy systemowych w strumieniach.</string>
+    <string name="system_keys_accessibility_help">Na wersjach Androida starszych niż 16.1 lub aby przechwytywać klawisze nadal zastrzeżone przez Androida (np. Ekran główny), możesz włączyć opcjonalną usługę ułatwień dostępu klawiatury Nightjar w ustawieniach Androida. Przechwytuje klawisze fizyczne wyłącznie wtedy, gdy strumień ma fokus i włączono „Wysyłaj klawisze systemowe”.</string>
+    <string name="system_keys_open_accessibility_settings">Ustawienia ułatwień dostępu</string>
     <string name="roaming_not_metered">Oprócz danych komórkowych</string>
     <string name="roaming_any_network">Dowolna sieć</string>
     <string name="summary_roaming">Utrzymuje strumień przy zmianie sieci zamiast go zrywać. Dowolna sieć przełącza również na dane komórkowe; wymaga obsługi przez komputer.</string>

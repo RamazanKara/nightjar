@@ -11,6 +11,14 @@
     <string name="system_keys_always">Siempre</string>
     <string name="system_keys_full_screen">En pantalla completa</string>
     <string name="summary_system_keys">Envía atajos del sistema como Alt+Tab y tecla Windows al PC cuando Android lo permite. «En pantalla completa» solo los captura en ese modo.</string>
+    <string name="keyboard_accessibility_service_label">Captura de teclado de Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Enviar teclas del sistema de teclados físicos al PC durante una transmisión</string>
+    <string name="keyboard_accessibility_service_description">Captura teclas del sistema de teclados físicos como Windows, Alt+Tab e Inicio mientras una transmisión de Nightjar está en foco y «Enviar teclas del sistema» está activado. Nightjar no lee el contenido de la pantalla ni intercepta teclas fuera de la transmisión.</string>
+    <string name="system_keys_needs_android_16_1">La captura nativa de teclas del sistema requiere Android 16.1 o posterior (o Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">La captura nativa requiere Android 16.1 o posterior. Activa el servicio de accesibilidad de teclado de Nightjar en los ajustes de Android para capturar teclas del sistema en esta versión.</string>
+    <string name="system_keys_accessibility_active">El servicio de accesibilidad de teclado está activado para las teclas del sistema en transmisiones.</string>
+    <string name="system_keys_accessibility_help">En versiones de Android anteriores a 16.1, o para capturar teclas que Android sigue reservando como Inicio, puedes activar el servicio opcional de accesibilidad de teclado de Nightjar en los ajustes de Android. Solo intercepta teclas físicas mientras una transmisión está en foco y «Enviar teclas del sistema» está activado.</string>
+    <string name="system_keys_open_accessibility_settings">Ajustes de accesibilidad</string>
     <string name="roaming_not_metered">Excepto datos móviles</string>
     <string name="roaming_any_network">Cualquier red</string>
     <string name="summary_roaming">Mantiene activa la transmisión al cambiar de red en lugar de cortarla. Cualquier red también cambia a datos móviles; requiere soporte en el PC.</string>

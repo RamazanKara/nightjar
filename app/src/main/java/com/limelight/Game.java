@@ -569,6 +569,25 @@ public class Game extends Activity implements SurfaceHolder.Callback, TextureVie
         return prefConfig != null && prefConfig.sendsSystemKeys(inWindow(), systemKeysToggled());
     }
 
+    /**
+     * Strict runtime gate for {@link com.limelight.binding.input.KeyboardAccessibilityService}:
+     * true only while this stream activity is active, focused, grabbed, unobstructed by menus or
+     * dialogs, without the system soft keyboard open, and configured to send system keys.
+     */
+    boolean isCapturingAccessibilitySystemKeys() {
+        return foreground
+                && desktopWindowFocused
+                && connected
+                && grabbedInput
+                && !isFinishing()
+                && !isDestroyed()
+                && streamMenu == null
+                && spinner == null
+                && (streamConnection == null || streamConnection.launchConfirmationDialog == null)
+                && (keyboardInput == null || !keyboardInput.isSystemKeyboardVisible())
+                && sendsSystemKeys();
+    }
+
     @Override
     public void onUserLeaveHint() {
         super.onUserLeaveHint();

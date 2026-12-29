@@ -11,6 +11,14 @@
     <string name="system_keys_always">一律</string>
     <string name="system_keys_full_screen">全螢幕時</string>
     <string name="summary_system_keys">在 Android 允許的範圍內將 Alt+Tab 與 Windows 鍵等系統快速鍵傳送到電腦。僅在全螢幕時只在全螢幕下擷取。</string>
+    <string name="keyboard_accessibility_service_label">Nightjar 鍵盤擷取</string>
+    <string name="keyboard_accessibility_service_summary">在串流期間將實體鍵盤的系統按鍵傳送到電腦</string>
+    <string name="keyboard_accessibility_service_description">僅在 Nightjar 串流視窗取得焦點且已開啟「傳送系統按鍵」時，擷取實體鍵盤的系統按鍵（如 Windows、Alt+Tab 與主畫面鍵）。Nightjar 不會讀取螢幕內容，也不會在串流以外攔截按鍵。</string>
+    <string name="system_keys_needs_android_16_1">原生系統按鍵擷取需要 Android 16.1 或更新版本（或 Samsung One UI）。</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">原生擷取需要 Android 16.1 或更新版本。請在此版本上於 Android 設定中開啟 Nightjar 鍵盤無障礙服務以擷取系統按鍵。</string>
+    <string name="system_keys_accessibility_active">串流系統按鍵的鍵盤無障礙服務已開啟。</string>
+    <string name="system_keys_accessibility_help">在低於 16.1 的 Android 版本上，或要擷取 Android 仍保留的主畫面鍵等按鍵時，可在 Android 設定中開啟 Nightjar 的選用鍵盤無障礙服務。它僅在串流視窗取得焦點且已開啟「傳送系統按鍵」時攔截實體鍵盤按鍵。</string>
+    <string name="system_keys_open_accessibility_settings">無障礙設定</string>
     <string name="roaming_not_metered">行動數據除外</string>
     <string name="roaming_any_network">任何網路</string>
     <string name="summary_roaming">切換網路時保持串流不斷線。任何網路也會漫遊至行動數據；需要電腦支援。</string>

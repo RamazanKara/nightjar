@@ -11,6 +11,14 @@
     <string name="system_keys_always">常に</string>
     <string name="system_keys_full_screen">全画面のとき</string>
     <string name="summary_system_keys">Android が許可する範囲で、Alt+Tab や Windows キーなどのシステムショートカットを PC に送信します。「全画面のとき」は全画面表示中だけ送信します。</string>
+    <string name="keyboard_accessibility_service_label">Nightjar キーボードキャプチャ</string>
+    <string name="keyboard_accessibility_service_summary">ストリーム中に物理キーボードのシステムキーを PC へ送信</string>
+    <string name="keyboard_accessibility_service_description">Nightjar のストリームにフォーカスがあり「システムキーを送信」がオンのときのみ、Windows、Alt+Tab、ホームなどの物理キーボードのシステムキーを取得します。画面内容の読み取りやストリーム外でのキー取得は行いません。</string>
+    <string name="system_keys_needs_android_16_1">ネイティブのシステムキー取得には Android 16.1 以降（または Samsung One UI）が必要です。</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">ネイティブ取得には Android 16.1 以降が必要です。この Android バージョンでシステムキーを取得するには、Android の設定で Nightjar のキーボードユーザー補助サービスを有効にしてください。</string>
+    <string name="system_keys_accessibility_active">ストリーム中のシステムキー用にキーボードユーザー補助サービスが有効です。</string>
+    <string name="system_keys_accessibility_help">Android 16.1 未満、またはホームなど Android が予約したままのキーを取得したい場合は、Android の設定で Nightjar の任意キーボードユーザー補助サービスを有効にできます。ストリームにフォーカスがあり「システムキーを送信」がオンのときだけ物理キーボードのキーを取得します。</string>
+    <string name="system_keys_open_accessibility_settings">ユーザー補助設定</string>
     <string name="roaming_not_metered">モバイルデータ以外</string>
     <string name="roaming_any_network">すべてのネットワーク</string>
     <string name="summary_roaming">ネットワーク切り替え時に切断せずストリームを維持します。「すべてのネットワーク」はモバイルデータにも切り替えます（PC の対応が必要）。</string>

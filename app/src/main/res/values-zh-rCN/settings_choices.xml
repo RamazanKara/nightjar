@@ -11,6 +11,14 @@
     <string name="system_keys_always">始终</string>
     <string name="system_keys_full_screen">全屏时</string>
     <string name="summary_system_keys">在 Android 允许的范围内将 Alt+Tab 和 Windows 键等系统快捷键发送到电脑。仅全屏模式时只在全屏下捕获。</string>
+    <string name="keyboard_accessibility_service_label">Nightjar 键盘捕获</string>
+    <string name="keyboard_accessibility_service_summary">在串流期间将实体键盘的系统按键发送到电脑</string>
+    <string name="keyboard_accessibility_service_description">仅当 Nightjar 串流窗口处于焦点且已开启“发送系统按键”时，捕获实体键盘的系统按键（如 Windows、Alt+Tab 和主屏幕键）。Nightjar 不会读取屏幕内容，也不会在串流之外拦截按键。</string>
+    <string name="system_keys_needs_android_16_1">原生系统按键捕获需要 Android 16.1 或更高版本（或三星 One UI）。</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">原生捕获需要 Android 16.1 或更高版本。请在此版本上于 Android 设置中开启 Nightjar 键盘无障碍服务以捕获系统按键。</string>
+    <string name="system_keys_accessibility_active">串流系统按键的键盘无障碍服务已开启。</string>
+    <string name="system_keys_accessibility_help">对于低于 16.1 的 Android 版本，或要捕获 Android 仍保留的主屏幕键等按键，可在 Android 设置中开启 Nightjar 的可选键盘无障碍服务。它仅在串流窗口处于焦点且已开启“发送系统按键”时拦截实体键盘按键。</string>
+    <string name="system_keys_open_accessibility_settings">无障碍设置</string>
     <string name="roaming_not_metered">移动数据除外</string>
     <string name="roaming_any_network">任何网络</string>
     <string name="summary_roaming">切换网络时保持串流不断开。“任何网络”还支持切换至移动数据；需要电脑支持。</string>

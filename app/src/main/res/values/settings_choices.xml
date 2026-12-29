@@ -11,6 +11,14 @@
     <string name="system_keys_always">Always</string>
     <string name="system_keys_full_screen">In full screen</string>
     <string name="summary_system_keys">Send system shortcuts like Alt+Tab and Windows key to the PC where Android allows. In full screen only captures them when full screen.</string>
+    <string name="keyboard_accessibility_service_label">Nightjar keyboard capture</string>
+    <string name="keyboard_accessibility_service_summary">Send hardware keyboard system keys to the PC during a stream</string>
+    <string name="keyboard_accessibility_service_description">Captures hardware keyboard system keys such as Windows, Alt+Tab, and Home while a Nightjar stream is focused and Send system keys is on. Nightjar does not read screen content or intercept keys outside a stream.</string>
+    <string name="system_keys_needs_android_16_1">Native system key capture requires Android 16.1 or later (or Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Native capture requires Android 16.1 or later. Turn on Nightjar’s keyboard accessibility service in Android Settings to capture system keys on this Android version.</string>
+    <string name="system_keys_accessibility_active">Keyboard accessibility service is on for system keys during streams.</string>
+    <string name="system_keys_accessibility_help">For Android versions below 16.1, or to capture keys Android still reserves such as Home, you can turn on Nightjar’s optional keyboard accessibility service in Android Settings. It only intercepts hardware keyboard keys while a stream is focused and Send system keys is on.</string>
+    <string name="system_keys_open_accessibility_settings">Accessibility settings</string>
     <string name="roaming_not_metered">Except mobile data</string>
     <string name="roaming_any_network">Any network</string>
     <string name="summary_roaming">Keeps streams alive when switching networks instead of dropping. Any network also roams onto mobile data; requires PC support.</string>

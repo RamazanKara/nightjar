@@ -11,6 +11,14 @@
     <string name="system_keys_always">Luôn luôn</string>
     <string name="system_keys_full_screen">Khi toàn màn hình</string>
     <string name="summary_system_keys">Gửi phím tắt hệ thống như Alt+Tab và phím Windows tới PC nếu Android cho phép. “Khi toàn màn hình” chỉ gửi khi stream đang toàn màn hình.</string>
+    <string name="keyboard_accessibility_service_label">Bắt phím phần cứng Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Gửi phím hệ thống của bàn phím vật lý tới PC khi đang stream</string>
+    <string name="keyboard_accessibility_service_description">Chỉ bắt các phím hệ thống của bàn phím vật lý như Windows, Alt+Tab và Home khi màn hình stream Nightjar đang được lấy nét và “Gửi phím hệ thống” đang bật. Nightjar không đọc nội dung màn hình và không chặn phím ngoài lúc stream.</string>
+    <string name="system_keys_needs_android_16_1">Tính năng bắt phím hệ thống gốc cần Android 16.1 trở lên (hoặc Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Tính năng bắt phím gốc cần Android 16.1 trở lên. Hãy bật dịch vụ trợ năng bàn phím của Nightjar trong Cài đặt Android để bắt phím hệ thống trên phiên bản này.</string>
+    <string name="system_keys_accessibility_active">Dịch vụ trợ năng bàn phím đang bật cho phím hệ thống khi stream.</string>
+    <string name="system_keys_accessibility_help">Trên Android thấp hơn 16.1, hoặc để bắt các phím Android vẫn giữ lại như Home, bạn có thể bật dịch vụ trợ năng bàn phím tùy chọn của Nightjar trong Cài đặt Android. Dịch vụ chỉ chặn phím bàn phím vật lý khi stream đang được lấy nét và “Gửi phím hệ thống” đang bật.</string>
+    <string name="system_keys_open_accessibility_settings">Cài đặt trợ năng</string>
     <string name="roaming_not_metered">Trừ dữ liệu di động</string>
     <string name="roaming_any_network">Mọi mạng</string>
     <string name="summary_roaming">Giữ luồng hoạt động khi chuyển mạng thay vì ngắt kết nối. Mọi mạng sẽ chuyển cả sang dữ liệu di động; cần PC hỗ trợ.</string>

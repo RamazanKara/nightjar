@@ -611,6 +611,9 @@ android {
         // Store builds do not declare the connectedDevice wake-relay service (Play asks for a
         // manual declaration of every service type); the setting and service are GitHub-only.
         buildConfigField "boolean", "WAKE_RELAY_HOST", storeBuild ? 'false' : 'true'
+        // Store builds strip KeyboardAccessibilityService: Google Play restricts AccessibilityService
+        // declarations, so hardware keyboard interception via AccessibilityService is GitHub-only.
+        buildConfigField "boolean", "KEYBOARD_ACCESSIBILITY", storeBuild ? 'false' : 'true'
 
         externalNativeBuild {
             ndkBuild {
@@ -1504,8 +1507,32 @@ abstract class VerifyInstallPermission extends DefaultTask {
         if (entries.service && service.'@android:foregroundServiceType'.text() != 'connectedDevice') {
             throw new GradleException('Wake relay must declare connectedDevice.')
         }
+        // KeyboardAccessibilityService is GitHub-only; store builds (-PgithubUpdates=false) must
+        // declare neither the service nor BIND_ACCESSIBILITY_SERVICE.
+        def kbServices = parsed.application.service.findAll {
+            it.'@android:name'.text() == 'com.limelight.binding.input.KeyboardAccessibilityService'
+        }
+        def hasBindAccessibility = parsed.application.service.any {
+            it.'@android:permission'.text() == 'android.permission.BIND_ACCESSIBILITY_SERVICE'
+        }
+        if (storeRelease.get()) {
+            if (!kbServices.isEmpty() || hasBindAccessibility) {
+                throw new GradleException(
+                        'The store build (-PgithubUpdates=false) still declares KeyboardAccessibilityService or BIND_ACCESSIBILITY_SERVICE.')
+            }
+        } else {
+            if (kbServices.size() != 1) {
+                throw new GradleException(
+                        "The GitHub build must declare KeyboardAccessibilityService once (found ${kbServices.size()}).")
+            }
+            if (kbServices[0].'@android:permission'.text() != 'android.permission.BIND_ACCESSIBILITY_SERVICE') {
+                throw new GradleException(
+                        'KeyboardAccessibilityService must require android.permission.BIND_ACCESSIBILITY_SERVICE.')
+            }
+        }
         stampFile.get().asFile.text = "REQUEST_INSTALL_PACKAGES ${present ? 'declared' : 'absent'}\n" +
-                "WAKE_RELAY_SERVICE ${entries.service ? 'declared' : 'absent'}\n"
+                "WAKE_RELAY_SERVICE ${entries.service ? 'declared' : 'absent'}\n" +
+                "KEYBOARD_ACCESSIBILITY_SERVICE ${kbServices.isEmpty() ? 'absent' : 'declared'}\n"
     }
 }
 

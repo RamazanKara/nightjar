@@ -1,9 +1,18 @@
 package com.limelight.preferences;
 
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.provider.Settings;
 
+import com.limelight.BuildConfig;
 import com.limelight.R;
+import com.limelight.binding.input.KeyboardAccessibilityService;
+import com.limelight.binding.input.PhysicalKeyboardCapture;
+import com.limelight.ui.NavigationDialogBuilder;
+import com.limelight.utils.UiHelper;
 
 /**
  * Rows that were two switches each and are one choice now, as on desktop Nightjar (nightjar_policy::choices). Each
@@ -91,5 +100,75 @@ enum SwitchPairChoice {
             if (choice.key.equals(key)) return choice;
         }
         return null;
+    }
+
+    /**
+     * Clarity note shown beneath the current choice of {@link #SYSTEM_KEYS} when running below
+     * Android 16.1 native {@code CAPTURE_KEYBOARD} support, or while the GitHub-only keyboard
+     * accessibility service is active.
+     */
+    static String systemKeysNote(Context context, int choice) {
+        return systemKeysNote(context, choice, PhysicalKeyboardCapture.isNativeCaptureSupported(),
+                BuildConfig.KEYBOARD_ACCESSIBILITY, KeyboardAccessibilityService.isEnabled(context));
+    }
+
+    static String systemKeysNote(Context context, int choice, boolean nativeCaptureSupported,
+                                 boolean keyboardAccessibilitySupported, boolean accessibilityEnabled) {
+        if (choice != 0 && keyboardAccessibilitySupported && accessibilityEnabled) {
+            return context.getString(R.string.system_keys_accessibility_active);
+        }
+        if (!nativeCaptureSupported) {
+            return context.getString(keyboardAccessibilitySupported
+                    ? R.string.system_keys_needs_android_16_1_or_accessibility
+                    : R.string.system_keys_needs_android_16_1);
+        }
+        return null;
+    }
+
+    /** Help dialog text for {@link #SYSTEM_KEYS}, including OS-version and accessibility details. */
+    static String systemKeysHelpMessage(Context context) {
+        return systemKeysHelpMessage(context, PhysicalKeyboardCapture.isNativeCaptureSupported(),
+                BuildConfig.KEYBOARD_ACCESSIBILITY);
+    }
+
+    static String systemKeysHelpMessage(Context context, boolean nativeCaptureSupported,
+                                        boolean keyboardAccessibilitySupported) {
+        String base = context.getString(R.string.summary_system_keys);
+        if (keyboardAccessibilitySupported) {
+            return base + "\n\n" + context.getString(R.string.system_keys_accessibility_help);
+        }
+        if (!nativeCaptureSupported) {
+            return base + "\n\n" + context.getString(R.string.system_keys_needs_android_16_1);
+        }
+        return base;
+    }
+
+    /** Opens the Help dialog for this row; {@link #SYSTEM_KEYS} adds an Accessibility Settings shortcut on GitHub builds. */
+    void showHelp(Activity activity) {
+        if (this != SYSTEM_KEYS) {
+            UiHelper.showDialog(activity, new NavigationDialogBuilder(activity)
+                    .setTitle(title)
+                    .setMessage(help)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .create());
+            return;
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder builder = new NavigationDialogBuilder(activity)
+                .setTitle(title)
+                .setMessage(systemKeysHelpMessage(activity))
+                .setPositiveButton(android.R.string.ok, null);
+        if (BuildConfig.KEYBOARD_ACCESSIBILITY) {
+            builder.setNeutralButton(R.string.system_keys_open_accessibility_settings, (dialog, which) ->
+                    openAccessibilitySettings(activity));
+        }
+        UiHelper.showDialog(activity, builder.create());
+    }
+
+    private static void openAccessibilitySettings(Activity activity) {
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (ActivityNotFoundException ignored) {
+            // Minimal Android TV or custom ROM builds may omit the Accessibility Settings screen.
+        }
     }
 }

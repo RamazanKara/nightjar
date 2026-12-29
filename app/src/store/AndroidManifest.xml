@@ -20,6 +20,11 @@
         <service
             android:name=".computers.WakeRelayService"
             tools:node="remove" />
+        <!-- Hardware keyboard system-key capture is GitHub-only (BuildConfig.KEYBOARD_ACCESSIBILITY):
+             Google Play restricts AccessibilityService declarations. -->
+        <service
+            android:name=".binding.input.KeyboardAccessibilityService"
+            tools:node="remove" />
         <receiver
             android:name=".computers.WakeRelayBootReceiver"
             tools:node="remove" />

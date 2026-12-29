@@ -11,6 +11,14 @@
     <string name="system_keys_always">Immer</string>
     <string name="system_keys_full_screen">Im Vollbild</string>
     <string name="summary_system_keys">Sendet Systemkürzel wie Alt+Tab und die Windows-Taste an den PC, soweit Android dies zulässt. „Im Vollbild“ erfasst sie nur im Vollbildmodus.</string>
+    <string name="keyboard_accessibility_service_label">Nightjar-Tastaturerfassung</string>
+    <string name="keyboard_accessibility_service_summary">Systemtasten einer Hardware-Tastatur während eines Streams an den PC senden</string>
+    <string name="keyboard_accessibility_service_description">Erfasst Systemtasten einer Hardware-Tastatur wie Windows, Alt+Tab und Home, solange ein Nightjar-Stream im Fokus ist und „Systemtasten senden“ aktiv ist. Nightjar liest keine Bildschirminhalte und fängt außerhalb eines Streams keine Tasten ab.</string>
+    <string name="system_keys_needs_android_16_1">Native Systemtastenerfassung erfordert Android 16.1 oder neuer (oder Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Native Erfassung erfordert Android 16.1 oder neuer. Aktiviere Nightjars Bedienungshilfe für Tastaturen in den Android-Einstellungen, um Systemtasten auf dieser Android-Version zu erfassen.</string>
+    <string name="system_keys_accessibility_active">Tastatur-Bedienungshilfe ist für Systemtasten in Streams aktiv.</string>
+    <string name="system_keys_accessibility_help">Für Android-Versionen unter 16.1 oder für Tasten, die Android weiterhin abfängt (z. B. Home), kannst du Nightjars optionale Tastatur-Bedienungshilfe in den Android-Einstellungen aktivieren. Sie fängt Hardware-Tasten nur ab, solange ein Stream im Fokus ist und „Systemtasten senden“ aktiv ist.</string>
+    <string name="system_keys_open_accessibility_settings">Bedienungshilfen öffnen</string>
     <string name="roaming_not_metered">Außer mobilen Daten</string>
     <string name="roaming_any_network">Jedes Netzwerk</string>
     <string name="summary_roaming">Hält Streams beim Netzwerkwechsel aktiv, statt sie zu trennen. „Jedes Netzwerk“ wechselt auch auf mobile Daten; erfordert PC-Unterstützung.</string>

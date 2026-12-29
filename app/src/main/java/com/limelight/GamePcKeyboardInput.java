@@ -15,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.limelight.binding.input.ControllerButtonMap;
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.binding.input.KeyboardAccessibilityService;
 import com.limelight.binding.input.PhysicalKeyboardCapture;
 import com.limelight.binding.input.keyboard.PcKeyGroups;
 import com.limelight.binding.input.keyboard.PcKeyboardController;
@@ -88,8 +89,13 @@ final class GamePcKeyboardInput {
             }
             if (enabled && !samsungCaptured && !metaKeyCaptureUnavailableLogged) {
                 metaKeyCaptureUnavailableLogged = true;
-                LimeLog.info("System keys capture (Win/Meta): unavailable on Android API "
-                        + Build.VERSION.SDK_INT + " (requires Android 16.1+ or Samsung One UI)");
+                if (KeyboardAccessibilityService.isEnabled(game)) {
+                    LimeLog.info("System keys capture: using KeyboardAccessibilityService on Android API "
+                            + Build.VERSION.SDK_INT);
+                } else {
+                    LimeLog.info("System keys capture (Win/Meta): unavailable on Android API "
+                            + Build.VERSION.SDK_INT + " (requires Android 16.1+ or Samsung One UI)");
+                }
             }
         }
     }

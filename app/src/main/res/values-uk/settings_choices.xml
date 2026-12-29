@@ -11,6 +11,14 @@
     <string name="system_keys_always">Завжди</string>
     <string name="system_keys_full_screen">На повному екрані</string>
     <string name="summary_system_keys">Надсилає системні комбінації на кшталт Alt+Tab і клавішу Windows на ПК, де це дозволяє Android. «На повному екрані» перехоплює їх лише в повноекранному режимі.</string>
+    <string name="keyboard_accessibility_service_label">Перехоплення клавіатури Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Надсилати системні клавіші фізичної клавіатури на ПК під час стріму</string>
+    <string name="keyboard_accessibility_service_description">Перехоплює системні клавіші фізичної клавіатури (Windows, Alt+Tab, Додому) лише поки вікно стріму Nightjar у фокусі та ввімкнено «Надсилати системні клавіші». Nightjar не читає вміст екрана й не перехоплює клавіші поза стрімом.</string>
+    <string name="system_keys_needs_android_16_1">Системне перехоплення клавіш потребує Android 16.1 або новішої версії (або Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Системне перехоплення потребує Android 16.1 або новішої версії. Увімкніть службу спеціальних можливостей клавіатури Nightjar у налаштуваннях Android, щоб перехоплювати системні клавіші на цій версії.</string>
+    <string name="system_keys_accessibility_active">Служба спеціальних можливостей клавіатури ввімкнена для системних клавіш під час стріму.</string>
+    <string name="system_keys_accessibility_help">На версіях Android нижче 16.1 або для клавіш, які Android досі резервує (наприклад, Додому), можна ввімкнути додаткову службу спеціальних можливостей клавіатури Nightjar у налаштуваннях Android. Вона перехоплює фізичні клавіші лише поки стрім у фокусі та ввімкнено «Надсилати системні клавіші».</string>
+    <string name="system_keys_open_accessibility_settings">Спеціальні можливості</string>
     <string name="roaming_not_metered">Крім мобільних даних</string>
     <string name="roaming_any_network">Будь-яка мережа</string>
     <string name="summary_roaming">Утримує потік під час перемикання мережі замість розриву. Будь-яка мережа також переходить на мобільні дані; потрібна підтримка ПК.</string>

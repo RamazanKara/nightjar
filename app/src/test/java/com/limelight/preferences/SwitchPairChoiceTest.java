@@ -94,4 +94,50 @@ public class SwitchPairChoiceTest {
             assertTrue(config.backAsGuide);
         }
     }
+
+    @Test
+    public void systemKeysClarityNoteReflectsOsSupportAndBuildType() {
+        android.content.Context context = RuntimeEnvironment.getApplication();
+        // Below Android 16.1, Store build explains native OS requirement without mentioning accessibility.
+        assertEquals(context.getString(com.limelight.R.string.system_keys_needs_android_16_1),
+                SwitchPairChoice.systemKeysNote(context, 1, false, false, false));
+        // Below Android 16.1, GitHub build guides the user to the optional keyboard accessibility service.
+        assertEquals(context.getString(com.limelight.R.string.system_keys_needs_android_16_1_or_accessibility),
+                SwitchPairChoice.systemKeysNote(context, 1, false, true, false));
+        // Active accessibility service reports active status when Send system keys is on, not when Off.
+        assertEquals(context.getString(com.limelight.R.string.system_keys_accessibility_active),
+                SwitchPairChoice.systemKeysNote(context, 1, false, true, true));
+        assertEquals(context.getString(com.limelight.R.string.system_keys_accessibility_active),
+                SwitchPairChoice.systemKeysNote(context, 2, true, true, true));
+        assertEquals(context.getString(com.limelight.R.string.system_keys_needs_android_16_1_or_accessibility),
+                SwitchPairChoice.systemKeysNote(context, 0, false, true, true));
+        // Android 16.1+ without accessibility enabled needs no extra warning.
+        assertNull(SwitchPairChoice.systemKeysNote(context, 1, true, false, false));
+        assertNull(SwitchPairChoice.systemKeysNote(context, 1, true, true, false));
+        assertNull(SwitchPairChoice.systemKeysNote(context, 0, true, true, true));
+
+        // Help text omits accessibility instructions on Store builds.
+        String storeHelpBelow = SwitchPairChoice.systemKeysHelpMessage(context, false, false);
+        assertTrue(storeHelpBelow.contains(context.getString(com.limelight.R.string.system_keys_needs_android_16_1)));
+        assertFalse(storeHelpBelow.contains(context.getString(com.limelight.R.string.system_keys_accessibility_help)));
+        String githubHelp = SwitchPairChoice.systemKeysHelpMessage(context, false, true);
+        assertTrue(githubHelp.contains(context.getString(com.limelight.R.string.system_keys_accessibility_help)));
+    }
+
+    @Test
+    public void sendSystemKeysRowShowsClarityNoteBelowAndroid16_1() {
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            StreamSettings.SettingsFragment input = SettingsStructureTest.open(controller.get(), "input");
+            if (input.findPreference(SwitchPairChoice.SYSTEM_KEYS.key) == null) {
+                input.toggleMore("input");
+            }
+            Preference row = input.findPreference(SwitchPairChoice.SYSTEM_KEYS.key);
+            assertNotNull(row);
+            String summary = String.valueOf(row.getSummary());
+            assertTrue("Expected current value in summary: " + summary, summary.startsWith("Always\n"));
+            assertTrue("Expected OS clarity note in summary: " + summary,
+                    summary.contains(RuntimeEnvironment.getApplication().getString(
+                            com.limelight.R.string.system_keys_needs_android_16_1_or_accessibility)));
+        }
+    }
 }

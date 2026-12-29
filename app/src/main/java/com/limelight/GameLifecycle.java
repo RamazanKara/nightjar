@@ -413,6 +413,9 @@ final class GameLifecycle {
 
     void onWindowFocusChanged(boolean hasFocus) {
         game.desktopWindowFocused = hasFocus;
+        if (game.keyboardInput != null) {
+            game.keyboardInput.setAccessibilityKeyTargetActive(hasFocus);
+        }
 
         if (!hasFocus) {
             game.radialWheel.dismiss(true);
@@ -761,7 +764,10 @@ final class GameLifecycle {
         boolean silenced = awayMuted || callSilencesSound();
         stopCallAudioWatch(true);
         giveSoundBack(silenced ? android.os.SystemClock.uptimeMillis() + GameConnection.STOP_REPORT_MS : 0);
-        if (game.keyboardInput != null) game.keyboardInput.cancelShortcutReleases();
+        if (game.keyboardInput != null) {
+            game.keyboardInput.setAccessibilityKeyTargetActive(false);
+            game.keyboardInput.cancelShortcutReleases();
+        }
         game.streamConnection.dropAllCovers();
         game.streamConnection.clearVideoActive();
         // Nothing of TV display compatibility outlives the screen, the stream ended or not.
@@ -886,6 +892,9 @@ final class GameLifecycle {
 
     void onResume() {
         game.foreground = true;
+        if (game.keyboardInput != null && game.desktopWindowFocused) {
+            game.keyboardInput.setAccessibilityKeyTargetActive(true);
+        }
         game.background.resume();
         game.callNotice.refresh();
         if (game.audioHapticsEngine != null) {
@@ -939,6 +948,9 @@ final class GameLifecycle {
         // Shown again on the next stream unless it was read.
         game.overlays.dismissStreamMenuHint(false);
         game.foreground = false;
+        if (game.keyboardInput != null) {
+            game.keyboardInput.setAccessibilityKeyTargetActive(false);
+        }
         mainHandler.removeCallbacks(unlockCheck);
         game.callNotice.refresh();
         if (game.modernController != null) game.modernController.refreshGyro();
@@ -978,6 +990,9 @@ final class GameLifecycle {
     }
 
     void onStopAfterLinkGate() {
+        if (game.keyboardInput != null) {
+            game.keyboardInput.setAccessibilityKeyTargetActive(false);
+        }
         game.overlays.unregisterBatteryReceiver();
         if (game.adaptiveLayout != null) game.adaptiveLayout.stop();
         maybeAutoSuspendForSleep(game.isScreenInteractive());

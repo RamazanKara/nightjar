@@ -11,6 +11,14 @@
     <string name="system_keys_always">Toujours</string>
     <string name="system_keys_full_screen">En plein écran</string>
     <string name="summary_system_keys">Envoie au PC les raccourcis système comme Alt+Tab et la touche Windows lorsque Android l’autorise. « En plein écran » ne les capture qu’en plein écran.</string>
+    <string name="keyboard_accessibility_service_label">Capture clavier Nightjar</string>
+    <string name="keyboard_accessibility_service_summary">Envoyer les touches système du clavier physique au PC pendant un stream</string>
+    <string name="keyboard_accessibility_service_description">Capture les touches système d’un clavier physique (Windows, Alt+Tab, Accueil) uniquement lorsqu’un stream Nightjar a le focus et que « Envoyer les touches système » est activé. Nightjar ne lit aucun contenu d’écran et n’intercepte aucune touche hors stream.</string>
+    <string name="system_keys_needs_android_16_1">La capture native des touches système nécessite Android 16.1 ou ultérieur (ou Samsung One UI).</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">La capture native nécessite Android 16.1 ou ultérieur. Activez le service d’accessibilité clavier de Nightjar dans les paramètres Android pour capturer les touches système sur cette version.</string>
+    <string name="system_keys_accessibility_active">Le service d’accessibilité clavier est activé pour les touches système en stream.</string>
+    <string name="system_keys_accessibility_help">Sous Android antérieur à 16.1, ou pour capturer des touches réservées par Android comme Accueil, vous pouvez activer le service optionnel d’accessibilité clavier de Nightjar dans les paramètres Android. Il n’intercepte les touches physiques que lorsqu’un stream a le focus et que « Envoyer les touches système » est activé.</string>
+    <string name="system_keys_open_accessibility_settings">Paramètres d’accessibilité</string>
     <string name="roaming_not_metered">Sauf données mobiles</string>
     <string name="roaming_any_network">Tout réseau</string>
     <string name="summary_roaming">Maintient le stream actif lors d’un changement de réseau au lieu de couper. Tout réseau bascule aussi sur les données mobiles ; nécessite un PC compatible.</string>

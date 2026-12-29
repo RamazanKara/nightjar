@@ -11,6 +11,14 @@
     <string name="system_keys_always">Her zaman</string>
     <string name="system_keys_full_screen">Tam ekranda</string>
     <string name="summary_system_keys">Android\'in izin verdiği yerlerde Alt+Tab ve Windows tuşu gibi sistem kısayollarını bilgisayara gönderir. Yalnızca tam ekranda seçeneği, bunları sadece tam ekrandayken yakalar.</string>
+    <string name="keyboard_accessibility_service_label">Nightjar klavye yakalama</string>
+    <string name="keyboard_accessibility_service_summary">Yayın sırasında fiziksel klavye sistem tuşlarını bilgisayara gönder</string>
+    <string name="keyboard_accessibility_service_description">Yalnızca bir Nightjar yayını odaktayken ve «Sistem tuşlarını gönder» açıkken Windows, Alt+Tab ve Ana ekran gibi fiziksel klavye sistem tuşlarını yakalar. Nightjar ekran içeriğini okumaz ve yayın dışında tuş yakalamaz.</string>
+    <string name="system_keys_needs_android_16_1">Yerel sistem tuşu yakalama için Android 16.1 veya üzeri (ya da Samsung One UI) gerekir.</string>
+    <string name="system_keys_needs_android_16_1_or_accessibility">Yerel yakalama için Android 16.1 veya üzeri gerekir. Bu Android sürümünde sistem tuşlarını yakalamak için Android Ayarları’ndan Nightjar’ın klavye erişilebilirlik hizmetini açın.</string>
+    <string name="system_keys_accessibility_active">Yayınlarda sistem tuşları için klavye erişilebilirlik hizmeti açık.</string>
+    <string name="system_keys_accessibility_help">Android 16.1 altındaki sürümlerde veya Android’in hâlâ ayırdığı Ana ekran gibi tuşları yakalamak için Android Ayarları’ndan Nightjar’ın isteğe bağlı klavye erişilebilirlik hizmetini açabilirsiniz. Yalnızca bir yayın odaktayken ve «Sistem tuşlarını gönder» açıkken fiziksel klavye tuşlarını yakalar.</string>
+    <string name="system_keys_open_accessibility_settings">Erişilebilirlik ayarları</string>
     <string name="roaming_not_metered">Mobil veri hariç</string>
     <string name="roaming_any_network">Her ağ</string>
     <string name="summary_roaming">Ağ değiştirirken bağlantıyı kesmek yerine yayını canlı tutar. Her ağ seçeneği mobil veriye de geçer; bilgisayar desteği gerekir.</string>
