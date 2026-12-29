@@ -3,11 +3,19 @@
 // configured GameStream ports are exposed. TLS terminates in the apps.
 package main
 
+/*
+#include <stdint.h>
+typedef uint16_t (*register_source)(uint32_t, uint32_t, uint16_t);
+static inline uint16_t registerSource(register_source fn, uint32_t bind, uint32_t alias, uint16_t port) {
+    return fn(bind, alias, port);
+}
+*/
 import "C"
 
 import (
 	"context"
 	"encoding/binary"
+	"hash/fnv"
 	"io"
 	"net"
 	"net/netip"
@@ -15,6 +23,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tailscale.com/ipn/ipnstate"
@@ -112,7 +121,118 @@ func rlts_dial(handle uintptr, ip uint32, port, local uint16, timeout uint32) ui
 	return uint16(source)
 }
 
-func servePairing(listener net.Listener, target string) {
+// Keep aliases for the life of the process, just like the host's lockouts.
+// Linear probing keeps colliding addresses in separate buckets. Neither
+// endpoint port nor the chosen GameStream listener affects the identity.
+type peerAliases struct {
+	sync.Mutex
+	used map[uint32]string
+}
+
+var aliases = peerAliases{used: make(map[uint32]string)}
+
+func (a *peerAliases) alias(id string) uint32 {
+	if id == "" {
+		return 0
+	}
+	hash := fnv.New32a()
+	hash.Write([]byte(id))
+	const count = 254 * 254
+	start := hash.Sum32() % count
+	a.Lock()
+	defer a.Unlock()
+	for i := uint32(0); i < count; i++ {
+		slot := (start + i) % count
+		addr := uint32(0x7f4e0101) + (slot/254)<<8 + slot%254
+		if prev, ok := a.used[addr]; !ok || prev == id {
+			a.used[addr] = id
+			return addr
+		}
+	}
+	return 0
+}
+
+type registerSource func(bind, alias uint32, port uint16) uint16
+
+func dialPairing(bind, alias uint32, port uint16, register registerSource) net.Conn {
+	target := net.JoinHostPort(ipv4(bind).String(), strconv.Itoa(int(port)))
+	source := &net.TCPAddr{IP: ipv4(alias)}
+	d := net.Dialer{LocalAddr: source, Timeout: 3 * time.Second}
+	if ipv4(bind).IsLoopback() {
+		local, _ := d.Dial("tcp4", target)
+		return local
+	}
+	if register == nil {
+		return nil
+	}
+	// Windows requires a source on the bound interface. Reserve and mark
+	// the exact endpoint before connect. Never retry using an unmarked port.
+	source.IP = ipv4(bind)
+	source.Port = int(register(bind, alias, 0))
+	if source.Port == 0 {
+		return nil
+	}
+	local, err := d.Dial("tcp4", target)
+	if err != nil {
+		register(bind, 0, uint16(source.Port))
+		return nil
+	}
+	if register(bind, alias, uint16(source.Port)) == 0 {
+		local.Close()
+		return nil
+	}
+	return local
+}
+
+func (n *node) forwardPairing(remote net.Conn, bind uint32, port uint16, register registerSource) {
+	defer remote.Close()
+	if remote.SetDeadline(time.Now().Add(10*time.Second)) != nil {
+		return
+	}
+	var first [1]byte
+	if _, err := io.ReadFull(remote, first[:]); err != nil {
+		return
+	}
+	// Neither HTTP nor a TLS ClientHello starts with NUL. Answer only
+	// the bridge probe here, without involving a host service or PIN.
+	if first[0] == 0 {
+		if _, err := io.WriteString(remote, "RLTS1"); err != nil {
+			return
+		}
+		if _, err := io.ReadFull(remote, first[:]); err != nil {
+			return
+		}
+	}
+	// Resolve both address families to one authenticated node. Custom
+	// controllers may assign overlapping IPs and node IDs.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	peer, err := n.client.WhoIs(ctx, remote.RemoteAddr().String())
+	cancel()
+	if err != nil || peer.Node.StableID == "" {
+		return
+	}
+	alias := aliases.alias(n.server.ControlURL + "\x00" + string(peer.Node.StableID))
+	if alias == 0 {
+		return
+	}
+	local := dialPairing(bind, alias, port, register)
+	if local == nil {
+		return
+	}
+	// Leave time for manual PIN entry, but bound both halves of a stalled splice.
+	deadline := time.Now().Add(6 * time.Minute)
+	if local.SetDeadline(deadline) != nil || remote.SetDeadline(deadline) != nil {
+		local.Close()
+		return
+	}
+	if _, err := local.Write(first[:]); err != nil {
+		local.Close()
+		return
+	}
+	splice(local, remote)
+}
+
+func (n *node) servePairing(listener net.Listener, bind uint32, port uint16, register registerSource) {
 	slots := make(chan struct{}, 64)
 	for {
 		remote, err := listener.Accept()
@@ -127,29 +247,37 @@ func servePairing(listener net.Listener, target string) {
 		}
 		go func() {
 			defer func() { <-slots }()
-			// 127.78/16 is always WAN in traverse::peers, even before
-			// accept and after close. Never forward from a trusted source.
-			d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 78, 255, 254)}, Timeout: 3 * time.Second}
-			local, err := d.Dial("tcp4", target)
-			if err != nil {
-				remote.Close()
-				return
-			}
-			splice(local, remote)
+			n.forwardPairing(remote, bind, port, register)
 		}()
 	}
 }
 
 //export rlts_pairing
 func rlts_pairing(handle uintptr, bind uint32, http, https uint16) int32 {
+	if !ipv4(bind).IsLoopback() {
+		return -1
+	}
+	return startPairing(handle, bind, http, https, nil)
+}
+
+//export rlts_pairing_bound
+func rlts_pairing_bound(handle uintptr, bind uint32, http, https uint16, fn C.register_source) int32 {
+	if fn == nil {
+		return -1
+	}
+	return startPairing(handle, bind, http, https, func(bind, alias uint32, port uint16) uint16 {
+		return uint16(C.registerSource(fn, C.uint32_t(bind), C.uint32_t(alias), C.uint16_t(port)))
+	})
+}
+
+func startPairing(handle uintptr, bind uint32, http, https uint16, register registerSource) int32 {
 	n := cgo.Handle(handle).Value().(*node)
 	for _, port := range []uint16{http, https} {
-		service := strconv.Itoa(int(port))
-		listener, err := n.server.Listen("tcp", ":"+service)
+		listener, err := n.server.Listen("tcp", ":"+strconv.Itoa(int(port)))
 		if err != nil {
 			return -1
 		}
-		go servePairing(listener, net.JoinHostPort(ipv4(bind).String(), service))
+		go n.servePairing(listener, bind, port, register)
 	}
 	return 0
 }

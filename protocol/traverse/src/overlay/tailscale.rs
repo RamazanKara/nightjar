@@ -9,11 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 
+type Register = extern "C" fn(u32, u32, u16) -> u16;
+type BoundPairing = unsafe extern "C" fn(usize, u32, u16, u16, Register) -> i32;
+
 struct Api {
     start: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> usize,
     resolve: unsafe extern "C" fn(usize, *const c_char) -> u32,
     dial: unsafe extern "C" fn(usize, u32, u16, u16, u32) -> u16,
     pairing: unsafe extern "C" fn(usize, u32, u16, u16) -> i32,
+    bound_pairing: Option<BoundPairing>,
     login: unsafe extern "C" fn(usize) -> i32,
     poll: unsafe extern "C" fn(usize, u16, u8, *mut u32, *mut u16, *mut u8, i32, *mut u8) -> i32,
     send: unsafe extern "C" fn(usize, *const u8, i32, u32, u16) -> i32,
@@ -64,6 +68,7 @@ fn load(path: &Path) -> io::Result<Api> {
             resolve: *lib.get(b"rlts_resolve").map_err(io::Error::other)?,
             dial: *lib.get(b"rlts_dial").map_err(io::Error::other)?,
             pairing: *lib.get(b"rlts_pairing").map_err(io::Error::other)?,
+            bound_pairing: lib.get(b"rlts_pairing_bound").ok().map(|f| *f),
             login: *lib.get(b"rlts_login").map_err(io::Error::other)?,
             poll: *lib.get(b"rlts_poll").map_err(io::Error::other)?,
             send: *lib.get(b"rlts_send").map_err(io::Error::other)?,
@@ -157,7 +162,23 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
                     && let Some((bind, http, https)) = *PAIRING.lock().unwrap()
                 {
                     // SAFETY: the live node owns both listeners until close.
-                    if unsafe { (socket.api.pairing)(handle, bind.into(), http, https) } != 0 {
+                    // The registration callback has static lifetime. Older
+                    // providers must never dial from a trusted LAN address.
+                    let result = if bind.is_loopback() {
+                        unsafe { (socket.api.pairing)(handle, bind.into(), http, https) }
+                    } else {
+                        let start = socket.api.bound_pairing.ok_or(io::ErrorKind::Unsupported)?;
+                        unsafe {
+                            start(
+                                handle,
+                                bind.into(),
+                                http,
+                                https,
+                                crate::host::pairing_source,
+                            )
+                        }
+                    };
+                    if result != 0 {
                         return Err(io::ErrorKind::AddrInUse.into());
                     }
                 }
@@ -228,12 +249,8 @@ fn lookup(name: &str) -> Option<(Arc<super::Profile>, Ipv4Addr)> {
         if p.provider != "tailscale" || p.config.stop.load(Ordering::Acquire) {
             continue;
         }
-        let ip = p
-            .socket
-            .read()
-            .unwrap()
-            .as_ref()
-            .and_then(|s| s.resolve_peer(name));
+        let socket = p.socket.read().unwrap().clone();
+        let ip = socket.and_then(|s| s.resolve_peer(name));
         if let Some(ip) = ip {
             if found.is_some() {
                 return None;
@@ -251,12 +268,22 @@ pub fn tailscale_peer(name: &str) -> Option<Destination> {
 
 pub fn tailscale_connect(
     name: &str,
+    expected: Option<&Destination>,
     port: u16,
     timeout: Duration,
-) -> Option<io::Result<TcpStream>> {
-    let (p, ip) = lookup(name)?;
-    let socket = p.socket.read().unwrap();
-    Some(socket.as_ref()?.dial_peer(ip, port, timeout))
+) -> io::Result<(Destination, TcpStream)> {
+    let (p, ip) = lookup(name).ok_or(io::ErrorKind::NotConnected)?;
+    let peer = Destination::peer(p.id.clone(), ip);
+    if expected.is_some_and(|expected| *expected != peer) {
+        return Err(io::ErrorKind::NotConnected.into());
+    }
+    let socket = p
+        .socket
+        .read()
+        .unwrap()
+        .clone()
+        .ok_or(io::ErrorKind::NotConnected)?;
+    Ok((peer, socket.dial_peer(ip, port, timeout)?))
 }
 
 impl PacketSocket for Socket {

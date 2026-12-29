@@ -300,12 +300,23 @@ func TestOverlay(t *testing.T) {
 			t.Fatal("wrong bridge source")
 		}
 		c.SetDeadline(time.Now().Add(5 * time.Second))
+		c.Write([]byte{0})
+		var hello [5]byte
+		if _, err := io.ReadFull(c, hello[:]); err != nil || string(hello[:]) != "RLTS1" {
+			t.Fatal("embedded pairing bridge did not answer", err)
+		}
 		c.Write([]byte("GET /pair"))
 		h, err := pair.listener.Accept()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if h.RemoteAddr().(*net.TCPAddr).IP.String() != "127.78.255.254" {
+		hostNode := cgo.Handle(host.id).Value().(*node)
+		peer, err := hostNode.client.WhoIs(t.Context(), ipv4(client.ip).String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := aliases.alias(hostNode.server.ControlURL + "\x00" + string(peer.Node.StableID))
+		if !h.RemoteAddr().(*net.TCPAddr).IP.Equal(ipv4(want)) {
 			t.Fatal("trusted local peer")
 		}
 		h.SetDeadline(time.Now().Add(5 * time.Second))
@@ -402,5 +413,45 @@ func TestPairedInternetPlay(t *testing.T) {
 	}
 	if nodes := control.NumNodes(); nodes != 2 {
 		t.Fatalf("expected the host and one persistent client identity, got %d nodes", nodes)
+	}
+}
+
+func TestPairingAliases(t *testing.T) {
+	table := peerAliases{used: make(map[uint32]string)}
+	first := "tailnet-a\x00node-1"
+	second := "tailnet-a\x00node-2"
+	a, b := table.alias(first), table.alias(second)
+	if a == b || a != table.alias(first) || b != table.alias(second) {
+		t.Fatal("pairing aliases must be distinct and stable")
+	}
+	for _, ip := range []uint32{a, b} {
+		if ip>>16 != 0x7f4e || byte(ip) == 0 || byte(ip) == 255 || byte(ip>>8) == 0 || byte(ip>>8) == 255 {
+			t.Fatal("unexpected WAN alias", ipv4(ip))
+		}
+	}
+	if table.alias("") != 0 {
+		t.Fatal("empty identity accepted")
+	}
+	// Even an occupied hash slot must not merge two lockout buckets.
+	occupied := peerAliases{used: map[uint32]string{a: second}}
+	if occupied.alias(first) == a {
+		t.Fatal("alias collision")
+	}
+}
+
+func TestBoundPairingRequiresRegistration(t *testing.T) {
+	const bind, alias = 0xc0000201, 0x7f4e0102
+	if dialPairing(bind, alias, 47989, nil) != nil {
+		t.Fatal("unregistered LAN dial")
+	}
+	called := false
+	if dialPairing(bind, alias, 47989, func(b, a uint32, p uint16) uint16 {
+		called = true
+		if b != bind || a != alias || p != 0 {
+			t.Fatal("wrong registration")
+		}
+		return 0
+	}) != nil || !called {
+		t.Fatal("must register before dial and fail closed")
 	}
 }

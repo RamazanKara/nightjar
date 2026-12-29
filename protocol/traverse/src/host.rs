@@ -23,6 +23,75 @@ use std::{
     time::Duration,
 };
 
+// A single-address listener cannot be reached from 127.78/16 on Windows.
+// Reserve a source port for Go's explicit bind and hand the permanent WAN
+// alias to the accepting task before the bridge forwards any bytes.
+struct PairingSource {
+    alias: IpAddr,
+    _mark: crate::peers::Mark,
+    accepted: bool,
+}
+
+static PAIRING_SOURCES: std::sync::LazyLock<Mutex<HashMap<SocketAddr, PairingSource>>> =
+    std::sync::LazyLock::new(Mutex::default);
+static ACCEPTED: std::sync::Condvar = std::sync::Condvar::new();
+
+pub fn pairing_peer(source: SocketAddr) -> SocketAddr {
+    let mut sources = PAIRING_SOURCES.lock().unwrap();
+    let Some(entry) = sources.get_mut(&source) else {
+        return source;
+    };
+    entry.accepted = true;
+    ACCEPTED.notify_all();
+    SocketAddr::new(entry.alias, source.port())
+}
+
+// Called by tsnet/pairing.go. Port zero begins a reservation. Completing
+// a failed dial cancels it immediately. A successful dial waits for accept.
+pub(crate) extern "C" fn pairing_source(bind: u32, alias: u32, port: u16) -> u16 {
+    use socket2::{Domain, Socket, Type};
+    use std::net::Ipv4Addr;
+    let ip = IpAddr::V4(Ipv4Addr::from(bind));
+    if port == 0 {
+        let alias = Ipv4Addr::from(alias);
+        if !alias.octets().starts_with(&[127, 78]) || ip.is_unspecified() {
+            return 0;
+        }
+        let Ok(socket) = Socket::new(Domain::IPV4, Type::STREAM, None) else {
+            return 0;
+        };
+        if socket.bind(&SocketAddr::new(ip, 0).into()).is_err() {
+            return 0;
+        }
+        let Some(source) = socket.local_addr().ok().and_then(|a| a.as_socket()) else {
+            return 0;
+        };
+        let mut sources = PAIRING_SOURCES.lock().unwrap();
+        if sources.contains_key(&source) {
+            return 0;
+        }
+        sources.insert(
+            source,
+            PairingSource {
+                alias: alias.into(),
+                _mark: crate::peers::register(source, "tailscale-pairing"),
+                accepted: false,
+            },
+        );
+        return source.port();
+    }
+    let source = SocketAddr::new(ip, port);
+    let mut sources = PAIRING_SOURCES.lock().unwrap();
+    if alias != 0 {
+        (sources, _) = ACCEPTED
+            .wait_timeout_while(sources, Duration::from_secs(3), |entries| {
+                entries.get(&source).is_some_and(|s| !s.accepted)
+            })
+            .unwrap();
+    }
+    u16::from(sources.remove(&source).is_some_and(|s| s.accepted))
+}
+
 /// STUN again this often: a router's public address can change.
 const STUN_EVERY: Millis = 5 * 60_000;
 /// Republish a record this often, well inside OpenDHT's 10-minute `USER_DATA` expiration.

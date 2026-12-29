@@ -14,6 +14,7 @@ pub(crate) use transfer::{Upload, download, download_optional, upload};
 
 use super::Error;
 use super::wire::{Reader, read_response_with_headers};
+use rubylight_traverse::overlay::{self, Destination};
 use rubylight_traverse::tunnel::{Protocol, local_end};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
@@ -49,6 +50,8 @@ pub(crate) struct Host {
     /// Without brackets or scope.
     pub name: String,
     pub scope_id: u32,
+    // Shared with detached requests. Never change paths mid-pairing.
+    route: Arc<OnceLock<Option<Destination>>>,
 }
 
 impl Host {
@@ -82,7 +85,47 @@ impl Host {
             },
             Err(_) => name.to_owned(),
         };
-        Ok(Self { name, scope_id })
+        Ok(Self {
+            name,
+            scope_id,
+            route: Arc::default(),
+        })
+    }
+
+    // A peer-map match alone includes system Tailscale and LAN namesakes.
+    // Confirm the embedded bridge before sending any application data.
+    fn select_route(
+        &self,
+        port: u16,
+        budget: Duration,
+    ) -> (Option<&Destination>, Option<TcpStream>) {
+        self.select_route_with(budget, |timeout| {
+            overlay::tailscale_connect(&self.name, None, port, timeout)
+        })
+    }
+
+    fn select_route_with(
+        &self,
+        budget: Duration,
+        dial: impl FnOnce(Duration) -> std::io::Result<(Destination, TcpStream)>,
+    ) -> (Option<&Destination>, Option<TcpStream>) {
+        let mut first = None;
+        let peer = self.route.get_or_init(|| {
+            let timeout = budget.min(Duration::from_secs(2));
+            let started = std::time::Instant::now();
+            let (peer, mut tcp) = dial(timeout).ok()?;
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if !confirm_bridge(&mut tcp, remaining) {
+                return None;
+            }
+            first = Some(tcp);
+            Some(peer)
+        });
+        (peer.as_ref(), first)
+    }
+
+    pub(super) fn launch_peer(&self, port: u16) -> Option<&Destination> {
+        self.select_route(port, super::LONG_CONNECT_TIMEOUT).0
     }
 
     /// The host as it appears in a URL or Host header.
@@ -110,6 +153,17 @@ impl Host {
         }
         Ok((self.name.as_str(), port).to_socket_addrs()?.collect())
     }
+}
+
+fn confirm_bridge(tcp: &mut TcpStream, timeout: Duration) -> bool {
+    let mut reply = [0; 5];
+    tcp.set_write_timeout(Some(timeout)).is_ok()
+        && tcp.set_read_timeout(Some(timeout)).is_ok()
+        && tcp.write_all(&[0]).is_ok()
+        && tcp.read_exact(&mut reply).is_ok()
+        && &reply == b"RLTS1"
+        && tcp.set_read_timeout(None).is_ok()
+        && tcp.set_write_timeout(None).is_ok()
 }
 
 /// Percent-encodes a query component.
@@ -760,7 +814,15 @@ pub(crate) fn connect_with_cancels(
     let budget = deadline.map_or(timeout, |d| {
         timeout.min(d.saturating_duration_since(std::time::Instant::now()))
     });
-    if let Some(result) = rubylight_traverse::overlay::tailscale_connect(&host.name, port, budget) {
+    let (peer, first) = host.select_route(port, budget);
+    if cancels.iter().any(|c| c.is_cancelled()) {
+        return Err(Error::Cancelled);
+    }
+    if let Some(peer) = peer {
+        let result = first.map_or_else(
+            || overlay::tailscale_connect(&host.name, Some(peer), port, budget).map(|(_, tcp)| tcp),
+            Ok,
+        );
         if cancels.iter().any(|c| c.is_cancelled()) {
             return Err(Error::Cancelled);
         }

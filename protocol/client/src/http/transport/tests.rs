@@ -201,7 +201,8 @@ fn hosts_and_queries() {
         Host::parse("[fe80::1%3]").unwrap(),
         Host {
             name: "fe80::1".into(),
-            scope_id: 3
+            scope_id: 3,
+            route: Arc::default(),
         }
     );
     assert_eq!(Host::parse("fe80::1").unwrap().url_host(), "[fe80::1]");
@@ -1043,4 +1044,53 @@ fn a_completed_launch_read_or_expired_timeout_never_waits() {
         );
         assert_eq!(result.map_err(|e| e.kind()), reply);
     }
+}
+
+#[test]
+fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
+    use crate::http::{HostCapabilities, LaunchRequest, serverinfo, tests::https_host};
+    let (mut client, server) = https_host(2, |head| {
+        if head.starts_with("GET /serverinfo?") {
+            ("200 OK", serverinfo::tests::RUBYLIGHT.to_owned())
+        } else {
+            assert!(head.starts_with("GET /launch?"));
+            (
+                "200 OK",
+                r#"<root status_code="200"><gamesession>1</gamesession></root>"#.into(),
+            )
+        }
+    });
+    client.host = Host::parse("dual-stack.test").unwrap();
+    let candidate = Destination::parse(&serde_json::json!([{
+        "id":"1234567890abcdef1234567890abcdef","address":"100.64.1.1:47998"
+    }]))
+    .pop()
+    .unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let system = std::thread::spawn(move || {
+        let (mut tcp, _) = listener.accept().unwrap();
+        let mut probe = [1];
+        tcp.read_exact(&mut probe).unwrap();
+        assert_eq!(probe, [0]);
+        tcp.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").unwrap();
+    });
+    let (peer, bridge) = client.host.select_route_with(Duration::from_secs(2), |_| {
+        Ok((candidate, TcpStream::connect(address)?))
+    });
+    assert!(peer.is_none() && bridge.is_none());
+    system.join().unwrap();
+    client.server_info_https().unwrap();
+    let launch = client
+        .launch_with_capabilities(
+            "launch",
+            &LaunchRequest::default(),
+            &HostCapabilities::UNKNOWN,
+            false,
+            Duration::from_secs(5),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(launch.stream_address.as_deref(), Some("127.0.0.1"));
+    server.join().unwrap();
 }

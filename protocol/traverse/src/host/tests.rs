@@ -951,3 +951,25 @@ fn unstamped_ended_session_stays_blocked_and_starting_deduplicates_per_tag() {
     assert_eq!(paths(&host, 1).len(), 1);
     host.stop();
 }
+
+#[test]
+fn pairing_on_a_single_address_is_wan_before_connect_and_after_close() {
+    use std::net::Ipv4Addr;
+    let bind = Ipv4Addr::LOCALHOST;
+    let alias = Ipv4Addr::new(127, 78, 4, 5);
+    let port = pairing_source(bind.into(), alias.into(), 0);
+    assert_ne!(port, 0);
+    let source = SocketAddr::from((bind, port));
+    assert!(crate::peers::is_tunnelled(source));
+    let peer = pairing_peer(source);
+    assert_eq!(peer.ip(), alias);
+    assert_eq!(pairing_source(bind.into(), alias.into(), port), 1);
+    assert!(!crate::peers::is_tunnelled(source));
+    assert!(crate::peers::is_tunnelled(peer));
+    assert_eq!(pairing_peer(source), source);
+
+    let port = pairing_source(bind.into(), alias.into(), 0);
+    assert_ne!(port, 0);
+    assert_eq!(pairing_source(bind.into(), 0, port), 0);
+    assert!(!crate::peers::is_tunnelled((bind, port).into()));
+}
