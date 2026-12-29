@@ -1710,12 +1710,14 @@ pub struct ClientDiagnostics<'a> {
 }
 
 /// Formats a copyable plain-text Stream & device diagnostics snapshot covering client hardware,
-/// optional host platform/GPU/driver metadata, and live stream/audio metrics.
+/// optional host platform/GPU/driver metadata, the picture check
+/// ([`nightjar_policy::picture_diagnostics::section`]) and live stream/audio metrics.
 pub fn format_diagnostics_report(
     client: &ClientDiagnostics<'_>,
     app_name: &str,
     host_name: &str,
     host: &HostDiagnostics,
+    picture_check: &str,
     overlay_lines: &[(String, String)],
 ) -> String {
     let mut out = String::new();
@@ -1754,6 +1756,7 @@ pub fn format_diagnostics_report(
     if let Some(driver) = host.gpu_driver.as_deref().filter(|s| !s.is_empty()) {
         out.push_str(&format!("  Driver: {driver}\n"));
     }
+    out.push_str(picture_check);
     out.push_str("\nStream\n");
     if !app_name.is_empty() {
         out.push_str(&format!("  App: {app_name}\n"));
@@ -1810,6 +1813,7 @@ impl Streaming {
             &self.facts.app_name,
             &self.facts.host_name,
             &self.facts.host_diagnostics,
+            &self.picture_check(),
             &lines,
         )
     }
@@ -1962,7 +1966,15 @@ mod audio_and_diagnostics_tests {
                 "Opus · 0.128 Mbps · stereo · 48 kHz · 32-bit float, 18 ms buffered".into(),
             ),
         ];
-        let full = format_diagnostics_report(&client, "Hades II", "Desk PC", &full_host, &lines);
+        let check = "\nPicture check\n  Scaling: none, 1:1\n";
+        let full =
+            format_diagnostics_report(&client, "Hades II", "Desk PC", &full_host, check, &lines);
+        assert!(
+            full.contains(
+                "Driver: 32.0.13031.3015\n\nPicture check\n  Scaling: none, 1:1\n\nStream\n"
+            ),
+            "{full}"
+        );
         for expected in [
             "Nightjar: 7.2.0 (windows x86_64)",
             "Renderer: direct3d11",
@@ -1983,8 +1995,11 @@ mod audio_and_diagnostics_tests {
             ..Default::default()
         };
         let legacy =
-            format_diagnostics_report(&client, "Desktop", "Legacy PC", &legacy_host, &lines);
-        assert!(legacy.contains("Version: 7.1.431.-1"), "{legacy}");
+            format_diagnostics_report(&client, "Desktop", "Legacy PC", &legacy_host, "", &lines);
+        assert!(
+            legacy.contains("Version: 7.1.431.-1\n\nStream\n"),
+            "{legacy}"
+        );
         assert!(!legacy.contains("OS:"), "{legacy}");
         assert!(!legacy.contains("GPU:"), "{legacy}");
         assert!(!legacy.contains("Driver:"), "{legacy}");

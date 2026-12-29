@@ -2,7 +2,7 @@
 
 [Nightjar docs](index.md) › [Troubleshooting](index.md#troubleshooting)
 
-Find the symptom, make one change and try again. For performance problems, first open **Diagnostics** on the Control Center's Picture page, choose **Debug** and use **Copy stats**, so you can compare the numbers before and after the change. The first three tables describe the Android app; [Nightjar for Windows and Linux](#nightjar-for-windows-and-linux) has its own table.
+Find the symptom, make one change and try again. For performance problems, first open **Diagnostics** on the Control Center's Picture page, choose **Debug** and use **Copy stats**, so you can compare the numbers before and after the change. When text or the picture looks soft, open **Stream & device diagnostics** during a stream and read its [Picture check](video-and-latency.md#performance-overlay). The first three tables describe the Android app; [Nightjar for Windows and Linux](#nightjar-for-windows-and-linux) has its own table.
 
 When the PC refuses a request, Nightjar shows the PC's own headline for it, then **What to do:** with the next step and, below, **Technical details:**, from PCs that send them; other PCs show the same message as before. When a PC starts a stream after a setup fallback, for example showing its physical display because its virtual display is unavailable, Nightjar shows the PC's notice once the stream runs; an automatic reconnect does not repeat it.
 

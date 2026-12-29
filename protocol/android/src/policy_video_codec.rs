@@ -6,8 +6,9 @@
 pub mod hdr;
 
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{JNI_FALSE, jboolean, jbyte, jint, jintArray, jlong, jstring};
+use jni::objects::{JByteArray, JClass, JIntArray, JString};
+use jni::sys::{JNI_FALSE, jboolean, jbyte, jfloat, jint, jintArray, jlong, jstring};
+use nightjar_policy::picture_diagnostics;
 use nightjar_policy::video_codec::{
     self,
     picture::{self, Picture},
@@ -367,6 +368,66 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoPi
     opt_jstring(&env, Some(report))
 }
 
+/// `sizes` as Java hands them over, width and height of the requested, received and drawn picture.
+fn known_sizes(sizes: &[jint]) -> [Option<picture_diagnostics::Size>; 3] {
+    std::array::from_fn(|i| match sizes.get(2 * i..2 * i + 2) {
+        Some(&[width, height]) if width > 0 && height > 0 => Some((width as u32, height as u32)),
+        _ => None,
+    })
+}
+
+fn known_rate(rate: jfloat) -> Option<f32> {
+    (rate.is_finite() && rate > 0.0).then_some(rate)
+}
+
+fn known_kbps(kbps: jint) -> Option<u32> {
+    u32::try_from(kbps).ok().filter(|&kbps| kbps > 0)
+}
+
+/// The diagnostics report's picture check; an unknown size or rate comes as 0 or less.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoPictureCheck(
+    mut env: JNIEnv,
+    _: JClass,
+    format: jint,
+    packed: jboolean,
+    offered_444: jboolean,
+    without_444: JString,
+    sizes: JIntArray,
+    requested_fps: jfloat,
+    received_fps: jfloat,
+    session_kbps: jint,
+    encoder_kbps: jint,
+    received_mbps: jfloat,
+) -> jstring {
+    let without_444 = string(&mut env, &without_444);
+    let mut values = [0; 6];
+    // Sizes that cannot be read stay 0, which is unknown.
+    crate::bridge::read_ints(&env, &sizes, &mut values);
+    let [requested, received, drawn] = known_sizes(&values);
+    let section = picture_diagnostics::section(&picture_diagnostics::Facts {
+        picture: Picture {
+            format: format as u32,
+            packed: packed != JNI_FALSE,
+            offered_444: offered_444 != JNI_FALSE,
+            without_444: without_444.as_deref(),
+            hdr: None,
+        },
+        requested,
+        received,
+        drawn,
+        requested_fps: known_rate(requested_fps),
+        // The Android app doesn't ask the PC for its pipeline rates.
+        source_fps: None,
+        received_fps: known_rate(received_fps),
+        session_kbps: known_kbps(session_kbps),
+        encoder_kbps: known_kbps(encoder_kbps),
+        received_mbps: known_rate(received_mbps),
+    });
+    opt_jstring(&env, Some(section))
+}
+
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoCapabilitiesFor(
@@ -441,4 +502,20 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_videoTh
     eases_load: jboolean,
 ) -> jint {
     video_codec::thermal_state(level, holds_bitrate != JNI_FALSE, eases_load != JNI_FALSE) as jint
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_java_does_not_know_stays_unknown() {
+        assert_eq!(
+            known_sizes(&[1920, 1080, 0, 0, 2400, -1]),
+            [Some((1920, 1080)), None, None]
+        );
+        assert_eq!(known_rate(-1.0), None);
+        assert_eq!(known_rate(59.9), Some(59.9));
+        assert_eq!(known_kbps(0), None);
+    }
 }

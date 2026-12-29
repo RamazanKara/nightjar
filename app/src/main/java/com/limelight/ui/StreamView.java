@@ -103,6 +103,24 @@ public class StreamView extends FrameLayout {
     }
 
     /**
+     * Width and height of the whole picture on {@code display}, zoom included, or {0, 0} where they aren't known: before
+     * layout, and where Android scales the window to the panel (a TV drawing its apps at 1080p in a 4K mode).
+     */
+    public int[] drawnSize(android.view.Display display) {
+        android.view.View video = textureView != null ? textureView : surfaceView;
+        if (video == null || display == null) return new int[2];
+        android.graphics.Point window = new android.graphics.Point();
+        display.getRealSize(window);
+        android.view.Display.Mode panel = display.getMode();
+        if (panel == null ||
+                Math.max(window.x, window.y) != Math.max(panel.getPhysicalWidth(), panel.getPhysicalHeight()) ||
+                Math.min(window.x, window.y) != Math.min(panel.getPhysicalWidth(), panel.getPhysicalHeight())) {
+            return new int[2];
+        }
+        return new int[] {Math.round(getWidth() * video.getScaleX()), Math.round(getHeight() * video.getScaleY())};
+    }
+
+    /**
      * Sizes this view to the video's rectangle in the space its parent gives it, which may be larger
      * than that space (Fill, 1:1). Touch and pointer mapping work in this view's coordinates, so they
      * follow every mode without their own transform.

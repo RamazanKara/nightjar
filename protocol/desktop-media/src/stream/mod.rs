@@ -162,6 +162,7 @@ mod even_refresh;
 mod glass_turn;
 pub mod lfc;
 pub mod phase;
+mod picture_diagnostics;
 #[cfg(any(windows, target_os = "linux", test))]
 mod pointer_refresh;
 pub mod race_probe;

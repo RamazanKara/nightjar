@@ -368,6 +368,27 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public boolean isCallbackRecoveryLocked() { return compositorWatch.isCallbackRecoveryLocked(); }
     /** Concise actionable decoder/color/callback anomalies for Stream Doctor technical output, or empty. */
     public String diagnosticSummary() { return MediaCodecOverlayReport.diagnosticSummary(this); }
+    /**
+     * The diagnostics report's picture check, from what every stream keeps, overlay on or off; empty before a picture.
+     * Sizes are width and height, 0 when unknown: {@code launched} is the stream's request, {@code asked} the last since.
+     */
+    public String pictureCheck(int[] launched, int[] asked, int[] drawn, float requestedFps, int sessionKbps, int encoderKbps) {
+        if (!hasReceivedVideo()) return "";
+        // The requester starts with the decoder's size, which is the coded one of a packed stream.
+        int[] requested = packing != null || asked[0] <= 0 ? launched : asked;
+        int[] received = reconfigure.receivedSize();
+        int[] sizes = {requested[0], requested[1], received[0], received[1], drawn[0], drawn[1]};
+        VideoStatsFps window = telemetry.overlayFps;
+        float receivedFps = window != null && hasRecentVideoFrames(SystemClock.uptimeMillis()) ? window.receivedFps : -1;
+        String check = NightjarPolicyJni.videoPictureCheck(videoFormat, packing != null,
+                prefs.enableYuv444 && codecSelector.native444Picked, codecSelector.without444, sizes,
+                requestedFps, receivedFps, sessionKbps, encoderKbps, telemetry.receivedVideoMbps);
+        String decoder = activeDecoderName;
+        // With the overlay on, its rows in the report name both.
+        if (prefs.enablePerfOverlay || decoder == null || check.isEmpty()) return check;
+        boolean fullColor = packing != null || (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_YUV444) != 0;
+        return check + "  Decoder: " + decoder + " · " + (fullColor ? "4:4:4" : "4:2:0") + '\n';
+    }
     public boolean startRememberedCompositorProbe() {
         return compositorWatch.startRememberedProbe(System.nanoTime());
     }

@@ -19,6 +19,17 @@ pub struct Picture<'a> {
     pub hdr: Option<&'a str>,
 }
 
+impl<'a> Picture<'a> {
+    /// Why a 4:2:0 picture is not the 4:4:4 that was asked for; None where nobody asked.
+    pub fn why_not_444(&self) -> Option<&'a str> {
+        if self.offered_444 {
+            Some("the PC chose 4:2:0")
+        } else {
+            self.without_444
+        }
+    }
+}
+
 /// Such as "4:4:4 (packed) 10-bit, HDR10+" or "4:2:0 8-bit (4:4:4 not used: the PC chose 4:2:0), SDR".
 pub fn report(picture: Picture) -> String {
     let depth = if picture.format & VIDEO_FORMAT_MASK_10BIT != 0 {
@@ -34,12 +45,7 @@ pub fn report(picture: Picture) -> String {
     if picture.format & VIDEO_FORMAT_MASK_YUV444 != 0 {
         return format!("4:4:4 {depth}, {hdr}");
     }
-    let why = if picture.offered_444 {
-        Some("the PC chose 4:2:0")
-    } else {
-        picture.without_444
-    };
-    match why {
+    match picture.why_not_444() {
         Some(why) => format!("4:2:0 {depth} (4:4:4 not used: {why}), {hdr}"),
         None => format!("4:2:0 {depth}, {hdr}"),
     }

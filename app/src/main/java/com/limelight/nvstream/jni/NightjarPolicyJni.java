@@ -527,6 +527,13 @@ public final class NightjarPolicyJni {
     public static native String videoTenBitOutputIssue(boolean displayHdr10, boolean gpuTenBitOutput);
     public static native String videoPictureReport(
             int format, boolean packed, boolean offered444, String without444, String hdr);
+    /**
+     * The diagnostics report's "Picture check" ({@code nightjar_policy::picture_diagnostics}): {@code sizes} holds width
+     * and height of the requested, received and drawn picture. An unknown size or rate is 0 or less and is left out.
+     */
+    public static native String videoPictureCheck(
+            int format, boolean packed, boolean offered444, String without444, int[] sizes,
+            float requestedFps, float receivedFps, int sessionKbps, int encoderKbps, float receivedMbps);
     public static native int videoCapabilitiesFor(
             int format, boolean sdr10, boolean hasRunner, byte runnerSlices, boolean runnerDirectSubmit,
             byte slices8, byte slices10, boolean directSubmit8, boolean rfiAvc, boolean rfiHevc,

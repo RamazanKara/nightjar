@@ -406,6 +406,8 @@ Unavailable measurements display **—**, not zero. Some devices or rendering pa
 
 Debug groups diagnostics into Video, Network and Decode and scrolls on smaller screens. It adds timing percentiles, decoder settings, GPU driver and upscaling details where available. Existing Advanced selections become Debug. Statistics ends with a status line of lasting facts about the stream, such as HDR or a codec this PC or device lacks; each is also said once per PC as a message.
 
+**Stream & device diagnostics** in the Control Center (on Android under **Diagnostics**) is a report to read or copy during a stream. Its **Picture check** compares the size requested, received and drawn, and leaves out what it cannot know. A scale of 1:1 means one picture pixel for each screen pixel; reach that first when text looks soft, then try **4:4:4 full color**. Packed 4:4:4 travels as a larger coded picture that holds the color, which is not scaling. For games, look at frame rate, decode time and pacing first. On Android the report adds those rows while the performance overlay is on; the Picture check works without it.
+
 | Debug metric | Meaning and interpretation |
 | --- | --- |
 | Resolution, codec, HDR/chroma, decoder | Actual negotiated stream and selected decoder; compare with requested settings. |

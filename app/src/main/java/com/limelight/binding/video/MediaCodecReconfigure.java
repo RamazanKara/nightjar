@@ -99,6 +99,16 @@ final class MediaCodecReconfigure {
         return new int[] {streamWidth, streamHeight};
     }
 
+    /** The size of the pictures that came, without packing or padding; {0, 0} before the decoder said it. */
+    int[] receivedSize() {
+        Packed444 packing = r.packing;
+        if (packing != null) return new int[] {packing.width, packing.height};
+        // PyroWave decodes at the stream's size and has no decoder output format.
+        if ((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0) return getStreamSize();
+        PictureSize size = pictureSize;
+        return size == null ? new int[2] : new int[] {size.width, size.height};
+    }
+
     // A decoder that can change size mid-stream, or null: PyroWave (its Vulkan path sizes its
     // planes once), decoders without adaptive playback, and Android 7.1 and older, whose H.264
     // SPS fixups assume the first size.

@@ -28,7 +28,7 @@ const SWITCH_GRACE: Duration = Duration::from_secs(1);
 /// `SWITCH_GRACE` after a change the one before it.
 pub(in crate::stream) struct StreamSizes {
     /// The size last sent to the PC; the stream menu's unapplied edits are not.
-    asked: (i32, i32),
+    pub(in crate::stream) asked: (i32, i32),
     /// The negotiated size, then each size asked for that the PC confirmed.
     current: (i32, i32),
     /// The size before `current`, and when `current` was confirmed.

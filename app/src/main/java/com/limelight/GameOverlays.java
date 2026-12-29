@@ -918,7 +918,7 @@ final class GameOverlays {
     static String formatStreamDiagnostics(String clientVersion, int androidSdk, String deviceModel, String hardware,
                                           String engineSummary, String hostName, String hostVersion,
                                           String hostGitCommit, String hostOs, String hostGpu, String hostGpuDriver,
-                                          String appName, CharSequence debugStats) {
+                                          String pictureCheck, String appName, CharSequence debugStats) {
         StringBuilder out = new StringBuilder();
         out.append("Client\n");
         out.append("  Nightjar: ").append(clientVersion).append(" (Android API ").append(androidSdk).append(")\n");
@@ -952,7 +952,7 @@ final class GameOverlays {
         if (hostGpuDriver != null && !hostGpuDriver.trim().isEmpty()) {
             out.append("  Driver: ").append(hostGpuDriver.trim()).append('\n');
         }
-        out.append("\nStream\n");
+        out.append(pictureCheck).append("\nStream\n");
         if (appName != null && !appName.trim().isEmpty()) {
             out.append("  App: ").append(appName.trim()).append('\n');
         }
@@ -964,6 +964,22 @@ final class GameOverlays {
             }
         }
         return out.toString();
+    }
+
+    /** How the picture's size and rates compare, for the report alone: read when it is opened. */
+    private String pictureCheck() {
+        if (game.decoderRenderer == null || game.renderView == null ||
+                game.app == null || game.app.getRole() == NvApp.Role.INPUT_ONLY) {
+            return "";
+        }
+        int[] launched = {game.videoOutput.launchWidth, game.videoOutput.launchHeight};
+        int[] asked = {game.reconfigureRequester.width(), game.reconfigureRequester.height()};
+        int fpsMillihz = game.reconfigureRequester.fpsMillihz();
+        return game.decoderRenderer.pictureCheck(launched, asked,
+                game.renderView.drawnSize(game.videoOutput.getVideoDisplay()),
+                fpsMillihz > 0 ? fpsMillihz / 1000f : game.streamFps,
+                game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate,
+                game.linkNotice == null ? 0 : game.linkNotice.currentKbps);
     }
 
     String buildStreamDiagnosticsText() {
@@ -989,8 +1005,10 @@ final class GameOverlays {
                 caps != null ? caps.hostOs : null,
                 caps != null ? caps.hostGpu : null,
                 caps != null ? caps.hostGpuDriver : null,
+                pictureCheck(),
                 appName,
-                hardwarePerformanceText(true));
+                // Kept current only while the overlay is on.
+                game.prefConfig.enablePerfOverlay ? hardwarePerformanceText(true) : "");
     }
 
     void showStreamDiagnostics() {

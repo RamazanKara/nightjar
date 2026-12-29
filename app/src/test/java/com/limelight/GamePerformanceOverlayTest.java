@@ -7,6 +7,7 @@ import android.preference.PreferenceManager;
 import android.view.Gravity;
 import android.widget.TextView;
 
+import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.PerformanceHudConfig;
 import com.limelight.binding.video.PerformanceHudConfigTest;
 import com.limelight.nvstream.http.NvApp;
@@ -424,5 +425,42 @@ public class GamePerformanceOverlayTest {
         ReflectionHelpers.callInstanceMethod(game.overlays, "copyPerformanceStats");
         ClipboardManager clipboard = (ClipboardManager) game.getSystemService(Context.CLIPBOARD_SERVICE);
         assertTrue(clipboard.getPrimaryClip().getItemAt(0).getText().toString().contains("1920x1080 HEVC"));
+    }
+
+    @Test
+    public void pictureCheckReadsTheStreamItselfWhenTheOverlayIsOff() throws Exception {
+        Game game = game();
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.packed444 = true;
+        ReflectionHelpers.setField(game, "prefConfig", prefs);
+        ReflectionHelpers.setField(game, "connected", true);
+        ReflectionHelpers.setField(game, "app", new NvApp("Game", 73, false));
+        ReflectionHelpers.setField(game, "renderView", new com.limelight.ui.StreamView(game));
+        ReflectionHelpers.setStaticField(com.limelight.binding.video.MediaCodecHelper.class, "initialized", true);
+        MediaCodecDecoderRenderer renderer = new MediaCodecDecoderRenderer(game, prefs, null, 0, false, false, "", null);
+        ReflectionHelpers.setField(game, "decoderRenderer", renderer);
+        ReflectionHelpers.setField(renderer, "activeDecoderName", "c2.test.hevc");
+        ReflectionHelpers.setField(renderer, "lastVideoFrameTimeMs", android.os.SystemClock.uptimeMillis());
+        Object telemetry = ReflectionHelpers.getField(renderer, "telemetry");
+        ReflectionHelpers.setField(telemetry, "receivedVideoMbps", 12.5f);
+        Object window = ReflectionHelpers.callConstructor(Class.forName("com.limelight.binding.video.VideoStatsFps"));
+        ReflectionHelpers.setField(window, "receivedFps", 48f);
+        ReflectionHelpers.setField(telemetry, "overlayFps", window);
+        assertEquals(0, renderer.setChromaPacking(1, 1366, 766, 0, 0));
+        game.videoOutput.launchWidth = 1366;
+        game.videoOutput.launchHeight = 766;
+        // GameVideoReconfigure starts it with the decoder's size, the coded one of a packed stream.
+        game.reconfigureRequester.start(1408, 1536, 59_940, 1408, 1536, 59_940);
+        // Left from when the overlay was last on.
+        game.overlays.onPerfUpdate("old video row", "old network row", "old decode row", "", "", "");
+
+        String report = game.overlays.buildStreamDiagnosticsText();
+
+        assertTrue(report, report.contains("Size: requested 1366 × 766, received 1366 × 766\n"));
+        assertTrue(report, report.contains("Transport: packed 4:4:4 travels as 1408 × 1536."));
+        assertTrue(report, report.contains("Frame rate: requested 59.9, received 48.0."));
+        assertTrue(report, report.contains("video received 12.5 Mbps\n"));
+        assertTrue(report, report.contains("Decoder: c2.test.hevc · 4:4:4"));
+        assertFalse(report, report.contains("old video") || report.contains("old network") || report.contains("old decode"));
     }
 }
