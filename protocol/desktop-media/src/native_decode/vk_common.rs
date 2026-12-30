@@ -40,6 +40,29 @@ pub(super) fn pool_initial_layout(is_dpb: bool) -> vk::ImageLayout {
     }
 }
 
+/// Reference pictures enter the pool readable and writable. Only a layered
+/// DPB spans more than one layer, even when output images share its format.
+fn pool_barrier(image: vk::Image, is_dpb: bool, layered: bool) -> vk::ImageMemoryBarrier2<'static> {
+    let mut range = color_range();
+    let mut access = vk::AccessFlags2::VIDEO_DECODE_WRITE_KHR;
+    if is_dpb {
+        access |= vk::AccessFlags2::VIDEO_DECODE_READ_KHR;
+        if layered {
+            range.layer_count = vk::REMAINING_ARRAY_LAYERS;
+        }
+    }
+    vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .dst_stage_mask(vk::PipelineStageFlags2::VIDEO_DECODE_KHR)
+        .dst_access_mask(access)
+        .old_layout(vk::ImageLayout::UNDEFINED)
+        .new_layout(pool_initial_layout(is_dpb))
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .image(image)
+        .subresource_range(range)
+}
+
 /// Whether the picked distinct DPB/output formats' optimal-tiling features fail
 /// the decode-usage requirements (`VIDEO_DECODE_DPB` on DPB,
 /// `VIDEO_DECODE_OUTPUT` on output).
@@ -586,18 +609,20 @@ impl QueueSubmitCtx<'_> {
     /// `libavcodec/vulkan_decode.c:404-406` in master): an empty coding scope
     /// (zero coded extent, no reference slots) with
     /// `VK_VIDEO_CODING_CONTROL_RESET_BIT_KHR`, submitted on the decode queue
-    /// and waited to completion before the first decode.
+    /// together with the picture pool transitions. Both are complete after
+    /// one fence wait, before the first decode.
     ///
     /// # Safety
     /// All Vulkan handles must belong to `self.device` and `commands` must be
     /// resettable and not currently executing.
-    pub(super) unsafe fn reset_video_session(
+    unsafe fn initialize_video_session(
         &self,
         commands: vk::CommandBuffer,
         queue: vk::Queue,
         video_queue: &ash::khr::video_queue::DeviceFn,
         video_session: vk::VideoSessionKHR,
         session_parameters: vk::VideoSessionParametersKHR,
+        barriers: &[vk::ImageMemoryBarrier2<'_>],
     ) -> Result<()> {
         // SAFETY: Caller guarantees every handle belongs to `self.device` and
         // `commands` is idle.
@@ -618,6 +643,13 @@ impl QueueSubmitCtx<'_> {
             (video_queue.cmd_control_video_coding_khr)(commands, &control);
             let end = vk::VideoEndCodingInfoKHR::default();
             (video_queue.cmd_end_video_coding_khr)(commands, &end);
+            // Image layout transitions must be outside the video coding scope.
+            if !barriers.is_empty() {
+                self.device.cmd_pipeline_barrier2(
+                    commands,
+                    &vk::DependencyInfo::default().image_memory_barriers(barriers),
+                );
+            }
             self.device.end_command_buffer(commands)?;
             let buffers = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
             let submit = vk::SubmitInfo2::default().command_buffer_infos(&buffers);
@@ -629,7 +661,7 @@ impl QueueSubmitCtx<'_> {
     /// Allocates the DPB image pool (and the distinct output pool in `Distinct`
     /// mode) and logs the mode taken, without submitting any GPU work yet.
     /// Callers store the returned pools on the session before calling
-    /// [`Self::transition_picture_pools`] so a layout-transition timeout cannot
+    /// [`Self::initialize_video_session`] so a layout-transition timeout cannot
     /// destroy in-flight images on unwind.
     ///
     /// # Safety
@@ -791,88 +823,6 @@ impl QueueSubmitCtx<'_> {
                 output_handles,
                 layered,
             })
-        }
-    }
-
-    /// Transitions newly allocated DPB images (`UNDEFINED -> VIDEO_DECODE_DPB_KHR`)
-    /// and distinct output images (`UNDEFINED -> VIDEO_DECODE_DST_KHR`) in one
-    /// fenced submit. Call only after the session owns `dpb_images` and the
-    /// output pool so a wait timeout retains the handles for `Drop` quiescence.
-    ///
-    /// # Safety
-    /// Every handle passed here must belong to `self.device`, `commands` must
-    /// be resettable and idle, and the images must remain alive until completion.
-    pub(super) unsafe fn transition_picture_pools(
-        &self,
-        queue: vk::Queue,
-        commands: vk::CommandBuffer,
-        layered: bool,
-        dpb_images: &[PictureSlot],
-        output_handles: &[vk::Image],
-    ) -> Result<()> {
-        // SAFETY: Caller guarantees every handle belongs to `self.device`,
-        // `commands` is idle, and the session owns both pools across this submit.
-        unsafe {
-            // UNDEFINED -> VIDEO_DECODE_DPB_KHR for DPB images (bound as
-            // reference / setup slots) and UNDEFINED -> VIDEO_DECODE_DST_KHR
-            // for distinct output images (bound as the decode destination),
-            // one fenced submit. DPB images enter with READ|WRITE decode
-            // access (FFmpeg's eager layered transition) — never WRITE-only.
-            let images: Vec<(vk::Image, bool)> = dpb_images
-                .iter()
-                .map(|slot| (slot.image, true))
-                .chain(output_handles.iter().map(|&image| (image, false)))
-                .collect();
-            if !images.is_empty() {
-                let barriers: Vec<_> = images
-                    .iter()
-                    .map(|&(image, is_dpb)| {
-                        let range = if is_dpb && layered {
-                            vk::ImageSubresourceRange {
-                                aspect_mask: vk::ImageAspectFlags::COLOR,
-                                base_mip_level: 0,
-                                level_count: 1,
-                                base_array_layer: 0,
-                                layer_count: vk::REMAINING_ARRAY_LAYERS,
-                            }
-                        } else {
-                            color_range()
-                        };
-                        vk::ImageMemoryBarrier2::default()
-                            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                            .src_access_mask(vk::AccessFlags2::empty())
-                            .dst_stage_mask(vk::PipelineStageFlags2::VIDEO_DECODE_KHR)
-                            .dst_access_mask(if is_dpb {
-                                vk::AccessFlags2::VIDEO_DECODE_READ_KHR
-                                    | vk::AccessFlags2::VIDEO_DECODE_WRITE_KHR
-                            } else {
-                                vk::AccessFlags2::VIDEO_DECODE_WRITE_KHR
-                            })
-                            .old_layout(vk::ImageLayout::UNDEFINED)
-                            .new_layout(pool_initial_layout(is_dpb))
-                            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                            .image(image)
-                            .subresource_range(range)
-                    })
-                    .collect();
-                self.device
-                    .reset_command_buffer(commands, vk::CommandBufferResetFlags::empty())?;
-                self.device.begin_command_buffer(
-                    commands,
-                    &vk::CommandBufferBeginInfo::default()
-                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-                )?;
-                self.device.cmd_pipeline_barrier2(
-                    commands,
-                    &vk::DependencyInfo::default().image_memory_barriers(&barriers),
-                );
-                self.device.end_command_buffer(commands)?;
-                let buffers = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
-                let submit = vk::SubmitInfo2::default().command_buffer_infos(&buffers);
-                self.submit_sync_fence(queue, submit)?;
-            }
-            Ok(())
         }
     }
 
@@ -2421,7 +2371,6 @@ pub(super) struct SessionOpenCoreSpec<'a> {
     pub(super) output_features: vk::FormatFeatureFlags,
     pub(super) dpb_create_flags: vk::ImageCreateFlags,
     pub(super) dpb_extra_usage: vk::ImageUsageFlags,
-    pub(super) output_extra_usage: vk::ImageUsageFlags,
     pub(super) mode: OutputMode,
     pub(super) coded: vk::Extent2D,
     pub(super) display: (u32, u32),
@@ -2495,8 +2444,8 @@ unsafe impl<Ref, DpbSlot> Send for SessionCore<Ref, DpbSlot> {}
 
 impl<Ref, DpbSlot> SessionCore<Ref, DpbSlot> {
     /// Creates the video session, codec-specific session parameters, session
-    /// memory, queue objects, async decode ring, first-use reset, and picture
-    /// pools in the shared creation order.
+    /// memory, queue objects, async decode ring and picture pools, then resets
+    /// the video session and transitions its images in one submission.
     ///
     /// # Safety
     /// All Vulkan handles inside `spec` must be live and compatible; the
@@ -2610,7 +2559,7 @@ impl<Ref, DpbSlot> SessionCore<Ref, DpbSlot> {
                         | vk::ImageUsageFlags::TRANSFER_SRC
                         | vk::ImageUsageFlags::SAMPLED),
                 spec.output_features,
-            ) | spec.output_extra_usage;
+            );
             let core = Self {
                 instance: spec.instance,
                 device_guard,
@@ -2667,8 +2616,8 @@ impl<Ref, DpbSlot> SessionCore<Ref, DpbSlot> {
                 bitstream_capacity,
                 min_bitstream_size_alignment: spec.probe.min_bitstream_size_alignment.max(1),
             };
-            // Ensure child Vulkan handles are destroyed cleanly if `open_decode_ring`,
-            // `reset_video_session`, or `make_picture_pools` fails after `open_guard.disarm()`.
+            // Ensure child Vulkan handles are destroyed cleanly if `open_decode_ring`
+            // or `make_picture_pools` fails after `open_guard.disarm()`.
             struct CoreInitGuard<Ref, DpbSlot>(Option<SessionCore<Ref, DpbSlot>>);
             impl<Ref, DpbSlot> Drop for CoreInitGuard<Ref, DpbSlot> {
                 fn drop(&mut self) {
@@ -2680,7 +2629,6 @@ impl<Ref, DpbSlot> SessionCore<Ref, DpbSlot> {
             let mut guard = CoreInitGuard(Some(core));
             let core = guard.0.as_mut().expect("core present");
             core.open_decode_ring(spec.mem_props, spec.profile)?;
-            core.reset_video_session()?;
             core.make_picture_pools(
                 spec.slots,
                 spec.held,
@@ -2752,17 +2700,29 @@ impl<Ref, DpbSlot> SessionCore<Ref, DpbSlot> {
         if let Some(output_pool) = pools.output_pool {
             self.output_pool = output_pool;
         }
-        // SAFETY: `self` now owns both pools and `self.commands` is idle.
+        let barriers: Vec<_> = self
+            .dpb_images
+            .iter()
+            .map(|slot| pool_barrier(slot.image, true, pools.layered))
+            .chain(
+                pools
+                    .output_handles
+                    .iter()
+                    .map(|&image| pool_barrier(image, false, false)),
+            )
+            .collect();
+        // SAFETY: The session owns both pools across the submit and any timeout.
+        // The freshly created command buffer has no outstanding work.
         unsafe {
-            self.submit_ctx().transition_picture_pools(
-                self.queue,
+            self.submit_ctx().initialize_video_session(
                 self.commands,
-                pools.layered,
-                &self.dpb_images,
-                &pools.output_handles,
-            )?;
+                self.queue,
+                &self.video_queue,
+                self.video_session,
+                self.session_parameters,
+                &barriers,
+            )
         }
-        Ok(())
     }
 
     pub(super) fn open_decode_ring(
@@ -2813,19 +2773,6 @@ impl<Ref, DpbSlot> SessionCore<Ref, DpbSlot> {
 
     pub(super) fn drain_ring(&mut self) -> Result<()> {
         drain_ring(&self.device, &self.ring, &mut self.tracker)
-    }
-
-    pub(super) fn reset_video_session(&mut self) -> Result<()> {
-        // SAFETY: all handles belong to this session's live device.
-        unsafe {
-            self.submit_ctx().reset_video_session(
-                self.commands,
-                self.queue,
-                &self.video_queue,
-                self.video_session,
-                self.session_parameters,
-            )
-        }
     }
 
     pub(super) fn wait_timeline(&self, value: u64) -> Result<()> {
@@ -3118,6 +3065,30 @@ mod tests {
             pool_initial_layout(false) == vk::ImageLayout::VIDEO_DECODE_DST_KHR,
             "distinct output images are decode destinations"
         );
+    }
+
+    #[test]
+    fn session_initialization_transitions_every_reference_layer_but_one_output_layer() {
+        for layered in [false, true] {
+            for dpb in [false, true] {
+                let barrier = pool_barrier(vk::Image::null(), dpb, layered);
+                assert!(barrier.new_layout == pool_initial_layout(dpb));
+                assert_eq!(
+                    barrier.subresource_range.layer_count,
+                    if dpb && layered {
+                        vk::REMAINING_ARRAY_LAYERS
+                    } else {
+                        1
+                    }
+                );
+                let access = barrier.dst_access_mask;
+                assert!(access.contains(vk::AccessFlags2::VIDEO_DECODE_WRITE_KHR));
+                assert_eq!(
+                    access.contains(vk::AccessFlags2::VIDEO_DECODE_READ_KHR),
+                    dpb
+                );
+            }
+        }
     }
 
     #[test]

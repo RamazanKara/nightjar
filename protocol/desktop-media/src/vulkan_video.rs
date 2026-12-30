@@ -1,6 +1,5 @@
 //! Linux hardware decoding with FFmpeg's Vulkan video on the GPU renderer's own Vulkan device,
-//! for GPUs without VAAPI (NVIDIA's driver among them), and the presenter's GPU copy of its
-//! pictures.
+//! including direct sampling and the GPU copy fallback.
 //!
 //! Ported from moonlight-qt's plvk.cpp as Moonlight V+ ships it: the renderer's device is handed
 //! to FFmpeg as an `AVVulkanDeviceContext` (instance, physical and logical device, the features
@@ -15,11 +14,13 @@
 //! with the video extensions and every queue) and wraps the planes for it (`pl_vulkan_wrap`),
 //! the patched SDL makes the renderer's device with the video extensions the renderer asks for
 //! (`zero_copy::RendererRequest`) and one more queue in each video decode family
-//! (`vendor/sdl3-src/patches/vulkan-interop.patch`), and the presenter copies each picture's two
-//! planes on the GPU into images of its own that the plane shader draws (`Planes`,
-//! `stream::planes_gpu`): SDL can only wrap single-plane color images, the copy hands the picture
-//! back to the decoder at once, and the plane shader's colour handling (range, matrix, 10-bit
-//! SDR, HDR10, HLG) is the one software-decoded pictures get.
+//! (`vendor/sdl3-src/patches/vulkan-interop.patch`).
+//!
+//! Updated 2026-12-30. The presenter retains FFmpeg's Vulkan frames context for
+//! the lifetime of cached plane views. A picture stays checked out only through
+//! its GPU release fence. When the renderer cannot sample the images directly,
+//! `Planes` copies the two planes to its own images. Both routes use the same
+//! plane shader for range, matrix, bit depth, SDR, HDR10 and HLG.
 //!
 //! What cannot be done is said, never skipped silently: the decoder tries the next backend with
 //! the reason in the log (`device_context`, which asks the driver for the stream's profile first),

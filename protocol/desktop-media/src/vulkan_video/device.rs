@@ -439,19 +439,40 @@ pub(super) fn depth_and_chroma(format: AVPixelFormat) -> Option<(bool, bool)> {
     Some((ten_bit, chroma444))
 }
 
+/// Pin the same two-plane video format on the initial allocation and on
+/// the fresh copy fallback. Keep all usages requested by the decoder.
+fn configure_decode_pool(
+    frames: &mut AVHWFramesContext,
+    vulkan: &mut FramesContext,
+    ten_bit: bool,
+    chroma444: bool,
+) {
+    frames.sw_format = picture_sw_format(ten_bit, chroma444);
+    vulkan.format = [vk::Format::UNDEFINED; 8];
+    vulkan.format[0] = picture_format(ten_bit, chroma444);
+    // ff_decode_get_hw_frames_ctx adds three to the minimum FFmpeg asks for.
+    if frames.initial_pool_size != 0 {
+        frames.initial_pool_size += 3;
+    }
+}
+
 /// Asks FFmpeg to make decode images the presenter can wrap and sample plane by plane
 /// (`Planes::sample_vulkan_video`): mutable-format, sampled-capable images
 /// (`VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT`, `VK_IMAGE_USAGE_SAMPLED_BIT` |
-/// `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`), one image per plane. Returns the three values as FFmpeg
-/// allocated them, so `restore_default_frames` can put exactly those back.
+/// `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`). Return the previous flags and usages for the restore test.
 fn unlock_sampleable_frames(
     vulkan: &mut FramesContext,
 ) -> (vk::ImageCreateFlags, vk::ImageUsageFlags, c_int) {
     let allocated = (vulkan.img_flags, vulkan.usage, vulkan.flags);
-    vulkan.img_flags |= vk::ImageCreateFlags::MUTABLE_FORMAT;
+    // Zero lets libavutil choose the complete flags for the pinned format,
+    // including ALIAS and EXTENDED_USAGE on multi-planar video images.
+    // Replacing that default with MUTABLE_FORMAT alone loses those flags.
+    if !vulkan.img_flags.is_empty() {
+        vulkan.img_flags |= vk::ImageCreateFlags::MUTABLE_FORMAT;
+    }
     vulkan.usage |= vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC;
-    // AV_VK_FRAME_FLAG_DISABLE_MULTIPLANE (4) in `AVVulkanFramesContext::flags`: one image per
-    // plane, as SDL can only wrap single-plane images; the copy path handles separate images too.
+    // Prefer separate images when the decoder offers them. A pinned video
+    // format can still use one multi-planar image with two sampled views.
     vulkan.flags |= DISABLE_MULTIPLANE;
     allocated
 }
@@ -523,15 +544,7 @@ pub unsafe fn frames_context(
                 "FFmpeg would decode into format {chosen}; the frames are made in {format}, the two-plane format the presenter copies"
             ));
         }
-        frames.sw_format = format;
-        vulkan.format = [vk::Format::UNDEFINED; 8];
-        vulkan.format[0] = picture_format(wanted.0, wanted.1);
-        // ff_decode_get_hw_frames_ctx adds these 3 to the minimum FFmpeg asks for.
-        if frames.initial_pool_size != 0 {
-            frames.initial_pool_size += 3;
-        }
-        // `SAMPLE_ENVIRONMENT=0` (sampling off) asks for nothing beyond FFmpeg's defaults, so
-        // when it is off the allocation below is exactly as before this ask existed.
+        configure_decode_pool(frames, vulkan, wanted.0, wanted.1);
         let allocated = if sample_switched_on(std::env::var_os(SAMPLE_ENVIRONMENT).as_deref()) {
             Some(unlock_sampleable_frames(vulkan))
         } else {
@@ -555,12 +568,7 @@ pub unsafe fn frames_context(
             if status >= 0 {
                 let fresh_frames = &mut *(*context.hw_frames_ctx).data.cast::<AVHWFramesContext>();
                 let fresh_vulkan = &mut *fresh_frames.hwctx.cast::<FramesContext>();
-                fresh_frames.sw_format = format;
-                fresh_vulkan.format = [vk::Format::UNDEFINED; 8];
-                fresh_vulkan.format[0] = picture_format(wanted.0, wanted.1);
-                if fresh_frames.initial_pool_size != 0 {
-                    fresh_frames.initial_pool_size += 3;
-                }
+                configure_decode_pool(fresh_frames, fresh_vulkan, wanted.0, wanted.1);
                 status = av_hwframe_ctx_init(context.hw_frames_ctx);
             }
         }
@@ -775,6 +783,31 @@ pub unsafe fn sw_format(frame: *const AVFrame) -> crate::media::ffi::AVPixelForm
 mod tests {
     use super::*;
 
+    #[test]
+    fn sampled_decode_pool_preserves_automatic_image_flags_and_decoder_usage() {
+        let needed = vk::ImageUsageFlags::VIDEO_DECODE_DST_KHR
+            | vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR
+            | vk::ImageUsageFlags::STORAGE
+            | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::SAMPLED;
+        for initial in [0, 4] {
+            // SAFETY: Both are plain C structs with valid zero values.
+            let (mut frames, mut vulkan): (AVHWFramesContext, FramesContext) =
+                unsafe { std::mem::zeroed() };
+            frames.initial_pool_size = initial;
+            vulkan.usage = needed;
+            configure_decode_pool(&mut frames, &mut vulkan, false, false);
+            assert_eq!(vulkan.usage.as_raw(), needed.as_raw());
+            assert_eq!(frames.initial_pool_size, if initial == 0 { 0 } else { 7 });
+            unlock_sampleable_frames(&mut vulkan);
+            assert!(
+                vulkan.img_flags.is_empty(),
+                "keep libavutil's automatic flags"
+            );
+            assert_eq!(vulkan.usage.as_raw(), needed.as_raw());
+        }
+    }
+
     /// The sampleable ask adds only its own bits, and restoring puts FFmpeg's allocated values
     /// back exactly, so a driver that refuses mutable-format images retries with the
     /// pre-ask allocation and keeps working through the copy path.
@@ -783,6 +816,7 @@ mod tests {
         // SAFETY: A plain C struct; all-zero is valid, and `vulkan` outlives its use here.
         let mut vulkan: FramesContext = unsafe { std::mem::zeroed() };
         vulkan.usage = vk::ImageUsageFlags::STORAGE;
+        vulkan.img_flags = vk::ImageCreateFlags::ALIAS;
         vulkan.flags = 8; // A bit that is not ours: the ask and the restore both leave it.
         let allocated = unlock_sampleable_frames(&mut vulkan);
         assert!(
@@ -809,7 +843,7 @@ mod tests {
         restore_default_frames(&mut vulkan, allocated);
         assert_eq!(
             vulkan.img_flags.as_raw(),
-            vk::ImageCreateFlags::empty().as_raw()
+            vk::ImageCreateFlags::ALIAS.as_raw()
         );
         assert_eq!(vulkan.usage.as_raw(), vk::ImageUsageFlags::STORAGE.as_raw());
         assert_eq!(vulkan.flags, 8);

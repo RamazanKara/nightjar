@@ -265,8 +265,8 @@ pub trait SampleGpu {
 
 /// The pictures the presenter samples in place. The shown one is held until the next picture is
 /// shown; then its release is queued after the draws that read it (behind the flush), and the
-/// picture is handed back to the decoder only once that release's fence has finished. Each slot
-/// is waited for before its next use, so at most `slots` pictures are held at once.
+/// picture is handed back to the decoder only once that release's fence has finished. Reuse
+/// waits only for releases still pending, so at most `slots` pictures are held at once.
 pub struct Sampled<P> {
     slots: usize,
     next: usize,
@@ -318,8 +318,13 @@ impl<P> Sampled<P> {
             return Err((picture, error));
         }
         let slot = self.next;
-        if let Err(error) = gpu.wait(slot) {
-            return Err((picture, error));
+        // Fresh slots and those already collected have no outstanding GPU work.
+        if let Some(index) = self.returning.iter().position(|&(_, held)| held == slot) {
+            if let Err(error) = gpu.wait(slot) {
+                return Err((picture, error));
+            }
+            // Retire this use before reusing the slot, even if the swap fails.
+            self.returning.swap_remove(index);
         }
         if let Some((old, old_slot)) = self.shown.take() {
             match gpu.swap(slot, old_slot) {

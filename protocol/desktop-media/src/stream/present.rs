@@ -537,6 +537,13 @@ impl VideoTexture {
             .map(crate::vulkan_video::Planes::has_copy_planes)
     }
 
+    #[cfg(all(test, target_os = "linux"))]
+    pub(in crate::stream) fn sampled_video_images(&self) -> Option<usize> {
+        let cached = self.vulkan.as_ref()?.cached_video_images()?;
+        assert!(self.planes.as_ref().is_some_and(|pass| pass.is_sampling()));
+        Some(cached)
+    }
+
     /// Whether the stream is HDR now, as far as the PC and the session say.
     pub(super) fn hdr_on(&self) -> bool {
         color::shows_hdr(self.hdr_mode, self.hdr_stream, 0)

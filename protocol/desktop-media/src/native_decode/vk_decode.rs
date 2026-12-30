@@ -1922,27 +1922,25 @@ pub(super) fn padded_bitstream_size(
     }
 }
 
-/// Appends one access unit's slices to `out` as Annex-B NAL units (fresh start codes,
-/// emulation-prevention bytes inside the copied ranges preserved) and returns each slice's
-/// offset in `out`. This is the bitstream-buffer layout the H.264 decode info points at:
-/// `pSliceOffsets` are exactly these offsets into the `VkBuffer` the bytes are copied to.
-fn pack_slice_ranges(
+/// Pack H.264 slices or HEVC slice segments as Annex B NAL units. The Vulkan
+/// command consumes offsets during recording, so a session can reuse the array
+/// for the next picture while the GPU still reads the previous ring slot.
+pub(super) fn pack_annex_b_slices<'a>(
     au: &[u8],
-    info: &PictureInfo,
+    ranges: impl ExactSizeIterator<Item = &'a std::ops::Range<usize>>,
     out: &mut impl BitstreamSink,
-) -> Result<Vec<u32>> {
-    let mut offsets = Vec::with_capacity(info.slices.len());
-    for slice in &info.slices {
+    offsets: &mut Vec<u32>,
+) -> Result<()> {
+    offsets.clear();
+    offsets.reserve(ranges.len());
+    for range in ranges {
         let start = u32::try_from(out.byte_len()).map_err(|_| VkDecodeError::Overflow)?;
         offsets.push(start);
         out.append(&[0, 0, 0, 1]).ok_or(VkDecodeError::Overflow)?;
-        out.append(
-            au.get(slice.nal_range.clone())
-                .ok_or(VkDecodeError::Overflow)?,
-        )
-        .ok_or(VkDecodeError::Overflow)?;
+        out.append(au.get(range.clone()).ok_or(VkDecodeError::Overflow)?)
+            .ok_or(VkDecodeError::Overflow)?;
     }
-    Ok(offsets)
+    Ok(())
 }
 
 /// A live Vulkan Video H.264 decode session: the probe's chosen device/queue, the video
@@ -1952,6 +1950,7 @@ fn pack_slice_ranges(
 /// in-order submits (the verification readback drains the ring before copying).
 pub struct Session {
     core: SessionCore<StdVideoDecodeH264ReferenceInfo, vk::VideoDecodeH264DpbSlotInfoKHR<'static>>,
+    slice_offsets: Vec<u32>,
     /// `delta_poc_bottom` recorded per DPB slot when its picture was applied, so
     /// active-reference `PicOrderCnt` stays consistent even after MMCO op 5 rebasing.
     slot_poc_delta: Vec<i32>,
@@ -2312,7 +2311,6 @@ impl Session {
                     output_features,
                     dpb_create_flags: dpb_props.image_create_flags,
                     dpb_extra_usage: vk::ImageUsageFlags::empty(),
-                    output_extra_usage: vk::ImageUsageFlags::empty(),
                     mode,
                     coded,
                     display: (params.display_width, params.display_height),
@@ -2350,6 +2348,7 @@ impl Session {
             )?;
             Ok(Self {
                 core,
+                slice_offsets: Vec::new(),
                 slot_poc_delta: vec![0; slots as usize],
                 opened_params: params.clone(),
                 // Use the SPS `max_num_ref_frames` + 1 decode slot (capacity <= slots,
@@ -2419,8 +2418,8 @@ impl Session {
         }
         // Validate packed + aligned bitstream size before claiming a ring slot, then pack
         // directly into the host-visible staging buffer with no intermediate heap allocation.
-        let packed_len = annex_b_slices_len(au, info.slices.iter().map(|s| &s.nal_range))
-            .ok_or(VkDecodeError::Overflow)?;
+        let ranges = || info.slices.iter().map(|s| &s.nal_range);
+        let packed_len = annex_b_slices_len(au, ranges()).ok_or(VkDecodeError::Overflow)?;
         let padded = match padded_bitstream_size(
             packed_len,
             self.core.min_bitstream_size_alignment,
@@ -2461,7 +2460,7 @@ impl Session {
             self.core.generation,
             Arc::clone(&self.core.output_pool),
         ));
-        let slice_offsets = {
+        {
             // SAFETY: the staging buffer is `self.core.bitstream_capacity` bytes of host-visible,
             // coherent memory; `begin_decode_submit` above proved no GPU work reads this slot.
             let mut mapped = unsafe {
@@ -2470,10 +2469,9 @@ impl Session {
                     self.core.bitstream_capacity,
                 )
             };
-            let offsets = pack_slice_ranges(au, info, &mut mapped)?;
+            pack_annex_b_slices(au, ranges(), &mut mapped, &mut self.slice_offsets)?;
             mapped.zero_pad(padded);
-            offsets
-        };
+        }
         // IDR pictures decode against the cleared DPB: empty set, never stale
         // pre-clear references. Non-IDR pictures submit every live DPB reference
         // slot so `ref_pic_list_modification` (RFI/LTR) can select any retained slot.
@@ -2603,7 +2601,7 @@ impl Session {
         };
         let mut h264_picture = vk::VideoDecodeH264PictureInfoKHR::default()
             .std_picture_info(&std_picture)
-            .slice_offsets(&slice_offsets);
+            .slice_offsets(&self.slice_offsets);
         // Direct field sets for the fields ash generates no builder for.
         let mut decode_info = vk::VideoDecodeInfoKHR::default()
             .src_buffer(self.core.ring[ring_slot].bitstream_buffer)

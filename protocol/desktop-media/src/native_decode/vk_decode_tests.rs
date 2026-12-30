@@ -873,7 +873,9 @@ fn std_params_mirror_the_clip_sps_pps() {
 fn slice_packing_rebuilds_annex_b_at_phase1_ranges() {
     let (au, info) = first_picture();
     let mut packed = Vec::new();
-    let offsets = pack_slice_ranges(&au, &info, &mut packed).unwrap();
+    let mut offsets = Vec::new();
+    let ranges = info.slices.iter().map(|s| &s.nal_range);
+    pack_annex_b_slices(&au, ranges, &mut packed, &mut offsets).unwrap();
     assert_eq!(offsets.len(), info.slices.len());
     assert!(!offsets.is_empty());
     assert_eq!(offsets[0], 0);
@@ -1454,9 +1456,10 @@ fn session_generations_increase_monotonically() {
 fn mapped_slice_packs_annex_b_with_tail_padding_and_overflow_guard() {
     let (au, info) = first_picture();
     let mut expected = Vec::new();
-    let expected_offsets = pack_slice_ranges(&au, &info, &mut expected).unwrap();
-    let packed_len = annex_b_slices_len(&au, info.slices.iter().map(|s| &s.nal_range))
-        .expect("annex_b_slices_len succeeds");
+    let ranges = || info.slices.iter().map(|s| &s.nal_range);
+    let mut expected_offsets = Vec::new();
+    pack_annex_b_slices(&au, ranges(), &mut expected, &mut expected_offsets).unwrap();
+    let packed_len = annex_b_slices_len(&au, ranges()).expect("annex_b_slices_len succeeds");
     assert_eq!(packed_len, expected.len());
 
     let Ok(padded) = padded_bitstream_size(packed_len, 256, packed_len + 512).unwrap() else {
@@ -1466,14 +1469,14 @@ fn mapped_slice_packs_annex_b_with_tail_padding_and_overflow_guard() {
     assert!(padded >= packed_len);
 
     let mut staging = vec![0xAAu8; padded + 16];
-    let offsets = {
+    let mut offsets = Vec::new();
+    {
         // SAFETY: `staging` owns writable memory of length `padded + 16`.
         let mut mapped = unsafe { MappedSlice::new(staging.as_mut_ptr(), padded) };
-        let offsets = pack_slice_ranges(&au, &info, &mut mapped).unwrap();
+        pack_annex_b_slices(&au, ranges(), &mut mapped, &mut offsets).unwrap();
         assert_eq!(mapped.byte_len(), expected.len());
         mapped.zero_pad(padded);
-        offsets
-    };
+    }
     assert_eq!(offsets, expected_offsets);
     assert_eq!(&staging[..expected.len()], &expected[..]);
     assert!(staging[expected.len()..padded].iter().all(|&b| b == 0));
@@ -1484,11 +1487,33 @@ fn mapped_slice_packs_annex_b_with_tail_padding_and_overflow_guard() {
     // SAFETY: `tiny` owns 4 writable bytes.
     let mut tiny_mapped = unsafe { MappedSlice::new(tiny.as_mut_ptr(), tiny.len()) };
     assert!(matches!(
-        pack_slice_ranges(&au, &info, &mut tiny_mapped),
+        pack_annex_b_slices(&au, ranges(), &mut tiny_mapped, &mut offsets),
         Err(VkDecodeError::Overflow)
     ));
     assert!(matches!(
         padded_bitstream_size(packed_len, 256, packed_len - 1),
         Some(Err(_))
     ));
+}
+
+#[test]
+fn annex_b_offsets_reuse_storage_after_a_partial_pack_and_a_smaller_picture() {
+    let au = [0x65, 1, 2, 0x41, 3];
+    let mut offsets = Vec::new();
+    let mut packed = Vec::new();
+    let ranges = [0..3, 3..5];
+    pack_annex_b_slices(&au, ranges.iter(), &mut packed, &mut offsets).unwrap();
+    assert_eq!(offsets, [0, 7]);
+    let storage = offsets.as_ptr();
+
+    packed.clear();
+    assert!(matches!(
+        pack_annex_b_slices(&au, [0..3, 3..6].iter(), &mut packed, &mut offsets),
+        Err(VkDecodeError::Overflow)
+    ));
+    packed.clear();
+    pack_annex_b_slices(&au, ranges[1..].iter(), &mut packed, &mut offsets).unwrap();
+    assert_eq!(offsets.as_ptr(), storage);
+    assert_eq!(offsets, [0]);
+    assert_eq!(packed, [0, 0, 0, 1, 0x41, 3]);
 }

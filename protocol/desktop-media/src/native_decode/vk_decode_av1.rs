@@ -1079,23 +1079,12 @@ fn video_profile_av1(
 // an Arc<OutputLease> clone for each refreshed DPB slot (see
 // Session::retained_dst): re-presenting clones that lease, so the
 // presenter samples the DST image exactly like a coded picture.
-/// The create flags DPB pool images are created with: the probed DPB
-/// format's flags with `DISJOINT` stripped, plus `MUTABLE_FORMAT |
-/// EXTENDED_USAGE` — the same shape the output pool is created with.
-/// `VkVideoFormatPropertiesKHR::imageCreateFlags` reports the flags a
-/// format *supports*, not a must-include set, so blindly passing the mask
-/// through can create a disjoint multi-plane DPB image — and DPB images
-/// here are bound with a single whole-image memory (see
-/// `make_picture_image`), never the per-plane binds a disjoint image
-/// requires. Transfer copies out of such a DPB image then read different
-/// bytes than the hardware decoder writes and reference-reads (the laptop
-/// probe: immediate setup-DPB and show-existing direct hashes wrong while
-/// coded output leases stay correct). FFmpeg likewise never creates its
-/// DPB pool disjoint (`libavcodec/vulkan_video.c` `dpb_image_init` passes
-/// flags `0x0`, one bind, to `ff_vk_image_create`). Pure.
+
+/// Only output images are sampled. The reference pool must use the flags
+/// reported for DPB usage, which can be empty even on a driver that supports
+/// mutable output images. A single whole-image memory bind excludes DISJOINT.
 fn dpb_create_flags_for(probed: vk::ImageCreateFlags) -> vk::ImageCreateFlags {
-    (probed | vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE)
-        & !vk::ImageCreateFlags::DISJOINT
+    probed & !vk::ImageCreateFlags::DISJOINT
 }
 
 /// The distinct DPB images any refreshed AV1 slot currently names, in slot
@@ -1539,7 +1528,7 @@ impl Session {
     /// and opens a session on the first device that offers it (see
     /// `vk_decode::Session::open`).
     pub fn open(params: &Av1SeqParams, bitstream_capacity: usize) -> Result<Self> {
-        Self::open_inner(params, bitstream_capacity, OpenSource::Owned)
+        Self::open_inner(params, bitstream_capacity, OpenSource::Owned, false)
     }
 
     /// Opens a session on the caller's shared device (see
@@ -1550,13 +1539,19 @@ impl Session {
         bitstream_capacity: usize,
         shared: SharedDevice,
     ) -> Result<Self> {
-        Self::open_inner(params, bitstream_capacity, OpenSource::Shared(shared))
+        Self::open_inner(
+            params,
+            bitstream_capacity,
+            OpenSource::Shared(shared),
+            false,
+        )
     }
 
     fn open_inner(
         params: &Av1SeqParams,
         bitstream_capacity: usize,
         source: OpenSource,
+        probe_dpb_readback: bool,
     ) -> Result<Self> {
         let (coded, needed_dpb) = open_params(params)?;
         // Validate the AV1 video profile before any Owned instance/validation allocation.
@@ -1758,23 +1753,23 @@ impl Session {
             let profile = profile
                 .push_next(&mut usage_info)
                 .push_next(&mut av1_profile);
-            // Grant each pool its transfer usage only when the probed
-            // optimal-tiling features carry it, so pool creation never
-            // regresses on a driver lacking them.
-            let dpb_transfer_src = dpb_features.contains(vk::FormatFeatureFlags::TRANSFER_SRC);
-            let output_transfer_dst =
-                output_features.contains(vk::FormatFeatureFlags::TRANSFER_DST);
+            // show_existing_frame reuses a retained output lease. Only the
+            // diagnostic that reads reference bytes ever copies from the DPB.
+            if probe_dpb_readback && !dpb_features.contains(vk::FormatFeatureFlags::TRANSFER_SRC) {
+                return Err(VkAv1DecodeError::Unsupported(
+                    "this device cannot read back AV1 reference pictures".into(),
+                ));
+            }
             let dpb_create_flags = dpb_create_flags_for(dpb_props.image_create_flags);
             let output_create_flags = output_props.image_create_flags
                 | vk::ImageCreateFlags::MUTABLE_FORMAT
                 | vk::ImageCreateFlags::EXTENDED_USAGE;
             let extra_pool_log = format!(
                 " dpb_create_flags={:#x} output_create_flags={:#x} \
-                 dpb_transfer_src={} output_transfer_dst={}",
+                 dpb_transfer_src={}",
                 dpb_create_flags.as_raw(),
                 output_create_flags.as_raw(),
-                dpb_transfer_src,
-                output_transfer_dst,
+                probe_dpb_readback,
             );
             let core = SessionCore::open(
                 SessionOpenCoreSpec {
@@ -1798,13 +1793,8 @@ impl Session {
                     output_props: &output_props,
                     output_features,
                     dpb_create_flags,
-                    dpb_extra_usage: if dpb_transfer_src {
+                    dpb_extra_usage: if probe_dpb_readback {
                         vk::ImageUsageFlags::TRANSFER_SRC
-                    } else {
-                        vk::ImageUsageFlags::empty()
-                    },
-                    output_extra_usage: if output_transfer_dst {
-                        vk::ImageUsageFlags::TRANSFER_DST
                     } else {
                         vk::ImageUsageFlags::empty()
                     },
