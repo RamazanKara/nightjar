@@ -555,10 +555,12 @@ public class GameWindowRefreshModeTest {
 
     private static void userLimit(float hz) {
         Settings.System.putFloat(RuntimeEnvironment.getApplication().getContentResolver(), "peak_refresh_rate", hz);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
     private static void lowestRate(float hz) {
         Settings.System.putFloat(RuntimeEnvironment.getApplication().getContentResolver(), "min_refresh_rate", hz);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
     private static void begin(PanelFixture fx) {

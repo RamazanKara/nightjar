@@ -133,7 +133,6 @@ public class RefreshSwitchMonitorTest {
             for (String key : new String[]{"peak_refresh_rate", "min_refresh_rate"}) {
                 float value = key.startsWith("peak") ? 60f : 90f;
                 Settings.System.putFloat(context.getContentResolver(), key, value);
-                context.getContentResolver().notifyChange(Settings.System.getUriFor(key), null);
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
                 assertEquals(value, monitor.userLimitHz(), 0f);
             }
@@ -143,6 +142,26 @@ public class RefreshSwitchMonitorTest {
             assertEquals(120f, monitor.userLimitHz(), 0f);
         } finally {
             monitor.stopWatchingUserLimit();
+        }
+    }
+
+    @Test public void aMissedNotificationOrDeniedObserverCannotPinTheLimitForTheStream() {
+        for (boolean observing : new boolean[]{true, false}) {
+            RefreshSwitchMonitor monitor = new RefreshSwitchMonitor(context);
+            Settings.System.putFloat(context.getContentResolver(), "peak_refresh_rate", 60f);
+            monitor.watchUserLimit();
+            if (!observing) monitor.stopWatchingUserLimit(); // Also the path for denied registration.
+            try {
+                assertEquals(60f, monitor.userLimitHz(), 0f);
+                Settings.System.putFloat(context.getContentResolver(), "peak_refresh_rate", 120f);
+                // Leave the observer queued, the same as a ROM that dropped the notification.
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(2));
+                assertEquals(60f, monitor.userLimitHz(), 0f);
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1));
+                assertEquals(120f, monitor.userLimitHz(), 0f);
+            } finally {
+                monitor.stopWatchingUserLimit();
+            }
         }
     }
 
