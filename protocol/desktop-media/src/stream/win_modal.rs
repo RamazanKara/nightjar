@@ -141,6 +141,7 @@ mod native {
                     .counters
                     .replaced
                     .fetch_add(u64::from(dropped), Ordering::Relaxed);
+                self.queued_flip = Default::default();
                 self.skipped.resume_after_move();
                 self.phase.reset();
                 (self.held_anchor, self.held_clock, self.held_stats) = Default::default();

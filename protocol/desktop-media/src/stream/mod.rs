@@ -153,6 +153,8 @@ pub mod frame_warp;
 pub mod frame_warp_v2;
 #[cfg(any(target_os = "windows", test))]
 mod win_modal;
+#[cfg(any(target_os = "windows", test))]
+mod win_queue;
 // The latency benchmark reads the launcher's vblanks with `phase::timing` too.
 mod clipboard_sync;
 #[cfg(any(target_os = "linux", test))]
@@ -485,6 +487,8 @@ pub struct Streaming {
     /// The picture skipped last, drawn after all if no newer one comes, and how long a refused
     /// present tries again (from `NIGHTJAR_PRESENT_HOLD_US` for measurement runs).
     skipped: present::SkippedPicture,
+    #[cfg(target_os = "windows")]
+    queued_flip: win_queue::QueuedFlip,
     /// That picture, counted as shown if it is drawn after all and as replaced if a newer one comes.
     skipped_picture: Option<present::Pending>,
     /// `VideoTexture::destroy_epoch` when `skipped_picture` was uploaded (or drawn into it).
@@ -1428,7 +1432,10 @@ impl Streaming {
         phase::reset_display_timing();
         self.skipped.restart();
         #[cfg(windows)]
-        self.screen_times.new_display();
+        {
+            self.screen_times.new_display();
+            self.queued_flip = Default::default();
+        }
         #[cfg(target_os = "linux")]
         {
             self.kms_last_flip_us = None;

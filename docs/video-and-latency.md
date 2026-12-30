@@ -176,8 +176,14 @@ With VRR on, neither is used. On a display that doesn't follow VRR, the choice c
 
 On Windows, Nightjar asks Direct3D 11 to queue at most one frame on the device.
 SDL creates a flip chain without a waitable handle. Nightjar sets the limit once
-when it opens the renderer. This leaves the timing of V-Sync, VRR and Frame Warp
-unchanged.
+when it opens the renderer.
+
+With V-Sync on at the screen's own fixed rate, a picture can stay a refresh
+behind even after a brief slowdown ends. If Windows reports this for every
+picture for two seconds, Nightjar lets one newer picture take the older
+one's place. It checks whether that saved a refresh and backs off if it
+didn't. This applies to Balanced, Low latency and Ultra low latency. It
+leaves VRR, frame generation and the modes that queue pictures alone.
 
 <a id="video-size"></a>
 

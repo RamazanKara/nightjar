@@ -416,6 +416,8 @@ impl Streaming {
             reading_wait: Default::default(),
             skipped: present::SkippedPicture::new(std::env::var("NIGHTJAR_PRESENT_HOLD_US").ok().and_then(|us| us.parse().ok()).map_or(present::REFUSED_HOLD, Duration::from_micros))
                 .with_frame_pacing(settings.frame_pacing),
+            #[cfg(target_os = "windows")]
+            queued_flip: Default::default(),
             skipped_picture: None,
             uploaded_epoch: 0,
             miss_watch: present::MissWatch::default(),

@@ -1445,6 +1445,13 @@ impl Streaming {
             .counters
             .replaced
             .fetch_add(u64::from(dropped), Ordering::Relaxed);
+        #[cfg(target_os = "windows")]
+        if let Some(p) = picture.as_ref()
+            && self.drain_queued_flip(now, dropped == 0 && !overdue && !p.uploaded)
+        {
+            self.skipped_picture = picture;
+            return true;
+        }
         let mut has_picture = picture.is_some();
         if has_picture && self.pacer.host_grid() {
             self.sync_host_grid(renderer);
@@ -1840,6 +1847,16 @@ impl Streaming {
         (flip.held_wait_us, flip.issued_us) = (self.held_wait_us.take(), flipped.issued_us);
         if watches {
             let refresh_us = (1_000_000.0 / self.plan.display.refresh_hz.max(1.0)) as u64;
+            #[cfg(target_os = "windows")]
+            if let Some(p) = &picture {
+                let deadline = self.deadline_us(renderer, self.plan.display.refresh_hz);
+                self.queued_flip.observe(
+                    flip,
+                    p.decoded.ready_us,
+                    refresh_us,
+                    deadline.max(0) as u64,
+                );
+            }
             self.miss_watch
                 .presented(flip.present_count, flipped.issued_us);
             if self.miss_watch.seen(flip, refresh_us) {

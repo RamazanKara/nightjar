@@ -137,6 +137,10 @@ impl Streaming {
 
     /// A new rate from the host: whether the stream has refreshes to spare, and what the hold learned.
     pub(super) fn stream_rate_changed(&mut self, fps_millihz: u32) {
+        #[cfg(target_os = "windows")]
+        {
+            self.queued_flip = Default::default();
+        }
         self.pacer.set_fps_millihz(fps_millihz);
         if fps_millihz > 0
             && let Some(warp) = self.facts.frame_warp.as_ref()
