@@ -2,10 +2,14 @@ package com.limelight.utils;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.widget.Toast;
@@ -41,6 +45,34 @@ public final class ProblemReport {
 
     private static final java.util.LinkedHashSet<String> USB_DRIVERS = new java.util.LinkedHashSet<>();
 
+    private static final java.util.ArrayDeque<String> USB_EVENTS = new java.util.ArrayDeque<>();
+
+    /** Observe mode changes even on the home screen. Never open devices or request access here. */
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    public static void watchUsb(Context app) {
+        IntentFilter filter = new IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                if (device != null) recordUsbEvent(UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction()),
+                        device.getVendorId(), device.getProductId(), android.os.SystemClock.elapsedRealtime());
+            }
+        };
+        // Both are protected system broadcasts. Older Android sends them without app-specific permissions.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            app.registerReceiver(receiver, filter);
+        }
+    }
+
+    private static synchronized void recordUsbEvent(boolean attached, int vendor, int product, long ms) {
+        if (USB_EVENTS.size() == 32) USB_EVENTS.removeFirst();
+        USB_EVENTS.addLast(String.format(java.util.Locale.ROOT, "%d ms %s %04x:%04x",
+                ms, attached ? "attach" : "detach", vendor, product));
+    }
+
     /** Keep recent selections so a report exported after leaving Controller test still includes them. */
     public static synchronized void recordUsbDriver(String summary) {
         USB_DRIVERS.remove(summary);
@@ -49,8 +81,14 @@ public final class ProblemReport {
     }
 
     static synchronized String usbDriverSection() {
-        if (USB_DRIVERS.isEmpty()) return "";
-        StringBuilder out = new StringBuilder("Recent USB controller drivers (class/subclass/protocol [directions]):\n");
+        StringBuilder out = new StringBuilder();
+        if (!USB_EVENTS.isEmpty()) {
+            out.append("Recent USB events (time since boot, vendor:product):\n");
+            for (String event : USB_EVENTS) out.append(event).append('\n');
+            out.append('\n');
+        }
+        if (USB_DRIVERS.isEmpty()) return out.toString();
+        out.append("Recent USB controller drivers (class/subclass/protocol [directions]):\n");
         for (String line : USB_DRIVERS) out.append(RedactedLog.redact(line)).append('\n');
         return out.append('\n').toString();
     }
