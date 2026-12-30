@@ -19,9 +19,37 @@ fn eligible(setup: &VideoSetup) -> bool {
         && matches!((setup.width, setup.height), (2560, 1440) | (3840, 2160))
 }
 
+/// The environment's switch, else "AMD stable clocks" in the settings.
+fn wanted(env: Option<bool>, setting: bool) -> bool {
+    env.unwrap_or(setting)
+}
+
+/// Whether this computer can hold its clocks at all, so the settings offer it: an amdgpu render
+/// node and no system battery. Read once, as neither changes while Nightjar runs.
+pub fn offered() -> bool {
+    static OFFERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFFERED.get_or_init(|| {
+        offered_in(
+            Path::new("/sys/class/drm"),
+            Path::new("/sys/class/power_supply"),
+        )
+    })
+}
+
+fn offered_in(drm: &Path, supplies: &Path) -> bool {
+    let amdgpu = |node: fs::DirEntry| {
+        node.file_name().to_string_lossy().starts_with("renderD")
+            && fs::read_link(node.path().join("device/driver"))
+                .is_ok_and(|driver| driver.ends_with("amdgpu"))
+    };
+    check_power(supplies).is_ok()
+        && fs::read_dir(drm).is_ok_and(|nodes| nodes.flatten().any(amdgpu))
+}
+
 /// Keep this on the session, never on a decoder the next connection can reuse.
-pub(crate) fn start(setup: &VideoSetup, hardware: Hardware) -> Option<File> {
-    if !eligible(setup) || crate::stream::env_flag("NIGHTJAR_AMD_STABLE_CLOCKS") != Some(true) {
+pub(crate) fn start(setup: &VideoSetup, hardware: Hardware, setting: bool) -> Option<File> {
+    let env = crate::stream::env_flag("NIGHTJAR_AMD_STABLE_CLOCKS");
+    if !eligible(setup) || !wanted(env, setting) {
         return None;
     }
     let VaapiNode::Mapped(minor) = vaapi_node(hardware) else {
@@ -128,6 +156,38 @@ mod tests {
         s.chroma_packing = 0;
         s.format = nightjar_core::sdp::VIDEO_FORMAT_H264;
         assert!(!eligible(&s));
+    }
+
+    #[test]
+    fn the_variable_wins_over_the_setting() {
+        assert!(!wanted(None, false) && wanted(None, true));
+        assert!(wanted(Some(true), false) && !wanted(Some(false), true));
+    }
+
+    #[test]
+    fn offered_only_with_amdgpu_and_without_a_battery() {
+        let dir = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("nightjar-hold-offered-{}", std::process::id()));
+        let (drm, supplies) = (dir.join("drm"), dir.join("power"));
+        fs::create_dir_all(&supplies).unwrap();
+        assert!(!offered_in(&drm, &supplies), "no graphics chip");
+        let link = |node: &str, driver: &str| {
+            let device = drm.join(node).join("device");
+            fs::create_dir_all(&device).unwrap();
+            std::os::unix::fs::symlink(driver, device.join("driver")).unwrap();
+        };
+        link("renderD128", "nvidia");
+        link("card1", "amdgpu");
+        assert!(!offered_in(&drm, &supplies), "another driver");
+        link("renderD129", "amdgpu");
+        assert!(offered_in(&drm, &supplies));
+        let battery = supplies.join("BAT0");
+        fs::create_dir(&battery).unwrap();
+        fs::write(battery.join("type"), "Battery\n").unwrap();
+        assert!(!offered_in(&drm, &supplies), "a handheld or laptop");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

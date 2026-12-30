@@ -1103,14 +1103,14 @@ fn row_counts_at_defaults() {
 /// At defaults, including Quick settings' borrowed rows with every fold open.
 /// SteamGridDB setup and the IGDB client ID are now shown only on request or for saved accounts.
 /// Each platform lists only the rows its build can use, so the number is its own: Linux has the
-/// renderer, display output and AMD low-latency decode, Windows the updates, and macOS rows for
+/// renderer, display output, AMD low-latency decode and the Steam buttons, Windows the updates, and macOS rows for
 /// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set. "Edit Control Center" and "Plugins" show on all of them.
 const ROWS_AT_DEFAULTS: usize = if cfg!(any(target_os = "macos", windows)) {
-    136
+    137
 } else {
-    138
+    140
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
