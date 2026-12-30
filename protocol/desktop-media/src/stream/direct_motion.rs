@@ -2346,6 +2346,11 @@ impl DirectMotion {
     /// where it brings some the filter sends, so a wait stays a plain sleep for everyone else.
     #[cfg(windows)]
     fn read_in_waits(&self, rules: Option<Rules>) {
+        // Windows already owns the queue inside a move, resize or system menu.
+        if super::win_modal::active() {
+            waits::queue::close();
+            return;
+        }
         let touchpad = self.shared.touchpad.load(Ordering::Acquire);
         let pointer =
             rules.and_then(|rules| waits::through_main_thread(rules, self.keys_hooked, touchpad));

@@ -332,7 +332,7 @@ fn the_last_wait_before_a_picture_lends_the_input() {
     let ends = arm.find("if Instant::now() >= deadline").unwrap();
     assert!(lends < plain && plain < ends);
     assert_eq!(body.matches("SDL_DelayNS(").count(), 1, "without a stream");
-    assert!(arm[ends..].contains("while SDL_PollEvent(&mut event)"));
+    assert!(arm[ends..].contains("while self.next_stream_event(&mut event, 0)"));
 }
 
 #[test]

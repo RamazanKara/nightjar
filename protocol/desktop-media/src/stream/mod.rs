@@ -153,6 +153,8 @@ pub mod frame_warp;
 pub mod frame_warp_v2;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod win_directflip;
+#[cfg(any(target_os = "windows", test))]
+mod win_modal;
 // The latency benchmark reads the launcher's vblanks with `phase::timing` too.
 mod clipboard_sync;
 #[cfg(any(target_os = "linux", test))]

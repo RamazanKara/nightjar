@@ -118,6 +118,15 @@ DXGI's own wait and the log says so.
 By calculation such a key or click waited up to a refresh before (16.7 ms at 60 Hz, 8.3 ms on
 average); it has not been measured.
 
+### Moving a window on Windows
+
+Windows runs its own message loop during a drag, resize or system menu. While SDL is
+getting an event, Nightjar lets that loop send input through the usual filter, including
+the key releases SDL sends on entry. Its timer and size changes can draw a picture at
+most once every 10 ms. There is no second input pump. The outer loop handles close,
+device recovery and dialogs. A curtain, interactive overlay, menu or split view keeps
+its last complete frame until the move ends.
+
 ### Linux: reading the devices during the present
 
 SDL reads the keyboard and the mouse only in `SDL_PumpEvents`, on the main thread. Nightjar builds
