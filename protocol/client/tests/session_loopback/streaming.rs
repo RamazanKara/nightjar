@@ -665,6 +665,8 @@ fn input_only_pings_the_video_port_until_stop() {
     };
     until("two video pings", || video_pings().len() >= 2);
     assert_eq!(video_pings()[..2], [1, 2]);
+    // Even an input-only stream wakes the screen with two separate moves.
+    until("both wake movements", || host.input_arrivals.lock().unwrap().len() >= 2);
     // The session is up and decoder and renderer were never touched.
     session
         .input(|q| q.send_keyboard(0x41, true, 0, 0))

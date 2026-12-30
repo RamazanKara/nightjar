@@ -452,7 +452,7 @@ pub(super) fn start(
             .name("ControlRecv".into())
             .spawn(move || {
                 events.prioritize_thread();
-                client.run(|event| match event {
+                client.run_with_display_wake(!no_input, |event| match event {
                     ControlEvent::Terminated { error } if ended.gave_up() => {
                         events.host_gave_up(error)
                     }
@@ -834,14 +834,6 @@ pub(super) fn start(
     }
     listener.stage_complete(Stage::InputStreamStart);
     parts.outcome = Some(outcome);
-
-    // Wiggle the mouse to wake the host's display; a remote monitor sends no input at all.
-    if !no_input {
-        let _ = control.with_input(|q| q.send_mouse_move(1, 1));
-        std::thread::sleep(Duration::from_millis(10));
-        let _ = control.with_input(|q| q.send_mouse_move(-1, -1));
-        std::thread::sleep(Duration::from_millis(10));
-    }
 
     listener.connection_started();
     Ok(())
