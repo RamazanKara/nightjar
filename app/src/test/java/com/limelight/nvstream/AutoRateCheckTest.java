@@ -69,7 +69,7 @@ public class AutoRateCheckTest {
                     waiting.countDown();
                     try {
                         result.await(10, TimeUnit.SECONDS);
-                    } catch (InterruptedException stopped) {
+                    } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                     }
                     return null;
