@@ -26,9 +26,23 @@ public class StreamProblemsTest {
         assertEquals(List.of("sound_stopped", "controller_driver"), two.names);
         assertTrue(two.reconnect);
         assertEquals(resources.getString(R.string.pc_problem_sound_stopped) + "\n\n"
-                + resources.getString(R.string.pc_problem_controller_driver), two.text(resources));
+                + resources.getString(R.string.pc_problem_controller_unavailable), two.text(resources));
         assertEquals("the next equal answer changes nothing", two, StreamProblems.parse(
                 "{\"problems\":[\"sound_stopped\",\"controller_driver\"],\"reconnect\":true}"));
+    }
+
+    @Test
+    public void controllerAdviceRequiresAnExplicitCause() {
+        var resources = RuntimeEnvironment.getApplication().getResources();
+        String report = "{\"problems\":[\"controller_driver\"],\"reconnect\":false}";
+        assertEquals(resources.getString(R.string.pc_problem_controller_unavailable),
+                StreamProblems.parse(report.replace("controller_driver", "controller_unavailable")).text(resources));
+        assertEquals(resources.getString(R.string.pc_problem_controller_unavailable),
+                StreamProblems.parse(report).text(resources));
+        assertEquals(resources.getString(R.string.pc_problem_controller_admin),
+                StreamProblems.parse(report.replace("controller_driver", "controller_admin")).text(resources));
+        assertEquals(resources.getString(R.string.pc_problem_controller_driver),
+                StreamProblems.parse(report.replace("controller_driver", "controller_repair")).text(resources));
     }
 
     private static final String TRYING = "{\"problems\":[],\"reconnect\":false,\"colour\":[{\"name\":\"read_as_hdr10\","

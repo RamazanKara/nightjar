@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "자동으로 복원하고 다시 연결"]
 ["Smaller packets did not help. Auto restored.", "작은 패킷으로 개선되지 않아 자동으로 복원했습니다."]
 ["Too little data to compare. Auto restored.", "비교할 데이터가 부족해 자동으로 복원했습니다."]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "컨트롤러를 사용하려면 PC에서 Rubylight를 관리자 권한으로 실행하거나 설치된 서비스를 사용하세요."]
+["The PC can’t use your controller right now. Reconnect and try again.", "지금은 PC에서 컨트롤러를 사용할 수 없습니다. 다시 연결한 후 시도하세요."]

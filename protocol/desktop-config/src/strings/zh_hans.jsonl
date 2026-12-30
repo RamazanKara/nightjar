@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "恢复自动模式并重新连接"]
 ["Smaller packets did not help. Auto restored.", "较小的数据包没有改善效果。已恢复自动模式。"]
 ["Too little data to compare. Auto restored.", "数据不足，无法比较。已恢复自动模式。"]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "要使用手柄，请在电脑上以管理员身份启动 Rubylight，或使用已安装的服务。"]
+["The PC can’t use your controller right now. Reconnect and try again.", "电脑暂时无法使用你的手柄。请重新连接后再试。"]

@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">Từ lần khởi động tiếp theo, PC hiển thị trò chơi này trên màn hình HDR của PC. Lựa chọn này được lưu cho trò chơi.</string>
     <string name="pc_colour_button_read_as_hdr10">Đọc dưới dạng HDR10</string>
     <string name="pc_colour_button_play_on">Lần sau chơi trên %1$s</string>
+    <string name="pc_problem_controller_admin">Để dùng tay cầm, hãy chạy Rubylight với quyền quản trị viên trên PC hoặc dùng dịch vụ đã cài đặt.</string>
+    <string name="pc_problem_controller_unavailable">Hiện PC không thể dùng tay cầm của bạn. Hãy kết nối lại và thử lại.</string>
 </resources>

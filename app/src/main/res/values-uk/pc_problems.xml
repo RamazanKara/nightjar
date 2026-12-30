@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">З наступного запуску ПК показує цю гру на своєму HDR-дисплеї. Це збережено для гри.</string>
     <string name="pc_colour_button_read_as_hdr10">Читати як HDR10</string>
     <string name="pc_colour_button_play_on">Наступного разу грати на %1$s</string>
+    <string name="pc_problem_controller_admin">Щоб користуватися геймпадами, запустіть Rubylight на ПК від імені адміністратора або скористайтеся встановленою службою.</string>
+    <string name="pc_problem_controller_unavailable">Зараз ПК не може використовувати геймпад. Підключіться знову й повторіть спробу.</string>
 </resources>

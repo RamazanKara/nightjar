@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">Bir sonraki başlatmadan itibaren bilgisayar bu oyunu kendi HDR ekranında gösterir. Bu, oyun için kaydedildi.</string>
     <string name="pc_colour_button_read_as_hdr10">HDR10 olarak oku</string>
     <string name="pc_colour_button_play_on">Bir dahaki sefere %1$s ekranında oyna</string>
+    <string name="pc_problem_controller_admin">Kontrolcüleri kullanmak için bilgisayarda Rubylight’ı yönetici olarak başlatın veya yüklü hizmeti kullanın.</string>
+    <string name="pc_problem_controller_unavailable">Bilgisayar şu anda kontrolcünüzü kullanamıyor. Yeniden bağlanıp tekrar deneyin.</string>
 </resources>

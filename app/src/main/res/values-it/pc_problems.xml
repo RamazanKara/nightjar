@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">Dal prossimo avvio il PC mostra questo gioco sul suo schermo HDR. La scelta è salvata per il gioco.</string>
     <string name="pc_colour_button_read_as_hdr10">Leggi come HDR10</string>
     <string name="pc_colour_button_play_on">La prossima volta gioca su %1$s</string>
+    <string name="pc_problem_controller_admin">Per usare i controller, avvia Rubylight come amministratore sul PC o usa il servizio installato.</string>
+    <string name="pc_problem_controller_unavailable">Al momento il PC non può usare il controller. Riconnettiti e riprova.</string>
 </resources>

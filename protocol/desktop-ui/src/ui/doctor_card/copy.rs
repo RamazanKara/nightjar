@@ -235,7 +235,13 @@ pub fn problem(problem: HostProblem) -> Option<&'static str> {
         HostProblem::SoundNotConnected => tr(
             "This device’s sound connection didn’t reach the PC. Reconnect. If it stays silent, a firewall or VPN may be blocking it.",
         ),
-        HostProblem::ControllerDriver => tr(
+        HostProblem::ControllerAdmin => tr(
+            "To use controllers, start Rubylight as administrator on the PC or use the installed service.",
+        ),
+        HostProblem::ControllerDriver => {
+            tr("The PC can’t use your controller right now. Reconnect and try again.")
+        }
+        HostProblem::ControllerRepair => tr(
             "The PC’s virtual controller driver isn’t working, so games can’t see your controller. Reconnect. If that doesn’t help, run the setup of the streaming app on the PC again and select the gamepad driver.",
         ),
         HostProblem::InputNotReady => tr(

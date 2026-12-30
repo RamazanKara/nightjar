@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "Otomatik moda dön ve yeniden bağlan"]
 ["Smaller packets did not help. Auto restored.", "Küçük paketler işe yaramadı. Otomatik moda dönüldü."]
 ["Too little data to compare. Auto restored.", "Karşılaştırma için yeterli veri yok. Otomatik moda dönüldü."]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "Kontrolcüleri kullanmak için bilgisayarda Rubylight’ı yönetici olarak başlatın veya yüklü hizmeti kullanın."]
+["The PC can’t use your controller right now. Reconnect and try again.", "Bilgisayar şu anda kontrolcünüzü kullanamıyor. Yeniden bağlanıp tekrar deneyin."]

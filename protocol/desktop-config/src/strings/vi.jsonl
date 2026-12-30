@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "Khôi phục chế độ tự động và kết nối lại"]
 ["Smaller packets did not help. Auto restored.", "Gói nhỏ hơn không hiệu quả. Đã khôi phục chế độ tự động."]
 ["Too little data to compare. Auto restored.", "Không đủ dữ liệu để so sánh. Đã khôi phục chế độ tự động."]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "Để dùng tay cầm, hãy chạy Rubylight với quyền quản trị viên trên PC hoặc dùng dịch vụ đã cài đặt."]
+["The PC can’t use your controller right now. Reconnect and try again.", "Hiện PC không thể dùng tay cầm của bạn. Hãy kết nối lại và thử lại."]

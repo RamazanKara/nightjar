@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "Automatik wiederherstellen und neu verbinden"]
 ["Smaller packets did not help. Auto restored.", "Kleinere Pakete haben nicht geholfen. Automatik wieder aktiv."]
 ["Too little data to compare. Auto restored.", "Zu wenige Daten für den Vergleich. Automatik wieder aktiv."]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "Starte Rubylight auf dem PC als Administrator oder nutze den installierten Dienst, um Controller zu verwenden."]
+["The PC can’t use your controller right now. Reconnect and try again.", "Der PC kann deinen Controller gerade nicht verwenden. Verbinde dich neu und versuche es noch einmal."]

@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "恢復自動模式並重新連線"]
 ["Smaller packets did not help. Auto restored.", "較小的封包未能改善。已恢復自動模式。"]
 ["Too little data to compare. Auto restored.", "資料不足，無法比較。已恢復自動模式。"]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "若要使用控制器，請在電腦上以系統管理員身分啟動 Rubylight，或使用已安裝的服務。"]
+["The PC can’t use your controller right now. Reconnect and try again.", "電腦暫時無法使用你的控制器。請重新連線後再試。"]

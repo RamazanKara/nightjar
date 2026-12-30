@@ -23,4 +23,6 @@
     <string name="pc_colour_plays_on_hdr_display">다음 실행부터 PC가 이 게임을 HDR 디스플레이에 표시합니다. 이 게임에 저장되었습니다.</string>
     <string name="pc_colour_button_read_as_hdr10">HDR10으로 읽기</string>
     <string name="pc_colour_button_play_on">다음에는 %1$s에서 플레이</string>
+    <string name="pc_problem_controller_admin">컨트롤러를 사용하려면 PC에서 Rubylight를 관리자 권한으로 실행하거나 설치된 서비스를 사용하세요.</string>
+    <string name="pc_problem_controller_unavailable">지금은 PC에서 컨트롤러를 사용할 수 없습니다. 다시 연결한 후 시도하세요.</string>
 </resources>

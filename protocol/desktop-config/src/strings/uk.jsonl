@@ -3695,3 +3695,5 @@
 ["Restore Auto and reconnect", "Повернути автоматичний режим і підключитися знову"]
 ["Smaller packets did not help. Auto restored.", "Менші пакети не допомогли. Відновлено автоматичний режим."]
 ["Too little data to compare. Auto restored.", "Замало даних для порівняння. Відновлено автоматичний режим."]
+["To use controllers, start Rubylight as administrator on the PC or use the installed service.", "Щоб користуватися геймпадами, запустіть Rubylight на ПК від імені адміністратора або скористайтеся встановленою службою."]
+["The PC can’t use your controller right now. Reconnect and try again.", "Зараз ПК не може використовувати геймпад. Підключіться знову й повторіть спробу."]
