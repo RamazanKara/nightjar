@@ -104,7 +104,7 @@ A stream and the shared JSON models run on the Rust engine, `nightjar-core`, thr
 | Part | Start (`app/src/main/java/com/limelight/`) | Good to know |
 | --- | --- | --- |
 | Stream | `Game.java` and the `Game*.java` files beside it | The connection is `nvstream/NvConnection.java`. |
-| App switches and rotation | `GameBackground.java`, `StreamRateChanges.java`, `GameVideoReconfigure.java`, `ui/StreamOrientation.java` | Tests `GameBackgroundTest`, `StreamRateChangesTest`, `GameRotateReconfigureTest`. |
+| App switches and rotation | `GameVideoOutput.java` (the PC’s virtual display default), `GameBackground.java`, `StreamRateChanges.java`, `GameVideoReconfigure.java`, `ui/StreamOrientation.java` | Tests `GameBackgroundTest`, `StreamRateChangesTest`, `GameRotateReconfigureTest`. |
 | Look (Stick) | `binding/input/pad/PadCameraStick.java` | `PadCameraStickTest` compares the same swipe at different speeds. |
 | Stream layout and camera cutouts | `GameVideoOutput.java`, `ui/StreamWindow.java`, `ui/AdaptiveLayout.java`, `ui/VideoScaling.java` | Tests `StreamWindowLayoutTest`, `AdaptiveLayoutTest`, `VideoScalingTest` and `GameSafeFitTouchTest`. |
 | Quit the confirmed game | `nvstream/http/GameQuitTarget.java`, `computers/GameAction.java`, `nvstream/ConnectionContext.java`, `utils/ServerHelper.java`, `nvstream/NvConnectionActions.java` | Tests `HomeHeroPlayTest`, `GameHostExitConfirmTest`, `NvConnectionNativeActionsTest` and `NvHTTPParityTest`. |

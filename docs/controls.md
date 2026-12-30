@@ -430,7 +430,7 @@ Open your PC's menu → **PC settings… → Display on the PC → Display arran
 | Extended and separated | Keep the other monitors on, but place the streamed display far away in the desktop layout. Choose which display is primary. Both displays share the same Windows session. |
 | Physical display | Stream the PC's monitor without adding a virtual display. |
 
-The host restores the display layout when the stream ends. These choices apply to normal streaming; Remote Monitor and Input-only retain their host-controlled behavior. Remote Monitor asks for a virtual display when the Virtual display value is on, which The PC's own setting turns off and Virtual display turns on. A saved choice is sent only to a host with display modes.
+The host restores the display layout when the stream ends. These choices apply to normal streaming; Remote Monitor and Input-only retain their host-controlled behavior. Remote Monitor asks for a virtual display when the Virtual display value is on, which The PC's own setting turns off and Virtual display turns on. A saved choice is sent only to a host with display modes. With **The PC’s own setting** and **Rotate**, Android can follow a turn when the PC reports that it will use a virtual display by default. With an older PC app, choose **Virtual display** explicitly to follow a turn.
 
 On Android, long-press **Remote Monitor** in the PC’s app list and choose **Stream settings**. Turn on **Mute audio** to silence the tablet, and choose **Keep PC audio playing** if you want sound on the PC. Save your changes. The same settings apply when you resume Remote Monitor on this PC. Desktop and individual games keep their own settings.
 
