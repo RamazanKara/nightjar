@@ -384,6 +384,7 @@ settings_fields!(
     bool motion_cover,
     bool console_home,
     bool siri_remote_pointer,
+    bool webos_game_mode,
     bool quick_resume,
     bool input_only_any_host,
     bool settings_more_open,

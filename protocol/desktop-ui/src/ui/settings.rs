@@ -138,6 +138,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["vsync"],
         &["fractional_vsync"],
         &["phase_lock"],
+        &["webos_game_mode"],
         &["upscaling"],
         &["upscale_sharpness"],
         &["align_video_top"],

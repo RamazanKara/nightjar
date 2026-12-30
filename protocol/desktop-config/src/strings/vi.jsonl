@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Ngắn đưa âm thanh đến sớm hơn khoảng 5 ms. Bình thường hữu ích khi âm thanh bị rè. Tự động chọn mức phù hợp với hệ thống này. Áp dụng cho stream tiếp theo."]
 ["Beta releases", "Bản beta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Nhận phiên bản mới sớm hơn, gần như mỗi ngày. Chúng có thể có lỗi."]
+["TV game mode", "Chế độ trò chơi trên TV"]
+["Needs Homebrew Channel with root access on this TV.", "Cần có Homebrew Channel với quyền root trên TV này."]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "Chuyển TV sang chế độ hình ảnh và âm thanh Trò chơi, tắt TruMotion, OLED Motion và khử nhiễu khi phát trực tuyến rồi khôi phục khi rời đi. Cần Homebrew Channel có quyền root; hãy để tắt nếu bạn tự chỉnh chế độ hình ảnh."]

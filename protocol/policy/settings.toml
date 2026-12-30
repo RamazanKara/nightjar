@@ -5012,6 +5012,14 @@ override_allowed = true
 android_key = "checkbox_phase_lock"
 
 [[desktop_setting]]
+key = "webos_game_mode"
+search = ["game mode", "picture mode", "trumotion", "oled motion", "low latency"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "overlay"
 rust_type = "bool"
 default_expr = "false"

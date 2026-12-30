@@ -134,6 +134,10 @@ pub struct Settings {
     /// Display phase lock (Android's `checkbox_phase_lock`): send display-latch timing reports
     /// (`0x5530`) to compatible hosts so captures land right before scanout.
     pub phase_lock: bool,
+    /// Rooted LG webOS TVs only: switch the TV's picture and sound profiles to Game mode and turn
+    /// off TruMotion, OLED Motion and noise reduction during a stream, then restore them on exit
+    /// (via Homebrew Channel's root service).
+    pub webos_game_mode: bool,
     /// The performance overlay is on (Android's `checkbox_enable_perf_overlay`), showing
     /// `overlay_mode` in the `overlay_position` corner. The stream menu and its shortcut change
     /// these and keep them.

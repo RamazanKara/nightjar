@@ -138,6 +138,9 @@ pub struct PlatformHooks {
     pub first_letters: fn(Lang) -> Option<SystemFonts>,
     /// Whether this device can render HDR calibration patterns (`false` on legacy webOS 4 NDL v1).
     pub hdr_calibration_supported: fn() -> bool,
+    /// Rooted LG webOS TVs: whether Homebrew Channel reports root access so Nightjar can switch
+    /// the TV's picture and sound profiles during a stream.
+    pub webos_game_mode_supported: fn() -> bool,
 }
 
 const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
@@ -195,6 +198,10 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     font_loader: None,
     first_letters: |_| None,
     hdr_calibration_supported: || true,
+    #[cfg(test)]
+    webos_game_mode_supported: || WEBOS_GAME_MODE_FOR_TEST.with(Cell::get),
+    #[cfg(not(test))]
+    webos_game_mode_supported: || false,
 };
 
 impl Default for PlatformHooks {
@@ -217,6 +224,13 @@ thread_local! {
         const { Cell::new(cfg!(any(windows, target_os = "linux"))) };
     static AMD_FOR_TEST: Cell<AmdForTest> = const { Cell::new(AmdForTest::None) };
     static GAME_SHEET_FOR_TEST: Cell<Option<GameSheet>> = const { Cell::new(None) };
+    static WEBOS_GAME_MODE_FOR_TEST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Overrides [`PlatformHooks::webos_game_mode_supported`] on the current test thread.
+#[cfg(test)]
+pub(crate) fn set_webos_game_mode_for_test(supported: bool) {
+    WEBOS_GAME_MODE_FOR_TEST.with(|f| f.set(supported));
 }
 
 /// Gives this test's thread a sound system that takes "Sound output delay", or one that doesn't.

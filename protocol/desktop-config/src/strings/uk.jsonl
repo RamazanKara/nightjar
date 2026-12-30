@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "«Коротка» дає звук приблизно на 5 мс раніше. «Звичайна» допомагає, якщо він тріщить. «Автоматично» вибирає те, що підходить цій системі. Застосовується з наступного потоку."]
 ["Beta releases", "Бета-версії"]
 ["Get new versions sooner, about every day. They can have bugs.", "Нові версії надходять раніше, приблизно щодня. У них можуть бути помилки."]
+["TV game mode", "Ігровий режим телевізора"]
+["Needs Homebrew Channel with root access on this TV.", "Потрібен Homebrew Channel із правами root на цьому телевізорі."]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "Перемикає телевізор в ігровий режим зображення та звуку й вимикає TruMotion, OLED Motion і шумозаглушення під час трансляції, а після виходу відновлює попередні налаштування. Потрібен Homebrew Channel із правами root; залиште вимкненим, якщо налаштовуєте режими зображення вручну."]

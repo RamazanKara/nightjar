@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "짧게는 소리를 약 5ms 더 빨리 들려줍니다. 소리가 지직거리면 보통이 도움이 됩니다. 자동은 이 시스템에 맞는 값을 고릅니다. 다음 스트림부터 적용됩니다."]
 ["Beta releases", "베타 버전"]
 ["Get new versions sooner, about every day. They can have bugs.", "새 버전을 거의 매일, 더 빨리 받습니다. 버그가 있을 수 있습니다."]
+["TV game mode", "TV 게임 모드"]
+["Needs Homebrew Channel with root access on this TV.", "이 TV에서 루트 권한이 있는 Homebrew Channel이 필요합니다."]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "스트리밍 중 TV를 게임 화질·음향 모드로 전환하고 TruMotion, OLED Motion 및 노이즈 감소를 끈 뒤 종료 시 복원합니다. 루트 권한이 있는 Homebrew Channel이 필요하며, 화질 모드를 직접 설정한다면 꺼 두세요."]

@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Breve anticipa l'audio di circa 5 ms. Normale aiuta se gracchia. Automatico sceglie ciò che è adatto a questo sistema. Si applica al prossimo stream."]
 ["Beta releases", "Versioni beta"]
 ["Get new versions sooner, about every day. They can have bugs.", "Ricevi prima le nuove versioni, quasi ogni giorno. Possono contenere errori."]
+["TV game mode", "Modalità Gioco della TV"]
+["Needs Homebrew Channel with root access on this TV.", "Richiede Homebrew Channel con accesso root su questa TV."]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "Imposta la TV sulle modalità immagine e audio Gioco e disattiva TruMotion, OLED Motion e la riduzione del rumore durante lo streaming, ripristinandole all'uscita. Richiede Homebrew Channel con accesso root; lascia disattivato se imposti da solo le modalità immagine."]

@@ -3776,3 +3776,6 @@
 ["Short brings the sound about 5 ms sooner. Normal helps if it crackles. Automatic picks what suits this system. Applies to the next stream.", "Kısa, sesi yaklaşık 5 ms daha erken getirir. Normal, ses çıtırdıyorsa yardımcı olur. Otomatik, bu sisteme uygun olanı seçer. Bir sonraki yayında uygulanır."]
 ["Beta releases", "Beta sürümler"]
 ["Get new versions sooner, about every day. They can have bugs.", "Yeni sürümleri daha erken, neredeyse her gün alın. Hatalar içerebilirler."]
+["TV game mode", "TV oyun modu"]
+["Needs Homebrew Channel with root access on this TV.", "Bu TV’de root erişimli Homebrew Channel gerekir."]
+["Switch the TV to Game picture and sound modes and turn off TruMotion, OLED Motion and noise reduction during a stream, then restore them when you leave. Needs Homebrew Channel with root access; leave off if you set picture modes yourself.", "Yayın sırasında TV’yi Oyun görüntü ve ses modlarına geçirir, TruMotion, OLED Motion ve gürültü azaltmayı kapatır, çıktığınızda geri yükler. Root erişimli Homebrew Channel gerekir; görüntü modlarını kendiniz ayarlıyorsanız kapalı bırakın."]
