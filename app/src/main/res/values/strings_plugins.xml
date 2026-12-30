@@ -42,4 +42,6 @@
     <string name="plugin_invalid">Nightjar can\'t read this plugin.</string>
     <string name="plugin_too_large">A plugin can be at most 16 KB.</string>
     <string name="plugin_correction">%1$s changed from %2$s to %3$s for contrast.</string>
+    <string name="plugin_alike">More like this in your library</string>
+    <string name="plugin_yours">Your games</string>
 </resources>

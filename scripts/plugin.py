@@ -37,6 +37,15 @@ def object_pairs(pairs):
 
 
 def cargo(*args, **kwargs):
+    # Local batches can reuse the two binaries from a single build. CI always builds from source.
+    renderer = args[0] == "test"
+    binary = os.environ.get("NIGHTJAR_PLUGIN_RENDERER" if renderer else "NIGHTJAR_PLUGIN_CHECKER")
+    if binary and not os.getenv("CI"):
+        path = Path(binary)
+        require(path.is_absolute() and path.is_file(), f"Expected an absolute binary path, got {binary}")
+        command = [path, "plugin_pictures", "--ignored", "--nocapture"] if renderer else [path]
+        subprocess.run(command, cwd=ROOT / "client/protocol/desktop-ui", check=True, **kwargs)
+        return
     subprocess.run([sys.executable, "tools/dev.py", "cargo", "--client", "--", *args],
                    cwd=ROOT, check=True, **kwargs)
 
@@ -150,15 +159,21 @@ def added_folder(base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["check", "shots"])
-    parser.add_argument("id", nargs="?")
-    parser.add_argument("--added-since")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("id", nargs="?")
+    target.add_argument("--all", action="store_true")
+    target.add_argument("--added-since")
     parser.add_argument("--artifacts", type=Path)
     args = parser.parse_args()
-    name = added_folder(args.added_since) if args.added_since else args.id
-    require(name and ID.fullmatch(name), "Provide an id")
-    if name == "own" and args.command == "shots":
-        (PLUGINS / "own").mkdir(exist_ok=True)
-    check(PLUGINS / name, args.command == "shots", args.artifacts)
+    if args.all:
+        names = sorted({"own"} | {p.name for p in PLUGINS.iterdir() if p.is_dir()})
+    else:
+        names = [added_folder(args.added_since) if args.added_since else args.id]
+    for name in names:
+        require(name and ID.fullmatch(name), "Provide an id")
+        if name == "own" and args.command == "shots":
+            (PLUGINS / "own").mkdir(exist_ok=True)
+        check(PLUGINS / name, args.command == "shots", args.artifacts)
 
 
 if __name__ == "__main__":

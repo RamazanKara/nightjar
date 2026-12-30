@@ -26,3 +26,5 @@ Use `phone`, `tablet`, `desktop` or `tv` on a group to replace individual fields
 The renderer checks all four forms, day and night, Home and the game page, with English, German at 130% and Japanese in the system face. It packs 16 English WebP previews under `shots/`, up to 40 KiB each, plus `plugin.sha256`. Keep the generated files together. For maintainers, `shots own` generates Nightjar's built-in previews.
 
 [RamazanKara's Rubylight](https://github.com/RamazanKara/Rubylight) (formerly Butterpollo) and Nightjar are GPL-3.0-only. The five included recipes are CC0-1.0.
+
+For a local batch, use `shots --all` then `check --all`. To reuse a build from this same revision, set `NIGHTJAR_PLUGIN_RENDERER` to the absolute path of the desktop UI test binary and `NIGHTJAR_PLUGIN_CHECKER` to the absolute path of the policy's `plugin_check` example. CI always builds from source.
