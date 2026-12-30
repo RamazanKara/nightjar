@@ -173,4 +173,5 @@
     <string name="frame_generation_menu_title">Geração de quadros</string>
     <string name="frame_generation_source_device">Este dispositivo</string>
     <string name="frame_generation_source_pc">O PC</string>
+    <string name="stream_privacy_curtain_count">Monitores cobertos %1$d/%2$d</string>
 </resources>

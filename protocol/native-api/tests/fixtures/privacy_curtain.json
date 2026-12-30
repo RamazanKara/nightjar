@@ -3,5 +3,7 @@
   "active": false,
   "emergency_dismissed": false,
   "can_toggle": false,
-  "monitors_covered": 0
+  "monitors_covered": 0,
+  "monitors_total": 0,
+  "coverage_complete": false
 }

@@ -570,8 +570,7 @@ final class StreamMenuModulePage {
 
     private static boolean privacyCurtainActive(Options o) {
         return o.privacyCurtainStatus != null
-                && o.privacyCurtainStatus.active
-                && o.privacyCurtainStatus.monitorsCovered > 0
+                && o.privacyCurtainStatus.acknowledged()
                 && (o.privacyCurtainStatus.mode == com.limelight.nativeapi.NativePrivacyCurtain.Mode.BLANK
                     || o.privacyCurtainStatus.mode == com.limelight.nativeapi.NativePrivacyCurtain.Mode.POSTER);
     }
@@ -585,6 +584,10 @@ final class StreamMenuModulePage {
             return activity.getString(o.privacyCurtainUnread
                     ? R.string.stream_privacy_curtain_unread
                     : R.string.stream_privacy_curtain_checking);
+        }
+        if (o.privacyCurtainStatus.monitorsTotal > 0 && !o.privacyCurtainStatus.emergencyDismissed) {
+            return activity.getString(R.string.stream_privacy_curtain_count,
+                    o.privacyCurtainStatus.monitorsCovered, o.privacyCurtainStatus.monitorsTotal);
         }
         if (privacyCurtainActive(o)) {
             return privacyCurtainModeLabel(activity, o.privacyCurtainStatus.mode);

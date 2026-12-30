@@ -36,6 +36,16 @@ pub(crate) fn privacy_curtain_mode_label(
     }
 }
 
+pub(crate) fn curtain_count(
+    status: &nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus,
+) -> Option<String> {
+    let total = status.monitors_total.filter(|&n| n > 0)?;
+    Some(trf(
+        strings::en("Monitors covered {}/{}"),
+        &[&status.monitors_covered, &total],
+    ))
+}
+
 enum PrivacyCurtainReply {
     Status(
         u64,
@@ -176,10 +186,20 @@ impl PrivacyCurtainControl {
                     self.toggling = false;
                     match res {
                         Ok(status) => {
-                            let label = privacy_curtain_mode_label(status.mode);
+                            let label = privacy_curtain_mode_label(requested);
+                            let confirmed =
+                                nightjar_policy::privacy_curtain::confirmed(&status, requested);
+                            let count = curtain_count(&status);
+                            self.error = (!confirmed).then(|| {
+                                trf(
+                                    strings::en("Could not set privacy curtain to {}: {}"),
+                                    &[&label, &count.as_deref().unwrap_or_else(|| tr("Failed"))],
+                                )
+                            });
+                            toast = self.error.clone().or(count).or_else(|| {
+                                Some(trf(strings::en("Privacy curtain: {}"), &[&label]))
+                            });
                             self.status = Some(status);
-                            self.error = None;
-                            toast = Some(trf(strings::en("Privacy curtain: {}"), &[&label]));
                         }
                         Err(e) => {
                             let label = privacy_curtain_mode_label(requested);
@@ -3366,6 +3386,8 @@ mod overlay_font_tests {
             emergency_dismissed: false,
             can_toggle: true,
             monitors_covered: 1,
+            monitors_total: None,
+            coverage_complete: None,
         };
         tx.send(PrivacyCurtainReply::Status(2, Ok(ok_status.clone())))
             .unwrap();
@@ -3394,6 +3416,8 @@ mod overlay_font_tests {
                 emergency_dismissed: false,
                 can_toggle: true,
                 monitors_covered: 1,
+                monitors_total: None,
+                coverage_complete: None,
             }),
         ))
         .unwrap();

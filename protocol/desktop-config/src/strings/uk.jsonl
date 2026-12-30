@@ -3685,3 +3685,4 @@
 ["The PC picks the monitor.", "Монітор обирає ПК."]
 ["The monitor you picked is not available, so this stream shows the PC’s own choice.", "Вибраний монітор недоступний, тому ця трансляція показує той, який обрав ПК."]
 ["The PC does not let this device pick a monitor, so this stream shows the PC’s own choice. To change that, allow Keyboard for this device in Rubylight on the PC.", "ПК не дозволяє цьому пристрою вибирати монітор, тому ця трансляція показує той, який обрав ПК. Щоб це змінити, дозвольте цьому пристрою «Клавіатура» в Rubylight на ПК."]
+["Monitors covered {}/{}", "Приховано моніторів {0}/{1}"]

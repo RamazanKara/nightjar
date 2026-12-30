@@ -23,6 +23,10 @@ pub struct PrivacyCurtainStatus {
     pub emergency_dismissed: bool,
     pub can_toggle: bool,
     pub monitors_covered: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitors_total: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage_complete: Option<bool>,
 }
 
 /// `POST /session/privacy-curtain` request body.
@@ -42,6 +46,8 @@ mod tests {
             serde_json::from_str(include_str!("../tests/fixtures/privacy_curtain.json")).unwrap();
         assert_eq!(status.mode, PrivacyCurtainMode::Off);
         assert!(!status.active);
+        assert_eq!(status.monitors_total, Some(0));
+        assert_eq!(status.coverage_complete, Some(false));
         assert!(!status.emergency_dismissed);
         assert!(!status.can_toggle);
         assert_eq!(status.monitors_covered, 0);
@@ -52,6 +58,8 @@ mod tests {
         .unwrap();
         assert_eq!(newer.mode, PrivacyCurtainMode::Unknown);
         assert!(newer.active);
+        assert_eq!(newer.coverage_complete, None);
+        assert_eq!(newer.monitors_total, None);
         assert_eq!(newer.monitors_covered, 2);
     }
 
