@@ -11,6 +11,8 @@ import android.media.AudioRouting;
 import android.media.AudioTrack;
 import android.os.Handler;
 
+import com.limelight.computers.HostSoundMemory;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -1169,6 +1171,33 @@ public class AndroidAudioOutputTest {
         renderer.refreshRoute(0);
         assertEquals("unknown (attached: speaker+usb-headset)", ReflectionHelpers.getField(renderer, "routes"));
         ReflectionHelpers.setField(renderer, "nativeAudio", 0L);
+    }
+
+    @Test public void aNetworkKnownForItsPausesStartsTheReserveWhereItSettled() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        HostSoundMemory last = new HostSoundMemory(context, "pc", AudioBufferPolicy.MAX_RESERVE_MS);
+        last.levelMs("usb-headset");
+        for (int s = 0; s < 60; s++) last.second(74, true);
+        last.close();
+        HostSoundMemory.awaitWritten();
+
+        for (int soundBufferMs : new int[] {0, 20}) {
+            UnavailableOutput renderer = new UnavailableOutput(context);
+            ReflectionHelpers.setField(renderer, "soundBufferMs", soundBufferMs);
+            renderer.attached = new int[][] {{1, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}, {7, AudioDeviceInfo.TYPE_USB_HEADSET}};
+            ReflectionHelpers.setField(renderer, "sampleRate", 48000);
+            ReflectionHelpers.setField(renderer, "nativeAudio", 1L);
+            renderer.rememberSound("pc");
+            for (int device : new int[] {1, 0, 7}) {
+                renderer.reservePolicy = AudioBufferPolicy.forReserve(192, 8192, 672, 0, 0, 48000);
+                renderer.refreshRoute(device);
+                assertEquals("device " + device + ", buffer " + soundBufferMs,
+                        device == 7 && soundBufferMs == 0 ? 3648 : 672, renderer.reservePolicy.frames());
+            }
+            ReflectionHelpers.setField(renderer, "nativeAudio", 0L);
+            renderer.cleanup();
+        }
+        HostSoundMemory.awaitWritten();
     }
 
     @Test public void bluetoothRoutePushesItsMeasuredAvOffsetAndWiredAndCleanupClearIt() {

@@ -69,6 +69,13 @@ public final class NightjarHostsJni {
     public static native String metaPinnedGet(long handle, String uuid);
     public static native void metaPinnedSet(long handle, String uuid, String address, int port);
 
+    // What a PC's streams settled on for their sound (`host_meta.json`), one handle per stream
+    public static native long soundMemoryOpen(long metaHandle, String uuid, int network, int usualMs);
+    public static native void soundMemoryClose(long handle);
+    public static native int soundMemoryLevelMs(long handle, String output, long nowSeconds);
+    public static native boolean soundMemorySecond(long handle, int levelMs, boolean longPause, long nowSeconds);
+    public static native boolean soundMemorySave(long handle);
+
     // Client pairing identity (`identity.json`)
     public static native String identityLoadOrCreate(
             String dirPath, String legacyUniqueId, String legacyCertPem, byte[] legacyKeyPkcs8);
