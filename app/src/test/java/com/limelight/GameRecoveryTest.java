@@ -483,7 +483,7 @@ public class GameRecoveryTest {
                 R.string.stream_recovery_session_changed, R.string.startup_app_missing,
                 R.string.startup_resume_missing, R.string.startup_device_resolution_unsupported,
                 R.string.startup_launch_cancelled, R.string.input_only_other_game, R.string.startup_permission_denied,
-                R.string.guest_denied, R.string.guest_blocked}) {
+                R.string.guest_denied, R.string.guest_blocked, R.string.guest_leave_first}) {
             Game game = recoveryGame();
             game.conn = new MuteConnection() {
                 @Override public int getStartupFailureMessage() { return reason; }

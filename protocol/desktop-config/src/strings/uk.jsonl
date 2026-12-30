@@ -2759,6 +2759,7 @@
 ["The person playing removed you from the game. Ask them before you join again.", "Той, хто грає, вигнав вас із гри. Запитайте його, перш ніж приєднуватися знову."]
 ["Your time as a guest is over. Ask the person playing to let you in again.", "Ваш гостьовий час минув. Попросіть того, хто грає, впустити вас знову."]
 ["You can only join a game someone is playing on this PC. Ask them to start one, then select it here.", "Ви можете приєднатися лише до гри, у яку хтось грає на цьому ПК. Попросіть запустити гру, а потім виберіть її тут."]
+["You are playing as a guest on this PC. Leave the game first.", "Ви граєте на цьому ПК як гість. Спочатку вийдіть із гри."]
 ["Waiting for the person playing to let you in…", "Очікування, доки той, хто грає, впустить вас…"]
 ["Continue here moves the game to this device and ends the stream on {}. Stream here too shows it on both devices.", "«Продовжити тут» переносить гру на цей пристрій і завершує трансляцію на {}. «Транслювати і тут» показує її на обох пристроях."]
 ["{} is playing on {}. That stream ends, and unsaved progress is lost.", "{0} запущено на {1}. Та трансляція завершиться, а незбережений прогрес буде втрачено."]

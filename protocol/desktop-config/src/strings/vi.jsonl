@@ -2759,6 +2759,7 @@
 ["The person playing removed you from the game. Ask them before you join again.", "Người đang chơi đã đưa bạn ra khỏi trò chơi. Hãy hỏi họ trước khi tham gia lại."]
 ["Your time as a guest is over. Ask the person playing to let you in again.", "Thời gian làm khách của bạn đã hết. Hãy nhờ người đang chơi cho bạn vào lại."]
 ["You can only join a game someone is playing on this PC. Ask them to start one, then select it here.", "Bạn chỉ có thể tham gia trò chơi mà ai đó đang chơi trên PC này. Hãy nhờ họ bắt đầu một trò chơi rồi chọn trò chơi đó tại đây."]
+["You are playing as a guest on this PC. Leave the game first.", "Bạn đang chơi với tư cách khách trên PC này. Hãy rời trò chơi trước."]
 ["Waiting for the person playing to let you in…", "Đang chờ người đang chơi cho bạn vào…"]
 ["Continue here moves the game to this device and ends the stream on {}. Stream here too shows it on both devices.", "“Tiếp tục tại đây” chuyển trò chơi sang thiết bị này và kết thúc stream trên {}. “Cũng phát tại đây” hiển thị trò chơi trên cả hai thiết bị."]
 ["{} is playing on {}. That stream ends, and unsaved progress is lost.", "{0} đang chơi trên {1}. Stream đó sẽ kết thúc và tiến trình chưa lưu sẽ mất."]

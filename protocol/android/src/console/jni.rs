@@ -525,5 +525,6 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_guestN
         Some(GuestNotice::Removed) => 5,
         Some(GuestNotice::TimeEnded) => 6,
         Some(GuestNotice::NothingToJoin) => 7,
+        Some(GuestNotice::LeaveFirst) => 8,
     }
 }

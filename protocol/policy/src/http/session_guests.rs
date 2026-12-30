@@ -159,12 +159,14 @@ pub enum GuestNotice {
     TimeEnded,
     /// A device paired from an invite asked for anything but the game being played.
     NothingToJoin,
+    /// A paired guest needs to leave before starting another game.
+    LeaveFirst,
 }
 
 /// Reads the PC's words to a guest: the refusal of a launch, or why its stream ended
 /// (`RustHostLastFailure`). None for anything else, which keeps the PC's own words.
 pub fn guest_notice(message: &str) -> Option<GuestNotice> {
-    const WORDS: [(&str, GuestNotice); 9] = [
+    const WORDS: [(&str, GuestNotice); 10] = [
         ("The player did not let you join", GuestNotice::Denied),
         (
             "Nobody answered your request to join",
@@ -183,6 +185,10 @@ pub fn guest_notice(message: &str) -> Option<GuestNotice> {
         (KICKED, GuestNotice::Removed),
         (EXPIRED, GuestNotice::TimeEnded),
         (INVITED_JOINS_ONLY, GuestNotice::NothingToJoin),
+        (
+            "You are playing as a guest on this PC. Leave the game first.",
+            GuestNotice::LeaveFirst,
+        ),
     ];
     let message = message.trim();
     WORDS
@@ -310,6 +316,10 @@ mod tests {
             (KICKED, GuestNotice::Removed),
             (EXPIRED, GuestNotice::TimeEnded),
             (INVITED_JOINS_ONLY, GuestNotice::NothingToJoin),
+            (
+                "You are playing as a guest on this PC. Leave the game first.",
+                GuestNotice::LeaveFirst,
+            ),
         ] {
             assert_eq!(guest_notice(words), Some(notice), "{words}");
         }

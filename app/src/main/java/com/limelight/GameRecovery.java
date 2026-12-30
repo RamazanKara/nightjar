@@ -1072,6 +1072,7 @@ final class GameRecovery {
                 || reason == R.string.startup_confirmation_rejected || reason == R.string.startup_confirmation_timed_out
                 || reason == R.string.startup_launch_cancelled || reason == R.string.input_only_other_game
                 || reason == R.string.guest_game_ended || reason == R.string.guest_blocked
+                || reason == R.string.guest_leave_first
                 || reason == R.string.guest_nothing_to_join) return Actions.BACK;
         if (decoderFailed) return Actions.BACK;
         if (reason == R.string.startup_host_resolution_unsupported
