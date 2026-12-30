@@ -706,7 +706,7 @@ fn a_recovery_anchor_arriving_at_the_backstop_does_not_request_another_idr() {
         );
         assert!(routed.contains(&VideoSignal::FrameSeen { frame: 5 }));
         assert!(
-            !routed.contains(&VideoSignal::RequestIdr),
+            !routed.contains(&VideoSignal::RequestIdr) && !routed.contains(&VideoSignal::RetryIdr),
             "{kind}: {routed:?}"
         );
         assert!(shared.reanchor_active.load(Ordering::Acquire));
@@ -746,7 +746,7 @@ fn another_confirmed_loss_requests_an_idr_without_a_second_backstop_request() {
             |signals| {
                 requests += signals
                     .drain(..)
-                    .filter(|s| matches!(s, VideoSignal::RequestIdr))
+                    .filter(|s| matches!(s, VideoSignal::RequestIdr | VideoSignal::RetryIdr))
                     .count();
             },
         );
@@ -778,8 +778,18 @@ fn a_recovery_anchor_rejected_by_the_queue_cannot_cancel_the_backstop() {
     assert_eq!(shared.queue.len(), 0);
     assert!(shared.reanchor_active.load(Ordering::Acquire));
     lock(&shared.reanchor).gate.hasten(0);
-    let drops = lock(&shared.stats).frame_drops;
-    assert!(shared.reanchor_poll(drops, false, None, None));
+    let mut routed = Vec::new();
+    receive_batch(
+        &shared,
+        None,
+        &mut Vec::new(),
+        0,
+        |_| unreachable!(),
+        &mut None,
+        &mut staged,
+        |signals| routed.append(signals),
+    );
+    assert_eq!(routed, [VideoSignal::RetryIdr]);
 }
 
 #[test]

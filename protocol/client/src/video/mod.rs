@@ -311,8 +311,10 @@ pub use rubylight_protocol::fec_report::FecBlock;
 /// What the receiver tells the control stream, in the order the C core would act on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VideoSignal {
-    /// `LiRequestIdrFrame`: drop pending invalidations and request a key frame.
+    /// `LiRequestIdrFrame`: request a key frame after a new failure.
     RequestIdr,
+    /// The recovery timer fired without a new failure.
+    RetryIdr,
     /// The decoder successfully decoded key frame `frame`: cancels any earlier deferred IDR
     /// request while keeping the outbound IDR rate-limit window intact.
     IdrDecoded { frame: u32 },

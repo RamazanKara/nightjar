@@ -108,8 +108,8 @@ pub struct ControlSession {
     events: Vec<ControlEvent>,
 
     idr_requested: bool,
-    /// The newest video frame seen when `idr_requested` was armed, so a strictly newer decoded
-    /// IDR can cancel a stale deferred request while an older queued IDR cannot.
+    /// Newest frame at the failure. Keep it through sending and timer retries so
+    /// a strictly newer decoded IDR can cancel the retry.
     idr_requested_at_frame: Option<u32>,
     /// When the last `REQUEST_IDR_FRAME` was queued for transmission, for enforcing
     /// `options.idr_request_interval`.
@@ -492,11 +492,11 @@ impl ControlSession {
         let idr_wake = self.idr_due(now);
         // Only a request actually sent supersedes newer RFI and LTR feedback.
         if self.idr_requested && idr_wake.is_none() {
-            self.idr_requested = false;
-            self.idr_requested_at_frame = None;
-            self.last_idr_sent = Some(now);
-            self.reference_frames.clear();
-            self.queue(&ClientMessage::RequestIdrFrame);
+            if self.queue(&ClientMessage::RequestIdrFrame) {
+                self.idr_requested = false;
+                self.last_idr_sent = Some(now);
+                self.reference_frames.clear();
+            }
         } else if !self.reference_frames.is_empty() {
             let mut range: Option<(u32, u32)> = None;
             while let Some(control) = self.reference_frames.pop_front() {

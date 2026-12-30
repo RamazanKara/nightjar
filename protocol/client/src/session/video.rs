@@ -382,6 +382,7 @@ pub fn route(control: &ControlHandle, signals: &mut Vec<VideoSignal>) {
 fn wakes_control(signal: &VideoSignal) -> bool {
     match signal {
         VideoSignal::RequestIdr
+        | VideoSignal::RetryIdr
         | VideoSignal::InvalidateFrames { .. }
         | VideoSignal::FrameReceived { ltr: true, .. }
         | VideoSignal::TransportFeedback(_) => true,
@@ -791,7 +792,7 @@ fn receive_thread(
             if shared.reanchor_active.load(Ordering::Acquire) {
                 let drops = shared.stats().frame_drops;
                 if shared.reanchor_poll(drops, false, None, None) && !decoder_requested {
-                    signals.push(VideoSignal::RequestIdr);
+                    signals.push(VideoSignal::RetryIdr);
                 }
             }
             if !signals.is_empty() {
@@ -1066,7 +1067,7 @@ fn receive_batch_stamped_inner(
                         receiver.last_drop_boundary(),
                     )
                 {
-                    signals.push(VideoSignal::RequestIdr);
+                    signals.push(VideoSignal::RetryIdr);
                 }
                 section_ended = frame_completed || signals[before..].iter().any(ends_section);
                 if let Some(d) = direct.as_deref_mut() {
@@ -1087,7 +1088,7 @@ fn receive_batch_stamped_inner(
                 && shared.reanchor_poll(stats.frame_drops, reanchor_disabled, None, None)
                 && recovery_anchor.is_none()
             {
-                signals.push(VideoSignal::RequestIdr);
+                signals.push(VideoSignal::RetryIdr);
             }
             shared.publish_stats(stats, last_published_stats);
         }

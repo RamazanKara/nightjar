@@ -92,19 +92,27 @@ pub(super) struct FecSummaries {
 }
 
 impl ControlSession {
-    /// The decoder needs an IDR frame; pending invalidations are dropped.
+    /// A new failure needs an IDR. Only sending it supersedes pending feedback.
     pub fn request_idr_frame(&mut self) {
-        self.reference_frames.clear();
         self.idr_requested = true;
         self.idr_requested_at_frame = self.first_frame_at.map(|_| self.last_seen_frame);
+    }
+
+    /// A timer retry describes the same failure. A key frame already on the way
+    /// can still satisfy the request while the cooldown holds it back.
+    pub(in crate::control) fn retry_idr_frame(&mut self) {
+        if !self.idr_requested && self.idr_requested_at_frame.is_none() {
+            self.request_idr_frame();
+        } else {
+            self.idr_requested = true;
+        }
     }
 
     /// A key frame was decoded: cancel any deferred IDR request from an earlier frame while
     /// preserving `last_idr_sent` so a failure immediately after this IDR still respects
     /// `options.idr_request_interval`.
     pub fn idr_decoded(&mut self, frame: u32) {
-        if self.idr_requested
-            && !self.options.idr_request_interval.is_zero()
+        if !self.options.idr_request_interval.is_zero()
             && self
                 .idr_requested_at_frame
                 .is_none_or(|req| is_before32(req, frame))

@@ -702,6 +702,40 @@ fn only_a_newer_idr_cancels_the_request_and_keeps_the_cooldown() {
 }
 
 #[test]
+fn a_timer_retry_preserves_the_pending_failure_but_a_new_failure_moves_it() {
+    let interval = Duration::from_millis(1500);
+    for (deferred, new_failure) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut s = session(SessionOptions {
+            idr_request_interval: interval,
+            ..Default::default()
+        });
+        let now = Instant::now();
+        s.start(now);
+        if deferred {
+            s.request_idr_frame();
+            s.poll(now);
+            host_reads(&mut s);
+        }
+        s.frame_seen(100, now);
+        s.request_idr_frame();
+        s.poll(now);
+        assert_eq!(sent_idr(&mut s), !deferred);
+        let retry = now + Duration::from_millis(500);
+        s.frame_seen(500, retry);
+        if new_failure {
+            s.request_idr_frame();
+        } else {
+            s.retry_idr_frame();
+        }
+        s.poll(retry);
+        assert!(!sent_idr(&mut s));
+        s.idr_decoded(495);
+        s.poll(now + interval);
+        assert_eq!(sent_idr(&mut s), new_failure);
+    }
+}
+
+#[test]
 fn a_deferred_idr_does_not_hold_new_rfi_or_ltr_feedback() {
     let mut s = session(SessionOptions {
         reference_frame_invalidation: true,
@@ -717,6 +751,7 @@ fn a_deferred_idr_does_not_hold_new_rfi_or_ltr_feedback() {
     s.request_idr_frame();
     s.frame_complete(2, true);
     s.frame_loss(3, 4);
+    s.request_idr_frame(); // Feedback queued before this deferred request must survive too.
     s.poll(now);
     let kinds: Vec<_> = host_reads(&mut s).iter().map(|m| m.2).collect();
     assert_eq!(kinds, [0x0350, 0x0301]);
