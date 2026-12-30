@@ -24,6 +24,7 @@ use crate::load_watch::{LoadWatch, Seen};
 use crate::logf;
 use crate::ndl::{self, HdrInfo};
 use crate::opus;
+use crate::phase::{PhaseAction, PhaseBridge, PhaseConfig, PhaseDriver};
 
 /// What a stretch of frames took on their way to the TV, for the statistics: each stage Nightjar
 /// can see, from the host's own report to NDL taking the frame.
@@ -179,6 +180,11 @@ pub struct MediaShared {
     render_now: AtomicI32,
     render_max: AtomicI32,
     timing: Mutex<Timing>,
+    /// Display phase lock (`0x5530`): armed when enabled by settings and offered by the host.
+    phase_config: Mutex<Option<PhaseConfig>>,
+    host_phase_lock: AtomicBool,
+    phase_driver: Mutex<Option<PhaseDriver>>,
+    phase_bridge: Mutex<Option<Arc<PhaseBridge>>>,
 }
 
 impl MediaShared {
@@ -211,6 +217,10 @@ impl MediaShared {
             render_now: AtomicI32::new(-1),
             render_max: AtomicI32::new(-1),
             timing: Mutex::new(Timing::default()),
+            phase_config: Mutex::new(None),
+            host_phase_lock: AtomicBool::new(false),
+            phase_driver: Mutex::new(None),
+            phase_bridge: Mutex::new(None),
         })
     }
 
@@ -536,13 +546,110 @@ impl MediaShared {
         self.apply_hdr_snapshot(ndl, generation, snapshot);
     }
 
+    /// Arms webOS display phase lock for this stream (starts once the host advertises `0x5530`
+    /// and NDL loads with `NDL_DirectVideoGetRenderBufferLength` support).
+    pub fn configure_phase_lock(&self, config: PhaseConfig) {
+        if self.legacy {
+            return;
+        }
+        *self.phase_config.lock().unwrap_or_else(|p| p.into_inner()) = Some(config);
+    }
+
+    /// Notes that the host announced `0x5530` Phase Lock reports during RTSP DESCRIBE.
+    pub fn enable_host_phase_lock(self: &Arc<Self>) {
+        if self.legacy {
+            return;
+        }
+        self.host_phase_lock.store(true, Ordering::Release);
+        if self.load_gen.load(Ordering::Acquire) != 0
+            && let Ok(ndl) = ndl::ndl()
+        {
+            self.maybe_start_phase_lock(ndl);
+        }
+    }
+
+    fn maybe_start_phase_lock(self: &Arc<Self>, ndl: &ndl::Ndl) {
+        if self.legacy || !self.host_phase_lock.load(Ordering::Acquire) || !ndl.has_render_buffer()
+        {
+            return;
+        }
+        let Some(config) = *self.phase_config.lock().unwrap_or_else(|p| p.into_inner()) else {
+            return;
+        };
+        let mut slot = self.phase_driver.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.is_some() {
+            return;
+        }
+        let weak = Arc::downgrade(self);
+        if let Some(driver) = PhaseDriver::start(config, move |depth, took_us| {
+            if let Some(shared) = weak.upgrade() {
+                shared.queried(took_us);
+                shared.render_now.store(depth, Ordering::Relaxed);
+                shared.render_max.fetch_max(depth, Ordering::Relaxed);
+            }
+        }) {
+            *self.phase_bridge.lock().unwrap_or_else(|p| p.into_inner()) =
+                Some(driver.bridge().clone());
+            *slot = Some(driver);
+        }
+    }
+
+    fn phase_polling_queue(&self) -> bool {
+        self.phase_bridge
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .is_some_and(|bridge| bridge.is_polling_queue())
+    }
+
+    fn on_video_frame_submitted(&self) {
+        let bridge = self
+            .phase_bridge
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        if let Some(bridge) = bridge
+            && bridge.on_frame()
+        {
+            crate::sdl::wake();
+        }
+    }
+
+    /// Flushes all pending outbound Phase Lock actions for the UI thread (`Release` strictly before
+    /// any `Report`), expiring stale VSync/queue sources even during a video pause and preserving
+    /// any `Release` whose send returns `false`.
+    pub fn flush_phase_actions(&self, send: impl FnMut(PhaseAction) -> bool) {
+        let Some(bridge) = self
+            .phase_bridge
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+        else {
+            return;
+        };
+        bridge.flush_actions(send);
+    }
+
+    /// Stops the Wayland VSync thread and returns `true` when the host must receive an explicit
+    /// `Report::RELEASE` before teardown.
+    pub fn stop_phase_lock(&self) -> bool {
+        *self.phase_bridge.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        let driver = self
+            .phase_driver
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        driver.is_some_and(|d| d.stop())
+    }
+
     /// Publishes `generation` after `ndl.load()` succeeds and applies any HDR metadata that
     /// arrived earlier on the control stream.
-    fn on_ndl_loaded(&self, ndl: &ndl::Ndl, generation: u64) {
+    fn on_ndl_loaded(self: &Arc<Self>, ndl: &ndl::Ndl, generation: u64) {
         let snapshot = self.publish_ndl_generation(generation);
         if snapshot.info.is_some() {
             self.apply_hdr_snapshot(ndl, generation, snapshot);
         }
+        self.maybe_start_phase_lock(ndl);
     }
 
     /// Re-applies persisted HDR metadata after an NDL reload (such as `ensure_channels`).
@@ -598,6 +705,7 @@ impl MediaShared {
     }
 
     pub fn unload(&self) {
+        let _ = self.stop_phase_lock();
         if self.legacy {
             // The legacy decoder closes its own plane in cleanup.
             return;
@@ -754,9 +862,9 @@ impl NdlVideo {
                 let frame_count = self
                     .shared
                     .record_frame(frame, start, end, data.len() as u64);
-                // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) instead of every frame
-                // to avoid per-frame uMediaServer IPC overhead on the video decode thread.
-                if frame_count.is_multiple_of(30) {
+                // Poll NDL render-buffer depth at ~4 Hz (every 30 frames) when Phase Lock's
+                // background Wayland VSync sampler is not already polling it.
+                if !self.shared.phase_polling_queue() && frame_count.is_multiple_of(30) {
                     let asked = nightjar_core::session::now_us();
                     if let Some(length) = ndl.render_buffer() {
                         let took = nightjar_core::session::now_us().saturating_sub(asked);
@@ -765,6 +873,7 @@ impl NdlVideo {
                         self.shared.render_max.fetch_max(length, Ordering::Relaxed);
                     }
                 }
+                self.shared.on_video_frame_submitted();
                 self.shared.load_answer(ndl, is_idr, end)
             }
             Err(e) => {

@@ -47,6 +47,9 @@ mod pages;
 mod pairing;
 #[cfg(target_os = "linux")]
 mod paths;
+// Pure PhaseTracker and closed-loop tests run on every OS; Wayland FFI is Linux-only.
+#[cfg(any(target_os = "linux", test))]
+mod phase;
 #[cfg(target_os = "linux")]
 mod power;
 #[cfg(target_os = "linux")]

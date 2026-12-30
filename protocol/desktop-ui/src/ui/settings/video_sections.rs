@@ -1072,7 +1072,9 @@ pub(super) fn draw_video_sections(
         "Shows frames evenly on fixed displays running at two, three or four times the stream rate, such as 60 fps on a 120 Hz screen. This adds a little delay. Other refresh rates and VRR are unaffected.",
         |ui, s| toggle(ui, &mut s.fractional_vsync),
     );
-    if s.vsync {
+    if rows.tv && !rows.apple_tv {
+        rows.always();
+    } else if s.vsync {
         rows.unused(!vrr_active, with_vrr);
     } else {
         rows.applies(false, without_vsync);

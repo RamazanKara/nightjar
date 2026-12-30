@@ -48,11 +48,23 @@ impl<'a> App<'a> {
         {
             self.guide_check_until = None;
         }
-        if let Some(running) = &self.running
-            && running.media.stalled() != self.overlay.stalled
-        {
-            self.overlay.stalled = !self.overlay.stalled;
-            self.dirty = true;
+        if let Some(running) = &self.running {
+            running.media.flush_phase_actions(|action| {
+                let report = match action {
+                    crate::phase::PhaseAction::Report(report) => report,
+                    crate::phase::PhaseAction::Release => {
+                        rubylight_protocol::phase_lock::Report::RELEASE
+                    }
+                };
+                running
+                    .session
+                    .send(ClientMessage::PhaseLockReport(report))
+                    .is_ok()
+            });
+            if running.media.stalled() != self.overlay.stalled {
+                self.overlay.stalled = !self.overlay.stalled;
+                self.dirty = true;
+            }
         }
         self.repeat_navigation();
         if self.running.is_some() {

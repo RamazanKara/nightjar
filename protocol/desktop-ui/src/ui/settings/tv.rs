@@ -36,13 +36,11 @@ const HIDDEN: &[&str] = &[
     "frame_pacing",
     "vsync",
     "fractional_vsync",
-    "phase_lock",
     "upscaling",
     "upscale_sharpness",
     "align_video_top",
     "full_range",
     "fractional_vsync",
-    "phase_lock",
     // Mouse & keyboard (Mouse mode, Mouse speed, the side buttons and Send system keys apply on
     // webOS TVs too)
     "right_drag_camera",
@@ -330,6 +328,7 @@ mod tests {
         assert!(HIDDEN.contains(&"hdr_calibration"));
         assert!(!APPLE_TV_HIDDEN.contains(&"hdr_calibration"));
         assert!(!hides("sdr_10bit"), "TVs decode 10-bit SDR");
+        assert!(!hides_for(false, "phase_lock"), "webOS TVs support display Phase Lock");
         assert!(!hides("keyboard_follows_text_fields"));
         assert!(
             !HIDDEN.contains(&"hide_connection_warnings")
