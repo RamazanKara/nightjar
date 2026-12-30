@@ -34,3 +34,27 @@ impl Auto {
         }
     }
 }
+
+/// Only one automatic owner for a picker. A tip trial keeps its row until the book
+/// settles or undoes it. A measured launch never owns HDR or Doctor's packet trial.
+pub fn trial_row(book: &rubylight_native_api::advice::Book) -> Option<crate::measurement::Row> {
+    use crate::measurement::Row;
+    match book.checking()?.1 {
+        Change::Codec { .. } => Some(Row::Codec),
+        Change::Bitrate { .. } => Some(Row::Kbps),
+        Change::FrameRate { .. } => Some(Row::Fps),
+        Change::Pacing { .. } => Some(Row::Pacing),
+        Change::Router | Change::Hdr { .. } => None,
+    }
+}
+
+impl Auto {
+    pub fn without_measured(mut self, rows: &[crate::measurement::Row]) -> Self {
+        use crate::measurement::Row;
+        self.codec &= !rows.contains(&Row::Codec);
+        self.bitrate &= !rows.contains(&Row::Kbps);
+        self.frame_rate &= !rows.contains(&Row::Fps);
+        self.pacing &= !rows.contains(&Row::Pacing);
+        self
+    }
+}

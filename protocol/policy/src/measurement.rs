@@ -1,9 +1,15 @@
 //! Local launch evidence. Choose one measured, negotiable combination or leave Auto alone.
-use crate::simple_profile::{Codec, Pacing};
+pub use crate::simple_profile::{Codec, Pacing};
 use serde::{Deserialize, Serialize};
 
+mod bridge;
+mod faster;
+mod history;
+mod paths;
+mod store;
 #[cfg(test)]
 mod tests;
+pub use store::*;
 
 pub const VERSION: u32 = 1;
 
@@ -132,6 +138,7 @@ pub enum Reason {
     FrameBudget,
     LinkBudget,
     FewerMisses,
+    Faster,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +178,7 @@ fn changes(a: Stream, b: Stream) -> Vec<Row> {
 }
 
 struct Cost {
+    spread: u32,
     time: u64,
     wire: u64,
     misses: u64,
@@ -212,6 +220,7 @@ fn cost(r: &Record, s: Stream) -> Option<Cost> {
     .map(u64::from)
     .sum();
     Some(Cost {
+        spread: sample.spread_us,
         time,
         wire: (u64::from(s.kbps) * (100 + u64::from(s.fec_percent))).div_ceil(100),
         misses: sample.missed_per_mille.into(),
@@ -219,11 +228,13 @@ fn cost(r: &Record, s: Stream) -> Option<Cost> {
     })
 }
 
-fn choose(q: &Request) -> Option<Decision> {
+fn fresh(now: u64, at: u64, age: u64) -> bool {
+    now.checked_sub(at).is_some_and(|a| a <= age)
+}
+
+fn choose(q: &Request, paired: Option<(&[Sample], &[Sample])>) -> Option<Decision> {
     let r = &q.record;
     let k = &q.key;
-    let fresh = |at, age| q.now.checked_sub(at).is_some_and(|a| a <= age);
-    let link = r.link.as_ref()?;
     if !q.enabled
         || q.now < q.blocked_until
         || r.version != VERSION
@@ -231,11 +242,20 @@ fn choose(q: &Request) -> Option<Decision> {
         || [&k.device, &k.screen, &k.system, &k.app, &k.pc, &k.network]
             .iter()
             .any(|s| s.trim().is_empty())
-        || !fresh(r.device_at, 30 * 86400)
-        || !fresh(r.link_at, 600)
-        || !fresh(r.pc_at, 86400)
+        || !fresh(q.now, r.device_at, 30 * 86400)
         || r.device.hot
         || r.device.low_battery
+    {
+        return None;
+    }
+    rescue(q).or_else(|| faster::choose(q, paired))
+}
+
+fn rescue(q: &Request) -> Option<Decision> {
+    let r = &q.record;
+    let link = r.link.as_ref()?;
+    if !fresh(q.now, r.link_at, 600)
+        || !fresh(q.now, r.pc_at, 86400)
         || link.metered
         || link.loss_per_mille > 5
     {
@@ -262,6 +282,9 @@ fn choose(q: &Request) -> Option<Decision> {
             let b = base.path.mode;
             if rows.iter().any(|row| q.fixed.contains(row))
                 || rows.is_empty()
+                || (rows.contains(&Row::Codec) && m.codec == Codec::H264)
+                || c.misses > old.misses
+                || (rows.contains(&Row::Pacing) && c.spread > old.spread)
                 || c.time * 10 > c.budget * 8
                 || c.wire > cap
                 || c.misses > 10
@@ -279,6 +302,7 @@ fn choose(q: &Request) -> Option<Decision> {
                 Reason::FrameBudget => c.time,
                 Reason::LinkBudget => c.wire,
                 Reason::FewerMisses => c.misses,
+                Reason::Faster => c.time,
             };
             let score = (
                 m.fps,
@@ -305,7 +329,7 @@ fn choose(q: &Request) -> Option<Decision> {
 }
 
 pub fn decide(q: &Request) -> Decision {
-    choose(q).unwrap_or(Decision {
+    choose(q, None).unwrap_or(Decision {
         confidence: Confidence::Unknown,
         stream: None,
         rows: vec![],
@@ -317,6 +341,9 @@ pub fn decide(q: &Request) -> Decision {
 }
 
 pub fn call(json: &str) -> String {
+    if let Some(response) = bridge::call(json) {
+        return response;
+    }
     serde_json::from_str::<Request>(json)
         .map(|q| decide(&q))
         .map_or_else(
