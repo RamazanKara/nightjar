@@ -355,9 +355,12 @@ pub fn audio_guard() -> Option<std::sync::RwLockReadGuard<'static, bool>> {
 }
 
 /// Marks SDL audio inactive and waits for any in-flight legacy SDL audio FFI call before `SDL_Quit`.
-pub fn disable_audio() {
+/// Keep the guard until SDL_Quit has joined the callback so a detached
+/// producer cannot release its callback data during shutdown.
+pub fn disable_audio() -> std::sync::RwLockWriteGuard<'static, bool> {
     let mut active = SDL_AUDIO_ACTIVE.write().unwrap_or_else(|p| p.into_inner());
     *active = false;
+    active
 }
 
 /// Re-enables SDL audio lifetime tracking (used when initialising SDL and in unit tests).
@@ -755,7 +758,7 @@ mod tests {
         let disabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&disabled);
         let handle = std::thread::spawn(move || {
-            disable_audio();
+            drop(disable_audio());
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
         });
         std::thread::sleep(std::time::Duration::from_millis(15));
