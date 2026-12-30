@@ -142,6 +142,8 @@ const RESTART_AFTER_US: u64 = 500_000;
 /// So many data packets one after the other far ahead of the queue are the stream after a gap
 /// the clock did not see. Fewer are damaged ones.
 const AHEAD_PACKETS: u32 = 4;
+/// The most packets an AC3 or E-AC3 frame goes out in (7.1 E-AC3 at 1,024 kbps).
+const FRAME_CHUNKS: u64 = 4;
 pub(super) const INCOMPATIBLE_STREAK: u32 = 8;
 pub(super) const MAX_FEC_BLOCKS: usize = 64;
 /// Under AEAD, cap unauthenticated FEC-only blocks so spoofed parity cannot fill the queue.
@@ -165,7 +167,7 @@ pub(super) struct AudioQueue {
     /// Data packets from before the queue since the last one that was not, and when that came.
     late_streak: u32,
     last_current_us: u64,
-    /// The last data packet too far ahead to belong here, and how many came one after the other.
+    /// The newest data packet of those too far ahead to belong here, and how many came one after the other.
     ahead_run: (u16, u32),
     synchronizing: bool,
     incompatible_server: bool,
@@ -321,8 +323,9 @@ impl AudioQueue {
             return false;
         }
         let elapsed = now_us.saturating_sub(self.last_current_us);
+        let per_duration = 2 * if self.chunked { FRAME_CHUNKS } else { 1 };
         u64::from(ahead - MAX_AEAD_FEC_LOOKAHEAD_SEQS)
-            > 2 * elapsed / self.packet_duration_us.max(1)
+            > per_duration * elapsed / self.packet_duration_us.max(1)
     }
 
     /// Whether data packet `seq` is left out as [`Self::too_far_ahead`].
@@ -331,9 +334,14 @@ impl AudioQueue {
             self.ahead_run.1 = 0;
             return false;
         }
-        let (last, count) = self.ahead_run;
-        let follows = (1..=DATA_SHARDS as u16).contains(&seq.wrapping_sub(last));
-        self.ahead_run = (seq, if count > 0 && follows { count + 1 } else { 1 });
+        let (newest, count) = self.ahead_run;
+        let near = DATA_SHARDS as u16;
+        if count == 0 || (seq.wrapping_sub(newest) > near && newest.wrapping_sub(seq) > near) {
+            self.ahead_run = (seq, 1);
+        } else if (1..=near).contains(&seq.wrapping_sub(newest)) {
+            self.ahead_run = (seq, count + 1);
+        }
+        // One sent again or a little late belongs to the run, but proves nothing new.
         self.ahead_run.1 < AHEAD_PACKETS
     }
 

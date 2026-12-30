@@ -1607,6 +1607,46 @@ fn sound_goes_on_after_an_outage_the_clock_did_not_see() {
     assert_eq!(played.last(), Some(&Some(6_499)));
 }
 
+/// After losses the PC sends each packet again with the next one, and Wi-Fi swaps some.
+#[test]
+fn sound_goes_on_after_such_an_outage_with_repeated_and_swapped_packets() {
+    let repeated: Vec<u16> = (6_400..6_500).flat_map(|seq| [seq, seq - 1]).collect();
+    let swapped: Vec<u16> = (6_400..6_500).map(|seq| seq ^ 1).collect();
+    for (seqs, step_us) in [(repeated, 2_500), (swapped, 5_000)] {
+        let mut rx = AudioReceiver::new(config());
+        rx.packets_to_drop = 0;
+        play_from(&mut rx, 0..400, 0, 5_000);
+        let played = play_from(&mut rx, seqs.into_iter(), 2_000_000, step_us);
+        let first = played.iter().flatten().next();
+        assert!(first.is_some_and(|&seq| seq <= 6_408), "{played:?}");
+        assert_eq!(played.last(), Some(&Some(6_499)));
+    }
+}
+
+/// 5.1 sends three packets per 32 ms frame, 7.1 four.
+#[test]
+fn dolby_goes_on_after_a_long_outage() {
+    for chunks in [3u64, 4] {
+        for seconds in [5, 10, 60] {
+            let step_us = 32_000 / chunks;
+            let next = 400 + (seconds * 1_000_000 / step_us) as u16 / 4 * 4;
+            let mut rx = AudioReceiver::new(AudioConfig {
+                packet_duration_ms: 32,
+                ..config()
+            });
+            rx.queue.frames_in_chunks();
+            rx.packets_to_drop = 0;
+            play_from(&mut rx, 0..400, 0, step_us);
+            let back_us = u64::from(next) * step_us;
+            let repeated = (next..next + 100).flat_map(|seq| [seq, seq - 1]);
+            let played = play_from(&mut rx, repeated, back_us, step_us / 2);
+            let first = played.iter().flatten().next();
+            assert_eq!(first, Some(&next), "{chunks} packets, {seconds} s");
+            assert_eq!(played.last(), Some(&Some(next + 99)));
+        }
+    }
+}
+
 #[test]
 fn late_packets_do_not_restart_the_queue() {
     let mut rx = AudioReceiver::new(config());
