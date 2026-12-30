@@ -114,7 +114,10 @@ public class PadCustomButtonCodecTest {
             }
         }
         assertTrue(sawControlA);
-        assertEquals(2, unknownTokens);
+        assertTrue(wire.contains("|aim=relative|"));
+        assertEquals(3, unknownTokens); // Camera units, zone and custom button.
+        assertFalse(PadLayout.parse(wire).legacyMouseAim);
+        assertTrue(PadLayout.parse(wire.replace("|aim=relative", "")).legacyMouseAim);
     }
 
     @Test public void enforcesMaxCapsOnZonesAndButtonsAndJsonSyncRoundTrip() {

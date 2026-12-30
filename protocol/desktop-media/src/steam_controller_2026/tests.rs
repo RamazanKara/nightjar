@@ -3458,6 +3458,7 @@ fn sc26_flush_orders_trackpad_move_and_up_before_controller_state_and_down_after
     let make_input =
         |left_stick_x: i16, touches: [Option<sc26_hid::TrackpadEvent>; 2]| Sc26Drained {
             events: vec![Sc26QueuedEvent::Input {
+                radial_tap: 0,
                 connect_as: 0,
                 index: 0,
                 slot: 0,

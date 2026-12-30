@@ -66,12 +66,19 @@ final class PadCustomOverlay {
     private String defaultStickCurve = PointerAcceleration.LINEAR;
     private int defaultStickSpeedPercent = PadTouchZone.DEFAULT_SENSITIVITY;
 
-    private final PadTouchZoneHandler.PointerOut pointerOut = new PadTouchZoneHandler.PointerOut() {
-        @Override
-        public void move(int dx, int dy) {
-            if (pointerSink != null) pointerSink.move(dx, dy);
+    private boolean legacyMouseAim;
+
+    private abstract class CameraOutput implements PadTouchZoneHandler.PointerOut {
+        @Override public float gain(boolean horizontal) {
+            return legacyMouseAim && pointerSink != null ? pointerSink.legacyAimGain(horizontal) : 1;
         }
 
+        @Override public void move(int dx, int dy) {
+            if (pointerSink != null) pointerSink.aim(dx, dy);
+        }
+    }
+
+    private final PadTouchZoneHandler.PointerOut pointerOut = new CameraOutput() {
         @Override
         public void tap(int mouseButton) {
             // Zone views dispatch tap clicks via PadTouchZoneView.onTap; fallback via sink if direct.
@@ -163,6 +170,7 @@ final class PadCustomOverlay {
         removeViews();
         List<PadTouchZone> zones = layout.touchZones();
         List<PadCustomButton> buttons = layout.customButtons();
+        legacyMouseAim = layout.legacyMouseAim;
         configureAimFromZones(zones);
         skin.pictures.prepare(PadNamedPresets.store(context), layout, () -> {
             for (PadCustomButtonView view : buttonViews) view.invalidate();
@@ -191,12 +199,7 @@ final class PadCustomOverlay {
                 zoneStick = slotIndex == LOOK_STICK_SLOTS[0]
                         ? aimStickSink : stickSink(slotIndex);
             }
-            PadTouchZoneHandler.PointerOut zonePointerOut = z.kind.isLook() ? new PadTouchZoneHandler.PointerOut() {
-                @Override
-                public void move(int dx, int dy) {
-                    if (pointerSink != null) pointerSink.move(dx, dy);
-                }
-
+            PadTouchZoneHandler.PointerOut zonePointerOut = z.kind.isLook() ? new CameraOutput() {
                 @Override
                 public void tap(int mouseButton) {
                     zv.onTap(mouseButton);
