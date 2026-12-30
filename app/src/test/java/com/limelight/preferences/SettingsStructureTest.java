@@ -310,7 +310,8 @@ public class SettingsStructureTest {
                     Arrays.asList(StreamSettings.SECTIONS.get(StreamSettings.CONTROLLER_SECTION)));
             // How the menu opens and what it holds, in one place; the keyboard's shortcuts sit with the keyboard.
             PreferenceGroup menu = (PreferenceGroup) open(screen, "controller").findPreference("category_stream_menu");
-            assertEquals(Arrays.asList("list_control_center_scale", "checkbox_floating_menu_button"), keys(menu));
+            assertEquals(Arrays.asList("control_center_favorites", "list_control_center_scale",
+                    "checkbox_floating_menu_button"), keys(menu));
             PreferenceGroup keyboard = (PreferenceGroup) open(screen, "input").findPreference("category_keyboard_shortcuts");
             assertEquals("keyboard_shortcuts_editor", keys(keyboard).get(keys(keyboard).size() - 1));
             PreferenceGroup usb = (PreferenceGroup) open(screen, "controller").findPreference("category_usb_controllers");
