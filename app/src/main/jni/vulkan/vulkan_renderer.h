@@ -1,3 +1,4 @@
+// Modified 2026-12-30 for RamazanKara/Rubylight to report Vulkan performance hints off the render thread.
 #pragma once
 // Modified 2026-12-30 for RamazanKara/Rubylight to track HDR buffer dataspaces and remove duplicate latency counters.
 // Modified 2026-12-28 for RamazanKara/Rubylight to report gaps in presentation feedback.
@@ -144,6 +145,7 @@ public:
 
     // Live stream frame-rate update (0x553C) so Balanced turns, held multiples and phase slots
     // follow the new cadence immediately without restarting the Vulkan renderer.
+    void setPerformanceHints(int64_t targetNs) { perfHint_.configure(ndk_->hints, targetNs); }
     void setStreamFrameRateMilliHz(int fpsMilliHz);
 
     // How long after the display's vsync Choreographer's frame times are (Display's app vsync

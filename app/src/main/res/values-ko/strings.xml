@@ -283,7 +283,7 @@
     <string name="latency_csv_failed">지연 시간 CSV를 저장할 수 없습니다.</string>
     <string name="latency_csv_lost">백로그로 손실된 CSV 행: %1$d</string>
     <string name="title_phone_performance_hints">휴대전화 성능 힌트</string>
-    <string name="summary_phone_performance_hints">디코딩이 밀릴 때 CPU 클럭이 올라가도록 디코드 시간을 Android에 보고합니다. 기본값은 끔이며, 디코딩이 밀릴 때 테스트하려면 켜세요.</string>
+    <string name="summary_phone_performance_hints">디코딩 시간을 Android에 알립니다. Vulkan 그리기 목표 시간을 2ms에서 프레임 간격으로 바꿉니다.</string>
     <string name="title_fractional_vsync">분수 V-Sync</string>
     <string name="summary_fractional_vsync">스트림 fps의 2~4배 고정 주사율 디스플레이(예: 120 Hz에서 60 fps)에서 각 프레임을 균일하게 유지해 약간의 지연으로 끊김을 줄입니다. 1:1, 비배수 또는 VRR 디스플레이에서는 효과나 지연이 없습니다.</string>
     <string name="stream_menu">스트림</string>

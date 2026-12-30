@@ -110,6 +110,7 @@ final class MediaCodecVulkanHelper {
     void pollVulkan() {
         VulkanRendererBridge vulkan = r.vulkanRenderer;
         if (vulkan == null) return;
+        updatePerformanceHints(vulkan);
         String fatal = vulkan.getFatalReason();
         if (fatal != null) failVulkan(fatal);
         if (fatal == null && wantsFrontBuffer(r.prefs, false) && vulkan.isFrontBufferUnavailable()) {
@@ -679,6 +680,19 @@ final class MediaCodecVulkanHelper {
         r.vulkanHdr10PlusNoted = null;
     }
 
+    private void updatePerformanceHints(VulkanRendererBridge renderer) {
+        renderer.setPerformanceHints(hintTargetNs(r.prefs, r.thermalLevel, r.streamFrameRateMilliHz, r.refreshRate));
+    }
+
+    static long hintTargetNs(PreferenceConfiguration prefs, int heat, int rateMilliHz, int fps) {
+        if (heat != ThermalMonitor.NORMAL) return 0;
+        // Keep the existing 2 ms budget on low-clocked cores unless the player opts into
+        // using the full picture period. A missing rate cannot define a period either.
+        int rate = rateMilliHz > 0 ? rateMilliHz : fps * 1000;
+        if (!prefs.phonePerformanceHints || rate <= 0) return 2_000_000L;
+        return 1_000_000_000_000L / rate;
+    }
+
     VulkanRendererBridge createVulkanRenderer() {
         VulkanRendererBridge.setAppContext(r.context);
         int fpsMilliHz = r.streamFrameRateMilliHz > 0 ? r.streamFrameRateMilliHz : r.refreshRate * 1000;
@@ -710,6 +724,7 @@ final class MediaCodecVulkanHelper {
             LimeLog.info("Using Vulkan renderer, presentation timing " +
                     (vulkanPresentReports ? "supported for queued frames" : "unavailable") +
                     ", chosen by " + report.started(vulkanPresentReports));
+            updatePerformanceHints(renderer);
             renderer.setVsyncOffset(r.outputDisplay.getAppVsyncOffsetNanos());
             renderer.setAdaptiveRefresh(r.vsyncPacer.holdsNothingForVrr());
             if (r.streamFrameRateMilliHz >= FramePacingPolicy.MIN_FPS_MILLI_HZ

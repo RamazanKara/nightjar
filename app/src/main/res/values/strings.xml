@@ -414,7 +414,7 @@
     <string name="latency_csv_failed">Could not save the latency CSV.</string>
     <string name="latency_csv_lost">CSV rows lost to backlog: %1$d</string>
     <string name="title_phone_performance_hints">Phone performance hints</string>
-    <string name="summary_phone_performance_hints">Report decode times to Android so CPU clocks boost if decoding falls behind. Off by default; turn on to test if decoding falls behind.</string>
+    <string name="summary_phone_performance_hints">Tell Android how long decoding takes. For Vulkan, change the drawing target from 2 ms to the time between pictures.</string>
     <string name="title_fractional_vsync">Fractional V-Sync</string>
     <string name="summary_fractional_vsync">Keep frames evenly spaced on screens running at two to four times the stream’s frame rate, such as 60 fps on a 120 Hz screen.</string>
     <string name="stream_menu">Stream</string>
