@@ -6,6 +6,10 @@
 //! ignores it, so old hosts and stock clients are unaffected. Every message starts with a
 //! version byte; a newer client may append fields, which an older host ignores.
 
+/// Reliable clipboard transfers and cursor shapes share this otherwise unused ENet
+/// channel. With fewer channels negotiated they stay on channel zero.
+pub const BULK_CHANNEL: u8 = 6;
+
 /// What the PC keeps (`RustHostLastFailure`) for a device it gave up because it no longer heard it,
 /// in these words since Rubylight 6.0.0 at the latest. Nightjar takes it for a lost connection and
 /// reconnects, also with a PC of an older version: these words stay as they are.
