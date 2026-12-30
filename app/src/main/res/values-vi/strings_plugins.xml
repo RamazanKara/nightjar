@@ -25,7 +25,7 @@
     <string name="plugin_tablet">Máy tính bảng</string>
     <string name="plugin_handheld">Máy chơi game cầm tay</string>
     <string name="plugin_desktop">Máy tính</string>
-    <string name="plugin_tv">Ti vi</string>
+    <string name="plugin_tv">TV</string>
     <string name="plugin_trial">Giữ %1$s?</string>
     <string name="plugin_look_around">Bạn có thể xem qua trước.</string>
     <string name="plugin_keep">Giữ</string>
