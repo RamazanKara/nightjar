@@ -183,6 +183,43 @@ fn game_mode_can_keep_steam_buttons_without_losing_back_as_guide() {
     assert!(s.sent().contains(&button::SPECIAL));
 }
 
+/// "Keep Steam buttons on this device": off by default, applied without a restart, and the
+/// environment wins over it either way.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_setting_keeps_steam_buttons_here_at_once() {
+    use crate::config::Settings;
+    let mut s = Stream::new(1);
+    s.pads.pads[0].steam_virtual = true;
+    let guide = SDL_GAMEPAD_BUTTON_GUIDE.0;
+    for local in [false, true, false] {
+        s.pads.configure(&Settings {
+            local_steam_buttons: local,
+            guide_hold_ms: 0,
+            ..Settings::default()
+        });
+        s.down(guide);
+        s.up(guide);
+        // A tapped Guide goes up on a later tick.
+        s.tick(1000);
+        let reached = s
+            .sent()
+            .iter()
+            .any(|buttons| buttons & button::SPECIAL != 0);
+        assert_eq!(reached, !local, "{local}");
+    }
+    assert!(!Settings::default().local_steam_buttons);
+    for setting in [false, true] {
+        assert_eq!(super::local_steam_buttons_for(None, setting), setting);
+        assert_eq!(
+            super::local_steam_buttons_for(Some("maybe"), setting),
+            setting
+        );
+        assert!(super::local_steam_buttons_for(Some("1"), setting));
+        assert!(!super::local_steam_buttons_for(Some("0"), setting));
+    }
+}
+
 const FIRED: Option<Action> = Some(Action::Shortcut(Combo::X));
 
 #[test]

@@ -5340,6 +5340,22 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "local_steam_buttons"
+search = ["steam button", "quick access", "steam menu", "guide button"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "steam_controller_direct"
+search = ["steam input", "back grips", "trackpads", "double input"]
+rust_type = "SteamControllerDirect"
+default_expr = "SteamControllerDirect::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "decoder"
 search = ["hardware decoding", "software decoding", "gpu decoding"]
 rust_type = "DecoderPreference"
@@ -5389,6 +5405,14 @@ key = "amd_low_latency_decode"
 search = ["amd", "battery", "power", "lowlatencydec", "vcn"]
 rust_type = "AmdLowLatencyDecode"
 default_expr = "AmdLowLatencyDecode::Automatic"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
+key = "amd_stable_clocks"
+search = ["amd", "gpu clocks", "power profile", "decode time"]
+rust_type = "bool"
+default_expr = "false"
 scope = "global"
 override_allowed = false
 
