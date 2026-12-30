@@ -4,28 +4,60 @@ package com.limelight.binding.video;
 import java.util.Locale;
 
 final class SurfaceStamps {
-    // Leave room for another picture even in a pool of four. A burst can share a timestamp,
-    // so bounding the number of refreshes in the planner alone cannot bound the buffer count.
-    private final long[] pending = new long[3];
-    private int size;
+    // At 60 Hz leave space even in a four-picture pool. Balanced on faster panels can
+    // legitimately have four or more pictures booked, including its turn of reserve.
+    private static final int SMALL_LIMIT = 3;
+    private static final long MAX_DISPLAY_NS = 80_000_000L; // 30 on 60 can need 60 ms
+    private final long[] pending = new long[8];
+    private int size, limit = pending.length;
+    private int peak, lastInputs;
+    private long lastOutputNs;
+    private long longestNs, displayLeadNs;
     private boolean disabled;
     private long bypassed, worstBypassedNs;
     private String stall, timeout;
 
     // No codec call under this lock. The submitting thread must be able to take a snapshot
     // even if the vendor blocks in releaseOutputBuffer on the other thread.
-    synchronized long reserve(long nowNs, long stampNs, boolean displayClock) {
+    synchronized boolean reserve(long nowNs, long stampNs, boolean displayClock, long refreshNs) {
         expire(nowNs);
+        long leadNs = stampNs - nowNs;
+        int cap = refreshNs > 0 && refreshNs <= VsyncTimeline.MAX_SHORT_TURN_NS ? limit : SMALL_LIMIT;
         // PC frame timing and an explicit audio offset have their own time limits. They still
-        // use the same surface buffers, so the count and stall checks apply to them too.
-        if (disabled || size == pending.length ||
-                (displayClock && stampNs - nowNs > FramePacingPolicy.MAX_QUEUED_FRAME_NS)) {
+        // use the same surface buffers, so the count check applies to them too.
+        if (disabled || size >= cap || (displayClock && leadNs > MAX_DISPLAY_NS)) {
             bypassed++;
-            worstBypassedNs = Math.max(worstBypassedNs, stampNs - nowNs);
-            return nowNs;
+            worstBypassedNs = Math.max(worstBypassedNs, leadNs);
+            return false;
         }
         pending[size++] = stampNs;
-        return stampNs;
+        peak = Math.max(peak, size);
+        longestNs = Math.max(longestNs, leadNs);
+        if (displayClock) displayLeadNs = Math.max(displayLeadNs, leadNs);
+        return true;
+    }
+
+    // A real stall is noticed long after an ordinary timestamp has expired. Keep the
+    // high water marks until another picture actually comes out, not until the next poll.
+    synchronized void onOutput(long nowNs, int inputs, int fpsMilliHz) {
+        // The synchronous codec may poll for 50 ms, long enough for a small pool to fill
+        // and drain. Check before expiring: did a whole frame go by with all these buffers
+        // still out, then output resume just as the first one came due? Require continued
+        // input too, so a pause in the stream does not by itself shrink the pool.
+        if (size > SMALL_LIMIT && lastOutputNs != 0 && inputs - lastInputs >= 2 && fpsMilliHz > 0) {
+            long periodNs = 1_000_000_000_000L / fpsMilliHz;
+            long firstNs = pending[0];
+            for (int i = 1; i < size; i++) firstNs = Math.min(firstNs, pending[i]);
+            if (firstNs > lastOutputNs + periodNs && nowNs >= firstNs && nowNs - firstNs <= periodNs) {
+                limit = Math.min(limit, size - 1);
+            }
+        }
+        lastOutputNs = nowNs;
+        lastInputs = inputs;
+        expire(nowNs);
+        peak = size;
+        longestNs = remainingNs(nowNs);
+        displayLeadNs = 0;
     }
 
     synchronized void failed(long stampNs) {
@@ -43,38 +75,47 @@ final class SurfaceStamps {
         }
     }
 
-    synchronized String onStall(long nowNs, boolean inputTimeout) {
-        expire(nowNs);
+    private long remainingNs(long nowNs) {
         long worstNs = 0;
         for (int i = 0; i < size; i++) worstNs = Math.max(worstNs, pending[i] - nowNs);
-        // A release already handed to Android cannot be recalled. Do not send another
-        // future timestamp for this stream if output dried up with one still outstanding.
-        if (size != 0) disabled = true;
-        String snapshot = String.format(Locale.ROOT, "%d ahead, worst %.2f ms", size, worstNs / 1e6);
-        // Keep evidence of the original stall even if the decoder stalls again after holds stopped.
+        return worstNs;
+    }
+
+    synchronized String onStall(long nowNs, boolean inputTimeout, int fpsMilliHz) {
+        expire(nowNs);
+        // A stall after a normal handoff is not evidence against pacing. Require both a
+        // crowded Surface and a display lead beyond two stream frames (at least 40 ms).
+        long normalNs = fpsMilliHz > 0 ? Math.max(40_000_000L, 2_000_000_000_000L / fpsMilliHz) : 40_000_000L;
+        boolean pressure = peak >= SMALL_LIMIT && displayLeadNs > normalNs;
+        if (pressure) disabled = true;
+        String snapshot = String.format(Locale.ROOT, "%d ahead, worst %.2f ms, peak %d ahead, %.2f ms",
+                size, remainingNs(nowNs) / 1e6, peak, longestNs / 1e6);
         if (inputTimeout) {
-            if (timeout == null || size != 0) timeout = snapshot;
-        } else if (stall == null || size != 0) {
+            if (timeout == null || pressure) timeout = snapshot;
+        } else if (stall == null || pressure) {
             stall = snapshot;
         }
         return "surface " + snapshot + status();
     }
 
     private String status() {
-        return (disabled ? ", holds off" : "") +
+        return (disabled ? ", holds off" : "") + (limit < pending.length ? ", limit " + limit : "") +
                 (bypassed == 0 ? "" : String.format(Locale.ROOT, ", bypassed %d, worst %.2f ms",
                         bypassed, worstBypassedNs / 1e6));
     }
 
     synchronized String report() {
-        if (stall == null && timeout == null && bypassed == 0) return "";
+        if (stall == null && timeout == null && bypassed == 0 && limit == pending.length) return "";
         return " | surface stamps" + (stall != null ? ", stall IDR " + stall : "") +
                 (timeout != null ? ", input timeout " + timeout : "") + status();
     }
 
     synchronized void reset(boolean newStream) {
-        size = 0;
+        peak = size = 0;
+        lastOutputNs = 0;
+        displayLeadNs = longestNs = 0;
         if (newStream) {
+            limit = pending.length;
             disabled = false;
             stall = timeout = null;
             bypassed = worstBypassedNs = 0;

@@ -734,7 +734,7 @@ final class MediaCodecRecovery {
         LimeLog.warning(r.telemetry.decoderName() + " accepted " + accepted + " frames with 0 outputs over " +
                 interval + ", requesting IDR at frame " + r.lastFrameNumber +
                 (littleProgressBetweenRequests ? ", outputs since previous request: " + progress : "") +
-                ", " + r.framePresenter.surfaceStamps.onStall(r.nowNs(), false));
+                ", " + r.framePresenter.surfaceStamps.onStall(r.nowNs(), false, r.streamFrameRateMilliHz));
         return true;
     }
 
@@ -869,7 +869,7 @@ final class MediaCodecRecovery {
 
     boolean resetHungDecoder(int deltaMs) {
         LimeLog.warning("Decoder input timeout after " + deltaMs + " ms, " +
-                r.framePresenter.surfaceStamps.onStall(r.nowNs(), true));
+                r.framePresenter.surfaceStamps.onStall(r.nowNs(), true, r.streamFrameRateMilliHz));
         return resetHungDecoder(deltaMs, false);
     }
 
