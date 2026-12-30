@@ -367,3 +367,26 @@ fn attributes_parse_like_strtoul() {
     assert_eq!(sdp_attribute_u32("a=x:-1\r\n", "x"), Some(u32::MAX));
     assert_eq!(sdp_attribute_u32("a=y:1", "x"), None);
 }
+
+#[test]
+fn main10_alone_never_offers_eight_bit_hevc() {
+    let info = DescribeInfo::parse("a=x-rl-hevc-main10:1\r\n");
+    let scm = SCM_H264 | SCM_HEVC_MAIN10;
+    assert!(!info.hevc);
+    assert_eq!(
+        info.select_video_format(VIDEO_FORMAT_H265_MAIN10, scm),
+        VIDEO_FORMAT_H265_MAIN10
+    );
+    assert_eq!(
+        info.select_video_format(VIDEO_FORMAT_H265, scm),
+        VIDEO_FORMAT_H264
+    );
+    assert_eq!(
+        info.select_video_format(VIDEO_FORMAT_H265_MAIN10, SCM_H264),
+        VIDEO_FORMAT_H264
+    );
+    assert_eq!(
+        DescribeInfo::parse("").select_video_format(VIDEO_FORMAT_H265_MAIN10, scm),
+        VIDEO_FORMAT_H264
+    );
+}

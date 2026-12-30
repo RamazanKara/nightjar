@@ -26,6 +26,8 @@ pub struct DescribeInfo {
     pub av1: bool,
     /// The base64 HEVC VPS prefix (hosts label HEVC as H264).
     pub hevc: bool,
+    /// A separate Main10 offer when the host cannot encode 8-bit HEVC.
+    pub hevc_main10_only: bool,
     pub packed444_modes: u8,
     pub packed444_layered_modes: u8,
     /// `a=x-rl-video.packed444Hdr10Plus:1`: a 10-bit packed stream can carry HDR10+.
@@ -213,6 +215,7 @@ impl DescribeInfo {
     pub fn parse(sdp: &str) -> Self {
         Self {
             av1: sdp.contains("AV1/90000"),
+            hevc_main10_only: lines(sdp).any(|line| line == "a=x-rl-hevc-main10:1"),
             hevc: sdp.contains("sprop-parameter-sets=AAAAAU"),
             packed444_modes: {
                 use rubylight_protocol::packed444;
@@ -322,6 +325,11 @@ impl DescribeInfo {
                 ],
                 VIDEO_FORMAT_AV1_MAIN8,
             )
+        } else if self.hevc_main10_only
+            && scm & SCM_HEVC_MAIN10 != 0
+            && supported & VIDEO_FORMAT_H265_MAIN10 != 0
+        {
+            VIDEO_FORMAT_H265_MAIN10
         } else if supported & VIDEO_FORMAT_MASK_H265 != 0 && self.hevc {
             pick(
                 &[
