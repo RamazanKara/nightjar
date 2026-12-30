@@ -217,9 +217,13 @@ jobs:
           TAG: v${{ steps.newest.outputs.version || steps.plan.outputs.version }}
           COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
-          # Older RC builds still running are superseded by this one; prune drops their drafts.
+          # Older RC builds still running are superseded by this one; prune drops their drafts. One that is about to log in
+          # to the signing account or is doing so runs on: a login that breaks off stops all signing (scripts/signing_logins.py).
           gh run list -R "$GITHUB_REPOSITORY" --workflow release.yml --limit 30 --json databaseId,headBranch,status --jq '.[] | select(.status != "completed" and (.headBranch | test("^v[0-9]+[.][0-9]+[.][0-9]+-rc[.][0-9]+$"))) | .databaseId' |
-            while read -r run; do gh run cancel "$run" -R "$GITHUB_REPOSITORY" || true; done
+            while read -r run; do
+              logins=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '[.jobs[] | select(.status == "in_progress") | .steps[]? | select(.name == "Log in to SimplySign" and .status != "completed")] | length') || continue
+              [ "$logins" != 0 ] || gh run cancel "$run" -R "$GITHUB_REPOSITORY" || true
+            done
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$COMMIT" > /dev/null
           if ! {
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
