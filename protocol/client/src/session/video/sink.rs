@@ -8,11 +8,55 @@ use super::refresh::KeyFrameRequests;
 use super::{VideoShared, lock};
 use crate::video::{Frame, FrameType, VideoReceiver, VideoSignal, VideoSink};
 
+/// A slow direct submission stops the socket reader too. Only report transitions
+/// to the control thread, so reading packets normally never takes its lock.
+pub(super) struct Progress {
+    period_us: u64,
+    overrun_us: u64,
+    stamped: bool,
+    behind: bool,
+}
+
+impl Progress {
+    pub(super) fn new(fps: i32) -> Self {
+        let fps = if fps > 0 { fps as u64 } else { 60 };
+        Self {
+            period_us: 1_000_000 / fps,
+            overrun_us: 0,
+            stamped: false,
+            behind: false,
+        }
+    }
+
+    pub(super) fn received(&mut self, queued_us: Option<u64>) -> Option<bool> {
+        self.stamped = queued_us.is_some();
+        if self.stamped {
+            self.overrun_us = 0;
+        }
+        let age = queued_us.unwrap_or(self.overrun_us);
+        let behind = age > 50_000;
+        (std::mem::replace(&mut self.behind, behind) != behind).then_some(behind)
+    }
+
+    // Without kernel timestamps the receive loop stamped the completed frame
+    // itself. Charge only time away from reading, never a wait for more packets.
+    fn submitted(&mut self, completed_us: u64, now: impl FnOnce() -> u64) {
+        if !self.stamped {
+            let away = now().saturating_sub(completed_us);
+            self.overrun_us = self
+                .overrun_us
+                .saturating_add(away)
+                .saturating_sub(self.period_us);
+        }
+    }
+}
+
 /// The decoder when it runs on the receive thread (`CAPABILITY_DIRECT_SUBMIT`): the frames the
 /// receiver completed, submitted once its lock is released, and the feedback that waits for
 /// the next lock.
 pub(super) struct Direct {
     pub(super) decoder: Box<dyn VideoDecoder>,
+    pub(super) progress: Option<Progress>,
     pub(super) ready: Vec<Frame>,
     decoded_key_frame: bool,
     need_refresh: bool,
@@ -25,6 +69,7 @@ impl Direct {
     pub(super) fn new(decoder: Box<dyn VideoDecoder>, refresh: KeyFrameRequests) -> Self {
         Self {
             decoder,
+            progress: None,
             ready: Vec::new(),
             decoded_key_frame: false,
             need_refresh: false,
@@ -73,6 +118,9 @@ impl Direct {
                     true
                 }
             };
+            if let Some(progress) = &mut self.progress {
+                progress.submitted(frame.enqueue_time_us, now_us);
+            }
             self.need_refresh |= self.refresh.request(need_idr, now_us);
             self.done.push(frame);
             if need_idr {
@@ -252,6 +300,48 @@ impl VideoSink for Sink<'_> {
                     self.shared.counters.count_chunks_dropped(1);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Progress;
+
+    #[test]
+    fn progress_ping_ignores_a_slow_decoder_until_the_reader_catches_up() {
+        // At 60 fps a submit taking 1.6 picture intervals for about 600 ms
+        // puts another 10 ms into the socket queue with every picture.
+        for stamped in [true, false] {
+            let period = 16_666;
+            let mut reader = Progress::new(60);
+            let mut clock: u64 = 0;
+            let mut changes = vec![];
+            for frame in 0..45 {
+                let arrival = frame * period;
+                clock = clock.max(arrival);
+                let changed = reader.received(stamped.then_some(clock - arrival));
+                if let Some(behind) = changed {
+                    changes.push((frame, behind));
+                }
+                let completed = clock;
+                clock += if frame < 23 { period + 10_000 } else { 0 };
+                reader.submitted(completed, || {
+                    assert!(!stamped);
+                    clock
+                });
+            }
+            assert_eq!(changes, [(6, true), (34, false)]);
+        }
+    }
+
+    #[test]
+    fn progress_ping_reports_packets_read_promptly_even_on_a_slow_link() {
+        let mut reader = Progress::new(60);
+        for at in (0..600_000).step_by(30_000) {
+            assert_eq!(reader.received(Some(300)), None);
+            reader.submitted(at, || at + 600);
+            assert_eq!(reader.received(None), None);
         }
     }
 }

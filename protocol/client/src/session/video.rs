@@ -474,10 +474,12 @@ impl VideoStream {
         stream.receive = Some(std::thread::Builder::new().name("VideoRecv".into()).spawn(
             move || {
                 let direct = direct_guard.take().map(|d| {
-                    Direct::new(
-                        d,
-                        KeyFrameRequests::with_min_window(fps, idr_request_interval),
-                    )
+                    let refresh = KeyFrameRequests::with_min_window(fps, idr_request_interval);
+                    let mut direct = Direct::new(d, refresh);
+                    if receive_control.with_session_quiet(|s| s.capabilities().progress_ping) {
+                        direct.progress = Some(sink::Progress::new(fps));
+                    }
+                    direct
                 });
                 receive_session.prioritize_receive_thread(direct_submit);
                 receive_thread(
@@ -767,6 +769,11 @@ fn receive_thread(
             continue;
         }
         idle.video();
+        if let Some(progress) = direct.as_mut().and_then(|d| d.progress.as_mut())
+            && let Some(behind) = progress.received(batch.queued_us(count - 1))
+        {
+            control.with_session_quiet(|s| s.video_backlogged = behind);
+        }
         session.received(real_bytes);
         let first = *first_data.get_or_insert_with(|| {
             session.log(&format!(

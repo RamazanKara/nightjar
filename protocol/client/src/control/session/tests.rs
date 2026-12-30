@@ -91,6 +91,25 @@ fn progress_ping_requires_an_offer_and_a_received_frame() {
             vec![4, 0, 0, 0, 0, 0, 0, 0]
         };
         assert_eq!(host_reads(&mut s), [(0, Delivery::Reliable, 0x0200, wire)]);
+        if offered {
+            // A decoder backlog suppresses only the progress sample, never the
+            // heartbeat or the real frame number used by loss and IDR tracking.
+            s.video_backlogged = true;
+            s.frame_seen(0x12345679, now + PERIODIC_PING_INTERVAL);
+            s.poll(now + PERIODIC_PING_INTERVAL * 2);
+            assert_eq!(
+                host_reads(&mut s),
+                [(0, Delivery::Reliable, 0x0200, vec![4, 0, 0, 0, 0, 0, 0, 0])]
+            );
+            assert_eq!(s.last_seen_frame, 0x12345679);
+            s.video_backlogged = false;
+            s.frame_seen(0x1234567a, now + PERIODIC_PING_INTERVAL * 2);
+            s.poll(now + PERIODIC_PING_INTERVAL * 3);
+            assert_eq!(
+                rubylight_protocol::control::ping_frame(&host_reads(&mut s)[0].3),
+                Some(0x1234567a)
+            );
+        }
     }
 }
 
