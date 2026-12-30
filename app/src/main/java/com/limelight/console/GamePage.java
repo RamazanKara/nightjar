@@ -26,10 +26,15 @@ public final class GamePage extends ViewGroup {
     private GameStage stage;
     private View back, rows, about;
     private int left, right, barFoot;
+    private final boolean streamFirst, aboutFirst;
 
     public GamePage(Context context, AttributeSet attrs) {
         super(context, attrs);
         metrics = PageMetrics.of(context);
+        com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(context);
+        org.json.JSONArray blocks = plugin == null ? null : plugin.game.optJSONArray("blocks");
+        streamFirst = blocks != null && "stream".equals(blocks.optString(0));
+        aboutFirst = blocks != null && !streamFirst;
         setClipChildren(false);
         setClipToPadding(false);
     }
@@ -96,9 +101,12 @@ public final class GamePage extends ViewGroup {
         if (back.getVisibility() != GONE) put(back, start - metrics.px(BACK_REACH), barFoot, width);
         boolean stacked = about.getVisibility() != GONE && !beside(content);
         if (about.getVisibility() != GONE) {
-            put(about, stacked ? start : start + rows.getMeasuredWidth() + gap(), foot, width);
+            int aboutTop = stacked && streamFirst ? foot + rows.getMeasuredHeight() + metrics.px(32) : foot;
+            put(about, stacked || aboutFirst ? start : start + rows.getMeasuredWidth() + gap(), aboutTop, width);
         }
-        put(rows, start, stacked ? foot + about.getMeasuredHeight() + metrics.px(32) : foot, width);
+        int rowsTop = stacked && !streamFirst ? foot + about.getMeasuredHeight() + metrics.px(32) : foot;
+        int rowsStart = aboutFirst && beside(content) ? start + about.getMeasuredWidth() + gap() : start;
+        put(rows, rowsStart, rowsTop, width);
     }
 
     private void put(View view, int start, int top, int width) {

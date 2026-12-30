@@ -284,7 +284,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             org.json.JSONArray order = plugin.home.optJSONArray("rows");
             for (int i = 0; order != null && i < order.length(); i++) {
                 switch (order.optString(i)) {
-                    case "recent": case "yours": addPlayed(model); break;
+                    case "yours": addPlayed(model, true); break;
+                    case "recent": addPlayed(model, false); break;
                     case "stores": library(model, HomeView.Group.STORE); break;
                     case "all": case "library": library(model, HomeView.Group.NONE); break;
                 }
@@ -292,7 +293,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             if (!PluginLibrary.has(order, "stores") && !PluginLibrary.has(order, "all")
                     && !PluginLibrary.has(order, "library")) library(model, group);
         } else {
-            addPlayed(model);
+            addPlayed(model, false);
             addGames("favourites", R.string.console_section_favourites, model.favourites, HomeModel.FILTER_ALL);
             library(model, group);
         }
@@ -320,7 +321,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     }
 
     /** The first shelf: what runs or waits now, then what was played last, each game once. */
-    private void addPlayed(HomeModel model) {
+    private void addPlayed(HomeModel model, boolean yours) {
         List<HomeModel.GameCard> cards = new ArrayList<>(model.continuePlaying);
         HomeModel.Row recent = null;
         for (HomeModel.Row row : model.rows(com.limelight.ui.PluginContext.of(env.context) == null ? group : HomeView.Group.STORE)) if (row.kind == HomeModel.RowKind.RECENT) recent = row;
@@ -330,7 +331,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             more = recent.total - recent.cards.size();
         }
         if (cards.isEmpty()) return;
-        Shelf shelf = new Shelf("shelf:continue", env.context.getString(recent != null ? R.string.console_row_recent : R.string.console_section_continue),
+        Shelf shelf = new Shelf("shelf:continue", env.context.getString(yours ? R.string.plugin_yours : recent != null ? R.string.console_row_recent : R.string.console_section_continue),
                 items(cards));
         shelf.count = cards.size() + more;
         shelf.filter = recent != null ? recent.filter : HomeModel.FILTER_ALL;

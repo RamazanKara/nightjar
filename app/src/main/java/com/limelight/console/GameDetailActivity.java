@@ -118,6 +118,8 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     private boolean shown;
     boolean focusPending = true;
     GameDetailModel model;
+    private ConsoleSnapshot.Host similarHost;
+    private int similarRead;
     /** Waking an offline PC to play: the wait, and the Play that follows once the PC answers and the page is fresh. */
     private HostWaker waker;
     private boolean playWhenReady;
@@ -643,6 +645,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
             }
             if (model != null && !GameAction.sameApp(shortcutApp(model), shortcutApp(next))) cancelShortcut();
             model = next;
+            similarHost = snapshot.host(hostUuid);
             listedUuid = listed;
             listedApp = inList;
             com.limelight.preferences.AppStreamSettings.adoptIdOnly(this, hostUuid, listed, next.appId);
@@ -756,6 +759,21 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
     }
 
     /** What IGDB knows of {@code game}, kept on disk or looked up; {@code show} runs on the main thread, or never. The debug demo has its own. */
+    void similarGames(PluginAbout block, GameInfoModel.Details details) {
+        int mine = ++similarRead;
+        ConsoleSnapshot.Host host = similarHost;
+        if (host == null || details == null || details.genres.isEmpty() || quiet()) {
+            block.similar(this, Collections.emptyList());
+            return;
+        }
+        worker.execute(() -> {
+            List<ConsoleSnapshot.Source> list = PluginAbout.matches(GameInfo.get(this), host, appId, details.genres);
+            runOnUiThread(() -> {
+                if (mine == similarRead && !isDestroyed() && !isFinishing()) block.similar(this, list);
+            });
+        });
+    }
+
     protected void lookUpFacts(GameInfo.Game game, Consumer<JSONObject> show) {
         boolean online = GameInfo.factsWanted(this);
         Long steam = GameInfo.steamId(game);
