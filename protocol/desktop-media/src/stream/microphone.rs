@@ -1104,6 +1104,8 @@ impl Microphone {
 
     /// Records `device` through SDL into `packets`.
     fn start_sdl(&mut self, device: SDL_AudioDeviceID) -> Result<(), String> {
+        #[cfg(target_os = "ios")]
+        self.shared.changing_microphone();
         let dsp = MicDsp::new(self.cleanup, 48000);
         if dsp.is_some() {
             eprintln!(
@@ -1159,8 +1161,6 @@ impl Microphone {
         })?;
         // Kept before resuming: Drop destroys the stream whatever happens next.
         (self.stream, self._capture) = (Some(stream), Some(capture));
-        #[cfg(target_os = "ios")]
-        self.shared.microphone_changed();
         // SAFETY: `stream` is a live non-null `SDL_AudioStream` opened above.
         if !unsafe { SDL_ResumeAudioStreamDevice(stream.as_ptr()) } {
             return Err(format!(
@@ -1175,11 +1175,11 @@ impl Microphone {
 impl Drop for Microphone {
     fn drop(&mut self) {
         if let Some(stream) = self.stream {
+            #[cfg(target_os = "ios")]
+            self.shared.changing_microphone();
             // SAFETY: `stream` is owned by `self`; destroying it drains any active `record`
             // callback before `self._capture` is dropped.
             unsafe { SDL_DestroyAudioStream(stream.as_ptr()) };
-            #[cfg(target_os = "ios")]
-            self.shared.microphone_changed();
         }
     }
 }

@@ -336,12 +336,12 @@ impl Streaming {
             if self.mobile.ios_audio_mic_state != Some(target) {
                 let enabling =
                     want_mic && !self.mobile.ios_audio_mic_state.is_some_and(|(was, _)| was);
-                if enabling {
-                    crate::ios_bridge::request_mic_permission();
-                }
                 #[cfg(target_os = "ios")]
                 if want_mic || self.mobile.ios_audio_mic_state.is_some_and(|(was, _)| was) {
-                    self.shared.microphone_changed();
+                    self.shared.changing_microphone();
+                }
+                if enabling {
+                    crate::ios_bridge::request_mic_permission();
                 }
                 crate::ios_bridge::configure_audio_session(
                     want_mic,

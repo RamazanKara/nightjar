@@ -1001,8 +1001,8 @@ int32_t nj_ios_audio_route(void) {
         // A phone or tablet using the headset mic has a mono hands-free route.
         if ([type isEqualToString:AVAudioSessionPortBluetoothHFP]) return TARGET_OS_TV ? 0 : 4;
         if ([type isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
-            [type isEqualToString:AVAudioSessionPortBluetoothLE] ||
-            [type isEqualToString:AVAudioSessionPortUSBAudio]) return 0;
+            [type isEqualToString:AVAudioSessionPortBluetoothLE]) return TARGET_OS_TV ? 0 : 5;
+        if ([type isEqualToString:AVAudioSessionPortUSBAudio]) return 0;
         return 3;
     }
 }

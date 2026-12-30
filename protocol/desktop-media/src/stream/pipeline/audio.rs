@@ -557,15 +557,42 @@ unsafe fn sdl_device_name(stream: *mut SDL_AudioStream) -> String {
 #[cfg(any(target_vendor = "apple", test))]
 const DIRECT_STALLED_US: u64 = 3_000_000;
 
-/// After changing the microphone, give RemoteIO 50 normal 5 ms callbacks to resume.
-/// Keep checking through delayed route notifications, then allow slow Bluetooth starts again.
+/// After changing an iOS microphone, give RemoteIO 50 normal 5 ms
+/// callbacks to resume. Bluetooth still gets the full startup allowance.
 #[cfg(any(target_vendor = "apple", test))]
-fn checking_microphone(last_pull: u64, changed: u64) -> bool {
-    changed != 0 && last_pull.saturating_sub(changed) < 2_000_000
+const MIC_STALLED_US: u64 = 250_000;
+
+#[cfg(any(target_vendor = "apple", test))]
+#[derive(Clone, Copy, Default)]
+struct MicrophoneCheck {
+    changed_us: u64,
+    bluetooth: bool,
+    retried: bool,
 }
 
 #[cfg(any(target_vendor = "apple", test))]
-const MIC_STALLED_US: u64 = 250_000;
+impl MicrophoneCheck {
+    fn changing(self) -> bool {
+        self.changed_us == u64::MAX
+    }
+
+    fn checking(self, last_pull: u64) -> bool {
+        // A dead output must not outlive the quick check just because the
+        // next packet arrived late. End it after two seconds of healthy pulls.
+        self.changed_us != 0 && last_pull.saturating_sub(self.changed_us) < 2_000_000
+    }
+
+    #[cfg(target_os = "ios")]
+    fn update(&mut self, changed_us: u64) {
+        if self.changed_us != changed_us {
+            self.changed_us = changed_us;
+            self.retried = false;
+            if !self.changing() {
+                self.bluetooth = matches!(crate::ios_bridge::audio_route(), 4 | 5);
+            }
+        }
+    }
+}
 
 /// What the direct CoreAudio output is judged by.
 #[cfg(any(target_vendor = "apple", test))]
@@ -581,10 +608,10 @@ struct DirectOutput {
     news: bool,
     /// Placed surround was made for another kind of output than the one in use.
     outdated: bool,
-    /// An iOS microphone just opened or closed.
-    microphone: bool,
-    /// For how long it has not asked for sound though it could.
-    silent_us: u64,
+    microphone: MicrophoneCheck,
+    /// Last callback or the last time the device was excused, whichever is later.
+    last_pull: u64,
+    now: u64,
 }
 
 #[cfg(any(target_vendor = "apple", test))]
@@ -605,16 +632,29 @@ enum Direct {
 /// and the output watch both tell of the same headphones.
 #[cfg(any(target_vendor = "apple", test))]
 fn direct_output(output: DirectOutput) -> Direct {
-    if output.held {
-        Direct::Keep
-    } else if output.news && (output.mobile || output.placed && output.outdated) {
-        Direct::Reopen
-    } else if output.silent_us >= DIRECT_STALLED_US
-        || (output.mobile && output.microphone && output.silent_us >= MIC_STALLED_US)
-    {
-        Direct::GiveUp
+    let mic = output.microphone;
+    if output.held || mic.changing() {
+        return Direct::Keep;
+    }
+    if output.news && (output.mobile || output.placed && output.outdated) {
+        return Direct::Reopen;
+    }
+    let checking = output.mobile && mic.checking(output.last_pull);
+    let timeout = if checking && !mic.bluetooth {
+        MIC_STALLED_US
     } else {
+        DIRECT_STALLED_US
+    };
+    if output
+        .now
+        .saturating_sub(output.last_pull.max(mic.changed_us))
+        < timeout
+    {
         Direct::Keep
+    } else if checking && !mic.retried {
+        Direct::Reopen
+    } else {
+        Direct::GiveUp
     }
 }
 
@@ -758,6 +798,8 @@ pub struct Audio {
     /// Until when `core_audio` had a reason not to ask for sound.
     #[cfg(target_vendor = "apple")]
     core_audio_excused_us: u64,
+    #[cfg(target_vendor = "apple")]
+    microphone_check: MicrophoneCheck,
     /// The callback's reference to `playout`, released after the stream is destroyed.
     callback: *const Mutex<Playout>,
     /// The no-output-device toast was shown: once per stream, not per reopen attempt.
@@ -808,6 +850,8 @@ impl Audio {
             core_audio: None,
             #[cfg(target_vendor = "apple")]
             core_audio_excused_us: 0,
+            #[cfg(target_vendor = "apple")]
+            microphone_check: MicrophoneCheck::default(),
             callback: std::ptr::null(),
             no_output_noted: false,
             stereo_noted: false,
@@ -1050,11 +1094,11 @@ impl Audio {
             // output) a device removal or state change, each re-resolved by name there.
             return;
         }
-        let current_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
         #[cfg(target_vendor = "apple")]
-        if self.keep_core_audio(current_gen) {
+        if self.keep_core_audio() {
             return;
         }
+        let current_gen = self.shared.audio_devices_changed.load(Ordering::Acquire);
         if current_gen == self.last_device_gen {
             return;
         }
@@ -1273,6 +1317,14 @@ impl Audio {
                             .store(placed.around_the_player(), Ordering::Release);
                     }
                 }
+                #[cfg(target_os = "ios")]
+                {
+                    // Starting the unit can itself block. Measure from when it
+                    // actually opened, on the new route (including Bluetooth).
+                    self.core_audio_excused_us = now_us();
+                    self.microphone_check.bluetooth =
+                        matches!(crate::ios_bridge::audio_route(), 4 | 5);
+                }
                 self.core_audio = Some(output);
                 self.output_open(true);
                 self.shared
@@ -1290,22 +1342,22 @@ impl Audio {
 
     /// Acts on [`direct_output`]. False when SDL plays the stream.
     #[cfg(target_vendor = "apple")]
-    fn keep_core_audio(&mut self, generation: u64) -> bool {
+    fn keep_core_audio(&mut self) -> bool {
         let Some(output) = &self.core_audio else {
             return false;
         };
         let mobile = !cfg!(target_os = "macos");
-        let news = generation != self.last_device_gen;
+        #[cfg(target_os = "ios")]
+        self.microphone_check
+            .update(self.shared.microphone_changed_us.load(Ordering::Acquire));
         let held = crate::ios_bridge::audio_is_interrupted()
-            || (mobile && self.shared.background_muted.load(Ordering::Relaxed));
+            || (mobile && self.shared.background_muted.load(Ordering::Acquire));
+        let generation = self.shared.audio_devices_changed.load(Ordering::Acquire);
+        let news = generation != self.last_device_gen;
         let now = now_us();
-        if held || news {
+        if held || news || self.microphone_check.changing() {
             self.core_audio_excused_us = now;
         }
-        #[cfg(target_os = "ios")]
-        let changed = self.shared.microphone_changed_us.load(Ordering::Acquire);
-        #[cfg(not(target_os = "ios"))]
-        let changed = 0;
         let last_pull = output.asked_us().max(self.core_audio_excused_us);
         let next = direct_output(DirectOutput {
             mobile,
@@ -1313,10 +1365,11 @@ impl Audio {
             held,
             news,
             outdated: news && output.placed().is_some_and(|placed| placed.outdated()),
-            microphone: checking_microphone(last_pull, changed),
-            silent_us: now.saturating_sub(last_pull.max(changed)),
+            microphone: self.microphone_check,
+            last_pull,
+            now,
         });
-        if held {
+        if held || self.microphone_check.changing() {
             // A change is still news when the sound is ours again.
             return true;
         }
@@ -1333,8 +1386,13 @@ impl Audio {
                 }
                 return true;
             }
-            Direct::Reopen if self.open_core_audio() => return true,
-            Direct::Reopen | Direct::GiveUp => {}
+            Direct::Reopen => {
+                self.microphone_check.retried = true;
+                if self.open_core_audio() {
+                    return true;
+                }
+            }
+            Direct::GiveUp => {}
         }
         eprintln!("nightjar: audio: playing through SDL instead of CoreAudio directly");
         self.core_audio = None;
@@ -1793,19 +1851,29 @@ mod direct_output_tests {
         held: false,
         news: false,
         outdated: false,
-        microphone: false,
-        silent_us: 0,
+        microphone: MicrophoneCheck {
+            changed_us: 0,
+            bluetooth: false,
+            retried: false,
+        },
+        last_pull: 0,
+        now: 0,
+    };
+
+    const CHANGED: MicrophoneCheck = MicrophoneCheck {
+        changed_us: 400_000,
+        ..PHONE.microphone
     };
 
     #[test]
     fn a_call_or_the_background_is_no_reason_to_leave_the_direct_output() {
         for news in [false, true] {
-            for microphone in [false, true] {
+            for microphone in [PHONE.microphone, CHANGED] {
                 let held = DirectOutput {
                     held: true,
                     news,
                     microphone,
-                    silent_us: 60_000_000,
+                    now: 60_000_000,
                     ..PHONE
                 };
                 assert_eq!(direct_output(held), Direct::Keep);
@@ -1814,44 +1882,120 @@ mod direct_output_tests {
         // The sound is ours again: a new output, however long the old one was silent.
         let back = DirectOutput {
             news: true,
-            silent_us: 60_000_000,
+            now: 60_000_000,
             ..PHONE
         };
         assert_eq!(direct_output(back), Direct::Reopen);
     }
 
     #[test]
-    fn changing_the_microphone_keeps_a_healthy_output_and_checks_a_stalled_one_promptly() {
-        assert!(!checking_microphone(1, 0));
-        assert!(checking_microphone(1, 3_000_000));
-        assert!(checking_microphone(1_500_000, 1));
-        assert!(!checking_microphone(2_000_001, 1));
-        for placed in [false, true] {
-            let checking = DirectOutput {
-                microphone: true,
-                placed,
-                silent_us: 249_999,
+    fn changing_sessions_must_not_give_up_the_device_after_400_ms() {
+        let changing = MicrophoneCheck {
+            changed_us: u64::MAX,
+            ..CHANGED
+        };
+        for news in [false, true] {
+            let session = DirectOutput {
+                microphone: changing,
+                now: 400_000,
+                news,
                 ..PHONE
             };
-            assert_eq!(direct_output(checking), Direct::Keep);
-            let stuck = DirectOutput {
-                silent_us: 250_000,
-                ..checking
+            assert_eq!(direct_output(session), Direct::Keep);
+            let done = DirectOutput {
+                microphone: CHANGED,
+                now: 649_999,
+                ..session
             };
-            assert_eq!(direct_output(stuck), Direct::GiveUp);
+            assert_eq!(
+                direct_output(done),
+                if news { Direct::Reopen } else { Direct::Keep }
+            );
+        }
+    }
+
+    #[test]
+    fn bluetooth_can_take_1200_ms_to_start_after_an_ios_mic_change() {
+        for retried in [false, true] {
+            let bluetooth = MicrophoneCheck {
+                bluetooth: true,
+                retried,
+                ..CHANGED
+            };
+            let opening = DirectOutput {
+                microphone: bluetooth,
+                last_pull: 500_000,
+                now: 1_700_000,
+                ..PHONE
+            };
+            assert_eq!(direct_output(opening), Direct::Keep);
             assert_eq!(
                 direct_output(DirectOutput {
-                    news: true,
-                    ..stuck
+                    now: 3_499_999,
+                    ..opening
                 }),
-                Direct::Reopen
+                Direct::Keep
             );
+            assert_eq!(
+                direct_output(DirectOutput {
+                    now: 3_500_000,
+                    ..opening
+                }),
+                if retried {
+                    Direct::GiveUp
+                } else {
+                    Direct::Reopen
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn changing_the_microphone_reopens_once_then_keeps_only_a_healthy_output() {
+        assert!(!PHONE.microphone.checking(1));
+        assert!(CHANGED.checking(1));
+        assert!(CHANGED.checking(2_399_999));
+        assert!(!CHANGED.checking(2_400_000));
+        for placed in [false, true] {
+            let stuck = DirectOutput {
+                microphone: CHANGED,
+                placed,
+                now: 650_000,
+                ..PHONE
+            };
+            assert_eq!(direct_output(stuck), Direct::Reopen);
             assert_eq!(
                 direct_output(DirectOutput {
                     mobile: false,
                     ..stuck
                 }),
                 Direct::Keep
+            );
+            let reopened = DirectOutput {
+                microphone: MicrophoneCheck {
+                    retried: true,
+                    ..CHANGED
+                },
+                last_pull: 700_000,
+                now: 949_999,
+                ..stuck
+            };
+            assert_eq!(direct_output(reopened), Direct::Keep);
+            let dead = DirectOutput {
+                now: 950_000,
+                ..reopened
+            };
+            assert_eq!(direct_output(dead), Direct::GiveUp);
+            assert_eq!(
+                direct_output(DirectOutput {
+                    last_pull: 945_000,
+                    ..dead
+                }),
+                Direct::Keep
+            );
+            assert_eq!(
+                direct_output(DirectOutput { news: true, ..dead }),
+                Direct::Reopen
             );
         }
     }
@@ -1881,7 +2025,7 @@ mod direct_output_tests {
             let waits = |silent_us| {
                 direct_output(DirectOutput {
                     mobile,
-                    silent_us,
+                    now: silent_us,
                     ..PHONE
                 })
             };

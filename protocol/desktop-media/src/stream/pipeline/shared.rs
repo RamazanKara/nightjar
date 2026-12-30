@@ -25,9 +25,19 @@ pub(in crate::stream) struct DecoderDescription {
 
 impl Shared {
     #[cfg(target_os = "ios")]
-    pub(in crate::stream) fn microphone_changed(&self) {
+    pub(in crate::stream) fn changing_microphone(&self) {
+        // Only the UI thread changes the session and opens/closes SDL input.
+        // Its next mobile tick forwards any route news before starting the timer.
         self.microphone_changed_us
-            .store(nightjar_core::session::now_us(), Ordering::Release);
+            .store(u64::MAX, Ordering::Release);
+    }
+
+    #[cfg(target_os = "ios")]
+    pub(in crate::stream) fn microphone_route_forwarded(&self) {
+        if self.microphone_changed_us.load(Ordering::Relaxed) == u64::MAX {
+            self.microphone_changed_us
+                .store(nightjar_core::session::now_us().max(1), Ordering::Release);
+        }
     }
 
     pub(in crate::stream) fn set_decoder(
