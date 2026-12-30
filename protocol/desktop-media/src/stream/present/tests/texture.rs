@@ -1949,12 +1949,18 @@ fn padded_chroma_and_fractional_warp_stop_at_the_last_visible_sample() {
             ),
         ] {
             for width in [1920, 1936] {
-                // A flat color followed by black luma and neutral chroma padding.
+                // Alternate luma in a band, with flat color at the edges and black padding.
                 let mut pixels = Vec::<u8>::new();
                 for y in 0..1088 * 3 / 2 {
                     for x in 0..width {
                         let code = if y < 1088 {
-                            if y < 1080 && x < 1920 { codes[0] } else { 16 }
+                            if y >= 1080 || x >= 1920 {
+                                16
+                            } else if (400..800).contains(&x) && y % 2 == 1 {
+                                32
+                            } else {
+                                codes[0]
+                            }
                         } else if y < 1088 + 540 && x < 1920 {
                             codes[1 + x as usize % 2]
                         } else {
@@ -2013,6 +2019,22 @@ fn padded_chroma_and_fractional_warp_stop_at_the_last_visible_sample() {
                         [r, g, b]
                     };
                     let reference = pixel(960, 540);
+                    if shift == 0.0 {
+                        let stripe = |row| {
+                            if flip {
+                                pixel(1319, 1079 - row)
+                            } else {
+                                pixel(600, row)
+                            }
+                        };
+                        let dark = stripe(1);
+                        assert!(reference[0] > dark[0] + 30);
+                        // Only the last row shares its luma sample with the clamped chroma.
+                        for row in 0..1079 {
+                            let expected = if row % 2 == 0 { reference } else { dark };
+                            assert_eq!(stripe(row), expected, "luma stripe at row {row}");
+                        }
+                    }
                     let (x, y) = if flip { (0, 0) } else { (1919, 1079) };
                     let edge = [pixel(x, 540), pixel(960, y), pixel(x, y)];
                     eprintln!(

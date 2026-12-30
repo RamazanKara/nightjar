@@ -41,8 +41,13 @@ fn split(
         }
         let [a, b, c] = tri;
         let mut cut = |i: i32| {
-            let from = vertices[a as usize];
-            let to = vertices[i as usize];
+            // Adjacent triangles traverse a shared edge in opposite directions.
+            // Start inside for both so their cuts round to the same pixel.
+            let mut from = vertices[a as usize];
+            let mut to = vertices[i as usize];
+            if uv(from) > limit {
+                std::mem::swap(&mut from, &mut to);
+            }
             let t = (limit - uv(from)) / (uv(to) - uv(from));
             let mix = |x, y| x + t * (y - x);
             let point = |p: SDL_FPoint, q: SDL_FPoint| SDL_FPoint {
@@ -104,4 +109,53 @@ pub(super) fn clamp(
         vertex.tex_coord.x = vertex.tex_coord.x.min(limits[0]);
         vertex.tex_coord.y = vertex.tex_coord.y.min(limits[1]);
     }
+}
+
+#[test]
+fn flipped_padded_diagonal_is_cut_at_the_same_position_from_both_sides() {
+    use crate::stream::frame_warp_v2::Fill;
+    use nightjar_core::frame_warp::FLAT;
+
+    // 1872×1053 in 1920×1056, enlarged 1.5× and rotated 180 degrees.
+    let mut mesh = super::Mesh::default();
+    mesh.build([0.0; 2], FLAT, [0.0; 2], &[], Fill::of([0.0; 4]));
+    let src = SDL_FRect {
+        x: 0.0,
+        y: 0.0,
+        w: 1871.5,
+        h: 1052.5,
+    };
+    let w = 1872.0 * 1.5;
+    let h = 1053.0 * 1.5;
+    mesh.geometry(
+        src,
+        (1920.0, 1056.0),
+        SDL_FRect {
+            x: w,
+            y: h,
+            w: -w,
+            h: -h,
+        },
+    );
+
+    // The bottom chroma limit crosses the shared diagonal as well as both sides.
+    // The two cuts away from the sides must agree before rasterizer rounding.
+    for &tri in mesh.indices.as_chunks::<3>().0 {
+        split(
+            &mut mesh.vertices,
+            &mut mesh.edge_indices,
+            tri,
+            [1.0, 1052.0 / 1056.0],
+            0,
+        );
+    }
+    let cuts: Vec<_> = mesh
+        .vertices
+        .iter()
+        .map(|v| v.position)
+        .filter(|p| p.x > 0.0 && p.x < w)
+        .map(|p| [p.x, p.y])
+        .collect();
+    assert_eq!(cuts.len(), 2);
+    assert_eq!(cuts[0], cuts[1]);
 }
