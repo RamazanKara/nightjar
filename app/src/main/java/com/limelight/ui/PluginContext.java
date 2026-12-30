@@ -55,7 +55,14 @@ public final class PluginContext extends ContextThemeWrapper {
     @RequiresApi(30)
     static Context controls(Context base, JSONObject look) throws Exception {
         ContextThemeWrapper controls = new ContextThemeWrapper(base, R.style.ControlCenterWindow);
-        controls.applyOverrideConfiguration(new Configuration(base.getResources().getConfiguration()));
+        Configuration config = new Configuration();
+        config.uiMode = Configuration.UI_MODE_NIGHT_YES
+                | (base.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK);
+        // Inherit display and locale changes. Only a deliberate dock scale fixes the density.
+        if (base instanceof ContextThemeWrapper && !(base instanceof android.app.Activity)) {
+            config.densityDpi = base.getResources().getConfiguration().densityDpi;
+        }
+        controls.applyOverrideConfiguration(config);
         Loader.install(controls, look, true);
         return controls;
     }
@@ -76,7 +83,11 @@ public final class PluginContext extends ContextThemeWrapper {
 
         static void install(Context context, JSONObject look, boolean controls) throws Exception {
             Loader loader = new Loader();
-            if (!look.isNull("colors")) loader.palette(look.getJSONObject("colors"));
+            if (!look.isNull("colors")) {
+                JSONObject colors = look.getJSONObject("colors");
+                loader.accents(colors);
+                if (!controls) loader.palette(colors);
+            }
             JSONObject parts = look.getJSONObject("parts");
             JSONObject shape = parts.getJSONObject("shape");
             loader.radius(shape.getInt("control"), R.dimen.nj_radius_capsule, R.dimen.nj_radius_control,
@@ -131,6 +142,16 @@ public final class PluginContext extends ContextThemeWrapper {
             for (int id : ids) values.put(id, new int[]{TypedValue.TYPE_INT_COLOR_ARGB8, 0xff000000 | rgb});
         }
 
+        // The stream always retains Nightjar's night surfaces, text and warning colours.
+        private void accents(JSONObject p) throws JSONException {
+            color(p.getInt("accent"), R.color.nj_color_moon, R.color.nj_color_moon_hi, R.color.nj_color_moon_lo,
+                    R.color.nj_play_fill_top, R.color.nj_play_fill_bottom);
+            color(p.getInt("on_accent"), R.color.nj_color_on_moon);
+            color(p.getInt("accent_ink"), R.color.nj_color_moon_ink, R.color.nj_day_color_moon_ink);
+            color(p.getInt("accent_soft"), R.color.nj_color_ruby_soft, R.color.nj_day_color_ruby_soft,
+                    R.color.nj_surface_control_center_card_fill_on);
+        }
+
         // All of these tokens have a single default configuration. Qualified roles (e.g. glass_canvas)
         // point at them, so they also work when Android prefers a day or TV resource over the table.
         private void palette(JSONObject p) throws JSONException {
@@ -158,12 +179,6 @@ public final class PluginContext extends ContextThemeWrapper {
                     R.color.nj_day_color_on_selected, R.color.nj_surface_control_center_label);
             color(p.getInt("quiet"), R.color.nj_color_label_secondary, R.color.nj_day_color_label_secondary,
                     R.color.nj_surface_control_center_label_secondary);
-            color(p.getInt("accent"), R.color.nj_color_moon, R.color.nj_color_moon_hi, R.color.nj_color_moon_lo,
-                    R.color.nj_play_fill_top, R.color.nj_play_fill_bottom);
-            color(p.getInt("on_accent"), R.color.nj_color_on_moon);
-            color(p.getInt("accent_ink"), R.color.nj_color_moon_ink, R.color.nj_day_color_moon_ink);
-            color(p.getInt("accent_soft"), R.color.nj_color_ruby_soft, R.color.nj_day_color_ruby_soft,
-                    R.color.nj_surface_control_center_card_fill_on);
             color(p.getInt("ring"), R.color.nj_focus_ring_color, R.color.nj_day_focus_ring_color,
                     R.color.nj_focus_ring_color_on_moon, R.color.nj_day_focus_ring_color_on_moon);
             color(p.getInt("line"), R.color.nj_tint_separator, R.color.nj_day_tint_separator,

@@ -230,7 +230,7 @@ public final class PluginSession {
         if (Build.VERSION.SDK_INT < 30 || state == null) return null;
         try {
             if (look == null) return null;
-            return PluginContext.controls(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), look);
+            return controls(owner);
         } catch (Exception | LinkageError failure) {
             android.util.Log.w("Plugins", "Cannot prepare Control Center", failure);
             return null;
@@ -238,6 +238,12 @@ public final class PluginSession {
             // A process death in resource setup must leave the startup guard armed.
             leave(owner);
         }
+    }
+
+    private static Context controls(Activity owner) throws Exception {
+        JSONObject night = look.getBoolean("day") ? call(new JSONObject().put("op", "resolve")
+                .put("choice", active).put("options", options(owner).put("day", false))).getJSONObject("look") : look;
+        return PluginContext.controls(AppTheme.wrapControlCenter(owner, R.style.ControlCenterWindow), night);
     }
 
     // One callback for the process. A stream, a call or a hidden activity owns no deadline.
