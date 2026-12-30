@@ -1382,7 +1382,7 @@ impl Audio {
         let mut headphone_s16le_scratch = std::mem::take(&mut self.headphone_s16le_scratch);
         let mut headphone_channels = 0usize;
         let mut log_note: Option<LogNote> = None;
-        let mut settled = None;
+        let settled;
         let audio_haptics_enabled =
             self.shared.audio_haptics_enabled.load(Ordering::Relaxed) && local_gain > 0.0;
         if audio_haptics_enabled && self.haptics_mono_scratch.len() < 1920 {
