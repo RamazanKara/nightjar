@@ -259,7 +259,7 @@ impl Launcher {
 
     /// Back from a Settings page (Profiles, Controllers, Shortcuts) to the Settings row that
     /// opened it, in the main settings or a PC's or game's.
-    pub(super) fn leave_subpage(&mut self) {
+    pub fn leave_subpage(&mut self) {
         if self.scoped_controllers()
             && let Some(&(screen, _)) = self.trail.last()
         {

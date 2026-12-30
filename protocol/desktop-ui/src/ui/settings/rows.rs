@@ -1154,6 +1154,8 @@ impl Rows<'_> {
             && !(nightjar_policy::client_commands::is_key(id) && !self.commands_offered)
             // A section the TV leaves out of its list has no rows for the search to find either.
             && !(self.tv && (super::tv::hides_for(self.apple_tv, id) || super::tv::hides_section(self.apple_tv, self.section)))
+            && !(id == "hdr_calibration"
+                && !(crate::platform_hooks::hooks().hdr_calibration_supported)())
             && !(self.ios && super::ios::hides(id))
             && (self.apple_tv || !super::tv::is_apple_tv_only(id))
             && (self.ios

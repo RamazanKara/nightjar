@@ -15,7 +15,6 @@ const HIDDEN: &[&str] = &[
     // Video
     "lower_bitrate",
     "hdr_format",
-    "hdr_calibration",
     "color_lut",
     "prefer_yuv444",
     "native_decoding",
@@ -323,8 +322,8 @@ mod tests {
         }
         assert!(hides("color_lut"));
         assert_eq!(hides("pin_lock"), !cfg!(target_os = "tvos"));
-        assert_eq!(hides("hdr_calibration"), !cfg!(target_os = "tvos"));
-        assert!(HIDDEN.contains(&"hdr_calibration"));
+        assert!(!hides("hdr_calibration"));
+        assert!(!HIDDEN.contains(&"hdr_calibration"));
         assert!(!APPLE_TV_HIDDEN.contains(&"hdr_calibration"));
         assert!(!hides("sdr_10bit"), "TVs decode 10-bit SDR");
         assert!(

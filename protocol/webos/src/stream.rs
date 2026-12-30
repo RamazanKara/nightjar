@@ -15,7 +15,7 @@ use nightjar_core::connect::launch::{
     LaunchOutcome, LaunchTarget, execute_launch_or_resume, is_retryable_http_error,
     name_new_player, resume_moved_to,
 };
-use nightjar_core::control::{ConnectionStatus, ControlEvent};
+use nightjar_core::control::{ClientMessage, ConnectionStatus, ControlEvent};
 use nightjar_core::http::native_api::session::GameTarget;
 use nightjar_core::http::{Error as HttpError, HostClient, LaunchRequest, StreamMove};
 use nightjar_core::route::{
@@ -154,6 +154,13 @@ pub fn wait_for_stops(timeout: Duration) -> bool {
     connects_idle && stops_idle
 }
 
+/// Whether no stream starts or stops, so that the decoder is free for the calibration page.
+pub fn decoder_free() -> bool {
+    [connect_gate(), stop_gate()]
+        .iter()
+        .all(|gate| *gate.pending.lock().unwrap_or_else(|p| p.into_inner()) == 0)
+}
+
 /// How this launch should treat a session already running on the PC.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LaunchIntent {
@@ -187,6 +194,8 @@ pub struct Request {
     pub http_port: u16,
     pub app: App,
     pub options: StreamOptions,
+    /// Calibrated HDR luminance volume for this TV, sent on `/launch`/`/resume` and `DisplayCaps`.
+    pub hdr_calibration: Option<nightjar_policy::hdr_calibration::HdrCalibrationVolume>,
     /// A conventional stream using the automatic target and permitting adjustments.
     pub auto_rate: bool,
     /// Settings directory and stable PC id, only for a fresh start with saved measurements enabled.
@@ -1273,6 +1282,10 @@ fn connect(
         // So the PC takes a changed bitrate as it takes the start's, and a reconnect keeps it.
         rate_change: true,
         fec: Some(settings.error_correction.into()),
+        display_luminance: request
+            .hdr_calibration
+            .map(nightjar_policy::hdr_calibration::to_display_luminance),
+        hdr_calibration: request.hdr_calibration,
         ..Default::default()
     };
     let target = LaunchTarget {
@@ -1512,6 +1525,17 @@ fn connect(
     })?;
     let codec = shared.codec_name();
     let format = shared.format.load(Ordering::Relaxed);
+    if info.capabilities.receives_display_caps_in_stream()
+        && hdr
+        && role != AppRole::InputOnly
+        && let Some(calibrated) = request.hdr_calibration
+    {
+        let _ = session.send(ClientMessage::DisplayCaps(calibrated.to_display_caps()));
+        logf!(
+            "sent calibrated DisplayCaps ({})",
+            nightjar_policy::hdr_calibration::format_volume_summary(calibrated)
+        );
+    }
     if settings.sdr_10bit {
         logf!(
             "10-bit SDR: offered {:?}, the stream's format is 0x{format:x}",

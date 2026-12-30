@@ -507,13 +507,25 @@ impl<'a> App<'a> {
                                 && self.connecting.is_none()
                                 && self.waking.host().is_none()
                             {
-                                let mut commands = Vec::new();
-                                self.launcher
-                                    .step_destination(&self.egui, forward, &mut commands);
-                                for command in commands {
-                                    self.command(command);
+                                if self.launcher.screen == Screen::HdrCalibration {
+                                    self.nav(if forward { Key::PageUp } else { Key::PageDown });
+                                } else {
+                                    let mut commands = Vec::new();
+                                    self.launcher.step_destination(
+                                        &self.egui,
+                                        forward,
+                                        &mut commands,
+                                    );
+                                    for command in commands {
+                                        self.command(command);
+                                    }
                                 }
                             }
+                        } else if !self.streaming()
+                            && self.launcher.screen == Screen::HdrCalibration
+                            && button == sdl::pad::X
+                        {
+                            self.nav(Key::R);
                         } else {
                             let swap = if self.streaming() {
                                 self.pads.swap_face_buttons()
@@ -683,6 +695,24 @@ impl<'a> App<'a> {
             return;
         };
         self.note_input(source);
+        if down
+            && !self.streaming()
+            && self.launcher.screen == Screen::HdrCalibration
+            && let Some((cal_key, shift)) = hdr_calibration_keyboard_key(&key)
+        {
+            self.input.push(egui::Event::Key {
+                key: cal_key,
+                physical_key: None,
+                pressed: true,
+                repeat: key.repeat,
+                modifiers: Modifiers {
+                    shift,
+                    ..Modifiers::NONE
+                },
+            });
+            self.dirty = true;
+            return;
+        }
         match nav {
             Some(Nav::Digit(d)) => {
                 if down {
@@ -834,12 +864,14 @@ impl<'a> App<'a> {
         self.stream_keyboard
     }
 
-    /// Whether an OK pressed now waits to see if it is held: a remote's, on something with options.
+    /// Whether an OK pressed now waits to see if it is held: a remote's, on something with options
+    /// or on the HDR calibration screen (where Hold OK resets the current step).
     fn ok_may_hold(&self) -> bool {
         self.input_source == InputSource::Remote
             && !self.streaming()
             && self.connecting.is_none()
-            && nightjar_desktop_ui::ui::focus_has_options(&self.egui)
+            && (self.launcher.screen == Screen::HdrCalibration
+                || nightjar_desktop_ui::ui::focus_has_options(&self.egui))
     }
 
     /// Opens the options of what has focus once OK was held long enough.
@@ -896,6 +928,22 @@ impl<'a> App<'a> {
             self.note_input(LauncherInput::Repeat(self.pad_input_source(pad)));
             self.nav(key);
         }
+    }
+}
+
+/// Extra USB-keyboard keys used on `Screen::HdrCalibration` (PageUp/PageDown, R, -, +, =, and
+/// Shift+ArrowLeft/ArrowRight) that `Nav` does not map directly.
+pub(super) fn hdr_calibration_keyboard_key(key: &sdl::Key) -> Option<(Key, bool)> {
+    let shift = key.modifiers & sdl::KMOD_SHIFT != 0;
+    match key.scancode {
+        75 => Some((Key::PageUp, shift)),
+        78 => Some((Key::PageDown, shift)),
+        21 => Some((Key::R, shift)),
+        45 => Some((Key::Minus, shift)),
+        46 => Some((if shift { Key::Plus } else { Key::Equals }, shift)),
+        80 if shift => Some((Key::ArrowLeft, true)),
+        79 if shift => Some((Key::ArrowRight, true)),
+        _ => None,
     }
 }
 
