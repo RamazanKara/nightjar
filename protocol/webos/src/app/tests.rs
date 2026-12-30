@@ -445,6 +445,22 @@ fn stream_input_mode_hides_cursor_and_tracks_mouse_and_meta_capture() {
 }
 
 #[test]
+fn webos_24_rehides_the_pointer_after_sdl_redraws_the_normal_cursor() {
+    let menu = StreamInputMode::default();
+    let captured = StreamInputMode::for_state(true, MouseMode::Capture, true, true);
+    let absolute = StreamInputMode::for_state(true, MouseMode::Absolute, true, true);
+    let older = StreamInputMode::for_state(true, MouseMode::Capture, true, false);
+    assert!(captured.needs_pointer_hide(menu));
+    assert!(absolute.needs_pointer_hide(captured));
+    assert!(captured.needs_pointer_hide(absolute));
+    assert!(captured.rehide_on_enter());
+    assert!(absolute.rehide_on_enter());
+    assert!(!captured.needs_pointer_hide(captured));
+    assert!(!menu.rehide_on_enter());
+    assert!(!older.rehide_on_enter());
+}
+
+#[test]
 fn duration_to_wait_ms_avoids_sub_ms_busy_spin() {
     assert_eq!(duration_to_wait_ms(Duration::ZERO), 0);
     assert_eq!(duration_to_wait_ms(Duration::from_micros(250)), 1);

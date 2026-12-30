@@ -331,6 +331,28 @@ fn webos_audio_capabilities(legacy: bool) -> u32 {
     if legacy { 0 } else { CAPABILITY_DIRECT_SUBMIT }
 }
 
+/// Host pacing hints (`pyrowaveLinkMbps` and `clientWireless`) derived from the TV's active
+/// network interface and the host's capabilities.
+fn webos_link_hints(
+    network: &nightjar_desktop_ui::network_types::Network,
+    supports_wireless_hint: bool,
+) -> (i32, bool) {
+    let client_wireless = nightjar_core::connect::preflight::tells_host_wireless(
+        true,
+        supports_wireless_hint,
+        network.wireless(),
+    );
+    let link_mbps = network.wired_link_mbps() as i32;
+    (link_mbps, client_wireless)
+}
+
+/// Opt into GF(2^16) Leopard-RS video FEC on webOS 5+ (NDL v2) when the host offers it, so large
+/// 4K/120 Hz keyframes stay in a single erasure-coding block instead of splitting across multiple
+/// GF(2^8) blocks. Legacy NDL v1 (webOS 4) stays capped at 1080p60 and keeps GF(2^8).
+fn webos_fec_gf16(legacy: bool) -> bool {
+    !legacy
+}
+
 enum ConnectError {
     Failed(String, StartFailure),
     /// Why it failed, and whether an automatic reconnect tries again.
@@ -1178,6 +1200,7 @@ fn connect(
         launch_curtain: role == AppRole::Stream,
         // So the PC takes a changed bitrate as it takes the start's, and a reconnect keeps it.
         rate_change: true,
+        fec: Some(settings.error_correction.into()),
         ..Default::default()
     };
     let target = LaunchTarget {
@@ -1267,6 +1290,9 @@ fn connect(
     }
 
     let formats = offer.formats;
+    let (pyrowave_link_mbps, client_wireless) =
+        webos_link_hints(&network, info.capabilities.supports_client_wireless_hint());
+    let fec_gf16 = webos_fec_gf16(legacy_ndl);
     let mut iv = [0u8; 16];
     iv[..4].copy_from_slice(&ri_key_id.to_be_bytes());
     let stream = StreamConfig {
@@ -1290,6 +1316,8 @@ fn connect(
         encryption_flags: ENCFLG_AUDIO,
         remote_input_aes_key: ri_key,
         remote_input_aes_iv: iv,
+        pyrowave_link_mbps,
+        client_wireless,
         // NDL v2 video and audio play calls push straight into non-blocking GStreamer appsrc
         // queues, so submitting directly from the receive threads avoids the extra queue and
         // wakeup hop per frame/packet and lets `receive_decode_priority` raise VideoRecv to the
@@ -1301,6 +1329,8 @@ fn connect(
         // asking for standard surround avoids the software Opus repacker (~40% of a TV core)
         // while keeping 5 ms packets (unlike CAPABILITY_SLOW_OPUS_DECODER, which forces 10 ms).
         standard_surround_opus: webos_standard_surround_opus(audio),
+        video_fec: settings.error_correction.into(),
+        fec_gf16,
         ..Default::default()
     };
     let config = SessionConfig {
@@ -1339,11 +1369,12 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, link {pyrowave_link_mbps} Mbps, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
         width,
         height,
         fps,
-        settings.bitrate_kbps
+        settings.bitrate_kbps,
+        settings.error_correction
     );
     let session = Session::start(
         &host,
@@ -2165,5 +2196,29 @@ mod tests {
             SessionConfig::default().idr_request_interval,
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn webos_link_hints_and_gf16_match_network_and_ndl_generation() {
+        use nightjar_desktop_ui::network_types::Network;
+
+        let wired = Network {
+            link_mbps: 220,
+            ..Network::default()
+        };
+        assert_eq!(webos_link_hints(&wired, true), (220, false));
+        assert_eq!(webos_link_hints(&wired, false), (220, false));
+
+        let wifi = Network {
+            wifi: true,
+            link_mbps: 0,
+            ..Network::default()
+        };
+        assert_eq!(webos_link_hints(&wifi, true), (0, true));
+        assert_eq!(webos_link_hints(&wifi, false), (0, false));
+
+        assert_eq!(webos_link_hints(&Network::default(), true), (0, false));
+        assert!(webos_fec_gf16(false));
+        assert!(!webos_fec_gf16(true));
     }
 }

@@ -2884,6 +2884,13 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
             "{desktop_only} should stay hidden on TV: {mk_keys:?}"
         );
     }
+    // Turning on Debug settings on a TV reveals Debug with Error correction only.
+    f.l.settings.show_debug_settings = true;
+    f.settle();
+    assert!(rail_entries(&f).contains(&"Debug"));
+    in_section(&mut f, "Debug");
+    open_folds(&mut f);
+    assert_eq!(setting_keys(&f), ["error_correction"]);
 }
 
 /// The search looks through every section, but on a TV never finds a row the app there does nothing
@@ -2920,6 +2927,7 @@ fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
                 "mouse_emulation_sensitivity",
             ),
             ("overlay opacity", "overlay_panel_opacity"),
+            ("error correction", "error_correction"),
         ] {
             f.l.settings_view.query = words.into();
             f.settle();

@@ -156,9 +156,6 @@ impl<'a> App<'a> {
         if desired.cursor_hidden && !current.cursor_hidden {
             self.sdl.show_cursor(false);
         }
-        if desired.pointer_hidden && !current.pointer_hidden {
-            self.sdl.hide_pointer();
-        }
         if desired.relative_mouse && !current.relative_mouse {
             if self.avoid_sdl_cursor_hide {
                 self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
@@ -169,6 +166,11 @@ impl<'a> App<'a> {
                     self.sdl.error()
                 );
             }
+        }
+        // SDL_SetRelativeMouseMode redraws the cursor and can warp it to the centre.
+        // Send webOS's set_cursor_visibility request after those operations.
+        if desired.needs_pointer_hide(current) {
+            self.sdl.hide_pointer();
         }
         if desired.capture_meta != current.capture_meta {
             self.sdl.hint(
@@ -308,6 +310,14 @@ impl<'a> App<'a> {
                 sdl::WINDOWEVENT_HIDDEN | sdl::WINDOWEVENT_MINIMIZED => self.went_to_background(),
                 sdl::WINDOWEVENT_CLOSE => self.quit = true,
                 sdl::WINDOWEVENT_SIZE_CHANGED => self.dirty = true,
+                sdl::WINDOWEVENT_ENTER => {
+                    // SDL-webOS 2.30.12 pointer_handle_enter calls SDL_SetCursor(NULL)
+                    // again after SDL_SetMouseFocus queues this event.
+                    if !self.background && self.applied_input_mode.rehide_on_enter() {
+                        self.sdl.hide_pointer();
+                    }
+                    self.dirty = true;
+                }
                 _ => self.dirty = true,
             },
             sdl::KEYDOWN => {
@@ -916,6 +926,18 @@ pub(super) struct StreamInputMode {
 }
 
 impl StreamInputMode {
+    /// On webOS 24+ SDL redraws the normal cursor on mouse focus and mode changes.
+    /// Older TVs retain their transparent cursor across those redraws.
+    pub(super) fn rehide_on_enter(self) -> bool {
+        self.pointer_hidden && !self.cursor_hidden
+    }
+
+    pub(super) fn needs_pointer_hide(self, previous: Self) -> bool {
+        self.pointer_hidden
+            && (!previous.pointer_hidden
+                || (!self.cursor_hidden && self.relative_mouse != previous.relative_mouse))
+    }
+
     /// Computes the desired SDL input mode for whether input is actively reaching the stream.
     pub(super) fn for_state(
         active: bool,

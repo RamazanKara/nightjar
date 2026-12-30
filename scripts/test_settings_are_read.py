@@ -24,6 +24,7 @@ UNREAD_DESKTOP = {
 }
 # Rows an LG TV shows whose value the app's own source does not name: where the shared code reads it.
 WEBOS_READ_IN = {
+    "show_debug_settings": "desktop-ui/src/ui/settings.rs",
     "theme": "desktop-ui/src/ui/navigation.rs",
     "high_contrast": "desktop-ui/src/ui/navigation.rs",
     "reduce_motion": "desktop-ui/src/ui/navigation.rs",
