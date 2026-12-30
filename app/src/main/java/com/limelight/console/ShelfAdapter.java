@@ -233,7 +233,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         /** The host's three dots while the D-pad has marked them; the card keeps focus. */
         private boolean moreMarked;
 
-        private final boolean nameOver;
+        private final boolean nameOver, banner;
         private final boolean compact;
 
         CardHolder(Env env, View view, boolean cover) {
@@ -249,6 +249,12 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             more = view.findViewById(R.id.console_more);
             nameOver = cover && PluginLibrary.decorate(view, frame, title, subtitle);
             compact = cover && subtitle != null && frame.getVisibility() == View.GONE;
+            com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(view.getContext());
+            banner = cover && subtitle == null && plugin != null && ("wide".equals(plugin.home.optString("covers"))
+                    || "square".equals(plugin.home.optString("covers")));
+            if (banner && image instanceof com.limelight.ui.PosterImageView) {
+                ((com.limelight.ui.PosterImageView) image).cropBelowTitle();
+            }
             view.setOnHoverListener((card, event) -> {
                 card.setHovered(event.getActionMasked() != android.view.MotionEvent.ACTION_HOVER_EXIT);
                 return false;
@@ -347,6 +353,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             image.setColorFilter(cover && card.notInstalled() ? NOT_INSTALLED : null);
             // A cover crops to fill its poster, whatever its shape (ArtFit).
             ArtFit.reset(image);
+            if (banner) image.setTag(R.id.console_cover_frame, card);
             if (card.appId == 0) {
                 // A game not added has no app id, so no cover the host can send: its title on the poster's surface.
                 image.setTag(null);
@@ -356,7 +363,9 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
                 imageText.setVisibility(View.VISIBLE);
             } else if (!compact && env.covers != null) {
                 NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
-                env.covers.bind(env.covers.coverHost(env.hosts.apply(card.hostUuid), app, card.source), app, image, imageText);
+                ComputerDetails pc = env.hosts.apply(card.hostUuid);
+                env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
+                if (banner) PluginLibrary.banner(env.covers, pc, app, card, image, imageText);
             }
             String where = whereOf(context, card);
             title.setText(card.title);

@@ -286,6 +286,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
                 switch (order.optString(i)) {
                     case "yours": addPlayed(model, true); break;
                     case "recent": addPlayed(model, false); break;
+                    case "favourites":
+                        addGames("favourites", R.string.console_section_favourites, model.favourites, HomeModel.FILTER_ALL);
+                        break;
                     case "stores": library(model, HomeView.Group.STORE); break;
                     case "all": case "library": library(model, HomeView.Group.NONE); break;
                 }

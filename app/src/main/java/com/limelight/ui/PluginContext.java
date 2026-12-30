@@ -41,7 +41,7 @@ public final class PluginContext extends ContextThemeWrapper {
         day = look.getBoolean("day");
         still = "none".equals(parts.getString("motion"));
         quick = "quick".equals(parts.getString("motion"));
-        applyOverrideConfiguration(new Configuration());
+        applyOverrideConfiguration(new Configuration(base.getResources().getConfiguration()));
         Loader.install(this, look, false);
         // Theme.setTo between two different AssetManagers can drop AppCompat attributes.
         // Reapply the base style on these resources, then add the player's accessibility overlays.
@@ -52,7 +52,7 @@ public final class PluginContext extends ContextThemeWrapper {
     @RequiresApi(30)
     static Context controls(Context base, JSONObject look) throws Exception {
         ContextThemeWrapper controls = new ContextThemeWrapper(base, R.style.ControlCenterWindow);
-        controls.applyOverrideConfiguration(new Configuration());
+        controls.applyOverrideConfiguration(new Configuration(base.getResources().getConfiguration()));
         Loader.install(controls, look, true);
         return controls;
     }

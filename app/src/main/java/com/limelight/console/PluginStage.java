@@ -136,22 +136,24 @@ final class PluginStage {
     int measure(int width, int left, int right, int bar, int follow) {
         int start = left + stage.side(width);
         int room = width - start - right - stage.side(width);
-        int top = bar + m.px(phone ? 6 : tv ? 10 : 16);
+        int top = bar + m.px(phone ? 6 : tv || center && !m.large ? 2 : 16);
         int pad = !panel ? 0 : m.px(line ? 12 : phone ? 16 : tv ? 14 : 22);
         int x = start + pad, inner = Math.max(1, room - pad * 2);
         int bottom;
         if (center) {
             measure(words, inner);
-            actions.center(m.px(m.large ? 112 : 96), m.px(52), m.px(phone ? 12 : 22));
+            actions.center(m.px(m.large ? 104 : tv ? 84 : phone ? 96 : 72), m.px(52), m.px(phone ? 12 : 22));
             measure(actions, inner);
             if (!stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
             measure(label, inner);
             actionsX = wordsX = x;
-            wordsY = top + m.px(phone ? 172 : tv ? 12 : m.large ? 42 : 4);
+            wordsY = top + m.px(phone ? (detail ? 104 : 172) : m.large ? 24 : 0);
             actionsY = wordsY + words.getMeasuredHeight() + m.px(phone ? 24 : 16);
             bottom = actionsY + actions.getMeasuredHeight() + m.px(12) + label.getMeasuredHeight();
-            int goal = m.px(phone ? 586 : tv ? (detail ? 408 : 360) : m.large ? 534 : 306);
-            bottom = Math.max(bottom + m.px(16), goal);
+            int height = stage.getResources().getConfiguration().screenHeightDp;
+            int goal = m.px(phone ? (detail ? 430 : 586)
+                    : detail ? 340 : Math.min(m.large ? 450 : tv ? 300 : 244, height - (m.large ? 300 : 220)));
+            bottom = Math.max(bottom + m.px(phone || m.large ? 16 : 4), goal);
             stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(bottom + m.px(68), EXACTLY));
         } else {
             int gap = m.px(line ? 14 : phone ? 18 : tv ? 30 : 40);
