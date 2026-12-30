@@ -228,6 +228,10 @@ public abstract class NightjarActivity extends AppCompatActivity {
         resetTriggers();
     }
 
+    final boolean hasBlockingOverlay() {
+        return blockingOverlays != 0;
+    }
+
     /** Marks a modal in-window popover (such as {@link GlassFilterPopover}) open or closed for tab-switch gating. */
     void setBlockingOverlay(boolean open) {
         blockingOverlays = Math.max(0, blockingOverlays + (open ? 1 : -1));

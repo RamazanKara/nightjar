@@ -8,15 +8,16 @@ import android.os.Looper;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.HostActions;
 import com.limelight.nativeapi.ConsoleRepository;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
-import com.limelight.ui.NightjarActivity;
+import com.limelight.ui.RateCheckPage;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-abstract class LibraryActivity extends NightjarActivity implements HostFeed.Listener {
+abstract class LibraryActivity extends RateCheckPage implements HostFeed.Listener {
     static final int COVER_WIDTH_DP = 140;
     private static final long DEBOUNCE_MS = 250;
 
@@ -30,6 +31,16 @@ abstract class LibraryActivity extends NightjarActivity implements HostFeed.List
     String refreshedSignature;
     private boolean pausedOnce;
     private boolean loadStarted, firstLoadDue;
+
+    final boolean checkCard(AutoRateCheck candidate, HomeModel model, ShelfAdapter.Item item) {
+        if (item != null && item.game != null) {
+            HomeModel.GameCard card = item.game;
+            return !card.addable && card.hostCount <= 1 && candidate.start(this, feed.host(card.hostUuid),
+                    feed::uniqueId, CoverLoaders.appOf(card.title, card.appId, card.source));
+        }
+        return model.hosts.size() == 1 && !model.allGames.isEmpty()
+                && candidate.start(this, feed.host(model.hosts.get(0).uuid), feed::uniqueId, null);
+    }
 
     private final Runnable reload = this::reloadNow;
     private final Runnable followUpRefresh = () -> {

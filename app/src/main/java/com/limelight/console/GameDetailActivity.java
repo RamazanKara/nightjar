@@ -19,12 +19,13 @@ import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.ConsoleSnapshot;
 import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativeCapabilities;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.ui.InputSource;
-import com.limelight.ui.NightjarActivity;
+import com.limelight.ui.RateCheckPage;
 import com.limelight.ui.ShellBar;
 import com.limelight.utils.FrontendSync;
 import com.limelight.utils.LaunchSource;
@@ -46,7 +47,7 @@ import java.util.function.Consumer;
  * has host control on the host, otherwise the classic Quit; and the stream settings the game would start
  * with. Back returns to Home.
  */
-public class GameDetailActivity extends NightjarActivity implements HostFeed.Listener {
+public class GameDetailActivity extends RateCheckPage implements HostFeed.Listener {
     public static final String EXTRA_HOST_UUID = "com.limelight.console.HOST_UUID";
     public static final String EXTRA_APP_ID = "com.limelight.console.APP_ID";
     public static final String EXTRA_TITLE = "com.limelight.console.TITLE";
@@ -307,6 +308,11 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
         views.applyFacts(facts);
     }
 
+    @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+        return !openedByLink && shown && !leftForStream && auto == Auto.OFF && model != null && feed != null
+                && candidate.start(this, currentHost(), feed::uniqueId, shortcutApp(model));
+    }
+
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
@@ -330,6 +336,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        rateInput();
         // Back always works.
         if (event.getKeyCode() != android.view.KeyEvent.KEYCODE_BACK && tooSoon(event.getDownTime())) return true;
         if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) remember(InputSource.of(event), InputSource.vendorOf(event));
@@ -653,6 +660,7 @@ public class GameDetailActivity extends NightjarActivity implements HostFeed.Lis
             }
             if (hideVersion == hiddenVersion) hiddenCache = next.source != null && next.source.hidden;
             render(next, computer);
+            rateTargetReady();
             actOnHomeWake();
             if (done) {
                 views.setLoading(false);

@@ -17,6 +17,7 @@ import com.limelight.grid.AppGridAdapter;
 import com.limelight.nativeapi.HiddenStore;
 import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.NativeCapabilities;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
@@ -27,7 +28,7 @@ import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
 import com.limelight.ui.GlassForm;
-import com.limelight.ui.NightjarActivity;
+import com.limelight.ui.RateCheckPage;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.FrontendSync;
 import com.limelight.utils.LaunchSource;
@@ -56,7 +57,7 @@ import org.xmlpull.v1.XmlPullParserException;
  * Per-host game library activity displaying paired PC apps, search, running-game controls,
  * and cached box art.
  */
-public class AppView extends NightjarActivity implements AdapterFragmentCallbacks {
+public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
     final AppViewChrome viewChrome = new AppViewChrome(this);
     private final AppViewMenu viewMenu = new AppViewMenu(this);
     final com.limelight.console.PictureSheet pictures = new com.limelight.console.PictureSheet(this,
@@ -355,6 +356,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
                         updated.rawAppList = previous.rawAppList;
                     }
                     computer = updated;
+                    rateTargetReady();
                     viewChrome.showPcState(details.state == ComputerDetails.State.ONLINE);
                     viewChrome.updateWorkTab();
                     AppGridAdapter adapter = appGridAdapter;
@@ -615,6 +617,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        rateInput();
         if (viewChrome.onKeyEvent(event)) return true;
         return super.dispatchKeyEvent(event);
     }
@@ -913,6 +916,16 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
 
     void updateUiWithAppList(final List<NvApp> appList) {
         AppViewReconciler.updateUiWithAppList(this, appList);
+        rateTargetReady();
+    }
+
+    @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+        if (managerBinder == null || appGridAdapter == null || appGridAdapter.getCount() == 0) return false;
+        AbsListView grid = findViewById(R.id.fragmentView);
+        if (grid == null || !grid.isShown()) return false;
+        Object selected = grid.getSelectedItem();
+        return candidate.start(this, computer, managerBinder::getUniqueId,
+                selected instanceof AppObject ? ((AppObject) selected).app : null);
     }
 
     @Override
@@ -929,6 +942,7 @@ public class AppView extends NightjarActivity implements AdapterFragmentCallback
         viewChrome.applyGridPadding();
         listView.setAccessibilityTraversalAfter(R.id.library_games_header);
         listView.setAdapter(appGridAdapter);
+        rateTargetReady();
         viewChrome.bindAmbience(listView);
         if (appGridAdapter.getCount() > 0) viewChrome.playEnterOnce(listView);
         listView.setOnItemClickListener((arg0, arg1, pos, id) ->

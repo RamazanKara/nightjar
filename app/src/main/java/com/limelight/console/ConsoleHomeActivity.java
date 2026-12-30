@@ -31,6 +31,7 @@ import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.JniNativeApiTransport;
 import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.NativeApiClient;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.http.NvApp;
@@ -461,6 +462,21 @@ public class ConsoleHomeActivity extends LibraryActivity {
         return feed.host(selected.uuid);
     }
 
+    @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+        if (feed == null || !shown || destinations.showingWork() || list == null || !list.isShown()
+                || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || search != null && search.isOpen()) return false;
+        ShelfAdapter.Item item = null;
+        if (shelves != null) {
+            item = shelves.itemAt(shelves.focusedCard(list));
+            if (item == null) item = shelves.heroItem();
+        } else if (adapter != null) {
+            View focused = list.getFocusedChild();
+            if (focused != null) item = adapter.itemAt(list.getChildAdapterPosition(focused));
+            if (item == null && !list.canScrollVertically(-1)) item = adapter.heroItem();
+        }
+        return checkCard(candidate, model, item);
+    }
+
     private void destinationChanged() {
         boolean work = destinations.showingWork();
         // Work names its own PC, Games the first that answers.
@@ -562,6 +578,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        rateInput();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             atStart = false;
             // The key that ends touch mode never gets here: focus stands, and this one moves it. A refresh must not take it back.
@@ -894,6 +911,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
             shownSnapshot = snapshot;
             clips.offerRecent();
             this.model = model;
+            rateTargetReady();
             if (capsule != null) {
                 capsule.show(model);
                 capsule.showSplitScreen(findViewById(R.id.home_split));

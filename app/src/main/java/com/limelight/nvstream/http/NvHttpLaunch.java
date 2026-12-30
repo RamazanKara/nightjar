@@ -137,6 +137,7 @@ final class NvHttpLaunch {
             j.put("other_screen", other[0] + "x" + other[1]);
         }
         if (ctx.fecChoice != null) j.put("fec", ctx.fecChoice.wireValue);
+        if (ctx.autoRate != null) j.put("auto_rate", ctx.autoRate);
         if (sc.getDisplayLuminance() != null) {
             j.put("display_luminance", Json.obj()
                     .put("max_nits", sc.getDisplayLuminance().maxNits)

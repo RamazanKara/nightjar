@@ -19,6 +19,7 @@ import com.limelight.computers.ComputerManagerService;
 import com.limelight.computers.HostActions;
 import com.limelight.nativeapi.ConsoleRepository;
 import com.limelight.nativeapi.ConsoleSnapshot;
+import com.limelight.nvstream.AutoRateCheck;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.GlassFilterPopover;
 import com.limelight.ui.GlassForm;
@@ -204,6 +205,13 @@ public class AllGamesActivity extends LibraryActivity {
         hints.onInput(source, vendor);
     }
 
+    @Override protected boolean checkSelectedPc(AutoRateCheck candidate) {
+        if (feed == null || list == null || !list.isShown() || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                || isSearching() || adapter == null || adapter.getItemCount() == 0) return false;
+        ShelfAdapter.Item item = list.hasFocus() ? adapter.item(adapter.positionOfKey(focusedKey)) : null;
+        return checkCard(candidate, model, item);
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) onInput(InputSource.of(event), 0);
@@ -218,6 +226,7 @@ public class AllGamesActivity extends LibraryActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        rateInput();
         if (event.getAction() == KeyEvent.ACTION_DOWN) onInput(InputSource.of(event), InputSource.vendorOf(event));
         return super.dispatchKeyEvent(event);
     }
@@ -525,6 +534,7 @@ public class AllGamesActivity extends LibraryActivity {
 
     /** Shows the filter's cards; the focused card keeps focus across a refresh, a new filter starts at the top. */
     private void bindGrid(boolean newFilter) {
+        rateTargetReady();
         // By key, not by the focused view's position: a bind that comes before the grid laid out the last one has
         // no position for it (the cached library, then a refresh that answers at once).
         String before = list.hasFocus() ? focusedKey : null;
