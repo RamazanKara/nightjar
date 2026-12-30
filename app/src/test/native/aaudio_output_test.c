@@ -23,7 +23,8 @@ static jintArray newStats(JNIEnv* env, jsize length) {
     return stats;
 }
 // Opus concealment stand-in: 2.5 ms units, each sample 1000, or concealResult frames when that is set.
-static int fakeConceal(int16_t* pcm, int frames) {
+static int fakeConceal(int16_t* pcm, int frames, int channels) {
+    assert(channels == 2);
     concealCalls++;
     assert(frames > 0 && frames % 120 == 0 && frames <= CONCEAL_MAX_FRAMES);
     int count = concealResult >= 0 ? concealResult : frames;
@@ -57,12 +58,12 @@ static void stallsAreConcealedAndTheirPacketsSkipped(void) {
     audioFill(&output, pcm, 864);
     assert(allEqual(pcm, 864 * 2, 2000) && concealCalls == 0);
 
-    // The stall: Opus fills each callback the ring cannot, and the gap counts as late frames.
+    // The stall: Opus fades out at 40 ms, but the whole gap counts as late frames.
     for (int i = 0; i < 7; i++) {
         audioFill(&output, pcm, 864);
-        assert(allEqual(pcm, 864 * 2, 1000));
+        if (i >= 3) assert(allEqual(pcm, 864 * 2, 0));
     }
-    assert(atomic_load(&output.concealedFrames) == 7 * 864);
+    assert(atomic_load(&output.concealedFrames) == 1920);
     assert(atomic_load(&output.lateFrames) == 7 * 864);
     assert(atomic_load(&output.queue.underruns) == 1);
 
@@ -83,16 +84,16 @@ static void stallsAreConcealedAndTheirPacketsSkipped(void) {
         } else {
             refilled += audioQueueWrite(&output.queue, input, 240);
             if (++kept == 1) {
-                // Refilling: the ring is not empty, so the decoder is left to the stalled packets; smooth fade-out to silence until primed.
+                // Refilling: the ring is not empty, so the decoder is left to the stalled packets; already silent until primed.
                 audioFill(&output, pcm, 864);
-                assert(concealCalls == calls && pcm[0] <= 1000 && pcm[0] > 0 && pcm[2 * 15] < pcm[0] && pcm[2 * 31] == 0 && allEqual(pcm + 32 * 2, (864 - 32) * 2, 0));
+                assert(concealCalls == calls && allEqual(pcm, 864 * 2, 0));
             }
         }
         now += 200000;
     }
     assert(skipped == 25 && kept == 8 && refilled == 1920);
     assert(atomic_load(&output.skippedFrames) == (uint32_t)skipped * 240);
-    assert(atomic_load(&output.skippedFrames) <= atomic_load(&output.concealedFrames));
+    assert(atomic_load(&output.skippedFrames) > atomic_load(&output.concealedFrames));
     // A packet at its own pace is never skipped, even with time still late and the ring full.
     assert(atomic_load(&output.lateFrames) >= 240);
     now += 5000000;
@@ -105,13 +106,13 @@ static void stallsAreConcealedAndTheirPacketsSkipped(void) {
     audioFill(&output, pcm, 864);
     assert(allEqual(pcm, 864 * 2, 0) == false && atomic_load(&output.lateFrames) == 0);
 
-    // A long outage: concealment stops at 200 ms, then silence; late frames stop there too.
+    // A long outage: concealment stops at 40 ms, late frames at 200 ms.
     audioFill(&output, pcm, 864);
     calls = concealCalls;
     for (int i = 0; i < 20; i++) audioFill(&output, pcm, 864);
     assert(allEqual(pcm, 864 * 2, 0));
     assert(atomic_load(&output.lateFrames) == 9600);
-    assert(atomic_load(&output.concealedFrames) <= 7 * 864 + 9600 + 864);
+    assert(atomic_load(&output.concealedFrames) == 2 * 1920);
     assert(concealCalls > calls);
 
     // A concealer that refuses (its decoder busy or gone) leaves silence, still counted as late.
@@ -1188,7 +1189,7 @@ static void mutedAndAttenuatedConcealmentRespectsLocalGain(void) {
     assert(audioLocalGainQ15(&output) == LOCAL_GAIN_UNITY_Q15);
     audioFill(&output, pcm, 864);
     assert(concealCalls == 1);
-    assert(allEqual(pcm, 864 * 2, 1000));
+    assert(allEqual(pcm, 480 * 2, 1000) && pcm[863 * 2] == 734);
     assert(output.concealCount == 96); // 960 (8 * 120) - 864 = 96 retained pre-mute samples
 
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSetLocalGain(NULL, NULL, handle, 0.0f);
@@ -1203,7 +1204,7 @@ static void mutedAndAttenuatedConcealmentRespectsLocalGain(void) {
     // 3) Stall begins while unmuted (96 retained samples), then muted mid-stall -> next stall callback is all zeros.
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSetLocalGain(NULL, NULL, handle, 1.0f);
     audioFill(&output, pcm, 864);
-    assert(allEqual(pcm, 864 * 2, 1000));
+    assert(allEqual(pcm, 480 * 2, 1000) && pcm[863 * 2] == 734);
     assert(output.concealCount == 96);
     int callsBeforeMute = concealCalls;
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSetLocalGain(NULL, NULL, handle, 0.0f);
@@ -1212,21 +1213,21 @@ static void mutedAndAttenuatedConcealmentRespectsLocalGain(void) {
     assert(output.concealCount == 0);
     assert(concealCalls == callsBeforeMute);
 
-    // 4) Fractional local gain (0.5f): concealment outputs 500 (half of 1000), and recovery crossfade tail is scaled to 500 too.
+    // 4) Fractional local gain (0.5f): both the concealment and its fading tail are halved.
     assert(audioQueueWrite(&output.queue, halfInput, 1728) == 1728);
     audioFill(&output, pcm, 864);
     audioFill(&output, pcm, 864);
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSetLocalGain(NULL, NULL, handle, 0.5f);
     assert(audioLocalGainQ15(&output) == LOCAL_GAIN_UNITY_Q15 / 2u);
     audioFill(&output, pcm, 864);
-    assert(allEqual(pcm, 864 * 2, 500));
+    assert(allEqual(pcm, 480 * 2, 500) && pcm[863 * 2] == 367);
     assert(output.concealCount == 96);
-    // Refill with zeros so recovery crossfade isolates the retained tail contribution (must be 500 -> 0, never 1000).
+    // Refill with zeros so recovery crossfade isolates the retained tail contribution.
     assert(audioQueueWrite(&output.queue, silentInput, 1728) == 1728);
     audioFill(&output, pcm, 864);
     assert(!output.concealing);
-    assert(pcm[0] == 500 && pcm[1] == 500);
-    assert(pcm[48 * 2] == 400 && pcm[48 * 2 + 1] == 400);
+    assert(pcm[0] == 367 && pcm[1] == 367);
+    assert(pcm[48 * 2] == 175 && pcm[48 * 2 + 1] == 175);
     assert(pcm[96 * 2] == 0 && pcm[96 * 2 + 1] == 0);
     audioFill(&output, pcm, 864); // drain remaining 864 frames from ring
 
@@ -1240,7 +1241,7 @@ static void mutedAndAttenuatedConcealmentRespectsLocalGain(void) {
     Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSetLocalGain(NULL, NULL, handle, 0.5f);
     assert(audioQueueWrite(&output.queue, silentInput, 1728) == 1728);
     audioFill(&output, pcm, 1);
-    assert(pcm[0] == 500 && pcm[1] == 500);
+    assert(pcm[0] == 367 && pcm[1] == 367);
 
     // Also verify fade == 1 with muted gain (0.0f) emits silence without tail leak.
     audioFill(&output, pcm, 864);
@@ -1293,8 +1294,8 @@ static void mutedRecoveryAndSteadyStateSilenceQueuedAudio(void) {
     audioFill(&output, pcm, 864);
     assert(output.concealing);
     assert(output.concealCount == 96);
-    assert(allEqual(pcm, 864 * 2, 1000));
-    assert(output.lastFrame[0] == 1000 && output.lastFrame[1] == 1000);
+    assert(allEqual(pcm, 480 * 2, 1000) && pcm[863 * 2] == 734);
+    assert(output.lastFrame[0] == 734 && output.lastFrame[1] == 734);
     assert(atomic_load(&output.lateFrames) == 864);
 
     // Refill ring with amplitude 2000, then mute before the recovery callback runs.
@@ -1433,7 +1434,85 @@ static void opensAsAGameOrAsMediaBothWithLowLatency(void) {
     memset(&aaudioLibrary, 0, sizeof(aaudioLibrary));
 }
 
+static int channelConceal(int16_t* pcm, int frames, int layout) {
+    for (int i = 0; i < frames * layout; i++) pcm[i] = (int16_t)(1440 * (1 + i % layout));
+    return frames;
+}
+
+static void everyChannelFadesOutAndBack(void) {
+    static AudioOutput output;
+    static int16_t ring[1024 * 12], input[480 * 12], pcm[2880 * 12];
+    const int layouts[] = {6, 8, 12, 2};
+    for (size_t i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+        int layout = layouts[i];
+        memset(&output, 0, sizeof(output));
+        audioQueueInitChannels(&output.queue, ring, 1024, 480, layout);
+        output.rate = 48000;
+        output.conceal = channelConceal;
+        for (int j = 0; j < 480 * layout; j++) input[j] = 2000;
+        assert(audioQueueWrite(&output.queue, input, 480) == 480);
+        audioFill(&output, pcm, 480);
+        // Non-integral 2.5 ms bursts cross both fade boundaries.
+        for (int j = 0; j < 2880; j += 192) audioFill(&output, pcm + j * layout, 192);
+        assert(atomic_load(&output.concealedFrames) == 1920);
+        assert(atomic_load(&output.lateFrames) == 2880);
+        for (int f = 0; f < 2880; f++) {
+            int level = f < 480 ? 1440 : f < 1920 ? 1920 - f : 0;
+            for (int ch = 0; ch < layout; ch++) assert(pcm[f * layout + ch] == level * (ch + 1));
+        }
+        assert(audioQueueWrite(&output.queue, input, 480) == 480);
+        audioFill(&output, pcm, 480);
+        // Return during the fade. The unused 96 frames must keep fading
+        // through the handover, even for the height channels.
+        audioFill(&output, pcm, 864);
+        assert(audioQueueWrite(&output.queue, input, 480) == 480);
+        audioFill(&output, pcm, 480);
+        for (int ch = 0; ch < layout; ch++) {
+            assert(pcm[ch] == 1056 * (ch + 1));
+            assert(pcm[48 * layout + ch] == (2000 + 1008 * (ch + 1)) / 2);
+            assert(pcm[95 * layout + ch] == (2000 * 95 + 961 * (ch + 1)) / 96);
+            assert(pcm[96 * layout + ch] == 2000);
+            assert(pcm[240 * layout + ch] == 2000);
+        }
+
+        // Whole 5 ms callbacks leave no unplayed tail. The first real
+        // frame should continue from the last sample on every channel.
+        for (int j = 0; j < 4; j++) audioFill(&output, pcm, 240);
+        assert(output.concealCount == 0);
+        for (int ch = 0; ch < layout; ch++) assert(pcm[239 * layout + ch] == 961 * (ch + 1));
+        assert(audioQueueWrite(&output.queue, input, 480) == 480);
+        audioFill(&output, pcm, 240);
+        for (int ch = 0; ch < layout; ch++) {
+            assert(pcm[ch] == 961 * (ch + 1));
+            assert(pcm[120 * layout + ch] == (2000 + 961 * (ch + 1)) / 2);
+            assert(pcm[239 * layout + ch] == (2000 * 239 + 961 * (ch + 1)) / 240);
+        }
+    }
+}
+
+static void lateLossIsSkippedBeforeDecodingOnlyWhenTheReserveWillRefill(void) {
+    static AudioOutput output;
+    static int16_t ring[1024 * 6], pcm[480 * 6];
+    audioQueueInitChannels(&output.queue, ring, 1024, 480, 6);
+    output.rate = 48000;
+    output.conceal = channelConceal;
+    output.played = true;
+    audioFill(&output, pcm, 480);
+    assert(atomic_load(&output.lateFrames) == 480);
+    // A negative preflight must not make the ensuing real submit look like a burst.
+    jlong handle = (jlong)(intptr_t)&output;
+    assert(!Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSkipLate(
+            NULL, NULL, handle, 240, 240));
+    assert(output.lastPacketNs == 0);
+    assert(Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSkipLate(
+            NULL, NULL, handle, 240, 480));
+    assert(atomic_load(&output.lateFrames) == 240);
+    assert(atomic_load(&output.skippedFrames) == 240);
+}
+
 int main(void) {
+    lateLossIsSkippedBeforeDecodingOnlyWhenTheReserveWillRefill();
+    everyChannelFadesOutAndBack();
     directAttenuationRoundsLikeJavaAndPreservesInput();
     mutedDirectSurroundKeepsQueueTiming();
     AudioOutput output = {0};

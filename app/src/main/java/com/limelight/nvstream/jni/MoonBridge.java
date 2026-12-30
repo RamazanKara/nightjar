@@ -200,6 +200,13 @@ public class MoonBridge implements MoonBridgeConstants {
         if (renderer != null) renderer.cleanup();
     }
 
+    // A loss already played by AAudio can leave the decoder alone.
+    public static int arSkipLostSample(int frames, int pendingMs) {
+        AudioRenderer renderer = audioRenderer;
+        return renderer instanceof AndroidAudioRenderer
+                && ((AndroidAudioRenderer) renderer).skipLostSample(frames, pendingMs) ? 1 : 0;
+    }
+
     // Direct native-memory stereo AAudio fast path (zero short[] copy, zero getPendingAudioDuration JNI).
     public static int arPlaySampleDirect(long pcmPtr, int length, int pendingMs) {
         AudioRenderer renderer = audioRenderer;

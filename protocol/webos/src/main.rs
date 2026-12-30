@@ -299,7 +299,7 @@ fn run() -> i32 {
     }
     gfx.destroy(&sdl);
     sdl.disable_wake();
-    sdl::disable_audio();
+    let _audio_shutdown = sdl::disable_audio();
     // SAFETY: last SDL call; both wake and legacy audio guards are closed above.
     unsafe { (sdl.quit)() };
     log::flush();

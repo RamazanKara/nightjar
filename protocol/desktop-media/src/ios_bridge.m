@@ -989,10 +989,11 @@ int32_t nj_ios_audio_route(void) {
         if ([type isEqualToString:AVAudioSessionPortHeadphones]) return 1;
         if ([type isEqualToString:AVAudioSessionPortBuiltInSpeaker] ||
             [type isEqualToString:AVAudioSessionPortBuiltInReceiver]) return 2;
+        // A phone or tablet using the headset mic has a mono hands-free route.
+        if ([type isEqualToString:AVAudioSessionPortBluetoothHFP]) return TARGET_OS_TV ? 0 : 4;
         if ([type isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
-            [type isEqualToString:AVAudioSessionPortBluetoothLE] ||
-            [type isEqualToString:AVAudioSessionPortBluetoothHFP] ||
-            [type isEqualToString:AVAudioSessionPortUSBAudio]) return 0;
+            [type isEqualToString:AVAudioSessionPortBluetoothLE]) return TARGET_OS_TV ? 0 : 5;
+        if ([type isEqualToString:AVAudioSessionPortUSBAudio]) return 0;
         return 3;
     }
 }

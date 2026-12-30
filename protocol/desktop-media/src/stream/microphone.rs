@@ -1104,6 +1104,8 @@ impl Microphone {
 
     /// Records `device` through SDL into `packets`.
     fn start_sdl(&mut self, device: SDL_AudioDeviceID) -> Result<(), String> {
+        #[cfg(target_os = "ios")]
+        self.shared.changing_microphone();
         let dsp = MicDsp::new(self.cleanup, 48000);
         if dsp.is_some() {
             eprintln!(
@@ -1139,7 +1141,6 @@ impl Microphone {
             channels: 1,
             freq: 48000,
         };
-        self.shared.sdl_microphone.store(true, Ordering::Release);
         // SAFETY: `spec` is valid for the call; `capture` is heap-pinned in a `Box` stored in
         // `self._capture` and outlives `stream` because `Drop` destroys `stream` first.
         let stream = crate::sdl::with_default_audio_category(|| unsafe {
@@ -1174,6 +1175,8 @@ impl Microphone {
 impl Drop for Microphone {
     fn drop(&mut self) {
         if let Some(stream) = self.stream {
+            #[cfg(target_os = "ios")]
+            self.shared.changing_microphone();
             // SAFETY: `stream` is owned by `self`; destroying it drains any active `record`
             // callback before `self._capture` is dropped.
             unsafe { SDL_DestroyAudioStream(stream.as_ptr()) };

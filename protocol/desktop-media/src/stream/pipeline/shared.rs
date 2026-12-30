@@ -24,6 +24,22 @@ pub(in crate::stream) struct DecoderDescription {
 }
 
 impl Shared {
+    #[cfg(target_os = "ios")]
+    pub(in crate::stream) fn changing_microphone(&self) {
+        // Only the UI thread changes the session and opens/closes SDL input.
+        // Its next mobile tick forwards any route news before starting the timer.
+        self.microphone_changed_us
+            .store(u64::MAX, Ordering::Release);
+    }
+
+    #[cfg(target_os = "ios")]
+    pub(in crate::stream) fn microphone_route_forwarded(&self) {
+        if self.microphone_changed_us.load(Ordering::Relaxed) == u64::MAX {
+            self.microphone_changed_us
+                .store(nightjar_core::session::now_us().max(1), Ordering::Release);
+        }
+    }
+
     pub(in crate::stream) fn set_decoder(
         &self,
         name: String,
@@ -311,9 +327,9 @@ pub struct Shared {
     pub sound_settled: Mutex<Option<(String, nightjar_policy::audio_memory::Settled)>>,
     /// The output places the stream's surround around the player right now (Spatial sound).
     pub sound_placed: Arc<std::sync::atomic::AtomicBool>,
-    /// SDL opened a microphone in this stream. On iOS SDL then owns the audio session and gives it
-    /// the category its own open devices need, so the sound has to play through SDL as well.
-    pub sdl_microphone: std::sync::atomic::AtomicBool,
+    /// Recheck that RemoteIO is pulling promptly after SDL opens or closes the iOS microphone.
+    #[cfg(target_os = "ios")]
+    pub microphone_changed_us: AtomicU64,
     /// The stream ends into a reconnect (`Streaming::keep_decoder_for_reconnect`): the decoder's
     /// device and codec context are kept for the session that follows it, when they serve it
     /// (`Decoder::cleanup`).
@@ -389,7 +405,8 @@ impl Shared {
             audio_output_picked: Mutex::new(None),
             sound_settled: Mutex::new(None),
             sound_placed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            sdl_microphone: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(target_os = "ios")]
+            microphone_changed_us: AtomicU64::new(0),
             keep_decoder: std::sync::atomic::AtomicBool::new(false),
             background_muted: std::sync::atomic::AtomicBool::new(false),
             stream_gain: Arc::new(AtomicU32::new(1.0_f32.to_bits())),

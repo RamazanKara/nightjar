@@ -886,6 +886,15 @@ public class AndroidAudioRenderer implements AudioRenderer {
         largestReserveFrames = Math.max(largestReserveFrames, reserveFrames);
     }
 
+    // Only the playing output can say whether it already covered this loss.
+    // Ask before Rust advances Opus, using the same reserve as a normal write.
+    public synchronized boolean skipLostSample(int frames, int pendingMs) {
+        if (nativeAudio == 0 || stopped || stopRequested || outputPicked ||
+                (headphoneSink != null && headphoneSink.active())) return false;
+        int pendingFrames = (int) ((long) Math.max(0, pendingMs) * sampleRate / 1000);
+        return skipLateNativeAudio(frames, pendingFrames);
+    }
+
     /**
      * Whether this packet's time already went to Opus concealment during a stall and the pendingFrames
      * waiting behind it still fill the reserve without it (aaudio_output.c).

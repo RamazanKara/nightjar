@@ -11,10 +11,11 @@
 
 #include "aaudio_queue.h"
 
-// The longest stall Opus conceals; after it, silence. Also the most late frames ever skipped.
-#define MAX_CONCEAL_MS 200
-// One concealment call at most: 120 ms at 48 kHz, the longest an Opus decode may be.
-#define CONCEAL_MAX_FRAMES 5760
+// Match desktop Playout. Late packets still catch up over the original 200 ms window.
+#define PLC_FULL_MS 10
+#define MAX_CONCEAL_MS 40
+#define MAX_LATE_MS 200
+#define CONCEAL_MAX_FRAMES (48 * MAX_CONCEAL_MS)
 #define FADE_MAX_FRAMES 480
 // Short linear ramp to/from silence when conceal() returns 0 frames during an underrun.
 #define CONCEAL_SILENCE_FADE_FRAMES 32
@@ -114,9 +115,9 @@ typedef struct {
     atomic_bool stopped;
     uint32_t rate;
     // The stream's Opus concealer (callbacks.c or nightjar-core), or NULL: silence fills a stall then.
-    int (*conceal)(int16_t* pcm, int frames);
+    int (*conceal)(int16_t* pcm, int frames, int channels);
     // Callback thread only: concealment not played yet, and how long the current stall has run.
-    int16_t concealPcm[CONCEAL_MAX_FRAMES * 2];
+    int16_t concealPcm[CONCEAL_MAX_FRAMES * AUDIO_MAX_CHANNELS];
     uint32_t concealStart, concealCount, concealRun;
     // Callback thread only: how long the ring has been empty in the current gap, until audio came back.
     uint32_t dryRun;
@@ -211,7 +212,7 @@ static void loadAAudioLibrary(void) {
     aaudioLibrary.loaded = true;
 }
 
-// Bit-exact signed division by fade (2 <= fade <= FADE_MAX_FRAMES) for |num| <= 32768 * fade
+// Bit-exact signed division by fade (1 <= fade <= CONCEAL_MAX_FRAMES) for |num| <= 32768 * fade
 // using a precomputed 40-bit reciprocal, eliminating per-sample sdiv inside RT callback fade loops.
 static inline int16_t audioDivFade(int32_t num, uint64_t recip) {
     int32_t absNum = num < 0 ? -num : num;
@@ -234,6 +235,22 @@ static inline int16_t audioScaleSampleQ15(int16_t sample, uint32_t gainQ15) {
     return (int16_t)scaled;
 }
 
+// Fade the decoded block once, including any tail used by the next callback or
+// crossfade. Apply local gain only when played, since it can change at any time.
+static void fadeConcealment(AudioOutput* output, uint32_t start) {
+    uint32_t full = output->rate / 1000 * PLC_FULL_MS;
+    uint32_t end = output->rate / 1000 * MAX_CONCEAL_MS;
+    if (start + output->concealCount <= full) return;
+    uint32_t span = end - full;
+    uint64_t recip = ((1ull << 40) + span - 1) / span;
+    uint32_t channels = output->queue.channels;
+    for (uint32_t f = start < full ? full - start : 0; f < output->concealCount; f++) {
+        int32_t gain = start + f < end ? (int32_t)(end - start - f) : 0;
+        int16_t* frame = output->concealPcm + (size_t)f * channels;
+        for (uint32_t ch = 0; ch < channels; ch++) frame[ch] = audioDivFade(frame[ch] * gain, recip);
+    }
+}
+
 // Up to frames frames of Opus concealment into pcm, a multiple of 2.5 ms at a time; returns the frames
 // filled. The decoder is called only while the ring is empty: once stalled audio is coming back in, a
 // concealment between its packets would bend their decoding. Output is scaled by gainQ15 so local
@@ -247,7 +264,8 @@ static uint32_t audioConceal(AudioOutput* output, int16_t* pcm, uint32_t frames,
         }
         return 0;
     }
-    if (output->queue.channels != 2) return 0;
+    uint32_t channels = output->queue.channels;
+    if (!channels || channels > AUDIO_MAX_CHANNELS) return 0;
     uint32_t done = 0, unit = output->rate / 400;
     while (done < frames) {
         if (!output->concealCount) {
@@ -256,18 +274,19 @@ static uint32_t audioConceal(AudioOutput* output, int16_t* pcm, uint32_t frames,
             if (!output->conceal || !unit || queued) break;
             uint32_t want = (frames - done + unit - 1) / unit * unit;
             if (want > CONCEAL_MAX_FRAMES) want = CONCEAL_MAX_FRAMES / unit * unit;
-            int got = output->conceal(output->concealPcm, (int)want);
+            int got = output->conceal(output->concealPcm, (int)want, (int)channels);
             if (got <= 0) break;
             output->concealStart = 0;
             output->concealCount = (uint32_t)got < want ? (uint32_t)got : want;
+            fadeConcealment(output, output->concealRun + done);
         }
         uint32_t count = output->concealCount < frames - done ? output->concealCount : frames - done;
-        const int16_t* src = output->concealPcm + (size_t)output->concealStart * 2;
-        int16_t* dst = pcm + (size_t)done * 2;
+        const int16_t* src = output->concealPcm + (size_t)output->concealStart * channels;
+        int16_t* dst = pcm + (size_t)done * channels;
         if (gainQ15 >= LOCAL_GAIN_UNITY_Q15) {
-            memcpy(dst, src, (size_t)count * 2 * sizeof(int16_t));
+            memcpy(dst, src, (size_t)count * channels * sizeof(int16_t));
         } else {
-            size_t samples = (size_t)count * 2;
+            size_t samples = (size_t)count * channels;
             for (size_t i = 0; i < samples; i++) {
                 dst[i] = audioScaleSampleQ15(src[i], gainQ15);
             }
@@ -340,64 +359,25 @@ static void audioFill(AudioOutput* output, int16_t* pcm, uint32_t frames) {
     uint32_t limit = output->rate / 1000 * MAX_CONCEAL_MS;
     if (played) {
         if (output->concealing) {
-            if (gainQ15 > 0u) {
+            if (gainQ15 > 0u && output->rate >= 200) {
                 uint32_t fade = output->rate / 200;
                 if (fade > FADE_MAX_FRAMES) fade = FADE_MAX_FRAMES;
                 if (fade > played) fade = played;
-                // Only what is left of the last concealment (stereo only, non-zero local gain):
-                // the decoder is busy with the stalled packets.
-                uint32_t left = channels == 2
-                        ? (output->concealCount < fade ? output->concealCount : fade) : 0;
-                if (fade == 1) {
-                    if (left > 0) {
-                        const int16_t* tail = output->concealPcm + (size_t)output->concealStart * 2;
-                        if (gainQ15 >= LOCAL_GAIN_UNITY_Q15) {
-                            pcm[0] = tail[0];
-                            pcm[1] = tail[1];
-                        } else {
-                            pcm[0] = audioScaleSampleQ15(tail[0], gainQ15);
-                            pcm[1] = audioScaleSampleQ15(tail[1], gainQ15);
-                        }
-                    } else {
-                        memset(pcm, 0, (size_t)channels * sizeof(int16_t));
-                    }
-                } else if (fade > 1) {
-                    uint64_t recip = ((1ull << 40) + fade - 1) / fade;
-                    if (left > 0) {
-                        const int16_t* tail = output->concealPcm + (size_t)output->concealStart * 2;
-                        if (gainQ15 >= LOCAL_GAIN_UNITY_Q15) {
-                            for (uint32_t f = 0; f < left; f++) {
-                                int32_t step = (int32_t)f;
-                                int32_t inv = (int32_t)(fade - f);
-                                size_t idx = (size_t)f * 2;
-                                pcm[idx] = audioDivFade(pcm[idx] * step + tail[idx] * inv, recip);
-                                pcm[idx + 1] = audioDivFade(pcm[idx + 1] * step + tail[idx + 1] * inv, recip);
-                            }
-                        } else {
-                            for (uint32_t f = 0; f < left; f++) {
-                                int32_t step = (int32_t)f;
-                                int32_t inv = (int32_t)(fade - f);
-                                size_t idx = (size_t)f * 2;
-                                int16_t t0 = audioScaleSampleQ15(tail[idx], gainQ15);
-                                int16_t t1 = audioScaleSampleQ15(tail[idx + 1], gainQ15);
-                                pcm[idx] = audioDivFade(pcm[idx] * step + t0 * inv, recip);
-                                pcm[idx + 1] = audioDivFade(pcm[idx + 1] * step + t1 * inv, recip);
-                            }
-                        }
-                        for (uint32_t f = left; f < fade; f++) {
-                            int32_t step = (int32_t)f;
-                            size_t idx = (size_t)f * 2;
-                            pcm[idx] = audioDivFade(pcm[idx] * step, recip);
-                            pcm[idx + 1] = audioDivFade(pcm[idx + 1] * step, recip);
-                        }
-                    } else {
-                        for (uint32_t f = 0; f < fade; f++) {
-                            int32_t step = (int32_t)f;
-                            int16_t* framePcm = pcm + (size_t)f * channels;
-                            for (uint32_t ch = 0; ch < channels; ch++) {
-                                framePcm[ch] = audioDivFade(framePcm[ch] * step, recip);
-                            }
-                        }
+                // Finish the handover before the decoded tail runs out, or the
+                // last part of the old signal would drop to zero in one frame.
+                if (output->concealCount && fade > output->concealCount) fade = output->concealCount;
+                const int16_t* tail = output->concealPcm + (size_t)output->concealStart * channels;
+                uint64_t recip = ((1ull << 40) + fade - 1) / fade;
+                for (uint32_t f = 0; f < fade; f++) {
+                    int32_t step = (int32_t)f;
+                    int32_t inv = (int32_t)(fade - f);
+                    for (uint32_t ch = 0; ch < channels; ch++) {
+                        size_t idx = (size_t)f * channels + ch;
+                        // A whole block leaves no tail. Continue from the
+                        // last emitted sample (already gain-adjusted) then.
+                        int16_t prev = output->concealCount ? audioScaleSampleQ15(tail[idx], gainQ15)
+                                : output->lastFrame[ch];
+                        pcm[idx] = audioDivFade(pcm[idx] * step + prev * inv, recip);
                     }
                 }
             }
@@ -461,7 +441,7 @@ static void audioFill(AudioOutput* output, int16_t* pcm, uint32_t frames) {
         concealed = audioConceal(output, pcm + (size_t)played * channels, missing < room ? missing : room, gainQ15);
         atomic_fetch_add_explicit(&output->concealedFrames, concealed, memory_order_relaxed);
     }
-    if (gainQ15 > 0u && concealed == 0 && channels <= AUDIO_MAX_CHANNELS) {
+    if (gainQ15 > 0u && concealed == 0 && output->concealRun < limit && channels <= AUDIO_MAX_CHANNELS) {
         if (played > 0) {
             uint32_t ramp = played < CONCEAL_SILENCE_FADE_FRAMES ? played : CONCEAL_SILENCE_FADE_FRAMES;
             uint32_t start = played - ramp;
@@ -504,14 +484,18 @@ static void audioFill(AudioOutput* output, int16_t* pcm, uint32_t frames) {
                 output->concealCount = 0;
             }
         }
-    } else if (concealed > 0 && channels <= AUDIO_MAX_CHANNELS) {
+    } else if (concealed == missing && channels <= AUDIO_MAX_CHANNELS) {
         uint32_t lastIdx = played + concealed - 1;
         memcpy(output->lastFrame, pcm + (size_t)lastIdx * channels, channels * sizeof(int16_t));
+    } else {
+        // This callback ended in silence (past the limit or partial PLC).
+        memset(output->lastFrame, 0, sizeof(output->lastFrame));
     }
     output->concealRun += missing;
+    uint32_t lateLimit = output->rate / 1000 * MAX_LATE_MS;
     uint32_t late = atomic_load_explicit(&output->lateFrames, memory_order_relaxed), next;
     do {
-        next = late + missing < limit ? late + missing : limit;
+        next = late + missing < lateLimit ? late + missing : lateLimit;
     } while (!atomic_compare_exchange_weak_explicit(
             &output->lateFrames, &late, next, memory_order_relaxed, memory_order_relaxed));
 }
@@ -670,8 +654,7 @@ Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeOpenAudio(JNIEnv* en
     atomic_init(&output->maxFillFrames, 0);
     atomic_init(&output->localGainAttenuationQ15, 0u);
     output->rate = (uint32_t)rate;
-    // The concealer decodes stereo only; a surround stall plays silence.
-    output->conceal = channels == 2 ? (int (*)(int16_t*, int))(intptr_t)concealer : NULL;
+    output->conceal = (int (*)(int16_t*, int, int))(intptr_t)concealer;
     if (channels < 2 || channels > AUDIO_MAX_CHANNELS || rate <= 0) goto failed;
     pthread_once(&aaudioLibraryOnce, loadAAudioLibrary);
     if (!aaudioLibrary.loaded) goto failed;
@@ -1107,9 +1090,15 @@ Java_com_limelight_binding_audio_AndroidAudioRenderer_nativeAudioSkipLate(JNIEnv
     if (!output) return JNI_FALSE;
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return audioSkipLate(output, (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec,
-                         frames > 0 ? (uint32_t)frames : 0, pendingFrames > 0 ? (uint32_t)pendingFrames : 0)
-            ? JNI_TRUE : JNI_FALSE;
+    uint64_t previous = output->lastPacketNs;
+    if (audioSkipLate(output, (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec,
+                      frames > 0 ? (uint32_t)frames : 0, pendingFrames > 0 ? (uint32_t)pendingFrames : 0)) {
+        return JNI_TRUE;
+    }
+    // This was only a pre-decode check. A packet that still needs to play
+    // will go through the ordinary submission path with the original gap.
+    output->lastPacketNs = previous;
+    return JNI_FALSE;
 }
 
 // Combined per-packet late-skip check and queued-frame count in one JNI crossing:

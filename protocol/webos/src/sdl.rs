@@ -349,6 +349,9 @@ sdl_api! {
 /// Guarded by a mutex so [`disable_wake`] synchronises with any in-flight push before `SDL_Quit`.
 static WAKE_PUSH: Mutex<Option<unsafe extern "C" fn(*mut Event) -> c_int>> = Mutex::new(None);
 
+#[cfg(test)]
+pub static AUDIO_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Gates legacy SDL audio FFI calls against process-wide `SDL_Quit` teardown. Audio workers hold
 /// a read guard across each non-blocking SDL audio call; [`disable_audio`] takes the write lock
 /// before `SDL_Quit`, so even a detached worker after shutdown timeout can never race teardown.
@@ -361,9 +364,12 @@ pub fn audio_guard() -> Option<std::sync::RwLockReadGuard<'static, bool>> {
 }
 
 /// Marks SDL audio inactive and waits for any in-flight legacy SDL audio FFI call before `SDL_Quit`.
-pub fn disable_audio() {
+/// Keep the guard until SDL_Quit has joined the callback so a detached
+/// producer cannot release its callback data during shutdown.
+pub fn disable_audio() -> std::sync::RwLockWriteGuard<'static, bool> {
     let mut active = SDL_AUDIO_ACTIVE.write().unwrap_or_else(|p| p.into_inner());
     *active = false;
+    active
 }
 
 /// Re-enables SDL audio lifetime tracking (used when initialising SDL and in unit tests).
@@ -761,12 +767,13 @@ mod tests {
 
     #[test]
     fn audio_guard_blocks_disable_audio_until_dropped_and_refuses_after() {
+        let _guard = AUDIO_TEST.lock().unwrap_or_else(|p| p.into_inner());
         enable_audio();
         let guard = audio_guard().expect("audio active");
         let disabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&disabled);
         let handle = std::thread::spawn(move || {
-            disable_audio();
+            drop(disable_audio());
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
         });
         std::thread::sleep(std::time::Duration::from_millis(15));

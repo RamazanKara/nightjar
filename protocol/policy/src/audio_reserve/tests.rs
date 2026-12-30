@@ -297,13 +297,12 @@ impl Rule for Before {
     }
 }
 
-/// The learned reserve as the desktop's `Playout` drives it, or a TV's output without
-/// concealment.
+/// The learned reserve on desktop and on the TV before and after SDL pull playback.
 struct Learned {
     reserve: Reserve,
     device: i64,
     start: i64,
-    conceals: bool,
+    knows_phase: bool,
     run: i64,
     primed: bool,
     dry_since: Option<i64>,
@@ -330,12 +329,21 @@ impl Learned {
         )
     }
 
-    fn with(reserve: Reserve, device: i64, start: i64, conceals: bool) -> Self {
+    fn tv_pull(device: i64) -> Self {
+        Self::with(
+            Reserve::for_tv(PACKET as u32, device as u32, 22_000),
+            device,
+            35_000,
+            false,
+        )
+    }
+
+    fn with(reserve: Reserve, device: i64, start: i64, knows_phase: bool) -> Self {
         Self {
             reserve,
             device,
             start,
-            conceals,
+            knows_phase,
             run: 0,
             primed: false,
             dry_since: None,
@@ -356,23 +364,42 @@ impl Rule for Learned {
             self.reserve.passed();
             return 0;
         }
-        let lead = self.dry_since.take().map_or(0, |since| {
-            let level = i64::from(self.reserve.level_us(at)) - PACKET;
-            let lead = (level.max(self.device) - queued).max(0);
-            self.reserve.filled((now - since + lead) as u32);
-            lead
-        });
+        let lead =
+            if self.reserve.history == History::Tv && self.run > 0 && self.dry_since.is_none() {
+                // The callback delivered exactly the deficit. The rest of the
+                // whole Opus frames is in the FIFO in front of this packet.
+                let blocks = (self.run + i64::from(TV_RECOVERY_US) + PACKET - 1) / PACKET;
+                let made = (blocks * PACKET).min(CONCEAL);
+                self.reserve.filled(made as u32);
+                // Two consecutive loss notifications must not spend the
+                // same callback's cover twice.
+                made - std::mem::take(&mut self.run)
+            } else {
+                self.dry_since.take().map_or(0, |since| {
+                    let level = i64::from(self.reserve.level_us(at)) - PACKET;
+                    let lead = (level.max(self.device) - queued).max(0);
+                    self.reserve.filled((now - since + lead) as u32);
+                    lead
+                })
+            };
         let step = if lost {
             self.reserve.lost(at)
         } else {
             self.run = 0;
-            let since = (self.conceals && lead == 0).then_some(since_take as u64);
+            // Both TV rules budget the entire device period.
+            let since = (self.knows_phase && lead == 0).then_some(since_take as u64);
             self.reserve.arrived(at, (queued + lead) as u32, since)
         };
         if step == Step::Skip {
             self.faded += u32::from(!self.skipping && !lost);
             self.skipping |= !lost;
-            return 0;
+            // A TV callback has already queued the rest of the Opus frame
+            // even if the arriving loss it covers is skipped.
+            return if self.reserve.history == History::Tv {
+                lead
+            } else {
+                0
+            };
         }
         self.skipping = false;
         lead + PACKET
@@ -382,9 +409,17 @@ impl Rule for Learned {
         if !self.primed {
             return 0;
         }
+        if self.reserve.history == History::Tv {
+            let filled = lacks.min(CONCEAL - self.run);
+            self.run += filled;
+            if filled < lacks {
+                self.dry_since.get_or_insert(now);
+            }
+            return filled;
+        }
         let filled = (lacks as u64).div_ceil(PACKET as u64) as i64 * PACKET;
         let filled = filled.min((CONCEAL - self.run).max(0) / PACKET * PACKET);
-        if filled == 0 || !self.conceals {
+        if filled == 0 || self.reserve.history == History::Silent {
             self.dry_since.get_or_insert(now);
             return 0;
         }
@@ -448,6 +483,10 @@ struct Heard {
     fades: f64,
     /// Concealment and silence, in ms an hour.
     missing_ms: f64,
+    /// Extra time queued on recovery (silence or the rest of the replacement frames).
+    recovery_ms: f64,
+    /// Only the part the callback could not fill.
+    silent_ms: f64,
     /// From the host's send to the device's own buffer.
     delay_ms: f64,
 }
@@ -468,8 +507,8 @@ fn play(
     let mut random = Random(0x2545_f491_4f6c_dd1d);
     let period = device as f64 * (1.0 + ppm / 1e6);
     let (mut queued, mut taken, mut ideal, mut next) = (0, 0, 0.0, i64::MAX);
-    let (mut gaps, mut last_gap, mut missing) = (0, i64::MIN / 2, 0);
-    let (mut delay, mut played) = (0, 0i64);
+    let (mut gaps, mut last_gap, mut missing, mut silent) = (0, i64::MIN / 2, 0, 0);
+    let (mut delay, mut played, mut recovery) = (0, 0i64, 0);
     let mut before = None;
     for packet in packets {
         while next <= packet.at {
@@ -477,6 +516,7 @@ fn play(
                 let filled = rule.starve(device - queued, next);
                 queued += filled;
                 missing += filled + (device - queued).max(0);
+                silent += (device - queued).max(0);
                 gaps += i32::from(next - last_gap > 100_000);
                 last_gap = next;
             }
@@ -490,6 +530,7 @@ fn play(
         }
         let put = rule.packet(packet.lost, queued, packet.at, packet.at - taken);
         queued += put;
+        recovery += (put - PACKET).max(0);
         if put > 0 {
             if next == i64::MAX {
                 ideal = packet.at as f64 + random.next() * period;
@@ -501,7 +542,7 @@ fn play(
         }
         if before.is_none() && packet.sound >= from {
             before = Some(rule.left_out());
-            (gaps, missing, delay, played) = (0, 0, 0, 0);
+            (gaps, missing, silent, delay, played, recovery) = (0, 0, 0, 0, 0, 0);
         }
     }
     let hours = (packets.last().unwrap().sound - from) as f64 / 3.6e9;
@@ -512,6 +553,8 @@ fn play(
         jumps: f64::from(left_out.0 - jumps) / hours,
         fades: f64::from(left_out.1 - fades) / hours,
         missing_ms: missing as f64 / 1000.0 / hours,
+        recovery_ms: recovery as f64 / 1000.0 / hours,
+        silent_ms: silent as f64 / 1000.0 / hours,
         delay_ms: delay as f64 / 1000.0 / played.max(1) as f64,
     }
 }
@@ -525,6 +568,8 @@ fn heard(rule: impl Fn() -> Box<dyn Rule>, packets: &[Packet], device: i64) -> H
         jumps: mean(|h| h.jumps),
         fades: mean(|h| h.fades),
         missing_ms: mean(|h| h.missing_ms),
+        recovery_ms: mean(|h| h.recovery_ms),
+        silent_ms: mean(|h| h.silent_ms),
         delay_ms: mean(|h| h.delay_ms),
     }
 }
@@ -1008,9 +1053,47 @@ fn a_sudden_run_of_late_bursts_is_held_for_at_once() {
     }
 }
 
-/// A TV plays silence where the desktop conceals, so it may not run dry more often than with the
-/// old queue, which kept whatever a stall had left. On bad Wi-Fi that costs a few ms more than it
-/// did, on a wired network it is less.
+/// A quiet link sends two packets together. The varying phase of SDL's
+/// 512-frame pull must not turn one 50 ms delay into sustained jitter.
+#[test]
+fn one_tv_stall_with_paired_packets_is_over_after_forty_seconds() {
+    const DEVICE: i64 = 10_667;
+    let mut packets = stream(120, &Link::default());
+    for p in &mut packets {
+        if p.sound >= 60_000_000 {
+            p.at = p.at.max(60_050_000);
+        }
+    }
+    for ppm in [-35.0, 35.0] {
+        let baseline = play(
+            &mut Learned::tv_pull(DEVICE),
+            &packets[..12000],
+            DEVICE,
+            ppm,
+            SETTLE_US,
+            None,
+        );
+        let after = play(
+            &mut Learned::tv_pull(DEVICE),
+            &packets,
+            DEVICE,
+            ppm,
+            100_000_000,
+            None,
+        );
+        println!(
+            "TV, paired stall {ppm} ppm: {:.2} ms before, {:.2} ms after",
+            baseline.delay_ms, after.delay_ms
+        );
+        assert!(
+            after.delay_ms <= baseline.delay_ms + 5.0,
+            "{ppm} ppm: {baseline:?} -> {after:?}"
+        );
+    }
+}
+
+/// Compare the fixed queue, the longer memory without concealment, and the SDL callback with
+/// concealment. None may cost extra gaps or a visible lead on a TV outside Game Mode.
 #[test]
 fn a_tv_runs_dry_no_more_often_and_waits_less_on_a_wired_network() {
     const DEVICE: i64 = 10_667;
@@ -1021,20 +1104,32 @@ fn a_tv_runs_dry_no_more_often_and_waits_less_on_a_wired_network() {
         lost: 0,
     };
     let mut lan = None;
-    for (name, network, stall, later_ms) in [
-        ("TV, wired", &[][..], None, -4.0),
-        ("TV, Wi-Fi bursts", &wifi[..], None, 6.0),
-        ("TV, a game starts", &start[..], None, 6.0),
-        ("TV, 35 ms stalls", &[][..], Some(stall), 10.0),
+    for (name, network, stall, loss, later_ms) in [
+        ("TV, wired", &[][..], None, 0.0, -4.0),
+        ("TV, Wi-Fi bursts", &wifi[..], None, 0.0, 6.0),
+        ("TV, a game starts", &start[..], None, 0.0, 6.0),
+        ("TV, 35 ms stalls", &[][..], Some(stall), 0.0, 10.0),
+        ("TV, 1% loss + burst", &[][..], None, 0.01, 6.0),
     ] {
-        let packets = stream(
+        let mut packets = stream(
             420,
             &Link {
                 network,
                 stall,
+                loss,
                 ..Link::default()
             },
         );
+        if loss > 0.0 {
+            // Independent losses above go through 4+2 repair. Also lose one
+            // entire block, declared missing when the next block arrives.
+            let start = 180_000_000 / PACKET as usize;
+            let at = packets[start + 4].at;
+            for p in &mut packets[start..start + 4] {
+                p.lost = true;
+                p.at = at;
+            }
+        }
         let was = row(
             name,
             DEVICE,
@@ -1050,6 +1145,25 @@ fn a_tv_runs_dry_no_more_often_and_waits_less_on_a_wired_network() {
         assert!(is.gaps <= was.gaps && is.jumps == 0.0, "{was:?} {is:?}");
         assert!(is.missing_ms <= was.missing_ms / 2.0, "{was:?} {is:?}");
         assert!(is.delay_ms <= was.delay_ms + later_ms, "{was:?} {is:?}");
+        let pull = row(
+            name,
+            DEVICE,
+            "TV pull",
+            heard(|| Box::new(Learned::tv_pull(DEVICE)), &packets, DEVICE),
+        );
+        println!(
+            "{name}: {:.1} ms/h silent plus {:.1} ms/h recovery before, {:.1} silent plus {:.1} recovery after",
+            is.silent_ms, is.recovery_ms, pull.silent_ms, pull.recovery_ms
+        );
+        assert!(pull.silent_ms <= is.silent_ms, "{is:?} {pull:?}");
+        assert!(pull.gaps <= is.gaps && pull.jumps == 0.0, "{is:?} {pull:?}");
+        assert!(pull.missing_ms <= is.missing_ms, "{is:?} {pull:?}");
+        assert!(
+            pull.missing_ms + pull.recovery_ms <= is.missing_ms + is.recovery_ms,
+            "{is:?} {pull:?}"
+        );
+        assert!(pull.delay_ms <= was.delay_ms + later_ms, "{was:?} {pull:?}");
+        assert!(98.0 - (12.5 + pull.delay_ms + 10.7) <= 45.0, "{pull:?}");
         lan.get_or_insert(is);
     }
     // The sound may lead the picture by 45 ms before anyone notices; a TV out of Game Mode takes
