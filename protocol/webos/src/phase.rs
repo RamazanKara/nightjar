@@ -225,11 +225,12 @@ pub struct VsyncEstimator {
     /// scheduler preemption spikes, while 3+ indicate the PLL is drifting fast and must pull back.
     late_streak: u8,
     /// Sliding timestamp ring used while locked to detect genuine compositor refresh-rate
-    /// switches (via median 4-tick chords) without false-triggering on scheduling latency shifts,
-    /// isolated skipped frames, or the lower-envelope PLL's positive wakeup offset.
+    /// switches (via circular phase spread modulo `ui_period_ns`) without false-triggering on
+    /// skipped callbacks, scheduling stalls, catch-up bursts, or lower-envelope wakeup offset.
     recent_stamps: [i64; Self::RATE_RING],
-    /// Consecutive locked ticks whose median recent 4-tick chord deviates by >4% from
-    /// `ui_period_ns`; hitting [`Self::RATE_CHANGE_STREAK`] drops lock to re-acquire cleanly.
+    /// Consecutive locked ticks whose circular phase spread exceeds [`Self::RATE_ARC_MAX_NUM`] /
+    /// [`Self::RATE_ARC_MAX_DEN`] of `ui_period_ns`; hitting [`Self::RATE_CHANGE_STREAK`] drops
+    /// lock to re-acquire cleanly.
     rate_mismatch_streak: u8,
 }
 
@@ -239,11 +240,22 @@ impl VsyncEstimator {
     const INIT_STAMPS: usize = 46;
     const INIT_SKIP: usize = 10;
     const CHORD_SPAN: usize = 10;
-    /// Locked-state sliding ring for rate-change detection (16 timestamps -> 12 overlapping
-    /// 4-tick chords), dividing per-tick jitter by 4 and staying immune to isolated skipped frames
-    /// and >8 ms scheduling stalls while detecting 60↔50/120 Hz switches in ~14 ticks.
-    const RATE_RING: usize = 16;
-    const RATE_CHORD_SPAN: usize = 4;
+    /// Locked-state sliding ring for rate-change detection. Measuring the tightest circular arc
+    /// covering [`Self::RATE_ARC_COVER`] of the last [`Self::RATE_RING`] ticks modulo
+    /// `ui_period_ns` is invariant to skipped refreshes (which add an integer multiple of
+    /// `ui_period_ns`) and unaffected by short compositor stall + catch-up bursts, while any
+    /// genuine non-subharmonic rate switch spreads phases across >= 50% of the circle.
+    const RATE_RING: usize = 20;
+    const RATE_ARC_COVER: usize = 15; // 75% of RATE_RING
+    const RATE_ARC_MAX_NUM: i64 = 7; // 35% of ui_period_ns
+    const RATE_ARC_MAX_DEN: i64 = 20;
+    /// Tighter startup phase-spread cap (25% of period) so a sliding startup window waits until
+    /// an initial compositor burst settles before locking.
+    const STARTUP_ARC_MAX_NUM: i64 = 1;
+    const STARTUP_ARC_MAX_DEN: i64 = 4;
+    /// Startup frequency margin (±0.20%, inside `derive_video_period`'s ±0.25% acceptance window)
+    /// so a settling sliding window never locks on the rejection cliff edge.
+    const STARTUP_MARGIN_DEN: i64 = 500;
     /// Initial locked ticks (~5 s at 60 Hz) with faster frequency pull-in before switching to
     /// narrow steady-state crystal tracking.
     const FAST_LOCK_TICKS: u32 = 300;
@@ -289,9 +301,35 @@ impl VsyncEstimator {
         self.rate_mismatch_streak = 0;
     }
 
-    /// Pushes `now_ns` into the locked sliding ring and returns `true` when the median 4-tick
-    /// chord has deviated from `ui_period_ns` by more than 4% for [`Self::RATE_CHANGE_STREAK`]
-    /// consecutive ticks (indicating a genuine compositor cadence switch, not phase jitter).
+    /// Returns the shortest circular arc on `[0, period)` containing at least
+    /// [`Self::RATE_ARC_COVER`] of `stamps` modulo `period`.
+    fn min_covering_arc(stamps: &[i64; Self::RATE_RING], period: i64) -> i64 {
+        let base = stamps[0];
+        let mut phases = [0_i64; Self::RATE_RING];
+        for (slot, &stamp) in phases.iter_mut().zip(stamps.iter()) {
+            *slot = (stamp - base).rem_euclid(period);
+        }
+        phases.sort_unstable();
+        let span = Self::RATE_ARC_COVER - 1;
+        let mut min_arc = period;
+        for i in 0..Self::RATE_RING {
+            let j = i + span;
+            let arc = if j < Self::RATE_RING {
+                phases[j] - phases[i]
+            } else {
+                phases[j - Self::RATE_RING] + period - phases[i]
+            };
+            if arc < min_arc {
+                min_arc = arc;
+            }
+        }
+        min_arc
+    }
+
+    /// Pushes `now_ns` into the locked sliding ring and returns `true` when the circular phase
+    /// spread modulo `ui_period_ns` exceeds 35% of a period for [`Self::RATE_CHANGE_STREAK`]
+    /// consecutive ticks (indicating a genuine compositor cadence switch, not skipped callbacks
+    /// or compositor stall + catch-up bursts).
     fn record_recent_and_check_rate(&mut self, now_ns: i64) -> bool {
         if now_ns <= self.recent_stamps[Self::RATE_RING - 1] {
             self.rate_mismatch_streak = self.rate_mismatch_streak.saturating_add(1);
@@ -300,15 +338,8 @@ impl VsyncEstimator {
         self.recent_stamps.copy_within(1.., 0);
         self.recent_stamps[Self::RATE_RING - 1] = now_ns;
 
-        let span = Self::RATE_CHORD_SPAN as i64;
-        let mut chords = [0_i64; Self::RATE_RING - Self::RATE_CHORD_SPAN];
-        for (i, slot) in chords.iter_mut().enumerate() {
-            *slot = (self.recent_stamps[i + Self::RATE_CHORD_SPAN] - self.recent_stamps[i]) / span;
-        }
-        chords.sort_unstable();
-        let med_chord = chords[chords.len() / 2];
-
-        if (med_chord - self.ui_period_ns).abs() * 25 > self.ui_period_ns {
+        let min_arc = Self::min_covering_arc(&self.recent_stamps, self.ui_period_ns);
+        if min_arc * Self::RATE_ARC_MAX_DEN > self.ui_period_ns * Self::RATE_ARC_MAX_NUM {
             self.rate_mismatch_streak = self.rate_mismatch_streak.saturating_add(1);
             self.rate_mismatch_streak >= Self::RATE_CHANGE_STREAK
         } else {
@@ -324,8 +355,9 @@ impl VsyncEstimator {
             return TickOutcome::Acquiring;
         }
 
-        // Startup phase: collect `INIT_STAMPS` consecutive plausible ticks and take the median
-        // chord over the calmer tail so startup bursts cannot bias the initial UI period.
+        // Startup phase: maintain a sliding window of `INIT_STAMPS` plausible ticks and take the
+        // median chord over the calmer tail so a startup burst slides out quickly instead of
+        // discarding all collected ticks.
         if self.ui_period_ns == 0 {
             let prev = self.init_stamps[self.init_len - 1];
             let dt = now_ns - prev;
@@ -339,6 +371,9 @@ impl VsyncEstimator {
             if self.init_len < Self::INIT_STAMPS {
                 self.init_stamps[self.init_len] = now_ns;
                 self.init_len += 1;
+            } else {
+                self.init_stamps.copy_within(1.., 0);
+                self.init_stamps[Self::INIT_STAMPS - 1] = now_ns;
             }
             if self.init_len < Self::INIT_STAMPS {
                 return TickOutcome::Acquiring;
@@ -352,7 +387,6 @@ impl VsyncEstimator {
             sorted_dts.sort_unstable();
             let med_dt = sorted_dts[sorted_dts.len() / 2];
             if !(Self::MIN_UI_PERIOD_NS..=Self::MAX_UI_PERIOD_NS).contains(&med_dt) {
-                self.reset_startup(now_ns);
                 return TickOutcome::Acquiring;
             }
 
@@ -380,20 +414,31 @@ impl VsyncEstimator {
                 }
             }
             if valid == 0 {
-                self.reset_startup(now_ns);
                 return TickOutcome::Acquiring;
             }
             chords[..valid].sort_unstable();
             let measured = chords[valid / 2];
 
-            // If `measured` does not match `target_rate_x100` by an integer factor `1..=4`,
-            // reset startup so we never lock onto a mismatched/stale panel rate and can acquire
-            // cleanly if the compositor later switches to a matching cadence.
+            // Require `measured` to match `target_rate_x100` by an integer factor `1..=4` with a
+            // small margin inside `derive_video_period`'s acceptance band and a settled tail arc,
+            // sliding the window forward until startup noise clears.
             let Some(period_ns) = derive_video_period(measured, self.target_rate_x100) else {
-                self.reset_startup(now_ns);
                 return TickOutcome::Acquiring;
             };
+            let nominal_ns = 100_000_000_000_i64 / i64::from(self.target_rate_x100);
             let k = ((measured + period_ns / 2) / period_ns).clamp(1, 4);
+            if (measured - nominal_ns * k).abs() * Self::STARTUP_MARGIN_DEN > measured {
+                return TickOutcome::Acquiring;
+            }
+            let tail: &[i64; Self::RATE_RING] = self.init_stamps
+                [Self::INIT_STAMPS - Self::RATE_RING..]
+                .try_into()
+                .expect("tail length matches RATE_RING");
+            if Self::min_covering_arc(tail, measured) * Self::STARTUP_ARC_MAX_DEN
+                > measured * Self::STARTUP_ARC_MAX_NUM
+            {
+                return TickOutcome::Acquiring;
+            }
             let seeded = k * period_ns;
             self.ui_period_ns = if (measured - seeded).abs() * 1000 <= seeded {
                 seeded
@@ -401,14 +446,16 @@ impl VsyncEstimator {
                 measured
             };
             self.late_streak = 0;
-            self.recent_stamps
-                .copy_from_slice(&self.init_stamps[Self::INIT_STAMPS - Self::RATE_RING..]);
+            self.recent_stamps.copy_from_slice(tail);
             self.rate_mismatch_streak = 0;
 
-            // Anchor on the lower envelope across the startup window: scheduling latency is
+            // Anchor on the lower envelope across the calmer startup tail: scheduling latency is
             // strictly >= 0, so the minimum residual `(t_i - idx_i * ui_period_ns)` tracks true VSync.
             let mut min_base = i64::MAX;
-            for (&stamp, &tick) in self.init_stamps.iter().zip(idx.iter()) {
+            for (&stamp, &tick) in self.init_stamps[Self::INIT_SKIP..]
+                .iter()
+                .zip(idx[Self::INIT_SKIP..].iter())
+            {
                 let base = stamp - tick * self.ui_period_ns;
                 if base < min_base {
                     min_base = base;
@@ -2362,6 +2409,148 @@ mod tests {
         );
     }
 
+    #[test]
+    fn skipped_callbacks_are_not_a_refresh_rate_change() {
+        // The compositor draws no UI frame on some refreshes: every callback still lands on the
+        // same 60 Hz grid, so the lock must hold however often that happens.
+        let ui_period = 16_666_667_i64;
+        for every in 2..=8_i64 {
+            let mut est = VsyncEstimator::new(12_000);
+            let mut refresh = 0_i64;
+            let mut locked = false;
+            for tick in 1..=1_200_i64 {
+                // Lock on a steady start, then leave out one refresh in `every`.
+                refresh += if tick > 60 && tick % every == 0 { 2 } else { 1 };
+                let jitter = if tick > 60 {
+                    (tick * 7) % 11 * 100_000
+                } else {
+                    0
+                };
+                match est.on_tick(1_000_000_000 + refresh * ui_period + jitter) {
+                    TickOutcome::Locked(clock) => {
+                        locked = true;
+                        assert_eq!(clock.period_ns, 8_333_333);
+                    }
+                    TickOutcome::Lost => panic!("lost at tick {tick}, one skipped in {every}"),
+                    TickOutcome::Acquiring | TickOutcome::Ignored => {}
+                }
+            }
+            assert!(locked);
+        }
+    }
+
+    #[test]
+    fn stall_and_catchup_bursts_do_not_drop_phase_lock() {
+        // Real LG C1 Luna Surface Manager behavior under 4K120 decode (and even at idle): a
+        // ~14-16 ms stall (~31 ms interval, zero skipped refreshes) followed by 2-6 catch-up
+        // callbacks returning to the unchanged 60 Hz grid, plus occasional clustered skips.
+        let ui_period = 16_666_667_i64;
+        let mut est = VsyncEstimator::new(12_000);
+        let mut t = 1_000_000_000_i64;
+        for _ in 0..60 {
+            t += ui_period;
+            est.on_tick(t);
+        }
+
+        // Exact bursts captured from `/tmp/xdg/wayland-0` on LG C1:
+        // 1. Streaming stall + 6-tick catch-up (sums to 7.02 P, zero skips)
+        // 2. Idle stall + 2-tick catch-up (sums to 3.00 P, zero skips)
+        // 3. Two clustered true skips separated by normal ticks
+        let bursts: [&[i64]; 3] = [
+            &[
+                31_170_000, 13_190_000, 15_740_000, 15_150_000, 10_710_000, 15_500_000, 15_520_000,
+            ],
+            &[32_247_000, 8_547_000, 9_207_000],
+            &[
+                29_720_000, 13_510_000, 16_490_000, 23_190_000, 16_740_000, 15_920_000, 17_720_000,
+                31_060_000, 14_120_000, 21_930_000,
+            ],
+        ];
+        for (burst_idx, dts) in bursts.iter().enumerate() {
+            for &dt in *dts {
+                t += dt;
+                assert!(
+                    !matches!(est.on_tick(t), TickOutcome::Lost),
+                    "burst {burst_idx} must not drop lock (dt={dt})"
+                );
+            }
+            // Return to calm 60 Hz between bursts
+            for _ in 0..40 {
+                t += ui_period;
+                assert!(
+                    matches!(est.on_tick(t), TickOutcome::Locked(_)),
+                    "must remain locked after burst {burst_idx}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn real_refresh_rate_switches_drop_lock_promptly() {
+        let ui_60 = 16_666_667_i64;
+        for target_hz in [24_u32, 25, 40, 48, 50, 55, 58, 75, 90, 100, 120] {
+            let mut est = VsyncEstimator::new(12_000);
+            let mut t = 1_000_000_000_i64;
+            for _ in 0..60 {
+                t += ui_60;
+                est.on_tick(t);
+            }
+            let step = 1_000_000_000_i64 / i64::from(target_hz);
+            let mut lost_at = None;
+            for tick in 1..=30 {
+                t += step;
+                if matches!(est.on_tick(t), TickOutcome::Lost) {
+                    lost_at = Some(tick);
+                    break;
+                }
+            }
+            assert!(
+                lost_at.is_some(),
+                "60 Hz -> {target_hz} Hz switch must drop lock within 30 ticks"
+            );
+        }
+
+        // 60 Hz -> 59.94 Hz stays locked and tracks smoothly.
+        let mut est = VsyncEstimator::new(12_000);
+        let mut t = 1_000_000_000_i64;
+        for _ in 0..60 {
+            t += ui_60;
+            est.on_tick(t);
+        }
+        for _ in 0..200 {
+            t += 16_683_333;
+            assert!(matches!(est.on_tick(t), TickOutcome::Locked(_)));
+        }
+    }
+
+    #[test]
+    fn sliding_startup_acquires_quickly_after_initial_burst() {
+        // An initial 25-tick latency ramp would cause a fixed 46-tick window to reject and discard
+        // all 45 ticks (needing >= 92 ticks). Sliding acquisition locks as soon as the burst exits.
+        let ui_period = 16_666_667_i64;
+        let mut est = VsyncEstimator::new(12_000);
+        let mut t = 1_000_000_000_i64;
+        let mut locked_at = None;
+        for tick in 0..100_i64 {
+            let step = if tick < 25 {
+                ui_period + 400_000 // +2.4% startup drift burst
+            } else {
+                ui_period
+            };
+            t += step;
+            if let TickOutcome::Locked(clock) = est.on_tick(t) {
+                assert_eq!(clock.period_ns, 8_333_333);
+                locked_at = Some(tick);
+                break;
+            }
+        }
+        let tick = locked_at.expect("must lock once startup burst clears");
+        assert!(
+            tick < 80,
+            "sliding startup should lock promptly after burst, took {tick} ticks"
+        );
+    }
+
     #[cfg(target_os = "linux")]
     mod wayland_tests {
         use super::*;
@@ -2416,6 +2605,8 @@ mod tests {
             Tick {
                 period: Duration,
                 hangup_flag: Arc<AtomicBool>,
+                /// No callbacks while this is true.
+                paused: Arc<AtomicBool>,
             },
             /// Complete registry handshake, accept `wl_surface.frame`, and deliver NO callbacks.
             NoCallbacks,
@@ -2477,8 +2668,14 @@ mod tests {
                                 && let MockBehavior::Tick {
                                     period,
                                     hangup_flag,
+                                    paused,
                                 } = &behavior
                             {
+                                while paused.load(Ordering::Acquire)
+                                    && !stop_server.load(Ordering::Acquire)
+                                {
+                                    std::thread::sleep(Duration::from_millis(2));
+                                }
                                 let now = Instant::now();
                                 if next_tick > now {
                                     let target = next_tick;
@@ -2653,9 +2850,71 @@ mod tests {
             assert!(bridge.fresh_clock(bridge.now_ns()).is_none());
             assert!(!bridge.is_polling_queue());
             assert!(bridge.take_action().is_none());
+            assert!(
+                wait_until(Duration::from_secs(4), || !bridge
+                    .active
+                    .load(Ordering::Acquire)),
+                "a display that never matched is not asked for the whole stream"
+            );
 
             let started = Instant::now();
             assert!(!driver.stop());
+            assert!(started.elapsed() < Duration::from_secs(1));
+            stop_server.store(true, Ordering::Release);
+            let _ = server_handle.join();
+        }
+
+        #[test]
+        fn wayland_callbacks_that_come_back_lock_again() {
+            let (client, server) = UnixStream::pair().expect("unix socket pair");
+            let stop_server = Arc::new(AtomicBool::new(false));
+            let paused = Arc::new(AtomicBool::new(false));
+            let server_handle = spawn_mock_compositor(
+                server,
+                MockBehavior::Tick {
+                    period: Duration::from_micros(16_667),
+                    hangup_flag: Arc::new(AtomicBool::new(false)),
+                    paused: paused.clone(),
+                },
+                stop_server.clone(),
+            );
+            let driver = PhaseDriver::start_for_test(
+                PhaseConfig {
+                    stream_fps: 120,
+                    screen_rate_x100: 12_000,
+                },
+                Duration::from_secs(2),
+                connect_stream(client),
+                Arc::new(|| Some(0)),
+                |_, _| {},
+                || {},
+            )
+            .expect("driver start");
+            let bridge = driver.bridge().clone();
+            let locked =
+                || bridge.fresh_clock(bridge.now_ns()).is_some() && bridge.is_polling_queue();
+            assert!(wait_until(Duration::from_secs(5), locked), "first lock");
+
+            // The compositor goes quiet for longer than a display that never matched is given.
+            paused.store(true, Ordering::Release);
+            std::thread::sleep(Duration::from_millis(2_500));
+            assert!(bridge.fresh_clock(bridge.now_ns()).is_none());
+            assert!(
+                !bridge.is_polling_queue(),
+                "normal polling while there is no lock"
+            );
+
+            paused.store(false, Ordering::Release);
+            assert!(
+                wait_until(Duration::from_secs(5), locked),
+                "callbacks came back, the lock must too"
+            );
+
+            // Quiet again: stopping stays prompt.
+            paused.store(true, Ordering::Release);
+            std::thread::sleep(Duration::from_millis(100));
+            let started = Instant::now();
+            driver.stop();
             assert!(started.elapsed() < Duration::from_secs(1));
             stop_server.store(true, Ordering::Release);
             let _ = server_handle.join();
@@ -2699,6 +2958,7 @@ mod tests {
                 MockBehavior::Tick {
                     period: Duration::from_micros(16_667),
                     hangup_flag: hangup2.clone(),
+                    paused: Arc::new(AtomicBool::new(false)),
                 },
                 stop2.clone(),
             );
@@ -2797,6 +3057,7 @@ mod tests {
                 MockBehavior::Tick {
                     period: Duration::from_micros(16_667),
                     hangup_flag: Arc::new(AtomicBool::new(false)),
+                    paused: Arc::new(AtomicBool::new(false)),
                 },
                 stop3.clone(),
             );
