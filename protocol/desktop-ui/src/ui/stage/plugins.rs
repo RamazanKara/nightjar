@@ -72,7 +72,13 @@ impl Stage<'_> {
         } else if line {
             vec2(48., 64.)
         } else {
-            let h = if low || narrow { 200. } else { 300. };
+            let h = if low && !game && page.picture == Format::Cover {
+                180.
+            } else if low || narrow {
+                200.
+            } else {
+                300.
+            };
             match page.picture {
                 Format::Cover => vec2(h * 0.667, h) * (1.0_f32.min(width * 0.38 / (h * 0.667))),
                 Format::Square if narrow => vec2(width, width * 0.62),
@@ -81,7 +87,7 @@ impl Stage<'_> {
                     let w = if narrow {
                         width
                     } else {
-                        (width * 0.50).min(620.)
+                        (width * if low && !game { 0.42 } else { 0.50 }).min(620.)
                     };
                     vec2(w, w * 0.5625)
                 }
@@ -148,11 +154,14 @@ impl Stage<'_> {
         if !line && let Some(status) = &mut self.status {
             status.rows = 3;
             status.ink = secondary;
-            y = say(status, y) + 4.;
+            y = say(status, y) + if center && !game { 10. } else { 4. };
         }
-        let title =
-            ui.painter()
-                .layout(self.title.to_owned(), bold(title_size), ink, words.width());
+        let title = ui.painter().layout(
+            self.title.to_owned(),
+            crate::theme::plugin::game_title(title_size),
+            ink,
+            words.width(),
+        );
         let mut title_box = Rect::from_min_size(pos2(x(title.size().x), y), title.size());
         let hit_h = title_box.height().max(if game { 0. } else { 48. });
         title_box = title_box.translate(vec2(0., (hit_h - title_box.height()) * 0.5));
@@ -181,7 +190,7 @@ impl Stage<'_> {
                 l.rows = 3;
                 l.ink = secondary;
             }
-            y = say(l, y + 4.);
+            y = say(l, y + if center && !game { 10. } else { 4. });
         }
         if narrow && beside {
             y = y.max(inside.top() + picture.y);

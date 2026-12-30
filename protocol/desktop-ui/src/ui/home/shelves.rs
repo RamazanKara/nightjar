@@ -212,7 +212,11 @@ impl Launcher {
         let tool = if heading.view { HEAD_H } else { 0.0 };
         let mut job = egui::text::LayoutJob::simple_singleline(
             heading.name.to_owned(),
-            bold(t::TYPE_SECTION_SIZE),
+            if crate::theme::plugin::active().is_some() {
+                semibold(t::TYPE_SECTION_SIZE)
+            } else {
+                bold(t::TYPE_SECTION_SIZE)
+            },
             ink,
         );
         job.wrap = egui::text::TextWrapping::truncate_at_width((width - after - tool).max(32.0));

@@ -97,7 +97,6 @@ impl App {
         // Split screen: the side playing beside this start steps aside for it.
         self.split_park_for(&connecting.settings);
         let locked = self.lock_watch.stream_begins();
-        self.launcher.finish_plugins();
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         ui::feedback_hook::set_stream_active(&self.gui.ctx, true);
@@ -577,6 +576,9 @@ impl App {
         // A shortcut held behind a launch dialog must not change the return page after play.
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         self.links.discard_if(crate::apple_page_link::is_page_link);
+        // Keep a saved look guarded until the stream's controls are prepared.
+        self.gui.set_over_video(true);
+        self.launcher.finish_plugins();
         self.streaming = Some((streaming, TimerResolution::begin()));
         self.start_second_screen(&settings);
         self.split_began();

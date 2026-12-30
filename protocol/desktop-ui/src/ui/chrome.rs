@@ -226,7 +226,12 @@ fn paint_mark(ui: &Ui, key: Id, rect: Rect, slid: f32, r: f32) {
     )
     .translate(vec2(0.0, -slid));
     let mut out = Vec::new();
-    Tone::Selected.paint(&mut out, ctx, rect, r);
+    Tone::Selected.paint(
+        &mut out,
+        ctx,
+        rect,
+        crate::theme::plugin::control(r, rect.height()),
+    );
     ui.painter().extend(out);
 }
 
@@ -347,6 +352,12 @@ impl Launcher {
             // or while any item in the bar holds focus.
             let hidden = recipe.is_some_and(|p| p.bar == nightjar_policy::plugin::Bar::Hidden);
             let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
+            let home_action = matches!(self.screen, Screen::Home)
+                && ctx.memory(|m| {
+                    ["hero-play", "hero-options"]
+                        .iter()
+                        .any(|key| m.has_focus(Id::unique(*key)))
+                });
             let game_action = matches!(self.screen, Screen::Game { .. })
                 && ctx.memory(|m| {
                     ["game-play", "game-star", "game-options"]
@@ -355,17 +366,32 @@ impl Launcher {
                 });
             if hidden
                 && !blocked
-                && (title || game_action)
+                && (title || home_action || game_action)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
             {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.restore_key = Some(Place::Games.focus_key());
-                // focus_chrome normally records it on the following pass, when a
-                // hidden bar would already have disappeared.
-                self.focused_key = Some(Place::Games.focus_key());
+                self.page_to_top = ToTop::Glide;
+            } else if hidden
+                && !blocked
+                && self
+                    .focused_key
+                    .as_deref()
+                    .is_some_and(|key| key.starts_with("top-"))
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
+            {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                self.restore_key = Some(
+                    if self.screen == Screen::Home {
+                        "hero-play"
+                    } else {
+                        "play"
+                    }
+                    .into(),
+                );
             }
             if hidden
-                && !title
+                && !ctx.memory(|m| m.has_focus(Place::Games.id()))
                 && self.restore_key.is_none()
                 && self
                     .focused_key
@@ -489,12 +515,13 @@ impl Launcher {
     ) {
         let low = form.is_low();
         let narrow = frame::is_narrow(ui.ctx());
+        let brand = |size| egui::FontId::new(size, egui::FontFamily::Name("bold".into()));
         let (mark, name_font, name_gap, after) = if low {
-            (26.0, bold(17.0), 8.0, 16.0)
+            (26.0, brand(17.0), 8.0, 16.0)
         } else if narrow {
-            (30.0, bold(19.0), 10.0, 8.0)
+            (30.0, brand(19.0), 10.0, 8.0)
         } else {
-            (30.0, bold(19.0), 10.0, 24.0)
+            (30.0, brand(19.0), 10.0, 24.0)
         };
         // High contrast sets the current destination bold. All of them keep the room for it, so nothing moves.
         let dest_font = |on: bool| {

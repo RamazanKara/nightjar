@@ -395,6 +395,19 @@ impl Launcher {
     }
 }
 impl Plugins {
+    pub(super) fn background_uv(&self, game: bool) -> Rect {
+        let floor = self
+            .look
+            .as_ref()
+            .is_some_and(|l| l.parts.background.kind == p::Background::Floor);
+        if floor {
+            let y = if game { 0.5 } else { 0. };
+            Rect::from_min_max(pos2(0., y + 0.001), pos2(1., y + 0.499))
+        } else {
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+        }
+    }
+
     pub(super) fn view_changed(&mut self, layout: HomeLayout) {
         self.library = Some(match layout {
             HomeLayout::Rows => p::Library::Rows,

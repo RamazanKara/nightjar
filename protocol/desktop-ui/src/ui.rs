@@ -930,7 +930,7 @@ impl Launcher {
             ui.painter().image(
                 image.id(),
                 full,
-                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                self.plugins.background_uv(matches!(self.screen, Screen::Game { .. })),
                 Color32::WHITE,
             );
         }

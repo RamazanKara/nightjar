@@ -137,7 +137,11 @@ pub(super) fn shade(token: Shade) -> Option<Color32> {
 
 pub(super) fn family(weight: usize, original: FontFamily) -> FontFamily {
     let Some(p) = active() else { return original };
-    let weight = if p.menu && weight == 2 { 1 } else { weight };
+    let weight = if weight == 2 && (p.menu || p.faces.titles == Face::Pixel) {
+        1
+    } else {
+        weight
+    };
     let face = if weight == 2 {
         p.faces.titles
     } else {
@@ -234,6 +238,18 @@ pub(crate) fn control_center() -> Menu {
 pub(crate) fn ink(original: Color32, role: Role) -> Color32 {
     if palette().is_some() { *role } else { original }
 }
+pub(crate) fn game_title(size: f32) -> egui::FontId {
+    if active().is_some_and(|p| p.faces.titles == Face::Pixel) {
+        egui::FontId::new(size, FontFamily::Name("plugin-title".into()))
+    } else {
+        super::bold(size)
+    }
+}
+
+pub(crate) fn control(original: f32, height: f32) -> f32 {
+    active().map_or(original, |p| f32::from(p.shape.control).min(height * 0.5))
+}
+
 pub(crate) fn corner(original: f32) -> f32 {
     active().map_or(original, |p| f32::from(p.shape.surface))
 }

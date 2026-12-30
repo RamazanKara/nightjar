@@ -171,6 +171,50 @@ fn cached_home_rows(
     fresh
 }
 
+fn list_grid(ui: &Ui, plugin: bool) -> CoverGrid {
+    let room = ui.available_width();
+    let two = plugin && ui.ctx().content_rect().width() >= 1100. && room >= 960.;
+    CoverGrid {
+        columns: if two { 2 } else { 1 },
+        width: if two {
+            (room - 24.) / 2.
+        } else if plugin {
+            room
+        } else {
+            room.min(LIST_MAX_W)
+        },
+        gap: if two { 24. } else { 0. },
+        row_gap: 0.,
+    }
+}
+
+/// Keep each line in its own column, including the last odd item.
+fn list_pair(
+    ui: &mut Ui,
+    grid: CoverGrid,
+    items: std::ops::Range<usize>,
+    mut draw: impl FnMut(&mut Ui, usize),
+) {
+    if grid.columns == 1 {
+        ui.set_max_width(grid.width);
+        draw(ui, items.start);
+        return;
+    }
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = grid.gap;
+        for i in items {
+            ui.allocate_ui_with_layout(
+                vec2(grid.width, list_height()),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.set_width(grid.width);
+                    draw(ui, i);
+                },
+            );
+        }
+    });
+}
+
 impl Launcher {
     pub(super) fn home(
         &mut self,
@@ -445,11 +489,9 @@ impl Launcher {
             self.shelf(ui, view, heading, items, gap, first, commands);
             gap = below;
         }
-        if entries.is_empty() {
-            if loading {
-                ui.add_space(gap + 12.0);
-                loading_covers(ui, tr("Loading the games…"), 1, self.shelf_cover(&ctx));
-            }
+        if entries.is_empty() && loading {
+            ui.add_space(gap + 12.0);
+            loading_covers(ui, tr("Loading the games…"), 1, self.shelf_cover(&ctx));
         }
     }
 
@@ -462,6 +504,7 @@ impl Launcher {
             let ratio = match p.covers {
                 Covers::Wide => 1.48,
                 Covers::Square => 1.08,
+                Covers::Poster if self.tv => 0.76,
                 Covers::Poster => 1.0,
             };
             return (scale * width * ratio)
@@ -506,20 +549,56 @@ impl Launcher {
             push_pinned_row(&mut pinned, items.iter().position(|item| item.key == *key));
         }
         let mut unstarred = None;
-        let row = shelves::row_of_covers(ui, id, items.len(), size, &pinned, |ui, n| {
-            let takes = wants_first && n == 0;
-            if self.game_cover(ui, view, &items[n], caption, width, takes, commands) {
-                unstarred = Some(n);
+        let list = self.plugins.look.is_some()
+            && self.home_layout() == HomeLayout::List
+            && items.first().is_some_and(|item| item.star.is_some());
+        if list {
+            let grid = list_grid(ui, true);
+            for row in &mut pinned {
+                *row /= grid.columns;
             }
-        });
+            ui.push_id(id, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.;
+                draw_culled_rows(
+                    ui,
+                    grid.rows(items.len()),
+                    |_| list_height(),
+                    &pinned,
+                    |ui, line| {
+                        let was = self.focused_key.clone();
+                        list_pair(ui, grid, grid.row(line, items.len()), |ui, n| {
+                            if self.game_cover(
+                                ui,
+                                view,
+                                &items[n],
+                                caption,
+                                grid.width,
+                                wants_first && n == 0,
+                                commands,
+                            ) {
+                                unstarred = Some(n);
+                            }
+                        });
+                        self.centre_line(ui, was.as_deref(), (line == 0).then_some(top));
+                    },
+                );
+            });
+        } else {
+            let row = shelves::row_of_covers(ui, id, items.len(), size, &pinned, |ui, n| {
+                let takes = wants_first && n == 0;
+                if self.game_cover(ui, view, &items[n], caption, width, takes, commands) {
+                    unstarred = Some(n);
+                }
+            });
+            self.follow_shelf(ui, before.as_deref(), row.with_min_y(top));
+        }
         // The focus moves to the next favourite (else the one before), not back to the top.
         if let Some(n) = unstarred {
             self.restore_key =
                 console::neighbour(items.len(), n).map(|near| items[near].key.clone());
             self.focus_screen = true;
         }
-        self.follow_shelf(ui, before.as_deref(), row.with_min_y(top));
-        frame::ends_in_names(ui.ctx(), true);
+        frame::ends_in_names(ui.ctx(), !list);
     }
 
     /// A part of the library: a shelf, or with the player's own layout a grid or a list of all of it.
@@ -575,12 +654,7 @@ impl Launcher {
         let head = ui.cursor().top() - shelves::HEAD_H;
         let list = self.home_layout() == HomeLayout::List;
         let grid = if list {
-            CoverGrid {
-                columns: 1,
-                width: ui.available_width().min(LIST_MAX_W),
-                gap: 0.0,
-                row_gap: 0.0,
-            }
+            list_grid(ui, self.plugins.look.is_some())
         } else {
             CoverGrid::on(ui, self.grid_cover(ui.ctx()))
         };
@@ -612,7 +686,7 @@ impl Launcher {
         }
         let now = hero::unix_now();
         ui.push_id(&row.key, |ui| {
-            if list {
+            if list && grid.columns == 1 {
                 ui.set_max_width(grid.width);
             }
             ui.spacing_mut().item_spacing.y = grid.row_gap;
@@ -624,11 +698,13 @@ impl Launcher {
                     _ => self.focused_key.clone(),
                 };
                 if list {
-                    let entry = &entries[shown[0]];
-                    let played = console::last_played(entry, sources, &self.recents);
-                    let words = console::list_line(entry, played, now);
-                    let takes = wants_first && line == 0;
-                    self.library_line(ui, view, &row.key, entry, &words, takes, commands);
+                    list_pair(ui, grid, 0..shown.len(), |ui, n| {
+                        let entry = &entries[shown[n]];
+                        let played = console::last_played(entry, sources, &self.recents);
+                        let words = console::list_line(entry, played, now);
+                        let takes = wants_first && line == 0 && n == 0;
+                        self.library_line(ui, view, &row.key, entry, &words, takes, commands);
+                    });
                     self.centre_line(ui, was.as_deref(), (line == 0).then_some(head));
                     return;
                 }
@@ -682,7 +758,15 @@ impl Launcher {
             art
         };
         let (key, badge) = (&item.key, item.badge);
-        let response = poster(ui, key, id, item.title, art, badge, caption, width);
+        let list = item.star.is_some()
+            && self.plugins.look.is_some()
+            && self.home_layout() == HomeLayout::List;
+        let response = if list {
+            let line = view.hosts.get(item.host).map_or("", |h| h.display_name());
+            list_row(ui, key, id, item.title, line, art, badge)
+        } else {
+            poster(ui, key, id, item.title, art, badge, caption, width)
+        };
         if ui.is_rect_visible(response.rect) {
             let own = cover.is_some_and(|c| c.own);
             request_listed_cover(ui, view, host, app, own, commands);
@@ -692,9 +776,15 @@ impl Launcher {
             self.follow(ui.ctx(), item.host, item.app, item.title);
         }
         let image = Rect::from_min_size(response.rect.min, vec2(width, cover_height(width)));
-        let dots = cover_dots(ui, &response, image);
+        let dots = if list {
+            None
+        } else {
+            cover_dots(ui, &response, image)
+        };
         if response.clicked() {
-            stage::selected(ui.ctx(), item.host, item.app, image);
+            if !list {
+                stage::selected(ui.ctx(), item.host, item.app, image);
+            }
             self.open(Screen::Game {
                 host: item.host,
                 app: item.app,

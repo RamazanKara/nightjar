@@ -233,6 +233,13 @@ fn geometry(f: &Frames, name: &str, game: bool) {
             "{name} {key} too small: {r:?}"
         );
         for (old, other) in &seen {
+            if f.l.plugins.look.is_some() && key != "hero-cover" && *old != "hero-cover" {
+                let reach = glass::focus_reach(&f.ctx) + 4.;
+                assert!(
+                    !r.expand(reach - 0.1).intersects(*other),
+                    "{name} {key} {r:?} leaves no room around {old} {other:?}"
+                );
+            }
             assert!(
                 !r.shrink(0.5).intersects(*other),
                 "{name} {key} {r:?} covers {old} {other:?}"
@@ -246,6 +253,16 @@ fn geometry(f: &Frames, name: &str, game: bool) {
     for (text, rect, clip) in &f.placed {
         if text.is_empty() || !rect.intersects(*clip) || (!game && rect.top() > top_of_shelves) {
             continue;
+        }
+        if game && f.l.plugins.look.is_some() {
+            for (key, button) in &seen {
+                if rect.intersects(*button) {
+                    assert!(
+                        button.expand(1.).contains_rect(*rect),
+                        "{name}: {text:?} {rect:?} crosses {key} {button:?}"
+                    );
+                }
+            }
         }
         assert!(
             rect.left() >= clip.left() - 1.
@@ -358,7 +375,13 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
         }
         pad_press(&mut f, Key::ArrowRight);
     } else {
-        pad_press(&mut f, Key::ArrowUp);
+        // Showcase reserves Up for the TV bar. Left still opens the title.
+        let hidden =
+            f.l.plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+        pad_press(&mut f, if hidden { Key::ArrowLeft } else { Key::ArrowUp });
         focused(&f, other);
         pad_press(&mut f, Key::ArrowDown);
         if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
@@ -589,7 +612,7 @@ fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
     let at = |f: &Frames, id| f.ctx.memory(|m| m.has_focus(id));
     assert!(at(&f, Id::unique("hero-play")));
     pad_press(&mut f, Key::ArrowUp);
-    assert!(at(&f, Id::unique("hero-cover")), "{:?}", f.l.focused_key);
+    assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
     if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
         f.shoot(std::path::Path::new(&dir), "tv-showcase-up");
     }
@@ -650,5 +673,36 @@ fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
             "from {shelf}, at {:?}",
             f.l.focused_key
         );
+    }
+}
+
+#[test]
+fn plugin_first_shelf_leaves_the_running_caption_in_view() {
+    for (form, size) in [
+        ("desktop", [1280., 800.]),
+        ("desktop", [1920., 1080.]),
+        ("tv", [960., 540.]),
+    ] {
+        for id in ["showcase", "almanac", "high-score"] {
+            let mut f = scene(form, size, false);
+            demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+            f.l.select_plugin(
+                &f.ctx,
+                nightjar_policy::plugin::Event::Use { choice: choice(id) },
+            );
+            f.l.toast = None;
+            demo_page(&mut f, demo::Page::Home);
+            let area = frame::page_rect(&f.ctx);
+            assert!(
+                f.placed.iter().any(|(t, r, clip)| t == "Running"
+                    && r.bottom() <= area.bottom()
+                    && r.bottom() <= clip.bottom() + 0.5),
+                "{id} {form} at {size:?}: {:?}",
+                f.placed
+                    .iter()
+                    .filter(|(t, ..)| t.contains("Running"))
+                    .collect::<Vec<_>>()
+            );
+        }
     }
 }

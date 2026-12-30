@@ -298,6 +298,11 @@ pub fn surface(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, material
         && !high_contrast()
     {
         let control = matches!(material, Material::Chrome | Material::Chip);
+        let r = if control {
+            crate::theme::plugin::control(r, rect.height())
+        } else {
+            crate::theme::plugin::corner(r)
+        };
         let fill = if control {
             *crate::theme::SURFACE_HIGH
         } else {
@@ -368,7 +373,7 @@ pub fn tinted(ctx: &Context) -> Vec<Rect> {
 pub fn group(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32, fill: Color32) {
     #[cfg(test)]
     note_tint(ctx, rect);
-    let r = r.min(t::RADIUS_GROUP);
+    let r = crate::theme::plugin::corner(r.min(t::RADIUS_GROUP)).min(rect.height() * 0.5);
     if high_contrast() {
         solid(out, ctx, rect, r, t::HC_COLOR_NIGHT);
         hc_rim(out, ctx, rect, r, 1.5);

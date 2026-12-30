@@ -430,7 +430,14 @@ impl Launcher {
         {
             let at_play = ui.memory(|m| m.has_focus(id));
             let at_title = ui.memory(|m| m.has_focus(Id::unique("hero-cover")));
-            let key = if at_play {
+            let hidden = self
+                .plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+            let key = if at_play && hidden {
+                Key::ArrowLeft
+            } else if at_play {
                 Key::ArrowUp
             } else {
                 Key::ArrowDown
@@ -605,7 +612,7 @@ impl MainAction {
             room.width(),
         );
         ui.painter().galley(
-            pos2(room.center().x - label.size().x / 2., room.bottom() + 8.),
+            pos2(room.center().x - label.size().x / 2., room.bottom() + 14.),
             label,
             Color32::WHITE,
         );

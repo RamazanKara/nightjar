@@ -588,8 +588,8 @@ impl<'a> App<'a> {
                 let steam_account_kept = running.steam_account_kept.take();
                 self.running = Some(running);
                 self.sync_stream_input_mode();
-                self.launcher.finish_plugins();
                 nightjar_desktop_ui::theme::set_over_video(&self.egui, true);
+                self.launcher.finish_plugins();
                 if let Some(hint) = stream_start_controls_toast(
                     self.stream_shows.hide_warnings,
                     self.pads.start_back_count(),

@@ -476,6 +476,17 @@ impl Launcher {
         let main: MainAction = self.main_action(ui, host, game, state, most);
         let main_w = main.face().width(ui);
         let under = !center && phone && MainAction::least_width(ui, main.label) > beside_icons;
+        if under
+            && self
+                .plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.game.stage != nightjar_policy::plugin::Stage::Side)
+        {
+            // The alternate stage reserves one row. At large text sizes a
+            // phone can need the secondary controls on their own line.
+            ui.add_space(height + gap);
+        }
         let share = (room.width() - (count - 1.0) * gap) / count;
         let fits = |faces: &[Face<'_>]| {
             let mut widths = faces.iter().map(|face| face.width(ui));
